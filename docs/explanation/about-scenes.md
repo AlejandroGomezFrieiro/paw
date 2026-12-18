@@ -211,6 +211,13 @@ the cursor draws the whole frame. When the roll shows more than that, for
 example a clip whose stack moves its pitches, the Lua code draws the whole
 roll.
 
+A kind of lane can instead describe its lane as data: what it shows along
+its time, and what it shows of the cursor. The kernel then draws the lane,
+and a move of the cursor asks the Lua code only for what the lane shows of
+the cursor. The phoneme row of a sung clip, its note line and the lane of a
+parameter work this way, and the line of the pitch that a singer sang goes
+to the kernel with the notes, so a move in a sung clip stays a small frame.
+
 The types of these values are in the crate `paw-scene`, beside the
 types of the scene, because a description, the marks of a layer and a
 surface that a view draws itself all end up as a scene. `paw-scene` also

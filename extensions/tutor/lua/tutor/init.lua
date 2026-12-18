@@ -345,7 +345,7 @@ function M.start(which, opts)
 
   paw.transport.stop()
   tidy_screen()
-  paw.opt.grid, paw.opt.note_grid, paw.opt.velocity, paw.opt.ripple, paw.opt.clip_length = 1, 0.25, 100, false, 4
+  paw.opt.grid, paw.opt.note_grid, paw.opt.velocity, paw.opt.ripple, paw.opt.clip_length = 1, 0.25, 100, "off", 4
 
   local path = store.practice(lesson.id)
   local step = 1

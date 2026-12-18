@@ -42,6 +42,7 @@ paw knows each media file by the BLAKE3 hash of its bytes, so the path tells whe
 | `:media.relink <old> <new>` | Point a file that paw cannot find to a new file. If the new file has other sound than the old file had, paw asks first. |
 | `:media.missing` | List the files that paw cannot find. |
 | `:media.collect` | Copy each file from outside the project folder into `media` next to the project, and point the clips to the copies. The original files stay. paw copies the same bytes one time, so a file with the same hash as a file in the folder is not copied, and its clips play that file. |
+| `:pack <dir>` | Write a copy of the project that holds every file it uses into the new folder `dir`, and leave the project as it is. See [A portable copy](project-files.md#a-portable-copy). |
 
 `paw.opt.copy_imports = true` makes each import copy its file into `media` immediately.
 
@@ -52,6 +53,8 @@ paw knows each media file by the BLAKE3 hash of its bytes, so the path tells whe
 | `paw.media.relink(old, new, anyway)` | Point a file to a new file. A file with other sound fails, unless `anyway` is true. |
 | `paw.media.search(dir)` | Look for these files in a directory. |
 | `paw.media.collect()` | Copy the files into `media`. Gives `{ copied, same, missing, dir }`. |
+| `paw.media.pack.ask(dir)` | Show what a pack into `dir` copies, and write it on `<CR>`. |
+| `paw.media.pack.start(dir)` | Write the pack into `dir` without a question. Gives false and says why when paw refuses it. |
 | `paw.pick.file({ directory = true })` | Select a directory. |
 
 Each change is one undo step. The event `media.missing` (`{ files, found }`) comes after a project opens with files that paw did not find, or found at a new place.
@@ -93,14 +96,28 @@ A file whose decoded sound is larger than `paw.opt.media_stream` megabytes (64, 
 
 ## Fades
 
-An audio clip has `fade_in` and `fade_out`, in beats.
+An audio clip has `fade_in` and `fade_out`, in beats, and the curve of each fade, `fade_in_curve` and `fade_out_curve`.
 
 | Way | Effect |
 | --- | --- |
 | `clip.fade_in = 1` | A fade-in of one beat. |
-| `:clip.fade in=1 out=2`, `<Space>cf` | Set the fades of the clip. |
-| `\fi`, `\fo` | In the arrange view: a fade-in up to the cursor, a fade-out from the cursor. A count gives the beats. |
-| `:clip.crossfade 1` | Extend the clip under the start of the next clip by one beat, and fade the two across each other. |
+| `clip.fade_in_curve = 0.5` | The curve of the fade-in. |
+| `:clip.fade in=1 out=2 curve=0.5`, `<Space>cf` | Set the fades of the clip. `curve` sets the curve of both fades. |
+| `\fi`, `\fo` | In the arrange view: a fade-in up to the cursor, a fade-out from the cursor. A count gives the beats. `:clip.fade.cursor in curve=-1` gives the curve too. |
+| `:clip.crossfade 1` | Extend the clip under the start of the next clip by one beat, and fade the two across each other. The curve of both fades is -1, so the sound keeps its power, and `curve=` gives another. |
+| `<Space>.` after `\fi`, `\fo` or `\fx` | Open the [adjust panel](keys.md#the-adjust-panel) on the curve of the fade. `+` and `-` change it by 0.25, and `<Esc>` keeps it as one undo step. |
+
+The curve is a number from -1 to 1, and 0 is a straight line. A fade in or a fade out starts with the curve 0, and a crossfade (`\fx`) starts with the curve -1. A fade has the gain `x` to the power `2^curve`, where `x` goes from 0 at the edge of the clip to 1 at the other end of the fade.
+
+| Curve | The gain halfway through the fade | The level near the edge of the clip |
+| --- | --- | --- |
+| `1` | 0.25 | changes slowly, then fast |
+| `0` | 0.5 | changes at the same rate all the way |
+| `-1` | 0.71 | changes fast, then slowly |
+
+Two fades with the curve `-1` across each other keep the power of the sound, because the squares of their gains add up to 1, so a crossfade has no dip in the middle. Two fades with the curve `0` keep the sum of the levels, and the power dips by 3 dB in the middle of a crossfade of two different recordings.
+
+The message of each fade gives its length and its curve, for example `Guitar fades in over 2 beats, with the curve 0.5`. A split keeps the curve of each fade on the half that keeps the fade, and `:clip.reverse` swaps the curves with the fades.
 
 An edge that cuts into a recording always gets a fade of three milliseconds, so splits and cuts of audio do not click.
 

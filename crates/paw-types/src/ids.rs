@@ -73,6 +73,7 @@ impl From<NodeId> for DeviceId {
 /// The key of a parameter of a device, as its schema names it (`gain`,
 /// `ratio`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(transparent)]
 pub struct ParamKey(Arc<str>);
 

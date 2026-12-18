@@ -18,6 +18,17 @@ pub enum AutoTarget {
     ///
     /// [`SendRt`]: crate::SendRt
     Send { tag: u64, mute: bool },
+    /// The mute of the part: 1 mutes it. Its points each hold to the next
+    /// one, as the points of a state lane do.
+    Mute,
+}
+
+impl AutoTarget {
+    /// Whether the target is a switch: a lane of it holds each point to
+    /// the next one, and its change lands on the frame of the point.
+    pub fn is_switch(self) -> bool {
+        matches!(self, Self::Mute | Self::Send { mute: true, .. })
+    }
 }
 
 pub struct AutoLane {

@@ -25,6 +25,8 @@ pub(super) struct EngineLink {
     /// (`paw.opt.quality`). Renders do not read it: they play at full
     /// quality.
     pub quality: Quality,
+    /// What the meter of each strip reads (`paw.opt.strip_meter`).
+    pub strip_meter: StripMeter,
     /// What the engine was last started with, to start it again with a
     /// device changed.
     pub backend: BackendOptions,
@@ -123,8 +125,10 @@ pub(crate) struct Delays {
 
 /// The engine as Lua reads it (`paw.api.engine_get`): latencies in
 /// milliseconds.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EngineInfo")]
 pub(crate) struct EngineView<'a> {
+    #[schemars(with = "String")]
     pub backend: &'a BackendChoice,
     pub device: &'a str,
     pub sample_rate: u32,
@@ -176,7 +180,7 @@ pub(crate) struct EngineView<'a> {
 }
 
 /// The meters of a chain as Lua reads them (`paw.api.chain_meters`).
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
 pub(crate) struct ChainMeters {
     /// The latency of the chain in milliseconds.
     pub latency: f64,
@@ -253,7 +257,7 @@ impl Session {
 
     fn measure_if_watched(&mut self, part: Id) {
         let on = self.engine.watches.values().any(|p| *p == part);
-        self.engine.mirror.map.measure_loudness(part, on);
+        self.engine.mirror.measure_loudness(part, on);
     }
 
     /// End the watches of the parts that the project no longer has: a
@@ -270,7 +274,7 @@ impl Session {
     /// no such owner.
     pub(crate) fn chain_meters(&self, owner: OwnerRef) -> Option<ChainMeters> {
         let part = self.doc.project.owner(owner)?;
-        let (map, shared) = (&self.engine.mirror.map, &self.engine.handle.shared);
+        let (map, shared) = (self.engine.mirror.map(), &self.engine.handle.shared);
         let mut peaks = HashMap::new();
         let mut time = HashMap::new();
         let mut loudness = HashMap::new();
@@ -298,7 +302,7 @@ impl Session {
         let rate = f64::from(self.engine.stream.info.sample_rate.max(1));
         let latency = map.chain_latency(part.id()).map_or(0.0, |frames| f64::from(frames) * 1000.0 / rate);
         let loudness_seconds = map.chain_loudness_seconds(part.id());
-        let measured = map.measured.contains(&part.id());
+        let measured = map.settings().measured.contains(&part.id());
         Some(ChainMeters { latency, peaks, time, loudness, loudness_in, loudness_out, loudness_seconds, measured })
     }
 
@@ -349,7 +353,7 @@ impl Session {
         } else {
             f64::from(if info.buffer_size > 0 { info.buffer_size } else { shared.period() }) / rate
         };
-        Delays { devices: f64::from(self.engine.mirror.map.latency()) / rate, output, input: f64::from(shared.input_latency()) }
+        Delays { devices: f64::from(self.engine.mirror.map().latency()) / rate, output, input: f64::from(shared.input_latency()) }
     }
 
     /// The engine as `paw.api.engine_get` gives it: typed, so that Lua gets
@@ -442,13 +446,14 @@ impl Session {
     }
 
     /// Give the live engine the settings that the user chose: its worker
-    /// threads, the sleep of devices at rest and the quality. A new engine
+    /// threads, the sleep of devices at rest, the quality and the strip meter. A new engine
     /// starts without them.
     pub(super) fn send_settings(&mut self) {
         let pool = self.pool(None);
         self.engine.handle.send(Msg::SetPool(pool));
         self.engine.handle.send(Msg::SetSleep(self.engine.sleep));
         self.engine.handle.send(Msg::SetQuality(self.engine.quality));
+        self.engine.handle.send(Msg::SetStripMeter(self.engine.strip_meter));
     }
 
     /// Whether devices at rest (a reverb whose tail has died away, a synth
@@ -467,37 +472,35 @@ impl Session {
         self.engine.handle.send(Msg::SetQuality(quality));
     }
 
+    /// What the meter of each strip reads: its peak, its RMS level or its
+    /// momentary loudness.
+    pub(crate) fn set_strip_meter(&mut self, mode: StripMeter) {
+        self.engine.strip_meter = mode;
+        self.engine.handle.send(Msg::SetStripMeter(mode));
+    }
+
     /// Whether devices at rest sleep, for a render that does not say.
     pub(crate) fn sleep(&self) -> bool {
         self.engine.sleep
     }
 
     /// The devices the system offers, and which are open.
-    pub(crate) fn audio_devices(&self) -> Result<Value> {
+    pub(crate) fn audio_devices(&self) -> Result<AudioDevices<'_>> {
         let list = backend::list_devices(&self.engine.backend)?;
-        let rows = |devices: &[backend::AudioDevice]| -> Vec<Value> {
-            devices
-                .iter()
-                .map(|d| {
-                    json!({
-                        "name": d.name, "id": d.id, "channels": d.channels,
-                        "sample_rate": d.sample_rate, "min_block": d.min_block,
-                        "max_block": d.max_block,
-                    })
-                })
-                .collect()
-        };
         let info = &self.engine.stream.info;
-        Ok(json!({
-            "backend": list.backend, "outputs": rows(&list.outputs), "inputs": rows(&list.inputs),
-            "output": info.device, "input": info.input_device,
-            // Empty when the system's default is open.
-            "output_id": info.device_id, "input_id": info.input_device_id,
-            "buffer_size": info.buffer_size,
-            // The sound systems there are, and the rate that runs.
-            "backends": backend::backends(), "sample_rate": info.sample_rate,
-            "rates": backend::RATES,
-        }))
+        Ok(AudioDevices {
+            backend: list.backend.to_string(),
+            outputs: list.outputs,
+            inputs: list.inputs,
+            output: &info.device,
+            input: &info.input_device,
+            output_id: &info.device_id,
+            input_id: &info.input_device_id,
+            buffer_size: info.buffer_size,
+            backends: backend::backends(),
+            sample_rate: info.sample_rate,
+            rates: backend::RATES,
+        })
     }
 
     /// Open other devices: `output` and `input` by name, id or part of a
@@ -645,7 +648,7 @@ impl Session {
         let shared = &self.engine.handle.shared;
         match device {
             None => Some(shared.processed()),
-            Some(id) => self.engine.mirror.map.device_slots().get(&id).map(|&slot| shared.device_processed(slot)),
+            Some(id) => self.engine.mirror.map().device_slots().get(&id).map(|&slot| shared.device_processed(slot)),
         }
     }
 
@@ -655,7 +658,7 @@ impl Session {
     }
 
     /// Play a part from a sound file for now, as if it were frozen (see
-    /// [`crate::freeze`]), or live again with `None`. The project is not
+    /// [`crate::model::freeze`]), or live again with `None`. The project is not
     /// changed: nothing is saved or undone, and renders play it live. A
     /// part that is gone can be let go too.
     pub(crate) fn hold(&mut self, part: Id, file: Option<PathBuf>) -> Result<()> {
@@ -663,8 +666,8 @@ impl Session {
             Some(_) if part == self.doc.project.master.id() || self.doc.project.part(part).is_none() => {
                 bail!("no part {part} to hold");
             }
-            Some(file) => self.engine.mirror.map.held_files.insert(part, file),
-            None => self.engine.mirror.map.held_files.remove(&part),
+            Some(file) => self.engine.mirror.settings_mut().held_files.insert(part, file),
+            None => self.engine.mirror.settings_mut().held_files.remove(&part),
         };
         self.doc.dirty = true;
         self.flush();
@@ -673,7 +676,7 @@ impl Session {
 
     /// The parts held by [`hold`](Self::hold).
     pub(crate) fn held(&self) -> Vec<Id> {
-        let mut out: Vec<Id> = self.engine.mirror.map.held_files.keys().copied().collect();
+        let mut out: Vec<Id> = self.engine.mirror.map().settings().held_files.keys().copied().collect();
         out.sort_unstable();
         out
     }
@@ -681,21 +684,21 @@ impl Session {
     /// The part that plays MIDI input while no part is armed, as if it
     /// were monitored, or none. The project does not change.
     pub(crate) fn set_follow(&mut self, part: Option<Id>) {
-        self.set_follows(Follow { selected: part, ..self.engine.mirror.map.follow });
+        self.set_follows(Follow { selected: part, ..self.engine.mirror.map().settings().follow });
     }
 
     /// The part that plays MIDI input as if it were monitored, also while
     /// another part is armed, in place of [`set_follow`](Self::set_follow)'s
     /// part; or none. The project does not change.
     pub(crate) fn set_follow_always(&mut self, part: Option<Id>) {
-        self.set_follows(Follow { always: part, ..self.engine.mirror.map.follow });
+        self.set_follows(Follow { always: part, ..self.engine.mirror.map().settings().follow });
     }
 
     fn set_follows(&mut self, follow: Follow) {
-        if self.engine.mirror.map.follow == follow {
+        if self.engine.mirror.map().settings().follow == follow {
             return;
         }
-        self.engine.mirror.map.follow = follow;
+        self.engine.mirror.settings_mut().follow = follow;
         self.doc.dirty = true;
         self.flush();
     }
@@ -703,14 +706,14 @@ impl Session {
     /// Whether the part `part` is silent in the mix that plays: muted, or
     /// left quiet by a solo elsewhere.
     pub(crate) fn silent(&self, part: Id) -> bool {
-        self.engine.mirror.map.silent(part)
+        self.engine.mirror.map().silent(part)
     }
 
     /// Let only these parts be heard for now, with what they pass through
     /// (as a solo would, without the project's solos changing), or every
     /// part again with `None`.
     pub(crate) fn set_audible(&mut self, parts: Option<Vec<Id>>) {
-        self.engine.mirror.map.audible = parts.map(|ids| ids.into_iter().collect());
+        self.engine.mirror.settings_mut().audible = parts.map(|ids| ids.into_iter().collect());
         self.doc.dirty = true;
         self.flush();
     }
@@ -750,6 +753,133 @@ impl Session {
         self.doc.emit(E::EngineStarted(info));
         Ok(())
     }
+}
+
+/// More threads than this are not started, whatever is asked for.
+const MAX_THREADS: usize = 64;
+
+/// How many threads the session works on. The program counts them on the
+/// machine once at its start ([`Threads::of_the_machine`]). A test gives
+/// fixed counts, so that what it checks does not change with the machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Threads {
+    /// The threads of an engine when no number is asked for
+    /// (`paw.opt.threads` is 0). 1 processes on the audio thread alone.
+    pub engine: usize,
+    /// The bakes of stretched and shifted clips that run on threads at once.
+    pub bakes: usize,
+}
+
+impl Threads {
+    /// One engine thread per core, counting cores and not the hardware
+    /// threads on them, and no more than 16. One bake for each four
+    /// hardware threads, and from 1 to 4.
+    pub fn of_the_machine() -> Self {
+        let usable = std::thread::available_parallelism().map_or(1, |n| n.get());
+        Self {
+            engine: physical_cores().unwrap_or(usable).min(usable).clamp(1, 16),
+            bakes: (usable / 4).clamp(1, 4),
+        }
+    }
+
+    /// The counts of the tests: more than one of each, so that the pool of
+    /// the engine and two bakes at once are in what a test runs.
+    #[cfg(test)]
+    pub(crate) const FIXED: Self = Self { engine: 2, bakes: 2 };
+}
+
+/// How many cores the machine has, where the system says.
+fn physical_cores() -> Option<usize> {
+    let mut cores = std::collections::HashSet::new();
+    for entry in std::fs::read_dir("/sys/devices/system/cpu").ok()?.flatten() {
+        let topology = entry.path().join("topology");
+        let read = |name: &str| std::fs::read_to_string(topology.join(name)).ok();
+        if let (Some(package), Some(core)) = (read("physical_package_id"), read("core_id")) {
+            cores.insert((package, core));
+        }
+    }
+    (!cores.is_empty()).then_some(cores.len())
+}
+
+pub(super) fn start_engine(opts: &BackendOptions) -> Result<(EngineHandle, Stream)> {
+    if let Some(rate) = opts.sample_rate {
+        check_sample_rate(rate)?;
+    }
+    if let Some(size) = opts.buffer_size
+        && !(16..=16384).contains(&size)
+    {
+        bail!("a buffer of {size} frames is not supported: use 16 to 16384");
+    }
+    let opened = backend::open(opts)?;
+    check_sample_rate(opened.sample_rate())?;
+    let (engine, mut handle) = Engine::new(f64::from(opened.sample_rate()))?;
+    let stream = opened.start(engine)?;
+    if stream.is_stepped() {
+        handle.set_patience(Patience::NoWait);
+    }
+    Ok((handle, stream))
+}
+
+/// Sample rates an engine or a render can run at.
+pub(crate) fn check_sample_rate(rate: u32) -> Result<()> {
+    if !(8000..=384_000).contains(&rate) {
+        bail!("a sample rate of {rate} Hz is not supported: use 8000 to 384000");
+    }
+    Ok(())
+}
+
+/// The audio devices that the system offers, and what is open
+/// (`paw.api.audio_devices`). The ids are empty when the system's default
+/// is open. `backends` are the sound systems there are, and `sample_rate`
+/// the rate that runs.
+#[derive(Serialize, schemars::JsonSchema)]
+pub(crate) struct AudioDevices<'a> {
+    backend: String,
+    outputs: Vec<backend::AudioDevice>,
+    inputs: Vec<backend::AudioDevice>,
+    output: &'a str,
+    input: &'a str,
+    output_id: &'a str,
+    input_id: &'a str,
+    buffer_size: u32,
+    backends: Vec<String>,
+    sample_rate: u32,
+    rates: [u32; 5],
+}
+
+/// Processing times per engine callback, in milliseconds.
+#[derive(Clone, Copy, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BlockStats")]
+pub(crate) struct BlockTimes {
+    pub count: u64,
+    pub mean: f64,
+    pub max: f64,
+    pub p50: f64,
+    pub p99: f64,
+    pub p999: f64,
+    /// The time one callback of the average size may take in real time.
+    pub budget: f64,
+}
+
+impl BlockTimes {
+    pub(crate) fn new(s: &paw_engine::BlockSummary, sample_rate: u32) -> Self {
+        let ms = |ns: f64| ns / 1e6;
+        let per_call = |n: u64| if s.count > 0 { n as f64 / s.count as f64 } else { 0.0 };
+        Self {
+            count: s.count,
+            mean: ms(per_call(s.total_ns)),
+            max: ms(s.max_ns as f64),
+            p50: ms(s.quantile_ns(0.5)),
+            p99: ms(s.quantile_ns(0.99)),
+            p999: ms(s.quantile_ns(0.999)),
+            budget: per_call(s.frames) * 1000.0 / sample_rate.max(1) as f64,
+        }
+    }
+}
+
+/// [`BlockTimes`] as JSON.
+pub(crate) fn block_json(s: &paw_engine::BlockSummary, sample_rate: u32) -> Value {
+    serde_json::to_value(BlockTimes::new(s, sample_rate)).unwrap_or(Value::Null)
 }
 
 /// The name of a device, made short enough for a part head: the name of

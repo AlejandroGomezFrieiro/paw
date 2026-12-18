@@ -125,7 +125,7 @@ impl Session {
     pub(crate) fn nest_import(&mut self, dir: &Path) -> Result<NestId> {
         let dir = folder::tidy(&std::path::absolute(dir)?);
         let dir = if dir.file_name().is_some_and(|n| n == PROJECT_FILE) {
-            dir.parent().map(Path::to_path_buf).unwrap_or_default()
+            crate::session::folder::dir_of(&dir)
         } else {
             dir
         };

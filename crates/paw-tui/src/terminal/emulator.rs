@@ -120,8 +120,8 @@ impl Screen {
                 let mut it = numbers.into_iter();
                 while let Some(n) = it.next() {
                     let colour = |it: &mut std::vec::IntoIter<u32>| match it.next() {
-                        Some(5) => Color::Indexed(it.next().unwrap() as u8),
-                        Some(2) => Color::Rgb(it.next().unwrap() as u8, it.next().unwrap() as u8, it.next().unwrap() as u8),
+                        Some(5) => Color::Indexed(byte(it.next())),
+                        Some(2) => Color::Rgb(byte(it.next()), byte(it.next()), byte(it.next())),
                         other => panic!("a colour of kind {other:?}"),
                     };
                     let pen = &mut self.pen;
@@ -142,10 +142,10 @@ impl Screen {
                         49 => pen.1 = Color::Default,
                         38 => pen.0 = colour(&mut it),
                         48 => pen.1 = colour(&mut it),
-                        30..=37 => pen.0 = Color::Indexed((n - 30) as u8),
-                        40..=47 => pen.1 = Color::Indexed((n - 40) as u8),
-                        90..=97 => pen.0 = Color::Indexed((n - 90 + 8) as u8),
-                        100..=107 => pen.1 = Color::Indexed((n - 100 + 8) as u8),
+                        30..=37 => pen.0 = Color::Indexed(byte(Some(n - 30))),
+                        40..=47 => pen.1 = Color::Indexed(byte(Some(n - 40))),
+                        90..=97 => pen.0 = Color::Indexed(byte(Some(n - 90 + 8))),
+                        100..=107 => pen.1 = Color::Indexed(byte(Some(n - 100 + 8))),
                         other => panic!("SGR {other}"),
                     }
                 }
@@ -167,4 +167,10 @@ impl Screen {
         }
         Ok(())
     }
+}
+
+/// A byte of an SGR sequence that the writer wrote: a colour or a number
+/// of a colour.
+fn byte(value: Option<u32>) -> u8 {
+    u8::try_from(value.expect("the sequence has the byte")).expect("the writer writes a byte")
 }

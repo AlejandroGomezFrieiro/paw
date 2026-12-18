@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use paw_engine::{DeviceSlot, Msg};
 
-use super::compose::Edge;
+use crate::model::project_graph::Edge;
 use super::domains::{Domain, Turn};
 use crate::model::Id;
 

@@ -16,6 +16,7 @@
 -- clip and its place there.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local gestures = require("paw.gestures")
 local api = require("paw.api")
 local options = require("paw.options")
 local util = require("paw.util")
@@ -41,7 +42,7 @@ local opt = options.opt
 -- The declaration of `paw` (paw.d.tl) does not name the types of this
 -- module, so the typed global `paw` is in scope here.
 local view = paw.ui.views:get("pianoroll") as PianoRoll
-local A = paw.frontend.act
+local A = gestures.act
 
 --- The roll's time axis at its scroll now (paw/axis.tl): the pointer reads
 --- beats and columns on it, as the roll drew them.
@@ -478,7 +479,6 @@ local function follow(self: PianoRoll, map?: roll_window.Map)
   local hi = math.max(lo, origin + timegrid.tick(self.scroll + span - 2 * self:grid_step()))
   self.tick = math.floor(util.clamp(self.tick, lo, hi))
   self.want = self.tick
-  api.ui_redraw()
 end
 
 --- Show the rows of `map`: its top row at the top of the window, and the
@@ -634,7 +634,11 @@ local tool_actions: {string: function(
   self: PianoRoll, clip: objects.Clip, where: contracts.MenuOptions, hit: Roll.ToolHit
 )} = {
   grid = function(_: PianoRoll, _: objects.Clip, where: contracts.MenuOptions)
-    paw.ui.menu(choices(view.grids, opt.note_grid, function(v: number) opt.note_grid = v end), where)
+    local items = choices(view.grids, opt.note_grid, function(v: number) opt.note_grid = v end)
+    table.insert(
+      items, 1, {label = "Auto", checked = opt.note_grid == "auto", run = function() opt.note_grid = "auto" end}
+    )
+    paw.ui.menu(items, where)
   end,
   length = function(self: PianoRoll, _: objects.Clip, where: contracts.MenuOptions)
     local list: {Roll.GridChoice} = {{"Grid", 0}}
@@ -682,7 +686,6 @@ local function tool(self: PianoRoll, e: MouseEvent): boolean
   if action then
     action(self, clip, where, t)
   end
-  api.ui_redraw()
 end
 
 --- The scroll bar through the rows dragged: the rows shown follow it, a
@@ -720,7 +723,6 @@ local function chip(self: PianoRoll, e: MouseEvent): boolean
   if clip and act then
     act(clip.id, t.arg)
   end
-  api.ui_redraw()
 end
 
 local type Gesture = function(self: contracts.View, e: MouseEvent): boolean

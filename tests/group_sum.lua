@@ -115,7 +115,7 @@ test("the value keys on a folder say that it has none, and K says where its part
   paw.cursor.set_part(drums)
   keys("+")
   eq(said(), "Drums is a folder: it has no fader or pan, and `:group.bus` gives it a bus", "+ in the mixer")
-  keys("]")
+  keys("}")
   eq(said(), "Drums is a folder: it has no fader or pan, and `:group.bus` gives it a bus", "] in the mixer")
   eq(api.part_get(drums.id).volume, 0, "nothing changed")
   T.expect_screen("mixer", 80, 24, { rows = { 1, 11 }, styles = false })

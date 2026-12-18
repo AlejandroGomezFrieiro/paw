@@ -14,9 +14,11 @@
 #![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use anyhow::Result;
+use strum::VariantArray;
 
 use super::dsp::{self, DelayLine, Readings, Shape, Smooth, Svf, SvfCoefs, time_coef};
 use super::panel::{self, Face, Pair};
+use super::params::{Param, Values, table, value_of};
 use crate::device::{Device, Io, ParamInfo, ProcessCtx};
 
 /// The longest look-ahead, in milliseconds.
@@ -77,7 +79,7 @@ impl Detector {
                 // a peak detector would: +3 dB.
                 10.0 * self.mean[ch].max(1e-20).log10() + 3.0103
             } else {
-                20.0 * x[ch].abs().max(1e-10).log10()
+                dsp::lin_to_db(x[ch].abs())
             };
         }
         let loud = level[0].max(level[1]);
@@ -130,20 +132,31 @@ fn lookahead_frames(ms: f32, sr: f32) -> u32 {
 // ---------------------------------------------------------------------------
 // Compressor
 
-const C_THRESHOLD: usize = 0;
-const C_RATIO: usize = 1;
-const C_KNEE: usize = 2;
-const C_ATTACK: usize = 3;
-const C_RELEASE: usize = 4;
-const C_AUTO_RELEASE: usize = 5;
-const C_MAKEUP: usize = 6;
-const C_AUTO_MAKEUP: usize = 7;
-const C_LOOKAHEAD: usize = 8;
-const C_HP: usize = 9;
-const C_DETECT: usize = 10;
-const C_MIX: usize = 11;
-const C_LINK: usize = 12;
-const C_LISTEN: usize = 13;
+/// A parameter of the compressor.
+#[derive(Clone, Copy, Debug, PartialEq, strum::VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum CompressorParam {
+    Threshold,
+    Ratio,
+    Knee,
+    Attack,
+    Release,
+    AutoRelease,
+    Makeup,
+    AutoMakeup,
+    Lookahead,
+    DetectorHp,
+    Detect,
+    Mix,
+    Link,
+    Listen,
+}
+
+impl Param for CompressorParam {
+    fn index(self) -> usize {
+        self as usize
+    }
+}
 
 /// The detector's input for a frame: the side-chain when one is connected,
 /// else the device's own input.
@@ -156,7 +169,7 @@ fn key_at(key: Option<[&[f32]; 2]>, i: usize, l: f32, r: f32) -> (f32, f32) {
 }
 
 pub fn compressor_params() -> Vec<ParamInfo> {
-    vec![
+    table::<CompressorParam>(vec![
         ParamInfo::new("threshold")
             .name("Threshold")
             .range(-60.0, 0.0)
@@ -211,7 +224,7 @@ pub fn compressor_params() -> Vec<ParamInfo> {
             .default_value(100.0)
             .unit("%"),
         ParamInfo::choice("listen", &["Off", "On"], 0).name("Listen to key"),
-    ]
+    ])
 }
 
 /// The static curve: gain change in dB (0 or below) for an input level,
@@ -242,17 +255,13 @@ pub fn compressor(sr: f32) -> Pair {
     let readings = Readings::new();
     (
         Box::new(Compressor::new(sr, readings.clone())),
-        Box::new(DynamicsFace {
-            sr,
-            readings,
-            gate: false,
-        }),
+        Box::new(CompressorFace { sr, readings }),
     )
 }
 
 pub struct Compressor {
     sr: f32,
-    p: [f32; 14],
+    p: Values<CompressorParam, 14>,
     detector: Detector,
     ahead: Lookahead,
     attack: f32,
@@ -277,7 +286,7 @@ impl Compressor {
     fn new(sr: f32, readings: std::sync::Arc<Readings<3>>) -> Self {
         let mut c = Self {
             sr,
-            p: super::defaults(&compressor_params()),
+            p: Values::new(&compressor_params()),
             detector: Detector::new(sr),
             ahead: Lookahead::new(sr),
             attack: 0.0,
@@ -289,40 +298,40 @@ impl Compressor {
             readings,
             started: false,
         };
-        for i in 0..c.p.len() {
-            c.apply(i);
+        for param in CompressorParam::VARIANTS {
+            c.apply(*param);
         }
         c
     }
 
-    fn apply(&mut self, index: usize) {
+    fn apply(&mut self, param: CompressorParam) {
         let p = &self.p;
-        match index {
-            C_ATTACK | C_RELEASE | C_AUTO_RELEASE => {
-                self.attack = time_coef(p[C_ATTACK] * 0.001, self.sr);
-                self.release = if p[C_AUTO_RELEASE] >= 0.5 {
+        match param {
+            CompressorParam::Attack | CompressorParam::Release | CompressorParam::AutoRelease => {
+                self.attack = time_coef(p[CompressorParam::Attack] * 0.001, self.sr);
+                self.release = if p[CompressorParam::AutoRelease] >= 0.5 {
                     time_coef(AUTO_FAST, self.sr)
                 } else {
-                    time_coef(p[C_RELEASE] * 0.001, self.sr)
+                    time_coef(p[CompressorParam::Release] * 0.001, self.sr)
                 };
             }
-            C_LOOKAHEAD => self.ahead.frames = lookahead_frames(p[C_LOOKAHEAD], self.sr) as usize,
-            C_HP => self.detector.set_hp(p[C_HP]),
-            C_DETECT => self.detector.rms = p[C_DETECT] >= 0.5,
-            C_LINK => self.detector.link = (p[C_LINK] * 0.01).clamp(0.0, 1.0),
-            C_MIX => self.mix.target = (p[C_MIX] * 0.01).clamp(0.0, 1.0),
+            CompressorParam::Lookahead => self.ahead.frames = lookahead_frames(p[CompressorParam::Lookahead], self.sr) as usize,
+            CompressorParam::DetectorHp => self.detector.set_hp(p[CompressorParam::DetectorHp]),
+            CompressorParam::Detect => self.detector.rms = p[CompressorParam::Detect] >= 0.5,
+            CompressorParam::Link => self.detector.link = (p[CompressorParam::Link] * 0.01).clamp(0.0, 1.0),
+            CompressorParam::Mix => self.mix.target = (p[CompressorParam::Mix] * 0.01).clamp(0.0, 1.0),
             _ => {}
         }
         if matches!(
-            index,
-            C_MAKEUP | C_AUTO_MAKEUP | C_THRESHOLD | C_RATIO | C_KNEE
+            param,
+            CompressorParam::Makeup | CompressorParam::AutoMakeup | CompressorParam::Threshold | CompressorParam::Ratio | CompressorParam::Knee
         ) {
-            let auto = if p[C_AUTO_MAKEUP] >= 0.5 {
-                auto_makeup(p[C_THRESHOLD], p[C_RATIO], p[C_KNEE])
+            let auto = if p[CompressorParam::AutoMakeup] >= 0.5 {
+                auto_makeup(p[CompressorParam::Threshold], p[CompressorParam::Ratio], p[CompressorParam::Knee])
             } else {
                 0.0
             };
-            self.makeup.target = dsp::db_to_lin(p[C_MAKEUP] + auto);
+            self.makeup.target = dsp::db_to_lin(p[CompressorParam::Makeup] + auto);
         }
         if !self.started {
             self.makeup.snap();
@@ -335,18 +344,18 @@ impl Device for Compressor {
     fn process(&mut self, _ctx: &ProcessCtx, io: &mut Io) {
         self.started = true;
         let (threshold, ratio, knee) = (
-            self.p[C_THRESHOLD],
-            ratio_of(self.p[C_RATIO]),
-            self.p[C_KNEE],
+            self.p[CompressorParam::Threshold],
+            ratio_of(self.p[CompressorParam::Ratio]),
+            self.p[CompressorParam::Knee],
         );
-        let auto = self.p[C_AUTO_RELEASE] >= 0.5;
+        let auto = self.p[CompressorParam::AutoRelease] >= 0.5;
         let (slow_attack, slow_release) = (
             time_coef(AUTO_SLOW_ATTACK, self.sr),
             time_coef(AUTO_SLOW_RELEASE, self.sr),
         );
         let (mut most, mut peak_in, mut peak_out) = (0.0f32, 0.0f32, 0.0f32);
         let key = io.sidechain;
-        let listen = key.is_some() && self.p[C_LISTEN] >= 0.5;
+        let listen = key.is_some() && self.p[CompressorParam::Listen] >= 0.5;
         let mut heard = [0.0; 2];
         for (i, (l, r)) in io.left.iter_mut().zip(io.right.iter_mut()).enumerate() {
             let (kl, kr) = key_at(key, i, *l, *r);
@@ -398,10 +407,8 @@ impl Device for Compressor {
     }
 
     fn set_param(&mut self, index: u32, value: f32) {
-        let index = index as usize;
-        if index < self.p.len() && value.is_finite() {
-            self.p[index] = value;
-            self.apply(index);
+        if let Some(param) = self.p.set(index, value) {
+            self.apply(param);
         }
     }
 }
@@ -409,22 +416,33 @@ impl Device for Compressor {
 // ---------------------------------------------------------------------------
 // Gate / expander
 
-const G_MODE: usize = 0;
-const G_THRESHOLD: usize = 1;
-const G_RANGE: usize = 2;
-const G_RATIO: usize = 3;
-const G_ATTACK: usize = 4;
-const G_HOLD: usize = 5;
-const G_RELEASE: usize = 6;
-const G_HYSTERESIS: usize = 7;
-const G_LOOKAHEAD: usize = 8;
-const G_HP: usize = 9;
-const G_DETECT: usize = 10;
-const G_LINK: usize = 11;
-const G_LISTEN: usize = 12;
+/// A parameter of the gate.
+#[derive(Clone, Copy, Debug, PartialEq, strum::VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum GateParam {
+    Mode,
+    Threshold,
+    Range,
+    Ratio,
+    Attack,
+    Hold,
+    Release,
+    Hysteresis,
+    Lookahead,
+    DetectorHp,
+    Detect,
+    Link,
+    Listen,
+}
+
+impl Param for GateParam {
+    fn index(self) -> usize {
+        self as usize
+    }
+}
 
 pub fn gate_params() -> Vec<ParamInfo> {
-    vec![
+    table::<GateParam>(vec![
         ParamInfo::choice("mode", &["Gate", "Expander"], 0).name("Mode"),
         ParamInfo::new("threshold")
             .name("Threshold")
@@ -478,24 +496,20 @@ pub fn gate_params() -> Vec<ParamInfo> {
             .default_value(100.0)
             .unit("%"),
         ParamInfo::choice("listen", &["Off", "On"], 0).name("Listen to key"),
-    ]
+    ])
 }
 
 pub fn gate(sr: f32) -> Pair {
     let readings = Readings::new();
     (
         Box::new(Gate::new(sr, readings.clone())),
-        Box::new(DynamicsFace {
-            sr,
-            readings,
-            gate: true,
-        }),
+        Box::new(GateFace { sr, readings }),
     )
 }
 
 pub struct Gate {
     sr: f32,
-    p: [f32; 13],
+    p: Values<GateParam, 13>,
     detector: Detector,
     ahead: Lookahead,
     attack: f32,
@@ -510,7 +524,7 @@ pub struct Gate {
 
 impl Gate {
     fn new(sr: f32, readings: std::sync::Arc<Readings<3>>) -> Self {
-        let p = super::defaults(&gate_params());
+        let p = Values::<GateParam, 13>::new(&gate_params());
         let mut g = Self {
             sr,
             p,
@@ -521,25 +535,25 @@ impl Gate {
             hold_frames: 0,
             open: [false; 2],
             held: [0; 2],
-            gain: [p[G_RANGE]; 2],
+            gain: [p[GateParam::Range]; 2],
             readings,
         };
-        for i in 0..g.p.len() {
-            g.apply(i);
+        for param in GateParam::VARIANTS {
+            g.apply(*param);
         }
         g
     }
 
-    fn apply(&mut self, index: usize) {
+    fn apply(&mut self, param: GateParam) {
         let p = &self.p;
-        match index {
-            G_ATTACK => self.attack = time_coef(p[G_ATTACK] * 0.001, self.sr),
-            G_RELEASE => self.release = time_coef(p[G_RELEASE] * 0.001, self.sr),
-            G_HOLD => self.hold_frames = (p[G_HOLD].max(0.0) * 0.001 * self.sr) as u32,
-            G_LOOKAHEAD => self.ahead.frames = lookahead_frames(p[G_LOOKAHEAD], self.sr) as usize,
-            G_HP => self.detector.set_hp(p[G_HP]),
-            G_DETECT => self.detector.rms = p[G_DETECT] >= 0.5,
-            G_LINK => self.detector.link = (p[G_LINK] * 0.01).clamp(0.0, 1.0),
+        match param {
+            GateParam::Attack => self.attack = time_coef(p[GateParam::Attack] * 0.001, self.sr),
+            GateParam::Release => self.release = time_coef(p[GateParam::Release] * 0.001, self.sr),
+            GateParam::Hold => self.hold_frames = (p[GateParam::Hold].max(0.0) * 0.001 * self.sr) as u32,
+            GateParam::Lookahead => self.ahead.frames = lookahead_frames(p[GateParam::Lookahead], self.sr) as usize,
+            GateParam::DetectorHp => self.detector.set_hp(p[GateParam::DetectorHp]),
+            GateParam::Detect => self.detector.rms = p[GateParam::Detect] >= 0.5,
+            GateParam::Link => self.detector.link = (p[GateParam::Link] * 0.01).clamp(0.0, 1.0),
             _ => {}
         }
     }
@@ -557,12 +571,12 @@ pub fn expand_gain(level: f32, threshold: f32, range: f32, ratio: f32) -> f32 {
 impl Device for Gate {
     fn process(&mut self, _ctx: &ProcessCtx, io: &mut Io) {
         let p = self.p;
-        let expander = p[G_MODE] >= 0.5;
-        let (threshold, range) = (p[G_THRESHOLD], p[G_RANGE].min(0.0));
-        let close_at = threshold - p[G_HYSTERESIS].max(0.0);
+        let expander = p[GateParam::Mode] >= 0.5;
+        let (threshold, range) = (p[GateParam::Threshold], p[GateParam::Range].min(0.0));
+        let close_at = threshold - p[GateParam::Hysteresis].max(0.0);
         let (mut most, mut peak_in, mut peak_out) = (0.0f32, 0.0f32, 0.0f32);
         let key = io.sidechain;
-        let listen = key.is_some() && p[G_LISTEN] >= 0.5;
+        let listen = key.is_some() && p[GateParam::Listen] >= 0.5;
         let mut heard = [0.0; 2];
         for (i, (l, r)) in io.left.iter_mut().zip(io.right.iter_mut()).enumerate() {
             let (kl, kr) = key_at(key, i, *l, *r);
@@ -572,7 +586,7 @@ impl Device for Gate {
             let mut out = [dl, dr];
             for ch in 0..2 {
                 let target = if expander {
-                    expand_gain(level[ch], threshold, range, p[G_RATIO])
+                    expand_gain(level[ch], threshold, range, p[GateParam::Ratio])
                 } else {
                     // Opens above the threshold; closes once below it by the
                     // hysteresis for longer than the hold.
@@ -615,65 +629,85 @@ impl Device for Gate {
     }
 
     fn set_param(&mut self, index: u32, value: f32) {
-        let index = index as usize;
-        if index < self.p.len() && value.is_finite() {
-            self.p[index] = value;
-            self.apply(index);
+        if let Some(param) = self.p.set(index, value) {
+            self.apply(param);
         }
     }
 }
 
-struct DynamicsFace {
+/// What the compressor's face answers to: the meters of the latest block,
+/// and the static curve.
+struct CompressorFace {
     sr: f32,
     readings: std::sync::Arc<Readings<3>>,
-    gate: bool,
 }
 
-impl Face for DynamicsFace {
+impl Face for CompressorFace {
     /// `meters`: `gr` (gain change in dB, 0 or below), `input` and `output`
     /// (peak dB) of the latest block. `curve [n]`: the output level in dB
     /// for `n` input levels from -60 to 0 dB (the static curve).
     fn call(&mut self, values: &[f32], method: &str, data: &[u8]) -> Result<Vec<u8>> {
-        match method {
-            "meters" => Ok(panel::fields(&[
-                ("gr", self.readings.get(GR) as f64),
-                ("input", self.readings.get(IN) as f64),
-                ("output", self.readings.get(OUT) as f64),
-            ])),
-            "curve" => {
-                let n = panel::count(data, 61, 1000);
-                let points = (0..n).map(|i| {
-                    let level = -60.0 + 60.0 * i as f32 / (n - 1) as f32;
-                    let change = if self.gate {
-                        let v = values;
-                        let ratio = if v[G_MODE] >= 0.5 { v[G_RATIO] } else { 1e6 };
-                        expand_gain(level, v[G_THRESHOLD], v[G_RANGE].min(0.0), ratio)
-                    } else {
-                        let v = values;
-                        let auto = if v[C_AUTO_MAKEUP] >= 0.5 {
-                            auto_makeup(v[C_THRESHOLD], v[C_RATIO], v[C_KNEE])
-                        } else {
-                            0.0
-                        };
-                        compress_gain(level, v[C_THRESHOLD], ratio_of(v[C_RATIO]), v[C_KNEE])
-                            + v[C_MAKEUP]
-                            + auto
-                    };
-                    (level + change) as f64
-                });
-                Ok(panel::numbers(points, 2))
-            }
-            _ => anyhow::bail!("this device answers `meters` and `curve`, not `{method}`"),
-        }
+        let v = |param| value_of::<CompressorParam>(values, param);
+        let (threshold, ratio, knee) = (v(CompressorParam::Threshold), v(CompressorParam::Ratio), v(CompressorParam::Knee));
+        let auto = if v(CompressorParam::AutoMakeup) >= 0.5 { auto_makeup(threshold, ratio, knee) } else { 0.0 };
+        let makeup = v(CompressorParam::Makeup) + auto;
+        dynamics_call(&self.readings, method, data, |level| {
+            compress_gain(level, threshold, ratio_of(ratio), knee) + makeup
+        })
     }
 
     fn latency(&self, values: &[f32]) -> u32 {
-        let at = if self.gate { G_LOOKAHEAD } else { C_LOOKAHEAD };
-        lookahead_frames(values[at], self.sr)
+        lookahead_frames(value_of(values, CompressorParam::Lookahead), self.sr)
     }
 
     fn sidechain(&self) -> bool {
         true
+    }
+}
+
+/// What the gate's face answers to, as the compressor's does.
+struct GateFace {
+    sr: f32,
+    readings: std::sync::Arc<Readings<3>>,
+}
+
+impl Face for GateFace {
+    /// `meters` and `curve [n]`, as for the compressor.
+    fn call(&mut self, values: &[f32], method: &str, data: &[u8]) -> Result<Vec<u8>> {
+        let v = |param| value_of::<GateParam>(values, param);
+        let ratio = if v(GateParam::Mode) >= 0.5 { v(GateParam::Ratio) } else { 1e6 };
+        let (threshold, range) = (v(GateParam::Threshold), v(GateParam::Range).min(0.0));
+        dynamics_call(&self.readings, method, data, |level| expand_gain(level, threshold, range, ratio))
+    }
+
+    fn latency(&self, values: &[f32]) -> u32 {
+        lookahead_frames(value_of(values, GateParam::Lookahead), self.sr)
+    }
+
+    fn sidechain(&self) -> bool {
+        true
+    }
+}
+
+/// The answer of a face of the compressor or the gate: `meters` from
+/// `readings`, or the `curve` that `change` gives, the change in dB of an
+/// input level.
+fn dynamics_call(readings: &Readings<3>, method: &str, data: &[u8], change: impl Fn(f32) -> f32) -> Result<Vec<u8>> {
+    match method {
+        "meters" => Ok(panel::fields(&[
+            ("gr", readings.get(GR) as f64),
+            ("input", readings.get(IN) as f64),
+            ("output", readings.get(OUT) as f64),
+        ])),
+        "curve" => {
+            let n = panel::count(data, 61, 1000);
+            let points = (0..n).map(|i| {
+                let level = -60.0 + 60.0 * i as f32 / (n - 1) as f32;
+                (level + change(level)) as f64
+            });
+            Ok(panel::numbers(points, 2))
+        }
+        _ => anyhow::bail!("this device answers `meters` and `curve`, not `{method}`"),
     }
 }
 

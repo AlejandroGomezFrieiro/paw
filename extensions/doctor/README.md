@@ -202,9 +202,10 @@ answer.
   it was, with the playhead at the same place.
 - The checks that only read (1, 3, 6, 9, and 8 with no plugin named) do not
   put the project aside.
-- While your project is aside, a copy is in `doctor/open-project.json` in
-  the state directory. paw removes it when your project returns. If paw
-  stops in that time, that file is your project: open it with `:edit`.
+- While your project is aside, a safety copy of it is in
+  `doctor-open-project.json` in the folder of safety copies. paw removes it
+  when your project returns. If paw stops in that time, `:recover` offers
+  it.
 - Autosave is off during the run, and on again after it.
 - Plugins on your parts stop while the project is aside, and start again
   when it returns.

@@ -106,10 +106,9 @@ end
 function M.roots()
   local roots = {}
   for dir in (paw.opt.sampler_libraries or ""):gmatch("[^:]+") do
-    roots[#roots + 1] = (dir:gsub("^~", os.getenv("HOME") or "~"))
+    roots[#roots + 1] = paw.util.expand_path(dir)
   end
-  local data = os.getenv("XDG_DATA_HOME") or ((os.getenv("HOME") or ".") .. "/.local/share")
-  roots[#roots + 1] = data .. "/paw/instruments"
+  roots[#roots + 1] = paw.api.env().data_dir .. "/instruments"
   return roots
 end
 

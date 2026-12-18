@@ -20,8 +20,9 @@ local type Portion = contracts.NotePortion
 --- (`info`: a read of it costs a scan of its moves), the time axis of the
 --- editor in the clip's beats (`axis`, `from` and `to` the beats that
 --- show), `x(beat)` the column of a beat of the clip, the size, the
---- cursor's beat, the note under the cursor (`under_place` in
---- `under_portion`), the colors of the part and the lines of the ruler.
+--- cursor's beat, the note under the cursor (`under_note`, its place
+--- `under_place` in `under_portion`), the colors of the part and the lines
+--- of the ruler.
 --- `chosen` holds the notes chosen in the editor (nil when none), and
 --- `pitch` keeps the lanes of notes to the notes of one pitch (nil: all).
 --- `played(portion)` gives the changes that the modifier stack makes in
@@ -42,6 +43,7 @@ local record Context
   width: integer
   rows: integer
   cursor: number
+  under_note: types.Note
   under_place: integer
   under_portion: Portion
   hue: draw.Hue
@@ -57,6 +59,11 @@ end
 --- that a clip has data for. `choices` takes the clip of the editor: the
 --- lanes of a parameter are the parameters of the devices of its part.
 --- `draw` draws a lane and gives the text at the right of its first row.
+--- A kind can describe its lane in place of `draw`, and the painter of the
+--- kernel then draws it: `along` gives what the lane shows along its time
+--- (its marks and a level in each column), and `here` gives what it shows
+--- of the cursor (the text at the right, a line of texts, the mark that is
+--- lit, a cell). A move of the cursor asks only `here` again.
 --- `describe` gives what `K` says in the lane.
 --- `curve` gives the address of the curve that the lane shows
 --- (`paw.curves`), for the keys of the curve editor, or nil when it shows
@@ -76,6 +83,8 @@ local record Kind
   choices: function(clip: objects.Clip): {Lane}
   used: function(clip: objects.Clip): {Lane}
   draw: function(ctx: Context): string
+  along: function(ctx: Context): types.RollLaneAlong
+  here: function(ctx: Context): types.RollLaneHere
   picture: function(ctx: Context): boolean
   describe: function(lane: Lane, clip: objects.Clip): contracts.Description
   curve: function(lane: Lane, clip: objects.Clip): string
@@ -474,6 +483,65 @@ function M.pictures(buf: Buf, frame: Frame)
   end
 end
 
+--- A bar from the bottom of `rows` rows of `buf` in column `x`, `level`
+--- eighths of a row high.
+function M.bar(buf: Buf, x: integer, rows: integer, level: number, style: string)
+  local eighths = draw.g.eighths
+  for row = 0, rows - 1 do
+    local amount = level - (rows - 1 - row) * 8
+    if amount >= 1 then
+      buf:text(x, row, eighths[math.min(8, math.floor(amount))], style)
+    end
+  end
+end
+
+--- Whether the painter of the kernel draws the lanes of `kind` from what
+--- the kind describes (`along` and `here`).
+function M.described(kind: Kind): boolean
+  return kind ~= nil and (kind.along ~= nil or kind.here ~= nil)
+end
+
+--- Draw the marks and the levels of `along` into the cells of `ctx`, the
+--- mark that `lit` names in its own group, as the painter of the kernel
+--- draws them (crates/paw-core/src/painter/roll/lane.rs).
+local function draw_along(ctx: Context, along: types.RollLaneAlong, lit: types.RollLaneLit)
+  local levels = along.levels
+  if levels then
+    for x = 0, math.min(ctx.width, #levels.columns) - 1 do
+      local level = levels.columns[x + 1]
+      if level >= 0 then
+        M.bar(ctx.buf, x, ctx.rows, util.clamp(level, 0, 1) * ctx.rows * 8, levels.style)
+      end
+    end
+  end
+  local last = -1
+  for _, mark in ipairs(along.marks or {}) do
+    local x = math.max(ctx.axis:x_of(mark.beat), last + 1)
+    if x < ctx.width and x >= 0 then
+      local is_lit = lit and mark.note == lit.note and mark.index == lit.index
+      ctx.buf:text(x, 0, mark.text, is_lit and lit.style or mark.style)
+      last = x + api.str_width(mark.text)
+    end
+  end
+end
+
+--- Draw a lane of a kind that describes it (`along` and `here`) into the
+--- cells of `ctx`. Gives the text at the right of its first row.
+local function draw_described(kind: Kind, ctx: Context): string
+  local here = kind.here and kind.here(ctx) or {}
+  if kind.along then
+    draw_along(ctx, kind.along(ctx), here.lit)
+  end
+  for _, span in ipairs(here.line or {}) do
+    ctx.buf:text(span.x, 0, span.text, span.style)
+  end
+  local cell = here.cell
+  if cell and cell.x >= 0 and cell.x < ctx.width and cell.row >= 0 and cell.row < ctx.rows then
+    ctx.buf:fill(cell.x, cell.row, 1, 1, nil, cell.style)
+  end
+  return here.text
+end
+
 --- Draw the `i`th lane of `frame` into `buf`: its rows in the lane's
 --- color, its name in the column of names (a button that opens the lane's
 --- menu), the lines of the bars, what its kind draws, and the kind's text
@@ -500,7 +568,13 @@ local function paint_lane(buf: Buf, frame: Frame, i: integer, placed: Placed)
   end
   local kind = kinds[placed.lane.kind]
   if kind then
-    local text = kind.draw(context_of(frame, cells, placed, focused))
+    local ctx = context_of(frame, cells, placed, focused)
+    local text: string
+    if M.described(kind) then
+      text = draw_described(kind, ctx)
+    else
+      text = kind.draw(ctx)
+    end
     if text then
       cells:text(math.max(0, width - api.str_width(text)), 0, text, focused and "Bright" or "VelocityLane")
     end

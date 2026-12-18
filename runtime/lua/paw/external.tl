@@ -14,23 +14,17 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
-local type partial = require("paw.partial")
 local type UiModule = require("paw.ui")
-local type KeymapModule = require("paw.keymap")
 
 --- paw/views/cmdline.lua, as far as this module calls it.
 local record Cmdline
   ask_key: function(prompt: string, on_key: function(key: string))
 end
 
-local record Paw is partial.Paw
-  ui: UiModule
-  keymap: KeymapModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local record M
@@ -65,7 +59,7 @@ function M.reload()
   local paths = api.project_changed_files()
   local ok, err = pcall(api.project_reload) as (boolean, string)
   if not ok then
-    local reason = tostring(err):gsub("^[^:]*:%d+: ", "")
+    local reason = messages.reason(err)
     paw.notify("could not read the project again: " .. reason, "error")
     return
   end

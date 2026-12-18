@@ -12,6 +12,7 @@ local type ActionModule = require("paw.action")
 local type AddressModule = require("paw.address")
 local type AnnotationModule = require("paw.annotation")
 local type AttrModule = require("paw.attr")
+local type AudioModule = require("paw.audio")
 local type AuditionModule = require("paw.audition")
 local type AutosaveModule = require("paw.autosave")
 local type AxisModule = require("paw.axis")
@@ -27,8 +28,10 @@ local type CommandModule = require("paw.command")
 local type CommandsModule = require("paw.commands")
 local type CompleteModule = require("paw.complete")
 local type ContractsModule = require("paw.contracts")
+local type ControlsModule = require("paw.controls")
 local type CursorModule = require("paw.cursor")
 local type CurvesModule = require("paw.curves")
+local type DeviceRowsModule = require("paw.device_rows")
 local type DiagnosticModule = require("paw.diagnostic")
 local type DrawModule = require("paw.draw")
 local type EditModule = require("paw.edit")
@@ -36,6 +39,7 @@ local type EditorModule = require("paw.editor")
 local type EventsModule = require("paw.events")
 local type ExModule = require("paw.ex")
 local type ExportModule = require("paw.export")
+local type ExtModule = require("paw.ext")
 local type ExternalModule = require("paw.external")
 local type ExtmarksModule = require("paw.extmarks")
 local type FoldsModule = require("paw.folds")
@@ -44,11 +48,13 @@ local type FreezeModule = require("paw.freeze")
 local type FreezeBlockModule = require("paw.freeze_block")
 local type FrontendModule = require("paw.frontend")
 local type FsModule = require("paw.fs")
+local type FxModule = require("paw.fx")
 local type GraphModule = require("paw.graph")
 local type GrepModule = require("paw.grep")
 local type GroupsModule = require("paw.groups")
 local type HarmonyModule = require("paw.harmony")
 local type HeadsModule = require("paw.heads")
+local type HealthModule = require("paw.health")
 local type HelpModule = require("paw.help")
 local type HooksModule = require("paw.hooks")
 local type InsertModule = require("paw.insert")
@@ -60,6 +66,7 @@ local type LaneDeriveModule = require("paw.lane_derive")
 local type LanesModule = require("paw.lanes")
 local type LangModule = require("paw.lang")
 local type LayoutModule = require("paw.layout")
+local type LearnModule = require("paw.learn")
 local type LimitModule = require("paw.limit")
 local type LoadingModule = require("paw.loading")
 local type LspModule = require("paw.lsp")
@@ -82,6 +89,8 @@ local type NotesModule = require("paw.notes")
 local type ObjectsModule = require("paw.objects")
 local type OptionModule = require("paw.options")
 local type PanesModule = require("paw.panes")
+local type ParamsModule = require("paw.params")
+local type PartKindsModule = require("paw.part_kinds")
 local type PartcolumnModule = require("paw.partcolumn")
 local type PickModule = require("paw.pick")
 local type PlotModule = require("paw.plot")
@@ -100,6 +109,7 @@ local type RenderModule = require("paw.render")
 local type RolesModule = require("paw.roles")
 local type RollClipsModule = require("paw.roll_clips")
 local type RollDrawModule = require("paw.roll_draw")
+local type RoutesModule = require("paw.routes")
 local type RulerModule = require("paw.ruler")
 local type SceneModule = require("paw.scene")
 local type ScopeModule = require("paw.scope")
@@ -111,6 +121,7 @@ local type SnippetModule = require("paw.snippet")
 local type StatuslineModule = require("paw.statusline")
 local type StepModule = require("paw.step")
 local type StoreModule = require("paw.store")
+local type StretchModule = require("paw.stretch")
 local type SurfaceModule = require("paw.surface")
 local type TakesModule = require("paw.takes")
 local type TemplatesModule = require("paw.templates")
@@ -118,6 +129,7 @@ local type TempoModule = require("paw.tempo")
 local type TempolaneModule = require("paw.tempolane")
 local type TextbufModule = require("paw.textbuf")
 local type ThemeModule = require("paw.theme")
+local type TimeModule = require("paw.time")
 local type TimegridModule = require("paw.timegrid")
 local type TimersModule = require("paw.timers")
 local type UiModule = require("paw.ui")
@@ -136,9 +148,10 @@ global record paw
    action: ActionModule
    add_part: function(opts?: ObjectsModule.PartInput): ObjectsModule.Part
    address: AddressModule
+   after_turn: function(fn: function())
    annotation: AnnotationModule
    attr: AttrModule
-   audio: Untyped
+   audio: AudioModule
    audition: AuditionModule
    autosave: AutosaveModule
    axis: AxisModule
@@ -159,12 +172,12 @@ global record paw
    commands: CommandsModule
    complete: CompleteModule
    contracts: ContractsModule
-   controls: Partial.Controls
+   controls: ControlsModule
    cursor: CursorModule
    curves: CurvesModule
    defer: function(fn: function(), ms?: number): integer
    device: function(id: integer): ObjectsModule.Device
-   device_rows: Untyped
+   device_rows: DeviceRowsModule
    device_types: function(): {types.DeviceType}
    diagnostic: DiagnosticModule
    draw: DrawModule
@@ -175,7 +188,7 @@ global record paw
    every: function(ms: number, fn: function()): integer
    ex: ExModule
    export: ExportModule
-   ext: Partial.Ext
+   ext: ExtModule
    external: ExternalModule
    extmarks: ExtmarksModule
    failure: function(err: string): string
@@ -187,13 +200,13 @@ global record paw
    freeze_block: FreezeBlockModule
    frontend: FrontendModule
    fs: FsModule
-   fx: Untyped
+   fx: FxModule
    graph: GraphModule
    grep: GrepModule
    groups: GroupsModule
    harmony: HarmonyModule
    heads: HeadsModule
-   health: Partial.Health
+   health: HealthModule
    help: HelpModule
    hooks: HooksModule
    import_audio: Untyped
@@ -212,7 +225,7 @@ global record paw
    lang: LangModule
    layout: LayoutModule
    layouts: {string: LayoutModule.Spec}
-   learn: Untyped
+   learn: LearnModule
    limit: LimitModule
    loading: LoadingModule
    lsp: LspModule
@@ -243,9 +256,9 @@ global record paw
    opt: OptionModule.Opt
    option: OptionModule
    panes: PanesModule
-   params: Untyped
+   params: ParamsModule
    part: function(which: number | string): ObjectsModule.Part
-   part_kinds: Partial.PartKinds
+   part_kinds: PartKindsModule
    partcolumn: PartcolumnModule
    parts: function(): {ObjectsModule.Part}
    pick: PickModule
@@ -270,7 +283,7 @@ global record paw
    roles: RolesModule
    roll_clips: RollClipsModule
    roll_draw: RollDrawModule
-   routes: Untyped
+   routes: RoutesModule
    ruler: RulerModule
    scene: SceneModule
    scope: ScopeModule
@@ -284,7 +297,7 @@ global record paw
    statusline: StatuslineModule
    step: StepModule
    store: StoreModule
-   stretch: Untyped
+   stretch: StretchModule
    surface: SurfaceModule
    tab: LayoutModule.Tabs
    takes: TakesModule
@@ -293,7 +306,7 @@ global record paw
    tempolane: TempolaneModule
    textbuf: TextbufModule
    theme: ThemeModule
-   time: ObjectsModule.Time
+   time: TimeModule
    timegrid: TimegridModule
    timers: TimersModule
    toml: Untyped

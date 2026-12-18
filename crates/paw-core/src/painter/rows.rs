@@ -13,6 +13,7 @@ use super::body::{BodyCells, Timeline, ground, scope_edges};
 use super::canvas::{Area, Canvas};
 use super::head::HeadCells;
 use super::{Decline, Look, Sources, hue};
+use crate::cast;
 use crate::model::{Id, Lane, LaneBase, Part, SendParam, Target};
 use crate::session::Session;
 
@@ -176,7 +177,7 @@ pub(super) fn curve(canvas: &mut Canvas, area: Area, rows: i32, values: &[Option
                     continue;
                 };
                 let level = (rows * 3 - 1).min(steps_of(*value, rows * 3));
-                canvas.text(area, column, rows - 1 - level / 3, set[usize::try_from(level % 3).unwrap_or(0)], style);
+                canvas.text(area, column, rows - 1 - level / 3, set[cast::count(level % 3)], style);
             }
             return;
         }
@@ -205,7 +206,7 @@ pub(super) fn curve(canvas: &mut Canvas, area: Area, rows: i32, values: &[Option
         let side = sx % 2;
         for r in a..=b {
             let bit = match glyphs {
-                CurveGlyphs::Braille => BRAILLE_DOTS[usize::try_from(side).unwrap_or(0)][usize::try_from(r % 4).unwrap_or(0)],
+                CurveGlyphs::Braille => BRAILLE_DOTS[cast::count(side)][cast::count(r % 4)],
                 _ => 1 << ((r % 3) * 2 + side),
             };
             let key = (r / sub) * width + sx / 2;

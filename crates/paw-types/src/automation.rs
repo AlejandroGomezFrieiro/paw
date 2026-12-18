@@ -14,9 +14,10 @@ pub fn value_at(points: &[(f64, f64)], beat: f64) -> Option<f64> {
     }
 }
 
-/// The index of the state in force at `beat`: that of the last point at
-/// or before it, the first point's before the first. None with no points.
-pub fn state_at(points: &[(f64, u32)], beat: f64) -> Option<u32> {
+/// The value held at `beat` by a lane whose points each hold to the next
+/// one (a state lane, or a lane of a switch): that of the last point at or
+/// before it, the first point's before the first. None with no points.
+pub fn state_at<T: Copy>(points: &[(f64, T)], beat: f64) -> Option<T> {
     let next = points.partition_point(|p| p.0 <= beat);
     match next.checked_sub(1) {
         Some(i) => Some(points[i].1),
@@ -25,7 +26,7 @@ pub fn state_at(points: &[(f64, u32)], beat: f64) -> Option<u32> {
 }
 
 /// The beat of the first point after `beat`, if any.
-pub fn next_point(points: &[(f64, u32)], beat: f64) -> Option<f64> {
+pub fn next_point<T>(points: &[(f64, T)], beat: f64) -> Option<f64> {
     let next = points.partition_point(|p| p.0 <= beat);
     points.get(next).map(|p| p.0)
 }
@@ -37,7 +38,7 @@ mod tests {
     #[test]
     fn states_hold_to_the_next_point() {
         let points = [(4.0, 1), (8.0, 0), (8.0, 2)];
-        assert_eq!(state_at(&[], 1.0), None);
+        assert_eq!(state_at::<u32>(&[], 1.0), None);
         assert_eq!(
             state_at(&points, 0.0),
             Some(1),

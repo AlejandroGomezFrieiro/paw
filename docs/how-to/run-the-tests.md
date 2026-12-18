@@ -828,12 +828,15 @@ Run `nix flake check`, which builds paw and runs the following checks:
   last finding of a lint in a module, clippy fails until you delete that
   line, so the list of debts only gets shorter.
 - rustfmt, which reports what it finds and does not fail.
+- The check for WebAssembly (`tools/wasmcheck.sh`), which fails when
+  `paw-scene` or `paw-model` does not build for `wasm32-unknown-unknown`.
+  Run the script in the dev shell to check it before a push.
 - The pattern rules of the Rust code (`tools/rustlint.sh`), which run
   `ast-grep scan` and `ast-grep test` on the rules in `tools/ast-grep`. The
   rules refuse a function that only gives a constant, a
   `#[serde(default = "...")]`, a helper such as `is_zero`, `deny(warnings)` in
   the source, a module of
-  the model that names a higher layer, a field of paw-core's `Session`
+  the model in `paw-model` that names a higher module of that crate, a field of paw-core's `Session`
   that is not a group of state from a module of its own, and the name
   `Session` in a module that keeps the state of a part of the session. The rule of `tools/ast-grep/writes`
   refuses a write of a file in paw-core that does not claim its path,

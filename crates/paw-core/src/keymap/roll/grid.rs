@@ -43,6 +43,10 @@ pub(crate) struct NoteGrid {
     /// The step of a line, or none for the bar lines alone.
     #[serde(default)]
     pub step: Option<Step>,
+    /// With no step, the bars of a cell: 0 or 1 for one bar, or a group of
+    /// 2, 4, 8 or 16 bars that starts again at each meter change.
+    #[serde(default)]
+    pub bars: i64,
     /// The ticks that the second line of each pair moves later.
     #[serde(default)]
     pub swing: i64,
@@ -54,11 +58,12 @@ pub(crate) struct NoteGrid {
 const FOUR: Meter = Meter { tick: 0, num: 4, den: 4 };
 
 impl NoteGrid {
-    /// True when each step and each bar is one tick or more: the walk
-    /// divides by them.
+    /// True when each step and each bar is one tick or more, as the walk
+    /// divides by them, and a group is 16 bars or fewer, as the walk
+    /// multiplies a bar by it.
     pub(crate) fn is_valid(&self) -> bool {
         let step = self.step.is_none_or(|step| step.num > 0 && step.den > 0);
-        step && self.meter.iter().all(|meter| meter.num > 0 && meter.den > 0)
+        step && (0..=16).contains(&self.bars) && self.meter.iter().all(|meter| meter.num > 0 && meter.den > 0)
     }
 
     /// The bar that holds the tick `t`: its start, and the start of the
@@ -70,6 +75,22 @@ impl NoteGrid {
         let start = meter.tick + (t - meter.tick).div_euclid(length) * length;
         let after = self.meter.get(at + 1).map_or(start + length, |change| (start + length).min(change.tick));
         (start, after)
+    }
+
+    /// The group of `bars` bars that holds the tick `t`: its start, and
+    /// the start of the next group.
+    fn group(&self, t: i64) -> (i64, i64) {
+        let (start, after) = self.bar(t);
+        if self.bars <= 1 {
+            return (start, after);
+        }
+        let at = self.meter.partition_point(|m| m.tick <= t).saturating_sub(1);
+        let meter = self.meter.get(at).copied().unwrap_or(FOUR);
+        let length = meter.bar();
+        let index = (start - meter.tick).div_euclid(length);
+        let first = meter.tick + index.div_euclid(self.bars) * self.bars * length;
+        let last = self.meter.get(at + 1).map_or(first + self.bars * length, |change| (first + self.bars * length).min(change.tick));
+        (first, last)
     }
 
     /// The line `j` of the bar from `start` up to `after`, or none when the
@@ -87,8 +108,8 @@ impl NoteGrid {
         if t <= 0 {
             return 0;
         }
+        let Some(step) = self.step else { return self.group(t).0 };
         let (start, after) = self.bar(t);
-        let Some(step) = self.step else { return start };
         let j = ((t - start) * step.den).div_euclid(step.num);
         let line = (j.max(1) - 1..=j + 1).rev().find_map(|i| self.note_line(step, start, after, i).filter(|&at| at <= t));
         line.unwrap_or(start).max(0)
@@ -99,11 +120,14 @@ impl NoteGrid {
         if t <= 0 {
             return 0;
         }
+        let Some(step) = self.step else {
+            let (start, after) = self.group(t);
+            return if t == start { start } else { after };
+        };
         let (start, after) = self.bar(t);
         if t == start {
             return start;
         }
-        let Some(step) = self.step else { return after };
         let j = ((t - start) * step.den).div_euclid(step.num);
         (j..=j + 2).find_map(|i| self.note_line(step, start, after, i).filter(|&at| at >= t)).unwrap_or(after)
     }
@@ -132,7 +156,7 @@ impl NoteGrid {
         match self.step {
             Some(step) => step.num as f64 / step.den as f64,
             None => {
-                let (start, after) = self.bar(0);
+                let (start, after) = self.group(0);
                 (after - start) as f64
             }
         }

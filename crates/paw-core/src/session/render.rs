@@ -37,10 +37,12 @@ use super::encode::{self, Quality};
 use super::file_marks::FileMarks;
 use super::tags::Tags;
 use super::statelanes::{self, Stop};
-use super::{RenderOpts, Session, check_sample_rate};
+use super::Session;
+use super::engine::check_sample_rate;
+use super::deadline::{LOAD_WAIT, SOUND_WAIT};
 use super::freezing::Target;
 use crate::bake::scheduler::{Made, Task};
-use crate::freeze::Fader;
+use crate::model::freeze::Fader;
 use crate::model::{Id, Project};
 use crate::sync::{LiveDevices, Mapper, Mirror, SyncTarget};
 
@@ -49,7 +51,7 @@ mod job;
 mod span;
 mod thread;
 
-pub(crate) use format::{Format, format_of, formats_json};
+pub(crate) use format::{Format, RenderFormat, format_of, formats};
 pub(super) use job::Job;
 pub(crate) use span::{Progress, Span, Spans, Waits};
 use job::{Ended, JobStart, Owner, Polled};
@@ -59,6 +61,111 @@ use thread::{Encode, Plan, run};
 /// Seconds a render goes on after its end at most: ten minutes is more
 /// than any reverb or delay rings for.
 const MAX_TAIL: f64 = 600.0;
+
+/// What `paw.api.render` and `render_start` take: `start` and `end` in
+/// beats, `tail` and `settle` in seconds.
+#[derive(Clone, Deserialize, schemars::JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+#[schemars(rename = "RenderOptions")]
+pub(crate) struct RenderOpts {
+    pub start: f64,
+    /// Beat to stop at. Defaults to the end of the last clip.
+    pub end: Option<f64>,
+    /// Extra seconds after `end`, for release and delay tails.
+    pub tail: f64,
+    pub sample_rate: Option<u32>,
+    /// 16 or 24 for integer PCM, 32 for float.
+    pub bits: u16,
+    /// Only these parts, heard at `tap`: a stem. All when empty.
+    pub parts: Vec<Id>,
+    /// This part and what feeds it, before its fader, and nothing else:
+    /// what freezing it plays (see [`crate::model::freeze::alone`]).
+    pub freeze: Option<Id>,
+    /// This block of a subproject (a nest clip) as it plays into its row,
+    /// and nothing else: what freezing the block plays (see
+    /// [`crate::model::freeze::block_alone`]).
+    pub block: Option<Id>,
+    /// For a `block` inside a subproject: the blocks that place it in the
+    /// song, where it has more than one place (see
+    /// [`crate::model::freeze::block_path`]).
+    pub through: Vec<Id>,
+    /// Add dither when writing 16 or 24 bits.
+    pub dither: bool,
+    /// Bring the loudest sample to this level in dB.
+    pub normalize: Option<f64>,
+    /// Bring the integrated loudness to this level in LUFS. With `normalize`
+    /// as well, the peak level is a ceiling the loudness gives way to.
+    pub loudness: Option<f64>,
+    /// Raise or lower the whole file by this many dB, as measured
+    /// elsewhere: one gain for each file of a set of stems, so that the
+    /// set still adds up to the mix. It does not go with `normalize` or
+    /// `loudness`.
+    pub gain: Option<f64>,
+    /// How many channels the file has: see [`Channels`].
+    pub channels: Channels,
+    /// Where in the signal the render listens: see [`Tap`]. `master`
+    /// when not given.
+    pub tap: Option<Tap>,
+    /// The older word for `tap`: false is `tap = groups`. `paw.render`
+    /// still takes it.
+    pub master: bool,
+    /// Threads to render on, when not as many as the session uses. The file
+    /// is the same whatever the number.
+    pub threads: Option<usize>,
+    /// Whether devices at rest sleep through silence, when not as the
+    /// session has it. The file is the same either way.
+    pub sleep: Option<bool>,
+    /// For MP3, Ogg Vorbis and Opus: "low", "medium", "high" (the default)
+    /// or "best"; or a bitrate in kbit/s instead. They need ffmpeg, which is
+    /// `ffmpeg` when it is not on the PATH.
+    pub quality: Option<String>,
+    pub bitrate: Option<u32>,
+    pub ffmpeg: Option<String>,
+    /// What the file is tagged with, over the project's own
+    /// (`project.meta.tags`): see [`Tags`].
+    pub tags: Tags,
+    /// Write the marks of the song into the file: in a WAV, a cue point for
+    /// each mark and region; in a FLAC, MP3, Ogg or Opus file, a chapter
+    /// for each mark of the kind `chapter`. When not given, a WAV has no
+    /// cue points and the other formats have their chapters.
+    pub marks: Option<bool>,
+    /// The most seconds a render waits for plugins to be ready: at its
+    /// start, and after a state lane gives one a saved state. It waits
+    /// until no thread of a plugin's own works and no plugin says that it
+    /// is busy (`paw.busy`).
+    pub settle: f64,
+}
+
+impl Default for RenderOpts {
+    fn default() -> Self {
+        Self {
+            start: 0.0,
+            end: None,
+            tail: 1.0,
+            sample_rate: None,
+            bits: 24,
+            parts: Vec::new(),
+            freeze: None,
+            block: None,
+            through: Vec::new(),
+            dither: false,
+            normalize: None,
+            loudness: None,
+            gain: None,
+            channels: Channels::Stereo,
+            tap: None,
+            master: true,
+            threads: None,
+            sleep: None,
+            quality: None,
+            bitrate: None,
+            ffmpeg: None,
+            tags: Tags::default(),
+            marks: None,
+            settle: 5.0,
+        }
+    }
+}
 
 /// An engine built for a render, with what the render needs from the sync.
 struct BuiltEngine {
@@ -117,8 +224,9 @@ pub(crate) struct SpanStart {
 /// ```text
 /// clips -> devices -> [pre] -> fader, pan, mute -> [post] -> groups, returns -> [groups] -> master -> [master]
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "RenderTap")]
 pub(crate) enum Tap {
     /// The parts' clips and devices, and the parts that feed them.
     Pre,
@@ -146,8 +254,9 @@ impl Tap {
 
 /// The channels of a rendered file (`channels=`). paw is stereo inside, so
 /// each choice starts from the two sides that the render hears.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(rename = "RenderChannels")]
 pub(crate) enum Channels {
     /// Two channels, as you hear it.
     #[default]
@@ -200,10 +309,10 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
             bail!("a freeze renders before the fader: it takes no tap=");
         }
         if let Some(id) = opts.freeze {
-            crate::freeze::alone(project, id)?;
+            crate::model::freeze::alone(project, id)?;
         }
         if let Some(clip) = opts.block {
-            crate::freeze::block_alone(project, clip, &opts.through)?;
+            crate::model::freeze::block_alone(project, clip, &opts.through)?;
         }
         bypass_master(project);
         return Ok(());
@@ -217,8 +326,8 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
         Tap::Pre | Tap::Post if parts.is_empty() => {
             bail!("tap={} is a point on a part: name the parts with parts=", tap.name())
         }
-        Tap::Pre => crate::freeze::parts_alone(project, &parts, Fader::Out)?,
-        Tap::Post => crate::freeze::parts_alone(project, &parts, Fader::In)?,
+        Tap::Pre => crate::model::freeze::parts_alone(project, &parts, Fader::Out)?,
+        Tap::Post => crate::model::freeze::parts_alone(project, &parts, Fader::In)?,
         Tap::Groups | Tap::Master if parts.is_empty() => {}
         // As when they are soloed.
         Tap::Groups | Tap::Master => {
@@ -363,7 +472,7 @@ impl Session {
         format_of(path, opts.ffmpeg.as_deref())?;
         // Every plugin is needed: wait for those still being made, and
         // refuse, naming it, one that did not load.
-        self.await_loads(Duration::from_secs(60))?;
+        self.await_loads(LOAD_WAIT)?;
         self.capture_states();
         let project = self.doc.project.clone();
         // The file's tags are the project's, over which the render's own
@@ -473,7 +582,7 @@ impl Session {
         select_render_parts(&mut project, opts)?;
         let (sample_rate, frames) = self.span_extent(&project, opts, work)?;
         fits(sample_rate, frames)?;
-        self.await_decodes(&project, sample_rate, Duration::from_secs(120))?;
+        self.await_decodes(&project, sample_rate, SOUND_WAIT)?;
         for (id, length) in super::stretching::length_fixes(&project, &self.sounds.audio.corrections) {
             if let Some(clip) = project.clip_mut(id) {
                 clip.length = length;
@@ -481,7 +590,7 @@ impl Session {
         }
         let (sample_rate, frames) = self.span_extent(&project, opts, work)?;
         fits(sample_rate, frames)?;
-        self.await_stretches(&project, sample_rate, Duration::from_secs(120))?;
+        self.await_stretches(&project, sample_rate, SOUND_WAIT)?;
         Ok((project, sample_rate, frames))
     }
 
@@ -639,7 +748,7 @@ impl Session {
         let target = SyncTarget { sample_rate: sample_rate as f32, offline: true, waker, bell: paw_engine::Bell::none() };
         let mut ctx = self.sync_ctx(Some(&mut live), target);
         mirror.bring(project.clone(), &mut ctx, &mut send, &mut Vec::new());
-        let mapper = &mirror.map;
+        let mapper = mirror.map();
         let unchanged = self.unchanged(project, mapper);
         Ok(BuiltEngine {
             unchanged,

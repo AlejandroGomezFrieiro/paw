@@ -7,7 +7,6 @@ use proptest::collection::{btree_map, vec};
 use proptest::prelude::*;
 
 use super::{EncodeOpts, decode, encode};
-use crate::props::config;
 
 /// The digits after the point that the DAWproject writer gives a number.
 const DIGITS: usize = 12;
@@ -127,7 +126,7 @@ fn check(want: &Element, got: &Table) -> mlua::Result<()> {
 }
 
 proptest! {
-    #![proptest_config(config())]
+    #![proptest_config(paw_test_support::proptest_config())]
 
     /// A tree written as a DAWproject file (indented, numbers with 12
     /// digits) and read again gives its names, attributes, text and

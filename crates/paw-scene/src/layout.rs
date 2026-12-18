@@ -468,7 +468,7 @@ impl<'a, F: FnMut(usize, i32) -> Option<i32>> Layout<'a, F> {
 /// The whole units under `value`, held in the range of `i32`. A value that
 /// is not a number gives 0.
 #[expect(clippy::cast_possible_truncation, reason = "the value is floored and clamped to the range of i32 first")]
-fn floor_units(value: f64) -> i32 {
+pub(crate) fn floor_units(value: f64) -> i32 {
     if value.is_nan() {
         return 0;
     }

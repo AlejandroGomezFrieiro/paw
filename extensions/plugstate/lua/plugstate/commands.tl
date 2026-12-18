@@ -122,10 +122,6 @@ local function text_of(ctx: Context): string
   return text
 end
 
-local function home(path: string): string
-  return (path:gsub("^~", os.getenv("HOME") or "~"))
-end
-
 local exists = api.fs_exists
 
 -- The slot that `slot=<key>` names (the first without it), or a warning.
@@ -149,7 +145,7 @@ command(
     if not slot then
       return
     end
-    local path = home(text)
+    local path = paw.util.expand_path(text)
     if slot.kind ~= "file" and text ~= "" then
       load_file(id, slot, text)
       return
@@ -192,7 +188,7 @@ local function at_state(id: integer, ctx: Context): types.LaneState, string, str
     return nil, "no " .. (key or "file") .. " to set (`:plugstate.info` lists them)", "warn"
   end
   local value = text
-  if slot.kind == "file" and not exists(home(text)) then
+  if slot.kind == "file" and not exists(paw.util.expand_path(text)) then
     local found: {File} = text ~= "" and plugstate.search(slot, text) or {}
     if #found ~= 1 then
       return nil,
@@ -482,10 +478,10 @@ command(
 local function dmap(lhs: string, rhs: string, desc: string)
   paw.keymap.set(lhs, rhs, {view = "inspector", desc = desc})
 end
-dmap(")m", "plugstate.next", "Load the next file of the folder (model, impulse response)")
-dmap("(m", "plugstate.prev", "Load the previous file of the folder")
+dmap("]m", "plugstate.next", "Load the next file of the folder (model, impulse response)")
+dmap("[m", "plugstate.prev", "Load the previous file of the folder")
 dmap("<localleader>m", "plugstate.load", "Choose a file for the plugin (model, impulse response), each heard")
 dmap("<localleader>s", "plugstate.snapshot", "Keep the plugin's whole state as a snapshot")
 dmap("<localleader>v", "plugstate.recall", "Bring back a snapshot, each heard")
-dmap(")v", "plugstate.recall_next", "Bring back the next snapshot")
-dmap("(v", "plugstate.recall_prev", "Bring back the previous snapshot")
+dmap("]v", "plugstate.recall_next", "Bring back the next snapshot")
+dmap("[v", "plugstate.recall_prev", "Bring back the previous snapshot")

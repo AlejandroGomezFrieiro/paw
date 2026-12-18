@@ -36,6 +36,10 @@ use std::rc::Rc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::closing::Closing;
+use crate::view_state::{SeatId, WindowId};
+
+pub(crate) use crate::events::Mode;
 pub(crate) use actions::{Action, MixerMotion, Over, off_master, part_of, set_part, set_tick};
 pub(crate) use boxes::{BoxAction, only as box_only};
 pub(crate) use operators::{CursorPlace, Done, Edit, Level, Object, Operator, Region, RegionKind, Said, Target, TimeCell, settle};
@@ -46,26 +50,6 @@ pub(crate) use seats::{Fed, Native, Seats, Typed, Typing};
 
 /// The number that Lua gives a binding: the mapping that it runs.
 pub(crate) type BindingId = u32;
-
-/// A mode of the keymap.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-pub(crate) enum Mode {
-    /// Normal mode.
-    #[serde(rename = "n")]
-    Normal,
-    /// Visual mode: a selection is open.
-    #[serde(rename = "x", alias = "v")]
-    Visual,
-    /// An operator waits for a motion.
-    #[serde(rename = "o")]
-    Operator,
-    /// Insert mode.
-    #[serde(rename = "i")]
-    Insert,
-    /// A prompt has the keyboard.
-    #[serde(rename = "c")]
-    Prompt,
-}
 
 /// Who made a binding. A binding of a higher origin wins over a binding
 /// of a lower origin with the same keys, mode and scope.
@@ -357,10 +341,20 @@ pub(crate) struct Keymap {
     pub(crate) heads: HeadScopes,
 }
 
+impl Closing for Keymap {
+    fn forget_window(&mut self, seat: SeatId, window: WindowId) {
+        self.heads.forget_window(seat, window);
+    }
+
+    fn close_seat(&mut self, seat: SeatId) {
+        self.seats.close_seat(seat);
+    }
+}
+
 impl Keymap {
     /// Take the key `typed` of `seat`, or give it to Lua. In the arrange
     /// view the scope of the cursor's row `row` comes first.
-    pub(crate) fn feed(&mut self, seat: crate::view_state::SeatId, typed: Typed<'_>, row: Option<RowAt>) -> Fed {
+    pub(crate) fn feed(&mut self, seat: SeatId, typed: Typed<'_>, row: Option<RowAt>) -> Fed {
         self.seats.feed(&self.bindings, &self.heads, seat, typed, row)
     }
 }

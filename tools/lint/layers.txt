@@ -25,6 +25,7 @@ paw.role_props
 paw.untyped
 
 [data]
+paw.gestures
 # Values and helpers that know nothing of a project or a screen.
 paw.util
 paw.fs
@@ -52,11 +53,13 @@ paw.changes
 paw.options
 paw.limit
 paw.seats
+paw.grab
 paw.view_state
 paw.reads
 paw.slices
 paw.collector
 paw.derived
+paw.turn
 paw.theme
 paw.attr
 paw.startuptime
@@ -70,6 +73,8 @@ paw.cursor_focus
 # The project and what the user edits in it: parts, clips, notes, time,
 # devices, files.
 paw.songmaster
+# Bars, beats, seconds and timecode, by the tempo map.
+paw.time
 paw.objects
 # The words and the reversible prefix of a clip's modifier stack.
 paw.modifiers
@@ -136,10 +141,12 @@ paw.nest
 paw.render
 paw.freeze_block
 paw.freeze
+paw.onset_markers
 paw.bounce
 paw.audio
 paw.lane_arm
 paw.media
+paw.pack
 paw.audition
 paw.undofile
 paw.loading
@@ -214,6 +221,7 @@ paw.lazy
 
 [views]
 # What the windows show: the views, the pickers and the menus.
+paw.layout_commands
 paw.views.*
 # The lanes under the editors of clips.
 paw.editor.*
@@ -238,6 +246,7 @@ paw.window_menus
 paw.heads
 paw.heads.*
 paw.template_keys
+paw.ripple_keys
 
 [frontends]
 # The terminal and the clients of the control socket.

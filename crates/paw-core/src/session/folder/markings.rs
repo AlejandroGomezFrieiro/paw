@@ -5,7 +5,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::model::nest::tests::{add_nest, song};
+use crate::model::nest::fixtures::{add_nest, song};
 use crate::model::{KeyChange, Mark, Markings, NestId, Region};
 use crate::session::project_files::MemoryFiles;
 

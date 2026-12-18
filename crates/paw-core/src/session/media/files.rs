@@ -2,10 +2,11 @@
 //! names them by.
 
 use std::collections::BTreeSet;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::model::{Clip, ClipContent, Part, Project, Sound};
+use crate::session::folder::tidy;
 
 /// The files of a clip's other audio takes (`Clip::takes`; the take that
 /// plays is the clip's own file).
@@ -168,24 +169,7 @@ pub(crate) fn derived_files(project: &Project) -> BTreeSet<PathBuf> {
 /// The directory a project file is in, as an absolute path.
 pub(super) fn project_dir(path: &Path) -> PathBuf {
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    path.parent().map(Path::to_path_buf).unwrap_or_default()
-}
-
-/// `path` without `.` and `..` steps, so that prefixes compare as they should.
-pub(super) fn tidy(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                if !out.pop() {
-                    out.push("..");
-                }
-            }
-            other => out.push(other),
-        }
-    }
-    out
+    crate::session::folder::dir_of(&path)
 }
 
 /// The project as it is written to `path`: files inside the project's

@@ -12,8 +12,7 @@ use serde::Serialize;
 
 use super::files_watch::OwnFile;
 use super::Session;
-use crate::edits::AudioEdit;
-use crate::model::{Clip, ClipContent, Id};
+use crate::model::{AudioEdit, Clip, ClipContent, Id};
 
 /// What `paw.api.clip_reverse` gives: how many edits the clip has.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
@@ -50,10 +49,7 @@ pub(super) fn played_seconds(project: &crate::model::Project, clip: &Clip, offse
 impl Session {
     /// The file, offset and gain of an audio clip.
     pub(super) fn audio_clip(&self, id: Id) -> Result<(Arc<Clip>, PathBuf, f64, f64)> {
-        let clip = self
-            .doc.project
-            .clip(id)
-            .with_context(|| format!("no clip {id}"))?
+        let clip = self.doc.project.need_clip(id)?
             .clone();
         let Some(ClipContent::Audio { file, offset, gain, .. }) = clip.playable() else {
             return Err(not_audio(&clip, id));
@@ -71,7 +67,7 @@ impl Session {
     pub(super) fn new_media_file(&self, clip: &Clip, what: &str) -> Result<OwnFile> {
         let dir = self.media_dir();
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-        Ok(self.files_watch.own().new_wav(&dir, &format!("{}-{what}", super::file_safe(&clip.name))))
+        Ok(self.files_watch.own().new_wav(&dir, &format!("{}-{what}", super::folder::file_name(&clip.name))))
     }
 
     /// Play an audio clip backwards: a `reverse` in its edit list (or one
@@ -96,6 +92,7 @@ impl Session {
             *offset = back;
             let n = edits.len();
             std::mem::swap(&mut c.fade_in, &mut c.fade_out);
+            std::mem::swap(&mut c.fade_in_curve, &mut c.fade_out_curve);
             Ok(n)
         })?;
         Ok(ClipEdits { edits })
@@ -114,7 +111,7 @@ impl Session {
             }
             AudioEdit::Pencil { at, .. } => *at += offset,
         }
-        crate::edits::check(std::slice::from_ref(&edit))?;
+        crate::model::check_audio_edits(std::slice::from_ref(&edit))?;
         self.doc.edit(|p| {
             let c = p.clip_mut(id).context("the clip went away")?;
             let ClipContent::Audio { edits, .. } = &mut c.content else {
@@ -153,6 +150,7 @@ impl Session {
             *offset = back;
             if reversed {
                 std::mem::swap(&mut c.fade_in, &mut c.fade_out);
+                std::mem::swap(&mut c.fade_in_curve, &mut c.fade_out_curve);
             }
             Ok(n)
         })

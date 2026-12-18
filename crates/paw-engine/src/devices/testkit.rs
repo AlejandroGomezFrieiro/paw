@@ -3,7 +3,6 @@
 //! for any parameter at the ends of its range, silence after the tail, and
 //! no denormal numbers.
 
-#![allow(dead_code, reason = "each test module uses a part of the kit")]
 #![cfg_attr(test, expect(clippy::cast_lossless, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]

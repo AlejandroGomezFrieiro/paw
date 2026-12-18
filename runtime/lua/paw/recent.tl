@@ -13,14 +13,13 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
+local messages = require("paw.messages")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local pick = require("paw.pick")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type objects = require("paw.objects")
-local type CommandModule = require("paw.command")
 
 --- A project that was opened or saved: where it is, its name, and when
 --- (seconds since 1970).
@@ -42,12 +41,6 @@ local record Item
   path: string
 end
 
-local record Paw is partial.Paw
-  project: objects.Project
-  open: function(path: string)
-  command: CommandModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local record M
@@ -89,20 +82,16 @@ local function read(): {Entry}
 end
 
 local function write(list: {Entry})
-  pcall(api.fs_mkdir, (M.file:match("^(.*)/[^/]*$") or "."))
-  local handle = io.open(M.file .. ".tmp", "wb")
-  if not handle then
-    return
+  local ok, why = fs.write_json(M.file, list)
+  if not ok then
+    api.log("the list of recent projects is not kept: " .. why, "warn")
   end
-  handle:write(api.json_encode(list, true))
-  handle:close()
-  os.rename(M.file .. ".tmp", M.file)
 end
 
 local exists = api.fs_exists
 
 local function place(entry: Entry): string
-  return entry.path:match("^(.*)/[^/]*$") or "."
+  return fs.project_folder(entry.path):match("^(.*)/[^/]*$") or "."
 end
 
 --- The projects opened or saved last, newest first: `{ path, name, time }`
@@ -131,7 +120,7 @@ local function remember(path: string)
   if path:sub(1, 1) ~= "/" then
     path = (os.getenv("PWD") or ".") .. "/" .. path
   end
-  local name = path:match("([^/]+)%.[^./]*$") or path:match("([^/]+)$") or path
+  local name = fs.project_folder(path):match("([^/]+)$") or path
   local list: {Entry} = {{path = path, name = name, time = os.time()}}
   for _, entry in ipairs(read()) do
     if type(entry) == "table" and entry.path ~= path and #list < M.max then
@@ -160,7 +149,7 @@ function M.open(which: string | number): boolean
   end
   local ok, err = pcall(paw.open, path) as (boolean, string)
   if not ok then
-    local reason = tostring(err):gsub("^[^:]*:%d+: ", "")
+    local reason = messages.reason(err)
     paw.notify("could not open " .. path .. ": " .. reason, "error")
     return false
   end
@@ -206,7 +195,11 @@ paw.command(
     end
     pick("recent")
   end,
-  {desc = "Open a recent project: `recent` chooses from a list, `recent 2` opens the second"}
+  {
+    desc = "Open a recent project: `recent` chooses from a list, `recent 2` opens the second",
+    key = "<leader>pr",
+    hint = "Open a recent project",
+  }
 )
 
 -- The picker of them: `Alt-d` forgets one.

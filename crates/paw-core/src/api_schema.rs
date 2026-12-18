@@ -1,8 +1,9 @@
 //! The JSON Schema of the data that crosses `paw.api`, from the Rust types
-//! that read and write it (schemars). `paw.api.api_schema` gives it, and
-//! tools/apidoc.lua makes the records of runtime/lua/paw/types/schema.tl
-//! and the schemas of crates/paw-mcp/src/api_schema.json from it, so that
-//! the Teal records, the MCP tools and the kernel cannot differ.
+//! that read and write it (schemars). `paw.api.api_schema` gives it:
+//! tools/apidoc.lua makes the records of runtime/types/paw/types/schema.d.tl
+//! from it, and paw-mcp asks the kernel for it to type the fields of its
+//! tools, so that the Teal records, the MCP tools and the kernel cannot
+//! differ.
 //!
 //! A field or a type with the keyword `x-teal` has that Teal type: a name
 //! that runtime/lua/paw/types/base.tl defines by hand, such as `Meta`.
@@ -31,11 +32,18 @@ pub(crate) fn functions() -> Vec<crate::api::Signature> {
     described().1
 }
 
+/// Every function of `paw.api` that its areas define, with its call and
+/// its doc comment, for `paw.api.api_reference`.
+pub(crate) fn reference(lua: &mlua::Lua) -> Vec<crate::api::reference::Entry> {
+    crate::api::reference::entries(lua, &functions())
+}
+
 /// The definitions and the typed functions, from one generator, so that
 /// each name of a definition is the same in both.
 fn described() -> (Map<String, Value>, Vec<crate::api::Signature>) {
     let mut generator = SchemaGenerator::new(SchemaSettings::draft2020_12());
     let functions = crate::api::signatures(&mut generator);
+    crate::api::named_types(&mut generator);
     // What a getter gives and what its setter takes, for each kind of data.
     generator.subschema_for::<ClipView<'static>>();
     generator.subschema_for::<ClipPatch>();
@@ -143,6 +151,18 @@ pub(crate) fn constants() -> serde_json::Result<Constants> {
             "The stream kinds that the core defines when paw starts, in order.",
             generator.subschema_for::<Vec<crate::session::CoreStream>>(),
             serde_json::to_value(crate::session::CORE_STREAMS)?,
+        ),
+        constant(
+            "CLIPS",
+            "The clip kinds that the core defines, and the stream that each gives.",
+            generator.subschema_for::<Vec<crate::session::CoreClip>>(),
+            serde_json::to_value(crate::session::CORE_CLIPS)?,
+        ),
+        constant(
+            "MAX_CLOCK_PORTS",
+            "The most MIDI ports that get the song's clock.",
+            generator.subschema_for::<usize>(),
+            serde_json::to_value(paw_engine::midi_out::MAX_CLOCK_PORTS)?,
         ),
     ];
     Ok(Constants { constants, definitions: generator.take_definitions(true) })

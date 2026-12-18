@@ -10,10 +10,6 @@ local options = require("paw.options")
 local registry = require("paw.registry")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
-local type partial = require("paw.partial")
-local type CommandModule = require("paw.command")
-local type CursorModule = require("paw.cursor")
-local type UiModule = require("paw.ui")
 
 --- A directory of scripts, as `M.dirs` keeps it.
 local record Dir
@@ -26,14 +22,6 @@ local record Inspector
   selected: function(self: Inspector): objects.Device
 end
 
-local record Paw is partial.Paw
-  command: CommandModule
-  cursor: CursorModule
-  ui: UiModule
-  master: objects.Part
-  parts: function(): {objects.Part}
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local record M

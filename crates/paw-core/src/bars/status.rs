@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clock::ScheduleTime;
 use crate::model::Id;
-use paw_scene::cells::text_width;
+use paw_scene::cells::{fit, text_width};
 
 /// A piece of text and the highlight group that it is drawn in.
 pub(crate) type Piece = (String, String);
@@ -386,27 +386,6 @@ impl Shown {
     }
 }
 
-/// `text` in `width` columns: cut with `ellipsis` at the end when it is
-/// longer, and with spaces after it when it is shorter (`paw.util.fit`).
-pub(crate) fn fit_text(text: &str, width: i32, ellipsis: &str) -> String {
-    let have = text_width(text);
-    let pad = |n: i32| " ".repeat(usize::try_from(n).unwrap_or(0));
-    if have <= width {
-        return format!("{text}{}", pad(width - have));
-    }
-    let mut out = String::new();
-    let mut used = 0;
-    for ch in text.chars() {
-        let w = text_width(ch.encode_utf8(&mut [0; 4]));
-        if used + w > width - 1 {
-            break;
-        }
-        out.push(ch);
-        used += w;
-    }
-    format!("{out}{ellipsis}{}", pad(width - used - 1))
-}
-
 /// The two sides of a row, fitted to a width.
 pub(crate) struct Fit<'a> {
     pub separators: &'a Separators,
@@ -444,7 +423,7 @@ impl Fit<'_> {
                 let have = text_width(text);
                 let keep = (have - over).max(8);
                 if keep < have {
-                    *text = fit_text(text, keep, self.ellipsis);
+                    *text = fit(text, keep, self.ellipsis);
                 }
             }
         }

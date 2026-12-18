@@ -1,6 +1,6 @@
 -- The Lua API's reference and the Teal declarations, made from the source:
 -- the `---` comment over each public function of the `paw` modules, the
--- typed functions of `paw.api` (`paw.api.api_functions`) and the `//`
+-- typed functions of `paw.api` (`paw.api.api_functions`) and the `///`
 -- comment over each other `paw.api` function in crates/paw-core/src/api/,
 -- the serde structs of the kernel's events and of the window's props, and
 -- the modules of the runtime in Teal. Run from the source tree:
@@ -15,7 +15,7 @@
 -- and the flake make them. Git keeps the other files, because the build
 -- of paw and of paw-mcp reads them before a paw exists: the Teal
 -- declarations in runtime/types, the kernel's event descriptors, the
--- records of the kernel's schema in runtime/lua/paw/types/schema.tl, the
+-- records of the kernel's schema in runtime/types/paw/types/schema.d.tl, the
 -- schema of paw-mcp, the rows of the runtime's events in
 -- docs/reference/events.md, and the lowered counts of
 -- runtime/types/any-allowed.txt. `nix flake check` and tests/apidoc.lua

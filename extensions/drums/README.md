@@ -83,7 +83,7 @@ cursor on its row and type `:drums.pad level=-3 pan=0.2`.
 | --- | --- | --- |
 | `drums.part [name] [map=] [kit=] [bars=]` | `\kn` | makes a part below the cursor part, with the built-in `drums` kit, the General MIDI map, a name, a color and a bar to program, and opens it in the grid. `kit=<folder>` plays samples |
 | `drums.map [name]` | `\km` | makes the part under the cursor a drum part with a map, with any instrument. Without a name, you choose. `drums.map off` makes it an ordinary part |
-| `drums.edit` | `Enter` | opens the clip under the cursor in the grid, in the same window as `paw.opt.roll_open` says (`Ctrl-^` returns). `Enter` (`clip.edit`) does this on the clips of a drum part, and opens the piano roll on other clips |
+| `drums.edit` | `Enter` | opens the clip under the cursor in the grid, in the same window as `paw.opt.editor_open` says (`zw` goes up to the arrange view). `Enter` (`clip.edit`) does this on the clips of a drum part, and opens the piano roll on other clips |
 | `drums.kit <folder>` | | plays the drum part (or a new part) from a folder of sound files, by their names |
 | `drums.pad level= pan= tune= group= file=` | | changes the sample of the row of the grid |
 | `drums.beat [name]` | `gb` in the grid | fills the clip with a beat to start from, in place of its notes |
@@ -129,8 +129,10 @@ with a dot in the step before.
 | `W` `B`, `0` `$` `^` | the bars of the song. The start and the end of the clip, the first hit of the row |
 | `gg` `G`, `5G` | the first and the last row, row 5 |
 | `/snare` | goes to a piece by name |
+| `zw` `zW` | up to the arrange view at the time of the cursor; and the whole song |
+| `]z` `[z` | the next and the previous clip of the part, in the grid |
 | `Enter` | adds a hit, or removes it. You hear a new hit |
-| `+` `-` (or `]` `[`) | harder and softer, by 16. A count multiplies |
+| `+` `-` (or `}` `{`) | harder and softer, by 16. A count multiplies |
 | `z]` `z[` | larger and smaller steps |
 | `\3` | triplets, or straight again (as in the score) |
 | `&`, `3&` | repeats the bar of the cursor to the end of the clip, or three times |
@@ -149,7 +151,7 @@ with a dot in the step before.
 - Visual mode: `v` a time on every row, `Ctrl-v` a block, `V` full rows.
   Then `x`, `+` `-`, `gs`, `y`, `p`.
 - A set of hits: `v` then `m` on a hit makes a set of that hit, and `m` on
-  other hits adds them or takes them out. `Backspace`, `,`, `)m` and `(m`
+  other hits adds them or takes them out. `Backspace`, `,`, `]m` and `[m`
   change the set, and `x` and `+` `-` act on each hit in one undo step.
 - Registers, counts, `.` and macros work as in all views.
 

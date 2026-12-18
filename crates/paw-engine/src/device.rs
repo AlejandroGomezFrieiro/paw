@@ -10,6 +10,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use anyhow::Result;
+pub use paw_types::chain::MAX_PAIRS;
 use serde::{Deserialize, Serialize};
 
 use crate::event::EventBuf;
@@ -93,8 +94,17 @@ pub struct Io<'a> {
     pub outputs: &'a mut [Option<[Vec<f32>; 2]>],
 }
 
-/// Most output pairs a device is heard on, its main one included.
-pub const MAX_PAIRS: usize = 16;
+impl Io<'_> {
+    /// Give what is heard from a device that has no answer for this block
+    /// (its helper is late or has stopped): silence from an instrument,
+    /// and the input and its events untouched from an effect.
+    pub fn without_device(&mut self, instrument: bool) {
+        if instrument {
+            self.left.fill(0.0);
+            self.right.fill(0.0);
+        }
+    }
+}
 
 /// The audio a device takes and gives besides its main stereo pair.
 #[derive(Clone, Debug, Default, PartialEq)]

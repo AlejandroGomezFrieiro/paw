@@ -4,6 +4,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local songmaster = require("paw.songmaster")
 local seats = require("paw.seats")
 local util = require("paw.util")
@@ -16,7 +17,6 @@ local host = require("paw.frontend.host")
 local timegrid = require("paw.timegrid")
 local selection = require("paw.selection")
 
-local paw = host.paw
 local A = M.act
 local snap, press = host.snap, host.press
 local to_arrange = host.to_arrange
@@ -462,7 +462,7 @@ function A.stretch_clips(id: integer, dbeat: number): {integer}
     if c.kind == "audio" then
       local ok, err = pcall(paw.stretch.to, cid, math.max(timegrid.step(), c.length + by)) as (boolean, string)
       if not ok then
-        paw.notify((tostring(err):gsub("^[^:]*:%d+: ", "")), "warn")
+        paw.notify(messages.reason(err), "warn")
       end
     end
   end
@@ -499,7 +499,7 @@ function A.stretch_clip(id: integer, what: string)
     end
   ) as (boolean, string)
   if not ok then
-    paw.notify((tostring(err):gsub("^[^:]*:%d+: ", "")), "warn")
+    paw.notify(messages.reason(err), "warn")
   end
 end
 
@@ -511,7 +511,7 @@ end
 local function warp_run(f: function())
   local ok, err = pcall(f) as (boolean, string)
   if not ok then
-    paw.notify((tostring(err):gsub("^[^:]*:%d+: ", ""):gsub("^runtime error: ", "")), "warn")
+    paw.notify(messages.reason(err), "warn")
   end
 end
 

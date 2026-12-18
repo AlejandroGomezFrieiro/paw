@@ -13,6 +13,7 @@ use super::canvas::{Area, Canvas};
 use super::group::clip_columns;
 use super::time::TimeAxis;
 use super::{Line, Look, PlacedRow};
+use crate::cast;
 use crate::model::{Id, Project};
 use crate::rows::{BlockFold, RowKind, TimeFold};
 
@@ -118,12 +119,13 @@ impl FoldPaint<'_> {
             let area = Area::of(&cells);
             let mut canvas = Canvas { cells: &mut cells, styles };
             if member {
+                canvas.plain(area, Rect { x: 0, y: 0, w, h: i32::from(row.h) });
                 canvas.fill(area, 0, 0, w, i32::from(row.h), "TimeFoldBody");
                 for &(y, part) in lines.iter().filter(|(y, _)| *y >= row.y && *y < row.y + i32::from(row.h)) {
                     let Some(shown) = project.part(part) else { continue };
                     for (from, to) in clip_columns(shown, self.axis, x1, span) {
                         let from = from.max(x0 + 1);
-                        let count = usize::try_from(to - from).unwrap_or(0);
+                        let count = cast::count(to - from);
                         canvas.text(area, from - x0, y - row.y, &look.overview.repeat(count), "TimeFoldBody");
                     }
                 }
@@ -177,7 +179,7 @@ fn block_top(block: &BlockFold, project: &Project, look: &Look, width: i32) -> S
         let line = format!("{head}{text} ");
         let used = text_width(&line);
         if used <= width {
-            let rest = usize::try_from(width - used).unwrap_or(0);
+            let rest = cast::count(width - used);
             return format!("{line}{}", look.frame.across.repeat(rest));
         }
     }

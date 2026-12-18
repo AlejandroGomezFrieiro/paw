@@ -122,7 +122,7 @@ impl Worker {
                     }
                     done.fetch_sub(1, std::sync::atomic::Ordering::Release);
                 }
-                std::thread::sleep(Duration::from_millis(2));
+                std::thread::park();
             }
         });
         Self {
@@ -132,6 +132,14 @@ impl Worker {
             pending,
             stop,
             thread: Some(thread),
+        }
+    }
+
+    /// Wake the thread to do the work in its queue. The thread sleeps
+    /// until then, also when the plugin plays.
+    fn wake(&self) {
+        if let Some(thread) = &self.thread {
+            thread.thread().unpark();
         }
     }
 
@@ -155,6 +163,7 @@ impl Drop for Worker {
     fn drop(&mut self) {
         self.stop.store(true, Relaxed);
         if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
             let _ = thread.join();
         }
     }
@@ -174,6 +183,7 @@ pub(super) unsafe extern "C" fn schedule_work(handle: *mut c_void, size: u32, da
         // Counted before the worker can see it, so the count never goes below 0.
         worker.pending.fetch_add(1, Relaxed);
         if write_message(&mut *worker.requests.get(), data) {
+            worker.wake();
             0
         } else {
             worker.pending.fetch_sub(1, Relaxed);

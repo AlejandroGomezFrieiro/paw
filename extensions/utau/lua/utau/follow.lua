@@ -11,7 +11,8 @@
 --     clip it is a copy of;
 --   * a clip deleted, or moved off the vocal parts: its curves go, and are
 --     kept for this session, so pasting the clip back brings them;
---   * a clip split, trimmed or lengthened: nothing moves.
+--   * a clip split, trimmed or lengthened: nothing moves;
+--   * a ripple: the core moved the curves with the clips (`edit.ripple`).
 --
 -- A copy knows its original by `clip.meta.utau_clip`, the id of the clip it
 -- was made from: every vocal clip carries its own id there, and the core
@@ -220,6 +221,24 @@ end
 --- Take note of where every vocal clip is, without changing anything.
 function M.refresh() M.known = scan() end
 
+--- A ripple moved the clips of a part and the curves with them
+--- (`edit.ripple`, which comes before the clip events of its turn): take
+--- note of the new places, so that the clips do not look moved. A clip in
+--- the time that went is forgotten, as the core took its curves out.
+function M.rippled(event)
+  if not event.part then return end
+  local cut = event.from + math.min(event.by, 0)
+  for id, c in pairs(M.known) do
+    if c.part == event.part then
+      if c.start >= event.from - EPS then
+        c.start = math.max(0, c.start + event.by)
+      elseif c.start >= cut - EPS and c.start + c.length <= event.from + EPS then
+        M.known[id] = nil
+      end
+    end
+  end
+end
+
 local busy = false
 
 --- Bring the curves after the clip edits made since the last turn.
@@ -319,6 +338,7 @@ function M.attach()
   paw.on("clip.*", on_change)
   paw.on("part.*", on_change)
   paw.on("device.*", on_change)
+  paw.on("edit.ripple", M.rippled)
   paw.on("project.loaded", function()
     M.kept = {}
     M.refresh()

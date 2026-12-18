@@ -18,13 +18,13 @@ end
 test("tempo: one tempo saves as before; a map saves and loads", function()
   fresh()
   paw.project.tempo = 97
-  local path = T.scratch .. "/one-tempo.json"
+  local path = T.scratch .. "/one-tempo"
   paw.project.save(path)
-  local text = T.read_file(path)
+  local text = T.folder_text(path)
   eq(text:find("tempo_changes", 1, true), nil, "no list of changes for one tempo")
   eq(text:find("sig_changes", 1, true), nil, "nor of signatures")
   song()
-  path = T.scratch .. "/map.json"
+  path = T.scratch .. "/map"
   paw.project.save(path)
   fresh()
   paw.project.load(path)

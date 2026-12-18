@@ -45,6 +45,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+use anyhow::{Result, bail};
 use paw_engine::Registry;
 use paw_engine::device::{DeviceFactory, DeviceInfo};
 
@@ -97,6 +98,36 @@ const OFFLINE_LIMIT: Duration = Duration::from_secs(20);
 /// sleeps instead), until `sandbox.hang 0`. Set by `sandbox.hang`, or at
 /// the helper's start when its kind hangs ([`KindTest`]).
 static TEST_HANG: AtomicBool = AtomicBool::new(false);
+
+/// What a test asks of a helper from its start. It goes as one word of the
+/// helper's arguments, so that the plugin's environment does not hold it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct HelperTest {
+    /// The audio thread does not answer blocks ([`TEST_HANG`]).
+    blocks_hang: bool,
+    /// The helper waits until it is ended, before it makes the plugin.
+    start_hangs: bool,
+}
+
+impl HelperTest {
+    const WORDS: [(&str, Self); 4] = [
+        ("-", Self { blocks_hang: false, start_hangs: false }),
+        ("hang", Self { blocks_hang: true, start_hangs: false }),
+        ("wait", Self { blocks_hang: false, start_hangs: true }),
+        ("wait+hang", Self { blocks_hang: true, start_hangs: true }),
+    ];
+
+    fn word(self) -> &'static str {
+        Self::WORDS.iter().find(|(_, test)| *test == self).map_or("-", |(word, _)| word)
+    }
+
+    fn parse(word: &str) -> Result<Self> {
+        match Self::WORDS.iter().find(|(known, _)| *known == word) {
+            Some((_, test)) => Ok(*test),
+            None => bail!("not a test of a helper: {word:?}"),
+        }
+    }
+}
 
 /// For tests, in the DAW: what `sandbox.hang` and `sandbox.deadline` on a
 /// running plugin asked of the plugins of its kind that are made from now
@@ -192,3 +223,20 @@ pub fn remote(
     })
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::HelperTest;
+
+    #[test]
+    fn the_helper_reads_each_test_from_the_word_the_daw_gives_it() {
+        for blocks_hang in [false, true] {
+            for start_hangs in [false, true] {
+                let test = HelperTest { blocks_hang, start_hangs };
+                assert_eq!(HelperTest::parse(test.word()).ok(), Some(test), "{test:?}");
+            }
+        }
+        let Err(error) = HelperTest::parse("1") else { panic!("an unknown word was read") };
+        assert_eq!(error.to_string(), "not a test of a helper: \"1\"");
+    }
+}

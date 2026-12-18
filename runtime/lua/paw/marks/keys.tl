@@ -1,4 +1,5 @@
 local api = require("paw.api")
+local messages = require("paw.messages")
 local command = require("paw.command")
 local marks = require("paw.marks")
 local type types = require("paw.types")
@@ -136,13 +137,14 @@ function M.goto_key(char: string, exact?: boolean, keep?: boolean)
   end
 end
 
---- What a new mark says: `set mark a, m Enter names it`, or the name that
---- it has.
+--- What a new mark says: `set mark a at 1.2.37 · 0:00.897, m Enter names
+--- it`, or the name that it has.
 local function set_text(m: Mark): string
+  local at = " at " .. paw.time.at_text(m.beat)
   if m.name then
-    return "set mark " .. m.letter .. " on " .. m.name
+    return "set mark " .. m.letter .. " on " .. m.name .. at
   end
-  return "set mark " .. m.letter .. ", m Enter names it"
+  return "set mark " .. m.letter .. at .. ", m Enter names it"
 end
 
 --- Put the letter mark `letter` at the cursor, as `ma` does: on the mark
@@ -400,7 +402,12 @@ command.define(
     marks.remove(m.id, m.nest or 0)
     paw.notify("removed mark " .. marks.label(m))
   end,
-  {desc = "Remove the mark at the cursor, or the one named: `mark.remove Solo`", complete = names}
+  {
+    desc = "Remove the mark at the cursor, or the one named: `mark.remove Solo`",
+    key = "<leader>rx",
+    hint = "Remove the mark at the cursor",
+    complete = names,
+  }
 )
 
 command.define(
@@ -421,7 +428,11 @@ command.define(
     end
     M.name_prompt()
   end,
-  {desc = "Name the mark at the cursor, or put a new named mark there (`m Enter`)"}
+  {
+    desc = "Name the mark at the cursor, or put a new named mark there (`m Enter`)",
+    key = "<leader>rm",
+    hint = "Name the mark at the cursor, or put a named mark there",
+  }
 )
 
 --- `:delmarks`: the letters, ranges and names of the spec, or with `all`
@@ -563,7 +574,7 @@ command.define(
       lines[2] = "No marks. `ma` sets mark a at the cursor, `'a` goes back to it."
     end
     lines[#lines + 1] = ""
-    lines[#lines + 1] = {text = " Enter go to the mark   'a  `a  )'  :delmarks", style = "Dim"}
+    lines[#lines + 1] = {text = " Enter go to the mark   'a  `a  ]'  :delmarks", style = "Dim"}
     paw.ui.page("Marks", lines)
   end,
   {desc = "List the marks of the timeline, the uppercase marks of the project and the automatic marks"}
@@ -588,7 +599,7 @@ local function framerate_command(ctx: Context): Result
   end
   local ok, err = pcall(api.project_set, {frame_rate = rate} as types.ProjectChanges) as (boolean, string)
   if not ok then
-    return paw.notify((tostring(err):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*")), "warn")
+    return paw.notify(messages.reason(err), "warn")
   end
   paw.notify(string.format("frame rate %g fps: held times show as timecode", rate))
 end

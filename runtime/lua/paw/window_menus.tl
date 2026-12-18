@@ -15,10 +15,6 @@
 local mouse_menus = require("paw.mouse_menus")
 local songmaster = require("paw.songmaster")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type CommandsModule = require("paw.commands")
-local type CanvasModule = require("paw.canvas")
-local type CursorModule = require("paw.cursor")
 local type MenuModule = require("paw.menu")
 local type FrontendModule = require("paw.frontend")
 
@@ -31,15 +27,8 @@ local type Described = mouse_menus.Described
 --- A function that builds a menu from the window's arguments.
 local type Builder = function(...: MenuArg): {Entry}
 
-local record Paw is partial.Paw
-  commands: CommandsModule
-  canvas: CanvasModule
-  cursor: CursorModule
-  frontend: FrontendModule
-end
 -- The global `paw` of the declarations does not hold this module, so its
 -- local has a name of its own.
-local runtime = (_G as {string: Paw}).paw
 
 -- Lua 5.1's function that Teal's library leaves out.
 local record Lua51
@@ -55,7 +44,7 @@ local record M
 end
 
 local function frontend(): FrontendModule
-  return runtime.frontend
+  return paw.frontend
 end
 local function act(): FrontendModule.Act
   return frontend().act
@@ -64,7 +53,7 @@ local function added_acts(): mouse_menus.MoreActs
   return frontend().act as mouse_menus.MoreActs
 end
 local function run(line: string): function()
-  return function() runtime.commands.exec(line) end
+  return function() paw.commands.exec(line) end
 end
 local function menu(): MenuModule
   return require("paw.menu")
@@ -135,7 +124,7 @@ function M.add_part(): {Entry}
   }
   for index, entry in ipairs(frontend().menus.timeline) do
     items[#items + 1] = {
-      label = entry.label, run = function() act().menu("timeline", index, runtime.cursor.part_id(), -1) end
+      label = entry.label, run = function() act().menu("timeline", index, paw.cursor.part_id(), -1) end
     }
   end
   return items
@@ -144,7 +133,7 @@ end
 --- More: every view to open in a pane, the extensions' among them.
 function M.views(): {Entry}
   local items: {Entry} = {}
-  for i, v in ipairs(runtime.canvas.openable()) do
+  for i, v in ipairs(paw.canvas.openable()) do
     items[i] = {label = v.title, run = run("view.open " .. v.name)}
   end
   if #items == 0 then

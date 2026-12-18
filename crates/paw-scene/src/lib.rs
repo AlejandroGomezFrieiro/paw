@@ -31,11 +31,6 @@
 //! ([`marks`]) and a surface that a view draws itself ([`surface`]). The
 //! crate has no audio, no threads and no system calls, so that it builds for
 //! `wasm32-unknown-unknown` and a WebAssembly extension uses these types.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
-#![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 pub mod cells;
 pub mod color;
@@ -43,6 +38,8 @@ mod combining;
 pub mod description;
 pub mod layout;
 pub mod marks;
+pub mod paint;
+pub mod plain;
 pub mod props;
 pub mod surface;
 
@@ -86,7 +83,7 @@ pub type Units = [f32; 4];
 
 /// Whole numbers go on the wire without a decimal point.
 fn short<S: Serializer>(rect: &Units, s: S) -> Result<S::Ok, S::Error> {
-    let numbers: Vec<Value> = rect.iter().map(|v| number(*v as f64)).collect();
+    let numbers: Vec<Value> = rect.iter().map(|v| number(f64::from(*v))).collect();
     numbers.serialize(s)
 }
 
@@ -97,8 +94,22 @@ fn short_opt<S: Serializer>(rect: &Option<Units>, s: S) -> Result<S::Ok, S::Erro
     }
 }
 
+#[expect(clippy::cast_possible_truncation, reason = "a whole number under 1e15 is exact in i64")]
 fn number(v: f64) -> Value {
     if v.fract() == 0.0 && v.abs() < 1e15 { Value::from(v as i64) } else { Value::from(v) }
+}
+
+/// A place in units, from the `f64` that a map or a plane computes. A
+/// scene is far inside the range of `f32`.
+#[expect(clippy::cast_possible_truncation, reason = "a place on a screen of cells is far inside the range of f32")]
+pub(crate) fn units_of(v: f64) -> f32 {
+    v as f32
+}
+
+/// The whole cells of a size in units: 0 under 0, and `u16::MAX` over it.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the value is clamped to the range of u16 first")]
+pub(crate) fn cell_count(v: f32) -> u16 {
+    v.clamp(0.0, f32::from(u16::MAX)) as u16
 }
 
 /// One node of a scene: what it is (`t`), where it is, and its kids by key.
@@ -170,8 +181,8 @@ pub struct Picture {
     /// The drawing (see `paw.canvas.paint`), in pixels of a rectangle `px`
     /// big, which a frontend scales to the node's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schemars", schemars(extend("x-teal" = "PictureOps")))]
-    pub ops: Option<Value>,
+    #[cfg_attr(feature = "schemars", schemars(with = "Option<Vec<Vec<Value>>>", extend("x-teal" = "PictureOps")))]
+    pub ops: Option<Vec<paint::PaintOp>>,
     /// Or the content key of a drawing too big to send each time, which a
     /// frontend asks for once (`scene.blob`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -287,7 +298,7 @@ impl Map {
     /// A rectangle of this space in units, edges in order.
     pub fn rect(&self, r: &Units) -> [f64; 4] {
         let along = |(a, b): (f64, f64), at: f32, len: f32| {
-            let (p, q) = (a + b * at as f64, a + b * (at + len) as f64);
+            let (p, q) = (a + b * f64::from(at), a + b * f64::from(at + len));
             (p.min(q), p.max(q))
         };
         let (x0, x1) = along(self.x, r[0], r[2]);
@@ -304,7 +315,7 @@ impl Map {
         };
         let (x, w) = along(self.x, r[0], r[2]);
         let (y, h) = along(self.y, r[1], r[3]);
-        [x as f32, y as f32, w as f32, h as f32]
+        [units_of(x), units_of(y), units_of(w), units_of(h)]
     }
 
     /// The space of a node's kids.
@@ -312,10 +323,10 @@ impl Map {
         let (r, (ax, bx), (ay, by)) = (&node.rect, self.x, self.y);
         match &node.kind {
             Kind::Plane(plane) => Map {
-                x: (ax + bx * (r[0] as f64 - plane.x.per * plane.x.from), bx * plane.x.per),
-                y: (ay + by * (r[1] as f64 - plane.y.per * plane.y.from), by * plane.y.per),
+                x: (ax + bx * (f64::from(r[0]) - plane.x.per * plane.x.from), bx * plane.x.per),
+                y: (ay + by * (f64::from(r[1]) - plane.y.per * plane.y.from), by * plane.y.per),
             },
-            _ => Map { x: (ax + bx * r[0] as f64, bx), y: (ay + by * r[1] as f64, by) },
+            _ => Map { x: (ax + bx * f64::from(r[0]), bx), y: (ay + by * f64::from(r[1]), by) },
         }
     }
 
@@ -323,6 +334,20 @@ impl Map {
     pub fn back(&self, at: [f64; 2]) -> [f64; 2] {
         [(at[0] - self.x.0) / self.x.1, (at[1] - self.y.0) / self.y.1]
     }
+}
+
+/// How deep the walk of a scene goes: a deeper tree is cut there, so that
+/// a scene from a remote frontend cannot overflow the stack.
+const MAX_DEPTH: usize = 64;
+
+/// A node as the walk of a scene finds it: the space of its parent, and
+/// where it is and what it is cut to in units (left, top, right, bottom).
+#[derive(Clone, Copy)]
+struct Placed<'a> {
+    node: &'a Node,
+    map: Map,
+    rect: [f64; 4],
+    cut: [f64; 4],
 }
 
 fn overlap(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
@@ -341,7 +366,7 @@ fn kids_cut(node: &Node, cut: [f64; 4], rect: [f64; 4]) -> [f64; 4] {
 /// it covers. An edge a hair short of a cell's, as a cell placed in a
 /// plane comes back from its domain, is that cell's.
 pub fn whole(r: [f64; 4]) -> Rect {
-    let cell = |v: f64| (v + 1e-3).floor() as i32;
+    let cell = |v: f64| layout::floor_units(v + 1e-3);
     let (x, y) = (cell(r[0]), cell(r[1]));
     Rect { x, y, w: (cell(r[2]) - x).max(0), h: (cell(r[3]) - y).max(0) }
 }
@@ -364,7 +389,7 @@ impl Scene {
     /// What changed from `old` to `new`, for the window `win`.
     pub fn diff(old: &Scene, new: &Scene, win: &str) -> Patch {
         let mut patch = Patch { win: win.to_string(), rev: old.rev + 1, ..Patch::default() };
-        if old.size != new.size {
+        if old.size.map(f32::to_bits) != new.size.map(f32::to_bits) {
             patch.size = Some(new.size);
         }
         if old.root != new.root {
@@ -417,80 +442,71 @@ impl Scene {
 
     /// Every node reachable from the root, in drawing order.
     pub fn walk<'a>(&'a self, f: &mut dyn FnMut(&'a Node)) {
-        let mut seen = HashSet::new();
-        self.walk_from(&self.root, &mut seen, f);
-    }
-
-    fn walk_from<'a>(&'a self, keys: &'a [String], seen: &mut HashSet<&'a str>, f: &mut dyn FnMut(&'a Node)) {
-        for key in keys {
-            // A key named twice, or a node its own kid, is drawn once.
-            if let Some(node) = self.nodes.get(key)
-                && seen.insert(key.as_str())
-            {
-                f(node);
-                self.walk_from(&node.kids, seen, f);
-            }
-        }
+        self.visit(self.whole_scene(), &mut |placed| f(placed.node));
     }
 
     /// What is under a point in units: the last node drawn there that is a
     /// hit region, inside every group and plane it is in.
     pub fn hit(&self, at: [f32; 2]) -> Option<Hit> {
-        let at = [at[0] as f64, at[1] as f64];
-        let all = [0.0, 0.0, self.size[0] as f64, self.size[1] as f64];
-        self.hit_in(&self.root, Map::UNITS, all, at, 0)
-    }
-
-    fn hit_in(&self, keys: &[String], map: Map, cut: [f64; 4], at: [f64; 2], depth: usize) -> Option<Hit> {
-        if depth > 64 {
-            return None;
-        }
+        let at = [f64::from(at[0]), f64::from(at[1])];
         let inside = |r: [f64; 4]| at[0] >= r[0] && at[0] < r[2] && at[1] >= r[1] && at[1] < r[3];
-        for key in keys.iter().rev() {
-            let Some(node) = self.nodes.get(key) else { continue };
-            let mut cut = cut;
-            if let Some(clip) = &node.clip {
-                cut = overlap(cut, map.rect(clip));
-            }
-            let rect = overlap(map.rect(&node.rect), cut);
-            if !inside(rect) {
-                continue;
-            }
-            if !node.kids.is_empty()
-                && let Some(found) = self.hit_in(&node.kids, map.inside(node), rect, at, depth + 1)
+        let mut found = None;
+        self.visit(self.whole_scene(), &mut |placed| {
+            let shown = overlap(placed.rect, placed.cut);
+            if let Some(hit) = &placed.node.hit
+                && inside(shown)
             {
-                return Some(found);
+                let node = placed.node;
+                let space = if matches!(node.kind, Kind::Plane(_)) { placed.map.inside(node) } else { placed.map };
+                let rect = [shown[0], shown[1], shown[2] - shown[0], shown[3] - shown[1]];
+                found = Some(Hit { key: node.key.clone(), hit: hit.clone(), at: space.back(at), rect });
             }
-            if let Some(hit) = &node.hit {
-                let space = if matches!(node.kind, Kind::Plane(_)) { map.inside(node) } else { map };
-                let rect = [rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]];
-                return Some(Hit { key: node.key.clone(), hit: hit.clone(), at: space.back(at), rect });
-            }
-        }
-        None
+        });
+        found
     }
 
     /// Every node reachable from the root, in drawing order, with where it
     /// is in units of the scene and what it is cut to there (each as left,
     /// top, right, bottom): what a frontend paints a role by.
     pub fn placed(&self, f: &mut Visit<'_>) {
-        let all = [0.0, 0.0, self.size[0] as f64, self.size[1] as f64];
-        self.placed_in(&self.root, Map::UNITS, all, f, 0);
+        self.visit(self.whole_scene(), &mut |placed| f(placed.node, placed.rect, placed.cut));
     }
 
-    fn placed_in(&self, keys: &[String], map: Map, cut: [f64; 4], f: &mut Visit<'_>, depth: usize) {
-        if depth > 64 {
+    fn whole_scene(&self) -> [f64; 4] {
+        [0.0, 0.0, f64::from(self.size[0]), f64::from(self.size[1])]
+    }
+
+    /// The one walk of the tree: each node reachable from the root once, in
+    /// drawing order, placed in units and cut as a terminal shows it.
+    fn visit<'a>(&'a self, cut: [f64; 4], f: &mut dyn FnMut(Placed<'a>)) {
+        let mut seen = HashSet::new();
+        self.visit_from(&self.root, Map::UNITS, cut, &mut seen, 0, f);
+    }
+
+    fn visit_from<'a>(
+        &'a self,
+        keys: &'a [String],
+        map: Map,
+        cut: [f64; 4],
+        seen: &mut HashSet<&'a str>,
+        depth: usize,
+        f: &mut dyn FnMut(Placed<'a>),
+    ) {
+        if depth > MAX_DEPTH {
             return;
         }
         for key in keys {
             let Some(node) = self.nodes.get(key) else { continue };
-            let mut cut = cut;
-            if let Some(clip) = &node.clip {
-                cut = overlap(cut, map.rect(clip));
+            if !seen.insert(key.as_str()) {
+                continue;
             }
+            let cut = match &node.clip {
+                Some(clip) => overlap(cut, map.rect(clip)),
+                None => cut,
+            };
             let rect = map.rect(&node.rect);
-            f(node, rect, cut);
-            self.placed_in(&node.kids, map.inside(node), kids_cut(node, cut, rect), f, depth + 1);
+            f(Placed { node, map, rect, cut });
+            self.visit_from(&node.kids, map.inside(node), kids_cut(node, cut, rect), seen, depth + 1, f);
         }
     }
 
@@ -540,7 +556,7 @@ impl Scene {
     /// order, groups and planes placing and cutting their kids, a role it
     /// draws as its kids. Pictures have no cells.
     pub fn to_cells(&self) -> Cells {
-        let (w, h) = (self.size[0].max(0.0) as u16, self.size[1].max(0.0) as u16);
+        let (w, h) = (cell_count(self.size[0]), cell_count(self.size[1]));
         let mut cells = Cells::new(w, h);
         self.draw_on(&mut cells);
         cells
@@ -549,33 +565,15 @@ impl Scene {
     /// Write the scene over `cells`, as [`Scene::to_cells`] writes it over
     /// blank cells.
     pub fn draw_on(&self, cells: &mut Cells) {
-        let all = [0.0, 0.0, cells.width as f64, cells.height as f64];
-        self.cells_in(&self.root, Map::UNITS, all, cells, 0);
-    }
-
-    fn cells_in(&self, keys: &[String], map: Map, cut: [f64; 4], cells: &mut Cells, depth: usize) {
-        if depth > 64 {
-            return;
-        }
-        for key in keys {
-            let Some(node) = self.nodes.get(key) else { continue };
-            let mut cut = cut;
-            if let Some(clip) = &node.clip {
-                cut = overlap(cut, map.rect(clip));
+        let all = [0.0, 0.0, f64::from(cells.width), f64::from(cells.height)];
+        self.visit(all, &mut |Placed { node, rect, cut, .. }| match &node.kind {
+            Kind::Run { text } => {
+                let at = whole(rect);
+                cells.text(whole(cut), at.x, at.y, text, node.style);
             }
-            let rect = map.rect(&node.rect);
-            match &node.kind {
-                Kind::Run { text } => {
-                    let at = whole(rect);
-                    cells.text(whole(cut), at.x, at.y, text, node.style);
-                }
-                Kind::Fill { ch } => cells.fill(whole(cut), whole(rect), *ch, node.style),
-                Kind::Picture(_) => {}
-                Kind::Group | Kind::Plane(_) | Kind::Role { .. } => {
-                    self.cells_in(&node.kids, map.inside(node), kids_cut(node, cut, rect), cells, depth + 1)
-                }
-            }
-        }
+            Kind::Fill { ch } => cells.fill(whole(cut), whole(rect), *ch, node.style),
+            Kind::Picture(_) | Kind::Group | Kind::Plane(_) | Kind::Role { .. } => {}
+        });
     }
 
     /// The scene's colours for `default`, as red, green and blue.
@@ -595,7 +593,7 @@ mod tests {
     use serde_json::json;
 
     fn run(key: &str, x: f32, y: f32, text: &str) -> Node {
-        Node::new(key, Kind::Run { text: text.into() }, [x, y, text.chars().count() as f32, 1.0])
+        Node::new(key, Kind::Run { text: text.into() }, [x, y, f32::from(u16::try_from(text.chars().count()).expect("a short text")), 1.0])
     }
 
     fn fill(key: &str, rect: Units, ch: Option<char>, style: Style) -> Node {
@@ -629,8 +627,8 @@ mod tests {
     #[test]
     fn a_patch_with_nothing_but_a_moved_cursor_is_small() {
         let mut old = Scene::new([80.0, 24.0]);
-        for y in 0..24 {
-            old.push(None, run(&format!("t0,{y}"), 0.0, y as f32, &"x".repeat(80)));
+        for y in 0..24u8 {
+            old.push(None, run(&format!("t0,{y}"), 0.0, f32::from(y), &"x".repeat(80)));
         }
         let mut new = old.clone();
         new.cursor = Some([4.0, 4.0]);
@@ -666,6 +664,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "the test compares places that the code gives without rounding")]
     fn a_hit_finds_the_last_region_drawn_and_says_where_in_its_plane() {
         let scene = roll();
         let on_note = scene.hit([4.5, 3.5]).unwrap();
@@ -695,6 +694,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "the test compares places that the code gives without rounding")]
     fn a_plane_may_run_time_down_and_its_hits_say_where_in_time() {
         // A tracker: lanes across, three units each; beats down, four rows
         // a beat from beat 2.
@@ -720,6 +720,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "the test compares places that the code gives without rounding")]
     fn what_is_drawn_over_a_painted_role_is_found_to_paint_over_it_again() {
         let mut scene = roll();
         scene.lower(&|role| role == "note");
@@ -736,13 +737,17 @@ mod tests {
     }
 
     #[test]
-    fn a_roles_cells_snapped_past_its_rectangle_still_show() {
+    fn a_roles_cells_snapped_past_its_rectangle_still_show_and_are_hit() {
         // A note from 2.4 to 4.6 units, which a terminal rounds to columns
         // 2 to 4: its last cell lies past its rectangle.
         let mut scene = Scene::new([8.0, 1.0]);
         scene.push(None, Node::new("n", Kind::Role { role: "note".into(), props: json!({}) }, [2.4, 0.0, 2.2, 1.0]));
-        scene.push(Some("n"), fill("n/cells", [-0.4, 0.0, 3.0, 1.0], Some('#'), Style::default()));
+        let mut cells = fill("n/cells", [-0.4, 0.0, 3.0, 1.0], Some('#'), Style::default());
+        cells.hit = Some(json!({ "kind": "note" }));
+        scene.push(Some("n"), cells);
         assert_eq!(lines(&scene.to_cells())[0], "  ###   ");
+        let hit = scene.hit([4.8, 0.5]).map(|hit| hit.key);
+        assert_eq!(hit.as_deref(), Some("n/cells"), "the last cell that shows is a hit");
     }
 
     /// A window with one node of each kind, and each field a node may
@@ -772,7 +777,7 @@ mod tests {
             scene.nodes.insert(node.key.clone(), node);
         }
         scene.root.push("roll".into());
-        let ops = json!([{ "op": "line", "from": [0, 0], "to": [16, 8], "color": "#ffffff" }]);
+        let ops = vec![paint::PaintOp::Path { commands: "M 0 0 L 16 8".into(), stroke: Some(color::Rgba::rgb(255, 255, 255)), width: 1.0, fill: None }];
         scene.push(None, Node::new("scope", Kind::Picture(Picture { ops: Some(ops), blob: None, px: [16.0, 8.0], under: false }), [20.0, 1.0, 4.0, 2.0]));
         scene.push(None, Node::new("wave", Kind::Picture(Picture { ops: None, blob: Some("pic:1f".into()), px: [64.0, 16.0], under: true }), [20.0, 3.0, 4.0, 2.0]));
         scene

@@ -12,7 +12,8 @@ use serde::Serialize;
 
 use crate::painter::{Clock, Composition, Placed, RulerAsk, RulerMark, RulerOp, TimeAxis};
 use crate::rows::WindowTime;
-use crate::view_state::WindowId;
+use crate::closing::Closing;
+use crate::view_state::{SeatId, WindowId};
 
 use super::Shared;
 use super::painter::PaintRect;
@@ -101,9 +102,10 @@ impl Rulers {
         self.serials += 1;
         self.kept.insert((view, window), KeptRuler { ask, time, composition, serial: self.serials });
     }
+}
 
-    /// The window `window` closed: its rulers go.
-    pub(crate) fn forget_window(&mut self, window: WindowId) {
+impl Closing for Rulers {
+    fn forget_window(&mut self, _: SeatId, window: WindowId) {
         self.kept.retain(|&(_, shown), _| shown != window);
     }
 }

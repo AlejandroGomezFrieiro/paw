@@ -25,11 +25,7 @@ api.device_alias(M.OLD_DEVICE, M.DEVICE)
 
 local seq = 0
 
-local function cache_root()
-  local base = os.getenv("XDG_CACHE_HOME")
-  if not base or base == "" then base = (os.getenv("HOME") or "") .. "/.cache" end
-  return base .. "/paw/utau-voices"
-end
+local function cache_root() return api.env().cache_dir .. "/utau-voices" end
 
 local dir
 
@@ -45,7 +41,8 @@ function M.dir()
     end
   end
   dir = root .. "/" .. api.env().pid
-  pcall(paw.api.fs_mkdir, dir)
+  local made, why = paw.fs.ensure_dir(dir)
+  if not made then error(why, 0) end
   return dir
 end
 

@@ -22,7 +22,6 @@
 -- chord symbols and techniques as marks; ornaments and lyrics on the
 -- notes. Tempo marks also write the song's tempo map, and time signatures
 -- the song's signatures, so they play.
-local api = paw.api
 local util = paw.util
 local view = require("notation")
 local model = require("notation.model")
@@ -397,18 +396,6 @@ end
 
 -- Key -------------------------------------------------------------------------------------
 
-local MODES = {
-  major = true,
-  minor = true,
-  dorian = true,
-  phrygian = true,
-  lydian = true,
-  mixolydian = true,
-  locrian = true,
-  ionian = true,
-  aeolian = true,
-}
-
 --- Read a key: `{ root, scale, fifths, name }`, or nil and why. A capital
 --- letter is major and a small one minor (Eb, f#m, c), or the mode is said.
 function W.parse_key(text)
@@ -425,7 +412,7 @@ function W.parse_key(text)
   elseif rest == "maj" or rest == "M" then
     scale = "major"
   else
-    scale = MODES[rest] and rest or nil
+    scale = model.MODES[rest] and rest or nil
     if scale == "ionian" then
       scale = "major"
     elseif scale == "aeolian" then
@@ -955,7 +942,6 @@ function W.tuplet(ctx)
   if W.entering or keymap.mode == "i" then
     -- Entering: the values typed next are of that tuplet.
     view.tuplet, view.triplets = tp and { tp.actual, tp.normal } or nil, false
-    api.ui_redraw()
     return paw.notify(tp and ("entering " .. tp.actual .. ":" .. tp.normal) or "entering plain values")
   end
   local a, b, ranged = span(ctx)

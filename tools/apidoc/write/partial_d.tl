@@ -1,7 +1,6 @@
 -- The writer of runtime/types/paw/partial.d.tl: the parts of the modules in
--- Lua that their doc comments type (`@type`), for a module of the runtime
--- in Teal, which cannot name the global: `local type partial =
--- require("paw.partial")`.
+-- Lua that their doc comments type (`@type`). paw.d.tl gives them to the
+-- global `paw`.
 local model = require("apidoc.model")
 local names = require("apidoc.names")
 local anys = require("apidoc.anys")
@@ -19,8 +18,8 @@ local function text(m: model.Model, run: model.Run): string
   local out: {string} = {
     "-- " .. names.HEADER,
     "-- The parts of the modules of the runtime in Lua that their doc comments",
-    "-- type (`@type`): a module of the runtime in Teal takes the global as",
-    "-- `partial.Paw`. What a module does not type is `paw.Untyped`.",
+    "-- type (`@type`), which the global `paw` holds. What a module does not",
+    "-- type is `paw.Untyped`.",
     "",
     'local type types = require("paw.types")',
     'local type contracts = require("paw.contracts")',

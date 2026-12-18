@@ -7,14 +7,12 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local util = require("paw.util")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type SelectionModule = require("paw.selection")
 local producers = require("paw.producers")
 local takes = require("paw.takes")
 local lane_derive = require("paw.lane_derive")
@@ -111,16 +109,6 @@ local record Before
   opts: types.RenderOptions
   measure: boolean
 end
-
--- What this module reads of `paw`, which paw/init.lua makes, and of the
--- modules that it calls: their parts that it uses.
-local type UiModule = require("paw.ui")
-local record Paw is partial.Paw
-  selection: SelectionModule
-  keymap: KeymapModule
-  ui: UiModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Range = Range
@@ -302,7 +290,10 @@ function M.render(path: string, opts?: Options): types.RenderResult
   -- The renders folder is made when the first render goes into it.
   local dir = M.renders_dir()
   if dir and path:match("^(.*)/[^/]+$") == dir then
-    pcall(api.fs_mkdir, dir)
+    local made, why = fs.ensure_dir(dir)
+    if not made then
+      error(why, 0)
+    end
   end
   local background = opts and opts.background
   local kopts = kernel_opts(opts)

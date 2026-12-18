@@ -115,6 +115,14 @@ What `stamp` gives is the state of the window that changes without an event, for
 
 A stamp that misses something shows an old picture. With `paw.opt.check_stamps`, paw draws each window anyway and logs each window that drew other cells with the same stamp. The test suite runs with it on, and a test fails on such a window. The arrange view, the piano roll and the mixer give a stamp.
 
+### When a key draws the screen
+
+A key draws the frame that its changes of state ask for, so the function of a key, of a command, of `on_key` or of `on_mouse` doesn't call `paw.api.ui_redraw()`. When nothing that the key changed asks for a frame, paw draws the whole screen after the key. A move of the cursor alone, such as `paw.cursor.move_tick` in normal mode, asks for the frame of the move, and paw then draws again only the parts that show the cursor (`moved`). If a key moves the cursor and also changes something else that the view shows, its function asks for the whole screen with `paw.api.ui_redraw()`.
+
+A click, a drag, a turn of the wheel, a paste or a new size of the terminal always draws the whole screen, so `on_mouse` doesn't ask for a frame either. A command that runs from a key, from `:` or from `paw ctl cmd` ([Scripts and `paw ctl`](ctl.md)) draws the frame after it, and so does a command that a pad bound with `:learn` runs.
+
+A change that comes from outside a key, such as a timer, an event of the kernel or the answer of a helper program, asks for its frame itself with `paw.api.ui_redraw()`. A function that runs a command from a timer or an event asks for the frame after the command.
+
 ### A surface of boxes
 
 A view that a description cannot give, for example the staff of a score or the cards of a graph, draws a surface. A surface is a list of nodes, as a scene has, and a list of boxes: the things that the cursor and the pointer can reach. paw keeps the last surface of each window, scrolls it, and draws it with no call into Lua.
@@ -346,7 +354,7 @@ paw.buftype("tally", {
              step = function() return 1 end }
   end,
   keymaps = { ["<localleader>m"] = { function(ctx) table.insert(ctx.buf.state.marks, ctx.win.state.col) end, desc = "Mark" } },
-  motions = { [")t"] = function(ctx) ctx.win.state.col = (ctx.win.state.col or 0) + 4 end },
+  motions = { ["]t"] = function(ctx) ctx.win.state.col = (ctx.win.state.col or 0) + 4 end },
   textobjects = { it = function(ctx) return { kind = "char", r0 = 0, r1 = 0, c0 = ctx.win.state.col, c1 = ctx.win.state.col + 2 } end },
   operators = { ["g!"] = function(region, ctx) end },
   describe = function(win) return { only = true, title = "Tally", "at " .. (win.state.col or 0) } end,  -- K
@@ -570,7 +578,7 @@ paw.editor.define("notelist", {
 
 An unknown field, a field of the wrong type and a field of another placement are errors, and the message names the field. An editor with the name of another one takes its place until its extension unloads. paw does not open an editor of placement tool or program yet, and `:editor` says so.
 
-A view of a note editor gives the fields and the functions of the `paw.contracts.NoteEditor` interface: `clip_id`, `pitch`, `tick`, `clip()`, `beat()`, `set(pitch, beat)` and `edit(clip)`, and `portions()` when it edits several clips at a time. `take_cursor(tick, pitch)` is optional: it puts the cursor where another window of the clip has it, and without it paw sets `tick` and `pitch`. `open_target(target)` opens a clip by its name or number, which `\v` uses. With them, the Ex ranges, the diagnostics, the quickfix list, snippets, completion and the language servers work in the editor, and paw adds its locator. A key that the editor wants, such as `)d`, it maps in its view.
+A view of a note editor gives the fields and the functions of the `paw.contracts.NoteEditor` interface: `clip_id`, `pitch`, `tick`, `clip()`, `beat()`, `set(pitch, beat)` and `edit(clip)`, and `portions()` when it edits several clips at a time. `take_cursor(tick, pitch)` is optional: it puts the cursor where another window of the clip has it, and without it paw sets `tick` and `pitch`. `open_target(target)` opens a clip by its name or number, which `<Space>ve` uses. With them, the Ex ranges, the diagnostics, the quickfix list, snippets, completion and the language servers work in the editor, and paw adds its locator. A key that the editor wants, such as `]d`, it maps in its view.
 
 | Function | Gives |
 | --- | --- |
@@ -588,7 +596,7 @@ A view of a note editor gives the fields and the functions of the `paw.contracts
 
 `paw.editor.opened` is the event `editor.opened`, which an editor sends when it opens a clip.
 
-Each editor of placement view gets `\v`, which opens the picker of `:editor`. From a window of an editor, the chosen editor takes the window.
+Each editor of placement view gets `zw` and `zW`, which go up to the arrange view and to the whole song, and `]z` and `[z`, which go to the next and the previous clip of the part. `<Space>ve` opens the picker of `:editor`. From a window of an editor, the chosen editor takes the window.
 
 A note editor can reuse the parts of the piano roll, each a module:
 
@@ -598,6 +606,20 @@ A note editor can reuse the parts of the piano roll, each a module:
 | `paw.editor.velocity` | the velocity lane, which the piano roll and the drum grid show |
 | `paw.editor.noteline` | the note line: the fields of the note at the cursor, and the field that has the cursor |
 | `paw.editor.takes` | the takes and the comp of a clip, and the takes lane |
+
+### Kinds of lane
+
+`paw.editor.lanes.define(kind)` adds a kind of lane, or defines it again. A kind draws its lane in one of two ways:
+
+| Field | What it does |
+| --- | --- |
+| `draw(ctx)` | writes the cells of the lane on `ctx.buf` itself, and gives the text at the right of its first row. A window with such a lane draws the whole frame when the cursor moves. |
+| `along(ctx)` | describes what the lane shows along its time, which a move of the cursor does not change: `marks` (each with `beat`, `text`, `style`, and `note` and `index` to light it) and `levels` (`columns`, a height from 0 to 1 in each column, or less than 0 for none, and `style`). paw asks it for each whole frame. |
+| `here(ctx)` | describes what the lane shows of the cursor: `text` at the right of the first row, `line` (texts at a column `x` of the first row), `lit` (the mark of a `note` and `index` to light, in `style`) and `cell` (one cell at `x` and `row`). paw asks it for each whole frame and for each move of the cursor. |
+
+A kind with `along` or `here` needs no `draw`. The kernel draws its lane, and a move of the cursor asks only `here` again, so the frame of the move stays small. The phoneme row, the note line and the lane of a parameter are such kinds. The `ctx` of a lane has `under_note`, the note at the cursor, with `under_place` and `under_portion`, so that `here` finds the note without a read of all the notes of the clip.
+
+`view.pitch_line(name, fn)` on the piano roll adds a line of pitch over the grid, such as the pitch that a singer sang. `fn(clip, from, to)` gives `{ points = { { beat, pitch }, ... }, style = group }` for the beats that show, or nil. The kernel draws the line over the notes and under the cursor.
 
 ## Layers of the piano roll
 

@@ -271,17 +271,13 @@ test(
     input("down", x, 0.5)
     input("up", x, 0.5)
     eq(api.transport_get().position, 6, "the playhead on the step under the pointer")
-    -- On a grid of quarter beats: where the pointer was, not the cells it
-    -- was in (which would be 2 to 5.75).
-    paw.opt.grid = 0.25
+    -- On a grid of half beats, a column at this zoom: where the pointer
+    -- was, not the cells it was in (which would be 2 to 6).
+    paw.opt.grid = 0.5
     paw.mouse.forget()
     drag(at(a, 2.2), 0.5, at(a, 5.6), 0.5)
     local t = api.transport_get()
-    eq(
-      t.loop_start .. " " .. t.loop_end,
-      "2.25 5.5",
-      "the loop from where the drag began to where it ended, on the grid"
-    )
+    eq(t.loop_start .. " " .. t.loop_end, "2 5.5", "the loop from where the drag began to where it ended, on the grid")
     x = at(a, 8)
     input("wheel", x, 10, { dy = 1, ctrl = true })
     eq(paw.opt.zoom > 3, true, "zoomed in")
@@ -405,17 +401,17 @@ test("a jump to a marker off screen puts it at the left margin, or in the middle
   paw.marks.add(200, { name = "far" })
   paw.marks.add(210, { name = "farther" })
   paw.opt.jumpview, paw.opt.jumpmargin = "left", 6
-  paw.keymap.feed(")'")
+  paw.keymap.feed("]'")
   redraw()
   near(view.scroll, 200 - 6 / 3, 0.01, "the marker 6 columns from the left edge")
-  paw.keymap.feed(")'")
+  paw.keymap.feed("]'")
   redraw()
   near(view.scroll, 200 - 2, 0.01, "a marker on screen does not scroll")
   paw.keymap.feed("0")
   redraw()
   eq(view.scroll, 0, "back at the start")
   paw.opt.jumpview = "center"
-  paw.keymap.feed(")'")
+  paw.keymap.feed("]'")
   redraw()
   near(view.scroll + view.geometry.span / 2, 200, 0.01, "in the middle")
   paw.keymap.feed("zs")
@@ -451,7 +447,7 @@ test("a jump just past the right edge aligns the target at the left margin; a st
   local span = view.geometry.span
   local edge = math.ceil(span - 1 / 3) + 2
   paw.marks.add(edge, { name = "just past" })
-  paw.keymap.feed(")'")
+  paw.keymap.feed("]'")
   redraw()
   near(view.scroll, edge - 2, 0.01, "2 beats past the edge: at the left margin")
   paw.keymap.feed("<Esc>0")

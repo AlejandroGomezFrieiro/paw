@@ -26,7 +26,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 - paw calculates `edit.before`, `edit.after`, `view.opened` and `view.closed` at the end of each turn, and it sends `key.pre`, `undo` and `redo` when they occur.
 - paw sends those seven events only when a handler listens to them by name or by family, so `paw.on("*")` alone does not get them.
 - paw sends the change events of the kernel, such as `clip.changed`, to a handler of their name, of their family or of `*`. With no such handler, paw makes no payload for them. The `changes` event gives the same changes to one handler as one list.
-- `cursor.moved`, `view.scrolled`, `scope.changed` and `selection.changed` follow the same rule. paw keeps the cursor, the scroll, the scope and the selection of each seat and window itself. At the end of the turn, it sends one event for each seat whose cursor moved or whose selection changed, for each window that scrolled and for each window that shows another scope. With no handler, a move of the cursor or of the selection, or a key such as `)z`, runs no Lua for the event. A scroll that drawing the screen makes arrives at the end of the next turn.
+- `cursor.moved`, `view.scrolled`, `scope.changed` and `selection.changed` follow the same rule. paw keeps the cursor, the scroll, the scope and the selection of each seat and window itself. At the end of the turn, it sends one event for each seat whose cursor moved or whose selection changed, for each window that scrolled and for each window that shows another scope. With no handler, a move of the cursor or of the selection, or a key such as `]z`, runs no Lua for the event. A scroll that drawing the screen makes arrives at the end of the next turn.
 - A handler of `option.changed` with no list of names runs for every option. A handler with a list runs only for the options that it names, so a change of another option costs it nothing. A key that zooms the arrange view, such as `zi`, runs no Lua when no handler hears `zoom`.
 
 ## Every event
@@ -55,6 +55,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `part.copied`, `chain.copied` | `{ part, name, origin }` | the first edit of a part from a part folder outside the project, or of a chain from a chain file outside it, made it the project's own |
 | `nest.copied` | `{ nest, name, origin }` | the first edit of a subproject from a project folder outside the song (`:import`) made it the song's own |
 | `lane.added`, `lane.changed`, `lane.removed` | `{ id, part }` | an automation lane |
+| `edit.ripple` | `{ from, by, part, nest }` | a ripple moved what follows a stretch of time that went or came (`paw.opt.ripple`, `:d!`). Each thing at or after `from` moved by `by` beats, and when `by` is below 0, the time from `from + by` to `from` went. With `part`, the clips and the automation of that part moved, in the beats of the part. Without `part`, the marks, the regions and the tempo map of the song moved, or of the subproject `nest`. An extension moves the data that it keeps in time in the same way. The ripple events of a delivery come before its other events |
 | `cue.changed` | `{ part }` | the clips off the timeline of a part, which cues play ([About cues](../explanation/about-cues.md)) |
 | `edit.before` | `{ changes }` | a turn edited the project, and the edit will become an undo step. `changes` is a list of `{ name, payload }`: the events above that make the edit. A handler can refuse: paw then puts the project back as the turn found it. Edits of a handler join the step |
 | `edit.after` | `{ changes, state }` | paw made the step. `state` is its id in the undo tree. Edits made here are a separate edit |
@@ -75,6 +76,8 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `proc.output` | `{ id }` | a helper process wrote output (see [Timers, programs and other modules](lua-other.md#helper-programs)) |
 | `render.progress` | `{ path, fraction, ... }` | a render in the background moved forward |
 | `render.done`, `render.failed`, `render.cancelled` | `{ path, ... }` | a render in the background stopped |
+| `project.pack_progress` | `{ path, stage, files, of_files, bytes, of_bytes }` | a pack (`:pack`) moved forward: `stage` is `copying`, `writing` or `checking` |
+| `project.packed` | `{ path, state, error, files, bytes, missing }` | a pack stopped: `state` is `done`, `failed` or `cancelled`. `missing` lists the files that the copy names and doesn't hold |
 | `safety_copy.failed` | `{ file, error }` | a safety copy could not be written, and the copies before it stay. It comes once, and again only after a copy is written |
 | `key.pre` | `{ key, mode, view }` | a key, before the keymap gets it. A handler can refuse: then the key does nothing more |
 | `escape` | `{ cancelled }` | `Esc` in normal mode had nothing to cancel in the view. A handler that ends something, such as a recording, sets `cancelled` to true, and paw then shows no hint about how to leave the view |
@@ -114,6 +117,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | --- | --- | --- | --- |
 | `address.changed` | `{ uris, revision, rendered }` | things with addresses changed | `paw.address.changed` |
 | `annotation.changed` | `{ namespace, document }` | annotations changed | `paw.annotation.changed` |
+| `command.keyed` | `{ name, keys, mode, view, desc }` | `paw.command` defined a command with `opts.key`. paw/keymap.tl maps its keys | `paw.command.keyed` |
 | `complete.changed` | `{ shown }` | suggestions appeared or disappeared | `paw.complete.changed` |
 | `derived.changed` | `{ names }` | a slice of the work that paw derives from the project ended, and the values of these kinds of node changed | `require("paw.derived").changed` |
 | `diagnostic.changed` | `{ namespace, document, clip }` | the diagnostics of a document changed | `paw.diagnostic.changed` |

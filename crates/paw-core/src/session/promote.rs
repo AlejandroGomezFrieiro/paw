@@ -66,6 +66,7 @@ fn target_name(t: &Target) -> String {
     match t {
         Target::Volume => "volume".into(),
         Target::Pan => "pan".into(),
+        Target::Mute => "mute".into(),
         Target::Param { param, .. } => param.clone(),
         Target::State { .. } => "state".into(),
         Target::Macro { .. } => "macro".into(),
@@ -77,8 +78,7 @@ impl Session {
     /// The block `clip` checked for a promote.
     fn promote_block(&self, clip: Id) -> Result<Block> {
         let p = &self.doc.project;
-        let (row, _) = p.find_clip(clip).with_context(|| format!("no clip {clip}"))?;
-        let c = p.clip(clip).with_context(|| format!("no clip {clip}"))?;
+        let (row, c) = p.need_clip_on_lane(clip)?;
         let ClipContent::Nest { nest, offset, play } = &c.content else {
             bail!("not a block of a subproject");
         };
@@ -248,8 +248,7 @@ impl Session {
     /// block of the mix or of a stem row.
     fn per_part_blocks(&self, clip: Id) -> Result<Option<(Block, Vec<RowBlock>)>> {
         let p = &self.doc.project;
-        let (row, _) = p.find_clip(clip).with_context(|| format!("no clip {clip}"))?;
-        let c = p.clip(clip).with_context(|| format!("no clip {clip}"))?;
+        let (row, c) = p.need_clip_on_lane(clip)?;
         let is_stem_row = |row: Id| p.part(row).is_some_and(|t| t.meta.contains_key("nest_stem"));
         let ClipContent::Nest { nest, offset, play: NestPlay::Part(_) } = &c.content else {
             return Ok(None);
@@ -283,7 +282,7 @@ impl Session {
             }
         }
         for t in p.nest_parts(*nest).filter(|t| t.id() != held.master) {
-            if !crate::sync::passes(t) {
+            if !crate::model::nest::passes(t) {
                 bail!(
                     "{} in {} has a sound of its own (devices, fader, pan or lanes): its clips cannot go back to a row as they are",
                     t.name,

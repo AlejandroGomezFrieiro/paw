@@ -85,6 +85,13 @@ struct TruePeak {
     next: usize,
 }
 
+/// The Kaiser window of shape `beta` at `x` in -1..1: the window of the
+/// interpolation of the true peak here, and of the filters of the engine's
+/// built-in devices.
+pub fn kaiser(x: f64, beta: f64) -> f64 {
+    bessel_i0(beta * (1.0 - x * x).max(0.0).sqrt()) / bessel_i0(beta)
+}
+
 fn bessel_i0(x: f64) -> f64 {
     let (mut sum, mut term) = (1.0, 1.0);
     for k in 1..50 {
@@ -112,7 +119,7 @@ impl TruePeak {
                         let x = std::f64::consts::PI * d;
                         let sinc = if d.abs() < 1e-12 { 1.0 } else { x.sin() / x };
                         let r = (d / half).clamp(-1.0, 1.0);
-                        sinc * bessel_i0(beta * (1.0 - r * r).sqrt()) / bessel_i0(beta)
+                        sinc * kaiser(r, beta)
                     })
                     .collect();
                 // Unity gain at DC for every phase.

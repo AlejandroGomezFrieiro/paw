@@ -1,6 +1,7 @@
 # How to map a MIDI controller
 
-You can move faders and parameters with the knobs of a MIDI controller.
+You can move faders and parameters with the knobs of a MIDI controller,
+and run commands with its buttons.
 The steps assume that paw runs with an audio device, so that the MIDI
 ports are open (see [MIDI](../reference/midi.md#midi-input)). Each command
 is in [MIDI controllers](../reference/learn.md).
@@ -26,6 +27,15 @@ then turn the knob.
    of a plugin.
 2. Type `:learn`.
 3. Move the control on the controller.
+
+## Map a button to a command
+
+1. Type `:learn command` and the command, as you would type it after
+   `:`, such as `:learn command transport.toggle` to play and stop, or
+   `:learn command undo`.
+2. Press the pad or the button on the controller.
+
+Each press then runs the command once.
 
 ## Remove a mapping
 

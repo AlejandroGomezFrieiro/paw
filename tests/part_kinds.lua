@@ -79,7 +79,7 @@ test("a kind of part is saved with the part, and without its extension the part 
   local opened = define()
   local part = paw.part_kinds.add("bleep", { words = {} })
   part:add_clip({ start = 0, length = 4 })
-  local path = paw.project.save(T.scratch .. "/kinds.json")
+  local path = paw.project.save(T.scratch .. "/kinds")
   fresh()
   paw.project.load(path)
   part = paw.parts()[1]

@@ -1,4 +1,4 @@
-//! The bakes of freezes: a render of a part or a block (`crate::freeze`)
+//! The bakes of freezes: a render of a part or a block (`crate::model::freeze`)
 //! as a job of the bake scheduler, in the background.
 //!
 //! A freeze is asked for ([`Session::bake_render`]) with a snapshot of the
@@ -18,7 +18,6 @@
 
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -34,9 +33,8 @@ use plan::{Plan, TAIL, compare};
 use super::Session;
 use crate::bake::key::{BakeJob, Digest, Operation, Output, RenderParams, Stream};
 use crate::events::{BakeRendered, KernelEvent as E};
-use crate::freeze::{self, Replaces, States};
-use crate::media::SourceHash;
-use crate::model::{ClipContent, Id};
+use crate::model::freeze::{self, Replaces, States};
+use crate::model::{ClipContent, Id, SourceHash};
 
 /// What `paw.api.bake_render` takes: a part, or a block of a subproject
 /// with the blocks that place it in the song, and the seconds after the
@@ -237,7 +235,7 @@ impl Session {
             },
             target @ Target::Entry(_) => target,
         };
-        let started = self.await_loads(Duration::from_secs(60)).and_then(|()| self.render_snapshot(project, &target.path(), &opts, false));
+        let started = self.await_loads(super::deadline::LOAD_WAIT).and_then(|()| self.render_snapshot(project, &target.path(), &opts, false));
         match started {
             Ok(()) => self.render_bake(task, target),
             Err(err) => task.end(Err(err)),
@@ -263,8 +261,13 @@ impl Session {
         let registry = &self.host.registry;
         let now = Plan::of(project, registry, plan.replaces, plan.part, &plan.opts.through, plan.opts.tail)
             .and_then(|now| now.stamps(project, registry, &now.opts.through));
+        let gone = match plan.replaces {
+            Replaces::Part => project.part(plan.part).is_none(),
+            Replaces::Block(block) => project.find_clip(block).is_none(),
+        };
         match now {
-            Err(_) => return Ok(Applied::Gone),
+            Err(_) if gone => return Ok(Applied::Gone),
+            Err(why) => return Err(why.context("the freeze cannot be put in place")),
             Ok(now) if now != taken.stamps => return Ok(Applied::Changed),
             Ok(_) => {}
         }

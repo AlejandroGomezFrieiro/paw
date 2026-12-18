@@ -19,7 +19,7 @@ use paw_engine::record::{Take, TakeShared, audio_capture};
 use paw_engine::GraphPlan;
 use paw_engine::{
     AudioData, AudioRegion, AutoLane, AutoTarget, Automation, ClipSet, Delay, DeviceSlot, Engine,
-    EngineHandle, KeyRt, MAX_BLOCK, MAX_DEVICES, Msg, OutRt, Pool, Quality, Registry, SchedEntry, Schedule,
+    EngineHandle, KeyRt, MAX_BLOCK, MAX_DEVICES, Msg, OutRt, Pool, Quality, Registry, SchedEntry, Schedule, StripMeter,
     SendRt, StateChange, StateLane, Switch, PartRt, PartSlot,
 };
 use paw_types::chain::{Chain, SplitKinds};
@@ -175,21 +175,21 @@ fn clips(audio: &Arc<AudioData>, notes: usize) -> Box<ClipSet> {
     // What the instrument is told to play from each beat on (keyswitches
     // and controllers), which playback chases where it starts.
     for i in 0..notes / 4 {
-        let from = set.switch_events.len();
-        set.switch_events.push(EventKind::NoteOn {
+        let from = set.switches.events.len();
+        set.switches.events.push(EventKind::NoteOn {
             key: 24 + (i % 4) as u8,
             vel: 0.5,
             ch: 0,
             attr: Attr::NONE,
         });
-        set.switch_events.push(EventKind::Control {
+        set.switches.events.push(EventKind::Control {
             ctl: Ctl::Cc(32),
             value: 0.3,
             ch: 1,
         });
-        set.switches.push(Switch {
+        set.switches.list.push(Switch {
             beat: i as f64,
-            events: from..set.switch_events.len(),
+            events: from..set.switches.events.len(),
         });
     }
     for i in 0..8 {
@@ -201,6 +201,8 @@ fn clips(audio: &Arc<AudioData>, notes: usize) -> Box<ClipSet> {
             gain: 0.5,
             fade_in: 0.5,
             fade_out: 0.25,
+            fade_in_curve: 0.5,
+            fade_out_curve: -0.5,
             declick_in: true,
             declick_out: true,
             hold: Default::default(),
@@ -389,6 +391,7 @@ fn the_audio_thread_never_allocates() {
             AutoLane::new(AutoTarget::Pan, vec![(0.0, -1.0), (8.0, 1.0)]),
             AutoLane::new(AutoTarget::Send { tag: SEND_TAG, mute: false }, vec![(0.0, -24.0), (8.0, 0.0)]),
             AutoLane::new(AutoTarget::Send { tag: SEND_TAG, mute: true }, vec![(0.0, 0.0), (4.0, 1.0)]),
+            AutoLane::new(AutoTarget::Mute, vec![(0.0, 0.0), (2.0, 1.0), (3.0, 0.0)]),
             AutoLane::new(
                 AutoTarget::Param {
                     device: DeviceSlot((i * kinds.len()) as u32),
@@ -477,7 +480,11 @@ fn the_audio_thread_never_allocates() {
     }
     // MIDI output goes into a queue nobody reads here: once it is full,
     // what does not fit is counted and dropped.
-    let _midi_out = handle.midi_output();
+    let (queue, _midi_out) = paw_engine::midi_out::MidiOutQueue::unwatched();
+    handle.set_midi_output(queue);
+    // The song's clock goes to two ports: ticks, starts, stops and jumps.
+    let clock_ports = paw_engine::midi_out::ClockPorts::new(&[201, 202]).expect("two ports");
+    send(&mut handle, Msg::SetClockOut(clock_ports));
     // So does a copy of the output for a listener elsewhere; and one
     // replaced by another is let go of off the audio thread.
     let _first = handle.monitor(0.05);
@@ -525,6 +532,10 @@ fn the_audio_thread_never_allocates() {
     assert_eq!(run(&mut engine, 20, 512, 4), 0, "playback in edit quality");
     send(&mut handle, Msg::SetQuality(Quality::Full));
     assert_eq!(run(&mut engine, 20, 512, 4), 0, "back to full quality");
+    for mode in [StripMeter::Rms, StripMeter::Lufs, StripMeter::Peak] {
+        send(&mut handle, Msg::SetStripMeter(mode));
+        assert_eq!(run(&mut engine, 20, 512, 4), 0, "strip meters in the mode {mode:?}");
+    }
 
     // The rest on several threads. The workers count as audio threads too:
     // every one of them is marked before the engine is given the pool. The
@@ -599,6 +610,10 @@ fn the_audio_thread_never_allocates() {
         if round == 7 {
             send(&mut handle, Msg::Stop);
             send(&mut handle, Msg::Play);
+        }
+        if round == 3 {
+            let other = paw_engine::midi_out::ClockPorts::new(&[203]).expect("one port");
+            send(&mut handle, Msg::SetClockOut(other));
         }
         assert_eq!(run(&mut engine, 30, 512, 4), 0, "launching clips");
         handle.collect_garbage();
@@ -830,6 +845,8 @@ fn the_audio_thread_never_allocates() {
             gain: r.gain,
             fade_in: r.fade_in,
             fade_out: r.fade_out,
+            fade_in_curve: r.fade_in_curve,
+            fade_out_curve: r.fade_out_curve,
             declick_in: r.declick_in,
             declick_out: r.declick_out,
             hold: Default::default(),
@@ -994,6 +1011,8 @@ fn reversed_slices_never_allocate() {
                     gain: 0.5,
                     fade_in: 0.002,
                     fade_out: 0.003,
+                    fade_in_curve: 0.0,
+                    fade_out_curve: 0.0,
                     declick_in: true,
                     declick_out: true,
                     hold: Default::default(),
@@ -1255,6 +1274,8 @@ fn a_sound_being_made_never_allocates() {
         gain: 1.0,
         fade_in: 0.0,
         fade_out: 0.0,
+        fade_in_curve: 0.0,
+        fade_out_curve: 0.0,
         declick_in: false,
         declick_out: false,
         hold: Default::default(),

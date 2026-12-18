@@ -21,10 +21,6 @@
 //! the page where the terminal is known to layer images well (herdr,
 //! kitty, Ghostty), so it moves without the page being sent again; in any
 //! other terminal (WezTerm) it is baked into the pieces it crosses.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
-#![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -32,12 +28,11 @@ use std::sync::Arc;
 use paw_core::grid::{self, Color, Grid, Strip};
 use paw_raster::kitty::{Images, Place, Transfer};
 use paw_raster::tiles::{self, Cells};
-use paw_raster::{Drawing, Layers, straight_rgba};
-use serde_json::Value;
+use paw_raster::{Drawing, Layers, PaintOp, Rgba, float_of, pixels_of, straight_rgba};
 
 /// What is known of one surface's drawing.
 struct Shown {
-    ops: Arc<Value>,
+    ops: Arc<Vec<PaintOp>>,
     drawing: Drawing,
     /// A piece's key ([`Drawing::piece_key`]) and the hash of its pixels,
     /// or nothing for a piece with nothing in it.
@@ -88,15 +83,15 @@ impl Graphics {
 
     fn strip(&mut self, out: &mut Vec<u8>, surface: &Strip, written: &impl Fn(i32, i32) -> bool) {
         let (cw, ch) = surface.cell;
-        let (cols, rows) = (surface.rect.w.max(0) as u16, surface.rect.h.max(0) as u16);
+        let (cols, rows) = (cells_of(surface.rect.w), cells_of(surface.rect.h));
         if cw == 0 || ch == 0 || cols == 0 || rows == 0 {
             return;
         }
         // Pieces are cut from the whole strip, so that one scrolled keeps
         // its pieces: only the placements move.
         let (whole_w, whole_h) = surface.whole();
-        let (whole_w, whole_h) = (whole_w.clamp(0, u16::MAX as i32) as u16, whole_h.clamp(0, u16::MAX as i32) as u16);
-        let (ox, oy) = (surface.offset.0.max(0) as u16, surface.offset.1.max(0) as u16);
+        let (whole_w, whole_h) = (cells_of(whole_w), cells_of(whole_h));
+        let (ox, oy) = (cells_of(surface.offset.0), cells_of(surface.offset.1));
         let (page_z, overlay_z) = depth(surface.under);
         let shown = self.strips.entry(surface.key.clone()).or_insert_with(|| Shown {
             ops: Arc::default(),
@@ -104,7 +99,7 @@ impl Graphics {
             pieces: HashMap::new(),
         });
         if !Arc::ptr_eq(&shown.ops, &surface.ops) && *shown.ops != *surface.ops {
-            shown.drawing = Drawing::parse(&surface.ops);
+            shown.drawing = Drawing::new(&surface.ops);
         }
         shown.ops = surface.ops.clone();
         // Pieces cached for drawings long gone are forgotten now and then.
@@ -124,10 +119,10 @@ impl Graphics {
             }
             let shows = Cells { col: c0 - ox, row: r0 - oy, cols: c1 - c0, rows: r1 - r0 };
             let area = [
-                (tile.col * cw) as f32,
-                (tile.row * ch) as f32,
-                (tile.cols * cw) as f32,
-                (tile.rows * ch) as f32,
+                float_of(span(tile.col, cw)),
+                float_of(span(tile.row, ch)),
+                float_of(span(tile.cols, cw)),
+                float_of(span(tile.rows, ch)),
             ];
             let key = shown.drawing.piece_key(area, layers);
             let image = match shown.pieces.get(&key).copied().flatten().and_then(|h| self.images.known(h)) {
@@ -141,7 +136,7 @@ impl Graphics {
                         shown.pieces.insert(key, None);
                         None
                     } else {
-                        let (w, h) = (area[2] as u32, area[3] as u32);
+                        let (w, h) = (pixels_of(area[2]), pixels_of(area[3]));
                         shown.pieces.insert(key, Some(paw_raster::kitty::hash(&rgba, w, h)));
                         Some(self.images.image(out, &rgba, w, h))
                     }
@@ -149,18 +144,18 @@ impl Graphics {
             };
             let Some(image) = image else { continue };
             for part in tiles::uncovered(shows, |c, r| surface.is_covered(c, r)) {
-                let at = (surface.rect.x + part.col as i32, surface.rect.y + part.row as i32);
-                let again = (0..part.rows as i32)
-                    .any(|r| (0..part.cols as i32).any(|c| written(at.0 + c, at.1 + r)));
+                let at = (surface.rect.x + i32::from(part.col), surface.rect.y + i32::from(part.row));
+                let again = (0..i32::from(part.rows))
+                    .any(|r| (0..i32::from(part.cols)).any(|c| written(at.0 + c, at.1 + r)));
                 let place = Place {
                     image,
                     src: [
-                        ((part.col + ox - tile.col) * cw) as u32,
-                        ((part.row + oy - tile.row) * ch) as u32,
-                        (part.cols * cw) as u32,
-                        (part.rows * ch) as u32,
+                        span(part.col + ox - tile.col, cw),
+                        span(part.row + oy - tile.row, ch),
+                        span(part.cols, cw),
+                        span(part.rows, ch),
                     ],
-                    at: (at.0 as u16, at.1 as u16),
+                    at: (cells_of(at.0), cells_of(at.1)),
                     offset: (0, 0),
                     z: page_z,
                 };
@@ -169,22 +164,22 @@ impl Graphics {
         }
         if sprite && let Some(area) = shown.drawing.overlay_box() {
             // Inside what shows of the surface only.
-            let (left, top) = ((ox * cw) as f32, (oy * ch) as f32);
+            let (left, top) = (float_of(span(ox, cw)), float_of(span(oy, ch)));
             let x = area[0].max(left);
             let y = area[1].max(top);
-            let right = (area[0] + area[2]).min(left + (cols * cw) as f32);
-            let bottom = (area[1] + area[3]).min(top + (rows * ch) as f32);
+            let right = (area[0] + area[2]).min(left + float_of(span(cols, cw)));
+            let bottom = (area[1] + area[3]).min(top + float_of(span(rows, ch)));
             let area = [x, y, right - x, bottom - y];
             if area[2] >= 1.0 && area[3] >= 1.0 {
                 let pixmap = shown.drawing.paint_piece(area, Layers::Overlay);
                 let rgba = pixmap.as_ref().map(straight_rgba).unwrap_or_default();
-                let (w, h) = (area[2] as u32, area[3] as u32);
+                let (w, h) = (pixels_of(area[2]), pixels_of(area[3]));
                 let image = self.images.image(out, &rgba, w, h);
-                let (x, y) = ((area[0] - left) as u16, (area[1] - top) as u16);
+                let (x, y) = (cell_pixels(area[0] - left), cell_pixels(area[1] - top));
                 let place = Place {
                     image,
                     src: [0, 0, w, h],
-                    at: ((surface.rect.x as u16) + x / cw, (surface.rect.y as u16) + y / ch),
+                    at: (cells_of(surface.rect.x) + x / cw, cells_of(surface.rect.y) + y / ch),
                     offset: (x % cw, y % ch),
                     z: overlay_z,
                 };
@@ -224,15 +219,15 @@ impl Backing {
         let width = grid.width as usize;
         for surface in out.strips.iter_mut().filter(|s| s.under) {
             let r = surface.rect;
-            let (cw, ch) = (surface.cell.0 as i32, surface.cell.1 as i32);
+            let (cw, ch) = (i32::from(surface.cell.0), i32::from(surface.cell.1));
             let (ox, oy) = surface.offset;
-            let at = |col: i32, row: i32| (r.y + row) as usize * width + (r.x + col) as usize;
+            let at = |col: i32, row: i32| index(r.y + row) * width + index(r.x + col);
             // Where each background is: its rows, and its first and last column.
             let mut spans: Vec<(Color, i32, i32, i32, i32, usize)> = Vec::new();
             for row in 0..r.h {
                 for col in 0..r.w {
                     let cell = &grid.cells[at(col, row)];
-                    if surface.is_covered(col as u16, row as u16) || cell.bg == Color::Default {
+                    if surface.is_covered(cells_of(col), cells_of(row)) || cell.bg == Color::Default {
                         continue;
                     }
                     match spans.iter_mut().find(|s| s.0 == cell.bg) {
@@ -247,7 +242,7 @@ impl Backing {
                 }
             }
             let moving = |c: Color| {
-                spans.iter().any(|&(k, r0, r1, c0, c1, n)| k == c && r0 == r1 && (c1 - c0 + 1) as usize == n && r.h > 1)
+                spans.iter().any(|&(k, r0, r1, c0, c1, n)| k == c && r0 == r1 && index(c1 - c0 + 1) == n && r.h > 1)
             };
             let seen = self.seen.entry(surface.key.clone()).or_default();
             if seen.len() > 1 << 16 {
@@ -258,14 +253,14 @@ impl Backing {
                 // Each cell's colour in the picture: none for the terminal's
                 // own; a hole (`None`) keeps what it had, else takes the
                 // colour to its left, else to its right.
-                let mut colours: Vec<Option<Option<Color>>> = Vec::with_capacity(r.w as usize);
+                let mut colours: Vec<Option<Option<Color>>> = Vec::with_capacity(index(r.w));
                 for col in 0..r.w {
                     let cell = &mut out.cells[at(col, row)];
-                    let hole = surface.is_covered(col as u16, row as u16)
+                    let hole = surface.is_covered(cells_of(col), cells_of(row))
                         || cell.attrs & grid::REVERSE != 0
                         || (cell.bg != Color::Default && moving(cell.bg));
                     if hole {
-                        surface.covered[(row * r.w + col) as usize] = true;
+                        surface.covered[index(row * r.w + col)] = true;
                         colours.push(None);
                     } else {
                         let bg = std::mem::replace(&mut cell.bg, Color::Default);
@@ -281,7 +276,7 @@ impl Backing {
                 for (i, c) in colours.iter().enumerate() {
                     let colour = match c {
                         Some(c) => *c,
-                        None => match seen.get(&(ox + i as i32, oy + row)) {
+                        None => match seen.get(&(ox + i32::try_from(i).unwrap_or(i32::MAX), oy + row)) {
                             Some(c) => Some(*c),
                             None if i > 0 => filled[i - 1],
                             None => colours.iter().find_map(|c| *c).flatten(),
@@ -292,27 +287,61 @@ impl Backing {
                 // Runs of one colour along the row, a rectangle each, where
                 // the cells are in the whole strip.
                 let mut run: Option<(i32, Color)> = None;
-                for (col, colour) in filled.iter().copied().chain(std::iter::once(None)).enumerate() {
+                for (col, colour) in (0..).zip(filled.iter().copied().chain(std::iter::once(None))) {
                     if run.is_some_and(|(_, c)| Some(c) == colour) {
                         continue;
                     }
                     if let Some((from, c)) = run.take() {
                         let (red, green, blue) = grid::rgb(c, (0, 0, 0));
-                        backs.push(serde_json::json!([
-                            "r", (ox + from) * cw, (oy + row) * ch, (col as i32 - from) * cw, ch,
-                            format!("#{red:02x}{green:02x}{blue:02x}"), "", 1, 0
-                        ]));
+                        backs.push(PaintOp::Rect {
+                            x: pixel((ox + from) * cw),
+                            y: pixel((oy + row) * ch),
+                            w: pixel((col - from) * cw),
+                            h: pixel(ch),
+                            fill: Some(Rgba::rgb(red, green, blue)),
+                            stroke: None,
+                            width: 1.0,
+                            radius: 0.0,
+                        });
                     }
-                    run = colour.map(|c| (col as i32, c));
+                    run = colour.map(|c| (col, c));
                 }
             }
             if !backs.is_empty() {
-                backs.extend(surface.ops.as_array().into_iter().flatten().cloned());
-                surface.ops = Arc::new(Value::Array(backs));
+                backs.extend(surface.ops.iter().cloned());
+                surface.ops = Arc::new(backs);
             }
         }
         Some(out)
     }
+}
+
+/// A pixel of a strip as a position of its drawing.
+#[expect(clippy::cast_precision_loss, reason = "a strip is far under 2^24 pixels, where f32 holds each whole number")]
+fn pixel(at: i32) -> f32 {
+    at as f32
+}
+
+/// A count of cells or the place of a cell: 0 under 0, and `u16::MAX`
+/// past it.
+fn cells_of(v: i32) -> u16 {
+    u16::try_from(v.max(0)).unwrap_or(u16::MAX)
+}
+
+/// The pixels of `cells` cells, each `size` pixels.
+fn span(cells: u16, size: u16) -> u32 {
+    u32::from(cells) * u32::from(size)
+}
+
+/// The whole pixels of `v` in a strip, as `cells_of` holds a cell.
+fn cell_pixels(v: f32) -> u16 {
+    u16::try_from(pixels_of(v)).unwrap_or(u16::MAX)
+}
+
+/// A place in a list of cells, row by row. A negative place is past the
+/// end of every list.
+fn index(v: i32) -> usize {
+    usize::try_from(v).unwrap_or(usize::MAX)
 }
 
 /// The name a part of a surface is placed under.
@@ -324,8 +353,8 @@ fn placement(key: &str, part: Cells) -> String {
 /// its text: the terminal's cursor is not shown there.
 pub(crate) fn under_pixels(grid: &Grid, x: u16, y: u16) -> bool {
     grid.strips.iter().filter(|s| !s.under).any(|s| {
-        let (col, row) = (x as i32 - s.rect.x, y as i32 - s.rect.y);
-        col >= 0 && row >= 0 && col < s.rect.w && row < s.rect.h && !s.is_covered(col as u16, row as u16)
+        let (col, row) = (i32::from(x) - s.rect.x, i32::from(y) - s.rect.y);
+        col >= 0 && row >= 0 && col < s.rect.w && row < s.rect.h && !s.is_covered(cells_of(col), cells_of(row))
     })
 }
 
@@ -340,26 +369,30 @@ mod tests {
     const CELL: (u16, u16) = (10, 20);
 
     /// A page of two pieces (a barline at 40 px) and a cursor 2 px wide at `cursor`.
-    fn page(cursor: i64) -> Value {
-        json!([
+    fn ops(list: serde_json::Value) -> Vec<PaintOp> {
+        serde_json::from_value(list).expect("the operations of the test")
+    }
+
+    fn page(cursor: i64) -> Vec<PaintOp> {
+        ops(json!([
             ["r", 0, 0, 80, 1, "#ffffff", "", 1, 0],
             ["r", 0, 60, 50, 1, "#ffffff", "", 1, 0],
             ["cut", 40, 0, 80],
             ["layer", "cursor"],
             ["r", cursor, 0, 2, 80, "#ff0000", "", 1, 0],
-        ])
+        ]))
     }
 
-    fn with_strips(width: u16, strips: &[(&str, Rect, &Value, bool)]) -> Grid {
+    fn with_strips(width: u16, strips: &[(&str, Rect, &[PaintOp], bool)]) -> Grid {
         let mut grid = Grid::new(width, 6);
         for (key, rect, ops, under) in strips {
             let index = grid.strip(key, *rect, CELL, *under).unwrap();
-            grid.strips[index].ops = Arc::new((*ops).clone());
+            grid.strips[index].ops = Arc::new(ops.to_vec());
         }
         grid
     }
 
-    fn notation(ops: &Value) -> Grid {
+    fn notation(ops: &[PaintOp]) -> Grid {
         with_strips(20, &[("notation#1", Rect { x: 2, y: 1, w: 8, h: 4 }, ops, false)])
     }
 
@@ -396,7 +429,7 @@ mod tests {
 
     #[test]
     fn a_frame_places_the_pieces_of_each_strip_where_and_as_deep_as_it_is() {
-        let other = json!([["r", 0, 0, 30, 30, "#00ff00", "", 1, 0]]);
+        let other = ops(json!([["r", 0, 0, 30, 30, "#00ff00", "", 1, 0]]));
         let (left, right) = (Rect { x: 0, y: 1, w: 8, h: 4 }, Rect { x: 10, y: 1, w: 8, h: 4 });
         let piece = |at: (u16, u16), z| (at, (0, 0), [0, 0, 40, 80], z);
         let rows = [
@@ -436,15 +469,15 @@ mod tests {
     #[test]
     fn a_frame_sends_only_the_pieces_that_changed() {
         let scrolled = |left: i32| {
-            let ops = json!([["r", 0, 0, 2000, 80, "#ffffff", "", 1, 0], ["p", "M 0 0 L 2000 80", "#ff0000", 2, ""]]);
+            let drawing = ops(json!([["r", 0, 0, 2000, 80, "#ffffff", "", 1, 0], ["p", "M 0 0 L 2000 80", "#ff0000", 2, ""]]));
             let mut grid = Grid::new(30, 6);
             let clip = Rect { x: 0, y: 0, w: 30, h: 6 };
             let index = grid.strip_part("wave:7", Rect { x: -left, y: 1, w: 200, h: 4 }, clip, CELL, true).unwrap();
-            grid.strips[index].ops = Arc::new(ops);
+            grid.strips[index].ops = Arc::new(drawing);
             grid
         };
-        let two = |b: &Value| {
-            let page = json!([["r", 0, 0, 30, 30, "#ffffff", "", 1, 0]]);
+        let two = |b: &[PaintOp]| {
+            let page = ops(json!([["r", 0, 0, 30, 30, "#ffffff", "", 1, 0]]));
             let (left, right) = (Rect { x: 0, y: 0, w: 4, h: 2 }, Rect { x: 10, y: 0, w: 4, h: 2 });
             with_strips(20, &[("lanes:1/a", left, &page, false), ("lanes:1/b", right, b, false)])
         };
@@ -455,7 +488,7 @@ mod tests {
             ("a baked cursor moved: the piece it is in", notation(&drawn), notation(&page(20)), false, 1),
             ("a sprite moved", notation(&drawn), notation(&page(25)), true, 0),
             ("a second window of the view", with_strips(20, &[("notation#1", one, &drawn, false)]), windows, false, 0),
-            ("one of two strips changed", two(&json!([["r", 0, 0, 30, 30, "#00ff00", "", 1, 0]])), two(&json!([["r", 0, 0, 30, 30, "#0000ff", "", 1, 0]])), false, 1),
+            ("one of two strips changed", two(&ops(json!([["r", 0, 0, 30, 30, "#00ff00", "", 1, 0]]))), two(&ops(json!([["r", 0, 0, 30, 30, "#0000ff", "", 1, 0]]))), false, 1),
             ("a strip scrolled by a piece: the piece that comes in", scrolled(0), scrolled(30), false, 1),
         ];
         for (what, first, then, layered, want) in rows {
@@ -476,7 +509,7 @@ mod tests {
         let menu = |x: u16, y: u16| (3..5).contains(&x) && (2..4).contains(&y);
         for (at, offset, src, z) in frontend.places() {
             let (cols, rows) = ((u32::from(offset.0) + src[2]).div_ceil(10), (u32::from(offset.1) + src[3]).div_ceil(20));
-            let covers = (0..rows).any(|r| (0..cols).any(|c| menu(at.0 + c as u16, at.1 + r as u16)));
+            let covers = (0..rows).any(|r| (0..cols).any(|c| menu(at.0 + u16::try_from(c).expect("a few cells"), at.1 + u16::try_from(r).expect("a few cells"))));
             assert!(!covers && z == 0, "a placement at {at:?} of {src:?} at z {z} over the menu");
         }
         assert!(under_pixels(&grid, 2, 1) && !under_pixels(&grid, 3, 2), "the terminal's cursor shows on the menu");
@@ -514,7 +547,7 @@ mod tests {
             let mut grid = Grid::new(30, 6);
             for window in 0..self.windows {
                 let key = format!("notation#{window}");
-                let rect = Rect { x: self.x + 12 * window as i32, y: 1, w: 8, h: 4 };
+                let rect = Rect { x: self.x + 12 * i32::try_from(window).expect("a few windows"), y: 1, w: 8, h: 4 };
                 let index = grid.strip(&key, rect, CELL, self.under).unwrap();
                 grid.strips[index].ops = Arc::new(page.clone());
             }
@@ -588,10 +621,10 @@ mod tests {
         assert_eq!(shown.cells[20 + 1].bg, Color::Rgb(16, 32, 48), "outside the strip as it was");
         assert_eq!(shown.cells[2 * 20 + 4].bg, Color::Rgb(200, 0, 0));
         assert_eq!(shown.strips[0].covered_runs(), vec![[2, 1, 1]], "the cursor shows as a cell");
-        let ops = shown.strips[0].ops.as_array().unwrap().clone();
-        assert_eq!(ops[0], json!(["r", 0, 0, 130, 20, "#102030", "", 1, 0]));
-        assert_eq!(ops[1], json!(["r", 130, 0, 20, 20, "#3c3250", "", 1, 0]));
-        assert_eq!(ops[ops.len() - page(12).as_array().unwrap().len()], page(12)[0], "the drawing over them");
+        let ops = &shown.strips[0].ops;
+        assert_eq!(ops[0].to_list(), json!(["r", 0, 0, 130, 20, "#102030", "", 1, 0]));
+        assert_eq!(ops[1].to_list(), json!(["r", 130, 0, 20, 20, "#3c3250", "", 1, 0]));
+        assert_eq!(ops[ops.len() - page(12).len()], page(12)[0], "the drawing over them");
         let mut graphics = Graphics::new(Transfer::Zlib, false);
         let mut out = Vec::new();
         graphics.frame(&mut out, &shown, |_, _| false);

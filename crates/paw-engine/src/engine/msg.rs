@@ -8,11 +8,12 @@ use crate::clip::ClipSet;
 use crate::device::Device;
 use crate::launch::{Launch, Slots};
 use crate::midi_filter::MidiFilter;
-use crate::midi_out::MidiOut;
+use crate::midi_out::{ClockPorts, MidiOutQueue};
 use crate::pool::Pool;
 use crate::preview::Preview;
 use crate::record::Take;
 use crate::plan::GraphPlan;
+use crate::plan::modulation::ModTarget;
 use crate::slot::{DeviceSlot, ProcessorSlot, PartSlot};
 
 use super::device_rt::{KeyBuf, OutBufs};
@@ -92,7 +93,7 @@ pub enum Msg {
     /// its base value (see [`crate::plan::modulation`]); `None` for none.
     SetModTargets {
         device: DeviceSlot,
-        targets: Option<Box<[crate::plan::modulation::ModTarget]>>,
+        targets: Option<Box<[ModTarget]>>,
     },
     /// Frames the device's output is behind its input, for the dry signal.
     SetDeviceLatency {
@@ -192,7 +193,11 @@ pub enum Msg {
     },
     /// Where MIDI output goes: the queue a sender thread reads (see
     /// [`EngineHandle::midi_output`]), or nowhere.
-    SetMidiOut(Option<Box<Producer<MidiOut>>>),
+    SetMidiOut(Option<Box<MidiOutQueue>>),
+    /// The ports that get the song's clock: ticks while the song plays,
+    /// and Start, Continue, Stop and the song position as it starts, stops
+    /// and jumps. Empty for none.
+    SetClockOut(ClockPorts),
     /// Start capturing into a take, or stop with `None`.
     SetTake(Option<Box<Take>>),
     /// A note as if it came from a MIDI input port, by its key (0 for none
@@ -232,6 +237,9 @@ pub enum Msg {
     /// (see [`Quality`](crate::Quality)). Only the live engine takes it: an
     /// engine made for a render stays at full quality.
     SetQuality(crate::Quality),
+    /// What the meter of each strip reads, from the next block on (see
+    /// [`StripMeter`](crate::StripMeter)).
+    SetStripMeter(crate::StripMeter),
 }
 
 /// The window that measures the loudness of a device's output. The thread
@@ -247,30 +255,37 @@ impl Msg {
     }
 }
 
-/// What the audio thread hands back to drop on another thread. The values
-/// are never read: each variant holds its box only until the drop.
+/// A value that the audio thread lets go of. The garbage queue takes it to
+/// another thread, which drops it there, so that the audio thread frees no
+/// memory. A box of any sized type, or of a device, becomes one with no
+/// allocation: its pointer moves.
 #[expect(dead_code, reason = "held only to be dropped off the audio thread")]
 pub(super) enum Garbage {
-    Loudness(DeviceLoudness),
-    Part(Box<PartRt>),
-    Device(Box<dyn Device>),
-    Schedule(Box<Schedule>),
-    Plan(Box<GraphPlan>),
-    Clips(Box<ClipSet>),
-    PieceEdit(Box<crate::clip::PieceEdit>),
-    Automation(Box<Automation>),
-    Take(Box<Take>),
-    Pool(Box<Pool>),
-    Host(Box<crate::host::HostPath>),
-    ModTargets(Box<[crate::plan::modulation::ModTarget]>),
-    Key(Box<KeyBuf>),
-    Outs(Box<OutBufs>),
-    MidiOut(Box<Producer<MidiOut>>),
-    Monitor(Box<Producer<f32>>),
-    TempoMap(Box<TempoMap>),
-    Slots(Box<Slots>),
+    Boxed(Box<dyn Send>),
+    ModTargets(Box<[ModTarget]>),
     Launches(Box<[Launch]>),
-    Preview(Box<Preview>),
-    MidiFilter(Box<MidiFilter>),
-    LocalTime(Box<crate::LocalTime>),
+}
+
+impl<T: Send + 'static> From<Box<T>> for Garbage {
+    fn from(value: Box<T>) -> Self {
+        Self::Boxed(value)
+    }
+}
+
+impl From<Box<dyn Device>> for Garbage {
+    fn from(device: Box<dyn Device>) -> Self {
+        Self::Boxed(device)
+    }
+}
+
+impl From<Box<[ModTarget]>> for Garbage {
+    fn from(targets: Box<[ModTarget]>) -> Self {
+        Self::ModTargets(targets)
+    }
+}
+
+impl From<Box<[Launch]>> for Garbage {
+    fn from(launches: Box<[Launch]>) -> Self {
+        Self::Launches(launches)
+    }
 }

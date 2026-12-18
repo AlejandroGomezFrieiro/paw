@@ -18,6 +18,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local events = require("paw.events")
 local graph = require("paw.graph")
 local kernel = require("paw.events.kernel")
@@ -25,11 +26,6 @@ local util = require("paw.util")
 local view_state = require("paw.view_state")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type LanesModule = require("paw.lanes")
-local type objects = require("paw.objects")
-local type FoldsModule = require("paw.folds")
-local type CursorModule = require("paw.cursor")
 
 --- A part: its id, or the part itself (`paw.part`).
 local type PartRef = integer | contracts.PartHandle
@@ -44,25 +40,6 @@ end
 local record RowOptions
   lanes: boolean
 end
-
--- What this module reads of `paw`, which paw/init.lua makes.
--- paw/scope.tl names this module's types, so this one declares only the
--- part of it that it reads.
-local record Scope
-  window: function(): ScopeWindow
-end
---- The window whose scope a view shows: only its id.
-local record ScopeWindow
-  id: integer
-end
-local record Paw is partial.Paw
-  lanes: LanesModule
-  scope: Scope
-  folds: FoldsModule
-  cursor: CursorModule
-  add_part: function(opts?: objects.PartInput): objects.Part
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type PartRef = PartRef
@@ -330,7 +307,7 @@ function M.add(part: PartRef, group: PartRef)
   local old = M.of(tid)
   local ok, err = pcall(set_parent, tid, gid) as (boolean, string)
   if not ok then
-    error((tostring(err):gsub("^[^:]*:%d+: ", ""):gsub("^runtime error: ", "")), 2)
+    error(messages.reason(err), 2)
   end
   local t = api.part_get(tid)
   if not M.is_folder(gid) and (t.output == nil or t.output == old) then
@@ -580,12 +557,5 @@ events.on(
 
 -- A group that is removed lets its members go: the kernel puts them at the
 -- top level, and they sound on the master.
-
-local record WinEvent
-  win: integer
-end
-local win_closed: events.Event<WinEvent> = events.event("win.closed")
---- The kernel forgets the row maps of a window that closed for good.
-events.on(win_closed, function(e: WinEvent) view_state.forget_row_map(e.win) end)
 
 return M

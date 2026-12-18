@@ -1,12 +1,12 @@
 id: own-writes
 language: Rust
 severity: error
-message: 'A write, rename, copy, link or removal of a file in paw-core goes through OwnWrites (session/files_watch/own.rs) or fs_api::Files, which claim the path: else paw asks about its own file as a change from outside. A writer that never reaches the project folder (a cache, the data or state folder) goes in tools/ast-grep/writes/allowed.txt with its reason.'
+message: 'A write, rename, copy, link or removal of a file in paw-core goes through OwnWrites (session/files_watch/own.rs) or api::fs::Files, which claim the path: else paw asks about its own file as a change from outside. A writer that never reaches the project folder (a cache, the data or state folder) goes in tools/ast-grep/writes/allowed.txt with its reason.'
 files:
   - crates/paw-core/src/**/*.rs
 ignores:
   - crates/paw-core/src/session/files_watch/own.rs
-  - crates/paw-core/src/fs_api.rs
+  - crates/paw-core/src/api/fs.rs
   - crates/paw-core/src/safe.rs
   - crates/paw-core/src/**/tests.rs
   - crates/paw-core/src/**/tests/**
@@ -44,12 +44,12 @@ utils:
 id: own-writes-options
 language: Rust
 severity: error
-message: 'A file opened to write, append or create in paw-core is opened through OwnWrites (OwnFile::create, OwnFile::open_rw) or fs_api::Files, which claim the path. A writer that never reaches the project folder goes in tools/ast-grep/writes/allowed.txt with its reason.'
+message: 'A file opened to write, append or create in paw-core is opened through OwnWrites (OwnFile::create, OwnFile::open_rw) or api::fs::Files, which claim the path. A writer that never reaches the project folder goes in tools/ast-grep/writes/allowed.txt with its reason.'
 files:
   - crates/paw-core/src/**/*.rs
 ignores:
   - crates/paw-core/src/session/files_watch/own.rs
-  - crates/paw-core/src/fs_api.rs
+  - crates/paw-core/src/api/fs.rs
   - crates/paw-core/src/safe.rs
   - crates/paw-core/src/**/tests.rs
   - crates/paw-core/src/**/tests/**
@@ -102,7 +102,7 @@ files:
   - crates/paw-core/src/**/*.rs
 ignores:
   - crates/paw-core/src/session/files_watch/own.rs
-  - crates/paw-core/src/fs_api.rs
+  - crates/paw-core/src/api/fs.rs
   - crates/paw-core/src/safe.rs
 rule:
   kind: use_declaration

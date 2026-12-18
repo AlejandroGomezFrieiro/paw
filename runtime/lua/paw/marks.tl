@@ -3,9 +3,7 @@ local registry = require("paw.registry")
 local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
 local objects = require("paw.objects")
-local type contracts = require("paw.contracts")
 
 --- A mark as `paw.marks` gives it: the kernel's fields, and `nest`, the
 --- subproject whose timeline holds it (nil for the song).
@@ -56,15 +54,6 @@ local record Kind
   sign: string
   desc: string
 end
-
-local record Scope
-  nest: function(): contracts.Scope
-end
-local record Paw is partial.Paw
-  scope: Scope
-  time: objects.Time
-end
-local paw = (_G as {string: Paw}).paw
 
 --- The marks of the song: places that the project keeps, as Neovim's
 --- marks are places of a file. A mark has a beat and optional fields: a

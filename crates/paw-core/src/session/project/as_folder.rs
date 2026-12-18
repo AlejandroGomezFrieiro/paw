@@ -20,6 +20,16 @@ pub(crate) struct ProjectFileView {
     pub clip: Option<u64>,
 }
 
+/// How a project folder opens.
+#[derive(Clone, Copy)]
+enum Opening {
+    /// As it was saved.
+    Saved,
+    /// From the `.bak` of its damaged `project.toml`, as changed since it
+    /// was saved, so that `:w` puts its project file right.
+    FromBak,
+}
+
 impl Session {
     /// The project's folder and its files as a save would write them now,
     /// or `None` for a project that is not kept in a folder.
@@ -30,7 +40,7 @@ impl Session {
         if file.file_name().is_none_or(|n| n != PROJECT_FILE) {
             return Ok(None);
         }
-        let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+        let dir = crate::session::folder::dir_of(&file);
         self.capture_states();
         let project = self.file_project(&file);
         let transport = serde_json::to_value(&self.transport)?;
@@ -99,12 +109,18 @@ impl Session {
     /// Open the project kept in a folder: `song`, or `song/project.toml`.
     pub(in crate::session) fn project_load_folder(&mut self, path: &Path) -> Result<()> {
         let file = std::path::absolute(folder::project_file(path))?;
-        let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
-        let read = folder::read(&self.places.home, &dir)?;
+        self.open_folder(file.clone(), &file, Opening::Saved)
+    }
+
+    /// Open the project folder of `file` (its `project.toml`) from the
+    /// project file `head`: `file` itself, or the `.bak` of a damaged one.
+    fn open_folder(&mut self, file: PathBuf, head: &Path, opening: Opening) -> Result<()> {
+        let dir = folder::dir_of(&file);
+        let read = folder::read_with(&DiskFiles, &self.places.home, &dir, head)?;
         let mut project = read.project;
         project
             .validate()
-            .with_context(|| format!("{} cannot be loaded", dir.display()))?;
+            .with_context(|| format!("{} cannot be opened", head.display()))?;
         let transport: Transport = if read.transport.is_null() {
             Transport::default()
         } else {
@@ -113,10 +129,15 @@ impl Session {
         let moved = self.find_media(&mut project, &file);
         self.replace_project(project, transport, Some(file));
         self.opened.screen = read.screen;
-        for problem in read.problems {
-            self.doc.warnings.push(problem);
+        self.doc.warnings.extend(read.problems);
+        match opening {
+            Opening::Saved => self.doc.undo.touched |= moved,
+            Opening::FromBak => {
+                self.doc.undo.touched = true;
+                self.doc.undo.edits += 1;
+                self.count_as_opening();
+            }
         }
-        self.doc.undo.touched |= moved;
         Ok(())
     }
 
@@ -133,7 +154,7 @@ impl Session {
         files: Option<BTreeMap<PathBuf, Arc<[u8]>>>,
     ) -> Result<Project> {
         let file = std::path::absolute(folder::project_file(path))?;
-        let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+        let dir = crate::session::folder::dir_of(&file);
         let read = match files {
             Some(files) => folder::read_from(&MemoryFiles::new(&dir, files), &self.places.home, &dir)?,
             None => folder::read(&self.places.home, &dir)?,
@@ -147,27 +168,8 @@ impl Session {
     /// its project file right.
     pub(in crate::session) fn project_recover_folder(&mut self, bak: &Path) -> Result<RecoveryNote> {
         let bak = std::path::absolute(bak)?;
-        let dir = bak.parent().map(Path::to_path_buf).unwrap_or_default();
-        let file = dir.join(PROJECT_FILE);
-        let read = folder::read_with(&DiskFiles, &self.places.home, &dir, &bak)?;
-        let mut project = read.project;
-        project
-            .validate()
-            .with_context(|| format!("{} cannot be recovered", bak.display()))?;
-        let transport: Transport = if read.transport.is_null() {
-            Transport::default()
-        } else {
-            serde_json::from_value(read.transport).unwrap_or_default()
-        };
-        self.find_media(&mut project, &file);
-        self.replace_project(project, transport, Some(file));
-        self.opened.screen = read.screen;
-        for problem in read.problems {
-            self.doc.warnings.push(problem);
-        }
-        self.doc.undo.touched = true;
-        self.doc.undo.edits += 1;
-        self.count_as_opening();
+        let file = folder::dir_of(&bak).join(PROJECT_FILE);
+        self.open_folder(file, &bak, Opening::FromBak)?;
         Ok(RecoveryNote::default())
     }
 
@@ -184,7 +186,7 @@ impl Session {
         only: Option<&BTreeSet<PathBuf>>,
     ) -> Result<(PathBuf, Committed)> {
         let file = std::path::absolute(folder::project_file(path))?;
-        let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+        let dir = crate::session::folder::dir_of(&file);
         if only.is_none() {
             self.adopt_recordings(&file)?;
         }

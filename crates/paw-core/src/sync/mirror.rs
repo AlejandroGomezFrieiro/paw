@@ -6,16 +6,22 @@
 //! a [`SyncCtx`] that [`SyncCtx::new`] builds from the session's
 //! [`World`] and the [`SyncTarget`] engine.
 
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use paw_engine::{Msg, Registry};
 
-use super::{AudioCache, LiveDevices, Mapper, ModelEvent, SyncCtx, sync};
-use crate::model::{DeviceInst, Id, Project};
+use super::{AudioCache, LiveDevices, Mapper, ModelEvent, Results, Settings, SyncCtx, sync};
+use crate::model::{Clip, ClipContent, DeviceInst, Id, Part, Project};
 
-/// The project as one engine plays it, and the slots of its things.
+/// The project as one engine plays it, and the slots of its things. The
+/// session reads the [`Mapper`] and changes it only through the methods
+/// here, so that each change that the engine must hear again goes with the
+/// edit of the engine's copy that makes the next sync send it.
 #[derive(Default)]
 pub struct Mirror {
     project: Project,
-    pub map: Mapper,
+    map: Mapper,
 }
 
 impl Mirror {
@@ -33,6 +39,17 @@ impl Mirror {
     /// The project as the engine plays it.
     pub(crate) fn project(&self) -> &Project {
         &self.project
+    }
+
+    /// The slots, the caches and the settings of the last sync.
+    pub(crate) fn map(&self) -> &Mapper {
+        &self.map
+    }
+
+    /// What the session sets beside the project. The next sync sends a
+    /// change of it.
+    pub(crate) fn settings_mut(&mut self) -> &mut Settings {
+        &mut self.map.settings
     }
 
     /// Bring the engine from the project it plays to `to`, and keep `to`
@@ -69,24 +86,87 @@ impl Mirror {
         }
     }
 
-    /// Edit the engine's copy of the project with no message, so that the
-    /// next sync sends again what the edit changed (a cache that went
-    /// stale, for example).
-    pub(crate) fn forget(&mut self, edit: impl FnOnce(&mut Project)) {
-        edit(&mut self.project);
+    /// Make the next sync build again each clip that `touched` takes, on
+    /// the timeline or off it. The engine builds a clip again when its copy
+    /// differs from the one that it last saw, so each such clip gets a new
+    /// `Arc`. Its new regions take the place of its old ones (those of a
+    /// preview, for example) at a block boundary.
+    pub(crate) fn resend_clips(&mut self, touched: impl Fn(&Arc<Clip>) -> bool) {
+        for part in parts_mut(&mut self.project) {
+            if part.clips.iter().chain(part.cues.iter()).any(&touched) {
+                let part = Arc::make_mut(part);
+                for clip in part.clips.iter_mut().chain(part.cues.iter_mut()) {
+                    if touched(clip) {
+                        *clip = Arc::new((**clip).clone());
+                    }
+                }
+            }
+        }
+    }
+
+    /// Make the next sync build again each clip of each part that `frozen`
+    /// takes: a frozen part plays its file in place of its clips, and a
+    /// clip that the engine builds again reads the file again.
+    pub(crate) fn resend_frozen(&mut self, frozen: impl Fn(&Part) -> bool) {
+        for part in parts_mut(&mut self.project) {
+            if frozen(part) {
+                let part = Arc::make_mut(part);
+                for clip in part.clips.iter_mut().chain(part.cues.iter_mut()) {
+                    *clip = Arc::new((**clip).clone());
+                }
+            }
+        }
+    }
+
+    /// Make the next sync play `files` again as they are on the disk now:
+    /// each clip that plays one, and each part that plays one in place of
+    /// its clips (frozen, or held from a file).
+    pub(crate) fn resend_files(&mut self, files: &[PathBuf]) {
+        self.resend_clips(|clip| matches!(clip.playable(), Some(ClipContent::Audio { file, .. }) if files.contains(file)));
+        self.map.replay_files(files);
+    }
+
+    /// Measure the loudness of the chain of `part` and of its devices, or
+    /// stop (see [`Mapper::measure_loudness`]).
+    pub(crate) fn measure_loudness(&mut self, part: Id, on: bool) {
+        self.map.measure_loudness(part, on);
+    }
+
+    /// Make devices apart from the sync from now on, or stop.
+    pub(crate) fn set_defer(&mut self, on: bool) {
+        self.map.set_defer(on);
+    }
+
+    /// The devices given a stand-in since the last call.
+    pub(crate) fn take_deferred(&mut self) -> Vec<Id> {
+        self.map.take_deferred()
+    }
+
+    /// Give the devices of part `part` that read whole clips the clips of
+    /// the part at the next sync.
+    pub(crate) fn deliver_clips_to(&mut self, part: Id) {
+        self.map.deliver_clips_to(part);
+    }
+
+    /// The results of the modifier stacks, to keep the result of a job
+    /// that ran or to mark the stacks again.
+    pub(crate) fn stacks_mut(&mut self) -> &mut Results {
+        self.map.stacks_mut()
     }
 
     /// Forget all that the engine was told, for a new engine: the session's
     /// own settings stay.
     pub(crate) fn restart(&mut self, defer: bool) {
-        let old = std::mem::take(&mut self.map);
-        self.map.held_files = old.held_files;
-        self.map.audible = old.audible;
-        self.map.follow = old.follow;
-        self.map.measured = old.measured;
+        let settings = std::mem::take(&mut self.map.settings);
+        self.map = Mapper::with_settings(settings);
         self.map.set_defer(defer);
         self.project = Project::default();
     }
+}
+
+/// The master and each part of `project`, to change in place.
+fn parts_mut(project: &mut Project) -> impl Iterator<Item = &mut Arc<Part>> {
+    std::iter::once(&mut project.master).chain(project.parts.iter_mut())
 }
 
 /// What a sync reads and writes of the session beside the projects: the

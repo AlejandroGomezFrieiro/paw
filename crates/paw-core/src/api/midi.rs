@@ -1,16 +1,8 @@
 //! `paw.api`: MIDI ports in and out.
 
-#![expect(
-    clippy::allow_attributes_without_reason,
-    reason = "debt: pay down"
-)]
-#![expect(clippy::allow_attributes, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
-use std::borrow::Cow;
-
 use mlua::{FromLua, Lua, Value as LuaValue};
-use schemars::{JsonSchema, Schema, SchemaGenerator};
 use paw_types::{EventKind, ump};
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
@@ -19,6 +11,7 @@ use crate::model::{Control, Id, NoteAttr};
 
 use crate::session::MidiPortView;
 
+use super::typed::hand_record;
 use super::{LuaResult, from_lua};
 
 /// The `type` of a MIDI event from Lua.
@@ -53,12 +46,12 @@ impl MidiType {
 struct MidiEventOpts {
     pitch: Option<u8>,
     velocity: Option<f64>,
-    // Read from the table before the rest; named here so that they are allowed.
-    #[allow(dead_code)]
+    /// The type and the channel, read from the table before the rest:
+    /// named here only so that `deny_unknown_fields` allows them.
     #[serde(rename = "type")]
-    kind: MidiType,
-    #[allow(dead_code)]
-    channel: Option<u8>,
+    _kind: MidiType,
+    #[serde(rename = "channel")]
+    _channel: Option<u8>,
     /// A note-on's MIDI 2.0 attribute.
     #[serde(default, deserialize_with = "crate::model::de_attr")]
     attr: Option<NoteAttr>,
@@ -161,28 +154,18 @@ impl FromLua for PortedMessage {
     }
 }
 
-/// The schema of both kinds of message: the hand record `MidiEvent`, whose
-/// fields depend on the kind of event.
-macro_rules! midi_event_schema {
-    ($type:ty) => {
-        impl JsonSchema for $type {
-            fn inline_schema() -> bool {
-                true
-            }
-
-            fn schema_name() -> Cow<'static, str> {
-                "MidiEvent".into()
-            }
-
-            fn json_schema(_: &mut SchemaGenerator) -> Schema {
-                schemars::json_schema!({ "x-teal": "MidiEvent" })
-            }
-        }
-    };
-}
-
-midi_event_schema!(MidiMessage);
-midi_event_schema!(PortedMessage);
+hand_record!(
+    /// A MIDI message: the hand record `MidiEvent`, whose fields depend on
+    /// the kind of event.
+    MidiMessage,
+    "MidiEvent"
+);
+hand_record!(
+    /// A MIDI message with its port: the hand record `MidiEvent`, whose
+    /// fields depend on the kind of event.
+    PortedMessage,
+    "MidiEvent"
+);
 
 functions! {
     /// The MIDI input ports.
@@ -191,18 +174,17 @@ functions! {
     /// returns true if there was such a port to remove.
     fn midi_open_port(_, sh, name: String) -> () { sh.session.borrow_mut().midi_open_port(&name).lua() }
     /// Remove a port that `midi_open_port` made. True if there was one.
-    fn midi_close_port(_, sh, name: String) -> bool { Ok(sh.session.borrow_mut().midi_close_port(&name)) }
+    fn midi_close_port(_, sh, name: String) -> bool { sh.session.borrow_mut().midi_close_port(&name).lua() }
     /// The MIDI output ports.
     fn midi_outputs(_, sh) -> Vec<MidiPortView> { Ok(sh.session.borrow().midi_outputs()) }
     /// A port of paw that other programs can read MIDI from. `midi_close_output`
     /// returns true if there was such a port to remove.
     fn midi_open_output(_, sh, name: String) -> () { sh.session.borrow_mut().midi_open_output(&name).lua() }
     /// Remove a port that `midi_open_output` made. True if there was one.
-    fn midi_close_output(_, sh, name: String) -> bool { Ok(sh.session.borrow_mut().midi_close_output(&name)) }
+    fn midi_close_output(_, sh, name: String) -> bool { sh.session.borrow_mut().midi_close_output(&name).lua() }
     /// Open only the ports that match these ids or names, or all of them with nil.
     fn midi_select(_, sh, which: Option<Vec<String>>) -> () {
-        sh.session.borrow_mut().midi_select(which);
-        Ok(())
+        sh.session.borrow_mut().midi_select(which).lua()
     }
     /// Play a MIDI event as if it came from a port: with `port`, as if
     /// from the port of that name.

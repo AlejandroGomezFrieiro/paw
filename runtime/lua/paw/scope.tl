@@ -6,7 +6,7 @@
 --   paw.scope.narrow("Bridge")    -- a region: every part, in its time
 --   paw.scope.enter({ kind = "range", parts = { 3, 4 }, from = 64, to = 96 })
 --   paw.scope.widen()             -- up one level; `widen(true)` up to the song
---   paw.scope.next(1)             -- the next scope beside this one (`)z`)
+--   paw.scope.next(1)             -- the next scope beside this one (`]z`)
 --   paw.scope.current()           -- the scope shown, or nil for the song
 --   paw.scope.parts()            -- the parts it shows, in order
 --   paw.scope.span()              -- its time, `from, to` in beats, or nil for all of it
@@ -28,7 +28,7 @@
 -- The scope is view state: entering and leaving change nothing in the
 -- project and make no undo step. The kernel tells a listener of
 -- `scope.changed` at the end of the turn, and with no listener it calls no
--- Lua. Entering, leaving and `)z` are jumps: `<C-o>` comes back into the
+-- Lua. Entering, leaving and `]z` are jumps: `<C-o>` comes back into the
 -- scope and to the place (paw/keymap.tl).
 --
 -- In a scope with time, bars count from 1 at its start (`scopebars`); the
@@ -40,6 +40,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
 local consts = require("paw.types.consts")
 local util = require("paw.util")
 local songmaster = require("paw.songmaster")
@@ -52,17 +53,11 @@ local timegrid = require("paw.timegrid")
 local seats = require("paw.seats")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
-local type objects = require("paw.objects")
 local type LayoutModule = require("paw.layout")
 local type GroupsModule = require("paw.groups")
-local type FoldsModule = require("paw.folds")
-local type VcaModule = require("paw.vca")
-local type CursorModule = require("paw.cursor")
 local type RegionsModule = require("paw.regions")
 local type TextbufModule = require("paw.textbuf")
-local type UiModule = require("paw.ui")
 
 local type Scope = contracts.Scope
 local type Kind = contracts.ScopeKind
@@ -79,43 +74,12 @@ end
 --- A part, by its id or itself.
 local type PartRef = integer | contracts.PartHandle
 
--- paw/routes.lua and paw/freeze.lua, still in Lua: the parts read here.
-local record Routes
-  reached: function(id: integer): {integer: boolean}
-end
-local type RenderOptions = {string: boolean | number | string}
-local record Freeze
-  state: function(id: integer): string
-  render_opts: function(id: integer, opts: RenderOptions): RenderOptions
-end
-local record Frontend
-  refresh: function()
-end
 --- What `paw.ui.input` takes.
 local record InputOptions
   prompt: string
   text: string
   label: string
 end
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  layout: LayoutModule
-  groups: GroupsModule
-  folds: FoldsModule
-  vca: VcaModule
-  cursor: CursorModule
-  regions: RegionsModule
-  textbuf: TextbufModule
-  routes: Routes
-  freeze: Freeze
-  frontend: Frontend
-  time: objects.Time
-  transport: objects.Transport
-  emit: function(name: string, payload: events.Payload)
-  render: function(path: string, opts: RenderOptions)
-end
-local paw = (_G as {string: Paw}).paw
 
 --- An entry of the scope picker (`<leader>zz`): a scope to enter, or a
 --- level of the window's stack to go back up to (`level`, nil `scope` for
@@ -1498,7 +1462,7 @@ function M.sibling(n: integer): Scope, string
   return found
 end
 
---- Go to the scope `n` places beside the current one (`)z`, `3)z`, `(z`),
+--- Go to the scope `n` places beside the current one (`]z`, `3]z`, `[z`),
 --- in the same parent. A jump. Returns the scope.
 function M.next(n?: integer): Scope
   local s = M.current()
@@ -1643,7 +1607,10 @@ local made = 0 -- files rendered, for their names
 
 local function held_dir(): string
   local dir = api.env().data_dir .. "/paw/held"
-  pcall(api.fs_mkdir, dir)
+  local ready, why = fs.ensure_dir(dir)
+  if not ready then
+    api.log("held renders: " .. why, "warn")
+  end
   return dir
 end
 
@@ -1722,7 +1689,7 @@ local function render_part(id: integer)
   made = made + 1
   local path = string.format("%s/%d-%d-%d.wav", held_dir(), api.env().pid, id, made)
   pending[path] = {id = id, gen = gen_of(id)}
-  local ok, err = pcall(paw.render, path, paw.freeze.render_opts(id, {background = true})) as (boolean, string)
+  local ok, err = pcall(paw.render.render, path, paw.freeze.render_opts(id, {background = true})) as (boolean, string)
   if not ok then
     pending[path] = nil
     paw.notify("could not freeze " .. name_of(id) .. " for the scope: " .. tostring(err), "warn")
@@ -2032,7 +1999,7 @@ function M.under_cursor(): contracts.Description
     return {
       {text = "Scope  " .. s.name, style = "Title"},
       "  " .. M.describe(s),
-      {text = "  zw up one level · zW the song · )z the next scope", style = "Dim"},
+      {text = "  zw up one level · zW the song · ]z the next scope", style = "Dim"},
       "",
     }
   end
@@ -2282,12 +2249,18 @@ command.define(
   end,
   {
     desc = "Name the scope of this window, so that the picker and `:narrow` find it: `scope.name Strings in bridge`; alone, it asks",
+    key = "<leader>zn",
+    hint = "Name this window's scope: type its name",
   }
 )
 command.define(
   "scope.list",
   function(): contracts.CommandResult command.run("pick", {"scopes"}) end,
-  {desc = "Choose a scope to enter, or a level to go up to, in a picker"}
+  {
+    desc = "Choose a scope to enter, or a level to go up to, in a picker",
+    key = "<leader>zz",
+    hint = "Enter a scope, or go up to a level, from a list",
+  }
 )
 
 return M

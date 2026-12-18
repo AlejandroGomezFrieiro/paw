@@ -40,58 +40,14 @@ local type axis = require("paw.axis")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
 local view_state = require("paw.view_state")
-local type partial = require("paw.partial")
-local type CursorModule = require("paw.cursor")
-local type objects = require("paw.objects")
 
 local type Fold = contracts.Fold
 local type Window = contracts.Window
 
 -- paw/scope.tl and paw/groups.tl name this module's types, so this one
 -- declares only the parts of them that it reads.
-local record Scopes
-  window: function(win?: Window): Window
-  holder: function(win?: Window): Window
-  current: function(win?: Window): contracts.Scope
-  parts: function(s?: contracts.Scope): {integer}
-  limits_parts: function(s?: contracts.Scope): boolean
-  span: function(s?: contracts.Scope): number, number
-  bar_offset: function(s?: contracts.Scope): integer
-end
-local record Groups
-  is_group: function(id: integer): boolean
-  of: function(id: integer): integer
-  members: function(id: integer): {integer}
-  rows: function(): {integer}
-end
 -- paw/regions.tl reaches this module through paw/ruler.tl: the part of
 -- it that this one reads, the regions and their tree.
-local record Region
-  id: integer
-  beat: number
-  name: string
-  length: number
-end
-local record RegionNode
-  region: Region
-  depth: integer
-end
-local record ById
-  id: integer
-end
-local record RegionsPart
-  find: function(which: ById): Region
-  walk: function(): {RegionNode}
-  path: function(beat: number): {Region}
-end
-local record Paw is partial.Paw
-  scope: Scopes
-  groups: Groups
-  cursor: CursorModule
-  regions: RegionsPart
-  time: objects.Time
-end
-local paw = (_G as {string: Paw}).paw
 
 --- A closed stretch of time in a view: its beats, the fold, its label,
 --- and the columns it takes (`cells`: its label and two more, from 3 to

@@ -138,14 +138,14 @@ or `parts.rs`, takes Rust types and gives a Rust type, and serde converts both. 
 `schemars`, and `paw.api.api_functions()` gives the description. The tool
 writes the Teal type of each argument and result from it, and the `///`
 doc comment of the function is its text in the reference. A function's
-result type is a record of `runtime/lua/paw/types/schema.tl`, so the
+result type is a record of `runtime/types/paw/types/schema.d.tl`, so the
 record and the table that Lua gets come from the same Rust type.
 
 The other functions are still described by comments. The tool reads the
 files of `crates/paw-core/src/api/` and of the other files that add to
-`paw.api` (`fs_api.rs`, `tempo_api.rs`, `luadev_api.rs`, `scene.rs` and
-`measure/mod.rs`). It reads the Rust type of each parameter, a
-`// @param name T` line, and a `// @return T` line. The other areas of the
+`paw.api` (`scene.rs` and `measure/mod.rs`). It reads the Rust type of each parameter, and
+the `@param name T` and `@return T` lines of the comment over the function,
+which is a `///` comment in a `define!` block. The other areas of the
 API move to typed functions one by one. In a file of typed functions,
 `apidoc check` refuses a `// @param` or a `// @return` line.
 
@@ -153,14 +153,15 @@ A function with more than one form instead has an `@type function(...)`
 line for each form, e.g., `part_set(id, patch)` and
 `part_set(id, key, nil)`. A form whose type follows from the value of an
 argument is not declared, so Lua can call `part_get(id, "name")`, and Teal
-calls `part_get(id).name`. The records of the data that crosses `paw.api`
-are in `runtime/lua/paw/types.tl`, and each record agrees with the Rust
-code that makes or reads the table.
+calls `part_get(id).name`. Most records of the data that crosses
+`paw.api` come from the Rust types that make or read the table (see the
+next section). The other records are in `runtime/lua/paw/types.tl`, and
+its head comment gives the reason that each group stays there.
 
 ### The records that Rust makes
 
 Some data has its shape in a Rust type, and `tools/apidoc.lua` makes the
-Teal records from that type. `crates/paw-core/src/events.rs` gives each
+Teal records from that type. `crates/paw-model/src/events.rs` gives each
 event of the kernel and its payload, and the tool makes
 `paw.events.kernel`, with a record for each payload and a descriptor for
 each event (`paw.on(kernel.project_saved, function(p: kernel.Saved) ...
@@ -171,12 +172,20 @@ window paints, and the tool makes `runtime/types/paw/role_props.d.tl`
 from it. The window reads the props with the same Rust types, so the
 records agree with what the window reads.
 
-The kernel also gives a JSON Schema of some of its data, with
+The kernel also gives a JSON Schema of its data, with
 `paw.api.api_schema()`. The crate `schemars` makes the schema from the Rust
 types that read and write the data, for example a clip as `clip_get` gives
-it and the changes that `clip_set` takes. The tool writes a record or an
-`enum` for each type of the schema in `runtime/lua/paw/types/schema.tl`,
-and `types.tl` gives each of them as `types.Name`, beside the records that
+it, the changes that `clip_set` takes, the options of the engine and of a
+render, and the chain of devices. A function whose doc lines name a record
+(`@return types.EngineInfo`) lists the Rust type of that record in
+`named_types` of its file in `crates/paw-core/src/api`, and a function of
+`functions!` gives its types itself. When the kernel used to build a table
+by hand for Lua, it now gives a value of a Rust type, so that the type is
+the one place that says the fields.
+
+The tool writes a record or an `enum`
+for each type of the schema in `runtime/types/paw/types/schema.d.tl`, and
+`types.tl` gives each of them as `types.Name`, beside the records that
 people write. A field that has a type that people write, such as `Meta`,
 names it with the keyword `x-teal` in its schema. Such a type is in
 `runtime/lua/paw/types/base.tl`, because a module of Teal can't name the
@@ -204,25 +213,32 @@ with one line for each form, and a `--- @type T` line over a value
 `runtime/types/paw/partial.d.tl` collects those types, with one record for
 each module. All the other parts of a module in Lua have the type
 `paw.Untyped`. A Teal file can call them, and it casts what it keeps, e.g.,
-`paw.routes.reached(id) as {integer:boolean}`. When the module moves to
+`paw.fx.preferred(part) as string`. When the module moves to
 Teal, its types replace `paw.Untyped`.
 
 ### A module of the runtime and the global `paw`
 
-The declaration of the global `paw` requires each module of the runtime
-that is in Teal, so such a module cannot use the types of the global,
-because the checker reads the module before the global exists. A module
-gets the kernel's functions with `require("paw.api")`, and the modules in
-Teal with `require`.
+A module of the runtime in Teal uses the global `paw` with its types. The
+checker reads the declarations in `runtime/types`, which `tools/apidoc.lua`
+makes, and not the source of the other modules. So the global holds the
+types of each module in Teal, and the parts that the modules in Lua type in
+their doc comments.
 
-For the modules that are still in Lua, a module can take the global as
-`Untyped`, the type in `runtime/types/paw/untyped.d.tl`, with `local paw =
-(_G as {string:Untyped}).paw`. `paw.Untyped` is the same type. A better
-choice is to take the global as `partial.Paw`, which holds the parts that
-the modules in Lua type (`local type partial = require("paw.partial")`).
-The module can then add the parts that it reads of the modules in Teal,
-with `local record Paw is partial.Paw`, and `paw.hooks` and `paw.commands`
-do so.
+The declarations require each other, but never in a loop. If the
+declaration of one module names a type of a second module whose
+declaration names the first, the check fails with "unknown type". The
+module that is lower in `tools/lint/layers.txt` owns the shared records.
+
+A module's own records come back through the global as the copies in its
+declaration, and Teal takes each copy as another type. When a module gives
+one of its own records to a function of another module that names that
+record, it reads that module once through a small record of its own, as
+`ui()` in `paw/layout.tl` does.
+
+When a part of a module in Lua has no doc comment, a module in Teal names
+its type once, with a small record and one cast where it reads the part,
+for example `paw.files as Files`. The record goes when the module in Lua moves to
+Teal.
 
 ### Other names of a value
 
@@ -344,6 +360,12 @@ Some code stays in Lua, each part for its own reason:
     license, `runtime/lua/tl.LICENSE`).
   - `runtime/lua/compat53`, lua-compat-5.3 (release 0.14.4, MIT license,
     `runtime/lua/compat53/LICENSE`), with no change.
+- `runtime/lua/paw/portable.lua`. The kernel runs it before the runtime,
+  in place of a module, where LuaJIT cannot run, and it defines global names,
+  which Teal does not allow.
+- `runtime/lua/paw/untyped.lua`, the empty table at run time behind the
+  type `paw.Untyped` that `runtime/types/paw/untyped.d.tl` declares. It
+  goes with the last module in Lua.
 - Generated files, which are `runtime/meta/paw.lua` (for LuaLS) and the
   files of `runtime/types`.
 - The test files. The runner loads them with `loadfile`, and they can move
@@ -432,7 +454,10 @@ each other.
 | Done | Runtime services | `annotation`, `reconnect`, `external`, `recent`, `luadev`, `loading`, `plugins`: 1,480 lines of Teal, 7 fewer entries on the allow-list, the stand-in records that other modules kept of them gone, and no `any` or `paw.Untyped` in these modules | 1,100 | wave 5 |
 | Done | The mixer | `views/mixer`, `views/mixer_strip`, which the port split from the view, and `mixer_rows`, when the mixer came to show the part graph: 1,620 lines of Teal, 1 fewer entry on the allow-list, the global `paw.mixer_rows` gone (a module requires it), and no `any` or `paw.Untyped` in these modules | 950 | the keys |
 | Done | Safety copies | `autosave`, when a recovered copy came to stay until a save: 650 lines of Teal, 3 fewer entries on the allow-list (`paw.autosave`, and the `any` of `project_backup` and `project_recover`, which now take and give a typed note), the stand-in record of it in `frontend/host` gone, and no `any` or `paw.Untyped` in this module | 400 | wave 5 |
-| 5 | Views | the rest of `defaults/`, `views/` and `roles/` | 11,000 | the keys |
+| Done | Controller learn | `learn`, when a pad came to run a command: 896 lines of Teal, 1 fewer entry on the allow-list, the stand-in record of it in `frontend/host` gone, and no `any` or `paw.Untyped` in this module | 510 | wave 3 |
+| Done | Devices, routes and inputs | `stretch`, `params`, `device_presets`, `part_kinds`, `routes`, `audio`, `controls`, `device_rows`, and the small files of `defaults/` (`common`, `automation`, `values`, `sizes`, `views`, `pickers`, `cursor`, `devices`, `modal`): 5,200 lines of Teal, 7 fewer entries on the allow-list, the stand-in records that the gestures and the views kept of them gone, and no `any` or `paw.Untyped` in these modules | 3,900 | the keys |
+| Done | Devices, extensions and health | `fx`, `ext`, `health`, `roles/widgets`, `roles/notes`, and `defaults/transport` and `defaults/lanes`: 4,500 lines of Teal, 3 fewer entries on the allow-list, the stand-in records that 12 modules kept of `paw.fx` and `paw.ext` gone, the marks of the roles in `paw.contracts`, and no `any` or `paw.Untyped` in these modules | 3,330 | the keys |
+| 5 | Views | the rest of `defaults/` and `views/`, and `init` | 8,100 | the keys |
 | Done | Extensions: `interop` | the readers and writers of REAPER and DAWproject files: 6,300 lines of Teal, no `any` or `paw.Untyped`, and no function over 100 lines (the longest had 196) | 4,300 | the modules of paw that it uses |
 | Done | Extensions: `plugstate` | the adapters, the library, the snapshots, the readers of the state of each framework and the client of TONE3000: 9,550 lines of Teal, no `any` or `paw.Untyped`, and no function over 50 lines | 6,400 | the modules of paw that it uses |
 | Done | Tools: the generator | `tools/apidoc.lua` as readers that fill one model and one writer for each file it makes, in `tools/apidoc/`: 2,330 lines of Teal, files the same to the byte, and `apidoc check` in `nix flake check` | 1,660 | none |
@@ -1200,3 +1225,47 @@ place of passing a fraction. The modules `paw.loading` and `paw.external` read o
 field of the project with `api.project_get("path")`. The types of the call
 take no key, and a call with no key builds the whole view of the project,
 so the two modules keep the one-field read through one cast of the function.
+
+## What the checker found in controller learn
+
+The port of `learn` changed no behavior, and the tests of controller
+learn and of the clip launcher pass with no change. A binding is a record
+now, and its target is an interface that the triggers of extensions
+take, so a command binding adds one field, `command`, and no other type.
+
+`paw.learn.bind` took a controller in two shapes: the table that a user
+writes, such as `{ cc = 74 }`, and the controller that the handler of
+`midi.in` made, with `source` and `number`. The record `BindSource` holds
+both, and the handler fills `source` and `number`. The modules
+`paw.params` and `paw.fx` are still Lua, so `learn` declares the two
+functions of each that it calls, and the devices view gives it the row
+under the cursor through a small record of the two fields that it reads.
+
+## What the records from Rust found
+
+Most records of `types.tl` copied a Rust type by hand. Now 69 of them come
+from the Rust types, through the kernel's schema, and 82 stay in
+`types.tl`, each group with its reason in the head comment of the file.
+Where the kernel built a table for Lua field by field, it now gives a value
+of a Rust type, so the fields that Lua gets and the record are the same.
+
+The copies had drifted from the Rust in a few places:
+
+- `RenderTags` had a field `part` that a render refuses. The number of the
+  song on an album has another name in Rust and in the
+  [reference](../reference/export.md), and the record didn't have it.
+- `ClipContentData`, a clip as a project file holds it, gave the name of a
+  custom clip's kind in `kind`. The file has `custom` there, and the
+  name of the kind in `type`, with the data, media, sound and signals of
+  the clip, which the record didn't have.
+- `RackDef` didn't have `devices`, and the keys of the `outputs` of a
+  device are numbers, not text.
+- The measurements of onsets and of a tempo take one set of options in
+  Rust, so `OnsetOptions` and `TempoOptions` are one record,
+  `RhythmOptions`.
+
+The generator learned two shapes of the schema. A map whose keys are
+whole numbers is `{integer: V}`. When the variants of a tagged choice give
+one field two types, the choice is a union of records, one for each
+variant, each with a `where` on the tag, so that no variant takes the
+type of the field of another variant.

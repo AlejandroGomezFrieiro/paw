@@ -8,33 +8,9 @@ local motion = require("paw.motion")
 local type types = require("paw.types")
 local type KeymapModule = require("paw.keymap")
 local type objects = require("paw.objects")
-local type CanvasModule = require("paw.canvas")
 local type EditModule = require("paw.edit")
-local type MidifileModule = require("paw.midifile")
-local type PanesModule = require("paw.panes")
-local type UiModule = require("paw.ui")
-local type LoadingModule = require("paw.loading")
 local type RenderModule = require("paw.render")
-local type StatuslineModule = require("paw.statusline")
-local type TempoModule = require("paw.tempo")
-local type CursorModule = require("paw.cursor")
-local type DrawModule = require("paw.draw")
-local type ExModule = require("paw.ex")
-local type GroupsModule = require("paw.groups")
-local type FoldsModule = require("paw.folds")
-local type LanesModule = require("paw.lanes")
-local type MarksModule = require("paw.marks")
-local type RegionsModule = require("paw.regions")
-local type MediaModule = require("paw.media")
-local type QfModule = require("paw.qf")
-local type TakesModule = require("paw.takes")
-local type AutosaveModule = require("paw.autosave")
-local type TempolaneModule = require("paw.tempolane")
-local type VcaModule = require("paw.vca")
 local type RollClipsModule = require("paw.roll_clips")
-local type EditorModule = require("paw.editor")
-local type MouseModule = require("paw.mouse")
-local type NestModule = require("paw.nest")
 
 local type Region = EditModule.Region
 
@@ -80,7 +56,8 @@ local record RangeChoice
 end
 
 --- A point of a gesture: a beat and a height (a fraction, or a pitch).
-local type Point = {number, number}
+local type gestures = require("paw.gestures")
+local type Point = gestures.Point
 
 --- A clip of the piano roll as a gesture reaches it (paw/roll_clips.tl):
 --- its id, its handle, how far it starts after the clip named, its start
@@ -91,8 +68,6 @@ local record Portion is RollClipsModule.Portion
   places: {integer}
 end
 
--- What this module reads of `paw`, which paw/init.lua makes, and of the
--- modules in Lua that it calls: their parts that it uses.
 --- The devices view of paw/views/devices.lua: its rows, and the one the keyboard is on.
 local record RowDevice
   index: integer
@@ -106,93 +81,6 @@ local record DevicePanel
   row: integer
   rows: function(self: DevicePanel): {DeviceRow}
   show: function(self: DevicePanel, device: integer, key?: string): integer
-end
---- A choice of an input, an output or an audio device (paw/audio.lua).
-local record Choice
-  group: string
-  label: string
-  checked: boolean
-end
-local record InputOf
-  input: string
-end
-local record Audio
-  levels: function(): {number}
-  level: function(part: InputOf, levels?: {number}): number
-  load: function(cpu?: number): number
-  summary: function(): string
-  label: function(part: types.Part): string
-  choices: function(part: integer): {Choice}
-  choose: function(part: integer, choice: Choice)
-  engine_choices: function(): {Choice}
-  choose_engine: function(choice: Choice)
-end
-local record AddOptions
-  query: string
-end
-local record Fx
-  card_params: function(device: types.Device): {types.ParamInfo}
-  add: function(part: objects.Part, kind: string, opts: AddOptions): objects.Device
-end
-local record Params
-  format: function(param: types.ParamInfo, value: number): string
-  fraction: function(param: types.ParamInfo, value: number): number
-  from_fraction: function(param: types.ParamInfo, fraction: number): number
-end
---- An output pair of a device (`paw.routes.outputs`).
-local record Output
-  pair: integer
-  name: string
-  target: integer
-  target_name: string
-end
-local record Source
-  id: integer
-  name: string
-end
-local record Routes
-  sidechain_text: function(device: types.Device): string
-  reaching: function(part: integer): {integer: boolean}
-  peers: function(part: integer): {integer}
-  outputs: function(device: integer): {Output}
-  set_output: function(device: integer, pair: integer, target: integer)
-  spread: function(device: integer)
-  sidechain_sources: function(device: integer): {Source}
-  set_sidechain: function(device: integer, part: integer, pre?: boolean)
-end
-local record Stretch
-  badge: function(clip: types.Clip): string
-  repeats: function(clip: types.Clip): {number}
-  file_seconds: function(clip: types.Clip, beats: number, at?: number): number
-  sounding: function(clip: types.Clip, notes: {types.Note}, limit?: integer): {types.Note}
-  lead: function(clip: types.Clip): number
-  move_content: function(id: integer, by: number)
-  to: function(id: integer, length: number)
-  fit: function(id: integer, from: number, to: number)
-  reset: function(id: integer)
-  warp_add: function(id: integer, beat: number)
-  warp_move: function(id: integer, index: integer, beat: number)
-  warp_remove: function(id: integer, index: integer)
-end
-local record Controls
-  select: function(clip: integer, place: integer, mode: string)
-  select_box: function(
-    clip: integer, kind: string, number: integer, beat0: number, low: number, beat1: number, high: number, mode?: string
-  ): integer
-  clear: function(clip: integer)
-  move: function(clip: integer, dbeat: number, dfraction: number, free: boolean, grid?: number): integer
-  remove: function(clip: integer): integer
-  line: function(
-    clip: integer,
-    kind: string,
-    number: integer,
-    beat0: number,
-    f0: number,
-    beat1: number,
-    f1: number,
-    free: boolean,
-    grid?: number
-  ): integer
 end
 local record MixerRowInfo
   kind: string
@@ -208,93 +96,22 @@ end
 local record Cmdline
   state: function(): Prompt
 end
-local record Learn
-  learning: Value
-  target_name: function(target: Value): string
-end
-local record Help
-  topic_of: function(view: string): string
-end
-local record RecentModule
-  menu: function(): {RangeChoice}
-  open: function(path: string)
-end
 local record Files
   here: function(): string
   project_path: function(name: string): string
-end
-local record PartKinds
-  describe: function(part: integer): string
-end
-local record FileOptions
-  title: string
-  directory: boolean
-  on_choose: function(path: string)
-end
-local record Pick
-  file: function(opts: FileOptions)
 end
 local record ImportOptions
   part: integer
   start: number
 end
---- `paw.remote`, as far as this module reads it: how many turns had input.
-local record RemoteTouches
-  touches: integer
-end
-local record Paw
-  editor: EditorModule
-  nest: NestModule
-  keymap: KeymapModule
-  ui: UiModule
-  audio: Audio
-  fx: Fx
-  params: Params
-  routes: Routes
-  stretch: Stretch
-  roll_clips: RollClipsModule
-  controls: Controls
-  ex: ExModule
-  mouse: MouseModule
-  panes: PanesModule
-  learn: Learn
-  help: Help
-  loading: LoadingModule
-  recent: RecentModule
-  autosave: AutosaveModule
+--- The modules in Lua that the gestures call, typed as far as they call
+--- them: the same table as the global `paw`. A module leaves this record
+--- when it is written in Teal.
+local record LuaParts
   files: Files
-  part_kinds: PartKinds
-  pick: Pick
-  canvas: CanvasModule
-  cursor: CursorModule
-  draw: DrawModule
-  edit: EditModule
-  groups: GroupsModule
-  folds: FoldsModule
-  lanes: LanesModule
-  marks: MarksModule
-  regions: RegionsModule
-  media: MediaModule
-  midifile: MidifileModule
-  qf: QfModule
-  statusline: StatuslineModule
-  takes: TakesModule
-  tempo: TempoModule
-  tempolane: TempolaneModule
-  vca: VcaModule
-  time: objects.Time
-  transport: objects.Transport
-  project: objects.Project
-  remote: RemoteTouches
-  clip: function(id: integer): objects.Clip
-  part: function(which: number | string): objects.Part
-  device: function(id: integer): objects.Device
-  restore_clip: function(snap: objects.ClipSnapshot, part: integer | objects.Part): objects.Clip
   is_audio_file: function(path: string): boolean
   import_audio: function(path: string, opts: ImportOptions): objects.Clip
-  notify: function(text: string, level?: string)
 end
-local paw = (_G as {string: Paw}).paw
 
 -- One field of the kernel's tables, read alone: quicker than the whole
 -- table where the state is made, which runs for every frame.
@@ -348,12 +165,12 @@ local record Host
   type RangeChoice = RangeChoice
   type Point = Point
   type Portion = Portion
-  type Choice = Choice
   type MixerRows = MixerRows
   type Menu = Menu
   type Cmdline = Cmdline
   type Region = Region
-  paw: Paw
+  --- The modules in Lua that the gestures call (`LuaParts`).
+  lua: LuaParts
   part_text: function(id: integer, key: string): string
   part_flag: function(id: integer, key: string): boolean
   part_number: function(id: integer, key: string): number
@@ -368,7 +185,7 @@ local record Host
   devices: function(): DevicePanel
 end
 
-Host.paw = paw
+Host.lua = paw as LuaParts
 Host.part_text = part_text
 Host.part_flag = part_flag
 Host.part_number = part_number

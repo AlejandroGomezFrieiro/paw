@@ -10,13 +10,6 @@
 //! The normal run uses a fixed seed (see `config`), so each run tries the
 //! same cases. `PROPTEST_CASES` and `PROPTEST_RNG_SEED` change them.
 
-#![expect(
-    clippy::redundant_clone,
-    reason = "debt: pay down"
-)]
-#![cfg_attr(test, expect(clippy::cast_possible_wrap, reason = "debt: pay down"))]
-#![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
-
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 
@@ -55,8 +48,8 @@ fn id() -> impl Strategy<Value = String> {
 
 fn number() -> impl Strategy<Value = Number> {
     let value = prop_oneof![
-        (-100_000i64..100_000, 0u32..4)
-            .prop_map(|(units, places)| units as f64 / 10f64.powi(places as i32)),
+        (-100_000i32..100_000, 0i32..4)
+            .prop_map(|(units, places)| f64::from(units) / 10f64.powi(places)),
         any::<f64>().prop_filter("a finite number", |value| value.is_finite()),
     ];
     let dimension = prop_oneof![
@@ -193,7 +186,7 @@ fn node() -> impl Strategy<Value = Node> {
                 trivia: Default::default(),
             });
         let content = prop_oneof![
-            prop::collection::vec(inner.clone(), 0..3).prop_map(Content::Nodes),
+            prop::collection::vec(inner, 0..3).prop_map(Content::Nodes),
             prop::collection::vec(branch, 1..4).prop_map(Content::Branches),
         ];
         (
@@ -411,6 +404,6 @@ proptest! {
         let formatted = formatted.unwrap_or_default();
         prop_assert_eq!(&parse(&formatted).document, &parse(&text).document, "the text:\n{}", text);
         prop_assert_eq!(&parse(&text).document, &document, "the text:\n{}", text);
-        prop_assert_eq!(format(&formatted), Ok(formatted.clone()));
+        prop_assert_eq!(format(&formatted), Ok(formatted));
     }
 }

@@ -30,17 +30,8 @@ local plugins = require("paw.plugins")
 local A = require("paw.address")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type UiModule = require("paw.ui")
-local type LayoutModule = require("paw.layout")
-local type objects = require("paw.objects")
 local type DiagnosticModule = require("paw.diagnostic")
-local type LanesModule = require("paw.lanes")
-local type CursorModule = require("paw.cursor")
 local editor = require("paw.editor")
-local type NestModule = require("paw.nest")
-local type ScopeModule = require("paw.scope")
 
 local type Level = DiagnosticModule.Level
 local type Diagnostic = DiagnosticModule.Diagnostic
@@ -225,19 +216,6 @@ end
 --- What a key's function gets (`paw.keymap.set`).
 local type KeyContext = contracts.KeyContext
 
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  layout: LayoutModule
-  lanes: LanesModule
-  cursor: CursorModule
-  time: objects.Time
-  diagnostic: DiagnosticModule
-  nest: NestModule
-  scope: ScopeModule
-  render: function(path: string, opts: RenderOptions)
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local record M
@@ -765,7 +743,7 @@ function M.jump(n: number, stack?: Stack): Entry
 end
 
 --- Go `count` entries forward (back, when negative) from the current entry.
---- The first `)q` goes to the first entry. It stops at the ends, as Neovim does.
+--- The first `]q` goes to the first entry. It stops at the ends, as Neovim does.
 function M.step(count: integer, stack?: Stack): Entry
   local list = M.current(stack)
   if not list or #list.entries == 0 then
@@ -1189,7 +1167,7 @@ events.on(
               again[k] = v
             end
             (again as {string: boolean}).background = true
-            paw.render(path, again)
+            render.render(path, again as render.Options)
           end,
         },
       },
@@ -1413,7 +1391,6 @@ function M.open(opts?: OpenOptions): Win
     L.tidy(root)
   end
   L.enter(win)
-  api.ui_redraw()
   return win
 end
 
@@ -1491,14 +1468,14 @@ local function count(ctx: Context): integer
   return (arg_number(ctx) or ctx.count or 1) as integer
 end
 
-both("next", function(s: Stack, ctx: Context) M.step(count(ctx), s) end, "Go to the next entry of %s (`)q`)")
-both("previous", function(s: Stack, ctx: Context) M.step(-count(ctx), s) end, "Go to the entry before in %s (`(q`)")
+both("next", function(s: Stack, ctx: Context) M.step(count(ctx), s) end, "Go to the next entry of %s (`]q`)")
+both("previous", function(s: Stack, ctx: Context) M.step(-count(ctx), s) end, "Go to the entry before in %s (`[q`)")
 both(
   "first",
   function(s: Stack, ctx: Context) M.jump(arg_number(ctx) or ctx.count or 1, s) end,
-  "Go to the first entry of %s (`(Q`)"
+  "Go to the first entry of %s (`[Q`)"
 )
-both("last", function(s: Stack) M.last(s) end, "Go to the last entry of %s (`)Q`)")
+both("last", function(s: Stack) M.last(s) end, "Go to the last entry of %s (`]Q`)")
 commands.alias("cn", "cnext")
 commands.alias("cprev", "cprevious")
 commands.alias("cp", "cprevious")
@@ -1629,15 +1606,15 @@ both(
   true
 )
 
-map(")q", function(ctx: KeyContext) M.step(ctx.count or 1) end, {desc = "Next entry of the quickfix list", jump = true})
+map("]q", function(ctx: KeyContext) M.step(ctx.count or 1) end, {desc = "Next entry of the quickfix list", jump = true})
 map(
-  "(q",
+  "[q",
   function(ctx: KeyContext) M.step(-(ctx.count or 1)) end,
   {desc = "Entry before in the quickfix list", jump = true}
 )
-map(")Q", function() M.last() end, {desc = "Last entry of the quickfix list", jump = true})
-map("(Q", function() M.first() end, {desc = "First entry of the quickfix list", jump = true})
-map(")l", "lnext", {desc = "Next entry of the window's location list", jump = true})
-map("(l", "lprevious", {desc = "Entry before in the window's location list", jump = true})
+map("]Q", function() M.last() end, {desc = "Last entry of the quickfix list", jump = true})
+map("[Q", function() M.first() end, {desc = "First entry of the quickfix list", jump = true})
+map("]l", "lnext", {desc = "Next entry of the window's location list", jump = true})
+map("[l", "lprevious", {desc = "Entry before in the window's location list", jump = true})
 
 return M

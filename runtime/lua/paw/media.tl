@@ -4,48 +4,29 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local command = require("paw.command")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local util = require("paw.util")
 local type types = require("paw.types")
-local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
+local pack = require("paw.pack")
 
 --- A clip: its id, or the clip (`paw.clip`, `paw.cursor.clip`).
 local type ClipRef = integer | objects.Clip
-
--- What this module reads of `paw`, which paw/init.lua makes, and of the
--- modules in Lua that it calls: their parts that it uses.
---- What `paw.pick.file` takes (paw/pick.tl).
-local record FileOptions
-  title: string
-  directory: boolean
-  extensions: {string}
-  on_choose: function(path: string)
-end
---- The parts of `paw.pick` (paw/pick.tl) that this module calls.
-local record Pick
-  open: function<T>(spec: contracts.PickSource<T>)
-  file: function(opts: FileOptions)
-end
-local type UiModule = require("paw.ui")
-local record Paw is partial.Paw
-  ui: UiModule
-  cursor: CursorModule
-  pick: Pick
-end
-local paw = (_G as {string: Paw}).paw
 
 local type Context = command.Context
 local type Result = command.Result
 
 local record M
   type ClipRef = ClipRef
+  --- A portable copy of the project (`:pack`).
+  pack: pack
 end
+
+M.pack = pack
 
 options.define("copy_imports", false) -- importing copies the file into `media` beside the project
 
@@ -553,7 +534,7 @@ command.define(
     end
     local ok, n = pcall(M.gain_part, clip, from, to, db)
     if not ok then
-      return paw.notify((tostring(n):gsub("^[^:]*:%d+: ", "")), "error")
+      return paw.notify(messages.reason(tostring(n)), "error")
     end
     paw.notify(
       string.format(

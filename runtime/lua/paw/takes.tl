@@ -5,7 +5,7 @@
 -- recorded over sound clips becomes their newest take (`M.record_over`).
 -- Any clip can be given takes by hand as well (`:take.new`).
 --
---   )t and (t             -- the next take of the clip under the cursor, the one before
+--   ]t and [t             -- the next take of the clip under the cursor, the one before
 --   :take 2               -- play the second; over a stretch, comp it on each part (see below)
 --   :take.list            -- choose from a list
 --   :take.new             -- keep what the clip plays as a take and carry on in a copy
@@ -54,7 +54,7 @@
 -- each edit of its content; `M.render` makes a source take of it. Whether
 -- it is fresh, stale or absent is computed (`M.freshness`), never saved.
 --
--- Where they are kept: in the kernel (`Clip::takes`, `crates/paw-core/src/model/takes.rs`).
+-- Where they are kept: in the kernel (`Clip::takes`, `crates/paw-model/src/model/takes.rs`).
 -- `paw.api.clip_get` gives the names of the takes and which plays
 -- (`clip.takes`), without what they hold; `paw.api.clip_take` gives what one
 -- take holds, and `paw.api.clip_take_select` makes another take play by a
@@ -68,13 +68,7 @@ local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type SelectionModule = require("paw.selection")
-local type LanesModule = require("paw.lanes")
 local objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
-local type EditModule = require("paw.edit")
 local producers = require("paw.producers")
 local util = require("paw.util")
 local view_state = require("paw.view_state")
@@ -113,39 +107,6 @@ local record Item
   number: integer
   value: number
 end
-
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Moved
-  offset: number
-  loop_start: number
-  shift: number
-end
-local record Stretch
-  carry: function(c: types.Clip, snap: objects.ClipSnapshot, by: number): Moved
-  moved: function(c: types.Clip, by: number): Moved
-  file_seconds: function(c: types.Clip, beats: number, at?: number): number
-  file_at: function(c: types.Clip, by: number): number
-end
-
---- `paw.pick` (paw/pick.tl), the part of it that this module calls: opening
---- a picker.
-local record Pick
-  metamethod __call: function<T>(self: Pick, spec: contracts.PickSource<T>)
-end
-
-local record Paw is partial.Paw
-  selection: SelectionModule
-  keymap: KeymapModule
-  pick: Pick
-  lanes: LanesModule
-  stretch: Stretch
-  edit: EditModule
-  cursor: CursorModule
-  time: objects.Time
-  add_part: function(opts?: objects.PartInput): objects.Part
-  restore_clip: function(snap: objects.ClipSnapshot, part: integer | objects.Part): objects.Clip
-end
-local paw = (_G as {string: Paw}).paw
 
 local type Context = command.Context
 local type Result = command.Result
@@ -434,6 +395,7 @@ function M.explode(id: integer): {contracts.PartHandle}
       if c.kind == "audio" then
         snap.file, snap.offset, snap.gain = content.file, content.offset, content.gain or 0
         snap.fade_in, snap.fade_out = c.fade_in, c.fade_out
+        snap.fade_in_curve, snap.fade_out_curve = c.fade_in_curve, c.fade_out_curve
       else
         snap.notes, snap.controls = content.notes, content.controls
       end
@@ -652,7 +614,7 @@ local function join(a: types.Clip, b: types.Clip)
   end
   if a.loop then
     if a.kind == "audio" then
-      api.clip_set(a.id, {fade_out = b.fade_out or 0})
+      api.clip_set(a.id, {fade_out = b.fade_out or 0, fade_out_curve = b.fade_out_curve or 0})
     end
   elseif a.kind == "midi" then
     local mine = a.control_count > 0 and api.clip_controls(a.id) or {}
@@ -663,7 +625,7 @@ local function join(a: types.Clip, b: types.Clip)
     end
     api.clip_takes_join(a.id, b.id)
   else
-    api.clip_set(a.id, {fade_out = b.fade_out or 0})
+    api.clip_set(a.id, {fade_out = b.fade_out or 0, fade_out_curve = b.fade_out_curve or 0})
   end
   api.clip_set(a.id, {length = a.length + b.length})
   api.clip_remove(b.id)
@@ -1100,7 +1062,7 @@ function M.fold_at_cursor(): boolean
   end
   paw.notify(
     string.format(
-      "%d take lanes: `j` goes down to one, `]` `[` change the take that plays, %s comps a selection to it",
+      "%d take lanes: `j` goes down to one, `}` `{` change the take that plays, %s comps a selection to it",
       M.lane_count(part),
       comp_key()
     )
@@ -1263,7 +1225,7 @@ command.define(
         items[k] = {text = string.format("  %d  in %s", k, util.amount(counts[k], "clip")), index = k}
       end
       paw.keymap.set_mode("n")
-      return paw.pick(
+      paw.pick(
         {
           title = "Takes of " .. util.amount(#ids, "clip"),
           items = items,
@@ -1287,6 +1249,7 @@ command.define(
           end,
         }
       )
+      return
     end
     local clip = need_clip()
     if not clip then
@@ -1402,7 +1365,7 @@ command.define(
     end
     paw.notify(
       string.format(
-        "%d take lanes: `j` goes down to one, `]` `[` change the take that plays, %s comps a selection to it",
+        "%d take lanes: `j` goes down to one, `}` `{` change the take that plays, %s comps a selection to it",
         n,
         comp_key()
       )

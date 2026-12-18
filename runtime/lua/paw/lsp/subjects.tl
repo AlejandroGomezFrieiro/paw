@@ -23,27 +23,11 @@ local options = require("paw.options")
 local document = require("paw.lsp.document")
 local type rpc = require("paw.lsp.rpc")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type UiModule = require("paw.ui")
-local type HarmonyModule = require("paw.harmony")
-local type TempoModule = require("paw.tempo")
-local type CursorModule = require("paw.cursor")
-local type SeatsModule = require("paw.seats")
 local type MarksModule = require("paw.marks")
 local type RegionsModule = require("paw.regions")
 local editor = require("paw.editor")
 local type contracts = require("paw.contracts")
 
-local record Paw is partial.Paw
-  ui: UiModule
-  harmony: HarmonyModule
-  tempo: TempoModule
-  cursor: CursorModule
-  seats: SeatsModule
-  marks: MarksModule
-  regions: RegionsModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 --- What a server is attached to besides the subjects: `focus` (what the

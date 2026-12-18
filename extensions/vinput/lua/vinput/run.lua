@@ -89,7 +89,11 @@ end
 local function start(input, job)
   local kind = vinput.kinds[input.kind]
   local argv = kind.argv(input)
-  pcall(paw.api.fs_mkdir, R.dir())
+  local made, why = paw.fs.ensure_dir(R.dir())
+  if not made then
+    job.state, job.text = "failed", why
+    return
+  end
   local log = R.log_path(input.name)
   -- Each run has the file to itself.
   local file = io.open(log, "w")
@@ -328,10 +332,8 @@ function R.sources(kind, refresh)
       list.items = list.items or {}
       return list.items
     end
-    pcall(paw.api.fs_mkdir, R.dir())
     list.log = R.dir() .. "/" .. kind .. "-list.txt"
-    local file = io.open(list.log, "w")
-    if file then file:close() end
+    paw.fs.write_text(list.log, "")
     local ok, proc = pcall(api.proc_spawn, argv, { log = list.log })
     if ok then
       list.proc = proc

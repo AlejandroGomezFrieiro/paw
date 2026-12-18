@@ -12,6 +12,38 @@ paw.commands.exec("5,8bars.color red")                   -- run a line, as typed
 
 A number before the name of a command is its count, so `:3snippet arp` gives `ctx.count = 3`. A command or a key press is one undo step.
 
+### Keys of a command
+
+The `key` option gives the key, or a list of keys, that run the command. `mode` gives their modes, `"n"` when it isn't given, or a list such as `{ "n", "x" }`. `view` gives the view where the keys work, or a list of views, and without it they work in every view. The hints and the list of keys show `hint` for the key, or `desc` when there's no `hint`. paw maps each key as `paw.keymap.set(key, name, { mode = mode, view = view, desc = hint })` does, and an extension that defines the command owns its keys too.
+
+```lua
+paw.command("part.mute", mute, { desc = "Mute the part", key = "M" })
+paw.command("transport.loop", loop, {
+  desc = "Turn the playback loop on or off: `transport.loop 1 4` sets it to bars 1 to 4",
+  key = "gL",
+  mode = { "n", "x" },
+  hint = "Turn the playback loop on or off",
+})
+```
+
+A motion, or a key with arguments after the command, is a mapping of its own, with `paw.keymap.set`. paw maps each of its own keys once: a key that paw maps twice in the same mode and view stops paw at the start, with a message that names the key.
+
+### What a command needs
+
+The `needs` option names what the command works on. paw finds it before the command runs and gives it in `ctx`, or it says what's missing and doesn't run the command.
+
+| `needs` | `ctx` gets | Message when it's missing |
+| --- | --- | --- |
+| `{ part = true }` | `ctx.part`, the part at the cursor | `no part selected` |
+| `{ clip = true }` | `ctx.clip`, the clip at the cursor, or the clip of `ctx.clip_id` when the caller gives one | `no clip under the cursor` |
+| `{ clip = "fade" }` | the same, from a kind of clip that can do `fade` | `only audio clips fade`, with the kinds that can |
+
+The words of what a clip can do are `fade`, `stretch`, `pitch`, `formants` and `warp` for audio clips, and `notes` and `modifiers` for MIDI clips. A kind of clip gives its own in `can`, and `paw.clip_kinds.capabilities` holds the words of their messages.
+
+```lua
+paw.command("clip.tidy", function(ctx) tidy(ctx.clip) end, { needs = { clip = "notes" } })
+```
+
 ### Completion of arguments
 
 The `complete` option says what the arguments complete to on the command line, and it takes one of these values:
@@ -46,7 +78,7 @@ paw.command("shift", fn, { adjust = { { name = "grid" }, { name = "strength", mi
 
 The command reads its parameters with `paw.commands.params(ctx)`. It gives a table by name, from `name=value` words or from positional words in the order of the list, and a parameter that nobody gave is not in it. A command with `raw = true` gets its text, and `params` reads the same words from it.
 
-`:adjust` runs the last command that has `adjust` again, in place of its undo step. See [Ex commands](ex.md#adjusting-the-last-command). `paw.commands.adjust(args)` does the same from Lua. paw records the command only when it ran outside of another command and changed the project.
+`:adjust` runs the last command that has `adjust` again, in place of its undo step. See [Ex commands](ex.md#adjusting-the-last-command). `paw.commands.adjust(args)` does the same from Lua. paw records the command only when it ran outside of another command and changed the project. A command with several forms calls `paw.commands.not_adjustable()` in a form that has no parameters, so that `<Space>.` does not open for that run.
 
 ### Ranges
 

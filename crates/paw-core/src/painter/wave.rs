@@ -5,6 +5,8 @@ use paw_scene::description::WaveScale;
 
 use super::Look;
 
+use crate::cast;
+
 /// The half blocks of a column whose sound starts in its right half or
 /// ends in its left half: a tall wave, the upper and the lower part.
 const RIGHT: [&str; 3] = ["▐", "▗", "▝"];
@@ -76,7 +78,7 @@ pub(super) fn cells<'a>(peaks: &[[f32; 3]], rows: i32, look: &'a Look) -> Vec<Ve
             ((l.0.min(r.0), l.1.max(r.1)), side)
         })
         .collect();
-    let mut out = vec![Vec::with_capacity(columns.len()); usize::try_from(rows).unwrap_or(0)];
+    let mut out = vec![Vec::with_capacity(columns.len()); cast::count(rows)];
     for &((low, high), side) in &columns {
         let clip = high >= 0.999 || low <= -0.999;
         let lit = sounds((low, high));

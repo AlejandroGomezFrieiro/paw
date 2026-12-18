@@ -26,8 +26,25 @@ use super::Channels;
 use crate::clock::Agenda;
 use crate::model::Id;
 use crate::session::statelanes::{self, Settle, Settling, Stop};
-use crate::session::{SETTLE_BLOCKS, block_json, play_silence};
+use crate::session::engine::block_json;
 use crate::sync::LiveDevices;
+
+/// The silent blocks that an engine about to render offline plays first,
+/// when it has plugins. Many plugins prepare in the background what a
+/// change of settings needs (a delay line, an impulse response, samples),
+/// and begin it in a block: when playing live it is there a moment later,
+/// but an offline render would be over before they began.
+const SETTLE_BLOCKS: usize = 5;
+
+/// Play `blocks` blocks of the engine, with the transport as it is, and
+/// throw the output away.
+fn play_silence(engine: &mut Engine, blocks: usize) {
+    let mut scratch = vec![0.0f32; 2 * paw_engine::MAX_BLOCK];
+    let (left, right) = scratch.split_at_mut(paw_engine::MAX_BLOCK);
+    for _ in 0..blocks {
+        engine.process(left, right);
+    }
+}
 
 /// Where a span is up to, shared with its thread.
 #[derive(Default)]

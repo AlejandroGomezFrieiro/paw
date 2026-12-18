@@ -33,10 +33,6 @@ local function notify(text: string, level?: string)
   messages.notify(text, level)
 end
 
-local function clean(err: string): string
-  return (tostring(err):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*"))
-end
-
 local YES: {string: boolean} = {yes = true, ["1"] = true, ["true"] = true, on = true}
 
 --- The words of a command line: the options first, then the name.
@@ -142,7 +138,7 @@ local function insert(e: Entry)
   api.undo_label(":template.insert " .. e.name)
   local ok, made = pcall(templates.insert, e, templates.here(view())) as (boolean, contracts.TemplateMade)
   if not ok then
-    return notify(clean(tostring(made)), "error")
+    return notify(messages.reason(tostring(made)), "error")
   end
   if made.part then
     cursor.set_part(made.part)
@@ -187,14 +183,14 @@ local function save(w: Words)
     function(name: string)
       local ok, kept = pcall(templates.file_name, name) as (boolean, string)
       if not ok then
-        return notify(clean(kept), "warn")
+        return notify(messages.reason(kept), "warn")
       end
       local function go(replace: boolean)
         local done, t = pcall(
           templates.save, kind, name, {at = at, content = w.content, layer = w.layer, replace = replace}
         ) as (boolean, store.Template)
         if not done then
-          return notify(clean(tostring(t)), "error")
+          return notify(messages.reason(tostring(t)), "error")
         end
         local where = t.layer == "project" and "in the project" or util.tilde(t.path)
         local shadowed = t.layer == "user" and templates.definition(kind, kept) ~= nil
@@ -226,7 +222,7 @@ local function with_words(fn: function(w: Words)): function(ctx: command.Context
   return function(ctx: command.Context)
     local ok, w = pcall(words_of, ctx.args[1] as string) as (boolean, Words)
     if not ok then
-      return notify(clean(tostring(w)), "error")
+      return notify(messages.reason(tostring(w)), "error")
     end
     fn(w)
   end
@@ -302,7 +298,7 @@ command(
       local function keep(e: Entry)
         local ok, t = pcall(templates.keep, e, w.layer) as (boolean, store.Template)
         if not ok then
-          return notify(clean(tostring(t)), "error")
+          return notify(messages.reason(tostring(t)), "error")
         end
         notify(
           string.format(
@@ -337,7 +333,7 @@ command(
       local function delete(e: Entry)
         local ok, err = pcall(templates.delete, e) as (boolean, string)
         if not ok then
-          return notify(clean(err), "error")
+          return notify(messages.reason(err), "error")
         end
         notify(string.format("%s template “%s” deleted", e.kind, e.name))
       end
@@ -372,7 +368,7 @@ local function link(e: Entry)
   api.undo_label(":template.link " .. e.name)
   local ok, made = pcall(templates.link, e, templates.here(view())) as (boolean, contracts.TemplateMade)
   if not ok then
-    return notify(clean(tostring(made)), "error")
+    return notify(messages.reason(tostring(made)), "error")
   end
   if made.part then
     cursor.set_part(made.part)
@@ -415,7 +411,7 @@ local function step(label: string, fn: function(): string)
   api.undo_label(nil)
   api.undo_label(label)
   local ok, message = pcall(fn) as (boolean, string)
-  notify(clean(tostring(message)), not ok and "error" or nil)
+  notify(messages.reason(tostring(message)), not ok and "error" or nil)
 end
 
 local function count_text(n: integer): string

@@ -17,7 +17,6 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local events = require("paw.events")
-local type registry = require("paw.registry")
 local kernel = require("paw.events.kernel")
 local util = require("paw.util")
 local fs = require("paw.fs")
@@ -25,9 +24,7 @@ local cmdline = require("paw.cmdline")
 local options = require("paw.options")
 local cursor = require("paw.cursor")
 local timegrid = require("paw.timegrid")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
-local type SeatsModule = require("paw.seats")
 
 local type Data = util.Data
 
@@ -69,18 +66,6 @@ local record ProjectFile is KeymapModule.ProjectPlaces
   version: integer
   cursor: Place
 end
-
-local record Ui
-  focused: string
-  views: registry.Registry<{string: boolean}>
-  focus: function(name: string)
-end
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  seats: SeatsModule
-  ui: Ui
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
 end

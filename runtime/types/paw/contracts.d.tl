@@ -168,6 +168,10 @@ local record contracts
     label: string
   end
 
+  record SelectionMark is MarkProps
+    member: string
+  end
+
   record FaderMark is MarkProps
     at: number
     zero: number
@@ -213,6 +217,39 @@ local record contracts
     jumps: {{number, number, number}}
     cap: boolean
     recording: boolean
+  end
+
+  record NoteMark is MarkProps
+    label: string
+    style: string
+    color: string
+    velocity: integer
+    selected: boolean
+    member: string
+    cursor: boolean
+    pending: boolean
+    ghost: boolean
+    bend: number
+    bend_at: number
+    late: boolean
+    dropped: boolean
+  end
+
+  record KeyboardMark is MarkProps
+    top: integer
+    rows: {{integer}}
+    per: integer
+    cursor: integer
+    names: {{integer | string}}
+    labels: {{integer | string}}
+    sounding: {integer}
+  end
+
+  record ScrollbarMark is MarkProps
+    axis: string
+    from: number
+    span: number
+    total: number
   end
 
 
@@ -650,20 +687,6 @@ local record contracts
     desc: string
   end
 
-  record PromptState
-    prompt: string
-    before: string
-    after: string
-    selected: boolean
-    matches: {PromptCandidate}
-    match: integer
-    note: string
-    note_level: string
-    anchored: boolean
-    history: string
-    ghost: string
-  end
-
   record MenuOptions
     x: number
     y: number
@@ -687,19 +710,6 @@ local record contracts
     top: boolean
     near_cursor: boolean
     back: string
-  end
-
-  record FloatOptions
-    title: string
-    width: integer
-    height: integer
-    top: boolean
-    near_cursor: boolean
-  end
-
-  record Hover
-    title: string
-    lines: {PageLine}
   end
 
 
@@ -1358,15 +1368,6 @@ local record contracts
     held: string
   end
 
-  record StepBinding
-    source: StepSource
-    action: string
-    keys: string
-    down: string
-    held: string
-    saved: boolean
-  end
-
 
   record Hearing<T>
     label: string
@@ -1422,12 +1423,6 @@ local record contracts
     audition_key: string
     audition_default: boolean
     audition_delay: function(item: T, ms: number): number
-  end
-
-  record PickLine
-    text: string
-    desc: string
-    name: string
   end
 
 
@@ -1503,7 +1498,7 @@ local record contracts
 
   record Health
     ok: function(text: string)
-    info: function(text: string)
+    info: function(text: string, advice?: string | {string})
     warn: function(text: string, advice?: string | {string})
     error: function(text: string, advice?: string | {string})
   end
@@ -1638,8 +1633,6 @@ local record contracts
 
   type PartHandle = objects.Part
 
-  type DeviceHandle = objects.Device
-
   record PartKind is Kind
     letter: string
     head: string
@@ -1647,7 +1640,7 @@ local record contracts
     strip: boolean
     singer: SingerKind
     create: function(part: PartHandle, args: PartKindArgs)
-    editor: function(clip: integer): boolean
+    editor: function(clip: objects.Clip): boolean
     describe: function(part: integer): string
     is: function(part: integer): boolean
   end
@@ -1739,6 +1732,7 @@ local record contracts
 
   record ClipKind<D> is Kind
     letter: string
+    can: {string}
     gives: string
     insert: string
     version: integer
@@ -1908,6 +1902,9 @@ local record contracts
     count: integer
     range: CommandRange
     line: string
+    part: PartHandle
+    clip: ClipHandle
+    clip_id: integer
   end
 
   record CommandResult
@@ -1964,6 +1961,16 @@ local record contracts
     range: boolean
     ext: string
     adjust: {AdjustParam}
+    key: string | {string}
+    mode: string | {string}
+    view: string | {string}
+    hint: string
+    needs: CommandNeeds
+  end
+
+  record CommandNeeds
+    part: boolean
+    clip: boolean | string
   end
 
   record Command
@@ -2064,6 +2071,15 @@ local record contracts
     needs_unmet: boolean
     loaded_by: string
     packaged: boolean
+    overrides: {ExtOverride}
+    lua_path: string
+    devices: string
+  end
+
+  record ExtOverride
+    kind: string
+    what: string
+    of: string
   end
 
   enum EditorPlacement

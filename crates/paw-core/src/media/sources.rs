@@ -7,9 +7,11 @@ use std::time::Duration;
 
 use crate::clock::ScheduleTime;
 
+use super::hash;
 use super::index::{LocalIndex, Stamp};
-use super::table::{MediaRecord, MediaTable, Probe, SourceHash};
+use super::table::{MediaRecord, MediaTable, Probe};
 use super::worker::{Job, Learned, Worker};
+use crate::model::SourceHash;
 
 /// The media table of the open project, and how it learns hashes.
 #[derive(Default)]
@@ -249,7 +251,7 @@ impl Sources {
         if let Some(hash) = self.index().get(path, &stamp) {
             return Ok(hash);
         }
-        let hash = SourceHash::of_file(path)?;
+        let hash = hash::source(path)?;
         self.index().put(path.to_path_buf(), stamp, hash);
         Ok(hash)
     }

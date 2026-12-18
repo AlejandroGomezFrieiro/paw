@@ -92,10 +92,6 @@ local type Fn = function(...: Value): Value...
 
 -- `paw.try` (paw/messages.tl), read at each call: the test runner puts a
 -- wrapper of it in `paw`, to see each error that it reports.
-local record Paw
-  try: Fn
-end
-local paw = (_G as {string:Paw}).paw
 local type Body<A> = function(A...): (Value...)
 local type Call<A> = function(Body<A>, A...): (Value...)
 

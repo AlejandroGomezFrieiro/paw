@@ -698,10 +698,10 @@ impl Lowered {
             }
         }
         if let Some(group) = self.scene.nodes.get_mut(SCROLLED) {
-            group.rect[0] = self.viewport[0] - scroll[0] as f32;
-            group.rect[1] = self.viewport[1] - scroll[1] as f32;
+            group.rect[0] = self.viewport[0] - crate::units_of(scroll[0]);
+            group.rect[1] = self.viewport[1] - crate::units_of(scroll[1]);
         }
-        let (w, h) = (self.scene.size[0].max(0.0) as u16, self.scene.size[1].max(0.0) as u16);
+        let (w, h) = (crate::cell_count(self.scene.size[0]), crate::cell_count(self.scene.size[1]));
         let mut cells = Cells::new(w, h);
         let all = cells.rect();
         cells.fill(all, all, Some(' '), ground);

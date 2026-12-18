@@ -34,8 +34,9 @@ PINNED_DATE=2026-11-24
 MIN_SCORE=${PAW_MCPSCORE_MIN:-174}
 
 # The files that change what paw-mcp serves: the crates that it builds from
-# (cargo tree), the API sources and the Lua runtime that it embeds as its
-# references, the skills of the runtime, and the versions of all the
+# (cargo tree), the API sources of the kernel that it asks for the types of
+# its tools and for the API reference, the Lua runtime that it embeds as its
+# reference, the skills of the runtime, and the versions of all the
 # dependencies.
 changed_inputs() {
   local base=$1 crates

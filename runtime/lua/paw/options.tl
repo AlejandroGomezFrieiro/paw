@@ -123,7 +123,7 @@ local defaults: {string: Value} = {
   -- (docs/reference/key-rule.md), for a while.
   keys = "default",
   keybar = true, -- show the keys worth knowing first on the bottom line
-  ripple = false, -- deleting time closes the gap, pasting makes room
+  ripple = "off", -- deleting time closes the gap, pasting makes room: on "parts" or "all"
   -- Seconds from a change to its safety copy; 0 for none. Off when
   -- started with --clean, which is how tests and experiments run.
   autosave = api.env().clean and 0 or 60,
@@ -142,9 +142,17 @@ local defaults: {string: Value} = {
   -- plays live, such as the oversampling of a saturation. Renders, exports,
   -- stems, freezes and bounces always play at "full".
   quality = "full",
+  -- What the meters of the strips show: "peak", "rms" (the RMS level over
+  -- 300 ms) or "lufs" (the momentary loudness over 400 ms). The peak hold
+  -- and the clip light read the peak in each mode.
+  strip_meter = "peak",
   -- The grid of the time views and of the note editors: a number of
-  -- beats, or text such as "1/8t", "bar" or "500ms" (paw/timegrid.tl).
-  grid = 1,
+  -- beats, or text such as "1/8t", "bar", "500ms" or "auto", which
+  -- follows the zoom (paw/timegrid.tl).
+  grid = "auto",
+  -- The least columns of a cell of the grid "auto": 1, 2, 4, 8 or 16.
+  -- `z[` `z]` change it while the grid is "auto".
+  grid_density = 2,
   -- Arrange columns per beat. The kernel keeps it for each seat (`kept`).
   zoom = columns_default,
   part_height = "auto", -- arrange rows per part; "auto" fits the parts to the screen, 1 to 3
@@ -191,7 +199,7 @@ local defaults: {string: Value} = {
   -- view with the keys, the playhead goes there) or "playhead" (the old way).
   play_from = "cursor",
   count_in = 0, -- bars the metronome counts before recording from a stop; 0 for none
-  pre_roll = 0, -- bars a take punched in from a stop plays before the punch in
+  pre_roll = 0, -- bars a take recorded from a stop plays before the punch in, or before the playhead with punch off
   pre_roll_seconds = 0, -- and seconds more, before those bars
   -- A MIDI take over a clip: "new" is a clip of its own on top, "merge"
   -- joins its notes into the clips under it (overdub).
@@ -199,16 +207,20 @@ local defaults: {string: Value} = {
   click_level = 0, -- dB, the metronome's level against its own
   click_accent = true, -- the first beat of a bar clicks higher
   click_output = 0, -- the first output channel of the pair the click plays on; 0 for with the song
+  -- The MIDI ports that get the song's clock, by name, up to 8: other
+  -- gear plays in time, starts, stops and follows the song's jumps.
+  clock_out = {},
   velocity = 100, -- for notes entered by hand
   send_level = -12, -- dB a new send starts at
   -- The selected part plays the MIDI keyboard while no part is armed, as
   -- if its input were monitored; false: only an armed or monitored part.
   midi_follows_selection = true,
-  note_grid = 0.25, -- the grid of the note editors, as grid
+  note_grid = "auto", -- the grid of the note editors, as grid
+  note_grid_density = 2, -- the density of the note editors' "auto", as grid_density
   swing = 50, -- percent: each second line of a bar of the grid moves later, from 50 (none) to 75
   snap = true, -- a press of the pointer goes to a grid line, and what it drags moves by lines
   note_zoom = 8, -- piano roll columns per beat
-  roll_open = "replace",
+  editor_open = "replace",
   phrase_rest = 0.5, -- beats: a longer rest ends a phrase (`ip`, `(` `)` in the piano roll)
   message_time = 4000, -- ms a message stays on the command line
   -- A sound file whose decoded audio is larger than this many megabytes is
@@ -239,6 +251,7 @@ local specs: {string: Spec} = {
   hint_delay = {min = 0, max = 10000},
   threads = {min = 0, max = 256, integer = true},
   grid = {type = {"number", "string"}, min = 1 / 128, max = 64},
+  grid_density = {min = 1, max = 16, integer = true},
   zoom = {min = columns_min, max = columns_max},
   part_height = {type = {"number", "string"}, min = 1, max = 12, integer = true, values = {"auto"}},
   header_width = {type = {"number", "string"}, min = 8, max = 60, integer = true, values = {"auto"}},
@@ -246,26 +259,29 @@ local specs: {string: Spec} = {
   curve_glyphs = {values = {"sextant", "braille", "line"}},
   wave_scale = {values = {"linear", "db"}},
   quality = {values = {"full", "edit"}},
+  strip_meter = {values = {"peak", "rms", "lufs"}},
   jumpview = {values = {"left", "center"}},
   jumpmargin = {min = 0, max = 200, integer = true},
   fps = {min = 1, max = 240},
   animate_ms = {min = 0, max = 1000},
   clip_length = {min = 1 / 128, max = 100000},
   count_in = {min = 0, max = 16, integer = true},
-  pre_roll = {min = 0, max = 64, integer = true},
-  pre_roll_seconds = {min = 0, max = 60},
+  pre_roll = {min = 0, max = 16, integer = true},
+  pre_roll_seconds = {min = 0, max = 30},
   files_limit = {min = 100, max = 10000000, integer = true},
   files_depth = {min = 1, max = 64, integer = true},
   click_level = {min = -60, max = 12},
   midi_record = {values = {"new", "merge"}},
+  ripple = {values = {"off", "parts", "all"}},
   play_from = {values = {"cursor", "playhead"}},
   click_output = {min = 0, max = 63, integer = true},
   velocity = {min = 1, max = 127, integer = true},
   send_level = {min = -150, max = 24},
   note_grid = {type = {"number", "string"}, min = 1 / 128, max = 64},
+  note_grid_density = {min = 1, max = 16, integer = true},
   swing = {min = 50, max = 75},
   note_zoom = {min = 0.125, max = 64},
-  roll_open = {values = {"replace", "split"}},
+  editor_open = {values = {"replace", "split"}},
   phrase_rest = {min = 0, max = 64},
   message_time = {min = 0, max = 600000},
   media_stream = {min = 0},

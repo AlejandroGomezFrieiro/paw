@@ -22,6 +22,7 @@ return {
     { "<leader>nc", desc = "Show the score's pages as they will be exported, to check them" },
     { "<leader>ne", desc = "Export the clip as MusicXML, a file named after it" },
     { "<leader>nE", desc = "Export the clip as an engraved PDF, a file named after it" },
+    { "<leader>wn", desc = "The score workspace: the notation view" },
     { "<localleader>n", view = "arrange", desc = "Show the clip as notation" },
     { "<localleader>n", view = "pianoroll", desc = "Show this clip as notation" },
   },

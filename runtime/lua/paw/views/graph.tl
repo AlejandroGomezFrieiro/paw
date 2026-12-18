@@ -5,7 +5,7 @@
 --- this module reads the graph through `paw.graph` only, and draws it.
 ---
 --- The view takes the area of the windows, as a buffer of `:e` does.
---- The cursor is on a node, or on a wire after `)w`. The wire mode
+--- The cursor is on a node, or on a wire after `]w`. The wire mode
 --- (`\w`, `\s`, `\k`) moves the other end of a new wire with the motions,
 --- marks with `×` each node that refuses it, and `Enter` joins it.
 local api = require("paw.api")
@@ -103,7 +103,7 @@ local record Graph is contracts.View
   --- The part whose graph the window shows, or nil for the project graph.
   scope: integer
   --- The node of the cursor: the node of the box of the cursor, or the
-  --- node whose wire the cursor is on (`)w`).
+  --- node whose wire the cursor is on (`]w`).
   cursor: integer
   --- The node that `go` gave before the window had a surface: the maker
   --- gives it as the `focus`, and it goes when the window has a cursor.

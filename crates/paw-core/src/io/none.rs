@@ -5,13 +5,9 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
-use serde_json::Value;
 
-use super::Wake;
+use super::{ProcStatus, SpawnOpts, Wake};
 use crate::host::NotInBuild;
-
-/// The options of a helper process, which no call reads: no process starts.
-pub(crate) type SpawnOpts = serde::de::IgnoredAny;
 
 /// No process and no socket.
 #[derive(Default)]
@@ -49,7 +45,7 @@ impl Io {
         Err(NotInBuild::HelperPrograms.into())
     }
 
-    pub(crate) fn status(&mut self, _id: u64) -> Result<Value> {
+    pub(crate) fn status(&mut self, _id: u64) -> Result<ProcStatus> {
         Err(NotInBuild::HelperPrograms.into())
     }
 

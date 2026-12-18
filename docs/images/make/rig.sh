@@ -15,13 +15,17 @@
 #                      on CLAP_PATH and the other paths (set them all, so that
 #                      no plugin of yours is scanned).
 #   rec_start name     show and record from here, into $WORK/name.mp4
-#   cap "text"         the caption from now on
+#   cap "text"         the caption from now on, and the start of a chapter
+#   expect 'regex'     the end of a chapter: wait until the screen matches the
+#                      regex, a Go regex that has no slash. The scene fails
+#                      with its name, the chapter and the screen when it does
+#                      not match in 4 s. Each chapter of a scene of docs/images/make needs one.
 #   rec_stop           stop the recording, and run the tape
 #   shot name.png      a screenshot, into $WORK
 #   still name.png     a screenshot that make.sh copies next to the GIFs
 #   key, keys, typ     keys and text, as VHS sends them. While the rig
 #                      records, they also go to the key bar (gif.py).
-#   pause seconds      wait
+#   pause seconds      wait. CHECK cuts it to 0.3 s. pause_real is not cut.
 #   pane up|down       move the keyboard to the pane above or below (EDIT)
 #   ctl '<lua>'        run Lua in paw at this time of the tape. It returns
 #                      nothing: the tape runs after the scene script ends.
@@ -31,9 +35,9 @@
 # bar get their times from the tape, and ctl runs at its time beside VHS.
 #
 # A scene fails with the reason, and make.sh stops with a status that is not
-# 0, when a key has no VHS command, when VHS fails (paw did not start, or a
-# Wait timed out), when paw gives an error message, or when the recording
-# is missing.
+# 0, when a key has no VHS command, when a chapter has no expect, when VHS
+# fails (paw did not start, or an expect did not match), when paw gives an
+# error message, or when the recording is missing.
 #
 # With CHECK=1 (make.sh --check), the tape has no output, a pause is 0.3 s
 # at most and text is typed fast. The scene fails on the same errors.
@@ -68,12 +72,17 @@ TUI_NOTATION="$TUI_DEMO paw.ext.load('extensions/notation') require('notation').
 TAPE=$WORK/$SCENE.tape
 ERRORS=$WORK/$SCENE.errors
 SCHEDULE=$WORK/$SCENE.ctl
+EXPECTS=$WORK/$SCENE.expects
 : > "$ERRORS"
+: > "$EXPECTS"
 : > "$SCHEDULE"
 # TT: the time of the tape in seconds, from the first screen of paw.
 # TWALL: the clock when TT changed last (see ctl).
 TT=0
 TWALL=0
+# CHAPTER: the caption of the chapter that runs. EXPECTED: it has an expect.
+CHAPTER=
+EXPECTED=1
 
 now() { date +%s.%N; }
 calc() { awk "BEGIN { printf \"%.3f\", $1 }"; }
@@ -213,12 +222,30 @@ rec_start() {
   REC=1
 }
 rec_stop() {
+  chapter_end
   cap ""
   tape "Hide"
   REC=
   run_tape || exit 1
 }
-cap() { [ -n "$REC" ] && printf '%s\t%s\n' "$(since)" "$1" >> "$WORK/$NAME.caps"; }
+cap() {
+  chapter_end
+  CHAPTER=$1
+  EXPECTED=
+  [ -z "$REC" ] || printf '%s\t%s\n' "$(since)" "$1" >> "$WORK/$NAME.caps"
+}
+chapter_end() {
+  [ -z "$EXPECT_REQUIRED" ] || [ -z "$CHAPTER" ] || [ -n "$EXPECTED" ] || rig_fail "the chapter \"$CHAPTER\" has no expect"
+}
+# The result of the chapter, asserted on the screen. The tape waits for it,
+# so a chapter that shows the wrong screen fails (see run_tape).
+expect() {
+  [ -n "$CHAPTER" ] || rig_fail "expect '$1' is outside a chapter: call cap first"
+  case $1 in */*) rig_fail "expect '$1': the regex has a slash: write a dot for it" ;; esac
+  printf '%s\t%s\n' "$1" "$CHAPTER" >> "$EXPECTS"
+  tape "Wait+Screen@4s /$1/"
+  EXPECTED=1
+}
 # What the key bar shows: a key by its name, typed text as it is.
 cast() { [ -n "$REC" ] && printf '%s\t%s\t%s\n' "$(since)" "$1" "$2" >> "$WORK/$NAME.keys"; }
 shot() {
@@ -285,6 +312,12 @@ pause() {
   tape "Sleep $(ms "$seconds")"
   advance "$seconds"
 }
+# A pause that CHECK does not shorten: a wait for something that runs on its
+# own time (tui-takes records a feed of notes).
+pause_real() {
+  tape "Sleep $(ms "$1")"
+  advance "$1"
+}
 # Keys one at a time with a pause after each: keys 0.4 j j w.
 keys() { p=$1; shift; for k in "$@"; do key "$k"; pause "$p"; done; }
 # tmux moves the keyboard between the panes: its prefix key, then an arrow.
@@ -344,10 +377,17 @@ run_tape() {
     RUNNER=$!
   fi
   mkdir -p "$RUN/vhs/tmp"
-  (cd "$WORK" && HOME=$RUN/vhs TMPDIR=$RUN/vhs/tmp VHS_NO_SANDBOX=true vhs -q "$SCENE.tape")
+  (cd "$WORK" && HOME=$RUN/vhs TMPDIR=$RUN/vhs/tmp VHS_NO_SANDBOX=true vhs -q "$SCENE.tape") > "$RUN/vhs.out" 2>&1
   vhs_status=$?
+  cat "$RUN/vhs.out"
   stop_schedule
-  [ "$vhs_status" = 0 ] || rig_fail "VHS failed (status $vhs_status): its message is above"
+  if [ "$vhs_status" != 0 ]; then
+    # VHS gives the regex of the wait that timed out, then the screen.
+    regex=$(sed -n 's/^.*to match \(.*\); last value was:.*$/\1/p' "$RUN/vhs.out" | head -1)
+    chapter=$(awk -F'\t' -v re="$regex" '$1 == re { print $2; exit }' "$EXPECTS")
+    [ -z "$chapter" ] || rig_fail "the screen at the end of the chapter \"$chapter\" does not match /$regex/ (the screen is above)"
+    rig_fail "VHS failed (status $vhs_status): its message is above"
+  fi
   if [ -s "$ERRORS" ]; then
     echo "$SCENE: paw gave these errors:" >&2
     sed 's/^/  /' "$ERRORS" >&2

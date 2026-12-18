@@ -20,12 +20,7 @@ local seats = require("paw.seats")
 local limit = require("paw.limit")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type UiModule = require("paw.ui")
-local type MouseModule = require("paw.mouse")
 local type CanvasModule = require("paw.canvas")
-local type StatuslineModule = require("paw.statusline")
 
 local type Node = L.Node
 local type View = contracts.View
@@ -100,15 +95,6 @@ local record Kept
   area: Area
   last: Last
 end
-
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  mouse: MouseModule
-  canvas: CanvasModule
-  statusline: StatuslineModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Least = Least
@@ -334,7 +320,6 @@ local function point(view: View, id: integer, event: PointerEvent, drawn?: Canva
       limit.named("the mouse", function(): boolean return paw.mouse.to_view(view, e) end)
     end
   end
-  api.ui_redraw()
 end
 
 --- A pointer event in a pane, in pixels from its corner (as

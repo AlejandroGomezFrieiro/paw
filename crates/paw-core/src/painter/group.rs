@@ -14,6 +14,7 @@ use super::clip::{self, Repeat, Timed};
 use super::time::TimeAxis;
 use super::wave;
 use super::{Decline, GROUP_DEPTH, Look, hue, is_group};
+use crate::cast;
 use crate::model::{ClipContent, Id, Part, Project};
 use crate::session::Session;
 
@@ -78,7 +79,7 @@ fn group_columns(project: &Project, group: Id, timeline: &Timeline) -> Vec<(i32,
 /// The overview on line `y` over the spans of columns `spans`.
 fn overview(canvas: &mut Canvas, area: Area, y: i32, spans: &[(i32, i32)], style: &str, look: &Look) {
     for &(x0, x1) in spans {
-        let count = usize::try_from(x1 - x0).unwrap_or(0);
+        let count = cast::count(x1 - x0);
         canvas.text(area, x0, y, &look.overview.repeat(count), style);
     }
 }
@@ -115,9 +116,9 @@ fn notes_line(clip: &crate::model::Clip, width: i32, timeline: &Timeline, look: 
 fn drawn(project: &Project, group: Id, height: u16) -> Vec<&Part> {
     let list: Vec<&Part> = members(project, group).collect();
     let lines = i32::from(height) - 1;
-    let count = i32::try_from(list.len()).unwrap_or(i32::MAX);
+    let count = cast::column(list.len());
     let shown = if count > lines { lines - 1 } else { count };
-    list.into_iter().take(usize::try_from(shown).unwrap_or(0)).collect()
+    list.into_iter().take(cast::count(shown)).collect()
 }
 
 /// The clips in view of the members of the folded group `group` that a
@@ -158,7 +159,7 @@ pub(super) fn sounds(session: &mut Session, group: Id, timeline: &Timeline, look
         let width = (x0 + 1).max(axis.x_of(start + length)) - x0;
         let phase = axis.phase_at(start);
         let (from, to) = (axis.beats(-phase), axis.beats(f64::from(width) - phase));
-        let peaks = session.clip_peaks(id, usize::try_from(width).unwrap_or(0) * 2, Some(from), Some(to)).unwrap_or_default();
+        let peaks = session.clip_peaks(id, cast::count(width) * 2, Some(from), Some(to)).unwrap_or_default();
         let line = wave::cells(&peaks, 1, look).into_iter().next().unwrap_or_default();
         out.insert(id, line.into_iter().map(|(glyph, _)| glyph).collect());
     }
@@ -215,7 +216,7 @@ pub(super) fn paint(canvas: &mut Canvas, area: Area, project: &Project, group: I
     let Some(sounds) = folded else { return };
     let lines_of = Lines { project, timeline, look, sounds };
     let lines = area.clip.h - 1;
-    let count = i32::try_from(list.len()).unwrap_or(i32::MAX);
+    let count = cast::column(list.len());
     let drawn = drawn(project, group, u16::try_from(area.clip.h).unwrap_or(0));
     for (y, member) in (1..).zip(&drawn) {
         lines_of.member(canvas, area, y, member);

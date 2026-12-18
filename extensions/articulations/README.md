@@ -249,6 +249,7 @@ With a map bound, the piano roll changes as follows:
 | `\a` | the articulation of the note under the cursor, or of the selection (visual mode): a numbered list. You hear each on those notes when the highlight stays on it. Enter writes it as `:art <name>`. Esc leaves no change |
 | `\A` | a modifier of the map (`con sord.`) over the note or the selection: its controllers at the start, `off` at the end |
 | `\a` in insert mode | the pen: the articulation of the notes that you enter after this |
+| `a` in insert mode | an articulation on the note that you draw, by name: the names of the map of the part complete, or the usual words without a map |
 | `ia` `aa` | the run of notes with the articulation under the cursor (`aa` with the gap after it): `dia`, `yaa`, `v` `ia` |
 | `\c` | the linked controllers of the instrument (dynamics), as one curve |
 

@@ -10,7 +10,6 @@ local type types = require("paw.types")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 
-local paw = host.paw
 local opt = options.opt
 local A = M.act
 local part_text = host.part_text

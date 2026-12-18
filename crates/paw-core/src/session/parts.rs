@@ -1,5 +1,5 @@
 //! Parts: what a change of a part does beyond the model. The model's
-//! part is in `session/document/parts.rs`.
+//! part is in `document/parts.rs`.
 
 use super::*;
 

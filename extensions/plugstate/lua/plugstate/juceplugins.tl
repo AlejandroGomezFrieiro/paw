@@ -453,7 +453,7 @@ command(
       paw.notify("plugstate.preset_write needs a file name", "warn")
       return
     end
-    local file = tostring(given):gsub("^~", os.getenv("HOME") or "~")
+    local file = paw.util.expand_path(tostring(given))
     if not file:match("%.jucepreset$") then
       file = file .. ".jucepreset"
     end

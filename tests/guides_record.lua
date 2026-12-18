@@ -26,7 +26,7 @@ local function studio(name)
     paw.transport.metronome = false
   end)
   paw.project.tempo = 120
-  paw.project.save(T.scratch .. "/" .. name .. ".json")
+  paw.project.save(T.scratch .. "/" .. name)
 end
 
 --- The bottom lines of the terminal screen.
@@ -71,7 +71,7 @@ test("guide: record a guitar or a bass through an audio interface", function()
   eq(#clips, 1, "the take is a clip on the part")
   eq(clips[1].kind, "audio", "of audio")
   eq(file_exists(clips[1]:get().file), true, "in a file")
-  eq(clips[1]:get().file:find(T.scratch .. "/media/", 1, true) == 1, true, "in media next to the project")
+  eq(clips[1]:get().file:find(T.scratch .. "/guitar/media/", 1, true) == 1, true, "in the media folder of the project")
 end)
 
 test("guide: record vocals with a count-in and a click", function()
@@ -292,8 +292,8 @@ test("guide: sound recorded again over a clip becomes its new take, and the old 
   eq(t:clips()[2].start, 16 + length, "where the first clip ended")
   T.near(peak(16, 16 + length), 10 ^ (-12 / 20), 0.03, "one take plays, not both together")
   keys("5|")
-  keys("(t")
-  eq(c:get().file .. " " .. c:get().offset, file .. " " .. offset, "(t plays the first recording again")
+  keys("[t")
+  eq(c:get().file .. " " .. c:get().offset, file .. " " .. offset, "[t plays the first recording again")
   keys("zt")
   eq(paw.takes.lane_count(t.id), 2, "zt shows both takes")
   keys("u")

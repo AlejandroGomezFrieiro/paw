@@ -32,7 +32,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `:part.add vocal` | Adds a part of the named kind. |
 | `M` `s` `r` | Mutes, solos, arms the part. `r` arms each lane of the part that records, and a part with no such lane gets a MIDI lane named Notes. On a clip lane row, the keys act on the lane, as [Clip lanes as rows](#clip-lanes-as-rows) gives. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | Changes the volume of the part. A count first gives the dB. |
-| `]` `[` | Changes the pan of the part. |
+| `}` `{` | Changes the pan of the part. |
 | `grv` `grp` | Types the volume (dB) or the pan (`L30`, `R25`, `C`, -100 to 100). |
 | `grt` | Types the tempo. |
 | `I` | Selects the next input (audio, MIDI port and channel). |
@@ -47,12 +47,13 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `<Space>cl` | Puts a linked copy after the MIDI clip, as `&` puts a plain copy. See [Linked clips](#linked-clips). |
 | `<Space>cu` | Takes the clip out of its link, so that it is a plain copy again. |
 | `<Space>cf`, `\ff` | Types the fade in and fade out of the audio clip, in beats (`1 2`, or one length for both). |
-| `\fi` `\fo` | Fades the audio clip in from its start to the cursor. Fades it out from the cursor to its end. A count gives the beats: `2\fo`. |
+| `\fi` `\fo` | Fades the audio clip in from its start to the cursor. Fades it out from the cursor to its end. A count gives the beats: `2\fo`. `<Space>.` then changes the [curve of the fade](media.md#fades) with `+` and `-`. |
 | `\Ti` `\Ts` `\Tr` | Makes a copy of a template at the cursor part, saves the part as a template, saves its devices as a rack. See [Templates](templates.md). |
 | `\Tl` `\Tu` `\Tp` | Adds a linked rack from a template to the cursor part, makes the linked rack of the cursor part a plain copy, takes the template of a linked rack again. See [Linked templates](templates.md#linked-templates). |
-| `\fx` | Crossfades the audio clip into the next clip, over a grid step. A count gives the beats. |
+| `\r` | Changes the ripple mode: off, `parts`, `all`. See [Registers](grammar.md#registers). |
+| `\fx` | Crossfades the audio clip into the next clip, over a grid step. A count gives the beats. The fades have the curve -1, which keeps the power, and `<Space>.` then changes it with `+` and `-`. |
 | `grC` | Chooses the color of the part from the colors of the theme. |
-| `Enter` | Edits the notes of the clip in the piano roll. |
+| `Enter` | Edits the notes of the clip in the piano roll, at the time of the cursor. `zw` in the piano roll comes back, with the cursor at the time of the piano roll. |
 | `i` | Starts insert mode. Then `m` inserts a MIDI clip at the cursor, `a` an automation point, `r` a region, `'` a mark, `f` a file. `Enter` opens what you inserted. `i` `Enter` enters notes at the cursor. See [Insert mode](insert-mode.md). |
 | `K` | Describes what is under the cursor in a float under the cursor, at most 72 columns wide and half the window high. The next key closes the float and does what it always does. `K` again moves the keys into the float, where `j` and `k` scroll and `q` or `Esc` close it. `:info` shows all of it in a page. A kind of part also says what it is. Off a clip, in the column of a mark, it shows each field of the mark (see [Marks and regions](marks.md)). |
 | `a` | Adds a device. The list shows instruments first on a part with no instrument, else effects first. |
@@ -75,13 +76,13 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `zt` | Shows or hides the take lanes of the part. `za` on a clip with takes that is in no fold or region does the same. |
 | `zT` | Shows or hides the tempo lane under the ruler. |
 | `:tempo.move 9` | Moves the tempo change at the cursor to bar 9. |
-| `)t` `(t` | Selects the next or the previous take of the clip. In visual mode, of each selected clip with takes. |
+| `]t` `[t` | Selects the next or the previous take of the clip. In visual mode, of each selected clip with takes. |
 | `zi` `zo` | Zooms in and out. |
 | `z+` `z-` `z=` | Taller rows, shorter rows, rows that fit the window again. See [Vertical zoom](#vertical-zoom). |
 | `zs` `zz` `ze` | Puts the cursor at the left, in the middle or at the right of the timeline. |
 | `zh` `zl` | Scrolls a bar left or right. |
-| `z[` `z]` | Makes the grid finer or coarser. |
-| `zn{motion}` `znn` `zw` `zW` `)z` `(z` | Enter a scope in this window (`znag` the group, `znar` the region, `znn` the innermost at the cursor). Go up one level, up to the song. Go to the scope beside. See [Scopes](narrowing.md). |
+| `z[` `z]` | Makes the grid finer or coarser. On the `auto` grid, they make the cells narrower or wider (see [The grid that follows the zoom](grammar.md#the-grid-that-follows-the-zoom)). |
+| `zn{motion}` `znn` `zw` `zW` `]z` `[z` | Enter a scope in this window (`znag` the group, `znar` the region, `znn` the innermost at the cursor). Go up one level, up to the song. Go to the scope beside. See [Scopes](narrowing.md). |
 | `<Space>tv` | Makes a VCA over the selected parts. |
 | `<Space>ta` | Puts the selected parts under a VCA. |
 | `<Space>tr` | Removes the selected parts from their VCAs. |
@@ -297,7 +298,7 @@ Each key that changes the stack is one undo step, and the message says what it d
 | `j` `k`, `gg` `G` | Next and previous row, first and last row. |
 | `w` `b` `e` | Next entry, the heading of this entry or the entry before, the last value of this entry. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | Raise or lower the value of the row by a step for each of the count. On a heading, the main value of the entry. |
-| `]` `[` | Raise or lower the second value of the entry, for example the grid of `quantize`. |
+| `}` `{` | Raise or lower the second value of the entry, for example the grid of `quantize`. |
 | `c` | Type the value of the row, in the words of the recipe, as `1/8t` or `75%`. |
 | `x` | Remove the entry. On a value, put it back at its default. |
 | `a` | Add a modifier after the entry: choose its kind from a list. `Enter` on `+ add a modifier` adds one at the end. |
@@ -345,4 +346,4 @@ The head of a lane shows its take on the first row (`↳ take 2`, and `▶ take 
 
 The release can be anywhere on the screen, because a drag belongs to the view where it started.
 
-With the keys, `j` and `k` go onto the take lanes as onto other rows. On a lane, `]` `[` change the take that plays in the piece under the cursor, and `\c` plays the take of the lane over the selection, or in the piece under the cursor with no selection. `za` on a lane hides the lanes. See [Takes](takes.md#take-lanes).
+With the keys, `j` and `k` go onto the take lanes as onto other rows. On a lane, `}` `{` change the take that plays in the piece under the cursor, and `\c` plays the take of the lane over the selection, or in the piece under the cursor with no selection. `za` on a lane hides the lanes. See [Takes](takes.md#take-lanes).

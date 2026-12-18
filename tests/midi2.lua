@@ -23,7 +23,7 @@ test("a MIDI output's form is checked, saved, undone and copied with the part", 
   eq(t.midi_output.form, nil, "undo takes the form back")
   paw.redo()
   eq(t.midi_output.form .. " " .. t.midi_output.members, "mpe 7", "redo brings it again")
-  local path = T.scratch .. "/midi2.json"
+  local path = T.scratch .. "/midi2"
   paw.project.save(path)
   paw.project.load(path)
   eq(paw.part("Hardware").midi_output.form, "mpe", "saved and loaded")

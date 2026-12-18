@@ -26,11 +26,9 @@ local type Report = reports.Report
 local record M
   --- A plugin that could not come across, kept in the part's meta
   --- (`rpp_placeholders`) to be written back where it was.
-  record Placeholder
+  record Placeholder is interop.Held
     name: string
     format: string
-    --- Its place in the chain, from 1.
-    position: integer
     reason: string
     bypass: boolean
     --- Its block, as REAPER wrote it.
@@ -78,11 +76,6 @@ local dirname = paw.util.dirname
 local basename = paw.util.basename
 
 local clamp = paw.util.clamp
-
---- The first line of an error, as text.
-local function first_line(err: string): string
-  return (tostring(err):gsub("\n.*", ""))
-end
 
 --- Where REAPER finds a media file: an absolute path as it is, a relative
 --- one from the project's folder; failing that, a file of the same name in
@@ -668,7 +661,7 @@ local function import_audio_item(it: Item, ctx: Ctx)
   }
   local ok, id = pcall(api.clip_add, it.part, opts) as (boolean, integer)
   if not ok then
-    ctx.report:add("Unreadable media", it.label .. ": " .. first_line(tostring(id)))
+    ctx.report:add("Unreadable media", it.label .. ": " .. interop.first_line(tostring(id)))
     return
   end
   ctx.clips = ctx.clips + 1
@@ -836,16 +829,6 @@ local function import_chain(
   return placeholders
 end
 
---- Keep the plugins that could not come across in the part's meta.
-local function keep_placeholders(part: integer, holders: {Placeholder})
-  if #holders == 0 then
-    return
-  end
-  local meta = api.part_get(part).meta or {}
-  meta.rpp_placeholders = holders
-  api.part_set(part, {meta = meta})
-end
-
 -- Project --------------------------------------------------------------------------
 
 --- The file's tempo map, in beats. Points are in seconds in the file; the
@@ -973,7 +956,9 @@ local function import_master(project: Node, ctx: Ctx)
   end
   local mfx = project:child("MASTERFXLIST")
   if mfx then
-    keep_placeholders(paw.master.id, import_chain(mfx, paw.master.id, "Master", ctx, project:getn("MASTER_FX") == 0))
+    interop.keep_placeholders(
+      paw.master.id, "rpp_placeholders", import_chain(mfx, paw.master.id, "Master", ctx, project:getn("MASTER_FX") == 0)
+    )
   end
   import_envelopes(project, paw.master.id, ctx, "Master")
 end
@@ -1025,7 +1010,7 @@ local function add_parts(project: Node): {Part}
 end
 
 --- Mute, solo, arm, input and monitoring of a part.
-local function part_state(t: Part)
+local function part_state(t: Part, ctx: Ctx)
   local block = t.block
   local ms = block:child("MUTESOLO")
   if ms and (ms:argn(1) or 0) ~= 0 then
@@ -1042,16 +1027,22 @@ local function part_state(t: Part)
     api.part_set(t.id, {armed = true})
   end
   local input = math.floor(rec:argn(2) or -1)
+  local function set(patch: types.PartChanges)
+    local ok, err = pcall(api.part_set, t.id, patch) as (boolean, string)
+    if not ok then
+      ctx.report:add("Inputs", t.name .. ": " .. interop.first_line(tostring(err)))
+    end
+  end
   if input >= 0 and input < 512 then
-    pcall(api.part_set, t.id, {input = tostring(input + 1)})
+    set({input = tostring(input + 1)})
   elseif input >= 1024 and input < 2048 then
     local first = input - 1024 + 1
-    pcall(api.part_set, t.id, {input = first .. "/" .. (first + 1)})
+    set({input = first .. "/" .. (first + 1)})
   end
   -- A MIDI input (4096 and up): paw records MIDI on armed parts without
   -- an audio input.
   if rec:argn(3) == 1 and input >= 0 and input < 4096 then
-    pcall(api.part_set, t.id, {monitor = true})
+    set({monitor = true})
   end
 end
 
@@ -1096,7 +1087,7 @@ end
 local function route_parts(parts: {Part}, ctx: Ctx): Sends
   local sends: Sends = {}
   for _, t in ipairs(parts) do
-    part_state(t)
+    part_state(t, ctx)
     local block = t.block
     local main = block:child("MAINSEND")
     local main_on = not main or main:argn(1) ~= 0
@@ -1130,7 +1121,7 @@ local function fill_parts(parts: {Part}, sends: Sends, ctx: Ctx)
     local block = t.block
     local chain = block:child("FXCHAIN")
     if chain then
-      keep_placeholders(t.id, import_chain(chain, t.id, t.name, ctx, block:getn("FX") == 0))
+      interop.keep_placeholders(t.id, "rpp_placeholders", import_chain(chain, t.id, t.name, ctx, block:getn("FX") == 0))
     end
     import_envelopes(block, t.id, ctx, t.name)
     for _, item in ipairs(block:blocks("ITEM")) do

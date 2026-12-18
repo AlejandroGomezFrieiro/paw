@@ -185,10 +185,10 @@ impl Engine {
         for entry in &schedule.entries {
             if let Some(t) = self.part_mut(entry.slot) {
                 t.peak = [0.0; 2];
+                t.levels.clear();
             }
             if let Some(meter) = self.shared.meters.get(entry.slot.index()) {
-                meter[0].store(0.0, Relaxed);
-                meter[1].store(0.0, Relaxed);
+                meter.clear();
             }
         }
         self.schedule = Some(schedule);

@@ -73,7 +73,7 @@ end)
 test("recording the input makes a clip where recording began", function()
   with_input(function()
     fresh()
-    paw.project.save(scratch .. "/rec.json")
+    paw.project.save(scratch .. "/rec")
     local mic = paw.add_part({ name = "mic" })
     mic.input, mic.armed = "2", true
     local idle = paw.add_part({ name = "idle" })
@@ -100,7 +100,7 @@ test("recording the input makes a clip where recording began", function()
     eq(c.kind, "audio", "kind")
     eq(c.start, 4, "it starts where recording began")
     near(c.start + c.length, stopped, 0.03, "it ends where recording stopped")
-    eq(c.file:sub(1, #scratch + 7), scratch .. "/media/", "the file is beside the project")
+    eq(c.file:sub(1, #scratch + 11), scratch .. "/rec/media/", "the file is in the project folder")
 
     paw.transport.loop_enabled = false
     local info = render({ start = c.start, ["end"] = c.start + c.length, tail = 0, bits = 16 })
@@ -126,9 +126,9 @@ test("recordings of an unsaved project move beside it when it is saved", functio
     T.stop()
     local before = t:clips()[1].file
     eq(before:find("/paw/recordings/", 1, true) ~= nil, true, "unsaved takes go to the data directory, got " .. before)
-    paw.project.save(scratch .. "/later.json")
+    paw.project.save(scratch .. "/later")
     local after = t:clips()[1].file
-    eq(after, scratch .. "/media/" .. before:match("[^/]+$"), "saving brings the take beside the project")
+    eq(after, scratch .. "/later/media/" .. before:match("[^/]+$"), "saving brings the take into the project folder")
     eq(io.open(after, "rb") ~= nil, true, "the file is there")
     os.remove(before)
     near(render({ tail = 0 }).peak, level, 0.01, "and still plays")
@@ -138,7 +138,7 @@ end)
 test("MIDI input plays armed parts and records into a clip", function()
   with_input(function()
     fresh()
-    paw.project.save(scratch .. "/midi.json")
+    paw.project.save(scratch .. "/midi")
     local keys = paw.add_part({ name = "keys" })
     keys:add_device("synth", { attack = 0.001, release = 0.01 })
     keys.armed = true

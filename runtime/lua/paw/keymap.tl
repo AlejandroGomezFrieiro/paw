@@ -37,12 +37,10 @@ local selection = require("paw.selection")
 local messages = require("paw.messages")
 local view_state = require("paw.view_state")
 local kernel = require("paw.events.kernel")
+local turn = require("paw.turn")
+local commands_registry = require("paw.command")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type LimitModule = require("paw.limit")
-local type SeatsModule = require("paw.seats")
-local type UtilModule = require("paw.util")
 
 local type Region = contracts.Region
 local type Context = contracts.KeyContext
@@ -276,50 +274,6 @@ end
 
 -- paw/ui.tl and paw/commands.tl name this module's types, so this module
 -- declares only the parts of them that it reads.
-local record Ui
-  focused: string
-  views: registry.Registry<contracts.View>
-  grabber: function(key: string)
-  rects: {contracts.ScreenRect}
-  hovered: contracts.Hover
-  hover_close: function()
-end
-local record Statusline
-  winbar: function(view: string, focused: boolean): string
-end
-local record Commands
-  exec: function(line: string, ctx?: contracts.CommandContext)
-  owner: function(): string
-end
---- A clip as `paw.clip` gives it, which this module only passes on.
-local record ClipObject
-end
---- What a key reads of `paw.editor`: the cursor of the other windows of
---- the subject follows the window with the keys, and `c` opens the clip
---- that it made in the editor of its kind.
-local record Editor
-  follow: function()
-  open: function(clip: ClipObject): boolean, string
-end
---- What the keymap reads of `paw.surface`.
-local record SurfaceShows
-  shows: function(name: string): boolean
-end
-
-local record Paw is partial.Paw
-  surface: SurfaceShows
-  clip: function(id: integer): ClipObject
-  ui: Ui
-  editor: Editor
-  statusline: Statusline
-  commands: Commands
-  limit: LimitModule
-  seats: SeatsModule
-  util: UtilModule
-  undo: function(): boolean
-  try: function<A>(fn: function(...: A), ...: A): boolean
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Mode = Mode
@@ -362,13 +316,6 @@ local record M
   --- Set by an inclusive motion (`e`): the place where it landed (`at`) and
   --- where the thing there ends exactly (`to`), in the beats of the grid.
   reach: Reach
-  --- True when this key drew only lines: a prompt's line
-  --- (`paw.views.cmdline`), or the status line and the command line after
-  --- a key that only waits for the next one. Else the key's frame is whole.
-  screen_kept: boolean
-  --- True when this key only moved the cursor: its frame draws the move
-  --- alone (`paw.api.ui_moved`), not the whole screen.
-  screen_moved: boolean
   --- The registers by name.
   registers: {string: registers.Register}
   --- Every mapping by `"<mode> <scope> <lhs>"`, with the extension that
@@ -939,6 +886,12 @@ local function define(lhs: string, rhs: Rhs, opts: MapOptions, modes: {Mode}, op
       object = object,
       action = opts.action,
     }
+    local before = made_by_paw[key]
+    if
+      not forced_origin and origin == "default" and not ext and before and before.origin == "default" and not before.ext
+    then
+      error(string.format("paw maps %s twice in mode %s of %s: one map of each key", lhs, mode, scope), 3)
+    end
     if origin ~= "user" then
       made_by_paw[key] = map
     end
@@ -965,9 +918,9 @@ end
 --- longer mappings run at once, without the wait for more keys: the longer
 --- mappings cannot be typed where it is mapped, as with Vim's `<nowait>`.
 ---
---- Each key with `role` "second+" or "second-" (the `[` and `]` of a view)
---- does so, so `[` and `]` never wait, and `]]` is two steps. The lists go
---- on `)x` and `(x` (`)q`, `(t`). A key `]x` cannot be typed.
+--- Each key with `role` "second+" or "second-" (the `{` and `}` of a view)
+--- does so, so `{` and `}` never wait, and `}}` is two steps. The lists go
+--- on `]x` and `[x`, as in Vim (`]q`, `[t`). A key `}x` cannot be typed.
 function M.set(lhs: string, rhs: Rhs, opts?: MapOptions)
   opts = opts or {}
   local default: {Mode} = opts.motion and {"n", "x", "o"} or {"n"}
@@ -1534,7 +1487,7 @@ function M.visual_start(kind: string)
       return M.set_mode("n")
     end
     selection.start(kind)
-    return api.ui_redraw()
+    return
   end
   selection.start(kind)
   M.set_mode("x")
@@ -1904,8 +1857,9 @@ end
 --- After an Escape that had nothing to cancel in the view: the listeners
 --- of the `escape` event end what goes on (a count-in, a take, a render,
 --- a snippet). When none of them ended anything, a second one within two
---- seconds outside the arrange view says how to leave: `how`, or the keys
---- that leave any view. A view that maps `<Esc>` calls it when it has
+--- seconds outside the arrange view says how to leave: `how`, `zw` in an
+--- editor of a clip that opened in its place, or the keys that leave any
+--- view. A view that maps `<Esc>` calls it when it has
 --- nothing of its own to cancel.
 function M.escape_hint(how?: string)
   if M.escape_ends() then
@@ -1913,6 +1867,10 @@ function M.escape_hint(how?: string)
   end
   local now = api.now()
   if now - escaped_at < 2000 and paw.ui.focused and paw.ui.focused ~= "arrange" then
+    local origin = paw.layout.current() and paw.layout.current().origin
+    if not how and origin then
+      how = "zw goes up to the " .. (origin.view == "arrange" and "arrange view" or origin.view)
+    end
     paw.notify("normal mode: " .. (how or "<C-w>p goes back to the window before, :q closes this one"))
     escaped_at = -math.huge
     return
@@ -1930,7 +1888,7 @@ local kernel_typing: function(): types.Typing
 
 --- True when nothing that this module keeps waits for the next key.
 local function nothing_waits(): boolean
-  return #pending == 0 and not count and not register and not op and not awaiting and not paw.ui.grabber
+  return #pending == 0 and not count and not register and not op and not awaiting and not paw.ui.grabbed()
 end
 
 local function idle(): boolean
@@ -2144,8 +2102,9 @@ end
 
 --- Handle one key press.
 handle = function(key: string)
-  if paw.ui.grabber then
-    return paw.ui.grabber(key)
+  local grab = paw.ui.grabbed()
+  if grab then
+    return grab.key(key)
   end
   local focused = paw.ui.views:get(paw.ui.focused)
   if focused and focused.modal then
@@ -2323,19 +2282,33 @@ end
 --- The modal view that takes the next key with nothing before it: no
 --- prompt, no function that waits for the next key, and no macro that
 --- records. Nil when something else takes the key first. The kernel reads
---- the keys of a picker while it is the picker's view. While a grabber has
+--- the keys of a picker while it is the picker's view. While a grab has
 --- the keys, the reader is `prompt`: the reader of the prompt of the
 --- command line when it has them.
 function M.reader(prompt?: string): string
   if #next_key > 0 or registers.recording() then
     return nil
   end
-  if paw.ui.grabber then
+  if paw.ui.grabbed() then
     return prompt
   end
   local name = paw.ui.focused
   local view = paw.ui.views:get(name)
   return view and view.modal and name or nil
+end
+
+--- Ask for the frame of a key that no setter of state asked a frame for:
+--- the status line and the command line when the key `only_waits` for the
+--- next one (`d` before its motion, a count, `"a`), else the whole screen.
+--- A key that a setter asked a frame for draws that frame: a move of the
+--- cursor alone (`paw.api.ui_moved`), the line of a prompt
+--- (`paw.api.ui_redraw_line`) or the whole screen.
+local function ask_unasked_frame(only_waits_now: boolean)
+  if only_waits_now then
+    api.ui_redraw_line()
+  else
+    api.ui_redraw()
+  end
 end
 
 --- Handle one key as if the user typed it. The kernel calls this. Scripts use `feed`.
@@ -2355,18 +2328,17 @@ function M.dispatch(key: string)
   if #next_key > 0 and outer then
     local due = next_key
     next_key = {}
-    local grabber = paw.ui.grabber
+    local grab = paw.ui.grabbed()
     for _, fn in ipairs(due) do
       paw.try(fn)
     end
     -- What they asked takes the next key; this one only brought it up.
-    if paw.ui.grabber and paw.ui.grabber ~= grabber then
+    local now = paw.ui.grabbed()
+    if now and now ~= grab then
       return
     end
   end
   key_serial = key_serial + 1
-  M.screen_kept = false
-  M.screen_moved = false
   local recording = outer and registers.recording() ~= nil
   -- A key of insert mode, or of a prompt that holds the insert: its edits
   -- join the step the insert made first.
@@ -2407,24 +2379,8 @@ function M.dispatch(key: string)
   else
     hint_at = nil
   end
-  -- A key that only waits, outside insert mode, and that nothing else
-  -- asked a frame for, draws the status line and the command line only:
-  -- the views did not change (`d` before its motion, a count, `"a`).
-  if
-    outer
-    and only_waits
-    and mode_before ~= "i"
-    and api.ui_redraws() == redraws
-    and lines_show_waiting(mode_before, hint_up)
-  then
-    M.screen_kept = true
-    api.ui_redraw_line()
-  elseif M.screen_moved and not api.ui_whole_asked() then
-    api.ui_moved()
-  elseif not M.screen_kept then
-    -- Unless a prompt drew only its line (`paw.views.cmdline`), all of it.
-    M.screen_moved = false
-    api.ui_redraw()
+  if api.ui_redraws() == redraws then
+    ask_unasked_frame(outer and only_waits and mode_before ~= "i" and lines_show_waiting(mode_before, hint_up))
   end
   if outer and paw.editor then
     paw.editor.follow()
@@ -2884,6 +2840,29 @@ kernel_typing = function(): types.Typing
     return nil
   end
   return api.keymap_typing()
+end
+
+turn.on("kernel commands", function() M.take_done() end)
+
+local function map_keyed(keyed: commands_registry.Keyed)
+  local view = keyed.view
+  local views: {string} = {}
+  if view is string then
+    views = {view}
+  elseif view then
+    views = view
+  end
+  for i = 1, math.max(#views, 1) do
+    for _, lhs in ipairs(keyed.keys) do
+      M.set(lhs, keyed.name, {mode = keyed.mode as Mode | {Mode}, view = views[i], desc = keyed.desc})
+    end
+  end
+end
+events.on(commands_registry.keyed, map_keyed)
+for _, spec in ipairs(commands_registry.list()) do
+  if spec.keyed then
+    map_keyed(spec.keyed)
+  end
 end
 
 -- A seat that closes leaves no key waiting to run in it.

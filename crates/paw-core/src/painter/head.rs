@@ -6,6 +6,7 @@
 
 use paw_scene::cells::{Cells, Rect, Style, fit, text_width};
 
+use crate::cast;
 use crate::model::AutoMode;
 
 use super::canvas::{Area, Canvas};
@@ -401,7 +402,7 @@ impl Head<'_> {
             Piece::Volume => len(&db_text(self.facts.volume)),
             Piece::Automation | Piece::Bake => 1,
             Piece::Chips => {
-                let n = len_of(self.chips().len());
+                let n = cast::column(self.chips().len());
                 if n > 0 { n + self.chip_gap() * (n - 1) } else { 0 }
             }
             Piece::InputButton => 2,
@@ -540,14 +541,14 @@ impl Head<'_> {
                 for (i, flag) in list.iter().enumerate() {
                     let (on, some) = self.on(*flag);
                     let style = if on { flag.style() } else { "FlagOff" };
-                    let cx = x + len_of(i) * (1 + gap);
+                    let cx = x + cast::column(i) * (1 + gap);
                     let letter = if some { flag.letter().to_lowercase() } else { flag.letter().to_owned() };
                     if self.shows(on) {
                         canvas.text(area.sub(cx, y, 1, 1), 0, 0, &letter, style);
                     }
                     self.hit(cx, y, 1, (*flag).into());
                 }
-                let n = len_of(list.len());
+                let n = cast::column(list.len());
                 if n > 0 { n + gap * (n - 1) } else { 0 }
             }
             Piece::InputButton => {
@@ -679,12 +680,9 @@ fn words(canvas: &mut Canvas, area: Area, x: i32, y: i32, text: &str, style: &st
 
 /// The length in bytes, as `#` of Lua gives it, of a text that is ASCII.
 fn len(text: &str) -> i32 {
-    len_of(text.len())
+    cast::column(text.len())
 }
 
-fn len_of(count: usize) -> i32 {
-    i32::try_from(count).unwrap_or(i32::MAX)
-}
 
 /// The cells of a head, the cells that a press reaches, and the place
 /// of its meter, in the columns and lines of the head after its stripe.
@@ -723,7 +721,7 @@ impl HeadPaint<'_> {
         let mut cells = Cells::new(self.width, self.height);
         let mut canvas = Canvas { cells: &mut cells, styles };
         let (width, height) = (i32::from(self.width), i32::from(self.height));
-        let row = Area { x: 0, y: 0, w: width, clip: Rect { x: 0, y: 0, w: width, h: height } };
+        let row = Area::whole(Rect { x: 0, y: 0, w: width, h: height });
         canvas.fill(row, 0, 0, width, height, "PartHeader");
         canvas.fill(row, 0, 0, width, height, if self.selected { "PartHeaderSel" } else { "PartHeader" });
         let stripe = if self.selected { &self.look.stripe_sel } else { &self.look.stripe };
@@ -747,9 +745,9 @@ impl HeadPaint<'_> {
         };
         head.render(&mut canvas)?;
         let lit: Vec<Flag> = Flag::ALL.into_iter().filter(|flag| flag.of(self.facts.flags) && !head.shown).collect();
-        let at = head.width - 1 - len_of(lit.len());
+        let at = head.width - 1 - cast::column(lit.len());
         for (i, flag) in lit.iter().enumerate() {
-            canvas.text(head.area.sub(at + len_of(i), 0, 1, 1), 0, 0, flag.letter(), flag.style());
+            canvas.text(head.area.sub(at + cast::column(i), 0, 1, 1), 0, 0, flag.letter(), flag.style());
         }
         Ok(HeadCells { cells, hits: head.hits, meter: head.meter, input: head.input, name_at: head.name_at })
     }

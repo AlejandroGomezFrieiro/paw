@@ -89,6 +89,7 @@ impl RemoteFactory {
             .arg(shm_fd.to_string())
             .arg(sample_rate.to_string())
             .arg(max_block.to_string())
+            .arg(HelperTest { blocks_hang: kind_test(&self.info.kind).hang, start_hangs: hang }.word())
             .envs(self.env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::null());
         // What the plugin prints goes through a pipe to the log, never to
@@ -100,13 +101,6 @@ impl RemoteFactory {
         }
         if let Some(libs) = crate::attach::env() {
             command.env(crate::attach::ATTACH_ENV, libs);
-        }
-        // What a test asked of this plugin (see `follow_test_env`).
-        if kind_test(&self.info.kind).hang {
-            command.env("PAW_PLUGIN_TEST_HANG", "1");
-        }
-        if hang {
-            command.env("PAW_PLUGIN_HOST_HANG", "1");
         }
         if let Some(cache) = CACHE.lock().unwrap().as_ref() {
             command.arg(cache);

@@ -172,37 +172,9 @@ local function envelope(name: string, lane: types.Lane, ctx: Ctx, label?: string
   return env
 end
 
---- An entry of an FX chain: a device of the part, or a plugin kept from
---- an imported REAPER project.
-local record Entry
-  device: integer
-  holder: rpp_import.Placeholder
-end
-
---- The devices of a part with the plugins kept from an imported REAPER
---- project at their places in the chain.
-local function chain_entries(t: types.Part): {Entry}
-  local entries: {Entry} = {}
-  for _, device in ipairs(t.devices) do
-    entries[#entries + 1] = {device = device}
-  end
-  local holders: {rpp_import.Placeholder} = {}
-  local kept = (t.meta or {}).rpp_placeholders as {rpp_import.Placeholder}
-  for _, holder in ipairs(kept or {}) do
-    if holder.rpp then
-      holders[#holders + 1] = holder
-    end
-  end
-  table.sort(
-    holders,
-    function(x: rpp_import.Placeholder, y: rpp_import.Placeholder): boolean
-      return (x.position or 0) < (y.position or 0)
-    end
-  )
-  for _, holder in ipairs(holders) do
-    table.insert(entries, math.max(1, math.min(holder.position or #entries + 1, #entries + 1)), {holder = holder})
-  end
-  return entries
+--- Whether a kept plugin has its block, as REAPER wrote it.
+local function has_block(holder: interop.Held): boolean
+  return (holder as rpp_import.Placeholder).rpp ~= nil
 end
 
 --- The FX chain of a part as it is written: the chain block, the
@@ -296,12 +268,13 @@ local function fx_chain(name: string, part: integer, t: types.Part, ctx: Ctx, la
   chain.block:add(fmt.line("SHOW", 0))
   chain.block:add(fmt.line("LASTSEL", 0))
   chain.block:add(fmt.line("DOCKED", 0))
-  for _, entry in ipairs(chain_entries(t)) do
-    if entry.holder then
+  for _, entry in ipairs(interop.chain_entries(t, "rpp_placeholders", has_block)) do
+    local holder = entry.holder as rpp_import.Placeholder
+    if holder then
       -- Plugins kept from an imported REAPER project go back as they were.
-      local block = fmt.parse(entry.holder.rpp).children[1]
+      local block = fmt.parse(holder.rpp).children[1]
       if block and block.children then
-        add_plugin(chain, block, entry.holder.bypass)
+        add_plugin(chain, block, holder.bypass)
       end
     else
       add_device(chain, entry.device)

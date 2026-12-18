@@ -29,8 +29,6 @@ local util = require("paw.util")
 local timegrid = require("paw.timegrid")
 local type types = require("paw.types")
 local type TempoModule = require("paw.tempo")
-local type objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
 local type CommandModule = require("paw.command")
 
 --- A point of a stroke of the pencil: `{ beat, bpm }`.
@@ -39,15 +37,6 @@ local type StrokePoint = {number}
 --- The payload of `lanes.changed`: nothing.
 local record LanesChanged
 end
-
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Paw
-  tempo: TempoModule
-  cursor: CursorModule
-  time: objects.Time
-  notify: function(text: string, level?: string)
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type StrokePoint = StrokePoint

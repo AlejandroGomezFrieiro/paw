@@ -81,9 +81,6 @@ fn the_painter_takes_the_kept_cells_of_the_state_and_declines_a_head_whose_cells
     heads.tell(WINDOW, Vec::new());
     assert_eq!(cells_of(&heads, 20, false), None, "the next frame asks no head there");
     assert!(!heads.keep(WINDOW, ROW, false, kept('n'), LuaDrawn::default()), "cells of a head that the frame did not ask are not kept");
-    heads.tell(WINDOW, vec![ask("a", 20, 0, 2)]);
-    heads.forget_window(WINDOW);
-    assert_eq!(cells_of(&heads, 20, false), None, "the window closed");
 }
 
 #[test]

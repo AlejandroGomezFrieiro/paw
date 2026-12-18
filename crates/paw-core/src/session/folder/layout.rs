@@ -450,7 +450,7 @@ impl Writer<'_> {
                 let path = self.clip_file(files, taken, &stem, &kind, "json", bytes);
                 (json!({ "json_file": path }), path)
             }
-            KindData::Text { ext, text } => {
+            KindData::Text(KindText { ext, text }) => {
                 let bytes = text.as_bytes().to_vec();
                 let path = self.clip_file(files, taken, &stem, &kind, ext.as_str(), bytes);
                 (json!({ "text_file": path, "ext": ext }), path)

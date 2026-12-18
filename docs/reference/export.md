@@ -234,7 +234,6 @@ the folder at the first render and keeps the rendered files apart
 from the files of the project, so a save never moves them to `unused`. To
 keep them out of git, add `renders/` to a `.gitignore` file.
 
-- A project in one JSON file renders next to its file.
 - Before the first save, paw renders into the folder where it started.
 - A name with a folder (`:export mixes/mix.flac`) goes into that folder,
   from the folder of the project, or from the folder that `:cd` set.

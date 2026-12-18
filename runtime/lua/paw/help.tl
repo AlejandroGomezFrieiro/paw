@@ -39,15 +39,10 @@ local options = require("paw.options")
 local commands = require("paw.commands")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type KeybarModule = require("paw.keybar")
-local type UiModule = require("paw.ui")
-local type LayoutModule = require("paw.layout")
 local type QfModule = require("paw.qf")
-local type FormatsModule = require("paw.formats")
 local type TextbufModule = require("paw.textbuf")
-local type LazyModule = require("paw.lazy")
 
 --- A kind of page of the manual: its folder of docs/ and its heading.
 local record Kind
@@ -189,33 +184,10 @@ end
 local type KeyRows = {KeybarModule.Entry}
 local type KeyRowsFn = KeybarModule.EntriesFn
 
---- An extension as `paw.ext.list()` gives it.
-local record ExtInfo
-  name: string
-  path: string
-  ok: boolean
-end
-
---- The extensions (paw/ext.lua, in Lua): what this module calls of them.
-local record Ext
-  list: function(): {ExtInfo}
-  bundled_dir: function(): string
-  lazy: LazyModule
-end
-
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  layout: LayoutModule
-  qf: QfModule
-  formats: FormatsModule
-  textbuf: TextbufModule
-end
-local paw = (_G as {string: Paw}).paw
 local layout = paw.layout as Layout
 local keymap = paw.keymap
 local textbuf = paw.textbuf
-local ext = paw.ext as Ext
+local ext = paw.ext
 
 local record M
   type Kind = Kind
@@ -849,7 +821,7 @@ local function index_text(sources: {Source}): string
     "`:help` with a topic shows that topic, and `Tab` completes the topic. A topic is a key "
       .. "(`:help gU`), a command (`:help :s`), an option (`:help 'timebind'`), a Lua module "
       .. "(`:help paw.qf`) or a section (`:help key-rule`). `:helpgrep` with words puts each "
-      .. "line of help that contains the words in the quickfix list. `)q` moves to the next line "
+      .. "line of help that contains the words in the quickfix list. `]q` moves to the next line "
       .. "of that list. `?` shows the keys of the current view. `:q` closes this window.",
   }
   local has_manual = false

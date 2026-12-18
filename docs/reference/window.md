@@ -458,7 +458,7 @@ each armed part and grows longer while it records, and with punch on, it
 records only in the punch range. With a count-in, the clock shows `count 4`, `count 3` and
 so on, and the button blinks on the beats until the take starts. The
 timeline menu starts and stops the count-in, and a pre-roll of two bars
-before a punch.
+before a punch or the playhead.
 
 ## Take lanes
 
@@ -713,7 +713,7 @@ On X11, you can drag files from a file manager into the window:
 | --- | --- |
 | A sound file | A new part for each file, with the clip at the edit cursor. |
 | A MIDI file | Its parts, as `:import` puts them. |
-| A project (a project folder, its `project.toml`, or a `.json` file) | Opens it, after the question about changes that are not saved. |
+| A project (a project folder or its `project.toml`) | Opens it, after the question about changes that are not saved. |
 | Other files | The status line tells that it did not take them. |
 
 The window does not know the position of the pointer at a drop, because

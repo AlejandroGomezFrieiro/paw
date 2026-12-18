@@ -595,13 +595,24 @@ local function until_meters_at_rest()
   ids[#ids + 1] = 0
   advance_until(function()
     for _, id in ipairs(ids) do
-      if math.max(api.part_meter(id)) > 0 then return false end
+      if math.max(api.part_peak(id)) > 0 then return false end
     end
     return true
   end, "the meters of the engine at rest", 5000)
   for _, id in ipairs(ids) do
     paw.draw.clear_peak(id)
   end
+end
+
+--- Run `fn` with the meter of each part reading `left` and `right`, and
+--- its peak the same: the meters that Lua draws stand still while `fn` runs.
+local function metered(left, right, fn)
+  local meter, peak = api.part_meter, api.part_peak
+  api.part_meter = function() return left, right end
+  api.part_peak = api.part_meter
+  local ok, err = pcall(fn)
+  api.part_meter, api.part_peak = meter, peak
+  if not ok then error(err, 0) end
 end
 
 --- The level of the meter of `thing` (a part, or another thing with
@@ -879,6 +890,37 @@ local function write_file(path, data)
   file:close()
 end
 
+--- The text of each file under the folder `dir`, in the order of their
+--- paths: what a save wrote in a project folder, for a test that looks
+--- for a field in it.
+local function folder_text(dir)
+  local out = {}
+  local function walk(at)
+    local entries = paw.api.read_dir(at)
+    table.sort(entries, function(a, b) return a.name < b.name end)
+    for _, e in ipairs(entries) do
+      local path = at .. "/" .. e.name
+      if e.is_dir then
+        walk(path)
+      else
+        out[#out + 1] = read_file(path) or ""
+      end
+    end
+  end
+  walk(dir)
+  return table.concat(out, "\n")
+end
+
+--- Write the project now to `path` as a JSON copy, as a safety copy holds
+--- it, for a test that changes its text and opens it with
+--- `paw.api.project_recover`. An edit not yet in an undo step becomes one.
+--- Gives `path`.
+local function json_copy(path)
+  paw.api.undo_checkpoint()
+  write_file(path, paw.api.project_file_text({ version = 1, project = paw.api.undo_project() }))
+  return path
+end
+
 -- Helpers of the modal editing tests ------------------------------------------
 
 --- A part with a synth and three clips of four beats, a note on every beat.
@@ -897,7 +939,7 @@ local function three_clips()
   end
   paw.cursor.set_part(t)
   paw.cursor.set_beat(0)
-  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, false
+  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, "off"
   api.undo_checkpoint()
   return t
 end
@@ -1142,6 +1184,7 @@ local T = {
   advance = advance,
   advance_until = advance_until,
   until_meters_at_rest = until_meters_at_rest,
+  metered = metered,
   manual = MANUAL,
   next_block = next_block,
   stepped = stepped,
@@ -1159,6 +1202,8 @@ local T = {
   steady_wav = steady_wav,
   samples = samples,
   write_file = write_file,
+  json_copy = json_copy,
+  folder_text = folder_text,
   frequency = frequency,
   channel_peaks = channel_peaks,
   three_clips = three_clips,
@@ -1679,6 +1724,9 @@ paw.opt.check_stamps = true
 -- (paw/timegrid.tl): the motions must give whole ticks.
 paw.timegrid.strict = true
 paw.opt.termpalette = false
+--- The tests run on a fixed grid of a beat and of a sixteenth, as they
+--- did before the grid followed the zoom: a test of the `auto` grid sets it.
+paw.opt.grid, paw.opt.note_grid = 1, 0.25
 if not live_pass then paw.opt.stall_ms = 0 end
 if MANUAL then paw.opt.lua_limit = 30000 end
 local start_options = paw.option.snapshot()

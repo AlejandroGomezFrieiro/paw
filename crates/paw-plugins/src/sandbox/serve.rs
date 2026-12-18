@@ -292,9 +292,10 @@ pub unsafe fn serve_with(
 ///
 /// As for [`serve_with`].
 unsafe fn run(args: &[String], make: impl FnOnce(&str, f32, usize) -> Result<Instance>) -> Result<()> {
-    let [kind, sock, shm, rate, block, ..] = args else {
-        bail!("usage: plugin-host <kind> <socket> <memory> <sample rate> <block> [cache]");
+    let [kind, sock, shm, rate, block, test, ..] = args else {
+        bail!("usage: plugin-host <kind> <socket> <memory> <sample rate> <block> <test> [cache]");
     };
+    let test = HelperTest::parse(test)?;
     // SAFETY: The caller promised that `sock` names an open file descriptor that this process owns
     // and nothing else takes; it is taken once, here.
     let mut stream = unsafe { UnixStream::from_raw_fd(sock.parse::<RawFd>()?) };
@@ -308,7 +309,7 @@ unsafe fn run(args: &[String], make: impl FnOnce(&str, f32, usize) -> Result<Ins
     if shm.header().magic != MAGIC {
         bail!("the shared memory is not the DAW's");
     }
-    follow_test_env();
+    follow_test(test);
     let instance = match make(kind, rate.parse()?, max_block) {
         Ok(instance) => instance,
         Err(err) => {
@@ -336,16 +337,15 @@ unsafe fn run(args: &[String], make: impl FnOnce(&str, f32, usize) -> Result<Ins
     Ok(())
 }
 
-/// For tests (see [`KindTest`] and `StartTest`): `PAW_PLUGIN_TEST_HANG`
-/// makes the audio thread stop answering (see [`TEST_HANG`]), and
-/// `PAW_PLUGIN_HOST_HANG` makes the helper wait, before it makes the
-/// plugin, until the DAW ends it: as a helper whose plugin waits on a dead
-/// network mount.
-fn follow_test_env() {
-    if std::env::var_os("PAW_PLUGIN_TEST_HANG").is_some() {
+/// Do what a test asked of the helper (see [`HelperTest`]): make the audio
+/// thread stop answering (see [`TEST_HANG`]), or wait, before the plugin
+/// is made, until the DAW ends the helper: as a helper whose plugin waits
+/// on a dead network mount.
+fn follow_test(test: HelperTest) {
+    if test.blocks_hang {
         TEST_HANG.store(true, Ordering::Relaxed);
     }
-    if std::env::var_os("PAW_PLUGIN_HOST_HANG").is_some() {
+    if test.start_hangs {
         loop {
             std::thread::park();
         }

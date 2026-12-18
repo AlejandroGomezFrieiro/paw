@@ -59,17 +59,17 @@ local BUNDLE = "a test holds several old tests in sequence; delete each body who
   .. " make it a table row, or keep it as its own test"
 local RULE_CASES = {
   {
-    "listkeys: a hint or a page that names a list key on `]` fails; an index, a pattern and a link do not",
+    "listkeys: a hint or a page that names a list key on `)` fails; a call, a pattern and `()` do not",
     "listkeys",
     "listkeys",
     {
-      ["extensions/ext/lua/view.lua"] = 'local a = t[k] .. s:match("%[x")\nbuf:text(1, 1, "j/k move  ]c [c change")\n',
-      ["extensions/ext/README.md"] = "See [A page](a.md). `)c` `(c` go to the next change.\n`]'` goes to the next mark.\n",
+      ["extensions/ext/lua/view.lua"] = 'local a = f(g("x")) .. s:match("(%a)")\nlocal hint = { ")c", "change" }\n',
+      ["extensions/ext/README.md"] = "See (a page). `]c` `[c` go to the next change, and `()` is a head.\n`(c` goes back.\n",
     },
-    "extensions/ext/README.md:2: 1 use of a key that starts with `[` or `]`, 0 allowed."
-      .. " Write the key of a list as `)x` `(x`, and the grid as `z]` `z[`\n"
-      .. "extensions/ext/lua/view.lua:2: 1 use of a key that starts with `[` or `]`, 0 allowed."
-      .. " Write the key of a list as `)x` `(x`, and the grid as `z]` `z[`",
+    "extensions/ext/README.md:2: 1 use of a key of a list that starts with `(` or `)`, 0 allowed."
+      .. " Write the key of a list as `]x` `[x`, as in Vim\n"
+      .. "extensions/ext/lua/view.lua:2: 1 use of a key of a list that starts with `(` or `)`, 0 allowed."
+      .. " Write the key of a list as `]x` `[x`, as in Vim",
   },
   { "a rule that is not named is not run", "write", "reason", REASON_TREE, "" },
   {
@@ -121,6 +121,25 @@ local RULE_CASES = {
         .. " of tools/lint/layers.txt",
       "tools/lint/layers-allowed.txt:2: 1 now: make the line `paw.old>paw.high 1 ...`",
     }, "\n"),
+  },
+  {
+    "layers: a name that the start-up list puts in paw, or that a step of it copies, reads the module of the entry",
+    "layers",
+    "layers-startup",
+    {
+      ["tools/lint/layers.txt"] = "[low]\npaw.low\n[high]\npaw.high\n[boot]\npaw\n",
+      ["tools/lint/layers-allowed.txt"] = "",
+      ["runtime/lua/paw/high.tl"] = "local M = {}\nreturn M\n",
+      ["runtime/lua/paw/low.tl"] = "paw.shown.open()\npaw.copied.go()\n",
+      ["runtime/lua/paw/init.lua"] = 'local STARTUP = { { "paw.high", as = "shown" } }\n'
+        .. 'local COPY = { name = "copy", call = function() paw.copied = paw.high end }\n',
+    },
+    "runtime/lua/paw/low.tl:1: paw.low (layer low, tools/lint/layers.txt:2) reads 2 names of paw.high"
+      .. " (layer high, tools/lint/layers.txt:4), 0 allowed: paw.copied.go, paw.shown.open."
+      .. " Give paw.low what it needs through an event or a callback."
+      .. " If paw.low belongs higher, move tools/lint/layers.txt:2."
+      .. " If the names moved here from another module, move their count to the line"
+      .. " `paw.low>paw.high 2 ...` of tools/lint/layers-allowed.txt",
   },
   {
     "part: the word counts in any case and inside names, and its other senses do not",
@@ -233,6 +252,22 @@ local RULE_CASES = {
     "runtime/lua/paw/status.tl:1: 2 uses of the piano roll's own view or module, 0 allowed. Reach the note editor"
       .. " through paw.editor (current, focused, view, open, layer). If the code is a feature of the piano roll alone,"
       .. " give the file a line in tools/lint/privatepath-allowed.txt with the reason",
+  },
+  {
+    "xdg: a read of an XDG variable counts in runtime and extension code, and not in a comment or a test",
+    "xdg",
+    "xdg",
+    {
+      ["runtime/lua/paw/cache.tl"] = table.concat({
+        'local home = os.getenv("XDG_CACHE_HOME")',
+        "local data = os.getenv('XDG_DATA_HOME') or os.getenv(\"HOME\")",
+        '-- os.getenv("XDG_STATE_HOME") in a comment',
+      }, "\n"),
+      ["extensions/ext/tests.lua"] = 'local home = os.getenv("XDG_CACHE_HOME")\n',
+    },
+    'runtime/lua/paw/cache.tl:1: 2 uses of a read of an XDG variable (`os.getenv("XDG_...")`), 0 allowed.'
+      .. " Read the folders of paw from paw.api.env() (data_dir, state_dir, cache_dir). If the variable is not a"
+      .. " folder of paw, give the file a line in tools/lint/xdg-allowed.txt with the reason",
   },
   {
     "testlint: a new api.sleep in a test file fails, and a smaller count asks for a smaller line",

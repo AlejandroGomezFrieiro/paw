@@ -35,7 +35,7 @@
 21: fg=#eef1f6 bg=#262c38
 22: fg=#eef1f6 bg=#262c38 bold
 23: fg=#565d6d bg=#20242d
-24: fg=#f5a95c bg=#6aa9e9
+24: fg=#f5a95c bg=#eef1f6
 25: fg=#101216 bg=#6aa9e9
 26: fg=#363d4b bg=#1d1919
 27: fg=#101216 bg=#855430 bold

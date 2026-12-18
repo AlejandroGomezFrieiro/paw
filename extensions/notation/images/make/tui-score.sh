@@ -11,8 +11,8 @@ key ctrl+w o; pause 1.2
 rec_start tui-score
 cap "The full score: the cursor's staff is the part the keys write"
 pause 1.2
-cap ")) goes to the next instrument; <C-j> <C-k> a staff down, up"
-key parenleft parenleft; pause 0.8; key parenleft parenleft; pause 0.8; key parenright parenright; pause 0.8; key parenright parenright
+cap "]] goes to the next instrument; <C-j> <C-k> a staff down, up"
+key bracketleft bracketleft; pause 0.8; key bracketleft bracketleft; pause 0.8; key bracketright bracketright; pause 0.8; key bracketright bracketright
 pause 0.6
 still tui-score-active.png
 cap "<C-v> and <C-k>: a block of bars over the staves"

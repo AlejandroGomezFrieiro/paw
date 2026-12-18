@@ -24,6 +24,8 @@ pub enum Pcm {
 /// A sample's value as a float, whatever its width.
 pub trait Value: Copy {
     fn f(self) -> f32;
+    /// The kept samples of this width.
+    fn pcm(data: Box<[Self]>) -> Pcm;
 }
 
 impl Value for i16 {
@@ -31,12 +33,20 @@ impl Value for i16 {
     fn f(self) -> f32 {
         self as f32 * (1.0 / 32768.0)
     }
+
+    fn pcm(data: Box<[i16]>) -> Pcm {
+        Pcm::I16(data)
+    }
 }
 
 impl Value for f32 {
     #[inline(always)]
     fn f(self) -> f32 {
         self
+    }
+
+    fn pcm(data: Box<[f32]>) -> Pcm {
+        Pcm::F32(data)
     }
 }
 
@@ -80,32 +90,16 @@ impl Sample {
         }
     }
 
-    fn from_f32(rate: f64, channels: usize, data: Vec<f32>) -> Sample {
+    fn padded<S: Value + Default>(rate: f64, channels: usize, data: Vec<S>) -> Sample {
         let frames = data.len() / channels;
-        let mut padded = vec![0.0f32; (frames + 2 * PAD) * channels];
+        let mut padded = vec![S::default(); (frames + 2 * PAD) * channels];
         padded[PAD * channels..(PAD + frames) * channels].copy_from_slice(&data[..frames * channels]);
         Sample {
             rate,
             channels,
             frames,
             onset: (onset(&padded) / channels as u64).saturating_sub(PAD as u64),
-            pcm: Pcm::F32(padded.into_boxed_slice()),
-            loop_points: None,
-            keycenter: None,
-            fine_tune: 0.0,
-        }
-    }
-
-    fn from_i16(rate: f64, channels: usize, data: Vec<i16>) -> Sample {
-        let frames = data.len() / channels;
-        let mut padded = vec![0i16; (frames + 2 * PAD) * channels];
-        padded[PAD * channels..(PAD + frames) * channels].copy_from_slice(&data[..frames * channels]);
-        Sample {
-            rate,
-            channels,
-            frames,
-            onset: (onset(&padded) / channels as u64).saturating_sub(PAD as u64),
-            pcm: Pcm::I16(padded.into_boxed_slice()),
+            pcm: S::pcm(padded.into_boxed_slice()),
             loop_points: None,
             keycenter: None,
             fine_tune: 0.0,
@@ -130,7 +124,7 @@ impl Sample {
                     state ^= state << 17;
                     *v = ((state >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0;
                 }
-                let mut s = Sample::from_f32(48000.0, 1, noise);
+                let mut s = Sample::padded(48000.0, 1, noise);
                 s.loop_points = Some((0, 47999));
                 return s;
             }
@@ -144,7 +138,7 @@ impl Sample {
                         _ => 1.0 - 4.0 * (t - 0.5).abs(),
                     } as f32;
                 }
-                Sample::from_f32(freq * N as f64, 1, data)
+                Sample::padded(freq * N as f64, 1, data)
             }
         };
         sample.loop_points = Some((0, N as u64 - 1));
@@ -153,7 +147,7 @@ impl Sample {
     }
 
     pub fn silence() -> Sample {
-        let mut s = Sample::from_f32(48000.0, 1, vec![0.0; 64]);
+        let mut s = Sample::padded(48000.0, 1, vec![0.0f32; 64]);
         s.loop_points = Some((0, 63));
         s
     }
@@ -280,7 +274,7 @@ fn decode(path: &Path, bytes: Vec<u8>) -> Result<Sample, DecodeError> {
     } else {
         left
     };
-    Ok(Sample::from_f32(rate as f64, if stereo { 2 } else { 1 }, data))
+    Ok(Sample::padded(rate as f64, if stereo { 2 } else { 1 }, data))
 }
 
 fn u32le(b: &[u8], at: usize) -> u32 {
@@ -390,20 +384,20 @@ fn wav_pcm(bytes: &[u8]) -> Result<Sample, DecodeError> {
     }
     let keep = channels.min(2);
     let sample = match (spec.sample_format, spec.bits_per_sample) {
-        (Int, 16) => Sample::from_i16(rate, keep, wav_values::<i16>(&mut reader, channels, keep)),
+        (Int, 16) => Sample::padded(rate, keep, wav_values::<i16>(&mut reader, channels, keep)),
         (Int, 8) => {
             let data = wav_values::<i8>(&mut reader, channels, keep);
-            Sample::from_i16(rate, keep, data.into_iter().map(|v| (v as i16) << 8).collect())
+            Sample::padded(rate, keep, data.into_iter().map(|v| (v as i16) << 8).collect())
         }
         (Int, 24) => {
             let data = wav_values::<i32>(&mut reader, channels, keep);
-            Sample::from_f32(rate, keep, data.into_iter().map(|v| v as f32 / 8388608.0).collect())
+            Sample::padded(rate, keep, data.into_iter().map(|v| v as f32 / 8388608.0).collect())
         }
         (Int, 32) => {
             let data = wav_values::<i32>(&mut reader, channels, keep);
-            Sample::from_f32(rate, keep, data.into_iter().map(|v| v as f32 / 2147483648.0).collect())
+            Sample::padded(rate, keep, data.into_iter().map(|v| v as f32 / 2147483648.0).collect())
         }
-        (Float, 32) => Sample::from_f32(rate, keep, wav_values::<f32>(&mut reader, channels, keep)),
+        (Float, 32) => Sample::padded(rate, keep, wav_values::<f32>(&mut reader, channels, keep)),
         _ => return Err(wav(hound::Error::Unsupported)),
     };
     Ok(sample)
@@ -459,7 +453,7 @@ fn read_aiff(bytes: &[u8]) -> Result<Sample, DecodeError> {
             out.push(v as f32 / 2147483648.0);
         }
     }
-    Ok(Sample::from_f32(rate, keep, out))
+    Ok(Sample::padded(rate, keep, out))
 }
 
 

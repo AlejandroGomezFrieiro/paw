@@ -158,7 +158,7 @@ struct Job {
 
 impl Job {
     fn run(self, book: &mut Book) -> Result<()> {
-        let dir = self.file.parent().map(Path::to_path_buf).unwrap_or_default();
+        let dir = crate::session::folder::dir_of(&self.file);
         let mut states = Vec::with_capacity(self.states.len());
         for (mut entry, source) in self.states {
             entry.files = match source {
@@ -247,7 +247,7 @@ impl Session {
     pub(crate) fn undo_file_open(&mut self, dir: &Path) -> Result<UndoFileOpen> {
         let Some(file) = self.folder_file() else { return Ok(UndoFileOpen::default()) };
         // Only a project just opened: no step made yet.
-        if self.doc.undo.history.len() != 1 || self.doc.undo.touched {
+        if self.doc.undo.history.state_count() != 1 || self.doc.undo.touched {
             return Ok(UndoFileOpen::default());
         }
         let mut book = self.undo_file.book(dir);
@@ -264,7 +264,7 @@ impl Session {
             .find(|s| s.id == tree.saved)
             .context("the undo file has no saved state")?;
         let files = book.store.files(saved.files)?;
-        let project_dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+        let project_dir = crate::session::folder::dir_of(file);
         if !on_disk(&project_dir, &files) {
             return Ok(UndoFileOpen { states: None, stale: true });
         }
@@ -387,7 +387,7 @@ impl Session {
     pub(super) fn undo_file_state(&mut self, id: StateId) -> Result<()> {
         let Some(top) = self.undo_file.lazy.states.get(&id).copied() else { return Ok(()) };
         let file = self.folder_file().context("the project is not a folder")?;
-        let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+        let dir = crate::session::folder::dir_of(&file);
         let files = Store::new(&self.undo_file.lazy.dir).read_files(top)?;
         let read = folder::read_from(&MemoryFiles::new(&dir, files), &self.places.home, &dir)?;
         let mut project = read.project;

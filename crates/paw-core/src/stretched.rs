@@ -27,14 +27,22 @@ use paw_types::TempoMap;
 use crate::bake::kept::{self, Found};
 use crate::bake::scheduler::{Bake, Made, Scheduler, Task};
 use crate::bake::{BakeJob, Freshness, Input, Operation, Output, Provenance, Store, Stream, StretchParams};
-use crate::edits::AudioEdit;
-use crate::media::{SourceHash, Sources};
+use crate::media::Sources;
+use crate::model::{AudioEdit, Clip, ClipContent, Id, SourceHash, StretchMode as Mode};
 use crate::peaks::Summary;
-use crate::model::{Clip, ClipContent, Id};
-use crate::stretch::{self, Mode, Params};
+use crate::stretch::{self, Params};
 use crate::warp::{self, Warp};
 
 pub(crate) use crate::bake::scheduler::SETTLE;
+
+/// The sound `data` with the edit list `edits` made, in order: the clip
+/// plays it in place of its file.
+pub(crate) fn edited_sound(data: &AudioData, edits: &[AudioEdit]) -> AudioData {
+    let mut channels = [data.channels[0].to_vec(), data.channels[1].to_vec()];
+    crate::edits::apply(data.sample_rate, &mut channels, edits);
+    let [left, right] = channels;
+    AudioData { sample_rate: data.sample_rate, channels: [left.into(), right.into()] }
+}
 
 /// The bakes of stretched clips, by what they are made of.
 pub(crate) type Renders = Scheduler<Key>;
@@ -82,7 +90,7 @@ pub(crate) struct Upkeep {
 }
 
 /// A part of the song that a window shows.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub(crate) struct ViewRange {
     /// The first beat shown.
     pub from: f64,
@@ -274,7 +282,7 @@ impl Stretch {
         let sound = if edits.is_empty() {
             source
         } else {
-            edited = crate::edits::apply(source, &edits);
+            edited = edited_sound(source, &edits);
             &edited
         };
         let stop = task.stop_flag();
@@ -376,6 +384,8 @@ pub(crate) fn preview(
                     gain,
                     fade_in: 0.0,
                     fade_out: 0.0,
+                    fade_in_curve: 0.0,
+                    fade_out_curve: 0.0,
                     declick_in: from > 1e-6,
                     declick_out: true,
                     hold: Default::default(),
@@ -387,11 +397,13 @@ pub(crate) fn preview(
     }
     if let Some(r) = out.get_mut(first) {
         r.fade_in = clip.fade_in.min(r.end - r.start);
+        r.fade_in_curve = clip.fade_in_curve;
     }
     if out.len() > first
         && let Some(r) = out.last_mut()
     {
         r.fade_out = clip.fade_out.min(r.end - r.start);
+        r.fade_out_curve = clip.fade_out_curve;
     }
 }
 

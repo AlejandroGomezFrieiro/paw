@@ -40,12 +40,17 @@ impl Shared {
 
     /// Show `text` on the command row again when it is the last message,
     /// with no new entry in the list; else give it as [`Shared::notify`]
-    /// does.
+    /// does. In the piano roll the next key takes it off, as for each message
+    /// there.
     pub(crate) fn show_again(&self, text: String, level: Level) {
-        if self.messages.borrow_mut().show_again(&text, level, self.clock.now()) {
+        let at_key = self.keymap.borrow().seats.in_roll(self.view_state.borrow().seat());
+        if self.messages.borrow_mut().show_again(&text, level, self.clock.now(), at_key) {
             self.screen.kernel_live.set(true);
         } else {
-            self.notify(text, level);
+            let serial = self.notify(text, level).serial;
+            if at_key {
+                self.messages.borrow_mut().clear_at_key(serial);
+            }
         }
     }
 }

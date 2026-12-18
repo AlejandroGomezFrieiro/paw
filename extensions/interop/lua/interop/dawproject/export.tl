@@ -307,37 +307,6 @@ end
 
 -- Parts -------------------------------------------------------------------------------
 
---- An entry of a channel's devices: a device of the part, or a device
---- kept from an imported file.
-local record Entry
-  device: integer
-  holder: dp_import.Placeholder
-end
-
---- The devices of a part with the devices kept from an imported file at
---- their places.
-local function device_entries(t: types.Part): {Entry}
-  local entries: {Entry} = {}
-  for _, dev in ipairs(t.devices) do
-    entries[#entries + 1] = {device = dev}
-  end
-  local holders: {dp_import.Placeholder} = {}
-  local kept = (t.meta or {}).dawproject_placeholders as {dp_import.Placeholder}
-  for _, h in ipairs(kept or {}) do
-    holders[#holders + 1] = h
-  end
-  table.sort(
-    holders,
-    function(x: dp_import.Placeholder, y: dp_import.Placeholder): boolean
-      return (x.position or 0) < (y.position or 0)
-    end
-  )
-  for _, h in ipairs(holders) do
-    table.insert(entries, math.max(1, math.min(h.position or #entries + 1, #entries + 1)), {holder = h})
-  end
-  return entries
-end
-
 local function channel(t: types.Part, ctx: Ctx, role: string): Element
   local c = node(
     "Channel",
@@ -354,11 +323,12 @@ local function channel(t: types.Part, ctx: Ctx, role: string): Element
   )
   local label = t.master and "Master" or t.name
   -- Devices, and the plugins kept from an imported file at their places.
-  local entries = device_entries(t)
+  local entries = interop.chain_entries(t, "dawproject_placeholders")
   if #entries > 0 then
     local devs = add(c, node("Devices"))
     for _, entry in ipairs(entries) do
-      local e = entry.device and device(entry.device, ctx, label) or placeholder(entry.holder, ctx)
+      local e = entry.device and device(entry.device, ctx, label)
+        or placeholder(entry.holder as dp_import.Placeholder, ctx)
       if e then
         add(devs, e)
       end

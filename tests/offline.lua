@@ -36,11 +36,10 @@ local function hang_while_made(fx)
   api.device_call(fx.id, "sandbox.deadline", "1")
 end
 
---- The saved state of every device in a project file, by kind.
+--- The saved state of every device in a project folder, by kind.
 local function saved_states(path)
-  local file = api.json_decode(T.read_file(path))
   local out = {}
-  for _, part in ipairs(file.project.parts) do
+  for _, part in ipairs(api.project_read(path).parts) do
     for _, device in ipairs(part.devices) do
       out[#out + 1] = device.state or false
     end
@@ -63,7 +62,7 @@ local function saved_limiter(kind, name)
   -- A wait of schedule time does not run the plugin's blocks (they run on
   -- the wall clock): wait for a block of the device itself.
   T.next_block(1, fx.id)
-  local path = paw.project.save(T.scratch .. "/" .. name .. ".json")
+  local path = paw.project.save(T.scratch .. "/" .. name)
   return path, gain, saved_states(path)[2]
 end
 
@@ -135,7 +134,7 @@ test("a plugin that hangs while it is made is stopped and keeps its saved state"
     hang_while_made(fx)
     eq(fx:get().status, "loading", "opening does not wait for the plugin")
     -- Saving now writes back what the file had, not an empty state.
-    local during = paw.project.save(T.scratch .. "/hang-during.json")
+    local during = paw.project.save(T.scratch .. "/hang-during")
     eq(saved_states(during)[2], state, "saved while loading: the state is kept")
     T.until_(function() return #stopped > 0 end, "the plugin that hangs to be given up on")
     paw.off(handler)
@@ -144,7 +143,7 @@ test("a plugin that hangs while it is made is stopped and keeps its saved state"
     eq(stopped[1].reason:find("did not answer") ~= nil, true, "and says why: " .. stopped[1].reason)
     local d = fx:get()
     eq(d.status, "stopped", "the device is stopped")
-    local after = paw.project.save(T.scratch .. "/hang-after.json")
+    local after = paw.project.save(T.scratch .. "/hang-after")
     eq(saved_states(after)[2], state, "saved when stopped: the state is kept")
     fails(function() render({ tail = 0 }) end, "did not load", "rendering with a plugin that did not load")
     -- Once the plugin behaves, a restart brings it in with its state.
@@ -152,7 +151,7 @@ test("a plugin that hangs while it is made is stopped and keeps its saved state"
     eq(fx:get().status ~= "stopped", true, "restarting starts it again")
     T.until_(function() return fx:get().status == "running" end, "the plugin to be made again")
     eq(fx.params[gain.key], gain.min, "with what the project had of it")
-    eq(saved_states(paw.project.save(T.scratch .. "/hang-restarted.json"))[2] ~= nil, true, "it saves a state again")
+    eq(saved_states(paw.project.save(T.scratch .. "/hang-restarted"))[2] ~= nil, true, "it saves a state again")
   end)
 end)
 
@@ -177,16 +176,15 @@ end)
 
 -- Plugins that are not installed ----------------------------------------------
 
---- Write a project file holding one part with `devices`, and return its path.
+--- Write a JSON copy of a project holding one part with `devices`, and
+--- return its path.
 local function project_with(name, devices)
-  local path = T.scratch .. "/" .. name .. ".json"
   fresh()
   local t = paw.add_part({ name = "Keys" })
   for _, d in ipairs(devices) do
     t:add_device(d.kind, d.params)
   end
-  paw.project.save(path)
-  return path
+  return T.json_copy(T.scratch .. "/" .. name .. ".json")
 end
 
 --- Change a project file's text, and return it.
@@ -204,7 +202,7 @@ test("a plugin that is not installed is kept as it was: named, passed over, save
   rewrite(path, '"gain": %-6%.0', '"cutoff": 0.25')
   local before = api.json_decode(T.read_file(path)).project.parts[1].devices[1]
   fresh()
-  paw.project.load(path)
+  api.project_recover(path)
   local device = paw.parts()[1]:devices()[1]
   local d = device:get()
   eq(d.status, "missing", "the device is marked missing")
@@ -215,8 +213,8 @@ test("a plugin that is not installed is kept as it was: named, passed over, save
   paw.cursor.set_part(paw.parts()[1])
   local devices = paw.frontend.state(-1).devices
   eq(devices[1].status, "missing", "the frontend's state says so")
-  local saved = paw.project.save(T.scratch .. "/missing-saved.json")
-  local after = api.json_decode(T.read_file(saved)).project.parts[1].devices[1]
+  local saved = paw.project.save(T.scratch .. "/missing-saved")
+  local after = api.project_read(saved).parts[1].devices[1]
   eq(after.state, before.state, "its state is written back unchanged")
   eq(after.name, before.name, "and its name")
   eq(after.params.cutoff, 0.25, "and its parameters")
@@ -270,9 +268,9 @@ test("a device set offline is not made, is passed over, keeps its state, and com
   fails(function() api.device_call(fx.id, "sandbox.pid") end, nil, "no process to ask")
   eq(render({ tail = 0.2 }).peak > quiet * 5, true, "the sound passes it by, in a render too")
   paw.project.save(path)
-  local file = api.json_decode(T.read_file(path))
-  eq(file.project.parts[1].devices[2].offline, true, "the flag is saved")
-  eq(file.project.parts[1].devices[2].state, state, "with the state unchanged")
+  local file = api.project_read(path)
+  eq(file.parts[1].devices[2].offline, true, "the flag is saved")
+  eq(file.parts[1].devices[2].state, state, "with the state unchanged")
   fresh()
   paw.project.load(path)
   fx = paw.parts()[1]:devices()[2]
@@ -333,7 +331,7 @@ test("a plugin that could not be loaded is opened offline next time, until it lo
     T.until_(function() return fx:get().status == "stopped" end, "the plugin that hangs to fail to load")
     eq(#paw.loading.suggested(path), 1, "and is remembered")
     eq(io.open(paw.loading.project_dir(path) .. "/plugins.json") ~= nil, true, "in the project's state directory")
-    eq(T.read_file(path):find('"offline"') == nil, true, "not in the project file")
+    eq(api.project_read(path).parts[1].devices[2].offline, nil, "not in the project")
     fresh()
     paw.open(path)
     fx = paw.parts()[1]:devices()[2]
@@ -402,7 +400,7 @@ test("a lost audio device stops the transport, keeps the take, and is opened aga
     eq(paw.audio.summary():find("lost") ~= nil, true, "the engine summary says so: " .. paw.audio.summary())
     -- Work goes on.
     t.volume = -3
-    paw.project.save(T.scratch .. "/lost.json")
+    paw.project.save(T.scratch .. "/lost")
     eq(render({ tail = 0 }).frames > 0, true, "rendering works")
     -- Past the looks for it (each 100 ms), while it is gone.
     T.advance(400)

@@ -20,7 +20,7 @@ use serde::Deserialize;
 use crate::clock::ScheduleTime;
 use crate::grid::{Grid, Highlights, Rect};
 use crate::messages::Messages;
-use crate::tempo_api::NestTime;
+use crate::api::tempo::NestTime;
 use paw_scene::cells::text_width;
 
 use command::{CommandRow, Row};

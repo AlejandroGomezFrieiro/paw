@@ -148,7 +148,7 @@ test("in a transposed copy, a note the transpose takes above 127 leaves the plac
   riff:add_note({ pitch = 126, start = 0.5, length = 0.25, velocity = 100 })
   api.undo_checkpoint()
   roll_on(copy, "G4", 2)
-  keys("]")
+  keys("}")
   local velocities = {}
   for i, n in ipairs(api.clip_notes(copy.id)) do
     velocities[i] = n.pitch .. "/" .. n.velocity

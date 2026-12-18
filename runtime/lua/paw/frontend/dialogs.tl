@@ -4,19 +4,21 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
 local options = require("paw.options")
 local commands = require("paw.commands")
 local type command = require("paw.command")
+local type RecentModule = require("paw.recent")
 local selection = require("paw.selection")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 
-local paw = host.paw
+local lua = host.lua
 local opt = options.opt
 local render_module = host.render_module
 local part_flag = host.part_flag
 local type Check = M.Check
-local type Choice = host.Choice
+local type AudioModule = require("paw.audio")
 local type Closing = M.Closing
 local type DialogInfo = M.DialogInfo
 local type EngineMenu = M.EngineMenu
@@ -28,7 +30,7 @@ local type WindowLayout = M.WindowLayout
 
 --- Save the project under a new name: type it at a prompt that starts with
 --- the name of the project. A relative name goes where `:w name` puts it
---- (`paw.files.here()`), `..` and `~` go elsewhere, and Tab completes.
+--- (`lua.files.here()`), `..` and `~` go elsewhere, and Tab completes.
 --- `after` runs once it is saved.
 function M.save_as(after?: function())
   local p = api.project_get()
@@ -36,7 +38,7 @@ function M.save_as(after?: function())
   local name = p.path and (p.path:gsub("/project%.toml$", ""):gsub("%.json$", ""):match("([^/]+)$"))
     or (p.name ~= "" and p.name or "song")
   local home = os.getenv("HOME") or ""
-  local dir = paw.files.here()
+  local dir = lua.files.here()
   if home ~= "" and (dir == home or dir:sub(1, #home + 1) == home .. "/") then
     dir = "~" .. dir:sub(#home + 1)
   end
@@ -52,7 +54,7 @@ function M.save_as(after?: function())
       if typed == "" then
         return
       end
-      local saved, note = paw.project.write(paw.files.project_path(typed))
+      local saved, note = paw.project.write(lua.files.project_path(typed))
       paw.notify(note and (note .. ": " .. saved) or ("saved " .. saved))
       if after then
         after()
@@ -108,11 +110,11 @@ end
 --- The data that the window needs to open the file dialog of the desktop.
 --- `native` tells if it must use that dialog (the option). When it is off,
 --- the dialogs are those of the kernel. `dir` is the folder to start in:
---- `paw.files.here()`, as in the list picker. `name` is the file name of the project, for
+--- `lua.files.here()`, as in the list picker. `name` is the file name of the project, for
 --- "Save as". `render` is the file endings that a render can write.
 function M.dialog_info(): DialogInfo
   local p = api.project_get()
-  local dir = paw.files.here()
+  local dir = lua.files.here()
   local name = p.path and p.path:match("([^/]+)$") or ((p.name ~= "" and p.name or "song") .. ".json")
   -- What a render can write: wav and flac, and the lossy formats ffmpeg can make.
   local render: {string} = {"wav", "flac"}
@@ -159,7 +161,7 @@ function M.render_dialog(): RenderDialog
   -- A project with no file yet renders in the folder for relative names.
   local path = render_module().default_path()
   if not path:find("/", 1, true) then
-    path = paw.files.here() .. "/" .. path
+    path = lua.files.here() .. "/" .. path
   end
   local formats: {string: boolean} = {}
   for _, f in ipairs(api.render_formats(opt.ffmpeg)) do
@@ -200,7 +202,7 @@ function M.input_menu(part: integer): InputMenu
 end
 
 --- The recent projects the File menu lists: `{ label, path }` each.
-function M.recent_menu(): {RangeChoice}
+function M.recent_menu(): {RecentModule.MenuEntry}
   return paw.recent.menu()
 end
 
@@ -226,15 +228,10 @@ end
 
 --- Keep the window's layout (see `layout_get`).
 function M.layout_set(layout: WindowLayout)
-  local file = layout_file()
-  pcall(api.fs_mkdir, (file:match("^(.*)/[^/]*$") or "."))
-  local handle = io.open(file .. ".tmp", "wb")
-  if not handle then
-    return
+  local ok, why = fs.write_json(layout_file(), layout)
+  if not ok then
+    api.log("the layout of the window is not kept: " .. why, "warn")
   end
-  handle:write(api.json_encode(layout, true))
-  handle:close()
-  os.rename(file .. ".tmp", file)
 end
 
 --- The menu where the audio devices are chosen: `info` (lines to show),
@@ -249,7 +246,7 @@ function M.engine_menu(): EngineMenu
     return out
   end
   local lists = out as {string: {Check}}
-  for _, choice in ipairs(got as {Choice}) do
+  for _, choice in ipairs(got as {AudioModule.EngineChoice}) do
     local list = lists[choice.group]
     list[#list + 1] = {label = choice.label, checked = choice.checked}
   end

@@ -2,7 +2,7 @@
 
 <!-- tags: automation automation-modes lane-write -->
 
-Automation lanes move a fader, a pan, a parameter or a send while the song plays. The automation modes write lanes when you move a control, and they are the subject of the next sections. The keys that draw and edit lanes are in [Keys, by idea](keys.md), and the steps are in [How to write automation with the faders](../how-to/write-automation-with-the-faders.md).
+Automation lanes move a fader, a pan, the mute of a part, a parameter or a send while the song plays. The automation modes write lanes when you move a control, and they are the subject of the next sections. The keys that draw and edit lanes are in [Keys, by idea](keys.md), and the steps are in [How to write automation with the faders](../how-to/write-automation-with-the-faders.md).
 
 ## Automation modes
 
@@ -22,13 +22,13 @@ Each part has an automation mode: `part.automation`.
 | `:automation read all` | Set the mode of every part. |
 | `:automation`, `<Space>am` | The next mode. |
 | `:lane.write`, `<Space>aw` | Write on, for the full song. Again: off. `:lane.write off`: off. |
-| `<Space>al` | Select what to automate, and show its lane. |
+| `<Space>al` | Select what to automate, and show its lane. The list has the volume, the pan and the mute of the part, the level and the mute of each send (`Send to Bus › level`), and the parameters and states of its devices. |
 
 In the graphical window, the `A` flag on the part header shows the mode.
 
 ## Rules
 
-- A control is a fader, a pan or a parameter, and a move can come from the keyboard, a frontend, a MIDI controller or the editor of a plugin.
+- A control is a fader, a pan, the mute of a part, the level of a send or a parameter, and a move can come from the keyboard, a frontend, a MIDI controller or the editor of a plugin. In the mixer, `+` and `-` on a send row move the level of the send.
 - paw writes into the lane at the playhead, over what the lane had there, and it makes a lane if there is none.
 - In the graphical window, a control is held while the pointer holds it (`paw.api.automation_hold`). Any other control counts as held for a little more than half a second after its last move.
 - While `:lane.write` is on, each part that does not write in its own mode latches.
@@ -79,6 +79,14 @@ The row shows the name of each point's state, up to the next point.
 | `lane:states()` | The states of the lane. |
 | `paw.api.lane_add(part, { target = "state", device = id, states = {...} })` | Make a state lane. |
 
+## Mute lanes
+
+A mute lane mutes the part from each point with the value 1, and lets it play from each point with the value 0. Each point holds up to the next point, as a point of a state lane does, so the lane has no curve between two points. The lane of the mute of a send works the same way.
+
+- The part fades out or in over 5 ms from the frame of the point, so a mute does not click.
+- While the song plays, a mute lane that is on decides the mute of the part, and `M` has no effect until the song stops or the lane is off. The lanes of the fader and the pan work the same way.
+- A send from before the fader is muted with the part.
+
 ## What a lane moves
 
 An automation lane is a lane of the kind `curve`, and a state lane is a lane of the kind `state`. A lane keeps its points, and a wire from the lane to a parameter of a node of its part says what the points move. The project file keeps the wire in `devices.chain` (see [Project files](project-files.md#the-project-folder)), and `paw.api.lane_get` gives it as `to`.
@@ -87,14 +95,16 @@ An automation lane is a lane of the kind `curve`, and a state lane is a lane of 
 | --- | --- | --- |
 | `volume` | `gain` of the head of the part. The head has the id of the part. | -120 to 24 dB |
 | `pan` | `pan` of the head | -1 to 1 |
+| `mute` | `mute` of the head | 0 and 1, held to the next point |
 | `param` | a parameter of a device of the part | the range of the parameter |
 | `state` | the state of a device of the part | the number of a state, from 0 |
 | `macro` | `value` of a macro of the chain of the part | 0 to 1 |
-| `send` | `level` or `mute` of a send node of the part | -120 to 24 dB, or 0 and 1 for the mute |
+| `send` | `level` or `mute` of a send node of the part | -120 to 24 dB, or 0 and 1 for the mute, held to the next point |
 
 | Function | Effect |
 | --- | --- |
 | `paw.api.lane_add(part, { target = "send", node = id, param = "mute" })` | Make a lane that moves the level (the default) or the mute of a send node. |
+| `paw.api.lane_add(part, { target = "mute" })` | Make a lane that mutes the part. |
 | `paw.api.lane_add(part, { to = { node = id, param = key } })` | Make a lane by the end of its wire. |
 
 ## Undo of a control move

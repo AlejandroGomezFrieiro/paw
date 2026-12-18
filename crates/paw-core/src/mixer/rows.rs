@@ -22,6 +22,26 @@ pub(crate) enum RowKind {
     Toggle,
 }
 
+impl RowKind {
+    /// The word of the kind, as its serde name and the start of the key of
+    /// its rows.
+    fn word(self) -> &'static str {
+        match self {
+            Self::Insert => "insert",
+            Self::Send => "send",
+            Self::Volume => "volume",
+            Self::Pan => "pan",
+            Self::Toggle => "toggle",
+        }
+    }
+
+    /// The kind of the numbered rows whose keys start with `word`: an
+    /// insert or a send.
+    fn numbered(word: &str) -> Option<Self> {
+        [Self::Insert, Self::Send].into_iter().find(|kind| kind.word() == word)
+    }
+}
+
 /// The row of a strip that the cursor is on, as the strips mark it: its
 /// kind, the place of its insert or its send (from 1), and the switch of
 /// a toggle.
@@ -84,12 +104,12 @@ pub(crate) fn rows(project: &Project, routes: &Routes, part: Id, returns: bool) 
     let row = |key: String, kind: RowKind, index: usize, field: Option<&str>| StripRow { key, here: Here { kind, index, field: field.map(str::to_owned) } };
     let mut out = Vec::new();
     if !vca {
-        out.extend((1..=t.devices().len()).map(|i| row(format!("insert{i}"), RowKind::Insert, i, None)));
-        out.extend((1..=routes.sends(t).len()).map(|i| row(format!("send{i}"), RowKind::Send, i, None)));
+        out.extend((1..=t.devices().len()).map(|i| row(format!("{}{i}", RowKind::Insert.word()), RowKind::Insert, i, None)));
+        out.extend((1..=routes.sends(t).len()).map(|i| row(format!("{}{i}", RowKind::Send.word()), RowKind::Send, i, None)));
     }
-    out.push(row("volume".to_owned(), RowKind::Volume, 0, None));
+    out.push(row(RowKind::Volume.word().to_owned(), RowKind::Volume, 0, None));
     if !vca {
-        out.push(row("pan".to_owned(), RowKind::Pan, 0, None));
+        out.push(row(RowKind::Pan.word().to_owned(), RowKind::Pan, 0, None));
     }
     out.extend(flags(project, part, returns).iter().map(|flag| row((*flag).to_owned(), RowKind::Toggle, 0, Some(flag))));
     out
@@ -111,12 +131,12 @@ pub(crate) fn index_on(rows: &[StripRow], key: &str) -> usize {
     }
     let numbered = key.find(|c: char| c.is_ascii_digit()).and_then(|at| Some((&key[..at], key[at..].parse::<usize>().ok()?)));
     if let Some((word, n)) = numbered.filter(|(word, _)| !word.is_empty() && word.chars().all(|c| c.is_ascii_alphabetic())) {
-        let kind = |row: &StripRow| matches!((word, row.here.kind), ("insert", RowKind::Insert) | ("send", RowKind::Send));
-        if let Some(i) = rows.iter().rposition(|row| kind(row) && row.here.index <= n) {
+        let numbered_kind = RowKind::numbered(word);
+        if let Some(i) = rows.iter().rposition(|row| numbered_kind == Some(row.here.kind) && row.here.index <= n) {
             return i;
         }
     }
-    rows.iter().position(|row| row.key == "volume").unwrap_or(0)
+    rows.iter().position(|row| row.here.kind == RowKind::Volume).unwrap_or(0)
 }
 
 /// The key of the row `steps` rows under the row of `key` (over it when

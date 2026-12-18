@@ -22,17 +22,9 @@ local events = require("paw.events")
 local graph = require("paw.graph")
 local kernel = require("paw.events.kernel")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type objects = require("paw.objects")
 
 --- A part: its id, or the part itself (`paw.part`).
 local type PartRef = integer | contracts.PartHandle
-
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Paw is partial.Paw
-  add_part: function(opts?: objects.PartInput): objects.Part
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type PartRef = PartRef

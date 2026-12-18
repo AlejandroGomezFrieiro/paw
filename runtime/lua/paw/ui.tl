@@ -22,17 +22,16 @@ local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local theme = require("paw.theme")
 local seats = require("paw.seats")
+local grab = require("paw.grab")
 local util = require("paw.util")
 local registry = require("paw.registry")
 local messages = require("paw.messages")
 local Buf = require("paw.buf")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type KeybarModule = require("paw.keybar")
 local type role_props = require("paw.role_props")
-local type MouseModule = require("paw.mouse")
 local type command = require("paw.command")
 local type DrawModule = require("paw.draw")
 
@@ -205,12 +204,47 @@ local record Overlay
   paint: function(inside: Buf)
 end
 
+--- The prompt that is open (`paw.ui.prompt`): what it asks, the text
+--- before and after the caret, the candidates and the chosen one, the
+--- words of its preview with their level, whether it is drawn beside
+--- what it is about, the name of its history and its ghost text.
+local record PromptState
+  prompt: string
+  before: string
+  after: string
+  selected: boolean
+  matches: {contracts.PromptCandidate}
+  match: integer
+  note: string
+  note_level: string
+  anchored: boolean
+  history: string
+  ghost: string
+end
+
+--- What `paw.ui.open` takes. The float is in the middle of the screen,
+--- at the top with `top`, and under or over the cursor of the focused
+--- window with `near_cursor`.
+local record FloatOptions
+  title: string
+  width: integer
+  height: integer
+  top: boolean
+  near_cursor: boolean
+end
+
+--- What `paw.ui.hover` shows: a small float next to the cursor that
+--- does not take the keys. The next key closes it.
+local record Hover
+  title: string
+  lines: {contracts.PageLine}
+end
+
 --- The state of each seat's screen.
 local record SeatState
   focused: string
   float: contracts.Float
-  hovered: contracts.Hover
-  grabber: function(key: string, pasted?: boolean)
+  hovered: Hover
   rects: Arrangement
   tabs: {Tab}
   tab: integer
@@ -223,63 +257,9 @@ local type Keybar = KeybarModule
 
 -- The parts of the modules above this one that it calls: they name this
 -- module's types, so it cannot name theirs.
-local record Roles
-  begin: function(name: string, win?: integer)
-  finish: function()
-  pointer: function(view: View, name: string, event: MouseEvent): boolean
-end
-local record OpenView
-  win: Node
-end
-local record Colors
-  fg: string
-  bg: string
-end
-local record PaintOptions
-  cell: types.Size
-  glyphs: boolean
-  surface: boolean
-  colors: Colors
-  marks: {contracts.PaintMark}
-end
 local record Drawing
   ops: {types.CanvasOp}
 end
-local record Canvas
-  open_views: {string:OpenView}
-  inside: string
-  paint: function(name: string, width: number, height: number, opts?: PaintOptions): Drawing
-  draw: function(draw: function(g: contracts.Painter, px: contracts.StripPixels), px: contracts.StripPixels): {types.CanvasOp}
-  close: function(name: string)
-end
-local record Statusline
-  winbar: function(view: string, focused: boolean): string
-  tabline_row: function(width: integer): types.StatusRowIn
-  tabline_always: function(): boolean
-  stamp: function(width: integer, which?: string): string
-end
-local record Waker
-  wake: function()
-end
-local record Panes
-  cells: function(): types.Size
-end
-local record SurfaceShows
-  shows: function(name: string): boolean
-end
-local record Paw is partial.Paw
-  surface: SurfaceShows
-  keymap: KeymapModule
-  roles: Roles
-  canvas: Canvas
-  statusline: Statusline
-  scene: Waker
-  remote: Waker
-  panes: Panes
-  mouse: MouseModule
-  draw: DrawModule
-end
-local paw = (_G as {string:Paw}).paw
 local function keymap(): KeymapModule return paw.keymap end
 
 --- The payloads of the events this module sends and hears.
@@ -299,6 +279,9 @@ local view_focused: events.Event<ViewFocused> = events.event("view.focused")
 local win_resized: events.Event<WinResized> = events.event("win.resized")
 
 local record M
+  type PromptState = PromptState
+  type FloatOptions = FloatOptions
+  type Hover = Hover
   type DesktopFocus = DesktopFocus
   type ViewFocused = ViewFocused
   type Bar = Bar
@@ -327,24 +310,30 @@ local record M
   message: Message
   --- Give a message: the same as `paw.notify` (paw/messages.tl).
   notify: function(text: string, level?: string)
-  --- A function that takes every key while set (prompts). An extension
-  --- takes the keys with `grab_keys`.
-  grabber: function(key: string, pasted?: boolean)
+  --- Push a grab of the keys of the current seat: `key` takes every key
+  --- and every pasted text while the grab is on top (paw/grab.tl).
+  --- `cancel` runs when paw ends the grab from outside.
+  grab: function(key: function(key: string, pasted?: boolean), cancel?: function()): grab.Grab
+  --- The grab on top in the current seat, or nil.
+  grabbed: function(): grab.Grab
   --- Take every key, and every pasted text, until `release_keys`. The
-  --- extension that calls owns the grabber: its unload releases it, and the
-  --- grabber that it took over from comes back. A second call by the same
-  --- extension replaces its grabber.
-  grab_keys: function(grabber: function(key: string, pasted?: boolean))
-  --- Give the keys back: the grabber that the calling extension took goes,
-  --- and the one it took over from comes back. Does nothing when the
-  --- calling extension holds no grabber.
+  --- extension that calls owns the grab: its unload takes it off, and the
+  --- grab below it has the keys again. A second call by the same
+  --- extension replaces its grab.
+  grab_keys: function(key: function(key: string, pasted?: boolean))
+  --- Give the keys back: the grab that the calling extension took goes,
+  --- and the grab below it has the keys again. Does nothing when the
+  --- calling extension holds no grab.
   release_keys: function()
-  prompt: function(): contracts.PromptState
+  --- True when a float, a hover or a grab takes the keys before the view
+  --- with the keyboard.
+  overlaid: function(): boolean
+  prompt: function(): PromptState
   --- The floating view, if one is open.
   float: contracts.Float
   --- The float that `paw.ui.hover` shows next to the cursor, if one is
   --- open. It does not take the keys: the next key closes it.
-  hovered: contracts.Hover
+  hovered: Hover
   hover_close: function()
   --- The state of a view in its window with the keyboard (below).
   instance: function(name: string): View
@@ -393,6 +382,9 @@ local record M
   has_focus: boolean
   --- The event `ui.focus`: the terminal (mode 1004) or the window got the focus of the desktop, or lost it.
   desktop_focus: events.Event<DesktopFocus>
+  --- Call `fn` each time something starts to move (`poke`): the song, a
+  --- note played. The frontends then show it at their pace.
+  on_poke: function(fn: function())
   --- The event `view.focused`: a view got the keys (`view`, and `old` the view that had them).
   view_focused: events.Event<ViewFocused>
   --- The layout the configuration starts with (`paw.layout.start`).
@@ -435,72 +427,15 @@ M.views = registry.new("views", "views", {
   changed = function() api.ui_redraw() end,
 })
 
-local installing = false
+M.grab = grab.push
+M.grabbed = grab.top
+M.grab_keys = grab.grab_keys
+M.release_keys = grab.release_keys
 
-local type Grabber = function(key: string, pasted?: boolean)
-
-local displaced: {integer: Grabber} = {}
-
-local function grabber_key(seat: integer): string
-  return "keys@" .. seat
-end
-
-local function seat_of(key: string): integer
-  return tonumber(key:match("@(%d+)$")) as integer
-end
-
-local grabbers: registry.Registry<Grabber> = registry.new("key grabbers", "key grabbers", {
-  changed = function(key: string, grabber: Grabber, old: Grabber)
-    local seat = seat_of(key)
-    if seat ~= 0 and not seats.has(seat) then
-      displaced[seat] = nil
-      return
-    end
-    seats.within(seat, function()
-      if installing then
-        M.grabber = grabber
-      elseif M.grabber == old then
-        local prompt_back = grabber == nil and displaced[seat] ~= nil and M.prompt() ~= nil
-        M.grabber = prompt_back and displaced[seat] or grabber
-      end
-    end)
-    if grabber == nil then
-      displaced[seat] = nil
-    end
-  end,
-})
-
-events.on(events.event("seat.closing") as events.Event<events.Payload>, function()
-  local key = grabber_key(seats.current)
-  while grabbers:get(key) do
-    grabbers:remove(key)
-  end
-end)
-
---- Take every key and every pasted text until `release_keys`: `grabber(key,
---- pasted)` gets each one. The extension that calls owns the grabber of the
---- current seat, and its unload gives the keys back in each seat that it
---- took them in. A grabber that another extension held before comes back
---- then. A second call by the same extension in the same seat replaces its
---- grabber.
-function M.grab_keys(grabber: function(key: string, pasted?: boolean))
-  local key = grabber_key(seats.current)
-  if grabbers:get(key) == nil then
-    displaced[seats.current] = M.grabber
-  end
-  installing = true
-  grabbers:put(key, grabber)
-  installing = false
-end
-
---- Give the keys back that the calling extension took with `grab_keys` in
---- the current seat. The grabber that it took over from comes back. When
---- the extension took the keys from a prompt, the prompt has them again if
---- it is still open. If another extension took the keys after it, that
---- extension keeps them, and the grabber of the caller goes from under it.
---- Does nothing when the calling extension holds no grabber in this seat.
-function M.release_keys()
-  grabbers:unload_at(grabber_key(seats.current), registry.owner())
+--- True when a float, a hover or a grab takes the keys before the view
+--- with the keyboard.
+function M.overlaid(): boolean
+  return M.float ~= nil or M.hovered ~= nil or grab.top() ~= nil
 end
 
 M.stamp_misses = {}
@@ -524,10 +459,10 @@ M.bars = { { view = "status", size = 1 }, { view = "cmdline", size = 1 } }
 -- and windows of the instance's terminal.
 seats.keep("ui",
   function(): SeatState
-    return { focused = M.focused, float = M.float, hovered = M.hovered, grabber = M.grabber, rects = M.rects, tabs = M.tabs, tab = M.tab, pressed = M.pressed }
+    return { focused = M.focused, float = M.float, hovered = M.hovered, rects = M.rects, tabs = M.tabs, tab = M.tab, pressed = M.pressed }
   end,
   function(s: SeatState)
-    M.focused, M.float, M.hovered, M.grabber, M.rects, M.pressed = s.focused, s.float, s.hovered, s.grabber, s.rects, s.pressed
+    M.focused, M.float, M.hovered, M.rects, M.pressed = s.focused, s.float, s.hovered, s.rects, s.pressed
     M.tabs, M.tab, M.layout = s.tabs, s.tab, s.tabs[s.tab].layout
   end,
   function(s: SeatState): SeatState
@@ -696,20 +631,27 @@ function M.focus(name: string)
   api.ui_redraw()
 end
 
---- Go to the editor of a clip, the view `name`, as `paw.opt.roll_open`
+--- Go to the editor of a clip, the view `name`, as `paw.opt.editor_open`
 --- says. With "replace", the editor opens in the current window, and
---- `<C-^>` shows again what the window showed. With "split", it opens at
+--- `zw` shows again what the window showed (the window keeps it as its
+--- `origin`). With "split", it opens at
 --- its own place beside the current window. A window that shows the
 --- editor already gets the keyboard in both cases.
 ---   paw.ui.edit("pianoroll")
 function M.edit(name: string)
   local shown = L.find(M.layout, name, true)
   local cur = L.current()
-  if opt.roll_open == "split" or shown or not cur or cur.view == name then
+  if opt.editor_open == "split" or shown or not cur or cur.view == name then
     return M.focus(name)
   end
+  local from = cur.view
   L.show_in(cur, name)
-  if cur.alt then cur.alt.edit = true end
+  if cur.alt then
+    cur.alt.edit = true
+    if not cur.origin or cur.origin.view == from then
+      cur.origin = cur.alt
+    end
+  end
 end
 
 --- Focus the next (or with -1 the previous) window that takes the keyboard.
@@ -1848,7 +1790,7 @@ function M.render_screen(buf: Buf)
   M.rects.sizes = sizes
   L.settle()
   if #resized > 0 then
-    paw.defer(function()
+    paw.after_turn(function()
       for _, id in ipairs(resized) do events.emit(win_resized, { win = id }) end
     end)
   end
@@ -1931,7 +1873,7 @@ end
 --- Open a view in a float over the other views. It takes the keyboard
 --- until `paw.ui.close()`.
 ---   paw.ui.open("help", { title = "Keys", width = 80, height = 30 })
-function M.open(name: string, opts?: contracts.FloatOptions)
+function M.open(name: string, opts?: FloatOptions)
   if not M.views:get(name) then error("no view `" .. tostring(name) .. "`", 2) end
   opts = opts or {}
   M.float = {
@@ -2190,9 +2132,9 @@ end
 --- The prompt that is open (`paw.ui.input`, or the command line), for a
 --- view that draws its own: what it asks, the text before and after the
 --- caret, its candidates and its preview. Nil when no prompt is open.
-function M.prompt(): contracts.PromptState
+function M.prompt(): PromptState
   local record Cmdline
-    state: function(): contracts.PromptState
+    state: function(): PromptState
   end
   return (require as function(string): Cmdline)("paw.views.cmdline").state()
 end
@@ -2322,7 +2264,7 @@ end
 
 --- The size of the hover: as wide as its longest line and 4 columns,
 --- at most `HOVER_WIDTH` and `width`; and its rows.
-local function hover_size(hover: contracts.Hover, width: integer): integer, {contracts.PageLine}
+local function hover_size(hover: Hover, width: integer): integer, {contracts.PageLine}
   local longest = api.str_width(hover.title or "") + 4
   for _, line in ipairs(hover.lines) do
     longest = math.max(longest, api.str_width(line.text))
@@ -2459,12 +2401,19 @@ function M.active(): boolean
   return api.ui_active()
 end
 
+local poke_listeners: {function()} = {}
+
+--- Call `fn` each time something starts to move (`poke`).
+function M.on_poke(fn: function())
+  poke_listeners[#poke_listeners + 1] = fn
+end
+
 --- Keep the screen animated for some time, for example after paw plays a note.
 function M.poke(ms?: number)
   api.ui_poke(ms)
-  -- And what graphical frontends are sent.
-  if paw.scene and paw.scene.wake then paw.scene.wake() end
-  if paw.remote and paw.remote.wake then paw.remote.wake() end
+  for _, fn in ipairs(poke_listeners) do
+    fn()
+  end
 end
 
 --- Tell the kernel what moves: the frame rate, the time a message shows,

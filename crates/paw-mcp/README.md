@@ -46,7 +46,7 @@ and it stops the kernel when the server stops. Arguments after `--` go to
 `paw`:
 
 ```sh
-target/release/paw-mcp --spawn song.json -- --audio null
+target/release/paw-mcp --spawn song -- --audio null
 ```
 
 ### How to add the server to Claude Code
@@ -147,7 +147,7 @@ Middle C is C4. Parts, marks and regions can have names in place of numbers.
 | `get_clip` | the notes of a clip with their ids (filtered by time and pitch), or the file, offset and gain of an audio clip |
 | `get_device` | the parameters of a device with value, range, default, unit and choices. A filter helps for big plugins |
 | `find_devices` | finds the built-in devices and installed plugins that you can add |
-| `get_status` | the transport, the audio engine, unsaved changes, recent messages of paw |
+| `get_status` | the project's name, file, tempo, signature, key and tempo changes, the transport, the audio engine, unsaved changes, recent messages of paw |
 | `find` | parts, clips, notes and other nodes by a `paw.query` selector (`clip[name~=riff] > note[pitch>=c5]`) |
 | `diagnose` | empty parts, silent MIDI parts, empty clips, notes past their clip, missing plugins, orphan or muted sends, automation out of range. With `measure`, silence and clipping in a render |
 | `add_part` | a part with its devices, clips and notes, routing and sends, in one call |
@@ -181,7 +181,9 @@ change, so a model does not need to read again.
 Each failure is a tool error (`isError`), with the message and
 `{"error": ...}` as its structured content, and that includes an unknown
 tool and `undo` with nothing to undo. Only a malformed request is a
-protocol error.
+protocol error. When the answer of paw lacks a field that the text needs,
+as when paw and `paw-mcp` are of different versions, the call fails with a
+message that names the field.
 
 Each call that writes is one undo step named `mcp: <tool> <subject>`, and
 `batch` makes any number of them one step.
@@ -189,7 +191,13 @@ Each call that writes is one undo step named `mcp: <tool> <subject>`, and
 Tool schemas use `anyOf` for values of two kinds, and plain arrays with one
 `items` schema, because some clients do not read a list of types or
 `prefixItems` correctly. For example, an automation point is
-`[position, value]`, and a pitch is a name or a number. `lua` and
+`[position, value]`, and a pitch is a name or a number. A field that a
+setter of the kernel takes, such as `muted` of `edit_clip`, has the type
+that the kernel gives it in `paw.api.api_schema`. The server asks the
+kernel for that schema when a client first lists the tools. If no kernel
+answers then, as when the server attaches to a paw that isn't open yet,
+such a field accepts any value, and the kernel refuses a wrong one when the
+tool runs. `lua` and
 `run_command` are annotated as destructive and open-world, so a client asks
 before it runs them.
 
@@ -214,8 +222,8 @@ session only through the typed tools:
   undo, but only when there are no unsaved changes, or when it gives
   `discard`.
 - It writes files only under `--root`, which means renders (which replace a
-  file with the same name) and saved projects (`.json`, with a `media`
-  folder beside it when the project has recordings).
+  file with the same name) and saved projects (a project folder, with a
+  `media` folder in it when the project has recordings).
 
 It cannot run code, commands or keys, and it cannot quit the kernel. The
 server checks paths after it resolves `..` and symbolic links.
@@ -264,11 +272,13 @@ extension, `io.modelcontextprotocol/skills`: `skills/list` and `skills/get`.
 | Resource | Contents |
 | --- | --- |
 | `paw://help/<page>` | a page of the manual, from the docs of the kernel |
-| `paw://reference/api` | each `paw.api` function, with the comment above it in `crates/paw-core/src/api/` |
+| `paw://reference/api` | each `paw.api` function by area, with its arguments and its comment, as the kernel gives them (`paw.api.api_reference`) |
 | `paw://reference/lua/<module>` | the documented functions of a module of `runtime/lua/paw`. `paw://reference/lua` lists them |
 | `skill://<owner>/<skill>/<file>` | a file of a skill. `resources/list` gives the `SKILL.md` of each skill |
 
-The references come from the source that the server was built from.
+The reference of `paw.api` comes from the kernel that the server talks to,
+so reading it needs a kernel. The reference of the Lua modules comes from the
+source that the server was built from.
 
 ### Skills
 
@@ -374,4 +384,7 @@ that fails part way rolls back.
 
 The server speaks MCP through `rmcp`, the official Rust SDK. Each tool is
 one entry of the table in [src/tools](src/tools/mod.rs), with its schema and
-its code.
+its code. The answer of each tool in `mcp.lua` has a type in
+[answer.rs](src/answer.rs), and the server reads the answer into that type
+before it writes the text. A changed answer then fails a test of the
+server, not a client.

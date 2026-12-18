@@ -6,9 +6,7 @@ local api = require("paw.api")
 local util = require("paw.util")
 local type types = require("paw.types")
 local M = require("paw.frontend.core")
-local host = require("paw.frontend.host")
 
-local paw = host.paw
 local A = M.act
 
 --- Set a device offline, or back online.

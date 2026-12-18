@@ -10,6 +10,9 @@ use paw_scene::cells::{Rect, fit, text_width};
 use super::canvas::{Area, Canvas};
 use super::time::cell;
 use super::{Look, wave};
+use crate::textbuf::motion::is_space;
+
+use crate::cast;
 
 /// The fewest columns of the label that the mark of its takes leaves.
 const LABEL_ROOM: i32 = 4;
@@ -62,11 +65,6 @@ pub(super) struct ClipBox {
     pub frame: bool,
 }
 
-/// A whitespace character of a Lua pattern (`%s`).
-fn lua_space(ch: char) -> bool {
-    matches!(ch, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
-}
-
 /// What the name row says in `room` columns: the label and the mark of
 /// its takes (`riff ‹2/4›`), or where both do not fit the take that plays
 /// (`rif…‹2›`), or the label alone where the mark leaves it too few columns.
@@ -84,7 +82,7 @@ fn title(label: &str, mark: Option<&str>, room: i32, ellipsis: &str) -> String {
         return label.to_owned();
     }
     let fitted = fit(label, left, ellipsis);
-    let cut = fitted.trim_end_matches(lua_space);
+    let cut = fitted.trim_end_matches(is_space);
     let gap = if text_width(cut) < left { " " } else { "" };
     format!("{cut}{gap}{short}")
 }
@@ -314,7 +312,7 @@ struct Lit {
 
 impl Lit {
     fn new(columns: usize, levels: i32) -> Self {
-        let words = usize::try_from(levels).unwrap_or(0).div_ceil(64);
+        let words = cast::count(levels).div_ceil(64);
         Lit { bits: vec![0; columns * words], words, levels }
     }
 
@@ -355,7 +353,7 @@ pub(super) fn miniroll(notes: &[Timed], width: i32, rows: i32, phase: f64, zoom:
         low -= ((12.0 - span) / 2.0).floor();
         span = 12.0;
     }
-    let width_n = usize::try_from(width).unwrap_or(0);
+    let width_n = cast::count(width);
     let mut lit = Lit::new(width_n, levels);
     for note in notes {
         let first = cell(phase + note.start * zoom);

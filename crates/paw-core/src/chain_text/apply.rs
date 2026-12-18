@@ -12,22 +12,13 @@ use chain_syntax::{
 };
 use serde_json::{Map, Value as Json};
 
-use super::values::{of_number, to_depth, to_json, to_number};
+use super::values::{is_macro, is_on, of_number, to_depth, to_json, to_number};
 use crate::model::DeviceInst;
-use crate::model::chain::{Branch, Chain, Link, Macro, Modulator, Node, Split, SplitKind, SplitKinds, Zone};
+use crate::model::chain::{Branch, Chain, Link, Plan, Macro, Modulator, Node, Split, SplitKind, SplitKinds, Zone};
 use crate::model::ids::{DeviceId, NodeId, ParamKey};
 use crate::model::linked::Defs;
 use crate::model::racks::RackDef;
 use crate::model::serde_util::Factor;
-
-/// What an apply changes: the new chain, the devices it adds, the new
-/// values of the devices that stay, and each change in words.
-pub(crate) struct Plan {
-    pub chain: Chain,
-    pub added: Vec<DeviceInst>,
-    pub params: Vec<(u64, BTreeMap<String, f64>)>,
-    pub changes: Vec<String>,
-}
 
 /// What the plan reads of paw.
 pub(crate) struct Inputs<'a> {
@@ -122,7 +113,7 @@ fn number(fields: &[Field], key: &str, default: f64) -> f64 {
 }
 
 fn on(fields: &[Field], key: &str) -> bool {
-    matches!(fields.iter().find(|field| field.key == key).map(|field| &field.value), Some(Value::Text(word)) if word == "on")
+    fields.iter().find(|field| field.key == key).is_some_and(|field| is_on(&field.value))
 }
 
 impl Planner<'_, '_> {
@@ -335,7 +326,7 @@ impl Planner<'_, '_> {
                 Some(id) => NodeId::new(id),
                 None => self.new_id(),
             };
-            if modulator.kind == "macro" {
+            if is_macro(modulator) {
                 let name = modulator.name.clone().unwrap_or_default();
                 macros.push(Macro { id, name, value: number(&modulator.fields, "value", 0.0) / 100.0 });
             } else {

@@ -1,5 +1,4 @@
-# The files that name a key of `[` or `]` with a reason: `<path> <count> <reason>`.
-docs/explanation/about-the-key-rule.md 1 tells the keys of Vim that paw moved to `)q` `(q`
-extensions/pattern/README.md 3 the groups of the pattern language, `[a b]`, not keys
-extensions/pattern/lua/pattern/parse.lua 1 a group of the pattern language, `[a b]`, not a key
-runtime/lua/paw/keymap.tl 1 the doc comment of `keymap.set` says that no list goes on `]x`
+# The files that name a key of a list on `(` or `)` with a reason: `<path> <count> <reason>`.
+extensions/drums/README.md 1 the end of a Lua call in a command line, `("demo.lua")'`, not a key
+extensions/notation/lua/notation/lilypond.lua 1 the end of a LilyPond list, `."))`, not a key
+extensions/pattern/lua/pattern/parse.lua 1 a message that names the character `)`, not a key

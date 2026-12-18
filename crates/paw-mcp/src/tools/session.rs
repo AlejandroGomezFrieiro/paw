@@ -4,7 +4,8 @@ use std::fmt::Write as _;
 
 use serde_json::{Map, Value, json};
 
-use super::{Effect, Outcome, Run, Tool, ToolError, Tools, err, items};
+use super::{Effect, Outcome, Run, Tool, ToolError, Tools, err};
+use crate::answer::{Answer, HistoryAnswer, ProjectAnswer, ProjectFile, SavedAnswer, TransportAnswer, UndoAnswer};
 use crate::format;
 use crate::music::{self, Meter};
 use crate::schema::*;
@@ -43,10 +44,10 @@ pub(super) fn tools() -> Vec<Tool> {
         Tool {
             name: "project_file",
             title: "Save, open, new",
-            description: "Save the project (to its file, or to `path`), open a project file, or start a new empty one. Opening and new replace the session and clear undo; they refuse while there are unsaved changes unless discard=true. Paths are relative to the server's working directory; saving outside it is refused unless the server was started with --allow-any-path.".into(),
+            description: "Save the project (to its folder, or to `path`), open a project folder, or start a new empty one. Opening and new replace the session and clear undo; they refuse while there are unsaved changes unless discard=true. Paths are relative to the server's working directory; saving outside it is refused unless the server was started with --allow-any-path.".into(),
             schema: obj(json!({
                 "action": {"type": "string", "enum": ["save", "open", "new"], "description": "What to do"},
-                "path": {"type": "string", "description": "Project file (.json). Required to open; optional to save"},
+                "path": {"type": "string", "description": "Project folder, such as \"song\". Required to open; optional to save"},
                 "discard": {"type": "boolean", "description": "Open or start anew even though unsaved changes will be lost"}
             }), &["action"]),
             effect: Effect::Destroys,
@@ -65,51 +66,49 @@ impl Tools {
             }
         }
         let r = self.lua("transport", Value::Object(args))?;
-        let out = format!("Transport: {}\n", format::transport(&r["transport"], &meter));
-        Ok(Self::reply(out, &r, &meter))
+        let out = format!("Transport: {}\n", format::transport(&r.read::<TransportAnswer>()?.transport, &meter));
+        Self::reply(out, &r, &meter)
     }
 
     fn undo(&mut self, a: &Map<String, Value>) -> Outcome {
         let r = self.lua("undo", Value::Object(a.clone()))?;
         let meter = Meter::default();
         if a.get("list") == Some(&json!(true)) {
+            let HistoryAnswer { history, redoable } = r.read()?;
             let mut out = String::new();
-            let history = items(&r["history"]);
             if history.is_empty() {
                 out.push_str("Nothing to undo: the history is empty.\n");
             } else {
                 out.push_str("History, newest first (undo takes the first):\n");
-                for h in history {
-                    let _ = writeln!(out, "  {}", h["label"].as_str().unwrap_or(""));
+                for h in history.iter() {
+                    let _ = writeln!(out, "  {}", h.label);
                 }
             }
-            let redo = items(&r["redoable"]);
-            if !redo.is_empty() {
+            if !redoable.is_empty() {
                 out.push_str("Redo would bring back, next first:\n");
-                for h in redo {
-                    let _ = writeln!(out, "  {}", h["label"].as_str().unwrap_or(""));
+                for h in redoable.iter() {
+                    let _ = writeln!(out, "  {}", h.label);
                 }
             }
-            return Ok(Self::reply(out, &r, &meter));
+            return Self::reply(out, &r, &meter);
         }
         let redo = a.get("redo") == Some(&json!(true));
-        let steps = a.get("steps").and_then(Value::as_u64).unwrap_or(1);
-        let done = r["done"].as_u64().unwrap_or(0);
+        let asked = a.get("steps").and_then(Value::as_u64).unwrap_or(1);
+        let UndoAnswer { done, steps } = r.read()?;
         let (word, noun) = if redo { ("Redid", "redo") } else { ("Undid", "undo") };
         if done == 0 {
             return err(format!("Nothing to {noun}."));
         }
-        let labels: Vec<&str> = items(&r["steps"]).iter().filter_map(Value::as_str).collect();
         let mut out = format!(
             "{word} {done} step{}: {}.\n",
             if done == 1 { "" } else { "s" },
-            labels.join("; ")
+            steps.join("; ")
         );
-        if done < steps {
-            let _ = writeln!(out, "(That was all there was to {noun}: you asked for {steps}.)");
+        if done < asked {
+            let _ = writeln!(out, "(That was all there was to {noun}: you asked for {asked}.)");
         }
         out.push_str("get_project shows the project now.\n");
-        Ok(Self::reply(out, &r, &meter))
+        Self::reply(out, &r, &meter)
     }
 
     fn project_file(&mut self, a: &Map<String, Value>) -> Outcome {
@@ -118,14 +117,14 @@ impl Tools {
         match action {
             "save" => {
                 let path = match a.get("path").and_then(Value::as_str) {
-                    Some(path) => self.output_path(path)?,
+                    Some(path) => self.policy.paths.output(path)?,
                     None => {
-                        let p = self.kernel.call("project_get", json!([]))?;
-                        match p["path"].as_str() {
-                            Some(path) => self.write_path(path)?,
+                        let project = Answer { tool: "project_get", value: self.kernel.call("project_get", json!([]))? };
+                        match project.read::<ProjectFile>()?.path {
+                            Some(path) => self.policy.paths.write(&path)?,
                             None => {
                                 return err(
-                                    "the project has never been saved: give a `path`, such as \"song.json\"",
+                                    "the project has never been saved: give a `path`, such as \"song\"",
                                 );
                             }
                         }
@@ -138,9 +137,9 @@ impl Tools {
                     .get("path")
                     .and_then(Value::as_str)
                     .ok_or_else(|| ToolError("open needs a `path`".into()))?;
-                let path = self.read_path(path);
-                if !path.is_file() {
-                    return err(format!("no project file at {}", path.display()));
+                let path = self.policy.paths.read(path);
+                if !is_project_folder(&path) {
+                    return err(format!("no project folder at {}", path.display()));
                 }
                 args["action"] = json!("load");
                 args["path"] = json!(path);
@@ -148,21 +147,19 @@ impl Tools {
             _ => {}
         }
         let r = self.lua("file", args)?;
-        let (out, meter) = match r["saved"].as_str() {
-            Some(path) => (format!("Saved to {path}.\n"), Meter::default()),
-            None => (
-                format!(
-                    "{}\n{}",
-                    if action == "new" {
-                        "Started a new project."
-                    } else {
-                        "Opened."
-                    },
-                    format::project(&r["project"])
-                ),
-                Meter::from_project(&r["project"]),
-            ),
-        };
-        Ok(Self::reply(out, &r, &meter))
+        if action == "save" {
+            let saved = r.read::<SavedAnswer>()?.saved;
+            return Self::reply(format!("Saved to {saved}.\n"), &r, &Meter::default());
+        }
+        let project = r.read::<ProjectAnswer>()?.project;
+        let meter = Meter::from_signatures(&project.header.signatures);
+        let done = if action == "new" { "Started a new project." } else { "Opened." };
+        Self::reply(format!("{done}\n{}", format::project(&project)), &r, &meter)
     }
+}
+
+/// Whether `path` names a project folder: the folder, or its `project.toml`.
+fn is_project_folder(path: &std::path::Path) -> bool {
+    let file = if path.ends_with("project.toml") { path.to_path_buf() } else { path.join("project.toml") };
+    file.is_file()
 }

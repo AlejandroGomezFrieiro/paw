@@ -17,9 +17,10 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
+use crate::session::deadline::Deadline;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use base64::Engine as _;
@@ -168,12 +169,12 @@ impl Session {
     /// While the song plays, give each device the main-thread part of the
     /// state its lane is at, when that changes. Called from `idle`.
     pub(super) fn play_states(&mut self) {
-        if self.engine.mirror.map.state_main().is_empty() || !self.play.playing {
+        if self.engine.mirror.map().state_main().is_empty() || !self.play.playing {
             return;
         }
         let beat = self.position();
         let mut todo = Vec::new();
-        for lane in main_lanes(&self.doc.project, &self.engine.mirror.map) {
+        for lane in main_lanes(&self.doc.project, self.engine.mirror.map()) {
             let Some(index) = index_at(lane.lane, beat) else {
                 continue;
             };
@@ -195,7 +196,7 @@ impl Session {
             };
             match give(live, &state) {
                 Ok(params) => {
-                    if let Some(&slot) = self.engine.mirror.map.device_slots().get(&device) {
+                    if let Some(&slot) = self.engine.mirror.map().device_slots().get(&device) {
                         for (param, value) in params {
                             self.engine.handle.send(Msg::SetParam {
                                 device: slot,
@@ -266,8 +267,7 @@ pub(crate) fn render_stops(
 /// processes, which tell no event when it ends: the session looks again
 /// on the frame tick of the loop.
 pub(crate) struct Settle {
-    began: Instant,
-    limit: Duration,
+    deadline: Deadline,
     /// The devices that do not know the call `paw.busy`.
     no_busy: HashSet<Id>,
 }
@@ -284,9 +284,8 @@ pub(crate) enum Settling {
 }
 
 impl Settle {
-    #[expect(clippy::disallowed_methods, reason = "a budget of wall time for plugins to settle before a render")]
     pub(super) fn new(limit: Duration) -> Self {
-        Self { began: Instant::now(), limit, no_busy: HashSet::new() }
+        Self { deadline: Deadline::after(limit), no_busy: HashSet::new() }
     }
 
     /// Look at the devices `ids` (all of `live` when None) once.
@@ -298,7 +297,7 @@ impl Settle {
             .collect();
         if working.is_empty() {
             Settling::Ready
-        } else if self.began.elapsed() >= self.limit {
+        } else if self.deadline.left().is_none() {
             Settling::Late(working)
         } else {
             Settling::Working

@@ -170,7 +170,7 @@ end)
 
 test("undotree: named states survive saving and reopening", function()
   local u = start()
-  local path = T.scratch .. "/checkpoints-song.json"
+  local path = T.scratch .. "/checkpoints-song"
   local t = paw.add_part({ name = "T" })
   api.undo_checkpoint()
   eq(api.checkpoint_dir(), nil, "an unsaved project has no checkpoint folder")
@@ -184,7 +184,7 @@ test("undotree: named states survive saving and reopening", function()
   paw.flush()
   eq(paw.project.modified, false, "not modified once saved")
   local dir = api.checkpoint_dir()
-  eq(dir, T.scratch .. "/checkpoints-song.checkpoints", "the folder beside the project")
+  eq(dir, T.scratch .. "/checkpoints-song/project.checkpoints", "the folder in the project folder")
   eq(#api.checkpoint_list(), 1, "the waiting one was written")
   eq(api.checkpoint_list()[1].name, "intro", "under its name")
   paw.cmd("checkpoint", { "before the bridge" })

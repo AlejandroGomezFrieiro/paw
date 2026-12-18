@@ -39,18 +39,14 @@ test("a new project starts with the meters at rest, whatever sounded before", fu
 end)
 
 local function clip_light_of_first_part()
-  local meter = api.part_meter
-  api.part_meter = function() return 1.0, 1.0 end
-  local ok, err = pcall(function() paw.draw.part_peak(api.part_list()[1]) end)
-  api.part_meter = meter
-  if not ok then error(err, 0) end
+  T.metered(1.0, 1.0, function() paw.draw.part_peak(api.part_list()[1]) end)
 end
 
 local function lit(id)
-  local meter = api.part_meter
-  api.part_meter = function() return 0, 0 end
-  local _, _, hold, clipped = paw.draw.part_peak(id)
-  api.part_meter = meter
+  local hold, clipped
+  T.metered(0, 0, function()
+    hold, clipped = select(3, paw.draw.part_peak(id))
+  end)
   return clipped or hold > 0.001
 end
 
@@ -93,9 +89,9 @@ test("audio clips fade in and out, and a cut edge does not click", function()
   eq(clip.fade_in .. "/" .. clip.fade_out, "1/2", "fades read back")
   s = samples(render({ tail = 0, bits = 16 }))
   near(s[1], 0, 0.001, "a fade in starts from silence")
-  near(s[12001], 0.5 * math.sin(math.pi / 4), 0.002, "halfway it is at half power")
+  near(s[12001], 0.25, 0.002, "halfway it is at half level: a fade is a straight line by default")
   near(s[30000], 0.5, 0.001, "then full level")
-  near(s[72001], 0.5 * math.sin(math.pi / 4), 0.002, "halfway through the fade out")
+  near(s[72001], 0.25, 0.002, "halfway through the fade out")
   near(s[95990], 0, 0.002, "and silence at the end")
   T.fails(function() clip.fade_in = -1 end, "fade", "a negative fade")
   local midi = t:add_clip({ start = 8, length = 4 })
@@ -114,7 +110,7 @@ test("audio clips fade in and out, and a cut edge does not click", function()
 
   -- Fades survive saving, and cutting a clip keeps each with its own edge.
   clip.offset, clip.length, clip.fade_in, clip.fade_out = 0, 4, 1, 1
-  local path = paw.project.save(T.scratch .. "/fades.json")
+  local path = paw.project.save(T.scratch .. "/fades")
   fresh()
   paw.project.load(path)
   t = paw.parts()[1]
@@ -136,7 +132,12 @@ test("audio clips fade in and out, and a cut edge does not click", function()
   a, b = t:clips()[1], t:clips()[2]
   eq(a.length .. " " .. a.fade_out .. " " .. b.fade_in, "3 1 1", "a crossfade runs the first clip on under the second")
   s = samples(render({ tail = 0, bits = 16 }))
-  near(s[60001], 0.5 * 2 * math.sin(math.pi / 4), 0.003, "both are at half power in the middle of it")
+  near(
+    s[60001],
+    0.5 * 2 * math.sqrt(0.5),
+    0.003,
+    "in the middle each side has the gain √0.5: the squares of the gains sum to 1, so the power stays"
+  )
   near(s[40000], 0.5, 0.001, "and alone before it")
 end)
 
@@ -159,7 +160,7 @@ test("a send can be taken before the fader", function()
   source.mute = true
   near(samples(render({ tail = 0, bits = 16 }))[1000], 0, 0.001, "but muting the part silences it")
   source.mute = false
-  local path = paw.project.save(T.scratch .. "/pre.json")
+  local path = paw.project.save(T.scratch .. "/pre")
   fresh()
   paw.project.load(path)
   eq(paw.parts()[1].sends[1].pre, true, "saved and loaded")
@@ -303,7 +304,7 @@ test("MIDI clips hold controller moves, and the synth follows the wheel and the 
   api.undo_checkpoint()
   paw.undo()
   eq(#clip:controls(), 5, "undo brings them back")
-  local path = paw.project.save(T.scratch .. "/controls.json")
+  local path = paw.project.save(T.scratch .. "/controls")
   fresh()
   paw.project.load(path)
   t = paw.parts()[1]
@@ -459,7 +460,7 @@ test("unsaved work is copied aside, and offered again after a session that ended
     if f then f:close() end
     return f ~= nil
   end, "the project to be copied again", 60000)
-  paw.project.save(T.scratch .. "/kept.json")
+  paw.project.save(T.scratch .. "/kept")
   paw.flush()
   eq(io.open(mine), nil, "and removed once saved")
   eq(io.open(orphan), nil, "with the copy that the project was recovered from")
@@ -550,6 +551,28 @@ test("scripts can wait while timers fire", function()
   eq(fired .. tostring(once), "0false", "a timer waits for its time")
   T.advance_until(function() return fired >= 4 and once end, "waiting to let the timers run", 1000)
   paw.cancel(every)
+end)
+
+test("paw.after_turn runs at the end of the turn, after the events of its edits, in the order of the calls", function()
+  fresh()
+  local seen = {}
+  local handler = paw.on("part.added", function() seen[#seen + 1] = "part.added" end)
+  T.after(function() paw.off(handler) end)
+  paw.after_turn(function()
+    seen[#seen + 1] = "first"
+    paw.add_part({ name = "B" })
+  end)
+  paw.after_turn(function() error("the second fails", 0) end)
+  paw.after_turn(function() seen[#seen + 1] = "third" end)
+  paw.add_part({ name = "A" })
+  eq(table.concat(seen, " "), "", "nothing runs while the turn is open")
+  T.expect_error("the second fails")
+  T.settle()
+  eq(
+    table.concat(seen, " "),
+    "part.added first third part.added",
+    "the event of the turn, then the functions, then the event of what they changed"
+  )
 end)
 
 test("a script can start more timers than Lua has stack slots, and the API still answers", function()
@@ -1155,7 +1178,7 @@ test("a part takes MIDI from one port and channel, playing and recording", funct
     eq(pitches(a), "65", "a take keeps only what the part hears")
     eq(pitches(any), "65 67 69", "and one from every port keeps everything")
 
-    local path = T.scratch .. "/midi-input.json"
+    local path = T.scratch .. "/midi-input"
     paw.project.save(path)
     paw.project.load(path)
     local loaded = paw.part("a")

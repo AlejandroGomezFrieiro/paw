@@ -15,7 +15,8 @@ use super::{MAX_DEVICES, MAX_INPUTS, MAX_SLOTS};
 pub struct Shared {
     pub(super) position: AtomicF64,
     pub(super) playing: AtomicBool,
-    pub(super) meters: Vec<[AtomicF32; 2]>,
+    /// The meter of each strip, by its slot.
+    pub(super) meters: Vec<StripReading>,
     pub(super) cpu: AtomicF32,
     pub(super) xruns: AtomicU32,
     pub(super) leaked: AtomicU32,
@@ -78,9 +79,7 @@ impl Shared {
         Self {
             position: AtomicF64::new(0.0),
             playing: AtomicBool::new(false),
-            meters: (0..MAX_SLOTS)
-                .map(|_| [AtomicF32::new(0.0), AtomicF32::new(0.0)])
-                .collect(),
+            meters: (0..MAX_SLOTS).map(|_| StripReading::default()).collect(),
             cpu: AtomicF32::new(0.0),
             xruns: AtomicU32::new(0),
             leaked: AtomicU32::new(0),
@@ -175,8 +174,7 @@ impl Shared {
     /// part in the slot shows no level of the old one before its first block.
     pub(super) fn rest_part_readings(&self, slot: PartSlot) {
         if let Some(meter) = self.meters.get(slot.index()) {
-            meter[0].store(0.0, Relaxed);
-            meter[1].store(0.0, Relaxed);
+            meter.clear();
         }
     }
 
@@ -234,12 +232,17 @@ impl Shared {
         self.launch.get(slot.index()).map(LaunchState::view)
     }
 
-    /// Post-fader peak level of a part as linear `(left, right)`.
+    /// The reading of the meter of a strip after its fader, as linear
+    /// `(left, right)`: its peak, RMS level or momentary loudness, as
+    /// [`Msg::SetStripMeter`](crate::Msg::SetStripMeter) chose.
     pub fn meter(&self, slot: PartSlot) -> (f32, f32) {
-        match self.meters.get(slot.index()) {
-            Some(m) => (m[0].load(Relaxed), m[1].load(Relaxed)),
-            None => (0.0, 0.0),
-        }
+        self.meters.get(slot.index()).map_or((0.0, 0.0), |m| StripReading::load(&m.level))
+    }
+
+    /// The held peak of a strip after its fader, as linear `(left, right)`,
+    /// in each mode of the meter.
+    pub fn peak(&self, slot: PartSlot) -> (f32, f32) {
+        self.meters.get(slot.index()).map_or((0.0, 0.0), |m| StripReading::load(&m.peak))
     }
 
     /// Fraction of the available time the last callbacks spent processing.
@@ -319,5 +322,30 @@ impl Shared {
         self.input_meters
             .get(channel)
             .map_or(0.0, |m| m.load(Relaxed))
+    }
+}
+
+/// What the meter of one strip shows: the held peak, and the reading of the
+/// mode of the meter (the peak again in [`StripMeter::Peak`](crate::StripMeter::Peak)).
+/// Only the thread that runs the strip writes it.
+#[derive(Default)]
+pub(super) struct StripReading {
+    peak: [AtomicF32; 2],
+    level: [AtomicF32; 2],
+}
+
+impl StripReading {
+    pub(super) fn store(&self, peak: [f32; 2], level: [f32; 2]) {
+        for (cell, value) in self.peak.iter().zip(peak).chain(self.level.iter().zip(level)) {
+            cell.store(value, Relaxed);
+        }
+    }
+
+    pub(super) fn clear(&self) {
+        self.store([0.0; 2], [0.0; 2]);
+    }
+
+    fn load(pair: &[AtomicF32; 2]) -> (f32, f32) {
+        (pair[0].load(Relaxed), pair[1].load(Relaxed))
     }
 }

@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use paw_engine::{Msg, PartSlot, db_to_gain};
 
-use super::compose;
+use crate::model::project_graph as compose;
 use super::domains::{Domain, Turn};
-use crate::freeze::Played;
+use crate::model::freeze::Played;
 use crate::model::ids::NodeId;
 use crate::model::Id;
 
@@ -57,7 +57,7 @@ impl Domain for Mix {
         let mut held: Vec<Id> =
             turn.map.played.iter().filter(|(_, played)| **played == Played::Held).map(|(id, _)| *id).collect();
         held.sort_unstable();
-        let audible = turn.asked.audible.cloned();
+        let audible = turn.asked.audible.clone();
         let same = self
             .seen
             .as_ref()

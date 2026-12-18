@@ -22,6 +22,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local util = require("paw.util")
 local events = require("paw.events")
 local commands = require("paw.commands")
@@ -30,13 +31,9 @@ local selection = require("paw.selection")
 local native = require("paw.keymap.native")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
-local type SeatsModule = require("paw.seats")
-local type CanvasModule = require("paw.canvas")
 local type UiModule = require("paw.ui")
-local type MouseModule = require("paw.mouse")
-local type LayoutModule = require("paw.layout")
+local type GrabModule = require("paw.grab")
 
 local type Data = util.Data
 local type Buf = contracts.Buf
@@ -162,6 +159,9 @@ local record Insert
   win: integer
   buf: integer
   block: Block
+  --- The grab of the keys that insert mode holds, nil while `<C-o>` runs
+  --- one normal command.
+  grab: GrabModule.Grab
 end
 
 --- The cells of a line (`M.cells`).
@@ -201,29 +201,6 @@ end
 
 local type KeyList = {{string}}
 
---- paw/frontend.tl's actions, as far as this module adds one: the frontend
---- names the types of paw.statusline, which names this module's, so this
---- module cannot name the frontend's.
-local record Frontend
-  act: {string: function(name: string, window: boolean): Window, string}
-end
-
-local record PawState
-  last_cmdline: string
-end
-
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  seats: SeatsModule
-  canvas: CanvasModule
-  mouse: MouseModule
-  ui: UiModule
-  layout: LayoutModule
-  frontend: Frontend
-  state: PawState
-  undo: function(): boolean
-end
-local paw = (_G as {string: Paw}).paw
 local layout = paw.layout as Layout
 local keymap = paw.keymap
 local function ui(): UiModule
@@ -260,6 +237,14 @@ local record Ops
   upper: Operator
   swapcase: Operator
   increment: function(by: integer): Operator
+end
+
+--- The part of `paw.state` (paw/init.lua, kept by the kernel) that this module keeps.
+local record PawState
+  last_cmdline: string
+end
+local function kept_state(): PawState
+  return paw.state as PawState
 end
 
 local record M
@@ -344,12 +329,6 @@ end
 local function char_at(s: string, col: integer): string
   local _, after = split(s, col)
   return after:match("^" .. CHAR)
-end
-
---- An error as a person reads it: its first line, without where in the
---- code it was raised.
-local function reason(err: string): string
-  return (tostring(err):match("^[^\n]*"):gsub("^.-:%d+: ", ""):gsub("^runtime error: ", ""))
 end
 
 --- A copy of lines (`{ text, id }`).
@@ -643,7 +622,7 @@ local function read(buf: TextBuffer): {Line}, {Id: Fields}, string
   local err: string
   local ok, failed = pcall(function() items, err = st.kind.read(ctx) end) as (boolean, string)
   if not ok then
-    return nil, nil, reason(failed)
+    return nil, nil, messages.reason(failed)
   end
   if not items then
     return nil, nil, err
@@ -653,7 +632,7 @@ local function read(buf: TextBuffer): {Line}, {Id: Fields}, string
     local cells: {string}
     local fine, why = pcall(function() cells = st.kind.format(item, ctx) end) as (boolean, string)
     if not fine then
-      return nil, nil, reason(why)
+      return nil, nil, messages.reason(why)
     end
     rows[i] = cells
   end
@@ -755,7 +734,7 @@ local function parse(buf: TextBuffer, text: string): Fields, string
   local err: string
   local ok, failed = pcall(function() fields, err = st.kind.parse(text, ctx_of(buf)) end) as (boolean, string)
   if not ok then
-    fields, err = nil, reason(failed)
+    fields, err = nil, messages.reason(failed)
   end
   st.parsed[text] = {fields, err}
   return fields, err
@@ -967,7 +946,7 @@ local here = M.here
 --- can take its keys: in normal mode, with no float, hover or grab.
 native.text = function(): integer, integer
   local u = ui()
-  if keymap.mode ~= "n" or u.focused ~= "textbuf" or u.float or u.hovered or u.grabber then
+  if keymap.mode ~= "n" or u.focused ~= "textbuf" or u.overlaid() then
     return nil
   end
   local win, buf = here()
@@ -997,7 +976,6 @@ local function changed(buf: TextBuffer)
   if keymap.changed then
     keymap.changed()
   end
-  api.ui_redraw()
 end
 
 -- Motions --------------------------------------------------------------------------
@@ -1014,7 +992,6 @@ local function move(name: string): contracts.KeyFn
       return
     end
     api.textbuf_move(buf.id, win.id, name, ctx.count, ctx.mode == "o", ctx.char)
-    api.ui_redraw()
   end
 end
 
@@ -1114,8 +1091,8 @@ end
 local function insert_finish()
   local done = ins
   ins = nil
-  if ui().grabber == insert_key then
-    ui().grabber = nil
+  if done and done.grab then
+    done.grab:release()
   end
   if not done then
     return
@@ -1137,38 +1114,39 @@ insert_key = function(key: string, pasted?: boolean)
   local win = ins and win_by_id(ins.win)
   local buf = ins and layout.buffers[ins.buf] as TextBuffer
   if not (win and buf) then
+    if ins and ins.grab then
+      ins.grab:release()
+    end
     ins = nil
-    ui().grabber = nil
     return
   end
   if pasted then
     edit(win, buf, {kind = "paste", text = key})
-    return api.ui_redraw()
+    return
   end
   if key == "<Esc>" or key == "<C-c>" or key == "<C-[>" then
     return insert_finish()
   end
   if key == "<C-o>" then
-    ui().grabber = nil
+    ins.grab:release()
+    ins.grab = nil
     keymap.insert_once(
       function(resumed: boolean)
         if resumed and ins then
-          ui().grabber = insert_key
+          ins.grab = ui().grab(insert_key, insert_finish)
         end
       end
     )
-    return api.ui_redraw()
+    return
   end
   edit(win, buf, {kind = "type", key = key})
-  api.ui_redraw()
 end
 
 --- Hand the keyboard to insert mode in a window, its change begun.
 local function begin_insert(win: Window, buf: TextBuffer, block?: Block)
   ins = {win = win.id, buf = buf.id, block = block}
-  ui().grabber = insert_key
+  ins.grab = ui().grab(insert_key, insert_finish)
   keymap.set_mode("i")
-  api.ui_redraw()
 end
 
 --- How insert mode starts, by the key of Vim.
@@ -1261,8 +1239,6 @@ local function edit_here(e: types.TextEdit, repeats: boolean)
   t:changed()
   if repeats then
     changed(buf)
-  else
-    api.ui_redraw()
   end
 end
 
@@ -1582,7 +1558,6 @@ function M.exec(line: string): boolean
   if name == "" and bang == "" and args == "" and ranged then
     s.row = math.tointeger(util.clamp(b, 1, t:count()))
     s.col = first_nonblank(t, s.row)
-    api.ui_redraw()
     return true
   end
   local fn = ex[name]
@@ -1753,7 +1728,7 @@ function M.plan(buf: TextBuffer): {contracts.PlanStep}, string, contracts.TextEr
   local err: string
   local ok, failed = pcall(function() steps, err = st.kind.plan(ch, ctx_of(buf)) end) as (boolean, string)
   if not ok then
-    return nil, reason(failed)
+    return nil, messages.reason(failed)
   end
   if not steps then
     return nil, err
@@ -1792,7 +1767,7 @@ function M.apply(buf: TextBuffer, steps: {contracts.PlanStep}): boolean, string
           paw.undo()
         end
         buf.state.seen = project_edits("edits")
-        return false, string.format("%s failed, and nothing was changed: %s", s.text, reason(err))
+        return false, string.format("%s failed, and nothing was changed: %s", s.text, messages.reason(err))
       end
     end
   end
@@ -1867,7 +1842,6 @@ function confirm:on_key(key: string): boolean
   elseif key == "k" or key == "<Up>" then
     self.scroll = self.scroll - 1
   end
-  api.ui_redraw()
 end
 
 ui().view("textbuf.plan", confirm)
@@ -2227,7 +2201,6 @@ local grid: contracts.Grid = {
     s.col = math.floor(col % BIG)
     clamp(t, s)
     s.want = s.col
-    api.ui_redraw()
   end,
   step = function(): number return 1 end,
   -- A place for marks and jumps names its buffer too, so that `Ctrl-o`
@@ -2279,7 +2252,6 @@ def.on_mouse = function(win: Window, e: contracts.MouseEvent): boolean
     s.top = math.max(1, s.top + step_ * 3)
     s.row = math.tointeger(util.clamp(s.row, s.top, s.top + (s.height or 10) - 1))
     clamp(t, s)
-    api.ui_redraw()
     return
   end
   if e.kind ~= "down" or e.button ~= "left" then
@@ -2298,7 +2270,6 @@ def.on_mouse = function(win: Window, e: contracts.MouseEvent): boolean
       buf.state.kind.open(ctx_of(buf), t:row(s.row) as contracts.TextLine<Fields>, t:line(s.row))
     end
   end
-  api.ui_redraw()
 end
 
 -- Opening ---------------------------------------------------------------------------------
@@ -2642,7 +2613,7 @@ local function cmdline(from_visual: boolean): contracts.KeyFn
       },
       function(line: string)
         if line:match("%S") then
-          paw.state.last_cmdline = line
+          kept_state().last_cmdline = line
           commands.used(line:match("^%s*:?(%S+)"))
         end
         commands.exec(line)
@@ -2749,8 +2720,14 @@ commands.define(
   {desc = "Show this text buffer in a window of its own, in the graphical frontend"}
 )
 
+--- The gestures (paw/gestures.tl), as far as this module adds one.
+local record Gestures
+  act: {string: function(name: string, window: boolean): Window, string}
+end
+
 -- The frontends' menus.
-paw.frontend.act.open_textbuf = function(name: string, window: boolean): Window, string
+local gestures = require("paw.gestures") as Gestures
+gestures.act.open_textbuf = function(name: string, window: boolean): Window, string
   return M.open(name, {window = window})
 end
 

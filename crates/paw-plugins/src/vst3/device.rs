@@ -91,18 +91,7 @@ impl Buses {
     /// key.
     fn read_input(&mut self, io: &Io, keyed: &mut bool, n: usize) {
         if let Some(bus) = self.channels.first_mut() {
-            match bus.as_mut_slice() {
-                [] => {}
-                [mono] => {
-                    for (m, (l, r)) in mono.iter_mut().zip(io.left.iter().zip(io.right.iter())) {
-                        *m = (l + r) * 0.5;
-                    }
-                }
-                [left, right, ..] => {
-                    left[..n].copy_from_slice(io.left);
-                    right[..n].copy_from_slice(io.right);
-                }
-            }
+            crate::put_pair(bus, [io.left, io.right], n);
         }
         if let Some(bus) = self.key.and_then(|b| self.channels.get_mut(b)) {
             *keyed = crate::put_key(bus.as_mut_slice(), io.sidechain, *keyed, n);

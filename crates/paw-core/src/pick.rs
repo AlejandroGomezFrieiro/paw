@@ -18,6 +18,9 @@ use serde::{Deserialize, Serialize};
 
 use matcher::{Line, Mode, Scored};
 
+use crate::closing::Closing;
+use crate::view_state::SeatId;
+
 /// The view of a picker: a key goes to the picker of the seat while this
 /// view has the keys ([`Pickers::reading`]).
 pub(crate) const VIEW: &str = "pick";
@@ -528,9 +531,10 @@ impl Pickers {
     pub(crate) fn reading(&mut self, seat: u64) -> Option<&mut Picker> {
         if self.readers.get(&seat).is_some_and(|view| view == VIEW) { self.open.get_mut(&seat) } else { None }
     }
+}
 
-    /// Forget the picker and the reader of a seat that closed.
-    pub(crate) fn forget(&mut self, seat: u64) {
+impl Closing for Pickers {
+    fn close_seat(&mut self, seat: SeatId) {
         self.open.remove(&seat);
         self.readers.remove(&seat);
     }

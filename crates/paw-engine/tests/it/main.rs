@@ -12,6 +12,7 @@ mod bus_clips;
 mod clips;
 mod graph;
 mod launch;
+mod meters;
 mod midi_out;
 mod midi_ports;
 mod nest_transport;

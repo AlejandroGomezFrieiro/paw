@@ -312,10 +312,10 @@ test("qf: missing sound files, stopped plugins and plugin files that fail are pr
   end
   local t = paw.add_part({ name = "Drums" })
   t:add_clip({ file = T.write_wav(dir .. "/media/kick.wav", s), start = 0, length = 2, name = "kick" })
-  paw.project.save(dir .. "/song.json")
+  paw.project.save(dir .. "/song")
   os.rename(dir .. "/media/kick.wav", dir .. "/media/moved.wav")
   api.warnings()
-  paw.project.load(dir .. "/song.json")
+  paw.project.load(dir .. "/song")
   paw.flush()
   local media = qf.fed("media")
   eq(#media, 1, "the clip playing a missing file")
@@ -384,7 +384,7 @@ test("qf: any extension feeds Problems, and the window shows the list in a windo
   eq(paw.cursor.part_id(), a.id, "Enter in it goes to the entry")
 end)
 
-test("qf: )q (q )Q (Q go through a list from Lua, to each entry's place, stopping at the ends", function()
+test("qf: ]q [q ]Q [Q go through a list from Lua, to each entry's place, stopping at the ends", function()
   start()
   local a, b, clip = song()
   local notes = clip:notes()
@@ -394,28 +394,28 @@ test("qf: )q (q )Q (Q go through a list from Lua, to each entry's place, stoppin
     { address = A.part(b.id), text = "nothing plays" },
   }, { title = "Mine" })
   eq(qf.current().title, "Mine", "the list is current")
-  keys(")q")
+  keys("]q")
   eq(
     paw.ui.focused .. " " .. paw.cursor.part_id() .. " " .. paw.cursor.beat,
     "arrange " .. a.id .. " 12",
-    "the first )q goes to the first entry"
+    "the first ]q goes to the first entry"
   )
-  keys(")q")
+  keys("]q")
   local roll = paw.ui.views:get("pianoroll")
   eq(
     paw.ui.focused .. " " .. tostring(roll.clip_id) .. " " .. roll:beat() .. " " .. roll.pitch,
     "pianoroll " .. clip.id .. " 2 100",
     "a note's entry opens its clip in the piano roll, the cursor on it"
   )
-  keys(")q")
+  keys("]q")
   eq(paw.cursor.part_id(), b.id, "a part's")
-  keys(")q")
-  eq(qf.current().idx, 3, ")q stops at the last")
-  keys("(Q")
-  eq(qf.current().idx, 1, "(Q goes to the first")
-  keys(")Q")
-  eq(qf.current().idx, 3, ")Q to the last")
-  keys("2(q")
+  keys("]q")
+  eq(qf.current().idx, 3, "]q stops at the last")
+  keys("[Q")
+  eq(qf.current().idx, 1, "[Q goes to the first")
+  keys("]Q")
+  eq(qf.current().idx, 3, "]Q to the last")
+  keys("2[q")
   eq(qf.current().idx, 1, "a count steps further")
   ex("cc 2")
   eq(qf.current().idx, 2, ":cc 2")
@@ -443,3 +443,31 @@ test("qf: the status line counts the list's entries by level while it has some",
   qf.set({}, { title = "Mine" })
   eq(screen():find("qf ", 1, true), nil, "and nothing once it is empty")
 end)
+
+test(
+  "qf: ]q ]q ]q visits the next three places, from the list's window and from the view that the jump left",
+  function()
+    start()
+    dofile("examples/demo-song.lua")
+    T.keys(":vimgrep /^[CE]$/ clip<CR>")
+    eq(#qf.current().entries, 4, "four places found")
+    for _, from in ipairs({ "qflist", "arrange" }) do
+      ex("cfirst")
+      if from == "qflist" then
+        ex("copen")
+      else
+        ex("cclose")
+        paw.ui.focus("arrange")
+      end
+      eq(L.current().view, from, "the keys start in " .. from)
+      local seen = {}
+      for _ = 1, 3 do
+        T.input("]q")
+        seen[#seen + 1] = qf.current().idx
+      end
+      eq(table.concat(seen, " "), "2 3 4", "from " .. from .. " each ]q goes to the next place")
+      eq(paw.keymap.pending(), "", "no key waits")
+      ex("cclose")
+    end
+  end
+)

@@ -7,6 +7,7 @@ use std::collections::{HashMap, VecDeque};
 use paw_scene::cells::Cells;
 
 use crate::grid::Rect;
+use crate::closing::Closing;
 use crate::view_state::{SeatId, WindowId};
 
 use super::{SurfaceKey, Surfaces};
@@ -192,17 +193,16 @@ impl Surfaces {
         self.animations.layers.insert(key, cells);
         self.moved.insert(key);
     }
-
-    /// The window `key` closed: its layer goes.
-    pub(super) fn forget_layer(&mut self, key: SurfaceKey) {
-        self.animations.next.remove(&key);
-        self.animations.layers.remove(&key);
-    }
 }
 
-impl Animations {
-    /// A seat that closed takes its layers away.
-    pub(super) fn close_seat(&mut self, seat: SeatId) {
+impl Closing for Animations {
+    fn forget_window(&mut self, seat: SeatId, window: WindowId) {
+        let key = SurfaceKey { seat, window };
+        self.next.remove(&key);
+        self.layers.remove(&key);
+    }
+
+    fn close_seat(&mut self, seat: SeatId) {
         self.next.retain(|key, _| key.seat != seat);
         self.layers.retain(|key, _| key.seat != seat);
     }

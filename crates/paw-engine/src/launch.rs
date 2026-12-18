@@ -359,7 +359,7 @@ pub(crate) fn chase(events: &mut EventBuf, clips: &ClipSet, before: f64) {
         }
         EventKind::NoteControl { .. } | EventKind::AllNotesOff => {}
     });
-    for &kind in clips.switch_before(before) {
+    for &kind in clips.switches.before(before) {
         match kind {
             // A keyswitch held down is started again with the held notes.
             EventKind::NoteOn { key, .. } if held[(key & 127) as usize].0 > 0.0 => {}

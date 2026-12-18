@@ -408,7 +408,7 @@ test(
     utau.phonemes[clip.id] =
       { seq = 1, notes = { { { phoneme = "t", alias = "", start = -30 }, { phoneme = "ih", alias = "", start = 0 } } } }
     utau.own[clip.id] = { ["0:60"] = { { phoneme = "t", tick = -30 * 128 }, { phoneme = "ih", tick = 0 } } }
-    T.keys("\\wtin<CR>)p)p+")
+    T.keys("\\wtin<CR>]p]p+")
     eq(clip:notes()[1].meta.utau.phonemes[2].tick, paw.timegrid.TPQ / 96, "the vowel starts 5/480 of a beat later")
     eq(utau.snapshot().vparts[1].notes[1].offsets, { { index = 1, offset = 5 } }, "the engine moves it 5 ticks")
     T.keys("u")
@@ -447,7 +447,7 @@ test("utau: a phoneme start that moved is sent again when the phonemes arrive, a
   T.keys("\\wtin<CR>")
   T.settle()
   sang(utau.sent_vpart(clip.id).notes[1].pos)
-  T.keys(")p)p+")
+  T.keys("]p]p+")
   T.settle()
   eq(sent_offsets(), { { index = 1, offset = 5 } }, "the engine gets the offset of the phoneme that moved")
   T.keys(">in")
@@ -547,7 +547,7 @@ local UNDER = { 4, 5, 6, 7, 7.9 }
 local contract = dofile("tests/tools/editor_contract.lua")(T)
 
 contract.open_in_place(
-  "utau: Enter on a vocal clip opens the piano roll in place, Ctrl-^ returns, and roll_open split opens it below",
+  "utau: Enter on a vocal clip opens the piano roll in place, Ctrl-^ returns, and editor_open split opens it below",
   {
     {
       what = "the piano roll of a vocal clip",
@@ -743,6 +743,15 @@ test("utau: the curves follow each edit of their clip, and undo and redo move th
       end,
     },
     {
+      what = "a ripple delete before the clip moves the curves with it",
+      act = function(part)
+        paw.opt.ripple = "parts"
+        paw.edit.arrange.delete({ kind = "char", r0 = 1, r1 = 1, c0 = 0, c1 = 2 })
+        paw.opt.ripple = "off"
+        return part, -2
+      end,
+    },
+    {
       what = "a clip trimmed at its start moves its start but not its notes",
       beats = { 5, 6, 7 },
       act = function(part)
@@ -915,7 +924,7 @@ test("utau: opening in OpenUtau writes a .ustx beside the project and says what 
   if not utau.engine.find() then return "skipped: paw-utau-engine not found (set PAW_UTAU_ENGINE)" end
   local export = require("utau.export")
   os.execute("mkdir -p '" .. T.scratch .. "/proj'")
-  paw.project.save(T.scratch .. "/proj/song.json")
+  paw.project.save(T.scratch .. "/proj/song")
   eq(export.open_path(), T.scratch .. "/proj/song.ustx", "beside the project, named after it")
   paw.opt.utau_openutau = ""
   local path, argv = export.open({ dry = true })

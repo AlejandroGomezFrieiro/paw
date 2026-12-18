@@ -166,7 +166,7 @@ test("pick: files opens projects and imports audio", function()
   local dir = T.scratch .. "/pickfiles"
   os.execute("mkdir -p '" .. dir .. "/sub/.hidden'")
   local t = paw.add_part({ name = "Saved" })
-  paw.project.save(dir .. "/song.json")
+  paw.project.save(dir .. "/song")
   T.write_file(dir .. "/notes.json", '{"not": "a project"}')
   os.execute("cp tests/fixtures/tone-mono-8k.wav '" .. dir .. "/sub/take.wav'")
   os.execute("cp tests/fixtures/tone-mono-8k.wav '" .. dir .. "/sub/.hidden/no.wav'")
@@ -177,7 +177,7 @@ test("pick: files opens projects and imports audio", function()
   table.sort(found)
   eq(
     table.concat(found, " "),
-    "audio:sub/take.wav project:song.json",
+    "audio:sub/take.wav project:song/project.toml",
     "projects and audio, not other JSON or hidden files"
   )
 
@@ -198,8 +198,8 @@ test("pick: files opens projects and imports audio", function()
   eq(clips[1].start, 4, "where the cursor is")
   eq(clips[1].kind, "audio", "as audio")
 
-  paw.project.save(dir .. "/import.json")
-  paw.pick.sources:get("files").on_choose({ path = dir .. "/song.json", kind = "project" })
+  paw.project.save(dir .. "/import")
+  paw.pick.sources:get("files").on_choose({ path = dir .. "/song/project.toml", kind = "project" })
   eq(paw.parts()[1].name, "Saved", "a project opens")
 end)
 

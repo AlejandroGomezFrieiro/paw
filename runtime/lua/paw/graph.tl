@@ -6,6 +6,7 @@
 --- the wires, each as one undo step with a message, and `export` and
 --- `import` give and apply the text of a part graph.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local events = require("paw.events")
 local songmaster = require("paw.songmaster")
 local type types = require("paw.types")
@@ -384,11 +385,6 @@ local function output_of(node: integer): integer
   return nil
 end
 
---- The first line of a kernel error, with no place of the code.
-local function clean(err: string): string
-  return (tostring(err):gsub("^runtime error: ", ""):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*"))
-end
-
 --- The message of a new wire from `from` to `to`.
 local function joined(from: types.WireEnd, to: types.WireEnd, before: integer): string
   if from.device then
@@ -426,7 +422,7 @@ local function add_send(from: types.WireEnd, to: types.WireEnd, opts: M.ConnectO
   api.undo_label(nil)
   local ok, err = pcall(api.part_set, part, {sends = sends}) as (boolean, string)
   if not ok then
-    return false, clean(err)
+    return false, messages.reason(err)
   end
   local message = string.format(
     "%s: send s%d to %s at %.1f dB", part_name(part, "name"), #sends, part_name(target, "name"), level
@@ -455,7 +451,7 @@ function M.connect(from: M.End, to: M.End, opts?: M.ConnectOptions): boolean, st
   api.undo_label(nil)
   local ok, added = pcall(api.wire_add, a, b)
   if not ok then
-    return false, clean(added as string)
+    return false, messages.reason(added as string)
   end
   if not added then
     return false,
@@ -505,7 +501,7 @@ function M.disconnect(from: M.End, to: M.End): boolean, string
   api.undo_label(nil)
   local ok, removed = pcall(api.wire_remove, a, b)
   if not ok then
-    return false, clean(removed as string)
+    return false, messages.reason(removed as string)
   end
   if not removed then
     local origin = a.device and string.format("%s %s", device_name(a.device), a.port) or a.node and node_name(a.node)
@@ -618,7 +614,7 @@ function M.set(node: integer, patch: types.NodeChanges, message: string): boolea
   api.undo_label(nil)
   local ok, err = pcall(api.node_set, node, patch) as (boolean, string)
   if not ok then
-    return false, clean(err)
+    return false, messages.reason(err)
   end
   api.undo_label(message)
   return true, message

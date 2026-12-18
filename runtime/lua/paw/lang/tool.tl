@@ -287,15 +287,6 @@ local function in_runtime(file: string, dir: string): boolean
   return (file:find("^runtime/lua/" .. dir) or file:find("/runtime/lua/" .. dir, 1, true)) ~= nil
 end
 
---- Whether `problem` is the shadow of the global `paw` in a module of the
---- runtime. These modules take the global through `partial.Paw`, because a
---- declaration cannot name the global: the check does not count it.
-local function takes_global(problem: types.LangProblem): boolean
-  return problem.kind == "warning"
-    and problem.msg == "variable shadows previous declaration of 'paw'"
-    and in_runtime(problem.file, "paw/")
-end
-
 --- The Teal configuration of the source tree in `root` (tlconfig.lua): the
 --- directories with declarations and modules (`include_dir`), and the file
 --- that declares the global names (`global_env_def`).
@@ -359,7 +350,7 @@ local function check(request: types.LangRequest, search: Search): types.LangAnsw
   local seen: {string: boolean} = {}
   local function add(item: types.LangProblem)
     local id = item.file .. ":" .. item.line .. ":" .. item.col .. ":" .. item.msg
-    if not seen[id] and not takes_global(item) then
+    if not seen[id] then
       seen[id] = true
       out[#out + 1] = item
     end

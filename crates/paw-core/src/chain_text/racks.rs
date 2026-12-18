@@ -37,8 +37,9 @@ fn each_line_of(node: &mut TextNode, f: &mut dyn FnMut(Option<&str>, &mut Option
     each_line(&mut node.body, f);
 }
 
-/// Each node of a body, at any depth.
-fn each_node(body: &mut Body, f: &mut dyn FnMut(&mut TextNode)) {
+/// Call `f` on each node of `body`, at any depth: the nodes inside each
+/// split too.
+pub(super) fn each_node(body: &mut Body, f: &mut dyn FnMut(&mut TextNode)) {
     let nodes: Vec<&mut TextNode> = match &mut body.content {
         Content::Nodes(nodes) => nodes.iter_mut().collect(),
         Content::Branches(branches) => branches.iter_mut().flat_map(|branch| branch.nodes.iter_mut()).collect(),
@@ -169,7 +170,7 @@ fn kept_lines(node: &TextNode, schema: &Schema) -> (HashSet<String>, Vec<KeptLin
             }
         }
         for modulator in node.body.mods.iter().flat_map(|mods| &mods.modulators) {
-            let kind = if modulator.kind == "macro" { LineKind::Macro } else { LineKind::Modulator };
+            let kind = if super::values::is_macro(modulator) { LineKind::Macro } else { LineKind::Modulator };
             add(modulator.trivia.span.line, &modulator.id, kind, &modulator.keeps);
         }
     }

@@ -7,7 +7,7 @@ local type Editor = contracts.Editor
 
 --- `:editor [name]` and its picker: open the clip of the focused editor,
 --- else the clip under the cursor, in another editor of its kind. From a
---- window of an editor (`\v`), the other editor takes the window.
+--- window of an editor (`<Space>ve`), the other editor takes the window.
 local record M
 end
 
@@ -82,6 +82,8 @@ command.define(
   function(ctx: command.Context): command.Result M.run(ctx.args[1] as string) end,
   {
     desc = "Open the clip in an editor of its kind: `editor pianoroll`; without a name, a picker of its editors",
+    key = "<leader>ve",
+    hint = "Show the clip in another editor of its kind, in this window",
     complete = function(): {string}
       local clip = subject_clip()
       local out: {string} = {}

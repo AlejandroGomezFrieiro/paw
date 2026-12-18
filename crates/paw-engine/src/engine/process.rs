@@ -9,15 +9,15 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use paw_types::TempoMap;
 
 use crate::device::ProcessCtx;
-use crate::midi_out::MidiOut;
+use crate::midi_out::{Message, MidiOut, MidiOutQueue};
 use crate::record::PUNCH_EPS;
 use crate::slot::PartSlot;
 
 use super::click::{CLICK_FRAMES, Count};
 use super::clock::Clock;
+use super::clock_out::ClockBlock;
 use super::device_rt::DeviceRt;
 use super::guarded::Guarded;
-use super::msg::Garbage;
 use super::schedule::{SchedEntry, Schedule};
 use super::part::{KeyRt, PartRt};
 use super::work::{Block, Work, fader};
@@ -75,6 +75,7 @@ impl Engine {
         self.publish_transport();
         self.play_preview(&mut left[..total], &mut right[..total]);
         self.feed_monitor(&left[..total], &right[..total]);
+        self.wake_midi_out();
         let ns = u64::try_from(began.elapsed().as_nanos()).unwrap_or(u64::MAX);
         self.shared.blocks.record(ns, total);
         self.shared.processed.fetch_add(1, Relaxed);
@@ -93,6 +94,7 @@ impl Engine {
             self.load_input(input, channels, done, n);
             self.capture(n, cut.start);
             self.stamp_midi_out(callback_ns, done);
+            self.send_clock(&cut);
             self.click_at = done;
             let counts = self.counts();
             let (out_l, out_r) = (&mut left[done..done + n], &mut right[done..done + n]);
@@ -140,8 +142,8 @@ impl Engine {
     /// The next block, of at most `left` frames, from the play position.
     ///
     /// While playing, a block ends early on the frame where something has
-    /// to happen: the loop's end, a launch, a punch in or out, a state
-    /// lane's point. Each is one [`Cut::end_on`].
+    /// to happen: the loop's end, a launch, a punch in or out, the point of
+    /// a state lane or of a switch. Each is one [`Cut::end_on`].
     fn cut_block(&mut self, left: usize) -> Cut {
         let mut n = left.min(MAX_BLOCK);
         if let Some(count) = self.count.as_ref().filter(|c| !c.started) {
@@ -177,14 +179,14 @@ impl Engine {
         // A punched take starts and stops capturing on the frame.
         if let Some((from, to)) = self.take.as_ref().and_then(|t| t.punch) {
             for edge in [from, to] {
-                if edge - start > PUNCH_EPS {
+                if edge.is_finite() && edge - start > PUNCH_EPS {
                     cut.end_on(clock.frames_on(edge).max(1));
                 }
             }
         }
-        // A state changes on its point's frame.
-        if self.has_states
-            && let Some(beat) = self.next_state_point(start)
+        // A state or a switch changes on its point's frame.
+        if self.has_steps
+            && let Some(beat) = self.next_step_point(start)
         {
             cut.end_on(clock.frames_on(beat));
         }
@@ -194,6 +196,14 @@ impl Engine {
             clock.beat_after(cut.n)
         };
         cut
+    }
+
+    /// Wake the thread that sends MIDI out when this callback left
+    /// messages for it.
+    fn wake_midi_out(&self) {
+        if let Some(out) = self.midi_out.as_deref().filter(|out| out.has_messages()) {
+            out.wake_reader();
+        }
     }
 
     /// When the block that starts `done` frames into this callback is
@@ -207,6 +217,38 @@ impl Engine {
                 + self.shared.output_latency() as f64;
             self.heard_ns = callback_ns + ((done as f64 / sr + late) * 1e9) as u64;
         }
+    }
+
+    /// The song's clock for the ports that get it, as late as the block
+    /// is heard.
+    fn send_clock(&mut self, cut: &Cut) {
+        let Some(out) = self.midi_out.as_deref_mut().map(MidiOutQueue::producer) else {
+            return;
+        };
+        let ports = self.clock_out.ports;
+        if ports.keys().is_empty() {
+            return;
+        }
+        let block = ClockBlock {
+            clock: self
+                .map
+                .as_deref()
+                .filter(|_| self.playing)
+                .map(|map| Clock::new(map, &self.head, self.sample_rate)),
+            start: cut.start,
+            end: cut.end,
+            seeks: self.seeks,
+        };
+        let ns_per_frame = 1e9 / self.sample_rate;
+        let heard = self.heard_ns;
+        self.clock_out.block(&block, |frame, clock| {
+            let at = heard + (frame as f64 * ns_per_frame) as u64;
+            for &port in ports.keys() {
+                if out.push(MidiOut { at, port, message: Message::Clock(clock) }).is_err() {
+                    crate::event::count_dropped();
+                }
+            }
+        });
     }
 
     /// After a block: the count-in counts it, a take notes the loop's
@@ -228,6 +270,7 @@ impl Engine {
         if self.playing {
             if wrap {
                 self.head.put(self.loop_start);
+                self.clock_out.wrap();
             } else {
                 self.head.advance(cut.n, cut.end);
             }
@@ -271,7 +314,7 @@ impl Engine {
             && !leaving.mix(left, right, true)
             && let Some(gone) = self.preview_leaving.take()
         {
-            self.discard(Garbage::Preview(gone));
+            self.discard(gone);
         }
         let Some(preview) = self.preview.as_deref_mut() else {
             self.shared.preview_id.store(0, Relaxed);
@@ -283,7 +326,7 @@ impl Engine {
             .preview_id
             .store(if more { preview.id } else { 0 }, Relaxed);
         if !more && let Some(gone) = self.preview.take() {
-            self.discard(Garbage::Preview(gone));
+            self.discard(gone);
         }
     }
 
@@ -353,6 +396,8 @@ impl Engine {
             sleep: self.sleep,
             meter_fall: (-(n as f32) / (sr as f32 * METER_FALL_SECONDS)).exp(),
             loudness: self.loudness,
+            strip_meter: self.strip_meter,
+            strip_spec: self.strip_spec,
             capturing: playing && self.take.as_ref().is_some_and(|take| take.captures_at(start)),
         }
     }
@@ -547,7 +592,7 @@ impl Engine {
         if t.midi_out == 0 {
             return;
         }
-        let Some(out) = self.midi_out.as_deref_mut() else {
+        let Some(out) = self.midi_out.as_deref_mut().map(MidiOutQueue::producer) else {
             return;
         };
         let ns_per_frame = 1e9 / self.sample_rate;
@@ -556,8 +601,7 @@ impl Engine {
             let message = MidiOut {
                 at: self.heard_ns + (ev.frame as f64 * ns_per_frame) as u64,
                 port: t.midi_out,
-                form: t.midi_out_form,
-                kind: crate::midi_out::on_channel(ev.kind, channel),
+                message: Message::Event { form: t.midi_out_form, kind: ev.kind.on_channel(channel) },
             };
             if out.push(message).is_err() {
                 crate::event::count_dropped();

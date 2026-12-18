@@ -14,6 +14,8 @@ use std::path::Path;
 
 pub(crate) use blake3::Hash;
 
+use crate::model::SourceHash;
+
 /// From this size a file is memory-mapped and hashed on the rayon pool.
 /// Under it, one thread reads as fast as the disk and the page cache give
 /// (a 53 MB file was no faster on 8 threads: bench/media.md).
@@ -26,6 +28,11 @@ const WINDOW: usize = 64 << 20;
 /// The hash of the bytes of the file at `path`.
 pub fn file(path: &Path) -> io::Result<Hash> {
     file_from(path, PARALLEL_MIN)
+}
+
+/// The name of the source in the file at `path`: the hash of its bytes.
+pub(crate) fn source(path: &Path) -> io::Result<SourceHash> {
+    file(path).map(SourceHash::from)
 }
 
 /// As [`file`], with the size from which the file is hashed on all cores.

@@ -18,12 +18,14 @@ pub mod engine;
 pub mod envelope;
 pub mod event;
 pub mod guard;
+pub mod helper;
 pub mod host;
 pub mod launch;
 pub mod local_time;
 pub mod midi;
 pub mod midi_filter;
 pub mod midi_out;
+mod midi_thread;
 pub mod pool;
 pub mod priority;
 pub mod preview;
@@ -46,7 +48,7 @@ pub use device::{
 pub use engine::{
     BlockStats, BlockSummary, Delay, DeviceLoudness, Engine, EngineHandle, KeyBuf, KeyRt, MAX_BLOCK,
     MAX_DELAY, MAX_DEVICES, MAX_INPUTS, MAX_SLOTS, Msg, OutBufs, OutRt, Patience, QueueFull, SchedEntry,
-    Schedule, SendRt, Shared, PartRt, Waker, WorkClock, key_buf, out_bufs,
+    Schedule, SendRt, Shared, PartRt, StripMeter, Waker, WorkClock, key_buf, out_bufs,
 };
 pub use event::{Event, EventBuf, PART_EVENTS};
 pub use local_time::{LocalTime, Place};

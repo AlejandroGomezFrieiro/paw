@@ -1,12 +1,14 @@
 //! The drawing of a picker: the query line, the list and the line of keys,
 //! as operations on cells. Lua draws the preview pane beside the list.
 
-use paw_scene::cells::fit;
+use paw_scene::cells::{fit, text_width};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::Picker;
 use super::matcher::{self, Mode};
+
+use crate::cast;
 
 /// Where a picker draws, as Lua gives it: the area of the float inside its
 /// box and the part of the screen that it may draw on.
@@ -61,29 +63,15 @@ mod style {
     pub(super) const MATCH: &str = "PickMatch";
 }
 
-fn width_of(text: &str) -> i32 {
-    paw_scene::cells::text_width(text)
-}
-
-/// `n` cells as a column of the screen.
-fn cells(n: usize) -> i32 {
-    i32::try_from(n).unwrap_or(i32::MAX)
-}
-
-/// `n` columns as a count: none when `n` is not above 0.
-fn count_of(n: i32) -> usize {
-    usize::try_from(n).unwrap_or(0)
-}
-
 fn char_width(ch: char) -> i32 {
     let mut buf = [0; 4];
-    width_of(ch.encode_utf8(&mut buf))
+    text_width(ch.encode_utf8(&mut buf))
 }
 
 /// The last bytes of `text` that fit `room - 1` bytes, after `…`: the end
 /// of a query too long for its line.
 fn tail(text: &str, room: i32) -> String {
-    let keep = usize::try_from(room - 1).unwrap_or(0);
+    let keep = cast::count(room - 1);
     let mut from = text.len().saturating_sub(keep);
     while !text.is_char_boundary(from) {
         from += 1;
@@ -135,19 +123,19 @@ impl Picker {
         let (w, h) = (area.w, area.h);
         let mut ops = vec![Op::Fill { x: 0, y: 0, w, h, ch: Some(' '), style: style::NORMAL }];
         let count = self.count();
-        let used = width_of(&self.prompt);
+        let used = text_width(&self.prompt);
         ops.push(Op::Text { x: 0, y: 0, text: self.prompt.clone(), style: Some(style::PROMPT) });
-        let count_width = width_of(&count);
+        let count_width = text_width(&count);
         let room = (w - used - count_width - 2).max(1);
-        let shown = if width_of(&self.query) > room { tail(&self.query, room) } else { self.query.clone() };
-        let typed = width_of(&shown);
+        let shown = if text_width(&self.query) > room { tail(&self.query, room) } else { self.query.clone() };
+        let typed = text_width(&shown);
         ops.push(Op::Text { x: used, y: 0, text: shown, style: Some(style::NORMAL) });
         ops.push(Op::Text { x: w - count_width, y: 0, text: count, style: Some(style::COUNT) });
         ops.push(Op::Cursor { x: used + typed, y: 0 });
-        ops.push(Op::Text { x: 0, y: 1, text: area.rule.repeat(count_of(w)), style: Some(style::BORDER) });
+        ops.push(Op::Text { x: 0, y: 1, text: area.rule.repeat(cast::count(w)), style: Some(style::BORDER) });
 
         let list_w = area.list_width;
-        let rows = count_of(h - 2 - i32::from(self.footer.is_some()));
+        let rows = cast::count(h - 2 - i32::from(self.footer.is_some()));
         self.rows = Some(rows);
         self.scroll_to_selection(rows);
 
@@ -165,7 +153,7 @@ impl Picker {
         for row in 0..rows {
             let at = self.top + row;
             let Some(found) = self.matches.get(at) else { break };
-            let y = 2 + cells(row);
+            let y = 2 + cast::column(row);
             let selected = at == self.selected;
             if selected {
                 ops.push(Op::Fill { x: 0, y, w: list_w, h: 1, ch: None, style: style::SELECTED });
@@ -208,7 +196,7 @@ fn matched(ops: &mut Vec<Op>, x: i32, y: i32, text: &str, positions: &[usize], w
     if positions.is_empty() {
         return;
     }
-    let limit = if width_of(text) > width { width - 1 } else { width };
+    let limit = if text_width(text) > width { width - 1 } else { width };
     let mut col = 0;
     let mut next = positions.iter().peekable();
     for (at, ch) in text.char_indices() {

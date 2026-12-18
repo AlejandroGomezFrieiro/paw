@@ -106,7 +106,7 @@ test("a state lane keeps its states and points in the project and through undo",
   eq(lane:add_state({ name = "loud", params = { gain = -6 } }), 1, "a state of the same name is replaced")
 
   local saved = {
-    paw.project.save(T.scratch .. "/states.json"),
+    paw.project.save(T.scratch .. "/states"),
     paw.project.save(T.scratch .. "/states-folder"),
   }
   for _, path in ipairs(saved) do

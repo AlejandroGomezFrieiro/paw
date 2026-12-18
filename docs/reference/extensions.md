@@ -523,6 +523,7 @@ The kind tells how its data is saved, and this is the job of the extension.
 | Field | Value |
 | --- | --- |
 | `title`, `letter` | the name of the kind, and its letter |
+| `can` | what its clips can do, for the commands that need it: a list of words such as `{ "fade", "notes" }`. A new word gets its message with `paw.clip_kinds.capabilities:put(word, "can be cut")`. See [What a command needs](lua-commands.md#what-a-command-needs) |
 | `gives` | the stream kind of what the clip plays: `midi` (default), `audio` or a stream kind of an extension |
 | `schema` | optional: the fields of the data, as the schema of a parameter gives them, by name. `paw.api.kinds_list` gives it, so a tool outside paw can read and change the data. A kind without a schema is read only for such a tool |
 | `version` | the version of the data, 1 if not given |
@@ -549,6 +550,8 @@ The functions of a kind must be fast, and each one stops after `paw.opt.clip_kin
 | `paw.clip_kinds.compile(clip)` | compiles the data again. One undo step |
 | `paw.clip_kinds.describe(clip)` | `Film clip · intro.mp4`, or `film (no extension here defines it)` |
 | `paw.clip_kinds.list()`, `spec(name)` | the kinds. `paw.kinds.remove("clip", name)` takes one away |
+| `paw.clip_kinds.can(kind, word)` | true when the clips of the kind can do `word` |
+| `paw.clip_kinds.refusal(word)` | the message for a clip that can't: `only audio clips fade` |
 
 #### The look of a clip
 
@@ -685,7 +688,8 @@ A module whose source file starts with the doc tag `@internal` is for the runtim
 | `paw.cmdline.ran(line)` | records a command line that the extension ran for the user. `@:` runs it again, and it goes in the history of `:` |
 | `paw.cmdline.history` | the history of each prompt. `remember(name, line)` adds a line, `lines(name)` gives the list of one prompt, `all()` gives every list, and `set(name, lines)` replaces a list |
 | `paw.ui.input(opts, on_submit)` and `paw.ui.prompt()` | `input` opens a prompt on the command line. `prompt` gives the state of the prompt that is open (the text before and after the caret, the candidates and the preview) for a view that draws its own, or nil when no prompt is open |
-| `paw.ui.grab_keys(fn)` and `paw.ui.release_keys()` | take every key and every pasted text, and give them back. The extension that takes them owns them. A second extension that takes them goes over the first, and the first has them again when the second releases them or unloads. When the first releases them while the second holds them, the second keeps them. The grabber is one for each seat: an unload gives the keys back in each seat that the extension took them in |
+| `paw.ui.grab_keys(fn)` and `paw.ui.release_keys()` | take every key and every pasted text, and give them back. The extension that takes them owns them. Each seat has a stack of grabs: a prompt, a menu or another extension that takes the keys later goes on top, and when the grab on top goes, the grab below it has the keys again. When the extension releases its grab under another, the one on top keeps the keys. An unload gives the keys back in each seat that the extension took them in |
+| `paw.ui.grab(fn, cancel)`, `paw.ui.grabbed()` and `paw.ui.overlaid()` | `grab` puts a grab on the stack of the seat and gives it: `fn(key, pasted)` gets every key while it is on top, and `grab:release()` takes it off. `cancel()` runs when paw ends the grab itself, for example when `:` opens the command line while the Lua heap is full. `grabbed` gives the grab on top, or nil. `overlaid` is true while a float, a hover or a grab takes the keys before the view |
 | `paw.messages.push_sink(fn)` and `paw.messages.pop_sink()` | take the messages of `paw.notify`. `fn(text, level)` gets each message, and paw does not keep, log or show it. The extension that pushes a sink owns it, and its unload pops it. A pop takes off only the sink of the extension that calls it, wherever that sink is in the stack |
 | `paw.render.tags`, `paw.render.ranges`, `paw.render.status` and `paw.render.cancel` | the tags of rendered files, the named ranges, the render that runs and its cancel. They are in `paw.render` only |
 | `paw.theme.palette` and `paw.canvas.palette` | the colors of the terminal and of the window |

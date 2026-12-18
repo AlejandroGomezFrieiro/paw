@@ -8,6 +8,7 @@
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
 local stack = require("paw.views.stack")
+local util = require("paw.util")
 
 local api = paw.api
 local tb = paw.textbuf
@@ -33,7 +34,7 @@ function M.owner(kind: string, id: string): stack.Owner, string
     if not ok or not c then
       return nil, "no clip " .. id
     end
-    if c.kind ~= "midi" then
+    if not paw.clip_kinds.can(c.kind, "modifiers") then
       return nil, "only MIDI clips have modifiers: " .. c.name .. " is a clip of " .. c.kind
     end
     return {kind = "clip", id = n, part = c.part}
@@ -92,10 +93,6 @@ local function show_errors(name: string, errors: {types.RecipeError})
   paw.qf.set(entries, {title = name, source = "recipe"})
 end
 
-local function plural(n: integer): string
-  return n == 1 and "1 modifier" or n .. " modifiers"
-end
-
 tb.kind(
   "recipe",
   {
@@ -138,7 +135,7 @@ tb.kind(
       end
       return {
         {
-          text = string.format("%s: %s from the recipe", stack.name(owner), plural(#entries)),
+          text = string.format("%s: %s from the recipe", stack.name(owner), util.amount(#entries, "modifier")),
           run = function() stack.set(owner, entries) end,
         },
       }

@@ -781,10 +781,7 @@ local function staff_ink(st, m, p, staff)
       local ext = st.ledger_ext
       local lx0 = round(hx - ext - ((any_shift and dir < 0) and side or 0))
       local lx1 = round(hx + hw + ext + ((any_shift and dir > 0) and side or 0))
-      for pos = -2, low, -2 do
-        out:rect(lx0, round(Y(pos) - st.ledger / 2), lx1 - lx0, st.ledger, colour)
-      end
-      for pos = 10, high, 2 do
+      for _, pos in ipairs(model.ledger_steps(low, high)) do
         out:rect(lx0, round(Y(pos) - st.ledger / 2), lx1 - lx0, st.ledger, colour)
       end
       local acc_at, acc_room = accidentals(st, ev.notes)

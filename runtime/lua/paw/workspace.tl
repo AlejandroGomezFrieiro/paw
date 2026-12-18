@@ -6,8 +6,8 @@
 --   paw.workspace.current()        -- "mix", or nil before the first switch
 --
 -- A workspace is a layout (paw/layout.tl, "Saved layouts"): the defaults
--- name four in `paw.layouts` (record, edit, mix, score), `:workspace.save`
--- writes one to the layouts folder, and `:workspace.save!` keeps one in
+-- name three in `paw.layouts` (record, edit, mix), the notation extension
+-- adds score, `:workspace.save` writes one to the layouts folder, and `:workspace.save!` keeps one in
 -- the project's screen (`workspaces`, and `workspace`, the one the
 -- project opens with). When you leave a workspace, its tabs and windows
 -- stay in memory, so that you come back to them as you left them. Each
@@ -26,18 +26,10 @@ local statusline = require("paw.statusline")
 local pick = require("paw.pick")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type UiModule = require("paw.ui")
-local type KeymapModule = require("paw.keymap")
 
 local type SpecNode = layout.SpecNode
 local type Saved = types.SavedLayout
 
-local record Paw is partial.Paw
-  ui: UiModule
-  keymap: KeymapModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 --- The workspace state of a seat. `current` is the workspace on the
@@ -237,7 +229,12 @@ commands.define(
     end
     choose({name = tostring(name)})
   end,
-  {desc = "Go to a workspace: `workspace mix`; alone, choose one in a picker", complete = complete_names}
+  {
+    desc = "Go to a workspace: `workspace mix`; alone, choose one in a picker",
+    key = "<leader>ww",
+    hint = "Choose a workspace",
+    complete = complete_names,
+  }
 )
 
 --- `:workspace.save` and `:workspace.save!`: with no name, they ask for one.
@@ -273,6 +270,8 @@ commands.define(
   save_command(false),
   {
     desc = "Keep the tabs and windows as a workspace: `workspace.save tracking`; alone, it asks",
+    key = "<leader>ws",
+    hint = "Save the screen as a workspace: type its name",
     complete = complete_names,
   }
 )

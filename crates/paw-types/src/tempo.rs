@@ -29,6 +29,11 @@ pub const MAX_BPM: f64 = 999.0;
 /// tick, well over the rounding of a long song in `f64`.
 pub const EPS: f64 = 1e-9;
 
+/// How close a beat that came through text (a time in Lua, a triplet
+/// written out) must be to a place to be at it: a millionth of a beat, far
+/// under a tick.
+pub const NEAR: f64 = 1e-6;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TempoPoint {
     pub beat: f64,
@@ -360,7 +365,7 @@ impl TempoMap {
 
     /// Whether a bar starts at this beat.
     pub fn is_bar_line(&self, beat: f64) -> bool {
-        (self.bar_start(self.bar_of(beat)) - beat).abs() < 1e-6
+        (self.bar_start(self.bar_of(beat)) - beat).abs() < NEAR
     }
 
     /// A beat as (bar, beat in the bar, fraction of that beat), counting bars

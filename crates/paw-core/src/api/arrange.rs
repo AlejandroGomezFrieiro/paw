@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 
-use mlua::{FromLua, Lua, LuaSerdeExt, Value as LuaValue};
+use mlua::LuaSerdeExt;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -17,11 +17,10 @@ use serde_json::{Value, json};
 use crate::keymap::{Binding, Change, Done, Edit, Level, Object, Operator, Region, RegionKind, Repeat, Said, Typing, part_of, set_part};
 use crate::model::{Id, NestId, Project};
 use crate::rows::{Lens, RowMap, WindowTime, no_block, skipped_words};
-use crate::session::{ClipOpts, ClipTime, EPS, Fields, Moved, Notice, PasteMove, PastePlace, Pasted, Session, TakesData, clip_shown, taken as taken_words};
+use crate::session::{RippleMode, Timeline, ClipSnapshot, ClipTime, DeviceSnapshot, EPS, Moved, Notice, PartSnapshot, PasteMove, PastePlace, Pasted, Pieces, Range, Register, Session, clip_shown, taken as taken_words};
 use crate::view_state::WindowId;
 use crate::view_state::{AutoName, AutoPlace, Cursor, beat_of, tick_of};
 
-use super::kind_data::KindOptions;
 use super::typed::{Data, Many, Raw};
 use super::keymap::Shape;
 use super::{LuaResult, Shared, to_lua};
@@ -46,7 +45,7 @@ struct PasteSpot {
     beat: f64,
     /// `paw.opt.ripple`.
     #[serde(default)]
-    ripple: bool,
+    ripple: RippleMode,
 }
 
 /// A message of an edit, and whether it is a warning.
@@ -75,11 +74,6 @@ impl From<Notice> for NoticeOut {
     }
 }
 
-/// A snapshot or a clip that Lua gives, as a table of fields.
-fn fields(lua: &Lua, value: LuaValue) -> mlua::Result<Fields> {
-    lua.from_value(value)
-}
-
 /// The seconds of the window that `time` describes, for the rules of
 /// [`ClipTime`].
 fn seconds_in(session: &Session, time: WindowTime) -> impl Fn(f64, f64) -> f64 + '_ {
@@ -91,18 +85,14 @@ functions! {
     /// each piece of its clips, with its takes, its start counted from
     /// `from`. `time` is the time of the window (`paw.time`): `{ clip }` in
     /// a subproject with its own time, else `{ origin }`.
-    /// @type function(part: integer, from: number, to: number, time?: types.WindowTime): {types.Meta}
-    fn arrange_copy(lua, sh, part: Id, from: f64, to: f64, time: Option<Data<WindowTime>>) -> Raw {
-        let copy = sh.session.borrow().arrange_copy(part, (from, to), time.map(|t| t.0).unwrap_or_default()).lua()?;
-        to_lua(lua, &copy).map(Raw)
+    fn arrange_copy(_, sh, part: Id, from: f64, to: f64, time: Option<Data<WindowTime>>) -> Vec<ClipSnapshot> {
+        sh.session.borrow().arrange_copy(part, (from, to), time.map(|t| t.0).unwrap_or_default()).lua()
     }
     /// The piece of clip `id` from beat `from` to beat `to` of the window as
     /// a snapshot, at its place in the window; nil when the clip has nothing
     /// there. With `takes`, the snapshot holds the takes of the piece.
-    /// @type function(id: integer, from: number, to: number, takes?: boolean, time?: types.WindowTime): types.Meta
-    fn clip_piece(lua, sh, id: Id, from: f64, to: f64, takes: Option<bool>, time: Option<Data<WindowTime>>) -> Raw {
-        let piece = sh.session.borrow().clip_piece(id, (from, to), takes.unwrap_or(false), time.map(|t| t.0).unwrap_or_default()).lua()?;
-        to_lua(lua, &piece).map(Raw)
+    fn clip_piece(_, sh, id: Id, from: f64, to: f64, takes: Option<bool>, time: Option<Data<WindowTime>>) -> Option<ClipSnapshot> {
+        sh.session.borrow().clip_piece(id, (from, to), takes.unwrap_or(false), time.map(|t| t.0).unwrap_or_default()).lua()
     }
     /// Empty part `part` from beat `from` to beat `to`, and cut the clips
     /// that reach across either end: each clip stays as what is left of
@@ -113,9 +103,22 @@ functions! {
         sh.session.borrow_mut().arrange_clear(part, (from, to), only.as_ref(), time.map(|t| t.0).unwrap_or_default()).lua()
     }
     /// Move each clip of part `part` that starts at or after beat `from` by
-    /// `by` beats, not before the start of the song.
+    /// `by` beats, not before the start of the song, and the points of its
+    /// curve and state lanes after `from`. With `by` below 0, the points
+    /// from `from + by` to `from` go, but the last of them moves to
+    /// `from + by`.
     fn arrange_ripple(_, sh, part: Id, from: f64, by: f64) -> () {
         sh.session.borrow_mut().arrange_ripple(part, from, by).lua()
+    }
+    /// After the parts `parts` of an edit in window `window` moved by
+    /// `from` and `by` (`arrange_ripple`), move the rest of the timeline of
+    /// the window as the mode of `paw.opt.ripple` says: the other parts,
+    /// the marks, the regions and the tempo map. Gives whether it moved.
+    /// @type function(window: integer, parts: {integer}, from: number, by: number, mode: types.RippleMode): boolean
+    fn arrange_ripple_timeline(_, sh, window: WindowId, parts: Vec<Id>, from: f64, by: f64, mode: Data<RippleMode>) -> bool {
+        let map = super::rows::row_map(&sh, window);
+        let timeline = Timeline { nest: map.nest.map(NestId), time: map.time };
+        sh.session.borrow_mut().ripple_timeline(mode.0, timeline, &parts, from, by).lua()
     }
     /// Put the register value `value` at the cursor that `spot` gives,
     /// `count` times one after another (`paw.edit.arrange.paste`). Parts go
@@ -144,10 +147,8 @@ functions! {
     }
     /// The beats from the start of the first piece of a register of pieces
     /// to the end of its last piece: the stretch that a paste of it fills.
-    /// @type function(value: types.Meta): number
-    fn pieces_span(lua, _sh, value: Raw) -> f64 {
-        let value: Value = lua.from_value(value.0)?;
-        Ok(crate::session::pieces_span(value.get("pieces").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default()))
+    fn pieces_span(_, _sh, value: Data<Pieces>) -> f64 {
+        Ok(crate::session::pieces_span(&value.0.pieces))
     }
     /// `n` with the word for its unit, as `%g` writes the number: "4
     /// beats", "1 beat", "0.5 beats" (`paw.util.amount`).
@@ -171,37 +172,21 @@ functions! {
     /// (from 1) among the parts of its place, in the subproject `nest` or
     /// the song. Gives the part and what it says of the routes that it
     /// could not keep.
-    /// @type function(snap: types.Meta, index?: integer, nest?: integer): integer, {string}
-    fn part_restore(lua, sh, snap: Raw, index: Option<usize>, nest: Option<u64>) -> Many<(Id, Vec<String>)> {
-        let snap = fields(lua, snap.0)?;
+    fn part_restore(_, sh, snap: Data<PartSnapshot>, index: Option<usize>, nest: Option<u64>) -> Many<(Id, Vec<String>)> {
+        let snap = snap.0;
         let restored = sh.session.borrow_mut().part_restore(&snap, index, nest.map(NestId)).lua()?;
         Ok(Many((restored.id, restored.warnings)))
     }
-    /// Add a clip to part `part` from its snapshot (`Clip:snapshot`).
-    /// @type function(snap: types.Meta, part: integer): integer
-    fn clip_restore(lua, sh, snap: Raw, part: Id) -> Id {
-        let LuaValue::Table(snap) = snap.0 else {
-            return Err(mlua::Error::runtime("a clip snapshot is a table"));
-        };
-        let opts = lua.create_table()?;
-        for pair in snap.pairs::<LuaValue, LuaValue>() {
-            let (key, value) = pair?;
-            let skip = matches!(&key, LuaValue::String(name) if matches!(&*name.as_bytes(), b"muted" | b"takes"));
-            if !skip {
-                opts.raw_set(key, value)?;
-            }
-        }
-        let KindOptions(opts) = KindOptions::<ClipOpts>::from_lua(LuaValue::Table(opts), lua)?;
-        let muted = snap.get::<Option<bool>>("muted")?.unwrap_or(false);
-        let takes = snap.get::<Option<Data<TakesData>>>("takes")?.map(|takes| takes.0);
-        sh.session.borrow_mut().clip_put(part, opts, muted, takes).lua()
+    /// Add a clip to part `part` from its snapshot (`Clip:snapshot`). A
+    /// field that `types.ClipSnapshot` does not name is left out.
+    fn clip_restore(_, sh, snap: Data<ClipSnapshot>, part: Id) -> Id {
+        sh.session.borrow_mut().clip_restore(snap.0, part).lua()
     }
     /// Add a device to part `part` from its snapshot (`Device:snapshot`),
     /// at the end of the chain or at `index` (from 1). Gives the device and
     /// what it says of the routes that it could not keep.
-    /// @type function(snap: types.Meta, part: integer, index?: integer): integer, {string}
-    fn device_restore(lua, sh, snap: Raw, part: Id, index: Option<usize>) -> Many<(Id, Vec<String>)> {
-        let snap = fields(lua, snap.0)?;
+    fn device_restore(_, sh, snap: Data<DeviceSnapshot>, part: Id, index: Option<usize>) -> Many<(Id, Vec<String>)> {
+        let snap = snap.0;
         let restored = sh.session.borrow_mut().device_restore(&snap, part, index).lua()?;
         Ok(Many((restored.id, restored.warnings)))
     }
@@ -359,7 +344,7 @@ impl Plan {
 
 /// Copy the stretch of `plan` on each of its parts into a register value,
 /// and with `removes` take it out: what follows moves up with `ripple`.
-fn take_time(session: &mut Session, plan: &Plan, removes: bool, ripple: bool) -> anyhow::Result<Taken> {
+fn take_time(session: &mut Session, plan: &Plan, removes: bool, ripple: RippleMode, timeline: Timeline) -> anyhow::Result<Taken> {
     let mut rows = Vec::with_capacity(plan.parts.len());
     for &(part, at) in &plan.parts {
         rows.push(match at {
@@ -367,17 +352,20 @@ fn take_time(session: &mut Session, plan: &Plan, removes: bool, ripple: bool) ->
             None => Vec::new(),
         });
     }
-    let first = rows.first().and_then(|row| row.first()).and_then(|clip| clip.get("name")).and_then(Value::as_str).map(str::to_owned);
+    let first = rows.first().and_then(|row| row.first()).and_then(|clip| clip.fields.name.clone());
     if removes {
+        let mut rippled = Vec::new();
         for &(part, at) in &plan.parts {
             let Some((span, time)) = at else { continue };
             session.arrange_clear(part, span, None, time)?;
-            if ripple {
+            if ripple.is_on() {
                 session.arrange_ripple(part, span.1, span.0 - span.1)?;
+                rippled.push(part);
             }
         }
+        session.ripple_timeline(ripple, timeline, &rippled, plan.span.1, plan.span.0 - plan.span.1)?;
     }
-    Ok(Taken { value: json!({ "kind": "range", "length": plan.span.1 - plan.span.0, "rows": rows }), first })
+    Ok(Taken { value: Register::Range(Range { length: plan.span.1 - plan.span.0, rows }).to_value()?, first })
 }
 
 /// The words when the cursor is on a part open in place with no block
@@ -434,7 +422,8 @@ pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, shape: &Shap
     }
     let taken = {
         let mut session = sh.session.borrow_mut();
-        let result = take_time(&mut session, &plan, builtin.removes(), shape.native.ripple);
+        let timeline = Timeline { nest: map.nest.map(NestId), time: map.time };
+        let result = take_time(&mut session, &plan, builtin.removes(), shape.native.ripple, timeline);
         if builtin.removes() {
             let clip = names_clip.then(|| result.as_ref().ok().and_then(|taken| taken.first.clone())).flatten().filter(|name| !name.is_empty());
             session.doc.undo_label(None);

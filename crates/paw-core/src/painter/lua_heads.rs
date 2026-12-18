@@ -14,7 +14,8 @@ use serde::Deserialize;
 
 use super::{Decline, HeadCells};
 use crate::model::Id;
-use crate::view_state::WindowId;
+use crate::closing::Closing;
+use crate::view_state::{SeatId, WindowId};
 
 /// A row whose head Lua draws: its part, and the curve lane that it shows
 /// (none for the row of the part or of the master).
@@ -100,6 +101,12 @@ pub(crate) struct LuaDrawn {
     pub moving: bool,
 }
 
+impl Closing for LuaHeads {
+    fn forget_window(&mut self, seat: SeatId, window: WindowId) {
+        self.windows.forget_window(seat, window);
+    }
+}
+
 impl LuaHeads {
     /// Take the heads that Lua draws in `window` now, in place of the
     /// heads that it drew before. Gives the index of each head of `asks`
@@ -171,11 +178,6 @@ impl LuaHeads {
     /// the kept cells: the head shows the state as of its draw.
     pub(crate) fn reads_moving(&self, window: WindowId) -> bool {
         self.windows.get(&window).is_some_and(|rows| rows.values().any(|head| head.moving))
-    }
-
-    /// Forget the heads of `window`, which closed.
-    pub(crate) fn forget_window(&mut self, window: WindowId) {
-        self.windows.remove(&window);
     }
 
     /// Forget the cells of each kept head: a highlight group changed. The

@@ -1,6 +1,7 @@
 --- What the kernel can do with the keys of the seat until the next turn of
---- Lua (crates/paw-core/src/keymap/seats.rs). At the end of each turn,
---- this module gives the kernel the shape of the focused view when the
+--- Lua (crates/paw-core/src/keymap/seats.rs). At the end of each turn, in
+--- each seat in which Lua ran (paw/turn.tl), this module gives the kernel
+--- the shape of the focused view of the seat when the
 --- kernel can take its keys: then a count, the keys of a mapping that
 --- waits for more keys, a mapping to a built-in action (`j`, `k`, `gg`,
 --- `G`, `w`, `b`, `<C-o>`, `<C-i>`, `zl`, `zh`, `zi`, `zo` in the arrange
@@ -8,7 +9,7 @@
 --- the motion or the text object after it in the arrange view (`dd`,
 --- `yj`, `dw`, `cic`; `d` and `y` on the range of visual mode), the operators
 --- `d` and `y` with a motion of the piano roll (`dd`, `3dd`, `dj`, `yl`), the edits `x`, `p` and `P` of
---- both views, `+`, `-`, `[` and `]` on a note of the piano roll, and `u`
+--- both views, `+`, `-`, `{` and `}` on a note of the piano roll, and `u`
 --- and `Ctrl-r`, and the actions over the boxes of a window that shows a
 --- surface (`box.*`, `surface.scroll`; paw/defaults/surface.tl) run with
 --- no call into Lua. In a text buffer, so do its
@@ -24,21 +25,9 @@ local keymap = require("paw.keymap")
 local motion = require("paw.motion")
 local options = require("paw.options")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type CursorModule = require("paw.cursor")
-local type ScopeModule = require("paw.scope")
-local type StatuslineModule = require("paw.statusline")
-local type UiModule = require("paw.ui")
 local layout = require("paw.layout")
 local surface = require("paw.surface")
-
-local record Paw is partial.Paw
-  cursor: CursorModule
-  scope: ScopeModule
-  statusline: StatuslineModule
-  ui: UiModule
-end
-local paw = (_G as {string: Paw}).paw
+local turn = require("paw.turn")
 
 local opt = options.opt
 
@@ -70,7 +59,7 @@ end
 --- operators, the edits and visual mode to Lua.
 local function plain_arrange(): boolean
   local ui = paw.ui
-  if ui.focused ~= "arrange" or ui.float or ui.hovered or ui.grabber then
+  if ui.focused ~= "arrange" or ui.overlaid() then
     return false
   end
   return not (paw.cursor.lens and paw.cursor.lens())
@@ -82,7 +71,7 @@ end
 local function surface_window(): integer
   local ui = paw.ui
   local name = ui.focused
-  if not name or ui.float or ui.hovered or ui.grabber or not surface.shows(name) then
+  if not name or ui.overlaid() or not surface.shows(name) then
     return nil
   end
   local win = layout.current()
@@ -143,7 +132,7 @@ function M.shape(): types.Native
     window = win and win.id or text_window or rows and rows.id or M.roll_window(),
     mixer = mixer,
     cell = win and cursor_cell() or nil,
-    ripple = opt.ripple,
+    ripple = opt.ripple as types.RippleMode,
     clip_length = opt.clip_length,
   }
 end
@@ -153,5 +142,7 @@ end
 function M.turn()
   api.keymap_native(keymap.kernel_may_take() and M.shape() or nil)
 end
+
+turn.on("kernel keys", M.turn)
 
 return M

@@ -81,7 +81,7 @@ end)
 
 test("in the piano roll, v with a count takes the notes in the cell under the cursor", function()
   T.start()
-  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, false
+  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, "off"
   local notes = { "60 0+0.1", "60 0.5+0.1", "60 0.8+0.1", "60 1+0.25" }
   T.check_keys(
     roll_fixture(notes, "60@0"),
@@ -99,7 +99,7 @@ end)
 
 test("a block selection takes in the cursor's cell too", function()
   T.start()
-  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, false
+  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, "off"
   local notes = { "60 0+0.1", "60 0.8+0.1", "61 0.8+0.1", "62 0.8+0.1", "60 1+0.25" }
   T.check_keys(
     roll_fixture(notes, "60@0"),
@@ -182,7 +182,7 @@ end)
 
 test("de takes the latest end of the notes that share a last cell", function()
   T.start()
-  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, false
+  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, "off"
   T.check_keys(
     roll_fixture({ "60 0+0.9", "64 0+1", "62 0.95+0.05" }, "60@0"),
     "de",
@@ -193,7 +193,7 @@ end)
 
 test("e in the piano roll stands on the last cell of the note, and ve and de take the whole note", function()
   T.start()
-  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, false
+  paw.opt.grid, paw.opt.note_grid, paw.opt.ripple = 1, 0.25, "off"
   local notes = { "60 0+0.9", "60 0.95+0.05" }
   T.check_keys(
     roll_fixture(notes, "60@0"),

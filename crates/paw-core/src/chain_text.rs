@@ -17,7 +17,8 @@ pub(crate) mod lane_wires;
 pub(crate) mod print;
 pub(crate) mod producers;
 mod racks;
-mod values;
+pub(crate) mod values;
+pub(crate) mod words;
 
 use anyhow::{Context as _, Result, bail};
 use chain_syntax::{Document, Schema, Severity, VERSION_1, Value};
@@ -29,7 +30,6 @@ use crate::model::ids::{DefId, NodeId};
 use crate::model::racks::RackDef;
 use crate::model::owner::OwnerRef;
 use crate::session::Session;
-pub(crate) use apply::Plan;
 pub(crate) use graph::{GraphApplied, GraphApplyOptions};
 
 /// One diagnostic of a text, as `paw.chain` and the command line give it.

@@ -20,6 +20,7 @@
 ---   paw.opt.autosave = 60     -- seconds from a change to its copy; 0 turns them off
 ---   :recover                  -- list what was left behind, and open one
 local api = require("paw.api")
+local turn = require("paw.turn")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local messages = require("paw.messages")
@@ -28,15 +29,14 @@ local timers = require("paw.timers")
 local fs = require("paw.fs")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type objects = require("paw.objects")
 
---- What `paw.import_audio` takes, as far as a take needs it.
+--- What `paw.import_audio` (paw/defaults/clips.lua) takes, as far as a take needs it.
 local record ImportOptions
   start: number
   part: integer
 end
-
+local type ImportAudio = function(file: string, opts: ImportOptions): objects.Clip
 --- What `:recover` lists: a copy, a backup or a take. `path` is the
 --- project's file (nil when it was never saved), or the take's name.
 --- `older` holds the older copies of the same session, newest first.
@@ -91,28 +91,10 @@ local record RecoverOptions
   force: boolean
 end
 
-local record Pick
-  metamethod __call: function(self: Pick, spec: contracts.PickSource<Item>)
-end
-
-local record Ui
-  page: function(title: string, lines: {string})
-end
-
 local record Files
   is_dir: function(path: string): boolean
   path: function(path: string): string
 end
-
-local record Paw is partial.Paw
-  project: objects.Project
-  command: contracts.Command
-  parts: function(): {objects.Part}
-  pick: Pick
-  ui: Ui
-  import_audio: function(file: string, opts: ImportOptions): objects.Clip
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Choice = Choice
@@ -131,10 +113,6 @@ local record M
   alive: function(pid: integer, started?: integer): boolean
   --- Wait until the copies that the kernel writes are on the disk.
   wait: function()
-  --- Send the events of the changes until now to their handlers:
-  --- `paw.flush`, which paw/init.lua sets from a higher layer. Nil before
-  --- the start.
-  flush: function()
 end
 
 local env = api.env()
@@ -305,7 +283,7 @@ function M.recover(file: string, opts?: RecoverOptions)
   if not ok then
     error(failed, 0)
   end
-  M.flush()
+  turn.flush()
   copied = nil
   M.offered = nil
   source = not opts.as_path and ended(note) and opened or nil
@@ -324,6 +302,22 @@ function M.recover(file: string, opts?: RecoverOptions)
   paw.notify("recovered " .. what .. ": save it to keep it")
 end
 
+--- Open the file `path`, which ends in `.json`. paw keeps a project as a
+--- folder, so the folder of the same name without `.json` opens through
+--- `open` when it is a project. Else the file opens as a copy of a
+--- project, as `:recover` opens one, and paw says why when it cannot.
+function M.open_json(path: string, open: function(folder: string))
+  local folder = path:gsub("%.[jJ][sS][oO][nN]$", "")
+  if paw.project.is_folder(folder) then
+    open(folder)
+    return
+  end
+  local ok, err = pcall(M.recover, path) as (boolean, string)
+  if not ok then
+    paw.notify("could not open " .. path .. ": " .. messages.reason(err), "error")
+  end
+end
+
 local function readable(file: string): boolean
   local handle = io.open(file)
   if handle then
@@ -338,7 +332,7 @@ end
 function M.alternatives(path: string): {Alternative}
   local out: {Alternative} = {}
   if paw.project.is_folder(path) or (paw.files and (paw.files as Files).is_dir(path)) then
-    path = (paw.files as Files).path((tostring(path):gsub("/+$", ""):gsub("/project%.toml$", ""))) .. "/project.toml"
+    path = (paw.files as Files).path(fs.project_folder(tostring(path))) .. "/project.toml"
   end
   for _, copy in ipairs(api.project_backup_list(M.dir).copies) do
     local time, file = copy.note.time or 0, copy.file
@@ -386,7 +380,7 @@ local function guarded(open: Load): Load
       M.offered = nil
       return
     end
-    local reason = tostring(err):gsub("^[^:]*:%d+: ", ""):gsub("^runtime error: ", "")
+    local reason = messages.reason(err)
     if M.offer(tostring(path), reason:match("^[^\n]*")) > 0 then
       error(reason .. "\n(`:recover` offers its backup or safety copy)", 0)
     end
@@ -574,7 +568,7 @@ function M.import_take(file: string): objects.Clip
       part = t
     end
   end
-  local clip = paw.import_audio(file, {start = 0, part = part and part.id})
+  local clip = (paw.import_audio as ImportAudio)(file, {start = 0, part = part and part.id})
   paw.notify(
     string.format(
       "imported the take %s: %.1f beats on part “%s”", file:match("([^/]+)$"), clip.length, clip:part().name
@@ -613,10 +607,11 @@ end
 local function items_of(list: {Choice}): {Item}
   local items: {Item} = {}
   for i, item in ipairs(list) do
-    local where = item.path
-      and (
-        (item.path:match("[^/]+$") or item.path) .. "  (" .. (item.path:match("^(.*)/[^/]*$") or ".") .. ")"
-      ) or "(never saved)"
+    local where = "(never saved)"
+    if item.path then
+      local shown = item.take and item.path or fs.project_folder(item.path)
+      where = (shown:match("[^/]+$") or shown) .. "  (" .. (shown:match("^(.*)/[^/]*$") or ".") .. ")"
+    end
     local text = string.format(
       "%d  %s%s  %s",
       i,

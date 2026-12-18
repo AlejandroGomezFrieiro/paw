@@ -13,6 +13,7 @@ use crate::keymap::{MixerMotion, Mode, part_of};
 use crate::mixer::rows::{self, StripRow};
 use crate::mixer::title::{self, RowText};
 use crate::mixer::{Area, Decline, Frame, Here, Hit, Kept, Look, Pen, Placed, RowMark, StripLive, paint, repaint};
+use crate::painter::canvas::Canvas;
 use crate::model::graph::{Role, Routes};
 use crate::model::{Id, Part, Project};
 use crate::painter::{LiveOverlay, hue_groups, is_folder, is_group, part_colour};
@@ -267,7 +268,7 @@ fn with_frame<R>(sh: &Shared, window: &MixerWindow, draw: impl FnOnce(&mut Pen<'
     let highlights = sh.screen.highlights.borrow();
     let styles = |name: &str| highlights.get(name);
     let mut grid = sh.screen.grid.borrow_mut();
-    let mut pen = Pen { surface: &mut *grid, styles: &styles, hits: Vec::new(), origin: (body.x, body.y) };
+    let mut pen = Pen { canvas: Canvas { cells: &mut *grid, styles: &styles }, hits: Vec::new(), origin: (body.x, body.y) };
     let area = Area { x: body.x, y: body.y, w: body.w, h: body.h, clip: body.intersect(&clip) };
     Ok(draw(&mut pen, &look, area, &frame))
 }

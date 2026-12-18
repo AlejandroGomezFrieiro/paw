@@ -41,6 +41,7 @@ local api = require("paw.api")
 local events = require("paw.events")
 local options = require("paw.options")
 local slices = require("paw.slices")
+local turn = require("paw.turn")
 
 local record M
   --- The size of the heap in kB over which the end of a turn starts the
@@ -267,5 +268,7 @@ function M.turn()
   end
   tell_bounds()
 end
+
+turn.on("collector", M.turn)
 
 return M

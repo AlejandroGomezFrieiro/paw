@@ -199,14 +199,9 @@ test("thousands of parts and the warnings they bring stay usable", function()
   for i = 1, 1200 do
     api.part_add({ name = "T" .. i })
   end
-  local said_count, notify = 0, paw.notify
-  paw.notify = function(...)
-    said_count = said_count + 1
-    return notify(...)
-  end
-  T.after(function() paw.notify = notify end)
+  local before = #paw.ui.messages()
   paw.flush()
-  paw.notify = notify
+  local said_count = #paw.ui.messages() - before
   eq(said_count >= 2 and said_count <= 6, true, "a few warnings and how many more, not hundreds: " .. said_count)
   eq(#paw.parts(), 1200, "paw.parts() lists them all")
   eq(#api.part_list(), 1200, "and so does the api")
@@ -274,18 +269,18 @@ test("a yank and a paste say how many beats they took, in the singular for one",
   t:add_clip({ name = "tune", start = 16, length = 16, notes = { { pitch = 60, start = 0, length = 1 } } })
   paw.cursor.set_part(t)
   paw.cursor.set_beat(20)
-  paw.opt.grid, paw.opt.ripple = 1, false
+  paw.opt.grid, paw.opt.ripple = 1, "off"
   api.undo_checkpoint()
   T.keys("vicy")
   eq(said("info"), "yanked 16 beats", "the yank of a clip of 16 beats")
   T.keys("0P")
-  eq(said("info"), "pasted 16 beats", "and its paste")
+  eq(said("info"), "pasted 16 beats at 1.1.00 · 0:00.000", "and its paste, at the exact place")
   eq(T.layout(t), "tune@0+16 tune@16+16", "which put the clip at the start")
   paw.cursor.set_beat(40)
   T.keys("vy")
   eq(said("info"), "yanked 1 beat", "one beat")
   T.keys("P")
-  eq(said("info"), "pasted 1 beat", "and its paste")
+  eq(said("info"), "pasted 1 beat at 11.1.00 · 0:20.000", "and its paste")
 end)
 
 test("Ctrl-^ goes back to what the window showed before, from a text buffer too", function()

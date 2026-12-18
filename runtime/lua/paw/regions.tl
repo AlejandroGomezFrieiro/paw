@@ -4,13 +4,6 @@ local util = require("paw.util")
 local command = require("paw.command")
 local derived = require("paw.derived")
 local marks = require("paw.marks")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type SelectionModule = require("paw.selection")
-local type UiModule = require("paw.ui")
-local type objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
-local type RulerModule = require("paw.ruler")
 
 --- A region: a named time of the song, from `beat` for `length` beats.
 --- `id` is its own for good, `color` a color of the theme or nil, and
@@ -53,17 +46,6 @@ local record Render
   ranges: {string: Range}
 end
 
-local record Paw is partial.Paw
-  selection: SelectionModule
-  keymap: KeymapModule
-  ui: UiModule
-  cursor: CursorModule
-  time: objects.Time
-  transport: objects.Transport
-  ruler: RulerModule
-end
-local paw = (_G as {string: Paw}).paw
-
 --- A region in the tree (`paw.regions.tree`): the region, its level (1 at
 --- the top), its place among its siblings (1 for the first), the region
 --- around it (nil at the top) and the regions inside it, in order of time.
@@ -81,7 +63,7 @@ end
 --- edit is.
 ---
 ---   :region Verse           a region over the selection, or over the loop
----   )r and (r               the next region at the same level, the one before
+---   ]r and [r               the next region at the same level, the one before
 ---   :region.loop Verse      loop a region
 ---   :region.move Chorus +8  8 bars later, with the regions, marks and key changes inside
 ---
@@ -661,7 +643,12 @@ command.define(
     end
     input({prompt = "Region name: ", label = "Make a region"}, function(name: string) add_region(from, to, name) end)
   end,
-  {desc = "Make a region over the selection, or over the loop, asking for its name"}
+  {
+    desc = "Make a region over the selection, or over the loop, asking for its name",
+    key = "<leader>rn",
+    mode = {"n", "x"},
+    hint = "Make a region over the selection or the loop: type its name",
+  }
 )
 
 command.define(
@@ -746,6 +733,8 @@ command.define(
   function(ctx: Context): Result remove_region(ctx, false) end,
   {
     desc = "Remove the region the cursor is in, or the one named: `region.remove Verse`; its clips, the marks and the regions inside it stay",
+    key = "<leader>rX",
+    hint = "Remove the region the cursor is in; its clips stay",
     complete = names,
   }
 )
@@ -871,13 +860,13 @@ end
 command.define(
   "region.next",
   function(ctx: Context): Result step_region(ctx, 1) end,
-  {desc = "Go to the next region at the level of the one the cursor is in (`)r`)"}
+  {desc = "Go to the next region at the level of the one the cursor is in (`]r`)"}
 )
 
 command.define(
   "region.prev",
   function(ctx: Context): Result step_region(ctx, -1) end,
-  {desc = "Go to the region before, at the level of the one the cursor is in (`(r`)"}
+  {desc = "Go to the region before, at the level of the one the cursor is in (`[r`)"}
 )
 
 command.define(
@@ -904,6 +893,8 @@ command.define(
   end,
   {
     desc = "Set the playback loop to the region at the cursor, or to the one named, and turn looping on: `region.loop Verse`",
+    key = "<leader>rl",
+    hint = "Set the playback loop to the region the cursor is in",
     complete = names,
   }
 )

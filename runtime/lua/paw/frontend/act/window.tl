@@ -7,6 +7,7 @@ local api = require("paw.api")
 local events = require("paw.events")
 local util = require("paw.util")
 local commands = require("paw.commands")
+local autosave = require("paw.autosave")
 local type objects = require("paw.objects")
 local type MidifileModule = require("paw.midifile")
 local type RenderModule = require("paw.render")
@@ -14,7 +15,7 @@ local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 local band_entries = require("paw.frontend.state").band_entries
 
-local paw = host.paw
+local lua = host.lua
 local A = M.act
 local project_text = host.project_text
 local render_module = host.render_module
@@ -97,7 +98,7 @@ function A.keys(keys: string)
   -- Keys typed in the main window are not for a view in a window of its
   -- own, which sends its own (`paw.canvas.key`): they go to the window
   -- that had the keyboard before.
-  if paw.canvas.open_views[paw.ui.focused] and not paw.ui.float and not paw.ui.grabber then
+  if paw.canvas.open_views[paw.ui.focused] and not paw.ui.float and not paw.ui.grabbed() then
     paw.canvas.back(paw.ui.focused)
   end
   paw.keymap.feed(keys)
@@ -159,12 +160,14 @@ function A.drop(paths: {string}, row?: integer, beat?: number): Dropped
   local out: Dropped = {clips = {}, refused = 0}
   local sounds, midis: {string}, {string} = {}, {}
   for _, path in ipairs(paths) do
-    if paw.is_audio_file(path) then
+    if lua.is_audio_file(path) then
       sounds[#sounds + 1] = path
     elseif paw.midifile.is_midi_file(path) then
       midis[#midis + 1] = path
-    elseif path:lower():match("%.json$") or paw.project.is_folder(path) then
+    elseif paw.project.is_folder(path) then
       out.open = out.open or path
+    elseif path:lower():match("%.json$") then
+      autosave.open_json(path, function(folder: string) out.open = out.open or folder end)
     else
       out.refused = out.refused + 1
       paw.notify(
@@ -195,7 +198,7 @@ function A.drop(paths: {string}, row?: integer, beat?: number): Dropped
     end
   end
   for _, path in ipairs(sounds) do
-    local ok, got = pcall(paw.import_audio, path, {part = part, start = start})
+    local ok, got = pcall(lua.import_audio, path, {part = part, start = start})
     if ok then
       local clip = got as objects.Clip
       out.clips[#out.clips + 1] = clip.id

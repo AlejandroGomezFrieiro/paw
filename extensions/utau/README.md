@@ -118,8 +118,8 @@ A vocal part is a kind of part (`paw.part_kinds`).
   the graphical window tell who sings.
 - Enter, or a double click in the graphical window, on a clip of a vocal part opens the piano roll, with the rows and
   the keys of the singer (see [The piano roll](#the-piano-roll)). The roll
-  opens in the same window, and `Ctrl-^` shows the arrange view again. With
-  `paw.opt.roll_open = "split"`, it opens in a window of its own beside the
+  opens in the same window, and `zw` shows the arrange view again. With
+  `paw.opt.editor_open = "split"`, it opens in a window of its own beside the
   arrange view.
 - In insert mode of the arrange view (`i`), `u` inserts a vocal clip at
   the cursor, and Enter after it opens it in the piano roll. On a part that
@@ -153,7 +153,7 @@ vocal clip, the roll has these rows and keys:
 | `\w`, `\L` | type the lyrics of the notes, or open the lyric sheet of the clip |
 | the header | the singer of the part (`no singer yet` before you choose one) |
 | ruler row `sung` | the state of each phrase: `waiting`, `rendering`, `draft`, `sung` or `failed` |
-| phoneme row, `)p` `(p` | the phonemes that the engine sang for each note. `+` `-` move the chosen phoneme 5 ticks of 480 to a beat later or earlier, `c` types it, and `x` gives back the phoneme of the phonemizer |
+| phoneme row, `]p` `[p` | the phonemes that the engine sang for each note. `+` `-` move the chosen phoneme 5 ticks of 480 to a beat later or earlier, `c` types it, and `x` gives back the phoneme of the phonemizer |
 | `~` | switches the vibrato of the note on or off |
 | `\S` | chooses the singer of the part from a list |
 | `gh` | sings the note under the cursor |
@@ -348,8 +348,6 @@ piano roll work but nothing sings, and an offline render tells you so.
 - For tempo ramps in OpenUtau, the engine and the `.ustx` export change a ramp
   into steps of a quarter beat, and an
   import away from the start of the song keeps the tempo map of the song.
-- Curves do not follow a clip through a ripple delete
-  (`paw.opt.ripple`), and the pieces after the cut move without their curves.
 - Curves do not go with a part of a clip, so when you yank and paste a time
   that cuts a clip, the paste has its notes but not its curves.
 

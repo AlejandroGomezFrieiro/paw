@@ -66,18 +66,7 @@ local record M
   completers: registry.Registry<Completer>
 end
 
--- What this module reads of `paw`, which paw/init.lua makes. A module of the
--- runtime in Teal does not see the global `paw`: runtime/types/paw.d.tl
--- declares it from these modules. The modules in Lua type their parts in
--- their doc comments (`partial.Paw`); the rest is here.
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type LimitModule = require("paw.limit")
-local type FormatsModule = require("paw.formats")
-local type CursorModule = require("paw.cursor")
-local record State
-  command_uses: {string: integer}
-end
+local type ExModule = require("paw.ex")
 --- The payload of `command.pre` and `command.post`.
 local record Ran
   name: string
@@ -86,37 +75,15 @@ local record Ran
 end
 local command_pre: events.Event<Ran> = events.event("command.pre")
 local command_post: events.Event<Ran> = events.event("command.post")
---- paw/ex.tl, as far as this module calls it: paw/ex.tl requires this
---- module, so this one names only the part it calls.
-local record Ex
-  range: function(string): Range, string
-  exec: function(string, Context): Result...
-  complete_range: function(string): {Entry}
-  complete_pattern: function(string): {Entry}
+--- The part of `paw.state` (paw/init.lua, kept by the kernel) that this module keeps.
+local record State
+  command_uses: {string: integer}
+end
+local function kept_state(): State
+  return paw.state as State
 end
 -- paw/ui.tl names this module's types (through paw/layout.tl), so this
 -- one declares only the part of it that it reads.
-local record Ui
-  views: registry.Registry<contracts.View>
-end
-
---- `paw.pick` (paw/pick.tl, which requires this module): the pickers
---- by name, which `:pick` completes.
-local record Pick
-  sources: registry.Registry<contracts.PickEntry>
-end
-
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: Ui
-  pick: Pick
-  state: State
-  limit: LimitModule
-  ex: Ex
-  formats: FormatsModule
-  cursor: CursorModule
-end
-local paw = (_G as {string: Paw}).paw
 
 M.specs = command_registry.specs
 local specs = M.specs
@@ -134,6 +101,7 @@ end
 local last: Adjustable
 local about: string -- what the command that runs says it worked on
 local running = 0 -- how many commands run inside each other
+local unadjustable = false -- the command that runs says that this run has no parameters
 
 M.define = command_registry.define
 M.owner = command_registry.owner
@@ -162,15 +130,16 @@ function M.used(name: string)
   if not specs:get(name) then
     return
   end
-  local uses = paw.state.command_uses or {}
+  local state = kept_state()
+  local uses = state.command_uses or {}
   uses[name] = math.min((uses[name] or 0) + 1, 1000)
-  paw.state.command_uses = uses
+  state.command_uses = uses
 end
 
 --- The number of times that `used` counted a command.
 function M.uses(name: string): integer
-  local uses = paw.state.command_uses
-  return uses is {string: integer} and uses[name] or 0
+  local uses = kept_state().command_uses
+  return uses and uses[name] or 0
 end
 
 M.list = command_registry.list
@@ -216,7 +185,31 @@ function M.unknown(name: string): string
     )
 end
 
+--- Give `c` what `needs` asks for: the part at the cursor, and the clip
+--- of `c.clip_id` or at the cursor, of a kind that can do `needs.clip`
+--- when it is a word. Gives the message that says what is missing, or nil.
+local function supply(needs: contracts.CommandNeeds, c: Context): string
+  if needs.part then
+    c.part = paw.cursor.part()
+    if not c.part then
+      return "no part selected"
+    end
+  end
+  if needs.clip then
+    c.clip = c.clip_id and paw.clip(c.clip_id) or paw.cursor.clip()
+    if not c.clip then
+      return "no clip under the cursor"
+    end
+    local word = needs.clip
+    if word is string and not paw.clip_kinds.can(c.clip.kind, word) then
+      return paw.clip_kinds.refusal(word)
+    end
+  end
+end
+
 --- Run a command. `args` is a table of arguments. `ctx` adds fields such as `count`.
+--- A command that needs what is not there (`opts.needs`) does not run,
+--- and the message says what is missing.
 function M.run<C is Context>(name: string, args?: Args, ctx?: C): Result
   local spec = specs:get(name)
   if not spec and name is string then
@@ -241,6 +234,7 @@ function M.run<C is Context>(name: string, args?: Args, ctx?: C): Result
   local before: integer
   if running == 0 and spec.adjust then
     about = nil
+    unadjustable = false
     if not api.undo_pending() then
       before = api.undo_current()
     end
@@ -249,6 +243,11 @@ function M.run<C is Context>(name: string, args?: Args, ctx?: C): Result
   if refused then
     error(refused, 0)
   end
+  local missing = spec.needs and supply(spec.needs, c)
+  if missing then
+    paw.notify(missing, "warn")
+    return nil
+  end
   events.emit(command_pre, {name = name, command = command, args = c.args})
   running = running + 1
   local ok, result = pcall(paw.limit.named, "the command `" .. name .. "`", spec.run, c) as (boolean, Result)
@@ -256,7 +255,7 @@ function M.run<C is Context>(name: string, args?: Args, ctx?: C): Result
   if not ok then
     error(result, 0)
   end
-  if before and api.undo_pending() then
+  if before and api.undo_pending() and not unadjustable then
     last = {
       name = name,
       args = util.merge(c.args as {string: Arg}, {}) as Args,
@@ -444,6 +443,14 @@ function M.about(text: string)
   about = text
 end
 
+--- A command that can be adjusted calls this from its handler when the form
+--- that runs has no parameters to change (`clip.warp` has them for `onsets`
+--- only). `<leader>.` does not open for this run.
+---   paw.commands.not_adjustable()
+function M.not_adjustable()
+  unadjustable = true
+end
+
 --- What the panel of `<leader>.` shows: the title, the parameters of the
 --- last command that can be adjusted, and their values now. Nil when there
 --- is no such command.
@@ -593,8 +600,8 @@ end
 
 --- Split a range from the start of a command line. Returns the range and
 --- the rest. The range is nil when there is no range. When the range names
---- nothing, an error message replaces the rest.
-function M.range(line: string): Range, string
+--- nothing, the third value is an error message, and there is no rest.
+function M.range(line: string): Range, string, string
   return paw.ex.range(line)
 end
 
@@ -610,7 +617,7 @@ function M.exec(line: string, ctx?: Context): Result...
       return
     end
   end
-  return paw.ex.exec(line, ctx)
+  return paw.ex.exec(line, ctx as ExModule.Context)
 end
 
 -- Completion ------------------------------------------------------------------

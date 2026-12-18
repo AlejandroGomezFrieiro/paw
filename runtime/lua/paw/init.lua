@@ -26,8 +26,6 @@ paw.messages = messages
 paw.cmdline = require("paw.cmdline")
 
 local events = require("paw.events")
-local kernel_events = require("paw.events.kernel")
-local changes = require("paw.changes")
 paw.on, paw.once, paw.off, paw.emit = events.on, events.once, events.off, events.emit
 paw.events = events
 -- The descriptors of the kernel's events declare their names.
@@ -42,21 +40,20 @@ paw.hooks = require("paw.hooks")
 -- Before anything that keeps state of its own for each terminal and window.
 paw.seats = require("paw.seats")
 
--- Timers (paw/timers.tl): `paw.defer`, `paw.every`, `paw.cancel`, and
--- `paw.timers.waiting`, which an extension's unload reads.
+-- Timers (paw/timers.tl): `paw.defer`, `paw.every`, `paw.cancel`,
+-- `paw.after_turn`, and `paw.timers.waiting`, which an extension's unload reads.
 local timers = require("paw.timers")
 paw.timers = timers
 paw.defer, paw.every, paw.cancel, paw.wait = timers.defer, timers.every, timers.cancel, timers.wait
+paw.after_turn = timers.after_turn
 
 -- Long work in slices between keys (paw/slices.tl): `paw.slices(name, step)`.
 paw.slices = require("paw.slices")
 -- The garbage collector runs at all times (paw/collector.tl).
-local collector = require("paw.collector")
---- What the kernel can do with the next keys (paw/keymap/native.tl), once the runtime has started.
-local keys_native
--- What paw works out from the project (paw/derived.tl): `settle` gives it
--- the events of the kernel before it sends them.
-local derived = require("paw.derived")
+require("paw.collector")
+-- The end of a turn, its steps and the change events (paw/turn.tl).
+local turn = require("paw.turn")
+paw.flush = turn.flush
 
 -- The command registry (paw/command.tl): `paw.command(name, fn, opts)`
 -- defines a command, and `paw.command.alias(alias, target)` gives it
@@ -217,20 +214,6 @@ paw.state = setmetatable({}, {
   __newindex = function(_, key, value) api.state_set(key, value) end,
 })
 
---- Say what the kernel warns of: a few at most, and how many more there
---- are (in the log), when one edit warns of thousands of things.
-local function warn()
-  local list = api.warnings()
-  for i, warning in ipairs(list) do
-    if i <= 5 then
-      paw.notify(warning, "warn")
-    else
-      api.log(warning, "warn")
-    end
-  end
-  if #list > 5 then paw.notify(string.format("and %d more warnings, in the log", #list - 5), "warn") end
-end
-
 -- Entry points the kernel calls. Not part of the scripting interface. Each
 -- has one row in the table of the kernel (`paw.api.kernel_entries`): the
 -- kernel decides by its kind whether the call may start while the Lua heap
@@ -242,143 +225,158 @@ paw._kernel = K
 --- (paw/modifier_kinds.tl).
 function K.modifier_jobs(jobs, first) return paw.modifier_kinds.run_jobs(jobs, first) end
 
+--- The modules that paw starts, in order, after the kernel is ready. An
+--- entry is a module, or `{ module, as = "field" }` that also puts it at
+--- `paw.<field>`, or `{ name = ..., call = fn }`. `after` names the entries
+--- that must start first, with the reason in `why`: `start` stops paw with
+--- a message when the list breaks one.
+local STARTUP = {
+  { name = "theme", call = function() paw.ui.theme(require("paw.theme").groups) end },
+  { "paw.statusline", as = "statusline" },
+  { name = "status", call = function() paw.status = paw.statusline.status end, after = { "paw.statusline" } },
+  "paw.views.arrange",
+  "paw.views.status",
+  "paw.views.cmdline",
+  "paw.views.mixer",
+  "paw.views.devices",
+  "paw.views.inspector",
+  "paw.views.pianoroll",
+  "paw.views.eventlist",
+  "paw.views.help",
+  "paw.views.adjust",
+  "paw.views.effect_windows",
+  "paw.views.arrange_description",
+  "paw.views.pianoroll_description",
+  "paw.views.mixer_description",
+  {
+    "paw.roll_draw",
+    as = "roll_draw",
+    after = { "paw.views.pianoroll" },
+    why = "it draws on the piano roll as one of its layers, and names the roll's types",
+  },
+  "paw.views.arrange_mouse",
+  "paw.views.pianoroll_mouse",
+  "paw.views.panels_mouse",
+  { "paw.editor.lanes", as = "editor.lanes" },
+  "paw.editor.command",
+  "paw.editor.scope",
+  "paw.views.pianoroll_lanes",
+  "paw.views.pianoroll_note",
+  "paw.views.pianoroll_takes",
+  "paw.views.pianoroll_stack",
+  "paw.views.pianoroll_singer",
+  "paw.editor.param_lane",
+  { "paw.editor.controls", as = "editor.controls" },
+  { "paw.editor.velocity", as = "editor.velocity" },
+  { "paw.editor.noteline", as = "editor.noteline" },
+  { "paw.editor.takes", as = "editor.takes" },
+  "paw.views.derived_lanes",
+  { "paw.address", as = "address" },
+  { "paw.diagnostic", as = "diagnostic" },
+  { "paw.annotation", as = "annotation" },
+  "paw.locators",
+  { "paw.lsp", as = "lsp" },
+  { "paw.step", as = "step" },
+  "paw.defaults",
+  { name = "layout.setup", call = function() require("paw.layout_commands").setup() end, after = { "paw.defaults" } },
+  { "paw.curves", as = "curves" },
+  { "paw.plot", as = "plot" },
+  { "paw.views.curve", as = "curves.editor", after = { "paw.curves" } },
+  { "paw.complete", as = "complete" },
+  { name = "fx.setup", call = function() paw.fx.setup() end },
+  { name = "routes.setup", call = function() paw.routes.setup() end },
+  { "paw.media", as = "media" },
+  { "paw.bakes", as = "bakes" },
+  { "paw.external", as = "external" },
+  { "paw.render", as = "render" },
+  { "paw.freeze_block", as = "freeze_block" },
+  { "paw.freeze", as = "freeze" },
+  { "paw.bounce", as = "bounce" },
+  { "paw.scope", as = "scope" },
+  { name = "scope.source", call = function() paw.pick.sources:put("scopes", paw.scope.source) end },
+  { "paw.marks", as = "marks" },
+  { "paw.regions", as = "regions" },
+  "paw.ruler_builtin",
+  { "paw.chain", as = "chain" },
+  { "paw.nest", as = "nest" },
+  { name = "nest.source", call = function() paw.pick.sources:put("nests", paw.nest.source) end },
+  "paw.marks.keys",
+  {
+    "paw.workspace",
+    as = "workspace",
+    after = { "layout.setup" },
+    why = "a project's screen is back before the project's workspace opens",
+  },
+  { "paw.insert", as = "insert" },
+  {
+    "paw.views.devices_keys",
+    after = { "paw.insert" },
+    why = "the insert mode of the devices view reads the insert keys",
+  },
+  "paw.views.graph_keys",
+  "paw.template_kinds",
+  "paw.template_keys",
+  "paw.ripple_keys",
+  { "paw.textbuf", as = "textbuf" },
+  "paw.cmdwin",
+  "paw.logfile",
+  "paw.views.partlist",
+  { "paw.views.files", as = "files" },
+  { "paw.recent", as = "recent" },
+  { "paw.shada", as = "shada" },
+  { "paw.learn", as = "learn" },
+  { "paw.remote", as = "remote" },
+  { "paw.scene", as = "scene" },
+  { "paw.autosave", as = "autosave" },
+  { "paw.loading", as = "loading" },
+  { "paw.undofile", as = "undofile" },
+  { "paw.reconnect", as = "reconnect" },
+  { "paw.qf", as = "qf" },
+  "paw.views.qflist",
+  { "paw.ex", as = "ex" },
+  { "paw.export", as = "export" },
+  { "paw.query", as = "query" },
+  { "paw.grep", as = "grep" },
+  "paw.keymap.native",
+  { "paw.action", as = "action" },
+  "paw.structure",
+  { "paw.markdown", as = "markdown" },
+  { "paw.help", as = "help" },
+}
+
+--- Start the entries of `list` in order. Stops paw with a message when an
+--- entry starts before an entry that it names in `after`.
+local function start(list)
+  local started = {}
+  for _, entry in ipairs(list) do
+    if type(entry) == "string" then entry = { entry } end
+    local name = entry.name or entry[1]
+    for _, first in ipairs(entry.after or {}) do
+      if not started[first] then
+        local why = entry.why and " (" .. entry.why .. ")" or ""
+        error(string.format("paw starts %s after %s%s, but %s has not started", name, first, why, first), 0)
+      end
+    end
+    if entry.call then
+      entry.call()
+    else
+      local module = require(entry[1])
+      if entry.as then
+        local place, field = paw, entry.as
+        local head, rest = field:match("^([^.]+)%.(.+)$")
+        while head do
+          place, field = place[head], rest
+          head, rest = field:match("^([^.]+)%.(.+)$")
+        end
+        place[field] = module
+      end
+    end
+    started[name] = true
+  end
+end
+
 function K.startup()
-  paw.ui.theme(require("paw.theme").groups)
-  paw.statusline = require("paw.statusline")
-  paw.status = paw.statusline.status
-  for _, name in ipairs({
-    "arrange",
-    "status",
-    "cmdline",
-    "mixer",
-    "devices",
-    "inspector",
-    "pianoroll",
-    "eventlist",
-    "help",
-    "adjust",
-    "effect_windows",
-  }) do
-    require("paw.views." .. name)
-  end
-  require("paw.views.arrange_description")
-  require("paw.views.pianoroll_description")
-  require("paw.views.mixer_description")
-  -- Insert mode's drawing, which draws on the piano roll as one of its
-  -- layers (paw/roll_draw.tl). It names the roll's types, so the roll
-  -- cannot load it.
-  paw.roll_draw = require("paw.roll_draw")
-  -- What the pointer does in them: the window's gestures, in cells.
-  for _, name in ipairs({ "arrange_mouse", "pianoroll_mouse", "panels_mouse" }) do
-    require("paw.views." .. name)
-  end
-  paw.editor.lanes = require("paw.editor.lanes")
-  require("paw.editor.command")
-  require("paw.views.pianoroll_lanes")
-  require("paw.views.pianoroll_note")
-  require("paw.views.pianoroll_takes")
-  require("paw.views.pianoroll_stack")
-  require("paw.views.pianoroll_singer")
-  require("paw.editor.param_lane")
-  paw.editor.controls = require("paw.editor.controls")
-  paw.editor.velocity = require("paw.editor.velocity")
-  paw.editor.noteline = require("paw.editor.noteline")
-  paw.editor.takes = require("paw.editor.takes")
-  require("paw.views.derived_lanes")
-  paw.address = require("paw.address")
-  paw.diagnostic = require("paw.diagnostic")
-  paw.annotation = require("paw.annotation")
-  require("paw.locators")
-  paw.lsp = require("paw.lsp")
-  -- Step input from a MIDI controller, and the views that take it (paw/step.tl).
-  paw.step = require("paw.step")
-  require("paw.defaults")
-  paw.layout.setup()
-  paw.curves = require("paw.curves")
-  paw.plot = require("paw.plot")
-  paw.curves.editor = require("paw.views.curve")
-  paw.complete = require("paw.complete")
-  paw.fx.setup()
-  paw.routes.setup()
-  paw.media = require("paw.media")
-  paw.bakes = require("paw.bakes")
-  paw.external = require("paw.external")
-  -- Rendering: `paw.render(path, opts)` renders the project to a file, and
-  -- the module has the tags and the render that runs in the background
-  -- (paw/render.tl).
-  paw.render = require("paw.render")
-  -- Freezing parts and blocks of subprojects, and the scope of each
-  -- window: a part of the song.
-  paw.freeze_block = require("paw.freeze_block")
-  paw.freeze = require("paw.freeze")
-  -- Parts rendered into the project as a new audio part (paw/bounce.tl).
-  paw.bounce = require("paw.bounce")
-  paw.scope = require("paw.scope")
-  paw.pick.sources:put("scopes", paw.scope.source)
-  -- The marks of the song and the regions (paw/marks.tl, paw/regions.tl).
-  paw.marks = require("paw.marks")
-  paw.regions = require("paw.regions")
-  -- The rows and the marks that paw puts on the ruler (paw/ruler_builtin.tl).
-  require("paw.ruler_builtin")
-  -- The chain of a part's devices: splits, branches, linked racks (paw/chain.tl).
-  paw.chain = require("paw.chain")
-  -- paw.chain is below the screen (tools/lint/layers.txt): it shows its messages here.
-  paw.chain.say = paw.notify
-  -- Subprojects: parts with a timeline of their own (paw/nest.tl).
-  paw.nest = require("paw.nest")
-  -- paw.nest is below this module (tools/lint/layers.txt): it gets paw.flush here.
-  paw.nest.flush = paw.flush
-  paw.pick.sources:put("nests", paw.nest.source)
-  -- The keys and commands of the marks: they enter subprojects (paw/marks/keys.tl).
-  require("paw.marks.keys")
-  -- Workspaces: a named screen for each task (paw/workspace.tl). It
-  -- follows paw.layout.setup, so that a project's screen is back before
-  -- the project's workspace opens.
-  paw.workspace = require("paw.workspace")
-  -- Insert mode in the arrange view, and what its keys insert (paw/insert.tl).
-  paw.insert = require("paw.insert")
-  -- The keys of the devices view, with its insert mode, which reads the
-  -- insert keys of paw.insert.
-  require("paw.views.devices_keys")
-  -- The graph view of the routes, and its keys and commands.
-  require("paw.views.graph_keys")
-  -- The kinds part and rack, and the commands and keys of templates.
-  require("paw.template_kinds")
-  require("paw.template_keys")
-  -- Listings edited as text (`:e paw://parts`), and the kinds built in.
-  paw.textbuf = require("paw.textbuf")
-  -- The command-line window: `q:`, `q/`, Ctrl-f in a prompt (paw/cmdwin.tl).
-  require("paw.cmdwin")
-  -- `:log`, `:log!`, `:log dump` and the option `loglevel` (paw/logfile.tl).
-  require("paw.logfile")
-  require("paw.views.partlist")
-  paw.files = require("paw.views.files")
-  paw.recent = require("paw.recent")
-  paw.shada = require("paw.shada")
-  paw.learn = require("paw.learn")
-  paw.remote = require("paw.remote")
-  -- What graphical frontends are sent of the views they show (paw/scene.tl).
-  paw.scene = require("paw.scene")
-  paw.autosave = require("paw.autosave")
-  paw.autosave.flush = paw.flush
-  paw.loading = require("paw.loading")
-  paw.undofile = require("paw.undofile")
-  paw.reconnect = require("paw.reconnect")
-  paw.qf = require("paw.qf")
-  require("paw.views.qflist")
-  paw.ex = require("paw.ex")
-  -- `:export`: the plan of the files, the queue and the message at the end
-  -- (paw/export.tl).
-  paw.export = require("paw.export")
-  -- Searching the project: queries over its tree, and its text.
-  paw.query = require("paw.query")
-  paw.grep = require("paw.grep")
-  keys_native = require("paw.keymap.native")
-  paw.action = require("paw.action")
-  require("paw.structure")
-  -- The manual inside the program (`:help`).
-  paw.markdown = require("paw.markdown")
-  paw.help = require("paw.help")
+  start(STARTUP)
   paw.ui.start_ticker()
 
   paw.luadev = require("paw.luadev")
@@ -414,7 +412,7 @@ function K.startup()
     end
     paw.snippet.load_dir(env.config_dir .. "/snippets", "config")
   end
-  warn()
+  messages.say_warnings()
   -- An extension that loads from now on says why in `:extensions`.
   paw.ext.started = true
   -- All modules, extensions and the configuration declared their events
@@ -452,50 +450,31 @@ local function leave_seat()
 end
 paw.seats.on_leave(leave_seat)
 
---- Give `<Esc>` to each grabber that is not the command line's, while
---- that ends it, then drop one that stays.
-local function end_grabbers()
-  for _ = 1, 8 do
-    local grabber = paw.ui.grabber
-    if not grabber or cmdline().grabbing() then return end
-    grabber("<Esc>")
-    if paw.ui.grabber == grabber then break end
-  end
-  if paw.ui.grabber and not cmdline().grabbing() then paw.ui.grabber = nil end
-end
-
 --- A key in the reserve of a full heap: `:` opens the command line also
---- over another grabber (a menu, `:step.learn`), which gets `<Esc>` first,
---- so that its owner ends it.
+--- over another grab (a menu, `:step.learn`): each grab over the prompt
+--- of the command line, or each grab when no prompt is open, ends.
 local function typed_in_reserve(key)
-  if key == ":" and paw.limit.full() then end_grabbers() end
+  if key == ":" and paw.limit.full() then require("paw.grab").cancel_over(cmdline().grab()) end
   paw.keymap.dispatch(key)
 end
 
---- A key of the user, with `dispatch` for it.
+--- A key of the user, with `dispatch` for it. The kernel draws no frame
+--- for a key by itself: the key draws the frame that the setters of state
+--- asked for (paw/keymap.tl), else the whole screen.
 local function typed(key, dispatch)
-  if paw.remote and paw.remote.touch then paw.remote.touch() end
-  paw.keymap.screen_kept = false
-  paw.keymap.screen_moved = false
+  turn.had_input()
+  local redraws = api.ui_redraws()
   if paw.hooks.key(key) then
     -- The keys of a finished command (`dd`, `3>ic`) label the undo step it makes.
     -- Keys typed into a prompt are text, not commands.
-    local keys = not paw.ui.grabber and paw.keymap.pending() .. key
+    local keys = not paw.ui.grabbed() and paw.keymap.pending() .. key
     -- A key acts in the window with the keyboard, with its state.
     paw.layout.settle()
     paw.try(paw.limit.named, "the key " .. key, dispatch, key)
     if keys and paw.keymap.pending() == "" then api.undo_keys(keys) end
   end
   tell_cmdline()
-  -- The kernel draws no frame for a key by itself: the whole screen,
-  -- unless the keymap drew only the lines (the key of a prompt, a key
-  -- that only waits for the next one).
-  if paw.keymap.screen_kept then return end
-  if paw.keymap.screen_moved and not api.ui_whole_asked() then
-    api.ui_moved()
-  else
-    api.ui_redraw()
-  end
+  if api.ui_redraws() == redraws then api.ui_redraw() end
 end
 
 function K.key(key) typed(key, paw.keymap.dispatch) end
@@ -533,7 +512,8 @@ function K.replay(keys)
 end
 
 function K.paste(text)
-  if paw.ui.grabber then paw.ui.grabber(text, true) end
+  local grab = paw.ui.grabbed()
+  if grab then grab.key(text, true) end
 end
 
 --- A paste into the command line runs while the Lua heap is full, as its
@@ -544,7 +524,7 @@ function K.cmdline_paste(text)
 end
 
 function K.mouse(event)
-  if paw.remote and paw.remote.touch then paw.remote.touch() end
+  turn.had_input()
   paw.ui.mouse(event)
 end
 
@@ -555,7 +535,7 @@ function K.animate(name, win, w, h, t) return paw.surface.frame(name, win, w, h,
 --- A press on a box of a surface that the kernel took, or a move of a
 --- drag after it.
 function K.box_press(win, id, event)
-  if paw.remote and paw.remote.touch then paw.remote.touch() end
+  turn.had_input()
   paw.ui.box_pressed(win, id, event)
 end
 
@@ -567,93 +547,10 @@ end
 
 function K.resize(width, height) paw.emit("ui.resized", { width = width, height = height }) end
 
---- Deliver the change events of the edits pushed to the engine until now.
---- @type function()
-local function deliver_rounds()
-  -- Handlers may edit the project and cause more events, so go round until
-  -- it is quiet, with a limit in case two handlers keep triggering each other.
-  -- The kernel pushed the edits of the turn before the first round; the
-  -- edits of the handlers are pushed before each round after it.
-  for round = 1, 64 do
-    if round > 1 then api.flush() end
-    local list = api.events_take()
-    local count = changes.count(list)
-    if count == 0 then return end
-    derived.taken(list)
-    paw.hooks.note(list)
-    events.emit_named(kernel_events.changes, list)
-    for i = 1, count do
-      local name = list.name[i]
-      if name == "changed" then
-        warn()
-        api.ui_redraw()
-      elseif name == "transport.record" or name == "transport.recorded" or name == "transport.lost" then
-        -- What starting a take has to say (a punch range already passed),
-        -- what making its clips had to say (a writer failed), and an input
-        -- that loses sound while it records (the disk falls behind).
-        warn()
-      end
-      if events.heard(name) then paw.emit(name, changes.payload(list, i)) end
-    end
-  end
-  paw.notify("event handlers keep triggering each other; stopped delivering events for this turn", "error")
-end
-
---- `deliver_rounds`, marked as one delivery for the kernel: what the
---- handlers change as a project opens is part of the opening.
-local function deliver() api.events_deliver(deliver_rounds) end
-
---- Push the edits made until now to the engine, and send their change
---- events. The kernel does this at the end of each turn. Call `paw.flush()`
---- to make handlers run sooner.
-function paw.flush()
-  api.flush()
-  deliver()
-end
-
---- The steps of the end of a turn, each with its name for the time limit.
---- Hooks come before the scenes: `edit.before` may take the turn back, and
---- the scenes sent after it must show what stayed. A step that fails does
---- not stop the steps after it.
-local turn_steps = {
-  { "the commands of the kernel", function() paw.keymap.take_done() end },
-  { "an event handler", deliver },
-  { "the end of a turn", function() paw.hooks.turn() end },
-  {
-    "sending scenes",
-    function()
-      if paw.scene then paw.scene.turn() end
-    end,
-  },
-  {
-    "sending the state",
-    function()
-      if paw.remote and paw.remote.turn then paw.remote.turn() end
-    end,
-  },
-  {
-    "the keys for the kernel",
-    function()
-      if keys_native then keys_native.turn() end
-    end,
-  },
-  { "the collector", function() collector.turn() end },
-  {
-    "the reader of the keys",
-    function()
-      api.keys_reader_set(paw.keymap.reader(cmdline().reader()))
-      api.keys_to_cmdline(cmdline().grabbing())
-    end,
-  },
-}
-
 --- The kernel's own call at the end of a turn, after it pushed the edits to
---- the engine (docs/reference/the-order-of-a-turn.md).
-function K.close_turn()
-  for _, step in ipairs(turn_steps) do
-    paw.try(paw.limit.named, step[1], step[2])
-  end
-end
+--- the engine, with the seats in which Lua ran in the turn
+--- (docs/reference/the-order-of-a-turn.md).
+function K.close_turn(seats) turn.close(seats) end
 
 --- The kernel read a key of a picker that hears the item under its
 --- selection, and the selection went to another item.
@@ -684,11 +581,18 @@ end
 --- `window` of `width` by `height` cells.
 function K.surface(name, window, width, height) return paw.surface.make(name, window, width, height) end
 
+--- Ask for the whole frame, and give back what a command of the control
+--- socket returned: a command asks for no frame itself.
+local function drawn(...)
+  api.ui_redraw()
+  return ...
+end
+
 --- Calls from the control socket: `eval`, `cmd`, `keys`, what `paw.remote`
 --- offers a connection (`client` is its number), or any `paw.api` function.
 --- Each has the time limit a key has: the window's gestures come this way.
 local function rpc(method, params, client)
-  local offered = paw.remote and paw.remote.methods[method]
+  local offered = paw.remote.methods[method]
   if offered then
     return offered(client or 0, unpack(params))
   elseif method == "eval" then
@@ -705,7 +609,7 @@ local function rpc(method, params, client)
     -- Named by the line, as one typed after `:` is.
     api.undo_label(nil)
     api.undo_label(":" .. line)
-    return paw.commands.exec(line)
+    return drawn(paw.commands.exec(line))
   elseif method == "keys" then
     return paw.keymap.feed(params[1])
   elseif method == "render" then
@@ -721,7 +625,7 @@ end
 --- limit. Its error goes to the connection.
 local function request(method, params, client)
   if type(params) ~= "table" then params = { params } end
-  if paw.remote and paw.remote.touch then paw.remote.touch() end
+  turn.had_input()
   return paw.limit.named("the request `" .. tostring(method) .. "`", rpc, method, params, client)
 end
 
@@ -729,8 +633,8 @@ function K.rpc(method, params, client) return request(method, params, client) en
 
 --- A connection on the control socket closed.
 function K.rpc_closed(client)
-  if paw.remote then paw.remote.closed(client) end
-  if paw.scene then paw.scene.closed(client) end
+  paw.remote.closed(client)
+  paw.scene.closed(client)
   paw.seats.close(client)
 end
 

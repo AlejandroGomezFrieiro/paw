@@ -20,7 +20,8 @@ extension has the steps to try it and the how-to guides.
 | Open as notation | in the window's right-click menu of a MIDI clip |
 
 The domain `<Space>n` (notation) of the leader has the keys that work from
-every view:
+every view, and the extension adds the score workspace to the domain
+`<Space>w`:
 
 | Keys | Command | |
 | --- | --- | --- |
@@ -29,9 +30,10 @@ every view:
 | `<Space>nc` | `score.check` | the pages of the score as they will be exported |
 | `<Space>ne` | `notation.export` | the clip as MusicXML, in a file with its name |
 | `<Space>nE` | `notation.export pdf` | the clip as an engraved PDF, in a file with its name |
+| `<Space>wn` | `workspace score` | the score workspace: a screen with the notation view |
 
-The view opens in the window that you are in, and `Ctrl-^` shows again what
-the window showed. With `paw.opt.roll_open = "split"`, it opens at the bottom
+The view opens in the window that you are in, and `zw` shows the arrange
+view again at the time of the cursor (`zW` shows the whole song). With `paw.opt.editor_open = "split"`, it opens at the bottom
 of the terminal and takes two thirds of the height. In the graphical
 frontend, it opens in a window of its own. `\n` returns to the window before. `:q`, `ZZ` and `Ctrl-w c`
 close the view. When you close its window, the view closes too.
@@ -281,6 +283,8 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `j` `k`, `Ctrl-d` `Ctrl-u` | down, up a line or space; an octave |
 | `w` `b` `e` | next, previous note or rest; end of the note |
 | `W` `B`, `0` `^` `$`, `gg` `G` | next, previous bar; start of the clip, first note, end; the highest, lowest note's line |
+| `zw` `zW` | up to the arrange view at the time of the cursor; and the whole song |
+| `]z` `[z` | the next and the previous clip of the part, as notation |
 | `Enter` | add a note of the chosen value at the cursor, or take away the one there |
 | `x` | delete the note under the cursor |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | sharpen, flatten it (a semitone, spelled with a sharp or a flat); a count first is how many |
@@ -359,7 +363,7 @@ each is one undo step. A motion acts in the staff and voice of the cursor.
 A visual selection acts in every staff and voice (a block, in its pitches).
 
 In visual mode, `v` then `m` on a note makes a set of that note, and `m` on
-other notes adds them or takes them out. `Backspace`, `,`, `)m` and `(m`
+other notes adds them or takes them out. `Backspace`, `,`, `]m` and `[m`
 change the set as in [the grammar of paw](../../../docs/reference/grammar.md#sets-in-each-view),
 and `x`, `+` `-` and the other keys of a selection act on each note of the
 set in one undo step. A set holds the notes of the clip of one staff.
@@ -400,8 +404,8 @@ is also the clip.
 | `f` `F` + letter | to the next, previous note of that name in the voice (`2fe`); with an operator the note found is taken in, as Vim's `df` |
 | `t` `T` + letter | to the note before (after) it |
 | `;` `,` | the last `f` `F` `t` `T` again, the other way |
-| `)f` `(f` | the next, previous phrase: a note after a rest |
-| `)v` `(v` | the next, previous voice (then the next staff's); note entry goes into it |
+| `]f` `[f` | the next, previous phrase: a note after a rest |
+| `]v` `[v` | the next, previous voice (then the next staff's); note entry goes into it |
 | `Ctrl-j` `Ctrl-k` | the staff below, above |
 
 `i` writes over what is there in its voice, and MuseScore and Dorico do the
@@ -815,7 +819,7 @@ the part that every key writes. No other state is necessary, because a move
 between staves is a move of the cursor, and an edit is an ordinary edit of
 the clip of that part (see [MIDI is the truth](#midi-is-the-truth)).
 
-![The quartet's score in the terminal: `((` and `))` go from instrument to instrument, the clarinet's staff marked and the others dimmed; a block over three staves, then gU on each, and u undoes it](../images/tui-score.gif)
+![The quartet's score in the terminal: `[[` and `]]` go from instrument to instrument, the clarinet's staff marked and the others dimmed; a block over three staves, then gU on each, and u undoes it](../images/tui-score.gif)
 
 ![The score in the terminal, the clarinet's staff the one edited, the others dimmed](../images/tui-score-active.png)
 
@@ -861,24 +865,24 @@ way that they reach the nodes of Tree-sitter:
 | Keys | |
 | --- | --- |
 | `Ctrl-j` `Ctrl-k` | a staff down, up: a grand staff's two, then on into the next instrument |
-| `))` `((` | the next, previous instrument (a grand staff is one) |
-| `)s` `(s` | the next, previous instrument in the same group |
-| `({` `)}` | the first, last instrument of the group (Woodwinds, Strings); there already, of the group before or after |
+| `]]` `[[` | the next, previous instrument (a grand staff is one) |
+| `]s` `[s` | the next, previous instrument in the same group |
+| `[{` `]}` | the first, last instrument of the group (Woodwinds, Strings); there already, of the group before or after |
 | a click | on another staff, makes it the cursor's, on its note or its line |
 
-Each key takes a count (`3))`) and is a motion. `d))` deletes this staff
+Each key takes a count (`3]]`) and is a motion. `d]]` deletes this staff
 and the next, whole. `Ctrl-v` stretches a block over the staves that it
 reaches, and `V` over staves takes them whole.
 
 The group is the group of the part (`paw.groups`), else the family that
 its name tells. The brackets of the score show it. On a grand staff,
-`Ctrl-j` goes to the lower hand first. `)v` `(v` reach the voices of the
+`Ctrl-j` goes to the lower hand first. `]v` `[v` reach the voices of the
 hands.
 
 Every edit goes to the staff of the cursor, including note entry by
 letter, the operators and text objects, the popovers, `:art`, the marks,
 `x`, `p` and undo. A passage yanked on one staff pastes into another
-(`yib`, `))`, `P`), written as it was.
+(`yib`, `]]`, `P`), written as it was.
 
 A selection over staves (`Ctrl-v` then `Ctrl-j`, or `V`) is bars by
 staves. `x`, `d`, `y`, `gU`, `g+`, `>`, `<`, `g@`, `g'` and the other keys
@@ -912,7 +916,7 @@ the part (`zs` and `zj` there, `:staff.break`, `:staff.join`) stays with the
 part.
 
 A condensed staff (`:staff.condense`) is two players. Voice 1 is the clip of
-the first player, and voice 2 is the clip of the second player. `)v` `(v`,
+the first player, and voice 2 is the clip of the second player. `]v` `[v`,
 and `v` in insert mode, go from one to the other.
 
 An edit in bars written `a2` applies to both players. `:score.split` writes

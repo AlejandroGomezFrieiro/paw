@@ -19,14 +19,6 @@ struct Scrolled {
     follow: bool,
 }
 
-/// Ask for the frame of a scroll or a zoom of the seat whose turn it is,
-/// and nothing else: a whole frame when anything else asks for one.
-pub(crate) fn ask_scroll(sh: &Shared) {
-    sh.screen.scrolled.set(Some(sh.view_state.borrow().seat()));
-    sh.screen.redraws.set(sh.screen.redraws.get() + 1);
-    sh.screen.move_redraws.set(sh.screen.move_redraws.get() + 1);
-}
-
 /// The live playhead of the frame drawn last over `area`, if any.
 fn playhead_follows(sh: &Shared, area: Rect) -> Option<bool> {
     let grid = sh.screen.grid.borrow();

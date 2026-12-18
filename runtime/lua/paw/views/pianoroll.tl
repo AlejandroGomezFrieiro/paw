@@ -11,7 +11,6 @@
 local api = require("paw.api")
 local axis = require("paw.axis")
 local cursor_focus = require("paw.cursor_focus")
-local type CursorModule = require("paw.cursor")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
@@ -33,22 +32,13 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local selections = require("paw.selection")
 local described = require("paw.view")
-local type partial = require("paw.partial")
 local objects = require("paw.objects")
-local type AttrModule = require("paw.attr")
 local type DrawModule = require("paw.draw")
 local type EditModule = require("paw.edit")
-local type HarmonyModule = require("paw.harmony")
-local type KeymapModule = require("paw.keymap")
-local type LayoutModule = require("paw.layout")
 local type MouseModule = require("paw.mouse")
 local type RulerModule = require("paw.ruler")
-local type ScopeModule = require("paw.scope")
 local ruler = require("paw.ruler")
 local marks = require("paw.extmarks")
-local type PluginsModule = require("paw.plugins")
-local type TempoModule = require("paw.tempo")
-local type UiModule = require("paw.ui")
 
 local type Buf = contracts.Buf
 local BufClass = require("paw.buf")
@@ -188,9 +178,16 @@ local record Enterer is Provided
   fn: function(note: objects.NoteInput, clip: objects.Clip)
 end
 
+--- A line of pitch over the rows that a module adds (`view.pitch_line`).
+local record PitchLiner is Provided
+  fn: function(c: types.Clip, from: number, to: number): types.RollPitchLine
+end
+
 --- The lanes under the notes, which paw/views/pianoroll_lanes.tl sets:
 --- `draw` draws them after the notes (with `painted`, only the lanes of
---- `left`, the places of those that the kernel did not draw), `scopes` gives the scopes of keys of
+--- `left`, the places of those that the kernel did not draw), `kernel`
+--- gives them to the painter of the kernel, `moved` gives what they show
+--- of the cursor after a move of the cursor alone, `scopes` gives the scopes of keys of
 --- the lane that has the focus, `describe` what `K` says there, and `grid`
 --- the grid that the keys of a selection use there (nil: the roll's own).
 local record LaneHost
@@ -205,8 +202,12 @@ local record LaneHost
     focused: boolean,
     x: integer,
     top: integer,
-    width: integer
+    width: integer,
+    tw: integer
   ): {types.RollLane}, string
+  moved: function(
+    view: PianoRoll, clip: objects.Clip, placed: {lanes.Placed}, focused: boolean, tw: integer
+  ): {types.RollLaneMoved}
   scopes: function(view: PianoRoll): {string}
   describe: function(view: PianoRoll): contracts.Description
   grid: function(view: PianoRoll): contracts.Grid
@@ -256,22 +257,7 @@ local record Grab is MouseModule.Handlers
   d: contracts.MouseEvent
 end
 
---- The props of a note on the roll (paw/roles/notes.lua).
-local record NoteMark is contracts.MarkProps
-  label: string
-  style: string
-  color: string
-  velocity: integer
-  selected: boolean
-  member: string
-  cursor: boolean
-  pending: boolean
-  ghost: boolean
-  bend: number
-  bend_at: number
-  late: boolean
-  dropped: boolean
-end
+local type NoteMark = contracts.NoteMark
 
 --- What the pointer finds on a note, the start in the roll's beats.
 local record NoteHit is contracts.HitAction
@@ -296,25 +282,12 @@ local record ScrollHit is contracts.HitAction
 end
 
 --- The props of the roles that the roll marks besides its notes
---- (paw/roles/widgets.lua, paw/roles/notes.lua). paw.contracts gives the
+--- (paw/roles/widgets.tl, paw/roles/notes.tl). paw.contracts gives the
 --- ones that other views mark too.
 local type ButtonMark = contracts.ButtonMark
-local record KeyboardMark is contracts.MarkProps
-  top: integer
-  rows: {{integer}}
-  per: integer
-  cursor: integer
-  names: {{integer | string}}
-  labels: {{integer | string}}
-  sounding: {integer}
-end
+local type KeyboardMark = contracts.KeyboardMark
 local type PlayheadMark = contracts.PlayheadMark
-local record ScrollbarMark is contracts.MarkProps
-  axis: string
-  from: number
-  span: number
-  total: number
-end
+local type ScrollbarMark = contracts.ScrollbarMark
 
 --- How a window of the roll is laid out for a draw: the sizes of its
 --- parts (as `Geometry`), whether its tools are in the title row, the row
@@ -397,6 +370,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   bands: {Band}
   describers: {Describer}
   enterers: {Enterer}
+  pitch_liners: {PitchLiner}
   grids: {GridChoice}
   lane_host: LaneHost
   stack_host: StackHost
@@ -417,6 +391,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   band: function(name: string, order: number, spec: Band)
   describer: function(name: string, fn: function(note: types.Note, portion: Portion): Described)
   entering: function(name: string, fn: function(note: objects.NoteInput, clip: objects.Clip))
+  pitch_line: function(name: string, fn: function(c: types.Clip, from: number, to: number): types.RollPitchLine)
   row_look: function(pitch: integer, part: integer): RowLook
   active_bands: function(clip: objects.Clip): {Band}
   new_note: function(clip: objects.Clip, note: objects.NoteInput): objects.NoteInput
@@ -496,36 +471,6 @@ end
 
 -- What this module reads of the modules that draw on the roll and act on
 -- it: they name this module's types, so it cannot name theirs.
-local record RollDraw
-  active: function(): boolean
-  hidden: function(clip: integer): {integer: boolean}
-  controls_of: function(clip: objects.Clip): {types.Control}
-  moves_of: function(clip: objects.Clip): clip_moves.Moves
-  bend_of: function(moves: clip_moves.Moves, note: types.Note): number, number
-  stepping: function(): boolean
-  grabbing: function(): boolean
-  status: function(): string
-  label: function(): string
-end
-local record Paw is partial.Paw
-  ruler: RulerModule
-  scope: ScopeModule
-  ui: UiModule
-  cursor: CursorModule
-  draw: DrawModule
-  keymap: KeymapModule
-  harmony: HarmonyModule
-  layout: LayoutModule
-  plugins: PluginsModule
-  tempo: TempoModule
-  attr: AttrModule
-  edit: EditModule
-  time: objects.Time
-  clip: function(id: integer): objects.Clip
-  roll_clips: clips
-  roll_draw: RollDraw
-end
-local paw = (_G as {string: Paw}).paw
 paw.roll_clips = clips
 
 local view: PianoRoll = {
@@ -614,10 +559,12 @@ function view:portions(): {Portion}
   return clips.portions()
 end
 
---- Open `clip` in this window: the cursor at its start, on its first note.
+--- Open `clip` in this window: the cursor at the tick of the arrange
+--- cursor when it is in the clip, else at its start
+--- (`paw.editor.start_tick`), on its first note.
 local function open(self: PianoRoll, clip: objects.Clip)
   self.clip_id, self.scroll = clip.id, 0
-  self.tick = timegrid.tick(clip.start)
+  self.tick = editor.start_tick(clip)
   self.want = self.tick
   self.fit_next = true
   clips.only()
@@ -627,9 +574,9 @@ local function open(self: PianoRoll, clip: objects.Clip)
 end
 
 --- Open a MIDI clip in the piano roll, alone: in the current window or
---- beside it, as `paw.opt.roll_open` says (`paw.ui.edit`).
+--- beside it, as `paw.opt.editor_open` says (`paw.ui.edit`).
 function view:edit(clip: objects.Clip)
-  if clip.kind ~= "midi" then
+  if not paw.clip_kinds.can(clip.kind, "notes") then
     local article = clip.kind:match("^[aeiou]") and "an" or "a"
     return paw.notify(
       string.format("%s is %s %s clip: no editor for kind %s", clip.name, article, clip.kind, clip.kind), "warn"
@@ -647,7 +594,7 @@ function view:open_target(target: string): boolean, string
   if not clip then
     return false, "no clip `" .. tostring(target) .. "`"
   end
-  if clip.kind ~= "midi" then
+  if not paw.clip_kinds.can(clip.kind, "notes") then
     return false, "only MIDI clips open in the piano roll"
   end
   open(self, clip)
@@ -965,10 +912,14 @@ end
 --                            say the note's articulation for the roll
 --   view.entering(name, fn)  fn(note, clip) changes a note the roll is
 --                            about to enter (keys, insert mode, the mouse)
+--   view.pitch_line(name, fn) fn(clip, from, to) -> a line of pitch over the
+--                            rows from the beat `from` to `to`, or nil
 -- The first provider with something to say about a row wins. nil removes one.
 view.row_providers, view.bands, view.describers, view.enterers = {}, {}, {}, {}
+view.pitch_liners = {}
 lists.rows, lists.bands = view.row_providers as {Provided}, view.bands as {Provided}
 lists.describers, lists.enterers = view.describers as {Provided}, view.enterers as {Provided}
+lists.pitch_lines = view.pitch_liners as {Provided}
 
 function view.rows(name: string, fn: function(pitch: integer, part: integer): RowLook)
   provide(view.row_providers, name, fn and {fn = fn} as RowProvider)
@@ -986,6 +937,23 @@ end
 
 function view.entering(name: string, fn: function(note: objects.NoteInput, clip: objects.Clip))
   provide(view.enterers, name, fn and {fn = fn} as Enterer)
+end
+
+function view.pitch_line(name: string, fn: function(c: types.Clip, from: number, to: number): types.RollPitchLine)
+  provide(view.pitch_liners, name, fn and {fn = fn} as PitchLiner)
+end
+
+--- The lines of pitch that the modules give over the beats `from` to `to`
+--- of the clip `c`.
+local function pitch_lines(c: types.Clip, from: number, to: number): {types.RollPitchLine}
+  local out: {types.RollPitchLine} = {}
+  for _, p in ipairs(view.pitch_liners) do
+    local ok, line = pcall(p.fn, c, from, to) as (boolean, types.RollPitchLine)
+    if ok and line and #line.points > 0 then
+      out[#out + 1] = line
+    end
+  end
+  return out
 end
 
 --- What the modules say about a row of a part, or nil.
@@ -1022,6 +990,32 @@ function view.new_note(clip: objects.Clip, note: objects.NoteInput): objects.Not
 end
 
 -- The layers of the roll's own ---------------------------------------------------------
+
+--- The lines of pitch that the modules give (`view.pitch_line`): in each
+--- column from the first point of a line to its last, on the row of the
+--- pitch of the point before the end of the column, as the painter of the
+--- kernel draws them (`PitchLine` in crates/paw-core/src/painter/roll.rs).
+view.layer(
+  "pitch lines",
+  31,
+  function(L: Layer)
+    local glyph = opt.ascii and "~" or "╌"
+    for _, line in ipairs(pitch_lines(L.data, L.from, L.to)) do
+      local points = line.points
+      local at, pitch = 1, nil as number
+      for x = math.max(0, L.x(points[1][1])), math.min(L.width - 1, L.x(points[#points][1])) do
+        local _, until_beat = L.axis:cell_span(x)
+        while points[at] and points[at][1] < until_beat - 1e-9 do
+          pitch, at = points[at][2], at + 1
+        end
+        local row = pitch and L.row(math.floor(pitch + 0.5))
+        if row then
+          L.roll:fill(x, row, 1, L.per, glyph, line.style)
+        end
+      end
+    end
+  end
+)
 
 -- Other parts' notes, behind the clips' own: each a dashed line on a
 -- faint shade of its part's colour, without a name; the clips' own notes
@@ -1216,7 +1210,7 @@ local function tool_list(self: PianoRoll, titled: boolean): {ToolButton}
     },
     {
       name = "grid",
-      text = "Grid " .. timegrid.label("note"),
+      text = "Grid " .. timegrid.label_of(self:time_grid(), self.tick),
       menu = true,
       tip = "the grid notes snap to and the lines it draws (also :grid)",
     },
@@ -1584,7 +1578,7 @@ local function draw_title(
     music.name(self.pitch),
     paw.time.format(beat),
     note and " v" .. note.velocity or "",
-    timegrid.label("note")
+    timegrid.label_of(self:time_grid(), self.tick)
   )
   local takes, take_here: string, string
   if self.takes_label then
@@ -1598,7 +1592,7 @@ local function draw_title(
       paw.time.format(beat),
       note and " v" .. note.velocity or "",
       take_here,
-      timegrid.label("note")
+      timegrid.label_of(self:time_grid(), self.tick)
     )
   end
   local title_row = buf:sub(0, 0, w, 1)
@@ -1612,7 +1606,7 @@ local function draw_title(
     buf,
     {
       focused = ctx.focused,
-      name = string.format("%s › %s", part_name, c.name)
+      name = (editor.in_place(win) and editor.path(clip, win) or string.format("%s › %s", part_name, c.name))
         .. (stack and " " .. stack or "")
         .. (portions > 1 and not takes and string.format(" +%d", portions - 1) or "")
         .. (takes and " · " .. takes or "")
@@ -1898,14 +1892,16 @@ local function native_grid(g?: timegrid.Grid): types.RollGrid
   if s.kind == "note" then
     return {step = {num = s.num, den = s.den}, swing = g.swing, meter = g.meter as {types.GridMeter}}
   elseif s.kind == "bar" then
-    return {meter = g.meter as {types.GridMeter}}
+    return {bars = s.bars or 1, meter = g.meter as {types.GridMeter}}
   end
 end
 
 --- The layers that the painter of the kernel draws: the notes, and
 --- behind them the notes of other parts, what the stacks play and the
 --- takes.
-local KERNEL_LAYERS: {string: boolean} = {context = true, stack = true, takes = true, notes = true}
+local KERNEL_LAYERS: {string: boolean} = {
+  context = true, stack = true, takes = true, notes = true, ["pitch lines"] = true
+}
 
 --- Why the painter of the kernel cannot draw the window of `f`, or nil.
 local function kernel_decline(self: PianoRoll, f: Frame, time: types.RollGrid): string
@@ -2032,7 +2028,7 @@ local function kernel_roll(
   if self.lane_host then
     local why: string
     shown_lanes, why = self.lane_host.kernel(
-      self, clip, g.lanes or {}, g.keys, ctx.focused, b.x, b.y + g.head + g.lines, buf.width
+      self, clip, g.lanes or {}, g.keys, ctx.focused, b.x, b.y + g.head + g.lines, buf.width, f.tw
     )
     if why then
       self.kernel_declined = why
@@ -2067,6 +2063,7 @@ local function kernel_roll(
       legend = legend,
       ghost_take = ghost_take,
       notice = notice,
+      lines = pitch_lines(c, self.scroll, self.scroll + g.span),
     },
     paw.ui.live_drawing()
   )
@@ -2243,6 +2240,7 @@ function view:moved(buf: Buf, ctx: contracts.RenderContext): boolean
     {
       cursor = cursor,
       sounding = clips.sounding(timegrid.beat(self.tick - f.origin), true),
+      lanes = self.lane_host and self.lane_host.moved(self, clip, f.geometry.lanes or {}, ctx.focused, f.tw),
     }
   )
   if painted.declined then
@@ -2319,7 +2317,9 @@ end
 --- stays in the stretch of the clips edited, which one step past the last
 --- note ends, so that a selection can reach it. With `sound`, a new pitch
 --- sounds. False when the kernel cannot move it: no clip is open, or the
---- move goes over lines of a grid of seconds or frames.
+--- move goes over lines of a grid of seconds or frames. In normal mode the
+--- move asks for the frame of the move alone (`view:moved`), as a key of
+--- the kernel does, and in the other modes the whole frame.
 local function step(over: types.RollUnit, by: integer, sound: boolean): boolean
   local win = roll_window.window()
   local span: types.RollSpan
@@ -2336,7 +2336,11 @@ local function step(over: types.RollUnit, by: integer, sound: boolean): boolean
   if not api.roll_move(paw.layout.kept_window("pianoroll"), ask) then
     return false
   end
-  api.ui_redraw()
+  if paw.keymap.mode == "n" then
+    api.ui_moved()
+  else
+    api.ui_redraw()
+  end
   return true
 end
 
@@ -2392,7 +2396,7 @@ view.kernel_paints = true
 --- scope, whose clips and time Lua alone knows.
 local function native_roll(): types.RollNative
   local ui = paw.ui
-  if ui.focused ~= "pianoroll" or ui.float or ui.hovered or ui.grabber or paw.keymap.mode ~= "n" then
+  if ui.focused ~= "pianoroll" or ui.overlaid() or paw.keymap.mode ~= "n" then
     return nil
   end
   local win = roll_window.window()
@@ -2788,7 +2792,7 @@ view.grid = {
     end
     return motion.offset(view.tick, view:time_grid())
   end,
-  label = function(): string return timegrid.label("note") end,
+  label = function(): string return timegrid.label_of(view:time_grid(), view.tick) end,
   time = true,
   origin = function(): number return timegrid.beat(view:origin()) end,
   part = function(): integer local clip = view:clip(); return clip and clip:part().id end,

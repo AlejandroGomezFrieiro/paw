@@ -110,12 +110,12 @@ it again, type `:layout write`.
 ## Switch between screens for each task
 
 A workspace is a screen for one task, and you go from one workspace to
-another with `<Space>w` and a letter. paw has four workspaces:
+another with `<Space>w` and a letter. paw has three workspaces, and the notation extension adds a fourth:
 
 - `<Space>wr` goes to the record workspace, with the arrange view and the mixer. The cursor goes to the first armed part, so `R` records there.
 - `<Space>we` goes to the edit workspace, with the arrange view and the piano roll.
 - `<Space>wm` goes to the mix workspace, with the mixer and the devices view.
-- `<Space>wn` goes to the score workspace, with the notation view. It needs the notation extension.
+- `<Space>wn` goes to the score workspace, with the notation view. The notation extension adds it.
 
 The status line shows the name of the workspace that you are in. When
 you leave a workspace, paw keeps its tabs and windows, so when you come

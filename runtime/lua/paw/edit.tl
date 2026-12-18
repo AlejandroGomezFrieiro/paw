@@ -33,8 +33,6 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type registers = require("paw.keymap.registers")
 local type objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
-local type ScopeModule = require("paw.scope")
 
 local EPS = 1e-9
 
@@ -92,27 +90,6 @@ local record Target is {Portion}
   id: integer
 end
 
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Groups
-  rows: function(): {integer}
-  sounding: function(ids: {integer}): {integer}
-  row_map: function(): types.RowMap
-end
-local record Stretch
-  sounding: function(c: types.Clip, notes: {types.Note}, limit?: integer): {types.Note}
-end
-local record Paw
-  cursor: CursorModule
-  groups: Groups
-  scope: ScopeModule
-  stretch: Stretch
-  time: objects.Time
-  part: function(which: number | string): objects.Part
-  clip: function(id: integer): objects.Clip
-  notify: function(text: string, level?: string)
-end
-local paw = (_G as {string: Paw}).paw
-
 local record A
 end
 local record R
@@ -150,7 +127,7 @@ M.arrange, M.roll = A, R
 --- The beats from the start of the first piece of `value` to the end of
 --- its last piece: the stretch that a paste of the pieces fills.
 function M.pieces_span(value: Pieces): number
-  return api.pieces_span(value as types.Meta)
+  return api.pieces_span(value as types.RegisterPieces)
 end
 
 --- Say what a paste of `total` pieces over `span` beats did: a warning
@@ -216,9 +193,27 @@ function A.clear(part: integer, from: number, to: number, only?: {integer: boole
   api.arrange_clear(part, from, to, ids, paw.time.window())
 end
 
---- Move every clip of a part that starts at or after `from`.
+--- Move every clip of a part that starts at or after `from` by `by` beats,
+--- and the points of its automation lanes. With `by` below 0, the points
+--- from `from + by` up to `from` go, and the last of them moves to
+--- `from + by`, so that the value after the cut stays.
 function A.ripple(part: integer, from: number, by: number)
   api.arrange_ripple(part, from, by)
+end
+
+--- `paw.opt.ripple` as a mode: "off", "parts" or "all".
+function A.ripple_mode(): types.RippleMode
+  return options.opt.ripple as types.RippleMode
+end
+
+--- After `A.ripple` moved the parts `parts` of an edit, move the rest of
+--- the timeline of the window as `mode` (else `paw.opt.ripple`) says. With
+--- "all", or when `parts` are every part of the timeline, the other parts,
+--- the marks, the regions, the tempo changes and the time signatures move
+--- too. Gives whether they moved.
+function A.ripple_timeline(parts: {integer}, from: number, by: number, mode?: types.RippleMode): boolean
+  local win = paw.scope and paw.scope.window()
+  return api.arrange_ripple_timeline(win and win.id or 0, parts, from, by, mode or A.ripple_mode())
 end
 
 --- The clips of a part that start inside a region, or all of them for
@@ -299,10 +294,12 @@ function A.yank(region: Region, only?: {integer: boolean}): Yanked
 end
 
 --- Remove a region and return what it held. Whole parts go; a stretch of
---- time leaves a gap, or with `paw.opt.ripple` what follows moves up. With
+--- time leaves a gap, or with `paw.opt.ripple` what follows moves up
+--- (`A.ripple`, `A.ripple_timeline`). With
 --- `only`, the clips of that set go.
 function A.delete(region: Region, only?: {integer: boolean}): Yanked
   local value = A.yank(region, only)
+  local rippled: {integer} = {}
   for _, id in ipairs(A.parts(region)) do
     local inside = in_part(id, region)
     if only then
@@ -313,10 +310,14 @@ function A.delete(region: Region, only?: {integer: boolean}): Yanked
       api.part_remove(id)
     else
       A.clear(id, inside.c0, inside.c1)
-      if options.opt.ripple then
+      if A.ripple_mode() ~= "off" then
         A.ripple(id, inside.c1, inside.c0 - inside.c1)
+        rippled[#rippled + 1] = id
       end
     end
+  end
+  if #rippled > 0 then
+    A.ripple_timeline(rippled, region.c1, region.c0 - region.c1)
   end
   return value
 end
@@ -336,7 +337,7 @@ function A.paste(value: Yanked, before?: boolean, count?: integer)
     part = not cursor.on_master() and cursor.part_id() or nil,
     on_master = cursor.on_master(),
     beat = cursor.beat,
-    ripple = options.opt.ripple,
+    ripple = A.ripple_mode(),
   }
   local pasted = api.arrange_paste(value as types.Meta, before or false, count or 1, spot)
   if pasted.part then
@@ -344,8 +345,9 @@ function A.paste(value: Yanked, before?: boolean, count?: integer)
   elseif pasted.beat then
     cursor.set_beat(pasted.beat)
   end
-  for _, said in ipairs(pasted.said) do
-    paw.notify(said.text, said.warn and "warn" or nil)
+  local at = before and not pasted.part and " at " .. paw.time.at_text(spot.beat) or ""
+  for i, said in ipairs(pasted.said) do
+    paw.notify(said.text .. (i == 1 and not said.warn and at or ""), said.warn and "warn" or nil)
   end
 end
 
@@ -378,7 +380,7 @@ end
 --- the song's time. It's the one edit that puts a clip that's between two
 --- lines back on the grid.
 function A.quantize(region: Region, only?: {integer: boolean})
-  local note_lines = timegrid.window({note = true, bare = true})
+  local note_lines = timegrid.window({note = true, bare = true, exact = true})
   for _, id in ipairs(A.parts(region)) do
     for _, c in ipairs(starting_in(id, region, only)) do
       local start = motion.nearest(timegrid.tick(c.start))

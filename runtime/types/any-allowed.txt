@@ -13,26 +13,15 @@ paw.api.state_get 1 truly any value a script kept with state_set
 paw.api.state_set 1 truly any value a script keeps over a reload
 paw.api.toml_decode 1 truly any data a TOML text holds
 paw.api.toml_encode 1 truly any Lua value that TOML can hold
-paw.audio 1 written in Lua: typed when its module is ported to Teal
-paw.controls 1 written in Lua: typed when its module is ported to Teal
-paw.device_rows 1 written in Lua: typed when its module is ported to Teal
-paw.ext 1 written in Lua: typed when its module is ported to Teal
 paw.files 1 written in Lua: typed when its module is ported to Teal
-paw.fx 1 written in Lua: typed when its module is ported to Teal
-paw.health 1 written in Lua: typed when its module is ported to Teal
 paw.import_audio 1 written in Lua: typed when its module is ported to Teal
 paw.is_audio_file 1 written in Lua: typed when its module is ported to Teal
 paw.is_chain_file 1 written in Lua: typed when its module is ported to Teal
 paw.json 1 written in Lua: typed when its module is ported to Teal
-paw.learn 1 written in Lua: typed when its module is ported to Teal
 paw.open 1 written in Lua: typed when its module is ported to Teal
 paw.open_chain 1 written in Lua: typed when its module is ported to Teal
-paw.params 1 written in Lua: typed when its module is ported to Teal
-paw.routes 1 written in Lua: typed when its module is ported to Teal
 paw.state 1 written in Lua: typed when its module is ported to Teal
-paw.stretch 1 written in Lua: typed when its module is ported to Teal
 paw.toml 1 written in Lua: typed when its module is ported to Teal
-paw.part_kinds 1 written in Lua: typed when its module is ported to Teal
 paw.version 1 written in Lua: typed when its module is ported to Teal
 types.Meta 1 an extension's own data in `meta`, any JSON value: the extension gives it a record of its own
 types.KindValue 1 a custom clip's data, any plain JSON value: the kind's serialize and deserialize give it a type of its own (Teal cannot name a list-or-map at each level)

@@ -95,7 +95,7 @@ fn each_value_of_the_contract_comes_back_the_same_from_the_wire() {
     head.kids = vec!["head:7/stem".into()];
     head.hl = Some("Normal".into());
     let stem = Node::new("head:7/stem", Kind::Fill { ch: Some('|') }, [0.0, -2.0, 0.25, 2.0]);
-    let ink = Node::new("ink", Kind::Picture(Picture { ops: Some(json!([["l", 0, 0, 8, 4, "#ffffff"]])), blob: None, px: [64.0, 32.0], under: true }), [0.0, 0.0, 16.0, 8.0]);
+    let ink = Node::new("ink", Kind::Picture(Picture { ops: serde_json::from_value(json!([["r", 0, 0, 8, 4, "#ffffff"]])).ok(), blob: None, px: [64.0, 32.0], under: true }), [0.0, 0.0, 16.0, 8.0]);
     let surface = Surface {
         size: [40.0, 10.0],
         plane: Some(plane),

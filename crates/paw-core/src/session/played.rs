@@ -9,7 +9,7 @@
 //! A note of the result keeps the id of the note that it comes from, so a
 //! reader finds its note in the clip by the id.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use rustc_hash::FxHashMap;
 use serde::Serialize;
 
@@ -138,7 +138,7 @@ fn sounding<'a>(notes: &'a Notes, range: &NoteRange) -> Vec<(usize, &'a Note)> {
 impl Session {
     fn stacks_of(&self, id: Id) -> Result<Stacks> {
         let project = &self.doc.project;
-        let clip = project.clip(id).with_context(|| format!("no clip {id}"))?;
+        let clip = project.need_clip(id)?;
         let part = project.find_clip(id).and_then(|(part, _)| project.part(part));
         Self::stacks_in(part.map(AsRef::as_ref), clip)
     }
@@ -161,12 +161,12 @@ impl Session {
         if !stacks.entries[..count].iter().any(Modifier::is_on) {
             return stacks.source.clone();
         }
-        self.engine.mirror.map.stacks().read(&self.doc.kinds.modifiers, &stacks.entries, count, stacks.source.clone()).result
+        self.engine.mirror.map().stacks().read(&self.doc.kinds.modifiers, &stacks.entries, count, stacks.source.clone()).result
     }
 
     /// What all the entries of `stacks` make of its notes.
     fn read_all(&self, stacks: &Stacks) -> Reading {
-        self.engine.mirror.map.stacks().read(
+        self.engine.mirror.map().stacks().read(
             &self.doc.kinds.modifiers,
             &stacks.entries,
             stacks.entries.len(),
@@ -247,7 +247,7 @@ impl Session {
         let of_note = |midi: &Midi| -> Vec<Note> { midi.notes.iter().filter(|n| n.id == note).cloned().collect() };
         let start = ink.min(stacks.own);
         let ink = of_note(&self.ink_of(&stacks, start));
-        let results = self.engine.mirror.map.stacks();
+        let results = self.engine.mirror.map().stacks();
         let mut before = ink.clone();
         let mut steps = Vec::new();
         for (at, entry) in stacks.entries.iter().enumerate().skip(start).filter(|(_, m)| m.is_on()) {
@@ -272,7 +272,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::session::ClipOpts;
-    use crate::session::document::PartOpts;
+    use crate::document::PartOpts;
 
     /// A synced session on the null backend with one clip `riff`: C4 at 0
     /// (id 1), E4 at 1.1 (id 2) and G9 at 2 (id 3), with `modifiers`.

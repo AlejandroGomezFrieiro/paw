@@ -1,5 +1,5 @@
 -- Keys that the user guide found missing or slow: fades on the clip's local
--- leader, counts before Alt-j, Alt-k and &, `[` and `]` that act at once,
+-- leader, counts before Alt-j, Alt-k and &, `{` and `}` that act at once,
 -- tap tempo, and searches over the whole description of a key.
 local T = ...
 local test, eq, near, keys = T.test, T.eq, T.near, T.keys
@@ -34,8 +34,35 @@ test("\\fi and \\fo fade the audio clip up to the cursor and from it; a count gi
   eq(clip.fade_in .. " " .. clip.fade_out, "1 2", "\\ff types both lengths")
 end)
 
+test("<Space>. after \\fi changes the curve of the fade with + in one undo step", function()
+  start()
+  local file = T.write_wav(T.scratch .. "/Guitar.wav", { 0.25, 0.25, 0.25, 0.25 })
+  local t = paw.add_part({ name = "Guitar" })
+  local clip = t:add_clip({ file = file, start = 0, length = 8 })
+  paw.cursor.set_part(t)
+  paw.cursor.set_beat(2)
+  api.undo_checkpoint()
+  keys("<localleader>fi")
+  eq(
+    message(),
+    "Guitar fades in over 2 beats, with the curve 0, to 1.3.00 · 0:01.000",
+    "\\fi says the curve and the exact end"
+  )
+  keys("<Space>.")
+  eq(paw.ui.float.title, "Fade the clip · the fade-in of Guitar", "the panel names the fade")
+  keys("++<Esc>")
+  eq(clip.fade_in .. " " .. clip.fade_in_curve, "2 0.5", "two steps of 0.25 make the fade slower at its start")
+  eq(
+    message(),
+    "Guitar fades in over 2 beats, with the curve 0.5, to 1.3.00 · 0:01.000",
+    "the message gives the curve"
+  )
+  keys("u")
+  eq(clip.fade_in .. " " .. clip.fade_in_curve, "0 0", "one u undoes the fade and its curve")
+end)
+
 test(
-  "[ and ] act at once in the mixer and on velocity, also pressed fast, and z[ after them changes only the grid",
+  "} and { act at once in the mixer and on velocity, also pressed fast, and z[ after them changes only the grid",
   function()
     start()
     local t = paw.add_part({ name = "A" })
@@ -45,12 +72,12 @@ test(
       paw.ui.hide("mixer")
       paw.ui.focus("arrange")
     end)
-    paw.keymap.feed("[")
-    near(t.pan, -0.1, 1e-9, "one [ pans at once, with no wait")
-    paw.keymap.feed("[[")
-    near(t.pan, -0.3, 1e-9, "[ pressed fast three times is three steps, not [[")
-    paw.keymap.feed("]]]")
-    near(t.pan, 0, 1e-9, "and ] the same")
+    paw.keymap.feed("{")
+    near(t.pan, -0.1, 1e-9, "one { pans at once, with no wait")
+    paw.keymap.feed("{{")
+    near(t.pan, -0.3, 1e-9, "{ pressed fast three times is three steps")
+    paw.keymap.feed("}}}")
+    near(t.pan, 0, 1e-9, "and } the same")
     paw.ui.hide("mixer")
     local c = t:add_clip({ start = 0, length = 8, notes = { { "C4", 0, 1 }, { "C4", 3, 1 } } })
     local roll = paw.ui.views:get("pianoroll")
@@ -62,20 +89,21 @@ test(
     paw.ui.focus("pianoroll")
     roll:set(60, 0)
     api.undo_checkpoint()
-    T.input("]")
-    eq(c:notes()[1].velocity, 110, "] is louder at once")
-    T.input("]")
-    eq(c:notes()[1].velocity, 120, "a second ] is louder again")
-    local grids = paw.opt.grid .. " " .. paw.opt.note_grid
+    T.input("}")
+    eq(c:notes()[1].velocity, 110, "} is louder at once")
+    T.input("}")
+    eq(c:notes()[1].velocity, 120, "a second } is louder again")
+    local function grids() return paw.opt.note_grid .. " " .. paw.opt.note_grid_density end
+    local before = grids()
     T.input("z[")
     eq(c:notes()[1].velocity, 120, "z[ leaves the velocity as it is")
-    eq(paw.opt.grid .. " " .. paw.opt.note_grid ~= grids, true, "and z[ made the grid finer")
+    eq(grids() ~= before, true, "and z[ made the grid finer")
     paw.undo()
     eq(c:notes()[1].velocity, 110, "each press is one undo step")
   end
 )
 
-test("[ and ] on a selection of notes act at once, as in normal mode", function()
+test("} and { on a selection of notes act at once, as in normal mode", function()
   start()
   local t = paw.add_part({ name = "A" })
   local c = t:add_clip({ start = 0, length = 4, notes = { { "C4", 0, 1 }, { "E4", 1, 1 } } })
@@ -88,11 +116,75 @@ test("[ and ] on a selection of notes act at once, as in normal mode", function(
   paw.ui.focus("pianoroll")
   roll:set(60, 0)
   api.undo_checkpoint()
-  paw.keymap.feed("vie]")
-  eq(c:notes()[1].velocity .. " " .. c:notes()[2].velocity, "110 110", "vie ] is louder at once")
-  paw.keymap.feed("gv[")
-  eq(c:notes()[1].velocity .. " " .. c:notes()[2].velocity, "100 100", "gv [ is softer at once")
+  paw.keymap.feed("vie}")
+  eq(c:notes()[1].velocity .. " " .. c:notes()[2].velocity, "110 110", "vie } is louder at once")
+  paw.keymap.feed("gv{")
+  eq(c:notes()[1].velocity .. " " .. c:notes()[2].velocity, "100 100", "gv { is softer at once")
 end)
+
+test(
+  "in the arrange view and the piano roll } is the second value at once, and ]q 3]q go through the quickfix list",
+  function()
+    start()
+    local t = paw.add_part({ name = "A" })
+    local notes = {}
+    for beat = 0, 4 do
+      notes[#notes + 1] = { "C4", beat, 0.5 }
+    end
+    local c = t:add_clip({ start = 0, length = 8, notes = notes })
+    local at_parts, at_notes = {}, {}
+    for i, note in ipairs(c:notes()) do
+      at_parts[i] = { address = paw.address.part(t.id), selector = { time = { i, i } }, text = "beat " .. i }
+      at_notes[i] = { address = paw.address.note(c.id, note.id), text = "note " .. i }
+    end
+    local roll = paw.ui.views:get("pianoroll")
+    T.after(function()
+      roll.clip_id = nil
+      paw.ui.hide("pianoroll")
+      paw.ui.focus("arrange")
+    end)
+    local views = {
+      {
+        "arrange",
+        at_parts,
+        function()
+          paw.cursor.set_part(t)
+          paw.cursor.set_beat(0)
+          paw.ui.focus("arrange")
+        end,
+        function() return t.pan end,
+        0.1,
+        function() return paw.cursor.beat end,
+      },
+      {
+        "pianoroll",
+        at_notes,
+        function()
+          roll:edit(c)
+          paw.ui.focus("pianoroll")
+          roll:set(60, 0)
+        end,
+        function() return c:notes()[1].velocity end,
+        110,
+        function() return roll:beat() end,
+      },
+    }
+    for _, case in ipairs(views) do
+      local name, places, open, value, after, beat = unpack(case)
+      open()
+      api.undo_checkpoint()
+      T.input("}")
+      near(value(), after, 1e-9, name .. ": } changes the second value at once")
+      eq(paw.keymap.pending(), "", name .. ": and waits for no other key")
+      paw.qf.set(places, { title = "Places " .. name })
+      T.keys("]q")
+      eq(paw.ui.focused .. " " .. paw.qf.current().idx, name .. " 1", name .. ": ]q goes to the first entry")
+      T.keys("3]q")
+      eq(paw.qf.current().idx .. " " .. beat(), "4 " .. (name == "arrange" and 4 or 3), name .. ": 3]q goes three on")
+      near(value(), after, 1e-9, name .. ": and the second value stays")
+    end
+  end
+)
 
 test("? and Space fk search the whole description of a key, not the part that 80 columns show", function()
   start()

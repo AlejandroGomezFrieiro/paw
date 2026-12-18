@@ -112,7 +112,9 @@ The first edit of such a clip, part or chain makes a copy that belongs to
 the project. paw tells you about the copy one time on the message line, and
 the copy remembers the file that it came from. An undo of the edit returns
 to the file outside. `:collect` copies every file from outside into the
-folder, for a project that you send to another person.
+folder. For a project that you send to another person, `:pack` writes a
+copy into a new folder that holds every file, and leaves your project as
+it is.
 
 A file that paw cannot find does not stop the project. Its clip stays,
 empty and marked offline, and a save keeps its path.
@@ -132,11 +134,12 @@ would need two sets of rules, e.g., which form a command writes, where the
 media goes and what version control sees. One form gives one set of rules.
 
 paw still writes a project in one JSON file for its own work, i.e., for the
-safety copies, the states of the undo history, and the snapshots that
-`extensions/projdiff` keeps. Such files are fast to write in
-one piece, and no person edits them. `:w song.json` therefore saves the
-folder `song` and tells you so. A project that an earlier version of paw
-saved in one file opens, and `:w` saves it as a folder beside the file.
+safety copies, the checkpoints, the states of the undo history, and the
+snapshots that `extensions/projdiff` keeps. Such files are fast to write in
+one piece, and no person edits them. paw doesn't open or save a project of
+yours in one file, so `:w song.json` saves the folder `song` and tells you
+so. A project that an earlier version of paw saved in one file opens as a
+copy through `paw.api.project_recover`, and `:w` then saves it as a folder.
 
 ## Safety copies
 

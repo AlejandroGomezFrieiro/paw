@@ -52,7 +52,7 @@ The cost of one instance on one core at 48 kHz (`bench/devices.lua`):
 
 | Function | Result |
 | --- | --- |
-| `paw.params.presets(kind)` | The built-in settings of a device: vocal high-pass and presence, drum bus glue, plate, room and others. They are in [device_presets.lua](../../runtime/lua/paw/device_presets.lua). |
+| `paw.params.presets(kind)` | The built-in settings of a device: vocal high-pass and presence, drum bus glue, plate, room and others. They are in [device_presets.tl](../../runtime/lua/paw/device_presets.tl). |
 | `paw.params.apply(device, name)` | Apply one of the built-in settings. |
 | `paw.params.format(param, value)` | A value in its unit: `2.5 kHz`, `-18.0 dB`, `4:1`, `1/8.`. |
 | `paw.params.read(device, what, ...)` | The meters, curves and readings of a device (see the table above). |
@@ -83,7 +83,7 @@ A preset is the settings of a device, saved with a name. You can load it into th
 | --- | --- | --- |
 | `:preset` | `c` on a device | Select a preset in a picker: your presets first, then the presets of the device. |
 | `:preset Warm` | | Load a preset by name, or by a part of the name. |
-| `:preset.next`, `:preset.prev` | `)p` `(p` | The next or previous preset. |
+| `:preset.next`, `:preset.prev` | `]p` `[p` | The next or previous preset. |
 | `:preset.save Warm` | `<Space>dw` | Save the device as a preset. |
 | `:preset.default` | `<Space>dW`, or `Ctrl-s` in the picker | New devices of this kind that you add by hand start from the loaded preset. `:preset.default none` stops this. |
 | `:preset.delete` | | Delete a preset. |
@@ -97,7 +97,7 @@ The presets of a device are the presets that its format lists, as the table belo
 | CLAP | CLAP preset discovery (for example, the patches of Surge XT) |
 | VST3 | `.vstpreset` files in `~/.vst3/presets/<vendor>/<plugin>`, `/usr/share/vst3/presets`, `$VST3_PRESET_PATH` and the bundle of the plugin |
 | LV2 | the presets that lilv knows |
-| built-in | the tables in `runtime/lua/paw/device_presets.lua` |
+| built-in | the tables in `runtime/lua/paw/device_presets.tl` |
 
 Your presets are JSON files in `~/.local/share/paw/presets/<kind>/` (`paw.opt.presets_dir` sets a different directory). Each file holds the state of the plugin and the value of each parameter, and `defaults.json` in the same directory names the default preset of each kind.
 

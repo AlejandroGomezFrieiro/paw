@@ -170,7 +170,7 @@ test("warp markers are saved, copied with the clip, and kept by a cut", function
   local t = paw.add_part({ name = "audio" })
   local clip = t:add_clip({ file = file, start = 0 })
   paw.stretch.warp_move(clip.id, paw.stretch.warp_add(clip.id, 2), 3)
-  local path = T.scratch .. "/warped.json"
+  local path = T.scratch .. "/warped"
   paw.project.save(path)
   paw.project.load(path)
   clip = paw.parts()[1]:clips()[1]
@@ -303,7 +303,7 @@ test("a shift can keep the formants, saved with the clip", function()
   eq(clip.formants, true, "on")
   local info = render({ tail = 0, bits = 16 })
   near(T.frequency(info, 0.3, 1.7), 220 * 2 ^ (5 / 12), 3, "the pitch moves all the same")
-  local path = T.scratch .. "/formants.json"
+  local path = T.scratch .. "/formants"
   paw.project.save(path)
   paw.project.load(path)
   eq(paw.parts()[1]:clips()[1].formants, true, "saved")

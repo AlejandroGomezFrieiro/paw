@@ -5,6 +5,7 @@ use paw_scene::cells::Color;
 use paw_scene::surface::{InfoSlot, Motion, Only, Surface, SurfaceBox};
 
 use super::{Acted, Held, Shown, SurfaceKey, SurfaceMouse, Surfaces};
+use crate::closing::Closing;
 use crate::grid::{Highlight, Highlights, Rect, Style};
 
 const VIEW: &str = "cards";
@@ -157,7 +158,7 @@ fn the_moved_windows_and_cursors_are_taken_in_the_order_of_their_keys() {
 fn a_window_that_closes_takes_its_surface_and_its_view_state() {
     let mut surfaces = shown(key(0, 1), page(4.0, &[1, 2]));
     surfaces.set_cursor(key(0, 1), 2);
-    surfaces.close_window(0, 1);
+    surfaces.forget_window(0, 1);
     assert_eq!((surfaces.cursor(key(0, 1)), surfaces.take_moved(0)), (None, vec![]), "no cursor and no move");
 }
 

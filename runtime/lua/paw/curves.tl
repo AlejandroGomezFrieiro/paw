@@ -40,12 +40,7 @@ local registry = require("paw.registry")
 local timegrid = require("paw.timegrid")
 local note_data = require("paw.note_data")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type LanesModule = require("paw.lanes")
-local type MusicModule = require("paw.music")
-local type objects = require("paw.objects")
 local type AddressModule = require("paw.address")
-local type TempolaneModule = require("paw.tempolane")
 
 --- The shape of the stretch that leaves a point.
 local type Shape = types.LaneShape
@@ -107,28 +102,6 @@ local record WaveOptions
   smooth: boolean
 end
 
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Params
-  fraction: function(p: types.ParamInfo, value: number): number
-  from_fraction: function(p: types.ParamInfo, fraction: number): number
-end
---- paw/frontend.tl, as far as this module calls it: the frontend names
---- the types of this module, and two modules cannot name each other's types.
-local record Frontend
-  format_value: function(param: types.ParamInfo, value: number): string
-end
-local record Paw is partial.Paw
-  frontend: Frontend
-  lanes: LanesModule
-  music: MusicModule
-  address: AddressModule
-  device: function(id: integer): objects.Device
-  tempolane: TempolaneModule
-  time: objects.Time
-  params: Params
-end
-local paw = (_G as {string: Paw}).paw
-
 local record M
   type Shape = Shape
   type Point = Point
@@ -169,6 +142,10 @@ local function lane_target(lane_id: integer, uri: string): Target
   if l.target == "pan" then
     t.scale = 100
   end
+  local plain_shape: Shape = "linear"
+  if l.target == "mute" or (l.target == "send" and l.param == "mute") then
+    t.shapes, plain_shape = {hold = true}, "hold"
+  end
   t.name = function(): string return paw.lanes.name(lane_id) end
   t.format = function(v: number): string return paw.lanes.format(l, v) end
   t.param = p
@@ -180,7 +157,7 @@ local function lane_target(lane_id: integer, uri: string): Target
     local out: {Point} = {}
     for i, q in ipairs(api.lane_points(lane_id)) do
       local s = shapes[q[1]]
-      out[i] = {beat = q[1], value = q[2], shape = s and s.shape or "linear", tension = s and s.tension or 0}
+      out[i] = {beat = q[1], value = q[2], shape = s and s.shape or plain_shape, tension = s and s.tension or 0}
     end
     return out
   end
@@ -188,7 +165,7 @@ local function lane_target(lane_id: integer, uri: string): Target
     local plain, shapes: {types.LanePoint}, {types.LaneSegment} = {}, {}
     for i, q in ipairs(points) do
       plain[i] = {q.beat, util.clamp(q.value, t.min, t.max)}
-      if q.shape and q.shape ~= "linear" then
+      if q.shape and q.shape ~= plain_shape then
         shapes[#shapes + 1] = {beat = q.beat, shape = q.shape, tension = q.tension or 0}
       end
     end
@@ -234,7 +211,7 @@ local function param_target(parts: Parts, uri: string): Target, string
     step = #p.choices > 0 and 1 or (p.max - p.min) / 100,
   }
   t.name = function(): string return api.device_get(parts.device).name .. " › " .. p.name end
-  t.format = function(v: number): string return paw.frontend.format_value(p, v) end
+  t.format = function(v: number): string return paw.params.format(p, v) end
   t.points = function(): {Point} return {} end
   t.flat = function(): number return api.device_get(parts.device).params[parts.param] end
   t.write = function(points: {Point})
@@ -469,7 +446,7 @@ end
 -- Reading a curve ------------------------------------------------------------------
 
 --- Where a stretch is `t` of the way from one point to the next, 0 to 1,
---- as the model plays it (crates/paw-core/src/model.rs, `smooth`).
+--- as the model plays it (crates/paw-model/src/model/curves.rs, `smooth`).
 function M.ease(shape: Shape, t: number, tension?: number): number
   if shape == "hold" then
     return t >= 1 and 1 or 0

@@ -18,57 +18,11 @@ local songmaster = require("paw.songmaster")
 local timegrid = require("paw.timegrid")
 local view_state = require("paw.view_state")
 local type objects = require("paw.objects")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type SeatsModule = require("paw.seats")
 local type types = require("paw.types")
 
---- A row of the arrange view (`paw.groups.rows({ lanes = true })`): a
---- part, one of its clip lanes, one of its take lanes, or an automation
---- lane shown under it.
-local record Row
-  part: integer
-  source: integer
-  take: integer
-  lane: integer
-end
-
---- What `paw.groups.rows` takes.
-local record RowsOptions
-  lanes: boolean
-end
-
--- What this module reads of `paw`, which paw/init.lua makes: the parts of
--- the modules in Lua that their doc comments type, and the rest here.
-local record Groups
-  rows: function(): {integer}
-  rows: function(opts: RowsOptions): {Row}
-  row_map: function(): types.RowMap
-end
-local record Lanes
-  any_open: function(): boolean
-  shown: function(part: integer): {types.Lane}
-  sources: function(part: integer): {types.ClipLane}
-end
---- paw/takes.tl, as far as this module calls it.
-local record Takes
-  lane_count: function(part: integer): integer
-end
--- paw/ui.tl names this module's types (through paw/layout.tl and
--- paw/commands.tl), so this one declares only the part of it that it reads.
-local record Ui
-  focused: string
-end
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: Ui
-  seats: SeatsModule
-  groups: Groups
-  lanes: Lanes
-  takes: Takes
-  part: function(which: number | string): objects.Part
-end
-local paw = (_G as {string: Paw}).paw
+--- A row of the arrange view (`paw.lanes.lines()`): a part, one of its
+--- clip lanes, one of its take lanes, or an automation lane shown under it.
+local type Row = types.MapRow
 
 local record M
   --- The beat of the cursor: its tick in beats. A beat set here becomes
@@ -272,7 +226,7 @@ end
 --- 1-based row of the cursor among every row drawn, lanes included.
 function M.line(): integer
   local id, lane, take, source = M.part_id(), M.lane_id(), M.take(), M.source()
-  for i, line in ipairs(paw.groups.rows({lanes = true})) do
+  for i, line in ipairs(paw.lanes.lines()) do
     if line.part == id and line.lane == lane and line.take == take and line.source == source then
       return i
     end
@@ -337,7 +291,7 @@ function M.move_part(delta: integer)
   local lanes = paw.lanes.any_open() and paw.keymap.mode == "n"
   local lines: {Row}
   if lanes then
-    lines = paw.groups.rows({lanes = true})
+    lines = paw.lanes.lines()
   else
     lines = {}
     for i, id in ipairs(paw.groups.rows()) do

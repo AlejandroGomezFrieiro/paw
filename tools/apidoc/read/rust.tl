@@ -1,7 +1,8 @@
 -- The reader of the Rust source: the functions of `paw.api` with the types
--- of their arguments and their `//` comments, and the records of the data
--- that crosses to Lua (the `pub struct`s that serde reads or writes, and the
--- variants of the `pub enum`s), with their `///` comments.
+-- of their arguments and their comments (`///` in `define!`, `//` over an
+-- `api.set`), and the records of the data that crosses to Lua (the
+-- `pub struct`s that serde reads or writes, and the variants of the
+-- `pub enum`s), with their `///` comments.
 --
 -- It reads the text with patterns. When the kernel describes its API from
 -- typed structs, a reader of that description fills the same records of the
@@ -22,16 +23,16 @@ local record rust
   API_DIR: string
   --- The other files that add functions to `paw.api`, each with
   --- `api.set("name", lua.create_function(guarded!("name", |lua, args:
-  --- Types| ...)))` (or tempo_api.rs's `reader!` and `nest_reader!`, whose
+  --- Types| ...)))` (or api/tempo.rs's `reader!` and `nest_reader!`, whose
   --- closures leave out the first argument, `clip`) under its `//` comment.
   KERNEL_FILES: {string}
 end
 
 rust.API_DIR = "crates/paw-core/src/api"
 rust.KERNEL_FILES = {
-  "crates/paw-core/src/fs_api.rs",
-  "crates/paw-core/src/tempo_api.rs",
-  "crates/paw-core/src/luadev_api.rs",
+  "crates/paw-core/src/api/fs.rs",
+  "crates/paw-core/src/api/tempo.rs",
+  "crates/paw-core/src/api/luadev.rs",
   "crates/paw-core/src/scene.rs",
   "crates/paw-core/src/measure/mod.rs",
 }
@@ -183,7 +184,7 @@ function rust.kernel_functions(): {string: KernelFunction}
         out[name] = kernel_function(name, args, types, comment)
         comment = {}
       elseif line:match("^%s+//") then
-        comment[#comment + 1] = (line:gsub("^%s+// ?", ""))
+        comment[#comment + 1] = (line:gsub("^%s+///? ?", ""))
       elseif not line:match("^%s*$") or #comment > 0 then
         comment = {}
       end
@@ -203,8 +204,14 @@ function rust.api_files(): {string}
       files[#files + 1] = rust.API_DIR .. "/" .. entry.name
     end
   end
+  local listed: {string: boolean} = {}
+  for _, path in ipairs(files) do
+    listed[path] = true
+  end
   for _, path in ipairs(rust.KERNEL_FILES) do
-    files[#files + 1] = path
+    if not listed[path] then
+      files[#files + 1] = path
+    end
   end
   return files
 end

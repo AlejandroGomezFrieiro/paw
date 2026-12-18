@@ -1,0 +1,133 @@
+//! What the process reads of the machine, and where it writes what it
+//! says: the home and XDG folders, the folders of paw in them, the log, and
+//! the script of `paw doctor`.
+
+use std::io::Write as _;
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use anyhow::{Context, Result};
+use paw_core::logging;
+use paw_proto::dirs::Dirs;
+
+use crate::stdio;
+
+/// The user's home folder (`HOME`). The program reads it here only, and
+/// gives it to the parts that name files from it (`~/`).
+pub(crate) fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
+}
+
+/// The user's base directories (`XDG_*`, else folders in `HOME`). The
+/// program reads them here only, once, and gives them to the kernel and the
+/// parts that keep files in them.
+pub(crate) fn dirs() -> &'static Dirs {
+    static DIRS: OnceLock<Dirs> = OnceLock::new();
+    DIRS.get_or_init(|| Dirs::from_vars(|name| std::env::var_os(name)))
+}
+
+/// Tell the user of the command line `text` on the standard error, as
+/// `paw: text`. It is for what the user reads before the terminal shows
+/// paw or after it gives the terminal back. The log has its own lines.
+pub(crate) fn say(text: &str) {
+    // A standard error that cannot be written cannot say so.
+    let _ = writeln!(std::io::stderr().lock(), "paw: {text}");
+}
+
+/// Start the log (paw-core's logging.rs): `paw.log` in the state folder for
+/// a session, else warnings to the standard error. Returns a note for the
+/// user when a part of it did not start.
+pub(crate) fn start_log(session: bool) -> Option<String> {
+    let run = if session {
+        logging::Run::Session { state: dirs().paw_state(), cache: cache_dir() }
+    } else {
+        logging::Run::Script
+    };
+    let note = logging::init(logging::Options {
+        run,
+        env_filter: std::env::var("PAW_LOG").ok(),
+        home: home_dir(),
+    });
+    if session {
+        tracing::info!(
+            target: "start",
+            "paw {} ({}) on {} {}, process {}, TERM {}",
+            env!("CARGO_PKG_VERSION"),
+            option_env!("PAW_COMMIT").unwrap_or("commit unknown"),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            std::process::id(),
+            std::env::var("TERM").unwrap_or_else(|_| "unset".to_string())
+        );
+    }
+    note
+}
+
+pub(crate) fn config_dir() -> PathBuf {
+    let base = dirs().config.clone().unwrap_or_else(|| PathBuf::from("."));
+    base.join("paw")
+}
+
+/// How [`output_log`] opens the log.
+pub(crate) enum LogStart {
+    /// Empty: an instance starts its log again.
+    Empty,
+    /// At its end: a terminal of `paw attach`, while an instance on this
+    /// machine can have the log open.
+    Append,
+}
+
+/// The log that takes the standard output and error of the process while
+/// the terminal shows paw: what plugins, libraries and child processes
+/// print (see `stdio.rs`).
+fn output_log(start: LogStart) -> Result<std::fs::File> {
+    // A session writes the file of its slot of the log (paw-core's
+    // logging/file.rs), so that two sessions do not mix their output.
+    // A session with no slot (each one taken) adds to `stderr.log` and
+    // does not empty it: a session that runs writes it.
+    let (path, start) = match (start, logging::files().stderr) {
+        (LogStart::Empty, Some(path)) => (path, LogStart::Empty),
+        _ => (cache_dir().join("stderr.log"), LogStart::Append),
+    };
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
+    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .with_context(|| format!("opening {}", path.display()))?;
+    if matches!(start, LogStart::Empty) {
+        file.set_len(0).with_context(|| format!("emptying {}", path.display()))?;
+    }
+    Ok(file)
+}
+
+/// Point the output of the process at the log, before the terminal shows
+/// paw. When that fails (a cache folder that cannot be written), paw runs
+/// on without it: the result is the message that tells the user so.
+pub(crate) fn capture_output(start: LogStart) -> Option<String> {
+    let captured = output_log(start).and_then(|log| Ok(stdio::capture(&log)?));
+    captured.err().map(|err| {
+        format!("no log for the output of plugins, so it can come on the screen ({err:#}); <C-l> draws the screen again")
+    })
+}
+
+pub(crate) fn cache_dir() -> PathBuf {
+    dirs().paw_cache()
+}
+
+/// Where `extensions/doctor/shell.lua` is: under `$PAW_HOME`, or beside the
+/// binary in a source tree (the binary is in `target/release`), or here.
+pub(crate) fn doctor_script() -> Result<PathBuf> {
+    let mut roots: Vec<PathBuf> = std::env::var_os("PAW_HOME").map(PathBuf::from).into_iter().collect();
+    if let Ok(exe) = std::env::current_exe() {
+        roots.extend(exe.ancestors().skip(1).take(4).map(PathBuf::from));
+    }
+    roots.extend(std::env::current_dir());
+    roots
+        .iter()
+        .map(|root| root.join("extensions/doctor/shell.lua"))
+        .find(|path| path.is_file())
+        .context("cannot find extensions/doctor/shell.lua: set PAW_HOME to the source tree")
+}

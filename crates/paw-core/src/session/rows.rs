@@ -2,6 +2,8 @@
 //! values for each frame, without whole clips or parts (`arrange_rows`).
 
 use std::cell::RefCell;
+
+use crate::stretched::ViewRange;
 use std::hash::{Hash, Hasher};
 
 use rustc_hash::{FxHashMap, FxHasher};
@@ -122,5 +124,18 @@ impl Session {
                 })
             })
             .collect()
+    }
+}
+
+impl Session {
+    /// What the windows on screen show now: the bakes of the clips there
+    /// start before the rest (`bake_wants`), at the next poll.
+    pub(crate) fn view_ranges_set(&mut self, ranges: Vec<ViewRange>) {
+        self.sounds.audio.upkeep.views = ranges;
+    }
+
+    /// What the windows on screen show, as they told it last.
+    pub(crate) fn view_ranges(&self) -> &[ViewRange] {
+        &self.sounds.audio.upkeep.views
     }
 }

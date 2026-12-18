@@ -423,6 +423,8 @@ local function build(): Groups
     -- between two lines): one column, amber; `h` or `l` put it on a line.
     CursorOff = {bg = c.accent, fg = c.bg, cue = {fg = c.accent, bold = true, underline = true, reverse = true}},
     CursorTail = {bg = c.cursor_tail, cue = {underline = true}},
+    CursorEdge = {bg = c.bright, fg = c.bg, cue = {fg = c.bright, bold = true, reverse = true}},
+    RulerPoint = {fg = c.accent, bold = true, cue = {bold = true, underline = true}},
     -- The cursor of a window that does not have the keys: a line under
     -- its cells, with no fill.
     CursorHollow = {underline = true, cue = {underline = true}},

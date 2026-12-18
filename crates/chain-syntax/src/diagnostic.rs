@@ -14,6 +14,14 @@ pub struct Span {
     pub column: u32,
 }
 
+impl Span {
+    /// The number of a line or a column, from the count of lines or
+    /// characters before it. A text past `u32::MAX` keeps the last number.
+    pub(crate) fn number(before: usize) -> u32 {
+        u32::try_from(before).map_or(u32::MAX, |count| count.saturating_add(1))
+    }
+}
+
 /// How bad a diagnostic is. An error stops an apply: a host must not
 /// change its chain from a text with an error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

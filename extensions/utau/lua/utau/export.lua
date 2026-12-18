@@ -93,12 +93,12 @@ function M.write(path, opts)
   if not M.FORMATS[ext] then error("export to .ustx, .ust or .mid, not `" .. path .. "`", 0) end
   local desc = M.describe(opts)
   if #desc.parts == 0 then error("no vocal part to export", 0) end
+  local made, why = paw.fs.ensure_dir(paw.util.dirname(path))
+  if not made then error(why, 0) end
   local input = engine.tmp(".json")
   local file = assert(io.open(input, "wb"))
   file:write(json.encode(desc))
   file:close()
-  local dir = path:match("^(.*)/[^/]*$")
-  if dir and dir ~= "" then pcall(paw.api.fs_mkdir, dir) end
   local code, out = engine.tool({ "--export", input, "--out", path }, 120)
   os.remove(input)
   local files = {}

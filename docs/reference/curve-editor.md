@@ -21,7 +21,7 @@ In the graphical window, the curve shows in a pane, and `:curve.window` (`Ctrl-w
 
 ## What the view shows
 
-The curve shows in sextants (`paw.opt.curve_glyphs`) over the bars and beats, with the values in their unit along the left side. A point shows as `◆`, as `■` where the part after it holds, and as `●` where it eases. The bottom row gives the point under the cursor, or the value of the curve at the cursor.
+The curve shows in sextants (`paw.opt.curve_glyphs`) over the bars and beats, with the values in their unit along the left side. A point shows as `◆`, as `■` where the part after it holds, and as `●` where it eases. A lane of a mute (of a part or of a send) holds each point up to the next one, so each of its points shows as `■`, and its values are `on` and `muted`. The bottom row gives the point under the cursor, or the value of the curve at the cursor.
 
 ## Keys
 
@@ -40,7 +40,7 @@ The cursor is a beat and a value.
 | `+` `-` | Raise and lower the point. `Ctrl-a` `Ctrl-x` by the count. |
 | `c` | Types the value of the point. |
 | `~` | Gives the part after the point the next shape: straight, held, smooth. |
-| `]` `[` | Bend a smooth part. |
+| `}` `{` | Bend a smooth part. |
 | `i` | Draws: each move of the cursor (`h` `l` `j` `k` `J` `K`) puts a point where it stops. `Esc` writes the points over the curve, as one undo step. |
 | `a` | Draws, from the value of the curve in place of the value of the cursor. |
 | `d` `y` | Cut and copy points, with a motion or on a selection. |

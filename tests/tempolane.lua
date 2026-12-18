@@ -153,7 +153,7 @@ end)
 local function punched()
   fresh()
   paw.project.tempo = 120
-  paw.project.save(T.scratch .. "/preroll.json")
+  paw.project.save(T.scratch .. "/preroll")
   local mic = paw.add_part({ name = "mic" })
   mic.input, mic.armed = "1", true
   paw.cmd("punch", { "3", "4" })
@@ -219,16 +219,78 @@ test(
       at = api.transport_get().position
       eq(at >= 10 and at < 11, true, "from inside the range, none: " .. at)
       T.stop()
-      paw.transport.punch_enabled = false
-      paw.transport.seek(8)
-      paw.transport.record()
-      at = api.transport_get().position
-      eq(at >= 8 and at < 9, true, "without punch, none: " .. at)
-      T.stop()
       paw.cmd("preroll", { "off" })
     end)
   end
 )
+
+test("pre-roll: with punch off, the song plays from before the playhead and the take starts at the playhead", function()
+  with_input(function()
+    local mic = punched()
+    paw.transport.punch_enabled = false
+    paw.cmd("preroll", { "1" })
+    paw.transport.seek(16)
+    paw.transport.record()
+    local at = api.transport_get().position
+    eq(at >= 12 and at < 13, true, "playing from bar 4: " .. at)
+    T.until_beat(16.5)
+    T.stop()
+    paw.flush()
+    local clips = mic:clips()
+    eq(#clips, 1, "one take")
+    local c = clips[1]:get()
+    eq(c.start, 16, "starting exactly at the playhead, bar 5")
+    eq(c.offset, 0, "from the start of its file")
+    eq(c.length > 0.4 and c.length < 4, true, "holding only what was played after it: " .. c.length)
+    paw.cmd("preroll", { "off" })
+  end)
+end)
+
+test("pre-roll: with punch off and the loop on, each pass after the first wrap is recorded whole", function()
+  with_input(function()
+    local mic = punched()
+    paw.transport.punch_enabled = false
+    paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 0, 16, true
+    T.after(function() paw.transport.loop_enabled = false end)
+    paw.cmd("preroll", { "1" })
+    paw.transport.seek(8)
+    T.keys("R")
+    T.until_beat(4, 0)
+    T.until_beat(9, 2)
+    T.keys("<Space><Space>")
+    T.until_recorded()
+    local clip = mic:clips()[1]:get()
+    eq(clip.start .. "+" .. clip.length, "0+16", "one clip over the loop")
+    eq(
+      table.concat({ paw.takes.count(mic:clips()[1].id) }, " "),
+      "2 2",
+      "a take for each whole pass after the first wrap"
+    )
+    local f = assert(io.open(clip.file, "rb"))
+    local bytes = f:seek("end")
+    f:close()
+    local seconds = bytes / (48000 * 4)
+    eq(seconds > 14, true, "the file holds the first pass from the playhead and two more, 16.5 s: " .. seconds)
+    paw.cmd("preroll", { "off" })
+  end)
+end)
+
+test("pre-roll: with punch off, seconds play from before the playhead", function()
+  with_input(function()
+    local mic = punched()
+    paw.transport.punch_enabled = false
+    paw.opt.pre_roll_seconds = 0.5
+    paw.transport.seek(8)
+    paw.transport.record()
+    local at = api.transport_get().position
+    eq(at >= 7 and at < 7.5, true, "half a second (a beat) before the playhead: " .. at)
+    T.until_beat(8.5)
+    T.stop()
+    paw.flush()
+    eq(mic:clips()[1]:get().start, 8, "the take starts at the playhead")
+    paw.opt.pre_roll_seconds = 0
+  end)
+end)
 
 test("pre-roll: seconds count back from the bars, and a count-in comes first", function()
   with_input(function()

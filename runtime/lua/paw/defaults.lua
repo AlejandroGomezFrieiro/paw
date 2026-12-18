@@ -1,7 +1,8 @@
 -- The default commands and key mappings, one file for each area in
 -- paw/defaults/. They use nothing but the public `paw` module: anything
--- there can be redefined from `init.lua` with the same calls. The order
--- counts: a later part maps keys over an earlier one's.
+-- there can be redefined from `init.lua` with the same calls. No part
+-- maps a key over another's (paw/keymap.tl refuses it), so the order
+-- does not count.
 for _, part in ipairs({
   "transport",
   "cursor",

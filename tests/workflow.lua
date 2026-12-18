@@ -125,7 +125,7 @@ test("a sweep of a control is one undo step, and bindings are saved with the pro
   api.undo_checkpoint()
   paw.undo()
   eq(t.volume, -3, "commands are undone one at a time")
-  local path = T.scratch .. "/learn.json"
+  local path = T.scratch .. "/learn"
   paw.project.save(path)
   paw.project.new()
   eq(#paw.learn.bindings(), 0, "a new project has none")
@@ -133,6 +133,107 @@ test("a sweep of a control is one undo step, and bindings are saved with the pro
   eq(#paw.learn.bindings(), 1, "they come back with the project")
   paw.cmd("learn.clear")
   eq(#paw.learn.bindings(), 0, "cleared")
+end)
+
+local PAD_DOWN, PAD_UP = 0x20903c60, 0x20803c00
+
+--- A pad of note 60 on channel 1 pressed (`PAD_DOWN`) or let go (`PAD_UP`), as a turn of its own.
+local function pad(word)
+  paw.midi.inject_ump({ word })
+  paw.flush()
+  api.undo_checkpoint()
+end
+
+test("a pad learned with :learn command runs the command once for each press", function()
+  start()
+  T.keys(":learn command transport.toggle<CR>")
+  pad(PAD_DOWN)
+  eq(paw.learn.learning, nil, "the press binds the pad")
+  eq(
+    paw.ui.messages()[#paw.ui.messages()].text,
+    "note 60 ch 1 now runs :transport.toggle",
+    "the message says what the pad does"
+  )
+  eq(paw.transport.playing, false, "the press that teaches the pad runs nothing")
+  pad(PAD_UP)
+  pad(PAD_DOWN)
+  eq(paw.transport.playing, true, "a press plays")
+  pad(PAD_DOWN)
+  eq(paw.transport.playing, true, "a pad held down runs the command once")
+  pad(PAD_UP)
+  eq(paw.transport.playing, true, "letting go runs nothing")
+  pad(PAD_DOWN)
+  eq(paw.transport.playing, false, "the next press stops")
+end)
+
+test("a binding to a command belongs to the project: the project saves it, undo takes it away", function()
+  start()
+  T.keys(':learn command mark "Verse 1"<CR>')
+  pad(PAD_DOWN)
+  eq(paw.learn.target_name(paw.learn.bindings()[1]), ':mark "Verse 1"', "the command line as typed")
+  paw.undo()
+  eq(#paw.learn.bindings(), 0, "one undo takes the binding away")
+  paw.redo()
+  local path = T.scratch .. "/learn-command"
+  paw.project.save(path)
+  paw.project.new()
+  paw.project.load(path)
+  local b = paw.learn.bindings()[1]
+  eq(
+    b and (b.source .. " " .. b.number .. " " .. b.command),
+    'note 60 mark "Verse 1"',
+    "it comes back with the project"
+  )
+end)
+
+test("a press runs its command as an undo step of its own", function()
+  start()
+  local t = paw.add_part({ name = "Keys" })
+  t.volume = -27
+  api.undo_checkpoint()
+  paw.learn.bind({ cc = 7 }, { part = t.id, target = "volume" })
+  paw.learn.bind({ note = 60, channel = 1 }, { target = "command", command = 'mark "Verse 1"' })
+  api.undo_checkpoint()
+  paw.midi.inject({ type = "cc", number = 7, value = 0.52, channel = 1 })
+  paw.midi.inject_ump({ PAD_DOWN })
+  paw.flush()
+  api.undo_checkpoint()
+  eq(paw.marks.get("Verse 1") ~= nil, true, "the press puts the mark")
+  paw.undo()
+  eq(paw.marks.get("Verse 1"), nil, "one undo takes the mark away")
+  near(t.volume, -60 + 66 * 0.52, 1e-6, "and leaves the fader move of the same turn")
+end)
+
+test("a press that runs a command draws the whole frame", function()
+  start()
+  local ran = 0
+  paw.command("workflow.private", function() ran = ran + 1 end)
+  T.after(function() paw.commands.remove("workflow.private") end)
+  paw.learn.bind({ note = 60, channel = 1 }, { target = "command", command = "workflow.private" })
+  pad(PAD_UP)
+  local asks = api.ui_redraws()
+  pad(PAD_DOWN)
+  eq({ ran, api.ui_redraws() - asks }, { 1, 1 }, "the command ran, and the press asked for one frame")
+  eq(api.ui_whole_asked(), true, "a whole frame")
+end)
+
+test("a command that is not there gives a message, not a stack trace", function()
+  start()
+  T.expect_error("^no command `transport.togle`")
+  T.keys(":learn command transport.togle<CR>")
+  eq(paw.learn.learning, nil, ":learn refuses a command that is not there")
+  paw.learn.bind({ note = 60, channel = 1 }, { target = "command", command = "nosuch.cmd 3" })
+  eq(
+    paw.learn.target_name(paw.learn.bindings()[1]),
+    ":nosuch.cmd 3 (no such command now)",
+    ":learn.list shows that it is missing"
+  )
+  pad(PAD_DOWN)
+  eq(
+    paw.ui.messages()[#paw.ui.messages()].text,
+    "learn: note 60 ch 1 runs `:nosuch.cmd 3`: no command `nosuch.cmd`: `<Space>f:` or `:` and <Tab> find one",
+    "the press names the pad, the command line and the reason"
+  )
 end)
 
 -- Marks and regions ------------------------------------------------------------
@@ -164,7 +265,7 @@ test("marks are placed, found, moved and undone, and saved with the project", fu
   marks.remove(chorus.id)
   eq(#marks.list(), 2, "removed")
   fails(function() marks.add(-1, {}) end, "from 0 up", "a mark before the start")
-  local path = T.scratch .. "/marks.json"
+  local path = T.scratch .. "/marks"
   paw.project.save(path)
   paw.project.new()
   eq(#marks.list(), 0, "a new project has none")
@@ -215,7 +316,7 @@ test("recording with the loop on goes round it and keeps every time round as a t
   with_input(function()
     fresh()
     paw.project.tempo = 120
-    paw.project.save(T.scratch .. "/takes.json")
+    paw.project.save(T.scratch .. "/takes")
     local mic = paw.add_part({ name = "mic" })
     mic.input, mic.armed = "1", true
     paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 4, 6, true
@@ -292,7 +393,7 @@ test("a take that never went round the loop is one clip, and a lead-in is a clip
   with_input(function()
     fresh()
     paw.project.tempo = 120
-    paw.project.save(T.scratch .. "/takes2.json")
+    paw.project.save(T.scratch .. "/takes2")
     local mic = paw.add_part({ name = "mic" })
     mic.input, mic.armed = "1", true
     paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 4, 8, true
@@ -443,7 +544,7 @@ test("a count-in counts a bar before the take, which starts on the beat where th
   with_input(function()
     fresh()
     paw.project.tempo = 120
-    paw.project.save(T.scratch .. "/countin.json")
+    paw.project.save(T.scratch .. "/countin")
     local mic = paw.add_part({ name = "mic" })
     mic.input, mic.armed = "1", true
     paw.cmd("countin", { "1" })
@@ -511,7 +612,7 @@ test("a punched take records from the punch in to the punch out while the song p
   with_input(function()
     fresh()
     paw.project.tempo = 120
-    local path = T.scratch .. "/punch.json"
+    local path = T.scratch .. "/punch"
     paw.project.save(path)
     local mic = paw.add_part({ name = "mic" })
     mic.input, mic.armed = "1", true
@@ -629,7 +730,7 @@ test("punching with the loop on keeps every time through the punch range as a ta
   with_input(function()
     fresh()
     paw.project.tempo = 120
-    paw.project.save(T.scratch .. "/punchloop.json")
+    paw.project.save(T.scratch .. "/punchloop")
     local mic = paw.add_part({ name = "mic" })
     mic.input, mic.armed = "1", true
     paw.transport.loop_start, paw.transport.loop_end, paw.transport.loop_enabled = 0, 4, true
@@ -894,7 +995,7 @@ test("a part's automation mode says what moving a control writes", function()
   eq(t.automation, "latch", "without a word, the next in turn")
   paw.cmd("automation", { "read", "all" })
   eq(t.automation, "read", "on every part")
-  local path = T.scratch .. "/modes.json"
+  local path = T.scratch .. "/modes"
   t.automation = "touch"
   paw.project.save(path)
   paw.project.load(path)
@@ -1083,7 +1184,7 @@ test("saving names a project after its file, and what is edited after it is not 
   fresh()
   eq(paw.project.name, "untitled", "a new project has no name of its own")
   paw.add_part({ name = "one" })
-  local path = T.scratch .. "/My song.json"
+  local path = T.scratch .. "/My song"
   paw.project.save(path)
   eq(paw.project.name, "My song", "saved, it is called what its file is")
   eq(paw.project.modified, false, "and has nothing unsaved")
@@ -1095,7 +1196,7 @@ test("saving names a project after its file, and what is edited after it is not 
   eq(#paw.parts() .. " " .. paw.project.name, "1 My song", "undoing it goes back to what was saved, name and all")
   eq(paw.project.modified, false, "which has nothing unsaved")
   paw.project.name = "Renamed"
-  paw.project.save(T.scratch .. "/another file.json")
+  paw.project.save(T.scratch .. "/another file")
   eq(paw.project.name, "Renamed", "a name given by hand is kept")
   paw.project.load(path)
   eq(paw.project.name .. " " .. #paw.parts(), "My song 1", "the file holds the name and what was saved")

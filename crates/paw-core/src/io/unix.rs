@@ -4,7 +4,7 @@
 #![expect(clippy::unwrap_used, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Read, Write};
 use std::os::fd::AsFd;
@@ -17,33 +17,13 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use serde::Deserialize;
-use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::task::AbortHandle;
 
-use super::Wake;
+use super::{ProcStatus, SpawnOpts, Wake};
 
 /// How long a write may wait for the other side to make room.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
-
-#[derive(Default, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub(crate) struct SpawnOpts {
-    pub env: BTreeMap<String, String>,
-    pub cwd: Option<PathBuf>,
-    /// File that receives the program's output and errors, appended to.
-    /// Without it they are discarded. With `pipe` it receives the errors alone.
-    pub log: Option<PathBuf>,
-    /// Talk to the program over its standard input and output, as a
-    /// language server is talked to.
-    pub pipe: bool,
-    /// The program runs until something stops it (a tracker, a server): its
-    /// running is not work that paw waits for. Paw waits for it until it
-    /// writes to its `log` for the first time, and after it was asked to
-    /// stop, until it ends. Ignored with `pipe`.
-    pub until_stopped: bool,
-}
 
 /// What a piped process has written that has not been read yet.
 #[derive(Default)]
@@ -241,14 +221,13 @@ impl Io {
     /// other processes that still run. A piped process that answered and
     /// waits for more input is not waited for.
     pub(crate) fn awaited(&mut self) -> usize {
-        let pipes = self
-            .pipes
-            .values()
-            .filter(|pipe| {
-                let output = pipe.output.lock().unwrap();
-                output.unnamed() || (!output.closed && (output.asked || !pipe.written || pipe.input.is_none()))
-            })
-            .count();
+        self.count_running(|pipe, output| output.unnamed() || (!output.closed && (output.asked || !pipe.written || pipe.input.is_none())))
+    }
+
+    /// The piped processes that `counts`, and the processes started
+    /// without pipes that still run.
+    fn count_running(&mut self, counts: impl Fn(&Pipe, &Output) -> bool) -> usize {
+        let pipes = self.pipes.values().filter(|pipe| counts(pipe, &pipe.output.lock().unwrap())).count();
         pipes + self.running_unpiped()
     }
 
@@ -272,15 +251,7 @@ impl Io {
     /// has not named yet, and the other processes that still run (a
     /// download that writes to a file).
     pub(crate) fn working(&mut self) -> usize {
-        let open_pipes = self
-            .pipes
-            .values()
-            .filter(|pipe| {
-                let output = pipe.output.lock().unwrap();
-                !output.closed || output.unnamed()
-            })
-            .count();
-        open_pipes + self.running_unpiped()
+        self.count_running(|_, output| !output.closed || output.unnamed())
     }
 
     /// Up to `max` bytes a piped process has written: empty when nothing is
@@ -328,15 +299,15 @@ impl Io {
     }
 
     /// `{ running, code, pid }`; `code` is nil while running or when a signal ended it.
-    pub(crate) fn status(&mut self, id: u64) -> Result<Value> {
+    pub(crate) fn status(&mut self, id: u64) -> Result<ProcStatus> {
         let child = self
             .procs
             .get_mut(&id)
             .with_context(|| format!("no process {id}"))?;
         let pid = child.id();
         Ok(match child.try_wait()? {
-            None => json!({ "running": true, "pid": pid }),
-            Some(status) => json!({ "running": false, "code": status.code(), "pid": pid }),
+            None => ProcStatus { running: true, code: None, pid },
+            Some(status) => ProcStatus { running: false, code: status.code(), pid },
         })
     }
 

@@ -10,7 +10,7 @@
 -- signature and the tempo, over the bars), `paw.key` (the key changes,
 -- over the bars), `paw.marks` (the marks) and `paw.regions` (on the
 -- regions' row), `paw.loop` and `paw.punch` (the loop and the punch
--- range, over the bars).
+-- range, over the bars), `paw.point` (the point of the cursor).
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -310,6 +310,27 @@ marks.namespace(
     glyphs = {sign = "▾"},
     styles = {mark = "RulerTempo"},
     source = changes("tempo", "tempo"),
+  }
+)
+
+--- The point of the cursor in the arrange view, over the bars: the column
+--- where each action at the cursor acts. Its sign is soft and of a low priority: it does not
+--- show where the number of a bar or another label is, and it moves no
+--- label.
+marks.namespace(
+  "paw.point",
+  {
+    sight = false,
+    route = "over:bars",
+    priority = 5,
+    glyphs = {sign = "▿"},
+    styles = {mark = "RulerPoint"},
+    source = function(ctx: Context): {Mark}
+      if not ctx.cursor or (ctx.view or "arrange") ~= "arrange" then
+        return {}
+      end
+      return {{beat = ctx.cursor, sign = ctx.glyphs.sign, soft = true, style = ctx.styles.mark, kind = "point"}}
+    end,
   }
 )
 

@@ -2,6 +2,7 @@
 
 local type L = require("paw.layout")
 local type events = require("paw.events")
+local type grab = require("paw.grab")
 local type registry = require("paw.registry")
 local type messages = require("paw.messages")
 local type Buf = require("paw.buf")
@@ -101,6 +102,30 @@ local record Overlay
   stamp: string
   paint: function(inside: Buf)
 end
+local record PromptState
+  prompt: string
+  before: string
+  after: string
+  selected: boolean
+  matches: {contracts.PromptCandidate}
+  match: integer
+  note: string
+  note_level: string
+  anchored: boolean
+  history: string
+  ghost: string
+end
+local record FloatOptions
+  title: string
+  width: integer
+  height: integer
+  top: boolean
+  near_cursor: boolean
+end
+local record Hover
+  title: string
+  lines: {contracts.PageLine}
+end
 local type Keybar = KeybarModule
 local record ViewFocused
   view: string
@@ -110,6 +135,9 @@ local record DesktopFocus
   focused: boolean
 end
 local record M
+  type PromptState = PromptState
+  type FloatOptions = FloatOptions
+  type Hover = Hover
   type DesktopFocus = DesktopFocus
   type ViewFocused = ViewFocused
   type Bar = Bar
@@ -130,12 +158,14 @@ local record M
   messages: function(): {Message}
   message: Message
   notify: function(text: string, level?: string)
-  grabber: function(key: string, pasted?: boolean)
-  grab_keys: function(grabber: function(key: string, pasted?: boolean))
+  grab: function(key: function(key: string, pasted?: boolean), cancel?: function()): grab.Grab
+  grabbed: function(): grab.Grab
+  grab_keys: function(key: function(key: string, pasted?: boolean))
   release_keys: function()
-  prompt: function(): contracts.PromptState
+  overlaid: function(): boolean
+  prompt: function(): PromptState
   float: contracts.Float
-  hovered: contracts.Hover
+  hovered: Hover
   hover_close: function()
   instance: function(name: string): View
   rects: Arrangement
@@ -160,6 +190,7 @@ local record M
   locators: {string:contracts.Locator}
   has_focus: boolean
   desktop_focus: events.Event<DesktopFocus>
+  on_poke: function(fn: function())
   view_focused: events.Event<ViewFocused>
   start_layout: L.Spec
 
@@ -206,7 +237,7 @@ local record M
   render: function(buf: Buf)
   render_view: function(name: string, buf: Buf)
   render_scene: function(name: string, w: number, h: number, cell: types.Size, win?: Node)
-  open: function(name: string, opts?: contracts.FloatOptions)
+  open: function(name: string, opts?: FloatOptions)
   box_pressed: function(win: integer, id: integer, event: MouseEvent)
   mouse: function(event: MouseEvent)
   hl: function(name: string, def: string | types.CellStyle)

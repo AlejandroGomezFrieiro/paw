@@ -1,12 +1,12 @@
---- The writer of runtime/lua/paw/types/schema.tl: the records and enums of
---- the kernel's schema (`paw.api.api_schema`, from the Rust types), and the
+--- The writer of runtime/types/paw/types/schema.d.tl, the one copy of the
+--- schema in Teal: the records and enums of the kernel's schema (`paw.api.api_schema`, from the Rust types), and the
 --- interface `Types` that runtime/lua/paw/types.tl extends, so that each is
 --- `types.Name`. A Teal type that the schema gives by `x-teal` names a
 --- record that paw/types/base.tl defines by hand.
 local model = require("apidoc.model")
 local names = require("apidoc.names")
 
-local PATH = "runtime/lua/paw/types/schema.tl"
+local PATH = "runtime/types/paw/types/schema.d.tl"
 
 local BUILTIN: {string: boolean} = {
   any = true,
@@ -47,6 +47,9 @@ local function text(m: model.Model): string
   for _, record in ipairs(m.schema.records) do
     defined[record.name] = true
   end
+  for _, union in ipairs(m.schema.unions) do
+    defined[union.name] = true
+  end
   local out: {string} = {
     "-- " .. names.HEADER,
     "-- Made from paw.api.api_schema, the schema of the Rust types that read and",
@@ -71,7 +74,7 @@ local function text(m: model.Model): string
   for _, record in ipairs(m.schema.records) do
     out[#out + 1] = ""
     doc(out, record.doc, "  ")
-    out[#out + 1] = "  record " .. record.name
+    out[#out + 1] = "  record " .. record.name .. (record.condition and " where " .. record.condition or "")
     for _, f in ipairs(record.fields) do
       doc(out, f.doc, "    ")
       local name = names.KEYWORDS[f.name] and '["' .. f.name .. '"]' or f.name
@@ -79,6 +82,12 @@ local function text(m: model.Model): string
     end
     out[#out + 1] = "  end"
     aliases[#aliases + 1] = record.name
+  end
+  for _, union in ipairs(m.schema.unions) do
+    out[#out + 1] = ""
+    doc(out, union.doc, "  ")
+    out[#out + 1] = "  type " .. union.name .. " = " .. table.concat(union.members, " | ")
+    aliases[#aliases + 1] = union.name
   end
   out[#out + 1] = ""
   out[#out + 1] = "  --- Each record and enum of this file, as `paw.types` gives it."

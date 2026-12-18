@@ -1,3 +1,4 @@
+local gestures = require("paw.gestures")
 local api = require("paw.api")
 local util = require("paw.util")
 local theme = require("paw.theme")
@@ -22,7 +23,7 @@ local type PianoRoll = Roll.PianoRoll
 local type Grab = Roll.Grab
 
 local view = paw.ui.views:get("pianoroll") as PianoRoll
-local A = paw.frontend.act
+local A = gestures.act
 
 --- A controller move shown in a lane, and its place among the clip's.
 local type Shown = clip_moves.Placed

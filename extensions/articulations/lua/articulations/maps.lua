@@ -263,7 +263,7 @@ local TOP_FIELDS = {
 
 --- Read a map from its text. Returns the map, or nil and what is wrong.
 function M.parse(text, file)
-  local t, err = toml.parse(text)
+  local t, err = paw.toml.decode(text)
   local where = file and (file:match("[^/]+$") .. ": ") or ""
   if not t then return nil, where .. err end
   local function bad(why) return nil, where .. why end
@@ -425,9 +425,8 @@ end
 
 --- Write a file, making its directory.
 function M.write(path, text)
-  pcall(paw.api.fs_mkdir, paw.util.dirname(path))
-  local ok, err = paw.util.write_file(path, text)
-  if not ok then error("cannot write " .. path .. ": " .. err, 0) end
+  local ok, err = paw.fs.write_text(path, text)
+  if not ok then error("cannot write " .. err, 0) end
   return path
 end
 

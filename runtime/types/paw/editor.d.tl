@@ -25,6 +25,7 @@ local record M
   opened: events.Event<Opened>
   editors: registry.Registry<Editor>
   layers: registry.Registry<Layer>
+  scope_keys: function(view: string)
   define: function(name: string, spec: EditorSpec): Editor
   get: function(name: string): Editor
   list: function(kind: string): {Editor}
@@ -37,6 +38,9 @@ local record M
   shown: function(kind?: string): NoteEditor
   of_view: function(name: string): Editor
   current: function(kind?: string): Subject
+  in_place: function(win: contracts.Window): boolean
+  path: function(clip: objects.Clip, win?: contracts.Window): string
+  start_tick: function(clip: objects.Clip): integer
   open: function(clip: objects.Clip, name?: string): boolean, string
   subject_of: function(win: contracts.Window): integer
   follow: function()

@@ -133,6 +133,24 @@ local record kernel
       seconds: number
    end
 
+   record PackProgress is Payload
+      path: string
+      stage: types.PackStage
+      files: integer
+      of_files: integer
+      bytes: integer
+      of_bytes: integer
+   end
+
+   record PackEnded is Payload
+      path: string
+      state: types.PackState
+      error: string
+      files: integer
+      bytes: integer
+      missing: {string}
+   end
+
    record SafetyCopyFailed is Payload
       file: string
       error: string
@@ -250,6 +268,13 @@ local record kernel
       levels: {types.ScopeLevel}
    end
 
+   record Rippled is Payload
+      from: number
+      by: number
+      part: integer
+      nest: integer
+   end
+
    record Changes
       name: {string}
       id: {integer}
@@ -278,6 +303,7 @@ local record kernel
    lane_changed: events.Event<Item>
    lane_removed: events.Event<Item>
    cue_changed: events.Event<Cue>
+   edit_ripple: events.Event<Rippled>
    device_added: events.Event<Item>
    device_changed: events.Event<Item>
    device_removed: events.Event<Item>
@@ -303,6 +329,8 @@ local record kernel
    render_done: events.Event<types.RenderResult>
    render_failed: events.Event<RenderEnd>
    render_cancelled: events.Event<RenderEnd>
+   project_pack_progress: events.Event<PackProgress>
+   project_packed: events.Event<PackEnded>
    safety_copy_failed: events.Event<SafetyCopyFailed>
    bake_progress: events.Event<BakeProgress>
    bake_rendered: events.Event<BakeRendered>

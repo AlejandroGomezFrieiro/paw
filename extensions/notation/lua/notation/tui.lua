@@ -111,10 +111,7 @@ end
 
 --- Ledger lines from the staff out to step `pos`, centred on column `x`.
 local function ledgers(buf, G, R, x, pos, style)
-  for p = -2, pos, -2 do
-    buf:text(x - 1, R.above(p), G.ledger, style)
-  end
-  for p = 10, pos, 2 do
+  for _, p in ipairs(model.ledger_steps(pos)) do
     buf:text(x - 1, R.above(p), G.ledger, style)
   end
 end
@@ -1150,7 +1147,7 @@ function view:on_mouse(e)
   local wheel = paw.mouse.wheel(e)
   if wheel then
     self.first = util.clamp(self.first + wheel, 1, #layout.measures)
-    return api.ui_redraw()
+    return
   end
   local inserting = paw.keymap.mode == "i"
   -- A press on another staff of a score makes it the active one.
@@ -1161,7 +1158,7 @@ function view:on_mouse(e)
         and { beat = at.beat, step = at.step, from_beat = self.beat, from_step = self.step }
       or nil
     hint(self, at)
-    return api.ui_redraw()
+    return
   end
   if e.kind ~= "down" or not at then return end
   view.cell_hover = nil

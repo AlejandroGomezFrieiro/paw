@@ -302,7 +302,7 @@ local function path_and_tempo(line)
   if rest then
     path, tempo = rest, word
   end
-  return (path:gsub("^~", os.getenv("HOME") or "~")), tempo
+  return paw.util.expand_path(path), tempo
 end
 
 paw.command("notation.import", function(ctx)

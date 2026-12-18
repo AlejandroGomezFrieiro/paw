@@ -258,7 +258,7 @@ fn read(index: &mut Harmony, state: &State, stacks: Stacks, step: f64) -> Readin
 }
 
 proptest! {
-    #![proptest_config(crate::props::config())]
+    #![proptest_config(paw_test_support::proptest_config())]
 
     #[test]
     fn the_reading_after_edits_undo_and_redo_is_the_reading_of_the_whole_song(

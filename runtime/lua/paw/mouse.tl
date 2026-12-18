@@ -25,7 +25,6 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
-local type registry = require("paw.registry")
 local seats = require("paw.seats")
 local limit = require("paw.limit")
 local options = require("paw.options")
@@ -86,19 +85,6 @@ local type Overlay = function(e: MouseEvent): boolean
 
 -- The parts of paw/ui.tl and paw/canvas.tl that this module calls: those
 -- modules name this one's types, so this one cannot name theirs.
-local record Ui
-  views: registry.Registry<View>
-  rects: layout.Arrangement
-  pressed: string
-end
-local record Canvas
-  view_pointer: function(view: View, e: PointerEvent)
-end
-local record Paw
-  ui: Ui
-  canvas: Canvas
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Handlers = Handlers
@@ -231,7 +217,6 @@ local function feed_gesture(event: MouseEvent)
   elseif g.handlers.drag then
     g.handlers.drag(e)
   end
-  api.ui_redraw()
 end
 
 --- Show on the status line what is under the pointer, or what it would do.
@@ -242,7 +227,6 @@ function M.hint(text: string, shape?: string)
   state.hinted = true
   if text ~= state.hint or shape ~= state.shape then
     state.hint, state.shape = text, shape
-    api.ui_redraw()
   end
 end
 
@@ -273,7 +257,6 @@ function M.take(event: MouseEvent): boolean
       if g.handlers.cancel then
         g.handlers.cancel()
       end
-      api.ui_redraw()
     end
   end
   for i = #M.overlays, 1, -1 do
@@ -378,7 +361,6 @@ function M.to_surface(target: contracts.ScreenRect, event: MouseEvent): boolean
     double.kind = "double"
     limit.named("the mouse", function() paw.canvas.view_pointer(view, double) end)
   end
-  api.ui_redraw()
   return true
 end
 
@@ -387,7 +369,6 @@ end
 function M.done(event: MouseEvent)
   if event.kind == "move" and not state.hinted and state.hint then
     state.hint, state.shape = nil, nil
-    api.ui_redraw()
   end
 end
 

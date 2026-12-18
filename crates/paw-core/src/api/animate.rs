@@ -51,7 +51,7 @@ pub(crate) fn animated(lua: &Lua, sh: &Shared, key: SurfaceKey, view: &str, area
         Verdict::Draw => {
             if let Some(cells) = cells {
                 sh.surfaces.borrow_mut().put_layer(key, cells);
-                super::ask_move(sh);
+                super::ask_redraw(sh, super::Redraw::Move);
             }
         }
         Verdict::Skip => {}
@@ -62,7 +62,7 @@ pub(crate) fn animated(lua: &Lua, sh: &Shared, key: SurfaceKey, view: &str, area
                 Stop::Failed => frame.error.unwrap_or_else(|| "a frame failed".to_owned()),
             };
             sh.messages.borrow_mut().push(format!("the animation of {view} stopped: {why}"), Level::Warn, sh.clock.now());
-            super::ask_redraw(sh);
+            super::ask_redraw(sh, super::Redraw::Whole);
         }
     }
 }

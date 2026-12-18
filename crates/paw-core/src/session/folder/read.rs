@@ -176,7 +176,7 @@ pub(crate) fn read_chain(
     file: &Path,
     problems: &mut Vec<String>,
 ) -> Result<Vec<Value>> {
-    let base = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    let base = crate::session::folder::dir_of(file);
     let devices = match read_json(fs, file) {
         Ok(Value::Array(list)) => list,
         Ok(_) => bail!("{} is not a list of devices", file.display()),
@@ -228,7 +228,7 @@ fn load_device_files(fs: &dyn ProjectFiles, home: &Home, base: &Path, d: &mut Va
 pub(super) fn part_root(folder: &Path) -> PathBuf {
     match folder.parent() {
         Some(parts) if parts.file_name().is_some_and(|n| n == PARTS_DIR) => {
-            parts.parent().map(Path::to_path_buf).unwrap_or_default()
+            crate::session::folder::dir_of(parts)
         }
         _ => folder.to_path_buf(),
     }

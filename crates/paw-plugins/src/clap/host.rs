@@ -73,7 +73,7 @@ impl HostFlags {
             loads: AtomicU64::new(0),
             closed: AtomicBool::new(false),
             resize: Mutex::new(None),
-            watches: Mutex::new(Watches::new()),
+            watches: Mutex::new(Watches::default()),
             next_timer: AtomicU32::new(0),
         }
     }

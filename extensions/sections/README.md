@@ -22,7 +22,7 @@ paw.ext.load("extensions/sections")   -- or put it in ~/.config/paw/extensions
 2. Put the cursor on bar 1. Press `\Sa`, type `Intro` and press Enter, and the
    name `Intro` appears on a second row of the ruler.
 3. Move the cursor to bar 5. Press `\Sa`, type `Verse` and press Enter.
-4. Press `((`, then `))`, and the cursor goes to the start of each section.
+4. Press `[[`, then `]]`, and the cursor goes to the start of each section.
 5. Press `\S&`, and the verse repeats after itself on every part. Press `u` to
    undo it.
 
@@ -45,8 +45,9 @@ paw.ext.load("extensions/sections")   -- or put it in ~/.config/paw/extensions
 
 Use the text object `is` after the operator:
 
-- `dis` empties the section on every part. With `paw.opt.ripple`, it
-  closes the gap.
+- `dis` empties the section on every part. With ripple on
+  (`paw.opt.ripple`), it closes the gap and moves the marks and the tempo
+  changes after it too.
 - `yis` yanks it, and `glis` loops it.
 - `>is` moves its clips, and `vis` selects it.
 
@@ -78,7 +79,7 @@ In the arrange view.
 
 | Keys | Effect |
 | --- | --- |
-| `))` `((` | `))` goes to the start of the next section, and `((` goes to the start of this section, or of the section before. A count goes further. After the last section, `))` goes to the end of the project. They are motions, as in `d))`, `y((` and `v))` |
+| `]]` `[[` | `]]` goes to the start of the next section, and `[[` goes to the start of this section, or of the section before. A count goes further. After the last section, `]]` goes to the end of the project. They are motions, as in `d))`, `y((` and `v))` |
 | `is` | text object for the section under the cursor, on every part. `2is` takes that section and the next |
 | `as` | the same text object, made wider to full bars (for a section that starts with a pickup) |
 | `<localleader>Sa` | adds a section at the cursor and asks for a name, and Tab offers the usual names |

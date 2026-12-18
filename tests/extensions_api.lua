@@ -732,7 +732,7 @@ test(
     eq(said and said.level, "warn", "checkhealth extensions warns of it")
     write(
       dir("rekey") .. "/init.lua",
-      'paw.keymap.set(")s", function() end, { view = "arrange", motion = true, desc = "Something else" })\n'
+      'paw.keymap.set("]s", function() end, { view = "arrange", motion = true, desc = "Something else" })\n'
         .. 'paw.keymap.set("<CR>", "clip.edit", { view = "arrange", desc = "Edit the clip\'s notes" })'
     )
     paw.ext.load(dir("rekey"))
@@ -742,7 +742,7 @@ test(
       if item.text:find("rekey replaces the key", 1, true) then said[#said + 1] = item.level .. " " .. item.text end
     end
     local text = table.concat(said, "; ")
-    eq(text:find(")s (n, arrange)", 1, true) ~= nil, true, "a warning about )s: " .. text)
+    eq(text:find("]s (n, arrange)", 1, true) ~= nil, true, "a warning about ]s: " .. text)
     eq(text:find("<CR>", 1, true), nil, "none about the wrap of Enter: " .. text)
   end
 )
@@ -902,7 +902,7 @@ paw.command(me .. ".pop", function() paw.messages.pop_sink() end)
       elseif m.prompt then
         eq(#paw.ui.prompt().before, typed + 1, what .. ": the command line has the keys")
       else
-        eq(paw.ui.grabber, nil, what .. ": the keymap has the keys")
+        eq(paw.ui.grabbed(), nil, what .. ": the keymap has the keys")
       end
       local kept = #paw.ui.messages()
       paw.notify("heard")
@@ -932,7 +932,7 @@ test("an unload gives back the keys that the extension took in each seat", funct
   end
   local function holds(seat)
     local held
-    as(seat, function() held = paw.ui.grabber ~= nil end)
+    as(seat, function() held = paw.ui.grabbed() ~= nil end)
     return held
   end
   K.seat_open(31, "terminal")
@@ -955,30 +955,28 @@ test("a release does not touch a prompt that took the keys after the extension",
     "paw.ui.grab_keys(function(key) end)\n"
       .. "paw.command('grab_prompt.release', function() paw.ui.release_keys() end)"
   )
-  local mine = function() end
-  paw.ui.grabber = mine
-  T.after(function() paw.ui.grabber = nil end)
+  local prompt = paw.ui.grab(function() end)
+  T.after(function() prompt:release() end)
   paw.commands.exec("grab_prompt.release")
-  eq(paw.ui.grabber, mine, "the keys stay with the prompt")
+  eq(paw.ui.grabbed(), prompt, "the keys stay with the prompt")
 end)
 
-test("a grab after the core cleared the grabber installs the new one", function()
+test("a menu that closes gives no keys to a grab that the extension released under it", function()
+  T.start()
   taking(
-    "regrab",
-    "paw.command('regrab.first', function() paw.ui.grab_keys(function(key) FIRST = key end) end)\n"
-      .. "paw.command('regrab.second', function() paw.ui.grab_keys(function(key) SECOND = key end) end)"
+    "grab_menu",
+    "paw.command('grab_menu.take', function() paw.ui.grab_keys(function(key) GRABBED = key end) end)\n"
+      .. "paw.command('grab_menu.release', function() paw.ui.release_keys() end)"
   )
-  T.after(function()
-    _G.FIRST, _G.SECOND = nil, nil
-  end)
-  paw.commands.exec("regrab.first")
-  T.keys("a")
-  eq(_G.FIRST, "a", "the first grabber has the keys")
-  paw.ui.grabber = nil
-  paw.commands.exec("regrab.second")
-  T.keys("b")
-  eq(_G.SECOND, "b", "the second has them after a prompt of the core cleared the first")
-  eq(_G.FIRST, "a", "and the first has no more")
+  T.after(function() _G.GRABBED = nil end)
+  paw.commands.exec("grab_menu.take")
+  require("paw.menu").open({ { label = "zz", run = function() end } })
+  paw.commands.exec("grab_menu.release")
+  T.keys("<Esc>")
+  eq(require("paw.menu").is_open(), false, "Esc closes the menu")
+  T.keys("x")
+  eq(_G.GRABBED, nil, "the released grab gets no key")
+  eq(paw.ui.grabbed(), nil, "and the keymap has the keys")
 end)
 
 local function over(name)
@@ -997,7 +995,7 @@ local function over(name)
   T.after(function()
     _G.OVER, _G.RAN = nil, nil
     if paw.ui.prompt() then require("paw.views.cmdline").detach() end
-    paw.ui.grabber = nil
+    require("paw.grab").cancel_over()
     paw.keymap.set_mode("n")
   end)
   T.start()
@@ -1011,7 +1009,7 @@ test("a prompt that closed while the extension held the keys is not given back",
   paw.commands.exec("grab_closed.take")
   paw.commands.exec("grab_closed.release")
   eq(paw.ui.prompt(), nil, "no prompt")
-  eq(paw.ui.grabber, nil, "and no grabber is left for it")
+  eq(paw.ui.grabbed(), nil, "and no grab is left for it")
 end)
 
 test("a clip layer of the arrange view gets the same fields on a kept row and on the selected row", function()

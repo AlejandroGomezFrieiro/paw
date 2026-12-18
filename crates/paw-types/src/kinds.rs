@@ -195,6 +195,22 @@ impl<F: Family> Serialize for KindId<F> {
     }
 }
 
+/// A name of a kind is text in the files and in Lua.
+#[cfg(feature = "schemars")]
+impl<F: Family> schemars::JsonSchema for KindId<F> {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "KindId".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        <String as schemars::JsonSchema>::json_schema(generator)
+    }
+}
+
 impl<'de, F: Family> Deserialize<'de> for KindId<F> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
@@ -205,6 +221,7 @@ impl<'de, F: Family> Deserialize<'de> for KindId<F> {
 /// The version of a kind's data, from 1. A file that has no version holds
 /// version 1, and paw does not write version 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema), schemars(with = "u32"))]
 #[serde(try_from = "i64", into = "u32")]
 pub struct Version(NonZeroU32);
 

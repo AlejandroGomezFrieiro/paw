@@ -107,7 +107,7 @@ test("guide: deal with a plugin that crashes or hangs", function()
   eq(T.render({ tail = 0 }).peak > 0, true, "the part plays on without the effect")
   -- A save while it is stopped (the autosave too) keeps the state it had.
   before = mark()
-  paw.project.save(d .. "/crashed.json")
+  paw.project.save(d .. "/crashed")
   paw.flush()
   eq(said(before):find("could not save plugin state", 1, true), nil, "a save says nothing more of the crash")
   keys("<Space>dd")
@@ -128,7 +128,7 @@ test("guide: deal with a plugin that crashes or hangs", function()
   eq(
     said(before):find("opened with every plugin offline", 1, true) ~= nil,
     true,
-    ":edit song.json offline opens it with the plugins offline"
+    ":edit song offline opens it with the plugins offline"
   )
 end)
 

@@ -90,7 +90,7 @@ test("R records from the cursor, as <Space><Space> plays from it", function()
   T.after(function() api.engine_restart({}) end)
   T.after(function() paw.opt.count_in = 0 end)
   paw.opt.count_in = 0
-  paw.project.save(T.scratch .. "/rfromcursor.json")
+  paw.project.save(T.scratch .. "/rfromcursor")
   local gtr = paw.add_part({ name = "Guitar" })
   paw.cursor.set_part(gtr)
   keys("Isignal 1<CR>")
@@ -496,6 +496,24 @@ test(":click sets the metronome's level, accent and output", function()
   eq(said():find("click_level", 1, true) ~= nil, true, "with a message: " .. said())
 end)
 
+test(":set clock_out gives the kernel the ports of the song's clock, marked on the status line", function()
+  start()
+  local saved = paw.opt.clock_out
+  T.after(function() paw.opt.clock_out = saved end)
+  local function status() return T.screen(120, 40):match("clock out") ~= nil end
+  eq(status(), false, "no mark while the clock goes nowhere")
+  keys(':set clock_out="Drums: in,Synth: in"<CR>')
+  eq(api.transport_get().clock_out, { "Drums: in", "Synth: in" }, "the kernel is told the ports")
+  eq(status(), true, "the status line shows the mark")
+  keys(":set clock_out=1,2,3,4,5,6,7,8,9<CR>")
+  eq(#api.transport_get().clock_out, 2, "nine ports are refused")
+  eq(#paw.opt.clock_out, 2, "and the option keeps its ports")
+  eq(said():find("up to 8 MIDI port names", 1, true) ~= nil, true, "with a message: " .. said())
+  keys(":set clock_out=<CR>")
+  eq(api.transport_get().clock_out, {}, "an empty list turns the clock off")
+  eq(status(), false, "and the mark goes")
+end)
+
 test(":export expands ~ as :import does", function()
   start()
   local home = T.home()
@@ -588,7 +606,7 @@ test("MIDI overdub: with midi_record merge a take joins the clip under it, in on
     paw.opt.midi_record, paw.opt.count_in = was[1], was[2]
   end)
   paw.opt.count_in = 0
-  paw.project.save(T.scratch .. "/overdub.json")
+  paw.project.save(T.scratch .. "/overdub")
   local t = paw.add_part({ name = "Keys" })
   paw.cursor.set_part(t)
   keys("aSynth<CR>")

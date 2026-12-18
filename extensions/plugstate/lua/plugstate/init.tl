@@ -167,11 +167,6 @@ local dirname = paw.util.dirname
 
 local stem = M.stem
 
--- The home folder for a path that starts with `~`.
-local function expand(path: string): string
-  return (path:gsub("^~", os.getenv("HOME") or "~"))
-end
-
 --- Add an adapter. Adapters added later are asked first, so one for a
 --- particular plugin wins over a general one. An adapter with `fallback =
 --- true` is asked after all the others.
@@ -278,7 +273,7 @@ local function load_spec(
     return nil, "the device has no " .. (slot_key or "file") .. " to set"
   end
   if value is string and slot.kind ~= "text" then
-    value = expand(value)
+    value = paw.util.expand_path(value)
   end
   local ok, spec = pcall(a.load, id, d, slot, value) as (boolean, types.PresetLoad)
   if not ok then
@@ -311,10 +306,9 @@ end
 function M.roots(): {string}
   local roots: {string} = {}
   for dir in (folders:get() or ""):gmatch("[^:]+") do
-    roots[#roots + 1] = expand(dir)
+    roots[#roots + 1] = paw.util.expand_path(dir)
   end
-  local data = os.getenv("XDG_DATA_HOME") or ((os.getenv("HOME") or ".") .. "/.local/share")
-  roots[#roots + 1] = data .. "/paw/models"
+  roots[#roots + 1] = api.env().data_dir .. "/models"
   return roots
 end
 

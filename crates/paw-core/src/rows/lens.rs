@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::session::Session;
 use crate::model::nest::Timing;
 use crate::model::{Id, Project};
-use crate::tempo_api::NestTime;
+use crate::api::tempo::NestTime;
 
 /// How the window counts time, as `paw.time` does: the own map of the
 /// subproject that the block `clip` places, when it has one; else the

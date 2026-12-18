@@ -23,6 +23,7 @@ local record Opts
    click_output: integer
    clip_kind_limit: number
    clip_length: number
+   clock_out: {string | number}
    complete_audition: boolean
    complete_auto: boolean
    complete_deadline_ms: number
@@ -34,6 +35,7 @@ local record Opts
    devices_width: number
    editor_follow: boolean
    editor_on_add: boolean
+   editor_open: string
    editors: {string | number}
    ffmpeg: string
    files_depth: integer
@@ -47,6 +49,7 @@ local record Opts
    graph_insertkeys: {string | number}
    graphics: boolean
    grid: number | string
+   grid_density: integer
    harmony_step: number
    head_limit: number
    head_pictures: boolean
@@ -79,6 +82,7 @@ local record Opts
    native_dialogs: boolean
    nest_part: string
    note_grid: number | string
+   note_grid_density: integer
    note_zoom: number
    number: boolean
    on_external_change: string
@@ -98,11 +102,10 @@ local record Opts
    relativenumber: boolean
    render_loudest: number
    reopen_last: boolean
-   ripple: boolean
+   ripple: string
    roll_context: string | {string | number}
    roll_context_max: number
    roll_legend: string
-   roll_open: string
    rulerrows: {string | number}
    scope_rest: string
    scopebars: string
@@ -114,6 +117,7 @@ local record Opts
    splitright: boolean
    stall_ms: number
    step_velocity: integer | string
+   strip_meter: string
    strum: number
    strum_dir: string
    swing: number

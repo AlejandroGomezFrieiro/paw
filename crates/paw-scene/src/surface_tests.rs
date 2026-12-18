@@ -157,7 +157,7 @@ fn a_walk_along_the_links_chooses_by_row_and_ends_before_a_kind() {
 
 #[test]
 fn a_motion_by_rows_and_to_a_beat_reads_the_rows_and_beats_of_the_boxes() {
-    let note = |id: u64, beat: f64, row: f64| SurfaceBox { beat: Some(beat), row: Some(row), ..card(id, "note", [beat as f32 * 4.0, 0.0, 1.0, 1.0]) };
+    let note = |id: u64, beat: f64, row: f64| SurfaceBox { beat: Some(beat), row: Some(row), ..card(id, "note", [crate::units_of(beat) * 4.0, 0.0, 1.0, 1.0]) };
     let boxes = vec![note(1, 0.0, 2.0), note(2, 1.0, 2.0), note(3, 2.0, 2.0), note(4, 1.0, 5.0), note(5, 1.0, 2.0)];
     let surface = Surface { size: [40.0, 4.0], boxes, ..Surface::default() };
     let index = BoxIndex::new(&surface);
@@ -229,7 +229,7 @@ fn a_geometric_motion_takes_a_stop_in_its_beam_before_a_nearer_stop_out_of_it() 
 
 #[test]
 fn a_count_round_a_cycle_of_links_goes_by_arithmetic() {
-    let boxes = (1..=3).map(|id| card(id, "x", [id as f32 * 4.0, 0.0, 2.0, 1.0])).collect();
+    let boxes = (1..=3u8).map(|id| card(id.into(), "x", [f32::from(id) * 4.0, 0.0, 2.0, 1.0])).collect();
     let surface = Surface { size: [20.0, 2.0], boxes, links: vec![link(1, 2, "a"), link(2, 3, "a"), link(3, 1, "a")], ..Surface::default() };
     let index = BoxIndex::new(&surface);
     let rows: &[(Motion, u32, Option<u64>, &str)] = &[
@@ -356,7 +356,7 @@ fn group(key: &str, kids: &[&str]) -> Node {
 }
 
 fn run(key: &str, x: f32, y: f32, text: &str) -> Node {
-    Node::new(key, Kind::Run { text: text.into() }, [x, y, text.chars().count() as f32, 1.0])
+    Node::new(key, Kind::Run { text: text.into() }, [x, y, f32::from(u16::try_from(text.chars().count()).expect("a short text")), 1.0])
 }
 
 fn lines(cells: &Cells) -> String {
@@ -365,7 +365,7 @@ fn lines(cells: &Cells) -> String {
 
 /// A page of six lines of text under a title bar that does not scroll.
 fn page() -> Surface {
-    let mut nodes: Vec<Node> = (0..6).map(|y| run(&format!("line{y}"), 0.0, y as f32, &format!("line {y} of the page"))).collect();
+    let mut nodes: Vec<Node> = (0..6u8).map(|y| run(&format!("line{y}"), 0.0, f32::from(y), &format!("line {y} of the page"))).collect();
     nodes.push(run("title", 0.0, 0.0, "TITLE"));
     Surface {
         size: [20.0, 6.0],
@@ -426,6 +426,7 @@ fn a_box_becomes_the_cells_of_the_window_where_it_shows_and_a_point_of_the_windo
 type RevealRow = ([f64; 4], [f64; 2], [f64; 2], &'static str);
 
 #[test]
+#[expect(clippy::float_cmp, reason = "the test compares places that the code gives without rounding")]
 fn a_reveal_scrolls_the_least_that_shows_a_box() {
     let rows: &[RevealRow] = &[
         ([2.0, 1.0, 3.0, 2.0], [0.0, 0.0], [0.0, 0.0], "it shows: no scroll"),

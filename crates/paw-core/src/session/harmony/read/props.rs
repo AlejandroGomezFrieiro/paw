@@ -24,7 +24,7 @@ fn keys() -> impl Strategy<Value = Vec<u64>> {
 }
 
 proptest! {
-    #![proptest_config(crate::props::config())]
+    #![proptest_config(paw_test_support::proptest_config())]
 
     #[test]
     fn the_sweep_gives_the_reading_of_each_window_alone_to_the_last_bit(

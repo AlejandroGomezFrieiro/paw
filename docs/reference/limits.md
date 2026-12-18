@@ -25,7 +25,7 @@ The limits page lists what paw does not do, and the known limits of what it does
     two pitches is a sign of a chord.
 - A smooth tempo curve from a drawn stroke makes a change about each beat, and each change is a ramp to the next. The curve editor writes a smooth part as ramps of a sixteenth of a beat.
 - In the curve editor:
-  - Send levels and clip gain are not curves yet.
+  - Clip gain is not a curve yet.
   - The moves of a controller only hold. A ramp is written as many moves.
   - The graphical window draws the held and smooth parts of a lane
     straight, but they play as shaped.
@@ -47,7 +47,8 @@ The limits page lists what paw does not do, and the known limits of what it does
     deeper or a quarter shallower.
   - A looped clip that follows the tempo stretches evenly. paw does not
     bend it along a ramp inside it.
-  - paw does not find warp markers at onsets, so you put each marker by hand, and the other takes of a clip share its markers.
+  - `:clip.warp onsets` puts a marker at each hit that the measurement finds, and it does not move a marker that is there. The other takes of a clip share its markers.
+  - `paw.api.measure_tempo` finds one tempo for the whole stretch that it measures, from 60 to 200 BPM unless you give `min_bpm` and `max_bpm`. It can give half or double the tempo that you hear, so give a range when you know it.
 - The piano roll with several clips:
   - `i` on a selection of clips in the arrange view does not open them,
     because `i` there starts a text object. `Enter` opens them.
@@ -89,7 +90,8 @@ The limits page lists what paw does not do, and the known limits of what it does
   - A location list stays with the number of its window after the window closes.
   - The status bar of the graphical window does not count the entries.
 - Ex (`:5,8d`, `:%s`, `:g`):
-  - `d`, `m` and `co` move clips, not the automation, tempo changes or marks in the range.
+  - `:m!` moves the clips and the automation of the parts in the range, but not the marks or the tempo changes, also with `paw.opt.ripple = "all"`.
+  - A ripple in a subproject moves its marks and its own tempo and meter. A mark of a subproject that holds a time in seconds keeps its time.
   - `:m`, `:co` and `:>` move notes as the piano roll does.
   - Notation does not keep the name of a note typed in a replacement (`:s/c4/db4/`). It spells the note by the key.
   - A term of a pattern has no spaces, so `name=` cannot name a clip with a space in its name.
@@ -101,7 +103,7 @@ The limits page lists what paw does not do, and the known limits of what it does
   - A picker over a hundred thousand notes takes most of a second to open.
   - The live grep of `<Space>fg` searches the text in the project, not the text that a plugin shows. It does not search the text of automation and of device parameters.
   - `:select` chooses notes and clips. The parts, devices, marks and points that it finds go only to the quickfix list.
-  - `)c` and `(c` stay on the part of the cursor.
+  - `]c` and `[c` stay on the part of the cursor.
   - In a picker, the keys that open a split open only the first marked line. A view shows in one window at a time.
 - Help (`:help`):
   - The pages are 78 columns wide, not the width of the window.
@@ -222,7 +224,7 @@ The limits page lists what paw does not do, and the known limits of what it does
     panel that lists the matches as you type. `Ctrl-f` in the picker makes
     a device a favorite.
   - The heading of a device has a menu of presets, but no buttons for the
-    next and the previous preset. `)p` and `(p` step through them.
+    next and the previous preset. `]p` and `[p` step through them.
   - A drag of a device onto the header of a part does not move it to that
     part. A drag in the panel moves it along the chain. `:device.move_to`
     and `:device.copy_to` move it to a different part, and `dd` and `p`
@@ -253,8 +255,6 @@ The limits page lists what paw does not do, and the known limits of what it does
 
 ## Record, MIDI and play
 
-- Pre-roll without a punch: a take from the playhead does not play in from
-  before it. Pre-roll in parts of a bar.
 - MIDI-CI has no discovery, profiles or property exchange. MIDI-CI uses SysEx, and the MIDI ports do not send or read SysEx yet, so a loopback test is not possible.
 - MPE for plugins that take only MIDI 1.0 (LV2, some CLAP plugins): the
   bend and controllers of a note do not reach them. MPE is a form of MIDI
@@ -404,9 +404,13 @@ The limits page lists what paw does not do, and the known limits of what it does
     into. The solo of a VCA makes its members the only sound. It does not
     solo what they feed.
 - Per-part loudness and spectrum in the painted mix report: the measurement
-  gives each part only its peak, so the part meters are peaks, not LUFS
-  or RMS. What an extension draws on the terminal's arrange view shows in
+  gives each part only its peak, so the report shows peaks, not LUFS or
+  RMS, whatever `paw.opt.strip_meter` the live meters show. What an extension draws on the terminal's arrange view shows in
   the window only as a band it adds too.
+- The meters of the strips in `"lufs"` mode (`paw.opt.strip_meter`) show
+  the momentary loudness only, the same on the left and the right meter.
+  The short-term and the integrated loudness of a part are in the `meter`
+  device ([Devices](devices.md)).
 - Lua devices do not have:
   - a window of their own drawn by the script. They show their parameters
     as sliders, as any device.

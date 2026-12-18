@@ -1,10 +1,11 @@
 --- The event list: every note and controller move of a clip, a row each in
 --- time order, with its time, kind, which note or controller, value and
 --- length. Each cell is changed in place. It is an editor of MIDI clips
---- (`paw.editor`): `E` in the piano roll and `\v` open it in the window,
+--- (`paw.editor`): `E` in the piano roll and `<Space>ve` open it in the window,
 --- each window has its own clip and cursor, and its cursor follows the
 --- other editors of the clip (`paw.opt.editor_follow`).
 local api = require("paw.api")
+local controls = require("paw.controls")
 local util = require("paw.util")
 local events = require("paw.events")
 local timegrid = require("paw.timegrid")
@@ -12,31 +13,12 @@ local editor = require("paw.editor")
 local selection = require("paw.selection")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
-local type types = require("paw.types")
 
 local type Buf = contracts.Buf
 
 --- A row of the list (`paw.controls.rows`): a note or a move, its place in
 --- the clip's list of notes or moves, and its start in the clip's beats.
-local record Row
-  kind: string
-  place: integer
-  start: number
-  note: types.Note
-  control: types.Control
-end
-
---- What the list uses of `paw.controls`, a module in Lua.
-local record Controls
-  columns: {string}
-  rows: function(clip: integer): {Row}
-  cells: function(clip: integer, row: Row): {string: string}
-  edit: function(clip: integer, row: Row, column: string, text: string)
-  add: function(clip: integer, at: number, kind: string, number: integer): types.Control
-  remove_row: function(clip: integer, row: Row)
-end
-
-local controls = paw.controls as Controls
+local type Row = controls.Row
 
 --- The view. Each window keeps its clip, the row and the column of the
 --- cursor and the first row that shows, and the tick and the pitch of
@@ -194,7 +176,7 @@ function view:open_target(target: string): boolean, string
   if not clip then
     return false, "no clip `" .. tostring(target) .. "`"
   end
-  if clip.kind ~= "midi" then
+  if not paw.clip_kinds.can(clip.kind, "notes") then
     return false, "only MIDI clips open in the event list"
   end
   open(self, clip)
@@ -251,7 +233,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   buf:fill(0, 0, w, h, " ", "Normal")
   if not clip then
     paw.ui.titlebar(buf, {name = "Event list", focused = ctx.focused})
-    buf:text(1, HEAD, "No clip. Open one with Enter on a clip, then E or \\v.", "Empty")
+    buf:text(1, HEAD, "No clip. Open one with Enter on a clip, then E or <Space>ve.", "Empty")
     return
   end
   draw_title(self, buf, clip, ctx.focused)
@@ -429,13 +411,11 @@ end
 local function move_row(by: number)
   view.row = math.floor(util.clamp(view.row + by, 1, math.max(1, #(view:rows()))))
   view:rows()
-  api.ui_redraw()
 end
 
 --- Move the cursor `by` columns right (left when negative).
 local function move_column(by: integer)
   view.column = math.floor(util.clamp(view.column + by, 1, view.shown or #controls.columns))
-  api.ui_redraw()
 end
 
 --- Close the window, or show again what it showed before the list.
@@ -503,7 +483,7 @@ lmap("q", close, "Close the list, or show what the window showed before")
 paw.ui.keybar.set(
   "eventlist",
   "n",
-  {{"j", "row"}, {"l", "column"}, {"<CR>", "change"}, {"x", "delete"}, {"a", "add"}, {"<localleader>v", "editor"}}
+  {{"j", "row"}, {"l", "column"}, {"<CR>", "change"}, {"x", "delete"}, {"a", "add"}, {"<leader>ve", "editor"}}
 )
 
 function view:on_mouse(event: contracts.MouseEvent): boolean
@@ -528,7 +508,6 @@ function view:on_mouse(event: contracts.MouseEvent): boolean
       change_cell()
     end
   end
-  api.ui_redraw()
   return true
 end
 

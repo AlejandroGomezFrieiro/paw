@@ -33,7 +33,6 @@ local record M
   set_open: function(kind: types.OpenKind, part: integer, on: boolean)
   row_map: function(window: integer): types.RowMap
   row_serial: function(window: integer): integer
-  forget_row_map: function(window: integer)
   set_in_place: function(row: integer, nest: integer)
   roll: function(window: integer): types.RollWindow
   set_roll: function(window: integer, state: types.RollWindow)

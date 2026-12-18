@@ -83,7 +83,7 @@ function M.measure(part)
   local start = paw.time.bar_ceil(song_end() + 1e-9) + 4
   local length = at[#at] + SPACING
   local path = api.env().data_dir .. "/articulations/measure.wav"
-  api.fs_mkdir(path:match("^(.*)/"))
+  assert(paw.fs.ensure_dir(paw.util.dirname(path)))
   local info
   paw.audition.try(function()
     -- The sound as the instrument makes it: the core plays notes early by

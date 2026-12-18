@@ -52,7 +52,7 @@ The motions only move.
 | `0` `^` `$` | Go to the first column, to the start of the path to the cursor, and to the master. |
 | `gg` `G` | Go to the first node and to the master. |
 | `Ctrl-d` `Ctrl-u` | Go four nodes down and up the column. |
-| `)w` `(w` | Put the cursor on the next wire of the node, and on the wire before. |
+| `]w` `[w` | Put the cursor on the next wire of the node, and on the wire before. |
 | `za` `zo` `zc` | Fold the group of the node, or open it. The fold is the fold of the arrange view and of the mixer. |
 | `zR` `zM` | Open every group, and fold every group. |
 
@@ -63,7 +63,7 @@ Each change is one undo step, and the message line says what it did.
 | Key | Effect |
 | --- | --- |
 | `+` `-` `Ctrl-a` `Ctrl-x` | Raise and lower the gain of a part, a bus, the master or a VCA by 1 dB, or the level of a send. A count gives the dB. |
-| `]` `[` | Pan to the right and to the left. A send and a VCA have no pan. |
+| `}` `{` | Pan to the right and to the left. A send and a VCA have no pan. |
 | `~` | On a send or its wire, take the sound before the fader, or after it. |
 | `dd` `x` | On a wire, remove it. On a send, remove the send. The default output has no wire, so it stays, and the message says how to choose another part. |
 | `Enter` | In the wire mode, join the wire. On an end in another part (`@Reverb`), show the part graph of that part. |

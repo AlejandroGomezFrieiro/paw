@@ -16,7 +16,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use super::table::SourceHash;
+use crate::model::SourceHash;
 
 /// The first line of the file: its format.
 const HEADER: &str = "paw media-index 1";
@@ -160,7 +160,7 @@ mod tests {
         let wav = dir.path().join("a\tb.wav");
         std::fs::write(&wav, b"one").unwrap();
         let stamp = Stamp::read(&wav).unwrap();
-        let hash = SourceHash::of_file(&wav).unwrap();
+        let hash = crate::media::hash::source(&wav).unwrap();
         let mut index = LocalIndex::open(Some(file.clone()));
         index.put(wav.clone(), stamp, hash);
         index.save().unwrap();

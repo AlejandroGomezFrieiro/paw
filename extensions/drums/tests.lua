@@ -102,7 +102,7 @@ end)
 
 test("drums: the map is kept with the part in the project", function()
   local part = drum_part()
-  local path = T.scratch .. "/drums-map.json"
+  local path = T.scratch .. "/drums-map"
   paw.project.save(path)
   paw.project.load(path)
   local again = paw.parts()[1]
@@ -222,12 +222,12 @@ local KICKS_AND_SNARE = {
   { pitch = 38, start = 1, length = 0.25 },
 }
 
-test("drums: the edit keys + - [ x dd > < change the hits under the cursor", function()
+test("drums: the edit keys + - { x dd > < change the hits under the cursor", function()
   local rows = {
     { {}, "<CR>+", "36@0:116", "+ is harder" },
     { {}, "<CR>+3-", "36@0:68", "a count goes three times as far" },
     { {}, "<CR>+9+", "36@0:127", "never past 127" },
-    { {}, "<CR>[h", "36@0:84", "[ is softer too, as in the piano roll" },
+    { {}, "<CR>{h", "36@0:84", "{ is softer too, as in the piano roll" },
     { KICKS_AND_SNARE, "dd", "38@1:100", "dd clears a row, the snare stays" },
     { KICKS_AND_SNARE, "2dd", "", "2dd clears two rows" },
     { KICKS_AND_SNARE, "x", "38@1:100 36@2:100", "x removes the hit under the cursor" },
@@ -802,7 +802,7 @@ test("drums: drums.kit makes a drum part that plays the files", function()
   near(T.channel_peaks(info, 1.01, 1.09), 0.2, 0.01, "the one it did not know")
   eq(T.channel_peaks(info, 0.15, 0.45) < 0.001, true, "and nothing between")
 
-  local path = T.scratch .. "/drums-kit.json"
+  local path = T.scratch .. "/drums-kit"
   paw.project.save(path)
   paw.project.load(path)
   info = T.render({ bits = 16, ["end"] = 4, tail = 0 })

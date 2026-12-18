@@ -115,7 +115,7 @@ test("a note's attribute survives edits, undo, copies, pastes and a save and loa
   same(clip:notes()[#clip:notes()].attr, PIZZ, "pasted with it")
   same(clip:duplicate():notes()[2].attr, PIZZ, "a copy of the clip keeps it")
 
-  local path = T.scratch .. "/attr.json"
+  local path = T.scratch .. "/attr"
   paw.project.save(path)
   paw.project.load(path)
   local back = paw.part("Strings"):clips()[1]:notes()
@@ -266,7 +266,7 @@ test("an attribute map is checked, undone, saved and copied with its part", func
   paw.undo()
   eq(t.attr_map.arts["11.A"].out, "ks=E1", "undone")
   paw.redo()
-  local path = T.scratch .. "/attr-map.json"
+  local path = T.scratch .. "/attr-map"
   paw.project.save(path)
   paw.project.load(path)
   eq(paw.part("Violins").attr_map.by_type["17"].out, "hold=D1 cc32=40", "saved and loaded")

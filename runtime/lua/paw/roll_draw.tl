@@ -36,18 +36,11 @@ local clip_moves = require("paw.clip_moves")
 local singers = require("paw.editor.controls")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
-local type UiModule = require("paw.ui")
 local type objects = require("paw.objects")
-local type DrawModule = require("paw.draw")
 local type HarmonyModule = require("paw.harmony")
 local type ChordsModule = require("paw.chords")
-local type MarksModule = require("paw.marks")
-local type RegionsModule = require("paw.regions")
-local type TempoModule = require("paw.tempo")
 local type CommandsModule = require("paw.commands")
-local type SnippetModule = require("paw.snippet")
 local type RollClipsModule = require("paw.roll_clips")
 local type Roll = require("paw.views.pianoroll")
 
@@ -69,20 +62,11 @@ local record Source
   velocity: integer
 end
 
---- What an articulation sets on a note: its MIDI 2.0 attribute, or its
---- meta (where the core does not keep attributes).
+--- What a key of an extension sets on a note (an articulation): its MIDI
+--- 2.0 attribute, or its meta (where the core does not keep attributes).
 local record ArtFields
   attr: types.NoteAttr
   meta: types.Meta
-end
-
---- Where the pencil's articulations come from (`M.articulation`): an
---- extension that knows the instrument of a part. `names(part)` for
---- completion, `apply(part, text, note)` the fields for a note, or nil
---- and why not.
-local record ArtProvider
-  names: function(part: integer): {string}
-  apply: function(part: integer, text: string, note: types.Note): ArtFields, string
 end
 
 --- Candidates that `<C-n>` `<C-p>` step through in place: their pitches,
@@ -115,7 +99,8 @@ local record Drawn
   bent: boolean
   --- The note being drawn, not one kept (for the look).
   pending: boolean
-  --- What an articulation gives the note (`a`): its attribute or meta.
+  --- What a key of an extension gives the note (an articulation): its
+  --- attribute or meta.
   fields: ArtFields
 end
 
@@ -169,31 +154,10 @@ local type NoteMark = Roll.NoteMark
 local type Portion = RollClipsModule.Portion
 local type RollNote = RollClipsModule.Note
 
-local record Frontend
-  refresh: function()
-end
-
 local record Theme
   palette: {string: string}
 end
 
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  draw: DrawModule
-  harmony: HarmonyModule
-  chords: ChordsModule
-  marks: MarksModule
-  regions: RegionsModule
-  tempo: TempoModule
-  snippet: SnippetModule
-  pick: function(spec: contracts.PickSource<ChordsModule.Voiced>)
-  time: objects.Time
-  clip: function(id: integer): objects.Clip
-  roll_clips: RollClipsModule
-  frontend: Frontend
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 --- The payload of `mode.changed` (paw/keymap.tl).
@@ -208,9 +172,6 @@ end
 local record M
   type Drawn = Drawn
   type ArtFields = ArtFields
-  type ArtProvider = ArtProvider
-  --- Where `a` takes articulations from: set by an extension.
-  articulations: ArtProvider
   type Bend = Bend
   type PencilKey = PencilKey
   type Edge = Edge
@@ -850,18 +811,12 @@ local function least(d: Drawn): number
   return math.min(roll():grid_step(), d.source.length)
 end
 
---- Move the edge under the cursor `steps` lines of the grid right, or
---- left with a negative count: at the end, the note grows; at its start,
---- it shrinks. No note grows over the next note of its pitch, and all the
---- notes of the pen move by the same amount.
-function M.grow(steps: integer)
-  if not begin() then
-    return
-  end
-  remember()
-  local first, n = session.pen[1], steps * take_count()
+--- Move the edge of the pen to the tick `to`: at the end, the notes grow
+--- or shrink; at the start, they shrink or grow. No note grows over the
+--- next note of its pitch, and each note of the pen moves the same.
+local function move_edge(to: integer)
+  local first = session.pen[1]
   local edge = session.edge == "end" and finish_of(first) or first.start
-  local to = motion.edge(timegrid.tick(edge), n > 0 and 1 or -1, math.abs(n), roll():time_grid())
   local delta = timegrid.beat(to) - edge
   local hit: Drawn
   local short: Drawn
@@ -901,6 +856,32 @@ function M.grow(steps: integer)
     paw.notify(music.name(short.pitch) .. " is as short as the grid lets it be", "warn")
   end
   place()
+end
+
+--- Move the edge under the cursor `steps` lines of the grid right, or
+--- left with a negative count: at the end, the note grows; at its start,
+--- it shrinks. No note grows over the next note of its pitch, and all the
+--- notes of the pen move by the same amount.
+function M.grow(steps: integer)
+  if not begin() then
+    return
+  end
+  remember()
+  local first, n = session.pen[1], steps * take_count()
+  local edge = session.edge == "end" and finish_of(first) or first.start
+  move_edge(motion.edge(timegrid.tick(edge), n > 0 and 1 or -1, math.abs(n), roll():time_grid()))
+end
+
+--- Move the edge under the cursor to the tick `to` of the song, where a
+--- motion of normal mode (`w`, `B`) or a typed place (`:+1/16`) lands,
+--- as far as the notes let it, as `grow` does.
+function M.edge_to(to: integer)
+  if not begin() then
+    return
+  end
+  session.count = nil
+  remember()
+  move_edge(to)
 end
 
 --- Move the notes being drawn `steps` grid steps later, or earlier: `>` `<`.
@@ -1706,55 +1687,6 @@ local function part_here(): integer
   return clip and api.clip_get(clip.id).part
 end
 
---- Set where `a` takes articulations from (the articulations extension
---- does): `names(part)` and `apply(part, text, note)`.
-function M.articulation(provider: ArtProvider)
-  M.articulations = provider
-end
-
---- Give the notes being drawn an articulation (`a`): asked by name, with
---- the names of the part's instrument to complete.
-function M.articulate()
-  if not begin() then
-    return
-  end
-  session.count = nil
-  local provider = M.articulations
-  if not provider then
-    return paw.notify("no articulations: `:ext.load articulations` gives the pencil its names", "warn")
-  end
-  local part = part_here()
-  local names = provider.names(part) or {}
-  local complete = function(typed: string): {string | CommandsModule.Entry}
-    local out: {string | CommandsModule.Entry} = {}
-    for _, k in ipairs(names) do
-      if k:lower():find(typed:lower(), 1, true) == 1 then
-        out[#out + 1] = k
-      end
-    end
-    return out
-  end
-  paw.ui.input(
-    {prompt = "Articulation: ", mode = "i", complete = complete},
-    function(text: string)
-      if not session then
-        return
-      end
-      for _, d in ipairs(session.pen) do
-        local fields, why = provider.apply(
-          part, text, {pitch = d.pitch, start = d.start, length = d.length, velocity = d.velocity}
-        )
-        if not fields then
-          return paw.notify(why or ("no articulation " .. text), "warn")
-        end
-        d.fields = fields
-      end
-      paw.notify(text .. " on " .. pitches_text_of(session.pen))
-      changed()
-    end
-  )
-end
-
 -- Suggestions -----------------------------------------------------------------
 
 -- The degrees (0 the tonic) a chord on each degree goes to most, first.
@@ -2070,7 +2002,6 @@ function M.digit(d: integer)
     return M.edge("start")
   end
   session.count = (session.count or 0) * 10 + d
-  api.ui_redraw()
 end
 
 --- Every note drawn and kept, the ones being drawn last (with `pending`)

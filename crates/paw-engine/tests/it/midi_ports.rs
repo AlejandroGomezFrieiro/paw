@@ -139,7 +139,7 @@ fn listen() -> Option<(MidiInputs, Receiver<EventKind>)> {
 
 /// Open the inputs to this port alone, and wait until they have.
 fn open_only(inputs: &MidiInputs, address: &str) {
-    inputs.select(Some(vec![address.to_string()]));
+    inputs.select(Some(vec![address.to_string()])).expect("the input thread runs");
     ports_settle(inputs, |ports| ports.iter().any(|p| p.id == address && p.open));
 }
 
@@ -343,8 +343,8 @@ fn what_arrives_at_a_port_of_our_own_goes_by_that_ports_name() {
     // No port but our own: the note comes from our sender alone.
     let inputs = MidiInputs::start(sink, Some(Vec::new())).expect("an ALSA sequencer");
     let name = format!("Guitar test {}", std::process::id());
-    inputs.open_port(&name);
-    inputs.open_port(&name);
+    inputs.open_port(&name).expect("the input thread runs");
+    inputs.open_port(&name).expect("the input thread runs");
     ports_settle(&inputs, |ports| ports.iter().any(|p| p.own && p.open && p.name == name));
     let ports = inputs.ports();
     assert_eq!(
@@ -371,7 +371,7 @@ fn what_arrives_at_a_port_of_our_own_goes_by_that_ports_name() {
     assert_eq!(heard, (key, 2), "the note goes with the key of the port's name");
 
     // Closing the port releases the note still held on it.
-    inputs.close_port(&name);
+    inputs.close_port(&name).expect("the input thread runs");
     pop_until(&mut rx, |from, kind| (from == key && kind == EventKind::NoteOff { key: 101, ch: 2 }).then_some(()));
     ports_settle(&inputs, |ports| !ports.iter().any(|p| p.name == name));
 }

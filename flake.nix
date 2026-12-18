@@ -189,21 +189,23 @@
             doInstallCargoArtifacts = false;
           });
         /**
-        paw-scene builds for WebAssembly, so that a WebAssembly
-        extension makes and reads the values of the view contract with
-        the types of the kernel: no dependency that WebAssembly does not
-        have comes in.
+        paw-scene and paw-model build for WebAssembly
+        (tools/wasmcheck.sh): a WebAssembly extension makes and reads the
+        values of the view contract with the types of the kernel, and a
+        frontend or an extension in WebAssembly holds and edits a project.
+        No dependency that WebAssembly does not have comes in.
         */
-        scene-wasm = craneLib.mkCargoDerivation {
-          inherit src cargoVendorDir;
+        wasm = craneLib.mkCargoDerivation {
+          inherit cargoVendorDir;
+          src = lib.fileset.toSource {
+            root = ./.;
+            fileset = lib.fileset.unions [cargoFiles ./tools/wasmcheck.sh];
+          };
           pname = "paw";
           version = "0.1.0";
-          pnameSuffix = "-scene-wasm";
+          pnameSuffix = "-wasm";
           cargoArtifacts = null;
-          buildPhaseCargoCommand = ''
-            cargo check --locked -p paw-scene --target wasm32-unknown-unknown
-            cargo check --locked -p paw-scene --target wasm32-unknown-unknown --features schemars
-          '';
+          buildPhaseCargoCommand = "sh tools/wasmcheck.sh";
           doInstallCargoArtifacts = false;
           installPhaseCommand = "mkdir -p $out";
         };

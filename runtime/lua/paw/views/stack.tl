@@ -1,4 +1,5 @@
 local api = require("paw.api")
+local messages = require("paw.messages")
 local util = require("paw.util")
 local modifiers = require("paw.modifiers")
 local selection = require("paw.selection")
@@ -104,7 +105,7 @@ end
 --- The owner of the MIDI clip `id`, or nil and why.
 local function clip_owner(id: integer): Owner, string
   local c = api.clip_get(id)
-  if c.kind ~= "midi" then
+  if not paw.clip_kinds.can(c.kind, "modifiers") then
     return nil, "only MIDI clips have modifiers: " .. c.name .. " is a clip of " .. c.kind
   end
   return {kind = "clip", id = id, part = c.part}
@@ -272,7 +273,6 @@ end
 local function go_to(index: integer)
   view.row = index
   here_row()
-  api.ui_redraw()
 end
 
 view.grid = {
@@ -421,9 +421,8 @@ local function edit(change: function(stack: Stack): string, string)
   end
   local ok, err = pcall(M.set, owner, stack) as (boolean, string)
   if not ok then
-    return paw.notify(tostring(err):gsub("^[^:]*:%d+: ", ""), "warn")
+    return paw.notify(messages.reason(err), "warn")
   end
-  api.ui_redraw()
   paw.notify(M.name(owner) .. ": " .. said)
 end
 
@@ -568,7 +567,7 @@ M.add = function(owner: Owner, after?: integer)
         table.insert(stack, at, {kind = name, params = {} as types.Meta})
         local ok, err = pcall(M.set, owner, stack) as (boolean, string)
         if not ok then
-          return paw.notify(tostring(err):gsub("^[^:]*:%d+: ", ""), "warn")
+          return paw.notify(messages.reason(err), "warn")
         end
         if owner == M.owner() then
           for index, row in ipairs(M.rows()) do
@@ -577,7 +576,6 @@ M.add = function(owner: Owner, after?: integer)
             end
           end
         end
-        api.ui_redraw()
         paw.notify(string.format("%s: added %s as modifier %d", M.name(owner), name, at))
       end,
     } as contracts.PickSource<string>
@@ -626,7 +624,6 @@ local function render_to(owner: Owner, last?: integer)
     )
   end
   local done = api.clip_render(owner.id, last)
-  api.ui_redraw()
   paw.notify(
     string.format(
       "%s: rendered %d modifiers into its notes: %d notes%s",
@@ -722,8 +719,8 @@ smap("+", adjust(1), "Raise the value, or the entry's main value", {role = "main
 smap("-", adjust(-1), "Lower the value, or the entry's main value", {role = "main-"})
 smap("<C-a>", adjust(1), "Raise the value a step for each of the count", {role = "main+"})
 smap("<C-x>", adjust(-1), "Lower the value a step for each of the count", {role = "main-"})
-smap("]", second(1), "Raise the second value of the entry", {role = "second+"})
-smap("[", second(-1), "Lower the second value of the entry", {role = "second-"})
+smap("}", second(1), "Raise the second value of the entry", {role = "second+"})
+smap("{", second(-1), "Lower the second value of the entry", {role = "second-"})
 smap(
   "c",
   function()
@@ -863,10 +860,6 @@ local function copied(ids: {integer}): Stack
   return out
 end
 
-local function plural(n: integer): string
-  return n == 1 and "1 modifier" or n .. " modifiers"
-end
-
 op(
   "d",
   function(sel: contracts.Selection, ctx: contracts.KeyContext)
@@ -880,7 +873,7 @@ op(
         for k = #ids, 1, -1 do
           table.remove(stack, ids[k])
         end
-        return plural(#ids) .. " cut"
+        return util.amount(#ids, "modifier") .. " cut"
       end
     )
   end,
@@ -894,7 +887,7 @@ op(
       return
     end
     keymap.setreg({kind = "modifiers", entries = copied(ids)} as Taken, ctx and ctx.register, true)
-    paw.notify(plural(#ids) .. " yanked")
+    paw.notify(util.amount(#ids, "modifier") .. " yanked")
   end,
   "Yank the entries"
 )
@@ -912,7 +905,7 @@ local function paste(offset: integer): contracts.KeyFn
         for k, m in ipairs(modifiers.copy(value.entries)) do
           table.insert(stack, at + k - 1, m)
         end
-        return plural(#value.entries) .. " put at " .. at
+        return util.amount(#value.entries, "modifier") .. " put at " .. at
       end
     )
   end
@@ -942,7 +935,6 @@ smap(
       return paw.notify("nothing to pin the stack panel to", "warn")
     end
     view.pin = owner
-    api.ui_redraw()
     paw.notify("the stack panel stays on " .. M.name(owner))
   end,
   "Pin the panel to its stack, or follow the cursor again"

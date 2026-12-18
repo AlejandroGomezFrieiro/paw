@@ -20,7 +20,8 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{FILE_VERSION, Transport};
+use super::FILE_VERSION;
+use crate::session::Transport;
 use crate::model::Project;
 
 /// The first bytes of a safety copy that has its note first.

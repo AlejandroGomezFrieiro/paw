@@ -11,20 +11,13 @@ local project = require("paw.pick.project")
 local preview = require("paw.pick.preview")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type UiModule = require("paw.ui")
-local type PanesModule = require("paw.panes")
 local type objects = require("paw.objects")
 local type CommandsModule = require("paw.commands")
-local type CursorModule = require("paw.cursor")
-local type HelpModule = require("paw.help")
 local type AuditionModule = require("paw.audition")
-local type MidifileModule = require("paw.midifile")
-local type MusicModule = require("paw.music")
-local type AddressModule = require("paw.address")
-local type FrontendModule = require("paw.frontend")
 local type MarksModule = require("paw.marks")
+local type FxModule = require("paw.fx")
 
 local opt = options.opt
 
@@ -62,40 +55,14 @@ local record Register is KeymapModule.Register
   device: Device
 end
 
---- The parts in scope (paw/scope.tl): what this module calls of it.
-local record Scope
-  parts: function(): {integer}
-end
+local type DeviceInfo = FxModule.DeviceInfo
 
---- A device that can be added, as paw/fx.lua lists it: a device type,
---- whether it is a favourite, and the extension it came with.
-local record DeviceInfo
-  kind: string
-  name: string
-  category: string
-  format: string
-  vendor: string
-  params: {types.ParamInfo}
-  favourite: boolean
-  recent: integer
-  from: string
+--- The part of `paw.state` (paw/init.lua, kept by the kernel) that this module keeps.
+local record PawState
+  last_cmdline: string
 end
-
---- What `paw.fx.add` and `added` take besides the part and the kind.
-local record AddOptions
-  query: string
-end
-
---- The devices (paw/fx.lua, in Lua): what this module calls of them.
-local record Fx
-  preferred: function(part_id: integer): string
-  device_list: function(wanted: string): {DeviceInfo}
-  device_line: function(info: DeviceInfo): string
-  rank: function(info: DeviceInfo, query: string, line: string, wanted: string): number
-  add: function(part: objects.Part, kind: string, opts?: AddOptions): objects.Device
-  place: function(part: objects.Part, kind: string): types.Device
-  added: function(device: types.Device, kind: string, opts?: AddOptions)
-  toggle_favourite: function(kind: string)
+local function kept_state(): PawState
+  return paw.state as PawState
 end
 
 --- The inspector (paw/views/inspector.tl): what this module calls of it.
@@ -108,27 +75,6 @@ local type Message = types.Message
 
 local type InputOptions = UiModule.InputOptions
 
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  commands: CommandsModule
-  cursor: CursorModule
-  help: HelpModule
-  audition: AuditionModule
-  midifile: MidifileModule
-  music: MusicModule
-  address: AddressModule
-  time: objects.Time
-  project: objects.Project
-  frontend: FrontendModule
-  scope: Scope
-  panes: PanesModule
-  fx: Fx
-  marks: MarksModule
-  open: function(path: string)
-  state: {string: util.Data}
-end
-local paw = (_G as {string: Paw}).paw
 local keymap = paw.keymap
 
 --- A line of the picker of pickers.
@@ -226,10 +172,6 @@ local function need_part(): objects.Part
   return part
 end
 
-local function plural(n: integer, word: string): string
-  return n .. " " .. word .. (n == 1 and "" or "s")
-end
-
 -- The command a mapping runs, when it runs one.
 local function command_of(map: Map): string
   local rhs = map.rhs
@@ -320,7 +262,7 @@ local function edit_command(spec: CommandsModule.Spec)
     opts,
     function(line: string)
       if line:match("%S") then
-        paw.state.last_cmdline = line
+        kept_state().last_cmdline = line
         paw.commands.used(line:match("^%s*:?(%S+)"))
       end
       paw.commands.exec(line)
@@ -399,7 +341,9 @@ local function describe(value: Register): string
     for _, row in ipairs(value.rows) do
       clips = clips + #row
     end
-    return string.format("time    %g beats on %s, %s", value.length, plural(#value.rows, "part"), plural(clips, "clip"))
+    return string.format(
+      "time    %g beats on %s, %s", value.length, util.amount(#value.rows, "part"), util.amount(clips, "clip")
+    )
   end
   if value.kind == "notes" then
     return string.format("notes   %d over %g beats", #value.notes, value.length)
@@ -415,16 +359,6 @@ end
 local audio_ext: {string: boolean} = {
   wav = true, wave = true, aif = true, aiff = true, flac = true, mp3 = true, ogg = true
 }
-local function is_project(path: string): boolean
-  local file = io.open(path, "rb")
-  if not file then
-    return false
-  end
-  local head = file:read(200) or ""
-  file:close()
-  return head:find('"version"', 1, true) ~= nil and head:find('"project"', 1, true) ~= nil
-end
-
 --- Names that `.gitignore` of `root` gives as plain names: `build`, `out/`.
 --- Patterns with a slash in the middle or a wildcard are left out: a cheap
 --- reading, not git's.
@@ -503,7 +437,7 @@ local function start_walk(root: string, limit: integer, depth: integer, skip: {s
             out[#out + 1] = {path = path, kind = "audio"}
           elseif paw.midifile.is_midi_file(name) then
             out[#out + 1] = {path = path, kind = "midi"}
-          elseif ext == "json" and is_project(item.dir .. "/" .. name) then
+          elseif name == "project.toml" then
             out[#out + 1] = {path = path, kind = "project"}
           end
         end
@@ -585,7 +519,7 @@ local function make(pick: Pick): Sources
       return math.min(paw.commands.uses(name), 10) * 8 + (view_set[name] and 40 or 0)
     end,
     on_choose = function(spec: CommandsModule.Spec)
-      paw.state.last_cmdline = spec.name
+      kept_state().last_cmdline = spec.name
       paw.commands.used(spec.name)
       paw.commands.run(spec.name)
     end,
@@ -813,7 +747,7 @@ local function make(pick: Pick): Sources
       end
       local clips = api.clip_list(t.id)
       lines[#lines + 1] = ""
-      lines[#lines + 1] = plural(#clips, "clip")
+      lines[#lines + 1] = util.amount(#clips, "clip")
       for _, c in ipairs(clips) do
         lines[#lines + 1] = string.format("  %-10s %s", paw.time.format(c.start), c.name)
       end
@@ -870,7 +804,7 @@ local function make(pick: Pick): Sources
           info.length,
           info.muted and ", muted" or ""
         ),
-        info.kind == "midi" and plural(info.note_count, "note") or "audio   " .. tostring(info.file),
+        info.kind == "midi" and util.amount(info.note_count, "note") or "audio   " .. tostring(info.file),
         "",
       }
       local drawn = preview.clip(c.id, width or 40, math.max(4, (height or 20) - #lines - 3))
@@ -936,7 +870,7 @@ local function make(pick: Pick): Sources
       if not part then
         return "no part to try it on"
       end
-      local device = paw.audition.try(function(): types.Device return paw.fx.place(part, info.kind) end)
+      local device = paw.audition.try(function(): objects.Device return paw.fx.place(part, info.kind) end)
       local hearing: contracts.Hearing<DeviceInfo> = {
         label = info.name .. " · " .. paw.audition.through(part.id),
         loading = function(): boolean
@@ -992,7 +926,7 @@ local function make(pick: Pick): Sources
       local params = info.params or {}
       if #params > 0 then
         lines[#lines + 1] = ""
-        lines[#lines + 1] = {text = plural(#params, "parameter"), style = "HelpSection"}
+        lines[#lines + 1] = {text = util.amount(#params, "parameter"), style = "HelpSection"}
         for i, p in ipairs(params) do
           if i > 30 then
             break
@@ -1025,7 +959,6 @@ local function make(pick: Pick): Sources
       local inspector = paw.ui.views:get("inspector") as DevicesView
       paw.ui.focus("inspector")
       inspector:show(d.id)
-      api.ui_redraw()
     end,
     actions = {
       ["<C-e>"] = {
@@ -1044,7 +977,7 @@ local function make(pick: Pick): Sources
         if i > 40 then
           break
         end
-        lines[#lines + 1] = string.format("%-18s %s", p.name, paw.frontend.format_value(p, info.params[p.key]))
+        lines[#lines + 1] = string.format("%-18s %s", p.name, paw.params.format(p, info.params[p.key]))
       end
       return lines
     end,

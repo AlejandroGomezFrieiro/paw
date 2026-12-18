@@ -28,12 +28,8 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 
-local type Untyped = require("paw.untyped")
+local messages = require("paw.messages")
 local registry = require("paw.registry")
-
--- The `paw` global, for its parts still written in Lua. This module is a
--- part of the global's types, so it takes the global as `Untyped`.
-local paw = (_G as {string: Untyped}).paw
 
 local record M
   --- A word of a command line after the path: `key=value` words by their
@@ -237,7 +233,7 @@ local function run(f: Format, side: M.Side, path: string, opts: Options): M.Resu
       (side == "import" and "could not read " or "could not write ")
         .. path
         .. ": "
-        .. tostring(result):gsub("^[^:]*:%d+: ", ""):gsub("\n.*", ""),
+        .. messages.reason(tostring(result)),
       "error"
     )
     return nil

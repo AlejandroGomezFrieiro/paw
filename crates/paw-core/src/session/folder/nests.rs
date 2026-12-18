@@ -342,7 +342,7 @@ pub(super) fn tag_parts(nests: &mut [Value], entries: &[PartEntry], parts: &mut 
 mod tests {
     use super::*;
     use paw_test_support::scratch;
-    use crate::model::nest::tests::{add_amp_with_a_rack, add_nest, nest_clip, song};
+    use crate::model::nest::fixtures::{add_amp_with_a_rack, add_nest, nest_clip, song};
     use crate::clock::ScheduleTime;
     use crate::model::{Note, NestId};
 

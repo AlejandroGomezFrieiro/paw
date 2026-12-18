@@ -190,39 +190,70 @@ roll.describer("articulations", function(note, portion)
   return lines
 end)
 
--- The piano roll's pencil (`a` in insert mode) takes its articulations
--- from here: the names of the part's map (or the words libraries use,
--- without a map), and the fields that give a note one.
-if paw.roll_draw and paw.roll_draw.articulation then
-  paw.roll_draw.articulation({
-    names = function(part)
-      local map = art.map_of(part)
-      local out, seen = {}, {}
-      local function add(name)
-        if name and not seen[name] then
-          seen[name], out[#out + 1] = true, name
-        end
+--- The names of articulations that the pencil completes for a part: the
+--- names of its map, or the words libraries use without a map.
+local function names_of(part)
+  local map = art.map_of(part)
+  local out, seen = {}, {}
+  local function add(name)
+    if name and not seen[name] then
+      seen[name], out[#out + 1] = true, name
+    end
+  end
+  if map then
+    for _, a in ipairs(map.arts) do
+      add(a.id)
+      add(a.name)
+    end
+  else
+    for _, w in ipairs(m2.words) do
+      add(w[1])
+    end
+  end
+  add("none")
+  return out
+end
+
+--- `a` in the pencil of the piano roll: an articulation on the notes being
+--- drawn, asked by name.
+local function articulate()
+  local clip = roll:clip()
+  if not clip then return end
+  local part = api.clip_get(clip.id).part
+  local names = names_of(part)
+  paw.ui.input({
+    prompt = "Articulation: ",
+    mode = "i",
+    complete = function(typed)
+      local out = {}
+      for _, k in ipairs(names) do
+        if k:lower():find(typed:lower(), 1, true) == 1 then out[#out + 1] = k end
       end
-      if map then
-        for _, a in ipairs(map.arts) do
-          add(a.id)
-          add(a.name)
-        end
-      else
-        for _, w in ipairs(m2.words) do
-          add(w[1])
-        end
-      end
-      add("none")
       return out
     end,
-    apply = function(part, text, note)
-      local choice, why = art.lookup(art.map_of(part), text)
-      if choice == nil then return nil, why end
-      return art.attr_fields(note, choice and choice.attr or nil)
-    end,
-  })
+  }, function(text)
+    local pen = paw.roll_draw.pen()
+    if #pen == 0 then return end
+    local map = art.map_of(part)
+    local choice, why = art.lookup(map, text)
+    if choice == nil then return paw.notify(why or ("no articulation " .. text), "warn") end
+    local pitches = {}
+    for i, d in ipairs(pen) do
+      d.fields = art.attr_fields(
+        { pitch = d.pitch, start = d.start, length = d.length, velocity = d.velocity },
+        choice and choice.attr or nil
+      )
+      pitches[i] = paw.music.name(d.pitch)
+    end
+    paw.notify(text .. " on " .. table.concat(pitches, " "))
+    paw.roll_draw.shown()
+  end)
 end
+
+paw.roll_draw.key("a", {
+  desc = "An articulation on the note: asked by name, from the part's map",
+  run = function() articulate() end,
+})
 
 -- New notes take the pen of their part.
 roll.entering("articulations", function(note, clip)

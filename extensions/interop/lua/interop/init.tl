@@ -94,6 +94,21 @@ local record M
     seconds: number
   end
 
+  --- A device that an import could not make, kept in the meta of its
+  --- part (`rpp_placeholders`, `dawproject_placeholders`) so that an
+  --- export writes it back at its place among the devices of the part.
+  interface Held
+    --- Its place among the devices of the part, from 1.
+    position: integer
+  end
+
+  --- An entry of the devices of a part as an export writes them: a device
+  --- of the part, or a device that an import kept.
+  record ChainEntry
+    device: integer
+    holder: Held
+  end
+
   --- A song section as the sections extension gives it, in beats.
   record Section
     start: number
@@ -121,6 +136,44 @@ local type Result = M.Result
 --- Lists of what did not carry over, by group (`new`, `add`, `count`,
 --- `empty`, `lines`, `data`): see interop/report.tl.
 M.report = reports
+
+--- The first line of an error, as text.
+function M.first_line(err: string): string
+  return (tostring(err):gsub("\n.*", ""))
+end
+
+--- The devices of the part `t`, with the devices that an import kept in
+--- its meta under `key` at their places. `keep` leaves out the kept
+--- devices that it gives false for.
+function M.chain_entries(t: types.Part, key: string, keep?: function(holder: M.Held): boolean): {M.ChainEntry}
+  local entries: {M.ChainEntry} = {}
+  for _, device in ipairs(t.devices) do
+    entries[#entries + 1] = {device = device}
+  end
+  local holders: {M.Held} = {}
+  local kept = (t.meta or {})[key] as {M.Held}
+  for _, holder in ipairs(kept or {}) do
+    if not keep or keep(holder) then
+      holders[#holders + 1] = holder
+    end
+  end
+  table.sort(holders, function(x: M.Held, y: M.Held): boolean return (x.position or 0) < (y.position or 0) end)
+  for _, holder in ipairs(holders) do
+    table.insert(entries, math.max(1, math.min(holder.position or #entries + 1, #entries + 1)), {holder = holder})
+  end
+  return entries
+end
+
+--- Keep the devices that an import could not make in the meta of the
+--- part `part`, under `key`. Nothing changes when there are none.
+function M.keep_placeholders(part: integer, key: string, holders: {M.Held})
+  if #holders == 0 then
+    return
+  end
+  local meta = api.part_get(part).meta or {}
+  meta[key] = holders
+  api.part_set(part, {meta = meta})
+end
 
 -- Decibels from a gain as `paw.dsp.db` makes them (the same arithmetic,
 -- so the same numbers): a gain under 6.3e-8 is silence, -144 dB.

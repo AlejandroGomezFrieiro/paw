@@ -2,10 +2,6 @@
 //! lowered to. The kernel's screen (`paw_core::grid`) writes its cells
 //! with these functions, and so does [`crate::Scene::to_cells`], so that a
 //! scene lowered to cells is the screen a view drew, cell for cell.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
-#![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use unicode_width::UnicodeWidthChar;
@@ -48,7 +44,8 @@ impl Color {
             _ => NAMES
                 .iter()
                 .position(|n| *n == base)
-                .map(|i| Color::Indexed(i as u8 + bright)),
+                .and_then(|i| u8::try_from(i).ok())
+                .map(|i| Color::Indexed(i + bright)),
         }
     }
 }
@@ -82,7 +79,7 @@ impl schemars::JsonSchema for Color {
 impl<'de> Deserialize<'de> for Color {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         match serde_json::Value::deserialize(d)? {
-            serde_json::Value::Number(n) => Ok(Color::Indexed(n.as_u64().unwrap_or(0).min(255) as u8)),
+            serde_json::Value::Number(n) => Ok(Color::Indexed(n.as_u64().map_or(0, |n| u8::try_from(n).unwrap_or(u8::MAX)))),
             serde_json::Value::String(s) => {
                 Color::parse(&s).ok_or_else(|| serde::de::Error::custom(format!("bad colour `{s}`")))
             }
@@ -129,8 +126,10 @@ impl Cell {
     /// The second half of a double-width character adds nothing.
     pub fn push_text(&self, out: &mut String) {
         if self.ch != '\0' {
-            out.push(self.ch);
-            self.combining.push_to(out);
+            out.push(visible(self.ch));
+            if !crate::plain::ascii() {
+                self.combining.push_to(out);
+            }
         }
     }
 }
@@ -226,17 +225,37 @@ impl Rect {
 
 /// The rectangle a row-major slice of cells `width` wide covers.
 fn bounds(cells: &[Cell], width: u16) -> Rect {
-    let w = width as i32;
-    Rect { x: 0, y: 0, w, h: if w > 0 { cells.len() as i32 / w } else { 0 } }
+    let w = i32::from(width);
+    Rect { x: 0, y: 0, w, h: if w > 0 { i32::try_from(cells.len()).unwrap_or(i32::MAX) / w } else { 0 } }
+}
+
+/// The columns that a character takes: 0, 1 or 2.
+fn columns(ch: char) -> i32 {
+    i32::try_from(ch.width().unwrap_or(0)).unwrap_or(0)
+}
+
+/// The place in a row-major slice of cells, `row` to a row, of the cell at
+/// `x, y`, which the caller has clipped to the cells.
+fn cell_index(x: i32, y: i32, row: usize) -> usize {
+    let at = |v: i32| usize::try_from(v).expect("the cell is clipped to the cells");
+    at(y) * row + at(x)
 }
 
 /// The character a cell shows for `ch`: a control character (C0, DEL or C1)
 /// becomes a visible mark, so that no control character reaches a terminal.
 /// C0 gets its picture from the Control Pictures block, DEL gets `\u{2421}`,
-/// and C1 gets the replacement character.
+/// and C1 gets the replacement character. While the cells are plain ASCII
+/// ([`crate::plain`]), a character above `~` gives its stand-in. The
+/// frontends draw each cell through this function, so a cell that was kept
+/// from before the option changed shows in ASCII too.
 pub fn visible(ch: char) -> char {
+    let shown = control(ch);
+    if crate::plain::ascii() { crate::plain::plain(shown) } else { shown }
+}
+
+fn control(ch: char) -> char {
     match ch {
-        '\0'..='\x1f' => char::from_u32(0x2400 + ch as u32).unwrap_or('\u{fffd}'),
+        '\0'..='\x1f' => char::from_u32(0x2400 + u32::from(ch)).unwrap_or('\u{fffd}'),
         '\x7f' => '\u{2421}',
         '\u{80}'..='\u{9f}' => '\u{fffd}',
         _ => ch,
@@ -249,7 +268,7 @@ pub fn visible(ch: char) -> char {
 /// others are not written. So the count agrees with what a terminal
 /// advances for each cell.
 pub fn text_width(text: &str) -> i32 {
-    text.chars().map(|ch| visible(ch).width().unwrap_or(0) as i32).sum()
+    text.chars().map(|ch| columns(visible(ch))).sum()
 }
 
 /// `text` in `width` columns, as `paw.util.fit` makes it: filled with
@@ -288,11 +307,12 @@ pub fn write_text(
     mut touched: impl FnMut(i32, i32),
 ) -> i32 {
     let clip = clip.intersect(&bounds(cells, width));
-    let row = width as usize;
+    let row = usize::from(width);
     let mut col = x;
     let mut base: Option<usize> = None;
-    for ch in text.chars().map(visible) {
-        let w = ch.width().unwrap_or(0) as i32;
+    let ascii = crate::plain::ascii();
+    for ch in text.chars().map(control).flat_map(|ch| crate::plain::stand_ins(ch, ascii)) {
+        let w = columns(ch);
         if w == 0 {
             if let Some(at) = base {
                 join(&mut cells[at], ch);
@@ -306,7 +326,7 @@ pub fn write_text(
         if clip.contains(col, y) && clip.contains(last, y) {
             touched(col, y);
             touched(last, y);
-            let at = y as usize * row + col as usize;
+            let at = cell_index(col, y, row);
             cells[at].ch = ch;
             cells[at].combining = Combining::NONE;
             base = Some(at);
@@ -348,11 +368,11 @@ pub fn write_fill(
     mut touched: impl FnMut(i32, i32),
 ) {
     let area = area.intersect(&clip).intersect(&bounds(cells, width));
-    let row = width as usize;
+    let row = usize::from(width);
     for y in area.y..area.y + area.h {
         for x in area.x..area.x + area.w {
             touched(x, y);
-            let cell = &mut cells[y as usize * row + x as usize];
+            let cell = &mut cells[cell_index(x, y, row)];
             if let Some(ch) = ch {
                 cell.ch = visible(ch);
                 cell.combining = Combining::NONE;
@@ -386,7 +406,7 @@ pub fn rgb(color: Color, default: (u8, u8, u8)) -> (u8, u8, u8) {
     match color {
         Color::Default => default,
         Color::Rgb(r, g, b) => (r, g, b),
-        Color::Indexed(i) if i < 16 => BASE[i as usize],
+        Color::Indexed(i) if i < 16 => BASE[usize::from(i)],
         Color::Indexed(i) if i < 232 => {
             let level = |n: u8| if n == 0 { 0 } else { 55 + 40 * n };
             let i = i - 16;
@@ -416,7 +436,7 @@ pub struct Run {
 /// Cells (row by row, `width` to a row) as rows of runs of one style each,
 /// with the terminal's own colours given as `fg` and `bg`.
 pub fn runs(cells: &[Cell], width: u16, fg: (u8, u8, u8), bg: (u8, u8, u8)) -> Vec<Vec<Run>> {
-    let width = width.max(1) as usize;
+    let width = usize::from(width.max(1));
     cells
         .chunks(width)
         .map(|row| {
@@ -427,7 +447,7 @@ pub fn runs(cells: &[Cell], width: u16, fg: (u8, u8, u8), bg: (u8, u8, u8)) -> V
                     (front, back) = (back, front);
                 }
                 if cell.attrs & DIM != 0 {
-                    let mix = |a: u8, b: u8| ((a as u16 + b as u16) / 2) as u8;
+                    let mix = |a: u8, b: u8| a.midpoint(b);
                     front = (mix(front.0, back.0), mix(front.1, back.1), mix(front.2, back.2));
                 }
                 let attrs = cell.attrs & (BOLD | ITALIC | UNDERLINE | STRIKE);
@@ -440,7 +460,7 @@ pub fn runs(cells: &[Cell], width: u16, fg: (u8, u8, u8), bg: (u8, u8, u8)) -> V
                     // The second half of a wide character goes with its first.
                     Some(run) if cell.ch == '\0' => run.w += 1,
                     _ => runs.push(Run {
-                        x: x as u16,
+                        x: u16::try_from(x).unwrap_or(u16::MAX),
                         w: 1,
                         text: {
                             let mut text = String::new();
@@ -468,7 +488,7 @@ pub struct Cells {
 
 impl Cells {
     pub fn new(width: u16, height: u16) -> Self {
-        Self { width, height, cells: vec![Cell::default(); width as usize * height as usize] }
+        Self { width, height, cells: vec![Cell::default(); usize::from(width) * usize::from(height)] }
     }
 
     pub fn rect(&self) -> Rect {

@@ -11,8 +11,12 @@
 #   helper. paw-core's `model::serde_util::is_default` does the job.
 # - deny-warnings: no `#![deny(warnings)]` in the source. A new compiler adds
 #   lints and the build breaks. `cargo clippy -- -D warnings` does the job.
-# - model-names-higher-layer: no module of paw-core's model names the
-#   session, the sync, the API or the kernel.
+# - model-names-higher-layer: no module of paw-model's model names another
+#   module of paw-model.
+# - model-side-names-higher-layer: paw-model's history, edits, attr_map,
+#   clipfile and events name no module of paw-model but the model and each
+#   other: not the document. The crate boundary keeps paw-model from naming
+#   paw-core or paw-engine.
 # - audio-no-log: no log macro in paw-engine. Its code runs on the audio
 #   thread: the engine counts, and the kernel logs the counts.
 # - session-field-group: each field of paw-core's Session is a group of
@@ -32,7 +36,7 @@
 #
 # - own-writes: no `std::fs::write`, `fs::rename`, `File::create`,
 #   `fs::remove_file`, `fs::copy` or `safe::write_file` in paw-core
-#   outside OwnWrites (session/files_watch/own.rs), fs_api.rs, safe.rs and
+#   outside OwnWrites (session/files_watch/own.rs), api/fs.rs, safe.rs and
 #   the tests. A write there claims its path, so that paw does not ask
 #   about its own file as a change from outside. The files that write only
 #   outside a project folder are in tools/ast-grep/writes/allowed.txt, each

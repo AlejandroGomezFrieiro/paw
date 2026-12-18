@@ -10,8 +10,7 @@ use mlua::{FromLua, Lua, Table, Value as LuaValue};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 
 use crate::doorbell::Woken;
-use crate::edits::AudioEdit;
-use crate::model::{ClipContent, Control, CustomContent, Id, Note, Velocity};
+use crate::model::{AudioEdit, ClipContent, Control, CustomContent, Id, Note, Velocity};
 use crate::rows::WindowTime;
 use crate::session::controls::reads::ControlChanges;
 use crate::session::controls::{ControlRange, owner_places};
@@ -21,12 +20,12 @@ use crate::session::media::{MediaCollected, MediaFile, MediaFound};
 use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
 use crate::session::snap::{NoteSelection, NoteSpan, Snap};
 use crate::session::search::{ClipWords, FieldTest, NameHit};
-use crate::session::{FoundNotes, ClipEdits, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Played, Rendered, Session, TakeData, TakesData, Trace};
+use crate::session::{FoundNotes, ClipEdits, ClipSnapshot, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Played, Rendered, Session, TakeData, TakesData, Trace};
 use crate::model::provenance::Freshness;
 
 use super::kind_data::KindOptions;
 use super::typed::{Data, Last, Many, Raw};
-use super::{LuaResult, from_lua, patch, to_lua};
+use super::{LuaResult, from_lua, patch};
 
 /// A size that a script gives in `unit` bytes, in whole bytes. It is refused
 /// when it is not a number, is below 0, or is more than a disk holds.
@@ -259,36 +258,6 @@ impl JsonSchema for Peaks {
     }
 }
 
-impl JsonSchema for ClipOpts {
-    fn schema_name() -> Cow<'static, str> {
-        "ClipOptions".into()
-    }
-
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        hand_record("ClipOptions")
-    }
-}
-
-impl JsonSchema for CustomSet {
-    fn schema_name() -> Cow<'static, str> {
-        "CustomSet".into()
-    }
-
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        hand_record("CustomSet")
-    }
-}
-
-impl JsonSchema for CustomContent {
-    fn schema_name() -> Cow<'static, str> {
-        "CustomContent".into()
-    }
-
-    fn json_schema(_: &mut SchemaGenerator) -> Schema {
-        hand_record("CustomContent")
-    }
-}
-
 functions! {
     // --- clips ---
     /// The clips of a part, in timeline order. With `from` and `to`
@@ -414,6 +383,11 @@ functions! {
     fn media_store(_, sh, megabytes: Option<f64>, keep: Option<f64>) -> Many<(f64, Option<String>)> {
         media_store(&mut sh.session.borrow_mut(), megabytes, keep).lua()
     }
+    /// How many times paw gave back the pages of a sound file that it plays
+    /// from the disk. For tests: resident memory also depends on the machine.
+    fn media_releases(_, sh, file: String) -> u64 {
+        Ok(sh.session.borrow().media_releases(file.as_ref()))
+    }
     /// The files that the clips of the project play and that are not there.
     fn media_missing(_, sh) -> Vec<std::path::PathBuf> { Ok(sh.session.borrow().media_missing()) }
     /// Point the clips that play `from` at `to`, and look beside `to` for
@@ -516,10 +490,8 @@ functions! {
     /// The clip as plain data, as `paw.restore_clip` takes it: what
     /// `clip_add` takes, whether it is muted, its takes, and the notes and
     /// moves of a MIDI clip (`Clip:snapshot`).
-    /// @type function(id: integer): types.Meta
-    fn clip_snapshot(lua, sh, id: Id) -> Raw {
-        let snapshot = sh.session.borrow().clip_snapshot(id).lua()?;
-        to_lua(lua, &snapshot).map(Raw)
+    fn clip_snapshot(_, sh, id: Id) -> ClipSnapshot {
+        sh.session.borrow().clip_snapshot(id).lua()
     }
     /// Take a clip away.
     fn clip_remove(_, sh, id: Id) -> () { sh.session.borrow_mut().doc.clip_remove(id).lua() }

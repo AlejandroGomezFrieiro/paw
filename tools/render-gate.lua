@@ -55,7 +55,7 @@ for _, song in ipairs(songs) do
   elseif song.lua then
     dofile(song.lua)
   else
-    paw.project.load(song.load)
+    paw.api.project_recover(song.load)
   end
   local path = out .. "/" .. song.name .. ".wav"
   local info = paw.render(path, { tail = 0, bits = 24, threads = 1, quiet = true })

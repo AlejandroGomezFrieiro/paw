@@ -1,4 +1,5 @@
 local api = require("paw.api")
+local messages = require("paw.messages")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local options = require("paw.options")
@@ -108,7 +109,7 @@ local function run(spec: contracts.ModifierKind, job: M.Job, ms: number, shared:
   if not ok and shared and took >= ms then
     return {ran = false}, took
   elseif not ok then
-    return {ran = true, error = (tostring(notes):gsub("^[^:]*:%d+: ", ""))}, took
+    return {ran = true, error = messages.reason(tostring(notes))}, took
   elseif type(notes) ~= "table" then
     return {ran = true, error = "`run` gave no notes"}, took
   end

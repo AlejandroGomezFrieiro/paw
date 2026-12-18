@@ -71,7 +71,7 @@ while api.real_ms() - start < minutes * 60000 do
   api.undo_checkpoint()
   local mic = parts[1]
   mic.input, mic.armed = "1", true
-  paw.project.save(string.format("%s/song-%d.json", dir, round % 5))
+  paw.project.save(string.format("%s/song-%d", dir, round % 5))
   paw.transport.record()
   paw.wait(1500)
   paw.transport.stop()
@@ -86,7 +86,7 @@ while api.real_ms() - start < minutes * 60000 do
   paw.wait(1000)
   paw.transport.stop()
   paw.project.save()
-  paw.project.load(string.format("%s/song-%d.json", dir, round % 5))
+  paw.project.load(string.format("%s/song-%d", dir, round % 5))
   if round % 10 == 0 then
     local e = api.engine_get()
     print(

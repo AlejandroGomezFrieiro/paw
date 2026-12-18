@@ -9,16 +9,13 @@ local M = {}
 --- The tutor's directory, made if it is not there yet.
 function M.dir()
   local dir = paw.opt.tutor_dir
-  if not dir or dir == "" then
-    local base = os.getenv("XDG_STATE_HOME")
-    if not base or base == "" then base = (os.getenv("HOME") or ".") .. "/.local/state" end
-    dir = base .. "/paw/tutor"
-  end
+  if not dir or dir == "" then dir = paw.api.env().state_dir .. "/tutor" end
   return dir
 end
 
+--- `dir`, made with the folders above it when they are not there.
 function M.ensure(dir)
-  pcall(paw.api.fs_mkdir, dir)
+  assert(paw.fs.ensure_dir(dir))
   return dir
 end
 

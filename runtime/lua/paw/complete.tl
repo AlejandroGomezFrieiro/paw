@@ -42,12 +42,8 @@ local type contracts = require("paw.contracts")
 local selections = require("paw.selection")
 local music = require("paw.music")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type UiModule = require("paw.ui")
 local type objects = require("paw.objects")
 local type HarmonyModule = require("paw.harmony")
-local type DrawModule = require("paw.draw")
 local editor = require("paw.editor")
 
 --- A note of an item as a source gives it: `start` (or `at`) in beats from
@@ -197,16 +193,6 @@ local record Frontend
   act: Acts
 end
 
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  frontend: Frontend
-  harmony: HarmonyModule
-  time: objects.Time
-  clip: function(id: integer): objects.Clip
-  draw: DrawModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local record M
@@ -264,7 +250,7 @@ local function roll(): NoteEditor
   return editor.view()
 end
 local function frontend(): Frontend
-  return paw.frontend
+  return paw.frontend as Frontend
 end
 
 local function busy(): boolean

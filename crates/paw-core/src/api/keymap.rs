@@ -8,7 +8,6 @@ use std::rc::Rc;
 
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::json;
 
 use crate::keymap::{
     Action, Binding, BindingId, Change, CursorPlace, Done, Edit, HeadScope, Level, MixerMotion, Mode, Native, Operator, Origin, Over, Region, RegionKind, Repeat,
@@ -194,11 +193,11 @@ pub(crate) fn run_action(sh: &Shared, action: Action, jump: bool) -> bool {
         action => action,
     };
     if let Action::Roll(motion) = action {
-        let native = sh.keymap.borrow().seats.native(seat).cloned();
+        let native = sh.keymap.borrow().seats.native_shared(seat);
         return native.is_some_and(|native| super::roll::run(sh, motion, count, &native));
     }
     if let Action::Text(motion) = action {
-        let native = sh.keymap.borrow().seats.native(seat).cloned();
+        let native = sh.keymap.borrow().seats.native_shared(seat);
         return native.is_some_and(|native| super::textbuf::run_motion(sh, &native, motion, count));
     }
     shape(sh, seat).is_some_and(|shape| act(sh, action, count, &shape, jump))
@@ -282,11 +281,11 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
         return operate_visual(sh, operator, typing);
     }
     let seat = sh.view_state.borrow().seat();
-    let roll = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_some()).cloned();
+    let roll = sh.keymap.borrow().seats.native_shared(seat).filter(|native| native.roll.is_some());
     if let Some(native) = roll {
         return super::roll::operate(sh, &native, operator, target, typing, key);
     }
-    let text = sh.keymap.borrow().seats.native(seat).filter(|native| native.text.is_some()).cloned();
+    let text = sh.keymap.borrow().seats.native_shared(seat).filter(|native| native.text.is_some());
     if let Some(native) = text {
         return text_operation(sh, &native, operator, target, typing, key);
     }
@@ -381,12 +380,11 @@ pub(crate) fn edit(sh: &Shared, edit: Edit, binding: &Binding, typing: &Typing, 
         return history(sh, redo, typing.count);
     }
     let seat = sh.view_state.borrow().seat();
-    let roll = sh.keymap.borrow().seats.native(seat).filter(|native| native.roll.is_some()).cloned();
-    let native = sh.keymap.borrow().seats.native(seat).cloned();
-    match (roll, edit) {
-        (Some(native), _) => super::roll::edit(sh, &native, edit, binding, typing, key),
-        (None, Edit::Text(text)) => super::textbuf::edit(sh, &native?, text, binding, typing, key),
-        (None, _) => super::arrange::edit(sh, edit, binding, typing, key),
+    let native = sh.keymap.borrow().seats.native_shared(seat);
+    match (native, edit) {
+        (Some(native), _) if native.roll.is_some() => super::roll::edit(sh, &native, edit, binding, typing, key),
+        (native, Edit::Text(text)) => super::textbuf::edit(sh, native.as_deref()?, text, binding, typing, key),
+        (_, _) => super::arrange::edit(sh, edit, binding, typing, key),
     }
 }
 
@@ -441,12 +439,11 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, map: &RowMap, cursor: 
         marks.set(map.nest, AutoName::ChangeStart, AutoPlace { beat: region.c0, part: at.part });
         marks.set(map.nest, AutoName::ChangeEnd, AutoPlace { beat: region.c1, part: at.part });
     }
-    let taken = take_parts(sh, builtin, binding, &parts);
-    let snapshots = match taken {
-        Ok(taken) => taken,
+    let taken = take_parts(sh, builtin, binding, &parts).and_then(|parts| crate::session::Register::Parts { parts }.to_value());
+    let value = match taken {
+        Ok(value) => value,
         Err(err) => return Done { message: Some(Said { text: format!("{err:#}"), level: Level::Warn }), ..Done::default() },
     };
-    let value = json!({ "kind": "parts", "parts": snapshots });
     let message = crate::session::taken(builtin.verb(), &value).map(|text| Said { text, level: Level::Info });
     let seat = sh.view_state.borrow().seat();
     sh.keymap.borrow_mut().seats.registers(seat).set(value, register, builtin == Operator::Yank);
@@ -463,12 +460,9 @@ fn on_parts(sh: &Shared, acting: &Acting, region: Region, map: &RowMap, cursor: 
 
 /// The snapshots and the names of `parts`, which a delete then takes
 /// away in one undo step that the description of `binding` names.
-fn take_parts(sh: &Shared, builtin: Operator, binding: &Binding, parts: &[Id]) -> anyhow::Result<Vec<serde_json::Value>> {
+fn take_parts(sh: &Shared, builtin: Operator, binding: &Binding, parts: &[Id]) -> anyhow::Result<Vec<crate::session::PartSnapshot>> {
     let mut session = sh.session.borrow_mut();
-    let mut snapshots = Vec::with_capacity(parts.len());
-    for &part in parts {
-        snapshots.push(serde_json::Value::Object(session.part_snapshot(part)?));
-    }
+    let snapshots = parts.iter().map(|&part| session.part_snapshot(part)).collect::<anyhow::Result<Vec<_>>>()?;
     if builtin == Operator::Delete {
         session.doc.undo_label(None);
         session.doc.undo_label(binding.desc.clone());

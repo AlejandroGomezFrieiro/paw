@@ -15,7 +15,7 @@ use super::decode::{self, APART, Decode, DecodeKey, Decoded, Decodes};
 use crate::bake::scheduler::{Made, Priority, Status};
 use crate::bake::{self, Store};
 use crate::clock::ScheduleTime;
-use crate::media::SourceHash;
+use crate::model::SourceHash;
 use crate::peaks::{self, Span, Summary};
 
 /// Decoded audio files, loaded once and shared between clips.
@@ -474,6 +474,12 @@ impl AudioCache {
         Some(self.files.get(path)?.as_ref()?.on_disk())
     }
 
+    /// How many times the pages of a loaded file were given back: zero for
+    /// a file that is not loaded or not on the disk.
+    pub(crate) fn releases(&self, path: &Path) -> u64 {
+        self.files.get(path).and_then(Option::as_ref).map_or(0, |data| data.releases())
+    }
+
     /// Forget the decoded files, so that each is loaded again when it is
     /// next asked for. Whatever plays one keeps what it has.
     pub(crate) fn forget_loaded(&mut self) {
@@ -537,12 +543,13 @@ impl AudioCache {
     }
 
     /// Put an overview into the bake cache. A cache that cannot be written
-    /// only costs time.
+    /// only costs time, so the error goes to the log and not to the user.
     fn keep(store: &Store, job: &bake::BakeJob, key: &bake::EntryKey, summary: &Summary) {
         if let Ok(bake::Write::Make(entry)) = store.writer(job, key)
             && summary.write(&entry.file(peaks::FILE)).is_ok()
+            && let Err(err) = entry.commit()
         {
-            let _ = entry.commit();
+            tracing::debug!(target: "bake", "an overview is not kept in the bake cache: {err:#}");
         }
     }
 

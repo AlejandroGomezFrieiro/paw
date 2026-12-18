@@ -18,6 +18,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
 local songmaster = require("paw.songmaster")
 local commands = require("paw.commands")
 local events = require("paw.events")
@@ -30,37 +31,12 @@ local families = require("paw.kinds")
 local util = require("paw.util")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type ScopeModule = require("paw.scope")
-local type GroupsModule = require("paw.groups")
-local type VcaModule = require("paw.vca")
 local type RegionsModule = require("paw.regions")
-local type FormatsModule = require("paw.formats")
-local type SeatsModule = require("paw.seats")
-local type UiModule = require("paw.ui")
-local type CursorModule = require("paw.cursor")
-local type MidifileModule = require("paw.midifile")
-local type NestModule = require("paw.nest")
-local type ExModule = require("paw.ex")
 
 --- `paw.files` (paw/views/files.lua): a path from the folder `:cd` set.
 local record Files
   path: function(name: string): string
 end
-local record Paw is partial.Paw
-  scope: ScopeModule
-  groups: GroupsModule
-  vca: VcaModule
-  regions: RegionsModule
-  formats: FormatsModule
-  seats: SeatsModule
-  ui: UiModule
-  cursor: CursorModule
-  midifile: MidifileModule
-  nest: NestModule
-  ex: ExModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local type Range = contracts.CommandRange
 local type Args = commands.Args
@@ -1426,9 +1402,9 @@ end
 --- Render one file of a plan, in the folder that its name gives, which
 --- paw makes when it is not there.
 local function write(file: string, opts: render.Options): types.RenderResult
-  local dir = file:match("^(.*)/[^/]+$")
-  if dir then
-    pcall(api.fs_mkdir, dir)
+  local made, why = fs.ensure_dir(util.dirname(file))
+  if not made then
+    error(why, 0)
   end
   return render.render(file, opts)
 end
@@ -1708,7 +1684,6 @@ function confirm:on_key(key: string): boolean
   elseif key == "k" or key == "<Up>" then
     self.scroll = self.scroll - 1
   end
-  api.ui_redraw()
 end
 
 paw.ui.view("export.plan", confirm)
@@ -2020,9 +1995,9 @@ local function midi_export(args: Args, range: Range, bang: boolean, found: Found
   local lost: string
   local waits: {string} = {}
   for _, f in ipairs(files) do
-    local dir = f.file:match("^(.*)/[^/]+$")
-    if dir then
-      pcall(api.fs_mkdir, dir)
+    local made, why = fs.ensure_dir(util.dirname(f.file))
+    if not made then
+      error(why, 0)
     end
     if kind == "midi2" then
       notes = notes + midi2_export(f.file, f.clips[1], source, waits)

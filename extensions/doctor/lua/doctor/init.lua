@@ -52,8 +52,6 @@ function M.dir()
   return dir
 end
 
-local function mkdir(path) api.fs_mkdir(path) end
-
 local function id_of(check) return check.id or tostring(check.name):lower():gsub("[^%w]+", "-") end
 
 local function find(id)
@@ -191,7 +189,7 @@ function Ctx:dir()
   local run = self.run
   if not run.tmp then
     run.tmp = M.dir() .. "/tmp-" .. api.env().pid
-    mkdir(run.tmp)
+    api.fs_mkdir(run.tmp)
   end
   return run.tmp
 end
@@ -221,13 +219,25 @@ end
 --- Put the person's project away, with its undo history, and open an empty
 --- one to work in. The project is only ever put away, never changed: the
 --- checks add and remove parts in the scratch project, and `finish` brings
---- the person's back exactly as it was. A copy of it is written to the
---- doctor's directory meanwhile, in case the program dies in between.
+--- the person's back exactly as it was. A safety copy of it is written to
+--- the folder of safety copies meanwhile, so that `:recover` offers it if
+--- the program dies in between.
 function M.open_scratch(run)
   if run.shelved then return end
-  mkdir(M.dir())
-  run.copy = M.dir() .. "/open-project.json"
-  api.project_backup(run.copy, { why = "the project that was open while :doctor ran" })
+  api.fs_mkdir(M.dir())
+  local project, env = api.project_get(), api.env()
+  local recovery = env.state_dir .. "/recovery"
+  api.fs_mkdir(recovery)
+  run.copy = recovery .. "/doctor-open-project.json"
+  api.project_backup(run.copy, {
+    path = project.path,
+    name = project.name,
+    time = os.time(),
+    pid = env.pid,
+    session = env.session,
+    started = env.started,
+    why = "the project that was open while :doctor ran",
+  })
   api.project_shelve()
   run.shelved = true
 end
@@ -496,7 +506,7 @@ function M.unattended(opts)
   return 0
 end
 
-require("doctor.report")(M, { stamp = stamp, mkdir = mkdir, id_of = id_of })
+require("doctor.report")(M, { stamp = stamp, mkdir = api.fs_mkdir, id_of = id_of })
 require("doctor.checks")(M)
 
 M.find, M.id_of = find, id_of

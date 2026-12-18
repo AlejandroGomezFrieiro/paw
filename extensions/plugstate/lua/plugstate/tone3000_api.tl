@@ -218,18 +218,14 @@ local serial = 0
 
 -- The token file, with `~` as the home folder; empty when there is none.
 local function token_path(): string
-  return (M.token_file():gsub("^~", os.getenv("HOME") or "~"))
+  return paw.util.expand_path(M.token_file())
 end
 
 -- --- folders ------------------------------------------------------------------
 
 --- Where paw keeps the files it downloads: `$XDG_CACHE_HOME/paw/tone3000`.
 function M.cache_dir(): string
-  local cache = os.getenv("XDG_CACHE_HOME")
-  if not cache or cache == "" then
-    cache = (os.getenv("HOME") or ".") .. "/.cache"
-  end
-  return cache .. "/paw/tone3000"
+  return api.env().cache_dir .. "/tone3000"
 end
 
 --- The settings file of the TONE3000 plugin that keeps its session.

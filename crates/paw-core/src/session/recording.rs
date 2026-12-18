@@ -91,7 +91,11 @@ impl Session {
     /// audio lane with no input records nothing, and so does each armed
     /// MIDI lane of a part but the one that the part plays; a warning says
     /// so.
-    pub(super) fn start_take(&mut self) {
+    ///
+    /// With no punch range, `from` is the playhead that a pre-roll moved
+    /// the song back from: the take keeps only what is played from there
+    /// on, and it has no end.
+    pub(super) fn start_take(&mut self, from: Option<f64>) {
         if self.rec.is_recording() {
             return;
         }
@@ -132,7 +136,7 @@ impl Session {
                 .with_context(|| format!("creating {}", dir.display()))
                 .and_then(|()| {
                     let stem = if lane.name == "Audio" { part.name.clone() } else { lane.label(part).replace('/', "-") };
-                    let file = self.files_watch.own().new_wav(&dir, &format!("{}-take{number}", file_safe(&stem)));
+                    let file = self.files_watch.own().new_wav(&dir, &format!("{}-take{number}", super::folder::file_name(&stem)));
                     // Two seconds of room for the writer to fall behind by.
                     let (mut capture, input) = record::audio_capture(first, channels, sample_rate as usize * 2);
                     let faults = faults.filter(|faults| faults.part == part.id());
@@ -155,14 +159,15 @@ impl Session {
         let (wraps_tx, wraps_rx) = RingBuffer::new(4096);
         let t = &self.transport;
         let looped = (t.loop_enabled && t.loop_end > t.loop_start).then_some((t.loop_start, t.loop_end));
-        let punch = (t.punch_enabled && t.punch_end > t.punch_start).then_some((t.punch_start, t.punch_end));
+        let punch = self.punch_range().or(from.map(|from| (from, f64::INFINITY)));
         let mut capture = record::Take::new(captures, midi_tx, shared.clone(), wraps_tx);
         let behind = Behind { audio: self.record_latency(true), notes: self.record_latency(false) };
         if let Some((from, to)) = punch {
             // What is played at the punch out arrives as late as the
             // recording is behind the song: capture that much past it.
             let map = self.doc.project.tempo_map();
-            capture.punch = Some((from, map.beat(map.seconds(to) + behind.audio)));
+            let end = if to.is_finite() { map.beat(map.seconds(to) + behind.audio) } else { to };
+            capture.punch = Some((from, end));
             let at = self.position();
             let comes_round = looped.is_some_and(|(start, end)| at < end && start < to);
             if at >= to - 1e-9 && !comes_round {
@@ -205,7 +210,7 @@ impl Session {
 
     /// Collect the notes the engine has captured for the take so far.
     pub(super) fn collect_take(&mut self) {
-        let parts = self.engine.mirror.map.part_slots();
+        let parts = self.engine.mirror.map().part_slots();
         self.rec.collect(|slot| slot_part(parts, slot));
     }
 
@@ -271,7 +276,7 @@ impl Session {
     /// Turn what a closed take captured into clips where it began, as one
     /// undo step, and say that it is done.
     fn finish_take(&mut self, mut take: Take) {
-        let parts = self.engine.mirror.map.part_slots();
+        let parts = self.engine.mirror.map().part_slots();
         take.collect(|slot| slot_part(parts, slot));
         let shared = take.shared().clone();
         let (start, end) = (shared.start(), shared.end());
@@ -404,30 +409,6 @@ impl Session {
                 "the disk falls behind: {name} lost {seconds:.2} s of take {number}; paw records silence there so the rest stays in time"
             ));
             self.doc.emit(E::TransportLost(Lost { take: number, part, seconds }));
-        }
-    }
-
-    /// Put in `view` the sound that `clip` lost while it recorded, where
-    /// the clip plays it: each stretch that the clip plays a part of, cut
-    /// to what it plays.
-    pub(super) fn note_lost(&self, clip: &Clip, view: &mut ClipView<'_>) {
-        let map = self.doc.project.tempo_map();
-        let (from, to) = (clip.start, clip.start + clip.length);
-        let lost: Vec<LostView> = clip
-            .lost
-            .iter()
-            .filter_map(|gap| {
-                let (beat, beat_end) = (crate::warp::beat_of(clip, map, gap.start), crate::warp::beat_of(clip, map, gap.end));
-                (beat < to && beat_end > from).then(|| LostView {
-                    start: gap.start,
-                    stop: gap.end,
-                    beat: beat.max(from),
-                    beat_end: beat_end.min(to),
-                })
-            })
-            .collect();
-        if !lost.is_empty() {
-            view.lost = Some(lost);
         }
     }
 

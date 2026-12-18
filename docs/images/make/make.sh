@@ -25,7 +25,9 @@
 # target/test-scratch/media.
 #
 # --check runs each scene (all tui-* scenes when none is named) with no
-# recording, and fails when a key cannot be sent or paw gives an error.
+# recording, and fails when a key cannot be sent, when paw gives an error,
+# or when the screen at the end of a chapter does not match its `expect`
+# (rig.sh). Each chapter of a scene in this folder needs an `expect`.
 #
 # The status is 0 only when each scene that ran did all that it must: a
 # GIF for each scene that records, within the budget of gif.py.
@@ -71,6 +73,9 @@ scene() {
   COUNT=$((COUNT + 1))
   rm -f "$WORK/$name.mp4" "$WORK/$name.gif" "$WORK/$name.cast" "$WORK/$name.tape"
   : > "$WORK/stills.list"
+  EXPECT_REQUIRED=
+  [ "$(dirname "$1")" = "$HERE" ] && EXPECT_REQUIRED=1
+  export EXPECT_REQUIRED
   if ! SCENE=$name sh "$1"; then
     FAILED="$FAILED $name"
     return

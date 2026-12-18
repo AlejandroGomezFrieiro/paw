@@ -5,7 +5,7 @@ use serde_json::json;
 use super::*;
 use crate::model::Region;
 use crate::model::graph::{PartGraph, Role};
-use crate::model::nest::tests::{add_nest, nest_clip};
+use crate::model::nest::fixtures::{add_nest, nest_clip};
 
 /// A song: the folder Kit (1) holds Snare (2) and the bus Toms (3), which
 /// holds Floor (4). Fader (5) is a VCA. Ballad (6) plays the subproject 10
@@ -354,7 +354,7 @@ fn each_seat_keeps_the_map_of_its_own_window() {
     let mut maps = RowMaps::default();
     let reads: Vec<bool> = [(0, 1), (1, 1), (0, 1), (0, 2), (1, 1)].iter().map(|&(seat, window)| maps.read(seat, window, 1, &view.inputs(&project)).built).collect();
     assert_eq!(reads, [true, true, false, true, false], "a seat or a window that reads first builds; a read again keeps its map");
-    maps.close(1);
+    maps.close_seat(1);
     assert!(maps.read(1, 1, 1, &view.inputs(&project)).built, "a seat that closed forgets its maps");
 }
 
@@ -366,8 +366,10 @@ fn a_window_that_closed_leaves_no_map() {
     for (seat, window) in [(0, 1), (1, 1), (0, 2)] {
         maps.read(seat, window, 1, &view.inputs(&project));
     }
-    maps.forget(1);
-    assert_eq!(maps.kept.keys().copied().collect::<Vec<_>>(), [(0, 2)], "only the map of the window that is open stays");
+    maps.forget_window(0, 1);
+    let mut kept: Vec<_> = maps.kept.keys().copied().collect();
+    kept.sort_unstable();
+    assert_eq!(kept, [(0, 2), (1, 1)], "the window of the seat that closed it goes, the same window of another seat stays");
 }
 
 #[test]

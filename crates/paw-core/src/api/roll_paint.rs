@@ -15,7 +15,7 @@ use crate::grid::{Highlights, Rect, Style};
 use crate::keymap::NoteGrid;
 use crate::model::nest::Timing;
 use crate::model::{ControlKind, Id, Note, Project};
-use crate::painter::{BehindNote, ControlMove, Controller, Crossed, CurveCursor, GridShows, LaneBody, LaneNote, LegendEntry, LiveOverlay, Notice, PlacedNote, Playhead, RollGrid, RollKeys, RollLaneCells, RollLook, Spot, TimeAxis, draw_note, hue_groups, legend_cells, part_colour, roll_stamp, shade_group, RollPainter};
+use crate::painter::{BehindNote, ControlMove, Controller, Crossed, CurveCursor, GridShows, LaneAlong, LaneBody, LaneHere, LaneNote, LegendEntry, LiveOverlay, Notice, PitchLine, PlacedNote, Playhead, RollGrid, RollKeys, RollLaneCells, RollLook, Spot, TimeAxis, draw_note, hue_groups, legend_cells, part_colour, roll_stamp, shade_group, RollPainter};
 use crate::rows::pitch::PitchRow;
 use crate::session::notes::NoteRange;
 use crate::session::{ContextAsk, Document, Plays, PlaysAsk, RollContext, Session, StackLook, bends};
@@ -87,6 +87,10 @@ pub(crate) struct RollPaint {
     /// The lines that say what a derived take is, over the grid, or nil.
     #[serde(default)]
     notice: Option<Notice>,
+    /// The lines of pitch over the rows, over the notes and under the
+    /// cursor.
+    #[serde(default)]
+    lines: Vec<PitchLine>,
 }
 
 /// The take that a window shows behind its notes as ghosts: its number,
@@ -125,7 +129,9 @@ pub(crate) struct LegendPaint {
 /// velocities, or the places of the moves (from 1) for a lane of a
 /// controller. A lane of a controller that has the keys has the cursor of
 /// its curve. With `pictured`, the pixels of the view show its curve under
-/// the cells.
+/// the cells. A lane of a kind of Lua that the kernel draws gives what it
+/// shows along its time (`along`) and of the cursor (`here`); a move of the
+/// cursor gives `here` again.
 #[derive(Clone, Deserialize, JsonSchema)]
 #[schemars(rename = "RollLane")]
 pub(crate) struct LanePaint {
@@ -144,6 +150,10 @@ pub(crate) struct LanePaint {
     cursor: Option<LaneCursor>,
     #[serde(default)]
     pictured: bool,
+    #[serde(default)]
+    along: Option<LaneAlong>,
+    #[serde(default)]
+    here: Option<LaneHere>,
 }
 
 /// The cursor of the curve of a lane: the value of the controller there,
@@ -161,6 +171,7 @@ enum LaneShows {
     Velocity,
     Control(Controller),
     Program,
+    Described,
 }
 
 impl LanePaint {
@@ -172,6 +183,7 @@ impl LanePaint {
             ("bend", _) => Some(LaneShows::Control(Controller::Bend)),
             ("pressure", _) => Some(LaneShows::Control(Controller::Pressure)),
             ("program", _) => Some(LaneShows::Program),
+            _ if self.along.is_some() || self.here.is_some() => Some(LaneShows::Described),
             _ => None,
         }
     }
@@ -184,6 +196,7 @@ enum LaneData {
     Velocity,
     Control(Controller, Vec<ControlMove>, f64),
     Program(Vec<(f64, u8)>),
+    Described,
 }
 
 /// The bars of the notes and the ticks of what the stacks play, for a lane
@@ -206,6 +219,7 @@ impl LaneData {
                 LaneBody::Control { controller: *controller, moves, length: *length, style, cursor, pictured: lane.pictured }
             }
             LaneData::Program(changes) => LaneBody::Program { changes, style },
+            LaneData::Described => LaneBody::Described { along: lane.along.as_ref(), here: lane.here.as_ref() },
         }
     }
 }
@@ -214,18 +228,21 @@ impl LaneData {
 /// moves with no key, in the order of their start.
 fn lane_data(doc: &Document, clip: Id, lane: &LanePaint, shows: LaneShows) -> Result<LaneData, &'static str> {
     let read = "a clip whose moves cannot be read";
-    let controls = doc.clip_controls(clip).map_err(|_| read)?;
-    let own = controls.iter().enumerate().filter(|(_, control)| control.key.is_none());
+    let own = || -> Result<_, &'static str> {
+        let controls = doc.clip_controls(clip).map_err(|_| read)?;
+        Ok(controls.iter().enumerate().filter(|(_, control)| control.key.is_none()))
+    };
     match shows {
-        LaneShows::Velocity => Ok(LaneData::Velocity),
-        LaneShows::Program => Ok(LaneData::Program(own.filter_map(|(_, control)| match control.what {
+        LaneShows::Described => doc.project.clip(clip).map(|_| LaneData::Described).ok_or(read),
+        LaneShows::Velocity => own().map(|_| LaneData::Velocity),
+        LaneShows::Program => Ok(LaneData::Program(own()?.filter_map(|(_, control)| match control.what {
             ControlKind::Program { program, .. } => Some((control.start, program)),
             _ => None,
         }).collect())),
         LaneShows::Control(controller) => {
             let length = doc.project.clip(clip).ok_or(read)?.length;
             let chosen: HashSet<u64> = lane.chosen.iter().copied().collect();
-            let moves = own
+            let moves = own()?
                 .filter(|(_, control)| match (controller, control.what) {
                     (Controller::Cc(number), ControlKind::Cc { number: own }) => number == own,
                     (Controller::Bend, ControlKind::Bend) | (Controller::Pressure, ControlKind::Pressure) => true,
@@ -782,7 +799,7 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
         screen.put_cells(&keys, area.x - paint.keys, area.y, clip);
         screen.put_cells(&body, area.x, area.y, clip.intersect(&area));
         let mut over = screen.cells_at(area.x, area.y, u16::try_from(area.w.max(0)).unwrap_or(0), u16::try_from(area.h.max(0)).unwrap_or(0));
-        cursor_over(&mut over, paint, &notes, &look, &styles);
+        draw_over(&mut over, paint, &grid, &notes, &look, &styles);
         screen.put_cells(&over, area.x, area.y, clip.intersect(&area));
         for ((lane, _), data) in drawn_lanes.iter().zip(&lane_data) {
             let place = Rect::from(lane.place);
@@ -836,10 +853,21 @@ fn bodies(sh: &Shared, found: &[(Id, String)]) -> FxHashMap<Id, Rc<str>> {
     found.iter().filter(|(_, colour)| hues.make(colour, &mut highlights)).filter_map(|(id, colour)| Some((*id, Rc::from(shade_group(colour, "body")?)))).collect()
 }
 
-/// Draw the cursor of `paint` on `over`, the cells of its grid, as the
-/// view draws it: the note under the cursor in `NoteCursor`, then the
-/// ranges of visual mode over it, then the cells of the cursor.
-fn cursor_over(over: &mut paw_scene::cells::Cells, paint: &RollPaint, notes: &[PlacedNote], look: &RollLook, styles: &dyn Fn(&str) -> crate::grid::Style) {
+/// Draw on `over`, the cells of the grid, what goes over the notes, in
+/// the order of the view: the note under the cursor, the lines of pitch,
+/// then the ranges and the cells of the cursor.
+fn draw_over(over: &mut paw_scene::cells::Cells, paint: &RollPaint, grid: &RollGrid, notes: &[PlacedNote], look: &RollLook, styles: &dyn Fn(&str) -> crate::grid::Style) {
+    cursor_note_over(over, paint, notes, look, styles);
+    for line in &paint.lines {
+        grid.pitch_line(over, line, look, styles(&line.style));
+    }
+    cursor_over(over, paint, styles);
+}
+
+/// Draw the note under the cursor of `paint` on `over`, the cells of its
+/// grid, in `NoteCursor` as the view draws it, and the notes that it
+/// covers over it again.
+fn cursor_note_over(over: &mut paw_scene::cells::Cells, paint: &RollPaint, notes: &[PlacedNote], look: &RollLook, styles: &dyn Fn(&str) -> crate::grid::Style) {
     let all = over.rect();
     let cursor = &paint.cursor;
     if let Some(key) = cursor.note {
@@ -852,6 +880,13 @@ fn cursor_over(over: &mut paw_scene::cells::Cells, paint: &RollPaint, notes: &[P
             }
         }
     }
+}
+
+/// Draw the ranges of visual mode of `paint` on `over`, the cells of its
+/// grid, then the cells of the cursor, as the view draws them.
+fn cursor_over(over: &mut paw_scene::cells::Cells, paint: &RollPaint, styles: &dyn Fn(&str) -> crate::grid::Style) {
+    let all = over.rect();
+    let cursor = &paint.cursor;
     for range in &cursor.ranges {
         over.fill(all, Rect { x: range.x, y: range.y, w: range.w, h: range.h }, None, styles(&range.style));
     }
@@ -888,13 +923,26 @@ fn playhead(paint: &RollPaint, look: &RollLook, grid: Rect, clip: Rect, shows: G
 }
 
 /// Where the cursor is after a move of the cursor alone
-/// (`paw.api.roll_moved`), as the fields of [`RollPaint`].
+/// (`paw.api.roll_moved`), as the fields of [`RollPaint`], and what each
+/// lane of a kind of Lua shows of the cursor now.
 #[derive(Deserialize, JsonSchema)]
 #[schemars(rename = "RollMoved")]
 pub(crate) struct RollMoved {
     cursor: RollCursorAt,
     #[serde(default)]
     sounding: Vec<u8>,
+    #[serde(default)]
+    lanes: Vec<LaneMoved>,
+}
+
+/// What the lane at the place `lane` of `RollPaint.lanes` (from 1) shows of
+/// the cursor after a move.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "RollLaneMoved")]
+pub(crate) struct LaneMoved {
+    lane: usize,
+    #[serde(default)]
+    here: Option<LaneHere>,
 }
 
 /// Draw the window `window` of the roll that the last whole frame drew
@@ -905,6 +953,12 @@ fn paint_moved(sh: &Shared, window: WindowId, moved: RollMoved) -> RollPainted {
     };
     let mut paint = Rc::unwrap_or_clone(kept);
     (paint.cursor, paint.sounding) = (moved.cursor, moved.sounding);
+    for LaneMoved { lane, here } in moved.lanes {
+        let Some(shown) = lane.checked_sub(1).and_then(|at| paint.lanes.get_mut(at)) else {
+            return RollPainted::declined("a move of a lane that the window does not show");
+        };
+        shown.here = here;
+    }
     let painted = paint_roll(sh, &paint, Overlays::Kept);
     if painted.declined.is_none() {
         sh.screen.kept_roll.borrow_mut().insert(window, Rc::new(paint));
@@ -1010,7 +1064,7 @@ mod tests {
             serde_json::from_value(serde_json::json!({ "kind": kind, "number": 1, "place": { "x": 0, "y": 0, "w": 1, "h": 1 }, "name": "" })).unwrap()
         };
         let doc = Document::default();
-        let shows = [("velocity", LaneShows::Velocity), ("cc", LaneShows::Control(Controller::Cc(1))), ("program", LaneShows::Program)];
+        let shows = [("velocity", LaneShows::Velocity), ("cc", LaneShows::Control(Controller::Cc(1))), ("program", LaneShows::Program), ("phonemes", LaneShows::Described)];
         for (kind, shows) in shows {
             let got = lane_data(&doc, 99, &lane(kind), shows).err();
             assert_eq!(got, Some("a clip whose moves cannot be read"), "the lane of {kind} of a clip that is not there");

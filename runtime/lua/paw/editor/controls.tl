@@ -14,9 +14,6 @@ local type Control = contracts.ProducerControl
 local type Phoneme = contracts.Phoneme
 local type Field = note_data.Field
 
-local type partial = require("paw.partial")
-local paw = (_G as {string: partial.Paw}).paw
-
 --- The singer of a clip (`clip`, on the part `part`), by the name that
 --- the editors show (`name`), with the key of the `meta` of a note that
 --- keeps its controls (`meta`). It is one of these:

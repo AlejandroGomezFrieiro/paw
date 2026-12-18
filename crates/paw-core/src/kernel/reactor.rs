@@ -247,7 +247,7 @@ impl<'a> Reactor<'a> {
                 &api::Fire::Hint { seat } => {
                     let now = self.shared.clock.now().as_ms();
                     if self.shared.keymap.borrow().seats.hint_due(seat, now) {
-                        api::ask_redraw(self.shared);
+                        api::ask_redraw(self.shared, api::Redraw::Whole);
                     }
                     continue;
                 }
@@ -270,8 +270,9 @@ impl<'a> Reactor<'a> {
 
     /// Step 4: finish a turn. Push the edits to the engine, and when Lua
     /// has work ([`crate::kernel::TurnEnd`]) deliver the events they
-    /// caused, run the edit hooks, and send the scenes and the state.
-    /// Then close the undo step.
+    /// caused, run the edit hooks, send the scenes and the state, and
+    /// give the kernel the keys of each seat in which Lua ran. Then close
+    /// the undo step.
     pub(crate) fn end_turn(&self) {
         // a. The sync: the engine gets the edits, automation is written,
         // files are read ahead, the media is looked after.
@@ -284,8 +285,9 @@ impl<'a> Reactor<'a> {
         let screen = &self.shared.screen;
         match self.work() {
             crate::kernel::Work::Lua => {
+                let seats = turn_end.take_seats();
                 turn_end.calling();
-                if let Err(err) = self.call::<()>(Entry::CloseTurn, ()) {
+                if let Err(err) = self.call::<()>(Entry::CloseTurn, seats) {
                     self.report("close_turn", err);
                 }
                 turn_end.called(screen.redraws.get(), screen.move_redraws.get());
@@ -364,7 +366,7 @@ impl<'a> Reactor<'a> {
         let values = self.shared.session.borrow().audio_counters();
         let rises = self.shared.audio_watch.borrow_mut().check(now, values);
         if !rises.is_empty() {
-            api::ask_redraw(self.shared);
+            api::ask_redraw(self.shared, api::Redraw::Whole);
         }
         for rise in rises {
             tracing::warn!(target: "audio", "{}: {} (+{})", rise.name, rise.value, rise.added);
@@ -384,23 +386,9 @@ impl<'a> Reactor<'a> {
     /// only). Each kind is told once in the log.
     pub(super) fn note_missed_wakes(&self, woken: Woken, news: Woken) {
         let to_ring = self.shared.session.borrow().jobs().ringing();
-        let judged = self.shared.suspected.replace(Woken::empty()) & !woken & !to_ring;
-        self.count_missed(judged);
-        if !self.shared.looked_on_a_tick.replace(false) {
-            return;
-        }
-        let rang = woken | self.shared.waiter.doorbell().peek();
-        self.shared.suspected.set(news & Woken::RINGING & !rang & !to_ring);
-    }
-
-    fn count_missed(&self, missed: Woken) {
-        if missed.is_empty() {
-            return;
-        }
-        self.shared.missed_wakes.set(self.shared.missed_wakes.get() + 1);
-        let new = missed & !self.shared.missed.get();
+        let waiter = &self.shared.waiter;
+        let new = waiter.missed.note(woken, news, waiter.doorbell().peek(), to_ring);
         if !new.is_empty() {
-            self.shared.missed.set(self.shared.missed.get() | new);
             self.shared.log(tracing::Level::DEBUG, format!("missed wake: {new:?} came with no ring, and waited for the safety tick"));
         }
     }
@@ -477,7 +465,7 @@ impl<'a> Reactor<'a> {
     /// next turn look for missed wakes.
     fn sleep(&self, timeout: Option<Duration>, on_safety: bool) -> Result<()> {
         let woke = self.shared.waiter.wait(timeout).context("the wait of the loop")?;
-        self.shared.looked_on_a_tick.set(!woke && on_safety);
+        self.shared.waiter.missed.waited(!woke && on_safety);
         Ok(())
     }
 
@@ -641,7 +629,7 @@ impl<'a> Reactor<'a> {
         self.enter(client);
         if let InputEvent::Mouse { kind, button, x, y, mods, .. } = &event {
             let seat = self.shared.view_state.borrow().seat();
-            if self.kernel_mouse(seat, &mouse::Mouse { kind, button, x: *x, y: *y, mods }) {
+            if self.kernel_mouse(seat, &mouse::Mouse { kind: *kind, button, x: *x, y: *y, mods }) {
                 return;
             }
         }
@@ -671,7 +659,7 @@ impl<'a> Reactor<'a> {
                 pixel,
             } => (|| {
                 let event = self.lua.create_table()?;
-                event.set("kind", kind)?;
+                event.set("kind", kind.word())?;
                 event.set("button", button)?;
                 event.set("x", x)?;
                 event.set("y", y)?;

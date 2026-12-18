@@ -14,5 +14,5 @@ groma:
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
-| [runtime/lua/paw/command.tl](../../../../../../runtime/lua/paw/command.tl) | [crates/paw-core/src/api/mod.rs](../../../../../../crates/paw-core/src/api/mod.rs) | Invokes supplied callbacks: paw.api.cmdline_text, paw.api.ex_names_set, require("paw.api") | teal |
+| [runtime/lua/paw/command.tl](../../../../../../runtime/lua/paw/command.tl) | [crates/paw-core/src/api/mod.rs](../../../../../../crates/paw-core/src/api/mod.rs) | Invokes supplied callbacks: paw.api.ex_name_put, paw.api.ex_name_remove, require("paw.api") | teal |
 | [runtime/lua/paw/command.tl](../../../../../../runtime/lua/paw/command.tl) | [runtime/lua/paw/registry.tl](../../../../../../runtime/lua/paw/registry.tl) | Invokes supplied callbacks: paw.registry.new, paw.registry.owner, require("paw.registry") | teal |

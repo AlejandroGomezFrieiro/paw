@@ -17,16 +17,11 @@ local timegrid = require("paw.timegrid")
 local editor = require("paw.editor")
 local selection = require("paw.selection")
 
-local paw = host.paw
 local opt = options.opt
 
--- Values as text in their unit, and sliders on a log scale for frequencies
--- and times: see `paw.params`.
---- A parameter's value as text in its unit (see `paw.params.format`).
-function M.format_value(param: types.ParamInfo, value: number): string
+local function format_value(param: types.ParamInfo, value: number): string
   return paw.params.format(param, value)
 end
-local format_value = M.format_value
 local part_text = host.part_text
 local type BandEntry = M.BandEntry
 local type BandState = M.BandState
@@ -53,8 +48,6 @@ local type PartState = M.PartState
 local function device_state(id: integer): DeviceState
   local d = api.device_get(id)
   local params: {ParamState} = {}
-  -- The device's own parameters, those the user chose to show first (see
-  -- `paw.fx.card_params`); the host's wet/dry mix and gain are on the header.
   local own = paw.fx.card_params(d)
   for i = 1, math.min(M.max_params, #own) do
     local p = own[i]
@@ -653,7 +646,7 @@ end
 local engine_read: string
 
 local function state_of(known: integer): State
-  M.polled = api.now() -- someone is looking: see `paw.fx.interactive`
+  M.polled = api.now() -- someone is looking: see `lua.fx.interactive`
   local t, e = api.transport_get(), api.engine_get()
   local engine = table.concat(
     {e.backend, e.sample_rate, e.threads, e.xruns, e.device or "", e.lost and e.lost.device or ""}, " "

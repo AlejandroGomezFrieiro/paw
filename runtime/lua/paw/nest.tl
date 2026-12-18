@@ -1,5 +1,5 @@
 -- Subprojects (nests): parts with a timeline of their own, placed in the
--- song by nest clips. The kernel keeps them (crates/paw-core/src/model/nest.rs)
+-- song by nest clips. The kernel keeps them (crates/paw-model/src/model/nest.rs)
 -- and saves each in `nests/<name>/` of the project's folder; this module
 -- reads them and makes new ones.
 --
@@ -15,6 +15,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local turn = require("paw.turn")
 local graph = require("paw.graph")
 local options = require("paw.options")
 local command = require("paw.command")
@@ -26,30 +27,10 @@ local registry = require("paw.registry")
 local view_state = require("paw.view_state")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
 local type RegionsModule = require("paw.regions")
 local type ScopeModule = require("paw.scope")
-local type GroupsModule = require("paw.groups")
 local type LoadingModule = require("paw.loading")
-
---- `paw.part_kinds` (paw/part_kinds.lua), the piece this module calls.
-local record PartKinds
-  kinds: registry.Registry<contracts.PartKind>
-  add: function(name: string, opts: {string: string}): objects.Part
-end
-
-local record Paw is partial.Paw
-  cursor: CursorModule
-  regions: RegionsModule
-  scope: ScopeModule
-  groups: GroupsModule
-  time: objects.Time
-  loading: LoadingModule
-  add_part: function(opts?: objects.PartInput): objects.Part
-end
-local paw = (_G as {string: Paw}).paw
 
 local clip_list = api.clip_list as function(part: integer, from?: number, to?: number): {types.Clip}
 
@@ -143,9 +124,6 @@ local record M
   --- The event `nest.changed`: an edit changed the parts, clips, devices
   --- or lanes of a subproject. It comes once for each undo step.
   changed: events.Event<Changed>
-  --- Sends the events of the edits made until now: `paw.flush`, which
-  --- paw sets here when it starts.
-  flush: function()
 end
 
 local opt = options.opt
@@ -496,7 +474,7 @@ end
 --- `paw.opt.nest_part`.
 local function first_part(): objects.Part
   local kind = opt.nest_part as string
-  local kinds = (paw.part_kinds as PartKinds)
+  local kinds = paw.part_kinds
   if kind and kind ~= "" and kind ~= "part" then
     if not kinds.kinds:get(kind) then
       error("nest_part is `" .. kind .. "`, which is no kind of part here", 0)
@@ -2339,7 +2317,7 @@ function M.open(path: string, opts?: LoadingModule.OpenOptions): string
     -- `project.loaded` gives the windows the song's saved screen and no
     -- scope (paw/layout.tl). Send it now, so that it comes before the
     -- window enters the subproject and does not undo that.
-    M.flush()
+    turn.flush()
   end
   local n = M.get(id)
   if not n then

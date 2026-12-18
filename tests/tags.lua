@@ -244,7 +244,7 @@ test("the tags are given to :export, :export.tags and the window's dialog, and k
   info = wav_info(T.read_file(dir .. "/b.wav"))
   eq(info.IART .. "|" .. info.ICRD, "Cy|1999", "the dialog's tags are written")
   eq(paw.render.tags().artist, "Cy", "and become the project's")
-  local project = dir .. "/p.json"
+  local project = dir .. "/p"
   api.project_save(project)
   api.project_load(project)
   eq(paw.render.tags().year, "1999", "they are saved with the project")

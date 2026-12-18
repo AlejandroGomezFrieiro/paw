@@ -27,12 +27,8 @@ local read = require("paw.harmony.read")
 local voice = require("paw.harmony.voice")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type MusicModule = require("paw.music")
-local type RegionsModule = require("paw.regions")
 local type ReadModule = require("paw.harmony.read")
 local type VoiceModule = require("paw.harmony.voice")
-local type objects = require("paw.objects")
 
 --- A key: its tonic (`root`, a pitch class) and its scale (`mode`), with
 --- the scale's steps above the tonic and its name ("D minor"). A key that
@@ -144,22 +140,8 @@ end
 --- What `paw.opt.chords` may be: "names", "roman", "both" or false.
 local type LabelHow = string | boolean
 
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Glyphs
-  beat: string
-end
-local record Draw
-  g: Glyphs
-end
 --- A row of cells to draw on (`paw.buf`).
 local type Buf = contracts.Buf
-local record Paw is partial.Paw
-  music: MusicModule
-  regions: RegionsModule
-  time: objects.Time
-  draw: Draw
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Key = Key
@@ -263,6 +245,15 @@ function M.scale_names(): {string}
   end
   table.sort(out)
   return out
+end
+
+--- The fifths from the tonic of the major key with the same key signature
+--- to the tonic of the scale `scale`: 3 for "minor" (A minor has the
+--- signature of C major), 2 for "dorian", 0 for "major" and for a scale
+--- that is not a mode. A score adds it to the sharps of the tonic.
+function M.mode_fifths(scale: string): integer
+  local name = ALIASES[scale] or scale
+  return ((MODE_OFFSET[name] or 0) * 7 + 6) % 12 - 6
 end
 
 --- A pitch class (0..11) from a name such as "C", "f#", "Bb", or a number.

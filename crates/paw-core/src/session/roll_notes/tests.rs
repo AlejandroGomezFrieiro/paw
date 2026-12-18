@@ -6,7 +6,7 @@ use super::*;
 use crate::model::ControlKind;
 use crate::rows::RowMap;
 use crate::session::{ClipOpts, PasteMove, PastePlace};
-use crate::session::document::PartOpts;
+use crate::document::PartOpts;
 
 /// The clip `a` (0+4: C4 at 0, E4 at 1, G4 at 2.5, each 1 beat) and the
 /// clip `b` (4+4: D4 at 0) of one part.
@@ -293,7 +293,7 @@ fn a_paste_in_one_view_does_not_go_on_from_a_paste_in_the_other() {
     let part = song.part;
     let map = RowMap { parts: vec![part], scope_parts: vec![part], ..RowMap::default() };
     let range = json!({ "kind": "range", "length": 1.0, "rows": [[]] });
-    let place = |last: Option<LastPaste>| PastePlace { map: &map, part: Some(part), on_master: false, beat: 12.0, ripple: false, last };
+    let place = |last: Option<LastPaste>| PastePlace { map: &map, part: Some(part), on_master: false, beat: 12.0, ripple: crate::session::RippleMode::Off, last };
     let arranged = song.session.arrange_paste(Some(&range), false, 1, &place(None)).expect("a paste in the arrange view");
     assert_eq!(arranged.last.map(|last| (last.on, last.finish)), Some((PastedOn::Row(1), 13.0)), "the arrange paste");
     let notes = json!({ "kind": "notes", "shape": "block", "top": 72, "length": 0.5, "notes": [short(72, 0.0)] });
@@ -345,6 +345,7 @@ fn a_register_of_pieces_has_one_span_for_every_kind_of_piece() {
     let pieces = [piece(0.0, notes.clone()), piece(3.0, clip), piece(1.0, notes)];
     let Held::Pieces(held) = held(json!({ "kind": "pieces", "pieces": pieces })) else { panic!("pieces") };
     assert_eq!(held.span.to_bits(), 5.5_f64.to_bits(), "the end of the last piece, whatever its kind: {}", held.span);
+    let pieces: Vec<crate::session::register::Piece> = pieces.into_iter().map(|piece| serde_json::from_value(piece).unwrap()).collect();
     assert_eq!(held.span.to_bits(), crate::session::pieces_span(&pieces).to_bits(), "the span of the value is the span that the paste reads");
 }
 

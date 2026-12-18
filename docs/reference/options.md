@@ -24,12 +24,14 @@ An extension adds options of its own with `paw.option.define(name, default, spec
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `paw.opt.grid` | `1` | The grid of the arrange view: where the cursor steps and what it snaps to. It is a number of beats, or text: a note value (`"1/8"`), a triplet (`"1/8t"`), `"bar"` for the bar lines, `"auto"` for the finest note value that is two columns wide or more at the zoom, `"frame"` for the frames of video, or a time (`"1s"`, `"500ms"`). The lines start again at each bar line. `:grid 1/8t` sets it. |
-| `paw.opt.note_grid` | `0.25` | The grid of the piano roll, with the same values as `grid`. With `"auto"`, the columns are those of the piano roll's window, so the keys, quantize and a new note use the grid that you see. |
+| `paw.opt.grid` | `"auto"` | The grid of the arrange view: where the cursor steps and what it snaps to. It is a number of beats, or text: a note value (`"1/8"`), a triplet (`"1/8t"`), `"bar"` for the bar lines, `"auto"` for a step that follows the zoom, `"frame"` for the frames of video, or a time (`"1s"`, `"500ms"`). The lines start again at each bar line. A step that is narrower than one column doubles until it's one column wide. `:grid 1/8t` sets it. See [The grid that follows the zoom](grammar.md#the-grid-that-follows-the-zoom). |
+| `paw.opt.grid_density` | `2` | The least width of a cell of the `"auto"` grid of the arrange view, in columns: 1, 2, 4, 8 or 16. `z[` and `z]` halve and double it while the grid is `"auto"`. |
+| `paw.opt.note_grid` | `"auto"` | The grid of the piano roll, with the same values as `grid`. With `"auto"`, the columns are those of the piano roll's window, so the keys and a new note use the grid that you see. Quantize uses a fixed step as it is set, at any zoom. |
+| `paw.opt.note_grid_density` | `2` | The least width of a cell of the `"auto"` grid of the piano roll, in columns, as `grid_density`. |
 | `paw.opt.swing` | `50` | Swing in percent, from 50 to 75: every second line of the grid in a bar moves later. 50 is no swing, and 75 moves the line half a step. |
-| `paw.opt.phrase_rest` | `0.5` | A rest in the piano roll longer than this, in beats, ends a phrase, which sets the phrase that `ip`, `ap`, `)f` and `(f` use. |
+| `paw.opt.phrase_rest` | `0.5` | A rest in the piano roll longer than this, in beats, ends a phrase, which sets the phrase that `ip`, `ap`, `]f` and `[f` use. |
 | `paw.opt.snap` | `true` | The pointer puts things on the grid: a click goes to the grid line of its cell, a dragged clip moves by grid steps, and a dragged edge goes to the nearest line. Notes drawn in the piano roll go on its grid. Shift during a drag is off the grid. |
-| `paw.opt.ripple` | `false` | When `true`, deleting time closes the gap, and pasting moves the music after it. |
+| `paw.opt.ripple` | `"off"` | What deleting time closes up and pasting time pushes along. `"parts"` moves the clips and the automation after the edit on the parts of the edit. `"all"` moves every part, the marks, the regions, the tempo changes and the time signatures. An edit on every part moves all of them with `"parts"` too. `\r` and `:ripple` change it, and the status line shows `ripple` or `ripple all` while it's on. |
 | `paw.opt.clip_length` | `4` | The length of a new MIDI clip, in beats. |
 | `paw.opt.velocity` | `100` | The velocity of notes entered by hand, 1 to 127. |
 | `paw.opt.step_velocity` | `"key"` | The velocity of the notes that step input enters in the piano roll: `"key"`, the velocity of each key, or a number from 1 to 127. |
@@ -79,20 +81,22 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | Option | Default | Effect |
 | --- | --- | --- |
 | `paw.opt.follow` | `true` | The view scrolls to keep the playhead in view. When playback stops with the cursor off screen, the view scrolls to show it. |
-| `paw.opt.jumpview` | `"left"` | Where a jump puts its target when the target is off screen or in the last quarter of the view. Jumps are `)'`, `)r`, `n`, `*`, `'` marks, `G`, `gg` and `@19\|`. `"left"` puts the target near the left edge, so what follows reads to its right. `"center"` puts it in the middle. A step with `h` `l` `w` `b` or `e` scrolls only as far as it needs. |
+| `paw.opt.jumpview` | `"left"` | Where a jump puts its target when the target is off screen or in the last quarter of the view. Jumps are `]'`, `]r`, `n`, `*`, `'` marks, `G`, `gg` and `@19\|`. `"left"` puts the target near the left edge, so what follows reads to its right. `"center"` puts it in the middle. A step with `h` `l` `w` `b` or `e` scrolls only as far as it needs. |
 | `paw.opt.jumpmargin` | `6` | The columns between the left edge and the target of a jump when `jumpview` is `"left"`. |
 | `paw.opt.count_in` | `0` | The bars that the metronome counts before a recording from a stop, 0 to 16. |
-| `paw.opt.pre_roll` | `0` | The bars that play before a punch in, when you record from a stop, 0 to 64. |
-| `paw.opt.pre_roll_seconds` | `0` | The seconds that play before those bars, 0 to 60. |
+| `paw.opt.pre_roll` | `0` | The bars that play before the punch in, or before the playhead when punch is off, when you record from a stop, 0 to 16. |
+| `paw.opt.pre_roll_seconds` | `0` | The seconds that play before those bars, 0 to 30. A part of a bar is possible here. |
 | `paw.opt.click_level` | `0` | The level of the metronome in dB, -60 to 12. `:click level=-6` sets it. |
 | `paw.opt.click_accent` | `true` | The metronome plays a higher click on the first beat of a bar. |
 | `paw.opt.click_output` | `0` | The first output channel of the pair that the metronome plays on, 1 to 63. `0` plays it with the song. |
+| `paw.opt.clock_out` | `{}` | The MIDI ports that get the clock of the song, by name, up to 8. `:set clock_out="TR-8: in"` sets one. See [MIDI](midi.md#clock). |
 | `paw.opt.midi_follows_selection` | `true` | The selected part plays the MIDI keyboard when no part is armed. With `false`, only armed and monitored parts play it. |
 | `paw.opt.play_from` | `"cursor"` | Where play and record start from a stop. `"cursor"` is the cursor of the view that has the keys, wherever the playhead is, and `"playhead"` is the old way, where `<Space><Space>` plays from the playhead and `<S-CR>` from the cursor. |
 | `paw.opt.midi_record` | `"new"` | What a MIDI take over a clip does. `"new"` makes a clip of its own, and `"merge"` joins its notes into the clip under it (overdub). |
 | `paw.opt.threads` | `0` | The threads that process parts. `0` gives one for each core. |
 | `paw.opt.device_sleep` | `true` | A device at rest sleeps through silence, e.g., a reverb after its tail or a synth with no note that sounds, which saves processor time. When the song is stopped and nothing sounds, the whole engine rests (see [The engine at rest](engine.md#the-engine-at-rest)). The sound is the same with `false`. |
 | `paw.opt.quality` | `"full"` | `"edit"` lowers the costly settings of the built-in devices while paw plays live, for example the oversampling of a `saturation`, and the status line shows `edit q`. A render, an export, stems, a bounce and a freeze always play at `"full"`. See [Edit quality](engine.md#edit-quality). |
+| `paw.opt.strip_meter` | `"peak"` | What the meters of the strips show, in the mixer and in the heads of the arrange view. `"peak"` is the highest sample. `"rms"` is the RMS level of each side over the last 300 ms, which is closer to how loud a part sounds. `"lufs"` is the momentary loudness of EBU R 128 over the last 400 ms, the same on both sides, and its decibels on the scale are the LUFS. In each mode the held peak and the clip light still show the peak. |
 | `paw.opt.audio_reconnect` | `true` | paw opens an audio device again when it returns. |
 | `paw.opt.scope_rest` | `"play"` | What the parts outside the scope do while a narrowed window is in front: `"play"`, `"mute"` or `"frozen"`. |
 | `paw.opt.scopebars` | `"local"` | The bar numbers in a scope with time: `"local"` (from 1 at its start) or `"song"`. |
@@ -115,7 +119,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | --- | --- | --- |
 | `paw.opt.zoom` | `2` | The columns for each beat in the arrange view, from 0.125 to 64. Each frontend has its own zoom, and a frontend that attaches starts with the zoom of the instance. `zi` and `zo` change it. |
 | `paw.opt.note_zoom` | `8` | The columns for each beat in a window of the piano roll that has not fitted a clip yet. A clip that opens, `zx` and the zoom keys change the columns of the window only, not this option. |
-| `paw.opt.roll_open` | `"replace"` | Where the editor of a clip opens: the piano roll or the drum grid with `Enter` on a clip, and the notation view with `:notation` or `\n`. `"replace"` opens it in the same window, and `Ctrl-^` returns. `"split"` opens it in a window of its own beside the arrange view. |
+| `paw.opt.editor_open` | `"replace"` | Where the editor of a clip opens: the piano roll or the drum grid with `Enter` on a clip, and the notation view with `:notation` or `\n`. `"replace"` opens it in the same window, and `zw` returns. `"split"` opens it in a window of its own beside the arrange view. |
 | `paw.opt.part_height` | `"auto"` | The rows for each part in the arrange view, 1 to 12. `"auto"` gives each part the most rows, from 1 to 3, that let every part fit on the screen. A song with more parts than fit at 1 row scrolls. When the parts have 2 rows or more, a part whose head asks for more rows gets them, up to 6. |
 | `paw.opt.header_width` | `"auto"` | The columns of the part headers, 8 to 60. `"auto"` gives 26, 22, 18 or 12 columns, by the width of the screen. The part column at their left is not in these columns. |
 | `paw.opt.head_limit` | `5` | The time in ms that a head of an extension has to draw a part's header. A head that takes longer, or that fails, is out until it's defined again, and the part shows the default header. `0` gives no limit. |

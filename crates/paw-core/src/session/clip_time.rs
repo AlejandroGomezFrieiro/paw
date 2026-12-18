@@ -5,11 +5,11 @@
 //! (`session/cut.rs`) and the Lua of the stretch read these rules here.
 
 use serde::Deserialize;
-use serde_json::{Map, Value, json};
 
 use paw_types::TempoMap;
 
-use crate::model::{Clip, ClipContent};
+use super::snapshot::ClipFields;
+use crate::model::{Clip, ClipContent, StretchMode, Timebase, WarpMarker};
 
 /// Two beats closer than this are one place.
 pub(crate) const EPS: f64 = 1e-9;
@@ -17,14 +17,6 @@ pub(crate) const EPS: f64 = 1e-9;
 /// The seconds of `beats` beats from the beat `at`, in the time of the
 /// window: `seconds(beats, at)`.
 pub(crate) type Seconds<'a> = &'a dyn Fn(f64, f64) -> f64;
-
-/// A warp marker: a moment of the file (`source`) and its time in the
-/// clip before the stretch (`target`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
-pub(crate) struct Marker {
-    pub source: f64,
-    pub target: f64,
-}
 
 /// The fields of a clip that say how it plays, as `clip_get` gives them
 /// or a Lua table of the same shape holds them (a take, a snapshot).
@@ -37,16 +29,16 @@ pub(crate) struct ClipTime {
     pub offset: Option<f64>,
     pub stretch: Option<f64>,
     pub source_tempo: Option<f64>,
-    pub warp: Vec<Marker>,
+    pub warp: Vec<WarpMarker>,
     /// The clip bends along a tempo that changes in it (`warp::is_bent`).
     pub bent: bool,
     #[serde(rename = "loop")]
     pub looped: bool,
     pub loop_length: Option<f64>,
     pub loop_start: Option<f64>,
-    pub timebase: Option<Value>,
-    pub pitch: Option<Value>,
-    pub stretch_mode: Option<Value>,
+    pub timebase: Option<Timebase>,
+    pub pitch: Option<f64>,
+    pub stretch_mode: Option<StretchMode>,
     pub formants: bool,
 }
 
@@ -66,8 +58,8 @@ pub(crate) struct Moved {
 /// `warp` as a map from the time of a file to its time before the
 /// stretch, through each marker, at the speed of the file past the first
 /// and the last; with `back`, the other way.
-fn unstretched(warp: &[Marker], x: f64, back: bool) -> f64 {
-    let pick = |marker: Marker| if back { (marker.target, marker.source) } else { (marker.source, marker.target) };
+fn unstretched(warp: &[WarpMarker], x: f64, back: bool) -> f64 {
+    let pick = |marker: WarpMarker| if back { (marker.target, marker.source) } else { (marker.source, marker.target) };
     let (Some(&first), Some(&last)) = (warp.first(), warp.last()) else { return x };
     let (from, to) = pick(first);
     if x <= from {
@@ -97,7 +89,7 @@ impl ClipTime {
             offset,
             stretch: Some(clip.stretch.0),
             source_tempo: clip.source_tempo,
-            warp: clip.warp.iter().map(|marker| Marker { source: marker.source, target: marker.target }).collect(),
+            warp: clip.warp.clone(),
             bent: crate::warp::is_bent(clip, map),
             looped: clip.looped,
             loop_length: clip.loop_length,
@@ -198,33 +190,31 @@ impl ClipTime {
     /// beats into it holds: its stretch and shift, its timebase and its
     /// loop from the start of the piece (`paw.stretch.carry`). Gives them
     /// with [`ClipTime::moved`].
-    pub(crate) fn carry(&self, seconds: Seconds, by: f64) -> (Map<String, Value>, Moved) {
+    pub(crate) fn carry(&self, seconds: Seconds, by: f64) -> (ClipFields, Moved) {
         let moved = self.moved(seconds, by);
-        let mut fields = Map::new();
-        let mut put = |key: &str, value: Option<Value>| {
-            if let Some(value) = value.filter(|value| !value.is_null()) {
-                fields.insert(key.to_owned(), value);
-            }
+        let mut fields = ClipFields {
+            looped: self.looped,
+            loop_length: self.loop_length,
+            loop_start: moved.loop_start.or(self.loop_start),
+            ..ClipFields::default()
         };
         if self.is_audio() {
-            put("timebase", self.timebase.clone());
-            put("stretch", self.stretch.map(|stretch| json!(stretch)));
-            put("pitch", self.pitch.clone());
-            put("stretch_mode", self.stretch_mode.clone());
-            put("source_tempo", self.source_tempo.map(|tempo| json!(tempo)));
-            let markers = self.warp.iter().map(|m| json!({ "source": m.source, "target": m.target })).collect::<Vec<_>>();
-            put("warp", (!markers.is_empty()).then_some(Value::Array(markers)));
-            put("formants", self.formants.then_some(Value::Bool(true)));
+            fields.timebase = self.timebase;
+            fields.stretch = self.stretch;
+            fields.pitch = self.pitch;
+            fields.stretch_mode = self.stretch_mode;
+            fields.source_tempo = self.source_tempo;
+            fields.warp.clone_from(&self.warp);
+            fields.formants = self.formants;
         }
-        put("loop", self.looped.then_some(Value::Bool(true)));
-        put("loop_length", self.loop_length.map(|length| json!(length)));
-        put("loop_start", moved.loop_start.or(self.loop_start).map(|start| json!(start)));
         (fields, moved)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     /// Seconds at 120 beats a minute: half a second a beat.

@@ -15,14 +15,11 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
-local type partial = require("paw.partial")
-local type CommandModule = require("paw.command")
-local type registry = require("paw.registry")
-local type contracts = require("paw.contracts")
 
 --- A device that could not be loaded, as the project remembers it.
 local record Stopped
@@ -57,19 +54,6 @@ end
 local record Inspector
   selected: function(self: Inspector): objects.Device
 end
-
---- `paw.ui`, as far as this module reads it: the views.
-local record Ui
-  views: registry.Registry<contracts.View>
-end
-
-local record Paw is partial.Paw
-  command: CommandModule
-  ui: Ui
-  master: objects.Part
-  parts: function(): {objects.Part}
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Stopped = Stopped
@@ -120,14 +104,10 @@ function M.memory(path?: string): Memory
 end
 
 local function remember(path: string, data: Memory)
-  local dir = M.project_dir(path)
-  pcall(api.fs_mkdir, dir)
-  local file = io.open(memory_file(path), "wb")
-  if not file then
-    return
+  local ok, why = fs.write_json(memory_file(path), data)
+  if not ok then
+    api.log("the memory of the project is not kept: " .. why, "warn")
   end
-  file:write(api.json_encode(data, true))
-  file:close()
 end
 
 --- The devices of the project at `path` that could not be loaded last time,

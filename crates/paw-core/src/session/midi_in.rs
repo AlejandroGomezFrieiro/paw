@@ -2,8 +2,10 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
+use crate::attr_map::Plan;
 use crate::events::{KernelEvent as E, Nothing};
-use super::document::values::patch;
+use crate::document::values::patch;
+use paw_engine::midi_out::MAX_CLOCK_PORTS;
 use super::*;
 
 mod ports;
@@ -11,7 +13,7 @@ pub(crate) use ports::{FilterRule, MidiPortView};
 pub(super) use ports::MidiIo;
 
 /// The transport as Lua reads it (`paw.api.transport_get`).
-#[derive(Clone, Copy, Debug, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "Transport")]
 #[expect(clippy::struct_excessive_bools, reason = "the fields are the transport as Lua reads it")]
 pub(crate) struct TransportView {
@@ -33,6 +35,8 @@ pub(crate) struct TransportView {
     pub click_level: f64,
     pub click_accent: bool,
     pub click_output: u32,
+    /// The MIDI ports that get the song's clock.
+    pub clock_out: Vec<String>,
     pub record_offset: f64,
     pub write: bool,
     /// The number of the take being recorded.
@@ -73,14 +77,14 @@ impl Session {
     }
 
     /// Take away a port made by `midi_open_port`. True if there was one.
-    pub(crate) fn midi_close_port(&mut self, name: &str) -> bool {
+    pub(crate) fn midi_close_port(&mut self, name: &str) -> Result<bool> {
         self.midi.close_port(name)
     }
 
     /// Open only the MIDI ports matching `which` (ids or parts of names), or
     /// every port with `None`.
-    pub(crate) fn midi_select(&mut self, which: Option<Vec<String>>) {
-        self.midi.select(which);
+    pub(crate) fn midi_select(&mut self, which: Option<Vec<String>>) -> Result<()> {
+        self.midi.select(which)
     }
 
     /// Open the MIDI ports on the null backend too, from the next engine
@@ -196,6 +200,7 @@ impl Session {
             click_level: t.click_level,
             click_accent: t.click_accent,
             click_output: t.click_output,
+            clock_out: t.clock_out.clone(),
             record_offset: self.rec.offset(),
             write: self.writing.on,
             take: self.rec.take_number(),
@@ -236,7 +241,7 @@ impl Session {
             if !self.transport.recording {
                 self.close_take();
             } else if self.play.playing {
-                self.start_take();
+                self.start_take(None);
             }
         }
         self.send_transport();
@@ -248,7 +253,7 @@ impl Session {
     pub(crate) fn live(&mut self, part: Id, event: EventKind) -> Result<()> {
         self.flush();
         let slot = self
-            .engine.mirror.map
+            .engine.mirror.map()
             .part_slot(part)
             .with_context(|| format!("no part {part}"))?;
         self.engine.handle.send(Msg::Live { part: slot, event });
@@ -262,7 +267,7 @@ impl Session {
             .doc.project
             .part(part)
             .and_then(|t| t.attr_map())
-            .and_then(|m| m.plan().ok());
+            .and_then(|m| Plan::try_from(m).ok());
         let (before, ch, keep) = match &plan {
             Some(plan) => plan.live(attr),
             None => (Vec::new(), None, true),
@@ -283,7 +288,7 @@ impl Session {
             .doc.project
             .part(part)
             .and_then(|t| t.attr_map())
-            .and_then(|m| m.plan().ok())
+            .and_then(|m| Plan::try_from(m).ok())
             .map(|plan| plan.channels())
             .unwrap_or_default();
         for ch in channels {
@@ -292,14 +297,22 @@ impl Session {
         self.live(part, EventKind::NoteOff { key, ch: 0 })
     }
 
-    /// Post-fader peak level of a part, or of a lane strip by its node id,
-    /// as linear `(left, right)`.
+    /// The reading of the meter of a part after its fader, or of a lane
+    /// strip by its node id, as linear `(left, right)`: its peak, RMS level
+    /// or momentary loudness (`paw.opt.strip_meter`).
     pub(crate) fn meter(&self, part: Id) -> (f32, f32) {
-        let map = &self.engine.mirror.map;
-        map.part_slot(part)
-            .or_else(|| map.node_slot(crate::model::ids::NodeId::new(part)))
-            .map(|slot| self.engine.handle.shared.meter(slot))
-            .unwrap_or((0.0, 0.0))
+        self.strip_slot(part).map_or((0.0, 0.0), |slot| self.engine.handle.shared.meter(slot))
+    }
+
+    /// The held peak of a part after its fader, or of a lane strip by its
+    /// node id, as linear `(left, right)`, whatever the meter reads.
+    pub(crate) fn peak(&self, part: Id) -> (f32, f32) {
+        self.strip_slot(part).map_or((0.0, 0.0), |slot| self.engine.handle.shared.peak(slot))
+    }
+
+    fn strip_slot(&self, part: Id) -> Option<paw_engine::PartSlot> {
+        let map = self.engine.mirror.map();
+        map.part_slot(part).or_else(|| map.node_slot(crate::model::ids::NodeId::new(part)))
     }
 }
 
@@ -314,6 +327,8 @@ patch! {
         /// The output channel of the click, from 1 to 64, or 0 for with the
         /// song.
         "click_output" click_output: f64 => ClickOutput value,
+        /// The MIDI ports that get the song's clock, by name, up to 8.
+        "clock_out" clock_out: Vec<String> => ClockOut value,
         /// Bars of count-in before a recording, 0 to 16.
         "count_in" count_in: f64 => CountIn value,
         "loop_enabled" loop_enabled: bool => LoopEnabled value,
@@ -379,6 +394,12 @@ impl TransportChange {
                     bail!("the click's output is a channel from 1 to 64, or 0 for with the song");
                 }
                 t.click_output = channel as u32;
+            }
+            Self::ClockOut(ports) => {
+                if ports.len() > MAX_CLOCK_PORTS {
+                    bail!("the clock goes to {MAX_CLOCK_PORTS} MIDI ports at most, not {}", ports.len());
+                }
+                t.clock_out = ports;
             }
             Self::Write(_) | Self::RecordOffset(_) => unreachable!("set by the session"),
         }

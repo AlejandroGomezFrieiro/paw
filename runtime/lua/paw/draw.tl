@@ -16,26 +16,7 @@ local options = require("paw.options")
 local reads = require("paw.reads")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type objects = require("paw.objects")
-local type GroupsModule = require("paw.groups")
-local type MusicModule = require("paw.music")
-local type UtilModule = require("paw.util")
 
--- What this module reads of `paw`, which paw/init.lua makes.
--- paw/ui.tl names this module's types, so this one declares only the part
--- of it that it calls.
-local record Ui
-  hl: function(name: string, def: string | types.CellStyle)
-end
-local record Paw is partial.Paw
-  ui: Ui
-  groups: GroupsModule
-  music: MusicModule
-  time: objects.Time
-  util: UtilModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
@@ -362,8 +343,10 @@ local ascii: Glyphs = {
 M.g = {}
 M.glyphs = {unicode = unicode, ascii = ascii}
 
---- Take the glyphs `paw.opt.ascii` asks for into `paw.draw.g`.
+--- Take the glyphs `paw.opt.ascii` asks for into `paw.draw.g`, and tell the
+--- kernel, which draws each cell in ASCII whatever a view wrote.
 function M.use_glyphs()
+  api.ui_ascii(opt.ascii == true)
   local from = opt.ascii and ascii or unicode
   local into = M.g as GlyphTable
   for k, v in pairs(from as GlyphTable) do
@@ -609,14 +592,14 @@ events.on(kernel.transport_play, function() api.meter_clear(nil) end)
 events.on(kernel.project_loaded, function() api.meter_clear(nil) end)
 
 --- The meter of a part as the mixer shows it, in a terminal and in a
---- window (`scene.live`). It gives the two sides and the loudest peak of
---- the last two seconds. It also tells if the part reached full scale
---- after the last `clear_peak` for it. The meters that the kernel draws
---- read the same state.
+--- window (`scene.live`). It gives the two sides as `paw.opt.strip_meter`
+--- reads them, and the loudest peak of the last two seconds. It also tells
+--- if the part reached full scale after the last `clear_peak` for it. The
+--- meters that the kernel draws read the same state.
 function M.part_peak(id: integer): number, number, number, boolean
   reads.note("level")
   local left, right = api.part_meter(id)
-  local hold, clipped = api.meter_hold(id, left, right)
+  local hold, clipped = api.meter_hold(id, api.part_peak(id))
   return left, right, hold, clipped
 end
 

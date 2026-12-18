@@ -1,5 +1,5 @@
 -- `paw.modifiers`: the modifier stack of a MIDI clip as Lua reads it. The
--- kernel runs the stack (crates/paw-core/src/model/modifiers.rs). This
+-- kernel runs the stack (crates/paw-model/src/model/modifiers.rs). This
 -- module gives the words of each entry (the label of a clip, `K`, the
 -- list of `:clip.stack`), the top of the stack that the piano roll and
 -- the readers of a clip use (`prefix`), what a clip plays beside that

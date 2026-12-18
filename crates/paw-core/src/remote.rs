@@ -34,13 +34,15 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
+use paw_scene::paint::PaintOp;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use std::sync::Arc;
 
 use crate::grid::{Cell, Color, Grid, Rect, Style, Strip};
-use crate::kernel::{Frontend, InputEvent};
+use crate::kernel::{Frontend, InputEvent, MouseKind};
 use crate::rpc::{ClientId, Clients};
 
 fn color_json(color: Color) -> Value {
@@ -170,7 +172,7 @@ pub fn apply(grid: &mut Grid, payload: &Value) -> Result<Option<(u16, u16)>> {
         let rect = Rect { x: place(&s["x"]), y: place(&s["y"]), w: extent(&s["w"]), h: extent(&s["h"]) };
         let key = s["key"].as_str().unwrap_or("").to_string();
         let ops = match s.get("ops") {
-            Some(ops) => Arc::new(ops.clone()),
+            Some(ops) => Arc::new(Vec::<PaintOp>::deserialize(ops).with_context(|| format!("the drawing of the surface `{key}`"))?),
             // The same drawing as before.
             None => before.iter().find(|b| b.key == key).map(|b| b.ops.clone()).unwrap_or_default(),
         };
@@ -253,7 +255,7 @@ impl Frontend for RemoteFrontend {
                     out["whole"] = json!([s.whole.0, s.whole.1]);
                 }
                 if sent.is_none_or(|sent| sent.ops != s.ops) {
-                    out["ops"] = (*s.ops).clone();
+                    out["ops"] = json!(*s.ops);
                 }
                 out
             })
@@ -307,7 +309,7 @@ pub fn input_of(value: &Value) -> Option<InputEvent> {
     let mouse = value.get("mouse")?;
     let pixel = |v: &Value| v.as_u64().map(|n| n.min(u16::MAX as u64) as u16);
     Some(InputEvent::Mouse {
-        kind: mouse["kind"].as_str()?.to_string(),
+        kind: MouseKind::deserialize(&mouse["kind"]).ok()?,
         button: mouse["button"].as_str().unwrap_or("").to_string(),
         x: mouse["x"].as_u64()?.min(u16::MAX as u64) as u16,
         y: mouse["y"].as_u64()?.min(u16::MAX as u64) as u16,
@@ -346,6 +348,10 @@ pub fn input_json(event: &InputEvent) -> Value {
 mod tests {
     use super::*;
     use crate::grid::{BOLD, Rect};
+
+    fn square(side: f32, fill: &str) -> PaintOp {
+        PaintOp::Rect { x: 0.0, y: 0.0, w: side, h: side, fill: fill.parse().ok(), stroke: None, width: 1.0, radius: 0.0 }
+    }
 
     fn painted() -> Grid {
         let mut grid = Grid::new(12, 3);
@@ -415,10 +421,10 @@ mod tests {
     fn a_surface_arrives_with_what_covers_it_and_keeps_its_drawing_when_none_is_sent() {
         let mut near = Grid::new(12, 3);
         let index = near.strip("notation#1", Rect { x: 2, y: 0, w: 6, h: 3 }, (10, 20), false).unwrap();
-        near.strips[index].ops = Arc::new(json!([["r", 0, 0, 5, 5, "#ffffff", "", 1, 0]]));
+        near.strips[index].ops = Arc::new(vec![square(5.0, "#ffffff")]);
         // The same view in a second window, a strip under its text.
         let index = near.strip("notation#2", Rect { x: 9, y: 0, w: 3, h: 3 }, (10, 20), true).unwrap();
-        near.strips[index].ops = Arc::new(json!([["r", 0, 0, 9, 9, "#000000", "", 1, 0]]));
+        near.strips[index].ops = Arc::new(vec![square(9.0, "#000000")]);
         near.seal_strips();
         // A menu over two cells of its middle row.
         let clip = near.rect();
@@ -435,7 +441,7 @@ mod tests {
                         "cell": [10, 20], "under": s.under, "covered": s.covered_runs(),
                     });
                     if with_ops {
-                        surface["ops"] = (*s.ops).clone();
+                        surface["ops"] = json!(*s.ops);
                     }
                     surface
                 })
@@ -488,7 +494,7 @@ mod tests {
             InputEvent::Paste("two\nlines".into()),
             InputEvent::Resize(100, 30),
             InputEvent::Mouse {
-                kind: "drag".into(),
+                kind: MouseKind::Drag,
                 button: "left".into(),
                 x: 7,
                 y: 9,
@@ -496,7 +502,7 @@ mod tests {
                 pixel: None,
             },
             InputEvent::Mouse {
-                kind: "move".into(),
+                kind: MouseKind::Move,
                 button: "".into(),
                 x: 7,
                 y: 9,
@@ -510,5 +516,9 @@ mod tests {
             assert_eq!(format!("{back:?}"), format!("{event:?}"));
         }
         assert!(input_of(&json!({ "nonsense": 1 })).is_none());
+        assert!(
+            input_of(&json!({ "mouse": { "kind": "hover", "button": "", "x": 1, "y": 1, "mods": "" } })).is_none(),
+            "a kind of pointer event that paw does not know is refused"
+        );
     }
 }

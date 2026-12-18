@@ -578,7 +578,7 @@ impl Session {
         for (id, live) in &mut self.host.live {
             // Any device, built in or not, that panicked or put out NaN or
             // infinity: the engine has bypassed or silenced it.
-            if let Some(&slot) = self.engine.mirror.map.device_slots().get(id) {
+            if let Some(&slot) = self.engine.mirror.map().device_slots().get(id) {
                 let fault = self
                     .engine.handle
                     .shared
@@ -851,7 +851,7 @@ impl Session {
         self.capture_states();
         let mut t = self.doc.project.part(part).with_context(|| format!("no part {part}"))?.clone();
         self.keep_param_ids(&mut t);
-        let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+        let dir = crate::session::folder::dir_of(file);
         let (beside, chain) = folder::chain_file_bytes(&t)?;
         let mut written = Vec::new();
         for (name, bytes) in beside {
@@ -863,4 +863,14 @@ impl Session {
         written.push(file.to_path_buf());
         Ok(written)
     }
+}
+
+/// Where a parameter is in a device's list: by key, else by the device's
+/// own id for it, else by its shown name (any case).
+fn find_param(params: &[ParamInfo], name: &str) -> Option<usize> {
+    params
+        .iter()
+        .position(|p| p.key == name)
+        .or_else(|| params.iter().position(|p| !p.id.is_empty() && p.id == name))
+        .or_else(|| params.iter().position(|p| p.name.eq_ignore_ascii_case(name)))
 }

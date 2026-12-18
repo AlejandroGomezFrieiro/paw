@@ -8,4 +8,5 @@ groma:
   code:
     - scanner: rust
       file: crates/paw-core/src/session/sounds.rs
+      symbol: new
 ---

@@ -63,15 +63,6 @@ pub(super) struct RemoteDevice {
 }
 
 impl RemoteDevice {
-    /// What is heard when the helper has no answer: nothing from an
-    /// instrument, the input untouched from an effect.
-    fn without(&self, io: &mut Io) {
-        if self.instrument {
-            io.left.fill(0.0);
-            io.right.fill(0.0);
-        }
-    }
-
     /// A helper that has said why it stopped is ending, or has ended.
     fn helper_stopped(&self) -> bool {
         self.link.dead.load(Ordering::Relaxed)
@@ -330,19 +321,19 @@ impl Device for RemoteDevice {
         self.rest.begin(io, self.link.wake.swap(false, Ordering::Relaxed));
         if self.helper_stopped() {
             self.pending.events.clear();
-            return self.without(io);
+            return io.without_device(self.instrument);
         }
         let frames = io.left.len().min(self.link.shm.max_block);
         if !self.caught_up(io) {
             self.count_late_time(ctx, frames);
-            return self.without(io);
+            return io.without_device(self.instrument);
         }
         self.tell_priority();
         self.write_block(ctx, io, frames);
         self.ask();
         if !self.wait_for_answer(ctx, frames) {
             self.count_late_time(ctx, frames);
-            return self.without(io);
+            return io.without_device(self.instrument);
         }
         self.read_block(io, frames);
     }

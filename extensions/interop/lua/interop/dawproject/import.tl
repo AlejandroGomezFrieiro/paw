@@ -25,11 +25,9 @@ local type Report = reports.Report
 local record M
   --- A device or plugin that could not come across, kept in the part's
   --- meta (`dawproject_placeholders`) to be written back where it was.
-  record Placeholder
+  record Placeholder is interop.Held
     name: string
     format: string
-    --- Its place among the devices of the channel, from 1.
-    position: integer
     reason: string
     --- Its element, as XML.
     xml: string
@@ -135,11 +133,6 @@ end
 
 local clamp = paw.util.clamp
 
---- The first line of an error, as text.
-local function first_line(err: string): string
-  return (tostring(err):gsub("\n.*", ""))
-end
-
 --- A value of a parameter element in paw's units: a volume in dB, a pan
 --- from -1 to 1.
 local function level(e: Element): number
@@ -227,7 +220,7 @@ end
 local function add_device(d: DeviceIn, kind: string, opts?: types.DeviceOptions): integer, string
   local ok, dev = pcall(api.device_add, d.part, kind, opts or {}) as (boolean, integer)
   if not ok then
-    return nil, "could not load here: " .. first_line(tostring(dev))
+    return nil, "could not load here: " .. interop.first_line(tostring(dev))
   end
   if d.bypass then
     api.device_set(dev, {bypass = true})
@@ -305,6 +298,7 @@ local function device_params(e: Element, id: integer, part: integer, set_params:
   local tag = e.name
   local params = e:child("Parameters")
   local unknown: {string} = {}
+  local refused: {string} = {}
   for _, pe in ipairs(params and params.children or {}) do
     local p = param_key(id, pe, tag == "ClapPlugin" or tag == "Vst3Plugin")
     if p then
@@ -322,8 +316,8 @@ local function device_params(e: Element, id: integer, part: integer, set_params:
         }
       end
       local v = num(pe, "value")
-      if set_params and v then
-        pcall(api.device_set_param, id, p.key, v)
+      if set_params and v and not pcall(api.device_set_param, id, p.key, v) then
+        refused[#refused + 1] = p.key
       end
     elseif set_params then
       unknown[#unknown + 1] = attr(pe, "name") or "?"
@@ -331,6 +325,9 @@ local function device_params(e: Element, id: integer, part: integer, set_params:
   end
   if #unknown > 0 then
     ctx.report:add("Plugin settings", where .. ": parameters not found here: " .. table.concat(unknown, ", "))
+  end
+  if #refused > 0 then
+    ctx.report:add("Plugin settings", where .. ": values refused here: " .. table.concat(refused, ", "))
   end
 end
 
@@ -623,7 +620,11 @@ local function audio_path(file: Element, ctx: Ctx, label: string): string
     ctx.report:add("Missing media", label .. ": " .. path .. " is not in the file")
     return nil
   end
-  pcall(api.fs_mkdir, ctx.media_dir)
+  local made, why = paw.fs.ensure_dir(ctx.media_dir)
+  if not made then
+    ctx.report:add("Missing media", label .. ": " .. why)
+    return nil
+  end
   local out = ctx.media_dir .. "/" .. (path:match("([^/]+)$") or "audio.wav")
   api.fs_write(out, data)
   ctx.extracted[path] = out
@@ -796,14 +797,20 @@ local function audio_clip(clip: Clip, ctx: Ctx)
   end
   local ok, id = pcall(api.clip_add, clip.part, opts) as (boolean, integer)
   if not ok then
-    ctx.report:add("Unreadable media", clip.label .. ": " .. first_line(tostring(id)))
+    ctx.report:add("Unreadable media", clip.label .. ": " .. interop.first_line(tostring(id)))
     return
   end
+  local function fade(patch: types.ClipChanges)
+    local set, err = pcall(api.clip_set, id, patch) as (boolean, string)
+    if not set then
+      ctx.report:add("Fades", clip.label .. ": " .. interop.first_line(tostring(err)))
+    end
+  end
   if clip.fade_in > 0 then
-    pcall(api.clip_set, id, {fade_in = math.min(clip.fade_in, b - a)})
+    fade({fade_in = math.min(clip.fade_in, b - a)})
   end
   if clip.fade_out > 0 then
-    pcall(api.clip_set, id, {fade_out = math.min(clip.fade_out, b - a)})
+    fade({fade_out = math.min(clip.fade_out, b - a)})
   end
   if clip.muted then
     api.clip_set(id, {muted = true})
@@ -851,7 +858,7 @@ local function midi_clip(clip: Clip, ctx: Ctx)
   end
   local ok, id = pcall(api.clip_add, clip.part, opts) as (boolean, integer)
   if not ok then
-    ctx.report:add("Clips that could not be added", clip.label .. ": " .. first_line(tostring(id)))
+    ctx.report:add("Clips that could not be added", clip.label .. ": " .. interop.first_line(tostring(id)))
     return
   end
   if clip.muted then
@@ -1254,15 +1261,6 @@ local function begin_project(files: {string: string}, root: Element, arr: Elemen
   api.project_set({name = title and title ~= "" and title or stem})
 end
 
---- Keep the devices that could not come across in their parts' meta.
-local function keep_placeholders(ctx: Ctx)
-  for part, holders in pairs(ctx.placeholders) do
-    local meta = api.part_get(part).meta or {}
-    meta.dawproject_placeholders = holders
-    api.part_set(part, {meta = meta})
-  end
-end
-
 --- Import the files of an archive (name to contents). `opts.path` is
 --- where it was read from; `opts.merge` adds its parts to the project.
 function M.files(files: {string: string}, opts?: interop.Options): interop.Result
@@ -1304,7 +1302,9 @@ function M.files(files: {string: string}, opts?: interop.Options): interop.Resul
     import_parts(structure, nil, ctx)
   end
   routing(ctx)
-  keep_placeholders(ctx)
+  for part, holders in pairs(ctx.placeholders) do
+    interop.keep_placeholders(part, "dawproject_placeholders", holders)
+  end
   for _, c in ipairs(arr and arr.children or {}) do
     if c.name == "Lanes" then
       walk_lanes(c, ctx, nil, attr(c, "timeUnit") or "beats")

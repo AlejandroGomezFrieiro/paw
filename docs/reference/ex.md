@@ -45,9 +45,9 @@ Without a range, most commands take the bar of the cursor (`.`), in the same way
 
 | Command | Effect |
 | --- | --- |
-| `:5,8d`, `:5,8d!`, `:t2d` | Empties bars 5 to 8 of every part, and cuts clips at the edges. `d!` removes the time and closes the gap. A range of parts alone deletes the parts. The deleted music goes to the register (`:5,8d a` to register `a`), for `p`. In the piano roll: the notes. |
+| `:5,8d`, `:5,8d!`, `:t2d` | Empties bars 5 to 8 of every part, and cuts clips at the edges. `d!` removes the time and closes the gap, and moves the automation after it, and with `paw.opt.ripple = "all"` every part, the marks and the tempo changes too. A range of parts alone deletes the parts. The deleted music goes to the register (`:5,8d a` to register `a`), for `p`. In the piano roll: the notes. |
 | `:5,8y`, `:5,8y a` | Copies them to the register. |
-| `:5,8co 17`, `:5,8co! 17` | Copies bars 5 to 8 to bar 17, over the music there. `co!` makes room. `:t2 co 4` copies part 2 below part 4 (`0` for the top). |
+| `:5,8co 17`, `:5,8co! 17` | Copies bars 5 to 8 to bar 17, over the music there. `co!` makes room, as `d!` closes it. `:t2 co 4` copies part 2 below part 4 (`0` for the top). |
 | `:5,8m 17`, `:5,8m! 17` | Moves them. `m!` closes the gap that they leave and makes room where they go. |
 | `:5,8>`, `:5,8>>`, `:5,8< 3` | Moves the clips that start there a grid step later, two steps later, three steps earlier. In the piano roll: the notes, by its grid. |
 | `:5,8j` | Joins the MIDI clips on each part into one. |
@@ -62,7 +62,7 @@ Without a range, most commands take the bar of the cursor (`.`), in the same way
 | `:5,8normal x`, `:t* normal gcc` | Types keys at the start of each bar of the range, on each of its parts. With a range of parts, at each part. With `'<,'>` on a selection of several members or of things, at each member, from the last to the first, in one undo step: a run that fails stops the rest, and the message names the member. |
 | `:%s/pattern/replacement/flags` | Changes what matches (below). |
 | `:&`, `:&&` | Does the last `:s` again on a range, without and with its flags. |
-| `:g/pattern/command` | Runs a command on every match: `:g/vel<20/d`, `:g/name:Verse/mute`, `:g/c4/normal x`. With no command, `:g/vel<20/` puts the matches in the quickfix list, for `)q` and `:cdo`. |
+| `:g/pattern/command` | Runs a command on every match: `:g/vel<20/d`, `:g/name:Verse/mute`, `:g/c4/normal x`. With no command, `:g/vel<20/` puts the matches in the quickfix list, for `]q` and `:cdo`. |
 | `:g!`, `:v` | Runs a command on everything that does not match. |
 | `:selection.keep query`, `:selection.keep! query` | Keeps the members of the selection that a [query](queries.md) finds, or that it does not. A test alone is a test of the things of the view (`vel<40`). This is `g/` and `g!` in visual mode. |
 | `:selection.split how` | Splits the ranges of the selection: `bar`, `2bar`, a note value (`1/8`), or a pattern of steps (`x.`). On a selection of things, a pattern keeps the members by their order. This is `Alt-S` in visual mode. |
@@ -79,7 +79,9 @@ A parameter has a name, and you give it as `name=value` or by position. `:quanti
 | --- | --- |
 | `:quantize` | `grid` (a note value or beats), `strength` (0 to 100) |
 | `:transpose` | `semitones` |
-| `:clip.fade` | `in`, `out` (beats) |
+| `:clip.fade` | `in`, `out` (beats), `curve` (-1 to 1, both fades) |
+| `:clip.fade.cursor` (`\fi` `\fo`) | `curve` (-1 to 1), `beats` |
+| `:clip.crossfade` (`\fx`) | `curve` (-1 to 1), `beats` |
 
 `:adjust` works only on the last change. After `u`, it says `adjust works on the last change`. After a change that has no parameters to adjust, it says `the last change (Delete) has nothing to adjust`. A change that you saved or named cannot change, so `:adjust` says so. Undo it and run the command again.
 

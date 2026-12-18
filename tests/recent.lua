@@ -24,13 +24,14 @@ local function keeping(fn)
   if not ok then error(err, 0) end
 end
 
---- A project file of this name, saved (and so remembered).
+--- A project folder of this name, saved (and so remembered). Gives its
+--- `project.toml`, the path that paw remembers.
 local function save(name)
   fresh()
-  local path = string.format("%s/%s.json", dir, name)
+  local path = string.format("%s/%s", dir, name)
   paw.project.save(path)
   paw.flush()
-  return path
+  return path .. "/project.toml"
 end
 
 local function paths()
@@ -61,8 +62,8 @@ test("recent: only twenty are kept", function()
     end
     local list = paw.recent.list()
     eq(#list, 20, "twenty")
-    eq(list[1].path, dir .. "/many22.json", "the newest is first")
-    eq(list[20].path, dir .. "/many3.json", "the two oldest are gone")
+    eq(list[1].path, dir .. "/many22/project.toml", "the newest is first")
+    eq(list[20].path, dir .. "/many3/project.toml", "the two oldest are gone")
   end)
 end)
 

@@ -17,7 +17,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 
 use super::Session;
 use crate::model::Id;
-use super::document::PartOpts;
+use crate::document::PartOpts;
 use super::{LoadCall, PresetLoad};
 
 /// What a call asks for, and what the plugin holds: a block copies the

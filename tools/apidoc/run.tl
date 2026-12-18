@@ -32,7 +32,6 @@ run.WRITERS = {
   require("apidoc.write.role_props"),
   require("apidoc.write.types_schema"),
   require("apidoc.write.consts"),
-  require("apidoc.write.mcp_schema"),
   require("apidoc.write.events_page"),
   require("apidoc.write.any_allowed"),
 }
@@ -59,11 +58,11 @@ function run.model(): model.Model
   m.teal_values = teal.values(m.teal_modules)
   m.lua_types = lua.types(m.modules, m.teal_modules, m.teal_values)
   m.options = lua.options()
-  m.events_rs = rust.records("crates/paw-core/src/events.rs")
+  m.events_rs = rust.records("crates/paw-model/src/events.rs")
   m.props_rs = rust.records("crates/paw-scene/src/props.rs")
   m.schema = schema.read()
   m.consts = schema.consts()
-  m.runtime_events = teal.events(m.modules)
+  m.runtime_events = teal.events(m.modules, m.schema)
   m.has_types = source.read("runtime/lua/paw/types.tl") ~= nil
   m.record_anys = teal.record_anys()
   return m

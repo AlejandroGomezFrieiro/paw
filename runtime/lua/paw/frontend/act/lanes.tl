@@ -11,7 +11,6 @@ local host = require("paw.frontend.host")
 local timegrid = require("paw.timegrid")
 local editor = require("paw.editor")
 
-local paw = host.paw
 local A = M.act
 local by_beat = host.by_beat
 local note_snap = host.note_snap
@@ -161,8 +160,6 @@ function A.clear_controls(clip: integer, kind: types.ControlType, number: intege
   c:set_controls(out)
 end
 
--- Moves of the strip chosen, moved and taken away, drawn as a line, and
--- the event list: `paw.controls` says what each does.
 -- A window names a mode by number: 0 alone, 1 add, 2 toggle.
 local modes: {integer: string} = {[0] = "only", [1] = "add", [2] = "toggle"}
 local function mode_of(mode: integer | string): string

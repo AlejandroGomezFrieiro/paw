@@ -7,7 +7,6 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
-local type partial = require("paw.partial")
 local type types = require("paw.types")
 
 --- What a register holds: its `kind`, and what the code that yanked it
@@ -21,8 +20,6 @@ end
 local record Macro is Register
   keys: string
 end
-
-local paw = (_G as {string: partial.Paw}).paw
 
 local type Registers = {string: Register}
 

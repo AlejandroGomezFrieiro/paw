@@ -40,11 +40,12 @@ impl Shared {
         Moves { shown: self.screen.attached.get() || self.screen.driven.get(), playing, busy: Busy { counting: counting > 0, animating } }
     }
 
-    /// Whether the meter of a part is still lit.
+    /// Whether the meter of a part is still lit: its held peak outlasts
+    /// each other reading.
     pub(crate) fn meters_up(&self) -> bool {
         let session = self.session.borrow();
         session.doc.part_ids(&Default::default()).into_iter().any(|id| {
-            let (left, right) = session.meter(id);
+            let (left, right) = session.peak(id);
             left.max(right) >= METER_FLOOR
         })
     }
@@ -152,6 +153,13 @@ impl Shared {
         true
     }
 
+    /// The reading of the meter of `part` and its held peak, each as
+    /// linear `(left, right)`.
+    fn levels(&self, part: crate::model::Id) -> ((f32, f32), (f32, f32)) {
+        let session = self.session.borrow();
+        (session.meter(part), session.peak(part))
+    }
+
     /// Draw `overlay` with the playhead and the meters of now.
     pub(crate) fn draw_overlay(&self, grid: &mut Grid, highlights: &Highlights, overlay: &LiveOverlay) {
         let styles = |name: &str| highlights.get(name);
@@ -165,13 +173,13 @@ impl Shared {
                 playhead.draw(grid, position, if recording { &red } else { &styles });
             }
             LiveOverlay::Meter(meter) => {
-                let (left, right) = self.session.borrow().meter(meter.part);
-                let (hold, _) = self.screen.holds.borrow_mut().read(meter.part, left, right, self.clock.now().as_ms());
+                let ((left, right), peak) = self.levels(meter.part);
+                let (hold, _) = self.screen.holds.borrow_mut().read(meter.part, peak.0, peak.1, self.clock.now().as_ms());
                 meter.draw(grid, Levels { left, right, hold }, &styles);
             }
             LiveOverlay::Strip(part) => {
-                let (left, right) = self.session.borrow().meter(part.part);
-                let (hold, clipped) = self.screen.holds.borrow_mut().read(part.part, left, right, self.clock.now().as_ms());
+                let ((left, right), peak) = self.levels(part.part);
+                let (hold, clipped) = self.screen.holds.borrow_mut().read(part.part, peak.0, peak.1, self.clock.now().as_ms());
                 part.draw(grid, crate::mixer::StripLevels { left, right, hold, clipped }, &styles);
             }
             LiveOverlay::Input(input) => {

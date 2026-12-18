@@ -28,7 +28,11 @@ local function read(path)
   return s
 end
 
---- A small valid project file, as text.
+--- The project now as the text of a JSON copy, which `api.project_recover`
+--- opens with the checks of each project.
+local function project_text() return api.project_file_text({ version = 1, project = api.undo_project() }) end
+
+--- A small valid project as the text of a JSON copy.
 local function valid_project()
   local t = api.part_add({ name = "A" })
   api.device_add(t, "synth")
@@ -36,23 +40,23 @@ local function valid_project()
   api.clip_add(t, { start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
   api.lane_add(t, { target = "volume", points = { { 0, -6 }, { 4, 0 } } })
   paw.flush()
-  local path = api.project_save(dir .. "/valid.json")
+  local text = project_text()
   api.project_new()
   paw.flush()
-  return read(path)
+  return text
 end
 
---- Load a project file and check that whatever was loaded can be played,
+--- Open a JSON copy of a project and check that whatever was loaded can be played,
 --- rendered and saved again.
 local function load(text)
   local path = write(dir .. "/case.json", text)
-  api.project_load(path)
+  api.project_recover(path)
   paw.flush()
   local length = api.project_get().length
   local info = api.render(dir .. "/case.wav", { ["end"] = math.max(1, math.min(length, 8)), tail = 0 })
   if info.nonfinite > 0 then return "BAD", "renders NaN or infinity" end
-  api.project_save(dir .. "/again.json")
-  local ok, err = pcall(api.project_load, dir .. "/again.json")
+  api.project_save(dir .. "/again")
+  local ok, err = pcall(api.project_load, dir .. "/again")
   if not ok then return "BAD", "saved a file it cannot load: " .. tostring(err) end
   return "ok", string.format("%d parts, %.1f beats, peak %.3f", #api.part_list(), length, info.peak)
 end
@@ -114,7 +118,7 @@ case("file: missing audio file", function()
   local t = api.part_add({})
   api.clip_add(t, { start = 0, length = 4, file = B.wav() })
   paw.flush()
-  local text = read(api.project_save(dir .. "/audio.json"))
+  local text = project_text()
   api.project_new()
   return load((text:gsub("bench%-2s%.wav", "does-not-exist.wav")))
 end)
@@ -165,8 +169,8 @@ end
 local function still_sane(what)
   local info = api.render(dir .. "/sane.wav", { ["end"] = 4, tail = 0 })
   if info.nonfinite > 0 then return "BAD", what .. ": the render holds NaN or infinity" end
-  api.project_save(dir .. "/sane.json")
-  local ok, err = pcall(api.project_load, dir .. "/sane.json")
+  api.project_save(dir .. "/sane")
+  local ok, err = pcall(api.project_load, dir .. "/sane")
   if not ok then return "BAD", what .. ": the saved project does not load: " .. tostring(err) end
   return "ok", what .. " went through and nothing broke"
 end

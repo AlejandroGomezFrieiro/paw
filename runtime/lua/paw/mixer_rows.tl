@@ -5,10 +5,11 @@
 --- rows, top to bottom as they are drawn: its devices (inserts), its sends,
 --- the fader, the pan, then the switches of its kind (mute, solo, arm and
 --- the input monitor on a strip that records). `+` `-` (and `Ctrl-a`
---- `Ctrl-x` with a count) change the row under the cursor, `[` `]` the
+--- `Ctrl-x` with a count) change the row under the cursor, `{` `}` the
 --- strip's pan; `d` clears rows, `y` `p` copy them from strip to strip,
 --- `gc` mutes, `za` folds a group, and a selection over strips does any of
 --- these to them all.
+local gestures = require("paw.gestures")
 local api = require("paw.api")
 local util = require("paw.util")
 local songmaster = require("paw.songmaster")
@@ -235,7 +236,6 @@ function M.to(i: integer)
   if row then
     view.row = row.key
   end
-  api.ui_redraw()
 end
 
 --- What a row is called and holds, for the title bar and `K`.
@@ -341,7 +341,7 @@ local function clear(id: integer, rows: {Row})
   end
   for i = #api.part_get(id).sends, 1, -1 do
     if sends[i] then
-      paw.frontend.act.remove_send(id, i)
+      gestures.act.remove_send(id, i)
     end
   end
   for _, device in ipairs(devices) do
@@ -620,7 +620,6 @@ local function columns(step: function()): function(ctx: KeyContext)
     for _ = 1, ctx.count or 1 do
       step()
     end
-    api.ui_redraw()
   end
 end
 
@@ -646,7 +645,7 @@ end
 --- strip. Nil when Lua takes them.
 native.mixer = function(): integer
   local ui = paw.ui
-  if ui.focused ~= "mixer" or ui.float or ui.hovered or ui.grabber or paw.keymap.mode ~= "n" then
+  if ui.focused ~= "mixer" or ui.overlaid() or paw.keymap.mode ~= "n" then
     return nil
   end
   local _, nodes = view.columns()
@@ -800,8 +799,8 @@ mmap("+", main(1), "The row up: 1 dB, a tenth of pan, on", {role = "main+"})
 mmap("-", main(-1), "The row down: 1 dB, a tenth of pan, off", {role = "main-"})
 mmap("<C-a>", main(1), "The row up by the count", {role = "main+"})
 mmap("<C-x>", main(-1), "The row down by the count", {role = "main-"})
-mmap("]", second(1), "Pan right", {role = "second+"})
-mmap("[", second(-1), "Pan left", {role = "second-"})
+mmap("}", second(1), "Pan right", {role = "second+"})
+mmap("{", second(-1), "Pan left", {role = "second-"})
 mmap(
   "x",
   function(ctx: KeyContext)
@@ -1077,8 +1076,8 @@ local function each_pan(sign: integer): RegionOp
     end
   end
 end
-vop("]", each_pan(1), "Pan the strips selected right", "second+")
-vop("[", each_pan(-1), "Pan the strips selected left", "second-")
+vop("}", each_pan(1), "Pan the strips selected right", "second+")
+vop("{", each_pan(-1), "Pan the strips selected left", "second-")
 vop("x", function(region: Region) each(region, clear) end, "Clear the rows selected")
 vop(
   "p",

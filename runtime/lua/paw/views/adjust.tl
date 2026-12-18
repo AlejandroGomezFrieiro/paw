@@ -207,7 +207,6 @@ function view:on_key(key: string): boolean
     M.flush()
     commands.run("cmdline", {text = commands.adjusting() or "adjust "} as contracts.CommandArgs)
   end
-  api.ui_redraw()
   return true
 end
 

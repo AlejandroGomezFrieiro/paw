@@ -24,16 +24,7 @@ local theme = require("paw.theme")
 local axis = require("paw.axis")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
 local type CurvesModule = require("paw.curves")
-local type DrawModule = require("paw.draw")
-
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Paw is partial.Paw
-  curves: CurvesModule
-  draw: DrawModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local type Painter = contracts.Painter
 local type Pixels = contracts.StripPixels

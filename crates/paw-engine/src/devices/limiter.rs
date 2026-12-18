@@ -25,9 +25,11 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use strum::VariantArray;
 
 use super::dsp::{self, DelayLine, Readings, Smooth, Upsampler};
 use super::panel::{self, Face, Pair};
+use super::params::{Param, Values, table};
 use crate::device::{Device, Io, ParamInfo, ProcessCtx};
 
 /// How late the output is, in seconds.
@@ -43,13 +45,24 @@ const DETECT_DELAY: usize = TAPS / 2;
 /// four-times detector cannot see and for the gain's own movement.
 const TRUE_PEAK_MARGIN_DB: f32 = 0.2;
 
-const CEILING: usize = 0;
-const GAIN: usize = 1;
-const RELEASE: usize = 2;
-const TRUE_PEAK: usize = 3;
+/// A parameter of the limiter.
+#[derive(Clone, Copy, Debug, PartialEq, strum::VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum LimiterParam {
+    Ceiling,
+    Gain,
+    Release,
+    TruePeak,
+}
+
+impl Param for LimiterParam {
+    fn index(self) -> usize {
+        self as usize
+    }
+}
 
 pub fn params() -> Vec<ParamInfo> {
-    vec![
+    table::<LimiterParam>(vec![
         ParamInfo::new("ceiling")
             .name("Ceiling")
             .range(-24.0, 0.0)
@@ -66,7 +79,7 @@ pub fn params() -> Vec<ParamInfo> {
             .default_value(100.0)
             .unit("ms"),
         ParamInfo::choice("true_peak", &["Off", "On"], 1).name("True peak"),
-    ]
+    ])
 }
 
 pub fn make(sr: f32) -> Pair {
@@ -113,7 +126,7 @@ fn latency_frames(sr: f32) -> usize {
 
 pub struct Limiter {
     sr: f32,
-    p: [f32; 4],
+    p: Values<LimiterParam, 4>,
     gain: Smooth,
     ceiling: f32,
     release: f32,
@@ -153,7 +166,7 @@ impl Limiter {
         let window = latency - DETECT_DELAY;
         let mut l = Self {
             sr,
-            p: super::defaults(&params()),
+            p: Values::new(&params()),
             gain: Smooth::new(1.0, 0.02, sr),
             ceiling: 1.0,
             release: 0.0,
@@ -177,34 +190,33 @@ impl Limiter {
             readings,
             started: false,
         };
-        for i in 0..4 {
-            l.apply(i);
+        for param in LimiterParam::VARIANTS {
+            l.apply(*param);
         }
         l
     }
 
-    fn apply(&mut self, index: usize) {
+    fn apply(&mut self, param: LimiterParam) {
         let p = &self.p;
-        match index {
-            CEILING | TRUE_PEAK => {
-                self.true_peak = p[TRUE_PEAK] >= 0.5;
+        match param {
+            LimiterParam::Ceiling | LimiterParam::TruePeak => {
+                self.true_peak = p[LimiterParam::TruePeak] >= 0.5;
                 let margin = if self.true_peak {
                     TRUE_PEAK_MARGIN_DB
                 } else {
                     0.0
                 };
-                self.ceiling = dsp::db_to_lin(p[CEILING].clamp(-60.0, 0.0) - margin);
+                self.ceiling = dsp::db_to_lin(p[LimiterParam::Ceiling].clamp(-60.0, 0.0) - margin);
             }
-            GAIN => {
-                self.gain.target = dsp::db_to_lin(p[GAIN].clamp(-24.0, 48.0));
+            LimiterParam::Gain => {
+                self.gain.target = dsp::db_to_lin(p[LimiterParam::Gain].clamp(-24.0, 48.0));
                 if !self.started {
                     self.gain.snap();
                 }
             }
-            RELEASE => {
-                self.release = dsp::time_coef(p[RELEASE].max(0.1) * 0.001, self.sr);
+            LimiterParam::Release => {
+                self.release = dsp::time_coef(p[LimiterParam::Release].max(0.1) * 0.001, self.sr);
             }
-            _ => {}
         }
     }
 
@@ -240,7 +252,7 @@ impl Device for Limiter {
         let window = self.minima.len();
         let cap = self.queue_at.len();
         let ceiling = self.ceiling;
-        let hard = dsp::db_to_lin(self.p[CEILING].clamp(-60.0, 0.0));
+        let hard = dsp::db_to_lin(self.p[LimiterParam::Ceiling].clamp(-60.0, 0.0));
         let (mut most, mut peak_in) = (1.0f32, 0.0f32);
         for (l, r) in io.left.iter_mut().zip(io.right.iter_mut()) {
             let g = self.gain.step();
@@ -295,10 +307,8 @@ impl Device for Limiter {
     }
 
     fn set_param(&mut self, index: u32, value: f32) {
-        let index = index as usize;
-        if index < self.p.len() && value.is_finite() {
-            self.p[index] = value;
-            self.apply(index);
+        if let Some(param) = self.p.set(index, value) {
+            self.apply(param);
         }
     }
 }

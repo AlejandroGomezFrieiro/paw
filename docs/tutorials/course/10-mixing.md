@@ -12,7 +12,7 @@ Automation changes a fader, or a parameter, over time. The mixer shows one colum
 
 ## The idea
 
-In the mixer, the parts go across. `h` and `l` select a column, and `j` and `k` select a row of the column. The rows of a strip are devices, sends, fader, pan, mute, solo and arm. `+` and `-` change the row under the cursor, by 1 dB on the fader. `]` and `[` pan, and `M`, `s` and `r` mute, solo and arm. In the arrange view, the same keys are `+` `-`, `]` `[` and `M` `s` `r`.
+In the mixer, the parts go across. `h` and `l` select a column, and `j` and `k` select a row of the column. The rows of a strip are devices, sends, fader, pan, mute, solo and arm. `+` and `-` change the row under the cursor, by 1 dB on the fader. `}` and `{` pan, and `M`, `s` and `r` mute, solo and arm. In the arrange view, the same keys are `+` `-`, `}` `{` and `M` `s` `r`.
 
 A bus has no arm, because nothing records into it, and its column says `bus`. A bracket over the columns names a group, and `za` on its bus folds it.
 
@@ -32,14 +32,14 @@ The tutor opens a practice project for the lesson, and it checks each step when 
    - ✓ The mixer gets the keys, and the master is on the right.
 2. In the mixer, `h` and `l` select a strip, and the cursor starts on its fader. `-` and `+` change the row under the cursor by 1 dB. Press `l` to go to Bass, then press `-` three times.
    - ✓ Bass is at -7 dB, which is 3 dB lower than before. `3-` or `3<C-x>` does the same in one step.
-3. `]` and `[` pan the strip to the right and to the left, at each row of the strip. Press `]` three times.
+3. `}` and `{` pan the strip to the right and to the left, at each row of the strip. Press `}` three times.
    - ✓ Bass is a little to the right.
 4. `s` solos a part, so you hear only the soloed parts. Press `<Space><Space>` to play and `s` to hear Bass alone. Press `s` again to hear all parts, and `<Space><Space>` to stop.
    - ✓ With solo, you can listen to one part closely, and solo does not change the mix.
 5. `M` mutes a part. Press `l` to go to Keys, and `M` to mute it.
    - ✓ Keys is muted, and its `M` is lit.
 6. Press `M` again to unmute Keys, and press `<C-w>c` to close the mixer.
-   - ✓ The arrange view gets the keys again, and the cursor is still on Keys. In the arrange view too, `+` and `-` change the fader, and `]` and `[` change the pan.
+   - ✓ The arrange view gets the keys again, and the cursor is still on Keys. In the arrange view too, `+` and `-` change the fader, and `}` and `{` change the pan.
 7. A bus is a part that other parts play into. Type `:part.add Bus` and press `<CR>` to add one.
    - ✓ A part with the name Bus shows below Keys, and the cursor is on it.
 8. Now send Keys into the bus. Type `/Keys` and `<CR>` to find the part, and then type `:part.output Bus` and `<CR>`.

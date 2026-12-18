@@ -30,7 +30,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `^` `$` | Go to the first and the last node of the branch. |
 | `0` `e` | Go to the split at the start of the branch, and to the last device of the branch. |
 | `%` | Goes from a split to its last node, and back. |
-| `({` `)}` | Go to the split or rack around the cursor, and to its last node. |
+| `[{` `]}` | Go to the split or rack around the cursor, and to its last node. |
 | `za` `zo` `zc` | Fold or open the split or the rack under the cursor, or around it. |
 | `zR` `zM` | Open or fold all the splits and racks. |
 | `zn{motion}` `znn` | Enters the split or the rack, so that the window shows only its inside. |
@@ -56,7 +56,7 @@ The keys of the devices view work as the keys of Vim work on text. A node is a d
 | `zf{motion}` | Folds the containers that the motion covers. |
 | `Alt-j` `Alt-k` | Move the node to the branch below or above, at the same place. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | On a device, change its wet mix by 5 %. On a branch, change its gain by 1 dB. On a split, change its mix by 5 %. A count multiplies the step. |
-| `]` `[` | On a device, change its output gain by 1 dB. On a branch, change its pan by 0.1. On a split, change its gain by 1 dB. |
+| `}` `{` | On a device, change its output gain by 1 dB. On a branch, change its pan by 0.1. On a split, change its gain by 1 dB. |
 
 ### Text objects
 
@@ -213,12 +213,12 @@ The row of the inspector and the cursor of the devices view go together. When th
 | `x` | Sets the parameter to its default. On the row of a device, removes the device. |
 | `Enter`, `gC` | Open the curve of the parameter in the [curve editor](curve-editor.md). On the row of a device, `Enter` shows the window of the device. |
 | `A` | Automates the parameter (`:param.automate`): makes its lane with a point at its value, at the beat of the arrange cursor, and shows the lanes of the part with the cursor on the new lane. On a macro, makes the lane of the macro. When the macro goes, its lane goes with it. |
-| `]` `[` | On the row of a link, or on a parameter with one link, change the depth of the link by 5 %. A count multiplies the step. |
+| `}` `{` | On the row of a link, or on a parameter with one link, change the depth of the link by 5 %. A count multiplies the step. |
 | `gm` | Links a source of the container of the device to the parameter at 25 %, as `gm` in the devices view does. |
 | `gM` | Makes the parameter a macro of the container of the device, linked in full. |
 | `c` | On the row of a device: chooses a preset. |
 | `ge` | Shows the window of the plugin. |
-| `(p` `)p` | Step through the presets. |
+| `[p` `]p` | Step through the presets. |
 | `<Space>dw` | Saves a preset. |
 | `<Space>dW` | Makes the preset the default of the device. |
 | `dd` | Cuts a device. On a parameter, sets it to its default. |

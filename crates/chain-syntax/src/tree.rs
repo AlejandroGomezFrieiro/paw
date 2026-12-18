@@ -21,6 +21,12 @@ pub const VERSION: u32 = 2;
 /// of one strip.
 pub const VERSION_1: u32 = 1;
 
+/// The version of the language that a number of the header names, when
+/// this reader knows it.
+pub(crate) fn known_version(value: f64) -> Option<u32> {
+    [VERSION_1, VERSION].into_iter().find(|version| f64::from(*version).total_cmp(&value).is_eq())
+}
+
 /// The place of a line in the text, and the comments around it. It is not
 /// part of the graph: any two trivia are equal.
 #[derive(Clone, Debug, Default)]

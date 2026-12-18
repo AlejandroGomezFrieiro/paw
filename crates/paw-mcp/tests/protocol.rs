@@ -337,10 +337,15 @@ fn handshake_and_tool_list() {
             "{name}: description too short"
         );
         let schema = &tool["inputSchema"];
+        assert!(!schema.to_string().contains("x-paw-kernel-field"), "{name}: a field that the kernel did not type");
         assert_eq!(schema["type"], "object", "{name}");
         assert!(schema["properties"].is_object(), "{name}");
         check_schema(schema, name);
     }
+
+    // A field of a setter takes the type that the kernel's schema gives it.
+    let edit_clip = tools.iter().find(|t| t["name"] == "edit_clip").unwrap();
+    assert_eq!(edit_clip["inputSchema"]["properties"]["muted"], json!({"type": "boolean", "description": "Mute the clip"}));
 
     let modern = client.request("tools/list", json!({}));
     assert_eq!(modern["result"]["resultType"], "complete");
@@ -575,9 +580,9 @@ fn build_render_undo() {
     // Save, and refuse to throw away unsaved work.
     let text = c.ok(
         "project_file",
-        json!({ "action": "save", "path": "song.json" }),
+        json!({ "action": "save", "path": "song" }),
     );
-    assert!(dir.path().join("song.json").is_file(), "{text}");
+    assert!(dir.path().join("song/project.toml").is_file(), "{text}");
     c.ok("set_part", json!({ "part": "Drums", "mute": true }));
     assert!(
         c.fails("project_file", json!({ "action": "new" }))
@@ -585,7 +590,7 @@ fn build_render_undo() {
     );
     let text = c.ok(
         "project_file",
-        json!({ "action": "open", "path": "song.json", "discard": true }),
+        json!({ "action": "open", "path": "song", "discard": true }),
     );
     assert!(text.contains("\"Drums\""), "{text}");
     assert!(!text.contains("MUTED"), "{text}");
@@ -939,7 +944,17 @@ fn the_manual_and_the_api_are_resources() {
     assert!(init["capabilities"]["resources"].is_object());
     let api = c.request("resources/read", json!({ "uri": "paw://reference/api" }));
     let text = api["result"]["contents"][0]["text"].as_str().unwrap();
-    assert!(text.contains("### `part_add("), "{}", &text[..300.min(text.len())]);
+    // A typed function and a function of `define!`, each with its arguments,
+    // its types and its comment, under its area.
+    for line in [
+        "## clips\n",
+        "### `clip_notes(id: Id, range: Option<Data<NoteRange>>)`\nThe notes of a MIDI clip, in the order of their start.",
+        "## formats\n",
+        "### `json_encode(value: LuaValue, pretty: Option<bool>)`\nJSON text of a value; `pretty` lays it out on lines, indented.\n@return string\n",
+    ] {
+        assert!(text.contains(line), "no {line:?} in the reference");
+    }
+    assert!(!text.contains("@type"), "the forms of a function are for Teal, not for this text");
     let lua = c.request("resources/read", json!({ "uri": "paw://reference/lua/harmony" }));
     assert!(lua["result"]["contents"][0]["text"]
         .as_str()

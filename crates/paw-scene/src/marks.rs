@@ -117,7 +117,7 @@ impl From<Mark> for ViewMark {
         match mark.target {
             Target::Part(part) => spec.part = Some(part),
             Target::Clip(clip) => spec.clip = Some(clip),
-            Target::Time { from, to } => (spec.from, spec.to) = (Some(from), (to != from).then_some(to)),
+            Target::Time { from, to } => (spec.from, spec.to) = (Some(from), to.total_cmp(&from).is_ne().then_some(to)),
         }
         spec
     }

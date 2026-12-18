@@ -14,6 +14,7 @@ use super::canvas::{Area, Canvas};
 use super::clip::{self, ClipBox, Content, Repeat, Timed};
 use super::head::HeadCells;
 use super::{Decline, Look, Sources, hue};
+use crate::cast;
 use crate::model::graph::{Body, Role};
 use crate::model::{Clip, ClipContent, ClipLane, Id, Part};
 use crate::model::arm::LaneInput;
@@ -268,7 +269,7 @@ fn take_content(clip: &Clip, of: &LaneTake, rows: u16, timeline: &Timeline, sess
         }
         TakeShows::Sound => {
             let (from, to) = (timeline.axis.beats(-phase), timeline.axis.beats(f64::from(w) - phase));
-            let n = usize::try_from(w).unwrap_or(0) * 2;
+            let n = cast::count(w) * 2;
             Ok((Content::Wave(session.take_peaks(clip.id, take, n, Some(from), Some(to), timeline.time).unwrap_or_default()), None))
         }
     }

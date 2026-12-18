@@ -39,7 +39,8 @@ pub struct Take {
     /// Punched in and out: only what is played from the first beat up to
     /// the second is captured, though the song plays on either side. The
     /// engine cuts its blocks at both, so that capturing starts and stops
-    /// on the frame.
+    /// on the frame. The second beat can be infinity: the range has no end,
+    /// and after the first jump of the loop it holds back nothing.
     pub punch: Option<(f64, f64)>,
     /// Frames captured so far, and times round the loop: the audio thread's own.
     pub frames: u64,
@@ -65,10 +66,13 @@ impl Take {
     }
 
     /// Whether what is played at `beat` is captured: always, unless the take
-    /// is punched and the beat is outside its range.
+    /// is punched and the beat is outside its range. A range with no end
+    /// only holds back the first time round the loop: after the song jumps
+    /// back, each pass is captured whole.
     pub fn captures_at(&self, beat: f64) -> bool {
-        self.punch
-            .is_none_or(|(from, to)| beat >= from - PUNCH_EPS && beat < to - PUNCH_EPS)
+        self.punch.is_none_or(|(from, to)| {
+            (to.is_infinite() && self.pass > 0) || (beat >= from - PUNCH_EPS && beat < to - PUNCH_EPS)
+        })
     }
 }
 

@@ -1,5 +1,4 @@
 -- Commands and keys of the drums extension.
-local api = paw.api
 local util = paw.util
 local drums = require("drums")
 local E = require("drums.edit")
@@ -119,7 +118,6 @@ command("drums.kit", function(ctx)
   end
   local pads = kit.pads(kit.device(part))
   paw.notify(string.format("%s plays %d samples from %s", part.name, #pads, dir))
-  if grid:clip() and grid:part_id() == part.id then api.ui_redraw() end
 end, { desc = "Play the drum part from a folder of samples, named by what they are: `drums.kit ~/samples/808`" })
 
 command("drums.pad", function(ctx)
@@ -258,6 +256,7 @@ table.insert(paw.frontend.menus.part, { label = "Drum map…", command = "drums.
 local motion, linewise = { motion = true }, { motion = true, linewise = true }
 local far_lines = { motion = true, linewise = true, jump = true }
 local function gmap(lhs, rhs, desc, opts) map(lhs, rhs, util.merge({ view = "drums", desc = desc }, opts)) end
+paw.editor.scope_keys("drums")
 local function move(dsteps, drows)
   return function(ctx)
     local n = ctx.count or 1
@@ -377,10 +376,10 @@ end
 gmap("p", paste(false), "Paste after the cursor")
 gmap("P", paste(true), "Paste at the cursor")
 -- How hard. A hit has no pitch to change, so its velocity is its main value
--- (`+` `-`, `Ctrl-a` `Ctrl-x`) and, as in the piano roll, its second (`]`
--- `[`).
+-- (`+` `-`, `Ctrl-a` `Ctrl-x`) and, as in the piano roll, its second (`}`
+-- `{`).
 local roles =
-  { ["+"] = "main+", ["<C-a>"] = "main+", ["]"] = "second+", ["-"] = "main-", ["<C-x>"] = "main-", ["["] = "second-" }
+  { ["+"] = "main+", ["<C-a>"] = "main+", ["}"] = "second+", ["-"] = "main-", ["<C-x>"] = "main-", ["{"] = "second-" }
 for lhs, role in pairs(roles) do
   local sign = role:sub(-1) == "+" and 1 or -1
   gmap(
@@ -428,7 +427,7 @@ local function vx(lhs, fn, desc)
   })
 end
 vx("x", function(clip, rows, region, ctx) keymap.setreg(E.delete(clip, rows, region), ctx.register) end, "Delete hits")
-for lhs, sign in pairs({ ["+"] = 1, ["]"] = 1, ["<C-a>"] = 1, ["-"] = -1, ["["] = -1, ["<C-x>"] = -1 }) do
+for lhs, sign in pairs({ ["+"] = 1, ["}"] = 1, ["<C-a>"] = 1, ["-"] = -1, ["{"] = -1, ["<C-x>"] = -1 }) do
   vx(lhs, function(clip, rows, region, ctx)
     local by = sign * 16 * (ctx.count or 1)
     E.each(clip, rows, region, function(n) n.velocity = drums.clamp_velocity(n.velocity + by) end)

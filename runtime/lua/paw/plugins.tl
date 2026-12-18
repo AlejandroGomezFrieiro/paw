@@ -13,8 +13,6 @@ local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local registry = require("paw.registry")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type CommandsModule = require("paw.commands")
 
 --- A directory of plugins that `add_dir` was given, with the device kinds
 --- found there and the extension that added it.
@@ -40,11 +38,6 @@ local record Names
   names: {integer: string}
   builtin: boolean
 end
-
-local record Paw is partial.Paw
-  commands: CommandsModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Dir = Dir

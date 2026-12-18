@@ -219,7 +219,7 @@ test("a recording knows the tempo it was made at", function()
   start()
   api.engine_restart({ test_input = { frequency = 440, level = -12, channels = 2 } })
   paw.project.tempo = 96
-  paw.project.save(T.scratch .. "/recorded.json")
+  paw.project.save(T.scratch .. "/recorded")
   local t = paw.add_part({ name = "Voice" })
   t.input, t.armed = "1", true
   paw.transport.seek(0)
@@ -463,8 +463,7 @@ test("stretch, shift and loops are saved, and a project without them saves as be
   local t = paw.add_part({ name = "audio" })
   local plain = t:add_clip({ file = file, start = 0 })
   local midi = t:add_clip({ start = 4, length = 2, notes = { { pitch = 60, start = 0, length = 1 } } })
-  local path = T.scratch .. "/plain.json"
-  paw.project.save(path)
+  local path = T.json_copy(T.scratch .. "/plain.json")
   local text = T.read_file(path)
   local saved = paw.json.decode(text)
   for _, part in ipairs(saved.project.parts) do
@@ -474,9 +473,8 @@ test("stretch, shift and loops are saved, and a project without them saves as be
       end
     end
   end
-  paw.project.load(path)
-  paw.project.save(path)
-  eq(T.read_file(path) == text, true, "loaded and saved again, the same bytes")
+  api.project_recover(path)
+  eq(T.read_file(T.json_copy(path)) == text, true, "opened and written again, the same bytes")
   t = paw.parts()[1]
   plain, midi = t:clips()[1], t:clips()[2]
   paw.stretch.set(plain.id, 1.25)
@@ -484,8 +482,8 @@ test("stretch, shift and loops are saved, and a project without them saves as be
   plain.stretch_mode = "tonal"
   paw.stretch.follow(plain.id)
   paw.stretch.loop(midi.id, true, 1)
-  paw.project.save(path)
-  paw.project.load(path)
+  local folder = paw.project.save(T.scratch .. "/plain")
+  paw.project.load(folder)
   t = paw.parts()[1]
   plain, midi = t:clips()[1], t:clips()[2]
   eq(plain.stretch, 1.25, "the stretch")

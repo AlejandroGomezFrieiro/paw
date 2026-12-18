@@ -569,13 +569,6 @@ impl<F, T> Default for Watches<F, T> {
 }
 
 impl<F: Clone, T: Clone + PartialEq> Watches<F, T> {
-    pub(crate) fn new() -> Self {
-        Self {
-            fds: Vec::new(),
-            timers: Vec::new(),
-        }
-    }
-
     pub(crate) fn add_timer(&mut self, period_ms: u64, tag: T) {
         // Plugins ask for timers as fast as 1 ms; the host loop is coarser.
         let period = Duration::from_millis(period_ms.max(1));

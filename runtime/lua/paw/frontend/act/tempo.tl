@@ -7,7 +7,6 @@ local type TempolaneModule = require("paw.tempolane")
 local M = require("paw.frontend.core")
 local host = require("paw.frontend.host")
 
-local paw = host.paw
 local A = M.act
 local snap = host.snap
 local type Point = host.Point

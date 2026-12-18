@@ -352,18 +352,6 @@ fn build(path: &Path, sample_rate: f32, max_block: usize) -> Result<(LuaDevice, 
     Ok((device, controller))
 }
 
-impl LuaDevice {
-    /// What is heard from a device that has stopped, or from a block that
-    /// comes while a call holds the state: nothing from an instrument, the
-    /// input and its events untouched from an effect.
-    fn without(&self, io: &mut Io) {
-        if self.instrument {
-            io.left.fill(0.0);
-            io.right.fill(0.0);
-        }
-    }
-}
-
 fn to_lua(event: &Event, index: usize) -> LuaEvent {
     let channel = event.kind.channel().map_or(0, |c| c as i32 + 1);
     let (kind, key, value) = match event.kind {
@@ -480,7 +468,7 @@ fn merge(io: &mut Io, originals: &[Event], kept: std::ops::Range<usize>, out: &[
 impl Device for LuaDevice {
     fn process(&mut self, ctx: &ProcessCtx, io: &mut Io) {
         if self.stopped {
-            return self.without(io);
+            return io.without_device(self.instrument);
         }
         // The audio thread never waits for a call: while a call holds the
         // state, the script does not run this block, and its events wait for
@@ -496,7 +484,7 @@ impl Device for LuaDevice {
                     // The script gives these events out when it runs.
                     io.events.clear();
                 }
-                return self.without(io);
+                return io.without_device(self.instrument);
             }
         };
         let frames = io.left.len().min(self.max_block);
@@ -560,7 +548,7 @@ impl Device for LuaDevice {
                 // helper asks, and shown in the session as a stopped device.
                 self.stopped = true;
                 let _ = self.failed.set(message(&err));
-                return self.without(io);
+                return io.without_device(self.instrument);
             }
         };
         drop(running);

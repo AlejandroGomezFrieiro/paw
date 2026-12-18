@@ -37,8 +37,13 @@ impl Session {
         {
             self.device_lost(why);
         }
-        if self.watch.retry_due(now) {
-            let _ = self.audio_reconnect();
+        if self.watch.retry_due(now)
+            && let Err(err) = self.audio_reconnect()
+        {
+            let why = format!("could not open the audio device again: {err:#}");
+            if self.watch.is_news(&why) {
+                self.doc.warnings.push(why);
+            }
         }
         self.watch_ports();
     }
@@ -88,8 +93,10 @@ impl Session {
             outcome => {
                 // Not as it was: go on without sound, and keep looking.
                 let null = without_sound(self.engine.stream.info.sample_rate, wanted.buffer_size);
-                if !self.engine.stream.info.backend.is_null() || outcome.is_err() {
-                    let _ = self.engine_restart(&null);
+                if (!self.engine.stream.info.backend.is_null() || outcome.is_err())
+                    && let Err(err) = self.engine_restart(&null)
+                {
+                    self.doc.warnings.push(format!("could not go on without the device: {err:#}"));
                 }
                 self.engine.backend = wanted;
                 outcome.map(|_| false)

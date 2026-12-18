@@ -10,21 +10,13 @@ local util = require("paw.util")
 local preview = require("paw.pick.preview")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
 local type UiModule = require("paw.ui")
-local type LayoutModule = require("paw.layout")
-local type objects = require("paw.objects")
 local type HelpModule = require("paw.help")
 local type RegionsModule = require("paw.regions")
 local type QueryModule = require("paw.query")
-local type LazyModule = require("paw.lazy")
 local type GrepModule = require("paw.grep")
 local type QfModule = require("paw.qf")
-local type MusicModule = require("paw.music")
-local type CursorModule = require("paw.cursor")
 local type AuditionModule = require("paw.audition")
-local type CommandsModule = require("paw.commands")
 local type registry = require("paw.registry")
 
 --- What these pickers call of `paw.pick` (paw/pick.tl, which requires this
@@ -53,49 +45,9 @@ local record Layout
   split: function(opts: SplitOptions): contracts.Window, string
 end
 
---- An extension as `paw.ext.list()` gives it.
-local record ExtInfo
-  name: string
-  path: string
-  ok: boolean
-  error: string
-end
-
---- The extensions (paw/ext.lua, in Lua): what this module calls of them.
-local record Ext
-  list: function(): {ExtInfo}
-  bundled_dir: function(): string
-  bundled: function(): {string}
-  load_bundled: function(name: string, why?: string): contracts.ExtEntry, string
-  lazy: LazyModule
-end
-
---- The devices' presets (paw/fx.lua, in Lua): the picker of the device under the cursor.
-local record Fx
-  pick: function()
-end
-
 local type InputOptions = UiModule.InputOptions
 
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  layout: LayoutModule
-  help: HelpModule
-  regions: RegionsModule
-  query: QueryModule
-  grep: GrepModule
-  qf: QfModule
-  music: MusicModule
-  cursor: CursorModule
-  time: objects.Time
-  clip: function(id: integer): objects.Clip
-  audition: AuditionModule
-  commands: CommandsModule
-  fx: Fx
-end
-local paw = (_G as {string: Paw}).paw
-local ext = paw.ext as Ext
+local ext = paw.ext
 local keymap = paw.keymap
 
 --- A sound file that the project uses, and the clips that play it.
@@ -142,10 +94,6 @@ local record M
   type ExtLine = ExtLine
   type Symbol = Symbol
   metamethod __call: function(self: M, pick: Pick, S: Sources)
-end
-
-local function plural(n: integer, word: string): string
-  return n .. " " .. word .. (n == 1 and "" or "s")
 end
 
 -- Help ---------------------------------------------------------------------------
@@ -293,7 +241,7 @@ local notes: contracts.PickSource<QueryModule.Node> = {
     for _, id in ipairs(order) do
       paw.clip(id):edit_notes({remove = by_clip[id]})
     end
-    paw.notify("removed " .. plural(#nodes, "note"))
+    paw.notify("removed " .. util.amount(#nodes, "note"))
   end,
   preview = function(node: QueryModule.Node, width: integer, height: integer): {string | contracts.PageLine}
     local n = node.data as types.Note
@@ -365,7 +313,7 @@ local media: contracts.PickSource<MediaItem> = {
     return out
   end,
   format = function(f: MediaItem): string
-    return string.format("%-40s %s", f.path:match("[^/]*$"), plural(#f.clips, "clip"))
+    return string.format("%-40s %s", f.path:match("[^/]*$"), util.amount(#f.clips, "clip"))
   end,
   location = function(f: MediaItem): contracts.Location return f.clips[1] and {uri = A.clip(f.clips[1].id)} or nil end,
   on_choose = function(f: MediaItem)

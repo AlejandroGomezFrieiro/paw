@@ -12,9 +12,10 @@ local record api
    amount: function(n: number, word: string): string
    api_consts: function(): string
    api_functions: function(): string
+   api_reference: function(): string
    api_schema: function(): string
    arrange_clear: function(part: integer, from: number, to: number, only?: {integer}, time?: types.WindowTime)
-   arrange_copy: function(part: integer, from: number, to: number, time?: types.WindowTime): {types.Meta}
+   arrange_copy: function(part: integer, from: number, to: number, time?: types.WindowTime): {types.ClipSnapshot}
    arrange_head_keep: function(window: integer, drawn: types.ArrangeHeadDrawn): boolean
    arrange_heads: function(window: integer, clip: types.PaintRect, heads: {types.ArrangeHead}): {integer}
    arrange_moved: function(window: integer, moved: types.MovedCursor): types.PaintedWindow
@@ -22,6 +23,7 @@ local record api
    arrange_paint: function(window: types.PaintWindow, live: boolean): types.PaintedWindow
    arrange_paste: function(value: types.Meta, before: boolean, count: integer, spot: types.PasteSpot): types.Pasted
    arrange_ripple: function(part: integer, from: number, by: number)
+   arrange_ripple_timeline: function(window: integer, parts: {integer}, from: number, by: number, mode: types.RippleMode): boolean
    arrange_rows: function(parts: {integer}, from: number, to: number): {types.ArrangeRow}
    attr_describe: function(attr?: types.NoteAttr): types.AttrDescription
    attr_tag: function(attr?: types.NoteAttr): string
@@ -116,21 +118,21 @@ local record api
    clip_notes_edit: function(id: integer, edit: types.NotesEdit)
    clip_notes_reach: function(id: integer): number
    clip_peaks: function(id: integer, n: integer, from?: number, to?: number): {types.Peak}
-   clip_piece: function(id: integer, from: number, to: number, takes?: boolean, time?: types.WindowTime): types.Meta
+   clip_piece: function(id: integer, from: number, to: number, takes?: boolean, time?: types.WindowTime): types.ClipSnapshot
    clip_played: function(id: integer, range?: types.NoteRange, ink?: integer): types.Played
    clip_played_note: function(id: integer, note: integer, ink?: integer): types.PlayedTrace
    clip_plays: function(id: integer, ask: types.RollPlaysAsk): types.RollPlays
    clip_remove: function(id: integer)
    clip_render: function(id: integer, count?: integer): types.Rendered
    clip_replace_controls: function(id: integer, range: types.ControlRange, controls: {types.Control})
-   clip_restore: function(snap: types.Meta, part: integer): integer
+   clip_restore: function(snap: types.ClipSnapshot, part: integer): integer
    clip_reverse: function(id: integer): types.ClipEdits
    clip_set: function(id: integer, patch: types.ClipChanges)
    clip_set: function(id: integer, key: string, value: nil)
    clip_set_controls: function(id: integer, controls: {types.Control})
    clip_set_custom: function(id: integer, set: types.CustomSet)
    clip_set_notes: function(id: integer, notes: {types.Note})
-   clip_snapshot: function(id: integer): types.Meta
+   clip_snapshot: function(id: integer): types.ClipSnapshot
    clip_source_length: function(id: integer): number
    clip_take: function(id: integer, index: integer): types.TakeData
    clip_take_detach: function(id: integer, index: integer): string
@@ -199,12 +201,12 @@ local record api
    device_post: function(kind: string, topic: string, data?: string): {types.DeviceRefusal}
    device_remove: function(id: integer)
    device_restart: function(id: integer)
-   device_restore: function(snap: types.Meta, part: integer, index?: integer): integer, {string}
+   device_restore: function(snap: types.DeviceSnapshot, part: integer, index?: integer): integer, {string}
    device_set: function(id: integer, patch: types.DeviceChanges)
    device_set: function(id: integer, key: string, value: nil)
    device_set_param: function(id: integer, name: string, value: number | string)
    device_short: function(name?: string): string
-   device_snapshot: function(id: integer): types.Meta
+   device_snapshot: function(id: integer): types.DeviceSnapshot
    device_state: function(id: integer): string
    device_types: function(): {types.DeviceType}
    engine_audible: function(parts?: {integer})
@@ -219,6 +221,7 @@ local record api
    engine_restart: function(opts?: types.EngineOptions)
    engine_set_quality: function(quality: string)
    engine_set_sleep: function(sleep: boolean)
+   engine_set_strip_meter: function(mode: string)
    engine_set_threads: function(threads: integer)
    env: function(): types.Env
    events_deliver: function(func: function())
@@ -385,8 +388,10 @@ local record api
    marks_auto_replace: function(marks: {types.AutoMark})
    measure: function(opts?: types.MeasureOptions): types.Measurement
    measure_cancel: function(id: integer)
+   measure_onsets: function(opts: types.RhythmOptions): integer
    measure_poll: function(id: integer): types.MeasureStatus
    measure_start: function(opts?: types.MeasureOptions): integer
+   measure_tempo: function(opts: types.RhythmOptions): integer
    media_adopt: function(file: string): string
    media_collect: function(): types.MediaCollected
    media_cues: function(file: string): types.Cues
@@ -395,6 +400,7 @@ local record api
    media_missing: function(): {string}
    media_new_path: function(name: string): string
    media_peaks: function(file: string, offset: number, seconds: number, n: integer): {types.Peak}
+   media_releases: function(file: string): integer
    media_relink: function(from: string, to: string, anyway?: boolean): types.MediaFound
    media_search: function(dir: string): types.MediaFound
    media_store: function(megabytes?: number, keep?: number): number, string
@@ -500,12 +506,13 @@ local record api
    part_list: function(opts?: types.PartListOptions): {integer}
    part_meter: function(id: integer): number, number
    part_move: function(id: integer, index: integer)
+   part_peak: function(id: integer): number, number
    part_remove: function(id: integer)
-   part_restore: function(snap: types.Meta, index?: integer, nest?: integer): integer, {string}
+   part_restore: function(snap: types.PartSnapshot, index?: integer, nest?: integer): integer, {string}
    part_revision: function(id: integer): integer
    part_set: function(id: integer, patch: types.PartChanges)
    part_set: function(id: integer, key: string, value: nil)
-   part_snapshot: function(id: integer): types.Meta
+   part_snapshot: function(id: integer): types.PartSnapshot
    path_candidates: function(query: types.PathQuery): {types.PathCandidate}
    pending: function(): types.Pending
    pick_add: function(lines: {types.PickLine})
@@ -523,7 +530,7 @@ local record api
    pick_set: function(set: types.PickSet)
    pick_state: function(): types.PickState
    pieces_said: function(landed: integer, total: integer, span: number): types.EditNotice
-   pieces_span: function(value: types.Meta): number
+   pieces_span: function(value: types.RegisterPieces): number
    pitch_map: function(window: integer, known?: integer): types.PitchMapRead
    plugins_add_dir: function(dir: string): types.PluginDir
    plugins_attach: function(path: string): string
@@ -560,6 +567,11 @@ local record api
    project_mark_changed: function()
    project_mark_saved: function()
    project_new: function()
+   project_pack: function(dir: string): types.PackPlan
+   project_pack_cancel: function(): boolean
+   project_pack_last: function(): types.PackEnded
+   project_pack_plan: function(dir?: string): types.PackPlan
+   project_pack_status: function(): types.PackProgress
    project_read: function(path: string, files?: {string: string}): types.ProjectData
    project_recover: function(path: string, opts?: types.OpenOptions): types.RecoveryNote
    project_reload: function()
@@ -614,7 +626,6 @@ local record api
    roll_window_set: function(window: integer, state: types.RollWindow): integer, integer
    roll_yank: function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): types.Meta
    row_map: function(window: integer, known?: integer): types.RowMapRead
-   row_map_forget: function(window: integer)
    row_map_master: function(window: integer, shown: boolean, focused: boolean)
    row_returns: function(part: integer, nest?: integer): integer
    rpc_clients: function(): {integer}
@@ -643,6 +654,7 @@ local record api
    scope_revision: function(): integer
    scope_set: function(window: integer, levels: {types.ScopeLevel}): integer
    scope_start: function(window: integer, levels: {types.ScopeLevel}): integer
+   seat_closed: function(seat: integer)
    section_get: function(path: string): string
    section_list: function(folder: string): {string}
    section_set: function(path: string, bytes?: string)
@@ -693,7 +705,6 @@ local record api
    surface_pushed: function(view: string): boolean
    surface_select: function(window: integer, ids: {integer})
    surface_set: function(view: string, surface: types.Surface)
-   surface_window_closed: function(window: integer)
    tabrow_set: function(row: types.TabRowIn)
    take_peaks: function(id: integer, index: integer, n: integer, from?: number, to?: number, time?: types.WindowTime): {types.Peak}
    taken_said: function(verb: string, value: types.Meta): string
@@ -759,6 +770,7 @@ local record api
    turn_on_redraw: function(name: string, on: boolean)
    ui_active: function(): boolean
    ui_arrange: function(screen: types.ScreenLayout, width: integer, height: integer, fit: types.FitRows): types.Placement
+   ui_ascii: function(on: boolean)
    ui_attached: function(): boolean
    ui_caps: function(): types.Caps
    ui_caps_set: function(caps: types.Caps)
@@ -835,7 +847,6 @@ local record api
    view_scroll_forget: function(window: integer, view: integer)
    view_scroll_id: function(view: string, left: number, top: integer): integer
    view_scroll_set: function(window: integer, view: integer, left?: number, top?: integer): number, integer, integer, integer
-   view_seat_close: function(seat: integer)
    view_unload: function(owner: string): integer
    view_zoom: function(window: integer): types.VZoom
    view_zoom_set: function(window: integer, zoom: types.VZoom): integer, integer
@@ -843,6 +854,7 @@ local record api
    wait_blocks: function(blocks: integer): integer
    warnings: function(): {string}
    which: function(program: string): string
+   window_closed: function(window: integer)
    wire_add: function(from: types.WireEnd, to: types.WireEnd): boolean
    wire_remove: function(from: types.WireEnd, to: types.WireEnd): boolean
    xml_decode: function(text: string, opts?: types.XmlDecodeOptions): types.XmlElement, string

@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 
 use super::time::TimeAxis;
 
+use crate::cast;
+
 pub(crate) use bars::{BarsRow, BeatsRow, Clock};
 
 /// How near a beat can be to the end of the scope and still be at it.
@@ -239,7 +241,9 @@ impl Line<'_> {
     }
 
     /// Put the marks of the line in their groups, and give each column the
-    /// sign of its highest mark with a sign.
+    /// sign of its highest mark with a sign. A soft sign does not show in a
+    /// column where a mark of a higher priority has a label, so that the
+    /// label keeps its column.
     fn group(&mut self, mut list: Vec<usize>) {
         list.sort_by(|&a, &b| self.mark(a).by_priority(self.mark(b)));
         for p in list {
@@ -252,9 +256,10 @@ impl Line<'_> {
                     self.groups.len() - 1
                 }
             };
+            let labelled = self.groups[group].list.iter().any(|&q| self.mark(q).label.is_some() && self.mark(q).priority > self.mark(p).priority);
             self.groups[group].list.push(p);
             if self.mark(p).sign.is_some() {
-                if self.groups[group].top.is_none() {
+                if self.groups[group].top.is_none() && !(self.mark(p).soft && labelled) {
                     self.groups[group].top = Some(p);
                     self.cells.signs.insert(x, p);
                     self.placed[p].top = true;
@@ -457,10 +462,10 @@ impl Composition {
     /// label that shows in place of its sign. The cap of the playhead keeps
     /// off them.
     pub(crate) fn label_spans(&self, y: i32) -> Vec<[i32; 2]> {
-        let mut shown: Vec<Option<&Placed>> = vec![None; usize::try_from(self.width).unwrap_or(0)];
+        let mut shown: Vec<Option<&Placed>> = vec![None; cast::count(self.width)];
         for placed in self.placed.iter().filter(|placed| placed.y == y && self.marks[placed.mark].to.is_none() && (placed.sign || placed.label.is_some())) {
             for x in placed.x0.max(0)..placed.x1.min(self.width) {
-                let cell = &mut shown[usize::try_from(x).unwrap_or(0)];
+                let cell = &mut shown[cast::count(x)];
                 cell.get_or_insert(placed);
             }
         }

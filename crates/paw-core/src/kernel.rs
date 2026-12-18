@@ -70,12 +70,44 @@ pub(crate) fn teal_types() -> &'static str {
     bytecode::TEAL_TYPES
 }
 
+/// The kind of an event of the mouse, as the terminal, the window and
+/// the remote protocol name it: `down`, `scroll_up`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MouseKind {
+    Down,
+    Up,
+    Drag,
+    Move,
+    ScrollUp,
+    ScrollDown,
+    ScrollLeft,
+    ScrollRight,
+}
+
+impl MouseKind {
+    /// The name of the kind, as Lua gets it in `event.kind`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Down => "down",
+            Self::Up => "up",
+            Self::Drag => "drag",
+            Self::Move => "move",
+            Self::ScrollUp => "scroll_up",
+            Self::ScrollDown => "scroll_down",
+            Self::ScrollLeft => "scroll_left",
+            Self::ScrollRight => "scroll_right",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum InputEvent {
     /// A key in Neovim notation: `a`, `<C-s>`, `<Space>`, `<S-Tab>`.
     Key(String),
     Mouse {
-        kind: String,
+        kind: MouseKind,
         button: String,
         x: u16,
         y: u16,
@@ -245,11 +277,7 @@ impl Kernel {
             watchdog: Watchdog::new(),
             measures: crate::measure::Running::default(),
             waiter,
-            missed: Cell::new(Woken::empty()),
-            missed_wakes: Cell::new(0),
-            suspected: Cell::new(Woken::empty()),
             audio_watch: RefCell::default(),
-            looked_on_a_tick: Cell::new(false),
             scenes: Default::default(),
             views: RefCell::default(),
             surfaces: RefCell::default(),

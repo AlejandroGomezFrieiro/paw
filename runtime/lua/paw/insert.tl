@@ -40,10 +40,7 @@ local util = require("paw.util")
 local songmaster = require("paw.songmaster")
 local timegrid = require("paw.timegrid")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
-local type MarksModule = require("paw.marks")
-local type RegionsModule = require("paw.regions")
 
 local type Kind = contracts.InsertKind
 local type Patch = contracts.InsertPatch
@@ -53,52 +50,10 @@ local type Item = contracts.InsertedItem
 --- What a mapping's function gets.
 local type MapContext = contracts.KeyContext
 
---- `paw.part_kinds` (paw/part_kinds.lua), the piece this module reads.
-local record PartKinds
-  of: function(part: integer): string
-  clip_kind: function(part: integer): string
-end
-
---- `paw.ui.input`'s options, as far as this module gives them.
-local record InputOptions
-  prompt: string
-  text: string
-  label: string
-  complete: function(text: string): {commands.Entry}
-end
-
---- A view, as far as this module sets it: the arrange view lists the
---- keys of its insert mode (`paw.keymap.hints`).
-local record View
-  insert_hints: boolean
-end
-
-local record Ui
-  focused: string
-  views: registry.Registry<View>
-  input: function(opts: InputOptions, on_submit: function(text: string))
-end
-
 --- A field of a kind, which `set` copies and never reads.
 local record Field
 end
 
---- `paw.clip_kinds` (paw/clip_kinds.tl), the part this module calls.
-local record ClipKinds
-  spec: function(name: string): contracts.ClipKind<Field>
-  add: function(part: objects.Part, name: string, args: contracts.ClipKindArgs): objects.Clip
-  open: function(clip: integer): boolean
-end
-
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  marks: MarksModule
-  regions: RegionsModule
-  clip_kinds: ClipKinds
-  time: objects.Time
-  ui: Ui
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local function keymap(): KeymapModule
@@ -637,9 +592,9 @@ press = function(key: string)
   local made_n, last = 0, nil as Item
   for i = 1, count do
     local part = cursor.part_id()
-    local kind = part and not songmaster.is(part) and (paw.part_kinds as PartKinds).of(part) or nil
+    local kind = part and not songmaster.is(part) and paw.part_kinds.of(part) or nil
     local spec = for_part(base, kind or "part")
-    local own = kind and (paw.part_kinds as PartKinds).clip_kind(part)
+    local own = kind and paw.part_kinds.clip_kind(part)
     if own and spec.kind == "midi" then
       spec = patched(spec, {kind = own, open = open_own} as Patch)
     end
@@ -756,7 +711,6 @@ function M.digit(d: integer)
     return
   end
   session.count = (session.count or 0) * 10 + d
-  api.ui_redraw()
 end
 
 --- The count typed so far in insert mode, or nil.

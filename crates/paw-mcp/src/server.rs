@@ -145,7 +145,7 @@ impl ServerHandler for PawServer {
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
         refuse_cursor(request.as_ref())?;
-        let tools = lock(&self.tools).list();
+        let tools = self.with_tools(Tools::list).await?;
         Ok(ListToolsResult::with_all_items(tools))
     }
 

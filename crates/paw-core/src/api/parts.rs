@@ -7,7 +7,7 @@ use serde_json::Value;
 use anyhow::Context;
 
 use crate::model::{Id, NestId};
-use crate::session::{ArrangeRow, ExportOpts, Exported, NestOpts, PartListOpts, PartOpts, PartPatch, Promoted, SaveOpts, Saved};
+use crate::session::{ArrangeRow, ExportOpts, Exported, NestOpts, PartListOpts, PartOpts, PartPatch, PartSnapshot, Promoted, SaveOpts, Saved};
 
 use super::typed::{Data, Many, Raw};
 
@@ -74,10 +74,8 @@ functions! {
     /// The part as plain data, as `paw.restore_part` takes it: its
     /// settings, its devices with the state of their plugins, its clips,
     /// its cues and its automation (`Part:snapshot`).
-    /// @type function(id: integer): types.Meta
-    fn part_snapshot(lua, sh, id: Id) -> Raw {
-        let snapshot = sh.session.borrow_mut().part_snapshot(id).lua()?;
-        to_lua(lua, &snapshot).map(Raw)
+    fn part_snapshot(_, sh, id: Id) -> PartSnapshot {
+        sh.session.borrow_mut().part_snapshot(id).lua()
     }
     /// Take a part away.
     fn part_remove(_, sh, id: Id) -> () { sh.session.borrow_mut().doc.part_remove(id).lua() }
@@ -95,10 +93,20 @@ functions! {
         let patch: PartPatch = patch(lua, key.0, value.0)?;
         sh.session.borrow_mut().part_patch(id, patch).lua()
     }
-    /// The peak level after the fader of a part, or of a lane strip by
-    /// the id of its node, from 0 to 1, left and right.
+    /// The level after the fader of a part, or of a lane strip by the id
+    /// of its node, from 0 to 1, left and right, as the meters show it:
+    /// the peak, the RMS level or the momentary loudness, as
+    /// `paw.opt.strip_meter` chooses. The momentary loudness is the same
+    /// on both sides, and its level in dB is the number of LUFS.
     fn part_meter(_, sh, id: Id) -> Many<(f32, f32)> {
         let (left, right) = sh.session.borrow().meter(id);
+        Ok(Many((left, right)))
+    }
+    /// The peak level after the fader of a part, or of a lane strip by the
+    /// id of its node, from 0 to 1, left and right, held and falling,
+    /// whatever `paw.opt.strip_meter` chooses.
+    fn part_peak(_, sh, id: Id) -> Many<(f32, f32)> {
+        let (left, right) = sh.session.borrow().peak(id);
         Ok(Many((left, right)))
     }
     /// The milliseconds that the attribute map of the part moves a note with
@@ -178,21 +186,21 @@ functions! {
     /// first block does. Fails when no block of the song plays it.
     fn block_path(_, sh, clip: Id, through: Option<Vec<Id>>) -> Vec<Id> {
         let session = sh.session.borrow();
-        crate::freeze::block_path(&session.doc.project, clip, &through.unwrap_or_default()).lua()
+        crate::model::freeze::block_path(&session.doc.project, clip, &through.unwrap_or_default()).lua()
     }
     /// The song's beat of beat `beat` of the place of the last block of
     /// `path` (a `block_path`): the song, or the subproject that holds
     /// the block.
     fn block_song_beat(_, sh, path: Vec<Id>, beat: f64) -> f64 {
         let session = sh.session.borrow();
-        let timing = crate::freeze::path_timing(&session.doc.project, &path).lua()?;
+        let timing = crate::model::freeze::path_timing(&session.doc.project, &path).lua()?;
         Ok(timing.map_or(beat, |t| t.song_beat(beat)))
     }
     /// The beat of the place of the last block of `path` (a `block_path`)
     /// at the song's beat `beat`: the inverse of `block_song_beat`.
     fn block_beat(_, sh, path: Vec<Id>, beat: f64) -> f64 {
         let session = sh.session.borrow();
-        let timing = crate::freeze::path_timing(&session.doc.project, &path).lua()?;
+        let timing = crate::model::freeze::path_timing(&session.doc.project, &path).lua()?;
         Ok(timing.map_or(beat, |t| t.nest_beat(beat)))
     }
     /// Save a view as a subproject, as one undo step: the clips of

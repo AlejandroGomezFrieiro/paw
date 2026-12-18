@@ -34,7 +34,7 @@ the lane a strip of its own.
    the part. If the clip is in a fold or a region, `za` folds that, so
    press `zt` instead.
 2. Press `j` to go down onto the lane of a take. To hear the takes, press
-   `]` and `[` there.
+   `}` and `{` there.
 3. For each range where a different take is better, do the following:
    1. Go to the lane of that take, and select the time range in visual
       mode.

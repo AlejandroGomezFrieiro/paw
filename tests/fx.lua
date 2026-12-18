@@ -450,7 +450,7 @@ test("wet/dry: the mix is a parameter like any other: automated, shown, kept", f
   paw.ui.views:get("inspector").row = 1
   paw.ui.views:get("inspector"):adjust(-10)
   eq(delay.params.fx_wet, 30, "h and l on the device's line change it")
-  local path = paw.project.save(T.scratch .. "/wet.json")
+  local path = paw.project.save(T.scratch .. "/wet")
   fresh()
   paw.project.load(path)
   eq(paw.parts()[1]:devices()[1].params.fx_wet, 30, "it is saved with the project")
@@ -472,7 +472,7 @@ test("params: one chosen by name is shown first on the card, and kept with the d
   local row = paw.ui.views:get("inspector"):rows()[paw.ui.views:get("inspector").row]
   eq(row.param.key, "resonance", "Enter chooses it in the panel")
   eq(paw.frontend.state(-1).devices[1].params[1].key, "resonance", "and the card shows it first")
-  local path = paw.project.save(T.scratch .. "/shown.json")
+  local path = paw.project.save(T.scratch .. "/shown")
   fresh()
   paw.project.load(path)
   eq(paw.fx.shown(paw.parts()[1]:devices()[1])[1], "resonance", "the choice is saved with the project")

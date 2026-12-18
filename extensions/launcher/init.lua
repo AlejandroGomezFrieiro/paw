@@ -159,10 +159,7 @@ end, { desc = "How many bars the slot's clip loops over: `slot.length 2`" })
 
 map("<leader>vs", "view.toggle session", { desc = "Show or hide the session view, clips to launch" })
 local function smap(lhs, rhs, desc) map(lhs, rhs, { view = "session", desc = desc }) end
-local function to_row(row)
-  launcher.row = math.max(0, row)
-  api.ui_redraw()
-end
+local function to_row(row) launcher.row = math.max(0, row) end
 -- Parts are the columns and slots the rows: `h` `l` go across, `j` `k` down.
 local function smotion(lhs, rhs, desc) map(lhs, rhs, { view = "session", desc = desc, motion = true }) end
 smotion("l", "cursor.down", "Next part")

@@ -1,6 +1,6 @@
 # Project files
 
-<!-- tags: saving safety-copies recover autosave project-file project-folder midi2 collect on_external_change -->
+<!-- tags: saving safety-copies recover autosave project-file project-folder midi2 collect pack on_external_change -->
 
 A project is a folder of files, and the sections below describe those files, how paw saves them, how it keeps safety
 copies, and how it recovers work. For why paw saves this way, see
@@ -336,17 +336,16 @@ places in the song. In commands and in the files, a subproject is a
 - `:q` refuses to quit with changes that are not saved. `:q!` quits without
   them.
 
-### A project in one JSON file
+### JSON copies of a project
 
-paw writes one JSON file only for its own copies: the safety copies, the
-states of the undo history and `paw.api.project_file_text`. It opens such
-a file, and a project that an earlier version of paw saved in one file.
+paw writes a project in one JSON file only for its own copies: the safety
+copies, the checkpoints, the states of the undo history and
+`paw.api.project_file_text`. A project of yours is always a folder.
 
-- `:w` saves a project that you opened from `song.json` as the folder
-  `song` beside it, and says so. `song.json` stays as it was.
-- A script that calls `paw.project.save("song.json")` writes one file, and
-  keeps the file before as `song.json.bak`. A `.bak` names media relative
-  to the project, as the project does, so it opens with its media.
+- `paw.api.project_load` and `paw.api.project_save` refuse a path that is
+  not a project folder, and the message names the folder to use.
+- `paw.api.project_recover` opens a JSON copy as a project with changes
+  that aren't saved, and `:w` then saves it as a folder.
 
 ## MIDI clip files
 
@@ -447,9 +446,45 @@ folder, with the same rules:
 | `:import ~/chains/amp/devices.json` | Give the part of the cursor the devices of a chain file, in place of its devices. The part refers to the file. |
 | `:e devices.json`, `paw devices.json` | Open a chain file alone, on a part of its own, in the devices view. `:w` writes it back. |
 | `:collect` | Make every part, chain and clip from outside the project's own, and copy every sound file from outside into `media`. The next save writes their files into the folder. |
+| `:pack ~/out/song` | Write a copy of the project into a new folder, with the edits that are not saved: the copy holds each part, chain, MIDI clip, subproject and sound file from outside (see [A portable copy](#a-portable-copy)). `:pack` alone opens a picker of the folder that the copy goes in. |
 | `paw.api.part_import_folder(folder, index)` | Add the part of a part folder, as `:import` does. |
 | `paw.api.part_chain_file(part, file, refer)` | Give a part the devices of a chain file. Without `refer`, they are the part's own at once. |
 | `paw.api.chain_write(part, file)` | Write the devices of a part as a chain file. |
+
+## A portable copy
+
+`:pack <folder>` writes a copy of the open project into a new folder that
+opens and plays on another computer. The table gives what happens at each
+step.
+
+| Step | What paw does |
+| --- | --- |
+| The question | A picker shows the sound files and their size, the free space where the copy goes, each part, chain, MIDI clip, subproject and sound file from outside the project's folder, each missing file, and each plugin or device of an extension that the copy needs. `Enter` on the first line writes the copy. `Esc` writes nothing. |
+| The copy | paw copies each sound file once for each content: two files with the same bytes become one file. A file in the project's folder keeps its path. A file from outside goes into `media`, and a second file with the same name gets a number, such as `loop-2.wav`. Parts, chains, MIDI clips and subprojects from outside become the copy's own, as `:collect` and `:nest.own` make them. A file that a kind of clip makes again goes in when it is there. |
+| The check | paw writes the copy into a hidden folder beside the destination, then opens it again and reads no file outside it. Each file that the copy names must be in it, each sound file must have the bytes of its source, and the project must write the same files again. Then the hidden folder takes the name of the destination. |
+| The end | The message line says how many sound files and bytes the copy holds, and how many files are missing. A missing file keeps its path in the copy, and the copy isn't complete. |
+
+A pack runs in the background. The `pack` component of the status line
+shows how far it is, and `Esc` stops it.
+
+A pack never changes the open project, its undo
+history, its folder and the files outside it. A pack refuses a destination
+that is there, even an empty folder, a destination in the project's own
+folder, and a disk with less free space than the copy needs. When the disk
+fills up, a check fails, or `Esc` stops the pack, paw removes the hidden
+folder, and nothing is at the destination. paw never copies a plugin.
+
+When `:w` saves a project that reads files from outside its folder, the
+message line says how many there are. It says so again only when that
+number changes.
+
+| Function | Effect |
+| --- | --- |
+| `paw.api.project_pack_plan(dir)` | What a pack copies and what it cannot, as the picker shows it. |
+| `paw.api.project_pack(dir)` | Start a pack with no question. The event `project.packed` tells the end, and `project.pack_progress` tells how far it is. |
+| `paw.api.project_pack_status()` | How far the pack that runs is, or nil. |
+| `paw.api.project_pack_cancel()` | Stop the pack that runs, as `Esc` does. |
+| `paw.api.project_pack_last()` | How the last pack ended, or nil. |
 
 ## Changes from outside paw
 
@@ -509,7 +544,7 @@ second copy. The terminal joins the running paw as a new seat, as
 
 ## Same bytes on each save
 
-When paw writes a project as one JSON file, it writes the fields in the order of the model
+When paw writes a JSON copy of a project, it writes the fields in the order of the model
 and sorts the maps by key. Each number has the fewest digits that read back exactly. A save of a project with no change therefore writes the same bytes, and
 one change gives a small diff.
 

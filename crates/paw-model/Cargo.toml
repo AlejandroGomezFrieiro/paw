@@ -1,0 +1,40 @@
+[package]
+name = "paw-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "The project of paw and its edits: parts, lanes, clips and devices, the document that edits them, the undo history, the edit list of audio clips, the clip file and the events. No Lua, no audio, no threads, no calls to the operating system: it builds for wasm32."
+
+[features]
+# The fixtures and the property strategies of the model, for the tests of
+# the crates above it (paw-core). Only a dev-dependency turns it on.
+test-support = ["dep:proptest"]
+
+[dependencies]
+paw-types = { workspace = true, features = ["schemars"] }
+chain-syntax = { workspace = true, features = ["schemars"] }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The JSON Schemas of the shapes of paw.api that the document reads and gives.
+schemars.workspace = true
+thiserror.workspace = true
+strum.workspace = true
+# The line of the log for each undo step (document.rs).
+tracing.workspace = true
+# The content hashes of sources, provenance and freezes.
+blake3.workspace = true
+# The state of a plugin device or lane, as text (document/devices.rs).
+base64.workspace = true
+# A fast hash for the maps of comps and of nest places.
+rustc-hash = "2.1"
+proptest = { workspace = true, optional = true }
+
+[dev-dependencies]
+insta.workspace = true
+proptest.workspace = true
+paw-test-support.workspace = true
+
+[lints]
+workspace = true

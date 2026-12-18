@@ -17,7 +17,7 @@ use chain_syntax::{Arrow, Body, End, Field, GraphNode, Number, Role, Value, Wire
 
 use super::print::field;
 use super::producers::LineMessage;
-use super::values::switch;
+use super::values::{is_on, switch};
 use crate::model::Part;
 use crate::model::graph::{LaneStripRecord, Local, Made, Node, lane_strip_place, local_word, made_word};
 
@@ -103,8 +103,8 @@ impl LaneStrips {
             match (key.as_str(), value) {
                 ("gain", Value::Number(n)) => record.gain = n.value,
                 ("pan", Value::Number(n)) => record.pan = n.value,
-                ("mute", Value::Text(on)) => record.mute = on == "on",
-                ("solo", Value::Text(on)) => record.solo = on == "on",
+                ("mute", value @ Value::Text(_)) => record.mute = is_on(value),
+                ("solo", value @ Value::Text(_)) => record.solo = is_on(value),
                 _ => return Err((line, format!("a lane strip takes gain, pan, mute and solo, not `{key}`"))),
             }
         }

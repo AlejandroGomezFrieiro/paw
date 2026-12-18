@@ -43,12 +43,12 @@ local record M
   discard: boolean
   alive: function(pid: integer, started?: integer): boolean
   wait: function()
-  flush: function()
   file: function(): string
   copy: function(force?: boolean): string
   left_behind: function(): {Choice}
   source: function(): string
   recover: function(file: string, opts?: RecoverOptions)
+  open_json: function(path: string, open: function(folder: string))
   alternatives: function(path: string): {Alternative}
   offer: function(path: string, err: string): integer
   orphan_takes: function(): {Take}

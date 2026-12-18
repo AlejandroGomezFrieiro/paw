@@ -361,7 +361,7 @@ test("the cursor keeps its exact beat and the ruler's column over a long run of 
   T.start()
   paw.ui.focus("arrange")
   paw.project.tempo = 120
-  paw.opt.grid = 0.25
+  paw.opt.grid, paw.opt.zoom = 0.25, 4
   -- A take punched in and out between two grid lines, as a recording leaves it.
   local mic = paw.add_part({ name = "mic" })
   mic.input, mic.armed = "1", true
@@ -394,12 +394,12 @@ test("the cursor keeps its exact beat and the ruler's column over a long run of 
   at("b", 4.375)
   at("zi", 4.375)
   at("2h", 4)
-  at(":zoom 1.4142<CR>", 4)
+  at(":zoom 5.6568<CR>", 4)
   at("8l", 6)
   at("zl", 6)
   at("0", 0)
   -- A tenth of a beat: thirty steps there and back are exact.
-  paw.opt.grid = 0.1
+  paw.opt.grid, paw.opt.zoom = 0.1, 11.3137
   for _ = 1, 30 do
     T.keys("l")
   end

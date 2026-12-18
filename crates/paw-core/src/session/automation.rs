@@ -1,6 +1,6 @@
 //! Automation lanes: adding one, and the ranges of plugin parameters that
 //! the lanes on [`Document`] take. The rest is in
-//! `session/document/automation.rs`.
+//! `document/automation.rs`.
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 
 use super::*;
@@ -80,6 +80,7 @@ impl Session {
         Ok(match kind {
             LaneKind::Volume => Target::Volume,
             LaneKind::Pan => Target::Pan,
+            LaneKind::Mute => Target::Mute,
             LaneKind::Param => {
                 let device = opts.device.context("parameter lanes need a `device`")?;
                 let name = opts.param.as_deref().context("parameter lanes need a `param`")?;

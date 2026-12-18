@@ -2,9 +2,9 @@
 //! no call into Lua.
 //!
 //! At the end of each turn, Lua says whether the kernel can take the keys
-//! of a seat ([`Native`]): the seat is in normal or visual mode with
-//! nothing half typed in Lua, and the focused view is the arrange view,
-//! whose rows the kernel reads in the row map of its window
+//! of each seat in which Lua ran ([`Native`]): the seat is in normal or
+//! visual mode with nothing half typed in Lua, and the focused view is the
+//! arrange view, whose rows the kernel reads in the row map of its window
 //! (`crate::rows`), or the piano roll, whose rows of pitch it reads in the
 //! pitch map of its window. The kernel then takes a count, the keys of a
 //! binding that waits for more keys, a binding that runs a built-in action,
@@ -16,14 +16,15 @@
 //! shape is gone until Lua gives it again at the end of the turn: the key
 //! can change what the next keys of the same turn mean.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Action, Binding, HeadScopes, RowAt, BindingId, Bindings, Done, Edit, Grammar, Mode, Operator, RegisterCommand, Registers, Target};
-use crate::session::LastPaste;
+use crate::session::{LastPaste, RippleMode};
+use crate::closing::Closing;
 use crate::view_state::{SeatId, WindowId};
 
 /// What Lua alone knows of the focused view of a seat, when the kernel
@@ -49,10 +50,10 @@ pub(crate) struct Native {
     /// The window whose scope the view shows: the places of its jump list
     /// keep the scope, and a scroll by bars scrolls it.
     pub window: WindowId,
-    /// `paw.opt.ripple`: a stretch of time that goes or comes pushes what
-    /// follows along.
+    /// `paw.opt.ripple`: what a stretch of time that goes or comes pushes
+    /// along.
     #[serde(default)]
-    pub ripple: bool,
+    pub ripple: RippleMode,
     /// `paw.opt.clip_length`: the length of the clip that `c` makes on a
     /// region with no length, in beats.
     #[serde(default)]
@@ -255,7 +256,10 @@ fn count_digit(key: &str, counting: bool) -> Option<u32> {
 /// and where the last paste went.
 #[derive(Debug, Default)]
 pub(crate) struct Seats {
-    native: HashMap<SeatId, Native>,
+    native: HashMap<SeatId, Rc<Native>>,
+    /// The seats whose last shape from Lua was the piano roll. It stays
+    /// while Lua takes the keys of the seat, as `windows` does.
+    in_roll: HashSet<SeatId>,
     /// The window of the last view that gave each seat a shape. It stays
     /// while Lua takes the keys of the seat, for example while a float
     /// is open.
@@ -304,9 +308,17 @@ impl Seats {
         match native {
             Some(native) => {
                 self.windows.insert(seat, native.window);
-                self.native.insert(seat, native)
+                if native.roll.is_some() {
+                    self.in_roll.insert(seat);
+                } else {
+                    self.in_roll.remove(&seat);
+                }
+                self.native.insert(seat, Rc::new(native))
             }
-            None => self.native.remove(&seat),
+            None => {
+                self.in_roll.remove(&seat);
+                self.native.remove(&seat)
+            }
         };
     }
 
@@ -314,7 +326,7 @@ impl Seats {
     /// read for the cursor is stale until Lua gives the shape again.
     pub(crate) fn forget_cell(&mut self, seat: SeatId) {
         if let Some(native) = self.native.get_mut(&seat) {
-            native.cell = None;
+            Rc::make_mut(native).cell = None;
         }
     }
 
@@ -326,7 +338,19 @@ impl Seats {
 
     /// What Lua said the kernel can do with the keys of `seat`.
     pub(crate) fn native(&self, seat: SeatId) -> Option<&Native> {
-        self.native.get(&seat)
+        self.native.get(&seat).map(Rc::as_ref)
+    }
+
+    /// The last view that gave `seat` a shape is the piano roll, also while
+    /// Lua takes the keys of the seat.
+    pub(crate) fn in_roll(&self, seat: SeatId) -> bool {
+        self.in_roll.contains(&seat)
+    }
+
+    /// The same as [`Seats::native`], shared: a key that runs a built-in
+    /// edit holds it while it borrows the keymap again.
+    pub(crate) fn native_shared(&self, seat: SeatId) -> Option<Rc<Native>> {
+        self.native.get(&seat).cloned()
     }
 
     /// The keys that `seat` typed and that wait in the kernel.
@@ -383,12 +407,15 @@ impl Seats {
             None => self.pasted.remove(&seat),
         };
     }
+}
 
-    /// Forget what a seat that closed typed, what Lua said of it, its
-    /// window, its registers and its last paste.
-    pub(crate) fn close(&mut self, seat: SeatId) {
+impl Closing for Seats {
+    /// Forget what the seat typed, what Lua said of it, its window, its
+    /// registers and its last paste.
+    fn close_seat(&mut self, seat: SeatId) {
         self.pasted.remove(&seat);
         self.native.remove(&seat);
+        self.in_roll.remove(&seat);
         self.windows.remove(&seat);
         self.typing.remove(&seat);
         self.done.remove(&seat);

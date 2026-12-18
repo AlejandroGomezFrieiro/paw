@@ -176,7 +176,7 @@ test("sampler: loading an instrument is one undo step, kept with the project", f
   paw.cmd("undo")
   paw.flush()
   eq(sampler.describe(running(device)).name, "basic", "undo takes the load back")
-  local path = T.scratch .. "/sampler-project.json"
+  local path = T.scratch .. "/sampler-project"
   paw.project.save(path)
   paw.open(path)
   local again = running(sampler.device_of(paw.parts()[1].id))

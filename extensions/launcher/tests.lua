@@ -97,7 +97,7 @@ test("launcher: slots are saved, opened and undone with the project", function()
   launcher.set_quantize("1/4")
   launcher.set_scene_name(3, "Drop")
   api.undo_checkpoint()
-  local path = T.scratch .. "/launcher.json"
+  local path = T.scratch .. "/launcher"
   api.project_save(path)
   paw.project.new()
   api.project_load(path)
@@ -345,7 +345,7 @@ test("launcher: the launcher unloads and loads again, and the project keeps its 
   eq(paw.ui.views:get("session"), nil, "and its view")
   eq(paw.learn.triggers:get("launch"), nil, "and its controller buttons")
   eq(#api.cue_list(t.id), 1, "the clip stays in the project")
-  local path = T.scratch .. "/launcher-without.paw"
+  local path = T.scratch .. "/launcher-without"
   api.project_save(path)
   api.project_load(path)
   eq(#api.cue_list(api.part_list()[1]), 1, "and is saved and opened without the extension")

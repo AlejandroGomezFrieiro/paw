@@ -1,15 +1,13 @@
--- TOML for the articulation maps, read and written by the core
--- (`paw.toml`, `paw.api.toml_decode`): what the maps need of it by name.
+-- What the articulation maps need of TOML beside the core's reader and
+-- writer (`paw.toml.decode`, `paw.toml.encode`): the order of the keys, and
+-- one value on one line.
 --
---   local t, err = toml.parse(text)     -- a table, or nil and "line 4: why"
---   toml.keys(t)                        -- its keys in the order written
+--   toml.keys(t)                        -- the keys of paw.toml.decode's table in the order written
 --   toml.key("col-legno")               -- a key as TOML writes it
 --   toml.inline({ m2 = "11.0" }, order) -- a value on one line
 local M = {}
 
-M.parse = paw.toml.decode
-
---- The keys of a table `parse` made, in the order they were written (a
+--- The keys of a table that `paw.toml.decode` made, in the order they were written (a
 --- map's articulations are numbered in that order); others by name.
 function M.keys(t)
   local meta = getmetatable(t)

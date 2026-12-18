@@ -58,11 +58,6 @@ local type registry = require("paw.registry")
 local events = require("paw.events")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type UiModule = require("paw.ui")
-local type LayoutModule = require("paw.layout")
-local type LimitModule = require("paw.limit")
 
 local type View = contracts.View
 local type Window = contracts.Window
@@ -72,12 +67,6 @@ local type MouseEvent = contracts.MouseEvent
 local type HitPlace = contracts.HitPlace
 local type Pixels = contracts.StripPixels
 local type CanvasOp = types.CanvasOp
-
--- What this module reads of `paw`, which paw/init.lua makes, and of the
--- modules that it calls (paw/layout.tl, paw/panes.tl, paw/mouse.tl,
--- paw/ui.tl, paw/keymap.tl): their parts that it uses. It keeps a window
--- of the layout as a `contracts.Window`. paw/panes.tl names this module's
--- types, so this one cannot name its.
 
 --- A tree of windows of a tab (paw/layout.tl), which this module only
 --- passes on.
@@ -146,25 +135,6 @@ local record Ui
   close: function()
   visible: function(name: string): boolean
 end
-
-local record Panes
-  stays: {string: boolean}
-  cells: function(): types.Size
-end
-
-local record Mouse
-  to_view: function(view: View, e: MouseEvent): boolean
-end
-
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  layout: LayoutModule
-  panes: Panes
-  mouse: Mouse
-  limit: LimitModule
-end
-local paw = (_G as {string: Paw}).paw
 
 -- The parts of LuaJIT that Teal's library of Lua 5.1 does not have.
 local record Bit
@@ -661,8 +631,9 @@ end
 
 --- A glyph of a music font (SMuFL) with its origin at `x, y`: `size` is
 --- the font's em in pixels (four staff spaces), `codepoint` the glyph's,
---- `colour` as for the rest, `font` the font's name (Leland when nil). Left
---- out when it is wholly outside the painter, by its em.
+--- `colour` as for the rest, `font` the font's name: Leland when nil,
+--- Bravura or Petaluma, and an error for any other. Left out when it is
+--- wholly outside the painter, by its em.
 function Painter:glyph(x: number, y: number, size: number, codepoint: integer, colour: string, font?: string)
   local x0, y0 = self:origin_x() + x, self:origin_y() + y
   if

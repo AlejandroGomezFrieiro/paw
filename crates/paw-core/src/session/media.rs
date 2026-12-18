@@ -23,7 +23,6 @@
 use crate::events::{KernelEvent as E, MediaMissing};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
@@ -33,14 +32,15 @@ use super::files_watch::{OwnFile, OwnWrites};
 use super::folder::{MEDIA_DIR, MEDIA_FILE, PROJECT_FILE};
 use crate::clock::Agenda;
 use crate::media::hash::Hashing;
-use crate::media::{Changed, MediaTable, SourceHash, Sources};
-use crate::model::{Clip, ClipContent, Project};
+use crate::media::{Changed, MediaTable, Sources};
+use crate::model::{ClipContent, Project, SourceHash};
 
 mod files;
 mod finder;
 
 pub(crate) use files::{derived_files, files, for_file, map_files, part_files};
-use files::{project_dir, sources_of, tidy};
+use files::{project_dir, sources_of};
+use super::folder::tidy;
 use finder::{Finder, Found};
 
 /// A file that the clips of the project play (`paw.api.media_list`).
@@ -299,11 +299,7 @@ impl Session {
         for path in files {
             self.sounds.audio.forget(path);
         }
-        let plays_one = |clip: &Arc<Clip>| {
-            matches!(clip.playable(), Some(ClipContent::Audio { file, .. }) if files.contains(file))
-        };
-        self.engine.mirror.forget(|synced| super::editing::build_again(synced, plays_one));
-        self.engine.mirror.map.replay_files(files);
+        self.engine.mirror.resend_files(files);
         self.doc.dirty = true;
     }
 
@@ -392,6 +388,11 @@ impl Session {
             .collect()
     }
 
+    /// How many times the pages of the loaded sound `file` were given back.
+    pub(crate) fn media_releases(&self, file: &Path) -> u64 {
+        self.sounds.audio.releases(file)
+    }
+
     /// Every file the project's clips play.
     pub(crate) fn media_list(&self) -> Vec<MediaFile> {
         let dir = self.opened.path.as_deref().map(|p| tidy(&project_dir(p)));
@@ -430,7 +431,7 @@ impl Session {
             bail!("{}", other_sound(from, &to));
         }
         let clips = self.doc.edit(|p| Ok(map_files(p, |f| (f == from).then(|| to.clone()))))?;
-        let dir = to.parent().map(Path::to_path_buf).unwrap_or_default();
+        let dir = crate::session::folder::dir_of(&to);
         let mut result = self.media_search(&dir)?;
         result.clips = Some(clips);
         Ok(result)
@@ -576,7 +577,7 @@ fn other_sound(missing: &Path, other: &Path) -> String {
 fn copy_into(file: &Path, dir: &Path, sources: &mut Sources, own: &OwnWrites) -> Result<PathBuf> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let name = file.file_name().context("a file to copy needs a name")?.to_string_lossy().into_owned();
-    let (stem, ext) = crate::names::split_ext(&name);
+    let (stem, ext) = paw_types::names::split_ext(&name);
     let size = std::fs::metadata(file)?.len();
     let same = (1..)
         .map(|n| if n == 1 { dir.join(&name) } else { dir.join(format!("{stem}-{n}{ext}")) })

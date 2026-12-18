@@ -30,15 +30,12 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local type types = require("paw.types")
+local type objects = require("paw.objects")
 local type Attr = types.NoteAttr
 local api = require("paw.api")
+local kernel = require("paw.events.kernel")
 local util = require("paw.util")
 local note_lists = require("paw.notes")
-local type Untyped = require("paw.untyped")
-
--- The `paw` global, for its parts still written in Lua. This module is a
--- part of the global's types, so it takes the global as `Untyped`.
-local paw = (_G as {string: Untyped}).paw
 
 local record M
   -- The shape of a file, in ticks, as `parse` gives it and `encode` takes it.
@@ -171,7 +168,7 @@ local record M
   --- whether to bring the tempo map in.
   record ImportOptions
     start: number
-    part: Untyped | integer
+    part: objects.Part | integer
     tempo: boolean
   end
 
@@ -181,7 +178,7 @@ local record M
   --- what it plays, through its modifier stacks; with `source`, its notes
   --- as they are kept.
   record ExportOptions
-    parts: {Untyped | integer}
+    parts: {objects.Part | integer}
     clips: {integer}
     from: number
     to: number
@@ -190,7 +187,7 @@ local record M
 
   --- What `open` gives: the parts made, the notes, and what was left out.
   record Opened
-    parts: {Untyped}
+    parts: {objects.Part}
     notes: integer
     skipped: string
   end
@@ -198,8 +195,8 @@ local record M
   --- What `import` gives: the parts and clips made, the notes, and what
   --- was left out.
   record Imported
-    parts: {Untyped}
-    clips: {Untyped}
+    parts: {objects.Part}
+    clips: {objects.Clip}
     notes: integer
     skipped: string
   end
@@ -215,23 +212,11 @@ local type Track = M.Track
 local type File = M.File
 local type Part = M.Part
 
--- What this module reads and sets of the modules still written in Lua.
-local record Cursor
-  beat: number
-end
 local record Device
   kind: string
 end
-local record TempoPoint
-  beat: number
-  bpm: number
-  ramp: boolean
-end
-local record SignaturePoint
-  beat: number
-  num: integer
-  den: integer
-end
+local type TempoPoint = types.TempoPoint
+local type SignaturePoint = types.SigPoint
 M.extensions = {"mid", "midi", "smf", "kar"}
 
 --- True if a path names a MIDI 2.0 clip file (`.midi2`), from its ending.
@@ -245,7 +230,7 @@ M.document = nil
 --- Open a MIDI 2.0 clip file alone, as a new project with no file: one
 --- part that plays it on the default instrument, the clip, and the piano
 --- roll on it. `:w` writes the clip back to its file. Returns the clip.
-function M.open_clip(path: string): Untyped, types.Midi2Clip
+function M.open_clip(path: string): objects.Clip, types.Midi2Clip
   local read = api.midi2_read(path)
   local name: string = (path:match("([^/]+)$") or path):gsub("%.[^.]+$", "")
   api.project_new()
@@ -257,14 +242,14 @@ function M.open_clip(path: string): Untyped, types.Midi2Clip
       name = name,
       start = 0,
       length = read.length > 0 and read.length or nil,
-      notes = read.notes,
+      notes = read.notes as {objects.NoteInput},
       controls = read.controls,
     }
   )
   api.undo_reset()
   M.document = {path = path, clip = clip.id as integer}
   paw.cursor.set_part(part)
-  (paw.cursor as Cursor).beat = 0
+  paw.cursor.beat = 0
   -- `project_new` above says `project.loaded` later: this clip stays open.
   M.document.opening = true
   pcall(paw.editor.open, clip)
@@ -283,7 +268,7 @@ function M.write_clip(): string
 end
 
 paw.on(
-  "project.loaded",
+  kernel.project_loaded,
   function()
     if M.document and M.document.opening then
       M.document.opening = nil
@@ -295,7 +280,7 @@ paw.on(
 
 --- Bring a MIDI 2.0 clip file in as a clip that refers to it, on a part at
 --- a beat. The first edit makes it the project's own. Returns the clip.
-function M.import_clip(path: string, part: Untyped, start: number): Untyped
+function M.import_clip(path: string, part: objects.Part, start: number): objects.Clip
   return part:add_clip({file = path, start = start})
 end
 
@@ -1007,7 +992,7 @@ end
 
 --- A clip (as `part:add_clip` takes it) from a part, its file beats moved
 --- by `at`: whole bars of the file from the first event to the last.
-local function clip_of(file: File, part: Part, at: number): types.ClipOptions
+local function clip_of(file: File, part: Part, at: number): objects.ClipInput
   local ppq = file.ppq
   local first, last: number, number = math.huge, 0
   for _, n in ipairs(part.notes) do
@@ -1048,7 +1033,9 @@ local function clip_of(file: File, part: Part, at: number): types.ClipOptions
     end
     controls[i] = control
   end
-  return {start = at + from, length = to - from, name = part.name, notes = notes, controls = controls}
+  return {
+    start = at + from, length = to - from, name = part.name, notes = notes as {objects.NoteInput}, controls = controls
+  }
 end
 
 local function stem(path: string): string
@@ -1073,12 +1060,12 @@ local function put_tempo_map(file: File, at: number)
   local tempos, signatures = tempo_map(file, at)
   local keep_t: {TempoPoint} = {}
   local keep_s: {SignaturePoint} = {}
-  for _, t in ipairs(paw.tempo.points() as {TempoPoint}) do
+  for _, t in ipairs(paw.tempo.points()) do
     if t.beat < at - 1e-9 then
       keep_t[#keep_t + 1] = {beat = t.beat, bpm = t.bpm, ramp = t.ramp}
     end
   end
-  for _, s in ipairs(paw.tempo.signatures() as {SignaturePoint}) do
+  for _, s in ipairs(paw.tempo.signatures()) do
     if s.beat < at - 1e-9 then
       keep_s[#keep_s + 1] = {beat = s.beat, num = s.num, den = s.den}
     end
@@ -1105,8 +1092,8 @@ end
 
 --- Add the parts of a file as parts below `index` (nil: at the end), each
 --- with its clip at `at`. Returns the parts.
-local function add_parts(file: File, data: {Part}, at: number, index: integer): {Untyped}
-  local made: {Untyped} = {}
+local function add_parts(file: File, data: {Part}, at: number, index: integer): {objects.Part}
+  local made: {objects.Part} = {}
   for i, d in ipairs(data) do
     local part = paw.add_part({name = d.name, index = index and index + i or nil})
     if d.drums then
@@ -1249,9 +1236,9 @@ function M.import(path: string, opts?: M.ImportOptions): M.Imported
   if not file then
     error(why, 0)
   end
-  local at = opts.start or (paw.cursor as Cursor).beat
+  local at = opts.start or paw.cursor.beat
   local given = opts.part
-  local part: Untyped = given is Untyped and given or given and paw.part(given) or nil
+  local part: objects.Part = given is integer and paw.part(given) or given as objects.Part
   local data = M.parts(file, part ~= nil)
   if #data == 0 then
     error("there are no notes in it", 0)
@@ -1259,8 +1246,8 @@ function M.import(path: string, opts?: M.ImportOptions): M.Imported
   if opts.tempo then
     put_tempo_map(file, at)
   end
-  local parts: {Untyped} = {}
-  local clips: {Untyped} = {}
+  local parts: {objects.Part} = {}
+  local clips: {objects.Clip} = {}
   if part then
     local clip = clip_of(file, data[1], at)
     clip.name = stem(path)
@@ -1300,7 +1287,7 @@ end
 
 --- The channel a part's notes go out on when they do not say: 10 for a
 --- part whose instrument is a drum machine, else 1 (counting from 0 here).
-local function default_channel(part: Untyped): integer
+local function default_channel(part: objects.Part): integer
   local drums = drum_machines()
   for _, device in ipairs(part:devices() as {Device}) do
     if drums[device.kind] then
@@ -1312,7 +1299,7 @@ end
 
 --- The tempo map in ticks; a ramp is written as a step every sixteenth.
 local function export_tempos(to: number): {M.Tempo}
-  local points = paw.tempo.points() as {TempoPoint}
+  local points = paw.tempo.points()
   local out: {M.Tempo} = {}
   for i, t in ipairs(points) do
     out[#out + 1] = {tick = t.beat * EXPORT_PPQ, bpm = t.bpm}
@@ -1345,7 +1332,9 @@ end
 --- The notes and moves that a MIDI clip gives an export: what it plays,
 --- through its modifier stacks, or with `source` its notes as kept. Each
 --- modifier that passes its notes through goes into `lost.waits`.
-local function clip_content(clip: Untyped, c: types.Clip, source: boolean, lost: M.Lost): {types.Note}, {types.Control}
+local function clip_content(
+  clip: objects.Clip, c: types.Clip, source: boolean, lost: M.Lost
+): {types.Note}, {types.Control}
   if source then
     return api.clip_notes(c.id), c.control_count > 0 and api.clip_controls(c.id) or {}
   end
@@ -1356,11 +1345,13 @@ local function clip_content(clip: Untyped, c: types.Clip, source: boolean, lost:
   return played.notes, played.controls
 end
 
-local function export_part(part: Untyped, opts: M.ExportOptions, only: {integer: boolean}, lost: M.Lost): Track, number
+local function export_part(
+  part: objects.Part, opts: M.ExportOptions, only: {integer: boolean}, lost: M.Lost
+): Track, number
   local out: Track = {name = part.name as string, notes = {}, controls = {}}
   local channel = default_channel(part)
   local last: number = 0
-  for _, clip in ipairs(part:clips() as {Untyped}) do
+  for _, clip in ipairs(part:clips()) do
     local c = clip:get() as types.Clip
     if c.kind == "midi" and not c.muted and (not only or only[clip.id as integer]) then
       local notes, controls = clip_content(clip, c, opts.source, lost)
@@ -1471,7 +1462,7 @@ end
 --- number of notes written.
 function M.export(path: string, opts?: M.ExportOptions): integer
   opts = opts or {}
-  local parts: {Untyped} = {}
+  local parts: {objects.Part} = {}
   local only: {integer: boolean}
   if opts.clips then
     only = {}
@@ -1487,10 +1478,10 @@ function M.export(path: string, opts?: M.ExportOptions): integer
     end
   elseif opts.parts then
     for _, t in ipairs(opts.parts) do
-      parts[#parts + 1] = t is Untyped and t or paw.part(t)
+      parts[#parts + 1] = t is integer and paw.part(t) or t as objects.Part
     end
   else
-    parts = paw.parts() as {Untyped}
+    parts = paw.parts()
   end
   local file: File = {
     format = 1, ppq = EXPORT_PPQ, tracks = {{name = api.project_get().name}}, signatures = {}, keys = {}, markers = {}
@@ -1507,7 +1498,7 @@ function M.export(path: string, opts?: M.ExportOptions): integer
     end
   end
   file.tempos = export_tempos(last)
-  for _, s in ipairs(paw.tempo.signatures() as {SignaturePoint}) do
+  for _, s in ipairs(paw.tempo.signatures()) do
     file.signatures[#file.signatures + 1] = {tick = s.beat * EXPORT_PPQ, num = s.num, den = s.den}
   end
   local given = api.project_get as function(string): {types.KeyChange}

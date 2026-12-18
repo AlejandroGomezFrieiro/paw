@@ -16,8 +16,6 @@ groma:
       file: crates/paw-core/src/session/panic.rs
     - scanner: rust
       file: crates/paw-core/src/safe.rs
-    - scanner: rust
-      file: crates/paw-core/src/clipfile.rs
   group: Project model and files
   technology: Rust, serde_json, MIDI 2.0 Clip File
 description: Opens and saves a project as a folder of text files, safely, and notices outside changes.

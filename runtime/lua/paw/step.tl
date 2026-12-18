@@ -28,6 +28,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local fs = require("paw.fs")
 local songmaster = require("paw.songmaster")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
@@ -37,25 +38,7 @@ local seats = require("paw.seats")
 local music = require("paw.music")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type KeymapModule = require("paw.keymap")
-local type CursorModule = require("paw.cursor")
-local type UiModule = require("paw.ui")
-local type PickModule = require("paw.pick")
-
---- The part of `paw.audio` (paw/audio.lua) that step input calls.
-local record Audio
-  pick: function(part: integer, groups?: {string})
-end
-
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  audio: Audio
-  cursor: CursorModule
-  ui: UiModule
-  pick: PickModule
-end
-local paw = (_G as {string: Paw}).paw
+local type GrabModule = require("paw.grab")
 
 --- What step input listens to: the port (nil for every port) and the
 --- channel (nil for every channel) of the MIDI input of `part`.
@@ -65,8 +48,23 @@ local record Listen
   channel: integer
 end
 
+local type Source = contracts.StepSource
+--- A control and what it does, as `paw.step.bindings()` gives it:
+--- `action`, or what `StepDo` says. `saved` when it is in the file of
+--- the controls (`:step.learn`, or the default of the pedal), not from
+--- Lua.
+local record Binding
+  source: Source
+  action: string
+  keys: string
+  down: string
+  held: string
+  saved: boolean
+end
+
 local record M
   type Listen = Listen
+  type Binding = Binding
   --- Where the controls are kept: `state_dir/step-controls.json`; nil
   --- with --clean (`M.use`).
   file: string
@@ -96,8 +94,6 @@ local sounding: integer
 
 -- Controls of the controller --------------------------------------------------
 
-local type Source = contracts.StepSource
-local type Binding = contracts.StepBinding
 local type Action = contracts.StepAction
 
 -- The actions of a target, in the order `Tab` gives them.
@@ -194,7 +190,7 @@ end
 
 --- What a control does, in words: "rest", "keys =8t", "rest, tie while
 --- keys are held".
-function M.action_text(b: contracts.StepBinding): string
+function M.action_text(b: Binding): string
   if b.keys then
     return "keys " .. b.keys
   elseif b.action then
@@ -319,14 +315,10 @@ local function write()
     end
   end
   local data: SavedFile = {bindings = list}
-  pcall(api.fs_mkdir, M.file:match("^(.*)/[^/]*$") or ".")
-  local handle = io.open(M.file .. ".tmp", "wb")
-  if not handle then
-    return paw.notify("step controls: cannot write " .. M.file, "warn")
+  local ok, why = fs.write_json(M.file, data)
+  if not ok then
+    return paw.notify("step controls: " .. why, "warn")
   end
-  handle:write(api.json_encode(data, true))
-  handle:close()
-  os.rename(M.file .. ".tmp", M.file)
 end
 
 local function read(): {Saved}
@@ -405,7 +397,7 @@ function M.unbind(source: contracts.StepSource): boolean
 end
 
 --- The controls, each `{ source, action, keys, down, held, saved }`.
-function M.bindings(): {contracts.StepBinding}
+function M.bindings(): {Binding}
   local out: {Binding} = {}
   for i, b in ipairs(bindings) do
     local s = b.source
@@ -679,6 +671,17 @@ local function control(e: types.MidiEvent, t: contracts.StepTarget): boolean
   return true
 end
 
+--- The grab of the keys while `:step.learn` waits: the keys of the
+--- computer wait too.
+local learn_grab: GrabModule.Grab
+
+local function end_learn_grab()
+  if learn_grab then
+    learn_grab:release()
+    learn_grab = nil
+  end
+end
+
 -- The wait of `:step.learn`: the next key, pad or pedal pressed is bound,
 -- by its port, channel and note or cc. True when it took the event.
 local function learned(e: types.MidiEvent): boolean
@@ -696,9 +699,7 @@ local function learned(e: types.MidiEvent): boolean
     source.note = e.pitch
   end
   M.learning = nil
-  if paw.ui.grabber then
-    paw.ui.grabber = nil
-  end
+  end_learn_grab()
   local ok, err = pcall(add, source, action, true) as (boolean, string)
   if not ok then
     paw.notify("step.learn: " .. tostring(err), "error")
@@ -820,7 +821,7 @@ function M.learn_cancel()
     return
   end
   M.learning = nil
-  paw.ui.grabber = nil
+  end_learn_grab()
   paw.notify("step.learn: stopped")
   api.ui_redraw()
 end
@@ -840,9 +841,9 @@ function M.learn(action: string)
     return paw.notify("step.learn: no action " .. tostring(action) .. " (<Tab> lists them)", "error")
   end
   M.learning = action
-  paw.ui.grabber = waiting
+  end_learn_grab()
+  learn_grab = paw.ui.grab(waiting, M.learn_cancel)
   paw.notify("step.learn: press a key, pad or pedal of the controller for " .. action .. " (<Esc> stops)")
-  api.ui_redraw()
 end
 
 commands.define(

@@ -336,7 +336,7 @@ lanes.define(
     short = function(): string return "note" end,
     before = "producer",
     used = function(clip: objects.Clip): {Lane} return controls.singer(clip:get()) and {{kind = "note"}} or {} end,
-    draw = noteline.draw,
+    here = noteline.here,
     describe = describe_note_line,
     scope = "pianoroll.lane.noteline",
   }
@@ -793,9 +793,9 @@ local function to_same_note(dir: integer): function(contracts.KeyContext)
   end
 end
 
-map(")n", to_same_note(1), {view = "pianoroll", desc = "The next note of the same pitch", motion = true, jump = true})
+map("]n", to_same_note(1), {view = "pianoroll", desc = "The next note of the same pitch", motion = true, jump = true})
 map(
-  "(n", to_same_note(-1), {view = "pianoroll", desc = "The note of the same pitch before", motion = true, jump = true}
+  "[n", to_same_note(-1), {view = "pianoroll", desc = "The note of the same pitch before", motion = true, jump = true}
 )
 
 return M

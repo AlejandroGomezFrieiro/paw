@@ -131,7 +131,7 @@ A part has clips on the timeline and a chain of devices. The first device is an 
 5. `l` makes the note one step longer, so `4l` makes one beat. `<CR>` keeps the note and starts the next note at its end, one step long, so `3l` makes it one beat. `2+` moves the note up two semitones. Press `4l`, `<CR>`, `2+`, `3l`, `<CR>`, `2+`, `3l` and `<Esc>`. <span data-paw-keys='["4l",400,"&lt;CR&gt;",400,"2+",400,"3l",400,"&lt;CR&gt;",400,"2+",400,"3l",400,"&lt;Esc&gt;"]' data-paw-state='{"lesson":3,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - *Hint:* The notes that you draw are green, and `<Esc>` writes them. `h` makes a note shorter, and `j` moves it down.
    - ✓ The clip has three notes, C, D and E, and paw wrote them when you left insert mode.
-6. Press `<C-w>p` to return to the arrange view, which is the previous window. `<Esc>` does not leave the piano roll, and the same is true in every view. <span data-paw-keys='["&lt;C-w&gt;p"]' data-paw-state='{"lesson":3,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
+6. Press `zw` to go up to the arrange view. Its cursor goes to the time of the piano roll. `<Esc>` does not leave the piano roll, and the same is true in every view. <span data-paw-keys='["zw"]' data-paw-state='{"lesson":3,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ The arrange view gets the keys again, in NORMAL mode.
 7. Press `<Space><Space>` to hear your notes with the drums. Press `<Space><Space>` again to stop.
    - ✓ You heard the bass line that you wrote.
@@ -416,14 +416,14 @@ Automation changes a fader, or a parameter, over time. The mixer shows one colum
    - ✓ The mixer gets the keys, and the master is on the right.
 2. In the mixer, `h` and `l` select a strip, and the cursor starts on its fader. `-` and `+` change the row under the cursor by 1 dB. Press `l` to go to Bass, then press `-` three times. <span data-paw-keys='["l",400,"-",400,"-",400,"-"]' data-paw-state='{"lesson":10,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ Bass is at -7 dB, which is 3 dB lower than before. `3-` or `3<C-x>` does the same in one step.
-3. `]` and `[` pan the strip to the right and to the left, at each row of the strip. Press `]` three times. <span data-paw-keys='["]",400,"]",400,"]"]' data-paw-state='{"lesson":10,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
+3. `}` and `{` pan the strip to the right and to the left, at each row of the strip. Press `}` three times. <span data-paw-keys='["}",400,"}",400,"}"]' data-paw-state='{"lesson":10,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ Bass is a little to the right.
 4. `s` solos a part, so you hear only the soloed parts. Press `<Space><Space>` to play and `s` to hear Bass alone. Press `s` again to hear all parts, and `<Space><Space>` to stop.
    - ✓ With solo, you can listen to one part closely, and solo does not change the mix.
 5. `M` mutes a part. Press `l` to go to Keys, and `M` to mute it. <span data-paw-keys='["l",400,"M"]' data-paw-state='{"lesson":10,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ Keys is muted, and its `M` is lit.
 6. Press `M` again to unmute Keys, and press `<C-w>c` to close the mixer. <span data-paw-keys='["M",400,"&lt;C-w&gt;c"]' data-paw-state='{"lesson":10,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
-   - ✓ The arrange view gets the keys again, and the cursor is still on Keys. In the arrange view too, `+` and `-` change the fader, and `]` and `[` change the pan.
+   - ✓ The arrange view gets the keys again, and the cursor is still on Keys. In the arrange view too, `+` and `-` change the fader, and `}` and `{` change the pan.
 7. A bus is a part that other parts play into. Type `:part.add Bus` and press `<CR>` to add one. <span data-paw-keys='[":part.add Bus",400,"&lt;CR&gt;"]' data-paw-state='{"lesson":10,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ A part with the name Bus shows below Keys, and the cursor is on it.
 8. Now send Keys into the bus. Type `/Keys` and `<CR>` to find the part, and then type `:part.output Bus` and `<CR>`. <span data-paw-keys='["/Keys",400,"&lt;CR&gt;",400,":part.output Bus",400,"&lt;CR&gt;"]' data-paw-state='{"lesson":10,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
@@ -602,7 +602,7 @@ In this lesson, we load seven of the extensions that come with paw, and we try o
 
 Much of what paw can do comes from extensions. An extension is a folder of Lua in `extensions/` next to the program, and it uses the same `paw` module as your `init.lua`. `:tutor.try` loads an extension for this session only. To load an extension each time, link its folder into `~/.config/paw/extensions`.
 
-The README.md of each extension describes all that it does. Each extension has its keys under its own prefix, e.g., `))` `((` and `\S` for sections, `gz` for musicops and `\t` for pattern. Moreover, mixdiag uses `<Space>m`, undotree uses `<Space>p` `g-` `g+`, and utau uses `\V`.
+The README.md of each extension describes all that it does. Each extension has its keys under its own prefix, e.g., `]]` `[[` and `\S` for sections, `gz` for musicops and `\t` for pattern. Moreover, mixdiag uses `<Space>m`, undotree uses `<Space>p` `g-` `g+`, and utau uses `\V`.
 
 <span data-paw-open='{"lesson":16,"keys":"&lt;Esc&gt;"}' data-paw-label='Open lesson 16 in paw'></span>
 
@@ -611,7 +611,7 @@ The README.md of each extension describes all that it does. Each extension has i
 2. musicops adds musical operators under `gz`. Type `:tutor.try musicops` and `<CR>`, and press `j` to go to Keys. Then press `gzkic` to move each note of the clip one step up the scale. <span data-paw-keys='[":tutor.try musicops",400,"&lt;CR&gt;",400,"j",400,"gzkic"]' data-paw-state='{"lesson":16,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ The tune is now D E F A F E D, because it moved in C major. `gzh` humanizes, `gzs` strums, and `.` repeats them.
 3. sections gives names to the parts of a song. Type `:tutor.try sections` and `<CR>`, and then press `\Sa`, type `Verse` and press `<CR>` to mark a section at the cursor. <span data-paw-keys='[":tutor.try sections",400,"&lt;CR&gt;",400,"\\Sa",400,"Verse",400,"&lt;CR&gt;"]' data-paw-state='{"lesson":16,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
-   - ✓ Verse shows on the ruler, and `is` is now a text object. `yis` yanks the section on all parts, and `))` goes to the next section.
+   - ✓ Verse shows on the ruler, and `is` is now a text object. `yis` yanks the section on all parts, and `]]` goes to the next section.
 4. undotree shows each state of the project. Type `:tutor.try undotree` and `<CR>`, and press `<Space>pu` to open the undo tree. Look at the tree, and then press `q` to close it. <span data-paw-keys='[":tutor.try undotree",400,"&lt;CR&gt;",400,"&lt;leader&gt;pu",400,"q"]' data-paw-state='{"lesson":16,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ paw keeps each change that you undo, and `g-` and `g+` move through the states in order of time, across branches.
 5. mixdiag measures the mix and shows problems. Type `:tutor.try mixdiag` and `<CR>`, and then press `<Space>ma` to measure the song. <span data-paw-keys='[":tutor.try mixdiag",400,"&lt;CR&gt;",400,"&lt;leader&gt;ma"]' data-paw-state='{"lesson":16,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
@@ -651,7 +651,7 @@ In the practice project, each of the three parts has four clips of one bar. Whil
    - *Hint:* `<Esc>` leaves the line and changes nothing, so you can type `:` and the command again.
    - ✓ Each C4 is now a D4, because `%` was the whole song, and `g` was each match in each bar.
 7. `:g` runs a command on each match. To mute the Bass clips by their name, type `:g/name:b/mute`, and then press `<CR>`. <span data-paw-keys='[":g/name:b/mute",400,"&lt;CR&gt;"]' data-paw-state='{"lesson":17,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
-   - ✓ The four Bass clips are muted. `:g/vel>100/` with no command puts the matches in the quickfix list, where `)q` goes to the next match.
+   - ✓ The four Bass clips are muted. `:g/vel>100/` with no command puts the matches in the quickfix list, where `]q` goes to the next match.
 
 We used `:2,3d`, `:t2 4d`, `:t* volume -=3`, `:%s/c4/d4/g` and `:g/name:b/mute`, which are each a range followed by a command, with one undo step for each.
 

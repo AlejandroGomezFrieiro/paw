@@ -186,13 +186,9 @@ end
 function M.session_file(): string
   local file = session_file_option:get() or ""
   if file ~= "" then
-    return (file:gsub("^~", os.getenv("HOME") or "~"))
+    return paw.util.expand_path(file)
   end
-  local state = os.getenv("XDG_STATE_HOME")
-  if not state or state == "" then
-    state = (os.getenv("HOME") or ".") .. "/.local/state"
-  end
-  return state .. "/paw/tone3000-session.json"
+  return api.env().state_dir .. "/tone3000-session.json"
 end
 
 local function keyring_usable(): boolean

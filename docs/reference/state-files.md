@@ -105,7 +105,7 @@ sessions are in the list of `<Space>fu` and in the undo tree of `extensions/undo
 - `paw.opt.undofile = false` turns the undo file off. Under `--clean`, paw
   reads and writes no undo file.
 - The undo file is not in the project folder, so `git` and copies of the
-  project don't take it. A project kept in one JSON file has no undo file.
+  project don't take it.
 
 ## Recent projects
 

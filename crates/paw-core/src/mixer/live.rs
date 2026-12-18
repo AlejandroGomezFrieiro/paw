@@ -7,6 +7,7 @@
 use paw_scene::cells::{Rect, Style};
 
 use super::{Look, Surface, meter_position, whole};
+use crate::cast;
 use crate::model::Id;
 use crate::painter::meter_style;
 
@@ -74,7 +75,7 @@ impl StripLive {
                             (full.as_str(), style)
                         } else if amount > 0.06 {
                             let n = whole((amount * 8.0 + 0.5).floor()).max(1);
-                            (eighths.get(usize::try_from(n - 1).unwrap_or(0)).map_or(" ", String::as_str), style)
+                            (eighths.get(cast::count(n - 1)).map_or(" ", String::as_str), style)
                         } else if hold_row == Some(from_bottom) {
                             (peak.as_str(), "MeterPeak")
                         } else {
@@ -84,7 +85,7 @@ impl StripLive {
                     }
                 }
                 if levels.clipped {
-                    let lights = usize::try_from(w.min(2)).unwrap_or(0);
+                    let lights = cast::count(w.min(2));
                     surface.text(self.clip, x, y, &upper.repeat(lights), styles("MeterClip"));
                 }
             }

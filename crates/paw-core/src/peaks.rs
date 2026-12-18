@@ -16,7 +16,7 @@ use paw_engine::AudioData;
 
 use crate::bake::key::PeaksParams;
 use crate::bake::{BakeJob, EntryKey, Input, Operation, Output, Stream};
-use crate::media::SourceHash;
+use crate::model::SourceHash;
 
 /// Frames covered by each entry of a [`Summary`].
 const BLOCK: u32 = 256;
@@ -272,7 +272,7 @@ mod tests {
         write(&wav, 0.5);
         let store = Store::new(dir.path().join("bakes"), crate::bake::store::DEFAULT_LIMIT);
         let entries = || store.tidy(&Default::default()).kept;
-        let source = SourceHash::of_file(&wav).unwrap();
+        let source = crate::media::hash::source(&wav).unwrap();
         let first = AudioCache::with_bakes(store.clone()).peaks(&wav, Some(source), 0.0, 4.0, 100, ASK).unwrap();
         assert!((first[50][1] - 0.5).abs() < 0.01, "{:?}", first[50]);
         let one = entries();
@@ -305,7 +305,7 @@ mod tests {
         }
         w.finish().unwrap();
         let store = Store::new(dir.path().join("bakes"), crate::bake::store::DEFAULT_LIMIT);
-        let source = SourceHash::of_file(&wav).unwrap();
+        let source = crate::media::hash::source(&wav).unwrap();
         AudioCache::with_bakes(store.clone()).peaks(&wav, Some(source), 0.0, 1.0, 10, ASK).unwrap();
         std::fs::remove_file(&wav).unwrap();
         let mut cache = AudioCache::with_bakes(store);

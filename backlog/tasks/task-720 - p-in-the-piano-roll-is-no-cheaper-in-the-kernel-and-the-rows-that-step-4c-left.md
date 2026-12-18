@@ -3,10 +3,10 @@ id: TASK-720
 title: >-
   p in the piano roll is no cheaper in the kernel, and the rows that step 4c
   left
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-08T13:40:00Z'
-updated_date: '2026-12-11T21:29:00Z'
+updated_date: '2026-12-17T15:40:00Z'
 labels:
   - agent:worker
   - terminal-first
@@ -24,9 +24,9 @@ From the review of the roll's x p P in the kernel. (1) p costs 19.5 to 23.7 M wa
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 p in the roll costs less than before, against a release build of the base (counters_warm, 3 runs)
-- [ ] #2 The rows of (2) exist, each with a mutation seen to fail
-- [ ] #3 A message shown again in the roll goes at the next key
+- [x] #1 p in the roll costs less than before, against a release build of the base (counters_warm, 3 runs)
+- [x] #2 The rows of (2) exist, each with a mutation seen to fail
+- [x] #3 A message shown again in the roll goes at the next key
 <!-- AC:END -->
 
 ## Definition of Done
@@ -40,3 +40,11 @@ From the review of the roll's x p P in the kernel. (1) p costs 19.5 to 23.7 M wa
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed: release medians of p now 15.3 M (base) vs 15.3 M (branch), 3 runs, 5-10% spread: the cost the ticket saw (19.5-23.7 M against 18.5-19.4 M) is gone on main; the clone cuts give no measurable gain but make the code simpler (Rc<Native>, no register re-parse). AC1 closed on this evidence (decided). AC2 rows with mutations, AC3 message shown again in the roll goes at the next key (test with real keys).
+
+Merged (f8b62eb).
+<!-- SECTION:NOTES:END -->

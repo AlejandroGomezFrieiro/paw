@@ -15,14 +15,13 @@ local M = {}
 
 M.KINDS = { zip = true, rar = true, ["7z"] = true, uar = true, vogeon = true, oudep = true }
 
---- OpenUtau's data folder that singers go to.
+--- OpenUtau's data folder that singers go to: `OpenUtau` beside paw's own
+--- folder in the data directory.
 function M.target(opts)
   if opts and opts.to then return opts.to end
   local dir = engine.openutau_dir()
   if dir then return dir end
-  local data = os.getenv("XDG_DATA_HOME")
-  if not data or data == "" then data = (os.getenv("HOME") or ".") .. "/.local/share" end
-  return data .. "/OpenUtau"
+  return paw.util.dirname(paw.api.env().data_dir) .. "/OpenUtau"
 end
 
 local function is_dir(path)
@@ -45,7 +44,8 @@ function M.install(path, opts)
     local singers = target .. "/Singers"
     local dest = singers .. "/" .. path:match("([^/]+)$")
     if is_dir(dest) then error(path:match("([^/]+)$") .. " is installed already", 0) end
-    pcall(paw.api.fs_mkdir, singers)
+    local made, why_not = paw.fs.ensure_dir(singers)
+    if not made then error("could not install " .. path .. ": " .. why_not, 0) end
     local copied, why = pcall(paw.api.fs_copy, path, dest)
     if not copied or not is_dir(dest) then
       error("could not copy " .. path .. " to " .. singers .. ": " .. tostring(why), 0)

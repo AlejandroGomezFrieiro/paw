@@ -79,7 +79,6 @@ local function move(by)
   return function(ctx)
     panel.row = panel.row + by * (ctx.count or 1)
     panel:current()
-    paw.api.ui_redraw()
   end
 end
 pmap("j", move(1), "Down a check", { motion = true })

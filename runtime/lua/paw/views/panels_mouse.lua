@@ -4,11 +4,12 @@
 -- control follows the pointer as it moves; moves of one control close
 -- together are one undo step.
 local api = paw.api
+local gestures = require("paw.gestures")
 local songmaster = require("paw.songmaster")
 local util = paw.util
 local mouse = paw.mouse
 local menus = require("paw.mouse_menus")
-local A = paw.frontend.act
+local A = gestures.act
 
 local function screen(e) return { x = e.x + (e.view_x or 0), y = e.y + (e.view_y or 0) } end
 
@@ -68,7 +69,7 @@ local function lane_gesture(e)
     else
       gain(util.fader_db(node().gain, node().gain - step))
     end
-    return api.ui_redraw()
+    return
   end
   if e.kind == "move" then
     return mouse.hint(
@@ -78,7 +79,6 @@ local function lane_gesture(e)
   if e.kind ~= "down" or e.button ~= "left" then return end
   paw.cursor.set_part(h.part)
   mixer.lane_strip = id
-  api.ui_redraw()
   local kind = h.kind
   local function said_gain() gain(node().gain) end
   if kind == "fader" then
@@ -123,7 +123,7 @@ local function strip_gesture(_, e)
     else
       A.set_volume(id, api.part_get(id, "volume") - step)
     end
-    return api.ui_redraw()
+    return
   end
   if e.kind == "move" then
     local t = api.part_get(id)
@@ -143,7 +143,7 @@ local function strip_gesture(_, e)
   if not songmaster.is(id) then paw.cursor.set_part(id) end
   if e.button == "left" and h.kind == "peak" then
     paw.draw.clear_peak(id)
-    return api.ui_redraw()
+    return
   end
   if e.button == "left" and h.kind == "output" then return paw.commands.exec("part.output") end
   if e.button == "right" then
@@ -251,10 +251,7 @@ local device_hints = {
 }
 
 --- Choose a row of the panel, as `j` `k` do.
-local function choose(index)
-  devices:set_row(index)
-  api.ui_redraw()
-end
+local function choose(index) devices:set_row(index) end
 
 --- Every part of the panel (paw/views/devices.lua marks them) answers the
 --- pointer the same in the terminal and in a window: the wheel moves the
@@ -270,7 +267,7 @@ local function device_gesture(self, e)
     else
       self:set_row(self.row + step)
     end
-    return api.ui_redraw()
+    return
   end
   if e.kind == "move" then return mouse.hint(device_hints[h.kind]) end
   if e.kind ~= "down" then return end
@@ -372,7 +369,6 @@ local function device_gesture(self, e)
   elseif kind == "send_remove" then
     A.remove_send(h.part, h.index)
   end
-  api.ui_redraw()
 end
 
 devices.gestures = {}

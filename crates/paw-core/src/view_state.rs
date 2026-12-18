@@ -35,6 +35,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::clipfile::TPQ;
+use crate::closing::Closing;
 use crate::events::{CursorMoved, KernelEvent, ModeChanged, OptionChanged, ViewScrolled};
 use crate::keymap::Mode;
 use crate::model::Id;
@@ -47,7 +48,7 @@ pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
 pub(crate) use open_rows::{OpenKind, OpenRows};
 pub(crate) use roll::{FoldMode, Look, PitchFolds, RollCursor, RollWindow};
 use roll::RollWindows;
-pub(crate) use scope::{GROUP_DEPTH, Levels, ScopeKind, ScopeLevel, group_of, is_group, parts_of};
+pub(crate) use crate::model::scope::{GROUP_DEPTH, Levels, ScopeKind, ScopeLevel, group_of, is_group, parts_of};
 use scope::Scopes;
 pub(crate) use selection::{GridRegion, GrowShape, MemberShape, MemberSplice, RegionMade, SelectionMember, SelectionGrow, SelectionFamily, SelectionHead, SelectionPlace, SelectionSet, Selections, ViewCursor};
 pub(crate) use visual::VisualAt;
@@ -355,6 +356,31 @@ const SELECTION_CHANGED: &str = "selection.changed";
 const OPTION_CHANGED: &str = "option.changed";
 const MODE_CHANGED: &str = "mode.changed";
 
+impl Closing for ViewStates {
+    /// Forget the scrolls of the window, its state of the piano roll and
+    /// its row of the mixer.
+    fn forget_window(&mut self, seat: SeatId, window: WindowId) {
+        let Some(state) = self.seats.get_mut(&seat) else { return };
+        let scrolls = state.scrolls.len();
+        state.scrolls.retain(|key, _| key.window != window);
+        let rolled = state.rolls.forget(window);
+        let mixed = state.mixer_rows.remove(&window).is_some();
+        if rolled || mixed || state.scrolls.len() != scrolls {
+            self.view_revision += 1;
+        }
+    }
+
+    /// Forget the state of the seat. The instance keeps its own.
+    fn close_seat(&mut self, seat: SeatId) {
+        if seat != 0 {
+            self.seats.remove(&seat);
+        }
+        if self.seat == seat {
+            self.enter(0);
+        }
+    }
+}
+
 impl ViewStates {
     /// Make it the turn of `seat`. A new seat starts with the cursor and
     /// the scopes of the instance, with no event.
@@ -365,16 +391,6 @@ impl ViewStates {
         }
         self.seat = seat;
         self.seat_mut();
-    }
-
-    /// Forget the state of a seat that closed. The instance keeps its own.
-    pub(crate) fn close(&mut self, seat: SeatId) {
-        if seat != 0 {
-            self.seats.remove(&seat);
-        }
-        if self.seat == seat {
-            self.enter(0);
-        }
     }
 
     fn seat_mut(&mut self) -> &mut Seat {

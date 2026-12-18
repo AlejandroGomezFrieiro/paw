@@ -200,7 +200,6 @@ function view:on_key(key)
     paw.ui.close()
   end
   self.sel = paw.util.clamp(self.sel, 1, math.max(1, #self.order))
-  api.ui_redraw()
 end
 
 function view:on_mouse(event)
@@ -210,7 +209,6 @@ function view:on_mouse(event)
       if c == row.conflict then self.sel = i end
     end
   end
-  api.ui_redraw()
 end
 
 paw.ui.view("projmerge", view)

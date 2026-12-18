@@ -28,6 +28,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local consts = require("paw.types.consts")
 local registry = require("paw.registry")
 local util = require("paw.util")
@@ -40,15 +41,10 @@ local selection = require("paw.selection")
 local described = require("paw.view")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local type KeymapModule = require("paw.keymap")
 local type objects = require("paw.objects")
-local type CursorModule = require("paw.cursor")
-local type AddressModule = require("paw.address")
 local type QfModule = require("paw.qf")
-local type AttrModule = require("paw.attr")
 local type EditModule = require("paw.edit")
-local type GroupsModule = require("paw.groups")
 local type UiModule = require("paw.ui")
 local editor = require("paw.editor")
 
@@ -141,42 +137,12 @@ local type NoteLayer = contracts.NoteLayer
 local type Arrange = contracts.ArrangeView
 local type ArrangeLayer = contracts.ArrangeLayer
 
---- paw/scope.tl, the part of it that this module reads.
-local record ScopeLevel
-  id: integer
-end
-local record Scope
-  parts: function(): {integer}
-  span: function(): number, number
-  bar_offset: function(): integer
-  nest: function(): ScopeLevel
-end
-
 --- paw/views/cmdline.lua, as far as this module calls it.
 local record Cmdline
   read_value: function(text: string, now: number): number
   ask_key: function(prompt: string, on_key: function(key: string))
 end
 
-local type MarksModule = require("paw.marks")
-local record Paw is partial.Paw
-  keymap: KeymapModule
-  ui: UiModule
-  cursor: CursorModule
-  address: AddressModule
-  qf: QfModule
-  attr: AttrModule
-  edit: EditModule
-  groups: GroupsModule
-  time: objects.Time
-  clip: function(id: integer): objects.Clip
-  part: function(which: number | string): objects.Part
-  restore_part: function(snap: objects.PartSnapshot, index?: integer): objects.Part
-  restore_clip: function(snap: ClipSnapshot, part: integer | objects.Part): objects.Clip
-  scope: Scope
-  marks: MarksModule
-end
-local paw = (_G as {string: Paw}).paw
 local opt = options.opt
 
 local function keymap(): KeymapModule
@@ -210,10 +176,6 @@ local record M
 end
 
 options.define("gdefault", false) -- `:s` changes every match without `g`, and only the first of each bar with it
-
-local function plural(n: integer, word: string): string
-  return n .. " " .. word .. (n == 1 and "" or "s")
-end
 
 local fail = util.fail
 
@@ -522,7 +484,7 @@ local function part_index(p: types.ExPart): integer
   end
   n = n + math.tointeger(p.by)
   if n < 1 or n > #list then
-    fail("`t%s`: there %s %s", p.text, #list == 1 and "is" or "are", plural(#list, "part"))
+    fail("`t%s`: there %s %s", p.text, #list == 1 and "is" or "are", util.amount(#list, "part"))
   end
   return n
 end
@@ -680,11 +642,11 @@ function M.describe(r: Range): string
     if #r.parts == 1 then
       portions[#portions + 1] = (r.from and "on " or "") .. api.part_get(r.parts[1]).name
     else
-      portions[#portions + 1] = (r.from and "on " or "") .. plural(#r.parts, "part")
+      portions[#portions + 1] = (r.from and "on " or "") .. util.amount(#r.parts, "part")
     end
   end
   if r.items then
-    portions[#portions + 1] = plural(#r.items, "match")
+    portions[#portions + 1] = util.amount(#r.items, "match")
   end
   return table.concat(portions, " ")
 end
@@ -982,7 +944,7 @@ M.field(
       end
       local ok, attr = pcall(paw.attr.m2, value as string)
       if not ok then
-        fail("`attr=%s`: %s", value, (tostring(attr):gsub("^[^:]*:%d+: ", "")))
+        fail("`attr=%s`: %s", value, messages.reason(tostring(attr)))
       end
       change.attr = attr as types.NoteAttr
     end,
@@ -1551,6 +1513,12 @@ local function bang(ctx: Context): boolean
   return (ctx.name or ""):sub(-1) == "!"
 end
 
+--- The ripple of a command with `!`: of the whole timeline when
+--- `paw.opt.ripple` is "all", else of the parts of the range.
+local function bang_ripple(): types.RippleMode
+  return paw.edit.arrange.ripple_mode() == "all" and "all" or "parts"
+end
+
 local function arg_text(ctx: Context): string
   return tostring(ctx.args[1] or ""):match("^%s*(.-)%s*$")
 end
@@ -1608,7 +1576,7 @@ local function remove_items(items: {Item}, ctx: Context, yank_only: boolean)
   if not yank_only then
     M.apply(nil, list)
   end
-  paw.notify(string.format("%s %s", yank_only and "yanked" or "deleted", plural(#list, kind)))
+  paw.notify(string.format("%s %s", yank_only and "yanked" or "deleted", util.amount(#list, kind)))
 end
 
 --- Notes whose clips start them at or after `from` move by `by` beats.
@@ -1640,7 +1608,7 @@ local function delete_or_yank(ctx: Context, yank_only: boolean)
         api.part_remove(id)
       end
     end
-    return paw.notify(string.format("%s %s", yank_only and "yanked" or "deleted", plural(#r.parts, "part")))
+    return paw.notify(string.format("%s %s", yank_only and "yanked" or "deleted", util.amount(#r.parts, "part")))
   end
   if in_view_clips(r) then
     local items = M.items(r, "note")
@@ -1665,6 +1633,9 @@ local function delete_or_yank(ctx: Context, yank_only: boolean)
       if bang(ctx) then
         paw.edit.arrange.ripple(id, r.to, r.from - r.to)
       end
+    end
+    if bang(ctx) then
+      paw.edit.arrange.ripple_timeline(parts, r.to, r.from - r.to, bang_ripple())
     end
   end
   paw.notify(string.format("%s %s", yank_only and "yanked" or (bang(ctx) and "took out" or "emptied"), M.describe(r)))
@@ -1742,7 +1713,7 @@ local function copy_or_move(ctx: Context, move: boolean)
     for i, snap in ipairs(snaps) do
       paw.restore_part(snap, n + i)
     end
-    return paw.notify(string.format("%s %s", move and "moved" or "copied", plural(#snaps, "part")))
+    return paw.notify(string.format("%s %s", move and "moved" or "copied", util.amount(#snaps, "part")))
   end
   local at = destination(text, name)
   local len = r.to - r.from
@@ -1784,10 +1755,11 @@ local function copy_or_move(ctx: Context, move: boolean)
       paw.clip(id):edit_notes({set = e.set, add = e.add})
     end
     return paw.notify(
-      string.format("%s %s to %s", move and "moved" or "copied", plural(#items, "note"), paw.time.format(at))
+      string.format("%s %s to %s", move and "moved" or "copied", util.amount(#items, "note"), paw.time.format(at))
     )
   end
-  for _, id in ipairs(time_parts(r)) do
+  local parts = time_parts(r)
+  for _, id in ipairs(parts) do
     local snaps = paw.edit.arrange.copy(id, r.from, r.to)
     local target = at
     if move then
@@ -1809,6 +1781,9 @@ local function copy_or_move(ctx: Context, move: boolean)
       snap.start = target + snap.start
       paw.restore_clip(snap, id)
     end
+  end
+  if bang(ctx) and not move then
+    paw.edit.arrange.ripple_timeline(parts, at, len, bang_ripple())
   end
   paw.notify(string.format("%s %s to %s", move and "moved" or "copied", M.describe(r), paw.time.format(at)))
 end
@@ -1842,7 +1817,7 @@ local function shift(ctx: Context, dir: integer)
   M.apply(changes)
   paw.notify(
     string.format(
-      "moved %s %s", plural(#items, #items > 0 and items[1].kind or "thing"), dir > 0 and "later" or "earlier"
+      "moved %s %s", util.amount(#items, #items > 0 and items[1].kind or "thing"), dir > 0 and "later" or "earlier"
     )
   )
 end
@@ -1918,13 +1893,13 @@ end
 --- so already, so that doing it twice does not say it did it twice.
 local function said(word: string, changed: integer, total: integer, what: string): string
   if changed == total then
-    return word .. " " .. plural(total, what)
+    return word .. " " .. util.amount(total, what)
   end
   if changed == 0 then
-    return plural(total, what) .. (total == 1 and " was " or " were ") .. word .. " already"
+    return util.amount(total, what) .. (total == 1 and " was " or " were ") .. word .. " already"
   end
   return string.format(
-    "%s %s (%d %s already)", word, plural(changed, what), total - changed, total - changed == 1 and "was" or "were"
+    "%s %s (%d %s already)", word, util.amount(changed, what), total - changed, total - changed == 1 and "was" or "were"
   )
 end
 
@@ -2142,7 +2117,7 @@ local function substitute(ctx: Context)
     )
   end
   if flags:find("n") then
-    return paw.notify(string.format("%s match", plural(#items, pattern.level)))
+    return paw.notify(string.format("%s match", util.amount(#items, pattern.level)))
   end
   if flags:find("c") then
     return confirm(chosen, rep, ctx.line or (":s/" .. pat .. "/" .. rep .. "/" .. flags))
@@ -2152,7 +2127,7 @@ local function substitute(ctx: Context)
   local word = #changes > 0 and "changed " or "removed "
   paw.notify(
     word
-      .. plural(#chosen, pattern.level)
+      .. util.amount(#chosen, pattern.level)
       .. (#chosen < #items and string.format(" of %d that match (g for all)", #items) or "")
   )
 end
@@ -2264,7 +2239,8 @@ local function global(ctx: Context, invert: boolean): Result
     paw.qf.set(entries, {title = title})
     paw.notify(
       string.format(
-        "%s in the quickfix list: )q goes through them, :cdo runs a command on each", plural(#matches, pattern.level)
+        "%s in the quickfix list: )q goes through them, :cdo runs a command on each",
+        util.amount(#matches, pattern.level)
       )
     )
     return
@@ -2370,7 +2346,7 @@ ex(
         joined = joined + 1
       end
     end
-    paw.notify(joined == 0 and "nothing to join" or "joined clips on " .. plural(joined, "part"))
+    paw.notify(joined == 0 and "nothing to join" or "joined clips on " .. util.amount(joined, "part"))
   end,
   {desc = "Join the MIDI clips of a range into one on each part: `:5,8j`", label = "Join clips"}
 )
@@ -2414,7 +2390,7 @@ ex(
         return {volume = util.clamp(v, -150, 24)}
       end
     )
-    paw.notify("volume of " .. plural(#ids, "part"))
+    paw.notify("volume of " .. util.amount(#ids, "part"))
   end,
   {items = true, desc = "Set the volume of parts: `:t* volume -6` sets -6 dB, `-=3` steps down 3 dB", label = "Volume"}
 )
@@ -2434,7 +2410,7 @@ ex(
         return {pan = util.clamp(v, -1, 1)}
       end
     )
-    paw.notify("pan of " .. plural(#ids, "part"))
+    paw.notify("pan of " .. util.amount(#ids, "part"))
   end,
   {items = true, desc = "Pan parts, -1 left to 1 right: `:t2 pan -0.5`, `+=0.1` a step right", label = "Pan"}
 )
@@ -2467,7 +2443,7 @@ local function snap_notes(r: Range, g: timegrid.Grid, strength: number): integer
     if #items == 0 then
       no_notes(r)
     end
-    commands.about(plural(#items, "note"))
+    commands.about(util.amount(#items, "note"))
     local starts, offsets: {number}, {number} = {}, {}
     for i, item in ipairs(items) do
       starts[i], offsets[i] = item.note.start, item.at - item.note.start
@@ -2490,7 +2466,7 @@ local function snap_notes(r: Range, g: timegrid.Grid, strength: number): integer
   if span.count == 0 then
     no_notes(r)
   end
-  commands.about(plural(span.count, "note"))
+  commands.about(util.amount(span.count, "note"))
   local lines = lines_between(g, span.first, span.last)
   return span.count, api.notes_snap(chosen, {lines = lines, strength = strength})
 end
@@ -2513,12 +2489,14 @@ ex(
     local time_grid = timegrid.window({note = true, bare = true, setting = grid})
     local count, moved = snap_notes(range_of(ctx, "."), time_grid, strength / 100)
     if moved == 0 then
-      return paw.notify(string.format("%s on the grid of %s already", plural(count, "note"), util.amount(grid, "beat")))
+      return paw.notify(
+        string.format("%s on the grid of %s already", util.amount(count, "note"), util.amount(grid, "beat"))
+      )
     end
     paw.notify(
       string.format(
         "snapped %s to %s%s",
-        plural(count, "note"),
+        util.amount(count, "note"),
         util.amount(grid, "beat"),
         strength < 100 and string.format(" at %g%%", strength) or ""
       )
@@ -2543,13 +2521,13 @@ ex(
       fail("`transpose` needs semitones: `:5,8transpose 12`, `-3`")
     end
     local items = notes_in(ctx)
-    commands.about(plural(#items, "note"))
+    commands.about(util.amount(#items, "note"))
     local changes: {Changed} = {}
     for i, item in ipairs(items) do
       changes[i] = {item = item, change = {pitch = math.tointeger(util.clamp(item.note.pitch + by, 0, 127))}}
     end
     M.apply(changes)
-    paw.notify(string.format("moved %s by %d", plural(#items, "note"), by))
+    paw.notify(string.format("moved %s by %d", util.amount(#items, "note"), by))
   end,
   {
     items = true,
@@ -2865,7 +2843,7 @@ local function preview_of(text: string): string, string
       for _, c in ipairs(chosen) do
         M.mark(state, c.item, replacement and c.change)
       end
-      local words = string.format("%s match", plural(#items, pattern.level))
+      local words = string.format("%s match", util.amount(#items, pattern.level))
       if replacement and #chosen < #items then
         words = words .. string.format(", %d change (g: all)", #chosen)
       end
@@ -2882,7 +2860,7 @@ local function preview_of(text: string): string, string
         M.mark(state, item, nil)
       end
     end
-    return string.format("%s %s", plural(n, pattern.level), invert and "do not match" or "match")
+    return string.format("%s %s", util.amount(n, pattern.level), invert and "do not match" or "match")
   end
   if r then
     return M.describe(r)

@@ -7,11 +7,11 @@
 //! `fonts/<name>/`); the metadata is cut down to what engraving reads
 //! (`engravingDefaults`, `glyphBBoxes`, `glyphsWithAnchors`), and SMuFL's
 //! `glyphnames.json` to names and code points.
-#![expect(clippy::cast_lossless, reason = "debt: pay down")]
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use paw_scene::paint::MusicFont;
 use serde_json::Value;
 use tiny_skia::{Path, PathBuilder, PathSegment};
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
@@ -46,22 +46,22 @@ const METADATA: [&str; 3] = [
     include_str!("../fonts/petaluma_metadata.json"),
 ];
 
-/// The music fonts by name, the first the default.
-pub const MUSIC: [(&str, Font); 3] = [
-    ("Leland", Font::Leland),
-    ("Bravura", Font::Bravura),
-    ("Petaluma", Font::Petaluma),
-];
+impl From<MusicFont> for Font {
+    fn from(font: MusicFont) -> Font {
+        match font {
+            MusicFont::Leland => Font::Leland,
+            MusicFont::Bravura => Font::Bravura,
+            MusicFont::Petaluma => Font::Petaluma,
+        }
+    }
+}
 
 impl Font {
     /// A music font by name, any case; the default for nothing.
     pub fn music(name: Option<&str>) -> Option<Font> {
         match name.filter(|n| !n.is_empty()) {
-            None => Some(Font::Leland),
-            Some(name) => MUSIC
-                .iter()
-                .find(|(n, _)| n.eq_ignore_ascii_case(name))
-                .map(|(_, font)| *font),
+            None => Some(Font::from(MusicFont::default())),
+            Some(name) => MusicFont::find(name).map(Font::from),
         }
     }
 
@@ -86,7 +86,7 @@ impl Font {
         let face = self.face();
         let mut builder = Outline {
             path: PathBuilder::new(),
-            scale: 1.0 / face.units_per_em() as f32,
+            scale: 1.0 / f32::from(face.units_per_em()),
         };
         let path = face
             .outline_glyph(glyph, &mut builder)
@@ -99,20 +99,20 @@ impl Font {
     /// How far a glyph moves the pen, in ems.
     pub fn advance(self, glyph: GlyphId) -> f32 {
         let face = self.face();
-        face.glyph_hor_advance(glyph).unwrap_or(0) as f32 / face.units_per_em() as f32
+        f32::from(face.glyph_hor_advance(glyph).unwrap_or(0)) / f32::from(face.units_per_em())
     }
 
     /// The height above the baseline the font is laid out with, in ems.
     pub fn ascent(self) -> f32 {
         let face = self.face();
-        face.ascender() as f32 / face.units_per_em() as f32
+        f32::from(face.ascender()) / f32::from(face.units_per_em())
     }
 
     /// The height of a line, in ems.
     pub fn line_height(self) -> f32 {
         let face = self.face();
-        (face.ascender() as f32 - face.descender() as f32 + face.line_gap() as f32)
-            / face.units_per_em() as f32
+        (f32::from(face.ascender()) - f32::from(face.descender()) + f32::from(face.line_gap()))
+            / f32::from(face.units_per_em())
     }
 }
 
@@ -172,7 +172,7 @@ pub fn glyph_outline(name: Option<&str>, codepoint: u32) -> Option<Vec<Value>> {
     let glyph = font.face().glyph_index(char::from_u32(codepoint)?)?;
     let path = font.outline(glyph)?;
     // An em is four staff spaces; a thousandth of a space is fine enough.
-    let n = |v: f32| Value::from((v as f64 * 4000.0).round() / 1000.0);
+    let n = |v: f32| Value::from((f64::from(v) * 4000.0).round() / 1000.0);
     let mut out = Vec::new();
     for segment in path.segments() {
         match segment {
@@ -222,8 +222,8 @@ mod tests {
         let font = Font::Leland;
         let path = font.outline(font.face().glyph_index('\u{E050}').unwrap()).unwrap();
         let b = path.bounds();
-        assert!(((-b.top() * 4.0) as f64 - ne).abs() < 0.05, "{} against {ne}", -b.top() * 4.0);
-        assert!(((-b.bottom() * 4.0) as f64 - sw).abs() < 0.05);
+        assert!((f64::from(-b.top() * 4.0) - ne).abs() < 0.05, "{} against {ne}", -b.top() * 4.0);
+        assert!((f64::from(-b.bottom() * 4.0) - sw).abs() < 0.05);
         assert!(meta["engravingDefaults"]["staffLineThickness"].as_f64().unwrap() > 0.05);
         assert!(smufl(Some("bravura")).is_some() && smufl(Some("petaluma")).is_some());
         assert!(smufl(Some("Comic Sans")).is_none());

@@ -4,12 +4,6 @@
 # "runtime <hash>" for the Lua that the build compiles in, and a line
 # "apidoc <hash>" for tools/apidoc.lua, which makes the API reference.
 #
-# The rust hash leaves out crates/paw-mcp/src/api_schema.json. The apidoc
-# run writes it from the Rust types, so it changes only after a Rust
-# change that the hash already sees, or when a stale copy is made again.
-# Cargo does not link it into paw, so a new copy must not make the stamp
-# of a built paw stale.
-#
 #   tools/stamp.sh [ROOT]
 #
 # The hash is the same in each locale: the list of files is sorted in the
@@ -25,6 +19,6 @@ hash_of() {
 }
 tmp=$(mktemp) || exit 1
 trap 'rm -f "$tmp" "$tmp.gone" "$tmp.files"' EXIT
-echo "rust $(hash_of Cargo.toml Cargo.lock .cargo crates ":(exclude)crates/paw-mcp/src/api_schema.json")"
+echo "rust $(hash_of Cargo.toml Cargo.lock .cargo crates)"
 echo "runtime $(hash_of runtime tlconfig.lua)"
 echo "apidoc $(hash_of tools/apidoc.lua tools/apidoc)"

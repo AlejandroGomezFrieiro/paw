@@ -198,7 +198,8 @@ enum Overlays {
 /// The cell of the cursor in the columns of the timeline: its first
 /// column, its columns, and its highlight group. `from` and `to` are the
 /// beats of the window that the cell shows, for a scroll or a zoom in the
-/// kernel. A cursor off the grid has no `to`: it takes one column.
+/// kernel: from the point up to the next line of the grid. A cell with no
+/// `to` takes one column.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct CursorCell {
     x: i32,
@@ -211,6 +212,13 @@ pub(crate) struct CursorCell {
 }
 
 impl CursorCell {
+    /// True when the block of the cursor is wider than its point, in a
+    /// style that fills it: the painter draws its left edge, the point
+    /// where each action at the cursor acts, in `CursorEdge`.
+    fn shows_point(&self) -> bool {
+        self.w > 1 && matches!(self.style.as_str(), "Cursor" | "CursorOff" | "InsertCursor")
+    }
+
     /// Put the cell on the columns of its beats on `axis`, as
     /// `paw.axis` puts it (`Axis:range`).
     fn place(&mut self, axis: &TimeAxis<'_>) {
@@ -530,7 +538,7 @@ impl CursorPlace {
 }
 
 /// The rows of a window that a paint draws.
-enum Redraw {
+enum RowsAgain {
     /// Each row, and all that goes over the rows.
     All,
     /// The rows that the move of the cursor from this place changes, on
@@ -538,7 +546,7 @@ enum Redraw {
     Moved(CursorPlace),
 }
 
-impl Redraw {
+impl RowsAgain {
     /// Which of the placed `rows` of `paint` to draw. A move of the
     /// cursor changes the rows of the part that it leaves and of the part
     /// that it enters, and the rows of the curve lanes when its beat
@@ -549,7 +557,7 @@ impl Redraw {
     /// cells.
     fn drawn(&self, paint: &PaintWindow, map: &RowMap, project: &Project, rows: &[PlacedRow]) -> Drawn {
         let all = Drawn { rows: rows.to_vec(), some: false };
-        let Redraw::Moved(before) = self else { return all };
+        let RowsAgain::Moved(before) = self else { return all };
         let parts = [before.part, paint.cursor_part];
         let shows_more = !paint.ranges.is_empty() || paint.pixels || !map.time_folds.is_empty() || !map.blocks.is_empty() || !map.places.is_empty();
         let on_master = paint.master.is_some_and(|master| parts.contains(&Some(master.part)));
@@ -596,7 +604,7 @@ fn make_hues(sh: &Shared, session: &Session, look: &Look, parts: &[Id], master_c
 /// Draw the rows of `paint` on the grid, or nothing when the painter
 /// declines the window. `redraw` tells which rows: the other rows and
 /// what goes over them stay as the grid holds them.
-fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays, redraw: Redraw) -> PaintedWindow {
+fn paint_window(sh: &Shared, paint: &PaintWindow, overlays: Overlays, redraw: RowsAgain) -> PaintedWindow {
     let declined = |decline: Decline| PaintedWindow::declined(decline.to_string());
     let map = super::rows::row_map(sh, paint.window);
     if let Some(decline) = window_decline(&map, &sh.session.borrow().doc.project, paint.facts) {
@@ -796,6 +804,9 @@ fn draw_fills(grid: &mut crate::grid::Grid, paint: &PaintWindow, place: Place<'_
         if let Some(row) = on_row {
             let (y, h) = row.lines();
             fills.push(Fill { rect: lane(cursor.x, (y, 1), cursor.w), glyph: None, style: cursor.style.clone() });
+            if cursor.shows_point() {
+                fills.push(Fill { rect: lane(cursor.x, (y, 1), 1), glyph: None, style: "CursorEdge".into() });
+            }
             if h > 1 && cursor.style != "CursorHollow" {
                 fills.push(Fill { rect: lane(cursor.x, (y + 1, h - 1), cursor.w), glyph: None, style: "CursorTail".into() });
             }
@@ -976,7 +987,7 @@ fn paint_moved(sh: &Shared, window: WindowId, moved: MovedCursor) -> PaintedWind
     (paint.cursor, paint.cursor_part, paint.cursor_clip) = (cursor, cursor_part, cursor_clip);
     (paint.cursor_lane, paint.cursor_source, paint.cursor_take, paint.cursor_beat) = (cursor_lane, cursor_source, cursor_take, cursor_beat);
     let on_grid = paint.whole == sh.screen.grid.borrow().whole.0;
-    let rows = if on_grid { Redraw::Moved(before) } else { Redraw::All };
+    let rows = if on_grid { RowsAgain::Moved(before) } else { RowsAgain::All };
     let painted = paint_window(sh, &paint, Overlays::Kept, rows);
     if painted.declined.is_none() {
         sh.screen.kept_paint.borrow_mut().insert(window, paint);
@@ -1027,7 +1038,7 @@ pub(super) fn paint_scrolled(sh: &Shared, window: WindowId, follow: bool) -> Opt
     let bottom = paint.master.map_or(paint.buffer.h, |master| master.y);
     let gap = Rect { x: ruler.x, y: paint.buffer.y + below, w: ruler.w, h: bottom - below };
     blank(sh, gap, Rect::from(paint.clip).intersect(&gap), "Normal");
-    let painted = paint_window(sh, &paint, Overlays::Scrolled, Redraw::All);
+    let painted = paint_window(sh, &paint, Overlays::Scrolled, RowsAgain::All);
     if painted.declined.is_some() {
         return None;
     }
@@ -1068,7 +1079,7 @@ functions! {
     fn arrange_paint(_, sh, window: Data<PaintWindow>, live: bool) -> PaintedWindow {
         let mut paint = window.0;
         paint.whole = sh.screen.grid.borrow().whole.0;
-        let painted = paint_window(&sh, &paint, if live { Overlays::Live } else { Overlays::Cells }, Redraw::All);
+        let painted = paint_window(&sh, &paint, if live { Overlays::Live } else { Overlays::Cells }, RowsAgain::All);
         let mut kept = sh.screen.kept_paint.borrow_mut();
         if live && painted.declined.is_none() {
             kept.insert(paint.window, paint);
@@ -1169,8 +1180,8 @@ functions! {
     fn arrange_over(_, sh, window: WindowId, labels: Vec<[i32; 2]>, follow: bool, live: bool) -> u32 {
         Ok(draw_last_over(&sh, window, labels, follow, live))
     }
-    /// The peak that the meter of `part` holds after the levels `left` and
-    /// `right` now, and whether its light of full scale is on. The meters
+    /// The peak that the meter of `part` holds after the peaks `left` and
+    /// `right` now (`part_peak`), and whether its light of full scale is on. The meters
     /// of the arrange view that paw draws read the same state.
     fn meter_hold(_, sh, part: Id, left: f32, right: f32) -> Many<(f32, bool)> {
         let now = sh.clock.now().as_ms();
@@ -1182,10 +1193,11 @@ functions! {
         sh.screen.holds.borrow_mut().clear(part);
         Ok(())
     }
-    /// Whether a meter that was read still shows a level.
+    /// Whether a meter that was read still shows a level: its held peak
+    /// outlasts each other reading.
     fn meters_falling(_, sh) -> bool {
         let session = sh.session.borrow();
-        Ok(sh.screen.holds.borrow().falling(|part| session.meter(part)))
+        Ok(sh.screen.holds.borrow().falling(|part| session.peak(part)))
     }
     /// Take the colors of the palette that the shades of the colors of
     /// the parts read, and how the terminal shows a color. The shades made
@@ -1193,11 +1205,8 @@ functions! {
     fn hue_palette(_, sh, palette: Data<HuePalette>) -> () {
         let changed = sh.screen.hues.borrow_mut().set_palette(palette.0, &mut sh.screen.highlights.borrow_mut());
         if changed {
-            sh.screen.kept_cells.borrow_mut().clear();
-            sh.screen.painter.borrow_mut().forget();
-            sh.screen.roll.borrow_mut().forget();
-            sh.screen.kept_windows.borrow_mut().clear();
-            super::ask_redraw(&sh);
+            sh.screen.forget_drawn();
+            super::ask_redraw(&sh, super::Redraw::Whole);
         }
         Ok(())
     }

@@ -25,7 +25,6 @@ local graph = require("paw.graph")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
 local view_state = require("paw.view_state")
 
 --- A part: its id, or the part itself (`paw.part`).
@@ -42,33 +41,6 @@ local type Row = types.MapRow
 --- The payload of `lanes.changed`: nothing but that the shown lanes changed.
 local record Changed
 end
-
--- What this module reads of `paw`, which paw/init.lua makes.
-local record Draw
-  pan_text: function(number): string
-end
-local record Groups
-  rows: function(): {integer}
-  row_map: function(): types.RowMap
-end
---- paw/frontend.tl, as far as this module calls it: the frontend names
---- the types of this module, and two modules cannot name each other's types.
-local record Frontend
-  format_value: function(param: types.ParamInfo, value: number): string
-end
---- paw/takes.tl, as far as this module calls it: takes is the higher
---- module, and names the types of this one.
-local record Takes
-  lane_count: function(part: integer): integer
-  any_lanes_shown: function(): boolean
-end
-local record Paw is partial.Paw
-  draw: Draw
-  groups: Groups
-  frontend: Frontend
-  takes: Takes
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   type Row = Row
@@ -299,8 +271,8 @@ M.mode_text = {
   off = "the lanes are kept but do not play",
 }
 
---- What a lane is called: Volume, Pan, its device and parameter, or the
---- name of a send lane.
+--- What a lane is called: Volume, Pan, Mute, its device and parameter, or
+--- the name of a send lane.
 function M.name(lane: LaneRef): string
   local l = lane_of(lane)
   if l.target == "volume" then
@@ -308,6 +280,9 @@ function M.name(lane: LaneRef): string
   end
   if l.target == "pan" then
     return "Pan"
+  end
+  if l.target == "mute" then
+    return "Mute"
   end
   if l.target == "send" then
     return l.name
@@ -326,7 +301,7 @@ function M.format(lane: LaneRef, value: number): string
   if l.target == "volume" or (l.target == "send" and l.param == "level") then
     return string.format("%.1f dB", value)
   end
-  if l.target == "send" then
+  if l.target == "send" or l.target == "mute" then
     return value >= 0.5 and "muted" or "on"
   end
   if l.target == "pan" then
@@ -337,14 +312,14 @@ function M.format(lane: LaneRef, value: number): string
     return (l.states or {})[index + 1] or "-"
   end
   local p = param_of(l)
-  return p and paw.frontend.format_value(p, value) or string.format("%g", value)
+  return p and paw.params.format(p, value) or string.format("%g", value)
 end
 
 --- How far `+` and `-` move a point: a dB, 5% of pan, one choice, or a
 --- hundredth of the parameter's range.
 function M.step(lane: LaneRef): number
   local l = lane_of(lane)
-  if l.target == "volume" or l.target == "send" then
+  if l.target == "volume" or l.target == "send" or l.target == "mute" then
     return 1
   end
   if l.target == "pan" then
@@ -365,6 +340,7 @@ M.param_of = param_of
 
 -- One entry of a part: quicker than the whole part, which lists its clips (api.rs).
 local part_number = api.part_get as function(integer, string): number
+local part_flag = api.part_get as function(integer, string): boolean
 
 --- What a lane's target is at a beat: the curve's value, or with no points
 --- yet the target's own value.
@@ -376,6 +352,9 @@ function M.value_at(lane: LaneRef, beat: number): number
   end
   if l.target == "volume" or l.target == "pan" then
     return part_number(l.part, l.target)
+  end
+  if l.target == "mute" then
+    return part_flag(l.part, "mute") and 1 or 0
   end
   if l.target == "send" then
     local node = api.node_get(l.node)

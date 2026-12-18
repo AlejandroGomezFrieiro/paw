@@ -40,14 +40,18 @@ pub(crate) fn put_cursor(sh: &Shared, cursor: Cursor) -> bool {
 }
 
 functions! {
-    /// Forget the state of the views of the seat `seat`, which closed.
-    fn view_seat_close(_, sh, seat: SeatId) -> () {
-        sh.view_state.borrow_mut().close(seat);
-        sh.surfaces.borrow_mut().close_seat(seat);
-        sh.pickers.borrow_mut().forget(seat);
-        sh.keymap.borrow_mut().seats.close(seat);
-        sh.rows.borrow_mut().close(seat);
-        sh.cmdline_seats.set(seat, false);
+    /// The window `window` of the seat closed for good: the kernel forgets
+    /// what it kept of it, its row maps, its scrolls, its state of the
+    /// piano roll and of the mixer, its surface and what the painter drew
+    /// of it.
+    fn window_closed(_, sh, window: WindowId) -> () {
+        sh.window_closed(window);
+        Ok(())
+    }
+    /// The seat `seat` closed: the kernel forgets the state of its views,
+    /// its windows, its picker, its prompt, its keys and its row maps.
+    fn seat_closed(_, sh, seat: SeatId) -> () {
+        sh.seat_closed(seat);
         Ok(())
     }
     /// The edit cursor of the seat: its part, its tick, the tick that the

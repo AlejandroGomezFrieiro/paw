@@ -11,14 +11,33 @@ use std::sync::Arc;
 
 use mlua::{Lua, LuaSerdeExt, LuaString, Table, Value as LuaValue};
 use paw_scene::color::Rgba;
+use paw_scene::paint::PaintOp;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::colour_depth::Depth;
+
 use crate::compose::KeptWindows;
 use crate::painter::RowPainter;
 use crate::grid::{self, Caps, Color, Grid, Highlight, Highlights, KeptCells, Rect, Style, StyleId};
 
 use super::{LuaText, Shared, cell, from_lua, to_lua};
+
+/// A page of `canvas_export`: its drawing and its size in pixels.
+#[derive(Deserialize)]
+#[serde(default)]
+struct CanvasPage {
+    ops: Vec<PaintOp>,
+    width: f32,
+    height: f32,
+}
+
+/// A page with no size given is one pixel each way.
+impl Default for CanvasPage {
+    fn default() -> CanvasPage {
+        CanvasPage { ops: Vec::new(), width: 1.0, height: 1.0 }
+    }
+}
 
 /// The screen of the seat whose turn it is, and what each terminal that
 /// shows it can do.
@@ -90,7 +109,8 @@ pub(crate) struct Screen {
     pub redraws: Cell<u64>,
     /// How many of those were `ui_redraw_line`: only the line and the list.
     pub line_redraws: Cell<u64>,
-    /// How many of those were moves of a cursor alone (`ask_move`).
+    /// How many of those were moves of a cursor or scrolls alone
+    /// ([`Redraw::Move`], [`Redraw::Scroll`]).
     pub move_redraws: Cell<u64>,
     /// A frontend is showing the grid.
     pub attached: Cell<bool>,
@@ -205,15 +225,6 @@ fn parse_style(table: &Table) -> mlua::Result<Style> {
         }
     }
     Ok(style)
-}
-
-/// Forget the cells that keep their colors, so that they are drawn again
-/// with the groups of now.
-fn forget_drawn_colours(sh: &Shared) {
-    sh.screen.kept_cells.borrow_mut().clear();
-    sh.screen.painter.borrow_mut().forget();
-    sh.screen.roll.borrow_mut().forget();
-    sh.screen.kept_windows.borrow_mut().clear();
 }
 
 /// A style given as the number of a highlight group (`hl_id`), its name, a
@@ -348,25 +359,51 @@ fn view_snapshot(lua: &Lua, sh: &Shared, name: &str, width: u16, height: u16) ->
     }))
 }
 
-/// Ask for a whole frame of the screen (`paw.api.ui_redraw`).
-pub(crate) fn ask_redraw(sh: &Shared) {
-    sh.screen.dirty.set(true);
-    sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+/// What a change asks the next frame to draw again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Redraw {
+    /// The whole screen (`paw.api.ui_redraw`).
+    Whole,
+    /// The live parts and the lines only (`paw.api.ui_redraw_line`).
+    Line,
+    /// The window with the keyboard of the seat whose turn it is, for a
+    /// move of its cursor alone: a whole frame when anything else asks
+    /// for one.
+    Move,
+    /// The windows of the arrange view of the seat whose turn it is, for a
+    /// scroll or a zoom alone (`super::scroll_frame`): a whole frame when
+    /// anything else asks for one.
+    Scroll,
 }
 
-/// Ask for the frame of a move of the cursor of the seat whose turn it
-/// is, and nothing else: a whole frame when anything else asks for one.
-pub(crate) fn ask_move(sh: &Shared) {
-    sh.screen.moved.set(Some(sh.view_state.borrow().seat()));
-    sh.screen.redraws.set(sh.screen.redraws.get() + 1);
-    sh.screen.move_redraws.set(sh.screen.move_redraws.get() + 1);
+/// Ask the next frame to draw `redraw` again. Each ask counts in
+/// `redraws`, and a move or a scroll counts in `move_redraws` too.
+pub(crate) fn ask_redraw(sh: &Shared, redraw: Redraw) {
+    let screen = &sh.screen;
+    screen.redraws.set(screen.redraws.get() + 1);
+    match redraw {
+        Redraw::Whole => screen.dirty.set(true),
+        Redraw::Line => {
+            screen.live_dirty.set(true);
+            screen.line_redraws.set(screen.line_redraws.get() + 1);
+        }
+        Redraw::Move | Redraw::Scroll => {
+            let of = if redraw == Redraw::Move { &screen.moved } else { &screen.scrolled };
+            of.set(Some(sh.view_state.borrow().seat()));
+            screen.move_redraws.set(screen.move_redraws.get() + 1);
+        }
+    }
 }
 
-/// Ask for a frame of the live parts and the lines only (`paw.api.ui_redraw_line`).
-pub(crate) fn ask_redraw_line(sh: &Shared) {
-    sh.screen.live_dirty.set(true);
-    sh.screen.redraws.set(sh.screen.redraws.get() + 1);
-    sh.screen.line_redraws.set(sh.screen.line_redraws.get() + 1);
+impl Screen {
+    /// Forget the cells that the kernel keeps with their colors, so that
+    /// the next frame draws them with the groups of now.
+    pub(crate) fn forget_drawn(&self) {
+        self.kept_cells.borrow_mut().clear();
+        self.painter.borrow_mut().forget();
+        self.roll.borrow_mut().forget();
+        self.kept_windows.borrow_mut().clear();
+    }
 }
 
 /// How a snapshot of a frame draws on the frame drawn last.
@@ -423,77 +460,81 @@ fn snapshot_table(lua: &Lua, grid: &Grid) -> mlua::Result<Table> {
     Ok(out)
 }
 
+/// The records that the doc lines of this area name (`types.ViewRange`).
+pub(super) fn named_types(generator: &mut schemars::SchemaGenerator) {
+    generator.subschema_for::<crate::stretched::ViewRange>();
+}
+
 #[expect(clippy::too_many_lines, reason = "one registration for each Lua function of the table, in a list")]
 pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Result<()> {
     define! { lua, api, shared;
         // --- screen ---
-        // @return nil
+        /// @return nil
         fn ui_redraw(_, sh, () => ()) {
-            ask_redraw(&sh);
+            ask_redraw(&sh, Redraw::Whole);
             Ok(())
         }
-        // Ask for the frame of a move of the cursor alone: a command that
-        // only moved the cursor, in place of `ui_redraw`.
-        // @return nil
+        /// Ask for the frame of a move of the cursor alone: a command that
+        /// only moved the cursor, in place of `ui_redraw`.
+        /// @return nil
         fn ui_moved(_, sh, () => ()) {
-            ask_move(&sh);
+            ask_redraw(&sh, Redraw::Move);
             Ok(())
         }
-        // Whether a whole frame is asked for since the frame drawn last.
-        // @return boolean
+        /// Whether a whole frame is asked for since the frame drawn last.
+        /// @return boolean
         fn ui_whole_asked(_, sh, () => ()) { Ok(sh.screen.dirty.get()) }
-        // @return integer
+        /// @return integer
         fn ui_redraws(_, sh, () => ()) { Ok(sh.screen.redraws.get()) }
-        // Draw the whole screen of the seat whose turn it is again, every
-        // cell, also those that did not change: text that another program
-        // wrote on the terminal goes away (`<C-l>`).
-        // @return nil
+        /// Draw the whole screen of the seat whose turn it is again, every
+        /// cell, also those that did not change: text that another program
+        /// wrote on the terminal goes away (`<C-l>`).
+        /// @return nil
         fn ui_repaint(_, sh, () => ()) {
             sh.desk.borrow_mut().repaint(sh.screen.seat.get());
-            sh.screen.dirty.set(true);
-            sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+            ask_redraw(&sh, Redraw::Whole);
             Ok(())
         }
-        // Tell paw which part of the song each window shows: a list of ranges of
-        // beats, each with the parts shown (all parts when `parts` is nil). The
-        // stretched clips there bake before the others. The runtime sends this
-        // after each frame.
-        // @param ranges {types.ViewRange}
-        // @return nil
+        /// Tell paw which part of the song each window shows: a list of ranges of
+        /// beats, each with the parts shown (all parts when `parts` is nil). The
+        /// stretched clips there bake before the others. The runtime sends this
+        /// after each frame.
+        /// @param ranges {types.ViewRange}
+        /// @return nil
         fn view_ranges_set(lua, sh, ranges => LuaValue) {
             sh.session.borrow_mut().view_ranges_set(from_lua(lua, ranges)?);
             Ok(())
         }
-        // The ranges that `view_ranges_set` gave last.
-        // @return {types.ViewRange}
+        /// The ranges that `view_ranges_set` gave last.
+        /// @return {types.ViewRange}
         fn view_ranges(lua, sh, () => ()) { to_lua(lua, &sh.session.borrow().view_ranges()) }
-        // The prompt on the command line changed, or a key only waits for the
-        // next one: draw the live parts again (the status line, the command
-        // line and its list), on the frame drawn last, and tell the windows
-        // that show state that something moved. Cheaper than `ui_redraw`:
-        // the views under it are not drawn again.
-        // @return nil
+        /// The prompt on the command line changed, or a key only waits for the
+        /// next one: draw the live parts again (the status line, the command
+        /// line and its list), on the frame drawn last, and tell the windows
+        /// that show state that something moved. Cheaper than `ui_redraw`:
+        /// the views under it are not drawn again.
+        /// @return nil
         fn ui_redraw_line(_, sh, () => ()) {
-            ask_redraw_line(&sh);
+            ask_redraw(&sh, Redraw::Line);
             Ok(())
         }
-        // How many of the redraws (`ui_redraws`) were `ui_redraw_line`.
-        // @return integer
+        /// How many of the redraws (`ui_redraws`) were `ui_redraw_line`.
+        /// @return integer
         fn ui_line_redraws(_, sh, () => ()) { Ok(sh.screen.line_redraws.get()) }
-        // Draw only the live parts of the screen again (the playhead, the
-        // meters, the status line), on the frame drawn last; a whole frame
-        // when one is asked for too, or the runtime says it is needed.
-        // @return nil
+        /// Draw only the live parts of the screen again (the playhead, the
+        /// meters, the status line), on the frame drawn last; a whole frame
+        /// when one is asked for too, or the runtime says it is needed.
+        /// @return nil
         fn ui_redraw_live(_, sh, () => ()) {
             sh.screen.live_dirty.set(true);
             Ok(())
         }
-        // The frames drawn so far: `{ full, live, unchanged, moved, painted }`:
-        // whole frames, frames of the live parts only, and of those the ones
-        // that changed no cell, which were not sent, frames of a move of the
-        // cursor alone, and the rows of windows of the arrange view that the
-        // painter of the kernel gave, in all.
-        // @return types.FrameCounts
+        /// The frames drawn so far: `{ full, live, unchanged, moved, painted }`:
+        /// whole frames, frames of the live parts only, and of those the ones
+        /// that changed no cell, which were not sent, frames of a move of the
+        /// cursor alone, and the rows of windows of the arrange view that the
+        /// painter of the kernel gave, in all.
+        /// @return types.FrameCounts
         fn ui_frames(lua, sh, () => ()) {
             let [full, live, unchanged, moved] = sh.screen.frames.get();
             let t = lua.create_table()?;
@@ -504,38 +545,38 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             t.set("painted", sh.screen.painter.borrow().rows_given)?;
             Ok(t)
         }
-        // @return integer, integer
+        /// @return integer, integer
         fn ui_size(_, sh, () => ()) {
             let grid = sh.screen.grid.borrow();
             Ok((grid.width, grid.height))
         }
-        // @return boolean
+        /// @return boolean
         fn ui_attached(_, sh, () => ()) { Ok(sh.screen.attached.get()) }
-        // @return nil
+        /// @return nil
         fn ui_cursor(_, sh, (x, y) => (Option<f64>, Option<f64>)) {
             sh.screen.cursor.set(x.zip(y).map(|(x, y)| (x.max(0.0) as u16, y.max(0.0) as u16)));
             Ok(())
         }
-        // True if the terminal reports the pointer (`paw.opt.mouse`), for the
-        // screen that paw draws now.
-        // @return nil
+        /// True if the terminal reports the pointer (`paw.opt.mouse`), for the
+        /// screen that paw draws now.
+        /// @return nil
         fn ui_mouse(_, sh, on => bool) {
             sh.screen.grid.borrow_mut().mouse_off = !on;
             Ok(())
         }
-        // What the terminal of the seat whose turn it is can show besides
-        // cells: `{ graphics, pixels, cell = { w, h }, pixel_mouse, fg, bg,
-        // palette }` (`palette` the 16 colors when the terminal gave them),
-        // `pixels` when a view can be shown in pixels there.
-        // @return types.Caps
+        /// What the terminal of the seat whose turn it is can show besides
+        /// cells: `{ graphics, pixels, cell = { w, h }, pixel_mouse, fg, bg,
+        /// palette }` (`palette` the 16 colors when the terminal gave them),
+        /// `pixels` when a view can be shown in pixels there.
+        /// @return types.Caps
         fn ui_caps(lua, sh, () => ()) {
             let caps = sh.screen.caps.borrow().get(&sh.screen.seat.get()).copied().unwrap_or_default();
             to_lua(lua, &caps_lua(&caps))
         }
-        // Say what that terminal can show, in the same form: its frontend
-        // does when it starts, and tests do.
-        // @param caps types.Caps
-        // @return nil
+        /// Say what that terminal can show, in the same form: its frontend
+        /// does when it starts, and tests do.
+        /// @param caps types.Caps
+        /// @return nil
         fn ui_caps_set(lua, sh, caps => LuaValue) {
             let mut value: Value = lua.from_value(caps)?;
             // An empty table comes as an empty list.
@@ -551,133 +592,130 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             sh.screen.dirty.set(true);
             Ok(())
         }
-        // Keep the cells `(x, y, w, h)`, clipped to `(cx, cy, cw, ch)`, for pixels
-        // under the name `key` (`buf:strip`), over the text or `under` it.
-        // Returns the number of the surface for `grid_surface_ops`, or nil when
-        // no part of it is on the screen.
-        // @return integer
+        /// Keep the cells `(x, y, w, h)`, clipped to `(cx, cy, cw, ch)`, for pixels
+        /// under the name `key` (`buf:strip`), over the text or `under` it.
+        /// Returns the number of the surface for `grid_surface_ops`, or nil when
+        /// no part of it is on the screen.
+        /// @return integer
         fn grid_surface(_, sh, (key, x, y, w, h, cx, cy, cw, ch, under) => (String, f64, f64, f64, f64, f64, f64, f64, f64, Option<bool>)) {
             let cell_px = sh.screen.caps.borrow().get(&sh.screen.seat.get()).map_or((0, 0), |c| c.cell);
             let clip = Rect { x: cell(cx), y: cell(cy), w: cell(cw), h: cell(ch) };
             let whole = Rect { x: cell(x), y: cell(y), w: cell(w), h: cell(h) };
             Ok(sh.screen.grid.borrow_mut().strip_part(&key, whole, clip, cell_px, under.unwrap_or(false)).map(|i| i + 1))
         }
-        // The view being drawn is done with the strips it kept: what is
-        // drawn over them from now on covers them.
-        // @return nil
+        /// The view being drawn is done with the strips it kept: what is
+        /// drawn over them from now on covers them.
+        /// @return nil
         fn grid_surfaces_seal(_, sh, () => ()) {
             sh.screen.grid.borrow_mut().seal_strips();
             Ok(())
         }
-        // The drawing a surface shows: the operations of `paw.canvas.paint`.
-        // @return nil
-        // @param ops {types.CanvasOp}
+        /// The drawing a surface shows: the operations of `paw.canvas.paint`.
+        /// @return nil
+        /// @param ops {types.CanvasOp}
         fn grid_surface_ops(lua, sh, (index, ops) => (usize, LuaValue)) {
-            let ops: Value = lua.from_value(ops)?;
+            let ops: Vec<PaintOp> = lua.from_value(ops)?;
             if let Some(surface) = sh.screen.grid.borrow_mut().strips.get_mut(index.wrapping_sub(1)) {
                 surface.ops = Arc::new(ops);
             }
             Ok(())
         }
-        // A live part of the screen is drawn over the cells `(x, y, w, h)`,
-        // clipped to `(cx, cy, cw, ch)`: what is under them is kept, to draw
-        // it again by itself (`paw.ui.render_live`). Returns its number for
-        // `grid_live_end`, or nil when no part of it is on the screen.
-        // @return integer
+        /// A live part of the screen is drawn over the cells `(x, y, w, h)`,
+        /// clipped to `(cx, cy, cw, ch)`: what is under them is kept, to draw
+        /// it again by itself (`paw.ui.render_live`). Returns its number for
+        /// `grid_live_end`, or nil when no part of it is on the screen.
+        /// @return integer
         fn grid_live_begin(_, sh, (x, y, w, h, cx, cy, cw, ch) => (f64, f64, f64, f64, f64, f64, f64, f64)) {
             let clip = Rect { x: cell(cx), y: cell(cy), w: cell(cw), h: cell(ch) };
             let area = Rect { x: cell(x), y: cell(y), w: cell(w), h: cell(h) };
             Ok(sh.screen.grid.borrow_mut().live_begin(area.intersect(&clip)).map(|i| i + 1))
         }
-        // @return nil
+        /// @return nil
         fn grid_live_end(_, sh, index => usize) {
             sh.screen.grid.borrow_mut().live_end(index.wrapping_sub(1));
             Ok(())
         }
-        // While the live parts are drawn again: the part `index` of the frame
-        // drawn last did not change, so its cells come back as they were, in
-        // place of a `grid_live_begin` and `grid_live_end`. Returns its number,
-        // or nil when it must be drawn (a part before it changed what is
-        // under it).
-        // @return integer
+        /// While the live parts are drawn again: the part `index` of the frame
+        /// drawn last did not change, so its cells come back as they were, in
+        /// place of a `grid_live_begin` and `grid_live_end`. Returns its number,
+        /// or nil when it must be drawn (a part before it changed what is
+        /// under it).
+        /// @return integer
         fn grid_live_keep(_, sh, index => usize) {
             Ok(sh.screen.grid.borrow_mut().live_keep(index.wrapping_sub(1)).map(|i| i + 1))
         }
-        // In place of drawing the live parts again: none of them changed, so
-        // the frame drawn last stays as it is, and nothing is sent.
-        // @return nil
+        /// In place of drawing the live parts again: none of them changed, so
+        /// the frame drawn last stays as it is, and nothing is sent.
+        /// @return nil
         fn grid_live_still(_, sh, () => ()) {
             sh.screen.grid.borrow_mut().live_still();
             Ok(())
         }
-        // The frame is drawn: what is over the live parts now stays over them.
-        // @return nil
+        /// The frame is drawn: what is over the live parts now stays over them.
+        /// @return nil
         fn grid_live_seal(_, sh, () => ()) {
             sh.screen.grid.borrow_mut().live_seal();
             Ok(())
         }
-        // Take the live parts off the frame drawn last, to draw them again.
-        // Returns how many there were.
-        // @return integer
+        /// Take the live parts off the frame drawn last, to draw them again.
+        /// Returns how many there were.
+        /// @return integer
         fn grid_live_restore(_, sh, () => ()) {
             Ok(sh.screen.grid.borrow_mut().live_restore())
         }
-        // A music font's SMuFL metadata (`Leland`, the default, `Bravura` or
-        // `Petaluma`): `engravingDefaults`, `glyphBBoxes`, `glyphsWithAnchors`
-        // and `glyphs` (every glyph name with its code point). Nil for a
-        // font there is none of.
-        // @return types.Smufl
+        /// A music font's SMuFL metadata (`Leland`, the default, `Bravura` or
+        /// `Petaluma`): `engravingDefaults`, `glyphBBoxes`, `glyphsWithAnchors`
+        /// and `glyphs` (every glyph name with its code point). Nil for a
+        /// font there is none of.
+        /// @return types.Smufl
         fn smufl(lua, _sh, font => Option<String>) {
             match paw_raster::smufl(font.as_deref()) {
                 Some(meta) => to_lua(lua, &meta),
                 None => Ok(LuaValue::Nil),
             }
         }
-        // A music font's glyph as path commands in staff spaces from its
-        // origin, y down (`{ "M", x, y, "C", ... }`), for a frontend that
-        // cannot draw the font. Nil for a glyph or font there is none of.
-        // @return {string | number}
+        /// A music font's glyph as path commands in staff spaces from its
+        /// origin, y down (`{ "M", x, y, "C", ... }`), for a frontend that
+        /// cannot draw the font. Nil for a glyph or font there is none of.
+        /// @return {string | number}
         fn smufl_outline(lua, _sh, (font, codepoint) => (Option<String>, u32)) {
             match paw_raster::glyph_outline(font.as_deref(), codepoint) {
                 Some(path) => to_lua(lua, &serde_json::Value::from(path)),
                 None => Ok(LuaValue::Nil),
             }
         }
-        // Keep a picture of pixels for drawings to name (`paw.canvas.image`):
-        // `bytes` a PNG file, or straight RGBA `w` by `h` pixels row by row;
-        // `format` `"png"` or `"rgba"` (a PNG file is known without it). Returns
-        // its content key, its width and its height.
-        // @return string, integer, integer
+        /// Keep a picture of pixels for drawings to name (`paw.canvas.image`):
+        /// `bytes` a PNG file, or straight RGBA `w` by `h` pixels row by row;
+        /// `format` `"png"` or `"rgba"` (a PNG file is known without it). Returns
+        /// its content key, its width and its height.
+        /// @return string, integer, integer
         fn canvas_image(_, _sh, (bytes, w, h, format) => (LuaString, Option<u32>, Option<u32>, Option<String>)) {
             let pixmap = paw_raster::pixels::decode(&bytes.as_bytes(), format.as_deref(), w.zip(h))
                 .map_err(|e| mlua::Error::runtime(e.to_string()))?;
             let (w, h) = (pixmap.width(), pixmap.height());
             Ok((paw_raster::pixels::keep(pixmap), w, h))
         }
-        // A picture of pixels kept under `key`, as a window is sent it: its
-        // size and its pixels as straight RGBA in base64. Nil for a key not
-        // kept (any more).
-        // @return types.PictureBlob
+        /// A picture of pixels kept under `key`, as a window is sent it: its
+        /// size and its pixels as straight RGBA in base64. Nil for a key not
+        /// kept (any more).
+        /// @return types.PictureBlob
         fn canvas_pixels(lua, _sh, key => String) {
             match paw_raster::pixels::get(&key) {
                 Some(pixmap) => to_lua(lua, &paw_raster::pixels::to_blob(&pixmap)),
                 None => Ok(LuaValue::Nil),
             }
         }
-        // Write drawings (the operations of `paw.canvas.paint`) to a file:
-        // `format` "pdf" (one page for each drawing), "svg" or "png" (the first).
-        // Each page is `{ ops, width, height }` in pixels. `scale` is the points
-        // for one pixel in a PDF (0.75: 96 pixels to the inch).
-        // @param pages {types.CanvasPage}
-        // @return nil
+        /// Write drawings (the operations of `paw.canvas.paint`) to a file:
+        /// `format` "pdf" (one page for each drawing), "svg" or "png" (the first).
+        /// Each page is `{ ops, width, height }` in pixels. `scale` is the points
+        /// for one pixel in a PDF (0.75: 96 pixels to the inch).
+        /// @param pages {types.CanvasPage}
+        /// @return nil
         fn canvas_export(lua, _sh, (path, format, pages, scale) => (String, String, LuaValue, Option<f32>)) {
-            let pages: Vec<Value> = lua.from_value(pages)?;
+            let pages: Vec<CanvasPage> = lua.from_value(pages)?;
             let drawn: Vec<(paw_raster::Drawing, f32, f32)> = pages
                 .iter()
-                .map(|p| {
-                    let size = |k: &str| p[k].as_f64().unwrap_or(1.0).max(1.0) as f32;
-                    (paw_raster::Drawing::parse(&p["ops"]), size("width"), size("height"))
-                })
+                .map(|p| (paw_raster::Drawing::new(&p.ops), p.width.max(1.0), p.height.max(1.0)))
                 .collect();
             let Some((first, width, height)) = drawn.first() else {
                 return Err(mlua::Error::runtime("nothing to write"));
@@ -693,9 +731,9 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             };
             std::fs::write(&path, bytes).map_err(|e| mlua::Error::runtime(format!("{path}: {e}")))
         }
-        // @param def string | types.CellStyle
-        // @param full? string | types.CellStyle
-        // @return nil
+        /// @param def string | types.CellStyle
+        /// @param full? string | types.CellStyle
+        /// @return nil
         fn hl_set(_, sh, (name, def, full) => (String, LuaValue, LuaValue)) {
             // `full` is the group in 24-bit colour, given when `def` is a
             // nearer form of it for a terminal that shows fewer colours.
@@ -709,48 +747,57 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 LuaValue::Table(table) => table.get::<Option<Table>>("cue")?.map(|cue| parse_style(&cue)).transpose()?,
                 _ => None,
             };
-            forget_drawn_colours(&sh);
+            sh.screen.forget_drawn();
             let mut highlights = sh.screen.highlights.borrow_mut();
             highlights.set_with_cue(&name, highlight, cue);
             if !full.is_nil() {
                 highlights.set_full(&name, parse(&full)?);
             }
-            sh.screen.dirty.set(true);
-            sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+            ask_redraw(&sh, Redraw::Whole);
             Ok(())
         }
-        // Show the terminal the colors of `depth`: "24bit", "256", "16" or
-        // "none", as `paw.draw.depth` gives it. "24bit" is the depth that
-        // `paw.opt.termcolors` calls "true". At 16 colors the 16 are those
-        // that the terminal of the current seat said when this is called,
-        // else those of xterm. A terminal that attaches later does not
-        // change them until the next call. With `bright_backgrounds`
-        // false, a background at 16 colors takes only one of the first 8,
-        // for a terminal that cannot show the bright ones as a background,
-        // as the console of Linux.
-        // @param depth string
-        // @param bright_backgrounds? boolean
-        // @return nil
+        /// Draw plain ASCII cells only (`paw.opt.ascii`): each cell of a frame
+        /// holds a character at most `~`, and a character with no ASCII form
+        /// gives its nearest stand-in, or `?`. The screen is drawn again.
+        /// @param on boolean
+        /// @return nil
+        fn ui_ascii(_, sh, on => bool) {
+            paw_scene::plain::set_ascii(on);
+            sh.screen.forget_drawn();
+            ask_redraw(&sh, Redraw::Whole);
+            Ok(())
+        }
+        /// Show the terminal the colors of `depth`: "24bit", "256", "16" or
+        /// "none", as `paw.draw.depth` gives it. "24bit" is the depth that
+        /// `paw.opt.termcolors` calls "true". At 16 colors the 16 are those
+        /// that the terminal of the current seat said when this is called,
+        /// else those of xterm. A terminal that attaches later does not
+        /// change them until the next call. With `bright_backgrounds`
+        /// false, a background at 16 colors takes only one of the first 8,
+        /// for a terminal that cannot show the bright ones as a background,
+        /// as the console of Linux.
+        /// @param depth string
+        /// @param bright_backgrounds? boolean
+        /// @return nil
         fn hl_depth(_, sh, (depth, bright_backgrounds) => (String, Option<bool>)) {
             let depth: Depth = depth.parse().map_err(mlua::Error::runtime)?;
             let sixteen = sh.screen.caps.borrow().get(&sh.screen.seat.get()).and_then(|caps| caps.palette);
             sh.screen.highlights.borrow_mut().set_depth(depth, sixteen, bright_backgrounds.unwrap_or(true));
-            forget_drawn_colours(&sh);
-            sh.screen.dirty.set(true);
-            sh.screen.redraws.set(sh.screen.redraws.get() + 1);
+            sh.screen.forget_drawn();
+            ask_redraw(&sh, Redraw::Whole);
             Ok(())
         }
-        // The number of the highlight group `name`, for the style of
-        // `grid_text` and `grid_fill`: a frame passes numbers, not names.
-        // The number stays the same for as long as paw runs, and follows
-        // the group when it changes. A group not defined yet has one too.
-        // @return integer
+        /// The number of the highlight group `name`, for the style of
+        /// `grid_text` and `grid_fill`: a frame passes numbers, not names.
+        /// The number stays the same for as long as paw runs, and follows
+        /// the group when it changes. A group not defined yet has one too.
+        /// @return integer
         fn hl_id(_, sh, name => LuaString) {
             Ok(sh.screen.highlights.borrow_mut().id(&name.to_str()?).0)
         }
-        // @return integer
+        /// @return integer
         fn str_width(_, _sh, text => LuaText) { Ok(paw_scene::cells::text_width(text.to_str()?)) }
-        // @return {string}
+        /// @return {string}
         fn ui_snapshot(lua, sh, (width, height) => (u16, u16)) {
             // Draw the UI off screen at the given size and return it as lines
             // of text, for tests and for looking at the UI over the socket.
@@ -770,43 +817,43 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 .collect();
             Ok(lines)
         }
-        // A frame drawn off screen as a terminal is drawn, for tests: whole,
-        // or with `live` only its live parts again on the frame this drew
-        // last (nil when the runtime says it must be drawn whole). Each
-        // row as its text and as its cells with their styles.
-        // @return types.FrameSnapshot
+        /// A frame drawn off screen as a terminal is drawn, for tests: whole,
+        /// or with `live` only its live parts again on the frame this drew
+        /// last (nil when the runtime says it must be drawn whole). Each
+        /// row as its text and as its cells with their styles.
+        /// @return types.FrameSnapshot
         fn ui_frame_snapshot(lua, sh, (width, height, live) => (u16, u16, Option<bool>)) {
             snapshot(lua, &sh, width, height, if live.unwrap_or(false) { Again::Live } else { Again::Whole })
         }
-        // The frame that the terminal of the seat with the keys was shown
-        // last, as the loop drew it, for tests: as `ui_frame_snapshot`
-        // gives a frame drawn off screen. Nil before the first frame.
-        // @return types.FrameSnapshot
+        /// The frame that the terminal of the seat with the keys was shown
+        /// last, as the loop drew it, for tests: as `ui_frame_snapshot`
+        /// gives a frame drawn off screen. Nil before the first frame.
+        /// @return types.FrameSnapshot
         fn ui_screen_snapshot(lua, sh, () => ()) {
             let desk = sh.desk.borrow();
             desk.shown(sh.screen.seat.get()).map(|grid| snapshot_table(lua, grid)).transpose()
         }
-        // The frame of a move of the cursor alone, drawn off screen on the
-        // frame that `ui_frame_snapshot` drew last, for tests: as
-        // `ui_frame_snapshot` with `live`, nil when the move must be drawn
-        // whole.
-        // @return types.FrameSnapshot
+        /// The frame of a move of the cursor alone, drawn off screen on the
+        /// frame that `ui_frame_snapshot` drew last, for tests: as
+        /// `ui_frame_snapshot` with `live`, nil when the move must be drawn
+        /// whole.
+        /// @return types.FrameSnapshot
         fn ui_move_snapshot(lua, sh, (width, height) => (u16, u16)) {
             snapshot(lua, &sh, width, height, Again::Moved)
         }
-        // @return types.ViewSnapshot
+        /// @return types.ViewSnapshot
         fn ui_view_snapshot(lua, sh, (name, width, height) => (String, u16, u16)) {
             // One view drawn by itself at the given size, as rows of runs of
             // one style: what a window shows of a view that draws cells.
             let snapshot = view_snapshot(lua, &sh, &name, width.max(1), height.max(1))?;
             to_lua(lua, &snapshot)
         }
-        // Draw text at `(x, y)`, clipped to the rectangle `(cx, cy, cw, ch)`,
-        // in `style`: the number of a highlight group (`hl_id`), its name,
-        // a table of attributes, or nil. Returns the number of columns the
-        // text takes.
-        // @param style integer | string | types.CellStyle
-        // @return integer
+        /// Draw text at `(x, y)`, clipped to the rectangle `(cx, cy, cw, ch)`,
+        /// in `style`: the number of a highlight group (`hl_id`), its name,
+        /// a table of attributes, or nil. Returns the number of columns the
+        /// text takes.
+        /// @param style integer | string | types.CellStyle
+        /// @return integer
         fn grid_text(_, sh, (x, y, text, style, cx, cy, cw, ch) => (f64, f64, LuaText, LuaValue, f64, f64, f64, f64)) {
             let style = style_of(&sh, &style)?;
             let clip = Rect { x: cell(cx), y: cell(cy), w: cell(cw), h: cell(ch) };
@@ -815,11 +862,11 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             sh.scenes.borrow_mut().text(clip, cell(x), cell(y), text, style);
             Ok(sh.screen.grid.borrow_mut().text(clip, cell(x), cell(y), text, style))
         }
-        // Draw the picture of pixels kept under `key` over the cells `(x, y,
-        // w, h)`, clipped to `(cx, cy, cw, ch)`, two pixels a cell in half
-        // blocks (`▀`): what a terminal that shows no images shows of it.
-        // False for a key not kept (any more).
-        // @return boolean
+        /// Draw the picture of pixels kept under `key` over the cells `(x, y,
+        /// w, h)`, clipped to `(cx, cy, cw, ch)`, two pixels a cell in half
+        /// blocks (`▀`): what a terminal that shows no images shows of it.
+        /// False for a key not kept (any more).
+        /// @return boolean
         fn grid_image(_, sh, (key, x, y, w, h, cx, cy, cw, ch) => (String, f64, f64, f64, f64, f64, f64, f64, f64)) {
             let Some(pixmap) = paw_raster::pixels::get(&key) else { return Ok(false) };
             let clip = Rect { x: cell(cx), y: cell(cy), w: cell(cw), h: cell(ch) };
@@ -827,7 +874,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             if area.w <= 0 || area.h <= 0 {
                 return Ok(true);
             }
-            let colour = |c: Option<paw_raster::Rgba>| c.map_or(Color::Default, |c| Color::Rgb(c.0, c.1, c.2));
+            let colour = |c: Option<paw_raster::Rgba>| c.map_or(Color::Default, |c| Color::Rgb(c.r, c.g, c.b));
             let highlights = sh.screen.highlights.borrow();
             let shown = |c: Color| if highlights.full_colour { c } else { highlights.depth().colour(c) };
             let halves = paw_raster::pixels::half_blocks(&pixmap, area.w as u32, area.h as u32);
@@ -847,10 +894,10 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             }
             Ok(true)
         }
-        // Keep the cells of the area `(x, y, w, h)`, clipped to `(cx, cy,
-        // cw, ch)`, under `key`, to put back on a later frame with
-        // `grid_put` when what they were drawn from has not changed.
-        // @return nil
+        /// Keep the cells of the area `(x, y, w, h)`, clipped to `(cx, cy,
+        /// cw, ch)`, under `key`, to put back on a later frame with
+        /// `grid_put` when what they were drawn from has not changed.
+        /// @return nil
         fn grid_keep(_, sh, (key, x, y, w, h, cx, cy, cw, ch) => (String, f64, f64, f64, f64, f64, f64, f64, f64)) {
             let area = Rect { x: cell(x), y: cell(y), w: cell(w), h: cell(h) }
                 .intersect(&Rect { x: cell(cx), y: cell(cy), w: cell(cw), h: cell(ch) });
@@ -862,20 +909,20 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
             };
             Ok(())
         }
-        // Put the cells kept under `key` back, if they were kept from the
-        // same area: true when they were. Nothing is drawn else.
-        // @return boolean
+        /// Put the cells kept under `key` back, if they were kept from the
+        /// same area: true when they were. Nothing is drawn else.
+        /// @return boolean
         fn grid_put(_, sh, (key, x, y, w, h, cx, cy, cw, ch) => (String, f64, f64, f64, f64, f64, f64, f64, f64)) {
             let area = Rect { x: cell(x), y: cell(y), w: cell(w), h: cell(h) }
                 .intersect(&Rect { x: cell(cx), y: cell(cy), w: cell(cw), h: cell(ch) });
             let all = sh.screen.kept_cells.borrow();
             Ok(all.get(&key).is_some_and(|kept| sh.screen.grid.borrow_mut().put_kept(area, kept)))
         }
-        // Restyle the area `(x, y, w, h)`, clipped to `(cx, cy, cw, ch)`, in
-        // `style` as `grid_text` takes it, and overwrite its characters when
-        // `fill` is given.
-        // @param style integer | string | types.CellStyle
-        // @return nil
+        /// Restyle the area `(x, y, w, h)`, clipped to `(cx, cy, cw, ch)`, in
+        /// `style` as `grid_text` takes it, and overwrite its characters when
+        /// `fill` is given.
+        /// @param style integer | string | types.CellStyle
+        /// @return nil
         fn grid_fill(_, sh, (x, y, w, h, fill, style, cx, cy, cw, ch) => (f64, f64, f64, f64, Option<LuaText>, LuaValue, f64, f64, f64, f64)) {
             let style = style_of(&sh, &style)?;
             let fill = match fill {

@@ -90,7 +90,7 @@ impl Session {
     /// the beats of `ask` stays the same: a window keeps the plays by it.
     pub(crate) fn plays_key(&self, id: Id, ask: PlaysAsk) -> Result<u64> {
         let mut hash = FxHasher::default();
-        let generations = self.engine.mirror.map.stacks().generations();
+        let generations = self.engine.mirror.map().stacks().generations();
         (generations.finished, generations.restacked, ask.from.to_bits(), ask.to.to_bits(), ask.ink, ask.look).hash(&mut hash);
         self.played_key(id)?.hash(&mut hash);
         Ok(hash.finish())

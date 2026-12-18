@@ -9,6 +9,63 @@ against REAPER, Ardour and LMMS, is in [DAWS.md](DAWS.md).
 
 
 
+## 2026-12-17: a move of the cursor in a sung clip of 2000 notes
+
+Base: main at 4c35fe6 (before) and the branch of the painter of the
+phoneme row (after). A dev build, `bench/roll_sung.lua 2000 9`: a clip of a
+part with a singer, 2000 notes with lyrics, the roll alone at 120 by 40,
+with the phoneme row, the velocity, the note line and the lane of the
+parameter `cutoff`. Each key is one call of `paw.api.input_keys`, counted
+from the end of the whole frame that the call draws first. The counts are
+millions of instructions in user space of the kernel thread (perf_event),
+so the load of the machine (load average 15 to 30 on 24 threads) changes
+them little. The table gives the median of 9 runs, then the lowest and
+the highest run.
+
+| Key | before | frames before | after | frames after |
+| --- | ---: | --- | ---: | --- |
+| `j` | 35.7 (20.2 to 203.8) | moved, render | 14.8 (12.7 to 212.9) | moved |
+| `l` | 20.7 (19.9 to 38.7) | moved, render | 13.3 (12.7 to 19.6) | moved |
+| `w` | 39.3 (38.0 to 77.1) | render | 29.0 (28.7 to 30.5) | render |
+| `l` on the phoneme row with the keys | 19.3 (18.8 to 38.6) | moved, render | 12.8 (12.2 to 13.8) | moved |
+| `l` on the lane of the parameter with the keys | 17.5 (17.0 to 18.6) | render | 16.9 (15.9 to 19.3) | render |
+
+- Before, the three lanes that Lua drew and the layer of the sung pitch
+  made each move a frame of the move and then a whole frame.
+- After, the kernel draws the lanes and the line of pitch, and a move asks
+  Lua only for what each lane shows of the cursor.
+- `w` is a key, not a motion of the cursor alone, so it draws a whole
+  frame. The whole frame is cheaper because the kernel draws the lanes.
+- The curve editor of a lane with the keys asks for a whole frame for each
+  motion (`paw/views/curve.lua`), so `l` there stays a whole frame.
+- One run of `j` in 9 counts about 200 million, before and after. Its
+  cause is not known.
+
+## 2026-12-16: what each mode of the strip meters costs with 64 parts
+
+Base: main at 1d4141c with the strip meter modes. A release build
+(`bench/build.sh`), `bench/meters.lua 64 5 5`: 64 audio parts without
+devices, 256 frames at 48 kHz, one engine thread, the song in a loop on the
+null backend. Each mode plays 5 s in each of 5 rounds, and the modes take
+turns, so a change of the load of the machine falls on each mode. The
+machine was shared (load average 11 to 25 on 24 threads), so the table gives
+the median of the rounds and the lowest and the highest round. Raw numbers:
+`results/strip-meter-2026-12-16.jsonl`.
+
+| Mode | audio thread, % of one core | engine ms a block (budget 5.33) | p99 ms |
+| --- | ---: | ---: | ---: |
+| `peak` | 3.36 (3.33 to 3.57) | 0.174 (0.171 to 0.183) | 0.512 |
+| `rms` | 3.74 (3.41 to 4.11) | 0.192 (0.178 to 0.213) | 0.512 |
+| `lufs` | 4.67 (4.38 to 5.56) | 0.247 (0.229 to 0.292) | 0.724 |
+
+- The RMS reading adds about 0.4 % of one core for 64 strips: a square and
+  a sum for each sample.
+- The momentary loudness adds about 1.3 % of one core for 64 strips: four
+  biquads in f64 for each frame, as the `meter` device. That is 0.07 ms of
+  a budget of 5.33 ms. Parts without devices are the worst case for the
+  ratio: a real part spends more in its devices. paw offers the mode, and
+  the default stays `peak`.
+
 ## 2026-12-16: Enter on a clip opens the piano roll with less work
 
 Base: main at 462d424. Release builds (`bench/build.sh`), the large song of

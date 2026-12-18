@@ -23,6 +23,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local util = require("paw.util")
 local events = require("paw.events")
 local devices = require("paw.views.devices")
@@ -32,6 +33,7 @@ require("paw.views.devices_key_list")
 local racks = require("paw.views.devices_racks")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local type GrabModule = require("paw.grab")
 local selection = require("paw.selection")
 local type objects = require("paw.objects")
 local type KeymapModule = require("paw.keymap")
@@ -79,7 +81,7 @@ end
 local function try(fn: function()): boolean
   local ok, err = pcall(fn) as (boolean, string)
   if not ok then
-    paw.notify(tostring(err):match("^[^\n]*"):gsub("^.-:%d+: ", ""), "warn")
+    paw.notify(messages.reason(err), "warn")
   end
   return ok
 end
@@ -589,7 +591,7 @@ motion(
   "From a split to its last node, and back"
 )
 motion(
-  "({",
+  "[{",
   function(ctx: KeyContext)
     local cursor = view:cursor_id()
     local up = cursor and container_around(cursor, ctx.count or 1)
@@ -600,7 +602,7 @@ motion(
   "The split or rack around the cursor"
 )
 motion(
-  ")}",
+  "]}",
   function(ctx: KeyContext)
     local cursor = view:cursor_id()
     local up = cursor and container_around(cursor, ctx.count or 1)
@@ -653,7 +655,6 @@ local function fold(want: string): function()
       view.cursor = id
     end
     paw.notify((open and "opened " or "folded ") .. place.node.name)
-    api.ui_redraw()
   end
 end
 
@@ -669,7 +670,6 @@ map(
       end
     end
     paw.notify("opened every split and rack")
-    api.ui_redraw()
   end,
   "Open every split and rack"
 )
@@ -688,7 +688,6 @@ map(
       view.cursor = path[1].node.id
     end
     paw.notify("folded every split and rack")
-    api.ui_redraw()
   end,
   "Fold every split and rack"
 )
@@ -699,7 +698,6 @@ local function enter(id: integer)
   view.scope, view.cursor = id, id
   view.open[id] = true
   paw.notify("in " .. name_of(id) .. " · `zW` goes out")
-  api.ui_redraw()
 end
 
 local function widen()
@@ -710,7 +708,6 @@ local function widen()
   view.scope = nil
   view.cursor = id
   paw.notify("the whole chain")
-  api.ui_redraw()
 end
 map("zW", widen, "Show the whole chain again")
 map("zw", widen, "Show the whole chain again")
@@ -770,7 +767,7 @@ selection.kind(
       return out
     end,
     name = function(ref: contracts.ObjectRef): string return name_of(ref.id) end,
-    go = function(ref: contracts.ObjectRef) view.cursor = ref.id; api.ui_redraw() end,
+    go = function(ref: contracts.ObjectRef) view.cursor = ref.id end,
   }
 )
 
@@ -1088,7 +1085,6 @@ local function start_insert(caret: devices.Caret)
   made, typed_count = {}, nil
   paw.keymap.set_mode("i")
   view.wire_caret = caret
-  api.ui_redraw()
 end
 
 --- The place of the caret in the chain.
@@ -1476,21 +1472,24 @@ operator(
 local function ask_kind(fn: function(kind: string, branches: integer))
   local digits = ""
   paw.notify("kind of split: r rack, l layer, b band, m mid/side, s left/right, k key, v velocity, x select, o outs")
-  paw.ui.grabber = function(key: string)
-    if key:match("^%d$") then
-      digits = digits .. key
-      return
-    end
-    paw.ui.grabber = nil
-    local kind = SPLIT_LETTERS[key]
-    if not kind then
-      if key ~= "<Esc>" then
-        paw.notify("`" .. key .. "` names no kind of split", "warn")
+  local held: GrabModule.Grab
+  held = paw.ui.grab(
+    function(key: string)
+      if key:match("^%d$") then
+        digits = digits .. key
+        return
       end
-      return
+      held:release()
+      local kind = SPLIT_LETTERS[key]
+      if not kind then
+        if key ~= "<Esc>" then
+          paw.notify("`" .. key .. "` names no kind of split", "warn")
+        end
+        return
+      end
+      fn(kind, math.tointeger(tonumber(digits)))
     end
-    fn(kind, math.tointeger(tonumber(digits)))
-  end
+  )
 end
 
 --- The node or split that holds `id` at once, nil at the top level.
@@ -1706,7 +1705,6 @@ operator(
     paw.notify(
       folded == 0 and "no split or rack there to fold" or ("folded " .. count_of(folded, "container", "containers"))
     )
-    api.ui_redraw()
   end,
   "Fold the containers that a motion covers",
   {repeatable = false}
@@ -2058,8 +2056,8 @@ for _, key in ipairs(
     {"<C-a>", true, 1, "main+"},
     {"-", true, -1, "main-"},
     {"<C-x>", true, -1, "main-"},
-    {"]", false, 1, "second+"},
-    {"[", false, -1, "second-"},
+    {"}", false, 1, "second+"},
+    {"{", false, -1, "second-"},
   }
 ) do
   local lhs, main, sign, role = key[1] as string, key[2] as boolean, key[3] as integer, key[4] as string
@@ -2405,7 +2403,6 @@ local function caret_along(n: integer): function()
         view.wire_caret.at = view.wire_caret.at + 1
       end
     end
-    api.ui_redraw()
   end
 end
 
@@ -2424,7 +2421,6 @@ local function caret_across(n: integer): function()
         view.wire_caret = {branch = to.id, at = math.min(c.at, #to.items)}
       end
     end
-    api.ui_redraw()
   end
 end
 
@@ -2461,7 +2457,6 @@ imap(
         view.wire_caret = {branch = split_now(id).branches[2].id, at = 0}
       end
     )
-    api.ui_redraw()
   end,
   "A new branch in the split around the caret"
 )

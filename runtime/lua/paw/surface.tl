@@ -24,20 +24,11 @@
 ---
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
-local events = require("paw.events")
 local limit = require("paw.limit")
 local options = require("paw.options")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type partial = require("paw.partial")
-local type UiModule = require("paw.ui")
 local type LayoutModule = require("paw.layout")
-
-local record Paw is partial.Paw
-  ui: UiModule
-  layout: LayoutModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local record M
   cpu_ms: function(): number
@@ -231,11 +222,5 @@ function M.frame(name: string, window: integer, width: integer, height: integer,
   }
   return {outcome = "drew", layer = layer}
 end
-
-local record WinEvent
-  win: integer
-end
-local win_closed: events.Event<WinEvent> = events.event("win.closed")
-events.on(win_closed, function(e: WinEvent) api.surface_window_closed(e.win) end)
 
 return M

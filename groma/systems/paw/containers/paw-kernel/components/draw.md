@@ -14,7 +14,7 @@ groma:
 
 | Source | Target | Description | Technology |
 | --- | --- | --- | --- |
-| [runtime/lua/paw/draw.tl](../../../../../../runtime/lua/paw/draw.tl) | [crates/paw-core/src/api/mod.rs](../../../../../../crates/paw-core/src/api/mod.rs) | Invokes supplied callbacks: paw.api.hue_make, paw.api.hue_palette, paw.api.meter_clear, paw.api.meter_hold, paw.api.meters_falling, paw.api.part_colour, paw.api.part_meter, require("paw.api") | teal |
+| [runtime/lua/paw/draw.tl](../../../../../../runtime/lua/paw/draw.tl) | [crates/paw-core/src/api/mod.rs](../../../../../../crates/paw-core/src/api/mod.rs) | Invokes supplied callbacks: paw.api.hue_make, paw.api.hue_palette, paw.api.meter_clear, paw.api.meter_hold, paw.api.meters_falling, paw.api.part_colour, paw.api.part_meter, paw.api.part_peak, require("paw.api") | teal |
 | [runtime/lua/paw/draw.tl](../../../../../../runtime/lua/paw/draw.tl) | [crates/paw-core/src/api/screen.rs](../../../../../../crates/paw-core/src/api/screen.rs) | Invokes supplied callback: paw.api.str_width | teal |
 | [runtime/lua/paw/draw.tl](../../../../../../runtime/lua/paw/draw.tl) | [runtime/lua/paw/axis.tl](../../../../../../runtime/lua/paw/axis.tl) | Invokes supplied callbacks: paw.axis.cell, require("paw.axis") | teal |
 | [runtime/lua/paw/draw.tl](../../../../../../runtime/lua/paw/draw.tl) | [runtime/lua/paw/events.tl](../../../../../../runtime/lua/paw/events.tl) | Invokes supplied callbacks: paw.events.on, require("paw.events") | teal |

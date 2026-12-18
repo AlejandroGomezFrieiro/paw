@@ -177,8 +177,8 @@ impl Reader<'_> {
         for field in &node.fields {
             match (field.key.as_str(), &field.value, node.role) {
                 ("gain", Value::Number(n), _) => self.gain = n.value,
-                ("mute", Value::Text(on), _) => self.mute = on == "on",
-                ("solo", Value::Text(on), _) => self.solo = on == "on",
+                ("mute", Value::Text(on), _) => self.mute = is_on(on),
+                ("solo", Value::Text(on), _) => self.solo = is_on(on),
                 ("pan", Value::Number(n), role) if role != Role::Vca => self.pan = n.value,
                 ("automation", Value::Text(mode), role) if role != Role::Vca => {
                     self.extra.insert("automation".into(), Json::String(mode.clone()));
@@ -218,7 +218,7 @@ impl Reader<'_> {
         for field in &node.fields {
             match (field.key.as_str(), &field.value) {
                 ("level", Value::Number(n)) => level = n.value,
-                ("pre", Value::Text(on)) => pre = on == "on",
+                ("pre", Value::Text(on)) => pre = is_on(on),
                 _ => self.problem(line, &format!("the field `{}` of a send", field.key)),
             }
         }
@@ -339,7 +339,7 @@ impl Reader<'_> {
             match (key, &field.value) {
                 ("bypass" | "offline" | "key_pre", Value::Text(on)) => {
                     let key = if key == "key_pre" { "sidechain_pre" } else { key };
-                    device.insert(key.into(), Json::Bool(on == "on"));
+                    device.insert(key.into(), Json::Bool(is_on(on)));
                 }
                 ("key", Value::Reference(Reference::Input)) => chain.taps.push(Tap { device: DeviceId::new(id), from: None }),
                 ("key", Value::Reference(Reference::Node(from))) => match from.parse::<u64>() {
@@ -440,8 +440,8 @@ impl Reader<'_> {
             match (field.key.as_str(), &field.value) {
                 ("gain", Value::Number(n)) => out.gain = n.value,
                 ("pan", Value::Number(n)) => out.pan = n.value,
-                ("mute", Value::Text(on)) => out.mute = on == "on",
-                ("solo", Value::Text(on)) => out.solo = on == "on",
+                ("mute", Value::Text(on)) => out.mute = is_on(on),
+                ("solo", Value::Text(on)) => out.solo = is_on(on),
                 ("zone", Value::Text(zone)) => out.zone = zone_of(zone),
                 _ => self.problem(line, &format!("the field `{}` of a branch", field.key)),
             }
@@ -723,4 +723,10 @@ fn default_output(records: &[&mut Json], place: &HashMap<Id, usize>, id: Id) -> 
     let root = Id::MAX;
     let takes_children = |part: Id| !marked(part, "vca") && !marked(part, "folder");
     Some(default_feed(id, records.len(), parent_of, takes_children, root)).filter(|to| *to != root)
+}
+
+/// Whether a switch of a chain file is on: the word `on`, as
+/// `chain_text::values::switch` writes it.
+fn is_on(word: &str) -> bool {
+    word == "on"
 }

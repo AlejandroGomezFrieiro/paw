@@ -6,15 +6,6 @@ local util = require("paw.util")
 local view_state = require("paw.view_state")
 local type contracts = require("paw.contracts")
 local type types = require("paw.types")
-local type partial = require("paw.partial")
-local type VzoomModule = require("paw.vzoom")
-local type UiModule = require("paw.ui")
-
-local record Paw is partial.Paw
-  vzoom: VzoomModule
-  ui: UiModule
-end
-local paw = (_G as {string: Paw}).paw
 
 local type Window = contracts.Window
 local opt = options.opt

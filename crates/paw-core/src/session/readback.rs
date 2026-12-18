@@ -136,7 +136,7 @@ mod tests {
     use super::*;
     use super::requests::MOST_SECONDS;
     use crate::session::PresetLoad;
-    use crate::session::document::PartOpts;
+    use crate::document::PartOpts;
     use crate::session::fake_plugin::{Values, held, session_with, setup};
 
     /// The load keeps the state of before and owes the new one; the turn
@@ -255,7 +255,7 @@ mod tests {
 
         let mut session = session_with(&Values::default());
         session.project_load(&folder).unwrap();
-        assert_eq!(session.undo_file_open(&undo_dir).unwrap().states, Some(first.session.doc.undo.history.len()));
+        assert_eq!(session.undo_file_open(&undo_dir).unwrap().states, Some(first.session.doc.undo.history.state_count()));
         assert!(session.undo(), "back to the first load, which reads its step from the file");
         session.device_load(id, PresetLoad { state: held(5), ..Default::default() }).unwrap();
         session.checkpoint();

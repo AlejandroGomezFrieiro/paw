@@ -12,6 +12,7 @@ pub mod limiter;
 pub mod meter;
 pub mod modulation;
 pub mod panel;
+mod params;
 pub mod reverb;
 pub mod sampler;
 mod synth;

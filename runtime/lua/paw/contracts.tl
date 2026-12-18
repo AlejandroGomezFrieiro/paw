@@ -166,8 +166,6 @@ local record contracts
   end
 
   -- The props of the widget roles ----------------------------------------------
-  -- paw/roles/widgets.lua and paw/roles/notes.lua define these roles in
-  -- Lua; a view in Teal marks them with these records.
 
   --- A `parthead`: the frame of a head in the arrange view, with its
   --- ground in `style`, the `stripe` glyph in `stripe_style` and the
@@ -253,6 +251,12 @@ local record contracts
     label: string
   end
 
+  --- A `selection`: a range of the set of visual mode, `member` being
+  --- "member", or "primary" for the primary member.
+  record SelectionMark is MarkProps
+    member: string
+  end
+
   --- A `fader`: its cap `at` (0 at the bottom to 1 at the top of its
   --- travel), 0 dB marked at `zero`, and `value` the level in dB.
   record FaderMark is MarkProps
@@ -317,6 +321,50 @@ local record contracts
     cap: boolean
     --- paw records: the playhead is red.
     recording: boolean
+  end
+
+  --- A `note` of a roll: a bar in `style` with its `label`, in the part's
+  --- `color` in a window, fainter the softer its `velocity`; `selected`,
+  --- under the `cursor`, `pending` (being drawn), a `ghost` of a drag, its
+  --- own `bend` at its end (from `bend_at` of its length), a start off the
+  --- grid (`late`), or `dropped` by the modifier stack of its clip.
+  record NoteMark is MarkProps
+    label: string
+    style: string
+    color: string
+    velocity: integer
+    selected: boolean
+    member: string
+    cursor: boolean
+    pending: boolean
+    ghost: boolean
+    bend: number
+    bend_at: number
+    late: boolean
+    dropped: boolean
+  end
+
+  --- The `keyboard` of a roll: `per` rows a pitch from `top` down, or
+  --- `rows` (`{ pitch, count }` each) when some are folded; the
+  --- `cursor` pitch, `names` and `labels` of keys (`{ pitch, name }`,
+  --- `{ pitch, label, style }`) and the pitches `sounding` at the cursor.
+  record KeyboardMark is MarkProps
+    top: integer
+    rows: {{integer}}
+    per: integer
+    cursor: integer
+    names: {{integer | string}}
+    labels: {{integer | string}}
+    sounding: {integer}
+  end
+
+  --- A `scrollbar` along `axis` "x" or "y": its thumb over `from` to
+  --- `from + span` of `total`.
+  record ScrollbarMark is MarkProps
+    axis: string
+    from: number
+    span: number
+    total: number
   end
 
   -- Painting in pixels ---------------------------------------------------------
@@ -1005,24 +1053,6 @@ local record contracts
     desc: string
   end
 
-  --- The prompt that is open (`paw.ui.prompt`): what it asks, the text
-  --- before and after the caret, the candidates and the chosen one, the
-  --- words of its preview with their level, whether it is drawn beside
-  --- what it is about, the name of its history and its ghost text.
-  record PromptState
-    prompt: string
-    before: string
-    after: string
-    selected: boolean
-    matches: {PromptCandidate}
-    match: integer
-    note: string
-    note_level: string
-    anchored: boolean
-    history: string
-    ghost: string
-  end
-
   --- Where `paw.ui.menu` opens: a cell of the screen.
   record MenuOptions
     x: number
@@ -1051,24 +1081,6 @@ local record contracts
     top: boolean
     near_cursor: boolean
     back: string
-  end
-
-  --- What `paw.ui.open` takes. The float is in the middle of the screen,
-  --- at the top with `top`, and under or over the cursor of the focused
-  --- window with `near_cursor`.
-  record FloatOptions
-    title: string
-    width: integer
-    height: integer
-    top: boolean
-    near_cursor: boolean
-  end
-
-  --- What `paw.ui.hover` shows: a small float next to the cursor that
-  --- does not take the keys. The next key closes it.
-  record Hover
-    title: string
-    lines: {PageLine}
   end
 
   -- Buffer types -----------------------------------------------------------------
@@ -1595,7 +1607,7 @@ local record contracts
     --- groups), not the options.
     from_header: boolean
     --- The extension whose code added or last changed it, nil for the
-    --- user's (paw/ext.lua: what an extension owns).
+    --- user's (paw/ext.tl: what an extension owns).
     ext: string
   end
 
@@ -1611,7 +1623,7 @@ local record contracts
     glyphs: {string: string}
     styles: {string: string}
     --- The extension whose code added or last changed it, nil for the
-    --- user's (paw/ext.lua: what an extension owns).
+    --- user's (paw/ext.tl: what an extension owns).
     ext: string
   end
 
@@ -1740,7 +1752,7 @@ local record contracts
     --- the level. The `meter` and `input` pieces show a level without that
     --- cost, and a head has one `meter` and one `input`.
     stamp: function(s: HeadSubject): string
-    --- The extension that defined it (paw/ext.lua), nil for the user's.
+    --- The extension that defined it (paw/ext.tl), nil for the user's.
     ext: string
   end
 
@@ -1825,7 +1837,9 @@ local record contracts
   --- cell before the column of its time, as the loop's edges are. A label
   --- never covers a sign, except a `soft` one of a lower priority: a mark
   --- of the grid, as the ticks of the beats and the edges of the loop are,
-  --- that shows only in a cell no such label takes.
+  --- that shows only in a cell no such label takes. A `soft` sign doesn't
+  --- show in the column of a label of a higher priority either, as the
+  --- point of the cursor doesn't show on the number of a bar.
   ---
   --- A mark with `to` colors the background of its stretch in `style`,
   --- and gives no text. A sign or a label in the stretch takes the style
@@ -1904,7 +1918,7 @@ local record contracts
     glyphs: {string: string}
     styles: {string: string}
     --- The extension whose code added or last changed it, nil for the
-    --- user's (paw/ext.lua: what an extension owns).
+    --- user's (paw/ext.tl: what an extension owns).
     ext: string
   end
 
@@ -2113,19 +2127,6 @@ local record contracts
     held: string
   end
 
-  --- A control and what it does, as `paw.step.bindings()` gives it:
-  --- `action`, or what `StepDo` says. `saved` when it is in the file of
-  --- the controls (`:step.learn`, or the default of the pedal), not from
-  --- Lua.
-  record StepBinding
-    source: StepSource
-    action: string
-    keys: string
-    down: string
-    held: string
-    saved: boolean
-  end
-
   -- Pickers ----------------------------------------------------------------------
 
   --- What `audition(item)` gives: a label, and with `loading()` whether
@@ -2198,13 +2199,6 @@ local record contracts
     audition_key: string
     audition_default: boolean
     audition_delay: function(item: T, ms: number): number
-  end
-
-  --- An item of a picker that is a plain line.
-  record PickLine
-    text: string
-    desc: string
-    name: string
   end
 
   -- Queries and grep -------------------------------------------------------------
@@ -2308,7 +2302,7 @@ local record contracts
   --- each with a text and, for the last two, advice (a line or a list).
   record Health
     ok: function(text: string)
-    info: function(text: string)
+    info: function(text: string, advice?: string | {string})
     warn: function(text: string, advice?: string | {string})
     error: function(text: string, advice?: string | {string})
   end
@@ -2535,9 +2529,6 @@ local record contracts
   --- A part as `paw.part(id)` gives it (`paw.Part`).
   type PartHandle = objects.Part
 
-  --- A device as `paw.device(id)` gives it (`paw.Device`).
-  type DeviceHandle = objects.Device
-
   --- A kind of part (`paw.kinds.define("part", ...)`). `title` and `letter`
   --- say how it is offered and shown. `create` makes an ordinary part
   --- this kind. `editor` opens a clip, `describe` gives a few words for
@@ -2555,7 +2546,7 @@ local record contracts
     strip: boolean
     singer: SingerKind
     create: function(part: PartHandle, args: PartKindArgs)
-    editor: function(clip: integer): boolean
+    editor: function(clip: objects.Clip): boolean
     describe: function(part: integer): string
     is: function(part: integer): boolean
   end
@@ -2733,9 +2724,13 @@ local record contracts
   --- and draws only text, so the arrange view can keep a row of such
   --- clips and draw it again only when a clip changes. `wave` says that
   --- the body of its clips shows sound as a waveform, for a frontend that
-  --- draws the body itself.
+  --- draws the body itself. `can` lists what its clips can do, by the
+  --- words of `paw.clip_kinds.capabilities` (`fade`, `stretch`, `notes`,
+  --- ...): a command that needs a clip that can (`needs = { clip = "fade" }`)
+  --- takes the clips of the kinds that list the word.
   record ClipKind<D> is Kind
     letter: string
+    can: {string}
     --- The stream kind that the clip plays into its lane (`midi` if not
     --- given): what `compile` gives.
     gives: string
@@ -3010,6 +3005,12 @@ local record contracts
     count: integer
     range: CommandRange
     line: string
+    --- The part and the clip that `opts.needs` asked for.
+    part: PartHandle
+    clip: ClipHandle
+    --- The clip that a caller gives to a command that needs a clip, in
+    --- place of the clip at the cursor.
+    clip_id: integer
   end
 
   --- What a command gives back to the one who runs it: its own data.
@@ -3083,6 +3084,30 @@ local record contracts
     range: boolean
     ext: string
     adjust: {AdjustParam}
+    --- The key, or the keys, that run the command. paw maps each one with
+    --- the `hint` or the `desc` of the command, as `paw.keymap.set` does.
+    key: string | {string}
+    --- The modes of `key`: "n" when not given, or a list such as
+    --- `{ "n", "x" }`.
+    mode: string | {string}
+    --- The views where `key` runs the command, or a list of them: every
+    --- view when not given.
+    view: string | {string}
+    --- The text of `key` in the hints and the key list, when it is shorter
+    --- than `desc`.
+    hint: string
+    --- What the command needs before it runs. paw gives it in the context,
+    --- or says what is missing and does not run the command.
+    needs: CommandNeeds
+  end
+
+  --- What a command needs (`opts.needs`). `part = true` needs the part at
+  --- the cursor (`ctx.part`). `clip = true` needs the clip at the cursor,
+  --- or the clip of `ctx.clip_id` (`ctx.clip`), and `clip = "fade"` a
+  --- clip of a kind that can do `fade` (`paw.clip_kinds.can`).
+  record CommandNeeds
+    part: boolean
+    clip: boolean | string
   end
 
   --- `paw.command`: `paw.command(name, fn, opts)` defines a command, and
@@ -3229,6 +3254,21 @@ local record contracts
     loaded_by: string
     --- True for one that the program was built with (`paw.ext.load_packaged`).
     packaged: boolean
+    --- The entries that it put over the entries of other extensions.
+    overrides: {ExtOverride}
+    --- The paths of its modules on the `require` path, for one that is a directory.
+    lua_path: string
+    --- Its folder of devices written in Lua, if it has one.
+    devices: string
+  end
+
+  --- An entry that an extension put over the entry of another extension
+  --- (`ExtEntry.overrides`): the title of the registry, the key, and the
+  --- extension whose entry it covers (nil for the core's or the user's).
+  record ExtOverride
+    kind: string
+    what: string
+    of: string
   end
 
   --- Where an editor shows its subject: a view of paw, the layout of an

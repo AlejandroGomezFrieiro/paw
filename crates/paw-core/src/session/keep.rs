@@ -64,7 +64,7 @@ impl Session {
                 add(&state.snapshot);
             }
         }
-        keep.extend(self.engine.mirror.map.held_files.values().cloned());
+        keep.extend(self.engine.mirror.map().settings().held_files.values().cloned());
         self.sounds.audio.retain(&keep);
     }
 }

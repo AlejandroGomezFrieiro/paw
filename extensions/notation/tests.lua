@@ -1603,8 +1603,8 @@ test("notation page: the selection, suggestions, diagnostics and the playhead ar
   view:set(37, 1)
   eq(view:status_text(), "a leap", "its message on the cursor's note")
   view:set(35, 0)
-  keys(")d")
-  eq(view.beat .. " " .. view.step, "1 36", ")d goes to it in the notation view")
+  keys("]d")
+  eq(view.beat .. " " .. view.step, "1 36", "]d goes to it in the notation view")
   local here = paw.ui.location("notation")
   eq(here and here.uri:match("/note/") ~= nil, true, "the view says which note is under its cursor")
   paw.diagnostic.reset("test", clip.id)
@@ -2174,7 +2174,7 @@ end)
 local contract = dofile("tests/tools/editor_contract.lua")(T)
 
 contract.open_in_place(
-  "notation: the localleader n key opens the score in place, Ctrl-^ returns, and roll_open split opens it below",
+  "notation: the localleader n key opens the score in place, Ctrl-^ returns, and editor_open split opens it below",
   {
     {
       what = "the score",

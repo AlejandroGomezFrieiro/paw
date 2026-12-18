@@ -1,38 +1,17 @@
--- Keys and scales: which pitches belong, how to move by scale degrees, and
--- the project's own key. The theory and the key itself are the core's
--- (`paw.harmony`); this keeps the names musicops has always given them.
---
--- A key is a table { root = 0..11, scale = "minor", steps = { 0, 2, 3, ... } }.
--- Everything that takes a key also takes its name: "D minor", "F# dorian",
--- "Bb" (major when no scale is named).
-local H = paw.harmony
+-- The key that musicops works in: the project's own key, else C major.
+-- The theory (scales, degrees, the parse of a key's name) is the core's
+-- `paw.harmony`; a key is what `paw.harmony.parse_key` gives.
 local M = {}
-
---- Every scale known by name, as semitones above the root.
-M.scales = H.scales
-
-M.names = H.scale_names
-M.pitch_class = H.pitch_class
-M.parse = H.parse_key
-M.name = H.key_name
-M.contains = H.in_key
-M.snap = H.snap
-M.degree = H.degree
-M.pitch = H.degree_pitch
-M.step = H.step
 
 M.default = "C major"
 
---- The project's key, or nil when none is set.
-M.project = H.project_key
-
 --- The key to work in: the project's, or C major.
-function M.current() return M.project() or M.parse(M.default) end
+function M.current() return paw.harmony.project_key() or paw.harmony.parse_key(M.default) end
 
 --- Set the project's key (one edit), or clear it with nil.
 function M.set(spec)
-  local key = H.set_key(spec)
-  paw.emit("musicops.key", { key = key and M.name(key) or nil })
+  local key = paw.harmony.set_key(spec)
+  paw.emit("musicops.key", { key = key and paw.harmony.key_name(key) or nil })
   return key
 end
 

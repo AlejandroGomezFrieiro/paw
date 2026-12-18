@@ -1,6 +1,7 @@
 -- The default commands and keys: project and program. Loaded by paw/defaults.lua;
 -- like it, it uses nothing but the public `paw` module.
 local api = paw.api
+local messages = require("paw.messages")
 local command = paw.command
 local cursor, transport = paw.cursor, paw.transport
 local keymap = paw.keymap
@@ -99,26 +100,33 @@ local function file_names(list)
   return table.concat(names, ", ")
 end
 
+--- Say what a save wrote, then, once, the files that it reads from outside
+--- its folder.
+local function saved_message(saved, note)
+  paw.notify(note and (note .. ": " .. saved) or ("saved " .. saved))
+  local outside = paw.media.pack.outside_note(saved)
+  if outside then paw.notify(outside, "warn") end
+end
 command("write", function(ctx)
   local path = ctx.args[1] and tostring(ctx.args[1]) or nil
   -- In a project kept in a folder, `:w` writes the files of this window's
   -- buffer (and those that it needs to be found); `:wa` writes them all.
   if not path and not api.project_get("path") and paw.midifile.document then
     local ok, written = pcall(paw.midifile.write_clip)
-    if not ok then return paw.notify(tostring(written):gsub("^[^:]*:%d+: ", ""), "error") end
+    if not ok then return paw.notify(messages.reason(written), "error") end
     return paw.notify("wrote " .. written)
   end
   if not path and not api.project_get("path") and paw.chain_document then
     local doc = paw.chain_document
     local ok, err = pcall(api.chain_write, doc.part, doc.path)
-    if not ok then return paw.notify(tostring(err):gsub("^[^:]*:%d+: ", ""), "error") end
+    if not ok then return paw.notify(messages.reason(err), "error") end
     api.project_mark_saved()
     return paw.notify("wrote " .. doc.path)
   end
   local files = not path and buffer_files()
   if files then
     local ok, written = pcall(api.project_save_files, files)
-    if not ok then return paw.notify(tostring(written):gsub("^[^:]*:%d+: ", ""), "error") end
+    if not ok then return paw.notify(messages.reason(written), "error") end
     if #written == 0 then return paw.notify("nothing to write: " .. file_names(files) .. " are as on the disk") end
     return paw.notify(string.format("wrote %s", file_names(written)))
   end
@@ -154,14 +162,18 @@ command("write", function(ctx)
       "warn"
     )
   end
-  local saved, note = paw.project.write(path)
-  paw.notify(note and (note .. ": " .. saved) or ("saved " .. saved))
-end, { desc = "Save the project as a folder: `write song`", complete = { "projects" } })
+  saved_message(paw.project.write(path))
+end, {
+  desc = "Save the project as a folder: `write song`",
+  key = "<C-s>",
+  mode = { "n", "x" },
+  hint = "Save the project",
+  complete = { "projects" },
+})
 command("wall", function()
   local path = api.project_get("path")
   if not path and paw.fx.interactive() then return paw.frontend.save_as() end
-  local saved, note = paw.project.write()
-  paw.notify(note and (note .. ": " .. saved) or ("saved " .. saved))
+  saved_message(paw.project.write())
 end, { desc = "Save every file of the project" })
 command.alias("wa", "wall")
 command(
@@ -472,7 +484,8 @@ paw.on("option.changed", function(e)
   if e.name == "threads" then api.engine_set_threads(e.value) end
   if e.name == "device_sleep" then api.engine_set_sleep(e.value) end
   if e.name == "quality" then api.engine_set_quality(e.value) end
-end, { names = { "threads", "device_sleep", "quality" } })
+  if e.name == "strip_meter" then api.engine_set_strip_meter(e.value) end
+end, { names = { "threads", "device_sleep", "quality", "strip_meter" } })
 command("quit", function()
   if paw.project.unsaved() then
     return paw.notify("the project has unsaved work: `:w` saves it, `:q!` quits without it", "error")
@@ -482,7 +495,7 @@ end, { desc = "Quit, unless there are unsaved changes" })
 command("quit!", function()
   paw.autosave.discard = true
   api.quit(0)
-end, { desc = "Quit without saving" })
+end, { desc = "Quit without saving", key = "ZQ" })
 command("reload", function()
   api.reload()
   paw.defer(function() paw.notify("reloaded") end)
@@ -651,6 +664,9 @@ command("cmdline", function(ctx)
   }, function(line)
     -- A number alone is a bar to go to, as it is a line in an editor.
     if line:match("^%s*%d+%s*$") then return paw.commands.run("cursor.bar", { tonumber(line) }) end
+    if line:match("^%s*%d+%.%d[%d.]*%s*$") or line:match("^%s*[+-][%d./]+t?m?s?%s*$") then
+      return paw.commands.run("cursor.place", { line })
+    end
     if line:match("%S") then
       -- The trail of the log: each command line typed.
       api.log(":" .. line)
@@ -663,7 +679,7 @@ command("cmdline", function(ctx)
     api.undo_label(":" .. line:match("^%s*:?(.-)%s*$"))
     paw.commands.exec(line)
   end)
-end, { desc = "Type a command" })
+end, { desc = "Type a command", key = ":", mode = { "n", "x" } })
 
 --- The command line, a save and a quit run while the Lua heap is over its
 --- cap, in its reserve (`paw.limit.reserve`).

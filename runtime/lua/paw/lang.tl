@@ -128,11 +128,7 @@ end
 
 --- The directory the compiled Lua is kept in: `$XDG_CACHE_HOME/paw/lang`.
 function M.cache_dir(): string
-  local base = os.getenv("XDG_CACHE_HOME")
-  if not base or base == "" then
-    base = (os.getenv("HOME") or os.getenv("TMPDIR") or "/tmp") .. "/.cache"
-  end
-  return base .. "/paw/lang"
+  return api.env().cache_dir .. "/lang"
 end
 
 -- The cache's key for a text: two CRC-32s (of the text and of the text

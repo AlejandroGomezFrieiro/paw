@@ -311,24 +311,22 @@ function M.name(sp)
   return M.LETTERS[sp.letter] .. acc .. sp.octave
 end
 
+--- The modes that a key of a score can name, as a set. A key in another
+--- scale (harmonic minor, a pentatonic) has the signature of its mode.
+M.MODES = {
+  major = true,
+  minor = true,
+  ionian = true,
+  aeolian = true,
+  dorian = true,
+  phrygian = true,
+  lydian = true,
+  mixolydian = true,
+  locrian = true,
+}
+
 --- A key as a number of sharps (positive) or flats (negative), from a root
 --- such as "D", "F#" or "Bb" and a scale or mode name.
-local MODE_DEGREE = {
-  major = 0,
-  ionian = 0,
-  pentatonic = 0,
-  dorian = 2,
-  phrygian = 4,
-  lydian = -1,
-  mixolydian = 1,
-  minor = 3,
-  aeolian = 3,
-  harmonic_minor = 3,
-  melodic_minor = 3,
-  minor_pentatonic = 3,
-  blues = 3,
-  locrian = 5,
-}
 function M.fifths_of(root, scale)
   local letter, acc = tostring(root or "C"):match("^([A-Ga-g])([#b]*)$")
   if not letter then return 0 end
@@ -337,7 +335,7 @@ function M.fifths_of(root, scale)
     if M.LETTERS[i] == letter:upper() then index = i end
   end
   local alter = (acc == "#" and 1) or (acc == "##" and 2) or (acc == "b" and -1) or (acc == "bb" and -2) or 0
-  local f = LETTER_FIFTHS[index] + 7 * alter - (MODE_DEGREE[scale or "major"] or 0)
+  local f = LETTER_FIFTHS[index] + 7 * alter - paw.harmony.mode_fifths(scale or "major")
   if scale == "chromatic" or scale == "whole_tone" then return 0 end
   if f > 6 then
     f = f - 12
@@ -359,6 +357,21 @@ M.CLEF_BOTTOM = {
   tenor = 3 * 7 + 1 + 7,
 }
 M.CLEFS = { "treble", "treble8", "bass", "bass8", "alto", "tenor" }
+
+--- The steps of the ledger lines that the heads from step `low` to step
+--- `high` (`low` when nil) need, as steps from the bottom line of the
+--- staff (its lines are 0 to 8): from -2 down to `low` under the staff,
+--- and from 10 up to `high` above it.
+function M.ledger_steps(low, high)
+  local out = {}
+  for step = -2, low, -2 do
+    out[#out + 1] = step
+  end
+  for step = 10, high or low, 2 do
+    out[#out + 1] = step
+  end
+  return out
+end
 
 -- Where a key signature's sharps and flats go on the treble staff, in order.
 local SHARP_POS = { 8, 5, 9, 6, 3, 7, 4 }

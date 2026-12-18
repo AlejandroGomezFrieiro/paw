@@ -162,14 +162,12 @@ actions["<BS>"] = actions["-"]
 function view:on_key(key)
   local action = actions[key]
   if action then action() end
-  api.ui_redraw()
 end
 
 function view:on_mouse(event)
   if event.kind == "scroll_down" then self.sel = self.sel + 3 end
   if event.kind == "scroll_up" then self.sel = self.sel - 3 end
   if event.kind == "down" and self.rows[event.y + 1 + self.scroll] then self.sel = event.y + 1 + self.scroll end
-  api.ui_redraw()
 end
 
 paw.ui.view("undotree", view)

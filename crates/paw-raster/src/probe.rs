@@ -4,7 +4,6 @@
 //! whether it reports the pointer in pixels (DECRQM for mode 1016), ended
 //! by the answer to DA1, which every terminal gives after the others.
 //! (After the measuring spike's `term.rs`.)
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
 use crate::kitty::Transfer;
 
@@ -121,8 +120,8 @@ pub fn parse(buf: &mut Vec<u8>) -> Vec<Answer> {
 /// One channel of an X colour, `h` to `hhhh` hex digits, as a byte.
 fn channel(s: &str) -> Option<u8> {
     let v = u32::from_str_radix(s, 16).ok()?;
-    let max = (1u32 << (4 * s.len() as u32)) - 1;
-    Some(((v * 255 + max / 2) / max) as u8)
+    let max = 1u32.checked_shl(u32::try_from(4 * s.len()).ok()?)? - 1;
+    u8::try_from((v * 255 + max / 2) / max).ok()
 }
 
 /// What the probe found.

@@ -10,13 +10,6 @@
 //! A place is a byte offset in the text. An offset at the end of a word is
 //! in that word, so that a completion continues the word that is typed.
 
-#![expect(
-    clippy::match_same_arms,
-    reason = "debt: pay down"
-)]
-#![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
-
 use crate::context::{Context, OutsideEnd};
 use crate::diagnostic::Span;
 use crate::lex::{self, Line, Tok, Token};
@@ -332,7 +325,7 @@ impl<'t> Lines<'t> {
         lex::line(
             self.content(index),
             self.starts[index],
-            index as u32 + 1,
+            Span::number(index),
             &mut Vec::new(),
         )
     }
@@ -340,11 +333,11 @@ impl<'t> Lines<'t> {
     /// An empty span at `offset` of line `index`, with its line and column.
     fn span_at(&self, index: usize, offset: usize) -> Span {
         let start = self.starts[index];
-        let column = self.text[start..offset].chars().count() as u32 + 1;
+        let column = Span::number(self.text[start..offset].chars().count());
         Span {
             start: offset,
             end: offset,
-            line: index as u32 + 1,
+            line: Span::number(index),
             column,
         }
     }
@@ -376,7 +369,7 @@ impl<'t> Lines<'t> {
             .map(|index| self.lex(index))
             .find(|line| !line.tokens.is_empty())
             .and_then(|line| match line.tokens.get(1).map(|token| &token.tok) {
-                Some(Tok::Number { number, .. }) => Some(number.value == f64::from(VERSION_1)),
+                Some(Tok::Number { number, .. }) => Some(tree::known_version(number.value) == Some(VERSION_1)),
                 _ => None,
             })
             .unwrap_or(false)
@@ -425,36 +418,30 @@ impl<'t> Lines<'t> {
         });
         match (first, parent_word.as_deref()) {
             (_, Some("mods")) => Role::Modulator(kind_word(line)),
-            (_, Some("checks")) => Role::Other,
+            (_, Some("checks")) | (Some(Tok::Bar), None) => Role::Other,
             (Some(Tok::Bar), Some(split)) => Role::Branch(split.to_string()),
-            (Some(Tok::Bar), None) => Role::Other,
             _ => Role::Node(kind_word(line)),
         }
     }
 
+    /// The lines that hold the token `#id`, in order, each with that token.
+    fn lines_with_id<'a>(&'a self, id: &'a str) -> impl Iterator<Item = (Line, Token)> + 'a {
+        (0..self.starts.len()).filter_map(move |index| {
+            let line = self.lex(index);
+            let token = line.tokens.iter().find(|token| matches!(&token.tok, Tok::Id(found) if found == id))?.clone();
+            Some((line, token))
+        })
+    }
+
     /// The token `#id` that defines `id`, on the first line that has one.
     fn defined(&self, id: &str) -> Option<Token> {
-        (0..self.starts.len()).find_map(|index| {
-            self.lex(index)
-                .tokens
-                .into_iter()
-                .find(|token| matches!(&token.tok, Tok::Id(found) if found == id))
-        })
+        self.lines_with_id(id).next().map(|(_, token)| token)
     }
 
     /// The kind in the schema of the node line of version 2 that `#id`
     /// defines.
     fn graph_kind_of_id<'s>(&self, id: &str, schema: &'s Schema) -> Option<&'s Kind> {
-        (0..self.starts.len()).find_map(|index| {
-            let line = self.lex(index);
-            let defines = line.level == 0
-                && line
-                    .tokens
-                    .iter()
-                    .any(|token| matches!(&token.tok, Tok::Id(found) if found == id));
-            if !defines {
-                return None;
-            }
+        self.lines_with_id(id).filter(|(line, _)| line.level == 0).find_map(|(line, _)| {
             let role = tree::Role::from_word(&kind_word(&line)?)?;
             let kind = match line.tokens.get(1).map(|token| &token.tok) {
                 Some(Tok::Word(kind) | Tok::Quoted(kind)) if role.has_kind() => Some(kind.as_str()),
@@ -466,14 +453,7 @@ impl<'t> Lines<'t> {
 
     /// The kind of the node or modulator that `#id` defines.
     fn kind_of_id(&self, id: &str) -> Option<String> {
-        (0..self.starts.len()).find_map(|index| {
-            let line = self.lex(index);
-            let defines = line
-                .tokens
-                .iter()
-                .any(|token| matches!(&token.tok, Tok::Id(found) if found == id));
-            defines.then(|| kind_word(&line)).flatten()
-        })
+        self.lines_with_id(id).find_map(|(line, _)| kind_word(&line))
     }
 }
 

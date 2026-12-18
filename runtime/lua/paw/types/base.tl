@@ -1,5 +1,5 @@
 -- The shapes of the data that crosses `paw.api` that the kernel's schema
--- names by `x-teal` (runtime/lua/paw/types/schema.tl names them as
+-- names by `x-teal` (runtime/types/paw/types/schema.d.tl names them as
 -- `base.Name`): they are here so that the generated records can name them,
 -- and runtime/lua/paw/types.tl gives each as `types.Name`. It holds types
 -- only.
@@ -20,6 +20,13 @@ local record base
   --- extension defines (`paw.kinds.define("clip", ...)`).
   type ClipKind = string
 
+  --- A plain value that a kind serialized its data or a signal's body to
+  --- (`model::KindValue`): a table of lists and maps of strings, numbers
+  --- and booleans, saved as JSON. Teal cannot name a type that is a list
+  --- or a map at each level, so the kind's `serialize` and `deserialize`
+  --- give it its own type.
+  type KindValue = any
+
   --- The properties of a stream by name, each a flag, a count, a word, or
   --- a ratio `{n, d}`: `{ channels = 1 }`, `{ lyrics = true }`.
   type StreamProps = {string: boolean | integer | string | {integer}}
@@ -36,7 +43,7 @@ local record base
     "every"
   end
 
-  --- A part's attribute map (`attr_map::AttrMap`, see attr_map.rs). As
+  --- A part's attribute map (`model::AttrMap`, see model/attr_map.rs). As
   --- the kernel gives it, the keys of `by_type` are numbers written as text.
   record AttrMap
     send: AttrSend
@@ -104,6 +111,7 @@ local record base
     type Meta = Meta
     type FrontendPayload = FrontendPayload
     type ClipKind = ClipKind
+    type KindValue = KindValue
     type StreamProps = StreamProps
     type AttrArt = AttrArt
     type AttrSend = AttrSend

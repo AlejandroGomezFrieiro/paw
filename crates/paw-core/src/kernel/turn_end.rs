@@ -7,12 +7,16 @@
 //! the kernel for the next keys. A turn in which only the kernel ran
 //! calls no Lua at its end. When the only work is the state of the
 //! frontend after moves of the cursor, the kernel sends it itself
-//! (`crate::frontend_state`).
+//! (`crate::frontend_state`). The part in Lua gives the kernel the keys of
+//! each seat in which Lua ran (`TurnEnd::seats`), not only of the seat of
+//! the end of the turn: the input of an attached terminal runs in its own
+//! seat, and the end of the turn runs in the seat of the instance.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 
 use crate::events::KernelEvent;
+use crate::view_state::SeatId;
 
 /// What the kernel knows of the work for the part in Lua of the end of a
 /// turn, between two calls of it. A reload of the runtime (`:reload`)
@@ -26,6 +30,10 @@ pub(crate) struct TurnEnd {
     /// Lua callback that took turns of the loop. Lua state that only Lua
     /// reads can have changed.
     lua_ran: Cell<bool>,
+    /// The seats in which a call that leaves work ran after the last call
+    /// of the part in Lua. The part in Lua gives the kernel the keys of
+    /// each of them.
+    seats: RefCell<BTreeSet<SeatId>>,
     /// The events of the view state that a listener hears, taken at the
     /// end of a turn or of a frame and not delivered yet
     /// (`paw.api.events_take` gives them first).
@@ -83,6 +91,18 @@ impl TurnEnd {
     /// Lua ran: the next end of a turn calls the part in Lua.
     pub(crate) fn lua_ran(&self) {
         self.lua_ran.set(true);
+    }
+
+    /// Lua ran in `seat`: the next end of a turn calls the part in Lua,
+    /// and the part in Lua gives the kernel the keys of `seat`.
+    pub(crate) fn lua_ran_in(&self, seat: SeatId) {
+        self.lua_ran.set(true);
+        self.seats.borrow_mut().insert(seat);
+    }
+
+    /// Take the seats in which Lua ran, in order.
+    pub(crate) fn take_seats(&self) -> Vec<SeatId> {
+        std::mem::take(&mut *self.seats.borrow_mut()).into_iter().collect()
     }
 
     /// Keep what the view state told at the end of a turn or a frame.

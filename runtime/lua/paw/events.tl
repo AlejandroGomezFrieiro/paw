@@ -80,28 +80,6 @@ end
 local type Named = function(string, Listener, Payload, string): boolean, string
 local type Try = function(Named, string, Listener, Payload, string): boolean, boolean, string
 
--- What this module reads of `paw`, which paw/init.lua makes. A module of the
--- runtime in Teal does not see the global `paw`: runtime/types/paw.d.tl
--- declares it from these modules.
--- `paw.try` and `paw.limit.named` as this module calls them.
-local record Limit
-  named: Named
-end
--- `paw.api.log` and `paw.api.project_get("edits")`: paw/api.d.tl requires
--- this module, so it cannot be required here.
-local record Api
-  log: function(string)
-  project_get: function(string): integer
-  events_listen: function(string, boolean)
-  events_listen_name: function(string, string, boolean)
-end
-local record Paw
-  try: Try
-  limit: Limit
-  api: Api
-end
-local paw = (_G as {string: Paw}).paw
-
 -- The handlers of `M.hooks` by pattern, in the order they came: what
 -- `M.emit` reads. The kernel is told when a pattern gets its first
 -- handler of every payload and when it loses its last one, and the same
@@ -476,7 +454,9 @@ local function run(list: {Handler}, name: string, payload: Payload)
     if h.once then
       M.off(h.id)
     end
-    local ok, answer, why = paw.try(paw.limit.named, "a handler of `" .. name .. "`", h.fn as Listener, payload, name)
+    local ok, answer, why = (paw.try as Try)(
+      paw.limit.named as Named, "a handler of `" .. name .. "`", h.fn as Listener, payload, name
+    )
     if ok and answer == false and not refused then
       refused, reason = true, why
     end
@@ -570,7 +550,7 @@ end
 --- be kept while this number is the same. An edit counts at once, before
 --- its event is sent at the end of the turn.
 function M.stamp(): integer
-  local edits = paw.api.project_get("edits")
+  local edits = (paw.api.project_get as function(string): integer)("edits")
   if edits ~= stamp_edits or sent ~= stamp_sent then
     stamp, stamp_edits, stamp_sent = stamp + 1, edits, sent
   end

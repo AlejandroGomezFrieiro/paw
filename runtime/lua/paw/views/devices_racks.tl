@@ -16,6 +16,7 @@
 --- Each command is one undo step and says what it did.
 local address = require("paw.address")
 local api = require("paw.api")
+local messages = require("paw.messages")
 local commands = require("paw.commands")
 local diagnostic = require("paw.diagnostic")
 local ui = require("paw.ui")
@@ -29,7 +30,6 @@ local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local type objects = require("paw.objects")
 
 local type Entry = templates.Entry
 local type Place = devices.Place
@@ -45,19 +45,6 @@ local record Preset
   params: {string: number | string}
 end
 
---- The devices of paw/fx.lua (in Lua): what this module calls of them.
-local record UserPreset
-  name: string
-end
-local record Fx
-  factory: {string: {Preset}}
-  presets_dir: function(): string
-  user_presets: function(kind: string): {UserPreset}
-  add: function(part: objects.Part, kind: string): objects.Device
-  load: function(device: objects.Device, name: string)
-  name_rank: function(name: string, typed: string): number
-end
-
 --- An item that the picker of `a` lists besides the devices: a rack
 --- template or a preset.
 local record Extra is contracts.PickInfo
@@ -71,16 +58,8 @@ local record M
   is_extra: function(item: contracts.PickInfo): boolean
 end
 
-local function fx(): Fx
-  return (paw as {string: Fx}).fx
-end
-
 local function owner(): types.ChainOwner
   return {part = view:part_id()}
-end
-
-local function clean(err: string): string
-  return (tostring(err):gsub("^[^:]*:%d+: ", ""):match("^[^\n]*"))
 end
 
 --- Run `fn` as the undo step `label`, and say its message or its error.
@@ -88,7 +67,7 @@ local function step(label: string, fn: function(): string)
   api.undo_label(nil)
   api.undo_label(label)
   local ok, message = pcall(fn) as (boolean, string)
-  paw.notify(clean(tostring(message)), not ok and "error" or nil)
+  paw.notify(messages.reason(tostring(message)), not ok and "error" or nil)
 end
 
 --- True when `s` is a rack: a split of the kind `chain` with one branch.
@@ -174,7 +153,7 @@ end
 local function preview_rack(e: Entry, width: integer): {string | contracts.PageLine}
   local ok, text = pcall(templates.read, e) as (boolean, string)
   if not ok then
-    return {clean(tostring(text))}
+    return {messages.reason(tostring(text))}
   end
   local body = template_kinds.rack_body(text)
   local wanted = rack_keys.wanted(body)
@@ -270,7 +249,6 @@ function form:on_key(key: string): boolean
   elseif key == "<C-p>" then
     other_part(-1)
   end
-  api.ui_redraw()
   return true
 end
 
@@ -307,7 +285,7 @@ local function add_rack(e: Entry, linked: boolean, place?: types.ChainPlace)
   end
   local ok, body = pcall(body_of, e) as (boolean, {string})
   if not ok then
-    return paw.notify(clean(tostring(body)), "error")
+    return paw.notify(messages.reason(tostring(body)), "error")
   end
   ask_keys(
     e.name,
@@ -409,7 +387,7 @@ local function save_as(at: contracts.TemplateAt, layer: store.Writable, name: st
   local done, t, kept = pcall(templates.save, "rack", name, {at = at, layer = layer, replace = replace})
     as (boolean, store.Template, string)
   if not done then
-    local why = clean(tostring(t))
+    local why = messages.reason(tostring(t))
     if why:match("^there is a") then
       why = string.format("there is a rack template %s: `:rack.save! %s` replaces it", name, name)
     end
@@ -428,7 +406,7 @@ local function save(ctx: contracts.CommandContext)
   end
   local ok, layer, name = pcall(save_words, args_text(ctx)) as (boolean, store.Writable, string)
   if not ok then
-    return paw.notify(clean(tostring(layer)), "error")
+    return paw.notify(messages.reason(tostring(layer)), "error")
   end
   local replace = (ctx.name or ""):sub(-1) == "!"
   if name ~= "" then
@@ -677,15 +655,15 @@ function M.extras(): {Extra}
     names[info.kind] = info.name
   end
   local kinds: {string} = {}
-  for kind in pairs(fx().factory) do
+  for kind in pairs(paw.fx.factory) do
     kinds[#kinds + 1] = kind
   end
   table.sort(kinds)
   for _, kind in ipairs(kinds) do
-    for _, user in ipairs(fx().user_presets(kind)) do
+    for _, user in ipairs(paw.fx.user_presets(kind)) do
       out[#out + 1] = {preset = {kind = kind, name = user.name, device = names[kind] or kind, user = true}}
     end
-    for _, p in ipairs(fx().factory[kind]) do
+    for _, p in ipairs(paw.fx.factory[kind]) do
       out[#out + 1] = {preset = {kind = kind, name = p.name, device = names[kind] or kind}}
     end
   end
@@ -718,7 +696,7 @@ function M.rank(item: Extra, query: string, line: string): number
     return nil
   end
   local name = item.template and item.template.name or item.preset.name
-  return score + fx().name_rank(name, query)
+  return score + paw.fx.name_rank(name, query)
 end
 
 --- The preview of an extra in the picker.
@@ -747,10 +725,10 @@ function M.choose(item: Extra, place: types.ChainPlace, linked: boolean)
   local p = item.preset
   local part = paw.part(view:part_id())
   api.undo_label("add " .. p.device .. ": " .. p.name .. " to " .. part.name)
-  local device = fx().add(part, p.kind)
-  local ok, err = pcall(fx().load, device, p.name) as (boolean, string)
+  local device = paw.fx.add(part, p.kind)
+  local ok, err = pcall(paw.fx.load, device, p.name) as (boolean, string)
   if not ok then
-    return paw.notify(clean(err), "error")
+    return paw.notify(messages.reason(err), "error")
   end
   paw.notify(string.format("added %s with the preset “%s” to %s", p.device, p.name, part.name))
 end

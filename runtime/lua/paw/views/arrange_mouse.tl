@@ -10,6 +10,7 @@
 -- fade handles, its gain line) only a window's pointer finds.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local gestures = require("paw.gestures")
 local api = require("paw.api")
 local axis = require("paw.axis")
 local menus = require("paw.mouse_menus")
@@ -34,7 +35,7 @@ local type Axis = axis.Axis
 local util = paw.util
 local mouse = paw.mouse
 local view = paw.ui.views:get("arrange") as Arrange
-local A = paw.frontend.act
+local A = gestures.act
 
 --- What is under the pointer (`hit`): where it is in the view (`x`, `y`)
 --- and on the timeline (`tx`, `beat`), whether over the headers or the
@@ -842,7 +843,7 @@ end
 heads.gestures.flag = press_chip
 heads.gestures.volume = press_volume
 heads.gestures.pan = press_pan
-heads.gestures.peak = function(s: contracts.HeadSubject) paw.draw.clear_peak(s.part); api.ui_redraw() end
+heads.gestures.peak = function(s: contracts.HeadSubject) paw.draw.clear_peak(s.part) end
 heads.gestures.input = function(s: contracts.HeadSubject, e: MouseEvent)
   paw.ui.menu(require("paw.window_menus").input(s.part), screen_at(e, 1))
 end
@@ -899,7 +900,6 @@ local function press_header(self: Arrange, e: MouseEvent, h: Hit)
   if cx < column.width and row.kind == "part" then
     A.select(id)
     paw.partcolumn.click(column, cx, id, {row = row.index, line = cy - row.y, kind = row.kind})
-    api.ui_redraw()
     return
   end
   if on_edge(row, e.y, h.fine, e) then
@@ -1282,7 +1282,6 @@ local function wheel(self: Arrange, e: MouseEvent, h: Hit)
   else
     self.top = math.max(1, self.top + step)
   end
-  api.ui_redraw()
 end
 
 local hints: {string: string} = {

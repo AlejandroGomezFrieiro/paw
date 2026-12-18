@@ -1,5 +1,5 @@
 -- The chain of an owner's devices: splits and branches that give the
--- devices a shape. The kernel keeps it (crates/paw-core/src/model/chain.rs)
+-- devices a shape. The kernel keeps it (crates/paw-model/src/model/chain.rs)
 -- beside the flat list of devices; this module reads it and makes each
 -- edit as one undo step that says what it did.
 --
@@ -14,6 +14,7 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local registry = require("paw.registry")
+local messages = require("paw.messages")
 local type types = require("paw.types")
 local lint = require("paw.chain_lint")
 
@@ -22,9 +23,6 @@ local record Chain
   --- adds one, and `paw.chain.lint.run(text)` gives the diagnostics of a
   --- text.
   lint: lint
-  --- What shows the message of each edit. paw.chain is below the screen
-  --- (tools/lint/layers.txt): paw/init.lua sets this to `paw.notify`.
-  say: function(message: string)
   --- What an edit of a chain gives back: the id it made, if any, and the
   --- message it showed.
   record Done
@@ -63,7 +61,6 @@ local record Chain
   end
 end
 
-Chain.say = function(_: string) end
 Chain.lint = lint
 
 --- The handle of the chain of `owner`, which each other function of
@@ -169,7 +166,7 @@ end
 
 --- Show the message of an edit, and give it with the id it made.
 local function done(message: string, id?: integer): Chain.Done
-  Chain.say(message)
+  messages.notify(message)
   return {id = id, message = message}
 end
 
@@ -434,7 +431,7 @@ end
 --- `opts.dry_run` only says what would change.
 function Chain.apply(h: types.ChainOwner, text: string, opts?: types.ChainApplyOptions): types.ChainApplied
   local applied = api.chain_apply(h, text, opts)
-  Chain.say(applied.message)
+  messages.notify(applied.message)
   return applied
 end
 

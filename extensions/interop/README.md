@@ -245,8 +245,8 @@ After each import or export, paw lists the following items.
 
 - REAPER to paw:
   - tempo envelope points with shapes other than square and linear
-  - inactive takes, fade shapes (paw fades on a quarter sine), the play
-    rate and pitch shift of MIDI items
+  - inactive takes, fade shapes (a fade comes in as a straight line, the
+    curve 0), the play rate and pitch shift of MIDI items
   - take pan, polarity and channel modes, take envelopes and stretch
     markers
   - key changes (a REAPER project has none, and a key signature inside a
