@@ -60,7 +60,12 @@ test("w b e ^ move over the slices of the sound: from the start of each burst to
     { keys = "w", at = 4.5, what = "w: the start of the loud burst" },
     { keys = "w", at = 4.5, what = "w stays: the last burst starts after the end of the clip" },
     { keys = "b", at = 3, what = "b: the start of the burst before" },
-    { keys = "e", at = 3.5, near = TPQ / 100, what = "e: the end of the first burst, where silence starts, to a block of the overview" },
+    {
+      keys = "e",
+      at = 3.5,
+      near = TPQ / 100,
+      what = "e: the end of the first burst, where silence starts, to a block of the overview",
+    },
     { keys = "$^", at = 3, what = "^: the start of the first slice, the first sound of the clip" },
     { keys = "02w", at = 4.5, what = "a count: 2w goes two slices on" },
   }

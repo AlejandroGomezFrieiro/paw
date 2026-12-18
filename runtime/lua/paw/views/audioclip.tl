@@ -792,11 +792,24 @@ amap(
 amap(
   "<Right>", function(ctx: contracts.KeyContext) grid_motion(1, ctx.count or 1) end, "One line of the grid on", motion
 )
-amap("w", function(ctx: contracts.KeyContext) slice_motion(1, false, ctx.count or 1) end, "The start of the next slice", motion)
 amap(
-  "b", function(ctx: contracts.KeyContext) slice_motion(-1, false, ctx.count or 1) end, "The start of the slice before", motion
+  "w",
+  function(ctx: contracts.KeyContext) slice_motion(1, false, ctx.count or 1) end,
+  "The start of the next slice",
+  motion
 )
-amap("e", function(ctx: contracts.KeyContext) slice_motion(1, true, ctx.count or 1) end, "The end of the next slice", motion)
+amap(
+  "b",
+  function(ctx: contracts.KeyContext) slice_motion(-1, false, ctx.count or 1) end,
+  "The start of the slice before",
+  motion
+)
+amap(
+  "e",
+  function(ctx: contracts.KeyContext) slice_motion(1, true, ctx.count or 1) end,
+  "The end of the next slice",
+  motion
+)
 amap("^", first_slice, "The start of the first slice: the first sound of the clip", motion)
 amap("0", edge_or_hold("start"), "The start of the clip; with the hand, hold the start", motion)
 amap("$", edge_or_hold("end"), "The last line of the clip; with the hand, hold the end", motion)
@@ -849,7 +862,16 @@ amap(
 paw.ui.keybar.set(
   "audioclip",
   "n",
-  {{"l", "grid"}, {"w", "slice"}, {"zi", "zoom"}, {"z+", "taller"}, {"+", "gain"}, {"S", "split"}, {"i", "grab"}, {"zw", "up"}}
+  {
+    {"l", "grid"},
+    {"w", "slice"},
+    {"zi", "zoom"},
+    {"z+", "taller"},
+    {"+", "gain"},
+    {"S", "split"},
+    {"i", "grab"},
+    {"zw", "up"},
+  }
 )
 
 --- What `K` says: the place of the point, the sound in its column, the
