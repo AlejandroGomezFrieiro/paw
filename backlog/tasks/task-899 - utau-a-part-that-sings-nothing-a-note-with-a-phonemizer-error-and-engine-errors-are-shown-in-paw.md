@@ -3,9 +3,10 @@ id: TASK-899
 title: >-
   utau: a part that sings nothing, a note with a phonemizer error, and engine
   errors are shown in paw
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T14:16:00Z'
+updated_date: '2026-12-18T14:19:00Z'
 labels:
   - agent:builder
   - utau

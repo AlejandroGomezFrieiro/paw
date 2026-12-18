@@ -16,6 +16,7 @@ use std::os::fd::RawFd;
 use std::ptr;
 use std::rc::Rc;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -607,5 +608,46 @@ impl<F: Clone, T: Clone + PartialEq> Watches<F, T> {
             }
         }
         due
+    }
+}
+
+/// A size that a plugin asks its editor window to be, until the main thread
+/// takes it. A plugin can ask from any thread, so the size is one atomic:
+/// no lock and no wait. Zero is no size: a size has at least one pixel in
+/// each direction.
+#[derive(Default)]
+pub(crate) struct PendingSize(AtomicU64);
+
+impl PendingSize {
+    /// Ask for `width` by `height`. Any thread.
+    pub(crate) fn ask(&self, width: u32, height: u32) {
+        let size = (u64::from(width.max(1)) << 32) | u64::from(height.max(1));
+        self.0.store(size, Ordering::Relaxed);
+    }
+
+    /// The last size asked for since the last take. Main thread.
+    pub(crate) fn take(&self) -> Option<(u32, u32)> {
+        let size = self.0.swap(0, Ordering::Relaxed);
+        let width = u32::try_from(size >> 32).ok()?;
+        let height = u32::try_from(size & u64::from(u32::MAX)).ok()?;
+        (size != 0).then_some((width, height))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_size_asked_from_another_thread_is_taken_once_with_its_last_value() {
+        let pending = PendingSize::default();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                pending.ask(640, 480);
+                pending.ask(800, 0);
+            });
+        });
+        assert_eq!(pending.take(), Some((800, 1)), "the last size, at least one pixel high");
+        assert_eq!(pending.take(), None, "taken once");
     }
 }
