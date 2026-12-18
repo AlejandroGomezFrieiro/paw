@@ -110,6 +110,9 @@ local record Render
   --- When, in words: "song", "bars 17-32", a region's name.
   when: string
   tap: types.RenderTap
+  --- `own` when the stem plays without the returns that are files of
+  --- their own, or holds one return alone (`returns=own`).
+  returns: types.RenderReturns
   channels: Channels
   --- The title of a lossy file of one stem: the name of the stem.
   title: string
@@ -224,6 +227,7 @@ end
 M.words = {
   {"each=", {"group", "part", "region", "clip", "region,group"}, "one file for each"},
   {"tap=", {"master", "groups", "post", "pre"}, "where in the sound the render listens"},
+  {"returns=", {"in", "own"}, "own: a file for each return, and the other files without them"},
   {"channels=", {"stereo", "mono", "auto"}, "auto: mono when both sides are equal"},
   {"in=", {"loop"}, "the loop, or a region by name"},
   {"format=", {"wav", "flac", "mp3", "ogg", "opus", "project"}, "the format, when the target has no ending"},
@@ -460,33 +464,93 @@ local function outermost(ids: {integer}): {integer}
   return out
 end
 
---- A unit that a render holds: a part, or a group with its parts.
+--- The parts that send to the part `id`.
+local function senders_of(id: integer): {integer}
+  local out: {integer} = {}
+  for _, other in ipairs(api.part_list()) do
+    for _, s in ipairs(api.part_get(other).sends or {}) do
+      if s.target == id then
+        out[#out + 1] = other
+        break
+      end
+    end
+  end
+  return out
+end
+
+--- True when a part with clips plays into the part `id` through its
+--- output, at any depth.
+local function fed_with_clips(id: integer): boolean
+  for _, other in ipairs(api.part_list()) do
+    if api.part_get(other).output == id and (#api.clip_list(other) > 0 or fed_with_clips(other)) then
+      return true
+    end
+  end
+  return false
+end
+
+--- True for a return: a part that a send reaches, with no clips in it or
+--- in a part that plays into it. The kernel's `returns=own` takes the
+--- same parts.
+local function is_return(id: integer): boolean
+  return #api.clip_list(id) == 0 and #senders_of(id) > 0 and not fed_with_clips(id)
+end
+
+--- A unit that a render holds: a part, or a group with its parts. `holds`
+--- names what a return holds: the parts that send to it.
 local record Unit
   id: integer
   name: string
+  holds: {string}
+end
+
+--- The units of the returns of `ids`, for `returns=own`. Muted returns are
+--- left out and named in `left_out`.
+local function return_units(ids: {integer}, left_out: {string}): {Unit}
+  local out: {Unit} = {}
+  for _, id in ipairs(ids) do
+    if is_return(id) then
+      if api.part_get(id).mute then
+        left_out[#left_out + 1] = name_of(id) .. ", muted"
+      else
+        local senders: {string} = {}
+        for _, from in ipairs(senders_of(id)) do
+          senders[#senders + 1] = name_of(from)
+        end
+        out[#out + 1] = {
+          id = id, name = name_of(id), holds = {name_of(id) .. " (from " .. table.concat(senders, ", ") .. ")"}
+        }
+      end
+    end
+  end
+  return out
+end
+
+--- The parts of the range, with the parts inside each group of it that
+--- are not groups.
+local function inner_parts(given: {integer}): {integer}
+  local ids: {integer} = {}
+  for _, id in ipairs(given) do
+    if paw.groups.is_group(id) then
+      for _, other in ipairs(api.part_list()) do
+        if paw.scope.contains(other, id) and other ~= id and not paw.groups.is_group(other) then
+          ids[#ids + 1] = other
+        end
+      end
+    else
+      ids[#ids + 1] = id
+    end
+  end
+  return ids
 end
 
 --- The units of the range or of the scope, for `each=group` or `each=part`.
 --- Muted parts and VCAs are left out, the muted ones named in `left_out`.
-local function units(kind: Each, given: {integer}, left_out: {string}): {Unit}
+--- With `own_returns`, each return is a unit of its own after the others.
+local function units(kind: Each, given: {integer}, left_out: {string}, own_returns: boolean): {Unit}
   local ids: {integer} = {}
   if given then
-    if kind == "part" then
-      -- Each part that sounds, the parts inside a group of the range too.
-      for _, id in ipairs(given) do
-        if paw.groups.is_group(id) then
-          for _, other in ipairs(api.part_list()) do
-            if paw.scope.contains(other, id) and other ~= id and not paw.groups.is_group(other) then
-              ids[#ids + 1] = other
-            end
-          end
-        else
-          ids[#ids + 1] = id
-        end
-      end
-    else
-      ids = given
-    end
+    ids = kind == "part" and inner_parts(given) or given
   else
     local scope = paw.scope.group()
     for _, id in ipairs(paw.scope.parts()) do
@@ -510,6 +574,11 @@ local function units(kind: Each, given: {integer}, left_out: {string}): {Unit}
       left_out[#left_out + 1] = name_of(id) .. ", muted"
     else
       out[#out + 1] = {id = id, name = name_of(id)}
+    end
+  end
+  if own_returns then
+    for _, u in ipairs(return_units(given and inner_parts(given) or paw.scope.parts(), left_out)) do
+      out[#out + 1] = u
     end
   end
   return out
@@ -698,10 +767,12 @@ local record Item
 end
 
 --- The items of one kind of `each=`.
-local function items_of(kind: Each, given: {integer}, span: Span, level: string, left_out: {string}): {Item}
+local function items_of(
+  kind: Each, given: {integer}, span: Span, level: string, left_out: {string}, own_returns: boolean
+): {Item}
   local out: {Item} = {}
   if kind == "group" or kind == "part" then
-    for _, u in ipairs(units(kind, given, left_out)) do
+    for _, u in ipairs(units(kind, given, left_out, own_returns)) do
       out[#out + 1] = {unit = u}
     end
   elseif kind == "region" then
@@ -989,12 +1060,12 @@ end
 --- The items of the plan: one for each item of `each=`, or for each pair
 --- of two joined (`each=region,group`), with the number of each in its set.
 local function items_and_numbers(
-  kinds: {Each}, given: {integer}, span: Span, level: string, left_out: {string}
+  kinds: {Each}, given: {integer}, span: Span, level: string, left_out: {string}, own_returns: boolean
 ): {Item}, {integer}
   local items: {Item} = {{}}
   local nth: {integer} = {1}
   for depth, kind in ipairs(kinds) do
-    local list = items_of(kind, given, span, level, left_out)
+    local list = items_of(kind, given, span, level, left_out, own_returns)
     local joined: {Item} = {}
     local numbers: {integer} = {}
     for i, outer in ipairs(items) do
@@ -1165,7 +1236,14 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
   if channels ~= "stereo" and channels ~= "mono" and channels ~= "auto" then
     error("channels=" .. tostring(channels) .. ": use stereo, mono or auto", 0)
   end
-  local items, nth = items_and_numbers(kinds, given, span, words.level, left_out)
+  local returns = (words.returns or "in") as types.RenderReturns
+  if returns ~= "in" and returns ~= "own" then
+    error("returns=" .. tostring(returns) .. ": use in or own", 0)
+  end
+  if returns == "own" and (tap == "pre" or tap == "post") then
+    error("returns=own: tap=" .. tap .. " hears no returns, use tap=groups or tap=master", 0)
+  end
+  local items, nth = items_and_numbers(kinds, given, span, words.level, left_out, returns == "own")
   local target, ext = target_of(typed, preset, given, words, kinds)
   local options_of_files = file_options(words)
 
@@ -1193,10 +1271,12 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
     if used[file] > 1 then
       file = file:sub(1, -#ext - 2) .. " " .. used[file] .. "." .. ext
     end
-    local holds: {string} = {}
-    for _, id in ipairs(parts or {}) do
-      for _, n in ipairs(holds_of(id)) do
-        holds[#holds + 1] = n
+    local holds: {string} = item.unit and item.unit.holds or {}
+    if not (item.unit and item.unit.holds) then
+      for _, id in ipairs(parts or {}) do
+        for _, n in ipairs(holds_of(id)) do
+          holds[#holds + 1] = n
+        end
       end
     end
     renders[i] = {
@@ -1208,6 +1288,7 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
       when = s.when,
       -- The mix is always heard through the master (tap=groups leaves out its devices).
       tap = (parts or tap == "groups") and tap or "master",
+      returns = parts and returns ~= "in" and returns or nil,
       channels = channels,
       title = item.unit and item.unit.name or nil,
       replaces = io.open(file) ~= nil and not in_renders(file),
@@ -1347,7 +1428,7 @@ local function render_options(r: Render): render.Options
     (opts as {string: util.Data})[k] = v
   end
   opts.start, opts["end"] = r.from, r.to
-  opts.parts, opts.tap, opts.channels = r.parts, r.tap, r.channels
+  opts.parts, opts.tap, opts.channels, opts.returns = r.parts, r.tap, r.channels, r.returns
   if r.set then
     opts.normalize, opts.loudness, opts.gain = nil, nil, r.set.gain
   end

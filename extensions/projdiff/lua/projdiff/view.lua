@@ -195,16 +195,21 @@ local pairs_of_keys = {
 
 function view:on_key(key)
   local combo = self.pending .. key
+  local took = true
   if self.pending ~= "" then
     self.pending = ""
     local action = pairs_of_keys[combo]
     if action then action() end
+    took = action ~= nil
   elseif key == "z" or key == "]" or key == "[" or key == "g" then
     self.pending = key
   elseif keys[key] then
     keys[key]()
+  else
+    took = false
   end
   self.sel = paw.util.clamp(self.sel, 1, math.max(1, #self.rows))
+  return took
 end
 
 function view:on_mouse(event)

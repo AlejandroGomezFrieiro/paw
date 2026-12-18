@@ -65,6 +65,7 @@ for a MIDI file.
 | --- | --- | --- |
 | `each=` | `group`, `part`, `region`, `clip`, or two joined: `region,group` | one file |
 | `tap=` | `pre`, `post`, `groups`, `master` (see the table of `tap` under Lua) | `master` |
+| `returns=` | `in`, or `own` for a file of each return and files of the other parts without the returns | `in` |
 | `channels=` | `stereo`, `mono`, or `auto` (one channel when both sides are equal) | `stereo` |
 | `in=` | `loop`, or the name of a region | the song |
 | `format=` | `wav`, `flac`, `mp3`, `ogg`, `opus`, when the target has no ending, or `project` for a project folder | `wav` |
@@ -79,6 +80,14 @@ for a MIDI file.
   a group of the range gives the parts inside it.
 - `tap=pre` and `tap=post` need parts: a range of parts, or
   `each=group`, `each=part` or `each=clip`.
+- A return is a part that a send reaches and that has no clips, such as
+  a reverb. With `returns=in`, a return plays in the file of each part
+  that sends to it, and it has no file of its own. With `returns=own`,
+  `each=group` and `each=part` also make one file for each return, which
+  holds the return alone as the parts that send to it feed it. The files
+  of the other parts are then dry, without the returns, so the files
+  still add up to the mix. `returns=own` goes with `tap=groups` and
+  `tap=master`.
 - A word typed after a preset changes the word of the preset:
   `:export stems format=flac`.
 
@@ -495,6 +504,7 @@ those the files differ a little from the mix, and the plan says so.
 | `:export stems` | One file for each group, into `renders/stems`. |
 | `:export stems out/` | The same, into `out`. |
 | `:export parts` | One file for each part, into `renders/parts`. |
+| `:export stems returns=own` | One file for each group and one for each return, with the groups dry. |
 | `:t/Strings/export` | One group, to `renders/Strings.wav`. |
 
 - In a window narrowed to a group, `:export stems` writes the parts of its

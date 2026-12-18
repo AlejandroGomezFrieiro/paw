@@ -7,9 +7,10 @@ local api = paw.api
 --- B. `<F5>` adds a clip to B. The handler of `clip.added` stands for
 --- slow work at the end of that turn: the terminal sends `typed` while it
 --- runs, and then the handler asks a question, as the question of a frozen
---- part does. Gives part A, the answers that the question got, and the
---- function that takes the handler and the key away.
-local function busy_turn(typed)
+--- part does: `ask(answer)` asks it, a prompt when not given. Gives part
+--- A, the answers that the question got, and the function that takes the
+--- handler and the key away.
+local function busy_turn(typed, ask)
   local parts = T.start({
     parts = {
       {
@@ -26,9 +27,11 @@ local function busy_turn(typed)
     },
   })
   local answers = {}
+  local function answer(text) answers[#answers + 1] = text end
+  ask = ask or function() paw.ui.input({ prompt = "B changed: keep it? (y/n) " }, answer) end
   local handler = paw.on("clip.added", function()
     if #typed > 0 then api.input_send(paw.keymap.parse(typed)) end
-    paw.ui.input({ prompt = "B changed: keep it? (y/n) " }, function(text) answers[#answers + 1] = text end)
+    ask(answer)
   end)
   paw.keymap.set("<F5>", function() parts[2]:add_clip({ start = 0, length = 4 }) end, { mode = "n" })
   local function remove()
@@ -62,6 +65,31 @@ test("a question that a busy turn asks opens after the keys typed while it ran, 
     eq((paw.ui.prompt() or {}).prompt, "B changed: keep it? (y/n) ", case.what .. ": the question shows after the keys")
     T.input("y<CR>")
     eq(answers, { "y" }, case.what .. ": only the key typed after the question answers it")
+    remove()
+  end
+end)
+
+test("a menu or a picker that a busy turn opens shows after the keys typed while it ran", function()
+  for _, case in ipairs({
+    {
+      what = "a menu",
+      ask = function(answer)
+        paw.ui.menu({ { label = "Keep", run = function() answer("keep") end } })
+      end,
+      shown = function() return paw.ui.menu_open() end,
+    },
+    {
+      what = "a picker",
+      ask = function(answer) paw.pick({ title = "Keep B?", items = { "keep" }, on_choose = answer }) end,
+      shown = function() return paw.ui.float ~= nil and paw.ui.float.name == "pick" end,
+    },
+  }) do
+    local a, answers, remove = busy_turn(":t1 1,1d<CR>", case.ask)
+    T.input("<F5>")
+    eq(notes_of(a), 1, case.what .. ": the command typed ahead ran")
+    eq(case.shown(), true, case.what .. ": it shows after the keys")
+    T.input("<CR>")
+    eq(answers, { "keep" }, case.what .. ": the key typed after it chooses")
     remove()
   end
 end)

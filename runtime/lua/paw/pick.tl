@@ -1076,8 +1076,14 @@ local function with_field(spec: Source, key: string, value: string): Source
 end
 
 --- Open a picker. See the top of this file for the fields of `spec`, or pass
---- the name of a source. Returns the picker's state.
+--- the name of a source. Returns the picker's state. A picker that an event
+--- handler or a timer opens while typed keys wait opens after them
+--- (`paw.ui.after_typed_ahead`), and gives nil.
 function M.open<T>(given: string | contracts.PickSource<T>, extra?: contracts.PickExtra): Picker
+  if api.typed_ahead() then
+    paw.ui.after_typed_ahead(function() M.open(given, extra) end)
+    return nil
+  end
   local source_name: string
   local spec: Source
   if given is string then

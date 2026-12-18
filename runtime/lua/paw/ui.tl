@@ -2183,6 +2183,18 @@ local function ask_later(open: function())
   check_questions()
 end
 
+--- Call `open` now, or, while keys that you typed wait (an event handler or
+--- a timer of a busy turn), after those keys ran and no prompt or menu is
+--- open. A prompt, a menu or a picker that `open` shows then takes only
+--- the keys typed after it showed. `paw.ui.input`, `paw.ui.menu` and
+--- `paw.pick` use it.
+function M.after_typed_ahead(open: function())
+  if api.typed_ahead() then
+    return ask_later(open)
+  end
+  open()
+end
+
 --- Ask for a line of text on the command line.
 ---   paw.ui.input({ prompt = "Name: ", text = "Bass" }, function(text) ... end)
 --- paw does not call the callback when the user cancels the prompt. The
@@ -2201,10 +2213,7 @@ function M.input(opts: InputOptions, on_submit: function(text: string))
   local function open()
     (require as function(string): Cmdline)("paw.views.cmdline").open(opts, on_submit)
   end
-  if api.typed_ahead() then
-    return ask_later(open)
-  end
-  open()
+  M.after_typed_ahead(open)
 end
 
 --- The prompt that is open (`paw.ui.input`, or the command line), for a

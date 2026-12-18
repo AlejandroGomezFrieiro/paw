@@ -18,6 +18,14 @@ To use a different folder, type `:export stems out/`. To export FLAC, add
 `format=flac`. To export without the devices of the master, add
 `tap=groups`.
 
+## A file for each return
+
+A return is a part that other parts send to, such as a reverb or a delay,
+with no clips of its own. To get a file for each return, add
+`returns=own`, as in `:export stems returns=own`. The file of a return
+holds the return alone. The files of the groups are then dry, without the
+returns, so the files still add up to the mix.
+
 ## Bring the stems to one level
 
 To export the stems at a peak level or a loudness, add `normalize=` or

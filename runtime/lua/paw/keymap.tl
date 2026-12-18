@@ -2082,7 +2082,8 @@ local function dead_end()
 end
 
 -- A key that no mapping starts with: the view's own `on_key` in normal
--- mode, or a word on what went wrong.
+-- mode, or a word on what went wrong. An Alt key that nothing takes in
+-- normal mode gets a word too.
 local function unmapped(key: string)
   local mode = M.mode
   reset()
@@ -2095,8 +2096,8 @@ local function unmapped(key: string)
   end
   if key == "<Esc>" then
     M.escape_hint()
-  elseif view and view.on_key then
-    view:on_key(key)
+  elseif not (view and view.on_key and view:on_key(key)) and vim_key(key):match("^<[^>]*A%-") then
+    paw.notify(M.human({key}) .. " is not mapped in normal mode", "warn")
   end
 end
 

@@ -48,10 +48,12 @@ use crate::sync::{LiveDevices, Mapper, Mirror, SyncTarget};
 
 mod format;
 mod job;
+mod returns;
 mod span;
 mod thread;
 
 pub(crate) use format::{Format, RenderFormat, format_of, formats};
+pub(crate) use returns::Returns;
 pub(super) use job::Job;
 pub(crate) use span::{Progress, Span, Spans, Waits};
 use job::{Ended, JobStart, Owner, Polled};
@@ -106,6 +108,9 @@ pub(crate) struct RenderOpts {
     /// Where in the signal the render listens: see [`Tap`]. `master`
     /// when not given.
     pub tap: Option<Tap>,
+    /// What a stem does with the returns that its sends reach: see
+    /// [`Returns`]. `tap=groups` and `tap=master` only.
+    pub returns: Returns,
     /// The older word for `tap`: false is `tap = groups`. `paw.render`
     /// still takes it.
     pub master: bool,
@@ -154,6 +159,7 @@ impl Default for RenderOpts {
             gain: None,
             channels: Channels::Stereo,
             tap: None,
+            returns: Returns::In,
             master: true,
             threads: None,
             sleep: None,
@@ -308,6 +314,9 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
         if opts.tap.is_some() {
             bail!("a freeze renders before the fader: it takes no tap=");
         }
+        if opts.returns != Returns::In {
+            bail!("a freeze renders before the fader: it takes no returns=");
+        }
         if let Some(id) = opts.freeze {
             crate::model::freeze::alone(project, id)?;
         }
@@ -318,6 +327,9 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
         return Ok(());
     }
     let tap = opts.listen_at()?;
+    if opts.returns == Returns::Own && matches!(tap, Tap::Pre | Tap::Post) {
+        bail!("returns=own is for tap=groups and tap=master: tap={} hears no returns", tap.name());
+    }
     let parts = project.sounding_parts(&opts.parts);
     if parts.is_empty() && !opts.parts.is_empty() {
         bail!("the folders to render hold no parts");
@@ -334,8 +346,12 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
             if let Some(id) = parts.iter().find(|id| project.part(**id).is_none()) {
                 bail!("no part {id} to render");
             }
+            let soloed = match opts.returns {
+                Returns::In => parts,
+                Returns::Own => returns::own(project, &parts),
+            };
             for part in project.parts.iter_mut() {
-                let wanted = parts.contains(&part.id());
+                let wanted = soloed.contains(&part.id());
                 if part.solo() != wanted {
                     Arc::make_mut(part).set_solo(wanted);
                 }

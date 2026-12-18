@@ -527,6 +527,12 @@ local record schema
     "auto"
   end
 
+  --- What a stem does with the returns that its sends reach (`returns=`).
+  enum RenderReturns
+    "in"
+    "own"
+  end
+
   --- The point in the signal where a render listens (`tap=`). Each point
   --- holds all the points before it:
   ---
@@ -5349,6 +5355,9 @@ local record schema
     --- or "best"; or a bitrate in kbit/s instead. They need ffmpeg, which is
     --- `ffmpeg` when it is not on the PATH.
     quality: string
+    --- What a stem does with the returns that its sends reach: see
+    --- [`Returns`]. `tap=groups` and `tap=master` only.
+    returns: RenderReturns
     sample_rate: integer
     --- The most seconds a render waits for plugins to be ready: at its
     --- start, and after a state lane gives one a saved state. It waits
@@ -7194,6 +7203,7 @@ local record schema
     type RegionKind = RegionKind
     type RegionMade = RegionMade
     type RenderChannels = RenderChannels
+    type RenderReturns = RenderReturns
     type RenderTap = RenderTap
     type Repeat = Repeat
     type RippleMode = RippleMode

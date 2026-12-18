@@ -43,6 +43,7 @@ local record Options
   gain: number
   parts: {integer}
   tap: types.RenderTap
+  returns: types.RenderReturns
   master: boolean
   threads: integer
   freeze: integer
@@ -262,6 +263,14 @@ end
 ---               "master"  through the master as well (the default)
 ---               "pre" and "post" need `parts`. The files of "groups" and
 ---               "master" add up to the mix.
+---   returns     with `parts` and the tap "groups" or "master", what the file does with
+---               the returns that sends reach (a return is a part that a send reaches,
+---               with no clips in it or in a part that plays into it):
+---               "in"      the returns play in the file of each part that sends to them
+---                         (the default)
+---               "own"     `parts` that is one return gives the return alone, as the parts
+---                         that send to it play into it; other parts play without the
+---                         returns. The files still add up to the mix
 ---   master      false is the same as tap = "groups"
 ---   freeze      a part id: that part alone, before its fader, as a freeze renders it
 ---   block       a clip id of a block of a subproject: what the block plays into its row,
