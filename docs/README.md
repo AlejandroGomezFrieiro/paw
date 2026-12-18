@@ -205,6 +205,7 @@ groups below link the main ones.
 - [The devices view](reference/devices-view.md): its keys, the inspector, racks and modulators
 - [The mixer](reference/mixer-view.md): its strips and keys
 - [The graph view](reference/graph-view.md): the routes of the song as a graph, its keys and commands, `paw.graph`
+- [The audio clip view](reference/audio-clip-view.md): the sound of one audio clip close up, its keys and the hand
 - [The curve editor](reference/curve-editor.md): lanes, parameters, controllers and the tempo map as curves
 - [Windows, buffers and tabs](reference/windows.md): splits, tabs, layouts, scopes of windows
 - [Lists edited as text](reference/lists-edited-as-text.md): `paw://parts`, `paw://sends`, devices, marks

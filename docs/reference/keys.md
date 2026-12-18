@@ -52,7 +52,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are the columns (str
 | `H` `L` `<A-h>` `<A-l>` | move the clip, shorten and lengthen it | move the note, shorten and lengthen it |
 | `+` `-` `<C-a>` `<C-x>` | part volume (`6<C-x>` six dB down) | the note's pitch (`12<C-a>` an octave up) |
 | `{` `}` | pan | velocity |
-| `<CR>` | open the clip in R | add or remove a note |
+| `<CR>` | open the clip in R, or an audio clip in the [audio clip view](audio-clip-view.md) | add or remove a note |
 | `gh` | | hear the pitch |
 | `ga` `gE` | | edit the clip of another part's note under the cursor instead; edit it too, or no longer |
 | `gn` `gN` | | the next, the previous clip edited becomes the active one |

@@ -242,6 +242,8 @@ local STARTUP = {
   "paw.views.inspector",
   "paw.views.pianoroll",
   "paw.views.eventlist",
+  "paw.views.audioclip_description",
+  "paw.views.audioclip",
   "paw.views.help",
   "paw.views.adjust",
   "paw.views.effect_windows",

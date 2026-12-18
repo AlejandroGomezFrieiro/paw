@@ -744,6 +744,7 @@ local record schema
   enum ViewRows
     "parts"
     "pitches"
+    "wave"
   end
 
   --- How tall a waveform draws a sample: `linear` in its size, `db` in
@@ -751,6 +752,13 @@ local record schema
   enum WaveScale
     "linear"
     "db"
+  end
+
+  --- How the body draws the sound of a column: both halves about a line of
+  --- zero (`bipolar`), or the level in decibels from the bottom (`level`).
+  enum WaveShape
+    "bipolar"
+    "level"
   end
 
   --- What a window has along its edge: a rule along its left edge, or a box
@@ -7003,6 +7011,52 @@ local record schema
     target: number
   end
 
+  --- A stretch of columns, from the left edge of the time of the window.
+  record WaveColumns
+    w: integer
+    x: integer
+  end
+
+  --- A window of the audio clip view as the view lays it out: the clip, the
+  --- first column and the width of its time, the lines of its bands (none
+  --- when the window does not show one), the first line and the rows of its
+  --- body, and the cells that it may draw on. `left` is the beat of the clip
+  --- (0 is its start) at the left edge, and `zoom` the columns of a beat.
+  --- `amp` makes the wave taller, from 1 to 64. With `whole`, the body also
+  --- shows the sound of the file outside the clip, dim.
+  record WavePaint
+    amp: number
+    body: integer
+    clip: PaintRect
+    cursor: WaveColumns
+    fades: integer
+    id: integer
+    left: number
+    marks: {WaveSliceMark}
+    rows: integer
+    shape: WaveShape
+    slices: integer
+    visual: WaveColumns
+    whole: boolean
+    width: integer
+    x: integer
+    zoom: number
+  end
+
+  --- What the painter gives the view: why it drew nothing, and whether the
+  --- zoom of the amplitude cut a peak in sight.
+  record WavePainted
+    cut: boolean
+    declined: string
+  end
+
+  --- A start of a slice in the band of slices: its column, and whether it
+  --- is quiet.
+  record WaveSliceMark
+    quiet: boolean
+    x: integer
+  end
+
   --- The folds of a window, in the order that they were made, and how many
   --- levels of regions stay open (none: all of them).
   record WindowFolds
@@ -7149,6 +7203,7 @@ local record schema
     type Unit = Unit
     type ViewRows = ViewRows
     type WaveScale = WaveScale
+    type WaveShape = WaveShape
     type WindowEdge = WindowEdge
     type WireKind = WireKind
     type ArrangeHead = ArrangeHead
@@ -7595,6 +7650,10 @@ local record schema
     type Waiting = Waiting
     type WarpMarker = WarpMarker
     type WarpMarkerShape = WarpMarkerShape
+    type WaveColumns = WaveColumns
+    type WavePaint = WavePaint
+    type WavePainted = WavePainted
+    type WaveSliceMark = WaveSliceMark
     type WindowFolds = WindowFolds
     type WindowRow = WindowRow
     type WindowTime = WindowTime

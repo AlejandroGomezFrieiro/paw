@@ -27,6 +27,7 @@ mod ruler;
 mod tests;
 mod time;
 mod wave;
+mod wave_view;
 mod window;
 
 use std::collections::HashMap;
@@ -58,6 +59,7 @@ pub(crate) use roll::{BehindNote, ControlMove, Controller, CurveCursor, GridShow
 pub(crate) use rows::CurveGlyphs;
 pub(crate) use ruler::{Clock, Composition, Placed, RulerAsk, RulerMark, RulerOp};
 pub(crate) use time::TimeAxis;
+pub(crate) use wave_view::{Body as WaveBody, Over as WaveOver, Run as WaveRun, SliceMark, Sound as WaveSound, WaveLook, WaveShape, fade_cells, runs as wave_runs, slice_cells};
 pub(crate) use window::{Line, PaintedRow, PlacedRow, WindowFacts, WindowPaint, window_decline};
 
 /// Why the painter does not draw a row: Lua draws it.

@@ -146,6 +146,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | `paw.opt.curve_glyphs` | `"sextant"` | How curves show in cells: `"sextant"`, `"braille"` or `"line"`. Some terminal fonts have no sextants. `:checkhealth terminal` shows the characters, so you can see if your font draws them. |
 | `paw.opt.braille` | `true` | When `false`, curves show as `"line"`, whatever `curve_glyphs` is. |
 | `paw.opt.wave_scale` | `"linear"` | The scale of audio waveforms in cells. `"linear"` shows hits, and `"db"` shows quiet sound too. |
+| `paw.opt.waveform` | `"bipolar"` | The waveform of the [audio clip view](audio-clip-view.md). `"bipolar"` draws the highest sample of each column above a line at zero and the lowest below it, and `"level"` draws the level in decibels up from the bottom. |
 | `paw.opt.graphics` | `true` | Views that paint show pixels where the terminal can show images. When `false`, they use cells. |
 | `paw.opt.mouse` | `true` | The terminal sends the pointer to paw, and with `false` the terminal keeps the pointer for its own selection. |
 | `paw.opt.chords` | `"names"` | The chord symbols over the piano roll: `"names"`, `"roman"`, `"both"` or `false`. |

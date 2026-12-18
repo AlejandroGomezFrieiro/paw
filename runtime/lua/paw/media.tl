@@ -545,6 +545,41 @@ command.define(
   {desc = "A gain on a part of the audio clip under the cursor, in seconds of the clip: `clip.gain 1.2 1.3 -12`"}
 )
 
+--- The least and the most gain of a clip, in dB.
+local GAIN_MIN, GAIN_MAX = -60, 24
+
+--- Change the gain of the whole audio clip `clip` by `db`, inside
+--- -60 to +24 dB. Gives the new gain, or nil and why.
+function M.gain_by(clip: objects.Clip, db: number): number, string
+  local gain = math.max(GAIN_MIN, math.min(GAIN_MAX, clip.gain + db))
+  if gain == clip.gain then
+    return nil, string.format("%s is at %+g dB, the %s gain", clip.name, gain, db > 0 and "most" or "least")
+  end
+  api.clip_set(clip.id, {gain = gain})
+  return gain
+end
+
+command.define(
+  "clip.gain.by",
+  function(ctx: Context): Result
+    local clip = need_audio_clip()
+    if not clip then
+      return
+    end
+    local db = tonumber(ctx.args[1])
+    if not db then
+      return paw.notify("usage: clip.gain.by <dB>, for example `clip.gain.by -1`", "warn")
+    end
+    local before = clip.gain
+    local gain, stop = M.gain_by(clip, db)
+    if not gain then
+      return paw.notify(stop, "warn")
+    end
+    paw.notify(string.format("%s: gain %+.1f dB → %+.1f dB", clip.name, before, gain))
+  end,
+  {desc = "Change the gain of the audio clip under the cursor by some dB: `clip.gain.by -1`"}
+)
+
 command.define(
   "clip.edits",
   function(): Result

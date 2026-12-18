@@ -127,6 +127,7 @@ An edge that cuts into a recording always gets a fade of three milliseconds, so 
 | --- | --- |
 | `:clip.reverse` | Play the audio clip at the cursor backwards. A `reverse` goes into the edit list of the clip, and a second `:clip.reverse` takes it away. The fades of the clip change ends. |
 | `:clip.gain 1.2 1.3 -12` | A gain of -12 dB on a part of the clip, from 1.2 to 1.3 seconds of the clip, in its edit list. |
+| `:clip.gain.by -1` | Change the gain of the whole clip by -1 dB, inside -60 dB to +24 dB. In the [audio clip view](audio-clip-view.md), `+` and `-` run it with 1 dB, or with the count. |
 | `:clip.edits` | List the edit list of the clip. |
 | `:clip.edits.clear` | Take away the edit list of the clip. It plays its file again. |
 | `:clip.normalize -1` | Set the gain of the clip so that its loudest sample is at -1 dB. |
@@ -142,6 +143,7 @@ If the sound of a clip changes, if a clip to glue moves, if the tempo changes or
 | --- | --- |
 | `paw.media.reverse(clip)` | `:clip.reverse` |
 | `paw.media.gain_part(clip, from, to, db)` | `:clip.gain` |
+| `paw.media.gain_by(clip, db)` | `:clip.gain.by`. It returns the new gain, or nil and the reason when the gain is at its limit. |
 | `paw.media.pencil(clip, at, values, channel)` | Draw samples over the samples of the clip from `at` seconds of the clip (a pencil fix), in channel 0 or 1, or in both. |
 | `paw.media.edits(clip)` | The edit list: `{ { kind = "reverse" }, { kind = "gain", from, to, db }, { kind = "pencil", at, channel, values } }`, in seconds of the sound. |
 | `paw.media.clear_edits(clip)` | `:clip.edits.clear` |

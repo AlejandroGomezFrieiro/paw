@@ -53,7 +53,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `\r` | Changes the ripple mode: off, `parts`, `all`. See [Registers](grammar.md#registers). |
 | `\fx` | Crossfades the audio clip into the next clip, over a grid step. A count gives the beats. The fades have the curve -1, which keeps the power, and `<Space>.` then changes it with `+` and `-`. |
 | `grC` | Chooses the color of the part from the colors of the theme. |
-| `Enter` | Edits the notes of the clip in the piano roll, at the time of the cursor. `zw` in the piano roll comes back, with the cursor at the time of the piano roll. |
+| `Enter` | Edits the clip at the time of the cursor: the notes of a MIDI clip in the piano roll, and the sound of an audio clip in the [audio clip view](audio-clip-view.md). `zw` comes back, with the cursor at the time of the editor. |
 | `i` | Starts insert mode. Then `m` inserts a MIDI clip at the cursor, `a` an automation point, `r` a region, `'` a mark, `f` a file. `Enter` opens what you inserted. `i` `Enter` enters notes at the cursor. See [Insert mode](insert-mode.md). |
 | `K` | Describes what is under the cursor in a float under the cursor, at most 72 columns wide and half the window high. The next key closes the float and does what it always does. `K` again moves the keys into the float, where `j` and `k` scroll and `q` or `Esc` close it. `:info` shows all of it in a page. A kind of part also says what it is. Off a clip, in the column of a mark, it shows each field of the mark (see [Marks and regions](marks.md)). |
 | `a` | Adds a device. The list shows instruments first on a part with no instrument, else effects first. |

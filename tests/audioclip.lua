@@ -1,0 +1,116 @@
+local T = ...
+local test, eq = T.test, T.eq
+local TPQ = paw.timegrid.TPQ
+
+--- The bursts of `bursts_file`: from and to in samples at 48 kHz, and the level.
+local BURSTS = { { 24000, 36000, 0.25 }, { 60000, 72000, 0.9 }, { 86400, 91200, 0.5 } }
+
+--- A mono file of two seconds (four beats at 120 bpm): silence, a burst
+--- at a quarter of full scale from 0.5 s to 0.75 s, a loud one from 1.25 s
+--- to 1.5 s, and one at half of full scale from 1.8 s to 1.9 s.
+local function bursts_file()
+  local samples = {}
+  for i = 1, 96000 do
+    local level = 0
+    for _, burst in ipairs(BURSTS) do
+      if i > burst[1] and i <= burst[2] then level = burst[3] end
+    end
+    samples[i] = i % 2 == 0 and level or -level
+  end
+  return T.write_wav(T.scratch .. "/bursts.wav", samples, false)
+end
+
+--- A part with the clip of `bursts_file` at beat 2, three and a half
+--- beats long so that the last burst is after its end, and the cursor on
+--- it, and the clip opened with `<CR>` in the window of the arrange view.
+local function opened()
+  local parts = T.start({ parts = { { name = "drums" } }, opts = { grid = "auto" } })
+  local clip = parts[1]:add_clip({ start = 2, length = 3.5, file = bursts_file(), name = "loop" })
+  paw.cursor.set_part(parts[1])
+  paw.cursor.set_tick(2 * TPQ)
+  T.after(function() paw.ui.focus("arrange") end)
+  T.keys("<CR>")
+  T.screen(80, 20)
+  return clip, parts[1]
+end
+
+test("<CR> on an audio clip opens it in the audio clip view, where l moves one line and $ goes to its end", function()
+  local clip = opened()
+  eq(paw.ui.focused, "audioclip", "the view has the keys")
+  eq(paw.ui.instance("audioclip").clip_id, clip.id, "it shows the clip")
+  T.keys("l")
+  eq(paw.cursor.tick, 2 * TPQ + TPQ / 8, "l: one line of the grid, an eighth of a beat at the zoom that fits the clip")
+  T.keys("$")
+  eq(paw.cursor.tick, 5.5 * TPQ - TPQ / 8, "$: the last line of the clip, whose block ends at its end")
+  T.keys("l")
+  eq(paw.cursor.tick, 5.5 * TPQ - TPQ / 8, "l stays on the last line: the cursor does not leave the clip")
+  T.keys("0")
+  eq(paw.cursor.tick, 2 * TPQ, "0: the start of the clip")
+  T.keys("zw")
+  eq(paw.ui.focused, "arrange", "zw goes up to the arrange view")
+end)
+
+test("the keys of the audio clip view edit the clip at the point, each one undo step", function()
+  local rows = {
+    { keys = "04lS", what = "S splits at the point", read = function(c) return c:get().length end, after = 0.5 },
+    {
+      keys = "04l\\fi",
+      what = "\\fi fades in to the point",
+      read = function(c) return c:get().fade_in end,
+      after = 0.5,
+    },
+    { keys = "3+", what = "3+ raises the gain 3 dB", read = function(c) return c:get().gain end, after = 3 },
+    { keys = "<C-x>", what = "<C-x> lowers the gain 1 dB", read = function(c) return c:get().gain end, after = -1 },
+  }
+  local clip = opened()
+  for _, row in ipairs(rows) do
+    local before = row.read(clip)
+    T.keys(row.keys)
+    eq(row.read(clip), row.after, row.what)
+    T.keys("u")
+    eq(row.read(clip), before, row.what .. ", and one u undoes it")
+  end
+end)
+
+test("in visual mode + raises the gain of the range alone: a split at each edge, one undo step", function()
+  local clip, part = opened()
+  T.keys("04lv3l+")
+  local pieces = {}
+  for _, c in ipairs(part:clips()) do
+    pieces[#pieces + 1] = string.format("%g+%g %+g", c.start, c.length, c.gain)
+  end
+  eq(table.concat(pieces, ", "), "2+0.5 +0, 2.5+0.5 +1, 3+2.5 +0", "the piece of the range has its own gain")
+  eq(paw.keymap.mode, "n", "visual mode ends")
+  T.keys("u")
+  eq(#part:clips(), 1, "one u joins the clip again")
+  eq(clip:get().length, 3.5, "as long as before")
+  eq(clip:get().gain, 0, "with its gain")
+end)
+
+test("i holds the clip at the point: l moves it, <Esc> keeps the move as one undo step", function()
+  local clip = opened()
+  T.keys("2li")
+  eq(paw.ui.instance("audioclip").hand.handle, "clip", "the hand holds the clip")
+  T.keys("l")
+  T.keys("l")
+  eq(clip:get().start, 2.25, "two lines on, the clip moved with the point")
+  T.keys("<Esc>")
+  eq(paw.ui.instance("audioclip").hand, nil, "Esc lets go")
+  eq(clip:get().start, 2.25, "and keeps the move")
+  T.keys("u")
+  eq(clip:get().start, 2, "one u undoes the whole move")
+end)
+
+test("the audio clip view draws the two halves of the sound over its scale, under the band of fades", function()
+  opened()
+  T.keys("4l\\fi")
+  T.settle()
+  T.expect_screen("bursts", 80, 20)
+end)
+
+test("while the hand holds the clip, the sound of its file outside it shows dim and z+ cuts the loud peaks", function()
+  opened()
+  T.keys("4l\\fi$iz+")
+  T.settle()
+  T.expect_screen("held", 80, 20)
+end)

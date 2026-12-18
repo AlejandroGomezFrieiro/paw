@@ -123,6 +123,9 @@ pub enum Rows {
     /// A row for each pitch, from the highest down, with the folds of the
     /// window (the piano roll).
     Pitches,
+    /// The sound of one audio clip along time, in bands over a two-sided
+    /// waveform (the audio clip view).
+    Wave,
 }
 
 impl ViewDescription {

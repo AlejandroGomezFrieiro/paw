@@ -76,6 +76,7 @@ local record WindowOptions
   zoom: number
   density: number
   exact: boolean
+  finest: integer
 end
 local record M
   type Kind = Kind
@@ -89,6 +90,7 @@ local record M
   FRAME_RATE: number
   TAKES: string
   FINEST: integer
+  FINEST_SOUND: integer
   strict: boolean
   spans: function(): {axis.Folded}
   bounds: function(): number, number

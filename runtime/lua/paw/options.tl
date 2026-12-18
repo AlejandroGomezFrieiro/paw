@@ -186,6 +186,7 @@ local defaults: {string: Value} = {
   braille = true, -- false draws curves with lines, whatever curve_glyphs says
   curve_glyphs = "sextant", -- curves in cells: "sextant" (a connected line), "braille" (dots) or "line"
   wave_scale = "linear", -- audio clips in cells: "linear" shows hits, "db" shows quiet sound too
+  waveform = "bipolar", -- the audio clip view: "bipolar" draws both halves about zero, "level" the level in dB
   mouse = true, -- the terminal reports the pointer; false leaves it to the terminal's own selection
   graphics = true, -- views that paint show pixels where the terminal shows images; false keeps cells
   follow = true, -- scroll to keep the playhead in view
@@ -258,6 +259,7 @@ local specs: {string: Spec} = {
   termcolors = {type = {"string", "number"}, values = {"auto", "true", "256", "16", "none"}},
   curve_glyphs = {values = {"sextant", "braille", "line"}},
   wave_scale = {values = {"linear", "db"}},
+  waveform = {values = {"bipolar", "level"}},
   quality = {values = {"full", "edit"}},
   strip_meter = {values = {"peak", "rms", "lufs"}},
   jumpview = {values = {"left", "center"}},

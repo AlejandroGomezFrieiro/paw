@@ -853,6 +853,7 @@ local record api
    wait: function(ms: number)
    wait_blocks: function(blocks: integer): integer
    warnings: function(): {string}
+   wave_paint: function(window: types.WavePaint): types.WavePainted
    which: function(program: string): string
    window_closed: function(window: integer)
    wire_add: function(from: types.WireEnd, to: types.WireEnd): boolean

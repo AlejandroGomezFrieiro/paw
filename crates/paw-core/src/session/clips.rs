@@ -130,6 +130,38 @@ impl Session {
             .collect())
     }
 
+    /// The waveform of the whole file of an audio clip, as
+    /// [`clip_peaks`](Self::clip_peaks) gives it, from beat `from` to beat
+    /// `to` of the clip (0 is its start): the sound before and after the
+    /// clip too, where its file has it. None for a clip that stretches,
+    /// warps or loops its file: its hidden sound has no one place in time.
+    pub(crate) fn hidden_peaks(&mut self, id: Id, n: usize, from: f64, to: f64) -> Result<Option<Vec<[f32; 3]>>> {
+        super::take_peaks::check_peak_count(n)?;
+        let (from, to) = (finite("from", from)?, finite("to", to)?);
+        let map = self.doc.project.tempo_map().clone();
+        let clip = self.doc.project.need_clip(id)?.clone();
+        let ClipContent::Audio { file, offset, gain, .. } = &clip.content else {
+            bail!("clip {id} is a {} clip; only audio clips have a waveform", clip.content.kind());
+        };
+        let plain = clip.stretch == Default::default() && clip.warp.is_empty() && !clip.looped && !crate::warp::is_bent(&clip, &map);
+        if !plain {
+            return Ok(None);
+        }
+        let seconds = self.sounds.audio.length(file)?;
+        let file_start = map.seconds(clip.start) - offset;
+        let first = map.beat(file_start);
+        let mut whole = Clip::clone(&clip);
+        whole.start = first;
+        whole.length = map.beat(file_start + seconds) - first;
+        if let ClipContent::Audio { offset, .. } = &mut whole.content {
+            *offset = 0.0;
+        }
+        let gain = paw_engine::db_to_gain(*gain);
+        let shift = clip.start - first;
+        let peaks = self.playing_peaks(&whole, n, (from + shift, to + shift))?;
+        Ok(Some(peaks.iter().map(|[lo, hi, rms]| [lo * gain, hi * gain, rms * gain]).collect()))
+    }
+
     /// The waveform of any stretch of a sound file, as [`clip_peaks`](Self::clip_peaks)
     /// gives a clip's: `seconds` of it from `offset`, as `n` (min, max, rms)
     /// triples. For what a clip does not play now, such as its other takes.

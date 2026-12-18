@@ -571,7 +571,9 @@ function A.add_clip(part: integer, beat: number): integer
   return id
 end
 
---- Open a clip's notes; an audio clip has none to open. An extension that
+--- Open a clip in its editor: the piano roll for MIDI clips (several
+--- chosen MIDI clips open together), the audio clip view for audio
+--- clips, else `paw.editor.open` says which kind has none. An extension that
 --- has an editor of its own for some clips adds a function to
 --- `paw.frontend.openers`, which is asked first: it gets the clip and
 --- returns true if it has opened it.
@@ -602,10 +604,7 @@ function A.open_clip(id: integer)
       return
     end
   end
-  if clip.kind ~= "midi" then
-    return
-  end
-  if #together > 1 then
+  if #together > 1 and clip.kind == "midi" then
     paw.roll_clips.open(together, id)
   else
     paw.editor.open(clip)
