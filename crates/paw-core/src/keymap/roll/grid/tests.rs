@@ -26,3 +26,11 @@ fn the_lines_of_a_note_grid_are_the_lines_of_paw_timegrid() {
         assert_eq!((grid.prev(from), grid.next(from)), want, "{what}");
     }
 }
+
+#[test]
+fn a_grid_of_more_than_sixteen_bars_or_of_no_step_is_not_valid() {
+    let bars = |count: i64| NoteGrid { step: None, bars: count, swing: 0, meter: Vec::new() };
+    assert!(bars(0).is_valid() && bars(16).is_valid(), "0 is one bar, and 16 the largest group");
+    assert!(!bars(17).is_valid() && !bars(i64::MAX).is_valid() && !bars(-1).is_valid(), "a group out of 0 to 16");
+    assert!(!notes(0, 1, 0, &[]).is_valid(), "a step of no ticks");
+}

@@ -58,11 +58,12 @@ pub(crate) struct NoteGrid {
 const FOUR: Meter = Meter { tick: 0, num: 4, den: 4 };
 
 impl NoteGrid {
-    /// True when each step and each bar is one tick or more: the walk
-    /// divides by them.
+    /// True when each step and each bar is one tick or more, as the walk
+    /// divides by them, and a group is 16 bars or fewer, as the walk
+    /// multiplies a bar by it.
     pub(crate) fn is_valid(&self) -> bool {
         let step = self.step.is_none_or(|step| step.num > 0 && step.den > 0);
-        step && self.bars >= 0 && self.meter.iter().all(|meter| meter.num > 0 && meter.den > 0)
+        step && (0..=16).contains(&self.bars) && self.meter.iter().all(|meter| meter.num > 0 && meter.den > 0)
     }
 
     /// The bar that holds the tick `t`: its start, and the start of the

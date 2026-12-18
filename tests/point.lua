@@ -53,3 +53,28 @@ test("S, ma and P act at the point of a coarse cursor, and say the exact time", 
   keys("yl:2.1.25<CR>P")
   eq(message():find("at 2.1.25 · 0:02.125", 1, true) ~= nil, true, "P says where it pasted: " .. message())
 end)
+
+test("with the grid and the zoom that paw starts with, l, S and Enter, l, zw act on the auto grid", function()
+  local part = T.start({
+    parts = { { name = "Bass", clips = { { start = 0, length = 8, name = "loop" } } } },
+    cursor = { part = 1, beat = 0 },
+  })[1]
+  for _, name in ipairs({ "grid", "note_grid", "zoom", "grid_density", "note_grid_density" }) do
+    paw.opt[name] = nil
+  end
+  eq({ paw.opt.grid, paw.opt.note_grid }, { "auto", "auto" }, "the grids that paw starts with")
+  keys("l")
+  eq(paw.cursor.tick, TPQ, "l: a cell of auto at the zoom that paw starts with is a beat")
+  keys("S")
+  eq(message(), "split loop at 1.2.00 · 0:00.500", "S at the point")
+  eq(#part:clips(), 2, "two clips")
+  keys("u")
+  keys("<CR>")
+  eq(paw.ui.focused, "pianoroll", "Enter opens the roll in the window")
+  local roll = paw.editor.focused()
+  eq(roll.tick, TPQ, "at the time of the arrange cursor")
+  keys("l")
+  eq(roll.tick, TPQ + TPQ / 4, "l: a cell of auto in the roll is a sixteenth")
+  keys("zw")
+  eq(paw.cursor.tick, TPQ + TPQ / 4, "zw: the arrange cursor takes the time of the roll")
+end)

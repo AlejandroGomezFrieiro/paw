@@ -17,6 +17,34 @@ local type Editor = contracts.Editor
 local record M
 end
 
+--- A view that edits one clip and is no editor of `paw.editor`, as the
+--- drum grid and notation are: its clip, the song beat of its cursor,
+--- and how it shows another clip.
+local record ClipView
+  clip_id: integer
+  clip: function(self: ClipView): objects.Clip
+  play_beat: function(self: ClipView): number
+  edit: function(self: ClipView, clip: objects.Clip)
+end
+
+--- The view of the clip in the window with the keys: the clip, the tick
+--- of the cursor, and the view when it is no note editor. Nil when the
+--- window shows no clip.
+local function focused_clip(): objects.Clip, integer, ClipView
+  local v = editor.focused()
+  if v then
+    return v:clip(), v.tick, nil
+  end
+  local name = paw.ui.focused
+  local other = (paw.ui.instance(name) or paw.ui.views:get(name)) as ClipView
+  if not (other and other.clip and other.edit) then
+    return nil, nil, nil
+  end
+  local clip = other:clip()
+  local beat = other.play_beat and other:play_beat() or clip and clip.start
+  return clip, beat and timegrid.tick(beat), other
+end
+
 --- What the window `win` of an editor showed before the editor opened in
 --- it in its place (`Enter`, `paw.ui.edit`), or nil.
 local function origin_of(win: LayoutModule.Node): LayoutModule.Alt
@@ -29,8 +57,8 @@ end
 --- arrange view also shows the whole song.
 function M.leave(song: boolean)
   local win = paw.layout.current()
-  local v = editor.focused()
-  if not v then
+  local clip, tick = focused_clip()
+  if not clip then
     return
   end
   local origin = origin_of(win)
@@ -39,14 +67,12 @@ function M.leave(song: boolean)
       "this window shows the clip under the cursor: `<Space>vp` hides it, `<C-w>p` goes to the arrange view", "warn"
     )
   end
-  local clip = v:clip()
-  local tick = v.tick
   win.origin = nil
   local back = paw.layout.show_in(win, origin.view, origin.buf and paw.layout.buffers[origin.buf] and origin.buf or nil)
   if back and back.alt then
     back.alt.editor = true
   end
-  if clip and paw.ui.focused == "arrange" then
+  if paw.ui.focused == "arrange" then
     paw.cursor.set_part(clip:part().id)
     paw.cursor.set_tick(tick)
   end
@@ -55,8 +81,12 @@ function M.leave(song: boolean)
   end
 end
 
---- True when the editor `e` edits clips of `kind`.
-local function edits(e: Editor, kind: string): boolean
+--- True when the editor `e` edits clips of `kind`. With no editor, the
+--- view edits the kind of its own clip only.
+local function edits(e: Editor, kind: string, own: string): boolean
+  if not e then
+    return kind == own
+  end
   for _, other in ipairs(editor.list(kind)) do
     if other.name == e.name then
       return true
@@ -69,7 +99,7 @@ end
 local function row_of(clip: objects.Clip, e: Editor): {objects.Clip}
   local out: {objects.Clip} = {}
   for _, c in ipairs(clip:part():clips()) do
-    if edits(e, c.kind as string) then
+    if edits(e, c.kind as string, clip.kind as string) then
       out[#out + 1] = c
     end
   end
@@ -89,10 +119,9 @@ end
 --- (`dir` 1), or before it (-1), on the same part, in the same editor
 --- and window, with the cursor at its start.
 function M.step_clip(dir: integer, count?: integer)
-  local v = editor.focused()
-  local clip = v and v:clip()
-  local e = editor.of_view(paw.ui.focused)
-  if not (clip and e) then
+  local clip, _, other = focused_clip()
+  local e = not other and editor.of_view(paw.ui.focused) or nil
+  if not (clip and (e or other)) then
     return paw.notify("no clip in this window", "warn")
   end
   local row = row_of(clip, e)
@@ -109,13 +138,17 @@ function M.step_clip(dir: integer, count?: integer)
     )
   end
   local next_clip = row[to]
-  local ok, why = editor.open(next_clip, e.name)
-  if not ok then
-    return paw.notify(why, "warn")
-  end
-  local shown = editor.focused() as NoteEditor
-  if shown then
-    shown:take_cursor(timegrid.tick(next_clip.start), shown.pitch)
+  if other then
+    other:edit(next_clip)
+  else
+    local ok, why = editor.open(next_clip, e.name)
+    if not ok then
+      return paw.notify(why, "warn")
+    end
+    local shown = editor.focused() as NoteEditor
+    if shown then
+      shown:take_cursor(timegrid.tick(next_clip.start), shown.pitch)
+    end
   end
   paw.notify(string.format("%s · clip %d of %d on %s", next_clip.name, to, #row, clip:part().name))
 end

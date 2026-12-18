@@ -135,35 +135,43 @@ test("Escape cancels and stays in every view", function()
   end
 end)
 
-test("each editor in a window has zw zW ]z [z, and zw from each goes up to the arrange view", function()
+test("each editor of a clip in a window has zw zW ]z [z: ]z shows the next clip, zw goes up at its time", function()
   start()
+  for _, ext in ipairs({ "drums", "notation" }) do
+    if not paw.ext.loaded[ext] then paw.ext.load("extensions/" .. ext) end
+  end
   local part = paw.add_part({ name = "Keys" })
-  local clip = part:add_clip({ name = "c", start = 4, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
-  local mapped, names = {}, {}
+  local one = { { pitch = 60, start = 0, length = 1 } }
+  local first = part:add_clip({ name = "c", start = 4, length = 4, notes = one })
+  part:add_clip({ name = "d", start = 12, length = 4, notes = one })
+  local mapped = {}
   for _, map in ipairs(keymap.every()) do
     if map.mode == "n" then mapped[map.scope .. " " .. table.concat(map.keys)] = true end
   end
+  local views = { "drums", "notation" }
+  for _, editor in pairs(paw.editor.editors:entries()) do
+    if editor.placement == "view" then views[#views + 1] = editor.view end
+  end
+  table.sort(views)
+  eq(table.concat(views, " "), "drums eventlist notation pianoroll", "the editors of a clip in a window")
   local missing = {}
-  for name, editor in pairs(paw.editor.editors:entries()) do
-    if editor.placement == "view" then
-      names[#names + 1] = name
-      for _, key in ipairs({ "zw", "zW", "]z", "[z" }) do
-        if not mapped[editor.view .. " " .. key] then missing[#missing + 1] = name .. " " .. key end
-      end
+  for _, view in ipairs(views) do
+    for _, key in ipairs({ "zw", "zW", "]z", "[z" }) do
+      if not mapped[view .. " " .. key] then missing[#missing + 1] = view .. " " .. key end
     end
   end
-  table.sort(names)
-  eq(table.concat(names, " "), "eventlist pianoroll", "the editors in a window")
   eq(table.concat(missing, ", "), "", "the keys that an editor lacks")
-  local at = { pianoroll = 5, eventlist = 4 }
-  for _, name in ipairs(names) do
+  for _, view in ipairs(views) do
     paw.ui.focus("arrange")
     paw.cursor.set_part(part.id)
-    paw.cursor.set_beat(5)
-    eq(paw.editor.open(clip, name), true, name .. " opens")
+    paw.cursor.set_beat(4)
+    paw.ui.views:get(view):edit(first)
+    eq(paw.ui.focused, view, view .. " opens")
+    keys("]z")
+    eq(paw.ui.focused, view, "]z stays in " .. view)
     keys("zw")
-    eq(paw.ui.focused, "arrange", "zw from " .. name)
-    eq(paw.cursor.tick, at[name] * paw.timegrid.TPQ, "at the time of " .. name .. ", its row in a list")
+    eq(paw.ui.focused, "arrange", "zw from " .. view)
+    eq(paw.cursor.tick, 12 * paw.timegrid.TPQ, "at the time of " .. view .. ", in the next clip")
   end
   eq(table.concat(broken(), "\n"), "", "the keys keep the rule")
 end)

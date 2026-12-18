@@ -589,28 +589,38 @@ local function bar_setting(bars: integer, source: number | string, coarse?: bool
   return {kind = "bar", bars = bars, source = source, coarse = coarse}
 end
 
---- The setting "auto" at a zoom: the finest rung of the ladder whose cell
---- is `density` columns or more. Under the bar, the rungs are the powers
---- of two of a beat, from `finest` ticks up, that divide each bar of the
---- meter, so that no bar line cuts a cell; then the bar and the groups
---- of bars, measured by the shortest bar.
-local function auto(zoom: number, density: number, finest: integer, meter: {Meter}): Setting
-  local columns = axis.new(0, zoom)
+--- The ticks of the shortest bar of the meter map.
+local function shortest_bar(meter: {Meter}): integer
   local bar = bar_ticks(meter[1])
   for _, m in ipairs(meter) do
     bar = math.min(bar, bar_ticks(m))
   end
-  local function divides(ticks: integer): boolean
-    for _, m in ipairs(meter) do
-      if bar_ticks(m) % ticks ~= 0 then
-        return false
-      end
+  return bar
+end
+
+--- True when a step of `num / den` ticks divides each bar of the meter
+--- map, so that no bar line cuts a cell of it.
+local function divides(num: integer, den: integer, meter: {Meter}): boolean
+  for _, m in ipairs(meter) do
+    if (bar_ticks(m) * den) % num ~= 0 then
+      return false
     end
-    return true
   end
+  return true
+end
+
+--- The setting "auto" at a zoom: the finest rung of the ladder whose cell
+--- is `density` columns or more. Under the bar, the rungs are the powers
+--- of two of a beat, from `finest` ticks up, that divide each bar of the
+--- meter map, so that no bar line cuts a cell; then the bar and the
+--- groups of bars, measured by the shortest bar. In a song whose meter
+--- changes, a rung can thus be coarser than one meter alone would give.
+local function auto(zoom: number, density: number, finest: integer, meter: {Meter}): Setting
+  local columns = axis.new(0, zoom)
+  local bar = shortest_bar(meter)
   local ticks = finest
   while ticks < bar do
-    if divides(ticks) and columns:cells(ticks / TPQ) >= density then
+    if divides(ticks, 1, meter) and columns:cells(ticks / TPQ) >= density then
       return note(ticks / TPQ, "auto")
     end
     ticks = ticks * 2
@@ -624,33 +634,34 @@ local function auto(zoom: number, density: number, finest: integer, meter: {Mete
 end
 
 --- A fixed setting doubled until its cell is one column or more at
---- `zoom`. A note step that reaches the bar becomes the bar lines, and
---- bars double up to 16. Each line of the result is a line of `setting`.
+--- `zoom`. A note step that reaches the shortest bar of the meter map, or
+--- that no longer divides each bar, becomes the bar lines, and bars double
+--- up to 16, measured by the shortest bar. Each line of the result is a
+--- line of `setting`.
 local function coarsen(
-  setting: Setting, zoom: number, meter: Meter, tick_at: function(seconds: number): number
+  setting: Setting, zoom: number, meter: {Meter}, tick_at: function(seconds: number): number
 ): Setting
   local columns = axis.new(0, zoom)
   local function wide(ticks: number): boolean
     return columns:cells(ticks / TPQ) >= 1
   end
+  local bar = shortest_bar(meter)
   local kind = setting.kind
   if kind == "note" then
     local num = setting.num
     if wide(num / setting.den) then
       return setting
     end
-    local bar = bar_ticks(meter)
     while not wide(num / setting.den) and num // setting.den < bar do
       num = num * 2
     end
-    if wide(num / setting.den) and num // setting.den < bar then
+    if wide(num / setting.den) and num // setting.den < bar and divides(num, setting.den, meter) then
       return {kind = "note", num = num, den = setting.den, source = setting.source, coarse = true}
     end
     setting = bar_setting(1, setting.source, true)
     kind = "bar"
   end
   if kind == "bar" then
-    local bar = bar_ticks(meter)
     local bars = setting.bars or 1
     while bars < BARS[#BARS] and not wide(bars * bar) do
       bars = bars * 2
@@ -697,7 +708,7 @@ local function resolve(
     setting = {kind = "time", period = 1 / (spec.frame_rate or M.FRAME_RATE), source = setting.source}
   end
   if spec.zoom and not spec.exact then
-    return coarsen(setting, spec.zoom, meter[1], tick_at)
+    return coarsen(setting, spec.zoom, meter, tick_at)
   end
   return setting
 end

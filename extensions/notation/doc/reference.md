@@ -32,8 +32,8 @@ every view, and the extension adds the score workspace to the domain
 | `<Space>nE` | `notation.export pdf` | the clip as an engraved PDF, in a file with its name |
 | `<Space>wn` | `workspace score` | the score workspace: a screen with the notation view |
 
-The view opens in the window that you are in, and `Ctrl-^` shows again what
-the window showed. With `paw.opt.editor_open = "split"`, it opens at the bottom
+The view opens in the window that you are in, and `zw` shows the arrange
+view again at the time of the cursor (`zW` shows the whole song). With `paw.opt.editor_open = "split"`, it opens at the bottom
 of the terminal and takes two thirds of the height. In the graphical
 frontend, it opens in a window of its own. `\n` returns to the window before. `:q`, `ZZ` and `Ctrl-w c`
 close the view. When you close its window, the view closes too.
@@ -283,6 +283,8 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `j` `k`, `Ctrl-d` `Ctrl-u` | down, up a line or space; an octave |
 | `w` `b` `e` | next, previous note or rest; end of the note |
 | `W` `B`, `0` `^` `$`, `gg` `G` | next, previous bar; start of the clip, first note, end; the highest, lowest note's line |
+| `zw` `zW` | up to the arrange view at the time of the cursor; and the whole song |
+| `]z` `[z` | the next and the previous clip of the part, as notation |
 | `Enter` | add a note of the chosen value at the cursor, or take away the one there |
 | `x` | delete the note under the cursor |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | sharpen, flatten it (a semitone, spelled with a sharp or a flat); a count first is how many |

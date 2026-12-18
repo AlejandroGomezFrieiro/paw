@@ -307,6 +307,20 @@ local SCOPE_KEYS: {{string}} = {
   {"[z", "editor.prev_clip", "The clip before this one on the part"},
 }
 
+--- Map the keys of the scope of an editor in the view `view`: `zw` and
+--- `zW` go up to the arrange view and to the whole song, and `]z` `[z`
+--- show the next and the previous clip of the part. Each editor of
+--- placement view gets them. A view that edits a clip and is no editor of
+--- `paw.editor` (the drum grid, notation) maps them with this function.
+--- Its view gives `clip()` and `edit(clip)`, and `play_beat()` for the
+--- time of its cursor.
+---   paw.editor.scope_keys("drums")
+function M.scope_keys(view: string)
+  for _, key in ipairs(SCOPE_KEYS) do
+    paw.keymap.set(key[1], key[2], {view = view, desc = key[3]})
+  end
+end
+
 --- Define an editor of clips, or define it again (the same extension).
 ---   paw.editor.define("pianoroll", { kinds = { "midi" }, placement = "view", view = "pianoroll", default = true })
 --- `kinds` are the kinds of clip that it edits, `subject` is `"clip"`
@@ -344,9 +358,7 @@ function M.define(name: string, spec: EditorSpec): Editor
   }
   M.editors:put(name, entry)
   if entry.placement == "view" then
-    for _, key in ipairs(SCOPE_KEYS) do
-      paw.keymap.set(key[1], key[2], {view = entry.view, desc = key[3]})
-    end
+    M.scope_keys(entry.view)
   end
   if entry.placement == "view" and edits(entry, "midi") and not paw.ui.locators[entry.view] then
     paw.ui.locator(entry.view, note_locator(entry.view))
@@ -647,6 +659,9 @@ local arrange_seen: {LayoutModule.Node: string} = setmetatable({}, {__mode = "k"
 --- While the arrange view has the keys, each window of a note editor that
 --- did not open in its place shows the clip under the arrange cursor,
 --- when the editor edits its kind, with the cursor at the arrange tick.
+--- It asks for the whole frame: `open_target` only sets the fields of the
+--- view, and the key of the arrange view asked for a move frame, which
+--- does not draw the other window (ADR 0211, point 3).
 local function follow_arrange()
   if paw.ui.focused ~= "arrange" then
     return

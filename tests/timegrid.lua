@@ -236,6 +236,21 @@ test("timegrid: lines start again at each bar, and a long run of steps does not 
   eq(swung:lines(0, TPQ * 2), { 0, TPQ / 2 + TPQ / 10, TPQ, TPQ * 3 / 2 + TPQ / 10 }, "1/8 at 60 % swing")
 end)
 
+test("timegrid: a fixed grid that doubles divides each bar of the meter map, else it is the bar lines", function()
+  local three = { { tick = 0, num = 4, den = 4 }, { tick = BAR, num = 3, den = 4 } }
+  local first_three = { { tick = 0, num = 3, den = 4 }, { tick = 3 * TPQ, num = 4, den = 4 } }
+  for _, row in ipairs({
+    { meter = nil, at = 0, width = 2 * TPQ, what = "4/4: a beat doubles to two" },
+    { meter = three, at = 0, width = BAR, what = "4/4 then 3/4: two beats cut a bar of 3/4, so the bar" },
+    { meter = three, at = BAR, width = 3 * TPQ, what = "and in the bar of 3/4" },
+    { meter = first_three, at = 0, width = 3 * TPQ, what = "3/4 then 4/4: the bar" },
+    { meter = CHANGES, at = 0, width = BAR, what = "4/4, 7/8, 5/4: the bar" },
+  }) do
+    local g = timegrid.new({ setting = 1, zoom = 0.6, meter = row.meter })
+    eq(g:width(row.at), row.width, row.what)
+  end
+end)
+
 test("timegrid: the settings, and an option that is not one", function()
   for _, case in ipairs({
     { "1/4", TPQ },

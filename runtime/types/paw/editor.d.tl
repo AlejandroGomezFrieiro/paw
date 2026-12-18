@@ -25,6 +25,7 @@ local record M
   opened: events.Event<Opened>
   editors: registry.Registry<Editor>
   layers: registry.Registry<Layer>
+  scope_keys: function(view: string)
   define: function(name: string, spec: EditorSpec): Editor
   get: function(name: string): Editor
   list: function(kind: string): {Editor}

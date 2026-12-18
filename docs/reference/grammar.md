@@ -59,7 +59,9 @@ The [drum grid](../../extensions/drums/README.md#the-grid) and the [score](../..
 
 The grid is `auto` by default (`paw.opt.grid` in the arrange view, `paw.opt.note_grid` in the piano roll). An `auto` grid picks its step from the zoom, so that each cell is at least `paw.opt.grid_density` columns wide (`paw.opt.note_grid_density` in the piano roll, 2 by default). The steps go from 1/4096 of a beat up to a beat, then a bar, then 2, 4, 8 and 16 bars. A step under the bar divides each bar of the time signature, so that a bar line never cuts a cell. `zi` and `zo` change the step, and `z[` `z]` make the cells narrower or wider: they halve or double the density, from 1 to 16 columns. The status line gives the step that the grid has now (`grid auto 1/16`).
 
-A grid of a fixed step, such as `1/16`, keeps its step while it's wider than one column. When you zoom out further, its step doubles until a cell is one column wide, and the status line gives both (`grid 1/64 → 1/16`). Each line of the doubled grid is a line of the grid that you set, so `h` and `l` never move less than one column. `:grid 1/16` sets a fixed step, and `:grid auto` gives the `auto` grid back.
+When the time signature changes in the song, a step under the bar divides the bars of each signature, and the shortest bar sets the width of a group of bars. So the step can be coarser than one signature alone would give.
+
+A grid of a fixed step, such as `1/16`, keeps its step while it's wider than one column. When you zoom out further, its step doubles until a cell is one column wide, and the status line gives both (`grid 1/64 → 1/16`). Each line of the doubled grid is a line of the grid that you set, so `h` and `l` never move less than one column. A step that would no longer divide each bar of every time signature in the song becomes the bar lines. `:grid 1/16` sets a fixed step, and `:grid auto` gives the `auto` grid back.
 
 To see the counts, `:set relativenumber` shows how many `j` or `k` go to each part, and `:set relativebar` shows how many `W` or `B` go to each bar. [The part column](arrange-view.md#the-part-column) has the details.
 
