@@ -341,6 +341,7 @@ pub(crate) fn signatures(generator: &mut schemars::SchemaGenerator) -> Vec<typed
         registers::signatures,
         roll::signatures,
         roll_paint::signatures,
+        wave_paint::signatures,
         rows::signatures,
         ruler::signatures,
         scope::signatures,
@@ -420,6 +421,7 @@ mod keymap;
 mod registers;
 mod roll;
 mod roll_paint;
+mod wave_paint;
 mod rows;
 mod ruler;
 mod scroll;
@@ -483,6 +485,7 @@ pub(crate) fn install(lua: &Lua, shared: &Rc<Shared>) -> mlua::Result<()> {
     surface::install(lua, &api, shared)?;
     painter::install(lua, &api, shared)?;
     roll_paint::install(lua, &api, shared)?;
+    wave_paint::install(lua, &api, shared)?;
     mixer::install(lua, &api, shared)?;
     frame::install(lua, &api, shared)?;
     view_state::install(lua, &api, shared)?;

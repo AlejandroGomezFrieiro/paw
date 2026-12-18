@@ -421,3 +421,26 @@ test("a set of clips and a set of notes are their drawing, and mark each member 
   end
   eq(table.concat(marks, " "), "member", "the range is a fill of the role selection; a set of one marks no primary")
 end)
+
+test("the audio clip view, its waveform painted by the kernel and the hand holding the clip, is its drawing", function()
+  local parts = T.start({ parts = { { name = "drums" } } })
+  T.after(function()
+    paw.keymap.feed("<Esc>")
+    paw.ui.focus("arrange")
+    api.scene_forget(0)
+  end)
+  local samples = {}
+  for i = 1, 48000 do
+    local level = (i > 12000 and i <= 18000) and 0.8 or 0
+    samples[i] = i % 2 == 0 and level or -level
+  end
+  local file = T.write_wav(T.scratch .. "/parity.wav", samples, false)
+  local clip = parts[1]:add_clip({ start = 1, length = 1.5, file = file })
+  paw.cursor.set_part(parts[1])
+  paw.cursor.set_tick(paw.timegrid.TPQ)
+  paw.keymap.feed("<CR>ll")
+  eq(paw.ui.instance("audioclip").clip_id, clip.id, "the view shows the clip")
+  eq(all_checked({ "audioclip" }, lowered), "", "its scene is its drawing")
+  paw.keymap.feed("iz+")
+  eq(all_checked({ "audioclip" }, lowered), "", "held, with the sound outside the clip and the peaks cut")
+end)

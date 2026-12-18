@@ -154,6 +154,9 @@ local record WindowOptions
   --- The grid as it is set: a fixed grid under one column does not
   --- double (a quantize keeps the lines that the user chose).
   exact: boolean
+  --- The finest step of "auto" in ticks, in place of `FINEST`: a view of
+  --- sound gives `FINEST_SOUND`.
+  finest: integer
 end
 
 local record M
@@ -174,6 +177,9 @@ local record M
   --- The finest step of "auto" in a view of notes or clips, in ticks:
   --- 1/64 of a beat.
   FINEST: integer
+  --- The finest step of "auto" in a view of sound, in ticks: 1/4096 of a
+  --- beat.
+  FINEST_SOUND: integer
   --- True in the tests: a tick with a fraction is an error, not rounded.
   strict: boolean
   --- A function that gives the closed time folds of the window, in beats
@@ -583,6 +589,7 @@ end
 local BARS: {integer} = {1, 2, 4, 8, 16}
 
 M.FINEST = TPQ // 64
+M.FINEST_SOUND = TPQ // 4096
 
 --- A "bar" grid of `bars` bars a cell.
 local function bar_setting(bars: integer, source: number | string, coarse?: boolean): Setting
@@ -791,6 +798,7 @@ function M.window(opts?: WindowOptions): Grid
       zoom = opts.zoom or (opts.note and opt.note_zoom or opt.zoom),
       density = opts.density or (opts.note and opt.note_grid_density or opt.grid_density) as number,
       exact = opts.exact,
+      finest = opts.finest,
       frame_rate = M.FRAME_RATE,
       seconds = function(t: integer): number return time.to_seconds(t / TPQ) end,
       tick_at = function(s: number): number return time.to_beat(s) * TPQ end,

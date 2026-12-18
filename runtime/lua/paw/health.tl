@@ -403,12 +403,31 @@ M.register(
   {desc = "fonts the window falls back on"}
 )
 
+--- The command that a key runs, without its words, or nil for a key that
+--- runs a function.
+local function command_of(rhs: paw.keymap.Rhs): string
+  if rhs is string then
+    return rhs:match("^:?([^%s]+)")
+  end
+end
+
+--- True when two mappings of one key do the same: they run the same
+--- command, or a function with the same description.
+local function same_action(a: paw.keymap.Map, b: paw.keymap.Map): boolean
+  local left, right = command_of(a.rhs), command_of(b.rhs)
+  if left or right then
+    return left == right
+  end
+  return a.desc == b.desc
+end
+
 --- The keys of the core that the extension `e` gives another meaning. A
---- wrap that keeps what the key does (and so its description) is not one.
+--- wrap that keeps what the key does (the same command, or a function with
+--- the same description) is not one.
 local function replaced_keys(h: Health, e: contracts.ExtEntry)
   for _, key in ipairs(paw.keymap.mappings:owned_by(e.name)) do
     local new, old = paw.keymap.mappings:put_by(key, e.name)
-    if old and new and not old.ext and old.desc ~= new.desc then
+    if old and new and not old.ext and not same_action(old, new) then
       h.warn(
         string.format(
           "%s replaces the key %s of the core: “%s” becomes “%s”",

@@ -144,6 +144,14 @@ test("each editor of a clip in a window has zw zW ]z [z: ]z shows the next clip,
   local one = { { pitch = 60, start = 0, length = 1 } }
   local first = part:add_clip({ name = "c", start = 4, length = 4, notes = one })
   part:add_clip({ name = "d", start = 12, length = 4, notes = one })
+  local loops = paw.add_part({ name = "Loops" })
+  local silence = {}
+  for i = 1, 96000 do
+    silence[i] = 0
+  end
+  local wav = T.write_wav(T.scratch .. "/constitution.wav", silence, false)
+  local sound = loops:add_clip({ name = "e", start = 4, length = 4, file = wav })
+  loops:add_clip({ name = "f", start = 12, length = 4, file = wav })
   local mapped = {}
   for _, map in ipairs(keymap.every()) do
     if map.mode == "n" then mapped[map.scope .. " " .. table.concat(map.keys)] = true end
@@ -153,7 +161,7 @@ test("each editor of a clip in a window has zw zW ]z [z: ]z shows the next clip,
     if editor.placement == "view" then views[#views + 1] = editor.view end
   end
   table.sort(views)
-  eq(table.concat(views, " "), "drums eventlist notation pianoroll", "the editors of a clip in a window")
+  eq(table.concat(views, " "), "audioclip drums eventlist notation pianoroll", "the editors of a clip in a window")
   local missing = {}
   for _, view in ipairs(views) do
     for _, key in ipairs({ "zw", "zW", "]z", "[z" }) do
@@ -162,10 +170,11 @@ test("each editor of a clip in a window has zw zW ]z [z: ]z shows the next clip,
   end
   eq(table.concat(missing, ", "), "", "the keys that an editor lacks")
   for _, view in ipairs(views) do
+    local audio = view == "audioclip"
     paw.ui.focus("arrange")
-    paw.cursor.set_part(part.id)
+    paw.cursor.set_part(audio and loops.id or part.id)
     paw.cursor.set_beat(4)
-    paw.ui.views:get(view):edit(first)
+    paw.ui.views:get(view):edit(audio and sound or first)
     eq(paw.ui.focused, view, view .. " opens")
     keys("]z")
     eq(paw.ui.focused, view, "]z stays in " .. view)

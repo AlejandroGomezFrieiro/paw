@@ -1007,7 +1007,7 @@ amap("<leader>cu", "clip.unlink", "Take the clip out of its link")
 amap("~", "clip.mute", "Mute or unmute the clip")
 amap("S", "clip.split", "Split the clip at the cursor")
 amap("J", "clip.join", "Join the clip with those over it, or with the next one")
-amap("<CR>", "clip.edit", "Edit the clip's notes")
+amap("<CR>", "clip.edit", "Edit the clip: its notes in the piano roll, its sound in the audio clip view")
 amap(
   "i",
   function() paw.insert.start() end,

@@ -133,6 +133,7 @@ local record Opts
    undofile_mb: number
    velocity: integer
    wave_scale: string
+   waveform: string
    window_cache: boolean | string
    window_fps: number | string
    zoom: number

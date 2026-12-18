@@ -21,6 +21,7 @@ local record M
   normalize: function(clip: ClipRef, level?: number, done?: JobDone): integer
   glue: function(clips: {ClipRef}, done?: JobDone): integer
   stop: function(job: integer): boolean
+  gain_by: function(clip: objects.Clip, db: number): number, string
 end
 local type JobDone = function(landed: types.ClipJobApplied, err: string)
 
