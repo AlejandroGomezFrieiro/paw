@@ -3,9 +3,10 @@ id: TASK-926
 title: >-
   The Vim quit and write commands work: :wq, :x, :qa, :qa!, :wqa, :xa, :wa, ZZ,
   ZQ
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-18T21:03:00Z'
+updated_date: '2026-12-18T22:16:00Z'
 labels:
   - agent:worker
   - commands
