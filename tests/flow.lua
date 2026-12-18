@@ -757,7 +757,13 @@ test("a key that takes the Lua heap past its cap is stopped, and then j moves an
       local made
       map_gz(function() made = row[2]() end, "zz hungry")
       paw.cursor.set_part(paw.parts()[1])
+      local live = api.lua_heap()
       T.input("gZ")
+      eq(
+        api.lua_heap() < live + 4 * MiB,
+        true,
+        name .. ": the frame after the stop has the room that the cap gave the key"
+      )
       eq(made, nil, name .. ": the code after the allocation does not run")
       T.contains(
         last_error(),

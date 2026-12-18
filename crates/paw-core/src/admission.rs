@@ -4,8 +4,12 @@
 //! takes the kind and the state of the Lua heap, and decides here if the
 //! call runs. A refused call runs no Lua.
 //!
-//! While the heap is over its cap, the first start after a stop runs up
-//! to [`SWEEPS`] full cycles of the collector. When the heap stays over
+//! While the heap is over its cap, the first start after a stop runs at
+//! least [`SWEEPS`] full cycles of the collector while the heap stays
+//! over its cap, and more while a cycle still gives back [`GAIN`] or more
+//! (up to [`MOST_SWEEPS`]). So the heap that the stop left does not hold a
+//! buffer of the call of C that caused it, and the next callback has the
+//! room that the cap gave the one that stopped. When the heap stays over
 //! its cap, it is full: only a reserved entry runs, after one full cycle
 //! of the collector. A refused input shows the message of a full heap
 //! again, and other refused calls say nothing.
@@ -17,10 +21,18 @@ use crate::lua_heap::LuaHeap;
 use crate::closing::Closes;
 use crate::view_state::{SeatId, WindowId};
 
-/// The most full cycles of the collector that a start runs after a stop.
-/// LuaJIT keeps the buffer of a large call of C (`string.rep`), and each
-/// cycle gives back only half of it.
+/// The full cycles of the collector that a start runs after a stop while
+/// the heap stays over its cap.
 const SWEEPS: usize = 3;
+
+/// A cycle that gives back at least this many bytes makes the start run
+/// one more. LuaJIT keeps the buffer of a large call of C (`string.rep`),
+/// and each cycle gives back only half of it.
+const GAIN: u64 = 1 << 20;
+
+/// The most full cycles of the collector that a start runs after a stop:
+/// a buffer of 1 GiB is under [`GAIN`] after 11 of them.
+const MOST_SWEEPS: usize = 16;
 
 /// What a kernel entry is, for the cap of the Lua heap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,11 +96,17 @@ pub(crate) fn admit<E>(heap: &LuaHeap, kind: Kind, mut collect: impl FnMut() -> 
         collect()
     };
     if heap.sweep_due() {
-        for _ in 0..SWEEPS {
+        for run in 1..=MOST_SWEEPS {
+            let before = heap.in_use();
             cycle()?;
-            if !heap.over_or_release() {
-                return Ok(Verdict::RUN);
+            let gain = before.saturating_sub(heap.in_use());
+            let wanted = if heap.over_or_release() { run < SWEEPS } else { false };
+            if gain < GAIN && !wanted {
+                break;
             }
+        }
+        if !heap.over_or_release() {
+            return Ok(Verdict::RUN);
         }
     }
     let (_, first_full) = heap.set_full();
@@ -171,6 +189,18 @@ mod tests {
     }
 
     #[test]
+    fn a_start_after_a_stop_frees_the_buffer_of_the_call_of_c_that_caused_it() {
+        let (lua, heap) = capped_lua();
+        let live = heap.in_use();
+        lua.load(format!("return #string.rep('x', {})", 17 << 20)).exec().expect("the call runs");
+        assert!(heap.in_use() > CAP, "the buffer took the heap over the cap");
+        assert_eq!(heap.stop(), Some(CAP), "the stop of the callback");
+        let (verdict, _) = verdict(&lua, &heap, Kind::Guarded);
+        assert_eq!(verdict, Verdict::RUN, "the heap is under the cap again");
+        assert!(heap.in_use() < live + GAIN, "the next callback has the room of the one that stopped: {}", heap.in_use());
+    }
+
+    #[test]
     fn each_kind_runs_under_the_cap_only_the_reserve_runs_while_full_and_each_runs_again_under_it() {
         let (lua, heap) = capped_lua();
         let kinds = [Kind::Input, Kind::Reserved, Kind::Guarded, Kind::Request, Kind::Free];
@@ -182,7 +212,7 @@ mod tests {
         under("under the cap");
         lua.load(format!("keep = string.rep('x', {})", 17 << 20)).exec().expect("the data is kept");
         let rows = [
-            (Kind::Guarded, says(false, true, true), 3, "the first start sweeps three times, finds the heap full and says so"),
+            (Kind::Guarded, says(false, true, true), 6, "the first start sweeps while a cycle gives back 1 MiB, finds the heap full and says so"),
             (Kind::Guarded, says(false, false, false), 0, "work that the user did not type is refused with no message"),
             (Kind::Request, says(false, false, false), 0, "a request is refused with no message"),
             (Kind::Input, says(false, false, true), 0, "input is refused, and the message shows again"),
