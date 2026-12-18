@@ -13,6 +13,9 @@ anyhow.workspace = true
 bitflags.workspace = true
 hex.workspace = true
 rtrb = "0.4"
+# The bounded lock-free queue of the edits that a VST3 plugin tells from
+# any thread.
+crossbeam-queue = "0.3"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

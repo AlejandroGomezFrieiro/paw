@@ -7,14 +7,14 @@
 //! plugin can call `performEdit` or `restartComponent` from `process`. So
 //! a call only records what the plugin asked for, and the main thread does
 //! the work. The component handler and the frame record with atomic
-//! operations only (no lock, no allocation, no wait), which the audio
-//! thread can also do. The run loop keeps its handlers under a lock:
+//! operations and a lock-free queue only (no lock, no allocation, no
+//! wait), which the audio thread can also do. The run loop keeps its handlers under a lock:
 //! VST3 gives it to the UI only, never to the audio thread.
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 use std::ffi::c_void;
 use std::ptr;
-use std::sync::atomic::Ordering::{Relaxed, SeqCst};
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicBool, AtomicI32};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
@@ -24,7 +24,7 @@ use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{Class, ComPtr, ComRef, Interface};
 
-use super::edits::{Edit, Edits};
+use super::edits::{Edits, Told};
 use super::{FALSE, NO_INTERFACE, OK};
 use crate::echo::Blocks;
 use crate::window::{PendingSize, Watches};
@@ -40,16 +40,11 @@ bitflags::bitflags! {
 /// The host application and component handler handed to every plugin.
 #[derive(Default)]
 pub(super) struct Host {
-    /// The parameter edits that the plugin told, set once on the main
-    /// thread when the parameters are known. Edits told before are lost:
-    /// the host reads the first values of the parameters after it.
-    edits: OnceLock<Edits>,
+    /// What the plugin told of its parameters, in its order.
+    pub(super) edits: Edits,
     /// The flags of each `restartComponent` since the main thread took
     /// them.
     restart: AtomicI32,
-    /// The plugin recorded an edit or a restart that the main thread has
-    /// not taken.
-    news: AtomicBool,
     /// Tells the main loop that the plugin recorded something. Set once,
     /// on the main thread, as the device goes into the session.
     bell: OnceLock<Bell>,
@@ -63,12 +58,6 @@ pub(super) struct Host {
 }
 
 impl Host {
-    /// Keep the edits of the parameters `ids`, in the plugin's order. Main
-    /// thread, once.
-    pub(super) fn set_params(&self, ids: &[ParamID]) {
-        let _ = self.edits.set(Edits::new(ids));
-    }
-
     /// Mark `bell` when the plugin records something. Main thread, once.
     pub(super) fn set_bell(&self, bell: Bell) {
         let _ = self.bell.set(bell);
@@ -77,45 +66,38 @@ impl Host {
     /// Whether the plugin recorded something that the main thread has not
     /// taken.
     pub(super) fn has_news(&self) -> bool {
-        self.news.load(Relaxed)
+        !self.edits.is_empty() || self.restart.load(Relaxed) != 0
     }
 
     /// Read the values of all parameters again at the next take, as after
-    /// `restartComponent(kParamValuesChanged)`. Main thread.
+    /// `restartComponent(kParamValuesChanged)`. Any thread.
     pub(super) fn ask_rescan(&self) {
         self.restart(RestartFlags::PARAM_VALUES_CHANGED.bits());
     }
 
-    /// Move the edits that wait into `out`, and give the restart flags
-    /// since the last take. Main thread.
-    pub(super) fn take(&self, out: &mut Vec<Edit>) -> RestartFlags {
-        // Sequentially consistent with `note`: an edit or a restart that
-        // this take does not see leaves `news` set.
-        self.news.store(false, SeqCst);
-        let flags = RestartFlags::from_bits_retain(self.restart.swap(0, SeqCst));
-        if let Some(edits) = self.edits.get() {
-            edits.take_into(out);
-        }
-        flags
-    }
-
-    /// Forget the edits that wait and came outside a gesture: the echo of
-    /// a state. Main thread.
-    pub(super) fn drop_echoes(&self) {
-        if let Some(edits) = self.edits.get() {
-            edits.drop_echoes();
-        }
+    /// The restart flags since the last take. Main thread.
+    pub(super) fn take_restart(&self) -> RestartFlags {
+        RestartFlags::from_bits_retain(self.restart.swap(0, Relaxed))
     }
 
     fn restart(&self, flags: i32) {
-        self.restart.fetch_or(flags, SeqCst);
-        self.note();
+        self.restart.fetch_or(flags, Relaxed);
+        self.mark();
     }
 
-    /// Tell the main thread that the plugin recorded something: an atomic
-    /// store and a mark, which the audio thread can make.
-    fn note(&self) {
-        self.news.store(true, SeqCst);
+    /// Record what the plugin told of a parameter. A full queue loses it,
+    /// and the main thread then reads all values again.
+    fn tell(&self, told: Told) {
+        if self.edits.push(told) {
+            self.mark();
+        } else {
+            self.ask_rescan();
+        }
+    }
+
+    /// Tell the main loop that the plugin recorded something: a mark,
+    /// which the audio thread can make.
+    fn mark(&self) {
         if let Some(bell) = self.bell.get() {
             bell.mark();
         }
@@ -151,23 +133,17 @@ impl IHostApplicationTrait for Host {
 
 impl IComponentHandlerTrait for Host {
     unsafe fn beginEdit(&self, id: ParamID) -> tresult {
-        if let Some(edits) = self.edits.get() {
-            edits.begin(id);
-        }
+        self.tell(Told::Begin(id));
         OK
     }
 
     unsafe fn performEdit(&self, id: ParamID, value: ParamValue) -> tresult {
-        if self.edits.get().is_some_and(|edits| edits.perform(id, value)) {
-            self.note();
-        }
+        self.tell(Told::Value(id, value));
         OK
     }
 
     unsafe fn endEdit(&self, id: ParamID) -> tresult {
-        if let Some(edits) = self.edits.get() {
-            edits.end(id);
-        }
+        self.tell(Told::End(id));
         OK
     }
 
@@ -310,5 +286,22 @@ impl IPlugFrameTrait for Frame {
             (size.bottom - size.top).max(1) as u32,
         );
         OK
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_edit_that_a_full_queue_loses_asks_for_a_read_of_all_values() {
+        let host = Host::default();
+        // SAFETY: The calls take plain values.
+        unsafe {
+            while host.edits.push(Told::Value(1, 0.5)) {}
+            assert_eq!(host.take_restart(), RestartFlags::empty());
+            host.performEdit(1, 0.6);
+        }
+        assert_eq!(host.take_restart(), RestartFlags::PARAM_VALUES_CHANGED);
     }
 }

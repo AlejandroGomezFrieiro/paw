@@ -7,8 +7,8 @@
 //!
 //! It calls the host from a thread of its own, as a plugin behind a bridge
 //! such as yabridge does. When the host gives it the component handler, it
-//! asks for a restart (`kParamValuesChanged`) and tells of its level in a
-//! gesture from a new thread. `stub_vst3_move` sets both values in its
+//! asks for a restart (`kParamValuesChanged`) and tells of its level with
+//! no gesture from a new thread. `stub_vst3_move` sets both values in its
 //! controller, as a person who moves them in its window, and tells the host
 //! from a new thread: the level in a gesture, the tone with a restart.
 //! `stub_vst3_foreign_calls` counts the host's calls of its controller that
@@ -336,7 +336,7 @@ impl IEditControllerTrait for Stub {
             // SAFETY: The handler is the host's, which lives while the plugin does.
             unsafe {
                 handler.restartComponent(kParamValuesChanged);
-                tell_level(handler);
+                handler.performEdit(LEVEL, value(LEVEL));
             }
         });
         kResultOk

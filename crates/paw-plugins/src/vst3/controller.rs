@@ -14,7 +14,7 @@ use paw_engine::{Controller, ParamInfo, Ports};
 use vst3::ComPtr;
 use vst3::Steinberg::Vst::*;
 
-use super::edits::Edit;
+use super::edits::{Edit, Taken};
 use super::editor::Editor;
 use super::host::RestartFlags;
 use super::shared::Shared;
@@ -30,9 +30,9 @@ pub(super) struct Vst3Controller {
     pub(super) preset_dirs: Vec<PathBuf>,
     pub(super) class: String,
     pub(super) edits: rtrb::Producer<(u32, f32)>,
-    /// Edits taken from the host and not passed on yet: an edit that came
-    /// before a state, kept while the echo of the state is dropped.
-    pub(super) taken: Vec<Edit>,
+    /// The edits taken from the host and not passed on yet, and the
+    /// parameters inside a gesture.
+    pub(super) taken: Taken,
     /// The last value seen for each parameter, to tell what a rescan changed.
     pub(super) known: Vec<f64>,
     /// Tells the echo of a state from an edit.
@@ -139,7 +139,7 @@ impl Controller for Vst3Controller {
             self.reread = None;
             if let Some(controller) = &self.shared.controller {
                 // The edits told before this read are kept.
-                let rescan = self.shared.host.take(&mut self.taken);
+                self.taken.take(&self.shared.host.edits, &self.shared.param_ids);
                 // SAFETY: `component` and `controller` are live COM objects, called on the main thread; the
                 // streams live through the calls.
                 unsafe {
@@ -151,10 +151,7 @@ impl Controller for Vst3Controller {
                 }
                 // What the controller told of the state as it read it is
                 // its echo, read below.
-                self.shared.host.drop_echoes();
-                if rescan.contains(RestartFlags::PARAM_VALUES_CHANGED) {
-                    self.shared.host.ask_rescan();
-                }
+                self.taken.take_echo(&self.shared.host.edits, &self.shared.param_ids);
             }
             for index in 0..self.known.len() {
                 if let Some(value) = self.value(index)
@@ -180,8 +177,9 @@ impl Controller for Vst3Controller {
         // An echo of a state is not passed on to the processor, which has
         // the state already: an echo of a state given before an undo would
         // play the old value.
-        let restart = self.shared.host.take(&mut self.taken);
-        for Edit { index, value, gesture } in std::mem::take(&mut self.taken) {
+        let restart = self.shared.host.take_restart();
+        self.taken.take(&self.shared.host.edits, &self.shared.param_ids);
+        for Edit { index, value, gesture } in std::mem::take(&mut self.taken.edits) {
             let change = self.echo.change(index, value, gesture);
             // The controller already has the value; the processor does not.
             if change.edit {

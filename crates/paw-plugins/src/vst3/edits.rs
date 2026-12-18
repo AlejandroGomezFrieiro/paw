@@ -1,14 +1,50 @@
 //! The parameter edits that a plugin tells the host through
 //! `IComponentHandler`. A plugin can make these calls from any thread: a
 //! bridge such as yabridge makes them from a thread of its own, and a
-//! plugin can make them from `process`. So each parameter has a slot of
-//! atomics, a call only writes its slot, and the main thread takes the
-//! edits from the slots.
+//! plugin can make them from `process`. So a call only pushes what it
+//! tells into a bounded lock-free queue, in the order of the plugin, and
+//! the main thread takes it from the queue.
 
-use std::sync::atomic::Ordering::{Acquire, Relaxed, Release, SeqCst};
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64};
-
+use crossbeam_queue::ArrayQueue;
 use vst3::Steinberg::Vst::ParamID;
+
+/// The edits that a queue holds at most. A plugin that tells more between
+/// two looks of the main thread loses the rest.
+const CAPACITY: usize = 1024;
+
+/// What a plugin tells of a parameter, by its id.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Told {
+    /// `beginEdit`: a person starts to move the parameter.
+    Begin(ParamID),
+    /// `performEdit`: the parameter has a new value.
+    Value(ParamID, f64),
+    /// `endEdit`: the move ends.
+    End(ParamID),
+}
+
+/// What a plugin told and the main thread did not take yet. A push is
+/// lock-free and does not allocate, so any thread can make it.
+pub(super) struct Edits(ArrayQueue<Told>);
+
+impl Default for Edits {
+    fn default() -> Self {
+        Self(ArrayQueue::new(CAPACITY))
+    }
+}
+
+impl Edits {
+    /// Record what the plugin told. Any thread. Gives false when the queue
+    /// is full, and drops it.
+    pub(super) fn push(&self, told: Told) -> bool {
+        self.0.push(told).is_ok()
+    }
+
+    /// Whether the plugin told something that the main thread did not take.
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
 
 /// An edit of a parameter, as the main thread takes it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,100 +57,49 @@ pub(super) struct Edit {
     pub(super) gesture: bool,
 }
 
-/// The bits of `Slot::state`.
-const PENDING: u8 = 1;
-const GESTURE: u8 = 2;
-
-/// The edits of one parameter that the main thread has not taken.
+/// The main thread's side of the edits: the parameters inside a gesture
+/// now, and the edits taken and not passed on yet.
 #[derive(Default)]
-struct Slot {
-    /// The bits of the last value.
-    value: AtomicU64,
-    /// `PENDING` while an edit waits, with `GESTURE` when an edit since the
-    /// last take came inside a gesture.
-    state: AtomicU8,
-    /// The parameter is between `beginEdit` and `endEdit` now.
-    held: AtomicBool,
+pub(super) struct Taken {
+    /// The ids of the parameters between `beginEdit` and `endEdit`.
+    held: Vec<ParamID>,
+    /// The edits in the order of the plugin.
+    pub(super) edits: Vec<Edit>,
 }
 
-/// The slots of a plugin's parameters. A call records an edit with atomic
-/// operations only, with no lock, no allocation and no wait, so any thread
-/// can make it. A slot keeps the last value of its parameter until the
-/// main thread takes it.
-pub(super) struct Edits {
-    /// Each parameter id with its index, sorted by id.
-    by_id: Box<[(ParamID, usize)]>,
-    /// The slot of each parameter, by index.
-    slots: Box<[Slot]>,
-}
-
-impl Edits {
-    /// The slots of the parameters `ids`, in the plugin's order.
-    pub(super) fn new(ids: &[ParamID]) -> Self {
-        let mut by_id: Box<[(ParamID, usize)]> =
-            ids.iter().enumerate().map(|(index, &id)| (id, index)).collect();
-        by_id.sort_unstable();
-        Self {
-            by_id,
-            slots: ids.iter().map(|_| Slot::default()).collect(),
-        }
-    }
-
-    fn slot(&self, id: ParamID) -> Option<&Slot> {
-        let at = self.by_id.binary_search_by_key(&id, |(id, _)| *id).ok()?;
-        self.slots.get(self.by_id[at].1)
-    }
-
-    /// `beginEdit`: a person starts to move the parameter. Any thread.
-    pub(super) fn begin(&self, id: ParamID) {
-        if let Some(slot) = self.slot(id) {
-            slot.held.store(true, Release);
-        }
-    }
-
-    /// `endEdit`: the move ends. Any thread.
-    pub(super) fn end(&self, id: ParamID) {
-        if let Some(slot) = self.slot(id) {
-            slot.held.store(false, Release);
-        }
-    }
-
-    /// `performEdit`: the parameter has a new value. Any thread. Gives
-    /// whether the parameter is known.
-    pub(super) fn perform(&self, id: ParamID, value: f64) -> bool {
-        let Some(slot) = self.slot(id) else {
-            return false;
-        };
-        let gesture = if slot.held.load(Acquire) { GESTURE } else { 0 };
-        slot.value.store(value.to_bits(), Relaxed);
-        slot.state.fetch_or(PENDING | gesture, SeqCst);
-        true
-    }
-
-    /// Move each edit that waits into `out`, in the order of the
-    /// parameters. Main thread. An edit that comes while the take reads its
-    /// slot can come out in this take and again in the next, with the same
-    /// value.
-    pub(super) fn take_into(&self, out: &mut Vec<Edit>) {
-        for (index, slot) in self.slots.iter().enumerate() {
-            let state = slot.state.swap(0, SeqCst);
-            if state & PENDING != 0 {
-                out.push(Edit {
-                    index,
-                    value: f64::from_bits(slot.value.load(Relaxed)),
-                    gesture: state & GESTURE != 0,
-                });
+impl Taken {
+    /// Take what waits in `from`, in order. `ids` gives the index of each
+    /// parameter: an edit of another parameter is dropped. Main thread.
+    pub(super) fn take(&mut self, from: &Edits, ids: &[ParamID]) {
+        while let Some(told) = from.0.pop() {
+            match told {
+                Told::Begin(id) => {
+                    if !self.held.contains(&id) {
+                        self.held.push(id);
+                    }
+                }
+                Told::End(id) => self.held.retain(|held| *held != id),
+                Told::Value(id, value) => {
+                    if let Some(index) = ids.iter().position(|known| *known == id) {
+                        let gesture = self.held.contains(&id);
+                        self.edits.push(Edit { index, value, gesture });
+                    }
+                }
             }
         }
     }
 
-    /// Forget each edit that waits and came outside a gesture: what the
-    /// plugin tells of a state that the host gave it is the echo of the
-    /// state. Main thread.
-    pub(super) fn drop_echoes(&self) {
-        for slot in &self.slots {
-            let _ = slot.state.compare_exchange(PENDING, 0, Relaxed, Relaxed);
-        }
+    /// Take what waits in `from` as the echo of a state that the host
+    /// gave: the new edits outside a gesture are dropped, and the edits
+    /// taken before stay. Main thread.
+    pub(super) fn take_echo(&mut self, from: &Edits, ids: &[ParamID]) {
+        let before = self.edits.len();
+        self.take(from, ids);
+        let mut at = 0;
+        self.edits.retain(|edit| {
+            at += 1;
+            at <= before || edit.gesture
+        });
     }
 }
 
@@ -122,40 +107,57 @@ impl Edits {
 mod tests {
     use super::*;
 
-    fn taken(edits: &Edits) -> Vec<Edit> {
-        let mut out = Vec::new();
-        edits.take_into(&mut out);
-        out
-    }
-
     fn edit(index: usize, value: f64, gesture: bool) -> Edit {
         Edit { index, value, gesture }
     }
 
     #[test]
-    fn edits_from_another_thread_come_out_by_parameter_with_their_last_value_and_gesture() {
-        let edits = Edits::new(&[30, 10, 20]);
+    fn edits_from_another_thread_come_out_in_order_with_their_gestures() {
+        let edits = Edits::default();
         std::thread::scope(|scope| {
             scope.spawn(|| {
-                edits.perform(10, 0.1);
-                edits.begin(20);
-                edits.perform(20, 0.2);
-                edits.perform(20, 0.3);
-                edits.end(20);
-                edits.perform(99, 0.9);
+                for told in [
+                    Told::Value(10, 0.1),
+                    Told::Begin(20),
+                    Told::Value(20, 0.2),
+                    Told::Value(99, 0.9),
+                    Told::Value(20, 0.3),
+                    Told::End(20),
+                    Told::Value(20, 0.4),
+                ] {
+                    assert!(edits.push(told));
+                }
             });
         });
-        assert_eq!(taken(&edits), [edit(1, 0.1, false), edit(2, 0.3, true)]);
-        assert_eq!(taken(&edits), [], "a take empties the slots");
+        let mut taken = Taken::default();
+        taken.take(&edits, &[30, 10, 20]);
+        assert_eq!(
+            taken.edits,
+            [edit(1, 0.1, false), edit(2, 0.2, true), edit(2, 0.3, true), edit(2, 0.4, false)],
+            "the unknown parameter 99 is dropped"
+        );
+        assert!(edits.is_empty(), "a take empties the queue");
     }
 
     #[test]
-    fn the_echo_of_a_state_is_dropped_and_a_move_in_a_gesture_is_kept() {
-        let edits = Edits::new(&[1, 2]);
-        edits.perform(1, 0.5);
-        edits.begin(2);
-        edits.perform(2, 0.7);
-        edits.drop_echoes();
-        assert_eq!(taken(&edits), [edit(1, 0.7, true)]);
+    fn the_echo_of_a_state_is_dropped_and_a_move_in_a_gesture_and_an_earlier_edit_are_kept() {
+        let (edits, ids) = (Edits::default(), [1, 2]);
+        let mut taken = Taken::default();
+        edits.push(Told::Value(1, 0.1));
+        taken.take(&edits, &ids);
+        for told in [Told::Value(1, 0.5), Told::Begin(2), Told::Value(2, 0.7)] {
+            edits.push(told);
+        }
+        taken.take_echo(&edits, &ids);
+        assert_eq!(taken.edits, [edit(0, 0.1, false), edit(1, 0.7, true)]);
+    }
+
+    #[test]
+    fn a_full_queue_drops_the_edit() {
+        let edits = Edits::default();
+        for _ in 0..CAPACITY {
+            assert!(edits.push(Told::Value(1, 0.5)));
+        }
+        assert!(!edits.push(Told::Value(1, 0.6)), "the queue holds {CAPACITY} edits");
     }
 }

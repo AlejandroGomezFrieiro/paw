@@ -20,6 +20,7 @@ use vst3::{ComPtr, ComWrapper, Interface};
 use super::controller::Vst3Controller;
 use super::device::{Buses, Vst3Device};
 use super::events::{Discard, EventList, NO_PARAM, ParamChanges};
+use super::edits::Taken;
 use super::host::Host;
 use super::library::load;
 use super::shared::Shared;
@@ -232,7 +233,6 @@ impl DeviceFactory for Vst3Factory {
                     controller.setComponentState(stream_ptr(&state));
                 }
                 (shared.param_ids, shared.params) = read_params(controller);
-                shared.host.set_params(&shared.param_ids);
             }
             let midi_map = midi_map(shared.controller.as_ref());
 
@@ -298,7 +298,7 @@ impl DeviceFactory for Vst3Factory {
                 reported: Vec::new(),
                 shared,
                 edits,
-                taken: Vec::new(),
+                taken: Taken::default(),
                 editor: None,
                 ports,
             });

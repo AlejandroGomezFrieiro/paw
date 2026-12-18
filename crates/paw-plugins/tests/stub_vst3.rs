@@ -63,7 +63,11 @@ fn a_plugin_that_calls_the_host_from_its_own_thread_plays_and_its_edits_reach_th
     let mut instance = registry.get("vst3:Paw Stub").unwrap().create(48000.0, 64).unwrap();
     plays(&mut instance, 0.5, "the level it starts with");
     let controller = instance.controller.as_mut().unwrap();
-    assert_eq!(controller.take_changes(), [], "what it tells as it loads is no edit");
+    assert_eq!(
+        controller.take_changes(),
+        [Change { index: 0, value: 0.5, edit: false }],
+        "what it tells as it loads is the echo of its state"
+    );
 
     // SAFETY: the stub plugin is a library of this workspace that runs no code when it loads.
     let lib = unsafe { libloading::Library::new(library_of(&dir)).unwrap() };
