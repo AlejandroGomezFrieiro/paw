@@ -22,18 +22,8 @@ local type TextbufModule = require("paw.textbuf")
 local layout = paw.layout
 local textbuf = paw.textbuf
 
---- A prompt of paw/views/cmdline.lua, as far as this module reads it.
-local record Prompt
-  prompt: string
-  history_name: string
-end
-
---- paw/views/cmdline.lua (Lua), as far as this module calls it.
-local record Cmdline
-  detach: function(): Prompt, string
-  resume: function(prompt: Prompt, line: string)
-end
-local cmdline = (require as function(string): Cmdline)("paw.views.cmdline")
+local cmdline = require("paw.views.cmdline")
+local type Prompt = cmdline.Prompt
 
 --- paw/keymap.lua (Lua), as far as this module calls it.
 local record KeymapPart

@@ -7,25 +7,9 @@ local type EditModule = require("paw.edit")
 local type RenderModule = require("paw.render")
 local type RollClipsModule = require("paw.roll_clips")
 local type Region = EditModule.Region
-local record Candidate
-  label: string
-  desc: string
-end
-local record Prompt
-  prompt: string
-  before: string
-  after: string
-  selected: boolean
-  matches: {Candidate}
-  first: integer
-  total: integer
-  match: integer
-  note: string
-  note_level: string
-  anchored: boolean
-  history: string
-  ghost: string
-end
+local type CmdlineView = require("paw.views.cmdline")
+local type Candidate = types.PromptMatch
+local type Prompt = CmdlineView.Shown
 local record Message
   text: string
   level: string
@@ -68,9 +52,7 @@ end
 local record Menu
   shown: function(): Value, integer
 end
-local record Cmdline
-  state: function(): Prompt
-end
+local type Cmdline = CmdlineView
 local record Files
   here: function(): string
   project_path: function(name: string): string

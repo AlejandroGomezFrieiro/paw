@@ -143,7 +143,7 @@ local record Layer
   active: function(): boolean
 end
 
---- What `paw.ui.input` takes (the command line's prompt, paw/views/cmdline.lua).
+--- What `paw.ui.input` takes (the command line's prompt, paw/views/cmdline.tl).
 local record InputOptions
   prompt: string
   text: string
@@ -163,7 +163,7 @@ local record InputOptions
   ex: boolean
 end
 
---- What `paw.ui.ask_value` takes (paw/views/cmdline.lua).
+--- What `paw.ui.ask_value` takes (paw/views/cmdline.tl).
 local record AskOptions
   label: string
   now: number
@@ -404,9 +404,9 @@ local record M
   --- keyboard gets none of them.
   menu_open: function(): boolean
   --- The command line's list over a screen of `width` by `height` cells
-  --- (paw/views/cmdline.lua): none while no list shows.
+  --- (paw/views/cmdline.tl): none while no list shows.
   popup_overlays: function(width: integer, height: integer): {Overlay}
-  --- Ask for a value on the command line (paw/views/cmdline.lua).
+  --- Ask for a value on the command line (paw/views/cmdline.tl).
   ask_value: function(opts: AskOptions, set: function(value: number))
   --- Show lines of text in a float (paw/views/help.tl).
   page: function(title: string, lines: {string | contracts.PageLine}, opts?: PageOptions)

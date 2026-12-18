@@ -20,11 +20,6 @@ local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local type UiModule = require("paw.ui")
 
---- paw/views/cmdline.lua, as far as this module calls it.
-local record Cmdline
-  ask_key: function(prompt: string, on_key: function(key: string))
-end
-
 local opt = options.opt
 
 local record M
@@ -104,7 +99,7 @@ function M.act()
     return
   end
   asking = true
-  local cmdline = (require as function(string): Cmdline)("paw.views.cmdline")
+  local cmdline = require("paw.views.cmdline")
   cmdline.ask_key(
     string.format("%s changed outside paw (%s): read again? y/n ", count(paths), names(paths)),
     function(key: string)
