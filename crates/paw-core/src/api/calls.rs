@@ -502,8 +502,8 @@ functions! {
     /// First the turn of the caller ends, and the frame that waits is drawn
     /// whole, as the program draws it after the turn before the key. These
     /// are not counted. Then each input goes into the input of the kernel,
-    /// one a turn, or with `one_turn` all in one turn, as inputs that come
-    /// at once. After each turn, the turns that are ready at once run, and
+    /// one a turn, or with `one_turn` all at once, as inputs that come
+    /// together: they share a turn until one of them gives a message. After each turn, the turns that are ready at once run, and
     /// the screen is drawn as the program draws it after a turn, also with
     /// no terminal. Gives the calls into the runtime and the change events
     /// of those turns. A reload or a quit that a key asks for is not done.
