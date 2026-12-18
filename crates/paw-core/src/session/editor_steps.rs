@@ -93,7 +93,7 @@ impl Session {
         self.editor.watched.extend(news.open.iter().copied());
         let closed: BTreeSet<Id> = self.editor.shown.difference(&news.open).copied().collect();
         self.editor.shown.clone_from(&news.open);
-        self.keep_first_states();
+        self.keep_first_states(Some(&news.open));
         if self.editor.open.as_ref().is_some_and(|open| closed.contains(&open.device) || !self.can_join(open.device)) {
             self.editor.open = None;
         }
@@ -198,6 +198,7 @@ impl Session {
     /// Make the step of `moves` on device `id`, or join the open step.
     fn editor_step(&mut self, id: Id, kind: StepKind, moves: &[WindowMove]) {
         let join = self.joins(id, kind);
+        self.keep_first_states(None);
         if !join {
             self.editor.open = None;
             if self.doc.undo.touched {
@@ -254,7 +255,7 @@ impl Session {
     /// as one edit. The state holds the values of the plugin's own
     /// parameters, so their overrides go; those of the host stay.
     fn edit_whole_state(&mut self, id: Id) -> bool {
-        let Some(state) = self.plugin_state(id) else {
+        let Some(state) = self.plugin_state(id, false) else {
             return false;
         };
         let loaded = self.next_load_id(id);
@@ -282,8 +283,10 @@ impl Session {
 
     /// The state that the plugin of device `id` holds now, base64 encoded.
     /// None for a device that is no running plugin, that follows its state,
-    /// that a state lane drives, or that keeps no state.
-    fn plugin_state(&mut self, id: Id) -> Option<String> {
+    /// that a state lane drives, or that keeps no state. A plugin that
+    /// fails to give it is told of, unless `quiet`: its stop is told on its
+    /// own.
+    fn plugin_state(&mut self, id: Id, quiet: bool) -> Option<String> {
         if statelanes::driven(&self.doc.project).contains(&id) {
             return None;
         }
@@ -291,6 +294,7 @@ impl Session {
         let controller = live.controller.as_mut().filter(|c| !c.follows_state())?;
         match controller.save_state() {
             Ok(bytes) => bytes.map(|bytes| BASE64.encode(bytes)),
+            Err(_) if quiet => None,
             Err(err) => {
                 self.doc.warnings.push(format!("could not save plugin state: {err:#}"));
                 None
@@ -358,6 +362,7 @@ impl Session {
     /// state of each plugin whose window is or was open in the current
     /// step, with a new load id when it changed.
     pub(super) fn close_editor_steps(&mut self) {
+        self.keep_first_states(None);
         let mut scan = self.scan_devices();
         self.emit_device_scan(&mut scan);
         self.apply_device_scan(scan);
@@ -375,7 +380,7 @@ impl Session {
     /// project and the open step, with a new load id, when it differs from
     /// the state that the project keeps. No step is made.
     fn keep_window_state(&mut self, id: Id) {
-        let Some(state) = self.plugin_state(id) else {
+        let Some(state) = self.plugin_state(id, true) else {
             return;
         };
         if self.doc.project.device(id).is_none_or(|d| d.state.as_deref() == Some(state.as_str())) {
@@ -393,15 +398,23 @@ impl Session {
     /// Read the first state of each plugin that the project keeps no state
     /// for (one just added), into each copy of the project with its load:
     /// an undo of a later state step loads it, and a redo of the add makes
-    /// the plugin with it.
-    fn keep_first_states(&mut self) {
-        let new: Vec<Id> = self.host.live.keys().filter(|id| !self.editor.stated.contains(id)).copied().collect();
+    /// the plugin with it. With `only`, only those plugins: a look at the
+    /// plugins reads the plugins whose window is open, before a person
+    /// changes something there.
+    fn keep_first_states(&mut self, only: Option<&BTreeSet<Id>>) {
+        let new: Vec<Id> = self
+            .host
+            .live
+            .keys()
+            .filter(|id| !self.editor.stated.contains(id) && only.is_none_or(|only| only.contains(id)))
+            .copied()
+            .collect();
         for id in new {
             self.editor.stated.insert(id);
             let Some(loaded) = self.doc.project.device(id).filter(|d| d.state.is_none()).map(|d| d.loaded) else {
                 continue;
             };
-            let Some(state) = self.plugin_state(id) else {
+            let Some(state) = self.plugin_state(id, true) else {
                 continue;
             };
             let mut rewrite = DeviceRewrite::new(id, |device: &DeviceInst| {

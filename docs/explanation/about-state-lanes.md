@@ -195,14 +195,39 @@ uses these signs:
     is also an echo. A change without a gesture to the value of one of
     those states makes no edit, which is correct, because the plugin
     already has that value.
-  - An LV2 editor writes a control without a gesture, because paw does not
-    give it `ui:touch`, so the value decides, as above. The messages that
+  - An LV2 editor that does not use `ui:touch` writes a control without a
+    gesture, so the value decides, as above. The messages that
     an LV2 plugin sends from its audio thread (`patch:Set`) change
     properties and not parameters, so they are never an edit.
 
 paw keeps the edit mark with each change, also when the plugin runs in a
 process of its own, because each change in the shared memory between the
-two processes has a flag for an edit.
+two processes has a flag for an edit and a flag for a gesture.
+
+### An edit in the window is an undo step
+
+An edit in the window of a plugin is an undo step, and `u` takes it back:
+
+- A gesture is one step, from the moment that you take the control to the
+  moment that you let go. The message of the step names the parameter, the
+  plugin and the values, for example `Cutoff on Diva: 0.42 -> 0.31`. When
+  two plugins in the project have the same name, the message also names the
+  part.
+- Moves of a plugin that sends no gesture are one step until something else
+  ends it: another edit, an undo or a redo, a save, or the close of the
+  window.
+- A change that no parameter shows, for example a patch that you load in
+  the window, is a step with the whole state of the plugin, when the plugin
+  says that its state changed (CLAP `mark_dirty`). A change of more than one
+  parameter at once outside a gesture is such a step too. The message is
+  `a change in the window of Diva`.
+- A plugin that says nothing of a change still keeps it. Before each undo,
+  redo and save, paw reads the state of each plugin whose window is or was
+  open, and keeps a new state in the current step.
+- A move of a parameter that a lane drives makes no step, because the lane
+  is the truth. A move while paw writes automation makes no step either,
+  because the lane keeps the move, and a gesture holds the parameter in
+  touch mode.
 
 Surge XT stops the notes that sound when it takes a whole state, and that
 includes a note that starts in the same block as the state. Put a point of

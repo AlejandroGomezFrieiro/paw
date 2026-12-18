@@ -155,6 +155,7 @@ impl Controller for ClapController {
 
     fn take_changes(&mut self) -> Vec<Change> {
         let mut out = Vec::new();
+        let mut seen = self.known.clone();
         // A plugin that takes a state on only in its next block has its
         // new values only then: read them back, as the echo they are.
         if let Some(mark) = self.reread
@@ -183,7 +184,8 @@ impl Controller for ClapController {
                 .iter()
                 .position(|(known, _)| known.get() == id)
             {
-                let before = Some(self.known[index]).filter(|known| !known.is_nan());
+                let before = Some(seen[index]).filter(|known| !known.is_nan());
+                seen[index] = value;
                 self.known[index] = value;
                 // Told with no gesture in the block that took a state on:
                 // the state's values.

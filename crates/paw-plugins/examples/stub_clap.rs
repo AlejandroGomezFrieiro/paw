@@ -20,7 +20,8 @@
 //! begin a gesture and tell a value in it, and `stub.let_go` makes its next
 //! block end the gesture: a person who holds the control between turns.
 //! `stub.dirty` changes its state and tells the host only that the state
-//! changed (`mark_dirty`), and `stub.silent` changes it and tells nothing. `stub.move` and `stub.tell` ask the
+//! changed (`mark_dirty`), and `stub.silent` changes it and tells nothing.
+//! A value that the host sets is its state. `stub.move` and `stub.tell` ask the
 //! host for a block (`request_process`), as a plugin that changes by
 //! itself does. It takes the render mode (`clap.render`), and
 //! `stub.render` answers the mode of its first block and the mode it has
@@ -513,6 +514,10 @@ unsafe extern "C" fn process(
             let header: *const clap_event_header = events.get.unwrap()(p.in_events, i);
             // A modulation is told back as the value, so that a test sees
             // its amount.
+            if (*header).type_ == CLAP_EVENT_PARAM_VALUE {
+                STATE.store((*(header as *const clap_event_param_value)).value as u32, Relaxed);
+                continue;
+            }
             if (*header).type_ == CLAP_EVENT_PARAM_MOD {
                 let amount = (*(header as *const clap_event_param_mod)).amount;
                 tell(p.out_events, amount as u32, false);

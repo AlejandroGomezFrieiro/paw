@@ -311,3 +311,62 @@ test("a move in a plugin's window right after a state is an edit, and the echo o
   paw.off(handler)
   eq(#moves, 1, "the late echo is no edit")
 end)
+
+--- The stub CLAP plugin on a new part, from a folder of its own, with its
+--- add made a step. Nothing when the test plugin is not built.
+local function stub(name)
+  local built = os.getenv("PAW_TEST_STUB") or "target/release/examples/libstub_clap.so"
+  if not io.open(built) then return nil end
+  fresh()
+  local dir = T.scratch .. "/" .. name
+  os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
+  paw.plugins.add_dir(dir, "stubs")
+  T.after(function() paw.plugins.remove_dir(dir) end)
+  local d = paw.add_part({ name = "Stub" }):add_device("clap:dev.paw.stub")
+  paw.flush()
+  api.undo_checkpoint()
+  T.settle()
+  return d
+end
+
+test("a gesture in a plugin's window is one undo step that u takes back and <C-r> gives again", function()
+  local d = stub("stub-gesture")
+  if not d then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
+  local before = api.device_state(d.id)
+  local blocks = api.blocks(d.id)
+  api.device_call(d.id, "stub.grab", "9")
+  T.until_(function() return api.blocks(d.id) > blocks end, "the stub to play the start of the gesture")
+  T.settle()
+  api.device_call(d.id, "stub.let_go", "1")
+  T.settle()
+  eq(api.device_state(d.id), "CQAAAA==", "the stub holds the value of the gesture")
+  keys("u")
+  T.settle()
+  eq(T.last_message(), "undid State on Stub: 0 -> 9", "u names the parameter, the plugin and the values")
+  T.until_(function() return api.device_state(d.id) == before end, "u to give the value before the gesture")
+  keys("<C-r>")
+  T.settle()
+  T.until_(function() return api.device_state(d.id) == "CQAAAA==" end, "<C-r> to give the gesture again")
+end)
+
+test(
+  "a state that a plugin with no window marks as changed is one undo step after an undo and a redo of its add",
+  function()
+    local d = stub("stub-dirty")
+    if not d then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
+    local before = api.device_state(d.id)
+    keys("u")
+    T.settle()
+    keys("<C-r>")
+    T.settle()
+    api.device_call(d.id, "stub.dirty", "11")
+    T.settle()
+    keys("u")
+    T.settle()
+    eq(T.last_message(), "undid a change in the window of Stub")
+    T.until_(function() return api.device_state(d.id) == before end, "u to give the state before")
+    keys("<C-r>")
+    T.settle()
+    T.until_(function() return api.device_state(d.id) == "CwAAAA==" end, "<C-r> to give the marked state")
+  end
+)

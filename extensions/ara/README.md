@@ -98,7 +98,8 @@ The keys work in the arrange view.
 - Windows plugins through yabridge, because yabridge does not bridge ARA.
 - Content that the plugin gives other than notes (tempo, chords, key). paw
   does not read it.
-- An edit in the plugin's window is not an undo step of paw.
+- An edit of the archive in the plugin's window (notes, audio) is not an undo
+  step of paw. A change of the plugin's parameters or state is.
 
 ### Health
 
