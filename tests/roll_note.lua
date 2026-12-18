@@ -560,3 +560,46 @@ test("roll note: a change of the note under the cursor reads the note once", fun
   eq(reads, 1, "reads of the note")
   eq(clip:note_at(64, 1).velocity, 33, "the velocity")
 end)
+
+test("} and { on a selection of notes act at once, as in normal mode", function()
+  T.start({ read_errors = true })
+  local t = paw.add_part({ name = "A" })
+  local c = t:add_clip({ start = 0, length = 4, notes = { { "C4", 0, 1 }, { "E4", 1, 1 } } })
+  local roll = paw.ui.views:get("pianoroll")
+  roll:edit(c)
+  T.after(function()
+    roll.clip_id = nil
+    paw.ui.hide("pianoroll")
+  end)
+  paw.ui.focus("pianoroll")
+  roll:set(60, 0)
+  api.undo_checkpoint()
+  paw.keymap.feed("vie}")
+  eq(c:notes()[1].velocity .. " " .. c:notes()[2].velocity, "110 110", "vie } is louder at once")
+  paw.keymap.feed("gv{")
+  eq(c:notes()[1].velocity .. " " .. c:notes()[2].velocity, "100 100", "gv { is softer at once")
+end)
+
+test("the piano roll names the rows of a part with the drums device: kick, snare, closed hat", function()
+  T.start({ read_errors = true })
+  local t = paw.add_part({ name = "Drums" })
+  t:add_device("drums")
+  local c = t:add_clip({ start = 0, length = 4 })
+  local roll = paw.ui.views:get("pianoroll")
+  roll:edit(c)
+  T.after(function()
+    roll.clip_id = nil
+    paw.ui.hide("pianoroll")
+    paw.ui.focus("arrange")
+  end)
+  paw.ui.focus("pianoroll")
+  roll:set(38, 0)
+  local names = paw.plugins.key_names(t.id)
+  eq(names[36] .. "/" .. names[38] .. "/" .. names[42], "Kick/Snare/Closed hat", "the kit's pieces by pitch")
+  local screen = table.concat(api.ui_snapshot(120, 40), "\n")
+  eq(
+    screen:find("Snare", 1, true) ~= nil and screen:find("Kick", 1, true) ~= nil,
+    true,
+    "the rows show them:\n" .. screen
+  )
+end)

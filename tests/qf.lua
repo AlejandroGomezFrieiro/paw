@@ -467,3 +467,86 @@ test(
     end
   end
 )
+
+test(":g/pat/p lists the matches in the quickfix list, as :g/pat/ does", function()
+  T.start({ engine = true })
+  local t = paw.add_part({ name = "Keys" })
+  t:add_clip({
+    start = 0,
+    length = 4,
+    notes = {
+      { pitch = 60, start = 0, length = 1 },
+      { pitch = 64, start = 1, length = 1 },
+      { pitch = 60, start = 2, length = 1 },
+    },
+  })
+  api.undo_checkpoint()
+  for _, cmd in ipairs({ "p", "print", "#", "nu" }) do
+    T.keys(":g/c4/" .. cmd .. "<CR>")
+    eq(#paw.qf.current().entries, 2, ":g/c4/" .. cmd .. " lists the two C4s")
+  end
+end)
+
+test(
+  "in the arrange view and the piano roll } is the second value at once, and ]q 3]q go through the quickfix list",
+  function()
+    T.start({ read_errors = true })
+    local t = paw.add_part({ name = "A" })
+    local notes = {}
+    for beat = 0, 4 do
+      notes[#notes + 1] = { "C4", beat, 0.5 }
+    end
+    local c = t:add_clip({ start = 0, length = 8, notes = notes })
+    local at_parts, at_notes = {}, {}
+    for i, note in ipairs(c:notes()) do
+      at_parts[i] = { address = paw.address.part(t.id), selector = { time = { i, i } }, text = "beat " .. i }
+      at_notes[i] = { address = paw.address.note(c.id, note.id), text = "note " .. i }
+    end
+    local roll = paw.ui.views:get("pianoroll")
+    T.after(function()
+      roll.clip_id = nil
+      paw.ui.hide("pianoroll")
+      paw.ui.focus("arrange")
+    end)
+    local views = {
+      {
+        "arrange",
+        at_parts,
+        function()
+          paw.cursor.set_part(t)
+          paw.cursor.set_beat(0)
+          paw.ui.focus("arrange")
+        end,
+        function() return t.pan end,
+        0.1,
+        function() return paw.cursor.beat end,
+      },
+      {
+        "pianoroll",
+        at_notes,
+        function()
+          roll:edit(c)
+          paw.ui.focus("pianoroll")
+          roll:set(60, 0)
+        end,
+        function() return c:notes()[1].velocity end,
+        110,
+        function() return roll:beat() end,
+      },
+    }
+    for _, case in ipairs(views) do
+      local name, places, open, value, after, beat = unpack(case)
+      open()
+      api.undo_checkpoint()
+      T.input("}")
+      T.near(value(), after, 1e-9, name .. ": } changes the second value at once")
+      eq(paw.keymap.pending(), "", name .. ": and waits for no other key")
+      paw.qf.set(places, { title = "Places " .. name })
+      T.keys("]q")
+      eq(paw.ui.focused .. " " .. paw.qf.current().idx, name .. " 1", name .. ": ]q goes to the first entry")
+      T.keys("3]q")
+      eq(paw.qf.current().idx .. " " .. beat(), "4 " .. (name == "arrange" and 4 or 3), name .. ": 3]q goes three on")
+      T.near(value(), after, 1e-9, name .. ": and the second value stays")
+    end
+  end
+)

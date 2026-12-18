@@ -706,3 +706,47 @@ test("musicxml: LilyPond is written from the score with its changes, endings, tu
     eq(e:find(want, 1, true) ~= nil, true, want .. " in\n" .. e)
   end
 end)
+
+test(":notation.export takes the focused notation view's clip, else the arrange cursor's, and says which", function()
+  fresh()
+  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
+  local view = require("notation")
+  local lead = paw.add_part({ name = "Lead" })
+  local drums = paw.add_part({ name = "Drums" })
+  local melody = lead:add_clip({
+    start = 0,
+    length = 4,
+    name = "melody",
+    notes = { { pitch = 72, start = 0, length = 1 }, { pitch = 74, start = 1, length = 1 } },
+  })
+  drums:add_clip({ start = 0, length = 4, name = "beat", notes = { { pitch = 36, start = 0, length = 1 } } })
+  paw.flush()
+  local path = T.scratch .. "/uifix-export.pdf"
+  paw.cursor.set_part(lead)
+  paw.cursor.set_beat(1)
+  paw.commands.exec("notation.export " .. path)
+  eq(T.last_message(), "wrote 'melody' (Lead) to " .. path .. ", 1 page", "the clip under the arrange cursor")
+  local f = io.open(path, "rb")
+  local pdf = f and f:read("*a") or ""
+  if f then f:close() end
+  local box = { pdf:match("/MediaBox%s*%[%s*([%d%.]+)%s+([%d%.]+)%s+([%d%.]+)%s+([%d%.]+)") }
+  eq(
+    #box == 4 and tonumber(box[4]) < tonumber(box[3]) * 1.2,
+    true,
+    "a short score does not leave the page's empty foot: " .. table.concat(box, " ")
+  )
+  os.remove(path)
+  paw.cursor.set_part(drums)
+  paw.commands.exec("notation.export " .. T.scratch .. "/uifix-export.musicxml")
+  eq(T.last_message():find("'beat' (Drums)", 1, true) ~= nil, true, T.last_message())
+  view:edit(melody)
+  paw.ui.focus("notation")
+  paw.commands.exec("notation.export " .. T.scratch .. "/uifix-export.musicxml")
+  eq(
+    T.last_message():find("'melody' (Lead)", 1, true) ~= nil,
+    true,
+    "the focused notation view's clip wins over the cursor: " .. T.last_message()
+  )
+  os.remove(T.scratch .. "/uifix-export.musicxml")
+  paw.ui.focus("arrange")
+end)

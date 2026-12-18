@@ -299,3 +299,55 @@ test("panes: the piano roll with no clip open is drawn in cells, as the terminal
   eq(focused and focused.view, "pianoroll", "with the keyboard")
   eq(painted(by.pianoroll) ~= "", true, "and something is drawn")
 end)
+
+test(
+  "panels stacked under the arrange view leave it a third of the rows, and the notation view at most half",
+  function()
+    T.fresh()
+    if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
+    local function heights()
+      local out = {}
+      for _, r in ipairs(paw.ui.arrange(160, 45)) do
+        if r.win then out[r.name] = r.h end
+      end
+      return out
+    end
+    -- The panels' places stacked under the arrange view, the whole width.
+    paw.layout.restore({
+      {
+        layout = {
+          dir = "v",
+          "arrange",
+          { view = "roll", hidden = true, weight = 2 },
+          { view = "notation", hidden = true, weight = 2 },
+          { view = "mixer", hidden = true, weight = 0.5, min = 14 },
+        },
+      },
+    })
+    paw.ui.show("pianoroll")
+    paw.ui.show("notation")
+    paw.ui.show("mixer")
+    local h = heights()
+    local total = h.arrange + h.pianoroll + h.notation + h.mixer
+    eq(h.arrange >= math.floor(total / 3), true, "the arrange view keeps a third: " .. h.arrange .. " of " .. total)
+    eq(h.notation <= math.floor(total / 2), true, "the notation view is at most half: " .. h.notation)
+    paw.ui.hide("pianoroll")
+    h = heights()
+    total = h.arrange + h.notation + h.mixer
+    eq(
+      h.arrange >= math.floor(total / 3) and h.notation <= math.floor(total / 2),
+      true,
+      "three views: arrange " .. h.arrange .. ", notation " .. h.notation .. ", mixer " .. h.mixer
+    )
+    paw.ui.hide("mixer")
+    h = heights()
+    eq(h.arrange < h.notation, true, "with only two, the notation view keeps the larger share it had")
+    paw.cmd("view.equal")
+    paw.ui.show("mixer")
+    h = heights()
+    total = h.arrange + h.notation + h.mixer
+    eq(h.arrange >= math.floor(total / 3) - 1, true, "after `Ctrl-w =` the arrange view still has its third")
+    paw.ui.hide("notation")
+    paw.ui.hide("mixer")
+  end
+)

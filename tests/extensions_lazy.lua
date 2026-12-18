@@ -216,3 +216,21 @@ test(":extensions says what loaded each extension, and what the others wait for"
   eq(screen:find("This extension loads when you first use one of these:", 1, true) ~= nil, true, ":help says it waits")
   eq(screen:find(":ext.load doctor", 1, true) ~= nil, true, "and how to load it now")
 end)
+
+test("a command of a bundled extension that is not loaded says how to load it, and :ext.load does", function()
+  if paw.ext.loaded.pattern then return "pattern is loaded already" end
+  local ok, err = pcall(paw.commands.exec, "pattern.open")
+  eq(ok, false, "no command yet")
+  eq(err:find("bundled extension that isn't loaded", 1, true) ~= nil, true, err)
+  eq(err:find(":ext.load pattern", 1, true) ~= nil, true, "it names the command: " .. err)
+  local names = {}
+  for _, c in ipairs(paw.commands.complete("ext.load patt")) do
+    names[#names + 1] = c.text
+  end
+  eq(names[1], "ext.load pattern", "bundled names complete: " .. table.concat(names, ","))
+  paw.commands.exec("ext.load pattern")
+  eq(paw.ext.loaded.pattern ~= nil and paw.ext.loaded.pattern.ok, true, "loaded")
+  eq(paw.commands.get("pattern.set") ~= nil, true, "its commands exist")
+  paw.commands.exec("ext.load nonesuch")
+  eq(T.last_message():find("no bundled extension", 1, true) ~= nil, true, T.last_message())
+end)

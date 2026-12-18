@@ -362,3 +362,29 @@ test("a burst of MIDI input keeps one timer for the light of the status line", f
   T.advance(400)
   eq(lit(), false, "the light went out")
 end)
+
+test("the status line names the focused view and shows its grid", function()
+  T.start()
+  local function segments()
+    local out = {}
+    for _, list in pairs(paw.ui.views:get("status").segments(140)) do
+      for _, seg in ipairs(list) do
+        for _, piece in ipairs(seg) do
+          out[#out + 1] = piece[1]
+        end
+      end
+    end
+    return table.concat(out, "|")
+  end
+  local grid, note_grid = paw.opt.grid, paw.opt.note_grid
+  paw.opt.grid, paw.opt.note_grid = 1, 0.5
+  local text = segments()
+  eq(text:find(" NORMAL·arrange ", 1, true) ~= nil, true, "the pill: " .. text)
+  eq(text:find("grid 1/4", 1, true) ~= nil, true, "the arrange grid")
+  paw.ui.focus("pianoroll")
+  text = segments()
+  eq(text:find(" NORMAL·pianoroll ", 1, true) ~= nil, true, "the pill follows focus: " .. text)
+  eq(text:find("grid 1/8", 1, true) ~= nil, true, "the roll's own grid")
+  paw.ui.focus("arrange")
+  paw.opt.grid, paw.opt.note_grid = grid, note_grid
+end)

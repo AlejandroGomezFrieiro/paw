@@ -21,6 +21,15 @@ local function empties()
   return n
 end
 
+--- The names of the buffers of the windows of the tab, in order.
+local function windows()
+  local out = {}
+  for _, win in ipairs(L.windows(paw.ui.layout)) do
+    out[#out + 1] = L.buf_of(win).name
+  end
+  return table.concat(out, " ")
+end
+
 local keys = T.keys
 
 local function riff(start_beat)
@@ -526,4 +535,56 @@ test("every view still opens: by its keys, and in a window of its own", function
   end
   table.sort(failed)
   eq(table.concat(failed, ", "), "", "every view shows in a window")
+end)
+
+test("`,m` in a window that is only the mixer leaves the mixer there, as Ctrl-w c does", function()
+  T.start({ reset = T.restore_layout })
+  paw.ui.show("mixer")
+  paw.ui.focus("mixer")
+  L.only()
+  eq(windows(), "mixer", "the mixer alone")
+  paw.keymap.feed("<leader>mm")
+  eq(windows(), "mixer", "the last window does not close, and no arrange view comes back")
+  eq(paw.ui.message and paw.ui.message.text:find("last window", 1, true) ~= nil, true, "it says so")
+  paw.keymap.feed("<C-w>c")
+  eq(windows(), "mixer", "nor with Ctrl-w c")
+end)
+
+test(":vs and :sp without a name show the same buffer as far as a view can", function()
+  T.start({ reset = T.restore_layout })
+  paw.cmd("vs")
+  eq(windows(), "arrange arrange", "the arrange view shows in both windows, each with its own scroll")
+  paw.cmd("only")
+  paw.commands.exec("e mixer")
+  paw.cmd("sp")
+  eq(windows(), "mixer mixer", "the mixer shows in both windows, each with its own scroll")
+  paw.cmd("only")
+  paw.ui.view("one_window_probe", { render = function(_, buf) buf:text(0, 0, "one window") end })
+  T.after(function() paw.ui.views:remove("one_window_probe") end)
+  paw.commands.exec("e one_window_probe")
+  paw.cmd("sp")
+  eq(windows():find("[No Name]", 1, true) ~= nil, true, "a view shown in one window at a time leaves an empty window")
+  eq(T.screen(W, H):find("Recent projects", 1, true) ~= nil, true, "which shows the start page")
+  paw.cmd("only")
+  paw.commands.exec("e paw://parts")
+  local buf = L.buf_of(L.current())
+  paw.cmd("vs")
+  eq(L.buf_of(L.current()), buf, "a text buffer shows in both windows")
+  eq(#L.windows(paw.ui.layout), 2, "two windows")
+  paw.cmd("vnew")
+  eq(L.buf_of(L.current()).type, "empty", ":vnew is always empty")
+end)
+
+test("empty windows are numbered among those there are, from none", function()
+  T.start({ reset = T.restore_layout })
+  paw.cmd("tabnew")
+  eq(L.tab_title(paw.ui.tabs[2]), "[No Name]", "the first is not numbered")
+  paw.cmd("tabnew")
+  eq(L.tab_title(paw.ui.tabs[3]), "[No Name 2]", "the second is")
+  paw.cmd("tabclose")
+  paw.cmd("tabclose")
+  paw.cmd("tabnew")
+  eq(L.tab_title(paw.ui.tabs[2]), "[No Name]", "the numbers are free again once the windows are closed")
+  eq(L.tab_title(paw.ui.tabs[1]), "arrange", "the first tab is named after its buffer")
+  paw.cmd("tabclose")
 end)

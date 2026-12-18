@@ -301,3 +301,58 @@ test("devices: a synced delay follows a tempo change in the map", function()
     "the echo a second later: a quarter at 60, not at 120: " .. table.concat(out, " ")
   )
 end)
+
+test("the device picker lists instruments first on a part without one, effects on a part with one", function()
+  T.start({ engine = true, hide = { "pianoroll", "mixer", "devices" } })
+  local library = paw.fx.library()
+  local kept = { library.favourites, library.recent }
+  library.favourites, library.recent = {}, {}
+  local t = paw.add_part({ name = "Empty" })
+  paw.cursor.set_part(t)
+  local items = paw.pick.sources:get("devices").items()
+  eq(items[1].category, "instrument", "a part with nothing in it is offered instruments first")
+  eq(paw.fx.preferred(t.id), "instrument", "that is what `preferred` says")
+  t:add_device("synth")
+  items = paw.pick.sources:get("devices").items()
+  eq(items[1].category, "effect", "once it has one, effects come first")
+  eq(paw.fx.preferred(0), "effect", "and the master wants effects")
+  library.favourites, library.recent = kept[1], kept[2]
+end)
+
+test("dd on a part names it in the removal of its devices, and the clips above draw their notes as they are", function()
+  fresh()
+  local lead = paw.add_part({ name = "Lead" })
+  local pad = paw.add_part({ name = "Pad" })
+  local tune =
+    lead:add_clip({ start = 0, length = 4, name = "tune", notes = { { pitch = 60, start = 0, length = 1 } } })
+  pad:add_device("synth")
+  paw.flush()
+  api.undo_checkpoint()
+  paw.cursor.set_part(lead)
+  paw.ui.focus("arrange")
+  -- The rows under the clip's name: its small piano roll.
+  local function roll()
+    local lines = api.ui_snapshot(160, 48)
+    for i, line in ipairs(lines) do
+      if line:find("tune", 1, true) then return table.concat(lines, "\n", i + 1, i + 2) end
+    end
+  end
+  local before = roll()
+  local parts = {}
+  local off = paw.on("device.removed", function(e) parts[#parts + 1] = e.part end)
+  paw.keymap.feed("<Esc>jdd")
+  paw.flush()
+  paw.off(off)
+  eq(#api.part_list(), 1, "the part the cursor was on is gone")
+  eq(table.concat(parts, " "), tostring(pad.id), "the device's part is named")
+  paw.keymap.feed("u")
+  paw.flush()
+  eq(roll(), before, "the part back: the roll as it was")
+  -- The clip's notes change: its small roll draws them, not what was kept.
+  api.clip_set_notes(tune.id, { { pitch = 60, start = 2, length = 1 } })
+  paw.flush()
+  eq(roll() ~= before, true, "the moved note is drawn where it is now")
+  paw.keymap.feed("u")
+  paw.flush()
+  eq(roll(), before, "and back")
+end)

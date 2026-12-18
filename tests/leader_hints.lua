@@ -241,3 +241,45 @@ test("help: a key's entry is its row in the key table, and the help split takes 
     end
   end
 end)
+
+test("the welcome page and the empty roll name the right keys", function()
+  T.start({ engine = true, hide = { "pianoroll", "mixer", "devices" } })
+  local lines = T.screen(140, 44)
+  eq(
+    lines:find("i<CR>%s+enter notes") ~= nil,
+    true,
+    "`i` `<CR>` enters notes (`I` in the arrange view chooses the input)"
+  )
+  paw.ui.show("pianoroll")
+  local text = T.screen(140, 44)
+  local at = text:find("press <CR>", 1, true)
+  eq(at ~= nil, true, "the roll asks for <CR> after a space: " .. (text:match("press%S*") or "nothing"))
+  paw.ui.hide("pianoroll")
+end)
+
+test("a named group shows its name in the hints, and an unnamed one how many keys it holds", function()
+  T.start()
+  paw.opt.hint_delay = 0
+  paw.keymap.set("<leader>yq1", "noop", { desc = "one" })
+  paw.keymap.set("<leader>yq2", "noop", { desc = "two" })
+  -- The name of a group is no function of a test file: the runner does not
+  -- take it away, and the key rule's check of named groups would find it.
+  T.after(function()
+    paw.keymap.del("<leader>yq1")
+    paw.keymap.del("<leader>yq2")
+    paw.keymap.group_registry:remove("global <leader>y")
+  end)
+  paw.keymap.feed("<leader>")
+  eq(T.hint_of("y"), "+2 more", "counted until it has a name")
+  paw.keymap.feed("<Esc>")
+  paw.keymap.group("<leader>y", "test group")
+  paw.keymap.feed("<leader>")
+  eq(T.hint_of("y"), "+test group", "named")
+  paw.keymap.feed("<Esc>")
+  paw.keymap.feed("<leader>a")
+  eq(T.hint_of("l"), "Choose what to automate, and show its lane", "the keys inside still say what they do")
+  paw.keymap.feed("<Esc><leader>")
+  eq(T.hint_of("a"), "+automation", "the built-in groups have names")
+  eq(T.hint_of("c"), "+clip", "for what the prefix holds in this view")
+  paw.keymap.feed("<Esc>")
+end)

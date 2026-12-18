@@ -823,3 +823,86 @@ test("in the graphical frontend help opens as a docked pane, and pops out on req
   eq(paw.canvas.open_views.textbuf ~= nil, true, "Ctrl-w f pops it out to a window of its own")
   paw.canvas.close("textbuf")
 end)
+
+test("the ? list puts the view's own keys first, folds aliases and has no repeats", function()
+  T.start()
+  paw.keymap.feed("?")
+  local lines = paw.pick.state().matches
+  eq(lines[1]:find("arrange", 1, true) ~= nil, true, "the view's own keys come first: " .. lines[1])
+  local seen, first_global = {}, nil
+  for i, line in ipairs(lines) do
+    eq(seen[line], nil, "repeated: " .. line)
+    seen[line] = true
+    if not first_global and line:find("global%s*$") then first_global = i end
+  end
+  for i = first_global, #lines do
+    eq(lines[i]:find("arrange%s*%a*%s*$"), nil, "a view key after global ones: " .. lines[i])
+  end
+  local text = table.concat(lines, "\n")
+  eq(text:find("<C-z>, u", 1, true) ~= nil, true, "aliases are on one line")
+  paw.keymap.feed("<Esc>")
+end)
+
+--- The items of the picker source `source` that `query` keeps, best first.
+local function ranked(source, query)
+  local src = paw.pick.sources:get(source)
+  src = type(src) == "function" and src() or src
+  local out = {}
+  for _, r in ipairs(paw.pick.filter(query, src.items(), src.format, src.primary)) do
+    out[#out + 1] = r
+  end
+  return out
+end
+
+test("`?` in the mixer finds the arrange view's `,s` for `send`, and says it is an arrange key", function()
+  T.start({ reset = T.restore_layout })
+  paw.ui.show("mixer")
+  paw.ui.focus("mixer")
+  local list = ranked("keys", "send")
+  local found
+  for _, r in ipairs(list) do
+    if r.item.other == "arrange" and r.item.map.lhs == "<leader>ts" then found = r end
+  end
+  eq(found ~= nil, true, "`,s` is listed")
+  eq(found.text:find("arrange view", 1, true) ~= nil, true, "as a key of the arrange view")
+  eq(list[1].item.map.lhs:find("<C%-w>") == nil, true, "and the window keys do not come first")
+end)
+
+test("`,,` puts the command named like the query first", function()
+  T.start({ reset = T.restore_layout })
+  eq(ranked("commands", "arrange")[1].item.name, "arrange", "`:arrange` is first for arrange")
+  eq(ranked("commands", "send")[1].item.name, "send", "and `:send` for send")
+  eq(ranked("commands", "mixer")[1].item.name, "mixer", "and `:mixer` for mixer")
+end)
+
+test("? and Space fk search the whole description of a key, not the part that 80 columns show", function()
+  T.start({ read_errors = true })
+  local size = api.ui_size
+  api.ui_size = function() return 80, 24 end
+  T.after(function()
+    api.ui_size = size
+    while paw.ui.float do
+      paw.ui.close()
+    end
+  end)
+  for _, lhs in ipairs({ "?", "<Space>fk" }) do
+    paw.keymap.feed(lhs)
+    local shown = paw.pick.state().matches
+    local cut
+    for _, line in ipairs(shown) do
+      if line:match("^gm ") then cut = line end
+    end
+    eq(
+      cut ~= nil and cut:find("metronome", 1, true) == nil,
+      true,
+      lhs .. ": the line of gm is cut before the word: " .. tostring(cut)
+    )
+    paw.keymap.feed("metronome")
+    local found = false
+    for _, line in ipairs(paw.pick.state().matches) do
+      if line:match("^gm ") then found = true end
+    end
+    eq(found, true, lhs .. ": metronome finds gm")
+    paw.keymap.feed("<Esc>")
+  end
+end)

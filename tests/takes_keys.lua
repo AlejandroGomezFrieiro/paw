@@ -434,3 +434,47 @@ T.test("takes that break the rules are refused, and the clip stays as it was", f
   eq(table.concat({ paw.takes.count(id) }, " "), "2 2", "with its takes")
   eq(api.undo_current(), undo, "and no undo step")
 end)
+
+T.test("the playhead over a take lane keeps the letters of the take's name", function()
+  T.start({ engine = true })
+  local zoom = paw.opt.zoom
+  T.after(function() paw.opt.zoom = zoom end)
+  paw.opt.zoom = 16
+  local t = paw.add_part({ name = "Lead" })
+  local clip = t:add_clip({ start = 0, length = 4, name = "Riff", notes = { { pitch = 60, start = 0, length = 1 } } })
+  paw.takes.new(clip.id)
+  paw.takes.show_lanes(t.id, true)
+  api.undo_checkpoint()
+  paw.cursor.set_part(t)
+  -- Two columns in: on the "i" of each take's name.
+  for _, beat in ipairs({ 2 / 16, 3 / 16, 7 / 16 }) do
+    paw.transport.seek(beat)
+    paw.flush()
+    local text = table.concat(api.ui_snapshot(120, 20), "\n")
+    eq(text:find("Riff 1", 1, true) ~= nil, true, "the first take's name whole, the playhead at " .. beat)
+    eq(text:find("Riff 2", 1, true) ~= nil, true, "the second's, the playhead at " .. beat)
+  end
+end)
+
+T.test("a short clip with takes keeps room for its name, says which take plays, and ]t changes it", function()
+  T.start({ engine = true })
+  local t = paw.add_part({ name = "Lead" })
+  local clip = t:add_clip({ start = 0, length = 4, name = "take 1", notes = { { pitch = 60, start = 0, length = 1 } } })
+  paw.takes.new(clip.id)
+  paw.takes.new(clip.id)
+  paw.takes.select(clip.id, 1)
+  api.undo_checkpoint()
+  paw.cursor.set_part(t)
+  paw.cursor.set_beat(1)
+  local function line()
+    paw.flush()
+    for _, row in ipairs(api.ui_snapshot(120, 20)) do
+      if row:find("‹", 1, true) then return row end
+    end
+    return ""
+  end
+  -- A bar at the default zoom has room for four letters and the take.
+  eq(line():find("▏tak…‹1›", 1, true) ~= nil, true, "the name and the mark of a one-bar clip: " .. line())
+  T.keys("]t")
+  eq(line():find("▏tak…‹2›", 1, true) ~= nil, true, "]t shows on the clip: " .. line())
+end)

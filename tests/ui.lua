@@ -560,3 +560,15 @@ test("with paw.opt.ascii a wide character keeps its columns, so the rows stay al
   paw.flush()
   eq(wide, api.ui_snapshot(100, 20), "a name of 3 wide characters takes the columns of 6 stand-ins")
 end)
+
+test("the pager breaks a word longer than its width instead of hanging", function()
+  local wrap = paw.ui.views:get("pager").wrap
+  local long = "saved " .. string.rep("a/", 40) .. "song.json"
+  local rows = wrap(long, 20)
+  for _, row in ipairs(rows) do
+    eq(#row <= 20, true, "every row fits: " .. row)
+  end
+  eq((table.concat(rows):gsub("%s", "")), (long:gsub("%s", "")), "nothing is lost")
+  eq(#wrap(string.rep("x", 100), 10) > 1, true, "one long word is cut")
+  eq(wrap("one two three four five six seven", 12)[2], "  three four", "words still break at spaces")
+end)

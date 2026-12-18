@@ -702,14 +702,18 @@ local function stop()
 end
 
 --- The default start layout again, in normal mode with no float: one tab,
---- the arrange view alone, with the keyboard.
+--- the arrange view alone, with the keyboard, and no empty buffer.
 local function restore_layout()
   paw.keymap.feed("<Esc><Esc>")
   while paw.ui.float do
     paw.ui.close()
   end
   paw.ui.start_layout = nil
-  require("paw.layout").restore({ { layout = require("paw.layout").default_tree() } })
+  local L = require("paw.layout")
+  L.restore({ { layout = L.default_tree() } })
+  for id, buf in pairs(L.buffers) do
+    if buf.type == "empty" then L.buffers[id] = nil end
+  end
   paw.ui.focus("arrange")
 end
 

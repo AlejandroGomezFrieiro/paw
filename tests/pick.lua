@@ -406,3 +406,36 @@ test("pick: sources can be added, and the picker of pickers lists them", functio
   paw.keymap.feed("<CR>")
   eq(got, "z", "chosen")
 end)
+
+test(
+  "a picker's pane stops saying it is off the moment hearing is turned on, and marks what plays with a note",
+  function()
+    T.fresh()
+    paw.keymap.feed("<Esc><Esc>")
+    if paw.ui.float then paw.ui.close() end
+    paw.state["pick.audition.zz uifix"] = false
+    paw.pick({
+      title = "Sounds",
+      audition_key = "zz uifix",
+      items = { "one", "two" },
+      on_choose = function() end,
+      audition = function(item) return "hearing " .. item end,
+    })
+    local function pane() return table.concat(api.ui_snapshot(120, 30), "\n") end
+    eq(pane():find("off · <C-Space> hears", 1, true) ~= nil, true, "off to begin with")
+    paw.keymap.feed("<C-Space>")
+    local text = pane()
+    eq(text:find("off · <C-Space> hears", 1, true), nil, "on at once")
+    eq(text:find("…", 1, true) ~= nil, true, "waiting to hear")
+    advance(paw.opt.audition_delay + 200)
+    text = pane()
+    eq(
+      text:find("♪ hearing one", 1, true) ~= nil,
+      true,
+      "a note marks what plays, the cursor stays an arrow: " .. text
+    )
+    eq(text:find("▶ hearing", 1, true), nil, "the play mark is not the list cursor")
+    paw.keymap.feed("<Esc>")
+    paw.state["pick.audition.zz uifix"] = nil
+  end
+)
