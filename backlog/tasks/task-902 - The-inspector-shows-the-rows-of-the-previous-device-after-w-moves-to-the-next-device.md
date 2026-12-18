@@ -3,10 +3,10 @@ id: TASK-902
 title: >-
   The inspector shows the rows of the previous device after w moves to the next
   device
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-18T14:16:00Z'
-updated_date: '2026-12-18T14:19:00Z'
+updated_date: '2026-12-18T19:34:00Z'
 labels:
   - agent:worker
   - devices
@@ -39,3 +39,9 @@ Found by the user evaluation of 2026-12-18 (a 51-part song). <Space>dd on a part
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge d5e4409121ca7b (2026-12-18), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
