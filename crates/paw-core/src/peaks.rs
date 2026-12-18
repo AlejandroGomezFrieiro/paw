@@ -56,6 +56,21 @@ impl Summary {
         }
     }
 
+    /// The root mean square of each block, in order.
+    pub(crate) fn levels(&self) -> Vec<f32> {
+        self.blocks.iter().map(|block| block[2].sqrt()).collect()
+    }
+
+    /// The seconds of the sound.
+    pub(crate) fn seconds(&self) -> f64 {
+        self.frames as f64 / f64::from(self.sample_rate)
+    }
+
+    /// The seconds of a block.
+    pub(crate) fn block_seconds(&self) -> f64 {
+        f64::from(BLOCK) / f64::from(self.sample_rate)
+    }
+
     /// An overview stored by [`write`](Self::write), or `None` when there
     /// is none or it cannot be read.
     pub(crate) fn read(path: &Path) -> Option<Self> {
@@ -294,7 +309,7 @@ mod tests {
     }
 
     #[test]
-    fn zoomed_out_a_clip_that_ends_inside_a_block_is_drawn_from_the_overview_alone() {
+    fn a_file_not_held_is_drawn_from_its_overview_alone_and_a_point_under_a_block_asks_for_a_decode_apart() {
         let dir = tempfile::tempdir().unwrap();
         let wav = dir.path().join("tone.wav");
         let mut w = paw_engine::wav::Writer::create(&wav, 48_000, paw_engine::wav::WavFormat::Int16).unwrap();
@@ -311,9 +326,14 @@ mod tests {
         let mut cache = AudioCache::with_bakes(store);
         let cut = [Span::whole((0.0, 0.01)), Span { from: 0.01, to: 0.0105, width: 0.01 }];
         let drawn = cache.peaks_in(&wav, Some(source), &cut, ASK).expect("the overview alone, though the file is gone").expect("a short file");
-        assert!(drawn.iter().all(|p| (p[1] - 0.5).abs() < 0.01), "{drawn:?}");
+        assert!(drawn.peaks.iter().all(|p| (p[1] - 0.5).abs() < 0.01), "{:?}", drawn.peaks);
+
         let narrow = [Span::whole((0.01, 0.0105))];
-        assert!(cache.peaks_in(&wav, Some(source), &narrow, ASK).is_err(), "a point under a block needs the samples");
+        let drawn = cache.peaks_in(&wav, Some(source), &narrow, ASK).unwrap().expect("the overview");
+
+        assert!((drawn.peaks[0][1] - 0.5).abs() < 0.01 && !drawn.exact, "the block of the point, not exact: {:?}", drawn.peaks);
+        assert_eq!(cache.on_kernel.decodes, 0, "the kernel thread decodes nothing");
+        assert!(cache.decodes.making_any(|(file, _)| *file == wav), "the file is decoded apart");
     }
 
     /// Silence of `frames` frames with one loud frame at `at`.

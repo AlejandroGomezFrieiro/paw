@@ -132,6 +132,7 @@ local record api
    clip_set_controls: function(id: integer, controls: {types.Control})
    clip_set_custom: function(id: integer, set: types.CustomSet)
    clip_set_notes: function(id: integer, notes: {types.Note})
+   clip_slices: function(id: integer, sensitivity?: number): types.ClipSlices
    clip_snapshot: function(id: integer): types.ClipSnapshot
    clip_source_length: function(id: integer): number
    clip_take: function(id: integer, index: integer): types.TakeData

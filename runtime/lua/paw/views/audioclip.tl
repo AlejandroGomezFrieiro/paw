@@ -508,6 +508,75 @@ local function grid_motion(dir: integer, count: integer)
   go(math.min(to, last_line(self, clip)))
 end
 
+--- The places of the slices of the clip, in ticks of the song: the start
+--- of each with `ends` false, else the end of each, in order. Nil while
+--- the onsets of its file are measured.
+local function slice_ticks(clip: objects.Clip, ends: boolean): {integer}
+  local found = api.clip_slices(clip.id)
+  if found.measuring then
+    return nil
+  end
+  local out: {integer} = {}
+  for _, slice in ipairs(found.slices) do
+    out[#out + 1] = timegrid.tick(clip.start + (ends and slice.to or slice.from))
+  end
+  return out
+end
+
+--- The `count`th place of `places` after `from` (`dir` 1) or before it,
+--- or the farthest one there is, or nil when there is none.
+local function nth_place(places: {integer}, from: integer, dir: integer, count: integer): integer
+  local found: integer = nil
+  local first, last, step = 1, #places, 1
+  if dir < 0 then
+    first, last, step = #places, 1, -1
+  end
+  for i = first, last, step do
+    local at = places[i]
+    if (dir > 0 and at > from) or (dir < 0 and at < from) then
+      found, count = at, count - 1
+      if count == 0 then
+        break
+      end
+    end
+  end
+  return found
+end
+
+--- `w` `b` `e`: `count` starts of slices after the cursor (`dir` 1) or
+--- before it, or ends of slices after it with `ends`, inside the clip.
+local function slice_motion(dir: integer, ends: boolean, count: integer)
+  local self = here()
+  local clip = self:clip()
+  if not clip then
+    return
+  end
+  local places = slice_ticks(clip, ends)
+  if not places then
+    return paw.notify("the slices of " .. clip.name .. " are being measured", "warn")
+  end
+  local to = nth_place(places, paw.cursor.tick, dir, count)
+  if to then
+    go(math.min(to, last_line(self, clip)))
+  end
+end
+
+--- `^`: the start of the first slice: the first sound of the clip.
+local function first_slice()
+  local self = here()
+  local clip = self:clip()
+  if not clip then
+    return
+  end
+  local places = slice_ticks(clip, false)
+  if not places then
+    return paw.notify("the slices of " .. clip.name .. " are being measured", "warn")
+  end
+  if places[1] then
+    go(math.min(places[1], last_line(self, clip)))
+  end
+end
+
 --- Hold `handle` in the hand: the cursor goes to its edge.
 local function hold(handle: Handle)
   local self = here()
@@ -723,6 +792,12 @@ amap(
 amap(
   "<Right>", function(ctx: contracts.KeyContext) grid_motion(1, ctx.count or 1) end, "One line of the grid on", motion
 )
+amap("w", function(ctx: contracts.KeyContext) slice_motion(1, false, ctx.count or 1) end, "The start of the next slice", motion)
+amap(
+  "b", function(ctx: contracts.KeyContext) slice_motion(-1, false, ctx.count or 1) end, "The start of the slice before", motion
+)
+amap("e", function(ctx: contracts.KeyContext) slice_motion(1, true, ctx.count or 1) end, "The end of the next slice", motion)
+amap("^", first_slice, "The start of the first slice: the first sound of the clip", motion)
 amap("0", edge_or_hold("start"), "The start of the clip; with the hand, hold the start", motion)
 amap("$", edge_or_hold("end"), "The last line of the clip; with the hand, hold the end", motion)
 amap("zi", function(ctx: contracts.KeyContext) zoom_by(2 ^ (ctx.count or 1)) end, "Zoom in on the time")
@@ -774,7 +849,7 @@ amap(
 paw.ui.keybar.set(
   "audioclip",
   "n",
-  {{"l", "grid"}, {"zi", "zoom"}, {"z+", "taller"}, {"+", "gain"}, {"S", "split"}, {"i", "grab"}, {"zw", "up"}}
+  {{"l", "grid"}, {"w", "slice"}, {"zi", "zoom"}, {"z+", "taller"}, {"+", "gain"}, {"S", "split"}, {"i", "grab"}, {"zw", "up"}}
 )
 
 --- What `K` says: the place of the point, the sound in its column, the

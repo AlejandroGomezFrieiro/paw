@@ -14,6 +14,13 @@
 //!    sample is the energy of the millisecond after it less the energy of
 //!    the millisecond before it. The onset is the sample of the largest rise
 //!    in the frame of the flux peak.
+//!
+//! The foot of an onset is where its sound starts to rise: the last sample,
+//! in the [`FOOT_SECONDS`] before the onset and after the onset before it at
+//! sensitivity 1, whose millisecond before it is within [`FOOT_RANGE`] of
+//! the quietest. A
+//! hit after silence has its foot at its first sample, and a slow attack at
+//! the start of the attack.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
@@ -43,13 +50,22 @@ const SENSITIVITY_RANGE_DB: f64 = 60.0;
 pub const DEFAULT_SENSITIVITY: f64 = 0.5;
 /// A frame quieter than this (-70 dBFS, as a mean square) has no onset.
 const SILENCE: f32 = 1e-7;
+/// How far before its onset the foot of an onset can be.
+const FOOT_SECONDS: f64 = 0.25;
+/// The foot is the last place whose energy is at most this many times the
+/// lowest energy before the onset (3 dB), and this much more than it, so
+/// that a noise floor or digital silence does not pull the foot back.
+const FOOT_RANGE: f64 = 2.0;
+const FOOT_NOISE: f64 = 1e-9;
 
-/// One onset: where it is, in seconds from the start of the sound, and its
-/// strength, from 0 to 1, where 1 is the strongest onset of the sound.
+/// One onset: where it is, in seconds from the start of the sound, its
+/// strength, from 0 to 1, where 1 is the strongest onset of the sound, and
+/// its foot, in seconds, where its sound starts to rise: at `at` or before.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Onset {
     pub at: f64,
     pub strength: f64,
+    pub foot: f64,
 }
 
 /// What one frame keeps after its spectrum is gone.
@@ -83,6 +99,10 @@ struct RiseTracker {
     in_hop: usize,
     best: Rise,
     hops: Vec<Rise>,
+    /// The sample of each hop whose millisecond before it has the least
+    /// energy, the later of equal ones, and that energy.
+    low: Rise,
+    lows: Vec<Rise>,
 }
 
 impl RiseTracker {
@@ -98,6 +118,8 @@ impl RiseTracker {
             in_hop: 0,
             best: Rise { at: 0, value: f64::NEG_INFINITY },
             hops: Vec::new(),
+            low: Rise { at: 0, value: f64::INFINITY },
+            lows: Vec::new(),
         }
     }
 
@@ -110,6 +132,9 @@ impl RiseTracker {
         self.next = if self.next + 1 == self.squares.len() { 0 } else { self.next + 1 };
         self.count += 1;
         let Some(at) = self.count.checked_sub(self.length as u64) else { return };
+        if self.before <= self.low.value {
+            self.low = Rise { at, value: self.before };
+        }
         self.place(Rise { at, value: self.after - self.before });
     }
 
@@ -123,21 +148,24 @@ impl RiseTracker {
         self.in_hop += 1;
         if self.in_hop == self.hop {
             self.hops.push(self.best);
+            self.lows.push(self.low);
             self.best.value = f64::NEG_INFINITY;
+            self.low.value = f64::INFINITY;
             self.in_hop = 0;
         }
     }
 
-    /// The largest rise of each hop. The samples of the last millisecond
-    /// rise against silence after the end.
-    fn finish(&mut self) -> Vec<Rise> {
+    /// The largest rise of each hop, and its quietest sample. The samples
+    /// of the last millisecond rise against silence after the end.
+    fn finish(&mut self) -> (Vec<Rise>, Vec<Rise>) {
         for _ in 0..self.length {
             self.push(0.0);
         }
         if self.in_hop > 0 {
             self.hops.push(self.best);
+            self.lows.push(self.low);
         }
-        std::mem::take(&mut self.hops)
+        (std::mem::take(&mut self.hops), std::mem::take(&mut self.lows))
     }
 }
 
@@ -245,8 +273,17 @@ impl OnsetFinder {
     /// No frame reaches past the end of the sound: silence after the end
     /// would make the cut at the end look like an onset.
     pub fn finish(mut self, sensitivity: f64) -> Vec<Onset> {
-        let rises = self.rises.finish();
-        Picker::new(&self, sensitivity).pick(&self.frames, &rises)
+        let (rises, lows) = self.rises.finish();
+        let picker = Picker::new(&self, sensitivity);
+        let mut onsets = picker.pick(&self.frames, &rises);
+        let samples = |onset: &Onset| (onset.at * self.rate).round() as u64;
+        let all: Vec<u64> = Picker::new(&self, 1.0).pick(&self.frames, &rises).iter().map(samples).collect();
+        for onset in &mut onsets {
+            let at = samples(onset);
+            let before = all.partition_point(|&other| other < at).checked_sub(1).map(|i| all[i]);
+            onset.foot = picker.foot(at, before, &lows, self.hop) as f64 / self.rate;
+        }
+        onsets
     }
 }
 
@@ -258,6 +295,9 @@ struct Picker {
     mean_before: usize,
     mean_after: usize,
     min_gap: u64,
+    foot_reach: u64,
+    /// The samples of the millisecond of energy.
+    rise: u64,
     strongest: f32,
     floor: f32,
 }
@@ -274,6 +314,8 @@ impl Picker {
             mean_before: hops(MEAN_BEFORE_SECONDS),
             mean_after: hops(MEAN_AFTER_SECONDS),
             min_gap: (MIN_GAP_SECONDS * finder.rate) as u64,
+            foot_reach: (FOOT_SECONDS * finder.rate) as u64,
+            rise: finder.rises.length as u64,
             strongest,
             floor: strongest * 10f64.powf(-range_db / 20.0) as f32,
         }
@@ -307,8 +349,29 @@ impl Picker {
         found.sort_by_key(|&(at, _)| at);
         found
             .into_iter()
-            .map(|(at, flux)| Onset { at: at as f64 / self.rate, strength: f64::from(flux / self.strongest) })
+            .map(|(at, flux)| {
+                let at = at as f64 / self.rate;
+                Onset { at, strength: f64::from(flux / self.strongest), foot: at }
+            })
             .collect()
+    }
+
+    /// The foot of the onset at sample `at`, after the onset at `before`
+    /// (none for the first): the last quietest sample of the hops between,
+    /// by `lows`, the quietest sample of each hop of `hop` samples. A
+    /// sample whose millisecond before it holds the attack of the onset
+    /// before does not count.
+    fn foot(&self, at: u64, before: Option<u64>, lows: &[Rise], hop: usize) -> u64 {
+        let after_before = before.map_or(0, |before| before + self.rise);
+        let from = after_before.max(at.saturating_sub(self.foot_reach));
+        let hops = |sample: u64| usize::try_from(sample / hop as u64).unwrap_or(usize::MAX);
+        let near = lows.get(hops(from)..=hops(at).min(lows.len().saturating_sub(1))).unwrap_or_default();
+        let inside = || near.iter().filter(|low| low.at >= from && low.at <= at);
+        let Some(least) = inside().map(|low| low.value).min_by(f64::total_cmp) else {
+            return at;
+        };
+        let level = least * FOOT_RANGE + FOOT_NOISE;
+        inside().filter(|low| low.value <= level).map(|low| low.at).max().unwrap_or(at)
     }
 
     fn is_onset(&self, frames: &[Frame], sums: &[f64], n: usize, frame: &Frame) -> bool {

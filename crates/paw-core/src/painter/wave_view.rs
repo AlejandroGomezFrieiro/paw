@@ -300,11 +300,9 @@ pub(crate) fn fade_cells<'l>(columns: &[Option<(f64, f64)>], length: f64, fade_i
 
 /// A start of a slice in the band of slices: its column, and whether it
 /// is quiet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
-#[schemars(rename = "WaveSliceMark")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SliceMark {
     pub x: i32,
-    #[serde(default)]
     pub quiet: bool,
 }
 

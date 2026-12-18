@@ -35,7 +35,9 @@ impl Columns {
 /// body, and the cells that it may draw on. `left` is the beat of the clip
 /// (0 is its start) at the left edge, and `zoom` the columns of a beat.
 /// `amp` makes the wave taller, from 1 to 64. With `whole`, the body also
-/// shows the sound of the file outside the clip, dim.
+/// shows the sound of the file outside the clip, dim. The band of slices
+/// marks the start of each slice of the clip at `sensitivity`
+/// (`clip_slices`).
 #[derive(Deserialize, JsonSchema)]
 #[schemars(rename = "WavePaint")]
 pub(crate) struct WavePaint {
@@ -58,7 +60,7 @@ pub(crate) struct WavePaint {
     #[serde(default)]
     whole: bool,
     #[serde(default)]
-    marks: Vec<SliceMark>,
+    sensitivity: Option<f64>,
     #[serde(default)]
     cursor: Option<Columns>,
     #[serde(default)]
@@ -166,7 +168,16 @@ fn paint(sh: &Shared, paint: &WavePaint) -> WavePainted {
         Err(error) => return WavePainted::declined(&error.to_string()),
     };
     let hidden = if paint.whole { session.hidden_peaks(paint.id, count, left, right).ok().flatten() } else { None };
+    let sensitivity = paint.sensitivity.unwrap_or(paw_measure::DEFAULT_SENSITIVITY);
+    let slices = if paint.slices.is_some() { session.clip_slices(paint.id, sensitivity).map(|s| s.slices).unwrap_or_default() } else { Vec::new() };
     drop(session);
+    let mut starts = slices.iter().filter(|slice| slice.from >= left).peekable();
+    let mut marks: Vec<SliceMark> = Vec::new();
+    for x in 0..width {
+        while let Some(slice) = starts.next_if(|slice| slice.from < beat(x + 1)) {
+            marks.push(SliceMark { x, quiet: slice.quiet && marks.last().is_none_or(|mark| mark.x != x || mark.quiet) });
+        }
+    }
     let columns = sounds(&shown, &peaks, hidden.as_deref());
     let clip_area = Rect::from(paint.clip);
     if let Some(y) = paint.fades {
@@ -175,7 +186,7 @@ fn paint(sh: &Shared, paint: &WavePaint) -> WavePainted {
         draw(sh, &wave_runs(&band, |_| None), paint.x, y, clip_area);
     }
     if let Some(y) = paint.slices {
-        let band = slice_cells(width, &paint.marks, &look);
+        let band = slice_cells(width, &marks, &look);
         draw(sh, &wave_runs(&band, |_| None), paint.x, y, clip_area);
     }
     let (cells, cut) = WaveBody { columns: &columns, rows: paint.rows, amp: paint.amp.times(), shape: paint.shape }.cells(&look);

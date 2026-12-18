@@ -585,10 +585,13 @@ local record types is base.Types, schema.Types
   end
 
   --- An onset: `at` in seconds of the file, `strength` from 0 to 1, where
-  --- 1 is the strongest onset of the measured stretch.
+  --- 1 is the strongest onset of the measured stretch, and `foot` in
+  --- seconds of the file, where its sound starts to rise: at `at` or
+  --- before.
   record Onset
     at: number
     strength: number
+    foot: number
   end
 
   --- What `measure_onsets` finds (`rhythm::Found`): the onsets in time

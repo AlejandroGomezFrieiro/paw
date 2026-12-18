@@ -142,3 +142,39 @@ fn the_onsets_of_a_sensitivity_are_those_of_sensitivity_1_that_are_strong_enough
         assert_eq!(onsets(rate, &sound, sensitivity), kept, "sensitivity {sensitivity}");
     }
 }
+
+#[test]
+fn the_foot_of_a_hit_after_silence_is_its_first_sample_and_of_a_slow_attack_the_start_of_the_attack() {
+    let rate = 48000.0;
+    let mut sound = vec![0.0f32; 2 * 48000];
+    add_click(&mut sound, rate, 12_000, 0.8);
+    let swell = 48_000;
+    for (i, sample) in sound[swell..swell + 9600].iter_mut().enumerate() {
+        let rise = (i as f64 / 4800.0).min(1.0);
+        *sample = (0.5 * rise * (std::f64::consts::TAU * 220.0 * i as f64 / rate).sin()) as f32;
+    }
+
+    let found = onsets(rate, &sound, 1.0);
+
+    let swelled = found.iter().find(|onset| onset.at > 1.0).expect("an onset in the swell");
+    assert!((found[0].foot - 12_000.0 / rate).abs() < 0.0005, "the click: {:?}", found[0]);
+    assert!(swelled.at - swelled.foot > 0.01, "the swell rises before its onset: {swelled:?}");
+    assert!((swelled.foot - swell as f64 / rate).abs() < 0.006, "the swell: {swelled:?}");
+}
+
+#[test]
+fn the_foot_of_a_hit_in_the_decay_of_the_hit_before_is_after_that_hit() {
+    let rate = 48000.0;
+    let starts = [1000, 1000 + 6000];
+    let mut sound = vec![0.0; 48000];
+    let mut seed = 11;
+    for &start in &starts {
+        add_noise_hit(&mut sound, rate, start, &mut seed);
+    }
+
+    let found = onsets(rate, &sound, 1.0);
+
+    assert_at(&found, &starts.map(|s| s as f64 / rate), "two hits of noise 125 ms apart");
+    assert!(found[1].foot > found[0].at + 0.05, "the foot is in the decay of the first hit: {found:?}");
+    assert!(found[1].foot <= found[1].at, "{found:?}");
+}

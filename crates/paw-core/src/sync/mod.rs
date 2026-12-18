@@ -35,6 +35,7 @@ mod latency;
 mod mapper;
 mod mirror;
 mod mix;
+mod onsets;
 mod nests;
 mod parts;
 mod plans;
@@ -60,6 +61,8 @@ use paw_engine::{Controller, Msg, ParamInfo, Registry};
 
 pub use self::audio::AudioCache;
 pub(crate) use self::audio::{Ask, Correction, PlayedKey};
+pub(crate) use self::onsets::{FileOnsets, Sliced};
+pub(crate) use self::onsets::measure as measure_onsets;
 pub(crate) use self::decode::{Decode, Decoded};
 #[cfg(test)]
 pub(crate) use self::decode::an_mp3_with_no_length;

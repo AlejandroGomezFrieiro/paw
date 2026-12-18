@@ -1690,6 +1690,23 @@ local record schema
     warp: {WarpMarker}
   end
 
+  --- One slice of a clip: where it starts and ends, in beats from the start
+  --- of the clip, and whether it is more than 24 dB under the loud level of
+  --- the file.
+  record ClipSlice
+    from: number
+    quiet: boolean
+    to: number
+  end
+
+  --- The slices of an audio clip, in beats from its start, in order. While
+  --- `measuring`, the onsets of its file are measured on a job, and the list
+  --- is empty.
+  record ClipSlices
+    measuring: boolean
+    slices: {ClipSlice}
+  end
+
   --- A clip as plain data (`Clip:snapshot`, `paw.restore_clip`): what
   --- `paw.api.clip_add` takes, whether it is muted, and its takes.
   record ClipSnapshot
@@ -7023,7 +7040,9 @@ local record schema
   --- body, and the cells that it may draw on. `left` is the beat of the clip
   --- (0 is its start) at the left edge, and `zoom` the columns of a beat.
   --- `amp` makes the wave taller, from 1 to 64. With `whole`, the body also
-  --- shows the sound of the file outside the clip, dim.
+  --- shows the sound of the file outside the clip, dim. The band of slices
+  --- marks the start of each slice of the clip at `sensitivity`
+  --- (`clip_slices`).
   record WavePaint
     amp: number
     body: integer
@@ -7032,8 +7051,8 @@ local record schema
     fades: integer
     id: integer
     left: number
-    marks: {WaveSliceMark}
     rows: integer
+    sensitivity: number
     shape: WaveShape
     slices: integer
     visual: WaveColumns
@@ -7048,13 +7067,6 @@ local record schema
   record WavePainted
     cut: boolean
     declined: string
-  end
-
-  --- A start of a slice in the band of slices: its column, and whether it
-  --- is quiet.
-  record WaveSliceMark
-    quiet: boolean
-    x: integer
   end
 
   --- The folds of a window, in the order that they were made, and how many
@@ -7268,6 +7280,8 @@ local record schema
     type ClipLaneChanges = ClipLaneChanges
     type ClipMoved = ClipMoved
     type ClipOptions = ClipOptions
+    type ClipSlice = ClipSlice
+    type ClipSlices = ClipSlices
     type ClipSnapshot = ClipSnapshot
     type ClipTakes = ClipTakes
     type ClipWords = ClipWords
@@ -7653,7 +7667,6 @@ local record schema
     type WaveColumns = WaveColumns
     type WavePaint = WavePaint
     type WavePainted = WavePainted
-    type WaveSliceMark = WaveSliceMark
     type WindowFolds = WindowFolds
     type WindowRow = WindowRow
     type WindowTime = WindowTime
