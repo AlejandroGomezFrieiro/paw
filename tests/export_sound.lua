@@ -567,7 +567,7 @@ test("normalize= on stems gives each file the gain of the mix, so they still add
   eq(plan("in=Verse normalize=-1").renders[1].set, nil, "one file keeps its own gain")
 end)
 
-test("returns=own exports each return alone and the other stems dry, and the files add up to the mix", function()
+test("returns=own makes a file for each return that adds up to the mix with the dry stems", function()
   local s = song()
   local verb = paw.add_part({ name = "Verb" })
   verb:add_device("delay")
