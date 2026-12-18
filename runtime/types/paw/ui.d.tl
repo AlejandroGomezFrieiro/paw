@@ -243,6 +243,7 @@ local record M
   hl: function(name: string, def: string | types.CellStyle)
   theme: function(groups: {string:string | types.CellStyle})
   recolour: function()
+  after_typed_ahead: function(open: function())
   input: function(opts: InputOptions, on_submit: function(text: string))
   layer: function<C>(view: string, part: string, name: string, order: number, paint?: Paint<C>, active?: function(): boolean)
   paint: function<C>(view: string, part: string, ctx: C)

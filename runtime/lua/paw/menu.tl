@@ -111,18 +111,23 @@ local function push(items: {Entry}, x: number, y: number)
 end
 
 --- Open a menu of `items` at `opts.x`, `opts.y` on the screen. See the top
---- of the file.
+--- of the file. A menu that an event handler or a timer opens while typed
+--- keys wait opens after them (`paw.ui.after_typed_ahead`).
 function M.open(items: {Entry}, opts?: contracts.MenuOptions)
   opts = opts or {}
   if #items == 0 then
     return
   end
-  open.levels = {}
-  open.count = (open.count or 0) + 1
-  if not open.grab then
-    open.grab = paw.ui.grab(on_key, function() open.grab = nil; M.close() end)
-  end
-  push(items, opts.x or 0, opts.y or 0)
+  paw.ui.after_typed_ahead(
+    function()
+      open.levels = {}
+      open.count = (open.count or 0) + 1
+      if not open.grab then
+        open.grab = paw.ui.grab(on_key, function() open.grab = nil; M.close() end)
+      end
+      push(items, opts.x or 0, opts.y or 0)
+    end
+  )
 end
 
 --- The menu open, for a frontend that shows it in its own way (a window,
