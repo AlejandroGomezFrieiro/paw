@@ -138,3 +138,22 @@ fn a_midi_controller_moves_the_parameter_of_its_channel_at_its_frame() {
         "the stub plays the modulation of the second channel, from its frame; the first channel's moves another parameter"
     );
 }
+
+#[test]
+fn a_gesture_whose_end_a_full_queue_lost_is_not_held() {
+    let dir = stub_dir();
+    let mut registry = Registry::default();
+    paw_plugins::add_dir(&mut registry, None, &mut PluginDirs::default(), dir.path());
+    let mut instance = registry.get("vst3:Paw Stub").unwrap().create(48000.0, 64).unwrap();
+    // SAFETY: the stub plugin is a library of this workspace that runs no code when it loads.
+    let lib = unsafe { libloading::Library::new(library_of(&dir)).unwrap() };
+    // SAFETY: the stub exports this function with this type.
+    let long_gesture = unsafe { lib.get::<unsafe extern "C" fn(u32)>(b"stub_vst3_long_gesture\0").unwrap() };
+    let controller = instance.controller.as_mut().unwrap();
+
+    // SAFETY: the stub's function takes a plain number.
+    unsafe { long_gesture(2000) };
+    controller.take_changes();
+
+    assert!(!controller.gesture_held(), "the end of the gesture is lost, and nothing is held");
+}

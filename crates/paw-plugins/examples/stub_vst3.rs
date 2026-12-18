@@ -13,6 +13,7 @@
 //! from a new thread: the level in a gesture, the tone with a restart.
 //! `stub_vst3_foreign_calls` counts the host's calls of its controller that
 //! came on another thread than the one that created it.
+//! `stub_vst3_long_gesture` tells of a gesture with many edits in it.
 //!
 //! A second class, `Paw Stub MIDI`, is played by MIDI only, as a JUCE
 //! instrument with no parameters of its own: it has a hidden `Bypass`
@@ -123,6 +124,22 @@ pub extern "C" fn stub_vst3_move(level: f64, tone: f64) {
         unsafe {
             tell_level(handler);
             handler.restartComponent(kParamValuesChanged);
+        }
+    });
+}
+
+/// Tell the host, from another thread, of a gesture on the level with
+/// `edits` values in it: more than the host's queue holds loses its end.
+#[unsafe(no_mangle)]
+pub extern "C" fn stub_vst3_long_gesture(edits: u32) {
+    from_another_thread(|handler| {
+        // SAFETY: The handler is the host's, which lives while the plugin does.
+        unsafe {
+            handler.beginEdit(LEVEL);
+            for _ in 0..edits {
+                handler.performEdit(LEVEL, value(LEVEL));
+            }
+            handler.endEdit(LEVEL);
         }
     });
 }

@@ -188,7 +188,11 @@ impl Controller for Vst3Controller {
         // the state already: an echo of a state given before an undo would
         // play the old value.
         let restart = self.shared.host.take_restart();
+        let lost = self.shared.host.take_lost();
         self.taken.take(&self.shared.host.edits, &self.shared.param_ids);
+        if lost {
+            self.taken.let_go();
+        }
         for Edit { index, value, gesture } in std::mem::take(&mut self.taken.edits) {
             let change = self.echo.change(index, value, gesture);
             // The controller already has the value; the processor does not.
