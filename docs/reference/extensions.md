@@ -85,7 +85,7 @@ The `skills` folder holds one folder for each skill, with a `SKILL.md` in it. Wh
 | `paw.ext.unload(name, { force = true })`, `:ext.unload! name` | unloads an extension when its devices are on parts |
 | `paw.ext.loaded[name]` | the entry of a loaded extension: `version`, `ok`, `error`, and `loaded_by`, the words that say what loaded it (`at start`, `paw.ext.use`, `:ext.load`, `:notation`, `<leader>nn`, `event project.loaded`, `kind film`, `view tutor`, `required by tutor`) |
 | `paw.ext.lazy.waiting[name]` | the record of an extension that waits for its first use, with its `triggers` |
-| `paw.ext.bundled()` | the names of the bundled extensions: in `extensions` of the folder that `PAW_HOME` names, of the `share/paw` folder beside the program, or of the source tree of the program, else in `extensions` under the working directory |
+| `paw.ext.bundled()` | the names of the bundled extensions: in `extensions` of the folder that `PAW_HOME` names, else under the working directory, else in `extensions` of the `share/paw` folder beside the program or of the source tree of the program |
 | `paw.ext.provides(name)` | what an extension registered |
 
 A command of an extension that is not loaded tells you so, instead of saying "no command". `:help name` and the extension picker (`:pick extensions`) say whether an extension is loaded, waits for its first use, or failed. Extensions have no separate interface. An extension is Lua that calls `paw.command`, `paw.keymap.set`, `paw.on` and `paw.ui.view` in the same way as a configuration does. [How to load an extension](../how-to/load-an-extension.md) gives the steps.

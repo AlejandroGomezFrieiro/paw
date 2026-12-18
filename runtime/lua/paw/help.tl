@@ -251,10 +251,10 @@ local function dir_of(path: string): string
 end
 
 --- The directories that can be a copy of the source tree, with the manual
---- and the bundled extensions in it. These are the folder of what comes with
---- paw (`$PAW_HOME`, the `share/paw` folder of an installed program, or the
---- source tree of the program), the parent of the runtime (`--runtime`),
---- the tree of a loaded extension, and the current directory.
+--- and the bundled extensions in it. These are `$PAW_HOME`, the parent of
+--- the runtime (`--runtime`), the tree of a loaded extension, the current
+--- directory, and the folder of what comes with paw (the `share/paw` folder
+--- of an installed program, or the source tree of the program).
 function M.roots(): {string}
   local out: {string} = {}
   local seen: {string: boolean} = {}
@@ -268,8 +268,8 @@ function M.roots(): {string}
       out[#out + 1] = dir
     end
   end
+  add(os.getenv("PAW_HOME"))
   local env = api.env()
-  add(env.bundle_dir)
   if env.runtime_dir then
     add(env.runtime_dir .. "/..")
   end
@@ -278,6 +278,7 @@ function M.roots(): {string}
     add(tree)
   end
   add(os.getenv("PWD"))
+  add(env.bundle_dir)
   return out
 end
 
