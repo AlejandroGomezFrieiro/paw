@@ -540,13 +540,13 @@ events.on(
 )
 -- A freeze or a glue of clips renders on the same thread as `paw.render`,
 -- and says nothing of a render when it ends: a render that waits starts then.
-local function after_bake()
+local function start_waiting()
   if not api.render_status() then
     next_in_queue()
   end
 end
-events.on(kernel.bake_rendered, after_bake)
-events.on(kernel.clip_job, after_bake)
+events.on(kernel.bake_rendered, start_waiting)
+events.on(kernel.clip_job, start_waiting)
 events.on(
   kernel.render_cancelled,
   function(e: kernel.RenderEnd)

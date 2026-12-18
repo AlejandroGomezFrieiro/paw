@@ -656,7 +656,7 @@ test("two renders of one range with built-in devices are the same to the bit", f
   eq(differ, 0, "samples that differ")
 end)
 
-test("an export that waits for a freeze goes on when the freeze ends, and says that it is done", function()
+test("an export that waits for a freeze ends with its message when the freeze is done", function()
   local s = song()
   local before = paw.export.last()
   paw.freeze.freeze(s.keys)

@@ -907,8 +907,9 @@ local function plugins_note(): string
   local parts_of: {string: {string}} = {}
   local order: {string} = {}
   for _, id in ipairs(api.part_list()) do
-    if not api.part_get(id).mute then
-      for _, d in ipairs(api.part_get(id).devices or {}) do
+    local part = api.part_get(id)
+    if not part.mute then
+      for _, d in ipairs(part.devices or {}) do
         local device = api.device_get(d)
         if device and device.plugin and not device.bypass then
           local name = device.plugin.name or device.name or device.kind
@@ -916,7 +917,7 @@ local function plugins_note(): string
             parts_of[name] = {}
             order[#order + 1] = name
           end
-          table.insert(parts_of[name], name_of(id))
+          table.insert(parts_of[name], part.name)
         end
       end
     end
