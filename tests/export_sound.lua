@@ -317,6 +317,23 @@ test("exports run in one queue with their progress on the status line; Esc and :
   end
 end)
 
+test("an export of many files says which file it writes as each one starts", function()
+  song()
+  local before = paw.export.last()
+  local seen = #paw.ui.messages()
+  keys(":export! parts channels=stereo<CR>")
+  exported(before)
+  local said = {}
+  for i, m in ipairs(paw.ui.messages()) do
+    if i > seen and m.text:find("^exporting ") then said[#said + 1] = m.text end
+  end
+  eq(said, {
+    "exporting 1 of 3: renders/parts/Kick.wav · <Esc> cancels",
+    "exporting 2 of 3: renders/parts/Snare.wav · <Esc> cancels",
+    "exporting 3 of 3: renders/parts/Bass.wav · <Esc> cancels",
+  }, "one message for each file")
+end)
+
 test("<Space>e exports the mix, stems, parts and regions, and again; in visual mode for the selection", function()
   local s = song()
   local before = paw.export.last()
