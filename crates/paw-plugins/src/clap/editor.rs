@@ -50,7 +50,7 @@ impl ClapController {
         let Some(gui) = shared.ext.gui else {
             return;
         };
-        let resize = shared.flags.resize.lock().expect("a thread panicked while it held the lock").take();
+        let resize = shared.flags.resize.take();
         if let (Some(window), Some((width, height))) = (editor.as_mut(), resize) {
             window.resize(width, height);
         }

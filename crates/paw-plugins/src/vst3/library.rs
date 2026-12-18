@@ -14,25 +14,14 @@ use super::host::Host;
 use super::{OK, chars};
 use crate::Found;
 
-/// A loaded VST3 module. Never unloaded.
+/// A loaded VST3 module. Never unloaded. Every call through the factory
+/// is on the main thread (the thread that called `crate::register`):
+/// `load` checks it in debug builds.
 pub(super) struct Module {
     pub(super) factory: ComPtr<IPluginFactory>,
     /// The host as the factory knows it, for as long as the module lives.
     _host: ComWrapper<Host>,
 }
-
-// SAFETY: The factory and the host object belong to a module that is never unloaded and sit in a
-// static list, so they are never dropped. The host object holds `Rc`, `RefCell` and `Cell`, which
-// are not thread safe: these impls are sound only under the convention that every call through the
-// factory, and every call a plugin makes into the host's `IComponentHandler` and `IRunLoop`, is on
-// the main thread (the thread that called `crate::register`). paw keeps its side of it, and `load`
-// and the component handler check it in debug builds; a plugin keeps its side by the VST3 rule that
-// the edit controller and its host interfaces belong to the UI thread (a JUCE plugin, given the
-// host's `IRunLoop`, runs its message loop from it, on the main thread; one that calls from another
-// thread breaks the convention, which a debug build reports).
-unsafe impl Send for Module {}
-// SAFETY: See `Send`: every call through the factory and the host is on the main thread.
-unsafe impl Sync for Module {}
 
 /// The shared library inside a `.vst3` bundle.
 pub(super) fn library_path(bundle: &Path) -> PathBuf {

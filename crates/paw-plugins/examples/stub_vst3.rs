@@ -1,0 +1,424 @@
+//! A VST3 instrument for tests, built as `libstub_vst3.so` by `cargo test
+//! -p paw-plugins` (or `cargo build --example stub_vst3`). The test puts it
+//! in a bundle `stub.vst3` as `Contents/x86_64-linux/stub.so`. It is one
+//! object that is the component, the processor and the edit controller,
+//! with two parameters: `Level` (id 100), the level it puts out on both
+//! channels, and `Tone` (id 200), which does nothing.
+//!
+//! It calls the host from a thread of its own, as a plugin behind a bridge
+//! such as yabridge does. When the host gives it the component handler, it
+//! asks for a restart (`kParamValuesChanged`) and tells of its level with
+//! no gesture from a new thread. `stub_vst3_move` sets both values in its
+//! controller, as a person who moves them in its window, and tells the host
+//! from a new thread: the level in a gesture, the tone with a restart.
+//! `stub_vst3_foreign_calls` counts the host's calls of its controller that
+//! came on another thread than the one that created it.
+
+#![expect(clippy::unwrap_used, reason = "the stub plugin of the tests: a failed unwrap is a failed test")]
+#![expect(clippy::cast_possible_truncation, reason = "a level of 0 to 1 as a sample")]
+
+use std::ffi::{c_char, c_void};
+use std::ptr;
+use std::sync::atomic::AtomicU32;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Mutex, OnceLock};
+use std::thread::ThreadId;
+
+use vst3::Steinberg::Vst::BusInfo_::BusFlags_::kDefaultActive;
+use vst3::Steinberg::Vst::RestartFlags_::kParamValuesChanged;
+use vst3::Steinberg::Vst::SpeakerArr::kStereo;
+use vst3::Steinberg::Vst::*;
+use vst3::Steinberg::*;
+use vst3::{Class, ComPtr, ComRef, ComWrapper, Interface};
+
+const AUDIO: MediaType = 0;
+const OUTPUT: BusDirection = 1;
+const MAIN: BusType = 0;
+const LEVEL: ParamID = 100;
+const TONE: ParamID = 200;
+const CLASS: TUID = [7; 16];
+
+/// The controller's values of `LEVEL` and `TONE`, as `f64` bits.
+static VALUES: [AtomicU64; 2] = [AtomicU64::new(0x3FE0_0000_0000_0000), AtomicU64::new(0x3FE0_0000_0000_0000)];
+/// The processor's level, as `f64` bits.
+static PLAYED: AtomicU64 = AtomicU64::new(0x3FE0_0000_0000_0000);
+static HANDLER: Mutex<Option<ComPtr<IComponentHandler>>> = Mutex::new(None);
+static CREATOR: OnceLock<ThreadId> = OnceLock::new();
+static FOREIGN_CALLS: AtomicU32 = AtomicU32::new(0);
+
+fn slot(id: ParamID) -> Option<&'static AtomicU64> {
+    match id {
+        LEVEL => Some(&VALUES[0]),
+        TONE => Some(&VALUES[1]),
+        _ => None,
+    }
+}
+
+fn value(id: ParamID) -> f64 {
+    slot(id).map_or(0.0, |slot| f64::from_bits(slot.load(Relaxed)))
+}
+
+/// Count a call of the controller that comes on another thread than the
+/// creator's.
+fn controller_call() {
+    if CREATOR.get() != Some(&std::thread::current().id()) {
+        FOREIGN_CALLS.fetch_add(1, Relaxed);
+    }
+}
+
+/// Make `calls` with the host's component handler on a new thread, and
+/// wait for it.
+fn from_another_thread(calls: impl FnOnce(&ComPtr<IComponentHandler>) + Send) {
+    let Some(handler) = HANDLER.lock().unwrap().clone() else {
+        return;
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(|| calls(&handler)).join().unwrap();
+    });
+}
+
+/// Tell the host of the level in a gesture.
+///
+/// # Safety
+/// `handler` is the host's live component handler.
+unsafe fn tell_level(handler: &ComPtr<IComponentHandler>) {
+    // SAFETY: The caller gives a live handler.
+    unsafe {
+        handler.beginEdit(LEVEL);
+        handler.performEdit(LEVEL, value(LEVEL));
+        handler.endEdit(LEVEL);
+    }
+}
+
+/// Set the level and the tone in the controller, and tell the host from
+/// another thread: the level in a gesture, the tone with a restart.
+#[unsafe(no_mangle)]
+pub extern "C" fn stub_vst3_move(level: f64, tone: f64) {
+    VALUES[0].store(level.to_bits(), Relaxed);
+    VALUES[1].store(tone.to_bits(), Relaxed);
+    from_another_thread(|handler| {
+        // SAFETY: The handler is the host's, which lives while the plugin does.
+        unsafe {
+            tell_level(handler);
+            handler.restartComponent(kParamValuesChanged);
+        }
+    });
+}
+
+/// How many calls of the controller came on another thread than the one
+/// that created the plugin.
+#[unsafe(no_mangle)]
+pub extern "C" fn stub_vst3_foreign_calls() -> u32 {
+    FOREIGN_CALLS.load(Relaxed)
+}
+
+/// Copy `text` into a NUL-terminated array of C characters.
+fn put_chars(to: &mut [c_char], text: &str) {
+    for (slot, byte) in to.iter_mut().zip(text.bytes().chain([0])) {
+        *slot = byte.cast_signed();
+    }
+}
+
+/// Copy `text` into a NUL-terminated array of UTF-16 units.
+fn put_wide(to: &mut [TChar], text: &str) {
+    for (slot, unit) in to.iter_mut().zip(text.encode_utf16().chain([0])) {
+        *slot = unit as TChar;
+    }
+}
+
+struct Stub;
+
+impl Class for Stub {
+    type Interfaces = (IComponent, IAudioProcessor, IEditController);
+}
+
+impl IPluginBaseTrait for Stub {
+    unsafe fn initialize(&self, _context: *mut FUnknown) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn terminate(&self) -> tresult {
+        *HANDLER.lock().unwrap() = None;
+        kResultOk
+    }
+}
+
+impl IComponentTrait for Stub {
+    unsafe fn getControllerClassId(&self, _class_id: *mut TUID) -> tresult {
+        kNotImplemented
+    }
+
+    unsafe fn setIoMode(&self, _mode: IoMode) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn getBusCount(&self, kind: MediaType, dir: BusDirection) -> int32 {
+        i32::from(kind == AUDIO && dir == OUTPUT)
+    }
+
+    unsafe fn getBusInfo(&self, kind: MediaType, dir: BusDirection, index: int32, bus: *mut BusInfo) -> tresult {
+        if kind != AUDIO || dir != OUTPUT || index != 0 {
+            return kInvalidArgument;
+        }
+        // SAFETY: The host gives a `BusInfo` to fill.
+        let bus = unsafe { &mut *bus };
+        bus.mediaType = kind;
+        bus.direction = dir;
+        bus.channelCount = 2;
+        put_wide(&mut bus.name, "Out");
+        bus.busType = MAIN;
+        bus.flags = kDefaultActive;
+        kResultOk
+    }
+
+    unsafe fn getRoutingInfo(&self, _in: *mut RoutingInfo, _out: *mut RoutingInfo) -> tresult {
+        kNotImplemented
+    }
+
+    unsafe fn activateBus(&self, _kind: MediaType, _dir: BusDirection, _index: int32, _state: TBool) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn setActive(&self, _state: TBool) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn setState(&self, _state: *mut IBStream) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn getState(&self, _state: *mut IBStream) -> tresult {
+        kResultOk
+    }
+}
+
+impl IAudioProcessorTrait for Stub {
+    unsafe fn setBusArrangements(
+        &self,
+        _inputs: *mut SpeakerArrangement,
+        _ins: int32,
+        _outputs: *mut SpeakerArrangement,
+        _outs: int32,
+    ) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn getBusArrangement(&self, _dir: BusDirection, index: int32, arrangement: *mut SpeakerArrangement) -> tresult {
+        if index != 0 {
+            return kInvalidArgument;
+        }
+        // SAFETY: The host gives a `SpeakerArrangement` to fill.
+        unsafe { *arrangement = kStereo };
+        kResultOk
+    }
+
+    unsafe fn canProcessSampleSize(&self, size: int32) -> tresult {
+        if size == 0 { kResultOk } else { kResultFalse }
+    }
+
+    unsafe fn getLatencySamples(&self) -> uint32 {
+        0
+    }
+
+    unsafe fn setupProcessing(&self, _setup: *mut ProcessSetup) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn setProcessing(&self, _state: TBool) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn process(&self, data: *mut ProcessData) -> tresult {
+        // SAFETY: The host gives live process data, with its parameter changes and output buses, for the call.
+        unsafe {
+            let data = &*data;
+            if let Some(changes) = ComRef::from_raw(data.inputParameterChanges) {
+                for index in 0..changes.getParameterCount() {
+                    let Some(queue) = ComRef::from_raw(changes.getParameterData(index)) else {
+                        continue;
+                    };
+                    let (mut offset, mut value) = (0, 0.0);
+                    let last = queue.getPointCount() - 1;
+                    if queue.getParameterId() == LEVEL && queue.getPoint(last, &raw mut offset, &raw mut value) == kResultOk {
+                        PLAYED.store(value.to_bits(), Relaxed);
+                    }
+                }
+            }
+            if data.numOutputs > 0 {
+                let out = &*data.outputs;
+                let level = f64::from_bits(PLAYED.load(Relaxed)) as f32;
+                for channel in 0..usize::try_from(out.numChannels).unwrap_or(0) {
+                    let buffer = *out.__field0.channelBuffers32.add(channel);
+                    std::slice::from_raw_parts_mut(buffer, usize::try_from(data.numSamples).unwrap_or(0)).fill(level);
+                }
+            }
+        }
+        kResultOk
+    }
+
+    unsafe fn getTailSamples(&self) -> uint32 {
+        0
+    }
+}
+
+impl IEditControllerTrait for Stub {
+    unsafe fn setComponentState(&self, _state: *mut IBStream) -> tresult {
+        controller_call();
+        kResultOk
+    }
+
+    unsafe fn setState(&self, _state: *mut IBStream) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn getState(&self, _state: *mut IBStream) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn getParameterCount(&self) -> int32 {
+        2
+    }
+
+    unsafe fn getParameterInfo(&self, index: int32, info: *mut ParameterInfo) -> tresult {
+        let (id, title) = match index {
+            0 => (LEVEL, "Level"),
+            1 => (TONE, "Tone"),
+            _ => return kInvalidArgument,
+        };
+        // SAFETY: The host gives a `ParameterInfo` to fill.
+        let info = unsafe { &mut *info };
+        info.id = id;
+        put_wide(&mut info.title, title);
+        put_wide(&mut info.shortTitle, title);
+        info.defaultNormalizedValue = 0.5;
+        info.flags = ParameterInfo_::ParameterFlags_::kCanAutomate as int32;
+        kResultOk
+    }
+
+    unsafe fn getParamStringByValue(&self, _id: ParamID, _value: ParamValue, _string: *mut String128) -> tresult {
+        kNotImplemented
+    }
+
+    unsafe fn getParamValueByString(&self, _id: ParamID, _string: *mut TChar, _value: *mut ParamValue) -> tresult {
+        kNotImplemented
+    }
+
+    unsafe fn normalizedParamToPlain(&self, _id: ParamID, value: ParamValue) -> ParamValue {
+        value
+    }
+
+    unsafe fn plainParamToNormalized(&self, _id: ParamID, value: ParamValue) -> ParamValue {
+        value
+    }
+
+    unsafe fn getParamNormalized(&self, id: ParamID) -> ParamValue {
+        controller_call();
+        value(id)
+    }
+
+    unsafe fn setParamNormalized(&self, id: ParamID, value: ParamValue) -> tresult {
+        controller_call();
+        match slot(id) {
+            Some(slot) => {
+                slot.store(value.to_bits(), Relaxed);
+                kResultOk
+            }
+            None => kInvalidArgument,
+        }
+    }
+
+    unsafe fn setComponentHandler(&self, handler: *mut IComponentHandler) -> tresult {
+        controller_call();
+        // SAFETY: The host gives its live handler, or null.
+        *HANDLER.lock().unwrap() = unsafe { ComRef::from_raw(handler) }.map(|handler| handler.to_com_ptr());
+        from_another_thread(|handler| {
+            // SAFETY: The handler is the host's, which lives while the plugin does.
+            unsafe {
+                handler.restartComponent(kParamValuesChanged);
+                handler.performEdit(LEVEL, value(LEVEL));
+            }
+        });
+        kResultOk
+    }
+
+    unsafe fn createView(&self, _name: FIDString) -> *mut IPlugView {
+        ptr::null_mut()
+    }
+}
+
+struct Factory;
+
+impl Class for Factory {
+    type Interfaces = (IPluginFactory, IPluginFactory2);
+}
+
+impl IPluginFactoryTrait for Factory {
+    unsafe fn getFactoryInfo(&self, info: *mut PFactoryInfo) -> tresult {
+        // SAFETY: The host gives a `PFactoryInfo` to fill.
+        let info = unsafe { &mut *info };
+        put_chars(&mut info.vendor, "paw tests");
+        kResultOk
+    }
+
+    unsafe fn countClasses(&self) -> int32 {
+        1
+    }
+
+    unsafe fn getClassInfo(&self, index: int32, info: *mut PClassInfo) -> tresult {
+        if index != 0 {
+            return kInvalidArgument;
+        }
+        // SAFETY: The host gives a `PClassInfo` to fill.
+        let info = unsafe { &mut *info };
+        info.cid = CLASS;
+        info.cardinality = PClassInfo_::ClassCardinality_::kManyInstances.cast_signed();
+        put_chars(&mut info.category, "Audio Module Class");
+        put_chars(&mut info.name, "Paw Stub");
+        kResultOk
+    }
+
+    unsafe fn createInstance(&self, cid: FIDString, iid: FIDString, obj: *mut *mut c_void) -> tresult {
+        // SAFETY: The host gives a class id and an interface id of 16 bytes each, and a place for the object.
+        unsafe {
+            *obj = ptr::null_mut();
+            if *cid.cast::<TUID>() != CLASS {
+                return kInvalidArgument;
+            }
+            let _ = CREATOR.set(std::thread::current().id());
+            let stub = ComWrapper::new(Stub);
+            let iid = (*iid.cast::<TUID>()).map(i8::cast_unsigned);
+            if iid == IComponent::IID {
+                *obj = stub.to_com_ptr::<IComponent>().unwrap().into_raw().cast();
+            } else if iid == IEditController::IID {
+                *obj = stub.to_com_ptr::<IEditController>().unwrap().into_raw().cast();
+            } else {
+                return kNoInterface;
+            }
+        }
+        kResultOk
+    }
+}
+
+impl IPluginFactory2Trait for Factory {
+    unsafe fn getClassInfo2(&self, index: int32, info: *mut PClassInfo2) -> tresult {
+        if index != 0 {
+            return kInvalidArgument;
+        }
+        // SAFETY: The host gives a `PClassInfo2` to fill.
+        let info = unsafe { &mut *info };
+        info.cid = CLASS;
+        put_chars(&mut info.category, "Audio Module Class");
+        put_chars(&mut info.name, "Paw Stub");
+        put_chars(&mut info.subCategories, "Instrument");
+        put_chars(&mut info.vendor, "paw tests");
+        put_chars(&mut info.version, "1.0");
+        kResultOk
+    }
+}
+
+/// The entry of a VST3 module.
+#[unsafe(no_mangle)]
+pub extern "system" fn GetPluginFactory() -> *mut IPluginFactory {
+    ComWrapper::new(Factory).to_com_ptr::<IPluginFactory>().unwrap().into_raw()
+}

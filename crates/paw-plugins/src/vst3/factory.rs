@@ -20,6 +20,7 @@ use vst3::{ComPtr, ComWrapper, Interface};
 use super::controller::Vst3Controller;
 use super::device::{Buses, Vst3Device};
 use super::events::{Discard, EventList, NO_PARAM, ParamChanges};
+use super::edits::Taken;
 use super::host::Host;
 use super::library::load;
 use super::shared::Shared;
@@ -297,6 +298,7 @@ impl DeviceFactory for Vst3Factory {
                 reported: Vec::new(),
                 shared,
                 edits,
+                taken: Taken::default(),
                 editor: None,
                 ports,
             });
