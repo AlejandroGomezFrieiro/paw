@@ -503,9 +503,10 @@ local record contracts
   end
 
   record CurveWindow
-    id: string
+    id: integer | string
     uri: string
     state: CurveState
+    host: string
   end
 
   record CurveGeo
@@ -516,10 +517,11 @@ local record contracts
   end
 
   record CurveState
-    beat: number
+    tick: integer
     left: number
     zoom: number
-    grid: number
+    grid: number | string
+    density: number
     value: number
     origin: number
     geo: CurveGeo

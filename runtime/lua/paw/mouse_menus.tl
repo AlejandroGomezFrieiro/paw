@@ -28,7 +28,7 @@ local record Recent
 end
 
 --- The gestures that other modules add to `paw.frontend.act`
---- (paw/views/curve.lua, paw/fx.tl, paw/diagnostic.tl and paw/window_menus.tl).
+--- (paw/views/curve.tl, paw/fx.tl, paw/diagnostic.tl and paw/window_menus.tl).
 local record MoreActs
   open_curve: function(uri: string)
   automate_param: function(device: integer, key: string)

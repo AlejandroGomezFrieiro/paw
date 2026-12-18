@@ -724,16 +724,19 @@ local record contracts
     part: function(): integer
   end
 
-  --- A curve that a view shows in one of its lanes, as the curve editor
-  --- edits it (paw/views/curve.lua): an id of its own, the address of the
-  --- curve (`paw.curves`), and the state of the editor. The state reads
-  --- and writes the time of the view: `beat` the cursor, `left` and `zoom`
-  --- the time axis, `grid` the step of `h` and `l`, both in beats of the
-  --- song; `value` is the cursor's value.
+  --- A curve that the curve editor edits (paw/views/curve.tl): the id of
+  --- its window, the address of the curve (`paw.curves`), and the state of
+  --- the editor there. A window of the layout has an integer id. A lane of
+  --- another view has a text id, and its state reads and writes the time
+  --- of that view. `host` is the name of that view: `h` and `l` of the
+  --- lane move on its grid (`view:time_grid()`), and `z[` `z]` change it.
+  --- A window of the curve has no host, and its grid comes from its own
+  --- state.
   record CurveWindow
-    id: string
+    id: integer | string
     uri: string
     state: CurveState
+    host: string
   end
 
   --- Where the curve editor last drew its plot in a window: the first
@@ -745,17 +748,21 @@ local record contracts
     rows: number
   end
 
-  --- The state of the curve editor in a window: `beat` the cursor, `left`
-  --- and `zoom` the time axis, `grid` the step of `h` and `l` (all in beats
-  --- of the song), `value` the cursor's value, `geo` the last plot.
-  --- `origin` is the beat of the curve at column 0 of the keys: nil (0) in
-  --- a window of the curve, the start of the clip in a lane of the roll,
-  --- whose columns are beats of the clip.
+  --- The state of the curve editor in a window. `tick` is the cursor, a
+  --- tick of the song (`paw.timegrid`). `left` and `zoom` are the time
+  --- axis, in beats of the song. `grid` is the setting of the grid of the
+  --- window (as `paw.opt.grid`, nil for that option), and `density` the
+  --- density of its "auto" (nil for `paw.opt.grid_density`). `value` is
+  --- the cursor's value, and `geo` the last plot. `origin` is the beat of
+  --- the curve at column 0 of the keys: nil (0) in a window of the curve,
+  --- the start of the clip in a lane of the roll, whose columns are beats
+  --- of the clip.
   record CurveState
-    beat: number
+    tick: integer
     left: number
     zoom: number
-    grid: number
+    grid: number | string
+    density: number
     value: number
     origin: number
     geo: CurveGeo
@@ -966,7 +973,7 @@ local record contracts
     --- Nil and the reason when there is none.
     curve_uri: function(self: View, note?: boolean): string, string
     --- The curve of a lane of the view that has the keys, for the keys of
-    --- the curve editor (paw/views/curve.lua), or nil.
+    --- the curve editor (paw/views/curve.tl), or nil.
     curve_window: function(self: View): CurveWindow
     --- Focus the lane of the controller under the cursor, or add it
     --- (`:curve.open lane`). Gives nil and the reason when it cannot.
