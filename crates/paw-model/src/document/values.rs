@@ -324,24 +324,25 @@ impl<'de, A: serde::de::MapAccess<'de>> serde::de::MapAccess<'de> for Seen<'_, A
     }
 }
 
-/// One table for each view of `paw.api` (`part_get`, `project_get`):
-/// the struct that serde writes, with its JSON Schema, and `field`, which
-/// writes the one field that a key names without the others. A field's key
-/// is its name.
+/// One table for each view of `paw.api` (`part_get`, `project_get`,
+/// `device_get`): the struct that serde writes, with its JSON Schema, and
+/// `field`, which writes the one field that a key names without the
+/// others. A field's key is its name.
+#[macro_export]
 macro_rules! view {
     (
         $(#[$meta:meta])*
         $vis:vis struct $view:ident<$life:lifetime> {
             $(
                 $(#[$field_meta:meta])*
-                $field:ident: $ty:ty,
+                $field_vis:vis $field:ident: $ty:ty,
             )*
         }
     ) => {
         #[derive(serde::Serialize, schemars::JsonSchema)]
         $(#[$meta])*
         $vis struct $view<$life> {
-            $( $(#[$field_meta])* $field: $ty, )*
+            $( $(#[$field_meta])* $field_vis $field: $ty, )*
         }
 
         impl $view<'_> {
@@ -357,7 +358,6 @@ macro_rules! view {
         }
     };
 }
-pub(crate) use view;
 
 /// A field of a view that is found only when it is written: the view of
 /// another field (`part_get(id, "name")`) does not pay for a scan. Its JSON

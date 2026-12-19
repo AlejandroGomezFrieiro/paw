@@ -1580,6 +1580,7 @@ local record contracts
     fields: {string: string}
     toggle: string
     choices: function(part: integer): {string}
+    find: function(part: integer, text: string): {string}
     param: string
     split: function(lyric: string): {Phoneme}
     of: function(note: types.Note, clip: types.Clip): {Phoneme}, boolean

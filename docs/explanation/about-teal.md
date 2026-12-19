@@ -643,7 +643,7 @@ lanes. Lua keeps both forms.
 and Teal finds the extra argument. The ports keep the list in a variable
 first.
 
-`part_get(id, "meta")` and `project_get("edits")` give one entry and are
+`part_get(id, "meta")`, `device_get(id, "kind")` and `project_get("edits")` give one entry and are
 quicker than the whole table, but Teal does not see those forms. The ports
 keep them with a cast of the function, because `paw.groups.rows` and
 `paw.harmony.fresh` run each time that paw draws.

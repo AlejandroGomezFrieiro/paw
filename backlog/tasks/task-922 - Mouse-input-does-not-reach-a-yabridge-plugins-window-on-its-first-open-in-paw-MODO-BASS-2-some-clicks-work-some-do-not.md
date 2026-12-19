@@ -3,9 +3,10 @@ id: TASK-922
 title: >-
   Mouse input does not reach a yabridge plugin's window on its first open in paw
   (MODO BASS 2): some clicks work, some do not
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T20:48:00Z'
+updated_date: '2026-12-19T08:19:00Z'
 labels:
   - agent:builder
   - plugins

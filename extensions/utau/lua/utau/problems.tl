@@ -54,6 +54,7 @@ local record Utau
   sent_vpart: function(clip: integer): SentVpart
   phonemizing: function(clip: integer): boolean
   vocal_parts: function(): {Vocal}
+  note_phonemizer: function(config: Config, props: {string: string}): string
 end
 
 local record Payload
@@ -89,6 +90,7 @@ local LANGUAGE_NAMES: {string: string} = {
   ZH = "Chinese",
   KO = "Korean",
   EN = "English",
+  ES = "Spanish",
   LATIN = "in Latin letters",
   CJK = "in Chinese characters",
 }
@@ -150,33 +152,12 @@ local function cannot_read(language: string, lyric: string): boolean
   return LETTERS_CANNOT_READ[lyric] == true
 end
 
---- The phonemizer of the part with `config` that sings a note with the
---- properties `props`: the note's own (`po`), the part's, else the
---- singer's.
-local function phonemizer_of(config: Config, props: {string: string}): string
-  local own = props.po
-  if own and own ~= "" then
-    return own
-  end
-  if config.phonemizer and config.phonemizer ~= "" then
-    return config.phonemizer
-  end
-  local singer = config.singer and utau.find_singer(config.singer)
-  return singer and singer.phonemizer or ""
-end
-
---- The namespace of the type of a phonemizer: its family (DiffSinger,
---- the classic ones).
-local function family(id: string): string
-  return id:match("^(.*)%.[^.]+$") or ""
-end
-
 --- A phonemizer that the engine lists in the family of `id` that reads
 --- `language`, or nil.
 local function phonemizer_for(id: string, language: string): sung.Phonemizer
   local want = language == "LATIN" and "EN" or language
   for _, p in ipairs(utau.phonemizers) do
-    if family(p.id) == family(id) and sung.language(p.id, utau.phonemizers) == want then
+    if sung.family(p.id) == sung.family(id) and sung.language(p.id, utau.phonemizers) == want then
       return p
     end
   end
@@ -273,6 +254,67 @@ local function phoneme_problems(
   end
 end
 
+--- A word of a clip in Latin letters: its syllables joined, and the
+--- place of its first note.
+local record Word
+  text: string
+  place: integer
+end
+
+--- The words of `notes` in Latin letters, in order: a syllable that ends
+--- in `-` goes on at the next note.
+local function latin_words(notes: {types.Note}): {Word}
+  local out: {Word} = {}
+  local open: Word
+  for place, note in ipairs(notes) do
+    local is = lyric_language(note.lyric)
+    if is == "LATIN" or is == "ROMAJI" then
+      local syllable = note.lyric:gsub("%-$", "")
+      if open then
+        open.text = open.text .. syllable
+      else
+        open = {text = syllable, place = place}
+        out[#out + 1] = open
+      end
+      if note.lyric:sub(-1) ~= "-" then
+        open = nil
+      end
+    else
+      open = nil
+    end
+  end
+  return out
+end
+
+--- The languages whose phonemizers read words in Latin letters.
+local READS_LATIN: {string: boolean} = {EN = true, ES = true}
+
+--- The diagnostics of the words of a clip whose language (`sung.latin_language`)
+--- is not the language of the phonemizer of their notes, for the notes that
+--- are not in `flagged` yet.
+local function word_problems(
+  part: integer, config: Config, notes: {types.Note}, flagged: {integer: boolean}, out: {Published}
+)
+  local words = latin_words(notes)
+  local texts: {string} = {}
+  for i, w in ipairs(words) do
+    texts[i] = w.text
+  end
+  local is = sung.latin_language(texts)
+  if not is then
+    return
+  end
+  for _, w in ipairs(words) do
+    local meta = notes[w.place].meta as NoteMeta
+    local id = utau.note_phonemizer(config, meta and meta.utau or {})
+    local reads = sung.language(id, utau.phonemizers)
+    if READS_LATIN[reads] and reads ~= is and not flagged[w.place] then
+      out[#out + 1] = wrong_language(part, w.place, w.text, id, reads, is)
+      flagged[w.place] = true
+    end
+  end
+end
+
 --- The diagnostics of one vocal clip of `part`.
 local function clip_problems(part: integer, config: Config, clip: integer): {Published}
   local out: {Published} = {}
@@ -281,7 +323,7 @@ local function clip_problems(part: integer, config: Config, clip: integer): {Pub
   for place, note in ipairs(notes) do
     local meta = note.meta as NoteMeta
     local props = meta and meta.utau or {}
-    local id = phonemizer_of(config, props)
+    local id = utau.note_phonemizer(config, props)
     local reads = sung.language(id, utau.phonemizers)
     local is = lyric_language(note.lyric)
     if cannot_read(reads, is) then
@@ -289,6 +331,7 @@ local function clip_problems(part: integer, config: Config, clip: integer): {Pub
       flagged[place] = true
     end
   end
+  word_problems(part, config, notes, flagged, out)
   local singer = config.singer and utau.find_singer(config.singer)
   phoneme_problems(clip, notes, flagged, singer and singer.name or "the voicebank", out)
   return out

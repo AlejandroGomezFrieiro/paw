@@ -522,7 +522,7 @@ test("clip events name each clip added, changed, moved to another part and remov
   paw.off(handle)
 end)
 
-test("api.part_get and api.project_get with a key give that entry of the table", function()
+test("api.part_get, api.device_get and api.project_get with a key give that entry of the table", function()
   fresh()
   local t = paw.add_part({ name = "Keys", volume = -6, pan = 0.5 })
   t:add_clip({ start = 0, length = 4 })
@@ -539,6 +539,12 @@ test("api.part_get and api.project_get with a key give that entry of the table",
     eq(paw.inspect(api.project_get(key)), paw.inspect(value), "project " .. key)
   end
   eq(paw.project.edits, project.edits, "paw.project reads one entry")
+  local device = t:add_device("eq")
+  api.device_set(device.id, "meta", { kind = "y" })
+  for key, value in pairs(api.device_get(device.id)) do
+    eq(paw.inspect(api.device_get(device.id, key)), paw.inspect(value), "device " .. key)
+  end
+  eq(api.device_get(device.id, "nothing"), nil, "a key that a device does not have")
 end)
 
 test("scripts can wait while timers fire", function()

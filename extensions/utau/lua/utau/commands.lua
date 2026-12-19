@@ -86,7 +86,7 @@ command("utau.singer", function(ctx)
   if part then set_singer(part, ctx.args) end
 end, { desc = "Choose the singer of the vocal part; with no name, from a list" })
 
-for _, field in ipairs({ "phonemizer", "renderer", "resampler" }) do
+for _, field in ipairs({ "renderer", "resampler" }) do
   command("utau." .. field, function(ctx)
     local part = vocal_part()
     if not part then return end
@@ -94,17 +94,85 @@ for _, field in ipairs({ "phonemizer", "renderer", "resampler" }) do
     if not value then
       return paw.notify(string.format("%s: %s", field, utau.config(part)[field] or "(the singer's default)"))
     end
-    if field == "phonemizer" then
-      for _, p in ipairs(utau.phonemizers) do
-        if p.id:lower():find(tostring(value):lower(), 1, true) or p.name:lower() == tostring(value):lower() then
-          value = p.id
-          break
-        end
-      end
-    end
     utau.configure(part, { [field] = value == "default" and false or value })
   end, { desc = "Set the vocal part's " .. field .. " (`default` for the singer's own)" })
 end
+
+local sung = require("utau.sung")
+
+--- A phonemizer as a line of a list: its short name, the name that
+--- OpenUtau shows, and its language.
+local function phonemizer_line(p, current)
+  local language = p.language ~= "" and " (" .. p.language .. ")" or ""
+  return string.format("%s %s  %s%s", p.id == current and "●" or " ", sung.short_name(p.id), p.name, language)
+end
+
+--- The phonemizer of the part and every phonemizer of the engine, as the
+--- text of a message.
+local function phonemizer_list(part)
+  local own = utau.config(part).phonemizer
+  local current = utau.phonemizer_of(part)
+  local shown = current ~= "" and current or "none"
+  for _, p in ipairs(utau.phonemizers) do
+    if p.id == current then shown = p.name ~= "" and p.name or p.id end
+  end
+  local lines = { "phonemizer: " .. shown .. (own and "" or " (the singer's default)") }
+  if #utau.phonemizers == 0 then
+    lines[2] = "the engine has listed no phonemizers yet: the engine is " .. tostring(utau.engine.state)
+  end
+  for _, p in ipairs(utau.phonemizers) do
+    lines[#lines + 1] = phonemizer_line(p, current)
+  end
+  return table.concat(lines, "\n")
+end
+
+command("utau.phonemizer", function(ctx)
+  local part = vocal_part()
+  if not part then return end
+  local query = table.concat(ctx.args, " ")
+  if query == "" then return paw.notify(phonemizer_list(part)) end
+  if query == "default" then
+    utau.configure(part, { phonemizer = false })
+    return paw.notify("phonemizer: the singer's default")
+  end
+  if #utau.phonemizers == 0 then
+    if not query:find(".", 1, true) then
+      return paw.notify(
+        "the engine has listed no phonemizers yet, so `"
+          .. query
+          .. "` names none: give the whole id, as `OpenUtau.Plugin.Builtin.ArpasingPhonemizer`",
+        "warn"
+      )
+    end
+    utau.configure(part, { phonemizer = query })
+    return paw.notify("phonemizer: " .. query .. " (the engine has listed no phonemizers yet to check it)", "warn")
+  end
+  local found = utau.find_phonemizers(query, part)
+  if #found == 0 then
+    return paw.notify("no phonemizer matches `" .. query .. "`: `:utau.phonemizer` lists them", "warn")
+  end
+  if #found > 1 then
+    local names = {}
+    for i, p in ipairs(found) do
+      names[i] = sung.short_name(p.id)
+    end
+    return paw.notify(
+      string.format("`%s` names %d phonemizers: %s: give more of the name", query, #found, table.concat(names, ", ")),
+      "warn"
+    )
+  end
+  utau.configure(part, { phonemizer = found[1].id })
+  paw.notify("phonemizer: " .. (found[1].name ~= "" and found[1].name or found[1].id))
+end, {
+  desc = "Set the vocal part's phonemizer by a part of its name (`default` for the singer's own); with no name, list them",
+  complete = function()
+    local out = { "default" }
+    for _, p in ipairs(utau.phonemizers) do
+      out[#out + 1] = sung.short_name(p.id)
+    end
+    return out
+  end,
+})
 
 command("utau.color", function(ctx)
   local part = vocal_part()

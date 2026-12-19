@@ -3,9 +3,10 @@ id: TASK-927
 title: >-
   Start: extensions that claim loaded without PAW_HOME, a stale Recover picker
   each start, a freeze question before any key
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T21:36:00Z'
+updated_date: '2026-12-19T08:20:00Z'
 labels:
   - agent:builder
   - startup

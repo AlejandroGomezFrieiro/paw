@@ -3,9 +3,10 @@ id: TASK-930
 title: >-
   Inspector: the title names one device and the rows show another; w on a part
   with a rack does nothing and says nothing
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T21:36:00Z'
+updated_date: '2026-12-19T08:20:00Z'
 labels:
   - agent:worker
   - devices

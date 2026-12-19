@@ -478,6 +478,31 @@ local function phonemes_field(s: Singer): Field
   }
 end
 
+--- The names of `names` that the typed `text` means for a control of
+--- kind `choice`: the name that it is, else what the control finds
+--- (`find`), else each name that holds it in any case.
+local function choices_meant(s: Singer, c: Control, names: {string}, text: string): {string}
+  for _, name in ipairs(names) do
+    if name == text then
+      return {name}
+    end
+  end
+  if c.find then
+    local ok, found = pcall(c.find, s.part, text) as (boolean, {string})
+    if ok and found then
+      return found
+    end
+  end
+  local out: {string} = {}
+  local want = text:lower()
+  for _, name in ipairs(names) do
+    if name:lower():find(want, 1, true) then
+      out[#out + 1] = name
+    end
+  end
+  return out
+end
+
 --- A field of the note line for a control of kind `choice`: one of the
 --- names that `choices(part)` gives, or none (the part's own).
 local function choice_field(s: Singer, c: Control): Field
@@ -498,10 +523,12 @@ local function choice_field(s: Singer, c: Control): Field
       if text == "" or text == "none" then
         return {meta = M.with(s, note, c.key, nil)}
       end
-      for _, name in ipairs(names()) do
-        if name == text then
-          return {meta = M.with(s, note, c.key, name)}
-        end
+      local found = choices_meant(s, c, names(), text)
+      if #found == 1 then
+        return {meta = M.with(s, note, c.key, found[1])}
+      end
+      if #found > 1 then
+        return nil, string.format("`%s` names %d: %s: give more of the name", text, #found, table.concat(found, ", "))
       end
       return nil, string.format("%s is one of %s, or none", label_of(c), table.concat(names(), ", "))
     end,

@@ -114,7 +114,7 @@ end
 
 --- The default of a curve, from the device's parameter.
 function M.default(device_id, abbr)
-  for _, info in ipairs(api.device_get(device_id).param_info) do
+  for _, info in ipairs(api.device_get(device_id, "param_info")) do
     if info.key == abbr then return info.default, info.min, info.max end
   end
   return 0, -1e9, 1e9
@@ -124,7 +124,7 @@ end
 function M.curve_at(part_id, device_id, abbr, beat)
   local lane = M.lane(part_id, device_id, abbr)
   local default = M.default(device_id, abbr)
-  if not lane then return api.device_get(device_id).params[abbr] or default end
+  if not lane then return api.device_get(device_id, "params")[abbr] or default end
   return M.value_at(api.lane_points(lane), beat, default)
 end
 

@@ -68,6 +68,7 @@ local LANGUAGE_NAMES: {{string}} = {
   {"Korean", "KO"},
   {"English", "EN"},
   {"Arpasing", "EN"},
+  {"Spanish", "ES"},
 }
 
 local EPS = 1e-9
@@ -86,6 +87,122 @@ function M.language(id: string, list: {M.Phonemizer}): string
       return pair[2]
     end
   end
+end
+
+--- The name of the type of the phonemizer `id` without its namespace
+--- (`DiffSingerSpanishPhonemizer`): one word, for a command to take.
+function M.short_name(id: string): string
+  return id:match("([^.]+)$") or id
+end
+
+--- The namespace of the type of the phonemizer `id`: its family
+--- (DiffSinger, the classic ones).
+function M.family(id: string): string
+  return id:match("^(.*)%.[^.]+$") or ""
+end
+
+--- The phonemizers of `list` that `query` names, in any case: the one
+--- whose id, name or short name is the query, else each whose id or name
+--- holds it. Of several, only those of the family of `prefer` (the
+--- phonemizer that sings now), when that family has some.
+function M.find(query: string, list: {M.Phonemizer}, prefer: string): {M.Phonemizer}
+  local want = query:lower()
+  local holding: {M.Phonemizer} = {}
+  for _, p in ipairs(list) do
+    local id, name = p.id:lower(), (p.name or ""):lower()
+    if id == want or name == want or M.short_name(id) == want then
+      return {p}
+    end
+    if id:find(want, 1, true) or name:find(want, 1, true) then
+      holding[#holding + 1] = p
+    end
+  end
+  if #holding < 2 or not prefer or prefer == "" then
+    return holding
+  end
+  local same: {M.Phonemizer} = {}
+  for _, p in ipairs(holding) do
+    if M.family(p.id) == M.family(prefer) then
+      same[#same + 1] = p
+    end
+  end
+  return #same > 0 and same or holding
+end
+
+--- Short words that a lyric in one language of Latin letters has often,
+--- and the other has not. A word of both, or of songs in both (`la`,
+--- `mi`, `me`, `no`, `oh`, `yo`, `son`, `sin`), is in neither list.
+local COMMON_WORDS: {string: {string: boolean}} = {
+  EN = {},
+  ES = {},
+}
+for word in ("the and you my is are be to of in it that this was with your for on all we love baby night"):gmatch(
+  "%S+"
+) do
+  COMMON_WORDS.EN[word] = true
+end
+for word in ("el los las de que en una tu es por con se lo del te su para como mas pero noche amor corazon"):gmatch(
+  "%S+"
+) do
+  COMMON_WORDS.ES[word] = true
+end
+
+--- Letters that a word in Spanish has, and few English words have: an
+--- accent, ñ, and the marks that open a question or an exclamation. A
+--- name or a word that English took (`café`) has them too.
+local SPANISH_LETTERS = {"ñ", "á", "é", "í", "ó", "ú", "ü", "¿", "¡"}
+
+--- Groups of letters that English words have and Spanish words do not.
+local ENGLISH_LETTERS = {"th", "sh", "w", "k", "ck", "ee", "oo"}
+
+--- The fewest words of one language that make a verdict.
+local MIN_WORDS = 3
+
+--- The points that one word gives each language: at most one each.
+local function word_points(word: string): number, number
+  local en, es = 0, 0
+  for _, letter in ipairs(SPANISH_LETTERS) do
+    if word:find(letter, 1, true) then
+      es = 1
+    end
+  end
+  if COMMON_WORDS.ES[word] then
+    es = 1
+  end
+  if COMMON_WORDS.EN[word] then
+    en = 1
+  end
+  for _, group in ipairs(ENGLISH_LETTERS) do
+    if word:find(group, 1, true) then
+      en = 1
+    end
+  end
+  return en, es
+end
+
+--- The language of a lyric of Latin letters from its words (each a whole
+--- word, its syllables joined): `EN` or `ES`, or nil when the words do not
+--- tell for sure. Each word counts once, and gives a language a point for a
+--- common word of it or for its letters. A language is the answer when
+--- `MIN_WORDS` words or more give it a point and the other has none. A
+--- false warning is worse than none, so a doubt gives nil.
+function M.latin_language(words: {string}): string
+  local points: {string: number} = {EN = 0, ES = 0}
+  local seen: {string: boolean} = {}
+  for _, word in ipairs(words) do
+    local lower = word:lower():gsub("[%p]", "")
+    if not seen[lower] then
+      seen[lower] = true
+      local en, es = word_points(lower)
+      points.EN, points.ES = points.EN + en, points.ES + es
+    end
+  end
+  for _, pair in ipairs({{"EN", "ES"}, {"ES", "EN"}}) do
+    if points[pair[1]] >= MIN_WORDS and points[pair[2]] == 0 then
+      return pair[1]
+    end
+  end
+  return nil
 end
 
 --- The mode of the phonemizer `id`: syllables for a language of
