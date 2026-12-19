@@ -257,22 +257,22 @@ pub struct PackProgress {
     pub of_bytes: u64,
 }
 
-/// How far a rescan of the plugin files is (`paw.api.plugins_rescan`):
+/// How far a scan of the plugin files is (`paw.api.plugins_rescan`):
 /// the files that it read of the files that it reads.
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct RescanProgress {
-    /// The name that the rescan matches, or nil for every file.
+    /// The name that the scan matches, or nil for every file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub files: usize,
     pub of_files: usize,
 }
 
-/// A rescan of the plugin files that ended (`paw.api.plugins_rescan`):
+/// A scan of the plugin files that ended (`paw.api.plugins_rescan`):
 /// the plugins are registered again.
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct Rescanned {
-    /// The name that the rescan matched, or nil for every file.
+    /// The name that the scan matched, or nil for every file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// Notes on the files that paw cannot use.

@@ -190,16 +190,16 @@ functions! {
         sh.session.borrow_mut().device_restart(id).lua()
     }
     /// Start to read the plugin files again (all, or those that `name`
-    /// matches), on a thread: paw goes on while it reads them. The rescan
+    /// matches), on a thread: paw goes on while it reads them. The scan
     /// includes the files that failed before. Returns how far it is
     /// (`{ files, of_files }`), or nil without plugins. `plugins.rescan_progress`
     /// tells how far it is, and `plugins.rescanned` its end, with notes on the
-    /// files that paw cannot use. A rescan with no file to read ends before
+    /// files that paw cannot use. A scan with no file to read ends before
     /// the call returns.
     fn plugins_rescan(_, sh, name: Option<String>) -> Option<RescanProgress> {
         sh.session.borrow_mut().plugins_rescan(name.as_deref()).lua()
     }
-    /// How far the rescan of the plugin files that runs is, or nil.
+    /// How far the scan of the plugin files that runs is, or nil.
     fn plugins_rescan_status(_, sh) -> Option<RescanProgress> {
         Ok(sh.session.borrow().plugins_rescan_status())
     }

@@ -5422,11 +5422,11 @@ local record schema
     notes: integer
   end
 
-  --- How far a rescan of the plugin files is (`paw.api.plugins_rescan`):
+  --- How far a scan of the plugin files is (`paw.api.plugins_rescan`):
   --- the files that it read of the files that it reads.
   record RescanProgress
     files: integer
-    --- The name that the rescan matches, or nil for every file.
+    --- The name that the scan matches, or nil for every file.
     name: string
     of_files: integer
   end
