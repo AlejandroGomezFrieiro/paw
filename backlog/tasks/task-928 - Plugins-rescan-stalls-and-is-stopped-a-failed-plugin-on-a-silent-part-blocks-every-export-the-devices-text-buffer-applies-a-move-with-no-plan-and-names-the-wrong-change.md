@@ -4,10 +4,10 @@ title: >-
   Plugins: rescan stalls and is stopped, a failed plugin on a silent part blocks
   every export, the devices text buffer applies a move with no plan and names
   the wrong change
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T21:36:00Z'
-updated_date: '2026-12-18T23:09:00Z'
+updated_date: '2026-12-19T08:20:00Z'
 labels:
   - agent:builder
   - plugins

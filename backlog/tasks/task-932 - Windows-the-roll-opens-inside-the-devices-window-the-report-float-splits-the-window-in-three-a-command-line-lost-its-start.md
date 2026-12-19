@@ -3,9 +3,10 @@ id: TASK-932
 title: >-
   Windows: the roll opens inside the devices window, the report float splits the
   window in three, a command line lost its start
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T21:36:00Z'
+updated_date: '2026-12-19T08:19:00Z'
 labels:
   - agent:builder
   - windows
