@@ -114,6 +114,8 @@ local record Inspector is contracts.View
   node: function(self: Inspector): Place
   rows: function(self: Inspector): {Row}
   set_row: function(self: Inspector, index: integer)
+  to_heading: function(self: Inspector, index: integer)
+  step_node: function(self: Inspector, dir: integer): boolean
   show: function(self: Inspector, device: integer, key?: string): integer
   set_pin: function(self: Inspector, part: integer)
   adjust: function(self: Inspector, steps: number)
@@ -402,6 +404,35 @@ function view:show(device: integer, key?: string): integer
   end
   self.row = heading_of(rows, device) or 1
   return self.row
+end
+
+--- Put the cursor on the row `index`, and that row at the top of the
+--- list: the heading of a device that `w` or `b` goes to.
+function view:to_heading(index: integer)
+  self:set_row(index)
+  self.scroll = self.row - 1
+end
+
+--- Put the cursor of the graph on the node after (`dir` 1) or before
+--- (-1) its node, in the order of `w` in the devices view, and its first
+--- row at the top of the list. False when there is no such node.
+function view:step_node(dir: integer): boolean
+  local target: integer
+  on_graph(
+    function()
+      local cursor = graph:cursor_id()
+      for i, id in ipairs(graph:stops()) do
+        if id == cursor then
+          target = graph:stops()[i + dir]
+        end
+      end
+    end
+  )
+  if not target then
+    return false
+  end
+  self:to_heading(self:show(target))
+  return true
 end
 
 -- Another project can have a node with the same id: its cursor starts
@@ -1094,6 +1125,22 @@ local function chain_row(buf: Buf, y: integer, w: integer, lay: Layout, index: i
   end
 end
 
+--- The scroll that puts the heading of a device, a container or a
+--- branch at the top of the list when `scroll` does, else 0: the list
+--- may end in empty rows under the last device so that its rows show
+--- under its title.
+local function heading_on_top(rows: {Row}, scroll: integer): integer
+  local row = rows[scroll + 1]
+  local on_top = row
+    and not row.param
+    and not row.picture
+    and not row.macro
+    and not row.modulator
+    and not row.link
+    and not row.field
+  return on_top and scroll or 0
+end
+
 function view:render(buf: Buf, ctx: contracts.RenderContext)
   local g = paw.draw.g
   local part = self:part()
@@ -1148,7 +1195,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   if cursor_row > self.scroll + list then
     self.scroll = cursor_row - list
   end
-  self.scroll = math.tointeger(util.clamp(self.scroll, 0, math.max(0, #rows - list)))
+  self.scroll = math.tointeger(util.clamp(self.scroll, 0, math.max(0, #rows - list, heading_on_top(rows, self.scroll))))
   local lay = view.layout(w)
   local lanes = playing_lanes(part)
   local drawn, drawn_pictures = 0, false
