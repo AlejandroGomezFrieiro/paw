@@ -425,7 +425,9 @@ impl Session {
             .unwrap_or(latch.before);
         let mut points = self.doc.lane_points(lane)?.to_vec();
         points.retain(|(beat, _)| !(*beat > from && *beat <= back));
-        points.push((now, latch.value));
+        if now > from {
+            points.push((now, latch.value));
+        }
         points.push((back, to));
         self.lane_set_points(lane, points, false)
     }
@@ -472,6 +474,34 @@ mod tests {
         session.set_now(at(400) + TOUCH_RELEASE);
         session.write_automation();
         assert!(session.writing.latched.is_empty(), "a pause of {TOUCH_RELEASE:?} lets it go");
+    }
+
+    #[test]
+    fn a_control_let_go_before_any_turn_wrote_it_is_written_and_joined_back() {
+        let (mut session, part) = touching();
+        session.set_now(ScheduleTime::from_start(Duration::ZERO));
+        session.automation_hold(part, Target::Volume, true);
+        set(&mut session, part, json!({ "volume": -6.0 }));
+        session.automation_hold(part, Target::Volume, false);
+        session.write_automation();
+        let lane = session.doc.project.part(part).unwrap().curve_for(&Target::Volume).map(|lane| lane.id);
+        let points = lane.map(|lane| session.doc.lane_points(lane).unwrap().to_vec());
+        assert_eq!(
+            points,
+            Some(vec![(0.0, 0.0), (0.0, -6.0), (RETURN, 0.0)]),
+            "the value before, the move at the playhead, then back to the value before"
+        );
+    }
+
+    #[test]
+    fn a_stop_with_no_control_held_writes_nothing_and_makes_no_step() {
+        let (mut session, part) = touching();
+        session.checkpoint();
+        let before = session.doc.undo.history.current();
+        session.stop();
+        session.checkpoint();
+        assert!(session.doc.project.part(part).unwrap().curve_for(&Target::Volume).is_none(), "no lane");
+        assert_eq!(session.doc.undo.history.current(), before, "no undo step");
     }
 
     #[test]

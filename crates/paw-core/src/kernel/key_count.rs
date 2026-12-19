@@ -37,13 +37,16 @@ impl KeyCount {
 
     /// Count a key that the kernel took.
     pub fn taken(&self) {
-        self.taken.fetch_add(1, Ordering::Relaxed);
+        self.taken.fetch_add(1, Ordering::Release);
     }
 
-    /// The counts now. `taken` is read first, so a key sent between the two
-    /// reads counts as waiting and never as taken before it was sent.
+    /// The counts now. A key is counted as sent before it goes on the
+    /// channel, so the kernel takes it after the count. `taken` is read
+    /// first, with the order of its count: the read of `sent` then sees
+    /// each key that was taken, and a key never shows as taken and not sent.
+    #[must_use]
     pub fn now(&self) -> Keys {
-        let taken = self.taken.load(Ordering::Relaxed);
+        let taken = self.taken.load(Ordering::Acquire);
         let sent = self.sent.load(Ordering::Relaxed);
         Keys { sent, taken }
     }

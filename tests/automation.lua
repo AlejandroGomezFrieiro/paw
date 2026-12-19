@@ -279,41 +279,46 @@ test("the arrange view draws a volume curve only on the part the cursor is on", 
   eq(T.screen(160, 48):find(braille) ~= nil, true, "the curve of the part the cursor is on")
 end)
 
---- The keys of a touch pass: play, three `+`, five `-`, stop.
+--- The keys of a pass: play, three `+`, five `-`, stop.
 local PLAY, MOVES = "<Space><Space>", "+++-----"
 
-test("a touch pass of + and - from the keys writes a volume lane in one undo step, the stop with it", function()
-  local each_key = { PLAY }
-  for _, key in ipairs(paw.keymap.parse(MOVES)) do
-    each_key[#each_key + 1] = key
-  end
-  each_key[#each_key + 1] = PLAY
-  for _, case in ipairs({
-    { what = "one key a second", turns = each_key, gap = 1000 },
-    { what = "a fast pass, the stop in the touch of the last key", turns = each_key, gap = 50 },
-    { what = "the moves typed while paw was busy, then the stop", turns = { PLAY, MOVES, PLAY }, gap = 50 },
-    { what = "the last move in the turn of the stop", turns = { PLAY, "+++----", "-" .. PLAY }, gap = 50 },
-    { what = "the whole pass typed while paw was busy", turns = { PLAY .. MOVES .. PLAY }, gap = 0 },
-  }) do
-    fresh()
-    local lead = paw.add_part({ name = "Lead" })
-    api.part_set(lead.id, { volume = -10 })
-    api.engine_restart({})
-    paw.cursor.set_part(lead)
-    paw.ui.focus("arrange")
-    T.input(":automation touch<CR>")
-    T.input("<Space>mm")
-    api.undo_checkpoint()
-    local before = api.undo_current()
-    for _, keys in ipairs(case.turns) do
-      T.input(keys, { one_turn = true })
-      T.advance(case.gap)
+test(
+  "a touch, latch or write pass of + and - from the keys writes a volume lane in one undo step, the stop with it",
+  function()
+    local each_key = { PLAY }
+    for _, key in ipairs(paw.keymap.parse(MOVES)) do
+      each_key[#each_key + 1] = key
     end
-    paw.flush()
-    local lane = api.lane_list(lead.id)[1]
-    eq(lane and lane.target, "volume", case.what .. ": the pass wrote a volume lane")
-    T.input("u")
-    eq(api.undo_current(), before, case.what .. ": one u takes back the whole pass")
-    eq(#api.lane_list(lead.id), 0, case.what .. ": and its lane")
+    each_key[#each_key + 1] = PLAY
+    for _, case in ipairs({
+      { what = "one key a second", turns = each_key, gap = 1000 },
+      { what = "a fast pass, the stop in the touch of the last key", turns = each_key, gap = 50 },
+      { what = "the moves typed while paw was busy, then the stop", turns = { PLAY, MOVES, PLAY }, gap = 50 },
+      { what = "the last move in the turn of the stop", turns = { PLAY, "+++----", "-" .. PLAY }, gap = 50 },
+      { what = "the whole pass typed while paw was busy", turns = { PLAY .. MOVES .. PLAY }, gap = 0 },
+      { what = "latch, the whole pass typed while busy", mode = "latch", turns = { PLAY .. MOVES .. PLAY }, gap = 0 },
+      { what = "write, the whole pass typed while busy", mode = "write", turns = { PLAY .. MOVES .. PLAY }, gap = 0 },
+    }) do
+      fresh()
+      local lead = paw.add_part({ name = "Lead" })
+      api.part_set(lead.id, { volume = -10 })
+      api.engine_restart({})
+      paw.cursor.set_part(lead)
+      paw.ui.focus("arrange")
+      T.input(":automation " .. (case.mode or "touch") .. "<CR>")
+      T.input("<Space>mm")
+      api.undo_checkpoint()
+      local before = api.undo_current()
+      for _, keys in ipairs(case.turns) do
+        T.input(keys, { one_turn = true })
+        T.advance(case.gap)
+      end
+      paw.flush()
+      local lane = api.lane_list(lead.id)[1]
+      eq(lane and lane.target, "volume", case.what .. ": the pass wrote a volume lane")
+      T.input("u")
+      eq(api.undo_current(), before, case.what .. ": one u takes back the whole pass")
+      eq(#api.lane_list(lead.id), 0, case.what .. ": and its lane")
+    end
   end
-end)
+)

@@ -1,17 +1,19 @@
 //! The notice that keys wait. While the kernel thread is in one long turn
 //! it draws nothing, and the keys that the user types wait on its channel.
 //! The writer thread looks at the counts of the kernel
-//! ([`paw_core::KeyCount`]) at each [`LOOK`] with no new frame. When a whole
-//! look passed with keys that wait and none taken, it writes "3 keys
-//! waiting" at the end of the bottom row, over the frame that it showed
-//! last. The notice goes when the kernel takes a key or sends a frame.
+//! ([`paw_core::KeyCount`]) after each key and at the times that
+//! [`Waiting::due`] gives. When a key waited a whole [`LOOK`] and the kernel
+//! took none since, it writes "3 keys waiting" at the end of the bottom row,
+//! over the frame that it showed last. The count follows the keys while the
+//! notice shows. The notice goes when no key waits or a frame comes.
 
 use std::time::Duration;
 
 use paw_core::Keys;
 use paw_core::grid::{Grid, REVERSE, Rect, Style};
 
-/// How often the writer thread looks at the counts while no frame comes.
+/// How long a key waits, with no key taken, before the notice shows. Also
+/// how often the writer thread looks again while the notice shows.
 pub(super) const LOOK: Duration = Duration::from_millis(250);
 
 /// What the writer thread does with the notice after a look.
@@ -25,40 +27,56 @@ pub(super) enum Notice {
     Keep,
 }
 
-/// The counts at the last look, and the count that the screen shows.
+/// Since when keys wait with none taken, and the count that the screen
+/// shows. Times are from the start of the writer thread.
 #[derive(Debug, Default)]
 pub(super) struct Waiting {
-    last: Option<Keys>,
+    /// The time of the first look that saw keys wait after the last take,
+    /// and the count of taken keys then.
+    since: Option<(Duration, u64)>,
+    /// The time of the last look.
+    looked: Duration,
     shown: Option<u64>,
 }
 
 impl Waiting {
-    /// A look with no new frame since the look before, at the counts `now`.
-    pub(super) fn look(&mut self, now: Keys) -> Notice {
-        let stuck = now.waiting() > 0 && self.last.is_some_and(|last| last.taken == now.taken && last.waiting() > 0);
-        self.last = Some(now);
-        match (stuck, self.shown) {
-            (true, shown) if shown != Some(now.waiting()) => {
-                self.shown = Some(now.waiting());
-                Notice::Show(now.waiting())
-            }
-            (false, Some(_)) => {
-                self.shown = None;
-                Notice::Hide
-            }
-            _ => Notice::Keep,
+    /// A look at `at`, with the counts `keys`.
+    pub(super) fn look(&mut self, keys: Keys, at: Duration) -> Notice {
+        self.looked = at;
+        if keys.waiting() == 0 {
+            self.since = None;
+            return if self.shown.take().is_some() { Notice::Hide } else { Notice::Keep };
         }
+        let since = match self.since {
+            Some((since, taken)) if taken == keys.taken => since,
+            _ => {
+                self.since = Some((at, keys.taken));
+                at
+            }
+        };
+        let shows = self.shown.is_some() || at.saturating_sub(since) >= LOOK;
+        if !shows || self.shown == Some(keys.waiting()) {
+            return Notice::Keep;
+        }
+        self.shown = Some(keys.waiting());
+        Notice::Show(keys.waiting())
     }
 
-    /// Whether the screen shows the notice.
-    pub(super) fn showing(&self) -> bool {
-        self.shown.is_some()
+    /// When to look again, with no key and no frame before: when the keys
+    /// that wait have waited a whole [`LOOK`], or a [`LOOK`] after the last
+    /// look while the notice shows. None: only a key or a frame wakes the
+    /// thread.
+    pub(super) fn due(&self) -> Option<Duration> {
+        if self.shown.is_some() {
+            return Some(self.looked + LOOK);
+        }
+        self.since.map(|(since, _)| since + LOOK)
     }
 
     /// A frame came: the kernel works again. Gives whether the screen shows
     /// the notice, which the frame must write over.
     pub(super) fn framed(&mut self) -> bool {
-        self.last = None;
+        self.since = None;
         self.shown.take().is_some()
     }
 }
@@ -101,31 +119,63 @@ mod tests {
         Keys { sent, taken }
     }
 
+    /// A look: its time in milliseconds and the counts then.
+    type Look = (u64, Keys);
+
+    fn ms(ms: u64) -> Duration {
+        Duration::from_millis(ms)
+    }
+
+    /// The notice after looks at the times and counts of `looks`.
+    fn after(looks: &[Look]) -> Option<Notice> {
+        let mut waiting = Waiting::default();
+        looks.iter().map(|(at, now)| waiting.look(*now, ms(*at))).last()
+    }
+
     #[test]
-    fn the_notice_shows_after_a_whole_look_with_keys_that_wait_and_none_taken() {
-        let rows: [(&str, &[Keys], Notice); 6] = [
-            ("no key waits", &[keys(4, 4), keys(4, 4)], Notice::Keep),
-            ("a key came since the last look", &[keys(4, 4), keys(5, 4)], Notice::Keep),
-            ("a key waited a whole look", &[keys(5, 4), keys(5, 4)], Notice::Show(1)),
-            ("more keys came, none taken", &[keys(5, 4), keys(5, 4), keys(8, 4)], Notice::Show(4)),
-            ("the kernel took one of them", &[keys(5, 4), keys(5, 4), keys(5, 5)], Notice::Hide),
-            ("the kernel takes them slowly", &[keys(8, 4), keys(8, 5)], Notice::Keep),
+    fn the_notice_shows_when_a_key_waited_a_whole_look_with_none_taken() {
+        let rows: [(&str, &[Look], Notice); 7] = [
+            ("no key waits", &[(0, keys(4, 4)), (300, keys(4, 4))], Notice::Keep),
+            ("a key waits less than a look", &[(0, keys(5, 4)), (249, keys(5, 4))], Notice::Keep),
+            ("a key waited a whole look", &[(0, keys(5, 4)), (250, keys(5, 4))], Notice::Show(1)),
+            (
+                "a key every 100 ms, none taken",
+                &[(0, keys(5, 4)), (100, keys(6, 4)), (200, keys(7, 4)), (300, keys(8, 4))],
+                Notice::Show(4),
+            ),
+            ("the kernel took a key before the look ended", &[(0, keys(5, 4)), (200, keys(6, 5)), (300, keys(6, 5))], Notice::Keep),
+            ("all keys taken while it shows", &[(0, keys(5, 4)), (250, keys(5, 4)), (500, keys(5, 5))], Notice::Hide),
+            (
+                "one key taken while it shows, the others wait on",
+                &[(0, keys(6, 4)), (250, keys(6, 4)), (500, keys(6, 5))],
+                Notice::Show(1),
+            ),
         ];
         for (what, looks, want) in rows {
-            let mut waiting = Waiting::default();
-            let got = looks.iter().map(|now| waiting.look(*now)).last();
-            assert_eq!(got, Some(want), "{what}");
+            assert_eq!(after(looks), Some(want), "{what}");
         }
     }
 
     #[test]
-    fn a_frame_writes_over_the_notice_and_the_next_needs_a_whole_look_again() {
+    fn the_next_look_is_due_a_look_after_the_first_key_and_not_after_the_last() {
         let mut waiting = Waiting::default();
-        waiting.look(keys(3, 1));
-        assert_eq!(waiting.look(keys(3, 1)), Notice::Show(2), "shown");
+        assert_eq!(waiting.due(), None, "nothing waits");
+        waiting.look(keys(1, 0), ms(0));
+        waiting.look(keys(2, 0), ms(100));
+        waiting.look(keys(3, 0), ms(200));
+        assert_eq!(waiting.due(), Some(ms(250)), "a look after the first key");
+        waiting.look(keys(3, 0), ms(250));
+        assert_eq!(waiting.due(), Some(ms(500)), "while it shows, a look after the last look");
+    }
+
+    #[test]
+    fn a_frame_writes_over_the_notice_and_the_keys_must_wait_a_whole_look_again() {
+        let mut waiting = Waiting::default();
+        waiting.look(keys(3, 1), ms(0));
+        assert_eq!(waiting.look(keys(3, 1), ms(250)), Notice::Show(2), "shown");
         assert!(waiting.framed(), "the frame writes over the notice");
-        assert_eq!(waiting.look(keys(3, 1)), Notice::Keep, "one look after a frame is not a whole look");
-        assert_eq!(waiting.look(keys(3, 1)), Notice::Show(2), "two are");
+        assert_eq!(waiting.look(keys(3, 1), ms(300)), Notice::Keep, "less than a look after the frame");
+        assert_eq!(waiting.look(keys(3, 1), ms(550)), Notice::Show(2), "a whole look after it");
     }
 
     #[test]
