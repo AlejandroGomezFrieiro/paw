@@ -9,7 +9,8 @@ use anyhow::{Result, bail};
 use serde_json::{Map, Value};
 
 use super::Document;
-use super::values::{Lazy, patch, view};
+use super::values::{Lazy, patch};
+use crate::view;
 use crate::model::{KeyChange, MAX_FRAME_RATE, MIN_FRAME_RATE, Mark, Markings, Project, Region, SigChange, TempoChange};
 
 view! {

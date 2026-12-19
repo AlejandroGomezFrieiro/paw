@@ -58,12 +58,39 @@ local dirty = false
 
 local round = paw.util.round
 
---- The `utau` device of a part, as a device id, or nil.
+--- The `utau` device of a part, as a device id, or nil. It reads only
+--- the kind of each device: the whole table of a plugin lists each of its
+--- parameters, and a song has many of them.
 function M.device_of(part_id)
   for _, id in ipairs(api.part_get(part_id, "devices")) do
-    local kind = api.device_get(id).kind
+    local kind = api.device_get(id, "kind")
     if kind == voices.DEVICE or kind == voices.OLD_DEVICE then return id end
   end
+end
+
+--- The part of a `part.*` or `lane.*` event, or of a `device.*` event when
+--- `device` is true, or nil when the event names none. A device event
+--- without a part (`device.added_by_hand`) names the device: its part
+--- comes from the project.
+function M.event_part(event, device)
+  if not event then return nil end
+  if event.part or not device then return event.part or event.id end
+  local ok, part = pcall(api.device_get, event.id, "part")
+  return ok and part or nil
+end
+
+--- Whether an edit of the part `part_id` (and of its clip `clip_id`) can
+--- change what the engine sings: the part is a vocal part, or was one when
+--- the engine last heard, or the clip was on one. An edit that names no
+--- part can.
+function M.concerns(part_id, clip_id)
+  if not part_id or (clip_id and M.sent_vpart(clip_id)) then return true end
+  local key = tostring(part_id)
+  for _, t in ipairs(sent and sent.parts or {}) do
+    if t.id == key then return true end
+  end
+  local ok, device = pcall(M.device_of, part_id)
+  return ok and device ~= nil
 end
 
 --- Every vocal part as `{ part = id, device = id }`, in part order.
@@ -80,7 +107,7 @@ end
 --- `resampler`, `wavtool`, `options`.
 function M.config(part_id)
   local device = M.device_of(part_id)
-  local meta = device and api.device_get(device).meta or {}
+  local meta = device and api.device_get(device, "meta") or {}
   return type(meta.utau) == "table" and meta.utau or {}
 end
 
@@ -93,7 +120,7 @@ function M.frozen(part_id) return M.config(part_id).frozen ~= nil end
 function M.configure(part_id, changes)
   local device = M.device_of(part_id)
   if not device then error("part " .. tostring(part_id) .. " is not a vocal part", 2) end
-  local meta = api.device_get(device).meta or {}
+  local meta = api.device_get(device, "meta") or {}
   local config = type(meta.utau) == "table" and meta.utau or {}
   if changes.singer and changes.singer ~= config.singer then
     -- A new singer starts from its own defaults, as in OpenUtau.
@@ -168,13 +195,13 @@ end
 --- device's parameter, or the parameter's own value when that is not the default.
 local function curve_sources(part_id, device_id, extra)
   local sources = {}
-  local device = api.device_get(device_id)
+  local params = api.device_get(device_id, "params")
   local mapped = {}
   for _, x in ipairs(extra or {}) do
     mapped[x.key] = true
   end
-  for _, info in ipairs(device.param_info) do
-    local value = device.params[info.key]
+  for _, info in ipairs(api.device_get(device_id, "param_info")) do
+    local value = params[info.key]
     if value and (mapped[info.key] or math.abs(value - info.default) > 1e-9) then
       sources[info.key] = { value = value }
     end
@@ -238,16 +265,19 @@ end
 --- ticks of OpenUtau and its pitch.
 function M.note_key(pos, tone) return pos .. ":" .. tone end
 
+--- The phonemizer that sings a note of the part with the voice `config`
+--- and the note's properties `props`: the note's own (`po`), else the
+--- part's, else the singer's. An id, or "".
+function M.note_phonemizer(config, props)
+  if type(props.po) == "string" and props.po ~= "" then return props.po end
+  if config.phonemizer and config.phonemizer ~= "" then return config.phonemizer end
+  local singer = config.singer and M.find_singer(config.singer)
+  return singer and singer.phonemizer or ""
+end
+
 --- The mode of the phonemizer that sings a note of the part with `config`
 --- and the note's properties `props` (see utau.sung).
-local function mode_of(config, props)
-  local id = type(props.po) == "string" and props.po ~= "" and props.po or config.phonemizer
-  if not id then
-    local singer = config.singer and M.find_singer(config.singer)
-    id = singer and singer.phonemizer or ""
-  end
-  return sung.mode(id, M.phonemizers)
-end
+local function mode_of(config, props) return sung.mode(M.note_phonemizer(config, props), M.phonemizers) end
 
 --- The properties that the engine reads for a note: `ph` comes from the
 --- phonemes that the piano roll keeps (`phonemes`), when there are some.
@@ -275,7 +305,6 @@ function M.snapshot()
   local default_lyric = paw.opt.utau_default_lyric
   for _, vocal in ipairs(M.vocal_parts()) do
     if M.frozen(vocal.part) then goto next_part end
-    local t = api.part_get(vocal.part)
     local id = tostring(vocal.part)
     local config = M.config(vocal.part)
     local options = {}
@@ -285,8 +314,8 @@ function M.snapshot()
     if config.voice_color then options.subbank = config.voice_color end
     snap.parts[#snap.parts + 1] = {
       id = id,
-      name = t.name,
-      muted = t.mute,
+      name = api.part_get(vocal.part, "name"),
+      muted = api.part_get(vocal.part, "mute"),
       config = {
         singer = config.singer,
         phonemizer = config.phonemizer,
@@ -524,7 +553,7 @@ end
 function M.assign_voices()
   local used = {}
   for _, vocal in ipairs(M.vocal_parts()) do
-    local voice = math.floor(api.device_get(vocal.device).params.voice or 0)
+    local voice = math.floor(api.device_get(vocal.device, "params").voice or 0)
     if voice < 1 or used[voice] then
       voice = 1
       while used[voice] do
@@ -562,11 +591,26 @@ local function sync_engine()
   end
 end
 
+local problems_due = false
+
+--- Publish what the notes cannot sing (utau.problems) at the end of this
+--- turn, once, however many phonemes the engine sent in it.
+function M.refresh_problems()
+  if problems_due then return end
+  problems_due = true
+  paw.defer(function()
+    if not problems_due then return end
+    problems_due = false
+    require("utau.problems").refresh()
+  end, 0)
+end
+
 --- Bring the engine up to date with the project now, and publish what the
 --- notes cannot sing (utau.problems).
 function M.sync()
   dirty = false
   sync_engine()
+  problems_due = false
   require("utau.problems").refresh()
 end
 
@@ -600,7 +644,7 @@ end
 
 local function vocal_device(part_key_str)
   local id = tonumber(part_key_str)
-  return id and pcall(api.part_get, id) and M.device_of(id)
+  return id and pcall(api.part_get, id, "id") and M.device_of(id)
 end
 
 local function put(device, message, raw)
@@ -667,9 +711,14 @@ function M.phonemizing(clip) return resent[clip] ~= nil end
 
 --- The vpart of `clip` that the engine last received, or nil.
 function M.sent_vpart(clip)
-  for _, vpart in ipairs(sent and sent.vparts or {}) do
-    if vpart.clip == clip then return vpart end
+  if not sent then return nil end
+  if not sent.by_clip then
+    sent.by_clip = {}
+    for _, vpart in ipairs(sent.vparts) do
+      sent.by_clip[vpart.clip] = vpart
+    end
   end
+  return sent.by_clip[clip]
 end
 
 --- Keep the phonemes that the phonemizer sings with no override, from the
@@ -719,7 +768,7 @@ engine.handlers.Phonemes = function(m)
     fresh_after[waiting.part] = arrivals
     resent[clip] = nil
   end
-  require("utau.problems").refresh()
+  M.refresh_problems()
   api.ui_redraw()
 end
 
@@ -749,6 +798,18 @@ function M.find_singer(query)
   end
 end
 
+--- The phonemizer that sings the part `part_id` when its notes have none
+--- of their own: the part's, else the singer's. An id, or "".
+function M.phonemizer_of(part_id) return M.note_phonemizer(M.config(part_id), {}) end
+
+--- The phonemizers that the engine lists that `query` names (see
+--- `sung.find`): of several, those of the family that sings the part
+--- `part_id` now.
+function M.find_phonemizers(query, part_id)
+  local prefer = part_id and M.device_of(part_id) and M.phonemizer_of(part_id)
+  return sung.find(query, M.phonemizers, prefer)
+end
+
 --- Give a vocal part the singer a name means, now or, before the engine
 --- has listed its singers, as soon as it has.
 function M.choose_singer(part_id, query)
@@ -767,7 +828,7 @@ engine.handlers.SingerList = function(m)
   M.singers = m
   for part, query in pairs(M.pending_singers) do
     M.pending_singers[part] = nil
-    if pcall(api.part_get, part) and M.device_of(part) then
+    if pcall(api.part_get, part, "id") and M.device_of(part) then
       local s = M.choose_singer(part, query)
       if not s then paw.notify("utau: no singer matches `" .. query .. "`", "warn") end
     end

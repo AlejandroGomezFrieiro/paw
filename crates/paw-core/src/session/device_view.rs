@@ -84,51 +84,52 @@ impl<'a> ParamView<'a> {
     }
 }
 
-/// A device on a part.
-#[derive(Serialize, schemars::JsonSchema)]
-#[schemars(rename = "Device")]
-pub(crate) struct DeviceView<'a> {
-    /// Who made it and which it is, as its format names it; nil for a
-    /// device of paw.
-    pub(super) plugin: Option<DevicePlugin<'a>>,
-    pub(super) id: Id,
-    pub(super) kind: &'a str,
-    pub(super) name: &'a str,
-    pub(super) offline: bool,
-    pub(super) format: &'a str,
-    pub(super) part: Id,
-    /// Its place in the chain of its part, from 1.
-    pub(super) index: usize,
-    pub(super) bypass: bool,
-    /// The value now of each parameter, by key.
-    pub(super) params: BTreeMap<&'a str, f64>,
-    /// The parameters that the project sets, over what the plugin's state
-    /// says.
-    pub(super) overrides: &'a BTreeMap<String, f64>,
-    pub(super) param_info: Vec<ParamView<'a>>,
-    /// The parameters of the running plugin that `param_info` does not
-    /// give, by the reason; nil when it gives all of them.
-    pub(super) hidden_params: Option<HiddenParamsView<'a>>,
-    #[schemars(extend("x-teal" = "Meta"))]
-    pub(super) meta: &'a Map<String, Value>,
-    /// Whether its own window shows; nil for a device with no window.
-    pub(super) editor: Option<EditorState>,
-    /// Not running: not installed, not made yet, or made and gone.
-    pub(super) missing: bool,
-    /// Why the device has stopped working, for a plugin that crashed, hung
-    /// or could not be made.
-    pub(super) stopped: Option<String>,
-    pub(super) status: DeviceStatus,
-    /// The part it listens to.
-    pub(super) sidechain: Option<Id>,
-    pub(super) sidechain_pre: bool,
-    /// The node of the chain of its part that it listens to: a tap. A tap
-    /// comes before a side-chain from a part.
-    pub(super) tap: Option<TapView>,
-    /// The part that each further output pair plays into, by the pair's
-    /// number as text.
-    pub(super) outputs: PairOutputs<'a>,
-    pub(super) ports: DevicePorts,
+paw_model::view! {
+    /// A device on a part.
+    #[schemars(rename = "Device")]
+    pub(crate) struct DeviceView<'a> {
+        /// Who made it and which it is, as its format names it; nil for a
+        /// device of paw.
+        pub(super) plugin: Option<DevicePlugin<'a>>,
+        pub(super) id: Id,
+        pub(super) kind: &'a str,
+        pub(super) name: &'a str,
+        pub(super) offline: bool,
+        pub(super) format: &'a str,
+        pub(super) part: Id,
+        /// Its place in the chain of its part, from 1.
+        pub(super) index: usize,
+        pub(super) bypass: bool,
+        /// The value now of each parameter, by key.
+        pub(super) params: BTreeMap<&'a str, f64>,
+        /// The parameters that the project sets, over what the plugin's state
+        /// says.
+        pub(super) overrides: &'a BTreeMap<String, f64>,
+        pub(super) param_info: Vec<ParamView<'a>>,
+        /// The parameters of the running plugin that `param_info` does not
+        /// give, by the reason; nil when it gives all of them.
+        pub(super) hidden_params: Option<HiddenParamsView<'a>>,
+        #[schemars(extend("x-teal" = "Meta"))]
+        pub(super) meta: &'a Map<String, Value>,
+        /// Whether its own window shows; nil for a device with no window.
+        pub(super) editor: Option<EditorState>,
+        /// Not running: not installed, not made yet, or made and gone.
+        pub(super) missing: bool,
+        /// Why the device has stopped working, for a plugin that crashed, hung
+        /// or could not be made.
+        pub(super) stopped: Option<String>,
+        pub(super) status: DeviceStatus,
+        /// The part it listens to.
+        pub(super) sidechain: Option<Id>,
+        pub(super) sidechain_pre: bool,
+        /// The node of the chain of its part that it listens to: a tap. A tap
+        /// comes before a side-chain from a part.
+        pub(super) tap: Option<TapView>,
+        /// The part that each further output pair plays into, by the pair's
+        /// number as text.
+        pub(super) outputs: PairOutputs<'a>,
+        pub(super) ports: DevicePorts,
+    }
 }
 
 impl<'a> DeviceView<'a> {

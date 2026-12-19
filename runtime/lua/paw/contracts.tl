@@ -2423,7 +2423,9 @@ local record contracts
   ---   (`fields`: name to unit) and a switch (`toggle`: the name of the
   ---   switch, which `~` switches).
   --- - A `choice` is a field of the note line with one of the names that
-  ---   `choices(part)` gives, or none (the part's own).
+  ---   `choices(part)` gives, or none (the part's own). A typed text that
+  ---   is not a whole name means the names that `find(part, text)` gives,
+  ---   or else the names that hold it in any case; it must mean one.
   --- - A `param` is the parameter `param` of a device of the part: the
   ---   note line shows its value at the start of the note.
   --- - The `phonemes` are the phoneme row: `split(lyric)` gives the
@@ -2444,6 +2446,7 @@ local record contracts
     fields: {string: string}
     toggle: string
     choices: function(part: integer): {string}
+    find: function(part: integer, text: string): {string}
     param: string
     split: function(lyric: string): {Phoneme}
     of: function(note: types.Note, clip: types.Clip): {Phoneme}, boolean

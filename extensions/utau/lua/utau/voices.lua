@@ -64,7 +64,7 @@ end
 
 --- The voice a device plays, or nil when it has none yet.
 function M.voice_of(device)
-  local n = math.floor(api.device_get(device).params.voice or 0)
+  local n = math.floor(api.device_get(device, "params").voice or 0)
   if n >= 1 then return n end
 end
 

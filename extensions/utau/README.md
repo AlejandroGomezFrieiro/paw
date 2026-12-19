@@ -158,7 +158,7 @@ vocal clip, the roll has these rows and keys:
 | `\S` | chooses the singer of the part from a list |
 | `gh` | sings the note under the cursor |
 | `gR` | sings the clip again from the start |
-| the note line, `:note.set` | `tu` the tuning in cents, `vb` the vibrato, `on` or `off` or one of its numbers by name (`depth=40`), `po` the phonemizer of the note, `ph` its phonemes, and `pitd` `dyn` the values of the pitch and dynamics curves at the note |
+| the note line, `:note.set` | `tu` the tuning in cents, `vb` the vibrato, `on` or `off` or one of its numbers by name (`depth=40`), `po` the phonemizer of the note (a part of its name, as for `:utau.phonemizer`: `po=Spanish`), `ph` its phonemes, and `pitd` `dyn` the values of the pitch and dynamics curves at the note |
 | `\l` | adds the lane of a curve of the voice under the notes, such as `pitd` or `dyn`, which the curve keys edit |
 
 A phoneme keeps its start in ticks, so it stays at its place in the beat
@@ -195,7 +195,7 @@ it gets more such notes. A note is marked in these cases:
 
 | Rule | When |
 | --- | --- |
-| `lyric-language` | The phonemizer of the note can't read its lyric: Latin letters that aren't romaji, or hangul, for a Japanese phonemizer, and kana or hangul for an English one. The fix (`<Space>la`) gives the part a phonemizer of the same family that reads the lyric, when the engine has one. |
+| `lyric-language` | The phonemizer of the note can't read its lyric: Latin letters that aren't romaji, or hangul, for a Japanese phonemizer, and kana or hangul for an English one. Words in Latin letters are marked too when the words of the clip are in Spanish and the phonemizer reads English, or the other way round. paw tells the two languages apart by accents, `ñ`, common short words and letters such as `th` and `w`, and marks the words only when three words or more point to one language and none to the other. The fix (`<Space>la`) gives the part a phonemizer of the same family that reads the lyric, when the engine has one. |
 | `phonemes` | The engine sang a phoneme that the voicebank doesn't have, or gave the note no phonemes, so it sings nothing. |
 
 The errors that the engine writes in its log come in one message for each
@@ -206,7 +206,8 @@ turn, and `:utau.status` shows the last ten.
 | Command | Effect |
 | --- | --- |
 | `utau.part [singer]`, `utau.voice` | adds a vocal part, or makes the cursor part a vocal part |
-| `utau.singer [name]`, `utau.phonemizer`, `utau.renderer`, `utau.resampler`, `utau.color` | the voice of the part |
+| `utau.singer [name]`, `utau.renderer`, `utau.resampler`, `utau.color` | the voice of the part |
+| `utau.phonemizer [name]` | the phonemizer of the part. With no name, it lists the phonemizers of the engine, with a dot at the one that sings the part. A name can be a part of the name: `Spanish` gives the Spanish phonemizer of the family of the one that sings the part now, so a part with a DiffSinger phonemizer gets DiffSinger's. Tab completes the short names, such as `DiffSingerSpanishPhonemizer`, and `default` gives back the singer's own |
 | `utau.batch [name]` | batch edits: `romaji_to_hiragana`, `kana_to_romaji`, `vcv_to_cv`, `remove_tone_suffix`, `remove_hint`, `dash_to_plus`, `lowercase`, `replace find=a replace=b`, `reset_pitch`, `clear_vibrato`, `vibrato_long`, `reset_exp`, `reset_phonemes`, `reset_po`, `reset_all`, `fix_overlap`, `fill_gaps` on the vocal clip under the cursor |
 | `utau.preset [name]` | tuning presets: breath at phrase starts, soft endings, swells, tension on high notes, overshoot and preparation on leaps, crisp consonants, vibrato styles, raspy, scream, growl, vocal fry, reset |
 | `utau.import <file>` | an OpenUtau `.ustx`, UTAU `.ust`, VOCALOID `.vsqx`, Synthesizer V `.svp`, MIDI or MusicXML file as vocal parts, read by the code of OpenUtau |

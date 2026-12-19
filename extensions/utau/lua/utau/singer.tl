@@ -77,6 +77,7 @@ local record Utau
   sent_vpart: function(clip: integer): SentVpart
   phonemizing: function(clip: integer): boolean
   note_key: function(pos: integer, tone: integer): string
+  find_phonemizers: function(query: string, part: integer): {sung.Phonemizer}
 end
 
 local record Audition
@@ -208,6 +209,15 @@ local function phonemizers(): {string}
   return out
 end
 
+--- The ids of the phonemizers that a typed text means for `po`.
+local function find_phonemizers(part: integer, text: string): {string}
+  local out: {string} = {}
+  for i, p in ipairs(utau.find_phonemizers(text, part)) do
+    out[i] = p.id
+  end
+  return out
+end
+
 local M: SingerKind = {
   meta = "utau",
   switch = "vb",
@@ -229,7 +239,7 @@ local M: SingerKind = {
         volume = "%",
       },
     },
-    {key = "po", kind = "choice", choices = phonemizers},
+    {key = "po", kind = "choice", choices = phonemizers, find = find_phonemizers},
     {key = "ph", kind = "phonemes", of = phonemes_of},
     {key = "pitd", kind = "param", param = "pitd"},
     {key = "dyn", kind = "param", param = "dyn"},

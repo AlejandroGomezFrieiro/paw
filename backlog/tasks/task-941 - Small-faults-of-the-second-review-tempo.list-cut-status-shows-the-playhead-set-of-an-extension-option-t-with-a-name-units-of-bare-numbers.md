@@ -3,9 +3,10 @@ id: TASK-941
 title: >-
   Small faults of the second review: :tempo.list cut, status shows the playhead,
   :set of an extension option, :t with a name, units of bare numbers
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T23:09:00Z'
+updated_date: '2026-12-19T09:16:00Z'
 labels:
   - agent:worker
   - ux
@@ -33,3 +34,9 @@ review-2: (1) :tempo.list is one line cut at the screen edge: list on several li
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Bundle J did items 1 3 4 5 9. Left: (2) the status line shows the playhead: drawn in Rust bars/status.rs; show the cursor when stopped and the playhead while playing, each labelled; (6) MT-PowerDrumKit in Problems (bundle I has it); (7) Surge XT Effects from the arrange picker: needs the real plugin; (8) the one-row mixdiag strip 'too small': not reproduced without the eval project.
+<!-- SECTION:NOTES:END -->

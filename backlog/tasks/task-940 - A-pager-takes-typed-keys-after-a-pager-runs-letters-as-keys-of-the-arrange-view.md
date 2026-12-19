@@ -3,9 +3,10 @@ id: TASK-940
 title: >-
   A pager takes typed keys: ':' after a pager runs letters as keys of the
   arrange view
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T23:09:00Z'
+updated_date: '2026-12-19T08:19:00Z'
 labels:
   - agent:worker
   - windows
