@@ -384,6 +384,35 @@ test("pencil: chord symbols, absolute and in the key, read into pitches", functi
   )
 end)
 
+test("pencil: the chord picker's chords are the key's, spelled with its letters", function()
+  local minor = paw.harmony.parse_key("A minor")
+  local function spelled(v) return v.roman .. " " .. table.concat(paw.chords.spell(v), " ") end
+  local offered = paw.chords.offer(minor, 57)
+  local sevenths = {}
+  for i = 8, 14 do
+    sevenths[#sevenths + 1] = spelled(offered[i])
+  end
+  eq(sevenths, {
+    "i7 A3 C4 E4 G4",
+    "iiø7 B3 D4 F4 A4",
+    "bIII7 C4 E4 G4 B4",
+    "iv7 D4 F4 A4 C5",
+    "v7 E3 G3 B3 D4",
+    "bVI7 F3 A3 C4 E4",
+    "bVII7 G3 B3 D4 F4",
+  }, "the sevenths of A minor are in the key")
+  eq(offered[10].name .. " " .. offered[13].name, "Cmaj7 Fmaj7", "bIII7 and bVI7 are major sevenths")
+  local named = {}
+  for _, v in ipairs(offered) do
+    named[v.symbol] = table.concat(paw.chords.spell(v), " ")
+  end
+  eq(named.Adim, "A3 C4 Eb4", "a diminished fifth is a fifth, so a flat")
+  eq(paw.chords.diatonic(57, 4, minor).symbol, "A3 C4 E4 G4", "the notes in thirds")
+  for _, row in ipairs({ { "bVII", "Bb3 D4 F4" }, { "V7/V", "D4 F#4 A4 C5" } }) do
+    eq(table.concat(paw.chords.spell(paw.chords.parse(row[1])), " "), row[2], row[1] .. " in C major")
+  end
+end)
+
 test(
   "pencil: m puts marks of the song at the pencil: a tempo, a key change for the chords, a signature, a marker",
   function()

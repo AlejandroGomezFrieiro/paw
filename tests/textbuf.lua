@@ -372,7 +372,12 @@ local PATTERN_ROWS = {
   { ":%s/Pad\\|Bass/X/<CR>", says = "no `\\|`", why = "one of two is refused" },
   { ":%s/\\(Pa\\)\\+/X/<CR>", says = "no repeat of a group", why = "a repeat of a group is refused" },
   { ":%s/\\n/X/<CR>", says = "no `\\n`", why = "a letter Lua cannot say is refused" },
-  { ":g/Pad Lift/<CR>", says = "1 line with /Pad Lift/", why = "with no command, the lines go to the quickfix list" },
+  {
+    ":g/Pad Lift/<CR>",
+    says = "1 line with /Pad Lift/",
+    where = "paw://parts:4",
+    why = "with no command, the lines go to the quickfix list with their line numbers",
+  },
   { ":g/^Pad/d<CR>", names = "Drums Bass", why = "the command runs on each line that matches" },
   { ":g/^Pad/d<CR>u", names = "Drums Bass Pad Pad", why = "one u takes the whole :g back" },
   { ":v/Pad/d<CR>", names = "Pad Pad", why = ":v takes the lines that do not match" },
@@ -403,6 +408,7 @@ test(":s and :g in a text buffer read Vim's patterns as far as Lua can match the
       eq(T.buffer_lines()[1]:match(row.first) ~= nil, true, row[1] .. ": " .. row.why .. "; " .. T.buffer_lines()[1])
     end
     if row.says then eq(said(row.says), true, row[1] .. ": " .. row.why .. "; said " .. T.message()) end
+    if row.where then eq(paw.qf.where(paw.qf.current().entries[1]), row.where, row[1] .. ": " .. row.why) end
   end
 end)
 

@@ -319,3 +319,14 @@ test("a count before Alt-j and Alt-k moves the part that many places, and before
   paw.undo()
   eq(#t:clips(), 1, "one undo step")
 end)
+
+test(":luafile runs a file of Lua as Vim's does, and names a file that is not there", function()
+  T.start()
+  local path = scratch .. "/luafile.lua"
+  T.write_file(path, "paw.add_part({ name = 'From a file' })\n")
+  T.keys(":luafile " .. path .. "<CR>")
+  eq(paw.part("From a file") ~= nil, true, "the file ran")
+  eq(T.message(), "ran " .. path, "it says which file ran")
+  T.keys(":luafile " .. scratch .. "/none.lua<CR>")
+  eq(T.message():find("cannot run " .. scratch .. "/none.lua", 1, true), 1, "a file that is not there says so")
+end)

@@ -9,6 +9,7 @@ local record Voiced
   root: integer
   quality: string
   pitches: {integer}
+  letter: integer
 end
 local record Quality
   name: string
@@ -20,8 +21,10 @@ local record M
   type Quality = Quality
   qualities: {string: Quality}
   quality: function(suffix: string, steps: {integer}, name?: string)
+  spell: function(v: Voiced): {string}
   parse: function(text: string, key?: Key, near?: integer): Voiced, string
   stack: function(root: integer, n: integer, key?: Key): {integer}
+  diatonic: function(root: integer, n: integer, key: Key): Voiced
   offer: function(key: Key, near: integer): {Voiced}
 end
 

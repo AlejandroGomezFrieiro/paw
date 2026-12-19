@@ -583,7 +583,8 @@ local record MarkThing is A.Thing
 end
 
 --- The subject of an entry, in a few words: `Bass 3.1.00`, `Lead › Synth`,
---- `mix.wav`. Empty without an address.
+--- `mix.wav`, `paw://parts:4` for a line of a text. Empty without an
+--- address.
 function M.where(e: Entry): string
   local loc = e.location
   if not loc then
@@ -594,6 +595,10 @@ function M.where(e: Entry): string
   local scheme = p and A.schemes:get(p.kind)
   if scheme and scheme.where then
     return scheme.where(loc, p)
+  end
+  local line = loc.selector and loc.selector.line
+  if line then
+    return loc.uri .. ":" .. tostring(line)
   end
   if p and p.kind == "lane" then
     local ok, lane = pcall(api.lane_get, p.lane)

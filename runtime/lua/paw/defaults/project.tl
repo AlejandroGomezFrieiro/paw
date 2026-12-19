@@ -766,6 +766,25 @@ command(
   {desc = "Run Lua: `lua paw.project.tempo = 90`, `lua paw.parts()`", raw = true}
 )
 command(
+  "luafile",
+  function(ctx: Context)
+    local given = tostring(ctx.args[1] or ""):match("^%s*(.-)%s*$")
+    if given == "" then
+      return paw.notify("which file? `:luafile ~/tools/fade.lua`", "warn")
+    end
+    local path = paw.files.path(given)
+    local chunk, why = loadfile(path)
+    if not chunk then
+      return paw.notify("cannot run " .. given .. ": " .. tostring(why), "warn")
+    end
+    paw.limit.untrusted(chunk)
+    paw.limit.extend(60000)
+    chunk()
+    paw.notify("ran " .. given)
+  end,
+  {desc = "Run a file of Lua, as Vim's `:luafile`: `luafile ~/tools/fade.lua`", raw = true, complete = "files"}
+)
+command(
   "messages",
   function()
     local styles: {string: string} = {info = "Normal", warn = "Warn", error = "Error"}
