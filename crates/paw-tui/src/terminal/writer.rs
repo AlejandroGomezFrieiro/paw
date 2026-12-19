@@ -6,13 +6,17 @@
 //! one, as the difference from the frame that it wrote last.
 
 use std::io::{self, BufWriter, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
+use std::time::Instant;
 
 use crossterm::style::{Attribute, SetAttribute};
 use crossterm::{cursor, event, queue, terminal};
+use paw_core::KeyCount;
 use paw_core::grid::Grid;
 
+use super::waiting::{Notice, Waiting, bottom_row, noticed};
 use super::{PIXEL_MOUSE, enter, signals, write_cells, write_pen};
 use crate::graphics::{self, Graphics};
 
@@ -312,13 +316,72 @@ impl Newest {
 #[derive(Default)]
 struct Shared {
     slot: Mutex<Slot>,
-    /// Rings when a frame or the end comes into the slot.
+    /// Rings when a frame or the end comes into the slot, or a key was sent.
     changed: Condvar,
+    /// A key was sent to the kernel since the thread last looked ([`Nudge`]).
+    /// It is set before the lock of the slot is taken to ring, so the thread
+    /// that checks it under the lock misses no key.
+    nudged: AtomicBool,
 }
 
 impl Shared {
     fn slot(&self) -> MutexGuard<'_, Slot> {
         self.slot.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Wait until a frame or the end comes into the slot, a key is sent
+    /// ([`Nudge`]), or the time `due` comes. The last frame is written
+    /// before the end.
+    fn wait(&self, due: Option<Instant>) -> (MutexGuard<'_, Slot>, Woke) {
+        let mut slot = self.slot();
+        while !slot.fresh && !slot.closed {
+            if self.nudged.swap(false, Ordering::Relaxed) {
+                return (slot, Woke::Look);
+            }
+            let Some(due) = due else {
+                slot = self.changed.wait(slot).unwrap_or_else(PoisonError::into_inner);
+                continue;
+            };
+            let Some(left) = due.checked_duration_since(Instant::now()).filter(|left| !left.is_zero()) else {
+                return (slot, Woke::Look);
+            };
+            slot = self.changed.wait_timeout(slot, left).unwrap_or_else(PoisonError::into_inner).0;
+        }
+        let woke = if slot.fresh { Woke::Frame } else { Woke::Closed };
+        (slot, woke)
+    }
+}
+
+/// Wakes the writer thread after a key was sent to the kernel: while the
+/// key waits, the thread looks at the counts of the keys.
+pub(crate) struct Nudge(Arc<Shared>);
+
+impl Nudge {
+    pub(crate) fn ring(&self) {
+        self.0.nudged.store(true, Ordering::Relaxed);
+        let _slot = self.0.slot();
+        self.0.changed.notify_one();
+    }
+}
+
+/// Why the writer thread woke.
+enum Woke {
+    /// A frame came into the slot.
+    Frame,
+    /// A key was sent, or the time to look at the keys that wait came.
+    Look,
+    /// The thread ends.
+    Closed,
+}
+
+/// Write the change of `notice` over `frame`, the frame that the screen
+/// showed last. Only the bottom row changes.
+fn paint_notice<T: Tty>(painter: &mut Painter<T>, frame: &Grid, notice: Notice, cursor: Option<(u16, u16)>) -> io::Result<()> {
+    let rows = bottom_row(frame.height);
+    match notice {
+        Notice::Show(count) => painter.paint(&noticed(frame, count), &rows, cursor).map(drop),
+        Notice::Hide => painter.paint(frame, &rows, cursor).map(drop),
+        Notice::Keep => Ok(()),
     }
 }
 
@@ -329,26 +392,46 @@ pub(crate) struct Writer {
 }
 
 impl Writer {
-    /// Start the thread that writes the frames with `painter`.
-    pub(crate) fn start<T: Tty + Send + 'static>(mut painter: Painter<T>) -> io::Result<Self> {
+    /// Start the thread that writes the frames with `painter`. With `keys`,
+    /// it also shows that keys wait while no frame comes (`waiting.rs`).
+    pub(crate) fn start<T: Tty + Send + 'static>(mut painter: Painter<T>, keys: Option<Arc<KeyCount>>) -> io::Result<Self> {
         let shared = Arc::new(Shared::default());
         let theirs = shared.clone();
         let thread = std::thread::Builder::new().name("paw-terminal".into()).spawn(move || {
             let mut drawing = None;
             let mut rows = Vec::new();
+            let mut cursor = None;
+            let mut waiting = Waiting::default();
+            let start = Instant::now();
             loop {
-                let (cursor, repaint) = {
-                    let mut slot = theirs.slot();
-                    while !slot.fresh && !slot.closed {
-                        slot = theirs.changed.wait(slot).unwrap_or_else(PoisonError::into_inner);
+                let due = waiting.due().map(|due| start + due);
+                let (slot, woke) = theirs.wait(due);
+                let repaint = match woke {
+                    Woke::Closed => break,
+                    Woke::Look => {
+                        drop(slot);
+                        let notice = keys.as_ref().map_or(Notice::Keep, |keys| waiting.look(keys.now(), start.elapsed()));
+                        if let Some(grid) = &drawing
+                            && let Err(err) = paint_notice(&mut painter, grid, notice, cursor)
+                        {
+                            theirs.slot().failed = Some(err);
+                        }
+                        continue;
                     }
-                    if !slot.fresh {
-                        break;
+                    Woke::Frame => {
+                        let mut slot = slot;
+                        slot.fresh = false;
+                        slot.newest.take(&mut drawing, &mut rows);
+                        cursor = slot.cursor;
+                        std::mem::take(&mut slot.repaint)
                     }
-                    slot.fresh = false;
-                    slot.newest.take(&mut drawing, &mut rows);
-                    (slot.cursor, std::mem::take(&mut slot.repaint))
                 };
+                if waiting.framed()
+                    && drawing.as_ref().is_some_and(|grid| rows.len() == usize::from(grid.height))
+                    && let Some(last) = rows.last_mut()
+                {
+                    *last = true;
+                }
                 if repaint {
                     painter.forget();
                 }
@@ -361,6 +444,11 @@ impl Writer {
             painter.finish();
         })?;
         Ok(Self { shared, thread: Some(thread) })
+    }
+
+    /// A handle that wakes the thread after a key was sent.
+    pub(crate) fn nudge(&self) -> Nudge {
+        Nudge(Arc::clone(&self.shared))
     }
 
     /// Give the thread `grid` to write, in place of a frame that it did not
@@ -404,6 +492,7 @@ mod tests {
     use std::fs::File;
     use std::os::unix::fs::OpenOptionsExt;
     use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::time::Duration;
 
     use paw_test_support::pty;
     use paw_test_support::terminal::{read_in_background, wait_for};
@@ -487,7 +576,7 @@ mod tests {
         let (opener, gate) = channel();
         let (frames, written) = channel();
         let tty = Gated { pending: Vec::new(), started, gate, frames, size: (4, 1) };
-        let writer = Writer::start(Painter::new(tty, (4, 1), false, false, None)).expect("a thread");
+        let writer = Writer::start(Painter::new(tty, (4, 1), false, false, None), None).expect("a thread");
         let open = opener;
 
         writer.send(&filled(4, 1, 'a'), None).expect("no failed write");
@@ -505,6 +594,97 @@ mod tests {
         assert!(first.contains("aaaa"), "the first frame: {first:?}");
         assert!(next.contains("dddd"), "the next frame is the newest: {next:?}");
         assert!(!next.contains("bbbb") && !next.contains("cccc"), "no frame between them: {next:?}");
+    }
+
+    /// A terminal that sends the bytes of each flush to the test.
+    struct Told(Sender<String>);
+
+    impl Write for Told {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            let _ = self.0.send(String::from_utf8_lossy(buf).into_owned());
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Tty for Told {
+        fn size(&self) -> Option<(u16, u16)> {
+            Some((20, 2))
+        }
+    }
+
+    /// How long a test waits for the next write before it fails: the
+    /// stall guard of a thread that writes nothing more.
+    const STALL: Duration = Duration::from_secs(20);
+
+    /// Read what `told` writes until `done` holds for it.
+    fn until(told: &Receiver<String>, what: &str, done: impl Fn(&str) -> bool) -> String {
+        let mut text = String::new();
+        while !done(&text) {
+            let Ok(more) = told.recv_timeout(STALL) else { panic!("no write of {what}: {text:?}") };
+            text.push_str(&more);
+        }
+        text
+    }
+
+    /// A writer of a terminal of 20 by 2 that counts `keys`, and that shows
+    /// a frame of `a` first.
+    fn counting() -> (Writer, Receiver<String>, Arc<KeyCount>) {
+        let (tell, told) = channel();
+        let keys = Arc::new(KeyCount::default());
+        let writer = Writer::start(Painter::new(Told(tell), (20, 2), false, false, None), Some(keys.clone())).expect("a thread");
+        writer.send(&filled(20, 2, 'a'), None).expect("no failed write");
+        until(&told, "the frame", |text| text.contains(&"a".repeat(20)));
+        (writer, told, keys)
+    }
+
+    /// Send `count` keys that the kernel does not take, and wait for the notice.
+    fn keys_wait(writer: &Writer, told: &Receiver<String>, keys: &KeyCount, count: u64) {
+        for _ in 0..count {
+            keys.sent();
+            writer.nudge().ring();
+        }
+        let words = if count == 1 { "1 key waiting".to_owned() } else { format!("{count} keys waiting") };
+        until(told, "the notice", |text| text.contains(&words));
+    }
+
+    #[test]
+    fn keys_that_wait_while_no_frame_comes_show_until_the_kernel_takes_them() {
+        let (writer, told, keys) = counting();
+        keys_wait(&writer, &told, &keys, 2);
+        keys.taken();
+        keys.taken();
+        let after = until(&told, "the bottom row again", |text| text.contains("aaaa"));
+        assert!(!after.contains("waiting"), "the notice goes: {after:?}");
+    }
+
+    #[test]
+    fn keys_typed_faster_than_a_look_still_show_the_notice() {
+        let (writer, told, keys) = counting();
+        let mut text = String::new();
+        for _ in 0..400 {
+            keys.sent();
+            writer.nudge().ring();
+            if let Ok(more) = told.recv_timeout(Duration::from_millis(10)) {
+                text.push_str(&more);
+            }
+            if text.contains("keys waiting") {
+                return;
+            }
+        }
+        panic!("a key every 10 ms for 4 s, and no notice: {text:?}");
+    }
+
+    #[test]
+    fn a_frame_with_the_same_bottom_row_writes_over_the_notice() {
+        let (writer, told, keys) = counting();
+        keys_wait(&writer, &told, &keys, 1);
+        writer.send(&filled(20, 2, 'a'), None).expect("no failed write");
+        let after = until(&told, "the bottom row of the frame", |text| text.contains("aaaa"));
+        assert!(!after.contains("waiting"), "the frame writes over the notice: {after:?}");
     }
 
     /// The side of a pseudo-terminal that paw writes to, at the size that
@@ -531,7 +711,7 @@ mod tests {
     fn a_pseudo_terminal_that_is_not_read_does_not_stop_the_frames_that_come() {
         let (master, path) = pty::pty();
         let slave = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NOCTTY).open(path).expect("the slave side");
-        let writer = Writer::start(Painter::new(Slave(slave), (200, 100), false, false, None)).expect("a thread");
+        let writer = Writer::start(Painter::new(Slave(slave), (200, 100), false, false, None), None).expect("a thread");
 
         for letter in 'a'..='t' {
             writer.send(&filled(200, 100, letter), None).expect("no failed write");
@@ -545,7 +725,7 @@ mod tests {
     #[test]
     fn the_last_frame_sent_before_the_end_is_written() {
         let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((4, 1))) };
-        let mut writer = Writer::start(Painter::new(tty.clone(), (4, 1), false, false, None)).expect("a thread");
+        let mut writer = Writer::start(Painter::new(tty.clone(), (4, 1), false, false, None), None).expect("a thread");
 
         writer.send(&filled(4, 1, 'a'), None).expect("no failed write");
         writer.close();
@@ -603,7 +783,7 @@ mod tests {
         let (opener, gate) = channel();
         let (frames, written) = channel();
         let tty = Gated { pending: Vec::new(), started, gate, frames, size: (4, 3) };
-        let writer = Writer::start(Painter::new(tty, (4, 3), false, false, None)).expect("a thread");
+        let writer = Writer::start(Painter::new(tty, (4, 3), false, false, None), None).expect("a thread");
         let open = opener;
         let mut first = filled(4, 3, 'a');
         first.clear_written();

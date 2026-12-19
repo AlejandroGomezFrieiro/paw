@@ -8,7 +8,9 @@
 //! is [`reactor::Reactor::turn`].
 
 mod audio_watch;
+mod key_count;
 pub(crate) use audio_watch::{AudioWatch, COUNTERS as AUDIO_COUNTERS};
+pub use key_count::{KeyCount, Keys};
 mod reactor;
 mod turn_end;
 pub(crate) use turn_end::{TurnEnd, Work};
@@ -154,6 +156,12 @@ impl KernelMsg {
             _ => None,
         }
     }
+
+    /// Whether this message is a key of the program's terminal, which
+    /// [`KeyCount`] counts.
+    pub(crate) fn is_key(&self) -> bool {
+        matches!(self, Self::Input(InputEvent::Key(_)))
+    }
 }
 
 /// The sending end of the kernel's channel, for other threads: a message
@@ -162,15 +170,34 @@ impl KernelMsg {
 pub struct KernelSender {
     tx: Sender<KernelMsg>,
     bell: paw_engine::Bell,
+    keys: Arc<KeyCount>,
 }
 
 impl KernelSender {
     /// Send a message to the kernel and wake its loop. An error gives the
     /// message back when the kernel is gone.
     pub fn send(&self, msg: KernelMsg) -> Result<(), SendError<KernelMsg>> {
+        self.count(&msg);
         self.tx.send(msg)?;
         self.bell.ring();
         Ok(())
+    }
+
+    /// The keys sent to the kernel and taken by it.
+    pub fn keys(&self) -> Arc<KeyCount> {
+        Arc::clone(&self.keys)
+    }
+
+    pub(crate) fn key_count(&self) -> &KeyCount {
+        &self.keys
+    }
+
+    /// Count `msg` as sent, when it is a key. A message that does not go
+    /// through [`KernelSender::send`] counts here before the kernel takes it.
+    pub(crate) fn count(&self, msg: &KernelMsg) {
+        if msg.is_key() {
+            self.keys.sent();
+        }
     }
 }
 
@@ -179,7 +206,7 @@ impl KernelSender {
     /// A sender to no kernel: for a test of a connection that asks the
     /// kernel nothing.
     pub(crate) fn to_nowhere() -> Self {
-        Self { tx: channel().0, bell: paw_engine::Bell::none() }
+        Self { tx: channel().0, bell: paw_engine::Bell::none(), keys: Arc::default() }
     }
 }
 
@@ -264,7 +291,7 @@ impl Kernel {
         let mode = if opts.clock.is_manual() { crate::jobs::Mode::Stepped } else { crate::jobs::Mode::Threads };
         session.set_doorbell(waiter.doorbell().clone(), mode);
         let (tx, rx) = channel();
-        let tx = KernelSender { tx, bell: waiter.doorbell().bell(Woken::MESSAGES) };
+        let tx = KernelSender { tx, bell: waiter.doorbell().bell(Woken::MESSAGES), keys: Arc::default() };
         let clients = Clients::default();
         // MIDI input goes straight to the engine; scripts hear of it here,
         // also in a turn of a script that waits (`paw.wait`).

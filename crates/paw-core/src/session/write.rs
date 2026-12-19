@@ -13,6 +13,9 @@
 //!   again: the lane is joined back to what it held before.
 //! - `write` holds everything the part's lanes move from where playback
 //!   began, moved or not.
+//!
+//! The stop writes what is held up to where the song stops, so a move in
+//! the turn of the stop is in its lane too, in the undo step of its pass.
 #![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::time::Duration;
@@ -254,6 +257,17 @@ impl Session {
         self.writing.wrote |= self.doc.undo.edits != edits;
     }
 
+    /// Write what is held up to where the song stops, before it stops:
+    /// a move in the turn of the stop, or in a turn of keys typed ahead
+    /// with the stop, is in the lane and not only on the control. In touch
+    /// mode each control is let go there, as if its moment had passed.
+    pub(super) fn write_automation_at_stop(&mut self) {
+        for latch in &mut self.writing.latched {
+            latch.let_go = true;
+        }
+        self.write_automation();
+    }
+
     /// Open the undo step of what this turn writes, before its first write.
     /// An edit of this turn that a command or a key made, and that is not a
     /// move of a control, is the user's own step, so it is closed first.
@@ -387,10 +401,13 @@ impl Session {
     }
 
     /// A control in touch mode was let go: write up to here, then join the
-    /// lane back to what it held before it was touched.
+    /// lane back to what it held before it was touched. A control that was
+    /// moved and let go before a turn wrote it is written here first.
     fn release_latch(&mut self, latch: &mut Latch, now: f64) -> Result<()> {
+        if latch.last.is_none() {
+            self.write_latch(latch, now)?;
+        }
         let Some((from, _)) = latch.last else {
-            // Never written: nothing to join.
             return Ok(());
         };
         if now < from {
@@ -408,7 +425,9 @@ impl Session {
             .unwrap_or(latch.before);
         let mut points = self.doc.lane_points(lane)?.to_vec();
         points.retain(|(beat, _)| !(*beat > from && *beat <= back));
-        points.push((now, latch.value));
+        if now > from {
+            points.push((now, latch.value));
+        }
         points.push((back, to));
         self.lane_set_points(lane, points, false)
     }
@@ -455,6 +474,34 @@ mod tests {
         session.set_now(at(400) + TOUCH_RELEASE);
         session.write_automation();
         assert!(session.writing.latched.is_empty(), "a pause of {TOUCH_RELEASE:?} lets it go");
+    }
+
+    #[test]
+    fn a_control_let_go_before_any_turn_wrote_it_is_written_and_joined_back() {
+        let (mut session, part) = touching();
+        session.set_now(ScheduleTime::from_start(Duration::ZERO));
+        session.automation_hold(part, Target::Volume, true);
+        set(&mut session, part, json!({ "volume": -6.0 }));
+        session.automation_hold(part, Target::Volume, false);
+        session.write_automation();
+        let lane = session.doc.project.part(part).unwrap().curve_for(&Target::Volume).map(|lane| lane.id);
+        let points = lane.map(|lane| session.doc.lane_points(lane).unwrap().to_vec());
+        assert_eq!(
+            points,
+            Some(vec![(0.0, 0.0), (0.0, -6.0), (RETURN, 0.0)]),
+            "the value before, the move at the playhead, then back to the value before"
+        );
+    }
+
+    #[test]
+    fn a_stop_with_no_control_held_writes_nothing_and_makes_no_step() {
+        let (mut session, part) = touching();
+        session.checkpoint();
+        let before = session.doc.undo.history.current();
+        session.stop();
+        session.checkpoint();
+        assert!(session.doc.project.part(part).unwrap().curve_for(&Target::Volume).is_none(), "no lane");
+        assert_eq!(session.doc.undo.history.current(), before, "no undo step");
     }
 
     #[test]

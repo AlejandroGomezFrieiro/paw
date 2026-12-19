@@ -139,7 +139,7 @@ pub(crate) fn attach(options: &Attach) -> Result<()> {
     let typed = incoming.clone();
     let no_log = capture_output(LogStart::Append);
     let (mut screen, width, height) =
-        terminal::Terminal::start(move |event| typed.send(Incoming::Typed(event)).is_ok())?;
+        terminal::Terminal::start(move |event| typed.send(Incoming::Typed(event)).is_ok(), None)?;
     give_back_on_panic();
     let events = std::mem::replace(&mut connection.events, std::sync::mpsc::channel().1);
     // Ends when the connection does (its reader drops the sender) or when

@@ -213,6 +213,7 @@ impl Session {
         if !self.play.playing {
             return;
         }
+        self.write_automation_at_stop();
         // The song stops where it is now. The engine stops at the start of
         // its next block, which can be one block further on: a seek puts it
         // back here, and until the engine has made it, `position` reads
