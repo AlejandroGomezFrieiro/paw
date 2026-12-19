@@ -115,7 +115,7 @@ local record Inspector is contracts.View
   rows: function(self: Inspector): {Row}
   set_row: function(self: Inspector, index: integer)
   to_heading: function(self: Inspector, index: integer)
-  step_node: function(self: Inspector, dir: integer): boolean
+  step_node: function(self: Inspector, dir: integer): string
   show: function(self: Inspector, device: integer, key?: string): integer
   set_pin: function(self: Inspector, part: integer)
   adjust: function(self: Inspector, steps: number)
@@ -415,24 +415,30 @@ end
 
 --- Put the cursor of the graph on the node after (`dir` 1) or before
 --- (-1) its node, in the order of `w` in the devices view, and its first
---- row at the top of the list. False when there is no such node.
-function view:step_node(dir: integer): boolean
+--- row at the top of the list. Nil when it moved, else what stops it: the
+--- end of the graph, or a cursor on a node that `w` does not stop on (in
+--- a closed rack).
+function view:step_node(dir: integer): string
   local target: integer
+  local found = false
   on_graph(
     function()
       local cursor = graph:cursor_id()
-      for i, id in ipairs(graph:stops()) do
+      local stops = graph:stops()
+      for i, id in ipairs(stops) do
         if id == cursor then
-          target = graph:stops()[i + dir]
+          found, target = true, stops[i + dir]
         end
       end
     end
   )
+  if not found then
+    return "the cursor of the devices graph is on a node that `w` does not go to, in a closed rack: open the rack in the devices view"
+  end
   if not target then
-    return false
+    return dir > 0 and "the last device of the part" or "the first device of the part"
   end
   self:to_heading(self:show(target))
-  return true
 end
 
 -- Another project can have a node with the same id: its cursor starts

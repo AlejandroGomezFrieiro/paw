@@ -503,6 +503,10 @@ test(
       eq(paw.ui.float and paw.ui.float.name, "export.plan", ":w over a file that is there shows the plan of " .. ext)
       T.keys("y")
       eq(T.read_file(dir .. "/out2." .. ext):sub(1, #head), head, "y in the plan replaces the " .. ext)
+      T.write_file(dir .. "/out2." .. ext, "old")
+      T.keys(":w! " .. dir .. "/out2." .. ext .. "<CR>")
+      eq(paw.ui.float, nil, ":w! shows no plan")
+      eq(T.read_file(dir .. "/out2." .. ext):sub(1, #head), head, ":w! replaces the " .. ext)
     end
     paw.commands.exec("export " .. dir .. "/ref.dawproject embed=false")
     local files = paw.zip.read(T.read_file(dir .. "/ref.dawproject"))

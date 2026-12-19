@@ -122,37 +122,86 @@ local function letter_index(name: string): integer
 end
 
 --- The name of `pitch` written with the letter `letter` and the
---- accidentals that it needs, or its plain name when that takes more
---- than two.
+--- accidentals that it needs, or nil when that takes more than two.
 local function spelled(pitch: integer, letter: integer): string
   local shift = (pitch - LETTER_PCS[letter + 1] + 6) % 12 - 6
   if shift < -2 or shift > 2 then
-    return paw.music.name(pitch)
+    return nil
   end
   local marks = shift < 0 and ("b"):rep(-shift) or ("#"):rep(shift)
   return LETTER_NAMES[letter + 1] .. marks .. tostring(math.floor((pitch - shift) / 12) - 1)
 end
 
---- The names of a chord's notes, each written with the letter of its
---- place above the root (a third two letters up), so that Cmaj7 is
---- C E G B and Adim is A C Eb. Plain names when the chord has no letter.
-function M.spell(v: Voiced): {string}
-  local out: {string} = {}
+--- The names of the notes of `v` with its root written with the letter
+--- `root_letter`, each note with the letter of its place above the root.
+--- Nil when one note takes more than two accidentals.
+local function spelled_from(v: Voiced, root_letter: integer): {string}
   local above: {integer: boolean} = {}
   for _, p in ipairs(v.pitches) do
     above[pc(p - v.root)] = true
   end
   local diminished_seventh = above[3] and above[6] and above[9] and not above[10] and not above[11]
+  local out: {string} = {}
   for i, p in ipairs(v.pitches) do
-    if v.letter then
-      local steps = pc(p - v.root)
-      local up = (steps == 9 and diminished_seventh) and 6 or LETTER_STEPS[steps]
-      out[i] = spelled(p, (v.letter + up) % 7)
-    else
-      out[i] = paw.music.name(p)
+    local steps = pc(p - v.root)
+    local up = (steps == 9 and diminished_seventh) and 6 or LETTER_STEPS[steps]
+    out[i] = spelled(p, (root_letter + up) % 7)
+    if not out[i] then
+      return nil
     end
   end
   return out
+end
+
+--- The letters that can write the root of `v`: its own letter first, then
+--- the others by the fewest accidentals.
+local function root_letters(v: Voiced): {integer}
+  local out: {integer} = {v.letter}
+  local others: {integer} = {}
+  for letter = 0, 6 do
+    if letter ~= v.letter and spelled(v.root, letter) then
+      others[#others + 1] = letter
+    end
+  end
+  local function marks(letter: integer): integer
+    return math.abs((v.root - LETTER_PCS[letter + 1] + 6) % 12 - 6)
+  end
+  table.sort(others, function(a: integer, b: integer): boolean return marks(a) < marks(b) end)
+  for _, letter in ipairs(others) do
+    out[#out + 1] = letter
+  end
+  return out
+end
+
+--- The names of a chord's notes and the letter of its root. Each note
+--- is written with the letter of its place above the root (a third two
+--- letters up), so that Cmaj7 is C E G B and Adim is A C Eb. When one note
+--- needs more than two accidentals, the whole chord is written from the
+--- root's other letter (Fb major as E G# B), so a chord keeps one
+--- spelling. Plain names when the chord has no letter.
+local function spelling(v: Voiced): {string}, integer
+  if v.letter then
+    for _, letter in ipairs(root_letters(v)) do
+      local names = spelled_from(v, letter)
+      if names then
+        return names, letter
+      end
+    end
+  end
+  local out: {string} = {}
+  for i, p in ipairs(v.pitches) do
+    out[i] = paw.music.name(p)
+  end
+  return out, nil
+end
+
+--- The names of a chord's notes, each written with the letter of its
+--- place above the root (a third two letters up), so that Cmaj7 is
+--- C E G B and Adim is A C Eb. A chord that would need more than two
+--- accidentals on a note is written from the other letter of its root.
+--- Plain names when the chord has no letter.
+function M.spell(v: Voiced): {string}
+  return (spelling(v))
 end
 
 --- The quality of a suffix, or nil.
@@ -439,8 +488,9 @@ function M.parse(text: string, key?: Key, near?: integer): Voiced, string
     v.name = v.name or paw.harmony.chord_name(chord, key)
     v.roman = v.roman or paw.harmony.chord_roman(chord, key)
   end
-  if v.name and v.letter then
-    v.name = v.name:gsub("^[A-G][#b]?", (spelled(v.root, v.letter):gsub("%-?%d+$", "")))
+  local _, root_letter = spelling(v)
+  if v.name and root_letter then
+    v.name = v.name:gsub("^[A-G][#b]?", (spelled(v.root, root_letter):gsub("%-?%d+$", "")))
   end
   v.name = v.name or (v.roman and table.concat(M.spell(v), " ")) or text
   return v

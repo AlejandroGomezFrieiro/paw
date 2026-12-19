@@ -137,10 +137,11 @@ local function by_device(dir: integer): contracts.KeyFn
       elseif dir < 0 and first and first > 1 then
         target = (span_of(first - 1))
       end
+      local stopped = not target and panel:step_node(dir)
       if target then
         panel:to_heading(target)
-      elseif not panel:step_node(dir) then
-        return paw.notify(dir > 0 and "the last device of the part" or "the first device of the part", "warn")
+      elseif stopped then
+        return paw.notify(stopped, "warn")
       end
     end
   end

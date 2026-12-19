@@ -472,6 +472,26 @@ test(
     eq(panel:node().node.kind, "split", "w after the last device of the series goes to the rack")
     T.keys("20w")
     eq(T.message(), "the last device of the part", "and at the end it says so")
+    local graph = paw.ui.views:get("devices")
+    local win = paw.layout.find(paw.ui.layout, "devices", true)
+    local function close_on_comp()
+      for _, id in ipairs(graph:stops()) do
+        graph.open[id] = false
+      end
+      graph.cursor = comp.id
+    end
+    if win then
+      paw.layout.within(win, close_on_comp)
+    else
+      close_on_comp()
+    end
+    panel:show(comp.id)
+    T.keys("w")
+    eq(
+      T.message():find("in a closed rack", 1, true) ~= nil,
+      true,
+      "a cursor inside a closed rack says so: " .. T.message()
+    )
   end
 )
 

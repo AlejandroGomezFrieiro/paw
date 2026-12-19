@@ -58,7 +58,8 @@ files (see MIDI files). An ending of another program's file, such as
 `:help formats` for the list). Before it replaces a file of another
 program that is there, outside `renders/`, paw shows the plan, as for a
 sound file or a MIDI file: press `y`, or type `:export!`. `:w song.rpp`
-over a file that is there shows the same plan.
+over a file that is there shows the same plan, and `:w! song.rpp`
+replaces it with no plan.
 
 ### The words
 
