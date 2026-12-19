@@ -68,6 +68,17 @@ function M.device_of(part_id)
   end
 end
 
+--- The part of a `part.*` or `lane.*` event, or of a `device.*` event when
+--- `device` is true, or nil when the event names none. A device event
+--- without a part (`device.added_by_hand`) names the device: its part
+--- comes from the project.
+function M.event_part(event, device)
+  if not event then return nil end
+  if event.part or not device then return event.part or event.id end
+  local ok, part = pcall(api.device_get, event.id, "part")
+  return ok and part or nil
+end
+
 --- Whether an edit of the part `part_id` (and of its clip `clip_id`) can
 --- change what the engine sings: the part is a vocal part, or was one when
 --- the engine last heard, or the clip was on one. An edit that names no

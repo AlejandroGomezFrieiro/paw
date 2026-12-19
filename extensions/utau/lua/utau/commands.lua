@@ -136,8 +136,16 @@ command("utau.phonemizer", function(ctx)
     return paw.notify("phonemizer: the singer's default")
   end
   if #utau.phonemizers == 0 then
+    if not query:find(".", 1, true) then
+      return paw.notify(
+        "the engine has listed no phonemizers yet, so `"
+          .. query
+          .. "` names none: give the whole id, as `OpenUtau.Plugin.Builtin.ArpasingPhonemizer`",
+        "warn"
+      )
+    end
     utau.configure(part, { phonemizer = query })
-    return paw.notify("phonemizer: " .. query .. " (the engine has listed no phonemizers yet to check it)")
+    return paw.notify("phonemizer: " .. query .. " (the engine has listed no phonemizers yet to check it)", "warn")
   end
   local found = utau.find_phonemizers(query, part)
   if #found == 0 then

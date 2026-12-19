@@ -19,9 +19,9 @@ utau.engine.reset_stale()
 paw.on("clip.*", function(event)
   if utau.concerns(event and event.part, event and event.id) then utau.schedule() end
 end)
-for _, pattern in ipairs({ "part.*", "device.*", "lane.*" }) do
+for pattern, device in pairs({ ["part.*"] = false, ["device.*"] = true, ["lane.*"] = false }) do
   paw.on(pattern, function(event)
-    if utau.concerns(event and (event.part or event.id)) then utau.schedule() end
+    if utau.concerns(utau.event_part(event, device)) then utau.schedule() end
   end)
 end
 for _, name in ipairs({ "project.changed", "project.loaded" }) do

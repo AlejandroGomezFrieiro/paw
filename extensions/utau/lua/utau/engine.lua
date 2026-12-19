@@ -19,6 +19,7 @@ local link -- { proc, listener, conn, path, chunks }
 --- The most time in ms that one pump gives the handlers. The frames that
 --- arrived after it wait for the next pump: a burst of messages (the
 --- phonemes and the audio of a whole song) never holds a key for long.
+--- One frame always runs to its end, so a slow handler can pass it.
 local PUMP_BUDGET_MS = 50
 --- The frames from the engine that no handler had yet, in order from
 --- `first` to `last`.
@@ -230,11 +231,16 @@ local function dispatch(frame)
   if handler then paw.try(handler, message, frame) end
 end
 
---- Put frames from the engine after the frames that wait.
+--- Put frames from the engine after the frames that wait. A Ping gets its
+--- Pong at once, so the engine does not take a burst for a hang.
 function M.receive(frames)
   for _, frame in ipairs(frames) do
-    queue.last = queue.last + 1
-    queue[queue.last] = frame
+    if frame.type == proto.type.Ping then
+      dispatch(frame)
+    else
+      queue.last = queue.last + 1
+      queue[queue.last] = frame
+    end
   end
 end
 

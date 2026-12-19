@@ -352,14 +352,14 @@ function M.attach()
     if event and not event.restored and not M.known[event.id] and not vocal(event.part) then return end
     on_change(event)
   end
-  local function on_part(event)
-    local part = event and (event.part or event.id)
+  local function on_part(event, device)
+    local part = utau().event_part(event, device)
     if part and not (vocal(part) or M.holds(part)) then return end
     on_change(event)
   end
   paw.on("clip.*", on_clip)
   paw.on("part.*", on_part)
-  paw.on("device.*", on_part)
+  paw.on("device.*", function(event) on_part(event, true) end)
   paw.on("edit.ripple", M.rippled)
   paw.on("project.loaded", function()
     M.kept = {}

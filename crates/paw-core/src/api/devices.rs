@@ -84,9 +84,10 @@ functions! {
     /// A device. Its parameters are those of the instance that the engine
     /// runs, so paw brings the engine up to date first: right after an
     /// undo the device would otherwise read as missing. With `key`, only
-    /// that entry of the table: this is quicker, because the table lists
-    /// each parameter of the device, and an entry that the project keeps
-    /// (`kind`, `meta`) does not bring the engine up to date.
+    /// that entry of the table. paw still reads the whole device, but makes
+    /// only that entry into Lua, where the whole table lists each parameter
+    /// twice. An entry that the project keeps (`kind`, `part`, `meta`) does
+    /// not bring the engine up to date, so it is much quicker.
     /// @type function(id: integer): types.Device
     fn device_get(lua, sh, id: Id, key: Option<String>) -> Raw {
         if !key.as_deref().is_some_and(is_project_entry) {

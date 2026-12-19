@@ -614,12 +614,22 @@ test(
   function()
     local _, clip = lead_in_roll()
     list_phonemizers()
-    T.keys(":utau.phonemizer DiffSingerEnglishPhonemizer<CR>\\wmi a-mor<CR>")
+    for i = 0, 3 do
+      clip:add_note({ pitch = 65, start = 3 + i / 4, length = 0.25 })
+    end
+    api.undo_checkpoint()
+    T.keys(":utau.phonemizer DiffSingerEnglishPhonemizer<CR>\\wte a-mor de co-ra-zon<CR>")
     T.settle()
-    eq(utau_problems("lyric%-language"), {
-      "lyric-language: `mi` is Spanish, and the phonemizer reads English: `:utau.phonemizer` changes it",
-      "lyric-language: `amor` is Spanish, and the phonemizer reads English: `:utau.phonemizer` changes it",
-    }, "one entry for each word")
+    local function says(word)
+      return "lyric-language: `"
+        .. word
+        .. "` is Spanish, and the phonemizer reads English: `:utau.phonemizer` changes it"
+    end
+    eq(
+      utau_problems("lyric%-language"),
+      { says("te"), says("amor"), says("de"), says("corazon") },
+      "one entry for each word"
+    )
     T.keys("0v$:note.set po=Spanish<CR>")
     T.settle()
     eq(
@@ -631,12 +641,41 @@ test(
     T.keys("u")
     T.settle()
     eq((clip:notes()[2].meta or {}).utau, nil, "one u takes the phonemizers of the notes back")
-    eq(#utau_problems("lyric%-language"), 2, "and the problems")
+    eq(#utau_problems("lyric%-language"), 4, "and the problems")
   end
 )
 
+--- The language that the words of a clip give, or nil when they do not
+--- tell for sure: songs of one language often have words of the other.
+local LANGUAGE_GUESSES = {
+  { "la la la", nil },
+  { "do re mi", nil },
+  { "na na na na", nil },
+  { "my café", nil },
+  { "José", nil },
+  { "Beyoncé is all I want", nil },
+  { "hoy soy muy", nil },
+  { "y", nil },
+  { "te amor de corazón", "ES" },
+  { "el amor es para siempre", "ES" },
+  { "the night is all we have", "EN" },
+}
+
+test("utau: the words of a clip tell Spanish from English only when they are sure", function()
+  load()
+  local sung = require("utau.sung")
+  for _, row in ipairs(LANGUAGE_GUESSES) do
+    local words = {}
+    for word in row[1]:gmatch("%S+") do
+      words[#words + 1] = word
+    end
+    eq(sung.latin_language(words), row[2], row[1])
+  end
+end)
+
 --- What `:utau.phonemizer` says and sets for a typed name, on a part with
---- the phonemizer of English of DiffSinger.
+--- the phonemizer of English of DiffSinger: the message, the phonemizer
+--- that it sets when not that one, and the engine's list when not LISTED.
 local PHONEMIZER_NAMES = {
   { "", "^phonemizer: DiffSinger English\n● DiffSingerEnglishPhonemizer  DiffSinger English %(EN%)\n" },
   { "spanish", "^phonemizer: DiffSinger Spanish$", LISTED[2].id },
@@ -646,6 +685,7 @@ local PHONEMIZER_NAMES = {
     "^`Phonemizer` names 2 phonemizers: DiffSingerEnglishPhonemizer, DiffSingerSpanishPhonemizer: give more",
   },
   { "Klingon", "^no phonemizer matches `Klingon`: `:utau.phonemizer` lists them$" },
+  { "Spanish", "^the engine has listed no phonemizers yet, so `Spanish` names none", nil, {} },
 }
 
 test("utau: :utau.phonemizer finds a phonemizer by a part of its name: listed, completed or typed", function()
@@ -662,6 +702,7 @@ test("utau: :utau.phonemizer finds a phonemizer by a part of its name: listed, c
   )
   for _, row in ipairs(PHONEMIZER_NAMES) do
     utau.configure(part.id, { phonemizer = LISTED[1].id })
+    utau.phonemizers = row[4] or LISTED
     T.keys(":utau.phonemizer " .. row[1] .. "<CR>")
     eq(paw.ui.message.text:find(row[2]) ~= nil, true, row[1] .. " says: " .. paw.ui.message.text)
     eq(utau.config(part.id).phonemizer, row[3] or LISTED[1].id, row[1] .. " sets")
