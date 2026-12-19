@@ -160,7 +160,7 @@ end
 M.bands = registry.new("bands", "bands under the ruler", {changed = function() api.ui_redraw() end})
 
 --- Make the frontend get the state of the project again, when nothing in the
---- project changed. This is for data that an extension adds to the state.
+--- project changed. Use it for data that an extension adds to the state.
 function M.refresh()
   M.bump()
   api.ui_redraw()
@@ -220,7 +220,7 @@ function M.band_state(): Bands
 end
 
 --- The candidates of a prompt, as the terminal shows them above the line.
---- These are the candidates in view around the selected one, as
+--- They are the candidates in view around the selected one, as
 --- `{ label, desc }`. `chosen` is the place of the selected candidate among
 --- them (0 for none).
 function M.completions(prompt: Prompt): Completions

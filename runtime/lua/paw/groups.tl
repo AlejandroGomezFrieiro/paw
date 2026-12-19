@@ -506,7 +506,7 @@ local function note(group: integer)
 end
 
 --- True if the faders of the members of a group are linked. When one moves,
---- the others move by the same number of dB. This is separate from the
+--- the others move by the same number of dB. The link is separate from the
 --- routing, which a group also has.
 function M.linked(group: PartRef): boolean
   return meta(id_of(group)).group_link == true

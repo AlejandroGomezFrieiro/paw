@@ -388,7 +388,7 @@ function M.open(ids: {integer}, active?: integer)
   changed()
 end
 
---- Edit the active clip alone. This is what paw does when you open a clip.
+--- Edit the active clip alone. paw does it when you open a clip.
 function M.only()
   if #others() == 0 then
     return
@@ -563,7 +563,7 @@ local function request(): context.Request
   return context.request(a, M.ids(), a.start + lo, a.start + hi, shown())
 end
 
---- The parts whose notes can show behind the notes of the roll. These are
+--- The parts whose notes can show behind the notes of the roll. They are
 --- the parts with MIDI clips (of the scope, in a narrowed window), but not the
 --- part of the active clip. `{ id, name, color, drums, on }` each. `on`
 --- tells if its notes show.
@@ -579,7 +579,7 @@ function M.show_part(id: integer, on?: boolean)
   changed()
 end
 
---- The context notes, in the beats of the roll. These are the notes of the
+--- The context notes, in the beats of the roll. They are the notes of the
 --- other clips of the active clip's part, and of the clips of the shown
 --- parts (not the editable clips), that sound in the range of the editable
 --- clips. Each is `{ pitch, start, length, velocity, clip, part, color }`,

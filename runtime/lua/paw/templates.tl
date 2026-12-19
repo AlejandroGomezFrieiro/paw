@@ -501,7 +501,7 @@ end
 --- Share the thing at `from` (`from.node`) with the place `to`, in one
 --- undo step: when it follows no definition, it becomes the first
 --- instance of a new definition `name` of `kind`; then a linked instance
---- of its definition goes at `to`. This is the one path that links a
+--- of its definition goes at `to`. It is the one path that links a
 --- thing of the song, as `link` is for a template.
 function M.share(
   kind: string, name: string, from: contracts.TemplateAt, to: contracts.TemplateAt

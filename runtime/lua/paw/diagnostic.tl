@@ -1182,7 +1182,7 @@ function M.status(): {contracts.Piece}
   return pieces
 end
 
---- The marks of the window in its piano roll for a clip. These are the
+--- The marks of the window in its piano roll for a clip. They are the
 --- notes that diagnostics are about, by place from 0. Each has its worst
 --- severity, the messages about it and the titles of its fixes.
 function M.roll_marks(id: integer): {RollMark}

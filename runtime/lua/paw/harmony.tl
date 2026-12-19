@@ -611,7 +611,7 @@ local function part_of(part: integer | types.Part): types.Part
   return api.part_get(part)
 end
 
---- The range of the music for a part, `{ low, high, name }`. This is the
+--- The range of the music for a part, `{ low, high, name }`. It is the
 --- range of the part (`part.meta.range = { low, high }`). If not, paw
 --- guesses it from the words of its name and the names of its devices. If
 --- not, it is C3 to C6.
@@ -732,7 +732,7 @@ end
 --- bound that is left out is open, and with no `range` the list is the
 --- whole song. The list does not contain muted clips and parts, parts that a
 --- solo leaves silent, takes that do not play, or notes that a trim of the
---- edges of the clip hides. This is what sounds, for the reading and for
+--- edges of the clip hides. The list is what sounds, for the reading and for
 --- snippets. Each call makes a new list, so give a range where the song is
 --- long. The context notes of the piano roll, `paw.roll_clips.context`, are
 --- what the roll shows, in its own beats, and only of the parts selected to

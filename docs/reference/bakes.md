@@ -37,7 +37,7 @@ themselves, see [Stretched and repeating clips](stretch.md).
   from the old bytes are stale. `:bakes` marks such a bake with
   `(stale, its file changed)`, and the clip plays its rough preview until
   paw makes it again. The new bake follows the rules of the next section.
-- paw writes kept bakes only into the bake cache, never into the folder
+- paw writes kept bakes only into the bake cache, and so not into the folder
   of the project.
 
 ## Opening a project

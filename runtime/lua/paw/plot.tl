@@ -267,7 +267,7 @@ function M.curve(g: Painter, px: Pixels, opts: CurveOptions): ToX, ToY
   return X, Y
 end
 
---- The part of a strip to draw, in pixels from its left. This is the part
+--- The part of a strip to draw, in pixels from its left. It is the part
 --- that shows (`px.view`, all of it when all of it shows) and the width of
 --- a piece on each side. It is in whole pieces of `step` pixels from the
 --- left edge of the strip. So a piece is the same at each scroll

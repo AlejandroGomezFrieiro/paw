@@ -1614,7 +1614,7 @@ local function held_dir(): string
   return dir
 end
 
---- The parts of the rest of the song that paw can freeze for a scope. These
+--- The parts of the rest of the song that paw can freeze for a scope. They
 --- are the parts outside it at the top of their branch (a whole group, not
 --- its members). They are not the parts that the sound of the scope goes
 --- through (its groups, and a bus that its sends reach). They are not empty.
@@ -1696,7 +1696,7 @@ local function render_part(id: integer)
   end
 end
 
---- Tell the engine what the rest of the song does for a scope. This is the
+--- Tell the engine what the rest of the song does for a scope. It is the
 --- scope of the tab in front, which the last seat to change tabs (a
 --- terminal or a window) selected.
 function M.apply(s?: Scope | integer)

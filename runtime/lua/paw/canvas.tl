@@ -883,7 +883,7 @@ end
 
 --- True if a graphical frontend shows a view. The view is in a separate
 --- window, or docked where the screen of the seat is the main area of a
---- frontend. That is a frontend that told its size to `paw.panes`, or the
+--- frontend. Such a frontend told its size to `paw.panes`, or the
 --- frontend of the instance when there is no terminal.
 function M.shown(name: string): boolean
   if M.open_views[name] then
@@ -1141,7 +1141,7 @@ end
 --- and on each call while the song plays. The result is `{ same = true }` when the drawing is
 --- the same as the last drawing. `window` keeps the last drawing. The view
 --- in a separate window has a line below it for prompts, messages and the
---- keys of the view. This is not so when the frontend draws a status line
+--- keys of the view. It does not have that line when the frontend draws a status line
 --- there itself (`opts.status`). paw sends the windows of a graphical
 --- frontend as scenes (`paw.ui.render_scene`).
 function M.paint_cells(name: string, window: OpenView, width: number, height: number, opts: PaintOptions): Drawing

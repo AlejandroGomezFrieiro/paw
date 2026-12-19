@@ -141,5 +141,5 @@ paw.harmony.provide("my-analysis", nil)   -- removed
 `paw.harmony.range(part)` is the range of the music for the part, and it comes from the first of the following that applies.
 
 1. `part.meta.range = { low, high }`, if it is set.
-2. A range from words in the names of the part and its devices, for example bass (E1 to G3), guitar, strings, voices by part, woodwinds and brass. These are the ranges of MIDI LSP, made smaller to where the instrument sounds well.
+2. A range from words in the names of the part and its devices, for example bass (E1 to G3), guitar, strings, voices by part, woodwinds and brass. The ranges are those of MIDI LSP, made smaller to where the instrument sounds well.
 3. C3 to C6.

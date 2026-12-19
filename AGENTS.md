@@ -90,9 +90,9 @@ change a contract. A contract is a trait, a saved type, a file format, a
 - The container is a **part**, and a row inside a part is a **lane**.
   The code, the API, the files and the user pages use these words. Do
   not use the word "track" for the container. The word "track" stays
-  only in its other senses: a track of a MIDI file, the sound track of
-  a video, a track of another program or file format, and to track a
-  value. the rule `part` of `tools/lint.lua` checks this, and its
+  only in its other senses. These are a track of a MIDI file, the sound
+  track of a video, and a track of another program or file format. They
+  are also the verb to track a value. the rule `part` of `tools/lint.lua` checks this, and its
   allow-list `tools/lint/part-allowed.txt` gives the reason for each exception.
 
 ## Documentation
@@ -100,11 +100,11 @@ change a contract. A contract is a trait, a saved type, a file format, a
 - Each page is one of the four kinds of Diátaxis, in `docs/tutorials`,
   `docs/how-to`, `docs/reference` or `docs/explanation`.
   [docs/README.md](docs/README.md) lists them.
-- External text is for the users of paw: `README.md`, `docs/`, the
+- External text is for the users of paw. It is `README.md`, `docs/`, the
   READMEs and `doc/` pages of the extensions and the crates, the tutor's
   lessons, and the doc comments of the API. It follows `plain-writing`
   and its `PAW.md`. The user guide is for musicians first.
-- Internal text is for the people and agents that change paw: this
+- Internal text is for the people and agents that change paw. It is this
   file, `.claude/`, `bench/`, tickets, designs, the architecture
   documentation, the other code comments, commit messages and replies in
   chat. It is in ASD-STE100 Simplified Technical English.
@@ -114,9 +114,9 @@ change a contract. A contract is a trait, a saved type, a file format, a
 - Each fact is true: examine the code, or run paw. The steps of a guide
   have a test in `tests/guides*.lua`.
 - A change of a behavior, a format, a file, a command, a key or an
-  option changes each page that tells about it, in the same commit.
+  option changes each page that tells about it. Do it in the same commit.
   Search `README.md`, `AGENTS.md`, `docs/`, `bench/`, the READMEs and
-  `doc/` pages, and `.claude/skills` for the old words, and give the
+  `doc/` pages, and `.claude/skills` for the old words. Give the
   search in your report.
 - Never edit a generated file. `docs/reference/api.md` comes from the
   doc comments (`tools/apidoc.lua`), and `docs/tutorials/course` from the

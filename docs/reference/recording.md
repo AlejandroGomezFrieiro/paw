@@ -80,7 +80,7 @@ graphical window) lists all the inputs of a part:
   behavior off, and the project does not change.
 - **A part that always plays the keyboard.** A script can give a part
   to `paw.api.engine_follow_always`, and [step input](piano-roll.md#step-input)
-  gives it the part of the active clip while it's on. That part plays MIDI
+  gives it the part of the active clip while it's on. The part plays MIDI
   input even while another part is armed, in place of the part of the
   cursor, and it records nothing. The armed part still plays and records
   the input.

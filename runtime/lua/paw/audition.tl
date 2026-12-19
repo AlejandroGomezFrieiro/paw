@@ -329,7 +329,7 @@ function M.builtin(part?: integer, at?: number): Built
   return {notes = notes, length = 4, label = "a built-in phrase in " .. paw.harmony.key_name(key)}
 end
 
---- What a part plays around the cursor, as a phrase. This is the bar of
+--- What a part plays around the cursor, as a phrase. It is the bar of
 --- its MIDI clip at the cursor. If not, it is the last bar with notes before
 --- the cursor. If not, it is the first bar with notes. It is `builtin` when
 --- the part has no notes. `{ notes, length, label, at }`.

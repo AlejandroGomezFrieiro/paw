@@ -813,7 +813,7 @@ end
 M.same = same
 
 --- The changes that the lines ask for, compared with the data that paw
---- read. These are the lines that paw cannot read, and the items deleted,
+--- read. They are the lines that paw cannot read, and the items deleted,
 --- changed (with the fields that changed), copied and added. It also tells if the kept items
 --- are in a different order.
 function M.changes(buf: TextBuffer): contracts.TextChanges<Fields>
