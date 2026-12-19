@@ -644,6 +644,56 @@ test(
   end
 )
 
+test("each=group puts a part that plays into another part in the file of that part, or names it as left out", function()
+  local s = song()
+  local empty = paw.add_part({ name = "Empty" })
+  local sub = T.tone("Sub", 8, "A1")
+  local rows = {
+    {
+      "into a part with no clips",
+      function() s.bass.output = empty end,
+      { "Drums | Kick, Snare", "Empty | Bass", "Sub | Sub" },
+      { "Keys, muted" },
+    },
+    {
+      "into a part with clips",
+      function() s.bass.output = sub end,
+      { "Drums | Kick, Snare", "Sub | Sub, Bass" },
+      { "Keys, muted" },
+    },
+    {
+      "into a muted part",
+      function()
+        s.bass.output = sub
+        sub.mute = true
+      end,
+      { "Drums | Kick, Snare" },
+      { "Keys, muted", "Sub, muted", "Bass, plays into Sub" },
+    },
+    {
+      "from a narrowed group into a part outside it",
+      function()
+        s.kick.output = s.bass
+        paw.scope.narrow("Drums")
+      end,
+      { "Kick | Kick", "Snare | Snare" },
+      {},
+    },
+  }
+  for _, row in ipairs(rows) do
+    row[2]()
+    local p = plan("stems")
+    local files = {}
+    for i, r in ipairs(p.renders) do
+      files[i] = r.file:match("([^/]+)%.wav$") .. " | " .. r.holds
+    end
+    eq(files, row[3], row[1] .. ": the files")
+    eq(p.left_out, row[4], row[1] .. ": what is left out")
+    paw.scope.widen(true)
+    s.bass.output, s.kick.output, sub.mute = 0, 0, false
+  end
+end)
+
 test("two renders of one range with built-in devices are the same to the bit", function()
   mixed_song()
   local a, n = T.float_samples(T.render({ bits = 32, tail = 0.5, start = 2, ["end"] = 6 }).path)

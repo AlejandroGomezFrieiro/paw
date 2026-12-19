@@ -203,7 +203,7 @@ needs at the speed of the files before it, for example `exporting 3 of 12:
 renders/stems/Bass.wav, about 4:10 left · <Esc> cancels`. `Esc` in normal mode, or
 `:export.cancel`, stops the whole queue.
 
-A freeze that is due renders between two files, and the export goes on
+A freeze that was started renders between two files, and the export goes on
 after it. At the end, one message names the
 files, their length and the peak, for example `wrote 2 files to
 renders/stems (3:21 each, peak -0.8 dB)`. `:messages` keeps it.

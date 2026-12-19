@@ -538,8 +538,8 @@ events.on(
     next_in_queue()
   end
 )
--- A freeze or a glue of clips renders on the same thread as `paw.render`,
--- and says nothing of a render when it ends: a render that waits starts then.
+--- Start the render that waits, when no render runs: a freeze or a glue
+--- of clips renders on the same thread and emits no `render.done`.
 local function start_waiting()
   if not api.render_status() then
     next_in_queue()
