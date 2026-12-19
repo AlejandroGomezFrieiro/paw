@@ -205,10 +205,18 @@ command.define(
       return paw.frontend.save_as()
     end
     -- A file of another program: written in its format when it holds whole
-    -- projects, else it is for `:export` (paw/formats.tl).
+    -- projects, else it is for `:export` (paw/formats.tl). A file that is
+    -- there goes through `:export`, which shows the plan before it replaces it.
     local format = path and paw.formats.for_path(path, "export")
     if format and format.project then
       local args = named_args(ctx) as {string | integer: paw.formats.Arg}
+      if io.open(path) ~= nil then
+        local words: {string} = {path:find("%s") and ('"' .. path .. '"') or path}
+        for k, v in pairs(args) do
+          words[#words + 1] = tostring(k) .. "=" .. tostring(v)
+        end
+        return paw.commands.exec("export " .. table.concat(words, " "))
+      end
       return paw.formats.export(path, {args = args}) as Result
     elseif format then
       return paw.notify(

@@ -57,7 +57,8 @@ files (see MIDI files). An ending of another program's file, such as
 `.rpp`, writes the whole project in that format, with no range (see
 `:help formats` for the list). Before it replaces a file of another
 program that is there, outside `renders/`, paw shows the plan, as for a
-sound file or a MIDI file: press `y`, or type `:export!`.
+sound file or a MIDI file: press `y`, or type `:export!`. `:w song.rpp`
+over a file that is there shows the same plan.
 
 ### The words
 
