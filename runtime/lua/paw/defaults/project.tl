@@ -785,6 +785,19 @@ command(
   {desc = "Run a file of Lua, as Vim's `:luafile`: `luafile ~/tools/fade.lua`", raw = true, complete = "files"}
 )
 command(
+  "tempo.list",
+  function(): Result
+    local lines = paw.tempo.describe()
+    if #lines == 1 then
+      paw.notify(lines[1])
+    else
+      paw.ui.page("Tempo and time signature", lines as {string | contracts.PageLine})
+    end
+    return lines as Result
+  end,
+  {desc = "List the tempo and time signature changes, one on each line"}
+)
+command(
   "messages",
   function()
     local styles: {string: string} = {info = "Normal", warn = "Warn", error = "Error"}

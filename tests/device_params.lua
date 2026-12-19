@@ -200,7 +200,7 @@ for _, format in ipairs({ "clap", "lv2", "vst3" }) do
 end
 
 test(
-  "c on a parameter reads the unit typed after the number, and says why a value is refused or held at a limit",
+  "c on a parameter reads a number in the unit typed after it, else in the unit that the row shows, and says why a value is refused or held at a limit",
   function()
     T.start()
     local part = paw.add_part({ name = "lead" })
@@ -214,7 +214,9 @@ test(
       { "decay", "0.5 s", 0.5, "decay 500 ms" },
       { "cutoff", "2.5 kHz", 2500, "cutoff 2.5 kHz" },
       { "decay", "4 kHz", 0.5, "decay takes a time (ms, s): `kHz` does not fit it" },
-      { "decay", "250", 2, "decay set to 2 s, the most: 250 s is past it" },
+      { "decay", "250", 0.25, "decay 250 ms" },
+      { "decay", "9 s", 2, "decay set to 2 s, the most: 9 s is past it" },
+      { "decay", "1.5", 1.5, "decay 1.5 s" },
     }) do
       local key, typed, value, said = row[1], row[2], row[3], row[4]
       paw.ui.focus("inspector")
@@ -222,5 +224,12 @@ test(
       T.keys("c" .. typed .. "<CR>")
       eq({ synth:get().params[key], T.message() }, { value, said }, key .. " typed as " .. typed)
     end
+    T.keys("c")
+    eq(
+      T.screen():find("decay 1.5 s → (a number is in s,", 1, true) ~= nil,
+      true,
+      "a number with no unit is in the unit that the row shows, and the prompt says so"
+    )
+    T.keys("<Esc>")
   end
 )

@@ -74,12 +74,23 @@ function M.read_pan(text: string): number, string
   return tonumber((text:match("^([%+%-]?[%d%.]+)")))
 end
 
+--- The unit of the parameter `p` as its value `now` shows it: `ms` for
+--- `400 ms`. Nil when the value shows no unit.
+function M.shown_unit(p: types.ParamInfo, now: number): string
+  return paw.params.format(p, now):match("^[%+%-]?[%d%.]+%s*([^%d%s]+)$")
+end
+
 --- Read a value of the parameter `p` of the device `device` as it is
 --- shown: a choice by name or by the start of its name, or the text that
 --- the kernel reads (`paw.api.device_param_parse`: a number with or
---- without a unit). Nil and the reason when the text is not a value.
-function M.param_reader(device: integer, p: types.ParamInfo): function(string): (number, string)
+--- without a unit). A number with no unit is in `unit`, the unit that the
+--- row shows (`shown_unit`), the same rule on each row. Nil and the reason
+--- when the text is not a value.
+function M.param_reader(device: integer, p: types.ParamInfo, unit?: string): function(string): (number, string)
   return function(text: string): number, string
+    if unit and text:match("^%s*[%+%-]?[%d%.]+%s*$") then
+      text = text .. " " .. unit
+    end
     if #p.choices > 0 then
       local low = text:lower()
       for i, choice in ipairs(p.choices) do

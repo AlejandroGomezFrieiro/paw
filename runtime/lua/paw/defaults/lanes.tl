@@ -404,7 +404,8 @@ command(
     else
       local p = paw.lanes.param_of(l)
       if p then
-        opts.parse = param_reader(l.device, p)
+        opts.unit = #p.choices == 0 and common.shown_unit(p, now) or nil
+        opts.parse = param_reader(l.device, p, opts.unit)
         opts.show = function(v: number): string return paw.params.format(p, v) end
       end
     end

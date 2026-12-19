@@ -679,6 +679,7 @@ end
 --- its sign (`-6` is -6 dB), and `+=2` and `-=3` change the current value
 --- by a step.
 ---   paw.ui.ask_value({ label = "Volume", now = -8, unit = "dB", min = -60, max = 12 }, function(v) ... end)
+--- With `unit`, the prompt says that a number with no unit is in it.
 --- The options are `show(value)`, which writes the current value,
 --- `parse(text)`, which reads one absolute value or gives nil and the
 --- reason, and `min` and `max`, the limits of the value. A value past a
@@ -691,7 +692,12 @@ function M.ask_value(opts: UiModule.AskOptions, set: function(value: number))
   end
   M.open(
     {
-      prompt = string.format("%s %s → (-6 sets, +=2 -=3 step): ", opts.label, show(now)),
+      prompt = string.format(
+        "%s %s → (%s, +=2 -=3 step): ",
+        opts.label,
+        show(now),
+        opts.unit and opts.unit ~= "" and ("a number is in " .. opts.unit) or "-6 sets"
+      ),
       history = "value",
       label = "Set " .. opts.label,
     },

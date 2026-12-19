@@ -18,7 +18,8 @@ local record M
   chosen_parts: function(): {integer}
   need_clip: function(): Clip
   read_pan: function(text: string): number, string
-  param_reader: function(device: integer, p: types.ParamInfo): function(string): (number, string)
+  shown_unit: function(p: types.ParamInfo, now: number): string
+  param_reader: function(device: integer, p: types.ParamInfo, unit?: string): function(string): (number, string)
   change_parts: function(ids: {integer}, field: PartField, by?: number, value?: number)
   amap: function(lhs: string, rhs: KeymapModule.Rhs, desc: string, opts?: KeymapModule.MapOptions)
 end

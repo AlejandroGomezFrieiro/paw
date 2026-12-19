@@ -3042,4 +3042,30 @@ function M.complete_pattern(line: string): {commands.Entry}
   return #out > 0 and out or nil
 end
 
+--- `:t Bass`: go to the part with that name, as `:t25` goes to the 25th.
+--- The name follows the rule of every command that takes a part
+--- (paw/part_names.tl).
+commands.define(
+  "t",
+  function(ctx: Context): Result
+    local name = tostring(ctx.args[1] or ""):match("^%s*(.-)%s*$")
+    if name:match("^%d+$") then
+      return M.exec("t" .. name)
+    end
+    if name == "" then
+      fail("`:t` takes a part: `:t25`, `:t Bass`, or `:t/Bass/` for each part that holds Bass")
+    end
+    local id, why = require("paw.part_names").find(name)
+    if not id then
+      fail(why)
+    end
+    M.go({parts = {id}, part_range = true} as Range)
+  end,
+  {
+    desc = "Go to a part by its name, as `:t25` goes to part 25: `t Bass`, `t Lead Vox`",
+    raw = true,
+    complete = {"parts"},
+  }
+)
+
 return M

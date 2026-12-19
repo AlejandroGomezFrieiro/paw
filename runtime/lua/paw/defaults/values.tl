@@ -73,13 +73,16 @@ command(
       return paw.notify("choose a parameter in the devices view first", "warn")
     end
     local p = row.param
+    local now = api.device_get(row.device.id).params[p.key]
+    local unit = #p.choices == 0 and common.shown_unit(p, now) or nil
     paw.ui.ask_value(
       {
         label = p.name,
-        now = api.device_get(row.device.id).params[p.key],
+        now = now,
+        unit = unit,
         min = p.min,
         max = p.max,
-        parse = param_reader(row.device.id, p),
+        parse = param_reader(row.device.id, p, unit),
         show = function(v: number): string return paw.params.format(p, v) end,
       },
       function(v: number)

@@ -397,16 +397,6 @@ function M.commands(command: Define)
   )
 
   command(
-    "tempo.list",
-    function(): CommandModule.Result
-      local lines = M.describe()
-      paw.notify(table.concat(lines, " · "))
-      return lines as CommandModule.Result
-    end,
-    {desc = "List the tempo and time signature changes"}
-  )
-
-  command(
     "tempo.tap",
     function(): CommandModule.Result
       local now = api.now()

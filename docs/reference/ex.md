@@ -35,6 +35,7 @@ A range of parts comes before a range of time.
 - A range of parts alone covers whole parts.
 - Both together cover that time on those parts, so `:t2 5,8d` empties bars 5 to 8 of part 2.
 - A range with no command goes there: `:$`, `:t3`, `:'a`, `:@19`. A range of parts gives the keys to the arrange view, when the keys were in another view.
+- `:t` with the name of a part goes to that part, as `:t3` goes to the third: `:t Lead Vox`. The name follows the rule of every command that takes a part, so a name that two parts hold gives a message and the cursor stays.
 - In a window narrowed to a scope ([Scopes](narrowing.md)), the ranges see only its parts and its time. The bars that you type are the bars of the scope, from 1 at its start, and `@19` is bar 19 of the song. In `Song › Bridge`, where the bridge starts at bar 17 of the song, `:%quantize` snaps only the notes of the bridge, and `:3` and `:@19` go to the same bar.
 - A number before a command that takes no range is its count: `:3snippet arp`.
 - A command that an extension makes with a range gets one: `:5,8notation.transpose 2`.
