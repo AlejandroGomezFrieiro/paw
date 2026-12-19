@@ -26,7 +26,7 @@ for.
 - The last window of a tab does not close. `Ctrl-w c`, `:close`, `<Space>mm` and the other keys that close a panel leave it. It continues to show its view.
 - When a window closes, the keyboard goes to the window that had it before.
 - The editor of a clip opens in the window that shows time: the window that you are in, or, from a panel such as the devices or the mixer, the window that showed the arrange view or an editor last. A panel keeps its view, and `zw` goes up to the arrange view.
-- `:view.focus` of a view that does not show puts it in the same window as an editor, so the focus is never on a view that is not visible.
+- `:view.focus` of a view that does not show puts it in the window with time, so the focus is never on a view that is not visible.
 - `:e` and `:b` show a buffer in the window that you are in, also in a panel.
 - `:help` splits half of the screen, as Vim does for its help.
 

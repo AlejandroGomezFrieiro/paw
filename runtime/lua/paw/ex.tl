@@ -2637,8 +2637,8 @@ function M.go(r: Range)
       a.go(r.from)
     else
       paw.cursor.set_beat(r.from)
-      M.follow("time")
     end
+    M.follow("time")
   end
 end
 

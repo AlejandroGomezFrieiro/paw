@@ -470,6 +470,16 @@ test("a jump or an editor from a panel goes to the window with time, never into 
     { panel = "devices", keys = ":t1<CR>", focused = "arrange", what = ":t1 from the devices" },
     { panel = "devices", keys = ":3<CR>", focused = "arrange", tick = 8 * TPQ, what = ":3 moves the time" },
     { panel = "inspector", keys = ":3<CR>", focused = "arrange", tick = 8 * TPQ, what = ":3 from the inspector" },
+    { panel = "devices", keys = ":3,4<CR>", focused = "arrange", tick = 8 * TPQ, what = "a range of bars alone" },
+    { panel = "devices", keys = ":+4<CR>", focused = "arrange", tick = 16 * TPQ, what = "a relative jump of 4 bars" },
+    {
+      panel = "devices",
+      page = true,
+      keys = ":3<CR>",
+      focused = "arrange",
+      tick = 8 * TPQ,
+      what = ":3 typed over a page closes the page",
+    },
     {
       panel = "devices",
       keys = ":clip.edit<CR>",
@@ -482,7 +492,9 @@ test("a jump or an editor from a panel goes to the window with time, never into 
     if paw.ui.visible("pianoroll") then paw.ui.hide("pianoroll") end
     paw.cursor.set_tick(0)
     paw.ui.focus(case.panel)
+    if case.page then paw.ui.page("Notes", { "a page over the panel" }) end
     T.keys(case.keys)
+    eq(paw.ui.float, nil, case.what .. ": no float is left open")
     eq(paw.ui.focused, case.focused, case.what .. ": the view that has the keys")
     eq(T.windows(W, H), case.windows or "arrange devices inspector", case.what .. ": the panels keep their views")
     if case.tick then eq(paw.cursor.tick, case.tick, case.what .. ": the cursor of the song") end
