@@ -3,10 +3,10 @@ id: TASK-931
 title: >-
   Touch automation from keys writes no lane, and keys typed while busy run late
   with no sign
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T21:36:00Z'
-updated_date: '2026-12-18T23:09:00Z'
+updated_date: '2026-12-19T06:50:00Z'
 labels:
   - agent:builder
   - automation
@@ -39,4 +39,6 @@ Second evaluation, session 19. :automation touch on Lead Oct, play, + three time
 
 <!-- SECTION:NOTES:BEGIN -->
 review-2: on a fast pass the stop key makes a second undo step; one step per pass, including the stop.
+
+Causes: Session::stop set playing false before write_automation, which cleared held controls, so moves in the turn of the stop stayed on the fader; release_latch wrote nothing for a control no turn wrote. Fix: write_automation_at_stop before the stop. The 50 s wait came from utau timers and handlers stopped at 2 s in ten turns (see the utau ticket); the terminal now shows 'N keys waiting' (ADR 0222).
 <!-- SECTION:NOTES:END -->
