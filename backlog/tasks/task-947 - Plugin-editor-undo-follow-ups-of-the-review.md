@@ -1,0 +1,30 @@
+---
+id: TASK-947
+title: 'Plugin editor undo: follow-ups of the review'
+status: To Do
+assignee: []
+created_date: '2026-12-19T10:00:00Z'
+labels:
+  - agent:builder
+milestone: m-18
+dependencies: []
+ordinal: 1219000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Review of the plugin-window bundle (922, 893, 938), soft findings: (1) a used visit with no parameter edit makes a State step; check that editor_step drops a step whose state equals the last kept state, so a click that changes nothing adds no empty step. (2) No end-to-end test: window use, state read, one undo step, u restores the old state. (3) The editor_open publish after OpenEditor/CloseEditor in the sandbox has no test. (4) Used fires only when the pointer leaves the window; a click then u with the pointer inside makes no step yet. (5) An Entered and a Used of one window in one pump batch loses the Used. (6) _NET_ACTIVE_WINDOW on every map may steal focus for a plugin's extra top-level windows. (7) Loki's window opens half off the screen (from 893). (8) Check the MODO BASS 2 window takes clicks with the real plugin.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->
