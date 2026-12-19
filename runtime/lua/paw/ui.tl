@@ -420,6 +420,7 @@ local record M
   focus: function(name: string)
   edit: function(name: string)
   close: function()
+  after_typed_ahead: function(open: function())
 end
 
 -- A change of a view draws the screen again. The view of a buffer type is
@@ -477,7 +478,9 @@ seats.keep("ui",
 --- Register a view. It replaces a view with the same name.
 ---   paw.ui.view("clock", { render = function(self, buf) buf:text(0, 0, os.date()) end })
 --- Optional fields: `focusable` (default true), `on_key(self, key)` for keys
---- with no mapping, `modal` (each key goes to `on_key`), `on_mouse(self, event)`,
+--- with no mapping, `modal` (each key goes to `on_key`; when `on_key` gives
+--- false for `:`, the command line opens, and a float of the view closes
+--- first), `on_mouse(self, event)`,
 --- `on_show(self)`, `on_hide(self)`, and `hide_below`, a number of rows:
 --- on a screen with fewer rows, the view's window gives its rows to the
 --- others of its stack, and the view floats over them when it gets the keys.
@@ -618,9 +621,10 @@ function M.focus(name: string)
   if win then return L.enter(win) end
   if not (M.float and M.float.name == name) then
     -- A view with no window and no place of its own (its window showed a
-    -- buffer since) goes into the current window, as `:b` would: focus is
-    -- never given to a view that is not drawn.
-    local cur = L.current()
+    -- buffer since) goes into the window with time, as `:b` would there:
+    -- focus is never given to a view that is not drawn, and a panel keeps
+    -- its view.
+    local cur = L.time_window() or L.current()
     if not cur then error("no window to show `" .. name .. "` in", 2) end
     L.show_in(cur, name)
     return
@@ -634,15 +638,16 @@ function M.focus(name: string)
 end
 
 --- Go to the editor of a clip, the view `name`, as `paw.opt.editor_open`
---- says. With "replace", the editor opens in the current window, and
---- `zw` shows again what the window showed (the window keeps it as its
---- `origin`). With "split", it opens at
---- its own place beside the current window. A window that shows the
---- editor already gets the keyboard in both cases.
+--- says. With "replace", the editor opens in the window with time (the
+--- current window, or from a panel the window with time that had the
+--- keyboard last: `paw.layout.time_window`), and `zw` shows again what
+--- the window showed (the window keeps it as its `origin`). With "split",
+--- it opens at its own place beside the current window. A window that
+--- shows the editor already gets the keyboard in both cases.
 ---   paw.ui.edit("pianoroll")
 function M.edit(name: string)
   local shown = L.find(M.layout, name, true)
-  local cur = L.current()
+  local cur = L.time_window() or L.current()
   if opt.editor_open == "split" or shown or not cur or cur.view == name then
     return M.focus(name)
   end
@@ -1873,17 +1878,21 @@ function M.render_scene(name: string, w: number, h: number, cell: types.Size, wi
 end
 
 --- Open a view in a float over the other views. It takes the keyboard
---- until `paw.ui.close()`.
+--- until `paw.ui.close()`. A float that an event handler or a timer opens
+--- while keys that you typed wait opens after those keys ran, as a prompt
+--- does (`paw.ui.after_typed_ahead`).
 ---   paw.ui.open("help", { title = "Keys", width = 80, height = 30 })
 function M.open(name: string, opts?: FloatOptions)
   if not M.views:get(name) then error("no view `" .. tostring(name) .. "`", 2) end
   opts = opts or {}
-  M.float = {
-    name = name, title = opts.title, width = opts.width, height = opts.height, top = opts.top,
-    near_cursor = opts.near_cursor, back = M.float and M.float.back or M.focused,
-  }
-  M.focused = name
-  api.ui_redraw()
+  M.after_typed_ahead(function()
+    M.float = {
+      name = name, title = opts.title, width = opts.width, height = opts.height, top = opts.top,
+      near_cursor = opts.near_cursor, back = M.float and M.float.back or M.focused,
+    }
+    M.focused = name
+    api.ui_redraw()
+  end)
 end
 
 float_squeezed = function(name: string)
@@ -2185,9 +2194,9 @@ end
 
 --- Call `open` now, or, while keys that you typed wait (an event handler or
 --- a timer of a busy turn), after those keys ran and no prompt or menu is
---- open. A prompt, a menu or a picker that `open` shows then takes only
---- the keys typed after it showed. `paw.ui.input`, `paw.ui.menu` and
---- `paw.pick` use it.
+--- open. A prompt, a menu, a picker or a float that `open` shows then
+--- takes only the keys typed after it showed. `paw.ui.input`,
+--- `paw.ui.menu`, `paw.pick` and `paw.ui.open` use it.
 function M.after_typed_ahead(open: function())
   if api.typed_ahead() then
     return ask_later(open)

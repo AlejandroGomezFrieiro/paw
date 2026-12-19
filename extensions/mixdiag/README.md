@@ -80,7 +80,7 @@ mixdiag.targets.album = { name = "my album", kind = "deliver", integrated = -16,
 | `<leader>ml` | `mix.analyze loop` | measures the loop |
 | `<leader>mk` | `mix.analyze part` | measures what the cursor part adds: the song with that part as if it is soloed |
 | `<leader>mx` | `mix.list` | the findings, in `paw.pick`, or in the report |
-| `<leader>mr` | `mix.report` | the report: what paw measured (or the progress), the numbers, the findings by severity, the target. `j` `k` choose a finding, Enter goes to it, `a` measures the song, `l` the loop, `t` the cursor part, `T` selects the next target, `q` closes |
+| `<leader>mr` | `mix.report` | the report: what paw measured (or the progress), the numbers, the findings by severity, the target. `j` `k` choose a finding, Enter goes to it, `a` measures the song, `l` the loop, `t` the cursor part, `T` selects the next target, `q` closes, and `:` closes the report and opens the command line |
 | `<leader>mp` | `view.open mixdiag_paint` | the painted report, in pixels where the terminal shows them (`paw.opt.graphics`). Otherwise, the report in cells |
 | `<leader>ms` | `mix.summary` | LUFS, true peak, LRA, short-term maximum and mono loss of the last measurement |
 | `<leader>mt` | `mix.target [name]` | the next delivery target, or the target with that name |

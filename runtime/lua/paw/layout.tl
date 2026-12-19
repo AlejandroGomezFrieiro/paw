@@ -112,6 +112,9 @@ local record Tab
   win: integer
   prev: integer
   last: {string: integer}
+  --- The window of a view with a time axis that had the keyboard last:
+  --- where an editor or a view that a command opens goes from a panel.
+  time: integer
   zoom: Zoom
 end
 
@@ -1953,6 +1956,36 @@ function M.find_id(root: Node, id: integer): Node
   return find_id_in(root or ui().layout, id, nil)
 end
 
+--- True when the window shows a view with a time axis: the arrange view,
+--- an editor of a clip, a lane of a text buffer with time.
+local function shows_time(win: Node): boolean
+  local view = win and ui().views:get(win.view)
+  return view ~= nil and view.time_axis ~= nil
+end
+
+--- The window where a view that a command opens or moves goes: the
+--- current window when it shows time, else the window with time that had
+--- the keyboard last, else the first window on screen that shows time.
+--- A panel beside them (the devices, the inspector, the mixer) is never
+--- that window. Nil when no window on screen shows time.
+function M.time_window(): Node
+  local cur = M.current()
+  if shows_time(cur) then
+    return cur
+  end
+  local t = tab()
+  local last = t.time and M.find_id(t.layout, t.time)
+  if last and not last.hidden and shows_time(last) then
+    return last
+  end
+  for _, win in ipairs(M.windows(t.layout)) do
+    if shows_time(win) then
+      return win
+    end
+  end
+  return nil
+end
+
 --- Make a window the current one and give it the keyboard.
 function M.enter(win: Node)
   local u, t = ui(), tab()
@@ -1979,6 +2012,9 @@ function M.enter(win: Node)
   end
   t.last = t.last or {}
   t.last[win.view] = win.id
+  if shows_time(win) then
+    t.time = win.id
+  end
   if u.focused ~= win.view then
     local before = u.focused
     u.focused = win.view

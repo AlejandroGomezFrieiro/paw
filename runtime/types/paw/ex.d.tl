@@ -81,12 +81,17 @@ local record M
   change: function(item: Item, sets: {Set}, pattern: Pattern): Change
   apply: function(changes?: {Changed}, remove?: {Item})
   substitution: function(r: Range, pattern: Pattern, replacement: {Set}, flags: string): {Item}, {Chosen}
+  follow: function(moved: Moved)
   go: function(r: Range)
   exec: function(line: string, ctx?: Context): Result
   preview: function(text?: string): string, string
   shown: function(): Shown
   complete_range: function(line: string): {commands.Entry}
   complete_pattern: function(line: string): {commands.Entry}
+end
+local enum Moved
+  "part"
+  "time"
 end
 
 return M

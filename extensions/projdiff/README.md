@@ -109,6 +109,7 @@ come from the folder on the disk.
 | `Enter` | closes the window and puts the cursor on the change (the part, the clip, the note, the parameter, the lane, the mark or the tempo map), inside its subproject when the change is in one |
 | `Q`, `gq` | sends every change to the quickfix list |
 | `q` | closes |
+| `:` | closes the window and opens the command line |
 
 A short diff opens with no folds closed, and a long diff closes the folds
 below the parts and clips.

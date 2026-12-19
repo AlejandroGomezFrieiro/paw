@@ -69,7 +69,7 @@ test("a question that a busy turn asks opens after the keys typed while it ran, 
   end
 end)
 
-test("a menu or a picker that a busy turn opens shows after the keys typed while it ran", function()
+test("a menu, a picker or a pager that a busy turn opens shows after the keys typed while it ran", function()
   for _, case in ipairs({
     {
       what = "a menu",
@@ -83,15 +83,32 @@ test("a menu or a picker that a busy turn opens shows after the keys typed while
       ask = function(answer) paw.pick({ title = "Keep B?", items = { "keep" }, on_choose = answer }) end,
       shown = function() return paw.ui.float ~= nil and paw.ui.float.name == "pick" end,
     },
+    {
+      what = "a pager",
+      ask = function() paw.ui.page("B changed", { "B has a new clip" }) end,
+      shown = function() return paw.ui.float ~= nil and paw.ui.float.name == "pager" end,
+      chosen = {},
+    },
   }) do
     local a, answers, remove = busy_turn(":t1 1,1d<CR>", case.ask)
     T.input("<F5>")
     eq(notes_of(a), 1, case.what .. ": the command typed ahead ran")
     eq(case.shown(), true, case.what .. ": it shows after the keys")
     T.input("<CR>")
-    eq(answers, { "keep" }, case.what .. ": the key typed after it chooses")
+    eq(answers, case.chosen or { "keep" }, case.what .. ": the key typed after it chooses")
+    eq(paw.ui.float, nil, case.what .. ": the key typed after it closes it")
     remove()
   end
+end)
+
+test("`:` in a pager opens the command line, and the keys typed after it never reach the view below", function()
+  local a = busy_turn("")
+  T.keys(":messages<CR>")
+  eq(paw.ui.float and paw.ui.float.name, "pager", "the pager of messages opens")
+  T.input(":t1 1,1d<CR>", { one_turn = true })
+  eq(paw.ui.float, nil, "`:` closes the pager")
+  eq(notes_of(a), 1, "the command typed after `:` ran")
+  eq(paw.ui.focused, "arrange", "the arrange view has the keys again")
 end)
 
 test("a paste that nothing takes says so", function()

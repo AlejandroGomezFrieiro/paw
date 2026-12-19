@@ -115,9 +115,12 @@ function view:render(buf: Buf, _ctx: contracts.RenderContext)
   buf:text(1, buf.height - 1, "j/k scroll   any other key closes   `:` runs any command by name", "Dim")
 end
 
---- Scroll with `j` `k` and the pages; any other key closes.
+--- Scroll with `j` `k` and the pages; `:` goes on to the command line,
+--- and any other key closes.
 local function on_key(self: Scrolling, key: string): boolean
-  if key == "j" or key == "<Down>" then
+  if key == ":" then
+    return false
+  elseif key == "j" or key == "<Down>" then
     self.scroll = self.scroll + 1
   elseif key == "k" or key == "<Up>" then
     self.scroll = self.scroll - 1

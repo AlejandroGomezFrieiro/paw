@@ -32,7 +32,8 @@ every view, and the extension adds the score workspace to the domain
 | `<Space>nE` | `notation.export pdf` | the clip as an engraved PDF, in a file with its name |
 | `<Space>wn` | `workspace score` | the score workspace: a screen with the notation view |
 
-The view opens in the window that you are in, and `zw` shows the arrange
+The view opens in the window that you are in, or from a panel in the window
+that shows time, and `zw` shows the arrange
 view again at the time of the cursor (`zW` shows the whole song). With `paw.opt.editor_open = "split"`, it opens at the bottom
 of the terminal and takes two thirds of the height. In the graphical
 frontend, it opens in a window of its own. `\n` returns to the window before. `:q`, `ZZ` and `Ctrl-w c`

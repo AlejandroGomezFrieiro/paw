@@ -992,10 +992,12 @@ command(
         -- A number alone is a bar to go to, as it is a line in an editor.
         if line:match("^%s*%d+%s*$") then
           paw.commands.run("cursor.bar", {tonumber(line)} as contracts.CommandArgs)
+          paw.ex.follow("time")
           return
         end
         if line:match("^%s*%d+%.%d[%d.]*%s*$") or line:match("^%s*[+-][%d./]+t?m?s?%s*$") then
           paw.commands.run("cursor.place", {line} as contracts.CommandArgs)
+          paw.ex.follow("time")
           return
         end
         if line:match("%S") then

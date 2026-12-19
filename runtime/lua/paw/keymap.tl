@@ -2101,6 +2101,17 @@ local function unmapped(key: string)
   end
 end
 
+--- A modal view that does not take `:` gives it to the command line, as
+--- Vim's pager does: a float closes first, so that the typed command and
+--- the keys after it never reach the view under the float.
+local function command_line_over(view: contracts.View)
+  local float = paw.ui.float
+  if float and float.name == view.name then
+    paw.ui.close()
+  end
+  paw.commands.run("cmdline")
+end
+
 --- Handle one key press.
 handle = function(key: string)
   local grab = paw.ui.grabbed()
@@ -2110,7 +2121,9 @@ handle = function(key: string)
   local focused = paw.ui.views:get(paw.ui.focused)
   if focused and focused.modal then
     acted()
-    focused:on_key(key)
+    if focused:on_key(key) == false and key == ":" then
+      return command_line_over(focused)
+    end
     return
   end
   if awaiting then
