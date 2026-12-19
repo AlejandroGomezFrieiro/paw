@@ -195,7 +195,7 @@ it gets more such notes. A note is marked in these cases:
 
 | Rule | When |
 | --- | --- |
-| `lyric-language` | The phonemizer of the note can't read its lyric: Latin letters that aren't romaji, or hangul, for a Japanese phonemizer, and kana or hangul for an English one. Words in Latin letters are marked too when the words of the clip are in Spanish and the phonemizer reads English, or the other way round. paw tells the two languages apart by accents, `ñ`, common short words and letters such as `th` and `w`. The fix (`<Space>la`) gives the part a phonemizer of the same family that reads the lyric, when the engine has one. |
+| `lyric-language` | The phonemizer of the note can't read its lyric: Latin letters that aren't romaji, or hangul, for a Japanese phonemizer, and kana or hangul for an English one. Words in Latin letters are marked too when the words of the clip are in Spanish and the phonemizer reads English, or the other way round. paw tells the two languages apart by accents, `ñ`, common short words and letters such as `th` and `w`, and marks the words only when three words or more point to one language and none to the other. The fix (`<Space>la`) gives the part a phonemizer of the same family that reads the lyric, when the engine has one. |
 | `phonemes` | The engine sang a phoneme that the voicebank doesn't have, or gave the note no phonemes, so it sings nothing. |
 
 The errors that the engine writes in its log come in one message for each
