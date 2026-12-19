@@ -716,6 +716,24 @@ test("an export that waits for a freeze ends with its message when the freeze is
   eq(done.message:match("^wrote 3 files to renders/parts ") ~= nil, true, done.message)
 end)
 
+test("the status line counts the files of an export only while one of them renders", function()
+  song()
+  local long = T.scratch .. "/long.wav"
+  paw.render(long, { background = true, tail = 600 })
+  T.after(function()
+    paw.render.batch = nil
+    paw.render.cancel()
+  end)
+  for _, row in ipairs({
+    { T.scratch .. "/other.wav", "rendering long.wav", "a render of another file, such as a freeze" },
+    { long, "exporting 2/3 long.wav", "a file of the export" },
+  }) do
+    paw.render.batch = { index = 2, total = 3, file = row[1] }
+    local status = T.screen(140, 10)
+    eq(status:find(row[2], 1, true) ~= nil, true, row[3] .. ": " .. status)
+  end
+end)
+
 test("the plan of stems names the plugins, which can play differently in each render", function()
   local built = os.getenv("PAW_TEST_STUB")
   if not (built and io.open(built)) then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end

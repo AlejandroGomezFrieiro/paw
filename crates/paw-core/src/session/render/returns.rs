@@ -163,6 +163,7 @@ mod tests {
     const CHOIR: Id = 6;
     const GROUP: Id = 7;
     const LEAD: Id = 8;
+    const MID: Id = 9;
 
     fn part(id: Id, clips: bool, muted: bool) -> Arc<Part> {
         let mut part = Part::new(id);
@@ -183,12 +184,14 @@ mod tests {
     /// Kick sends after its fader and Bass before it to Verb, a return.
     /// Verb and Bass send to Echo, a return that a return feeds. Pad is
     /// muted and sends to Verb. Choir has clips and takes a send of Bass,
-    /// so it is no return. Lead plays into Group, and both send to Verb.
+    /// so it is no return. Lead plays into Group through Mid, a part that
+    /// sends nowhere, and Lead and Group send to Verb.
     fn song() -> Project {
-        let parts = [part(KICK, true, false), part(BASS, true, false), part(VERB, false, false), part(ECHO, false, false), part(PAD, true, true), part(CHOIR, true, false), part(GROUP, false, false), part(LEAD, true, false)];
+        let parts = [part(KICK, true, false), part(BASS, true, false), part(VERB, false, false), part(ECHO, false, false), part(PAD, true, true), part(CHOIR, true, false), part(GROUP, false, false), part(LEAD, true, false), part(MID, false, false)];
         let mut project = Project::default();
         project.parts.extend(parts);
-        project.set_output(LEAD, Some(GROUP));
+        project.set_output(LEAD, Some(MID));
+        project.set_output(MID, Some(GROUP));
         project.set_sends(GROUP, &[send(VERB, false)]);
         project.set_sends(LEAD, &[send(VERB, false)]);
         project.set_sends(KICK, &[send(VERB, false)]);
@@ -226,7 +229,7 @@ mod tests {
         for Row { parts, soloed, silent, senders: through_sinks } in rows {
             let mut copy = original.clone();
             assert_eq!(own(&mut copy, parts), soloed, "the parts soloed for {parts:?}");
-            let sinks: Vec<Id> = copy.parts.iter().map(|p| p.id()).filter(|id| *id > LEAD).collect();
+            let sinks: Vec<Id> = copy.parts.iter().map(|p| p.id()).filter(|id| *id > MID).collect();
             let mut expected_muted: BTreeSet<Id> = silent.iter().copied().collect();
             expected_muted.extend(&sinks);
             assert_eq!(muted(&copy), expected_muted, "the muted parts for {parts:?}");
