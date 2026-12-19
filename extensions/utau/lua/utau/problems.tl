@@ -54,6 +54,7 @@ local record Utau
   sent_vpart: function(clip: integer): SentVpart
   phonemizing: function(clip: integer): boolean
   vocal_parts: function(): {Vocal}
+  note_phonemizer: function(config: Config, props: {string: string}): string
 end
 
 local record Payload
@@ -147,21 +148,6 @@ local function cannot_read(language: string, lyric: string): boolean
     return list[lyric] == true
   end
   return LETTERS_CANNOT_READ[lyric] == true
-end
-
---- The phonemizer of the part with `config` that sings a note with the
---- properties `props`: the note's own (`po`), the part's, else the
---- singer's.
-local function phonemizer_of(config: Config, props: {string: string}): string
-  local own = props.po
-  if own and own ~= "" then
-    return own
-  end
-  if config.phonemizer and config.phonemizer ~= "" then
-    return config.phonemizer
-  end
-  local singer = config.singer and utau.find_singer(config.singer)
-  return singer and singer.phonemizer or ""
 end
 
 --- A phonemizer that the engine lists in the family of `id` that reads
@@ -318,7 +304,7 @@ local function word_problems(
   end
   for _, w in ipairs(words) do
     local meta = notes[w.place].meta as NoteMeta
-    local id = phonemizer_of(config, meta and meta.utau or {})
+    local id = utau.note_phonemizer(config, meta and meta.utau or {})
     local reads = sung.language(id, utau.phonemizers)
     if READS_LATIN[reads] and reads ~= is and not flagged[w.place] then
       out[#out + 1] = wrong_language(part, w.place, w.text, id, reads, is)
@@ -335,7 +321,7 @@ local function clip_problems(part: integer, config: Config, clip: integer): {Pub
   for place, note in ipairs(notes) do
     local meta = note.meta as NoteMeta
     local props = meta and meta.utau or {}
-    local id = phonemizer_of(config, props)
+    local id = utau.note_phonemizer(config, props)
     local reads = sung.language(id, utau.phonemizers)
     local is = lyric_language(note.lyric)
     if cannot_read(reads, is) then

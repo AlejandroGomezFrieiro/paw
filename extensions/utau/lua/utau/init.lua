@@ -254,16 +254,19 @@ end
 --- ticks of OpenUtau and its pitch.
 function M.note_key(pos, tone) return pos .. ":" .. tone end
 
+--- The phonemizer that sings a note of the part with the voice `config`
+--- and the note's properties `props`: the note's own (`po`), else the
+--- part's, else the singer's. An id, or "".
+function M.note_phonemizer(config, props)
+  if type(props.po) == "string" and props.po ~= "" then return props.po end
+  if config.phonemizer and config.phonemizer ~= "" then return config.phonemizer end
+  local singer = config.singer and M.find_singer(config.singer)
+  return singer and singer.phonemizer or ""
+end
+
 --- The mode of the phonemizer that sings a note of the part with `config`
 --- and the note's properties `props` (see utau.sung).
-local function mode_of(config, props)
-  local id = type(props.po) == "string" and props.po ~= "" and props.po or config.phonemizer
-  if not id then
-    local singer = config.singer and M.find_singer(config.singer)
-    id = singer and singer.phonemizer or ""
-  end
-  return sung.mode(id, M.phonemizers)
-end
+local function mode_of(config, props) return sung.mode(M.note_phonemizer(config, props), M.phonemizers) end
 
 --- The properties that the engine reads for a note: `ph` comes from the
 --- phonemes that the piano roll keeps (`phonemes`), when there are some.
@@ -786,12 +789,7 @@ end
 
 --- The phonemizer that sings the part `part_id` when its notes have none
 --- of their own: the part's, else the singer's. An id, or "".
-function M.phonemizer_of(part_id)
-  local config = M.config(part_id)
-  if config.phonemizer and config.phonemizer ~= "" then return config.phonemizer end
-  local singer = config.singer and M.find_singer(config.singer)
-  return singer and singer.phonemizer or ""
-end
+function M.phonemizer_of(part_id) return M.note_phonemizer(M.config(part_id), {}) end
 
 --- The phonemizers that the engine lists that `query` names (see
 --- `sung.find`): of several, those of the family that sings the part

@@ -352,7 +352,6 @@ function M.attach()
     if event and not event.restored and not M.known[event.id] and not vocal(event.part) then return end
     on_change(event)
   end
-  -- Nor does an edit of a part with no vocal clips, or of its devices.
   local function on_part(event)
     local part = event and (event.part or event.id)
     if part and not (vocal(part) or M.holds(part)) then return end

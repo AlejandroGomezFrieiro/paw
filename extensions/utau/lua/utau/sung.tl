@@ -163,7 +163,7 @@ function M.latin_language(words: {string}): string
   for _, word in ipairs(words) do
     local lower = word:lower():gsub("[%p]", "")
     for _, letter in ipairs(SPANISH_LETTERS) do
-      if word:lower():find(letter, 1, true) then
+      if lower:find(letter, 1, true) then
         points.ES = points.ES + 3
         break
       end

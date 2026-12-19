@@ -16,9 +16,6 @@ local utau = require("utau")
 
 utau.engine.reset_stale()
 
--- An edit of a vocal part, or of the project, may change what is sung;
--- the sync works out what did. The edits of the other parts of a big song
--- do not start it.
 paw.on("clip.*", function(event)
   if utau.concerns(event and event.part, event and event.id) then utau.schedule() end
 end)
