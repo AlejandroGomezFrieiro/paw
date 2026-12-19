@@ -816,7 +816,15 @@
       };
     };
 
-    devShells = forAll (pkgs:
+    devShells = forAll (pkgs: let
+      neuralAmpModeler = pkgs.neural-amp-modeler-lv2.overrideAttrs (old: {
+        postPatch =
+          (old.postPatch or "")
+          + ''
+            find . -name CMakeLists.txt -exec sed -i '/^source_group(/d' {} +
+          '';
+      });
+    in
       {
         default = pkgs.mkShell {
           # The interop tests use xmllint to check DAWproject files against the schema.
@@ -848,9 +856,9 @@
           PAW_GUI_LIBS = pkgs.lib.makeLibraryPath (guiLibs pkgs);
           PAW_PLUGIN_LIB_DIRS = pkgs.lib.makeLibraryPath (pluginLibs pkgs);
 
-          PAW_TEST_PLUGINS = "${pkgs.lsp-plugins}/lib:${pkgs.surge-xt}/lib:${pkgs.neural-amp-modeler-lv2}/lib:${pkgs.sfizz-ui}/lib";
+          PAW_TEST_PLUGINS = "${pkgs.lsp-plugins}/lib:${pkgs.surge-xt}/lib:${neuralAmpModeler}/lib:${pkgs.sfizz-ui}/lib";
           # The amp model fixtures come from the plugin source tree.
-          PAW_TEST_NAM_MODELS = "${pkgs.neural-amp-modeler-lv2.src}/models";
+          PAW_TEST_NAM_MODELS = "${neuralAmpModeler.src}/models";
           PAW_TEST_ARA = "${(extensionsFor pkgs).ara.testPlugin}";
           PAW_ARA_BRIDGE = "${(extensionsFor pkgs).ara.bridge}/lib/paw-ara.so";
         };

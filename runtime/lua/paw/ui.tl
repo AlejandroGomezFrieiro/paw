@@ -743,7 +743,7 @@ function M.place(root: Node, x: integer, y: integer, w: integer, h: integer): Ar
   return arrangement(api.ui_place(tree, x, y, w, h, fit(nodes)), nodes)
 end
 
---- The size of the screen in cells. This is the size of the terminal. For
+--- The size of the screen in cells. It is the size of the terminal. For
 --- the seat of a graphical frontend that told the size of its main area, it
 --- is the size of that area (`paw.panes`). So paw measures a split there
 --- on what it shows.

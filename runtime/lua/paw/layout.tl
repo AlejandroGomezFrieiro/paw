@@ -1921,7 +1921,7 @@ local function first_window(root: Node): Node
   end
 end
 
---- The window that has the keyboard, in the current tab. This is the last
+--- The window that has the keyboard, in the current tab. It is the last
 --- window entered, or the window of the focused view when paw gave focus by
 --- the name of the view.
 function M.current(): Node
@@ -2626,7 +2626,7 @@ function M.set_size(node: Node, axis: string, size: integer)
 end
 
 --- The border between two windows at a cell of an arrangement
---- (`paw.ui.arrange`). This is the rule between windows side by side, or
+--- (`paw.ui.arrange`). It is the rule between windows side by side, or
 --- the top row of a window below a different window.
 function M.border_at(rects: Arrangement, x: number, y: number): Border
   for _, b in ipairs(rects.borders or {}) do

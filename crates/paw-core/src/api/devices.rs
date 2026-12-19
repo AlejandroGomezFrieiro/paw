@@ -187,7 +187,7 @@ functions! {
         let _outside = crate::watchdog::outside();
         sh.session.borrow_mut().device_restart(id).lua()
     }
-    /// Examine the plugin files again (all, or those that `name` matches). This
+    /// Examine the plugin files again (all, or those that `name` matches). The scan
     /// includes the files that failed before. Returns notes on the files that
     /// paw cannot use, or nil without plugins.
     fn plugins_rescan(_, sh, name: Option<String>) -> Option<Vec<String>> {

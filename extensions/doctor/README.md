@@ -196,7 +196,7 @@ answer.
 ### Your project during a run
 
 - When a check first needs parts, the doctor puts your project aside as a
-  whole (`paw.api.project_shelve`). This includes its undo tree, its
+  whole (`paw.api.project_shelve`). It includes its undo tree, its
   transport and its changed flag. An empty scratch project opens.
 - When the run ends, the scratch project closes. Your project returns as
   it was, with the playhead at the same place.

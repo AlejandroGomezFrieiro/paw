@@ -71,7 +71,9 @@ pub(super) fn cells<'a>(peaks: &[[f32; 3]], rows: i32, look: &'a Look) -> Vec<Ve
     let plain = look.ascii;
     let point = |p: &[f32; 3]| (f64::from(p[0]), f64::from(p[1]));
     let columns: Vec<((f64, f64), Option<Side>)> = peaks
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
             let (l, r) = (point(&pair[0]), point(&pair[1]));
             let side = (!plain && sounds(l) != sounds(r)).then(|| if sounds(r) { Side::Right } else { Side::Left });

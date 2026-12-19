@@ -254,7 +254,7 @@ The render dialog has the fields below.
 | --- | --- |
 | File | The path of the rendered file. The `…` button opens a file dialog. |
 | Range | The song, the loop, the selection or a region. |
-| Format | WAV, FLAC. With ffmpeg installed, also MP3, Ogg and Opus. These have a quality (Low, Medium, High or Best) in place of the sample size and the dither. |
+| Format | WAV, FLAC. With ffmpeg installed, also MP3, Ogg and Opus. The compressed formats have a quality (Low, Medium, High or Best) in place of the sample size and the dither. |
 | Sample size, tail, normalize, dither, mono, a file for each part | As `paw.render` takes them. |
 | Tags | Title, artist, album, track, year, genre, comment and cover. The project keeps them. |
 
@@ -833,7 +833,7 @@ front.
 
 | Action | Result |
 | --- | --- |
-| The close button, the Dock button, or `Ctrl-w d` (`:view.dock`) | The view returns to the main window as a pane: where it was, else where it docks, else split from the window that has the keyboard. That pane gets the keyboard. |
+| The close button, the Dock button, or `Ctrl-w d` (`:view.dock`) | The view returns to the main window as a pane: where it was, else where it docks, else split from the window that has the keyboard. The pane gets the keyboard. |
 | `:q`, or the view's own `q` | Closes the view. The keyboard returns to the main window, to the pane that had it. |
 | `Esc` | Stays in the view. |
 | A key typed in the main window | The keyboard returns to the main window. |

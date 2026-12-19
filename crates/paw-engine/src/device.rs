@@ -162,14 +162,14 @@ pub fn silent(samples: &[f32]) -> bool {
     // Or-ing the bits without the sign, eight lanes at a time, vectorises;
     // an early exit would not.
     let mut acc = [0u32; 8];
-    let mut chunks = samples.chunks_exact(8);
-    for chunk in &mut chunks {
+    let (chunks, remainder) = samples.as_chunks::<8>();
+    for chunk in chunks {
         for i in 0..8 {
             acc[i] |= chunk[i].to_bits() & 0x7fff_ffff;
         }
     }
     let mut any = acc.iter().fold(0, |a, b| a | b);
-    for x in chunks.remainder() {
+    for x in remainder {
         any |= x.to_bits() & 0x7fff_ffff;
     }
     any == 0

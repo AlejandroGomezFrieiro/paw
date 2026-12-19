@@ -48,8 +48,8 @@ Where the numbers come from (sets of `results/daws-2026-11-19.jsonl`):
   later builds of paw do not change its value.
 - The graphical window and REAPER: set `window2-sweep`, two rounds, with
   the build of WINDOW2 (merged as 68226cbc). REAPER on Xvfb in set
-  `fece459` gave 11.6 in the arrange view and 17.2 (11.6 to 17.5) in the
-  mixer, at a load average of 18.5.
+  `fece459` gave 11.6 in the arrange view. It gave 17.2 (11.6 to 17.5) in
+  the mixer. The load average was 18.5.
 - paw in the terminal was not measured in the piano roll after the
   terminal changes (FRAMES). Before them, it used 13.7 (12.9 to 15.0).
 
@@ -66,8 +66,8 @@ average of its runs in the results file.
   `cargo build --release`. REAPER 7.84, Ardour 9.8, LMMS 1.2.2 (a build
   of 2026-04-21), Weston 15.0.1, all from Nix.
 - **The song.** paw's demo song (`examples/demo-song.lua`): four tracks
-  (drums, bass, keys, lead), a delay on the keys, a reverb that the other
-  tracks send to, 8 bars at 108 BPM in a loop. The other DAWs get the same
+  (drums, bass, keys, lead). It has a delay on the keys and a reverb that
+  the other tracks send to. It is 8 bars at 108 BPM in a loop. The other DAWs get the same
   notes from paw's MIDI export (`daws/demo.mid`, `daws/song.json`). Each
   DAW plays them with its own synthesizers and effects:
   - REAPER: ReaSynth on each track, ReaDelay on the keys, ReaVerbate on a
@@ -97,9 +97,9 @@ average of its runs in the results file.
     Ardour and LMMS every process of their process tree
   - the terminal emulator, if there is one
   - the display server: Xvfb, Weston, or Weston and XWayland together.
-- **A run.** The program starts and plays. After it settles (8 s for paw,
-  12 to 30 s for the other DAWs), the harness reads the processor time of
-  each process from `/proc` over 15 or 20 s.
+- **A run.** The program starts and plays. It settles (8 s for paw,
+  12 to 30 s for the other DAWs). Then the harness reads the processor
+  time of each process from `/proc` over 15 or 20 s.
 - **Turns.** A round runs each setup once, and the order of the setups
   turns by one place each round. A comparison of two builds of paw runs
   them in interleaved pairs: base, new, base, new.
@@ -144,8 +144,8 @@ Two changes merged at the same time, so these runs measure them together:
   window gets the scene and the state at its own pace.
 - **ENGINE** (merged as 78054873). Devices sleep through silence, the
   worker threads run only when a block needs them, and the reverb and the
-  LFOs do less work. [The engine results](RESULTS.md) have its numbers: `paw --headless` with
-  the demo song went from 6.1 to 3.4 % while it plays, and from 5.7 to 1.1
+  LFOs do less work. [The engine results](RESULTS.md) have its numbers.
+  `paw --headless` with the demo song went from 6.1 to 3.4 % while it plays, and from 5.7 to 1.1
   % while it is stopped.
 
 Set `fece459` (the build after both merges), three rounds, 20 s each,
@@ -260,14 +260,13 @@ details.
   about 3.4 % (`paw --headless`, in [the engine results](RESULTS.md)). The rest is the work of
   the kernel for each frame: the views in Lua, the live values and the
   scene. In the terminal, the kernel is the whole of paw's 8 to 9 %.
-- **The mixer's meters.** The meters change at each frame, so the mixer
-  draws more of the window than the arrange view does: 5.0 % against 4.1 %
-  of the window at 1500x960. In the graphical window, the mixer costs 0.7
+- **The mixer's meters.** The meters change at each frame. So the mixer
+  draws more of the window than the arrange view does. It is 5.0 % against
+  4.1 % of the window at 1500x960. In the graphical window, the mixer costs 0.7
   to 3.2 % more than the arrange view. In the terminal, the two cost the
   same.
 - **Large screens.** At 2560x1440 the graphical window uses 15 to 18 % in
-  the arrange view and the mixer, against 12.6 and 12.8 % for REAPER on
-  Xvfb.
+  the arrange view and the mixer. REAPER on Xvfb uses 12.6 and 12.8 %.
 
 What the study does not compare:
 

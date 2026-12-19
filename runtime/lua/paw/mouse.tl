@@ -122,7 +122,7 @@ local function merged(event: MouseEvent, extra: MouseEvent): MouseEvent
   return out
 end
 
---- True if a press is the second press of a double click. That is the same
+--- True if a press is the second press of a double click. A double click is the same
 --- button on the same cell soon after the first press, which was not a
 --- second press itself. For the pointer of a window, in fractions of a
 --- cell, the cell that contains it counts.

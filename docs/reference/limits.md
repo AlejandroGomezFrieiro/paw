@@ -116,7 +116,7 @@ The limits page lists what paw does not do, and the known limits of what it does
   - An edit of the name of a device does not rename or replace the device.
   - paw puts the lines in columns again only when it reads the buffer again (`:w`, `:e!`).
   - `:s`, `:g` and `:v` take Vim's patterns as far as Lua patterns can match them. They have no `\|`, no count `\{n,m}`, no repeat of a group such as `\(ab\)\+`, and no `\` before a letter that the list of `:s` leaves out, such as `\n`. paw says so when a pattern has one of these.
-  - These buffers do not complete part and device names while you type.
+  - The buffers do not complete part and device names while you type.
   - paw has no buffer of clips, lanes or notes yet.
   - The graphical frontend draws a text buffer as the terminal does, in the monospace font, not with its own widgets.
 - The key rule ([The key rule](key-rule.md)):
@@ -197,7 +197,7 @@ The limits page lists what paw does not do, and the known limits of what it does
     follows the pointer.
 - The arrange view of the graphical window is the arrange view of the
   terminal, laid out in cells. Before, the window had its own drawing of
-  it. These details of that drawing are not there now:
+  it. Some details of that drawing are not there now:
   - A part's height is a whole number of lines.
   - The timeline has no box of zoom buttons in its corner. `Ctrl -`,
     `Ctrl +`, `Ctrl 0` and the arrows with `Ctrl` do the same.

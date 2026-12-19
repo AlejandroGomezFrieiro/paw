@@ -632,7 +632,7 @@ local function join(a: types.Clip, b: types.Clip)
 end
 
 --- Join the pieces of a part that continue exactly from one another (see
---- `continues`). This applies to the pieces from beat `from` to `to`, with
+--- `continues`). It applies to the pieces from beat `from` to `to`, with
 --- the pieces that touch each end. Returns the number of joins.
 function M.join_pieces(part: integer, from: number, to: number): integer
   local joins = 0

@@ -1506,7 +1506,7 @@ function M.entries(nodes: {Node}): {QfModule.Item}
   return out
 end
 
---- Select the items that a query finds, where paw can select them. These
+--- Select the items that a query finds, where paw can select them. They
 --- are its clips in the arrange view, and its notes in the piano roll (the
 --- notes of each clip). Put all found items in the quickfix list (the location list
 --- of the window with `opts.loc`). Returns the nodes.

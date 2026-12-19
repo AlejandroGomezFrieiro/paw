@@ -301,7 +301,7 @@ The `art` field matches and sets the articulation of a note in patterns:
 - Of the 1426 articulations of the 218 factory banks of Reaticulate, 1283
   get a code (90 %), 120 of them from the icon alone.
 - Most of the rest are what the profile makes a controller (`sul pont`,
-  `con sord`), or a word of one library. Those get a code of the library
+  `con sord`), or a word of one library. Such articulations get a code of the library
   (classification 1A and up), and two articulations with one code get two
   variations of it, so you can choose each articulation.
 - What the library does not say comes from the profile. Each coded

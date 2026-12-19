@@ -312,7 +312,7 @@ impl AudioCache {
         let wants: HashMap<DecodeKey, Priority> =
             self.decodes.rows().map(|row| (row.key.clone(), Priority::Playing)).collect();
         self.decodes.poll(&wants, Duration::ZERO, now);
-        let finished: Vec<DecodeKey> = self.decodes.finished.drain(..).collect();
+        let finished: Vec<DecodeKey> = std::mem::take(&mut self.decodes.finished);
         let mut files = Vec::with_capacity(finished.len());
         for key in finished {
             match self.decodes.take(&key) {

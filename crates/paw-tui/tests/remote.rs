@@ -464,7 +464,6 @@ fn patch(c: &Connection) -> paw_scene::Patch {
 }
 
 #[test]
-#[expect(clippy::float_cmp, reason = "the size is a whole number that the kernel gives as it is")]
 fn a_frontend_is_pushed_each_windows_scene_and_then_only_what_changed() {
     let instance = start("scenes");
     let mut c = Connection::unix(&instance.socket).unwrap();
@@ -524,7 +523,6 @@ fn a_frontend_is_pushed_each_windows_scene_and_then_only_what_changed() {
 }
 
 #[test]
-#[expect(clippy::float_cmp, reason = "the size is a whole number that the kernel gives as it is")]
 fn a_big_drawing_is_fetched_once_by_its_key_and_live_values_are_pushed() {
     let instance = start("blobs");
     let mut c = Connection::unix(&instance.socket).unwrap();
@@ -841,7 +839,7 @@ fn the_instances_sound_is_heard_where_the_client_is() {
     }
     drop(player);
     let data = std::fs::read(&heard).unwrap();
-    let samples: Vec<i16> = data[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    let samples: Vec<i16> = data[44..].as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
     let loud = samples.iter().filter(|s| s.abs() > 1000).count();
     assert!(loud > 48000 / 2, "the note was played here: {loud} loud samples");
     // Rising zero crossings of the left side over a stretch: A4 is 440 Hz.

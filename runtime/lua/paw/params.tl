@@ -191,7 +191,7 @@ function M.preset_value(p: ParamInfo, value: number | string): number
   return value as number
 end
 
---- Set a device to one of the presets of its kind, by name. This is the
+--- Set a device to one of the presets of its kind, by name. It is the
 --- same as a load with `paw.fx.load` (`:preset`): one undo step, and the
 --- device then has that preset.
 function M.apply(device: integer | objects.Device, name: string): presets.Preset

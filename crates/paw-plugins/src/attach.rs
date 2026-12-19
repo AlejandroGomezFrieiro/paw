@@ -14,7 +14,6 @@
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
-#![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::mem::ManuallyDrop;

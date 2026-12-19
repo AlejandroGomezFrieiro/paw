@@ -470,7 +470,7 @@ paw mixes in stereo, and `channels=` says how many channels the file has.
 
 | `channels=` | The file |
 | --- | --- |
-| `stereo` | Two channels, as you hear the song. This is the default. |
+| `stereo` | Two channels, as you hear the song. It is the default. |
 | `mono` | One channel, the sum of the two sides at half level each: (left + right) / 2. |
 | `auto` | One channel when the two sides are the same in each sample of the file, and two channels when they differ. |
 
@@ -592,7 +592,7 @@ Each point holds all the points before it.
 | `"pre"` | the clips and devices of the parts, and of the parts inside them, without the fader, pan or mute |
 | `"post"` | the clips and devices with the fader, pan and mute, but not the groups, the sends or the master |
 | `"groups"` | the parts as you hear them when they are soloed, through their groups and the returns of their sends, but not the master |
-| `"master"` | the same as `"groups"`, and then the devices, fader and pan of the master. This is the default. |
+| `"master"` | the same as `"groups"`, and then the devices, fader and pan of the master. It is the default. |
 
 `"pre"` and `"post"` need `parts`. Files rendered at `"groups"` or at
 `"master"` add up to the mix at that point. `master = false` is the same as

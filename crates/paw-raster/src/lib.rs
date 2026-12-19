@@ -621,7 +621,7 @@ pub(crate) fn byte_of(v: u32) -> u8 {
 /// graphics protocol and an image in the window take them.
 pub fn straight_rgba(pixmap: &Pixmap) -> Vec<u8> {
     let mut out = pixmap.data().to_vec();
-    for px in out.chunks_exact_mut(4) {
+    for px in out.as_chunks_mut::<4>().0 {
         let a = u32::from(px[3]);
         if a != 0 && a != 255 {
             for c in &mut px[..3] {

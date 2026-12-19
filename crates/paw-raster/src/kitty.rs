@@ -96,12 +96,12 @@ impl Sent {
 pub fn hash(rgba: &[u8], width: u32, height: u32) -> u64 {
     // FNV-1a over 8 bytes at a time: fast, and plenty to tell images apart.
     let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ (u64::from(width) << 32 | u64::from(height));
-    let mut chunks = rgba.chunks_exact(8);
-    for chunk in &mut chunks {
-        h ^= u64::from_le_bytes(chunk.try_into().expect("the slice has the length of the array"));
+    let (chunks, remainder) = rgba.as_chunks::<8>();
+    for chunk in chunks {
+        h ^= u64::from_le_bytes(*chunk);
         h = h.wrapping_mul(0x0000_0100_0000_01b3);
     }
-    for b in chunks.remainder() {
+    for b in remainder {
         h ^= u64::from(*b);
         h = h.wrapping_mul(0x0000_0100_0000_01b3);
     }

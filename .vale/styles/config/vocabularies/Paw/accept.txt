@@ -310,3 +310,4 @@ testlint
 schemars
 traceback
 ocenaudio
+DAWs

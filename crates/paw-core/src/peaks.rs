@@ -88,7 +88,9 @@ impl Summary {
             return None;
         }
         let blocks = body
-            .chunks_exact(12)
+            .as_chunks::<12>()
+            .0
+            .iter()
             .map(|c| {
                 let f = |i: usize| f32::from_le_bytes(c[i..i + 4].try_into().expect("4 bytes"));
                 [f(0), f(4), f(8)]

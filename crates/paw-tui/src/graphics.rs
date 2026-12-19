@@ -132,7 +132,7 @@ impl Graphics {
                     let pixmap = shown.drawing.paint_piece(area, layers);
                     let rgba = pixmap.as_ref().map(straight_rgba).unwrap_or_default();
                     // Nothing drawn in it: nothing to show.
-                    if rgba.chunks_exact(4).all(|px| px[3] == 0) {
+                    if rgba.as_chunks::<4>().0.iter().all(|px| px[3] == 0) {
                         shown.pieces.insert(key, None);
                         None
                     } else {

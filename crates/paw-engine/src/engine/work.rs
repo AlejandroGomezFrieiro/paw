@@ -438,8 +438,8 @@ fn fade_mute(left: &mut [f32], right: &mut [f32], now: &mut f32, to: f32, step: 
 #[inline]
 pub(super) fn peak_of(buf: &[f32]) -> f32 {
     let mut lanes = [0f32; 8];
-    let mut chunks = buf.chunks_exact(8);
-    for chunk in &mut chunks {
+    let (chunks, remainder) = buf.as_chunks::<8>();
+    for chunk in chunks {
         for i in 0..8 {
             let v = chunk[i].abs();
             if v > lanes[i] {
@@ -447,7 +447,7 @@ pub(super) fn peak_of(buf: &[f32]) -> f32 {
             }
         }
     }
-    let rest = chunks.remainder().iter().map(|x| x.abs());
+    let rest = remainder.iter().map(|x| x.abs());
     lanes
         .into_iter()
         .chain(rest)

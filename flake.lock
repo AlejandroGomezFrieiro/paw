@@ -18,8 +18,8 @@
     "nixpkgs": {
       "locked": {
         "lastModified": 0,
-        "narHash": "sha256-tItrb9M8eYA6WhFgmT9tpGKueri3+wRuVA952o/2xSU=",
-        "path": "/nix/store/2xl4y8v0mpkqbvxdra2c0ci02w8mczyy-source",
+        "narHash": "sha256-T8KUB70oTLD9fjeCP0yS2gNVD4FiVTParnFUtZy42oI=",
+        "path": "/nix/store/8pzpdfjsqyh9scmnn2irimk7iyfig9sr-source",
         "type": "path"
       },
       "original": {

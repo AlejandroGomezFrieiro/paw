@@ -280,7 +280,7 @@ In the phoneme row, each phoneme shows where it starts, and the phoneme under th
 | Keys | Effect |
 | --- | --- |
 | `]p` `[p` | The next phoneme, or the phoneme before. After the last phoneme of a note, the first phoneme of the next note. |
-| `+` `-`, `Ctrl-a` `Ctrl-x` | The phoneme 5/480 of a beat later or earlier, or by the count. That's about 5 ms at 120 beats a minute. |
+| `+` `-`, `Ctrl-a` `Ctrl-x` | The phoneme 5/480 of a beat later or earlier, or by the count. The step is about 5 ms at 120 beats a minute. |
 | `c` | Types the phoneme. Words with spaces between them become phonemes of their own. |
 | `x` | Gives back the phoneme that the singer sings for the lyric. |
 | `w` `b` | The next note, or the note before. |

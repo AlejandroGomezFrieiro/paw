@@ -499,7 +499,7 @@ local function store_problems()
   events.emit(M.event, {title = M.PROBLEMS})
 end
 
---- The current entries of a source, in the Problems list. These entries
+--- The current entries of a source, in the Problems list. They
 --- replace the old entries of the source (none removes them). Each
 --- extension can feed it.
 ---   paw.qf.feed("tuning", { { address = "paw://clip/4", text = "out of tune", level = "warning" } })

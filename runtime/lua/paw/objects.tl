@@ -762,7 +762,7 @@ function Part:automate(target: types.LaneTarget): Lane
   return self:lane(target) or wrap(lane_mt, api.lane_add(self.id, {target = target}))
 end
 
---- The value of "volume" or "pan" at a beat while the song plays. This is
+--- The value of "volume" or "pan" at a beat while the song plays. It is
 --- the value of the lane when the lane is on. If not, it is the value of
 --- the part.
 function Part:value_at(target: types.LaneTarget, beat: number): number
@@ -970,7 +970,7 @@ function Device:capture(name?: string): types.LaneState
   return {name = name or (d.meta or {}).preset as string or d.name, state = state, params = params}
 end
 
---- The value of a parameter at a beat while the song plays. This is the
+--- The value of a parameter at a beat while the song plays. It is the
 --- value of the lane when the lane is on. If not, it is the value of the device.
 function Device:value_at(param: string, beat: number): number
   local lane = self:lane(param)

@@ -132,7 +132,7 @@ function M.closing(): Closing
   return {modified = paw.project.unsaved(), name = p.name, path = p.path}
 end
 
---- The start values of the render dialog. These are the file that a render
+--- The start values of the render dialog. They are the file that a render
 --- would write, and the ranges that paw can render (`{ name, label }`: the
 --- song, the loop, the selection, each region). They are also the sample
 --- rate of the engine, and the lossy formats that ffmpeg can make here

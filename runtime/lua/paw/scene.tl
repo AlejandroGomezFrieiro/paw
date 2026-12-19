@@ -259,7 +259,7 @@ local function push(client: integer, all?: boolean)
 end
 
 --- The values that move the bound nodes of a frontend (see the `bind` of
---- crates/paw-scene). These are the playhead, the clock and the load of the
+--- crates/paw-scene). They are the playhead, the clock and the load of the
 --- engine. For each part id, they are the meter, the recent peak, the clip
 --- light and the input. paw rounds them to what a frontend can show. So a program that
 --- does nothing has no new data to send (the load is as `paw.audio.load`
