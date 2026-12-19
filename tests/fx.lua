@@ -113,7 +113,9 @@ test("ge says whether it opened or closed the window", function()
   end
   local ok, err = pcall(T.keys, "ge")
   local closed = paw.ui.messages()[#paw.ui.messages()].text
-  if ok then ok, err = pcall(T.keys, "ge") end
+  if ok then
+    ok, err = pcall(T.keys, "ge")
+  end
   api.device_editor = real
   restore()
   assert(ok, err)
