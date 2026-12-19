@@ -404,11 +404,60 @@ impl Drop for GtkWindow {
     }
 }
 
+/// The size of an editor window, as the host asks for it and as the
+/// window manager gives it.
+///
+/// A window manager can refuse a size: it keeps a window that is larger than
+/// the screen at the size of the screen. The plugin then asks for its own
+/// size again, and a host that asks the window manager again each time
+/// resizes the window in a loop. Each turn of the loop calls the editor, and
+/// a bridged editor (yabridge) then has no time to draw or to take clicks.
+/// So the host asks for one size once, and a size that the window manager
+/// gives is the size of the window.
+#[derive(Debug, PartialEq, Eq)]
+struct WindowSize {
+    /// The size that the window has: the last size that the X server told.
+    given: (u32, u32),
+    /// The size that the host asked for last, until the window manager
+    /// gives it.
+    asked: Option<(u32, u32)>,
+}
+
+impl WindowSize {
+    fn new(size: (u32, u32)) -> Self {
+        Self { given: size, asked: None }
+    }
+
+    /// Whether to ask the window manager for `size`: not when the window
+    /// has it, and not when the host asked for it already.
+    fn ask(&mut self, size: (u32, u32)) -> bool {
+        let known = self.asked.unwrap_or(self.given);
+        if size == known {
+            return false;
+        }
+        self.asked = Some(size);
+        true
+    }
+
+    /// Take the size that the X server told. Returns whether it is news for
+    /// the editor: a size that the host did not ask for and that the window
+    /// did not have.
+    fn told(&mut self, size: (u32, u32)) -> bool {
+        let granted = self.asked == Some(size);
+        if granted {
+            self.asked = None;
+        }
+        let news = !granted && size != self.given;
+        self.given = size;
+        news
+    }
+}
+
 /// A top-level window for a plugin to put its editor in.
 pub(crate) struct HostWindow {
     display: Rc<Display>,
     id: u32,
-    size: (u32, u32),
+    size: WindowSize,
     /// The editor cannot be resized by the user.
     fixed: bool,
 }
@@ -471,7 +520,7 @@ impl HostWindow {
         Ok(Self {
             display,
             id,
-            size: (width, height),
+            size: WindowSize::new((width, height)),
             fixed: false,
         })
     }
@@ -486,13 +535,11 @@ impl HostWindow {
     /// instead of stretching or cropping an editor that cannot follow.
     pub(crate) fn set_fixed(&mut self, fixed: bool) {
         self.fixed = fixed;
-        self.hint_size();
+        self.hint_size(self.size.given);
     }
 
-    fn hint_size(&self) {
-        let size = self
-            .fixed
-            .then_some((self.size.0 as i32, self.size.1 as i32));
+    fn hint_size(&self, (width, height): (u32, u32)) {
+        let size = self.fixed.then_some((width as i32, height as i32));
         let hints = WmSizeHints {
             min_size: size,
             max_size: size,
@@ -504,11 +551,10 @@ impl HostWindow {
 
     pub(crate) fn resize(&mut self, width: u32, height: u32) {
         let (width, height) = (width.clamp(1, 16384), height.clamp(1, 16384));
-        if (width, height) == self.size {
+        if !self.size.ask((width, height)) {
             return;
         }
-        self.size = (width, height);
-        self.hint_size();
+        self.hint_size((width, height));
         let conn = &self.display.conn;
         let _ = conn.configure_window(
             self.id,
@@ -523,8 +569,8 @@ impl HostWindow {
         Some((geometry.width as u32, geometry.height as u32))
     }
 
-    /// What has happened to the window since the last call. Sizes the host
-    /// set itself are not reported back.
+    /// What has happened to the window since the last call. A size that the
+    /// host asked for, or that the window has already, is not reported.
     pub(crate) fn events(&mut self) -> Vec<WindowEvent> {
         self.display.pump();
         let mut events = self
@@ -533,12 +579,8 @@ impl HostWindow {
             .borrow_mut()
             .remove(&self.id)
             .unwrap_or_default();
-        events.retain(|event| match event {
-            WindowEvent::Resized(w, h) if (*w, *h) == self.size => false,
-            WindowEvent::Resized(w, h) => {
-                self.size = (*w, *h);
-                true
-            }
+        events.retain(|event| match *event {
+            WindowEvent::Resized(width, height) => self.size.told((width, height)),
             WindowEvent::Closed => true,
         });
         events
@@ -637,6 +679,39 @@ impl PendingSize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The host and a window manager that keeps the window within a
+    /// screen of `screen`, for a plugin that always wants `wanted`: the
+    /// sizes that the host asks for, over `turns` looks at the window.
+    fn asks_against_a_screen(wanted: (u32, u32), screen: (u32, u32), turns: usize) -> Vec<(u32, u32)> {
+        let mut size = WindowSize::new(wanted);
+        let mut told = Some((wanted.0.min(screen.0), wanted.1.min(screen.1)));
+        let mut asked = Vec::new();
+        for _ in 0..turns {
+            let Some(given) = told.take() else { break };
+            if size.told(given) && size.ask(wanted) {
+                asked.push(wanted);
+                told = Some((wanted.0.min(screen.0), wanted.1.min(screen.1)));
+            }
+        }
+        asked
+    }
+
+    #[test]
+    fn the_host_asks_once_for_a_size_that_the_window_manager_refuses() {
+        assert_eq!(asks_against_a_screen((2394, 1470), (1920, 1043), 100), [(2394, 1470)], "one ask, then the size of the screen stays");
+        assert_eq!(asks_against_a_screen((800, 600), (1920, 1043), 100), [], "a size that fits needs no ask");
+    }
+
+    #[test]
+    fn a_size_that_the_host_asked_for_is_no_news_and_a_size_of_the_person_is() {
+        let mut size = WindowSize::new((640, 480));
+        assert!(size.ask((800, 600)), "a new size is asked for");
+        assert!(!size.ask((800, 600)), "the same size is not asked for again");
+        assert!(!size.told((800, 600)), "the size that the host asked for");
+        assert!(size.told((1000, 700)), "a size that the person gave");
+        assert!(!size.told((1000, 700)), "the size that the window has");
+    }
 
     #[test]
     fn a_size_asked_from_another_thread_is_taken_once_with_its_last_value() {
