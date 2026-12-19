@@ -450,6 +450,19 @@ mod tests {
     }
 
     #[test]
+    fn after_an_undo_and_a_redo_of_the_add_the_first_toggle_opens_the_window() {
+        let mut s = setup_with("knobs");
+        assert!(s.session.undo(), "the add is undone");
+        assert!(s.session.redo(), "and done again");
+        s.play(1);
+
+        let opened = s.session.device_editor(s.id, None).unwrap();
+
+        assert!(opened, "the toggle says that the window is open");
+        assert!(s.values.knobs.held().open, "the plugin has the window open");
+    }
+
+    #[test]
     fn a_gesture_in_the_window_is_one_step_that_undo_takes_back() {
         let mut s = open();
         let first = s.session.doc.undo.history.current();

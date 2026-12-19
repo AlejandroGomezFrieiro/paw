@@ -465,6 +465,7 @@ impl Helper {
             }
             Request::CloseEditor => {
                 controller.close_editor();
+                self.publish_editor();
                 return Ok(ControlFlow::Continue(()));
             }
             Request::SetOffline(offline) => {
@@ -474,7 +475,11 @@ impl Helper {
             Request::Quit => return Ok(ControlFlow::Break(())),
             Request::SaveState => controller.save_state().map(optional),
             Request::LoadState(state) => controller.load_state(state).map(|()| Vec::new()),
-            Request::OpenEditor(title) => controller.open_editor(&title).map(|()| Vec::new()),
+            Request::OpenEditor(title) => {
+                let opened = controller.open_editor(&title).map(|()| Vec::new());
+                self.publish_editor();
+                opened
+            }
             Request::ValueText { index, value } => Ok(controller
                 .value_text(index as usize, value)
                 .unwrap_or_default()
@@ -493,6 +498,16 @@ impl Helper {
         };
         self.reply(reply)?;
         Ok(ControlFlow::Continue(()))
+    }
+
+    /// Tell the DAW in the header whether the editor is open. A request
+    /// that opens or closes the editor does it before its answer, so the
+    /// DAW reads the new state as soon as the request returns.
+    fn publish_editor(&self) {
+        self.shm
+            .header()
+            .editor_open
+            .store(u32::from(self.controller.editor_open()), Ordering::Relaxed);
     }
 
     /// The parameters' values, as a JSON array.
@@ -544,9 +559,7 @@ impl Helper {
         header
             .latency
             .store(self.controller.latency(), Ordering::Relaxed);
-        header
-            .editor_open
-            .store(self.controller.editor_open() as u32, Ordering::Relaxed);
+        self.publish_editor();
         header
             .gesture_held
             .store(u32::from(self.controller.gesture_held()), Ordering::Release);

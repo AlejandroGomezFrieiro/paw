@@ -99,6 +99,28 @@ test("with no device chosen, Enter opens the part's first window", function()
   eq(opened, { other.id }, "the first device with a window opens")
 end)
 
+test("ge says whether it opened or closed the window", function()
+  fresh()
+  local part = paw.add_part({ name = "fx" })
+  local device = part:add_device("synth")
+  paw.cursor.set_part(part.id)
+  paw.ui.focus("arrange")
+  local restore = giving_window(device)
+  local real, open = api.device_editor, true
+  api.device_editor = function()
+    open = not open
+    return open
+  end
+  local ok, err = pcall(T.keys, "ge")
+  local closed = paw.ui.messages()[#paw.ui.messages()].text
+  if ok then ok, err = pcall(T.keys, "ge") end
+  api.device_editor = real
+  restore()
+  assert(ok, err)
+  eq(closed, "closed the window of " .. device.name, "the window that the add opened closes, and says so")
+  eq(paw.ui.messages()[#paw.ui.messages()].text, "opened the window of " .. device.name, "the next ge opens it")
+end)
+
 test("a script run is not a person at the program", function()
   paw.frontend.polled = nil -- the frontend tests ask for the state as a window does
   eq(paw.fx.interactive(), false, "no terminal and no window polling")

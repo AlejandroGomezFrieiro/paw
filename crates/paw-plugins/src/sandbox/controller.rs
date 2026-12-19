@@ -321,6 +321,7 @@ impl Controller for RemoteController {
 
     fn close_editor(&mut self) {
         self.tell(&Request::CloseEditor);
+        self.link.shm.header().editor_open.store(0, Ordering::Relaxed);
     }
 
     fn latency(&self) -> u32 {

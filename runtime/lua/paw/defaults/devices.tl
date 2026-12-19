@@ -224,7 +224,11 @@ command(
     if not device then
       return paw.notify("no device with an editor window here", "warn")
     end
-    api.device_editor(device.id)
+    if api.device_editor(device.id) then
+      paw.notify("opened the window of " .. device.name)
+    else
+      paw.notify("closed the window of " .. device.name)
+    end
   end,
   {desc = "Show or hide the plugin's own window", key = "ge", hint = "Show or hide the plugin's window"}
 )

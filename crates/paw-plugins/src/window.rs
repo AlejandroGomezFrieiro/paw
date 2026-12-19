@@ -24,7 +24,7 @@ use x11rb::connection::Connection;
 use x11rb::properties::WmSizeHints;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
-    AtomEnum, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, EventMask, PropMode,
+    AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, EventMask, PropMode,
     WindowClass,
 };
 use x11rb::rust_connection::RustConnection;
@@ -44,6 +44,7 @@ struct Display {
     wm_protocols: u32,
     wm_delete: u32,
     net_wm_name: u32,
+    net_active_window: u32,
     utf8_string: u32,
     /// Events read off the connection, waiting for their window to ask.
     events: RefCell<HashMap<u32, Vec<WindowEvent>>>,
@@ -153,6 +154,7 @@ fn display() -> Result<Rc<Display>> {
             wm_protocols: atom(b"WM_PROTOCOLS")?,
             wm_delete: atom(b"WM_DELETE_WINDOW")?,
             net_wm_name: atom(b"_NET_WM_NAME")?,
+            net_active_window: atom(b"_NET_ACTIVE_WINDOW")?,
             utf8_string: atom(b"UTF8_STRING")?,
             events: RefCell::new(HashMap::new()),
             conn,
@@ -178,9 +180,24 @@ impl Display {
                     let size = WindowEvent::Resized(e.width as u32, e.height as u32);
                     events.entry(e.window).or_default().push(size);
                 }
+                Event::MapNotify(e) => self.activate(e.window),
                 _ => {}
             }
         }
+    }
+
+    /// Ask the window manager to show `window` above the others and give
+    /// it the keyboard. A person opens an editor with a key in a terminal,
+    /// and the terminal keeps the focus. A window manager that prevents
+    /// focus stealing can then put the editor below the terminal, where
+    /// the person does not see it. The request says that it comes from
+    /// the user (source 2), as a pager says, because a key opened the
+    /// window.
+    fn activate(&self, window: u32) {
+        let event = ClientMessageEvent::new(32, window, self.net_active_window, [2, x11rb::CURRENT_TIME, 0, 0, 0]);
+        let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
+        let _ = self.conn.send_event(false, self.root, mask, event);
+        let _ = self.conn.flush();
     }
 }
 
