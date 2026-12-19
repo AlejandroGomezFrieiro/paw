@@ -232,6 +232,7 @@ M.words = {
   {"in=", {"loop"}, "the loop, or a region by name"},
   {"format=", {"wav", "flac", "mp3", "ogg", "opus", "project"}, "the format, when the target has no ending"},
   {"tail=", {"0", "1", "2", "4"}, "seconds after the end"},
+  {"settle=", {"5", "30", "60"}, "seconds to wait for a plugin that is still busy"},
   {"rate=", {"44100", "48000", "96000"}, "sample rate"},
   {"bits=", {"16", "24", "32"}, "sample size; 32 is float"},
   {"dither=", {"true"}, "dither at 16 or 24 bits"},
@@ -947,6 +948,22 @@ local function dynamics_notes(renders: {Render}): {string}
   return notes
 end
 
+--- Name in `left_out` each device that did not load, on a part that is
+--- not muted: the render leaves it out, as the kernel says when it renders.
+local function unloaded(left_out: {string})
+  for _, id in ipairs(api.part_list()) do
+    local part = api.part_get(id)
+    if not part.mute then
+      for _, d in ipairs(part.devices or {}) do
+        local device = api.device_get(d)
+        if device and device.status == "stopped" and not device.bypass then
+          left_out[#left_out + 1] = (device.name or device.kind) .. " on " .. part.name .. ", did not load"
+        end
+      end
+    end
+  end
+end
+
 --- A note that names the plugins that play in the files of a plan of
 --- stems, with their parts: a built-in device plays the same in each
 --- render, but a plugin can play at random, and then the files differ a
@@ -1255,6 +1272,7 @@ local function file_options(words: {string: string}): render.Options
   end
   return {
     tail = tonumber(words.tail) or 2,
+    settle = tonumber(words.settle),
     rate = tonumber(words.rate) as integer,
     bits = tonumber(words.bits) as integer,
     dither = words.dither == "true" or nil,
@@ -1412,6 +1430,7 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
   for _, r in ipairs(renders) do
     confirm = confirm or r.replaces
   end
+  unloaded(left_out)
   local notes = #renders > 1 and dynamics_notes(renders) or {}
   local plugins = #renders > 1 and plugins_note()
   if plugins then

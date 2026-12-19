@@ -1056,8 +1056,22 @@ impl DeviceFactory for FnFactory {
 
 /// Every device kind the session can instantiate, by kind name. It stays on
 /// the main thread, like the factories in it.
-/// Looks for plugins again and registers what it finds: see [`Registry::rescan`].
-pub type Rescan = Rc<dyn Fn(&mut Registry, Option<&str>) -> Vec<String>>;
+/// Starts a rescan of the plugin files: see [`Registry::rescan`].
+pub type Rescan = Rc<dyn Fn(Option<&str>) -> Box<dyn PluginRescan>>;
+
+/// A rescan of the plugin files in two steps. [`look`](Self::look) reads
+/// the files, which can take minutes, and can run on a thread.
+/// [`register`](Self::register) then registers what it found, on the main
+/// thread.
+pub trait PluginRescan: Send {
+    /// How many files [`look`](Self::look) reads.
+    fn files(&self) -> usize;
+    /// Read each file, and add one to `done` after each.
+    fn look(&mut self, done: &std::sync::atomic::AtomicUsize);
+    /// Register the plugins again with what the look found. Gives notes
+    /// on the files that cannot be used.
+    fn register(self: Box<Self>, registry: &mut Registry) -> Vec<String>;
+}
 
 /// Looks for plugins in one more directory and registers what it finds
 /// there: see [`Registry::add_dir`].
@@ -1177,12 +1191,13 @@ impl Registry {
         attach(path)
     }
 
-    /// Look into plugin files again: all of them, or those `name` matches.
-    /// `None` when there is nothing to do it with. The answer is notes on
-    /// what could not be used.
-    pub fn rescan(&mut self, name: Option<&str>) -> Option<Vec<String>> {
+    /// Start to look into plugin files again: all of them, or those
+    /// `name` matches. `None` when there is nothing to do it with. The
+    /// caller runs [`PluginRescan::look`], then gives the rescan back to
+    /// [`PluginRescan::register`].
+    pub fn rescan(&self, name: Option<&str>) -> Option<Box<dyn PluginRescan>> {
         let rescan = self.rescan.clone()?;
-        Some(rescan(self, name))
+        Some(rescan(name))
     }
 
     pub fn get(&self, kind: &str) -> Option<&Rc<dyn DeviceFactory>> {

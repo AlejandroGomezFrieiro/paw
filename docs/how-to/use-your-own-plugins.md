@@ -28,6 +28,9 @@ paw looks for plugins in the following directories:
 
 If you install a plugin while paw runs, type `:plugins.rescan`. To read
 only some files again, give a part of the name: `:plugins.rescan surge`.
+paw reads the files in the background, and the status line shows how
+far it is. When it ends, the message says which files paw can't use, and
+`:copen` lists them with the reason for each.
 
 paw does not read a file again if it crashed the scan before, and a
 message at the start names the file. `:plugins.rescan` reads that file

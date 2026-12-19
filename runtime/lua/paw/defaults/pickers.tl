@@ -4,6 +4,8 @@
 --- `:pick <name>`, and the built-in ones a command of their own and a key
 --- under `<leader>f`.
 local kernel = require("paw.events.kernel")
+local messages = require("paw.messages")
+local type types = require("paw.types")
 local type Context = paw.command.Context
 local api = paw.api
 local command = paw.command
@@ -140,25 +142,37 @@ command(
   "plugins.rescan",
   function(ctx: Context)
     local name = ctx.args[1] and tostring(ctx.args[1]) or nil
-    local notes = api.plugins_rescan(name)
-    if not notes then
+    local ok, started = pcall(api.plugins_rescan, name) as (boolean, types.RescanProgress)
+    if not ok then
+      return paw.notify(messages.reason(tostring(started)), "warn")
+    elseif not started then
       return paw.notify("plugins are not loaded in this session", "warn")
+    elseif api.plugins_rescan_status() then
+      paw.notify(string.format("reading %d plugin files again: paw goes on meanwhile", started.of_files))
     end
-    for _, note in ipairs(notes) do
-      paw.api.log("plugin scan: " .. note)
-    end
-    paw.emit(paw.plugins.scanned, {notes = notes, name = name})
-    paw.notify(
-      string.format(
-        "looked into %s again%s",
-        name and ("plugin files matching “" .. name .. "”") or "every plugin file",
-        #notes > 0 and (": " .. #notes .. " could not be used (see the log)") or ""
-      )
-    )
   end,
   {
     desc = "Look into plugin files again, including ones skipped because they failed: `plugins.rescan`, `plugins.rescan surge`",
   }
+)
+paw.on(kernel.plugins_rescan_progress, function() api.ui_redraw() end)
+paw.on(
+  kernel.plugins_rescanned,
+  function(event: kernel.Rescanned)
+    local notes = event.notes
+    for _, note in ipairs(notes) do
+      paw.api.log("plugin scan: " .. note)
+    end
+    paw.emit(paw.plugins.scanned, {notes = notes, name = event.name})
+    local what = event.name and ("plugin files matching “" .. event.name .. "”") or "every plugin file"
+    if #notes == 0 then
+      return paw.notify("read " .. what .. " again")
+    end
+    paw.notify(
+      string.format("read %s again: %d could not be used, first %s; `:copen` lists them", what, #notes, notes[1]),
+      "warn"
+    )
+  end
 )
 paw.on(
   kernel.device_invalid,

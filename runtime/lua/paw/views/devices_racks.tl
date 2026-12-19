@@ -76,18 +76,59 @@ local function is_rack(s: types.ChainSplit): boolean
   return s ~= nil and s.kind == "chain" and #s.branches == 1
 end
 
---- The rack at the cursor: the node at the cursor when it is a rack, else
---- the innermost rack that holds it. Nil when none does.
-local function rack_here(): types.ChainSplit
+--- The innermost rack of `split`, or of the splits in it, that is the
+--- node `id` or holds it. `outer` is the rack that holds `split`.
+local function rack_of(split: types.ChainSplit, id: integer, outer: types.ChainSplit): types.ChainSplit
+  local rack = is_rack(split) and split or outer
+  if split.id == id then
+    return rack
+  end
+  for _, branch in ipairs(split.branches) do
+    for _, node in ipairs(branch.nodes) do
+      if node.device == id then
+        return rack
+      end
+      local found = node.split and rack_of(node.split, id, rack)
+      if found then
+        return found
+      end
+    end
+  end
+  return nil
+end
+
+--- The part of the focused window when it shows the part graph of one part
+--- as text (`paw://part/<name>/devices`), and the id that the line at its
+--- cursor names.
+local function text_here(): integer, integer
+  local textbuf = require("paw.textbuf")
+  local _, buf, text, cursor = textbuf.here()
+  local part = buf and require("paw.graph_text").part_of_buffer(buf.name)
+  if not part then
+    return nil
+  end
+  return part, tonumber(text:line(cursor.row):match("#(%d+)")) as integer
+end
+
+--- The rack at the cursor and its part: the node at the cursor when it is
+--- a rack, else the innermost rack that holds it. In the text of a part
+--- graph, the node is the one that the line at the cursor names. No rack
+--- when none does.
+local function rack_here(): types.ChainSplit, integer
+  local part, id = text_here()
+  if part then
+    local chain = id and api.chain_get({part = part})
+    return chain and rack_of(chain.root, id, nil), part
+  end
   local place = view:node()
   local places = view:places()
   while place do
     if is_rack(place.chain_split) then
-      return place.chain_split
+      return place.chain_split, view:part_id()
     end
     place = place.split and places[place.split]
   end
-  return nil
+  return nil, view:part_id()
 end
 
 --- The place after the node at the cursor, where `a` adds.
@@ -428,9 +469,10 @@ local function save(ctx: contracts.CommandContext)
   )
 end
 
---- The linked instance of a template that the split `split` is, or nil.
-local function instance_of(split: types.ChainSplit): contracts.TemplateInstance
-  for _, instance in ipairs(templates.instances({part = view:part_id()})) do
+--- The linked instance of a template that the split `split` of the part
+--- `part` is, or nil.
+local function instance_of(split: types.ChainSplit, part: integer): contracts.TemplateInstance
+  for _, instance in ipairs(templates.instances({part = part})) do
     if instance.id == split.id then
       return instance
     end
@@ -438,19 +480,20 @@ local function instance_of(split: types.ChainSplit): contracts.TemplateInstance
   return nil
 end
 
---- Run `fn` with the rack at the cursor, or say that there is none.
-local function with_rack(fn: function(split: types.ChainSplit))
-  local split = rack_here()
+--- Run `fn` with the rack at the cursor and its part, or say that there
+--- is none.
+local function with_rack(fn: function(split: types.ChainSplit, part: integer))
+  local split, part = rack_here()
   if not split then
     return paw.notify("the cursor is in no rack", "warn")
   end
-  fn(split)
+  fn(split, part)
 end
 
 --- `:rack.update`: a linked rack takes its template again from outside
 --- the project; a copy takes the template of its name again.
-local function update(split: types.ChainSplit)
-  local instance = instance_of(split)
+local function update(split: types.ChainSplit, part: integer)
+  local instance = instance_of(split, part)
   if instance then
     return step(
       ":rack.update " .. instance.name,
@@ -475,14 +518,14 @@ local function update(split: types.ChainSplit)
   step(
     ":rack.update " .. e.name,
     function(): string
-      local words = template_kinds.refill(view:part_id(), split.id, templates.read(e) as string, here())
+      local words = template_kinds.refill(part, split.id, templates.read(e) as string, here())
       return string.format("rack “%s” updated from %s: %s", e.name, e.origin, words)
     end
   )
 end
 
-local function reset(split: types.ChainSplit)
-  local instance = instance_of(split)
+local function reset(split: types.ChainSplit, part: integer)
+  local instance = instance_of(split, part)
   if not instance then
     return paw.notify(string.format("“%s” is a copy: it has no overrides", split.name), "warn")
   end
@@ -497,8 +540,8 @@ local function reset(split: types.ChainSplit)
   )
 end
 
-local function unlink(split: types.ChainSplit)
-  local instance = instance_of(split)
+local function unlink(split: types.ChainSplit, part: integer)
+  local instance = instance_of(split, part)
   if not instance then
     return paw.notify(string.format("“%s” is a copy already: it follows no definition", split.name), "warn")
   end
@@ -512,7 +555,7 @@ local function unlink(split: types.ChainSplit)
 end
 
 --- The part named `name`, or nil after a message.
-local function target_part(name: string): integer
+local function target_part(name: string, from: integer): integer
   if name == "" then
     paw.notify("give the part: `:chain.copy Bass`", "warn")
     return nil
@@ -520,7 +563,7 @@ local function target_part(name: string): integer
   local id, err = part_names.find(name)
   if not id then
     paw.notify(err, "warn")
-  elseif id == view:part_id() then
+  elseif id == from then
     paw.notify("the rack is on " .. name .. " already: give another part", "warn")
     return nil
   end
@@ -530,14 +573,14 @@ end
 --- `:chain.copy {part}`: a copy of the rack at the cursor, or of the whole
 --- chain when the cursor is in no rack, on the end of the chain of `part`.
 local function copy_to(ctx: contracts.CommandContext)
-  local target = target_part(args_text(ctx))
+  local split, part = rack_here()
+  local target = target_part(args_text(ctx), part)
   if not target then
     return
   end
-  local split = rack_here()
   local kind = templates.kinds:get("rack")
   local at = here()
-  at.node = split and split.id or nil
+  at.part, at.node = part, split and split.id or nil
   step(
     ":chain.copy " .. api.part_get(target).name,
     function(): string
@@ -551,18 +594,18 @@ end
 --- `:chain.link {part}`: the rack at the cursor becomes linked, when it is
 --- not, and a linked instance of it goes on the end of the chain of `part`.
 local function link_to(ctx: contracts.CommandContext)
-  local target = target_part(args_text(ctx))
-  if not target then
-    return
-  end
   with_rack(
-    function(split: types.ChainSplit)
+    function(split: types.ChainSplit, part: integer)
+      local target = target_part(args_text(ctx), part)
+      if not target then
+        return
+      end
       local name = split.name ~= "" and split.name or "Rack"
       step(
         ":chain.link " .. api.part_get(target).name,
         function(): string
           local from = here()
-          from.node = split.id
+          from.part, from.node = part, split.id
           return templates.share("rack", name, from, {part = target}).message
         end
       )

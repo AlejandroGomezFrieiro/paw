@@ -190,11 +190,12 @@ test("guide: route a part by its text", function()
   keys("/Master<CR>cwDrums<Esc>")
   keys("/level<CR>f9r6")
   keys(":w<CR>")
-  eq(
-    paw.ui.messages()[#paw.ui.messages()].text,
-    "Bass: send To Reverb -9 dB to -6 dB; output Master to Drums",
-    "the message"
-  )
+  local plan = {}
+  for _, step in ipairs(paw.ui.views:get("textbuf.plan").shown) do
+    plan[#plan + 1] = step.text
+  end
+  eq(plan, { "send To Reverb -9 dB to -6 dB", "output Master to Drums" }, "step 4: the plan has a line for each change")
+  keys("y")
   eq(api.part_get(bass.id).output, drums.id, "Bass plays into Drums")
   eq(api.part_get(bass.id).sends[1].level, -6, "the send is louder")
   paw.ui.focus("arrange")

@@ -173,6 +173,24 @@ impl Upkeep for Packs {
     }
 }
 
+/// The rescan of the plugin files that a job reads.
+struct Rescans;
+
+impl Upkeep for Rescans {
+    fn name(&self) -> &'static str {
+        "rescans"
+    }
+    fn kind(&self) -> Woken {
+        Woken::RESCANS
+    }
+    fn poll(&self, session: &mut Session) -> bool {
+        session.poll_rescans()
+    }
+    fn agenda(&self, session: &Session, _: ScheduleTime) -> Agenda {
+        session.rescans_agenda()
+    }
+}
+
 /// The safety copies that jobs write.
 struct SafetyCopies;
 
@@ -329,8 +347,8 @@ impl Upkeep for Plugins {
 }
 
 /// The parts, in the order of a turn.
-pub(crate) const UPKEEPS: [&dyn Upkeep; 15] =
-    [&Takes, &Render, &Measures, &Freezes, &Playback, &Loads, &Hashes, &Bakes, &ClipJobs, &Onsets, &Packs, &SafetyCopies, &Devices, &Files, &Plugins];
+pub(crate) const UPKEEPS: [&dyn Upkeep; 16] =
+    [&Takes, &Render, &Measures, &Freezes, &Playback, &Loads, &Hashes, &Bakes, &ClipJobs, &Onsets, &Packs, &Rescans, &SafetyCopies, &Devices, &Files, &Plugins];
 
 /// The agenda of the live plugins, from whether each wants to be looked
 /// at (`Controller::wants_idle`: an open window, a call it asked for, a

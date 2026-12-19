@@ -257,6 +257,28 @@ pub struct PackProgress {
     pub of_bytes: u64,
 }
 
+/// How far a rescan of the plugin files is (`paw.api.plugins_rescan`):
+/// the files that it read of the files that it reads.
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub struct RescanProgress {
+    /// The name that the rescan matches, or nil for every file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub files: usize,
+    pub of_files: usize,
+}
+
+/// A rescan of the plugin files that ended (`paw.api.plugins_rescan`):
+/// the plugins are registered again.
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub struct Rescanned {
+    /// The name that the rescan matched, or nil for every file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Notes on the files that paw cannot use.
+    pub notes: Vec<String>,
+}
+
 /// What a pack does now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -714,6 +736,10 @@ pub enum KernelEvent {
     PackProgress(PackProgress),
     #[serde(rename = "project.packed")]
     PackEnded(PackEnded),
+    #[serde(rename = "plugins.rescan_progress")]
+    RescanProgress(RescanProgress),
+    #[serde(rename = "plugins.rescanned")]
+    Rescanned(Rescanned),
     #[serde(rename = "safety_copy.failed")]
     SafetyCopyFailed(SafetyCopyFailed),
     #[serde(rename = "bake.progress")]
@@ -783,7 +809,7 @@ impl KernelEvent {
             E::TransportPlay(_) | E::TransportStop(_) | E::TransportSeek(_) | E::TransportRecord(_) |
             E::TransportRecorded(_) | E::TransportLost(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |
             E::AudioLost(_) | E::AudioRestored(_) | E::RenderProgress(_) | E::RenderDone(_) | E::RenderFailed(_) |
-            E::RenderCancelled(_) | E::PackProgress(_) | E::PackEnded(_) | E::SafetyCopyFailed(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
+            E::RenderCancelled(_) | E::PackProgress(_) | E::PackEnded(_) | E::RescanProgress(_) | E::Rescanned(_) | E::SafetyCopyFailed(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
             E::ProcOutput(_) | E::FilesChanged(_) | E::CursorMoved(_) | E::ViewScrolled(_) | E::ScopeChanged(_) | E::SelectionChanged(_) |
             E::OptionChanged(_) | E::ModeChanged(_) | E::Mouse(_) | E::SurfaceCursor(_) | E::TextbufChanged(_) => return None,
         })

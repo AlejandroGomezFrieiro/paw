@@ -5422,6 +5422,15 @@ local record schema
     notes: integer
   end
 
+  --- How far a rescan of the plugin files is (`paw.api.plugins_rescan`):
+  --- the files that it read of the files that it reads.
+  record RescanProgress
+    files: integer
+    --- The name that the rescan matches, or nil for every file.
+    name: string
+    of_files: integer
+  end
+
   --- What `measure_onsets` and `measure_tempo` take. `from` and `to` are
   --- seconds of the file. `min_bpm` and `max_bpm` are for the tempo only.
   record RhythmOptions
@@ -7563,6 +7572,7 @@ local record schema
     type RenderOptions = RenderOptions
     type RenderTags = RenderTags
     type Rendered = Rendered
+    type RescanProgress = RescanProgress
     type RhythmOptions = RhythmOptions
     type RollChange = RollChange
     type RollClip = RollClip

@@ -57,6 +57,8 @@ bitflags::bitflags! {
         const SAFETY_COPIES = 1 << 13;
         /// A pack of the project ended.
         const PACKS = 1 << 14;
+        /// A rescan of the plugin files ended.
+        const RESCANS = 1 << 15;
     }
 }
 
@@ -75,7 +77,8 @@ impl Woken {
         .union(Self::PREVIEW)
         .union(Self::CLIP_JOBS)
         .union(Self::SAFETY_COPIES)
-        .union(Self::PACKS);
+        .union(Self::PACKS)
+        .union(Self::RESCANS);
 }
 
 /// What a bell does to wake the loop.

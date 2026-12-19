@@ -538,7 +538,8 @@ local record api
    plugins_attach: function(path: string): string
    plugins_dirs: function(): {string: {string}}
    plugins_remove_dir: function(dir: string, kinds: {string})
-   plugins_rescan: function(name?: string): {string}
+   plugins_rescan: function(name?: string): types.RescanProgress
+   plugins_rescan_status: function(): types.RescanProgress
    preview_get: function(): types.Preview
    preview_level: function(db: number)
    preview_play: function(file: string)

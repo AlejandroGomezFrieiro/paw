@@ -28,10 +28,13 @@ that paw saves in the `devices.chain` file of the part.
 3. Change the text with the keys of Vim. To play the part into the bus
    Drums, change `@"Master"` to `@"Drums"`. To make the send louder,
    change `level=-9dB` to `level=-6dB`.
-4. Type `:w`. paw applies the whole text as one undo step, and the
-   message says what changed, for example
-   `Bass: send To Reverb -9 dB to -6 dB; output Master to Drums`.
-5. If you want to go back, press `u` in any other window.
+4. Type `:w`. A float shows the plan, with one line for each change, for
+   example `send To Reverb -9 dB to -6 dB` and
+   `output Master to Drums`. A device that you move in the text has a line
+   such as `moved compressor #13 before eq #5`.
+5. Press `y` to apply the whole text as one undo step, or `n` to change
+   nothing.
+6. If you want to go back, press `u` in any other window.
 
 A path such as `@"Reverb"` names another part. The
 [chain language](../reference/chain-language.md#how-paw-reads-a-path)

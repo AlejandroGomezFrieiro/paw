@@ -18,9 +18,9 @@ part named Keys, whose lane `Notes` holds a clip.
    #p1 => "Voicing"
    ```
 
-   The message says `Keys: producer #p1 drop2; new lane Voicing, which
-   #p1 drop2 feeds`. paw makes the lane Voicing, and one `u` takes the
-   producer and the lane away again.
+   The plan lists `producer #p1 drop2` and `new lane Voicing, which
+   #p1 drop2 feeds`. Press `y`. paw makes the lane Voicing, and one `u`
+   takes the producer and the lane away again.
 3. In the arrange view, type `:lane.show` to show the lanes of Keys as
    rows, and press `j` until the cursor is on the row of Voicing. The
    head of the row shows `← Notes` and `!`, because nothing is derived

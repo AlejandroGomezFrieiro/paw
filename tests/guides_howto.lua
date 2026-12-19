@@ -1468,11 +1468,12 @@ test("guide: derive a lane and render it", function()
   api.undo_checkpoint()
   keys(":e paw://part/Keys/devices<CR>")
   keys('Goproducer drop2 #p1<CR>"Notes" -> #p1<CR>#p1 => "Voicing"<Esc>:w<CR>')
-  eq(
-    paw.ui.messages()[#paw.ui.messages()].text,
-    "Keys: producer #p1 drop2; new lane Voicing, which #p1 drop2 feeds",
-    "step 2"
-  )
+  local plan = {}
+  for _, step in ipairs(paw.ui.views:get("textbuf.plan").shown) do
+    plan[#plan + 1] = step.text
+  end
+  eq(plan, { "producer #p1 drop2", "new lane Voicing, which #p1 drop2 feeds" }, "step 2: the plan")
+  keys("y")
   paw.ui.focus("arrange")
   keys(":lane.show<CR>gg")
   local voicing

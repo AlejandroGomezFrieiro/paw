@@ -643,3 +643,26 @@ fn each_text_applies_or_is_refused_as_its_row_says() {
         }
     }
 }
+
+#[test]
+fn a_dry_run_names_each_move_and_no_band_that_the_text_did_not_touch() {
+    let Mix { mut session, bass, .. } = mix();
+    let owner = OwnerRef::Part(PartId::new(bass));
+    let comp = session.device_add(bass, "compressor", Default::default()).expect("a compressor");
+    let gain = session.device_add(bass, "gain", Default::default()).expect("a gain");
+    let band = session.doc.chain_wrap(owner, &[NodeId::new(comp)], "band", Default::default()).expect("a band split");
+    session.doc.chain_set(owner, band, "values", json!({ "xover": [120, 2000] })).expect("whole crossovers");
+    session.flush();
+    let text = session.part_graph_text(bass).expect("a text");
+    let same = session.part_graph_apply(bass, &text, GraphApplyOptions { dry_run: true, ..forced() }).expect("a dry run");
+    assert_eq!(same.changes, Vec::<String>::new(), "the text as printed changes nothing:\n{text}");
+    let gain_line = format!("  gain #{gain}");
+    let lines: Vec<&str> = text.lines().collect();
+    let at = lines.iter().position(|line| line.starts_with("  eq #")).expect("the EQ line");
+    let mut reordered: Vec<&str> = lines.iter().copied().filter(|line| *line != gain_line).collect();
+    reordered.insert(at, &gain_line);
+    let reordered = reordered.join("\n") + "\n";
+    let dry = session.part_graph_apply(bass, &reordered, GraphApplyOptions { dry_run: true, ..forced() }).expect("a dry run");
+    assert_eq!(dry.changes.len(), 1, "one move:\n{reordered}\n{:?}", dry.changes);
+    assert!(dry.changes[0].starts_with(&format!("moved gain #{gain} before eq #")), "{:?}", dry.changes);
+}

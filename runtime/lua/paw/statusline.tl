@@ -211,6 +211,7 @@ local default: Config = {
       "flags",
       "render",
       "pack",
+      "rescan",
       "derived",
       "frozen",
       "diagnostics",
@@ -617,6 +618,21 @@ spec(
     fn = function(ctx: Context): StatusText
       local text = pack.status(ctx.width)
       return text and {{text, "StatusRec"}} or nil
+    end,
+  }
+)
+
+spec(
+  "rescan",
+  {
+    update = {every = 250},
+    fn = function(ctx: Context): StatusText
+      local job = api.plugins_rescan_status()
+      if not job then
+        return nil
+      end
+      local count = job.files .. "/" .. job.of_files
+      return {{ctx.width >= 100 and ("reading plugin files " .. count) or ("plugins " .. count), "StatusRec"}}
     end,
   }
 )

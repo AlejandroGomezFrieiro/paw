@@ -34,6 +34,7 @@ name of the project before it removes a component.
 | `take` | The take that records. |
 | `render` | The progress of a render. |
 | `pack` | The progress of `:pack`: `packing song-pack 3/12 40%`, and from 100 columns how to stop it. |
+| `rescan` | The progress of `:plugins.rescan` while it reads plugin files: `reading plugin files 3/12`, or `plugins 3/12` under 100 columns. |
 | `derived` | When paw takes more than a second to read the chords of the song again after an edit, what it reads and how far it is: `chords 40%`. |
 | `diagnostics` | The count of diagnostics. |
 | `qf` | The entries of the quickfix list: `qf E2 W5`, or `qf 3/7 E2 W5` after you go to one. |
@@ -105,7 +106,7 @@ The options `key`, `bind` and `update` go on a component that `paw.status.compon
 
 A component that still gives the old options `still` or `moves` gets a warning that names the option to give in its place.
 
-The `transport`, `clock`, `tempo`, `take`, `cursor`, `keys`, `engine` and `cpu` components are values of `bind`. The `render`, `pack` and `derived` components have `update = { every = 250 }`, and the `project` component has a `key`.
+The `transport`, `clock`, `tempo`, `take`, `cursor`, `keys`, `engine` and `cpu` components are values of `bind`. The `render`, `pack`, `rescan` and `derived` components have `update = { every = 250 }`, and the `project` component has a `key`.
 
 `ctx` holds the fields below.
 

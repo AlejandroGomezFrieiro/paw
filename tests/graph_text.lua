@@ -8,6 +8,19 @@ local test, eq = T.test, T.eq
 local api = paw.api
 local tb = paw.textbuf
 
+--- Type `keys` (`:w` when not given) and answer `y` to the plan that
+--- opens. Gives the changes that the plan lists, joined by "; ".
+local function write(keys)
+  T.keys(keys or ":w<CR>")
+  if paw.ui.focused ~= "textbuf.plan" then return nil end
+  local said = {}
+  for _, step in ipairs(paw.ui.views:get("textbuf.plan").shown) do
+    said[#said + 1] = step.text
+  end
+  T.keys("y")
+  return table.concat(said, "; ")
+end
+
 --- Bass with an EQ and a send of -9 dB into Reverb, and the bus Drums.
 local function mix()
   T.start()
@@ -44,13 +57,13 @@ test(
     }, "the text of Bass")
     T.keys("/level<CR>f9r6")
     T.keys("/Master<CR>cwDrums<Esc>")
-    T.keys(":w<CR>")
-    eq(T.last_message(), "Bass: send To Reverb -9 dB to -6 dB; output Master to Drums", "the message")
+    eq(write(), "send To Reverb -9 dB to -6 dB; output Master to Drums", "the plan names each change")
+    eq(T.last_message(), "paw://part/Bass/devices written: 2 changes, one undo step", "the message")
     eq(api.part_get(bass.id).sends[1].level, -6, "the level of the send")
     eq(api.part_get(bass.id).output, drums.id, "the output of Bass")
     eq(tb.buf().state.text:modified(), false, "the buffer is read again")
-    T.keys("Go<Esc>:w<CR>")
-    eq(T.last_message(), "Bass: no change", "a text equal to the graph changes nothing")
+    eq(write("Go<Esc>:w<CR>"), nil, "a text equal to the graph opens no plan")
+    eq(T.last_message(), "nothing to change: paw://part/Bass/devices read again", "and changes nothing")
     paw.ui.focus("arrange")
     T.keys("u")
     eq(api.part_get(bass.id).sends[1].level, -9, "one u in another window gives the level back")
@@ -72,8 +85,7 @@ test(
       string.format('  drums #%d out2=@"Reverb"', kit.id),
       "the pair is a field of the device line"
     )
-    T.keys("/out2<CR>dW:w<CR>")
-    eq(T.last_message(), string.format("Bass: #%d out2 plays into no part", kit.id), "the message")
+    eq(write("/out2<CR>dW:w<CR>"), string.format("#%d out2 plays into no part", kit.id), "the plan")
     eq(next(api.device_get(kit.id).outputs), nil, "no pair is routed away from the part")
     paw.ui.focus("arrange")
     T.keys("u")
@@ -96,7 +108,7 @@ test("a :w of a part graph that changed since its print is refused, and :w! appl
   )
   eq(#api.part_get(bass.id).sends, 2, "the sends are as they were")
   eq(api.part_get(bass.id).sends[1].level, -9, "no level changed")
-  T.keys(":w!<CR>")
+  write(":w!<CR>")
   eq(api.part_get(bass.id).sends[1].level, -6, ":w! applies the text over the change")
 end)
 
@@ -115,8 +127,7 @@ test(
     eq(tb.buf().name, "paw://parts", "- goes up to the parts")
     T.keys("/Kick<CR>n<CR>")
     eq(tb.buf().name, "paw://part/Kick%23" .. second.id .. "/devices", "the address names the second Kick by its id")
-    T.keys("/Master<CR>cwDrums<Esc>:w<CR>")
-    eq(T.last_message(), "Kick: output Master to Drums", "the message")
+    eq(write("/Master<CR>cwDrums<Esc>:w<CR>"), "output Master to Drums", "the plan")
     eq(api.part_get(first.id).output ~= drums.id, true, "the first Kick plays into the master")
     eq(api.part_get(second.id).output, drums.id, "the second plays into Drums")
   end
@@ -200,16 +211,18 @@ test(
     paw.flush()
     api.undo_checkpoint()
     T.keys(":e paw://part/Bass/devices<CR>")
-    T.keys("/compressor<CR>A key=@" .. eq_id .. "<Esc>:w<CR>")
-    eq(T.last_message(), "Bass: #" .. comp.id .. " takes its key from @" .. eq_id, "the message")
+    eq(
+      write("/compressor<CR>A key=@" .. eq_id .. "<Esc>:w<CR>"),
+      "#" .. comp.id .. " takes its key from @" .. eq_id,
+      "the plan"
+    )
     eq(paw.routes.sidechain_text(api.device_get(comp.id)), "@" .. eq_id .. " EQ", "the key of the compressor")
     eq(
       table.concat(T.buffer_lines(), "\n"):find("compressor #" .. comp.id .. " key=@" .. eq_id, 1, true) ~= nil,
       true,
       "the text gives it back"
     )
-    T.keys(":%s/key=@[0-9]*/key=@in/<CR>:w<CR>")
-    eq(T.last_message(), "Bass: #" .. comp.id .. " takes its key from @in", "a tap of the input")
+    eq(write(":%s/key=@[0-9]*/key=@in/<CR>:w<CR>"), "#" .. comp.id .. " takes its key from @in", "a tap of the input")
     paw.ui.focus("arrange")
     T.keys("u")
     eq(paw.routes.sidechain_text(api.device_get(comp.id)), "@" .. eq_id .. " EQ", "one u takes back the last apply")
@@ -224,3 +237,34 @@ test(
     eq(table.concat(T.buffer_lines(), "\n"):find("-- key", 1, true) == nil, true, "and the text has no key comment")
   end
 )
+
+test(":chain.link in the text of a part graph links the rack of the line at the cursor to another part", function()
+  local rows = {
+    { what = "on the line of the rack", find = "/Glue<CR>" },
+    { what = "on the line of a device in the rack", find = "/limiter<CR>" },
+  }
+  for _, row in ipairs(rows) do
+    T.start()
+    paw.opt.templates_dir = T.scratch .. "/graph-text-racks"
+    T.after(function() paw.opt.templates_dir = "" end)
+    local guitar = paw.add_part({ name = "Guitar" })
+    guitar:add_device("eq")
+    local h = paw.chain.of({ part = guitar.id })
+    local inside = { guitar:add_device("compressor").id, guitar:add_device("limiter").id }
+    local rack = paw.chain.wrap(h, inside, "chain").id
+    paw.chain.set(h, rack, { name = "Glue" })
+    local bass = paw.add_part({ name = "Bass" })
+    paw.flush()
+    api.undo_checkpoint()
+    T.keys(":e paw://part/Guitar/devices<CR>" .. row.find .. ":chain.link Bass<CR>")
+    eq(
+      T.last_message():find("linked rack “Glue” added to “Bass”", 1, true) ~= nil,
+      true,
+      row.what .. ": " .. T.last_message()
+    )
+    eq(#api.part_get(bass.id).devices, 2, row.what .. ": the devices of the rack are on Bass")
+    paw.ui.focus("arrange")
+    T.keys("u")
+    eq(#api.part_get(bass.id).devices, 0, row.what .. ": one u takes them away")
+  end
+end)

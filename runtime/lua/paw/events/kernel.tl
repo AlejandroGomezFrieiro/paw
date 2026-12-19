@@ -195,6 +195,24 @@ local record kernel
       of_bytes: integer
    end
 
+   --- How far a rescan of the plugin files is (`paw.api.plugins_rescan`):
+   --- the files that it read of the files that it reads.
+   record RescanProgress is Payload
+      --- The name that the rescan matches, or nil for every file.
+      name: string
+      files: integer
+      of_files: integer
+   end
+
+   --- A rescan of the plugin files that ended (`paw.api.plugins_rescan`):
+   --- the plugins are registered again.
+   record Rescanned is Payload
+      --- The name that the rescan matched, or nil for every file.
+      name: string
+      --- Notes on the files that paw cannot use.
+      notes: {string}
+   end
+
    --- A pack that ended (`paw.api.project_pack`). The open project, its
    --- undo history and its folder are as they were in each case. `missing`
    --- holds the files that the copy still names outside its folder, because
@@ -458,6 +476,8 @@ local record kernel
    render_cancelled: events.Event<RenderEnd>
    project_pack_progress: events.Event<PackProgress>
    project_packed: events.Event<PackEnded>
+   plugins_rescan_progress: events.Event<RescanProgress>
+   plugins_rescanned: events.Event<Rescanned>
    safety_copy_failed: events.Event<SafetyCopyFailed>
    bake_progress: events.Event<BakeProgress>
    bake_rendered: events.Event<BakeRendered>
@@ -525,6 +545,8 @@ kernel.render_failed = events.event("render.failed")
 kernel.render_cancelled = events.event("render.cancelled")
 kernel.project_pack_progress = events.event("project.pack_progress")
 kernel.project_packed = events.event("project.packed")
+kernel.plugins_rescan_progress = events.event("plugins.rescan_progress")
+kernel.plugins_rescanned = events.event("plugins.rescanned")
 kernel.safety_copy_failed = events.event("safety_copy.failed")
 kernel.bake_progress = events.event("bake.progress")
 kernel.bake_rendered = events.event("bake.rendered")
