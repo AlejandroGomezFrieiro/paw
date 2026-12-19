@@ -153,9 +153,11 @@ fn attach_terminal(kernel: &mut Kernel, no_log: Option<String>) -> Result<Attach
     // its file.
     logging::set_echo(logging::Echo::Off);
     let sender = kernel.sender();
-    let (terminal, width, height) = terminal::Terminal::start(move |event| {
-        sender.send(paw_core::KernelMsg::Input(event)).is_ok()
-    })?;
+    let keys = sender.keys();
+    let (terminal, width, height) = terminal::Terminal::start(
+        move |event| sender.send(paw_core::KernelMsg::Input(event)).is_ok(),
+        Some(keys),
+    )?;
     give_back_on_panic();
     kernel.set_caps(terminal.caps());
     let described = terminal.describe();

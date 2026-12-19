@@ -183,6 +183,47 @@ fn a_song_with_a_group_a_vca_a_return_a_key_and_a_solo_composes_the_graph_of_the
     insta::assert_snapshot!(graph_text(&graph));
 }
 
+#[test]
+fn a_solo_sounds_through_nested_groups_a_loop_of_sends_and_the_returns_of_each_part_that_it_hears() {
+    const SYNTHS: Id = 1;
+    const PAD: Id = 2;
+    const LEAD: Id = 3;
+    const KICK: Id = 4;
+    const VERB: Id = 5;
+    const ECHO: Id = 6;
+    const OUTER: Id = 7;
+    const FEED: Id = 8;
+    let send = |target: Id| Send { target, level: -6.0, pre: false };
+    let p = project(vec![
+        part(OUTER, "Outer").with_role(Role::Bus),
+        with(part(SYNTHS, "Synths").with_role(Role::Bus), |p| p.parent = Some(OUTER)),
+        with(part(PAD, "Pad"), |p| {
+            p.parent = Some(SYNTHS);
+            p.hold_routes(Some(SYNTHS), &[send(VERB)]);
+        }),
+        with(part(LEAD, "Lead"), |p| p.parent = Some(SYNTHS)),
+        with(part(KICK, "Kick"), |p| p.hold_routes(None, &[send(ECHO)])),
+        part(VERB, "Verb"),
+        with(part(ECHO, "Echo"), |p| p.hold_routes(None, &[send(KICK)])),
+        with(part(FEED, "Feed"), |p| p.hold_routes(Some(VERB), &[])),
+    ]);
+    let graph = compose(&p, None);
+    let rows: [(&[Id], &[Id]); 5] = [
+        (&[OUTER], &[SYNTHS, PAD, LEAD, VERB, OUTER]),
+        (&[SYNTHS], &[SYNTHS, PAD, LEAD, VERB, OUTER]),
+        (&[PAD], &[SYNTHS, PAD, VERB, OUTER]),
+        (&[KICK], &[KICK, ECHO]),
+        (&[VERB], &[VERB, FEED]),
+    ];
+    for (soloed, heard) in rows {
+        let soloed = soloed.iter().filter_map(|id| graph.head_of(*id)).collect();
+        let mut got: Vec<Id> =
+            p.parts.iter().map(|t| t.id()).filter(|id| graph.head_of(*id).is_some_and(|n| graph.audible(&soloed).contains(&n))).collect();
+        got.sort_unstable();
+        assert_eq!(got, heard, "the parts heard with {soloed:?} soloed");
+    }
+}
+
 fn song_with_master_id(id: Id) -> Project {
     let mut song = project(vec![part(1, "Bass"), part(2, "Lead")]);
     Arc::make_mut(&mut song.master).ids_mut(&mut |field, old| {

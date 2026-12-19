@@ -74,8 +74,9 @@ for a MIDI file.
 | `tail=`, `rate=`, `bits=`, `dither=`, `quality=`, `bitrate=`, `normalize=`, `loudness=`, and the tags | see Sound files | `tail=2` |
 
 - `each=group` makes one file for each group at the top level, and one for
-  each part outside a group. In a window narrowed to a group, the top
-  level is the inside of the group.
+  each part outside a group. A part outside a group that plays into a
+  group is in the file of that group. In a window narrowed to a group,
+  the top level is the inside of the group.
 - `each=part` makes one file for each part that has clips. With a range,
   a group of the range gives the parts inside it.
 - `tap=pre` and `tap=post` need parts: a range of parts, or
@@ -180,7 +181,10 @@ outside `renders/`, paw shows the plan in a float. The plan lists each
 file with what it holds, when, its tap and its channels. Below the files,
 it names the muted parts that it leaves out, and it says when a
 compressor, limiter or gate on a group or on the master makes the files
-differ a little from the mix.
+differ a little from the mix. It also names the plugins that play in the
+files, with their parts. The built-in devices play the same in each
+render, but a plugin can play at random, and then the files add up to
+the mix only nearly.
 
 | Key | Effect |
 | --- | --- |
@@ -197,7 +201,10 @@ The files render one at a time, in one queue. The status line shows
 starts each file, a message names it, with the time that the export still
 needs at the speed of the files before it, for example `exporting 3 of 12:
 renders/stems/Bass.wav, about 4:10 left · <Esc> cancels`. `Esc` in normal mode, or
-`:export.cancel`, stops the whole queue. At the end, one message names the
+`:export.cancel`, stops the whole queue.
+
+A freeze that was started renders between two files, and the export goes on
+after it. At the end, one message names the
 files, their length and the peak, for example `wrote 2 files to
 renders/stems (3:21 each, peak -0.8 dB)`. `:messages` keeps it.
 

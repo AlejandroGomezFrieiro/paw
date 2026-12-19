@@ -23,7 +23,7 @@ faders
   Toms -4 dB pan 0
   Drums 0 dB pan 0
   Lead -9 dB pan 0 quiet
-  Reverb -5 dB pan 0 quiet
+  Reverb -5 dB pan 0
 inserts
   Master automation Read
   Snare synth 199 automation Read

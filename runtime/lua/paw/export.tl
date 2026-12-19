@@ -420,6 +420,16 @@ local function sounds(id: integer): boolean
   return false
 end
 
+--- The part that the output of `id` goes into in place of its group: nil
+--- for a part that plays into its group, or into the master.
+local function plays_into(id: integer): integer
+  local out = api.part_get(id).output
+  if out == nil or out == paw.groups.of(id) or songmaster.is(out) then
+    return nil
+  end
+  return out
+end
+
 --- The names of the parts with clips that a render of `id` holds: the
 --- part, or the parts inside the group.
 local function holds_of(id: integer): {string}
@@ -502,6 +512,9 @@ local record Unit
   id: integer
   name: string
   holds: {string}
+  --- The parts that the render solos: the part and the parts of the top
+  --- level that play into it. Nil for the part alone.
+  parts: {integer}
 end
 
 --- The units of the returns of `ids`, for `returns=own`. Muted returns are
@@ -544,36 +557,98 @@ local function inner_parts(given: {integer}): {integer}
   return ids
 end
 
+--- The part of the top level of `scope` that holds `id`, or nil when `id`
+--- is outside the scope.
+local function top_of(id: integer, scope: integer): integer
+  local at = id
+  while at do
+    local parent = paw.groups.of(at)
+    if parent == scope then
+      return at
+    end
+    at = parent
+  end
+  return nil
+end
+
+--- The part of the top level of `scope` whose file holds the sound of the
+--- part `id` of the top level: `id` itself, or the part that its output
+--- reaches, at any depth.
+local function home_of(id: integer, scope: integer): integer
+  local at = id
+  local seen: {integer: boolean} = {[id] = true}
+  while true do
+    local into = plays_into(at)
+    local top = into and top_of(into, scope)
+    if not top or seen[top] then
+      return at
+    end
+    seen[top] = true
+    at = top
+  end
+end
+
+--- The parts of the top level of `scope` that make a file each, and for
+--- each of them the parts of the top level that play into it.
+local function top_level(scope: integer): {integer}, {integer: {integer}}
+  local ids: {integer} = {}
+  local joined: {integer: {integer}} = {}
+  for _, id in ipairs(paw.scope.parts()) do
+    if paw.groups.of(id) == scope then
+      local home = home_of(id, scope)
+      if home == id then
+        ids[#ids + 1] = id
+      else
+        joined[home] = joined[home] or {}
+        table.insert(joined[home], id)
+      end
+    end
+  end
+  return ids, joined
+end
+
+--- True when one of `parts` that is not muted sounds.
+local function any_sounds(parts: {integer}): boolean
+  for i, id in ipairs(parts) do
+    if sounds(id) and (i == 1 or not api.part_get(id).mute) then
+      return true
+    end
+  end
+  return false
+end
+
 --- The units of the range or of the scope, for `each=group` or `each=part`.
 --- Muted parts and VCAs are left out, the muted ones named in `left_out`.
 --- With `own_returns`, each return is a unit of its own after the others.
 local function units(kind: Each, given: {integer}, left_out: {string}, own_returns: boolean): {Unit}
   local ids: {integer} = {}
+  local joined: {integer: {integer}} = {}
   if given then
     ids = kind == "part" and inner_parts(given) or given
-  else
-    local scope = paw.scope.group()
+  elseif kind == "part" then
     for _, id in ipairs(paw.scope.parts()) do
-      local wanted: boolean
-      if kind == "part" then
-        wanted = not paw.groups.is_group(id) or #api.clip_list(id) > 0
-      else
-        -- The top of each branch: the parts of the scope's group, or of the song.
-        wanted = paw.groups.of(id) == scope
-      end
-      if wanted then
+      if not paw.groups.is_group(id) or #api.clip_list(id) > 0 then
         ids[#ids + 1] = id
       end
     end
+  else
+    ids, joined = top_level(paw.scope.group())
   end
   local out: {Unit} = {}
   for _, id in ipairs(ids) do
-    if paw.vca.is_vca(id) or not sounds(id) then
+    local parts = {id}
+    for _, other in ipairs(joined[id] or {}) do
+      parts[#parts + 1] = other
+    end
+    if paw.vca.is_vca(id) or not any_sounds(parts) then
       -- A VCA and a part with nothing to play make no file.
     elseif api.part_get(id).mute then
       left_out[#left_out + 1] = name_of(id) .. ", muted"
+      for i = 2, #parts do
+        left_out[#left_out + 1] = name_of(parts[i]) .. ", plays into " .. name_of(id)
+      end
     else
-      out[#out + 1] = {id = id, name = name_of(id)}
+      out[#out + 1] = {id = id, name = name_of(id), parts = #parts > 1 and parts or nil}
     end
   end
   if own_returns then
@@ -870,6 +945,42 @@ local function dynamics_notes(renders: {Render}): {string}
     end
   end
   return notes
+end
+
+--- A note that names the plugins that play in the files of a plan of
+--- stems, with their parts: a built-in device plays the same in each
+--- render, but a plugin can play at random, and then the files differ a
+--- little from the mix. Nil with no plugin.
+local function plugins_note(): string
+  local parts_of: {string: {string}} = {}
+  local order: {string} = {}
+  for _, id in ipairs(api.part_list()) do
+    local part = api.part_get(id)
+    if not part.mute then
+      for _, d in ipairs(part.devices or {}) do
+        local device = api.device_get(d)
+        if device and device.plugin and not device.bypass then
+          local name = device.plugin.name or device.name or device.kind
+          if not parts_of[name] then
+            parts_of[name] = {}
+            order[#order + 1] = name
+          end
+          table.insert(parts_of[name], part.name)
+        end
+      end
+    end
+  end
+  if #order == 0 then
+    return nil
+  end
+  local each: {string} = {}
+  for _, name in ipairs(order) do
+    each[#each + 1] = name .. " (" .. table.concat(parts_of[name], ", ") .. ")"
+  end
+  return string.format(
+    "plugins in the files: %s. A plugin can play at random: then two renders differ a little, and the files add up to the mix only nearly",
+    table.concat(each, ", ")
+  )
 end
 
 -- The presets ---------------------------------------------------------------------------
@@ -1253,7 +1364,7 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
   local date = os.date("%Y-%m-%d") as string
   local parts_name = given and joined_names(given) or project_name()
   for i, item in ipairs(items) do
-    local parts = item.unit and {item.unit.id} or given
+    local parts = item.unit and (item.unit.parts or {item.unit.id}) or given
     local s = item.span or span
     local unit_name = item.unit and item.unit.name or parts_name
     local fields = {
@@ -1274,8 +1385,10 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
     local holds: {string} = item.unit and item.unit.holds or {}
     if not (item.unit and item.unit.holds) then
       for _, id in ipairs(parts or {}) do
-        for _, n in ipairs(holds_of(id)) do
-          holds[#holds + 1] = n
+        if #parts == 1 or paw.groups.is_group(id) or #api.clip_list(id) > 0 then
+          for _, n in ipairs(holds_of(id)) do
+            holds[#holds + 1] = n
+          end
         end
       end
     end
@@ -1300,6 +1413,10 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
     confirm = confirm or r.replaces
   end
   local notes = #renders > 1 and dynamics_notes(renders) or {}
+  local plugins = #renders > 1 and plugins_note()
+  if plugins then
+    notes[#notes + 1] = plugins
+  end
   if gain_sets(renders) > 0 then
     notes[#notes + 1] = gain_note(words)
   end
@@ -1621,7 +1738,8 @@ local function start_next()
     job.failed[#job.failed + 1] = {file = r.file, error = "no gain: the mix of its set was not rendered"}
     return start_next()
   end
-  render.batch = {index = job.index, total = #job.queue, label = step.measures and MEASURING or nil}
+  local total, done = files_of(job)
+  render.batch = {index = done + 1, total = total, label = step.measures and MEASURING or nil, file = r.file}
   tell_file(step)
   local opts = render_options(r)
   opts.background, opts.quiet = true, true
@@ -1691,7 +1809,7 @@ function M.run(plan: Plan)
       job.queue[#job.queue + 1] = step
     end
     if render.batch then
-      render.batch.total = #job.queue
+      render.batch.total = files_of(job)
     end
     return
   end
@@ -1704,7 +1822,7 @@ function M.run(plan: Plan)
   end
   for i, step in ipairs(steps) do
     local r = step.render
-    render.batch = {index = i, total = #steps, label = step.measures and MEASURING or nil}
+    render.batch = {index = i, total = #steps, label = step.measures and MEASURING or nil, file = r.file}
     local ok, info = pcall(write, r.file, render_options(r)) as (boolean, types.RenderResult)
     if ok then
       took(step, info)

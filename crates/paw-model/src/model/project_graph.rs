@@ -719,8 +719,9 @@ fn visit(node: NodeId, feeders: &HashMap<NodeId, Vec<NodeId>>, seen: &mut HashSe
 }
 
 /// With some node soloed, the nodes that still sound: the soloed nodes,
-/// each node their sound reaches through outputs and sends, and each node
-/// whose outputs lead to a soloed node.
+/// each node whose outputs lead to a soloed node, and each node that the
+/// sound of all of these reaches through outputs and sends. The sends of
+/// the parts in a soloed group reach their returns, as in the mix.
 fn audible(soloed: &HashSet<NodeId>, edges: &[Edge]) -> HashSet<NodeId> {
     let mut down: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
     let mut up: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
@@ -731,16 +732,19 @@ fn audible(soloed: &HashSet<NodeId>, edges: &[Edge]) -> HashSet<NodeId> {
             up.entry(to).or_default().push(edge.from());
         }
     }
-    let mut audible = HashSet::new();
-    for links in [&down, &up] {
-        let mut ahead: Vec<NodeId> = soloed.iter().copied().collect();
-        let mut seen = HashSet::new();
-        while let Some(node) = ahead.pop() {
-            if seen.insert(node) {
-                audible.insert(node);
-                ahead.extend(links.get(&node).into_iter().flatten());
-            }
+    let feeding = reach(soloed.iter().copied(), &up);
+    reach(feeding, &down)
+}
+
+/// The nodes of `from`, and each node that `links` leads to from them, at
+/// any depth.
+fn reach(from: impl IntoIterator<Item = NodeId>, links: &HashMap<NodeId, Vec<NodeId>>) -> HashSet<NodeId> {
+    let mut ahead: Vec<NodeId> = from.into_iter().collect();
+    let mut seen = HashSet::new();
+    while let Some(node) = ahead.pop() {
+        if seen.insert(node) {
+            ahead.extend(links.get(&node).into_iter().flatten());
         }
     }
-    audible
+    seen
 }

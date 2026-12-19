@@ -50,3 +50,8 @@ folder of the project.
 A compressor or a limiter on a shared bus hears each stem alone, so the
 stems then do not add up exactly to the mix. The plan says when this
 happens.
+
+A plugin can play at random, as some synths do with the start of each
+note. Then two renders differ a little, and the stems add up to the mix
+only nearly. The plan names the plugins in the files. The built-in
+devices play the same in each render.

@@ -516,7 +516,11 @@ functions! {
         reactor.close_turn();
         reactor.whole_frame();
         let before = sh.kernel_calls();
-        let send = |typed: Typed| sh.inbox.waiting.borrow_mut().push_back(KernelMsg::Input(typed.into()));
+        let send = |typed: Typed| {
+            let msg = KernelMsg::Input(typed.into());
+            sh.inbox.tx.count(&msg);
+            sh.inbox.waiting.borrow_mut().push_back(msg);
+        };
         if one_turn.unwrap_or(false) {
             keys.0.into_iter().for_each(send);
             reactor.turns_of_input().map_err(mlua::Error::runtime)?;

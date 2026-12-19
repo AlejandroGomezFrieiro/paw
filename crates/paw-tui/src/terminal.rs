@@ -13,7 +13,7 @@ use crossterm::event::{
 };
 use crossterm::{cursor, execute, queue, terminal};
 use paw_core::grid::{self, Caps, Color, Grid};
-use paw_core::{Frontend, InputEvent, MouseKind};
+use paw_core::{Frontend, InputEvent, KeyCount, MouseKind};
 use paw_raster::kitty;
 use paw_raster::probe::{self, Probe};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -25,6 +25,7 @@ use crate::stdio::{self, Screen};
 #[cfg(test)]
 mod emulator;
 mod signals;
+mod waiting;
 mod writer;
 
 use signals::IMAGES;
@@ -47,8 +48,10 @@ impl Terminal {
     /// Take over the terminal and start handing its events to `send`, which
     /// says whether anyone is still listening: the kernel in this program,
     /// or a connection to one somewhere else. Call [`crate::stdio::capture`]
-    /// first, so that other output does not cover the frame.
-    pub(crate) fn start(send: impl Fn(InputEvent) -> bool + Send + Sync + 'static) -> Result<(Self, u16, u16)> {
+    /// first, so that other output does not cover the frame. With `keys`,
+    /// the counts of the kernel in this program, the terminal shows that
+    /// keys wait while the kernel draws no frame.
+    pub(crate) fn start(send: impl Fn(InputEvent) -> bool + Send + Sync + 'static, keys: Option<Arc<KeyCount>>) -> Result<(Self, u16, u16)> {
         signals::guard();
         terminal::enable_raw_mode()?;
         // Asked before anything else reads what the terminal sends.
@@ -80,6 +83,10 @@ impl Terminal {
         let send = Arc::new(send);
         let wake = send.clone();
         signals::watch_stops(move || terminal::size().is_ok_and(|(width, height)| wake(InputEvent::Resize(width, height))));
+        let layered = graphics.as_ref().map(|graphics| graphics.layered);
+        let painter = Painter::new(Screen, (width, height), probe.pixel_mouse, probe.under(), graphics);
+        let writer = Writer::start(painter, keys)?;
+        let nudge = writer.nudge();
         std::thread::spawn(move || {
             let mut keys = keys::Joiner::new(keys::Terminal, keys::ttimeout());
             while let Some(event) = keys.next_event() {
@@ -107,16 +114,17 @@ impl Terminal {
                     Event::FocusLost => Some(InputEvent::Focus(false)),
                     _ => None,
                 };
-                if let Some(input) = input
-                    && !send(input)
-                {
+                let Some(input) = input else { continue };
+                let key = matches!(input, InputEvent::Key(_));
+                if !send(input) {
                     break;
+                }
+                if key {
+                    nudge.ring();
                 }
             }
         });
-        let layered = graphics.as_ref().map(|graphics| graphics.layered);
-        let painter = Painter::new(Screen, (width, height), probe.pixel_mouse, probe.under(), graphics);
-        Ok((Self { writer: Writer::start(painter)?, probe, layered, cell }, width, height))
+        Ok((Self { writer, probe, layered, cell }, width, height))
     }
 
     /// What this terminal can show besides cells, for the kernel to know.

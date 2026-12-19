@@ -110,7 +110,9 @@ fn mute(project: &mut Project, ids: impl IntoIterator<Item = Id>) {
 ///
 /// - A stem of one return holds the return alone: the parts that send to
 ///   it are soloed, and the output of each goes through a muted part that
-///   the copy adds before the part that it feeds. Each other part that
+///   the copy adds before the part that it feeds. A sender whose output
+///   goes into another sender (a part in a group that sends too) keeps its
+///   output, as the send of the group carries it. Each other part that
 ///   their sends reach is muted, except the parts that the return feeds.
 /// - Each other stem is dry: each return is muted.
 pub(super) fn own(project: &mut Project, parts: &[Id]) -> Vec<Id> {
@@ -127,7 +129,8 @@ pub(super) fn own(project: &mut Project, parts: &[Id]) -> Vec<Id> {
     let fed = routing.fed_by(alone);
     let reached: HashSet<Id> = routing.sends.values().flatten().map(|send| send.target).collect();
     mute(project, reached.into_iter().filter(|id| !heard.contains(id) && !fed.contains(id)));
-    let mut senders: Vec<Id> = heard.iter().copied().filter(|id| *id != alone).collect();
+    let outermost = |id: Id| !routing.fed_by(id).iter().any(|to| *to != alone && heard.contains(to));
+    let mut senders: Vec<Id> = heard.iter().copied().filter(|id| *id != alone && outermost(*id)).collect();
     senders.sort_unstable();
     let mut sink = project.max_id();
     for sender in senders {
@@ -158,6 +161,9 @@ mod tests {
     const ECHO: Id = 4;
     const PAD: Id = 5;
     const CHOIR: Id = 6;
+    const GROUP: Id = 7;
+    const LEAD: Id = 8;
+    const MID: Id = 9;
 
     fn part(id: Id, clips: bool, muted: bool) -> Arc<Part> {
         let mut part = Part::new(id);
@@ -178,11 +184,16 @@ mod tests {
     /// Kick sends after its fader and Bass before it to Verb, a return.
     /// Verb and Bass send to Echo, a return that a return feeds. Pad is
     /// muted and sends to Verb. Choir has clips and takes a send of Bass,
-    /// so it is no return.
+    /// so it is no return. Lead plays into Group through Mid, a part that
+    /// sends nowhere, and Lead and Group send to Verb.
     fn song() -> Project {
-        let parts = [part(KICK, true, false), part(BASS, true, false), part(VERB, false, false), part(ECHO, false, false), part(PAD, true, true), part(CHOIR, true, false)];
+        let parts = [part(KICK, true, false), part(BASS, true, false), part(VERB, false, false), part(ECHO, false, false), part(PAD, true, true), part(CHOIR, true, false), part(GROUP, false, false), part(LEAD, true, false), part(MID, false, false)];
         let mut project = Project::default();
         project.parts.extend(parts);
+        project.set_output(LEAD, Some(MID));
+        project.set_output(MID, Some(GROUP));
+        project.set_sends(GROUP, &[send(VERB, false)]);
+        project.set_sends(LEAD, &[send(VERB, false)]);
         project.set_sends(KICK, &[send(VERB, false)]);
         project.set_sends(BASS, &[send(VERB, true), send(ECHO, false), send(CHOIR, false)]);
         project.set_sends(VERB, &[send(ECHO, false)]);
@@ -207,8 +218,8 @@ mod tests {
     #[test]
     fn a_return_is_heard_alone_and_other_stems_mute_the_returns_with_each_send_and_output_kept() {
         let rows = [
-            Row { parts: &[VERB], soloed: &[KICK, BASS, VERB, PAD], silent: &[ECHO, PAD, CHOIR], senders: &[KICK, BASS, PAD] },
-            Row { parts: &[ECHO], soloed: &[KICK, BASS, VERB, ECHO, PAD], silent: &[PAD, CHOIR], senders: &[KICK, BASS, VERB, PAD] },
+            Row { parts: &[VERB], soloed: &[KICK, BASS, VERB, PAD, GROUP, LEAD], silent: &[ECHO, PAD, CHOIR], senders: &[KICK, BASS, PAD, GROUP] },
+            Row { parts: &[ECHO], soloed: &[KICK, BASS, VERB, ECHO, PAD, GROUP, LEAD], silent: &[PAD, CHOIR], senders: &[KICK, BASS, VERB, PAD, GROUP] },
             Row { parts: &[KICK], soloed: &[KICK], silent: &[VERB, ECHO, PAD], senders: &[] },
             Row { parts: &[CHOIR], soloed: &[CHOIR], silent: &[VERB, ECHO, PAD], senders: &[] },
             Row { parts: &[KICK, VERB], soloed: &[KICK, VERB], silent: &[VERB, ECHO, PAD], senders: &[] },
@@ -218,7 +229,7 @@ mod tests {
         for Row { parts, soloed, silent, senders: through_sinks } in rows {
             let mut copy = original.clone();
             assert_eq!(own(&mut copy, parts), soloed, "the parts soloed for {parts:?}");
-            let sinks: Vec<Id> = copy.parts.iter().map(|p| p.id()).filter(|id| *id > CHOIR).collect();
+            let sinks: Vec<Id> = copy.parts.iter().map(|p| p.id()).filter(|id| *id > MID).collect();
             let mut expected_muted: BTreeSet<Id> = silent.iter().copied().collect();
             expected_muted.extend(&sinks);
             assert_eq!(muted(&copy), expected_muted, "the muted parts for {parts:?}");

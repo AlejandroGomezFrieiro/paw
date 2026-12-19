@@ -3,10 +3,10 @@ id: TASK-929
 title: >-
   utau on a large song: handlers and timers over 2 s, the Problems list fails, a
   per-note phonemizer gives silence, phonemizer names
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-18T21:36:00Z'
-updated_date: '2026-12-18T23:09:00Z'
+updated_date: '2026-12-19T06:51:00Z'
 labels:
   - agent:builder
   - utau

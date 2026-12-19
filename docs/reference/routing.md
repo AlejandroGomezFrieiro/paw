@@ -157,6 +157,8 @@ playback on any number of threads.
 | `:bus.new Hall` | Add a part named Hall below the cursor, with a bus head and no lanes, for sends to play into. |
 
 - A send with no level is at `paw.opt.send_level` (-12 dB).
+- A solo plays what the soloed part sends to. A soloed group bus also
+  plays the returns that the parts inside it send to.
 - A part's name needs no quotes: `:send Room Verb -10` and
   `:send "Room Verb" -10` send to the part Room Verb. Case does not count.
   A part whose name holds the words is found when it is the only one, so
