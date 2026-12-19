@@ -219,7 +219,7 @@ end
 --- since 1970): a copy of that time holds older work than the file.
 local function saved_after(path: string, time: number): boolean
   local stat = path and api.fs_stat(path)
-  return stat ~= nil and stat.mtime ~= nil and time ~= nil and stat.mtime > time
+  return stat ~= nil and stat.mtime ~= nil and time ~= nil and math.floor(stat.mtime) > time
 end
 
 --- The copies left by sessions that are gone, newest first: the newest
