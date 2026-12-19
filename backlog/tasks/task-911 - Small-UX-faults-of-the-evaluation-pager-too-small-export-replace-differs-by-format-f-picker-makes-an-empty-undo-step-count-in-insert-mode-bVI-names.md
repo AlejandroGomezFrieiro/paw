@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-18T14:16:00Z'
-updated_date: '2026-12-18T19:35:00Z'
+updated_date: '2026-12-19T10:09:00Z'
 labels:
   - agent:worker
   - ux
@@ -44,4 +44,6 @@ Found by the user evaluation of 2026-12-18 (a 51-part song). (1) the 'not carrie
 
 <!-- SECTION:NOTES:BEGIN -->
 Partly merged 2026-12-18; the rest was not reproduced (see the bundle report). The second evaluation decides.
+
+The f-picker part is merged with bundle J (f then Enter selects, Ctrl-s puts it first).
 <!-- SECTION:NOTES:END -->

@@ -3,10 +3,10 @@ id: TASK-893
 title: >-
   ge needs a second press after an undo removed a device: the editor state is
   stale
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-18T13:03:00Z'
-updated_date: '2026-12-18T21:37:00Z'
+updated_date: '2026-12-19T10:09:00Z'
 labels:
   - agent:worker
   - bug

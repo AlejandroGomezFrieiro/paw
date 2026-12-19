@@ -4,10 +4,10 @@ title: >-
   Plugins: rescan stalls and is stopped, a failed plugin on a silent part blocks
   every export, the devices text buffer applies a move with no plan and names
   the wrong change
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-18T21:36:00Z'
-updated_date: '2026-12-19T08:20:00Z'
+updated_date: '2026-12-19T10:09:00Z'
 labels:
   - agent:builder
   - plugins
@@ -40,4 +40,6 @@ Second evaluation, sessions 16-17. (1) :plugins.rescan froze the screen about 30
 
 <!-- SECTION:NOTES:BEGIN -->
 review-2: the master devices buffer also wrote with no plan.
+
+Merged. Left: 928.6 the start shows only 5 notes, the rest go to the log; the plan line for a device that did not load has no Lua test; the rescan Lua test in qf.lua may race (status read after the helper ends).
 <!-- SECTION:NOTES:END -->

@@ -3,10 +3,10 @@ id: TASK-938
 title: >-
   Undo of a change in the editor of a plugin that has no host parameters (MODO
   BASS 2)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-18T22:52:00Z'
-updated_date: '2026-12-19T08:19:00Z'
+updated_date: '2026-12-19T10:09:00Z'
 labels:
   - agent:builder
   - plugins

@@ -3,10 +3,10 @@ id: TASK-933
 title: >-
   Small faults of the second evaluation: chord sevenths in minor, :g quickfix
   without line numbers, a harmless case logged as ERROR, :luafile
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-18T21:36:00Z'
-updated_date: '2026-12-19T08:20:00Z'
+updated_date: '2026-12-19T10:09:00Z'
 labels:
   - agent:worker
   - ux
