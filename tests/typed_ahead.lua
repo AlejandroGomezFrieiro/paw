@@ -94,6 +94,16 @@ test("a menu or a picker that a busy turn opens shows after the keys typed while
   end
 end)
 
+test("`:` in a pager opens the command line, and the keys typed after it never reach the view below", function()
+  local a = busy_turn("")
+  T.keys(":messages<CR>")
+  eq(paw.ui.float and paw.ui.float.name, "pager", "the pager of messages opens")
+  T.input(":t1 1,1d<CR>", { one_turn = true })
+  eq(paw.ui.float, nil, "`:` closes the pager")
+  eq(notes_of(a), 1, "the command typed after `:` ran")
+  eq(paw.ui.focused, "arrange", "the arrange view has the keys again")
+end)
+
 test("a paste that nothing takes says so", function()
   T.start()
   api.message_clear()

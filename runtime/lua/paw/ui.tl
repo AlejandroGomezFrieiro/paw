@@ -477,7 +477,9 @@ seats.keep("ui",
 --- Register a view. It replaces a view with the same name.
 ---   paw.ui.view("clock", { render = function(self, buf) buf:text(0, 0, os.date()) end })
 --- Optional fields: `focusable` (default true), `on_key(self, key)` for keys
---- with no mapping, `modal` (each key goes to `on_key`), `on_mouse(self, event)`,
+--- with no mapping, `modal` (each key goes to `on_key`; when `on_key` gives
+--- false for `:`, the command line opens, and a float of the view closes
+--- first), `on_mouse(self, event)`,
 --- `on_show(self)`, `on_hide(self)`, and `hide_below`, a number of rows:
 --- on a screen with fewer rows, the view's window gives its rows to the
 --- others of its stack, and the view floats over them when it gets the keys.

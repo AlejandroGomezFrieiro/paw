@@ -109,7 +109,7 @@ you read it.
 
 | Key or command | Effect |
 | --- | --- |
-| `:messages` | Shows all messages, newest at the bottom. A long message wraps over many rows. |
+| `:messages` | Shows all messages in a page, newest at the bottom. A long message wraps over many rows. `j` and `k` scroll, `:` closes the page and opens the command line, and any other key closes the page. |
 | `:log` | Shows the log of this run (`paw.log`, or `paw.2.log` in a second session that runs at the same time), with the text of `stderr.log` so far at the end. See [Files that paw keeps](state-files.md). |
 | `:log!` | Shows the log of the run before (`paw.log.1`). |
 | `:log dump` | Writes the flight recorder into the log: the last events of the `debug` level and above that the log left out. |
