@@ -9,6 +9,7 @@ local test, eq, near, fresh = T.test, T.eq, T.near, T.fresh
 local api = paw.api
 local panel = paw.ui.views:get("inspector")
 
+local TPQ = paw.timegrid.TPQ
 local W, H, CELL = 140, 44, { w = 8, h = 16 }
 local ROLES = { "label", "button", "switch", "knob", "fader", "meter", "peak", "chip", "param", "power", "band" }
 
@@ -461,10 +462,31 @@ test("in the inspector x removes the device whose heading the cursor is on", fun
   )
 end)
 
-test(":t1 from the inspector gives the keys to the arrange view", function()
-  three_devices()
-  T.keys(":t1<CR>")
-  eq(paw.ui.focused, "arrange", ":t1 gives the keys to the arrange view, whose cursor it moved")
+test("a jump or an editor from a panel goes to the window with time, never into the panel", function()
+  local keys = three_devices()
+  keys:add_clip({ start = 0, length = 8, notes = { { pitch = 60, start = 0, length = 1 } } })
+  for _, case in ipairs({
+    { panel = "inspector", keys = ":t1<CR>", focused = "arrange", what = ":t1 moves the arrange cursor" },
+    { panel = "devices", keys = ":t1<CR>", focused = "arrange", what = ":t1 from the devices" },
+    { panel = "devices", keys = ":3<CR>", focused = "arrange", tick = 8 * TPQ, what = ":3 moves the time" },
+    { panel = "inspector", keys = ":3<CR>", focused = "arrange", tick = 8 * TPQ, what = ":3 from the inspector" },
+    {
+      panel = "devices",
+      keys = ":clip.edit<CR>",
+      focused = "pianoroll",
+      windows = "pianoroll devices inspector",
+      what = "the editor of a clip takes the arrange window",
+    },
+    { panel = "devices", keys = ":clip.edit<CR>zw", focused = "arrange", what = "zw goes up to the arrange view" },
+  }) do
+    if paw.ui.visible("pianoroll") then paw.ui.hide("pianoroll") end
+    paw.cursor.set_tick(0)
+    paw.ui.focus(case.panel)
+    T.keys(case.keys)
+    eq(paw.ui.focused, case.focused, case.what .. ": the view that has the keys")
+    eq(T.windows(W, H), case.windows or "arrange devices inspector", case.what .. ": the panels keep their views")
+    if case.tick then eq(paw.cursor.tick, case.tick, case.what .. ": the cursor of the song") end
+  end
 end)
 
 test("a plugin played by MIDI only tells why it shows no parameters", function()

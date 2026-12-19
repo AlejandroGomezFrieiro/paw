@@ -2591,14 +2591,44 @@ function M.command(rest: string): types.ExCommand
   return command
 end
 
+--- What a jump of the command line moves: the part of the cursor, or
+--- its time.
+local enum Moved
+  "part"
+  "time"
+end
+
+--- After a jump of the command line (`:t8` to a part, `:89` to a bar),
+--- give the keyboard to a window that shows what moved, as Vim's `:5`
+--- moves the cursor of the window that has the keyboard. A panel (the
+--- devices, the inspector) shows neither, so the arrange view gets the
+--- keyboard for a part, and the window with time for a time
+--- (`paw.layout.time_window`).
+function M.follow(moved: Moved)
+  local focused = ui().focused
+  if moved == "part" then
+    if focused ~= "arrange" and focused ~= "mixer" and ui().visible("arrange") then
+      ui().focus("arrange")
+    end
+    return
+  end
+  local view = ui().views:get(focused)
+  if view and view.time_axis then
+    return
+  end
+  local win = paw.layout.time_window()
+  if win then
+    paw.layout.enter(win)
+  end
+end
+
 --- Move to where a range starts, as `:5` does in Vim.
 function M.go(r: Range)
   keymap().push_jump()
   if r.parts then
     paw.cursor.set_part(r.parts[1])
-    local focused = ui().focused
-    if r.part_range and focused ~= "arrange" and focused ~= "mixer" and ui().visible("arrange") then
-      ui().focus("arrange")
+    if r.part_range then
+      M.follow("part")
     end
   end
   if r.from then
@@ -2607,6 +2637,7 @@ function M.go(r: Range)
       a.go(r.from)
     else
       paw.cursor.set_beat(r.from)
+      M.follow("time")
     end
   end
 end

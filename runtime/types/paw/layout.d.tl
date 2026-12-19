@@ -45,6 +45,7 @@ local record Tab
   win: integer
   prev: integer
   last: {string: integer}
+  time: integer
   zoom: Zoom
 end
 local record Home
@@ -289,6 +290,7 @@ local record M
   drop_dead: function()
   buftype: function<B is contracts.Buftype>(name: string, def: B): B
   set_previous: function(win: Node)
+  time_window: function(): Node
   enter: function(win: Node)
   reveal: function(name: string, go?: boolean): Node
   conceal: function(name: string): boolean

@@ -211,6 +211,7 @@ local record M
   focus: function(name: string)
   edit: function(name: string)
   close: function()
+  after_typed_ahead: function(open: function())
   view: function<V is contracts.View>(name: string, def: V): V
   visible: function(name: string): boolean
   show: function(name: string)
@@ -243,7 +244,6 @@ local record M
   hl: function(name: string, def: string | types.CellStyle)
   theme: function(groups: {string:string | types.CellStyle})
   recolour: function()
-  after_typed_ahead: function(open: function())
   input: function(opts: InputOptions, on_submit: function(text: string))
   layer: function<C>(view: string, part: string, name: string, order: number, paint?: Paint<C>, active?: function(): boolean)
   paint: function<C>(view: string, part: string, ctx: C)
