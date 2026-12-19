@@ -3,9 +3,10 @@ id: TASK-939
 title: >-
   Stems do not add up to the mix, renders are not repeatable, and the stems
   export never says it is done
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-18T23:09:00Z'
+updated_date: '2026-12-19T01:11:00Z'
 labels:
   - agent:builder
   - render
