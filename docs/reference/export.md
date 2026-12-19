@@ -73,7 +73,7 @@ replaces it with no plan.
 | `format=` | `wav`, `flac`, `mp3`, `ogg`, `opus`, when the target has no ending, or `project` for a project folder | `wav` |
 | `level=` | with `each=region`: a level from 1, or `leaves` | every region |
 | `wait=true` | export in the foreground | |
-| `tail=`, `rate=`, `bits=`, `dither=`, `quality=`, `bitrate=`, `normalize=`, `loudness=`, and the tags | see Sound files | `tail=2` |
+| `tail=`, `settle=`, `rate=`, `bits=`, `dither=`, `quality=`, `bitrate=`, `normalize=`, `loudness=`, and the tags | see Sound files | `tail=2` |
 
 - `each=group` makes one file for each group at the top level, and one for
   each part outside a group. A part outside a group that plays into a
@@ -181,7 +181,8 @@ The target is a file, a folder that ends in `/`, or a name with fields:
 Before an export of more than one file, or one that replaces a file
 outside `renders/` in any format, paw shows the plan in a float. The plan lists each
 file with what it holds, when, its tap and its channels. Below the files,
-it names the muted parts that it leaves out, and it says when a
+it names the muted parts that it leaves out and each device that did
+not load, which the files play without. It also says when a
 compressor, limiter or gate on a group or on the master makes the files
 differ a little from the mix. It also names the plugins that play in the
 files, with their parts. The built-in devices play the same in each
@@ -269,6 +270,7 @@ them.
 | Word | Values |
 | --- | --- |
 | `tail=2` | seconds after the end, for reverbs (default: 2) |
+| `settle=30` | seconds to wait for a plugin that is still busy at the start and after each saved state (default: 5). A plugin that is still busy then is named in a warning, and the file may miss some of its sound. |
 | `rate=44100` | the sample rate |
 | `bits=` | `16`, `24` (default) or `32` (float, WAV only) |
 | `channels=` | `stereo` (default), `mono` or `auto` (see [Mono and stereo](#mono-and-stereo)) |

@@ -62,8 +62,8 @@ pub(crate) fn registry(
         let notes = paw_plugins::register(&mut registry, Some(&cache), &dirs.borrow(), progress.teller());
         progress.clear();
         paw_plugins::sandbox::wrap(&mut registry, &dirs.borrow());
-        registry.set_rescan(std::rc::Rc::new(move |registry, name| {
-            paw_plugins::rescan(registry, Some(&cache), name, &dirs.borrow())
+        registry.set_rescan(std::rc::Rc::new(move |name| {
+            Box::new(paw_plugins::Rescan::start(Some(&cache), name, &dirs.borrow()))
         }));
         notes
     };

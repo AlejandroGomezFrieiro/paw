@@ -103,8 +103,8 @@ function M.notify(text: string, level?: string)
 end
 
 --- Say what the kernel warns of (`paw.api.warnings`): five at most, and
---- how many more there are, in the log, when one edit warns of thousands
---- of things.
+--- how many more there are, in the log (`:log`), when one edit warns of
+--- thousands of things.
 function M.say_warnings()
   local list = api.warnings()
   for i, warning in ipairs(list) do
@@ -114,8 +114,9 @@ function M.say_warnings()
       api.log(warning, "warn")
     end
   end
-  if #list > 5 then
-    M.notify(string.format("and %d more warnings, in the log", #list - 5), "warn")
+  local more = #list - 5
+  if more > 0 then
+    M.notify(string.format("and %d more warning%s: `:log` shows them", more, more == 1 and "" or "s"), "warn")
   end
 end
 

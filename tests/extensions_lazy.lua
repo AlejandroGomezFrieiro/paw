@@ -260,3 +260,32 @@ test(
     eq(table.concat(missing, ", "), "", "keys that load nothing while the extension waits")
   end
 )
+
+test("with no folder of bundled extensions, paw says so once and :extensions lists each as failed", function()
+  T.start()
+  local bundled_dir = paw.ext.bundled_dir
+  paw.ext.bundled_dir = function() return nil end
+  T.after(function()
+    paw.ext.bundled_dir = bundled_dir
+    for _, name in ipairs({ "absent_one", "absent_two" }) do
+      paw.ext.unload(name, { force = true })
+    end
+  end)
+  local from = #paw.ui.messages()
+  paw.ext.use("absent_one")
+  paw.ext.use("absent_two")
+  local said = {}
+  for i, m in ipairs(paw.ui.messages()) do
+    if i > from then said[#said + 1] = m.text end
+  end
+  eq(
+    table.concat(said, "\n"),
+    "paw found no folder of bundled extensions next to the program, so none of them loads (`:extensions` lists them): set PAW_HOME to the folder that holds paw's extensions",
+    "one message for both"
+  )
+  T.keys(":extensions<CR>")
+  local screen = T.screen(200, 40)
+  for _, name in ipairs({ "absent_one", "absent_two" }) do
+    eq(screen:find(name .. "%s+FAILED: not found") ~= nil, true, name .. " is listed as failed:\n" .. screen)
+  end
+end)

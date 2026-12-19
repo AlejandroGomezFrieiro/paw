@@ -62,6 +62,7 @@ local record M
 
   load: function(path: string, why?: string): ExtEntry
   load_bundled: function(name: string, why?: string): ExtEntry, string
+  bundled_dir: function(): string
 end
 M.loaded = {}
 M.current = nil
@@ -446,6 +447,34 @@ local function add_folders(entry: ExtEntry, path: string)
   end
 end
 
+--- Why the bundled extensions cannot load: paw found no folder of them.
+local NO_BUNDLED_FOLDER = "paw found no folder of bundled extensions next to the program, so none of them loads"
+  .. " (`:extensions` lists them): set PAW_HOME to the folder that holds paw's extensions"
+
+--- Why nothing loads from `path`, which is not there: a name of a bundled
+--- extension where paw found no folder of them, or a path.
+local function absent(path: string): string
+  if not path:find("/", 1, true) and not M.bundled_dir() then
+    return "not found: " .. NO_BUNDLED_FOLDER
+  end
+  return "nothing is at " .. path
+end
+
+--- Mark `entry` as failed with `err`, and say so. The missing folder of
+--- the bundled extensions is said once for the extensions that fail
+--- one after the other, as at the start: `:extensions` names each.
+local function fail(entry: ExtEntry, err: string)
+  entry.ok, entry.error = false, err
+  if not err:find(NO_BUNDLED_FOLDER, 1, true) then
+    return paw.notify("extension " .. entry.name .. " failed: " .. tostring(err), "error")
+  end
+  local said = api.messages()
+  local last = said[#said]
+  if not (last and last.text:find(NO_BUNDLED_FOLDER, 1, true)) then
+    paw.notify(NO_BUNDLED_FOLDER, "error")
+  end
+end
+
 local function load_one(path: string, why: string): ExtEntry
   local name = name_of(path)
   local known = M.loaded[name]
@@ -458,6 +487,11 @@ local function load_one(path: string, why: string): ExtEntry
   end
   local entry: ExtEntry = {name = name, path = path, ok = true, loaded_by = why}
   M.loaded[name] = entry
+  if not exists(path) then
+    entry.manifest = {name = name}
+    fail(entry, absent(path))
+    return entry
+  end
   local manifest, merr = M.manifest(path, name)
   entry.manifest = manifest or {name = name}
   entry.version = entry.manifest.version
@@ -469,8 +503,8 @@ local function load_one(path: string, why: string): ExtEntry
     optional_first(entry)
   end
   if err then
-    entry.ok, entry.error, entry.needs_unmet = false, err, missing ~= nil
-    paw.notify("extension " .. name .. " failed: " .. tostring(err), "error")
+    entry.needs_unmet = missing ~= nil
+    fail(entry, err)
     return entry
   end
   local outer = M.current
@@ -501,8 +535,7 @@ local function load_one(path: string, why: string): ExtEntry
   end
   M.current = outer
   if not entry.ok then
-    entry.error = err
-    paw.notify("extension " .. name .. " failed: " .. tostring(err), "error")
+    fail(entry, err)
   end
   paw.emit("ext.loaded", {name = name, ok = entry.ok})
   return entry
@@ -775,14 +808,7 @@ function M.load_bundled(name: string, why?: string): ExtEntry, string
       return M.load(M.bundled_dir() .. "/" .. name, why)
     end
   end
-  return nil,
-    "no bundled extension `"
-      .. tostring(name)
-      .. "`"
-      .. (
-        M.bundled_dir() and ""
-        or ": paw found no folder of extensions next to the program (set PAW_HOME to the folder that holds them)"
-      )
+  return nil, "no bundled extension `" .. tostring(name) .. "`" .. (M.bundled_dir() and "" or ": " .. NO_BUNDLED_FOLDER)
 end
 
 --- Loaded extensions, sorted by name.

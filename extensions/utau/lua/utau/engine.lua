@@ -28,10 +28,18 @@ local poller -- the timer of `pump` while there is a link: no event tells of dat
 
 local exists = paw.api.fs_exists
 
+local NOT_FOUND = "paw-utau-engine not found: set PAW_UTAU_ENGINE or paw.opt.utau_engine"
+
 --- Where the engine is: the `utau_engine` option, `$PAW_UTAU_ENGINE`, the
 --- one built with the extension (`bin/` beside it, where the Nix package
---- puts it), or `paw-utau-engine` on the PATH.
+--- puts it), or `paw-utau-engine` on the PATH. Nil and why when there is
+--- none, or when the option names a file that is not there.
 function M.find()
+  local set = paw.opt.utau_engine
+  if set and set ~= "" and not exists(set) then
+    return nil,
+      "the option utau_engine names " .. set .. ", and no file is there: set it to the path of paw-utau-engine"
+  end
   local loaded = paw.ext.loaded.utau
   -- `false`, not nil, where there is nothing: the list must have no holes.
   local candidates = {
@@ -45,6 +53,7 @@ function M.find()
   for _, path in ipairs(candidates) do
     if type(path) == "string" and path ~= "" and exists(path) then return path end
   end
+  return nil, NOT_FOUND
 end
 
 --- The engine's own log file.
@@ -115,9 +124,10 @@ end
 --- Start the engine unless it is running. Returns whether it is starting or up.
 function M.start()
   if link then return true end
-  local engine = M.find()
+  local engine, why = M.find()
   if not engine then
-    M.state, M.reason = "missing", "paw-utau-engine not found: set PAW_UTAU_ENGINE or paw.opt.utau_engine"
+    M.state, M.reason = "missing", why
+    paw.notify("utau: " .. why, "warn")
     return false
   end
   local path = socket_path()
@@ -189,8 +199,8 @@ end
 --- `--export`, `--install`), waiting up to `seconds`. Returns the exit code
 --- and what it printed.
 function M.tool(args, seconds)
-  local exe = M.find()
-  if not exe then error("paw-utau-engine not found: set PAW_UTAU_ENGINE or paw.opt.utau_engine", 0) end
+  local exe, why = M.find()
+  if not exe then error(why, 0) end
   local argv = { exe }
   for _, a in ipairs(args) do
     argv[#argv + 1] = a

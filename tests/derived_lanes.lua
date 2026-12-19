@@ -99,8 +99,8 @@ local function voicing_clip(part) return paw.lane_derive.clips(part.id, lane_id(
 test("a :w of a producer and its store wire in the part graph makes the derived lane as one undo step", function()
   local part = keys_part(false)
   T.keys(":e paw://part/Keys/devices<CR>")
-  T.keys('Goproducer test.up #p1<CR>"Notes" -> #p1<CR>#p1 => "Voicing"<Esc>:w<CR>')
-  eq(T.last_message(), "Keys: producer #p1 test.up; new lane Voicing, which #p1 test.up feeds", "the message")
+  T.keys('Goproducer test.up #p1<CR>"Notes" -> #p1<CR>#p1 => "Voicing"<Esc>:w<CR>y')
+  eq(T.last_message(), "paw://part/Keys/devices written: 2 changes, one undo step", "the message")
   eq(lane_names(part.id), "Notes Voicing", "the store wire made the lane")
   local text = table.concat(
     (function()

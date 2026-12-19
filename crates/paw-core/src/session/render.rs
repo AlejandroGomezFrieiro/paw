@@ -442,7 +442,9 @@ impl Session {
             let kind = self.doc.project.device(*id).map_or("", |d| d.kind.as_str());
             let name = self.device_name(kind);
             let warning = match work {
-                Work::Render => format!("{name} was still busy when the render went on (see the render's `settle`)"),
+                Work::Render => format!(
+                    "{name} was still busy when the render went on without it, so the file may miss some of its sound: export again with settle=30 to wait longer for it"
+                ),
                 Work::Measure => format!("{name} was still busy when the measurement went on"),
             };
             self.doc.warnings.push(warning);
@@ -486,11 +488,10 @@ impl Session {
     /// reports progress and the end as events.
     pub(crate) fn render_start(&mut self, path: &Path, opts: &RenderOpts) -> Result<()> {
         format_of(path, opts.ffmpeg.as_deref())?;
-        // Every plugin is needed: wait for those still being made, and
-        // refuse, naming it, one that did not load.
         self.await_loads(LOAD_WAIT)?;
         self.capture_states();
-        let project = self.doc.project.clone();
+        let mut project = self.doc.project.clone();
+        self.leave_out_failed(&mut project);
         // The file's tags are the project's, over which the render's own
         // go. A lossy file's title is the project's name unless one is
         // given; a WAV or FLAC is only tagged with what was asked for, so
@@ -982,7 +983,10 @@ mod tests {
         let dir = render_until_it_asks(&mut s, &waiter, 0.0);
         s.session.render_wait().unwrap();
         assert!(dir.path().join("mix.wav").exists());
-        assert_eq!(s.session.doc.warnings, ["Late was still busy when the render went on (see the render's `settle`)"]);
+        assert_eq!(
+            s.session.doc.warnings,
+            ["Late was still busy when the render went on without it, so the file may miss some of its sound: export again with settle=30 to wait longer for it"]
+        );
     }
 
     #[test]
@@ -997,6 +1001,9 @@ mod tests {
         s.session.render_poll();
         assert!(!s.session.rendering(), "the render ended in the poll");
         assert!(dir.path().join("mix.wav").exists());
-        assert_eq!(s.session.doc.warnings, ["Late was still busy when the render went on (see the render's `settle`)"]);
+        assert_eq!(
+            s.session.doc.warnings,
+            ["Late was still busy when the render went on without it, so the file may miss some of its sound: export again with settle=30 to wait longer for it"]
+        );
     }
 }

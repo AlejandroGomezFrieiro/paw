@@ -170,7 +170,7 @@ fn plugin_files_that_failed_are_skipped_until_rescanned() {
     );
     // Asked, it looks again: and finds them failing again.
     let rescan = format!(
-        "{MESSAGES}\nlocal notes = paw.api.plugins_rescan('killed')\nprint('notes', #notes)\nfor _, n in ipairs(notes) do print('note', n) end"
+        "{MESSAGES}\nlocal notes = {{}}\npaw.on('plugins.rescanned', function(e) notes = e.notes end)\npaw.api.plugins_rescan('killed')\npaw.api.settle()\nprint('notes', #notes)\nfor _, n in ipairs(notes) do print('note', n) end"
     );
     let third = run(&rescan);
     assert!(

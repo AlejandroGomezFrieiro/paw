@@ -139,7 +139,9 @@ test("a plugin that hangs while it is made is stopped and keeps its saved state"
     eq(d.status, "stopped", "the device is stopped")
     local after = paw.project.save(T.scratch .. "/hang-after")
     eq(saved_states(after)[2], state, "saved when stopped: the state is kept")
-    fails(function() render({ tail = 0 }) end, "did not load", "rendering with a plugin that did not load")
+    render({ tail = 0 })
+    local said = table.concat(paw.api.warnings(), "\n")
+    eq(said:find("did not load", 1, true) ~= nil, true, "the render leaves out the plugin that did not load: " .. said)
     -- Once the plugin behaves, a restart brings it in with its state.
     fx:restart()
     eq(fx:get().status ~= "stopped", true, "restarting starts it again")

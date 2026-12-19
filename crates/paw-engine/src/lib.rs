@@ -43,7 +43,7 @@ pub use bell::Bell;
 pub use clip::{AudioData, AudioRegion, ClipSet, Direction, MidiEv, Piece, PieceEdit, RELEASE_FRAMES, Switch, passes_release};
 pub use device::{
     Category, Controller, Device, DeviceFactory, DeviceFormat, DeviceInfo, HiddenParams, Instance, Io, MAX_PAIRS,
-    ParamInfo, ParamKind, ParseError, Ports, ProcessCtx, Quality, Registry, Rest,
+    ParamInfo, ParamKind, ParseError, PluginRescan, Ports, ProcessCtx, Quality, Registry, Rest,
 };
 pub use engine::{
     BlockStats, BlockSummary, Delay, DeviceLoudness, Engine, EngineHandle, KeyBuf, KeyRt, MAX_BLOCK,

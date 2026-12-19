@@ -75,6 +75,8 @@ pub(crate) fn plan(document: &Document, inputs: &Inputs, new_id: &mut dyn FnMut(
         }
     });
     planner.changes.extend(gone);
+    let moved = moves(now, &root, &|id| planner.label(id));
+    planner.changes.extend(moved);
     let kept: HashSet<DeviceId> = root.devices().into_iter().collect();
     let taps = inputs.now.taps.iter().filter(|tap| kept.contains(&tap.device)).cloned().collect();
     Ok(Plan { chain: Chain { root, taps }, added: planner.added, params: planner.params, changes: planner.changes })
@@ -117,6 +119,20 @@ fn on(fields: &[Field], key: &str) -> bool {
 }
 
 impl Planner<'_, '_> {
+    /// A node in the words of a change: the name of its plugin, else its
+    /// kind, and its id.
+    fn label(&self, id: u64) -> String {
+        let device = self.inputs.devices.iter().find(|device| device.id == id);
+        if let Some(device) = device {
+            let name = (self.inputs.plugin_name)(&device.kind).unwrap_or_else(|| device.kind.clone());
+            return format!("{name} #{id}");
+        }
+        match self.inputs.now.root.split(NodeId::new(id)) {
+            Some(split) => format!("{} #{id}", self.inputs.kinds.text_of(&split.kind)),
+            None => format!("#{id}"),
+        }
+    }
+
     fn new_id(&mut self) -> NodeId {
         (self.new_id)()
     }
@@ -352,14 +368,104 @@ impl Planner<'_, '_> {
     }
 }
 
-/// The split without what it holds: a change of what is left is a change
-/// of the split itself.
+/// The id of a node: its device, or its split.
+fn node_id(node: &Node) -> u64 {
+    match node {
+        Node::Device(device) => device.get(),
+        Node::Split(split) => split.id.get(),
+    }
+}
+
+/// The nodes of each branch of `split` and of the splits in it, in their
+/// order, by the id of the branch.
+fn branch_nodes(split: &Split, out: &mut HashMap<NodeId, Vec<u64>>) {
+    for branch in &split.branches {
+        out.insert(branch.id, branch.nodes.iter().map(node_id).collect());
+        for node in &branch.nodes {
+            if let Node::Split(inner) = node {
+                branch_nodes(inner, out);
+            }
+        }
+    }
+}
+
+/// The nodes of `now` that `root` keeps in another place, each in the
+/// words of a change: a node that goes to another branch, and in one
+/// branch the fewest nodes whose move gives the new order (the others
+/// keep their order, as the longest run of them in the old order).
+fn moves(now: &Split, root: &Split, label: &dyn Fn(u64) -> String) -> Vec<String> {
+    let (mut before, mut after) = (HashMap::new(), HashMap::new());
+    branch_nodes(now, &mut before);
+    branch_nodes(root, &mut after);
+    let branch_of: HashMap<u64, NodeId> = before.iter().flat_map(|(branch, nodes)| nodes.iter().map(|node| (*node, *branch))).collect();
+    let mut changes = Vec::new();
+    let mut branches: Vec<_> = after.iter().collect();
+    branches.sort_by_key(|(branch, _)| branch.get());
+    for (branch, nodes) in branches {
+        let old = before.get(branch).map_or(&[][..], Vec::as_slice);
+        let stayed: Vec<(usize, usize)> = nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| branch_of.get(node) == Some(branch))
+            .filter_map(|(at, node)| Some((at, old.iter().position(|o| o == node)?)))
+            .collect();
+        let in_order = longest_rising(&stayed.iter().map(|(_, old_at)| *old_at).collect::<Vec<_>>());
+        for (at, node) in nodes.iter().enumerate() {
+            let from_elsewhere = branch_of.get(node).is_some_and(|b| b != branch);
+            let out_of_order = stayed.iter().position(|(new_at, _)| *new_at == at).is_some_and(|i| !in_order.contains(&i));
+            if from_elsewhere || out_of_order {
+                let place = match nodes.get(at + 1) {
+                    Some(next) => format!("before {}", label(*next)),
+                    None => "to the end".into(),
+                };
+                changes.push(format!("moved {} {place}", label(*node)));
+            }
+        }
+    }
+    changes
+}
+
+/// The indexes of a longest rising run (not always next to each other)
+/// of `values`.
+fn longest_rising(values: &[usize]) -> HashSet<usize> {
+    let mut length = vec![1usize; values.len()];
+    let mut previous: Vec<Option<usize>> = vec![None; values.len()];
+    for i in 0..values.len() {
+        for j in 0..i {
+            if values[j] < values[i] && length[j] + 1 > length[i] {
+                length[i] = length[j] + 1;
+                previous[i] = Some(j);
+            }
+        }
+    }
+    let mut out = HashSet::new();
+    let mut at = (0..values.len()).max_by_key(|i| (length[*i], std::cmp::Reverse(*i)));
+    while let Some(i) = at {
+        out.insert(i);
+        at = previous[i];
+    }
+    out
+}
+
+/// A value of a split as a number of `f64` where it is a number: a text
+/// gives `120.0` for the `120` that Lua set, and they are the same value.
+fn as_floats(value: &Json) -> Json {
+    match value {
+        Json::Number(number) => number.as_f64().map_or_else(|| value.clone(), Json::from),
+        Json::Array(items) => Json::Array(items.iter().map(as_floats).collect()),
+        Json::Object(map) => Json::Object(map.iter().map(|(key, value)| (key.clone(), as_floats(value))).collect()),
+        _ => value.clone(),
+    }
+}
+
 /// Whether the macros, the modulators or their links differ between `a`
 /// and `b`: a text that changes only them still changes the chain.
 fn mods_differ(a: &Split, b: &Split) -> bool {
     a.macros != b.macros || a.modulators != b.modulators || a.links != b.links
 }
 
+/// The split without what it holds: a change of what is left is a change
+/// of the split itself.
 fn own(split: &Split) -> Split {
     Split {
         branches: split.branches.iter().map(|branch| Branch { nodes: Vec::new(), ..branch.clone() }).collect(),
@@ -367,6 +473,7 @@ fn own(split: &Split) -> Split {
         modulators: Vec::new(),
         links: Vec::new(),
         linked: None,
+        values: split.values.iter().map(|(key, value)| (key.clone(), as_floats(value))).collect(),
         ..split.clone()
     }
 }

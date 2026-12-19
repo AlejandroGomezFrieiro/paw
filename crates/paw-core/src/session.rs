@@ -110,6 +110,7 @@ pub mod project_files;
 mod undo_file;
 mod safety_copies;
 mod pack;
+mod rescan;
 pub(crate) use pack::PackPlan;
 pub(crate) use safety_copies::BackupQueued;
 pub(crate) use undo_file::UndoFileOpen;
@@ -328,6 +329,7 @@ pub(crate) struct Session {
     clip_jobs: clip_jobs::ClipJobs,
     /// The portable copy being written: session/pack.rs.
     packs: pack::Packs,
+    rescans: rescan::Rescans,
     /// Plugins being made apart from the main loop: see `session/loading.rs`.
     loads: loading::Loads,
     /// The requests to plugins whose new state the session reads back
@@ -395,6 +397,7 @@ impl Session {
             freezes: Default::default(),
             clip_jobs: Default::default(),
             packs: Default::default(),
+            rescans: Default::default(),
             loads: Default::default(),
             readbacks: Default::default(),
             param_bases: Default::default(),

@@ -154,7 +154,6 @@ tb.kind(
   {
     pattern = M.PATTERN,
     gutter = false,
-    direct = true,
     title = function(ctx: contracts.TextContext): string
       local id = M.part(ctx.args[1])
       return id and "Part graph of " .. api.part_get(id).name or "Part graph"
@@ -188,19 +187,22 @@ tb.kind(
       if #dry.changes == 0 then
         return {}, dry.message
       end
-      local message = dry.message:gsub(": would change ", ": ", 1)
-      return {
-        {
-          text = message,
-          run = function()
-            local applied = api.part_graph_apply(id, text, {force = true})
-            if applied.refused then
-              show_errors(ctx.target, applied)
-              error(refusal(ctx.target, applied), 0)
-            end
-          end,
-        },
+      local steps: {contracts.PlanStep} = {}
+      for _, change in ipairs(dry.changes) do
+        steps[#steps + 1] = {text = change}
+      end
+      steps[#steps + 1] = {
+        text = "apply " .. ctx.target,
+        quiet = true,
+        run = function()
+          local applied = api.part_graph_apply(id, text, {force = true})
+          if applied.refused then
+            show_errors(ctx.target, applied)
+            error(refusal(ctx.target, applied), 0)
+          end
+        end,
       }
+      return steps
     end,
   } as contracts.TextKind<Line, Fields>
 )

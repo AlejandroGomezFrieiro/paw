@@ -21,11 +21,13 @@ pub mod libs;
 pub mod lv2;
 mod lv2_patch;
 pub mod presets;
+mod rescan;
 pub mod sandbox;
 pub mod vst3;
 mod window;
 
 pub use dirs::PluginDirs;
+pub use rescan::Rescan;
 pub use window::repair_display_env;
 
 use std::collections::HashMap;
@@ -77,8 +79,20 @@ pub fn register(
     dirs: &PluginDirs,
     progress: impl FnMut(&Path) + 'static,
 ) -> Vec<String> {
+    register_with(registry, Cache::load(cache_file), dirs, progress)
+}
+
+/// [`register`] with `cache`, which can hold answers that a thread found
+/// for files that it does not know yet ([`rescan::Rescan`]).
+fn register_with(
+    registry: &mut Registry,
+    mut cache: Cache,
+    dirs: &PluginDirs,
+    progress: impl FnMut(&Path) + 'static,
+) -> Vec<String> {
     MAIN_THREAD.get_or_init(|| std::thread::current().id());
-    let mut cache = Cache::load(cache_file);
+    let cache_file = cache.file.clone();
+    let cache_file = cache_file.as_deref();
     cache.progress = Some(Box::new(progress));
     let mut notes = Vec::new();
     scan::<clap::Clap>(registry, &mut cache, &mut notes, dirs);
@@ -99,43 +113,18 @@ pub fn register(
     notes
 }
 
-/// Look into plugin files again, as if they had changed: every one, or
-/// (with `name`) those whose file name or plugin names contain it. All
-/// plugins are then registered again, in helper processes where those are
-/// used, with the kinds that a new start gives them: a plugin that is not
-/// found again has no kind any more. Returns the notes [`register`] does.
+/// Look into plugin files again, as if they had changed, in one call on
+/// this thread: see [`Rescan`].
 pub fn rescan(
     registry: &mut Registry,
     cache_file: Option<&Path>,
     name: Option<&str>,
     dirs: &PluginDirs,
 ) -> Vec<String> {
-    let mut cache = Cache::load(cache_file);
-    match name {
-        None => {
-            cache.files.clear();
-            cache.lv2 = None;
-        }
-        Some(name) => {
-            let name = name.to_lowercase();
-            cache.files.retain(|path, file| {
-                let named = path.to_string_lossy().to_lowercase().contains(&name)
-                    || file.plugins.as_ref().is_ok_and(|found| {
-                        found.iter().any(|p| p.name.to_lowercase().contains(&name))
-                    });
-                !named
-            });
-        }
-    }
-    cache.write();
-    // The plugins are registered again from nothing, as a helper process
-    // registers them. A kind of the last scan that stays would take the
-    // name of a VST3 plugin, and the plugin would come back as
-    // `vst3:<name> (2)`: a kind that no helper knows.
-    registry.unregister_where(|info| info.format.is_plugin());
-    let notes = register(registry, cache_file, dirs, |_| {});
-    sandbox::wrap(registry, dirs);
-    notes
+    use paw_engine::PluginRescan as _;
+    let mut rescan = Rescan::start(cache_file, name, dirs);
+    rescan.look(&std::sync::atomic::AtomicUsize::new(0));
+    Box::new(rescan).register(registry)
 }
 
 /// Look in `dir` for CLAP and VST3 plugins from now on, as well as where
@@ -354,6 +343,11 @@ pub(crate) struct Cache {
     /// can take long.
     #[serde(skip)]
     progress: Option<ScanProgress>,
+    /// What a thread found in files that this cache does not know, by
+    /// the real path of each: [`Cache::plugins`] takes the answer and
+    /// does not look into the file again.
+    #[serde(skip)]
+    answers: HashMap<PathBuf, Result<Vec<Found>, String>>,
 }
 
 /// What the scan tells each file or folder it looks into.
@@ -427,6 +421,12 @@ impl Cache {
         self.changed = true;
     }
 
+    /// Whether the cache knows the file `real` as it is now.
+    fn knows(&self, real: &Path) -> bool {
+        let (modified, size) = stamp(real);
+        self.files.get(real).is_some_and(|known| (known.modified, known.size) == (modified, size))
+    }
+
     /// The plugins in `path`, calling `scan` only if the file is new or has
     /// changed since it was last scanned.
     pub(crate) fn plugins(
@@ -447,11 +447,17 @@ impl Cache {
             }
             return known.plugins.clone();
         }
-        self.looking_into(&real);
-        self.scanning = Some(real.clone());
-        self.write();
-        let plugins = scan().map_err(|err| format!("{err:#}"));
-        self.scanning = None;
+        let plugins = match self.answers.remove(&real) {
+            Some(answer) => answer,
+            None => {
+                self.looking_into(&real);
+                self.scanning = Some(real.clone());
+                self.write();
+                let plugins = scan().map_err(|err| format!("{err:#}"));
+                self.scanning = None;
+                plugins
+            }
+        };
         self.changed = true;
         self.files.insert(
             real,

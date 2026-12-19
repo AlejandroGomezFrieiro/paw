@@ -48,12 +48,12 @@ utau.schedule()
 
 -- `:checkhealth utau`: the engine, and whether it is up.
 paw.health.register("utau", function(h)
-  local engine = utau.engine.find()
+  local engine, why = utau.engine.find()
   if engine then
     h.ok("the engine at " .. engine)
   else
     h.error(
-      "paw-utau-engine not found",
+      why,
       { "set paw.opt.utau_engine or $PAW_UTAU_ENGINE to it", "or run the program built with it: nix run .#paw-utau" }
     )
   end

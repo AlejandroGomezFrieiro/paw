@@ -5,6 +5,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
+use crate::events::RescanProgress;
 use crate::model::Id;
 use crate::session::{DeviceOpts, DevicePatch, DeviceQuery, DeviceSnapshot, DeviceType, ParamView, PresetLoad};
 
@@ -188,11 +189,19 @@ functions! {
         let _outside = crate::watchdog::outside();
         sh.session.borrow_mut().device_restart(id).lua()
     }
-    /// Examine the plugin files again (all, or those that `name` matches). The scan
-    /// includes the files that failed before. Returns notes on the files that
-    /// paw cannot use, or nil without plugins.
-    fn plugins_rescan(_, sh, name: Option<String>) -> Option<Vec<String>> {
-        Ok(sh.session.borrow_mut().host.registry.rescan(name.as_deref()))
+    /// Start to read the plugin files again (all, or those that `name`
+    /// matches), on a thread: paw goes on while it reads them. The rescan
+    /// includes the files that failed before. Returns how far it is
+    /// (`{ files, of_files }`), or nil without plugins. `plugins.rescan_progress`
+    /// tells how far it is, and `plugins.rescanned` its end, with notes on the
+    /// files that paw cannot use. A rescan with no file to read ends before
+    /// the call returns.
+    fn plugins_rescan(_, sh, name: Option<String>) -> Option<RescanProgress> {
+        sh.session.borrow_mut().plugins_rescan(name.as_deref()).lua()
+    }
+    /// How far the rescan of the plugin files that runs is, or nil.
+    fn plugins_rescan_status(_, sh) -> Option<RescanProgress> {
+        Ok(sh.session.borrow().plugins_rescan_status())
     }
     /// Find CLAP and VST3 plugins in one more directory from now on (the
     /// directory of an extension), and register the plugins in it. Returns

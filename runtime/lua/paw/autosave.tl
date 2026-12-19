@@ -42,6 +42,9 @@ local record Choice
   time: number
   as_path: string
   take: boolean
+  --- True for a copy older than the last save of its project file: the
+  --- start does not offer it, and `:recover` lists it as older.
+  stale: boolean
 end
 
 --- A file that can stand in for a project that does not open.
@@ -212,6 +215,13 @@ local function is_source(copy: types.SafetyCopy): boolean
   return false
 end
 
+--- True when the project file `path` was saved after `time` (seconds
+--- since 1970): a copy of that time holds older work than the file.
+local function saved_after(path: string, time: number): boolean
+  local stat = path and api.fs_stat(path)
+  return stat ~= nil and stat.mtime ~= nil and time ~= nil and stat.mtime > time
+end
+
 --- The copies left by sessions that are gone, newest first: the newest
 --- copy of each session. The copies of the project that is open now are
 --- not among them.
@@ -226,6 +236,7 @@ function M.left_behind(): {Choice}
         time = note.time or 0,
         path = note.path,
         name = note.name or (copy.file:match("([^/]+)$")),
+        stale = saved_after(note.path, note.time),
       }
     end
   end
@@ -602,11 +613,12 @@ local function items_of(list: {Choice}): {Item}
       where = (shown:match("[^/]+$") or shown) .. "  (" .. (shown:match("^(.*)/[^/]*$") or ".") .. ")"
     end
     local text = string.format(
-      "%d  %s%s  %s",
+      "%d  %s%s  %s%s",
       i,
       item.time > 0 and (os.date("%Y-%m-%d %H:%M", math.floor(item.time)) .. "  ") or "",
       item.name,
-      where
+      where,
+      item.stale and "  (older than the saved project)" or ""
     )
     items[#items + 1] = {text = text, file = item.file, older = item.older, as_path = item.as_path, take = item.take}
     -- A plugin may be what ended the session: the same, without them.
@@ -691,8 +703,10 @@ paw.command(
 paw.project.allow_discard("recover")
 
 --- Offer the copies that sessions which ended badly left: a message with
---- the newest and, with `pick`, the picker of them. Says how many copies
---- cannot be read, and keeps them. Returns how many can be offered.
+--- the newest and, with `pick`, the picker of them. A copy older than the
+--- last save of its project is not offered: `:recover` still lists it.
+--- Says how many copies cannot be read, and keeps them. Returns how many
+--- can be offered.
 function M.ask(pick: boolean): integer
   local broken = api.project_backup_list(M.dir).broken
   if #broken > 0 then
@@ -700,7 +714,12 @@ function M.ask(pick: boolean): integer
       or string.format("%d safety copies cannot be read", #broken)
     paw.notify(count .. ": " .. M.dir, "warn")
   end
-  local list = M.left_behind()
+  local list: {Choice} = {}
+  for _, item in ipairs(M.left_behind()) do
+    if not item.stale then
+      list[#list + 1] = item
+    end
+  end
   if #list == 0 then
     return 0
   end

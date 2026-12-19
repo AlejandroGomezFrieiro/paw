@@ -142,6 +142,17 @@ local record kernel
       of_bytes: integer
    end
 
+   record RescanProgress is Payload
+      name: string
+      files: integer
+      of_files: integer
+   end
+
+   record Rescanned is Payload
+      name: string
+      notes: {string}
+   end
+
    record PackEnded is Payload
       path: string
       state: types.PackState
@@ -331,6 +342,8 @@ local record kernel
    render_cancelled: events.Event<RenderEnd>
    project_pack_progress: events.Event<PackProgress>
    project_packed: events.Event<PackEnded>
+   plugins_rescan_progress: events.Event<RescanProgress>
+   plugins_rescanned: events.Event<Rescanned>
    safety_copy_failed: events.Event<SafetyCopyFailed>
    bake_progress: events.Event<BakeProgress>
    bake_rendered: events.Event<BakeRendered>

@@ -126,7 +126,7 @@ impl Session {
         rewrite.apply(&mut self.doc.undo.checkpoint);
         self.engine.mirror.rewrite(|project| rewrite.apply(project));
         self.doc.undo.history.change_snapshots(|project| rewrite.apply(project));
-        self.doc.emit(crate::events::KernelEvent::DeviceChanged(crate::events::Item::on(id, None)));
+        self.doc.emit_no_edit(crate::events::KernelEvent::DeviceChanged(crate::events::Item::on(id, None)));
     }
 }
 

@@ -550,3 +550,27 @@ test(
     end
   end
 )
+
+test(
+  ":plugins.rescan reads the files in the background, counts them on the status line, and names what it cannot use",
+  function()
+    start()
+    local dir = T.scratch .. "/rescan-broken"
+    os.execute("mkdir -p '" .. dir .. "'")
+    T.write_file(dir .. "/broken.clap", "this is not a shared library")
+    paw.plugins.add_dir(dir, "broken")
+    T.after(function() paw.plugins.remove_dir(dir) end)
+    T.keys(":plugins.rescan broken<CR>")
+    if T.last_message() == "plugins are not loaded in this session" then
+      return "skipped: paw runs without plugins (`suite.sh plugins` loads them)"
+    end
+    eq(api.plugins_rescan_status() ~= nil, true, "the rescan runs after the command returns")
+    eq(T.screen(120, 10):find("reading plugin files 0/1", 1, true) ~= nil, true, "the status line counts the files")
+    T.settle()
+    eq(api.plugins_rescan_status(), nil, "and ends")
+    local said = T.last_message()
+    local want = "read plugin files matching “broken” again: 1 could not be used, first " .. dir .. "/broken.clap"
+    eq(said:find(want, 1, true) ~= nil, true, said)
+    eq(#qf.fed("plugin scan"), 1, "the quickfix list has the file")
+  end
+)

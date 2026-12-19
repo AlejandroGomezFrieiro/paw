@@ -42,7 +42,8 @@ impl Session {
     pub(crate) fn offline(&mut self, opts: &RenderOpts) -> Result<Offline> {
         self.await_loads(super::deadline::LOAD_WAIT)?;
         self.capture_states();
-        let project = self.doc.project.clone();
+        let mut project = self.doc.project.clone();
+        self.leave_out_failed(&mut project);
         let tempo = project.tempo;
         let (project, sample_rate, frames) = self.span_project(project, opts, Work::Measure, &|_, _| Ok(()))?;
         let SpanStart { engine, handle, span, waits, slots, unchanged } =
