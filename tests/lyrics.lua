@@ -148,3 +148,15 @@ test("\\w that has a note for each syllable leaves no syllable of the clip waiti
   T.keys("u")
   eq(lyrics_of(clip), ". . . . | old", "one u gives it back")
 end)
+
+test("\\w takes syllables with accents and ñ from the keys of the terminal, the last one too", function()
+  for _, row in ipairs({
+    { "\\wco-ra-zón<CR>", "co- ra- zón .", "accents typed as keys" },
+    { "\\wa-ño ma-ña-na<CR>", "a- ño ma- ña- | na", "ñ, and the syllable after the last note waits" },
+    { { "\\w", { kind = "paste", text = "can-ción" }, "<CR>" }, "can- ción . .", "pasted" },
+  }) do
+    local clip = song()
+    T.input(row[1], { one_turn = true })
+    eq(lyrics_of(clip), row[2], row[3])
+  end
+end)

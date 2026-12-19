@@ -110,7 +110,8 @@ local mp = (require as function(string): Msgpack)("utau.msgpack")
 
 --- The language of a lyric of paw: `JA` (kana), `KO` (hangul), `CJK`
 --- (Chinese characters), `ROMAJI` (Latin letters that read as kana),
---- `LATIN`, or nil for a lyric that tells no language (a hold, a rest, a
+--- `LATIN` (also with the accents and the `ñ` of Latin-1, as `zón`), or
+--- nil for a lyric that tells no language (a hold, a rest, a
 --- phoneme in `[ ]`, no lyric).
 local function lyric_language(lyric: string): string
   if not lyric or lyric == "" or lyric:find("^%[") or lyric:find("^[%-%+_]+$") or lyric == "R" or lyric == "r" then
@@ -127,7 +128,8 @@ local function lyric_language(lyric: string): string
     return "CJK"
   end
   local letters = lyric:gsub("[%-_']", ""):lower()
-  if not letters:find("^%a+$") then
+  local latin = letters:gsub("\195[\128-\191]", "a")
+  if not latin:find("^%a+$") then
     return nil
   end
   if kana.to_hiragana(letters) then
