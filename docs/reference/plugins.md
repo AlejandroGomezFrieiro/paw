@@ -96,7 +96,7 @@ The method names are in `paw_engine::device::method`, where each host finds them
 
 | Way | Effect |
 | --- | --- |
-| `ge` on a part or on a device in the panel | show or hide the editor of the plugin, or say why a plugin that is not loaded has none |
+| `ge` on a part or on a device in the panel | show or hide the editor of the plugin and say which (`opened the window of MODO BASS 2`), or say why a plugin that is not loaded has none |
 | `Enter` on a device row in the panel | the same |
 | the `edit` button in the graphical window | the same |
 | `device:open_editor()` | open the editor |
@@ -116,7 +116,8 @@ The method names are in `paw_engine::device::method`, where each host finds them
 
 - paw tells editors the scale of the screen (`Xft.dpi`, or `PAW_UI_SCALE=1.5`), so they are not too small or blurred on a dense screen.
 - An X11 error of a plugin does not stop paw.
-- paw tells the window manager when an editor cannot change size.
+- paw tells the window manager when an editor cannot change size. paw asks the window manager once for the size of an editor, and a size that the window manager gives (the size of the screen, for an editor larger than the screen) stays.
+- paw asks the window manager to show a new editor above the other windows.
 - paw cannot show an LV2 editor that is a Qt widget with no way to show itself.
 - Windows plugins through yabridge draw and take the pointer in Wine, not in paw. See [How to fix a plugin editor that does not work](../how-to/fix-a-plugin-editor.md).
 

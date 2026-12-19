@@ -391,7 +391,7 @@ The built-in devices include `synth`, `drums`, `gain`, `delay` and `limiter`. Th
    - ✓ With bypass, you can compare the sound with and without an effect. In the other views, `gc` mutes.
 8. `ge` opens the window of a plugin. Built-in devices have no window, and the message line says so. Press `ge`. <span data-paw-keys='["ge"]' data-paw-state='{"lesson":9,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ For a plugin, the window opens, and `ge` again closes it, in every view.
-9. If you installed plugins, `a` shows them with the built-in devices. Press `a`, type a part of the name of a plugin and press `<CR>`, and then press `ge` to see its window. `:devices` shows all the devices. <span data-paw-keys='["&lt;leader&gt;hn"]' data-paw-state='{"lesson":9,"keys":"&lt;Esc&gt;"}' data-paw-label='Next step'></span>
+9. If you installed plugins, `a` shows them with the built-in devices. Press `a`, type a part of the name of a plugin and press `<CR>`. paw opens the window of a plugin that you add, and `ge` hides it and shows it again. `:devices` shows all the devices. <span data-paw-keys='["&lt;leader&gt;hn"]' data-paw-state='{"lesson":9,"keys":"&lt;Esc&gt;"}' data-paw-label='Next step'></span>
    - *The tutor cannot check this step* (The installed plugins are different on each computer, and a plugin window needs a desktop). `<Space>hn` moves to the next step.
 10. `<Space>dd` hides the devices view and the inspector, and the arrange view gets the keys again. Press `<Space>dd`. <span data-paw-keys='["&lt;leader&gt;dd"]' data-paw-state='{"lesson":9,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
     - ✓ Both are hidden, and `<Space>dd` shows them again.

@@ -124,7 +124,7 @@ a comment.]],
       done = "For a plugin, the window opens, and `ge` again closes it, in every view.",
     },
     {
-      say = "If you installed plugins, `a` shows them with the built-in devices. Press `a`, type a part of the name of a plugin and press `<CR>`, and then press `ge` to see its window. `:devices` shows all the devices.",
+      say = "If you installed plugins, `a` shows them with the built-in devices. Press `a`, type a part of the name of a plugin and press `<CR>`. paw opens the window of a plugin that you add, and `ge` hides it and shows it again. `:devices` shows all the devices.",
       keys = {},
       unchecked = "The installed plugins are different on each computer, and a plugin window needs a desktop.",
       done = "Done.",

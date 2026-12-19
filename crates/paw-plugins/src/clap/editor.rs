@@ -59,6 +59,7 @@ impl ClapController {
         for event in events {
             match event {
                 WindowEvent::Closed => close = true,
+                WindowEvent::Entered | WindowEvent::Used => {}
                 WindowEvent::Resized(width, height) => {
                     // Let the plugin round the size to one it can draw, then
                     // make the window agree with what it settled on.

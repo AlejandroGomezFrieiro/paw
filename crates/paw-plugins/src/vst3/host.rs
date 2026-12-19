@@ -1,5 +1,5 @@
 //! What the host gives the plugin: the host application and component
-//! handler, the frame of an editor, and the run loop of timers and file
+//! handler (with `IComponentHandler2`), the frame of an editor, and the run loop of timers and file
 //! descriptors that both offer.
 //!
 //! A plugin can call these from any thread, though VST3 says the UI
@@ -51,6 +51,11 @@ pub(super) struct Host {
     /// The flags of each `restartComponent` since the main thread took
     /// them.
     restart: AtomicI32,
+    /// The plugin said with `IComponentHandler2::setDirty` that its state
+    /// changed, since the main thread took the mark. A plugin that shows
+    /// no parameter to the host (MODO BASS 2) tells a change in its
+    /// window only so.
+    dirty: AtomicBool,
     /// A full queue lost an edit since the main thread took the edits:
     /// the end of a gesture can be lost with it.
     lost: AtomicBool,
@@ -75,7 +80,13 @@ impl Host {
     /// Whether the plugin recorded something that the main thread has not
     /// taken.
     pub(super) fn has_news(&self) -> bool {
-        !self.edits.is_empty() || self.restart.load(Relaxed) != 0
+        !self.edits.is_empty() || self.restart.load(Relaxed) != 0 || self.dirty.load(Relaxed)
+    }
+
+    /// Whether the plugin marked its state as changed since the last take.
+    /// Main thread.
+    pub(super) fn take_dirty(&self) -> bool {
+        self.dirty.swap(false, Relaxed)
     }
 
     /// Read the values of all parameters again at the next take, as after
@@ -120,7 +131,7 @@ impl Host {
 }
 
 impl Class for Host {
-    type Interfaces = (IHostApplication, IComponentHandler, IRunLoop);
+    type Interfaces = (IHostApplication, IComponentHandler, IComponentHandler2, IRunLoop);
 }
 
 impl IHostApplicationTrait for Host {
@@ -164,6 +175,28 @@ impl IComponentHandlerTrait for Host {
 
     unsafe fn restartComponent(&self, flags: i32) -> tresult {
         self.restart(flags);
+        OK
+    }
+}
+
+impl IComponentHandler2Trait for Host {
+    unsafe fn setDirty(&self, state: TBool) -> tresult {
+        if state != 0 {
+            self.dirty.store(true, Relaxed);
+            self.mark();
+        }
+        OK
+    }
+
+    unsafe fn requestOpenEditor(&self, _name: FIDString) -> tresult {
+        FALSE
+    }
+
+    unsafe fn startGroupEdit(&self) -> tresult {
+        OK
+    }
+
+    unsafe fn finishGroupEdit(&self) -> tresult {
         OK
     }
 }

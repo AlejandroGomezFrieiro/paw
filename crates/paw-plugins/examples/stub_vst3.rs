@@ -16,6 +16,7 @@
 //! `stub_vst3_long_gesture` tells of a gesture with many edits in it.
 //! `stub_vst3_restart` sets the latency of the processor and asks for a
 //! restart, and `stub_vst3_activations` counts the activations.
+//! `stub_vst3_dirty` marks the state as changed.
 //!
 //! A second class, `Paw Stub MIDI`, is played by MIDI only, as a JUCE
 //! instrument with no parameters of its own: it has a hidden `Bypass`
@@ -158,6 +159,19 @@ pub extern "C" fn stub_vst3_restart(flags: i32, latency: u32) {
     from_another_thread(|handler| {
         // SAFETY: The handler is the host's, which lives while the plugin does.
         unsafe { handler.restartComponent(flags) };
+    });
+}
+
+/// Say to the host with `IComponentHandler2::setDirty`, from another
+/// thread, that the state changed, as a plugin that shows no parameter
+/// says of a change in its window.
+#[unsafe(no_mangle)]
+pub extern "C" fn stub_vst3_dirty() {
+    from_another_thread(|handler| {
+        if let Some(handler) = handler.cast::<IComponentHandler2>() {
+            // SAFETY: The handler is the host's, which lives while the plugin does.
+            unsafe { handler.setDirty(1) };
+        }
     });
 }
 

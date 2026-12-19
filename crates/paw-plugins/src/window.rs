@@ -24,9 +24,10 @@ use x11rb::connection::Connection;
 use x11rb::properties::WmSizeHints;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
-    AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, EventMask, PropMode,
-    WindowClass,
+    AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, EventMask, NotifyDetail,
+    NotifyMode, PropMode, WindowClass,
 };
+use x11rb::protocol::xinput::{self, ConnectionExt as _};
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
@@ -34,6 +35,13 @@ pub(crate) enum WindowEvent {
     /// The user closed the window.
     Closed,
     Resized(u32, u32),
+    /// The pointer came into the window: a visit starts.
+    Entered,
+    /// The pointer left the window, and a button was pressed while it was
+    /// in it: the person used the editor. A plugin that tells the host
+    /// nothing of a change in its window (MODO BASS 2) has a new state
+    /// only so.
+    Used,
 }
 
 /// The connection to the X server, shared by every editor window.
@@ -48,6 +56,10 @@ struct Display {
     utf8_string: u32,
     /// Events read off the connection, waiting for their window to ask.
     events: RefCell<HashMap<u32, Vec<WindowEvent>>>,
+    /// The window of ours that the pointer is in, with its editor.
+    inside: Cell<Option<u32>>,
+    /// A button was pressed since the pointer came into `inside`.
+    pressed: Cell<bool>,
 }
 
 thread_local! {
@@ -157,8 +169,11 @@ fn display() -> Result<Rc<Display>> {
             net_active_window: atom(b"_NET_ACTIVE_WINDOW")?,
             utf8_string: atom(b"UTF8_STRING")?,
             events: RefCell::new(HashMap::new()),
+            inside: Cell::new(None),
+            pressed: Cell::new(false),
             conn,
         });
+        display.select_presses();
         *slot.borrow_mut() = Some(display.clone());
         Ok(display)
     })
@@ -181,8 +196,32 @@ impl Display {
                     events.entry(e.window).or_default().push(size);
                 }
                 Event::MapNotify(e) => self.activate(e.window),
+                Event::EnterNotify(e) if crosses(e.mode, e.detail) => {
+                    self.inside.set(Some(e.event));
+                    self.pressed.set(false);
+                    events.entry(e.event).or_default().push(WindowEvent::Entered);
+                }
+                Event::LeaveNotify(e) if crosses(e.mode, e.detail) => {
+                    let (left, pressed) = (self.inside.take(), self.pressed.take());
+                    if pressed && left == Some(e.event) {
+                        events.entry(e.event).or_default().push(WindowEvent::Used);
+                    }
+                }
+                Event::XinputRawButtonPress(_) if self.inside.get().is_some() => self.pressed.set(true),
                 _ => {}
             }
+        }
+    }
+
+    /// Ask the server for each press of a pointer button. The editor is a
+    /// window of the plugin's own connection, so its presses do not come
+    /// to this one: the raw events of XInput 2 come to each client. A
+    /// server without XInput 2 gives none, and no editor is then used.
+    fn select_presses(&self) {
+        let supported = self.conn.xinput_xi_query_version(2, 2).ok().and_then(|cookie| cookie.reply().ok()).is_some();
+        if supported {
+            let mask = xinput::EventMask { deviceid: ALL_MASTER_DEVICES, mask: vec![xinput::XIEventMask::RAW_BUTTON_PRESS] };
+            let _ = self.conn.xinput_xi_select_events(self.root, &[mask]);
         }
     }
 
@@ -199,6 +238,16 @@ impl Display {
         let _ = self.conn.send_event(false, self.root, mask, event);
         let _ = self.conn.flush();
     }
+}
+
+/// The device id of XInput 2 for all master devices: each pointer.
+const ALL_MASTER_DEVICES: u16 = 1;
+
+/// Whether a crossing event tells that the pointer came into or left the
+/// whole window, its editor too. A move between the window and the editor
+/// inside it (detail `Inferior`) and a crossing for a grab are not.
+fn crosses(mode: NotifyMode, detail: NotifyDetail) -> bool {
+    mode == NotifyMode::NORMAL && detail != NotifyDetail::INFERIOR
 }
 
 /// Keep a plugin's X11 mistakes from ending the program.
@@ -501,7 +550,7 @@ impl HostWindow {
             // on screen before.
             &CreateWindowAux::new()
                 .background_pixel(display.black)
-                .event_mask(EventMask::STRUCTURE_NOTIFY),
+                .event_mask(EventMask::STRUCTURE_NOTIFY | EventMask::ENTER_WINDOW | EventMask::LEAVE_WINDOW),
         )?;
         conn.change_property8(
             PropMode::REPLACE,
@@ -540,6 +589,12 @@ impl HostWindow {
             size: WindowSize::new((width, height)),
             fixed: false,
         })
+    }
+
+    /// Whether the pointer is in the window now, and a button was pressed
+    /// since it came in: the editor is in use as it closes.
+    pub(crate) fn in_use(&self) -> bool {
+        self.display.inside.get() == Some(self.id) && self.display.pressed.get()
     }
 
     /// The X11 window id, which is what plugins take as their parent.
@@ -598,7 +653,7 @@ impl HostWindow {
             .unwrap_or_default();
         events.retain(|event| match *event {
             WindowEvent::Resized(width, height) => self.size.told((width, height)),
-            WindowEvent::Closed => true,
+            WindowEvent::Closed | WindowEvent::Entered | WindowEvent::Used => true,
         });
         events
     }
@@ -609,6 +664,10 @@ impl Drop for HostWindow {
         let _ = self.display.conn.destroy_window(self.id);
         let _ = self.display.conn.flush();
         self.display.events.borrow_mut().remove(&self.id);
+        if self.display.inside.get() == Some(self.id) {
+            self.display.inside.set(None);
+            self.display.pressed.set(false);
+        }
     }
 }
 
@@ -696,6 +755,20 @@ impl PendingSize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_crossing_of_the_whole_window_starts_or_ends_a_visit() {
+        let rows = [
+            (NotifyMode::NORMAL, NotifyDetail::VIRTUAL, true),
+            (NotifyMode::NORMAL, NotifyDetail::NONLINEAR_VIRTUAL, true),
+            (NotifyMode::NORMAL, NotifyDetail::INFERIOR, false),
+            (NotifyMode::GRAB, NotifyDetail::VIRTUAL, false),
+            (NotifyMode::UNGRAB, NotifyDetail::INFERIOR, false),
+        ];
+        for (mode, detail, visit) in rows {
+            assert_eq!(crosses(mode, detail), visit, "{mode:?} {detail:?}");
+        }
+    }
 
     /// The host and a window manager that keeps the window within a
     /// screen of `screen`, for a plugin that always wants `wanted`: the

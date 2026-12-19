@@ -193,3 +193,22 @@ fn a_restart_for_a_new_latency_new_buses_or_a_reload_activates_the_plugin_again(
         activated = now;
     }
 }
+
+#[test]
+fn a_mark_of_the_state_from_the_plugins_thread_is_taken_once() {
+    let dir = stub_dir();
+    let mut registry = Registry::default();
+    paw_plugins::add_dir(&mut registry, None, &mut PluginDirs::default(), dir.path());
+    let mut instance = registry.get("vst3:Paw Stub").unwrap().create(48000.0, 64).unwrap();
+    // SAFETY: the stub plugin is a library of this workspace that runs no code when it loads.
+    let lib = unsafe { libloading::Library::new(library_of(&dir)).unwrap() };
+    // SAFETY: the stub exports this function with this type.
+    let dirty = unsafe { lib.get::<unsafe extern "C" fn()>(b"stub_vst3_dirty\0").unwrap() };
+    let controller = instance.controller.as_mut().unwrap();
+    assert!(!controller.take_dirty(), "no mark before the plugin marks");
+
+    // SAFETY: the stub's function takes nothing.
+    unsafe { dirty() };
+
+    assert_eq!([controller.take_dirty(), controller.take_dirty()], [true, false], "the mark, then none");
+}

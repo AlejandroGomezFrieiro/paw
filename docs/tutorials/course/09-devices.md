@@ -44,7 +44,7 @@ The tutor opens a practice project for the lesson, and it checks each step when 
    - ✓ With bypass, you can compare the sound with and without an effect. In the other views, `gc` mutes.
 8. `ge` opens the window of a plugin. Built-in devices have no window, and the message line says so. Press `ge`.
    - ✓ For a plugin, the window opens, and `ge` again closes it, in every view.
-9. If you installed plugins, `a` shows them with the built-in devices. Press `a`, type a part of the name of a plugin and press `<CR>`, and then press `ge` to see its window. `:devices` shows all the devices.
+9. If you installed plugins, `a` shows them with the built-in devices. Press `a`, type a part of the name of a plugin and press `<CR>`. paw opens the window of a plugin that you add, and `ge` hides it and shows it again. `:devices` shows all the devices.
    - *The tutor cannot check this step* (The installed plugins are different on each computer, and a plugin window needs a desktop). `<Space>hn` moves to the next step.
 10. `<Space>dd` hides the devices view and the inspector, and the arrange view gets the keys again. Press `<Space>dd`.
     - ✓ Both are hidden, and `<Space>dd` shows them again.
