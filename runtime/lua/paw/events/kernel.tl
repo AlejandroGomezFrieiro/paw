@@ -195,19 +195,19 @@ local record kernel
       of_bytes: integer
    end
 
-   --- How far a rescan of the plugin files is (`paw.api.plugins_rescan`):
+   --- How far a scan of the plugin files is (`paw.api.plugins_rescan`):
    --- the files that it read of the files that it reads.
    record RescanProgress is Payload
-      --- The name that the rescan matches, or nil for every file.
+      --- The name that the scan matches, or nil for every file.
       name: string
       files: integer
       of_files: integer
    end
 
-   --- A rescan of the plugin files that ended (`paw.api.plugins_rescan`):
+   --- A scan of the plugin files that ended (`paw.api.plugins_rescan`):
    --- the plugins are registered again.
    record Rescanned is Payload
-      --- The name that the rescan matched, or nil for every file.
+      --- The name that the scan matched, or nil for every file.
       name: string
       --- Notes on the files that paw cannot use.
       notes: {string}

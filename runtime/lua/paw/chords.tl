@@ -175,7 +175,7 @@ end
 
 --- The names of a chord's notes and the letter of its root. Each note
 --- is written with the letter of its place above the root (a third two
---- letters up), so that Cmaj7 is C E G B and Adim is A C Eb. When one note
+--- letters up), so that Cmaj7 is C E G B and `Adim` is A C Eb. When one note
 --- needs more than two accidentals, the whole chord is written from the
 --- root's other letter (Fb major as E G# B), so a chord keeps one
 --- spelling. Plain names when the chord has no letter.
@@ -197,7 +197,7 @@ end
 
 --- The names of a chord's notes, each written with the letter of its
 --- place above the root (a third two letters up), so that Cmaj7 is
---- C E G B and Adim is A C Eb. A chord that would need more than two
+--- C E G B and `Adim` is A C Eb. A chord that would need more than two
 --- accidentals on a note is written from the other letter of its root.
 --- Plain names when the chord has no letter.
 function M.spell(v: Voiced): {string}
