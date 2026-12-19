@@ -53,6 +53,8 @@ local record Inspector is contracts.View
   node: function(self: Inspector): Place
   rows: function(self: Inspector): {Row}
   set_row: function(self: Inspector, index: integer)
+  to_heading: function(self: Inspector, index: integer)
+  step_node: function(self: Inspector, dir: integer): string
   show: function(self: Inspector, device: integer, key?: string): integer
   set_pin: function(self: Inspector, part: integer)
   adjust: function(self: Inspector, steps: number)

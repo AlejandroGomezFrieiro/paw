@@ -585,17 +585,34 @@ test("ex: a command on a range that holds nothing says so, and changes nothing",
   local t = song()
   local before = T.melody(t:clips()[1])
   for _, row in ipairs({
-    { "t1 20,21transpose -24", "no notes in bars 20–21 on T", true },
-    { "20,21quantize", "no notes in bars 20–21", true },
-    { "20,21>", "nothing starts in bars 20–21", true },
-    { "20,21<", "nothing starts in bars 20–21", true },
+    { "t1 20,21transpose -24", "no notes in bars 20–21 on T" },
+    { "20,21quantize", "no notes in bars 20–21" },
+    { "20,21>", "nothing starts in bars 20–21" },
+    { "20,21<", "nothing starts in bars 20–21" },
     { "20,21j", "nothing to join" },
     { "20,21 mute", "no clips in bars 20–21" },
     { "20,21s/c4/d4/", "no notes match `c4` in bars 20–21" },
   }) do
-    if row[3] then T.expect_error(row[2]:gsub("%p", "%%%0")) end
     keys(":" .. row[1] .. "<CR>")
     eq(T.message(), row[2], ":" .. row[1])
+    eq(paw.ui.message.level ~= "error", true, ":" .. row[1] .. " is no error")
   end
   eq(T.melody(t:clips()[1]), before, "and nothing changed")
+end)
+
+test("ex: :t with a name goes to that part as :t2 goes to the second", function()
+  local t, drums = song()
+  paw.add_part({ name = "Drum Bus" })
+  for _, row in ipairs({
+    { "t drums", drums.id, nil, "the whole name, in any case" },
+    { "t 1", t.id, nil, "a number is the part with that number" },
+    { "t Drum", t.id, "“Drum” names 2 parts: Drums, Drum Bus; give the whole name", "two parts never guess" },
+    { "t Choir", t.id, "no part named “Choir”", "no such part says so" },
+  }) do
+    paw.cursor.set_part(t)
+    if row[3] then T.expect_error(row[3]:gsub("%p", "%%%0")) end
+    keys(":" .. row[1] .. "<CR>")
+    eq(paw.cursor.part().id, row[2], ":" .. row[1] .. ": " .. row[4])
+    if row[3] then eq(T.message(), row[3], ":" .. row[1] .. " says why") end
+  end
 end)

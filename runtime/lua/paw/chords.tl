@@ -35,6 +35,9 @@ local record Voiced
   root: integer
   quality: string
   pitches: {integer}
+  --- The letter of the root, from 0 (C) to 6 (B), when the symbol or
+  --- the key gives it: `spell` names the notes from it.
+  letter: integer
 end
 
 --- A quality by its suffix: semitones above the root.
@@ -54,6 +57,13 @@ end
 local MAJOR = {0, 2, 4, 5, 7, 9, 11}
 local NUMERALS: {string: integer} = {i = 1, ii = 2, iii = 3, iv = 4, v = 5, vi = 6, vii = 7}
 local LETTERS: {string: integer} = {c = 0, d = 2, e = 4, f = 5, g = 7, a = 9, b = 11}
+local LETTER_NAMES = {"C", "D", "E", "F", "G", "A", "B"}
+local LETTER_PCS = {0, 2, 4, 5, 7, 9, 11}
+--- The letters above the root of a tone that is this many semitones
+--- above it: a third two letters up, a fifth four, a ninth one.
+local LETTER_STEPS: {integer: integer} = {
+  [0] = 0, [1] = 1, [2] = 1, [3] = 2, [4] = 2, [5] = 3, [6] = 4, [7] = 4, [8] = 4, [9] = 5, [10] = 6, [11] = 6
+}
 
 -- Other ways to write a suffix.
 local ALIASES: {string: string} = {
@@ -103,6 +113,95 @@ M.quality("m11", {0, 3, 7, 10, 14, 17})
 
 local function pc(n: integer): integer
   return n % 12
+end
+
+--- The letter of a note name or a key name ("Bb major"), from 0 (C) to 6 (B).
+local function letter_index(name: string): integer
+  local at = ("CDEFGAB"):find(name:sub(1, 1):upper(), 1, true)
+  return at and at - 1 or 0
+end
+
+--- The name of `pitch` written with the letter `letter` and the
+--- accidentals that it needs, or nil when that takes more than two.
+local function spelled(pitch: integer, letter: integer): string
+  local shift = (pitch - LETTER_PCS[letter + 1] + 6) % 12 - 6
+  if shift < -2 or shift > 2 then
+    return nil
+  end
+  local marks = shift < 0 and ("b"):rep(-shift) or ("#"):rep(shift)
+  return LETTER_NAMES[letter + 1] .. marks .. tostring(math.floor((pitch - shift) / 12) - 1)
+end
+
+--- The names of the notes of `v` with its root written with the letter
+--- `root_letter`, each note with the letter of its place above the root.
+--- Nil when one note takes more than two accidentals.
+local function spelled_from(v: Voiced, root_letter: integer): {string}
+  local above: {integer: boolean} = {}
+  for _, p in ipairs(v.pitches) do
+    above[pc(p - v.root)] = true
+  end
+  local diminished_seventh = above[3] and above[6] and above[9] and not above[10] and not above[11]
+  local out: {string} = {}
+  for i, p in ipairs(v.pitches) do
+    local steps = pc(p - v.root)
+    local up = (steps == 9 and diminished_seventh) and 6 or LETTER_STEPS[steps]
+    out[i] = spelled(p, (root_letter + up) % 7)
+    if not out[i] then
+      return nil
+    end
+  end
+  return out
+end
+
+--- The letters that can write the root of `v`: its own letter first, then
+--- the others by the fewest accidentals.
+local function root_letters(v: Voiced): {integer}
+  local out: {integer} = {v.letter}
+  local others: {integer} = {}
+  for letter = 0, 6 do
+    if letter ~= v.letter and spelled(v.root, letter) then
+      others[#others + 1] = letter
+    end
+  end
+  local function marks(letter: integer): integer
+    return math.abs((v.root - LETTER_PCS[letter + 1] + 6) % 12 - 6)
+  end
+  table.sort(others, function(a: integer, b: integer): boolean return marks(a) < marks(b) end)
+  for _, letter in ipairs(others) do
+    out[#out + 1] = letter
+  end
+  return out
+end
+
+--- The names of a chord's notes and the letter of its root. Each note
+--- is written with the letter of its place above the root (a third two
+--- letters up), so that Cmaj7 is C E G B and Adim is A C Eb. When one note
+--- needs more than two accidentals, the whole chord is written from the
+--- root's other letter (Fb major as E G# B), so a chord keeps one
+--- spelling. Plain names when the chord has no letter.
+local function spelling(v: Voiced): {string}, integer
+  if v.letter then
+    for _, letter in ipairs(root_letters(v)) do
+      local names = spelled_from(v, letter)
+      if names then
+        return names, letter
+      end
+    end
+  end
+  local out: {string} = {}
+  for i, p in ipairs(v.pitches) do
+    out[i] = paw.music.name(p)
+  end
+  return out, nil
+end
+
+--- The names of a chord's notes, each written with the letter of its
+--- place above the root (a third two letters up), so that Cmaj7 is
+--- C E G B and Adim is A C Eb. A chord that would need more than two
+--- accidentals on a note is written from the other letter of its root.
+--- Plain names when the chord has no letter.
+function M.spell(v: Voiced): {string}
+  return (spelling(v))
 end
 
 --- The quality of a suffix, or nil.
@@ -204,7 +303,7 @@ local FIGURES: {string: integer} = {
 }
 local SEVENTHS: {string: boolean} = {["7"] = true, ["65"] = true, ["43"] = true, ["42"] = true, ["2"] = true}
 
-local relative: function(text: string, key: Key, near: integer): Voiced, string
+local relative: function(text: string, key: Key, near: integer, tonic_letter?: integer): Voiced, string
 
 --- The augmented sixths and the Neapolitan, on the key's tonic.
 local function special(text: string, key: Key, near: integer): Voiced
@@ -236,7 +335,8 @@ local function special(text: string, key: Key, near: integer): Voiced
   return {symbol = text, roman = text, root = pc(t + 8), quality = text, pitches = out}
 end
 
-relative = function(text: string, key: Key, near: integer): Voiced, string
+relative = function(text: string, key: Key, near: integer, tonic_letter?: integer): Voiced, string
+  tonic_letter = tonic_letter or letter_index(paw.harmony.key_name(key))
   local sp = special(text, key, near)
   if sp then
     return sp
@@ -252,7 +352,7 @@ relative = function(text: string, key: Key, near: integer): Voiced, string
     local into = paw.harmony.parse_key(
       ({"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"})[tonic + 1] .. (upper and " major" or " minor")
     )
-    local v, why = relative(body, into, near)
+    local v, why = relative(body, into, near, (tonic_letter + degree - 1) % 7)
     if v then
       v.symbol, v.roman = text, text
     end
@@ -263,7 +363,7 @@ relative = function(text: string, key: Key, near: integer): Voiced, string
     return nil
   end
   local root = degree_root(key, degree, acc)
-  -- The mark of the quality, then the figures.
+  local in_scale = root == pc(key.root + scale_of(key)[degree])
   local mark, figure = "", rest
   for _, m in ipairs({"o", "°", "+", "ø"}) do
     if rest:sub(1, #m) == m then
@@ -300,7 +400,7 @@ relative = function(text: string, key: Key, near: integer): Voiced, string
       seventh = 9
     elseif mark == "ø" then
       seventh = 10
-    elseif acc == "" then
+    elseif in_scale then
       local s = scale_of(key)
       seventh = pc(s[(degree + 5) % 7 + 1] - s[degree])
       if seventh < 9 then
@@ -322,7 +422,14 @@ relative = function(text: string, key: Key, near: integer): Voiced, string
     end
   end
   local q = quality_with(steps)
-  return {symbol = text, roman = text, root = root, quality = q and q.name or "", pitches = pitches}
+  return {
+    symbol = text,
+    roman = text,
+    root = root,
+    quality = q and q.name or "",
+    pitches = pitches,
+    letter = (tonic_letter + degree - 1) % 7,
+  }
 end
 
 --- An absolute chord: a root, maybe its octave, a quality, maybe a bass.
@@ -351,7 +458,13 @@ local function absolute(text: string, near: integer): Voiced, string
   if not q then
     return nil, "no chord `" .. rest .. "` after " .. letter:upper() .. acc
   end
-  local v: Voiced = {symbol = text, root = class, quality = q.name, pitches = voice(root, q.steps, bass)}
+  local v: Voiced = {
+    symbol = text,
+    root = class,
+    quality = q.name,
+    pitches = voice(root, q.steps, bass),
+    letter = letter_index(letter),
+  }
   return v
 end
 
@@ -375,11 +488,11 @@ function M.parse(text: string, key?: Key, near?: integer): Voiced, string
     v.name = v.name or paw.harmony.chord_name(chord, key)
     v.roman = v.roman or paw.harmony.chord_roman(chord, key)
   end
-  local names: {string} = {}
-  for i, p in ipairs(v.pitches) do
-    names[i] = paw.music.name(p)
+  local _, root_letter = spelling(v)
+  if v.name and root_letter then
+    v.name = v.name:gsub("^[A-G][#b]?", (spelled(v.root, root_letter):gsub("%-?%d+$", "")))
   end
-  v.name = v.name or (v.roman and table.concat(names, " ")) or text
+  v.name = v.name or (v.roman and table.concat(M.spell(v), " ")) or text
   return v
 end
 
@@ -392,6 +505,26 @@ function M.stack(root: integer, n: integer, key?: Key): {integer}
     out[#out + 1] = paw.harmony.step(key, root, 2 * i)
   end
   return out
+end
+
+--- The chord of `n` notes on `root` stacked in thirds from the scale of
+--- `key`, as a chord to offer: its notes as its symbol, spelled with the
+--- key's letters.
+function M.diatonic(root: integer, n: integer, key: Key): Voiced
+  local v: Voiced = {
+    name = "diatonic",
+    roman = n .. " notes in thirds",
+    root = pc(root),
+    quality = "",
+    pitches = M.stack(root, n, key),
+  }
+  for degree, step in ipairs(scale_of(key)) do
+    if pc(key.root + step) == pc(root) then
+      v.letter = (letter_index(paw.harmony.key_name(key)) + degree - 1) % 7
+    end
+  end
+  v.symbol = table.concat(M.spell(v), " ")
+  return v
 end
 
 --- The chords to offer at the pencil, in this order: the diatonic triads
@@ -419,7 +552,7 @@ function M.offer(key: Key, near: integer): {Voiced}
       end
     end
   end
-  local root = paw.music.name(near):gsub("%-?%d+$", "")
+  local root = paw.harmony.pc_name(near, key)
   for _, suffix in ipairs(
     {"", "m", "7", "maj7", "m7", "dim", "aug", "sus2", "sus4", "6", "9", "m7b5", "dim7", "add9"}
   ) do

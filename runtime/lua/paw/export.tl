@@ -136,6 +136,9 @@ local record Plan
   confirm: boolean
   --- True with `wait=true`: render in the foreground.
   wait: boolean
+  --- The `:export!` line that `y` runs, for a file that paw writes with
+  --- no render (a MIDI file, a file of another program). Nil for sound.
+  again: string
 end
 
 --- A file that an export could not write, and why.
@@ -1898,7 +1901,9 @@ function confirm:on_key(key: string): boolean
     local plan = self.plan
     self.plan, self.lines = nil, {}
     paw.ui.close()
-    if plan then
+    if plan and plan.again then
+      commands.exec(plan.again)
+    elseif plan then
       M.run(plan)
     end
   elseif key == "n" or key == "q" or key == "<Esc>" or key == "<C-c>" then
@@ -1945,8 +1950,8 @@ function M.lines(plan: Plan): {string}
       shown(r.file) .. (r.replaces and " (replaces it)" or ""),
       r.holds,
       r.when,
-      r.tap,
-      r.channels,
+      (r.tap or "") as string,
+      (r.channels or "") as string,
     }
   end
   local others = 0
@@ -2002,6 +2007,28 @@ function M.confirm(plan: Plan)
       height = math.min(#lines + 3, 30),
     }
   )
+end
+
+--- The `:export!` line of `args` over `range`: what `y` in a plan runs.
+local function bang_line(range: Range, args: Args): string
+  return (range and range.text or "") .. "export! " .. unparse(args)
+end
+
+--- Show the plan of a write of `files` (what each holds is `holds`) that
+--- replaces a file outside the renders folder, as a sound file does: `y`
+--- runs `line`, the same export with `!`. True when it shows the plan.
+local function confirm_replace(files: {string}, holds: string, when: string, line: string): boolean
+  local renders: {Render} = {}
+  local replaces = false
+  for i, file in ipairs(files) do
+    local there = io.open(file) ~= nil and not in_renders(file)
+    replaces = replaces or there
+    renders[i] = {file = file, holds = holds, when = when, replaces = there}
+  end
+  if replaces then
+    M.confirm({renders = renders, left_out = {}, notes = {}, confirm = true, wait = false, again = line})
+  end
+  return replaces
 end
 
 -- MIDI files ---------------------------------------------------------------------------
@@ -2196,7 +2223,8 @@ end
 
 --- Write the MIDI files of the words of `:export`: Standard MIDI files of
 --- type 1 with one part for each part, or MIDI 2 clip files. A file
---- outside the renders folder that is there is replaced with `!` only.
+--- outside the renders folder that is there is replaced after the plan
+--- or with `!`.
 local function midi_export(args: Args, range: Range, bang: boolean, found: Found): commands.Result
   local first = text_of(args[1])
   local clip_word = first == "clip"
@@ -2210,10 +2238,15 @@ local function midi_export(args: Args, range: Range, bang: boolean, found: Found
   end
   local kind = midi_kind(target)
   local files, span, source = midi_files(target, kind, clip_word, args, range)
-  -- No file is written when one of them cannot be.
-  for _, f in ipairs(files) do
-    if not bang and io.open(f.file) ~= nil and not in_renders(f.file) then
-      error(shown(f.file) .. " is there: `:export!` replaces it", 0)
+  if not bang then
+    local paths: {string} = {}
+    for i, f in ipairs(files) do
+      paths[i] = f.file
+    end
+    if confirm_replace(
+      paths, kind == "midi2" and "MIDI 2 clip" or "MIDI", range and range.text or "song", bang_line(range, args)
+    ) then
+      return
     end
   end
   local notes = 0
@@ -2316,8 +2349,8 @@ local function export(ctx: commands.Context, bang: boolean): commands.Result
       error(target .. " holds the whole project: a range is for sound and MIDI files", 0)
     end
     local path = paw.files.path(target)
-    if not bang and io.open(path) ~= nil and not in_renders(path) then
-      error(shown(path) .. " is there: `:export!` replaces it", 0)
+    if not bang and confirm_replace({path}, "the project", "song", bang_line(range, args)) then
+      return
     end
     return paw.formats.export(path, {args = args as {string | integer: commands.Arg}}) as commands.Result
   end

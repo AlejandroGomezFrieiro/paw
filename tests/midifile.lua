@@ -601,8 +601,18 @@ test(
     T.keys(":export song.midi2<CR>")
     eq(paw.ui.message.text:find("holds one clip", 1, true) ~= nil, true, "a clip file takes one clip")
     T.keys(":export " .. dir .. "/out.mid<CR>")
-    T.expect_error("is there")
+    local written = T.read_file(dir .. "/out.mid")
+    T.write_file(dir .. "/out.mid", "old")
     T.keys(":export " .. dir .. "/out.mid<CR>")
-    eq(paw.ui.message.text, dir .. "/out.mid is there: `:export!` replaces it", "a file outside renders/ is kept")
+    eq(paw.ui.float and paw.ui.float.name, "export.plan", "a file outside renders/ that is there: the plan first")
+    eq(
+      paw.export.lines(paw.ui.views:get("export.plan").plan)[2]:find("(replaces it)", 1, true) ~= nil,
+      true,
+      "it says so"
+    )
+    T.keys("n")
+    eq(T.read_file(dir .. "/out.mid"), "old", "n keeps the file")
+    T.keys(":export " .. dir .. "/out.mid<CR>y")
+    eq(T.read_file(dir .. "/out.mid"), written, "y replaces it, as for a sound file")
   end
 )

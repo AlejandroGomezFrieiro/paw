@@ -52,6 +52,7 @@ local record Plan
   notes: {string}
   confirm: boolean
   wait: boolean
+  again: string
 end
 local record Failure
   file: string

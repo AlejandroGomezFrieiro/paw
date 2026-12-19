@@ -452,6 +452,50 @@ local function three_devices()
   return keys, devices
 end
 
+test(
+  "in the inspector w goes to the heading of the next node, at the top of the list, past its series into a rack",
+  function()
+    T.start()
+    T.after(done)
+    local t = paw.add_part({ name = "Vox Bus" })
+    t:add_device("synth")
+    local comp = t:add_device("compressor")
+    local rect, lines = shown(t)
+    paw.ui.focus("inspector")
+    T.keys("w")
+    rect, lines = shown(t)
+    local first = lines[rect.y + 2]
+    eq(first:find("Compressor", rect.x + 1, true) ~= nil, true, "the first row is its heading: " .. first)
+    eq(panel.scroll + 1, heading_of(comp.id), "scrolled to it")
+    paw.chain.wrap(paw.chain.of({ part = t.id }), { comp.id }, "layer")
+    T.keys("gg")
+    T.keys("w")
+    eq(panel:node().node.kind, "split", "w after the last device of the series goes to the rack")
+    T.keys("20w")
+    eq(T.message(), "the last device of the part", "and at the end it says so")
+    local graph = paw.ui.views:get("devices")
+    local win = paw.layout.find(paw.ui.layout, "devices", true)
+    local function close_on_comp()
+      for _, id in ipairs(graph:stops()) do
+        graph.open[id] = false
+      end
+      graph.cursor = comp.id
+    end
+    if win then
+      paw.layout.within(win, close_on_comp)
+    else
+      close_on_comp()
+    end
+    panel:show(comp.id)
+    T.keys("w")
+    eq(
+      T.message():find("in a closed rack", 1, true) ~= nil,
+      true,
+      "a cursor inside a closed rack says so: " .. T.message()
+    )
+  end
+)
+
 test("in the inspector x removes the device whose heading the cursor is on", function()
   local keys, devices = three_devices()
   T.keys("wx")

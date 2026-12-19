@@ -494,10 +494,10 @@ test("utau: English lyrics on a Japanese phonemizer give a warning and one quick
     { id = ENGLISH, name = "EN ARPA", language = "EN" },
     { id = JAPANESE, name = "JA VCV", language = "JA" },
   }
-  T.keys(":utau.phonemizer " .. JAPANESE .. "<CR>\\wlove night ka<CR>")
+  T.keys(":utau.phonemizer " .. JAPANESE .. "<CR>\\wlove zón ka<CR>")
   T.settle()
   local entries = utau_problems("lyric%-language")
-  eq(#entries, 2, "love and night have an entry, ka reads as kana")
+  eq(#entries, 2, "love and zón (Latin letters with an accent) have an entry, ka reads as kana")
   eq(
     entries[1],
     "lyric-language: `love` is in Latin letters, and the phonemizer reads Japanese: `:utau.phonemizer` changes it"

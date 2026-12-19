@@ -555,11 +555,22 @@ function M.spec(name: string): Spec
   return specs[name]
 end
 
---- Every option that has a default, by name: { name, default }.
+--- Every option that has a default, or that `define` gave no default
+--- (nil), by name: { name, default }.
 function M.list(): {Info}
   local out: {Info} = {}
-  for name, default in pairs(defaults) do
-    out[#out + 1] = {name = name, default = default, takes = takes(name)}
+  local listed: {string: boolean} = {}
+  local function add(name: string)
+    if not listed[name] then
+      listed[name] = true
+      out[#out + 1] = {name = name, default = defaults[name], takes = takes(name)}
+    end
+  end
+  for name in pairs(defaults) do
+    add(name)
+  end
+  for name in pairs(M.defined:entries()) do
+    add(name)
   end
   table.sort(out, function(a: Info, b: Info): boolean return a.name < b.name end)
   return out

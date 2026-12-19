@@ -58,7 +58,7 @@ paw loads the display libraries (`libX11` and related libraries) before each plu
 
 - paw lists the parameters of each instance, with keys made from their names, and the id that the plugin gives each parameter (see [Device parameters](device-parameters.md)).
 - VST3 values are from 0 to 1, and CLAP and LV2 values use the ranges of the plugin.
-- For a plugin with many parameters, `:param` (`f` in the devices view, or the line "and N more parameters" on the card in the graphical window) finds a parameter by a part of its name. `Enter` selects it in the panel and puts it first on the card, and the card shows sixteen parameters.
+- For a plugin with many parameters, `:param` (`f` in the devices view, or the line "and N more parameters" on the card in the graphical window) finds a parameter by a part of its name. `Enter` selects it in the panel and changes nothing, so it makes no undo step. `Ctrl-s` in the list also puts it first on the card, as one undo step, and the card shows sixteen parameters.
 - paw keeps the parameters that you select this way with the device in the project, and `Ctrl-x` in that picker removes one from the top of the card.
 - The last touched parameter is the parameter that moved last, in the editor of the plugin or in paw. The devices view goes to it when it moves in the editor, and the card shows it first.
 

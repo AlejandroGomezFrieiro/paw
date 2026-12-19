@@ -162,80 +162,95 @@ local function saved_message(saved: string, note?: string)
     paw.notify(outside, "warn")
   end
 end
+
+--- Save the project, or write the file `ctx.args[1]`. With `bang`, a file
+--- of another program that is there is replaced with no plan first.
+local function write(ctx: Context, bang: boolean): Result
+  local path = ctx.args[1] and tostring(ctx.args[1]) or nil
+  -- In a project kept in a folder, `:w` writes the files of this window's
+  -- buffer (and those that it needs to be found); `:wa` writes them all.
+  if not path and not project_text("path") and paw.midifile.document then
+    local ok, written = pcall(paw.midifile.write_clip) as (boolean, string)
+    if not ok then
+      return paw.notify(messages.reason(written), "error")
+    end
+    return paw.notify("wrote " .. written)
+  end
+  local doc = opening.chain_document
+  if not path and not project_text("path") and doc then
+    local ok, err = pcall(api.chain_write, doc.part, doc.path) as (boolean, string)
+    if not ok then
+      return paw.notify(messages.reason(err), "error")
+    end
+    api.project_mark_saved()
+    return paw.notify("wrote " .. doc.path)
+  end
+  local files = not path and buffer_files()
+  if files then
+    local ok, written = pcall(api.project_save_files, files) as (boolean, {string})
+    if not ok then
+      return paw.notify(messages.reason(written as string), "error")
+    end
+    if #written == 0 then
+      return paw.notify("nothing to write: " .. file_names(files) .. " are as on the disk")
+    end
+    return paw.notify(string.format("wrote %s", file_names(written)))
+  end
+  -- A relative name goes beside the project, or to the folder `:cd` set.
+  if path then
+    path = paw.files.project_path(path)
+  end
+  -- A project that has no file yet is asked where it goes, when there is
+  -- somebody to ask.
+  if not path and not project_text("path") and paw.fx.interactive() then
+    return paw.frontend.save_as()
+  end
+  local format = path and paw.formats.for_path(path, "export")
+  if format and format.project then
+    local args = named_args(ctx) as {string | integer: paw.formats.Arg}
+    if not bang and io.open(path) ~= nil then
+      local words: {string} = {path:find("%s") and ('"' .. path .. '"') or path}
+      for k, v in pairs(args) do
+        words[#words + 1] = tostring(k) .. "=" .. tostring(v)
+      end
+      return paw.commands.exec("export " .. table.concat(words, " "))
+    end
+    return paw.formats.export(path, {args = args}) as Result
+  elseif format then
+    return paw.notify(
+      "a project is not saved as " .. (format.desc or format.name) .. ": `:export " .. path .. "` writes one", "warn"
+    )
+  end
+  -- A project is a folder: one that holds other files and no project is
+  -- not taken over.
+  local folder = (path or project_text("path") or ""):gsub("%.[jJ][sS][oO][nN]$", "")
+  if folder ~= "" and paw.files.is_dir(folder) and not paw.project.is_folder(folder) and #api.read_dir(folder) > 0 then
+    return paw.notify(
+      folder
+        .. " has files and is not a project: `:w "
+        .. folder:gsub("/+$", "")
+        .. "/song` makes a project folder in it",
+      "warn"
+    )
+  end
+  saved_message(paw.project.write(path))
+end
 command.define(
   "write",
-  function(ctx: Context): Result
-    local path = ctx.args[1] and tostring(ctx.args[1]) or nil
-    -- In a project kept in a folder, `:w` writes the files of this window's
-    -- buffer (and those that it needs to be found); `:wa` writes them all.
-    if not path and not project_text("path") and paw.midifile.document then
-      local ok, written = pcall(paw.midifile.write_clip) as (boolean, string)
-      if not ok then
-        return paw.notify(messages.reason(written), "error")
-      end
-      return paw.notify("wrote " .. written)
-    end
-    local doc = opening.chain_document
-    if not path and not project_text("path") and doc then
-      local ok, err = pcall(api.chain_write, doc.part, doc.path) as (boolean, string)
-      if not ok then
-        return paw.notify(messages.reason(err), "error")
-      end
-      api.project_mark_saved()
-      return paw.notify("wrote " .. doc.path)
-    end
-    local files = not path and buffer_files()
-    if files then
-      local ok, written = pcall(api.project_save_files, files) as (boolean, {string})
-      if not ok then
-        return paw.notify(messages.reason(written as string), "error")
-      end
-      if #written == 0 then
-        return paw.notify("nothing to write: " .. file_names(files) .. " are as on the disk")
-      end
-      return paw.notify(string.format("wrote %s", file_names(written)))
-    end
-    -- A relative name goes beside the project, or to the folder `:cd` set.
-    if path then
-      path = paw.files.project_path(path)
-    end
-    -- A project that has no file yet is asked where it goes, when there is
-    -- somebody to ask.
-    if not path and not project_text("path") and paw.fx.interactive() then
-      return paw.frontend.save_as()
-    end
-    -- A file of another program: written in its format when it holds whole
-    -- projects, else it is for `:export` (paw/formats.tl).
-    local format = path and paw.formats.for_path(path, "export")
-    if format and format.project then
-      local args = named_args(ctx) as {string | integer: paw.formats.Arg}
-      return paw.formats.export(path, {args = args}) as Result
-    elseif format then
-      return paw.notify(
-        "a project is not saved as " .. (format.desc or format.name) .. ": `:export " .. path .. "` writes one", "warn"
-      )
-    end
-    -- A project is a folder: one that holds other files and no project is
-    -- not taken over.
-    local folder = (path or project_text("path") or ""):gsub("%.[jJ][sS][oO][nN]$", "")
-    if
-      folder ~= "" and paw.files.is_dir(folder) and not paw.project.is_folder(folder) and #api.read_dir(folder) > 0
-    then
-      return paw.notify(
-        folder
-          .. " has files and is not a project: `:w "
-          .. folder:gsub("/+$", "")
-          .. "/song` makes a project folder in it",
-        "warn"
-      )
-    end
-    saved_message(paw.project.write(path))
-  end,
+  function(ctx: Context): Result return write(ctx, false) end,
   {
-    desc = "Save the project as a folder: `write song`",
+    desc = "Save the project as a folder: `write song`. A file of another program by its ending (`write song.rpp`); over a file that is there, the plan of `:export` first",
     key = "<C-s>",
     mode = {"n", "x"},
     hint = "Save the project",
+    complete = {"projects"},
+  }
+)
+command.define(
+  "write!",
+  function(ctx: Context): Result return write(ctx, true) end,
+  {
+    desc = "Save as `write` does, and replace a file of another program with no plan: `write! song.rpp`",
     complete = {"projects"},
   }
 )
@@ -765,6 +780,48 @@ command(
   end,
   {desc = "Run Lua: `lua paw.project.tempo = 90`, `lua paw.parts()`", raw = true}
 )
+--- An error of a file that `:luafile` runs, on one line: "line 3: x",
+--- without the path that Lua puts first and may cut.
+local function luafile_reason(err: string): string
+  local first = tostring(err):match("^[^\n]*")
+  local line, why = first:match("^.-:(%d+): (.*)$")
+  return line and ("line " .. line .. ": " .. why) or first
+end
+command(
+  "luafile",
+  function(ctx: Context)
+    local given = tostring(ctx.args[1] or ""):match("^%s*(.-)%s*$")
+    if given == "" then
+      return paw.notify("which file? `:luafile ~/tools/fade.lua`", "warn")
+    end
+    local path = paw.files.path(given)
+    local chunk, why = loadfile(path)
+    if not chunk then
+      return paw.notify("cannot run " .. given .. ", " .. luafile_reason(why), "warn")
+    end
+    paw.limit.untrusted(chunk)
+    paw.limit.extend(60000)
+    local ok, err = pcall(chunk) as (boolean, string)
+    if not ok then
+      return paw.notify(given .. " stopped at " .. luafile_reason(err), "error")
+    end
+    paw.notify("ran " .. given)
+  end,
+  {desc = "Run a file of Lua, as Vim's `:luafile`: `luafile ~/tools/fade.lua`", raw = true, complete = "files"}
+)
+command(
+  "tempo.list",
+  function(): Result
+    local lines = paw.tempo.describe()
+    if #lines == 1 then
+      paw.notify(lines[1])
+    else
+      paw.ui.page("Tempo and time signature", lines as {string | contracts.PageLine})
+    end
+    return lines as Result
+  end,
+  {desc = "List the tempo and time signature changes, one on each line"}
+)
 command(
   "messages",
   function()
@@ -952,7 +1009,9 @@ for _, name in ipairs({"open", "edit", "new", "example"}) do
   paw.project.allow_discard(name)
 end
 
-for alias, target in pairs({w = "write", e = "edit", q = "quit", ["q!"] = "quit!", u = "undo"} as {string: string}) do
+for alias, target in pairs(
+  {w = "write", ["w!"] = "write!", e = "edit", q = "quit", ["q!"] = "quit!", u = "undo"} as {string: string}
+) do
   command.alias(alias, target)
 end
 

@@ -1476,17 +1476,7 @@ function M.pick_chord(strum?: boolean)
   local key = key_here()
   local root = session.pen[1].pitch
   local items: {ChordsModule.Voiced} = {}
-  local stack = paw.chords.stack(root, n >= 3 and n or 3, key)
-  local names: {string} = {}
-  for i, p in ipairs(stack) do
-    names[i] = music.name(p)
-  end
-  items[1] = {
-    symbol = table.concat(names, " "),
-    name = "diatonic",
-    roman = (n >= 3 and n or 3) .. " notes in thirds",
-    pitches = stack,
-  }
+  items[1] = paw.chords.diatonic(root, n >= 3 and n or 3, key)
   for _, v in ipairs(paw.chords.offer(key, root)) do
     items[#items + 1] = v
   end
@@ -1515,11 +1505,7 @@ function M.pick_chord(strum?: boolean)
     end
   end
   local function line(v: ChordsModule.Voiced): string
-    local notes: {string} = {}
-    for i, p in ipairs(v.pitches) do
-      notes[i] = music.name(p)
-    end
-    return string.format("%-10s %-8s %s", v.symbol, v.roman or "", table.concat(notes, " "))
+    return string.format("%-10s %-8s %s", v.symbol, v.roman or "", table.concat(paw.chords.spell(v), " "))
   end
   paw.pick(
     {

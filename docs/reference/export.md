@@ -55,9 +55,11 @@ the time, as it does for each command that takes a range (see
 The ending of the target sets the format. `.mid` and `.midi2` write MIDI
 files (see MIDI files). An ending of another program's file, such as
 `.rpp`, writes the whole project in that format, with no range (see
-`:help formats` for the list). paw refuses to replace a file of another
-program that is there, outside `renders/`, unless you type `:export!`, as
-for a MIDI file.
+`:help formats` for the list). Before it replaces a file of another
+program that is there, outside `renders/`, paw shows the plan, as for a
+sound file or a MIDI file: press `y`, or type `:export!`. `:w song.rpp`
+over a file that is there shows the same plan, and `:w! song.rpp`
+replaces it with no plan.
 
 ### The words
 
@@ -177,7 +179,7 @@ The target is a file, a folder that ends in `/`, or a name with fields:
 ### The plan
 
 Before an export of more than one file, or one that replaces a file
-outside `renders/`, paw shows the plan in a float. The plan lists each
+outside `renders/` in any format, paw shows the plan in a float. The plan lists each
 file with what it holds, when, its tap and its channels. Below the files,
 it names the muted parts that it leaves out, and it says when a
 compressor, limiter or gate on a group or on the master makes the files
@@ -372,7 +374,7 @@ target that ends in `.midi2` writes one clip as the project keeps it (see
 - The names and folders work as for sound files: a name with no folder
   goes into `renders/`, and the fields such as `{part}` fill in.
 - paw replaces a MIDI file in `renders/` without a question. To replace a
-  file in another folder, type `:export!`.
+  file in another folder, press `y` in the plan or type `:export!`.
 - A muted clip is left out, and so is an audio clip.
 - The message counts the notes, and says what MIDI 1.0 could not keep:
   note times rounded to a tick, controller values rounded to 7 bits, and

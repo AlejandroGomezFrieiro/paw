@@ -121,38 +121,34 @@ dmap("<Down>", step(1), "Next row", lines)
 dmap("<Up>", step(-1), "Previous row", lines)
 dmap("gg", function(ctx: KeyContext) to(ctx.count or 1) end, "The first row, or row N", far_lines)
 dmap("G", function(ctx: KeyContext) to(ctx.count or #rows()) end, "The last row, or row N", far_lines)
-dmap(
-  "w",
-  function(ctx: KeyContext)
+--- Go `count` devices on (`dir` 1) or back (-1): to the heading of the
+--- next device of the rows, past their ends to the next node of the
+--- graph (a rack, a split, a branch), with its heading at the top of the
+--- list. At the first or the last node it says so.
+local function by_device(dir: integer): contracts.KeyFn
+  return function(ctx: KeyContext)
     for _ = 1, ctx.count or 1 do
-      local _, last = span_of(here())
-      if not last or not rows()[last + 1] then
-        break
+      local first, last = span_of(here())
+      local target: integer
+      if dir > 0 and last and rows()[last + 1] then
+        target = last + 1
+      elseif dir < 0 and first and first < panel.row then
+        target = first
+      elseif dir < 0 and first and first > 1 then
+        target = (span_of(first - 1))
       end
-      to(last + 1)
-    end
-  end,
-  "The next device",
-  lines
-)
-dmap(
-  "b",
-  function(ctx: KeyContext)
-    for _ = 1, ctx.count or 1 do
-      local first = span_of(here())
-      if not first then
-        break
-      end
-      if first < panel.row then
-        to(first)
-      elseif first > 1 then
-        to((span_of(first - 1)))
+      local stopped = not target and panel:step_node(dir)
+      if target then
+        panel:to_heading(target)
+      elseif stopped then
+        return paw.notify(stopped, "warn")
       end
     end
-  end,
-  "This device's heading, or the device before",
-  lines
-)
+  end
+end
+
+dmap("w", by_device(1), "The next device, or the next node of the graph", lines)
+dmap("b", by_device(-1), "This device's heading, or the device before", lines)
 dmap(
   "e",
   function(ctx: KeyContext)

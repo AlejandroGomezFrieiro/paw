@@ -281,8 +281,20 @@ function M.focus_param(id: integer, key: string)
   inspector():show(id, key)
 end
 
---- Select one of the parameters of the device: type a part of its name. It
---- shows first on the card of the window, and it is selected in the inspector.
+--- Show the parameter `p` first on the card of the device `d`, as one
+--- undo step with a name that says so.
+local function show_first(d: types.Device, p: types.ParamInfo)
+  if M.host_params[p.key] or shown_of(d)[1] == p.key then
+    return
+  end
+  api.undo_label(nil)
+  api.undo_label("show " .. p.name .. " first on the card of " .. d.name)
+  M.show_param(d.id, p.key)
+end
+
+--- Find one of the parameters of the device: type a part of its name.
+--- `Enter` selects it in the inspector and changes nothing. `Ctrl-s` also
+--- shows it first on the card of the window.
 function M.pick_param(device?: Device)
   device = device or M.target()
   if not device then
@@ -304,15 +316,17 @@ function M.pick_param(device?: Device)
       format = function(p: types.ParamInfo): string
         return string.format("%s %-34s %s", shown[p.key] and "●" or " ", p.name, params.format(p, d.params[p.key]))
       end,
-      on_choose = function(p: types.ParamInfo)
-        if not M.host_params[p.key] and shown_of(d)[1] ~= p.key then
-          api.undo_label(nil)
-          api.undo_label("show " .. p.name .. " first on the card of " .. d.name)
-          M.show_param(d.id, p.key)
-        end
-        M.focus_param(d.id, p.key)
-      end,
+      on_choose = function(p: types.ParamInfo) M.focus_param(d.id, p.key) end,
       actions = {
+        ["<C-s>"] = {
+          desc = "show it first on the card",
+          fn = function(p: types.ParamInfo)
+            if p then
+              show_first(d, p)
+              M.focus_param(d.id, p.key)
+            end
+          end,
+        },
         ["<C-x>"] = {
           desc = "stop showing it first",
           fn = function(p: types.ParamInfo)
@@ -1197,7 +1211,9 @@ function M.setup()
   command(
     "param",
     with_device(function(device: Device) M.pick_param(device) end),
-    {desc = "Find a parameter of the device by name, and show it first on its card"}
+    {
+      desc = "Find a parameter of the device by name and select it; `Ctrl-s` in the list also shows it first on its card",
+    }
   )
   command(
     "param.last",

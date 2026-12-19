@@ -1783,6 +1783,12 @@ local function copy_or_move(ctx: Context, move: boolean)
   paw.notify(string.format("%s %s to %s", move and "moved" or "copied", M.describe(r), paw.time.format(at)))
 end
 
+--- The words for range `r` in a message: `bars 20–21`, else `the range`.
+local function range_words(r: Range): string
+  local words = M.describe(r)
+  return words ~= "" and words or "the range"
+end
+
 local function shift(ctx: Context, dir: integer)
   local r = range_of(ctx, ".")
   local times = tonumber(arg_text(ctx)) or (arg_text(ctx) == "" and 1 or nil)
@@ -1802,7 +1808,7 @@ local function shift(ctx: Context, dir: integer)
     items = M.items(r, "clip")
   end
   if #items == 0 then
-    fail("nothing starts in %s", M.describe(r) ~= "" and M.describe(r) or "the range")
+    return paw.notify("nothing starts in " .. range_words(r), "warn")
   end
   local changes: {Changed} = {}
   for i, item in ipairs(items) do
@@ -1816,17 +1822,20 @@ local function shift(ctx: Context, dir: integer)
   paw.notify(string.format("moved %s %s", util.amount(#items, items[1].kind), dir > 0 and "later" or "earlier"))
 end
 
---- Fail with the message for a range that holds no note.
+--- Say that range `r` holds no note: a warning, because nothing is
+--- wrong and nothing changes.
 local function no_notes(r: Range)
-  fail("no notes in %s", M.describe(r) ~= "" and M.describe(r) or "the range")
+  paw.notify("no notes in " .. range_words(r), "warn")
 end
 
 --- The notes a note command works on: the matches, or those in the range.
+--- Nil, with a warning, when there are none.
 local function notes_in(ctx: Context): {Item}
   local r = range_of(ctx, ".")
   local items = M.items(r, "note")
   if #items == 0 then
     no_notes(r)
+    return nil
   end
   return items
 end
@@ -2430,12 +2439,14 @@ end
 --- off it still line up. Gives the count of the notes and of those that
 --- moved. A range of matches has its notes in Lua already; any other range
 --- has them found and moved in the kernel, with no table for each note:
---- there can be thousands.
+--- there can be thousands. Nil, with a warning, when the range holds no
+--- note.
 local function snap_notes(r: Range, g: timegrid.Grid, strength: number): integer, integer
   if r.items then
     local items = M.items(r, "note")
     if #items == 0 then
       no_notes(r)
+      return nil
     end
     commands.about(util.amount(#items, "note"))
     local starts, offsets: {number}, {number} = {}, {}
@@ -2459,6 +2470,7 @@ local function snap_notes(r: Range, g: timegrid.Grid, strength: number): integer
   local span = api.note_span(chosen)
   if span.count == 0 then
     no_notes(r)
+    return nil
   end
   commands.about(util.amount(span.count, "note"))
   local lines = lines_between(g, span.first, span.last)
@@ -2482,6 +2494,9 @@ ex(
     end
     local time_grid = timegrid.window({note = true, bare = true, setting = grid})
     local count, moved = snap_notes(range_of(ctx, "."), time_grid, strength / 100)
+    if not count then
+      return
+    end
     if moved == 0 then
       return paw.notify(
         string.format("%s on the grid of %s already", util.amount(count, "note"), util.amount(grid, "beat"))
@@ -2515,6 +2530,9 @@ ex(
       fail("`transpose` needs semitones: `:5,8transpose 12`, `-3`")
     end
     local items = notes_in(ctx)
+    if not items then
+      return
+    end
     commands.about(util.amount(#items, "note"))
     local changes: {Changed} = {}
     for i, item in ipairs(items) do
@@ -3054,5 +3072,31 @@ function M.complete_pattern(line: string): {commands.Entry}
   table.sort(out, function(a: commands.Entry, b: commands.Entry): boolean return a.label < b.label end)
   return #out > 0 and out or nil
 end
+
+--- `:t Bass`: go to the part with that name, as `:t25` goes to the 25th.
+--- The name follows the rule of every command that takes a part
+--- (paw/part_names.tl).
+commands.define(
+  "t",
+  function(ctx: Context): Result
+    local name = tostring(ctx.args[1] or ""):match("^%s*(.-)%s*$")
+    if name:match("^%d+$") then
+      return M.exec("t" .. name)
+    end
+    if name == "" then
+      fail("`:t` takes a part: `:t25`, `:t Bass`, or `:t/Bass/` for each part that holds Bass")
+    end
+    local id, why = require("paw.part_names").find(name)
+    if not id then
+      fail(why)
+    end
+    M.go({parts = {id}, part_range = true} as Range)
+  end,
+  {
+    desc = "Go to a part by its name, as `:t25` goes to part 25: `t Bass`, `t Lead Vox`",
+    raw = true,
+    complete = {"parts"},
+  }
+)
 
 return M

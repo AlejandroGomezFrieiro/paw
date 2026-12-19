@@ -130,6 +130,15 @@ test(":set sets a list option: a,b, += and -=, and shows it as a list", function
   )
 end)
 
+test(":set sets and shows an option that an extension defined with no default", function()
+  start()
+  paw.option.define("test_arp_step", nil)
+  T.after(function() paw.opt.test_arp_step = nil end)
+  keys(":set test_arp_step=0.25<CR>")
+  eq(paw.opt.test_arp_step, 0.25, "set")
+  eq(T.message(), "test_arp_step = 0.25", "and said")
+end)
+
 test(":set on a true or false option and on a number, as in Vim, and an unknown option is an error", function()
   start()
   local follow, zoom = paw.opt.follow, paw.opt.zoom

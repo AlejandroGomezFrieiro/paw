@@ -40,7 +40,7 @@ The tempo and the time signature can change along the song, and the module is
 | `:tempo by=-1` | Change the tempo at the start by -1 BPM. |
 | `:tempo.ramp` | Make the change at or before the cursor ramp to the next change. Again: hold. `:tempo.ramp off`: hold. |
 | `:tempo.remove`, `:tempo.remove 17` | Remove the change at or before the cursor, or at bar 17. |
-| `:tempo.list` | List the tempo and time signature changes. |
+| `:tempo.list` | List the tempo and time signature changes in a page, one change on each line. With one change only, the message line shows it. |
 | `:tempo.tap`, `<Space>Tt` | Tap again and again, in time, to set the tempo at the cursor. |
 | `:timesig 6/8` | Start 6/8 at the bar of the cursor. `:timesig 6/8 at 9`: at bar 9. |
 | `:timesig` | Show the time signature at the cursor. |
