@@ -6,10 +6,10 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::model::Id;
-use crate::session::{DeviceOpts, DevicePatch, DeviceQuery, DeviceSnapshot, DeviceType, DeviceView, ParamView, PresetLoad};
+use crate::session::{DeviceOpts, DevicePatch, DeviceQuery, DeviceSnapshot, DeviceType, ParamView, PresetLoad};
 
 use super::typed::{Bytes, Data, Raw};
-use super::{LuaResult, from_lua, patch};
+use super::{LuaResult, field_to_lua, from_lua, patch, to_lua};
 
 /// What `plugins_add_dir` found: the device kinds, and notes on the files
 /// that paw cannot use.
@@ -45,6 +45,12 @@ impl schemars::JsonSchema for NoteNames {
     }
 }
 
+/// Whether `key` names an entry of `device_get` that the project keeps,
+/// which the engine does not change.
+fn is_project_entry(key: &str) -> bool {
+    matches!(key, "id" | "kind" | "part" | "index" | "bypass" | "offline" | "meta" | "overrides")
+}
+
 functions! {
     /// Each kind of device installed.
     fn device_types(_, sh) -> Vec<DeviceType<'_>> = Ok(sh.session.borrow().device_types());
@@ -67,7 +73,7 @@ functions! {
         let session = sh.session.borrow();
         let found = session.device_find(&query.0);
         if query.0.all {
-            super::to_lua(lua, &found).map(Raw)
+            to_lua(lua, &found).map(Raw)
         } else {
             super::to_lua(lua, &found.into_iter().next()).map(Raw)
         }
@@ -77,10 +83,23 @@ functions! {
     fn device_find_all(_, sh, query: Data<DeviceQuery>) -> Vec<DeviceType<'_>> = Ok(sh.session.borrow().device_find(&query.0));
     /// A device. Its parameters are those of the instance that the engine
     /// runs, so paw brings the engine up to date first: right after an
-    /// undo the device would otherwise read as missing.
-    fn device_get(_, sh, id: Id) -> DeviceView<'_> = {
-        sh.session.borrow_mut().flush();
-    } sh.session.borrow().device_view(id).lua();
+    /// undo the device would otherwise read as missing. With `key`, only
+    /// that entry of the table: this is quicker, because the table lists
+    /// each parameter of the device, and an entry that the project keeps
+    /// (`kind`, `meta`) does not bring the engine up to date.
+    /// @type function(id: integer): types.Device
+    fn device_get(lua, sh, id: Id, key: Option<String>) -> Raw {
+        if !key.as_deref().is_some_and(is_project_entry) {
+            sh.session.borrow_mut().flush();
+        }
+        let session = sh.session.borrow();
+        let view = session.device_view(id).lua()?;
+        match key {
+            Some(key) => field_to_lua(lua, |lua| view.field(&key, lua)),
+            None => to_lua(lua, &view),
+        }
+        .map(Raw)
+    }
     /// The device as plain data, as `paw.restore_device` takes it: its
     /// kind, the state of its plugin or else its parameters, and where it
     /// listens and plays (`Device:snapshot`).

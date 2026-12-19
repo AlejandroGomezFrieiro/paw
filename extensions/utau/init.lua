@@ -16,9 +16,19 @@ local utau = require("utau")
 
 utau.engine.reset_stale()
 
--- Any edit may change what is sung; the sync works out what did.
-for _, pattern in ipairs({ "clip.*", "part.*", "device.*", "lane.*", "project.changed", "project.loaded" }) do
-  paw.on(pattern, function() utau.schedule() end)
+-- An edit of a vocal part, or of the project, may change what is sung;
+-- the sync works out what did. The edits of the other parts of a big song
+-- do not start it.
+paw.on("clip.*", function(event)
+  if utau.concerns(event and event.part, event and event.id) then utau.schedule() end
+end)
+for _, pattern in ipairs({ "part.*", "device.*", "lane.*" }) do
+  paw.on(pattern, function(event)
+    if utau.concerns(event and (event.part or event.id)) then utau.schedule() end
+  end)
+end
+for _, name in ipairs({ "project.changed", "project.loaded" }) do
+  paw.on(name, function() utau.schedule() end)
 end
 paw.on("project.loaded", function() utau.clear_voices() end)
 -- The curves under a vocal clip go where the clip goes, in the same undo step.

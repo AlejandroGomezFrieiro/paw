@@ -366,6 +366,19 @@ local function lead_in_roll()
   return part, clip
 end
 
+--- Make the engine look connected, with its frames sent nowhere, until
+--- the test ends.
+local function fake_engine()
+  local engine = utau.engine
+  local was = { connected = engine.connected, send = engine.send, state = engine.state }
+  engine.connected, engine.send, engine.state = function() return true end, function() return true end, "ready"
+  T.after(function()
+    engine.connected, engine.send, engine.state = was.connected, was.send, was.state
+    engine.on_connect()
+  end)
+  engine.on_connect()
+end
+
 test(
   "utau: lyrics typed with \\w in the piano roll go to the engine as words, or as syllables by the phonemizer",
   function()
@@ -430,11 +443,8 @@ test(
 test("utau: a phoneme start that moved is sent again when the phonemes arrive, also after its note moved", function()
   local _, clip = lead_in_roll()
   local engine = utau.engine
-  local was = { connected = engine.connected, send = engine.send, state = engine.state }
-  engine.connected, engine.send, engine.state = function() return true end, function() return true end, "ready"
+  fake_engine()
   T.after(function()
-    engine.connected, engine.send, engine.state = was.connected, was.send, was.state
-    engine.on_connect()
     utau.phonemes[clip.id], utau.own[clip.id] = nil, nil
   end)
   local function sang(pos)
@@ -454,7 +464,6 @@ test("utau: a phoneme start that moved is sent again when the phonemes arrive, a
     T.settle()
   end
   local function sent_offsets() return utau.sent_vpart(clip.id).notes[1].offsets end
-  engine.on_connect()
   T.keys("\\wtin<CR>")
   T.settle()
   sang(utau.sent_vpart(clip.id).notes[1].pos)
@@ -559,14 +568,8 @@ end)
 test("utau: a note whose phonemes the voicebank lacks, or that gets none, is a problem in the Problems list", function()
   local _, clip = lead_in_roll()
   local engine = utau.engine
-  local was = { connected = engine.connected, send = engine.send, state = engine.state }
-  engine.connected, engine.send, engine.state = function() return true end, function() return true end, "ready"
-  T.after(function()
-    engine.connected, engine.send, engine.state = was.connected, was.send, was.state
-    engine.on_connect()
-    utau.phonemes[clip.id] = nil
-  end)
-  engine.on_connect()
+  fake_engine()
+  T.after(function() utau.phonemes[clip.id] = nil end)
   T.keys("\\wwe go now<CR>")
   T.settle()
   engine.handlers.Phonemes({
@@ -589,6 +592,189 @@ test("utau: a note whose phonemes the voicebank lacks, or that gets none, is a p
     "phonemes: `we` sings `ja/w ja/e`, which the voicebank does not have",
     "phonemes: `now` sings nothing: the phonemizer gives it no phonemes",
   }, "one entry for each note that does not sing")
+end)
+
+--- Phonemizers as the engine lists them: two of DiffSinger and two of
+--- the classic family.
+local LISTED = {
+  { id = "OpenUtau.Core.DiffSinger.DiffSingerEnglishPhonemizer", name = "DiffSinger English", language = "EN" },
+  { id = "OpenUtau.Core.DiffSinger.DiffSingerSpanishPhonemizer", name = "DiffSinger Spanish", language = "ES" },
+  { id = ENGLISH, name = "EN ARPA", language = "EN" },
+  { id = "OpenUtau.Plugin.Builtin.SpanishVCVPhonemizer", name = "ES VCV", language = "ES" },
+}
+
+local function list_phonemizers()
+  local listed = utau.phonemizers
+  T.after(function() utau.phonemizers = listed end)
+  utau.phonemizers = LISTED
+end
+
+test(
+  "utau: Spanish words on an English phonemizer are a problem until their notes get a Spanish one (po=Spanish)",
+  function()
+    local _, clip = lead_in_roll()
+    list_phonemizers()
+    T.keys(":utau.phonemizer DiffSingerEnglishPhonemizer<CR>\\wmi a-mor<CR>")
+    T.settle()
+    eq(utau_problems("lyric%-language"), {
+      "lyric-language: `mi` is Spanish, and the phonemizer reads English: `:utau.phonemizer` changes it",
+      "lyric-language: `amor` is Spanish, and the phonemizer reads English: `:utau.phonemizer` changes it",
+    }, "one entry for each word")
+    T.keys("0v$:note.set po=Spanish<CR>")
+    T.settle()
+    eq(
+      (clip:notes()[2].meta or {}).utau,
+      { po = LISTED[2].id },
+      "Spanish means the Spanish phonemizer of the family of the part: " .. paw.ui.message.text
+    )
+    eq(#utau_problems("lyric%-language"), 0, "and the words have no problem then")
+    T.keys("u")
+    T.settle()
+    eq((clip:notes()[2].meta or {}).utau, nil, "one u takes the phonemizers of the notes back")
+    eq(#utau_problems("lyric%-language"), 2, "and the problems")
+  end
+)
+
+--- What `:utau.phonemizer` says and sets for a typed name, on a part with
+--- the phonemizer of English of DiffSinger.
+local PHONEMIZER_NAMES = {
+  { "", "^phonemizer: DiffSinger English\n● DiffSingerEnglishPhonemizer  DiffSinger English %(EN%)\n" },
+  { "spanish", "^phonemizer: DiffSinger Spanish$", LISTED[2].id },
+  { "SpanishVCVPhonemizer", "^phonemizer: ES VCV$", LISTED[4].id },
+  {
+    "Phonemizer",
+    "^`Phonemizer` names 2 phonemizers: DiffSingerEnglishPhonemizer, DiffSingerSpanishPhonemizer: give more",
+  },
+  { "Klingon", "^no phonemizer matches `Klingon`: `:utau.phonemizer` lists them$" },
+}
+
+test("utau: :utau.phonemizer finds a phonemizer by a part of its name: listed, completed or typed", function()
+  local part = lead_in_roll()
+  list_phonemizers()
+  local completed = {}
+  for _, c in ipairs(paw.commands.complete("utau.phonemizer DiffSinger")) do
+    completed[#completed + 1] = c.text
+  end
+  eq(
+    completed,
+    { "utau.phonemizer DiffSingerEnglishPhonemizer", "utau.phonemizer DiffSingerSpanishPhonemizer" },
+    "Tab completes the short names"
+  )
+  for _, row in ipairs(PHONEMIZER_NAMES) do
+    utau.configure(part.id, { phonemizer = LISTED[1].id })
+    T.keys(":utau.phonemizer " .. row[1] .. "<CR>")
+    eq(paw.ui.message.text:find(row[2]) ~= nil, true, row[1] .. " says: " .. paw.ui.message.text)
+    eq(utau.config(part.id).phonemizer, row[3] or LISTED[1].id, row[1] .. " sets")
+  end
+end)
+
+--- A song of 51 parts: 45 parts that play a clip through two devices, and
+--- six vocal parts of 36 clips of eight notes each.
+local function big_song()
+  T.start()
+  load()
+  for i = 1, 45 do
+    local part = paw.add_part({ name = "Inst " .. i })
+    part:add_device("eq")
+    part:add_device("compressor")
+    part:add_clip({ start = 0, length = 4, notes = { { pitch = 40, start = 0, length = 1 } } })
+  end
+  local vocals = {}
+  for v = 1, 6 do
+    local part = paw.add_part({ name = "Vox " .. v })
+    part:add_device(utau.DEVICE)
+    for c = 1, 36 do
+      local notes = {}
+      for n = 1, 8 do
+        notes[n] = { pitch = 60 + n, start = n - 1, length = 1, lyric = "la" }
+      end
+      part:add_clip({ start = (c - 1) * 9, length = 8, notes = notes })
+    end
+    vocals[v] = part
+  end
+  paw.flush()
+  api.undo_checkpoint()
+  fake_engine()
+  T.settle()
+  return api.part_list()[1], vocals
+end
+
+test("utau: on a song of 51 parts an edit costs the singing only what it touched", function()
+  local inst, vocals = big_song()
+  local whole, snapshots = 0, 0
+  local get, snapshot = api.device_get, utau.snapshot
+  T.after(function()
+    api.device_get, utau.snapshot = get, snapshot
+  end)
+  api.device_get = function(id, key)
+    if key == nil and debug.getinfo(2, "S").source:find("extensions/utau", 1, true) then whole = whole + 1 end
+    return get(id, key)
+  end
+  utau.snapshot = function()
+    snapshots = snapshots + 1
+    return snapshot()
+  end
+  api.part_set(inst, "volume", -3)
+  paw.flush()
+  api.undo_checkpoint()
+  T.settle()
+  eq(snapshots, 0, "the volume of an instrument does not sync the singing")
+  local clip = api.clip_list(vocals[2].id)[1]
+  api.clip_set(clip.id, "start", 400)
+  paw.flush()
+  api.undo_checkpoint()
+  T.settle()
+  eq(snapshots, 1, "a vocal clip that moves syncs it once")
+  T.keys("uu")
+  T.settle()
+  eq(api.part_get(inst, "volume"), 0, "two u take both edits back")
+  eq(whole, 0, "and no handler or timer of the extension read a whole device")
+end)
+
+test("utau: the phonemes of many clips that arrive in one turn publish the problems once", function()
+  local _, clip = lead_in_roll()
+  fake_engine()
+  local problems = require("utau.problems")
+  local refresh = problems.refresh
+  local refreshes = 0
+  T.after(function()
+    problems.refresh = refresh
+    utau.phonemes[clip.id] = nil
+  end)
+  problems.refresh = function()
+    refreshes = refreshes + 1
+    refresh()
+  end
+  for seq = 1, 5 do
+    utau.engine.handlers.Phonemes({ vpart = tostring(clip.id), seq = 1000000 + seq, notes = {} })
+  end
+  T.settle()
+  eq(refreshes, 1, "one refresh after five messages")
+end)
+
+test("utau: a pump hands the frames of the engine to their handlers in order, as many as its time allows", function()
+  load()
+  local engine, proto, mp = utau.engine, require("utau.proto"), require("utau.msgpack")
+  local handler = engine.handlers.Progress
+  T.after(function() engine.handlers.Progress = handler end)
+  local got = {}
+  engine.handlers.Progress = function(m)
+    got[#got + 1] = m.label
+    if m.label == "b" then error("the handler of b failed") end
+  end
+  local function frame(label)
+    return {
+      type = proto.type.Progress,
+      body = mp.array(4) .. mp.str("t") .. mp.str(label) .. mp.double(0) .. mp.uint(0),
+    }
+  end
+  T.expect_error("the handler of b failed")
+  engine.receive({ frame("a"), frame("b"), frame("c") })
+  eq(engine.dispatch(0), true, "a pump with no time left hands one frame")
+  eq(got, { "a" }, "and the others wait")
+  engine.dispatch(60000)
+  eq(got, { "a", "b", "c" }, "the frame after a handler that fails reaches its handler, in order")
+  eq(engine.dispatch(60000), false, "and no frame waits then")
 end)
 
 test("utau: the errors that the engine logs in one turn are told in one message", function()

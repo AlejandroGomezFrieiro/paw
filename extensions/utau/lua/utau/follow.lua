@@ -37,7 +37,7 @@ local function utau() return package.loaded["utau"] or require("utau") end
 --- The curve parameters of a vocal device: every parameter but `voice`.
 function M.params(device)
   local out = {}
-  for _, info in ipairs(api.device_get(device).param_info) do
+  for _, info in ipairs(api.device_get(device, "param_info")) do
     if info.key ~= "voice" then out[#out + 1] = info end
   end
   return out
@@ -65,7 +65,7 @@ local function scan()
   return out
 end
 
-local function part_exists(id) return id and pcall(api.part_get, id) end
+local function part_exists(id) return id and pcall(api.part_get, id, "id") end
 
 --- Whether `id` is a vocal part that is there.
 local function vocal(id) return part_exists(id) and utau().device_of(id) ~= nil end
@@ -89,9 +89,9 @@ end
 --- `{ from, length, curves = { abbr = { constant = v } or { points = ... } } }`.
 function M.extract(part, device, from, length)
   local seg = { from = from, length = length, curves = {} }
-  if not (part_exists(part) and device and pcall(api.device_get, device)) then return seg end
+  if not (part_exists(part) and device and pcall(api.device_get, device, "kind")) then return seg end
   local lanes = lanes_of(part, device)
-  local params = api.device_get(device).params
+  local params = api.device_get(device, "params")
   for _, info in ipairs(M.params(device)) do
     local value = params[info.key] or info.default
     local lane = lanes[info.key]
@@ -152,7 +152,7 @@ function M.write(part, device, seg, at, length)
   if not (part_exists(part) and device) then return end
   length = length or seg.length
   local lanes = lanes_of(part, device)
-  local params = api.device_get(device).params
+  local params = api.device_get(device, "params")
   for _, info in ipairs(M.params(device)) do
     local curve = seg.curves[info.key]
     local value = params[info.key] or info.default
@@ -184,7 +184,7 @@ end
 --- straight line between what is on either side.
 function M.clear(part, device, from, to)
   if not part_exists(part) then return end
-  local params = api.device_get(device).params
+  local params = api.device_get(device, "params")
   for _, info in ipairs(M.params(device)) do
     local lane = lanes_of(part, device)[info.key]
     if lane and api.lane_get(lane).point_count > 0 then splice(lane, params[info.key] or info.default, from, to) end
@@ -219,6 +219,14 @@ local function shift(old, new)
   if math.abs(by) < EPS then return 0 end
   if math.abs(new.length - old.length) > EPS then return 0 end
   return by
+end
+
+--- Whether a vocal clip was on the part `part` at the last turn.
+function M.holds(part)
+  for _, c in pairs(M.known) do
+    if c.part == part then return true end
+  end
+  return false
 end
 
 --- Take note of where every vocal clip is, without changing anything.
@@ -344,9 +352,15 @@ function M.attach()
     if event and not event.restored and not M.known[event.id] and not vocal(event.part) then return end
     on_change(event)
   end
+  -- Nor does an edit of a part with no vocal clips, or of its devices.
+  local function on_part(event)
+    local part = event and (event.part or event.id)
+    if part and not (vocal(part) or M.holds(part)) then return end
+    on_change(event)
+  end
   paw.on("clip.*", on_clip)
-  paw.on("part.*", on_change)
-  paw.on("device.*", on_change)
+  paw.on("part.*", on_part)
+  paw.on("device.*", on_part)
   paw.on("edit.ripple", M.rippled)
   paw.on("project.loaded", function()
     M.kept = {}

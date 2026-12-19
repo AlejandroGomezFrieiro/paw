@@ -68,6 +68,7 @@ local LANGUAGE_NAMES: {{string}} = {
   {"Korean", "KO"},
   {"English", "EN"},
   {"Arpasing", "EN"},
+  {"Spanish", "ES"},
 }
 
 local EPS = 1e-9
@@ -86,6 +87,106 @@ function M.language(id: string, list: {M.Phonemizer}): string
       return pair[2]
     end
   end
+end
+
+--- The name of the type of the phonemizer `id` without its namespace
+--- (`DiffSingerSpanishPhonemizer`): one word, for a command to take.
+function M.short_name(id: string): string
+  return id:match("([^.]+)$") or id
+end
+
+--- The namespace of the type of the phonemizer `id`: its family
+--- (DiffSinger, the classic ones).
+function M.family(id: string): string
+  return id:match("^(.*)%.[^.]+$") or ""
+end
+
+--- The phonemizers of `list` that `query` names, in any case: the one
+--- whose id, name or short name is the query, else each whose id or name
+--- holds it. Of several, only those of the family of `prefer` (the
+--- phonemizer that sings now), when that family has some.
+function M.find(query: string, list: {M.Phonemizer}, prefer: string): {M.Phonemizer}
+  local want = query:lower()
+  local holding: {M.Phonemizer} = {}
+  for _, p in ipairs(list) do
+    local id, name = p.id:lower(), (p.name or ""):lower()
+    if id == want or name == want or M.short_name(id) == want then
+      return {p}
+    end
+    if id:find(want, 1, true) or name:find(want, 1, true) then
+      holding[#holding + 1] = p
+    end
+  end
+  if #holding < 2 or not prefer or prefer == "" then
+    return holding
+  end
+  local same: {M.Phonemizer} = {}
+  for _, p in ipairs(holding) do
+    if M.family(p.id) == M.family(prefer) then
+      same[#same + 1] = p
+    end
+  end
+  return #same > 0 and same or holding
+end
+
+--- Short words that a lyric in one language of Latin letters has often,
+--- and the other has not.
+local COMMON_WORDS: {string: {string: boolean}} = {
+  EN = {},
+  ES = {},
+}
+for word in (
+  "the and you i my me is are be to of in it that this was with your for on all we no love oh baby night"
+):gmatch("%S+") do
+  COMMON_WORDS.EN[word] = true
+end
+for word in (
+  "el la los las y de que en un una mi tu yo es son por con se lo al del te me su sin para como mas pero noche amor corazon"
+):gmatch("%S+") do
+  COMMON_WORDS.ES[word] = true
+end
+
+--- Letters that only a lyric in Spanish has: an accent, ñ, and the marks
+--- that open a question or an exclamation.
+local SPANISH_LETTERS = {"ñ", "á", "é", "í", "ó", "ú", "ü", "¿", "¡"}
+
+--- Groups of letters that English words have and Spanish words do not.
+local ENGLISH_LETTERS = {"th", "sh", "w", "k", "ck", "ee", "oo", "y$"}
+
+--- The language of a lyric of Latin letters from its words (each a whole
+--- word, its syllables joined): `EN` or `ES`, or nil when the words do not
+--- tell. A word with a letter of Spanish counts three, and a common word
+--- or a group of letters of one language counts one. A language that has
+--- two points or more, and twice the points of the other, is the answer.
+function M.latin_language(words: {string}): string
+  local points: {string: number} = {EN = 0, ES = 0}
+  for _, word in ipairs(words) do
+    local lower = word:lower():gsub("[%p]", "")
+    for _, letter in ipairs(SPANISH_LETTERS) do
+      if word:lower():find(letter, 1, true) then
+        points.ES = points.ES + 3
+        break
+      end
+    end
+    for language, common in pairs(COMMON_WORDS) do
+      if common[lower] then
+        points[language] = points[language] + 1
+      end
+    end
+    for _, group in ipairs(ENGLISH_LETTERS) do
+      if lower:find(group) then
+        points.EN = points.EN + 1
+        break
+      end
+    end
+  end
+  for _, pair in ipairs({{"EN", "ES"}, {"ES", "EN"}}) do
+    local one, other = points[pair[1]], points[pair[2]]
+    if one >= 2 and one >= 2 * other then
+      return pair[1]
+    end
+  end
+  return nil
 end
 
 --- The mode of the phonemizer `id`: syllables for a language of

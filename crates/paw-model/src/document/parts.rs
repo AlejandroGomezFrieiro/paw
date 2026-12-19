@@ -10,7 +10,8 @@ use serde_json::{Map, Value};
 
 use super::Document;
 use super::graph::GraphView;
-use super::values::{Given, Lazy, NoTable, finite, patch, view};
+use super::values::{Given, Lazy, NoTable, finite, patch};
+use crate::view;
 use crate::attr_map::Plan;
 use crate::model::AttrMap;
 use crate::model::arm::{Arm, LaneInput, Records};

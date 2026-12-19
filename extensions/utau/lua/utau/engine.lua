@@ -15,7 +15,14 @@ local M = {
   on_connect = nil, -- called once the socket is up, to send the project
 }
 
-local link -- { proc, listener, conn, path, buf = { chunks } }
+local link -- { proc, listener, conn, path, chunks }
+--- The most time in ms that one pump gives the handlers. The frames that
+--- arrived after it wait for the next pump: a burst of messages (the
+--- phonemes and the audio of a whole song) never holds a key for long.
+local PUMP_BUDGET_MS = 50
+--- The frames from the engine that no handler had yet, in order from
+--- `first` to `last`.
+local queue = { first = 1, last = 0 }
 local poller -- the timer of `pump` while there is a link: no event tells of data on a socket
 
 local exists = paw.api.fs_exists
@@ -54,6 +61,7 @@ end
 --- End the link: no timer looks at the engine after it.
 local function unlink()
   link = nil
+  queue = { first = 1, last = 0 }
   paw.cancel(poller)
   poller = nil
   save()
@@ -222,6 +230,30 @@ local function dispatch(frame)
   if handler then paw.try(handler, message, frame) end
 end
 
+--- Put frames from the engine after the frames that wait.
+function M.receive(frames)
+  for _, frame in ipairs(frames) do
+    queue.last = queue.last + 1
+    queue[queue.last] = frame
+  end
+end
+
+--- Hand the frames that wait to their handlers, in order, until `budget`
+--- ms are spent; one frame at least. Each frame leaves the queue before
+--- its handler runs: a handler that fails or is stopped does not run
+--- again, and the frames after it wait. Returns whether it handed any.
+function M.dispatch(budget)
+  if queue.first > queue.last then return false end
+  local stop = api.real_ms() + budget
+  repeat
+    local frame = queue[queue.first]
+    queue[queue.first] = nil
+    queue.first = queue.first + 1
+    dispatch(frame)
+  until queue.first > queue.last or api.real_ms() >= stop
+  return true
+end
+
 --- Read whatever the engine has sent and act on it. Returns whether
 --- anything arrived.
 function M.pump()
@@ -254,10 +286,9 @@ function M.pump()
         return got
       end
       link.chunks = { rest }
-      for _, frame in ipairs(frames) do
-        dispatch(frame)
-      end
+      M.receive(frames)
     end
+    got = M.dispatch(PUMP_BUDGET_MS) or got
   end
   if link and link.proc then
     local status = api.proc_status(link.proc)
