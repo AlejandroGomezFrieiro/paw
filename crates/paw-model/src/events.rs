@@ -20,7 +20,8 @@ use crate::model::scope::ScopeKind;
 use crate::model::{Id, ScopeLevel};
 
 /// A change event as it waits for Lua: the event, and whether it comes from
-/// a state that undo or redo put back (`restored` in its payload).
+/// a state that undo or redo put back, or from no edit at all, such as a
+/// device that finished its load (`restored` in its payload).
 #[derive(Debug, Clone)]
 pub struct ModelEvent {
     pub event: KernelEvent,

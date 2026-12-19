@@ -164,6 +164,13 @@ impl Document {
         self.events.push(event.into());
     }
 
+    /// Report an event that no edit made, such as a device that finished
+    /// its load: Lua sees it as `restored`, so a handler that answers
+    /// edits with edits or questions leaves it alone.
+    pub fn emit_no_edit(&mut self, event: crate::events::KernelEvent) {
+        self.events.push(ModelEvent { event, restored: true });
+    }
+
     /// Change the project. The engine catches up at the session's next
     /// `flush`.
     ///

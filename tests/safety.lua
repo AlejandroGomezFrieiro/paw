@@ -164,7 +164,7 @@ end)
 
 test("the start offers the copies that sessions left, with the project, the time and a line without plugins", function()
   local dir, path = changed_project("offer")
-  local copy = left(dir, "song-offer.json", path, DEAD, 3600)
+  local copy = left(dir, "song-offer.json", path, DEAD, 4102448400)
   left(dir, "untitled-1.json", nil, DEAD, 60)
   local broken = dir .. "/broken.json"
   T.write_file(broken, '{"recovery":{"time":"noon"}}')
@@ -179,7 +179,7 @@ test("the start offers the copies that sessions left, with the project, the time
     "1 safety copy cannot be read: "
       .. dir
       .. "\n"
-      .. 'a "quoted" song, 1970-01-01 01:00, was left unsaved by a session that ended badly (and 1 more): `:recover` opens it',
+      .. 'a "quoted" song, 2100-01-01 01:00, was left unsaved by a session that ended badly (and 1 more): `:recover` opens it',
     "the message names the newest, after the copies that cannot be read"
   )
   eq(paw.ui.float, nil, "with no person at a terminal, no picker takes the keys")
@@ -199,6 +199,22 @@ test("the start offers the copies that sessions left, with the project, the time
   eq(part_names(), "Saved,Unsaved", "the line with plugins offline opens the copy")
   eq(paw.autosave.source(), copy, "and keeps it")
 end)
+
+test(
+  "the start does not offer a copy older than the last save of its project, and :recover lists it as older",
+  function()
+    local dir, path = changed_project("stale")
+    left(dir, "song-stale.json", path, DEAD, 100)
+    paw.project.new()
+    eq(paw.autosave.ask(true), 0, "the start offers nothing")
+    eq(paw.ui.float, nil, "and opens no picker")
+    eq(paw.autosave.left_behind()[1].stale, true, "the copy is older than the save")
+    T.keys(":recover<CR>")
+    eq(paw.ui.float ~= nil, true, ":recover still lists it")
+    T.keys("<Esc>")
+    eq(paw.ui.float, nil, "Esc closes the picker")
+  end
+)
 
 test("a copy is told by its session, as process ids repeat after a reboot", function()
   local env = api.env()

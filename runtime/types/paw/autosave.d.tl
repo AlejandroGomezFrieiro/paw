@@ -9,6 +9,7 @@ local record Choice
   time: number
   as_path: string
   take: boolean
+  stale: boolean
 end
 local record Alternative
   file: string

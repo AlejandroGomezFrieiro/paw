@@ -22,6 +22,7 @@ local record M
 
   load: function(path: string, why?: string): ExtEntry
   load_bundled: function(name: string, why?: string): ExtEntry, string
+  bundled_dir: function(): string
   name_of: function(path: string): string
   parse_version: function(text: string): M.Version
   satisfies: function(version: string, want?: string): boolean
@@ -34,7 +35,6 @@ local record M
   use: function(which: string, spec?: contracts.Triggers): ExtEntry
   load_packaged: function(dirs: string)
   load_dir: function(dir: string)
-  bundled_dir: function(): string
   bundled: function(): {string}
   list: function(): {ExtEntry}
 end

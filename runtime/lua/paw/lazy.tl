@@ -460,9 +460,7 @@ function M.use(which: string, spec?: contracts.Triggers, why?: string): contract
     return known
   end
   local manifest = ext.manifest(path, name)
-  -- A manifest that does not read, or a build that lacks what it needs,
-  -- fails now, with its message.
-  if not manifest or ext.missing_needs(manifest) then
+  if not api.fs_exists(path) or not manifest or ext.missing_needs(manifest) then
     M.forget(name)
     return ext.load(path, why)
   end

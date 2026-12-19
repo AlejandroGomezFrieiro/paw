@@ -210,7 +210,7 @@ impl Session {
             }
             let name = self.device_name(&device.kind);
             self.doc.emit(E::DeviceReady(DeviceReady { id, part, name }));
-            self.doc.emit(E::DeviceChanged(Item::on(id, part)));
+            self.doc.emit_no_edit(E::DeviceChanged(Item::on(id, part)));
             self.doc.emit(E::changed());
             // Its latency lines the parts up again.
             self.doc.dirty = true;
@@ -223,7 +223,7 @@ impl Session {
             let kind = self.doc.project.device(id).map_or("", |d| d.kind.as_str());
             let name = self.device_name(kind);
             self.doc.emit(E::DeviceStopped(DeviceTrouble { device: id, part, name, reason: Some(why), loading: true }));
-            self.doc.emit(E::DeviceChanged(Item::on(id, Some(part))));
+            self.doc.emit_no_edit(E::DeviceChanged(Item::on(id, Some(part))));
             self.doc.emit(E::changed());
         }
         self.flush();
@@ -490,6 +490,22 @@ mod tests {
         assert!(session.loads.loading(id), "the gate is made apart");
         session.await_loads(LONGEST).unwrap();
         assert!(!session.loads.loading(id), "made when its answer came");
+        opener.join().unwrap();
+    }
+
+    #[test]
+    fn a_device_that_ends_its_load_is_no_edit() {
+        let (mut session, id, opener) = gated();
+        session.doc.events.clear();
+        session.await_loads(LONGEST).unwrap();
+        let changed: Vec<bool> = session
+            .doc
+            .events
+            .iter()
+            .filter(|e| matches!(&e.event, E::DeviceChanged(item) if item.id == id))
+            .map(|e| e.restored)
+            .collect();
+        assert_eq!(changed, [true], "one change of the device, which no edit made");
         opener.join().unwrap();
     }
 

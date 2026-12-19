@@ -605,6 +605,28 @@ test("utau: the errors that the engine logs in one turn are told in one message"
   eq(paw.ui.message.text, "utau: the engine logged 3 errors, the last: phonemizer failed 3 (:utau.status lists them)")
 end)
 
+test("utau: an engine path in the option that is not there is said when a vocal part needs the engine", function()
+  T.fresh()
+  load()
+  local engine = utau.engine
+  utau.engine.stop()
+  local state, reason = engine.state, engine.reason
+  T.after(function()
+    engine.state, engine.reason = state, reason
+  end)
+  engine.state = "off"
+  local gone = T.scratch .. "/no-such-engine"
+  paw.opt.utau_engine = gone
+  vocal("Lead")
+  utau.sync()
+  eq(
+    paw.ui.message.text,
+    "utau: the option utau_engine names " .. gone .. ", and no file is there: set it to the path of paw-utau-engine",
+    "the message names the path"
+  )
+  eq(engine.state, "missing", "the engine is not started")
+end)
+
 test("utau: gR in the piano roll says why the engine cannot sing the clip again", function()
   lead_in_roll()
   T.keys("gR")
