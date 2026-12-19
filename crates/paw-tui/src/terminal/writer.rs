@@ -11,8 +11,10 @@ use std::thread::JoinHandle;
 
 use crossterm::style::{Attribute, SetAttribute};
 use crossterm::{cursor, event, queue, terminal};
+use paw_core::KeyCount;
 use paw_core::grid::Grid;
 
+use super::waiting::{LOOK, Notice, Waiting, bottom_row, noticed};
 use super::{PIXEL_MOUSE, enter, signals, write_cells, write_pen};
 use crate::graphics::{self, Graphics};
 
@@ -320,6 +322,60 @@ impl Shared {
     fn slot(&self) -> MutexGuard<'_, Slot> {
         self.slot.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// Wait until a frame or the end comes into the slot. While `keys` has
+    /// keys that wait, or the screen `showing` the notice, wait at most
+    /// [`LOOK`]. The reader of the keys rings
+    /// after each key that it sends ([`Nudge`]), so a wait with no limit
+    /// starts again with one. The last frame is written before the end.
+    fn wait(&self, keys: Option<&KeyCount>, showing: bool) -> (MutexGuard<'_, Slot>, Woke) {
+        let mut slot = self.slot();
+        while !slot.fresh && !slot.closed {
+            if !showing && keys.is_none_or(|keys| keys.now().waiting() == 0) {
+                slot = self.changed.wait(slot).unwrap_or_else(PoisonError::into_inner);
+                continue;
+            }
+            let (next, timeout) = self.changed.wait_timeout(slot, LOOK).unwrap_or_else(PoisonError::into_inner);
+            slot = next;
+            if timeout.timed_out() && !slot.fresh && !slot.closed {
+                return (slot, Woke::Look);
+            }
+        }
+        let woke = if slot.fresh { Woke::Frame } else { Woke::Closed };
+        (slot, woke)
+    }
+}
+
+/// Wakes the writer thread after a key was sent to the kernel: while the
+/// key waits, the thread looks at the counts of the keys.
+pub(crate) struct Nudge(Arc<Shared>);
+
+impl Nudge {
+    pub(crate) fn ring(&self) {
+        let _slot = self.0.slot();
+        self.0.changed.notify_one();
+    }
+}
+
+/// Why the writer thread woke.
+enum Woke {
+    /// A frame came into the slot.
+    Frame,
+    /// No frame came for a [`LOOK`]: the time to look at the keys that wait.
+    Look,
+    /// The thread ends.
+    Closed,
+}
+
+/// Write the change of `notice` over `frame`, the frame that the screen
+/// showed last. Only the bottom row changes.
+fn paint_notice<T: Tty>(painter: &mut Painter<T>, frame: &Grid, notice: Notice, cursor: Option<(u16, u16)>) -> io::Result<()> {
+    let rows = bottom_row(frame.height);
+    match notice {
+        Notice::Show(count) => painter.paint(&noticed(frame, count), &rows, cursor).map(drop),
+        Notice::Hide => painter.paint(frame, &rows, cursor).map(drop),
+        Notice::Keep => Ok(()),
+    }
 }
 
 /// The writer thread, and the slot of the newest frame.
@@ -329,26 +385,44 @@ pub(crate) struct Writer {
 }
 
 impl Writer {
-    /// Start the thread that writes the frames with `painter`.
-    pub(crate) fn start<T: Tty + Send + 'static>(mut painter: Painter<T>) -> io::Result<Self> {
+    /// Start the thread that writes the frames with `painter`. With `keys`,
+    /// it also shows that keys wait while no frame comes (`waiting.rs`).
+    pub(crate) fn start<T: Tty + Send + 'static>(mut painter: Painter<T>, keys: Option<Arc<KeyCount>>) -> io::Result<Self> {
         let shared = Arc::new(Shared::default());
         let theirs = shared.clone();
         let thread = std::thread::Builder::new().name("paw-terminal".into()).spawn(move || {
             let mut drawing = None;
             let mut rows = Vec::new();
+            let mut cursor = None;
+            let mut waiting = Waiting::default();
             loop {
-                let (cursor, repaint) = {
-                    let mut slot = theirs.slot();
-                    while !slot.fresh && !slot.closed {
-                        slot = theirs.changed.wait(slot).unwrap_or_else(PoisonError::into_inner);
+                let (slot, woke) = theirs.wait(keys.as_deref(), waiting.showing());
+                let repaint = match woke {
+                    Woke::Closed => break,
+                    Woke::Look => {
+                        drop(slot);
+                        let notice = keys.as_ref().map_or(Notice::Keep, |keys| waiting.look(keys.now()));
+                        if let Some(grid) = &drawing
+                            && let Err(err) = paint_notice(&mut painter, grid, notice, cursor)
+                        {
+                            theirs.slot().failed = Some(err);
+                        }
+                        continue;
                     }
-                    if !slot.fresh {
-                        break;
+                    Woke::Frame => {
+                        let mut slot = slot;
+                        slot.fresh = false;
+                        slot.newest.take(&mut drawing, &mut rows);
+                        cursor = slot.cursor;
+                        std::mem::take(&mut slot.repaint)
                     }
-                    slot.fresh = false;
-                    slot.newest.take(&mut drawing, &mut rows);
-                    (slot.cursor, std::mem::take(&mut slot.repaint))
                 };
+                if waiting.framed()
+                    && drawing.as_ref().is_some_and(|grid| rows.len() == usize::from(grid.height))
+                    && let Some(last) = rows.last_mut()
+                {
+                    *last = true;
+                }
                 if repaint {
                     painter.forget();
                 }
@@ -361,6 +435,11 @@ impl Writer {
             painter.finish();
         })?;
         Ok(Self { shared, thread: Some(thread) })
+    }
+
+    /// A handle that wakes the thread after a key was sent.
+    pub(crate) fn nudge(&self) -> Nudge {
+        Nudge(Arc::clone(&self.shared))
     }
 
     /// Give the thread `grid` to write, in place of a frame that it did not
@@ -487,7 +566,7 @@ mod tests {
         let (opener, gate) = channel();
         let (frames, written) = channel();
         let tty = Gated { pending: Vec::new(), started, gate, frames, size: (4, 1) };
-        let writer = Writer::start(Painter::new(tty, (4, 1), false, false, None)).expect("a thread");
+        let writer = Writer::start(Painter::new(tty, (4, 1), false, false, None), None).expect("a thread");
         let open = opener;
 
         writer.send(&filled(4, 1, 'a'), None).expect("no failed write");
@@ -505,6 +584,55 @@ mod tests {
         assert!(first.contains("aaaa"), "the first frame: {first:?}");
         assert!(next.contains("dddd"), "the next frame is the newest: {next:?}");
         assert!(!next.contains("bbbb") && !next.contains("cccc"), "no frame between them: {next:?}");
+    }
+
+    /// A terminal that sends the bytes of each flush to the test.
+    struct Told(Sender<String>);
+
+    impl Write for Told {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            let _ = self.0.send(String::from_utf8_lossy(buf).into_owned());
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Tty for Told {
+        fn size(&self) -> Option<(u16, u16)> {
+            Some((20, 2))
+        }
+    }
+
+    /// Read what `told` writes until `done` holds for it.
+    fn until(told: &Receiver<String>, what: &str, done: impl Fn(&str) -> bool) -> String {
+        let mut text = String::new();
+        while !done(&text) {
+            let Ok(more) = told.recv() else { panic!("the writer ended before {what}: {text:?}") };
+            text.push_str(&more);
+        }
+        text
+    }
+
+    #[test]
+    fn keys_that_wait_while_no_frame_comes_show_until_the_kernel_takes_them() {
+        let (tell, told) = channel();
+        let keys = Arc::new(KeyCount::default());
+        let writer = Writer::start(Painter::new(Told(tell), (20, 2), false, false, None), Some(keys.clone())).expect("a thread");
+        writer.send(&filled(20, 2, 'a'), None).expect("no failed write");
+        until(&told, "the frame", |text| text.contains(&"a".repeat(20)));
+
+        keys.sent();
+        keys.sent();
+        writer.nudge().ring();
+        until(&told, "the notice", |text| text.contains("2 keys waiting"));
+        keys.taken();
+        keys.taken();
+        let after = until(&told, "the bottom row again", |text| text.contains("aaaa"));
+        assert!(!after.contains("waiting"), "the notice goes: {after:?}");
+        drop(writer);
     }
 
     /// The side of a pseudo-terminal that paw writes to, at the size that
@@ -531,7 +659,7 @@ mod tests {
     fn a_pseudo_terminal_that_is_not_read_does_not_stop_the_frames_that_come() {
         let (master, path) = pty::pty();
         let slave = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NOCTTY).open(path).expect("the slave side");
-        let writer = Writer::start(Painter::new(Slave(slave), (200, 100), false, false, None)).expect("a thread");
+        let writer = Writer::start(Painter::new(Slave(slave), (200, 100), false, false, None), None).expect("a thread");
 
         for letter in 'a'..='t' {
             writer.send(&filled(200, 100, letter), None).expect("no failed write");
@@ -545,7 +673,7 @@ mod tests {
     #[test]
     fn the_last_frame_sent_before_the_end_is_written() {
         let tty = Recorded { bytes: Arc::default(), size: Arc::new(Mutex::new((4, 1))) };
-        let mut writer = Writer::start(Painter::new(tty.clone(), (4, 1), false, false, None)).expect("a thread");
+        let mut writer = Writer::start(Painter::new(tty.clone(), (4, 1), false, false, None), None).expect("a thread");
 
         writer.send(&filled(4, 1, 'a'), None).expect("no failed write");
         writer.close();
@@ -603,7 +731,7 @@ mod tests {
         let (opener, gate) = channel();
         let (frames, written) = channel();
         let tty = Gated { pending: Vec::new(), started, gate, frames, size: (4, 3) };
-        let writer = Writer::start(Painter::new(tty, (4, 3), false, false, None)).expect("a thread");
+        let writer = Writer::start(Painter::new(tty, (4, 3), false, false, None), None).expect("a thread");
         let open = opener;
         let mut first = filled(4, 3, 'a');
         first.clear_written();

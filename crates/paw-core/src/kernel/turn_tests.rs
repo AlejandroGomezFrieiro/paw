@@ -490,3 +490,20 @@ fn what_the_kernel_left_in_the_seat_that_it_leaves_is_work_for_the_end_of_the_tu
     reactor.end_turn();
     assert_eq!(log.take(), ["close the turn"], "the seat that was left had a command of the kernel to take");
 }
+
+/// The writer thread of the terminal shows the keys that wait: a key of
+/// the terminal counts from its send until a turn takes it, and other
+/// input counts never.
+#[test]
+fn a_key_that_the_terminal_sent_waits_until_a_turn_takes_it() {
+    let (_home, _log, kernel) = fresh();
+    let sender = kernel.sender();
+    let keys = sender.keys();
+    for key in ["a", "b"] {
+        sender.send(KernelMsg::Input(InputEvent::Key(key.into()))).unwrap();
+    }
+    sender.send(KernelMsg::Input(InputEvent::Resize(100, 30))).unwrap();
+    assert_eq!(keys.now().waiting(), 2, "two keys wait, and a new size is no key");
+    let _ = kernel.reactor().turn(kernel.shared.clock.now());
+    assert_eq!(keys.now(), crate::kernel::Keys { sent: 2, taken: 2 }, "the turn took both");
+}

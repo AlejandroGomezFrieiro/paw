@@ -32,6 +32,8 @@ In the graphical window, the `A` flag on the part header shows the mode.
 - paw writes into the lane at the playhead, over what the lane had there, and it makes a lane if there is none.
 - In the graphical window, a control is held while the pointer holds it (`paw.api.automation_hold`). Any other control counts as held for a little more than half a second after its last move.
 - While `:lane.write` is on, each part that does not write in its own mode latches.
+- When the song stops, paw writes each control that is held up to the stop, so a move that you make just before the stop, or that waits with the stop key while paw is busy, is in the lane. In `touch` mode the control is released there.
+- The writes of one pass of the song, from play to stop, are one undo step, with the writes of the stop. A command that you run during the pass is a step of its own.
 - The part header in the terminal shows `T`, `L` or `W` in red while a
   part writes, and `-` when its automation is off.
 
