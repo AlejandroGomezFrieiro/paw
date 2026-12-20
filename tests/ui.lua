@@ -601,6 +601,17 @@ test("a view that fails to draw shows one line in its window, says it once, and 
     logged = logged or (line:find("brokenview cannot draw", 1, true) and line:find("stack traceback", 1, true)) ~= nil
   end
   eq(logged, true, "the log has the traceback")
+  T.write_file(
+    root .. "/init.lua",
+    'local n = 0; paw.ui.view("changingview", { title = "Changing", render = function() n = n + 1; error("frame " .. n) end })'
+  )
+  paw.ext.unload("broken_view")
+  eq(paw.ext.load(root).ok, true, "the extension loads again")
+  paw.cmd("buffer", { "changingview" })
+  said = #paw.ui.messages()
+  T.screen(100, 20)
+  T.screen(100, 20)
+  eq(#paw.ui.messages() - said, 1, "an error whose text changes at each frame says it once")
 end)
 
 test("an action keeps its message on the command row and counts the warnings of the end of its turn", function()
