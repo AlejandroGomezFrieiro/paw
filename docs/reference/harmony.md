@@ -39,7 +39,7 @@ A key change is a key from a beat on. The project keeps the key changes in its `
 
 | Command | Effect |
 | --- | --- |
-| `:key` | Shows the key of the song and each key change, such as `key: C major, then A minor from 85.1.00 and C major from 101.1.00`. |
+| `:key` | Shows the key of the song and each key change, such as `key: C major, then A minor from 85.1.00 and C major from 101.1.00`. With no key set, it names the key that paw works in: `no key set, so paw works in C major`. |
 | `:key D minor` | Sets the key of the song. `:key off` clears it. |
 | `:key A minor at 85` | Writes a key change at bar 85. `at 85.3` writes it at beat 3 of bar 85. |
 | `:key.remove`, `:key.remove 85`, `:key.remove 85.3` | Removes the key change at the cursor, else the one change in the cursor's bar. `85`: the one change in bar 85. `85.3`: the change at that beat. The message says what key goes on. With no change at the place, the message names the nearest change before and after it, and a key that a region gives names its region. |

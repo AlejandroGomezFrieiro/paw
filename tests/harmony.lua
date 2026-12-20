@@ -407,6 +407,12 @@ test(
     local before = written()
     local rows = {
       { ":key", "key: C major, then A minor from 85.1.00 and C major from 101.1.00" },
+      {
+        ":key",
+        "no key set, so paw works in C major, then A minor from 85.1.00 and C major from 101.1.00",
+        "nil A minor@336 C major@400",
+        pre = ":key off",
+      },
       { ":key D minor", "key: D minor", "D minor A minor@336 C major@400" },
       { ":key off", "key cleared", "nil A minor@336 C major@400" },
       { ":key E minor at 17", "key: E minor from 17.1.00", "C major E minor@64 A minor@336 C major@400" },
@@ -429,6 +435,7 @@ test(
     for _, row in ipairs(rows) do
       local line, message, after = row[1], row[2], row[3]
       if not after and line ~= ":key" then T.expect_error(message:sub(1, 12)) end
+      if row.pre then T.keys(row.pre .. "<CR>") end
       T.keys(line .. "<CR>")
       eq(paw.ui.message.text, message, line)
       eq(written(), after or before, line .. ": the key and the key changes after it")

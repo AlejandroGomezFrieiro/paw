@@ -103,14 +103,16 @@ local function change_at(place: string, ask: ChangeAsk): Change
 end
 
 --- The project's key and its changes in words: "key: C major, then A minor
---- from 85.1.00 and C major from 101.1.00".
+--- from 85.1.00 and C major from 101.1.00". With no key set, the key that
+--- paw works in at the start: "no key set, so paw works in C major".
 local function summary(): string
   local key = paw.harmony.project_key()
   local list: {string} = {}
   for _, k in ipairs(paw.harmony.key_changes()) do
     list[#list + 1] = k.key .. " from " .. paw.tempo.place_text(k.beat)
   end
-  local text = key and ("key: " .. paw.harmony.key_name(key)) or "no key set"
+  local text = key and ("key: " .. paw.harmony.key_name(key))
+    or ("no key set, so paw works in " .. paw.harmony.key(0, true).name)
   if #list == 0 then
     return text
   end

@@ -229,6 +229,10 @@ test("sections: duplicate, delete closing the gap, insert elsewhere", function()
   eq(layout(a) .. " | " .. layout(b), "i@0+8 v@8+8 c@16+8 o@24+8 | pad@4+24", "one undo")
 
   paw.cursor.set_beat(9)
+  paw.marks.add(10, { name = "fill" })
+  paw.regions.add(10, 2, "Break")
+  api.project_set({ key = "C major", key_changes = { { beat = 12, key = "A minor" }, { beat = 16, key = "C major" } } })
+  api.undo_checkpoint()
   keys("<localleader>Sd")
   eq(names(S), "Intro@0 Chorus@8 Outro@16", "delete closes the gap")
   eq(layout(a), "i@0+8 c@8+8 o@16+8", "on part A")
@@ -236,7 +240,7 @@ test("sections: duplicate, delete closing the gap, insert elsewhere", function()
   eq(points(lane), "0:-60 8:-30 8:0 16:-6", "the automation closes up too")
   eq(
     paw.ui.message.text,
-    'deleted Verse, bars 3 to 4, into register ": 2 clips on 2 parts, and the song after it moved 2 bars earlier',
+    'deleted Verse, bars 3 to 4, with 1 mark, 1 region and 1 key change, into register ": 2 clips on 2 parts, and the song after it moved 2 bars earlier',
     "the message"
   )
   -- Put it back before the Outro: the register brings clips, automation and marker.
@@ -467,20 +471,44 @@ test(
   end
 )
 
-test("sections: a project with the old list of sections gets regions for them, once", function()
+test("sections: a project with the old list of sections gets regions for them once, beside its own regions", function()
   T.fresh()
   local S = load()
+  paw.opt.section_level = 2
   paw.add_part({ name = "A" }):add_clip({ start = 0, length = 32 })
+  paw.regions.add(0, 32, "Song")
   api.project_set("meta", { sections = { { name = "Verse", start = 8 }, { name = "Intro", start = 0 } } })
   api.undo_checkpoint()
   local path = T.scratch .. "/old-sections"
   paw.project.save(path)
   paw.project.load(path)
   paw.flush()
-  eq(names(S), "Intro@0 Verse@8", "the old sections are regions")
+  eq(names(S), "Intro@0 Verse@8", "the old sections are regions inside Song")
   eq(S.find("Verse").finish, 32, "the last runs to the end of the project")
   eq(api.project_get().meta.sections, nil, "and the old list is gone")
   eq(paw.ui.message.text, "sections: the 2 sections of the old list are regions now (:w keeps them)", "the message")
+  keys("u")
+  eq(api.project_get().meta.sections, nil, "u does not bring the old list back")
+  local regions = {}
+  for _, r in ipairs(paw.regions.list()) do
+    regions[#regions + 1] = string.format("%s@%g+%g", r.name, r.beat, r.length)
+  end
+  table.sort(regions)
+  eq(table.concat(regions, " "), "Intro@0+8 Song@0+32 Verse@8+24", "and the regions stay")
+end)
+
+test("sections: a move refuses to put bars with no key where a key is, and says how to go on", function()
+  local S = song()
+  api.project_set({ key_changes = { { beat = 16, key = "A minor" } } })
+  api.undo_checkpoint()
+  local before = names(S)
+  keys(":section.move Intro after=Chorus<CR>")
+  eq(
+    paw.ui.message.text,
+    "cannot move Intro: bars 1 to 2 have no key. Set the key of the song first (:key at bar 1)",
+    "the refusal names the bars"
+  )
+  eq(names(S), before, "nothing moves")
 end)
 
 test("sections: with section_level 2, the regions inside a region over the song are the sections", function()

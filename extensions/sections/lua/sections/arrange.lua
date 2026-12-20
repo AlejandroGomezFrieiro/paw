@@ -27,8 +27,12 @@ local function not_whole_bars(s)
 end
 
 --- The words of a refusal of the kernel: the region that an edge cuts, and
---- which edge.
+--- which edge, or the stretch with no key.
 local function refusal(s, refused, verb, bang)
+  if refused.kind == "key" then
+    local text = paw.time.refused_text(refused):gsub(": set", ". Set", 1)
+    return string.format("cannot %s %s: %s", verb, s.name, text)
+  end
   local name = refused.name or "with no name"
   local edge = math.abs(refused.edge - s.start) < EPS and "its start"
     or math.abs(refused.edge - s.finish) < EPS and "its end"
@@ -279,15 +283,41 @@ end
 
 --- Remove a section from every part and close the gap. Gives what it held,
 --- as `yank` does, and the message, which names `register`.
+--- The marks, the regions in it (not its own) and the key changes that a
+--- delete of section `s` removes, in words: " with 1 mark, 1 region and 1
+--- key change,", or "" when there are none.
+local function removed_words(s)
+  local function inside(beat) return beat >= s.start - EPS and beat < s.finish - EPS end
+  local marks, regions, keys = 0, 0, 0
+  for _, m in ipairs(paw.marks.list()) do
+    if inside(m.beat) then marks = marks + 1 end
+  end
+  for _, r in ipairs(paw.regions.list()) do
+    if r.id ~= s.id and inside(r.beat) and r.beat + r.length <= s.finish + EPS then regions = regions + 1 end
+  end
+  for _, k in ipairs(paw.harmony.key_changes()) do
+    if inside(k.beat) then keys = keys + 1 end
+  end
+  local words = {}
+  for _, row in ipairs({ { marks, "mark" }, { regions, "region" }, { keys, "key change" } }) do
+    if row[1] > 0 then words[#words + 1] = paw.util.amount(row[1], row[2]) end
+  end
+  if #words == 0 then return "" end
+  local last = table.remove(words)
+  return " with " .. (#words > 0 and (table.concat(words, ", ") .. " and " .. last) or last) .. ","
+end
+
 function M.delete(which, register, parts)
   local s = S.need(which)
   local value = M.yank(s)
   local span = bars(s.start, s.finish)
+  local removed = parts and "" or removed_words(s)
   rearrange({ from = s.start, to = s.finish, pieces = {} }, s, how_of("delete", "section.delete", s, parts))
   local text = string.format(
-    "deleted %s, %s, into register %s: %s, and the song after it moved %s earlier",
+    "deleted %s, %s,%s into register %s: %s, and the song after it moved %s earlier",
     s.name,
     span,
+    removed,
     register or '"',
     counted(value),
     length_words(s.start, s.finish)

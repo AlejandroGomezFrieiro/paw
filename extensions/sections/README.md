@@ -142,6 +142,15 @@ matches exactly first, then without regard to case, and then by its start (`chor
 - A region that crosses an edge of the move stops it, and nothing
   changes. The message names the region, and `!` moves the clips and the
   automation only.
+- A song can have key changes and no key at its start. A move that puts
+  bars with no key after a key change stops, because those bars would
+  play in that key. The message says `bars 1 to 4 have no key. Set the
+  key of the song first (:key at bar 1)`.
+- A region over the song grows when you repeat its last section, so the
+  copy is inside it too.
+- A delete names the marks, the regions and the key changes that go
+  with the section, such as `deleted Verse, bars 9 to 16, with 1 mark
+  and 1 key change, into register "`.
 - The message says what moved, such as `moved Bridge before Breakdown,
   now bars 77 to 86: 14 clips on 9 parts, 2 marks and 1 region, with 78
   bpm, 6/8 and A minor`. It names the tempo, the meter and the key that the
@@ -185,9 +194,11 @@ paw.on("sections.changed", function(event) print(#event.sections) end)
   as in a song with one region over all of it.
 - A project of an older version of the extension kept its sections in
   `project.meta.sections`. When such a project opens, paw makes a region
-  for each section that has no region at its start, removes the old list,
-  and says `sections: the 6 sections of the old list are regions now
-  (:w keeps them)`.
+  for each section, unless a region has its start and its end already.
+  The other regions stay. paw removes the old list and says `sections:
+  the 6 sections of the old list are regions now (:w keeps them)`. The
+  change is part of the opened project, so `u` does not bring the old
+  list back.
 - paw sends `sections.changed` when the list changes for any reason, such as edits,
   undo, redo, or a new or opened project. It sends the event when the command that
   changed the list returns, or at `paw.flush()`.

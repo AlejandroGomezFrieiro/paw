@@ -147,8 +147,11 @@ end
 --- Make regions of the list `meta.sections` of a project of an older
 --- version of the extension, and remove the list. Each entry `{ name,
 --- start }` runs to the start of the next. No region is made where a
---- section starts already.
-local function convert()
+--- region of any level has that start and that end already, and the
+--- regions of the project stay. After an open (`opened`), the project as
+--- converted is the start of its undo history: `u` does not bring the old
+--- list back, and each open converts the file again.
+local function convert(opened)
   local meta = api.project_get().meta
   local old = type(meta) == "table" and meta.sections
   if type(old) ~= "table" then return end
@@ -159,16 +162,13 @@ local function convert()
     end
   end
   table.sort(list, function(a, b) return a.start < b.start end)
-  local starts = {}
-  for _, s in ipairs(M.list()) do
-    starts[#starts + 1] = s.start
-  end
+  local regions = paw.regions.list()
   local made = 0
   for i, s in ipairs(list) do
     local finish = list[i + 1] and list[i + 1].start or last_finish(s.start)
     local taken = false
-    for _, start in ipairs(starts) do
-      taken = taken or math.abs(start - s.start) < EPS
+    for _, r in ipairs(regions) do
+      taken = taken or (math.abs(r.beat - s.start) < EPS and math.abs(r.beat + r.length - finish) < EPS)
     end
     if not taken and finish > s.start + EPS then
       paw.regions.add(s.start, finish - s.start, s.name ~= "" and s.name or nil)
@@ -177,6 +177,7 @@ local function convert()
   end
   meta.sections = nil
   api.project_set("meta", meta)
+  if opened then api.undo_reset() end
   local are = made == 1 and "is a region" or "are regions"
   paw.notify(
     string.format("sections: the %s of the old list %s now (:w keeps them)", paw.util.amount(made, "section"), are)
@@ -201,7 +202,7 @@ local function check()
 end
 paw.on("project.changed", check)
 paw.on("project.loaded", function()
-  convert()
+  convert(true)
   check()
 end)
 convert()
