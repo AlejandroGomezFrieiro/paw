@@ -224,16 +224,16 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 | `o` `^` `$` `0` | the other edge; the start; the end; the start |
 | `k` `j` `+` `-` `<C-a>` `<C-x>` | the note up, down a semitone; a count first: `3+` |
 | `K` `J` | the note up, down an octave |
-| `r` and a name | the nearest pitch of that name: `ra`, `rf#`, `rbb` |
+| `r` and a name | the pitch of that name in the key, at most three letters away: `ra`, `rf#`, `rbb` |
 | `<A-k>` `<A-j>` | bend the note up, down at its end (its own pitch bend), `bend_step` semitones each |
 | `>` `<` | the note a step later, earlier |
-| `=` and a value | the length as a note value: `=4` a beat, `=8.` dotted, `=8t` a triplet |
+| `=` and a value | the note length of the roll as a note value, which stays: `=4` a beat, `=8.` dotted, `=8t` a triplet; the keys after the value do their own work: `=87.` |
 | `c` | a chord at the note: choose it, or type its symbol (`V7`, `ii`, `V7/V`, `Cmaj7`, `F#m9/C#`) |
 | `C` | a strummed chord: the same list, its notes a 64th apart (`2C` two 64ths; `strum_dir` down) |
 | `e` and a kind | a controller at the note: `em` modulation, `ee` expression, `eb` breath, `es` sustain, `e` and a number any; a count first is the value: `100em` |
 | `<C-n>` `<C-p>` `<C-e>` | suggest the next note or chord in place, the one before; put back |
 | `m` and a kind | a mark of the song at the note: `mk` a key change, `mt` a tempo, `ms` a time signature, `mr` a region to the end of the note, `m'` a mark with a name |
-| `<CR>` | keep it, draw the next where it ends, one note length long (a note that starts there is taken) |
+| `<CR>` | keep it, draw the next where it ends, one note length long (a note that starts there is taken); a count first: more notes |
 | `<Space>` | keep it, draw the next after a step's rest |
 | `.` | keep it, draw it again after it (a count: more times) |
 | `x` | erase the note (a note of the clip goes at `<Esc>`) |
@@ -265,11 +265,16 @@ In visual mode, the same text object again takes in one more, so `vic` and then 
 | `I` | keep the held notes and start step input |
 | `<Esc>` | write the change as one undo step: `changed 3 notes: end +2 steps`; with no change, no undo step |
 
-## Enter notes from a MIDI keyboard (step input, R)
+## Enter notes by name or from a MIDI keyboard (step input, R)
 
 | Keys | |
 | --- | --- |
-| `I` | step input from normal mode: keys of a MIDI controller enter notes at the cursor, keys held together a chord |
+| `I` | step input from normal mode: letters, or keys of a MIDI controller, enter notes at the cursor, keys held together a chord |
+| `c` to `b` | a note of that name in the key, the nearest to the note before; a count first: `4d` |
+| `C` to `B` | add that name above the last note or chord: `dFA` |
+| `<A-2>` to `<A-8>` | add the second to the octave in the key above the lowest note of the chord |
+| `+` `#` `-`, `'` `,` | the last note a semitone up, down; an octave up, down |
+| `<A-c>` `<A-C>` `<A-e>` | the `c`, `C` and `e` of the pencil |
 | `=` and a value | the step: the length of the notes and rests that follow |
 | `<Space>` | a rest of one step |
 | `<BS>` | take back what was entered last |
