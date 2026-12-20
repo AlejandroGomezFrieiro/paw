@@ -71,6 +71,9 @@ local record kernel
       name: string
       reason: string
       loading: boolean
+      --- Why a load failed, as a kind with its fields; nil for a device that
+      --- stopped after it ran.
+      cause: types.LoadCause
    end
 
    --- A running device that took on a state given to it (a snapshot, a

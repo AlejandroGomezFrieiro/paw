@@ -959,7 +959,7 @@ local function unloaded(left_out: {string})
     if not part.mute then
       for _, d in ipairs(part.devices or {}) do
         local device = api.device_get(d)
-        if device and device.status == "stopped" and not device.bypass then
+        if device and (device.status == "stopped" or device.status == "failed") and not device.bypass then
           left_out[#left_out + 1] = (device.name or device.kind) .. " on " .. part.name .. ", did not load"
         end
       end

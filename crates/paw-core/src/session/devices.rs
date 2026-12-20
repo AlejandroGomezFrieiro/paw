@@ -165,15 +165,16 @@ impl Session {
         let live = self.host.live.get(&id);
         let (mut params, param_info) = self.device_params(id, part, d, live);
         let loading = self.loads.loading(id);
-        let stopped = live
-            .and_then(|l| l.stopped.clone())
-            .or_else(|| self.loads.failed(id).map(str::to_string));
+        let failure = self.loads.failure(id);
+        let stopped = live.and_then(|l| l.stopped.clone());
         let status = if d.offline {
             DeviceStatus::Offline
         } else if info.is_none() {
             DeviceStatus::Missing
         } else if loading {
             DeviceStatus::Loading
+        } else if failure.is_some() {
+            DeviceStatus::Failed
         } else if stopped.is_some() || live.is_none() {
             DeviceStatus::Stopped
         } else {
@@ -210,8 +211,10 @@ impl Session {
                 .map(HiddenParamsView::from),
             meta: &d.meta,
             editor,
-            missing: live.is_none() && !loading && !d.offline,
+            missing: matches!(status, DeviceStatus::Missing),
             stopped,
+            why: failure.map(|f| f.words.as_str()),
+            cause: failure.map(|f| &f.cause),
             status,
             sidechain: d.sidechain,
             sidechain_pre: d.sidechain_pre,
@@ -681,7 +684,7 @@ impl Session {
                 .host.registry
                 .get(kind)
                 .map_or(kind.to_string(), |f| f.info().name.clone());
-            self.doc.emit(E::DeviceStopped(DeviceTrouble { device, part, name, reason: Some(why), loading: false }));
+            self.doc.emit(E::DeviceStopped(DeviceTrouble { device, part, name, reason: Some(why), loading: false, cause: None }));
         }
         for device in invalid {
             let Some((part, _)) = self.doc.project.find_device(device) else {
@@ -692,7 +695,7 @@ impl Session {
                 .host.registry
                 .get(kind)
                 .map_or(kind.to_string(), |f| f.info().name.clone());
-            self.doc.emit(E::DeviceInvalid(DeviceTrouble { device, part, name, reason: None, loading: false }));
+            self.doc.emit(E::DeviceInvalid(DeviceTrouble { device, part, name, reason: None, loading: false, cause: None }));
         }
         for (device, seq) in applied {
             let Some((part, _)) = self.doc.project.find_device(device) else {

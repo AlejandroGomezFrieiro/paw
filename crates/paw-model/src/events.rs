@@ -111,6 +111,11 @@ pub struct DeviceTrouble {
     pub reason: Option<String>,
     #[serde(skip_serializing_if = "crate::model::serde_util::is_default")]
     pub loading: bool,
+    /// Why a load failed, as a kind with its fields; nil for a device that
+    /// stopped after it ran.
+    /// @type types.LoadCause
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cause: Option<paw_types::load::LoadCause>,
 }
 
 /// A running device that took on a state given to it (a snapshot, a

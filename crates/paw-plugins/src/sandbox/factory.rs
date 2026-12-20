@@ -9,7 +9,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
-use paw_engine::device::{Category, DeviceFactory, DeviceInfo, HiddenParams, Instance, Ports, Rest, Spawner, StartTest, Starting};
+use paw_engine::device::{
+    Category, DeviceFactory, DeviceInfo, HiddenParams, Instance, LoadCause, LoadFailure, LoadStep, Ports, Rest, Spawner,
+    StartTest, Starting,
+};
 use rustix::process::Signal;
 use super::*;
 use super::shm::*;
@@ -214,13 +217,27 @@ struct RemoteStarting {
     heard: Option<Result<Hello, HelperError>>,
 }
 
+/// The cause of a load whose helper gave `why`, and ended with `status`
+/// when it has ended. How the process ended says more than the silence or
+/// the broken socket that the wait saw.
+fn cause_of(why: &HelperError, status: Option<std::process::ExitStatus>) -> LoadCause {
+    use std::os::unix::process::ExitStatusExt;
+    match (why, status) {
+        (HelperError::SilentMaking(_), _) => LoadCause::Hung { step: LoadStep::Make },
+        (HelperError::SilentLoading(_), _) => LoadCause::Hung { step: LoadStep::State },
+        (HelperError::Refused(words), _) => LoadCause::Refused { words: words.clone() },
+        (_, Some(status)) => LoadCause::Crashed { signal: status.signal(), code: status.code() },
+        (other, None) => LoadCause::Broken { words: other.to_string() },
+    }
+}
+
 /// What the job that waits for the helper gives when it ends with no answer.
 fn no_answer() -> Result<Hello, HelperError> {
     Err(HelperError::Broken("the thread waiting for it ended".into()))
 }
 
 impl Starting for RemoteStarting {
-    fn poll(&mut self) -> Option<Result<Instance>> {
+    fn poll(&mut self) -> Option<Result<Instance, LoadFailure>> {
         let heard = match self.heard.take() {
             Some(heard) => heard,
             None => match self.answer.try_recv() {
@@ -230,18 +247,18 @@ impl Starting for RemoteStarting {
             },
         };
         let mut controller = self.controller.take()?;
-        let name = &self.factory.info.name;
         let why = match heard {
             Ok(hello) => return Some(Ok(self.factory.made(controller, hello))),
             Err(HelperError::Refused(reason)) => {
                 controller.end(HelperError::Refused(reason.clone()));
-                return Some(Err(anyhow!("{reason}")));
+                let cause = LoadCause::Refused { words: reason.clone() };
+                return Some(Err(LoadFailure { cause, words: reason }));
             }
-            // How it ended says more than the silence or the broken socket.
             Err(silent) => controller.exited().unwrap_or(silent),
         };
+        let cause = cause_of(&why, controller.exit_status());
         controller.end(why.clone());
-        Some(Err(anyhow!("{name} could not be started: {why}")))
+        Some(Err(LoadFailure { cause, words: why.to_string() }))
     }
 
     fn wait(&mut self, limit: Duration) -> bool {
@@ -343,20 +360,25 @@ impl DeviceFactory for RemoteFactory {
         let factory = self.clone();
         let (tell, answer) = std::sync::mpsc::channel();
         let limit = test.deadline.unwrap_or(CREATE_LIMIT);
-        // A start that fails at once has its answer now: the loop looks.
-        let failed = |err: anyhow::Error| -> Option<Box<dyn Starting>> {
+        let failed = |failure: LoadFailure| -> Option<Box<dyn Starting>> {
             jobs.wake();
-            Some(Box::new(Failed(Some(err))))
+            Some(Box::new(Failed(Some(failure))))
         };
+        if let Some(source) = &self.source
+            && !source.is_there()
+        {
+            let words = format!("its file is not there: {source}");
+            return failed(LoadFailure { cause: LoadCause::NotFound, words });
+        }
         let controller = match self.spawn(sample_rate, max_block, test.hang) {
             Ok((controller, ours)) => {
                 let wait = Box::new(move || wait_for_helper(ours, state, limit, tell));
                 if let Err(err) = jobs.spawn("plugin-start", wait) {
-                    return failed(anyhow!("{} could not be started: {err}", self.info.name));
+                    return failed(LoadFailure::broken(format!("the wait for its helper could not start: {err}")));
                 }
                 controller
             }
-            Err(err) => return failed(err),
+            Err(err) => return failed(LoadFailure::broken(format!("{err:#}"))),
         };
         Some(Box::new(RemoteStarting {
             factory,
@@ -368,10 +390,10 @@ impl DeviceFactory for RemoteFactory {
 }
 
 /// A start that failed before it began.
-struct Failed(Option<anyhow::Error>);
+struct Failed(Option<LoadFailure>);
 
 impl Starting for Failed {
-    fn poll(&mut self) -> Option<Result<Instance>> {
+    fn poll(&mut self) -> Option<Result<Instance, LoadFailure>> {
         self.0.take().map(Err)
     }
 
@@ -392,6 +414,56 @@ mod tests {
         let (tell, answer) = std::sync::mpsc::channel();
         wait_for_helper(ours, None, CREATE_LIMIT, tell);
         assert!(answer.try_recv().unwrap().is_err(), "a helper that is gone is an answer");
+    }
+
+    #[test]
+    fn a_failed_load_names_its_cause_from_the_wait_and_the_end_of_the_process() {
+        use std::os::unix::process::ExitStatusExt;
+        use std::process::ExitStatus;
+        let second = Duration::from_secs(1);
+        let rows = [
+            (HelperError::SilentMaking(second), None, LoadCause::Hung { step: LoadStep::Make }),
+            (HelperError::SilentLoading(second), None, LoadCause::Hung { step: LoadStep::State }),
+            (HelperError::Refused("no licence".into()), None, LoadCause::Refused { words: "no licence".into() }),
+            (
+                HelperError::Exited("it crashed".into()),
+                Some(ExitStatus::from_raw(11)),
+                LoadCause::Crashed { signal: Some(11), code: None },
+            ),
+            (
+                HelperError::Broken("eof".into()),
+                Some(ExitStatus::from_raw(3 << 8)),
+                LoadCause::Crashed { signal: None, code: Some(3) },
+            ),
+            (HelperError::Broken("eof".into()), None, LoadCause::Broken { words: "the connection to it broke (eof)".into() }),
+        ];
+        for (why, status, cause) in rows {
+            assert_eq!(cause_of(&why, status), cause, "{why:?} with {status:?}");
+        }
+    }
+
+    #[derive(Default)]
+    struct Threads(std::cell::Cell<usize>);
+
+    impl Spawner for Threads {
+        fn spawn(&self, _name: &'static str, _work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+            self.0.set(self.0.get() + 1);
+            Ok(())
+        }
+
+        fn wake(&self) {}
+    }
+
+    #[test]
+    fn a_plugin_whose_file_is_gone_is_not_found_and_starts_no_helper() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = crate::PluginSource::Clap { library: dir.path().join("gone.clap"), id: "dev.paw.gone".into() };
+        let factory = RemoteFactory { info: DeviceInfo::default(), argv: None, env: vec![], source: Some(source) };
+        let threads = Threads::default();
+        let mut starting = factory.start(48_000.0, 64, None, StartTest::default(), &threads).unwrap();
+        let Some(Err(failure)) = starting.poll() else { panic!("the start did not fail at once") };
+        assert_eq!(failure.cause, LoadCause::NotFound);
+        assert_eq!(threads.0.get(), 0, "no helper and no wait for one");
     }
 
     #[test]

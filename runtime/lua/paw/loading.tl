@@ -8,10 +8,10 @@
 --   :device.offline                                     -- the selected device, on or off
 --   device:set_offline(true)
 --
--- A plugin that could not be loaded when a project was opened (it failed,
--- or hung past its time limit) is remembered in the project's state
--- directory, and the next time the project is opened it is opened offline,
--- with a message saying so, until it loads again.
+-- A plugin that could not be loaded when a project was opened (it hung,
+-- crashed or refused) is remembered in the project's state directory, and
+-- the next time the project is opened it is opened offline, with a message
+-- saying so, until it loads again.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -121,11 +121,16 @@ function M.suggested(path: string): {Suggested}
   return out
 end
 
+--- The causes of a failed load that can come again with the same plugin:
+--- the memory keeps a device only for these. A load that a fault of paw
+--- broke, or whose plugin is not installed, says nothing of the plugin.
+local REMEMBERED: {string: boolean} = {hung = true, crashed = true, refused = true}
+
 events.on(
   kernel.device_stopped,
   function(event: kernel.DeviceTrouble)
     local path = project_field("path") as string
-    if not event.loading or not path then
+    if not event.loading or not path or not (event.cause and REMEMBERED[event.cause.kind]) then
       return
     end
     local data = M.memory(path)

@@ -135,8 +135,9 @@ test("a plugin that hangs while it is made is stopped and keeps its saved state"
     eq(stopped[1].device, fx.id, "device.stopped names it")
     eq(stopped[1].loading, true, "while it was loading")
     eq(stopped[1].reason:find("did not answer") ~= nil, true, "and says why: " .. stopped[1].reason)
+    eq(stopped[1].cause, { kind = "hung", step = "make" }, "the cause: it hung while it was made")
     local d = fx:get()
-    eq(d.status, "stopped", "the device is stopped")
+    eq({ d.status, d.missing, d.why }, { "failed", false, stopped[1].reason }, "the device failed and says why")
     local after = paw.project.save(T.scratch .. "/hang-after")
     eq(saved_states(after)[2], state, "saved when stopped: the state is kept")
     render({ tail = 0 })
@@ -144,7 +145,7 @@ test("a plugin that hangs while it is made is stopped and keeps its saved state"
     eq(said:find("did not load", 1, true) ~= nil, true, "the render leaves out the plugin that did not load: " .. said)
     -- Once the plugin behaves, a restart brings it in with its state.
     fx:restart()
-    eq(fx:get().status ~= "stopped", true, "restarting starts it again")
+    eq(fx:get().status ~= "failed", true, "restarting starts it again")
     T.until_(function() return fx:get().status == "running" end, "the plugin to be made again")
     eq(fx.params[gain.key], gain.min, "with what the project had of it")
     eq(saved_states(paw.project.save(T.scratch .. "/hang-restarted"))[2] ~= nil, true, "it saves a state again")
@@ -331,7 +332,7 @@ test("a plugin that could not be loaded is opened offline next time, until it lo
     paw.open(path)
     local fx = paw.parts()[1]:devices()[2]
     hang_while_made(fx)
-    T.until_(function() return fx:get().status == "stopped" end, "the plugin that hangs to fail to load")
+    T.until_(function() return fx:get().status == "failed" end, "the plugin that hangs to fail to load")
     eq(#paw.loading.suggested(path), 1, "and is remembered")
     eq(io.open(paw.loading.project_dir(path) .. "/plugins.json") ~= nil, true, "in the project's state directory")
     eq(api.project_read(path).parts[1].devices[2].offline, nil, "not in the project")
@@ -346,6 +347,27 @@ test("a plugin that could not be loaded is opened offline next time, until it lo
     fresh()
     paw.open(path)
     eq(paw.parts()[1]:devices()[2]:get().status ~= "offline", true, "so the next open loads it")
+  end)
+end)
+
+test("a plugin whose file is gone fails to load as not found, and is not remembered", function()
+  local built = os.getenv("PAW_TEST_STUB")
+  if not sandboxed_limiter() or not built or not io.open(built) then return "skipped: test plugins not found" end
+  fresh()
+  local dir = T.scratch .. "/gone-stub"
+  os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
+  paw.plugins.add_dir(dir, "stubs")
+  T.after(function() paw.plugins.remove_dir(dir) end)
+  paw.add_part({ name = "Stub" }):add_device("clap:dev.paw.stub")
+  local path = paw.project.save(T.scratch .. "/gone-stub-project")
+  os.remove(dir .. "/stub.clap")
+  return apart(function()
+    fresh()
+    paw.open(path)
+    local fx = paw.parts()[1]:devices()[1]
+    T.until_(function() return fx:get().status == "failed" end, "the plugin with no file to fail to load")
+    eq(fx:get().cause, { kind = "not_found" }, "the cause: its file is not there")
+    eq(#paw.loading.suggested(path), 0, "a plugin that is not there is not remembered as one that fails")
   end)
 end)
 

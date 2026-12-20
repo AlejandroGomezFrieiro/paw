@@ -112,7 +112,7 @@ function M.add_dir(dir: string, name?: string): types.PluginDir
   for _, id in ipairs(api.part_list({all = true})) do
     for _, device in ipairs(api.part_get(id).devices) do
       local d = api.device_get(device)
-      if added[d.kind] and d.missing then
+      if added[d.kind] and (d.status == "stopped" or d.status == "failed") then
         pcall(api.device_restart, device)
       end
     end

@@ -92,6 +92,11 @@ impl RemoteController {
         let _ = self.child.wait();
     }
 
+    /// How the process of the helper ended, if it has.
+    pub(super) fn exit_status(&mut self) -> Option<std::process::ExitStatus> {
+        self.child.try_wait().ok().flatten()
+    }
+
     /// How the helper ended, if it has: the reason it gave, or how its
     /// process ended.
     pub(super) fn exited(&mut self) -> Option<HelperError> {

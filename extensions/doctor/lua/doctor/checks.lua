@@ -792,7 +792,7 @@ return function(M)
         t.name
           .. " did not start ("
           .. tostring(device.status)
-          .. (device.stopped and (": " .. tostring(device.stopped)) or "")
+          .. ((device.why or device.stopped) and (": " .. tostring(device.why or device.stopped)) or "")
           .. ")"
     end
     local function play_notes()

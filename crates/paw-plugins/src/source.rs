@@ -23,6 +23,15 @@ pub(crate) enum PluginSource {
     Lv2 { uri: String, folders: Vec<PathBuf> },
 }
 
+impl std::fmt::Display for PluginSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Clap { library: file, .. } | Self::Vst3 { bundle: file, .. } => write!(f, "{}", file.display()),
+            Self::Lv2 { uri, .. } => write!(f, "{uri}"),
+        }
+    }
+}
+
 impl PluginSource {
     /// The factory that makes the plugin in this process, as `info`. `dirs`
     /// gives the folders of the libraries and presets that the plugin needs.
@@ -32,6 +41,15 @@ impl PluginSource {
             Self::Clap { library, .. } => clap::factory(info, library, dirs),
             Self::Vst3 { bundle, .. } => vst3::factory(info, bundle, dirs),
             Self::Lv2 { uri, folders } => Some(lv2::factory(info, uri, folders.as_slice().into(), dirs)),
+        }
+    }
+
+    /// Whether the file of the plugin is on the disk. lilv finds an LV2
+    /// plugin by its URI, so an LV2 source is always there.
+    pub(crate) fn is_there(&self) -> bool {
+        match self {
+            Self::Clap { library: file, .. } | Self::Vst3 { bundle: file, .. } => file.exists(),
+            Self::Lv2 { .. } => true,
         }
     }
 

@@ -23,7 +23,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use paw_engine::MAX_BLOCK;
 use paw_engine::Bell;
-use paw_engine::device::{Spawner, Starting};
+use paw_engine::device::{LoadCause, LoadFailure, Spawner, Starting};
 
 use super::Session;
 use crate::doorbell::Woken;
@@ -45,8 +45,8 @@ pub(super) enum Load {
     /// Waiting for its turn.
     Queued,
     Starting(Box<dyn Starting>),
-    /// It could not be made, for this reason.
-    Failed(String),
+    /// It could not be made: the cause and the words.
+    Failed(LoadFailure),
 }
 
 #[derive(Default)]
@@ -75,9 +75,9 @@ impl Loads {
     }
 
     /// Why the device could not be made, if that is what happened to it.
-    pub(super) fn failed(&self, id: Id) -> Option<&str> {
+    pub(super) fn failure(&self, id: Id) -> Option<&LoadFailure> {
         match self.devices.get(&id) {
-            Some(Load::Failed(why)) => Some(why),
+            Some(Load::Failed(failure)) => Some(failure),
             _ => None,
         }
     }
@@ -160,10 +160,9 @@ impl Session {
             {
                 match outcome {
                     Ok(instance) => ready.push((*id, instance)),
-                    Err(err) => {
-                        let why = format!("{err:#}");
-                        failed.push((*id, why.clone()));
-                        *load = Load::Failed(why);
+                    Err(failure) => {
+                        failed.push((*id, failure.clone()));
+                        *load = Load::Failed(failure);
                     }
                 }
             }
@@ -188,8 +187,8 @@ impl Session {
             .take(AT_ONCE.saturating_sub(running))
             .collect();
         for id in waiting {
-            if let Some(why) = self.start_load(id) {
-                failed.push((id, why));
+            if let Some(failure) = self.start_load(id) {
+                failed.push((id, failure));
             }
         }
         for (id, instance) in ready {
@@ -215,14 +214,22 @@ impl Session {
             // Its latency lines the parts up again.
             self.doc.dirty = true;
         }
-        for (id, why) in failed {
+        for (id, failure) in failed {
             self.loads.tests.remove(&id);
             let Some((part, _)) = self.doc.project.find_device(id) else {
                 continue;
             };
             let kind = self.doc.project.device(id).map_or("", |d| d.kind.as_str());
             let name = self.device_name(kind);
-            self.doc.emit(E::DeviceStopped(DeviceTrouble { device: id, part, name, reason: Some(why), loading: true }));
+            let trouble = DeviceTrouble {
+                device: id,
+                part,
+                name,
+                reason: Some(failure.words),
+                loading: true,
+                cause: Some(failure.cause),
+            };
+            self.doc.emit(E::DeviceStopped(trouble));
             self.doc.emit_no_edit(E::DeviceChanged(Item::on(id, Some(part))));
             self.doc.emit(E::changed());
         }
@@ -232,11 +239,11 @@ impl Session {
 
     /// Begin making a device that was waiting. Returns why it could not
     /// even begin, having marked it failed.
-    fn start_load(&mut self, id: Id) -> Option<String> {
+    fn start_load(&mut self, id: Id) -> Option<LoadFailure> {
         let device = self.doc.project.device(id)?;
         let state = device.state.as_deref().map(|text| BASE64.decode(text));
-        let why = match (self.host.registry.get(&device.kind), state) {
-            (_, Some(Err(err))) => format!("its saved state is not base64: {err}"),
+        let failure = match (self.host.registry.get(&device.kind), state) {
+            (_, Some(Err(err))) => LoadFailure::broken(format!("its saved state is not base64: {err}")),
             (Some(factory), state) => {
                 let state = state.and_then(Result::ok);
                 let test = self.loads.tests.get(&id).map(LoadTest::start).unwrap_or_default();
@@ -246,13 +253,13 @@ impl Session {
                         self.loads.devices.insert(id, Load::Starting(starting));
                         return None;
                     }
-                    None => "it cannot be made apart".into(),
+                    None => LoadFailure::broken("it cannot be made apart"),
                 }
             }
-            (None, _) => format!("`{}` is not installed", device.kind),
+            (None, _) => LoadFailure { cause: LoadCause::NotFound, words: format!("`{}` is not installed", device.kind) },
         };
-        self.loads.devices.insert(id, Load::Failed(why.clone()));
-        Some(why)
+        self.loads.devices.insert(id, Load::Failed(failure.clone()));
+        Some(failure)
     }
 
     /// The name a device kind is shown with.
@@ -270,9 +277,9 @@ impl Session {
         let deadline = Deadline::after(LONGEST);
         while self.loads.loading(id) && !self.loads.held(id) {
             if matches!(self.loads.devices.get(&id), Some(Load::Queued))
-                && let Some(why) = self.start_load(id)
+                && let Some(failure) = self.start_load(id)
             {
-                self.doc.warnings.push(why);
+                self.doc.warnings.push(failure.words);
             }
             if !deadline.left().is_some_and(|left| self.wait_for_load(id, left)) {
                 return;
@@ -341,7 +348,7 @@ impl Session {
             .devices
             .iter()
             .filter_map(|(id, load)| match load {
-                Load::Failed(why) => Some((*id, why.clone())),
+                Load::Failed(failure) => Some((*id, failure.words.clone())),
                 _ => None,
             })
             .collect()
@@ -467,7 +474,7 @@ mod tests {
     }
 
     impl Starting for Gate {
-        fn poll(&mut self) -> Option<Result<Instance>> {
+        fn poll(&mut self) -> Option<Result<Instance, LoadFailure>> {
             std::mem::take(&mut self.made).then(|| Ok(Instance { device: Box::new(Silent), controller: None }))
         }
 
@@ -523,8 +530,8 @@ mod tests {
     struct Broken;
 
     impl Starting for Broken {
-        fn poll(&mut self) -> Option<Result<Instance>> {
-            Some(Err(anyhow::anyhow!("the library cannot be opened")))
+        fn poll(&mut self) -> Option<Result<Instance, LoadFailure>> {
+            Some(Err(LoadFailure::broken("the library cannot be opened")))
         }
 
         fn wait(&mut self, _limit: Duration) -> bool {

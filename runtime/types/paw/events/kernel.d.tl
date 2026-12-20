@@ -46,6 +46,7 @@ local record kernel
       name: string
       reason: string
       loading: boolean
+      cause: types.LoadCause
    end
 
    record StateApplied is Payload
