@@ -197,6 +197,10 @@ pub(crate) struct StatusTime {
     /// The beats of the scope with time, in the window's beats.
     #[serde(default)]
     pub span: Option<(f64, f64)>,
+    /// The window shows time: while the song stops, the transport and the
+    /// clock show its cursor, else the playhead.
+    #[serde(default)]
+    pub cursor: bool,
 }
 
 /// The status row as Lua describes it.
@@ -297,11 +301,16 @@ fn eighth_of(busy: f64) -> usize {
 }
 
 impl Values<'_> {
-    /// The place that the transport and the clock show: the playhead
-    /// while the song plays, counts in or records, else the cursor.
+    /// The place that the transport and the clock show: the cursor of a
+    /// window with time while the song stops, else the playhead.
     fn shown_beat(&self) -> f64 {
+        if self.shows_cursor() { self.cursor.beat } else { self.moving.position }
+    }
+
+    /// The song stops, and the window with the keys shows time.
+    fn shows_cursor(&self) -> bool {
         let m = &self.moving;
-        if m.playing || m.take.is_some() || m.counting > 0 { m.position } else { self.cursor.beat }
+        self.frame.cursor && !m.playing && m.take.is_none() && m.counting == 0
     }
 
     /// The place of `song` (beats of the song), numbered as the ruler
@@ -325,8 +334,8 @@ impl Values<'_> {
                 let state = match (m.take.is_some(), m.playing) {
                     (true, _) => piece(self.glyphs.rec.clone(), "StatusRec"),
                     (false, true) => piece(self.glyphs.play.clone(), "StatusPlay"),
-                    (false, false) if m.counting > 0 => piece(self.glyphs.stop.clone(), "StatusStop"),
-                    (false, false) => piece("cur".into(), "StatusStop"),
+                    (false, false) if self.shows_cursor() => piece("cur".into(), "StatusStop"),
+                    (false, false) => piece(self.glyphs.stop.clone(), "StatusStop"),
                 };
                 if m.counting > 0 {
                     vec![state, piece(format!(" count {}", m.counting), "StatusRec")]
@@ -595,13 +604,16 @@ mod tests {
     fn each_bound_value_reads_as_the_line_shows_it() {
         let glyphs = StatusGlyphs::default();
         let plain = StatusTime::default();
+        let timed = StatusTime { cursor: true, ..StatusTime::default() };
         let scoped = StatusTime { bar_offset: 2, span: Some((8.0, 16.0)), ..StatusTime::default() };
         let playing = Moving { playing: true, position: 9.5, cpu: 0.3, block: 256, ..Moving::default() };
         let engine = Bound::Engine { backend: "null".into(), rate: 48_000.0, buffer: 512 };
         let stopped = Moving { playing: false, ..playing };
-        let rows: [(&str, Moving, &StatusTime, Bound, &str); 11] = [
-            ("stopped: the cursor", stopped, &plain, Bound::Transport, "cur 29.1.00"),
-            ("the clock of the cursor", stopped, &plain, Bound::Clock, "0:56.0"),
+        let rows: [(&str, Moving, &StatusTime, Bound, &str); 13] = [
+            ("stopped in a view with time: the cursor", stopped, &timed, Bound::Transport, "cur 29.1.00"),
+            ("the clock of the cursor", stopped, &timed, Bound::Clock, "0:56.0"),
+            ("stopped in a view with no time: the playhead", stopped, &plain, Bound::Transport, "■ 3.2.50"),
+            ("the clock of the playhead", stopped, &plain, Bound::Clock, "0:04.8"),
             ("playing", playing, &plain, Bound::Transport, "▶ 3.2.50"),
             ("in a scope", playing, &scoped, Bound::Transport, "▶ 1.2.50"),
             ("out of the scope", Moving { position: 20.0, ..playing }, &scoped, Bound::Transport, "▶ @6.1.00"),

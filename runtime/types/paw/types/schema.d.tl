@@ -6453,6 +6453,9 @@ local record schema
   record StatusTime
     --- The bars of the song before the first bar of the scope.
     bar_offset: integer
+    --- The window shows time: while the song stops, the transport and the
+    --- clock show its cursor, else the playhead.
+    cursor: boolean
     --- The song's beat of beat 0 of the window's time.
     origin: number
     --- The block of the subproject with a time of its own that the window

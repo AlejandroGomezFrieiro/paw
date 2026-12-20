@@ -474,6 +474,7 @@ end
 paw.roll_clips = clips
 
 local view: PianoRoll = {
+  timed = true,
   pitch = 60, -- cursor row
   tick = 0,
   want = 0,

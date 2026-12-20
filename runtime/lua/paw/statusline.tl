@@ -1011,7 +1011,8 @@ end
 --- The time of the window with the keys, as the bound values count it.
 local function window_time(): types.StatusTime
   local time = paw.time
-  local out: types.StatusTime = {origin = time.origin(), bar_offset = 0}
+  local shown = paw.ui.views:get(paw.ui.focused)
+  local out: types.StatusTime = {origin = time.origin(), bar_offset = 0, cursor = shown and shown.timed or false}
   local scope = paw.scope
   if not scope then
     return out

@@ -597,6 +597,7 @@ local record contracts
     on_drop: function(self: View, e: MouseEvent)
     gestures: {string: function(self: View, e: MouseEvent): boolean}
     grid: Grid
+    timed: boolean
     status: function(self: View, ctx?: StatusContext): string | {Piece}
     describe: function(self: View): Description
     caret: ScreenRect

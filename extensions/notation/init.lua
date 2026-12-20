@@ -45,6 +45,7 @@ view.window_state = {
   "gui_buttons",
 }
 view.window_fresh = { "cache", "geometry", "caret_cell", "cell_hover", "chord", "last" }
+view.timed = true
 paw.ui.view("notation", view)
 paw.ui.dock("notation", { side = "bottom", hidden = true })
 -- Staves need rows: the panel takes twice the share of the arrange view.

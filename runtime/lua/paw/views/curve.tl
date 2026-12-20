@@ -649,6 +649,7 @@ local function keyed(): Window, Target, State
   return win, t, state(win, t)
 end
 
+view.timed = true
 -- What modal editing works on: rows are steps of the value, counting
 -- upwards, and columns are beats from the origin of the window.
 view.grid = {

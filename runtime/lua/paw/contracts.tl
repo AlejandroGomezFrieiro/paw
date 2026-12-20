@@ -893,6 +893,10 @@ local record contracts
     --- Functions for the hit regions of roles, by the kind of action.
     gestures: {string: function(self: View, e: MouseEvent): boolean}
     grid: Grid
+    --- The view shows time: while the song stops, the status line shows
+    --- the place of its cursor (`cur 29.1.00`), else the place of the
+    --- playhead.
+    timed: boolean
     status: function(self: View, ctx?: StatusContext): string | {Piece}
     describe: function(self: View): Description
     --- The screen cell of the cursor at the last draw, or nil. `K`

@@ -20,5 +20,5 @@
 
  + add a device
  → Master ▾                                                             + send
- NORMAL·devices  cur 1.1.00 │ 120 bpm 4/4                            ● untitled
+ NORMAL·devices  ■ 1.1.00 │ 120 bpm 4/4                              ● untitled
  l next · j branch · za fold · zR open all · ? keys          :help devices-view
