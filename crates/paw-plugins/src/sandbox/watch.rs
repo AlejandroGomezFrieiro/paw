@@ -12,7 +12,7 @@ pub(super) const IDLE_LIMIT: Duration = Duration::from_secs(45);
 /// The time after which a load stops, with progress or not.
 pub(super) const LOAD_CEILING: Duration = Duration::from_secs(600);
 
-/// The work that a process group did up to now. Each count only grows.
+/// The work that a helper and its processes did up to now. Each count only grows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Counts {
     /// The processor time, user and system, in clock ticks.
@@ -89,46 +89,70 @@ impl LoadWatch {
     }
 }
 
-/// The counts of the processes of one group, from `/proc`.
-pub(super) struct GroupProgress {
-    pub(super) group: i32,
+/// The counts of a helper and of the processes that it started, from
+/// `/proc`: the walk goes from the helper to its children, theirs, and so
+/// on. A process that left the tree is not counted: the work of the
+/// wineserver that Wine starts for a Windows plugin is not.
+pub(super) struct HelperProgress {
+    pid: i32,
+    proc: std::path::PathBuf,
 }
 
-impl Progress for GroupProgress {
+impl HelperProgress {
+    pub(super) fn of(pid: i32) -> Self {
+        Self { pid, proc: "/proc".into() }
+    }
+
+    /// The process `pid`'s file `name`.
+    fn read(&self, pid: i32, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.proc.join(pid.to_string()).join(name)).ok()
+    }
+
+    /// The children of each thread of `pid`.
+    fn children(&self, pid: i32) -> Vec<i32> {
+        let Ok(tasks) = std::fs::read_dir(self.proc.join(pid.to_string()).join("task")) else {
+            return Vec::new();
+        };
+        tasks
+            .flatten()
+            .filter_map(|task| std::fs::read_to_string(task.path().join("children")).ok())
+            .flat_map(|list| list.split_whitespace().filter_map(|pid| pid.parse().ok()).collect::<Vec<i32>>())
+            .collect()
+    }
+}
+
+impl Progress for HelperProgress {
+    /// None when the helper is not there.
     fn counts(&self) -> Option<Counts> {
         let mut sum = Counts::default();
-        for entry in std::fs::read_dir("/proc").ok()?.flatten() {
-            let name = entry.file_name();
-            let Some(pid) = name.to_str().filter(|n| n.bytes().all(|b| b.is_ascii_digit())) else {
-                continue;
-            };
-            let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
-                continue;
-            };
-            let Some((group, ticks)) = group_and_ticks(&stat) else {
-                continue;
-            };
-            if group != self.group {
+        let mut seen = std::collections::HashSet::new();
+        let mut next = vec![self.pid];
+        while let Some(pid) = next.pop() {
+            if !seen.insert(pid) {
                 continue;
             }
+            let Some(ticks) = self.read(pid, "stat").as_deref().and_then(ticks) else {
+                if pid == self.pid {
+                    return None;
+                }
+                continue;
+            };
             sum.ticks += ticks;
-            if let Ok(io) = std::fs::read_to_string(format!("/proc/{pid}/io")) {
-                sum.read_bytes += read_bytes(&io).unwrap_or(0);
-            }
+            sum.read_bytes += self.read(pid, "io").as_deref().and_then(read_bytes).unwrap_or(0);
+            next.extend(self.children(pid));
         }
         Some(sum)
     }
 }
 
-/// The process group and the processor time (`utime` plus `stime`) of a
-/// line of `/proc/<pid>/stat`. The name of the command is in parentheses
-/// and can hold spaces, so the fields count from the last `)`.
-fn group_and_ticks(stat: &str) -> Option<(i32, u64)> {
+/// The processor time (`utime` plus `stime`) of a line of
+/// `/proc/<pid>/stat`. The name of the command is in parentheses and can
+/// hold spaces, so the fields count from the last `)`.
+fn ticks(stat: &str) -> Option<u64> {
     let fields: Vec<&str> = stat[stat.rfind(')')? + 1..].split_whitespace().collect();
-    let group = fields.get(2)?.parse().ok()?;
     let user: u64 = fields.get(11)?.parse().ok()?;
     let system: u64 = fields.get(12)?.parse().ok()?;
-    Some((group, user + system))
+    Some(user + system)
 }
 
 /// The field `read_bytes` of `/proc/<pid>/io`.
@@ -180,10 +204,32 @@ mod tests {
         assert_eq!(watch.sample(S * 85, counts(1)), Verdict::Hung { step: LoadStep::State });
     }
 
+    /// A `/proc` of processes `(pid, ticks, read bytes, children)`.
+    fn fake_proc(processes: &[(i32, u64, u64, &str)]) -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        for (pid, ticks, read, children) in processes {
+            let task = root.path().join(format!("{pid}/task/{pid}"));
+            std::fs::create_dir_all(&task).unwrap();
+            let stat = format!("{pid} (plugin host) S 1 4240 4240 0 -1 4194560 100 0 0 0 {ticks} 0 0 0 20 0 4 0 99 1 1");
+            std::fs::write(root.path().join(format!("{pid}/stat")), stat).unwrap();
+            std::fs::write(root.path().join(format!("{pid}/io")), format!("rchar: 9\nread_bytes: {read}\n")).unwrap();
+            std::fs::write(task.join("children"), children).unwrap();
+        }
+        root
+    }
+
     #[test]
-    fn the_stat_line_gives_the_group_and_the_time_after_a_name_with_spaces() {
+    fn the_counts_are_of_the_helper_and_the_processes_it_started() {
+        let root = fake_proc(&[(10, 1, 100, "11 12"), (11, 2, 0, "13"), (12, 4, 0, ""), (13, 8, 5, ""), (99, 16, 0, "")]);
+        let helper = |pid| HelperProgress { pid, proc: root.path().into() };
+        assert_eq!(helper(10).counts(), Some(Counts { ticks: 15, read_bytes: 105 }), "not the process outside the tree");
+        assert_eq!(helper(7).counts(), None, "no helper, no counts");
+    }
+
+    #[test]
+    fn the_stat_line_gives_the_time_after_a_name_with_spaces() {
         let stat = "4242 (plugin host) S 1 4240 4240 0 -1 4194560 100 0 0 0 7 3 0 0 20 0 4 0 99 1 1";
-        assert_eq!(group_and_ticks(stat), Some((4240, 10)));
+        assert_eq!(ticks(stat), Some(10));
         assert_eq!(read_bytes("rchar: 9\nread_bytes: 4096\nwrite_bytes: 0\n"), Some(4096));
     }
 }

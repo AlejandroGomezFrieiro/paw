@@ -73,12 +73,16 @@ A plugin can stop responding while it loads, for example a Windows plugin that w
 for a network folder that is gone. paw used to give each load 45 seconds,
 and on a busy computer a slow load of a large sampler took longer and
 stopped, so a fixed time was too short there and too long for a plugin
-that was stuck. paw now watches the work of the helper: its processor
-time and its disk reads. A plugin that is stuck does neither, and a
+that was stuck. paw now watches the work of the helper and of the programs that it
+starts: their processor time and their disk reads. A plugin that is stuck does neither, and a
 plugin that loads on a busy computer does both. So paw stops a load
 after 45 seconds with no work, and lets a load that works go on, up to
 10 minutes in all. paw doesn't ask the helper for a sign of life, because
 the helper answers from a thread of its own while the plugin is stuck.
+
+The same limits hold when a script makes a plugin and waits for it. The
+Wine server of a Windows plugin runs apart from the helper, so its work
+does not count.
 
 When a plugin fails, paw says why: it hung, its helper crashed, the
 plugin refused, or its file is gone. Only the first three are about the

@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use paw_engine::device::LoadFailure;
 use paw_engine::{Category, Controller, DeviceSlot, MAX_BLOCK, Msg, ParamInfo};
 use serde_json::{Value, json};
 
@@ -195,13 +196,11 @@ pub(super) fn add_device(device: &DeviceInst, map: &mut Ledger, ctx: &mut SyncCt
         ctx.warnings
             .push(format!("too many devices: `{}` will be skipped", device.kind));
     };
+    let instrument = factory.info().category == Category::Instrument;
     if map.defer && !ctx.offline && factory.starts_apart() {
         let Some(slot) = map.alloc_device() else {
             return too_many(ctx);
         };
-        // Until it is made: an instrument is silent, an effect passes
-        // the sound through.
-        let instrument = factory.info().category == Category::Instrument;
         map.devices.insert(device.id, slot);
         map.deferred.push(device.id);
         send(Msg::insert_device(slot, Box::new(Standin { instrument })));
@@ -212,6 +211,14 @@ pub(super) fn add_device(device: &DeviceInst, map: &mut Ledger, ctx: &mut SyncCt
         Err(err) => {
             ctx.warnings
                 .push(format!("could not load `{}`: {err:#}", device.kind));
+            if let Ok(failure) = err.downcast::<LoadFailure>() {
+                let Some(slot) = map.alloc_device() else {
+                    return too_many(ctx);
+                };
+                map.devices.insert(device.id, slot);
+                map.failed.push((device.id, failure));
+                send(Msg::insert_device(slot, Box::new(Standin { instrument })));
+            }
             return;
         }
     };
@@ -420,7 +427,9 @@ pub(crate) fn is_host(params: &[ParamInfo], index: usize) -> bool {
             .is_some_and(|p| p.key == paw_engine::host::WET || p.key == paw_engine::host::GAIN)
 }
 
-/// What stands in the engine for a device that is still being made.
+/// What stands in the engine for a device that is still being made, or
+/// that could not be made: an instrument is silent, an effect passes the
+/// sound through.
 struct Standin {
     instrument: bool,
 }

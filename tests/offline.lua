@@ -350,7 +350,7 @@ test("a plugin that could not be loaded is opened offline next time, until it lo
   end)
 end)
 
-test("a plugin whose file is gone fails to load as not found, and is not remembered", function()
+test("a plugin whose file is gone fails to load as not found, apart or at once, and is not remembered", function()
   local built = os.getenv("PAW_TEST_STUB")
   if not sandboxed_limiter() or not built or not io.open(built) then return "skipped: test plugins not found" end
   fresh()
@@ -361,14 +361,17 @@ test("a plugin whose file is gone fails to load as not found, and is not remembe
   paw.add_part({ name = "Stub" }):add_device("clap:dev.paw.stub")
   local path = paw.project.save(T.scratch .. "/gone-stub-project")
   os.remove(dir .. "/stub.clap")
-  return apart(function()
-    fresh()
-    paw.open(path)
-    local fx = paw.parts()[1]:devices()[1]
-    T.until_(function() return fx:get().status == "failed" end, "the plugin with no file to fail to load")
-    eq(fx:get().cause, { kind = "not_found" }, "the cause: its file is not there")
-    eq(#paw.loading.suggested(path), 0, "a plugin that is not there is not remembered as one that fails")
-  end)
+  local ways = { apart = apart, ["at once"] = function(fn) return fn() end }
+  for way, run in pairs(ways) do
+    run(function()
+      fresh()
+      paw.open(path)
+      local fx = paw.parts()[1]:devices()[1]
+      T.until_(function() return fx:get().status == "failed" end, way .. ": the plugin with no file to fail to load")
+      eq(fx:get().cause, { kind = "not_found" }, way .. ": the cause, its file is not there")
+      eq(#paw.loading.suggested(path), 0, way .. ": not remembered as a plugin that fails")
+    end)
+  end
 end)
 
 --- A saved project with a limiter on each of two parts: its path.

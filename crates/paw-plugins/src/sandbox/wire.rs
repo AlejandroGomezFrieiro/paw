@@ -304,11 +304,6 @@ pub(super) enum HelperError {
     /// No answer to a request within the limit.
     #[error("it did not answer for {} seconds and was ended", .0.as_secs())]
     Silent(Duration),
-    #[error(
-        "it did not answer for {} seconds while it was being made, and was ended",
-        .0.as_secs()
-    )]
-    SilentMaking(Duration),
     /// No block answered for this long, while some came late.
     #[error("it stopped answering (no block for {} seconds) and was ended", .0.as_secs())]
     Stalled(Duration),

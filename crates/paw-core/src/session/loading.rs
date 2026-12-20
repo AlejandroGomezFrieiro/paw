@@ -144,8 +144,9 @@ impl Session {
         std::mem::replace(&mut self.loads.on, on)
     }
 
-    /// Take note of the devices the last sync gave stand-ins, and forget
-    /// those that are no longer in the engine. Called after every sync.
+    /// Take note of the devices the last sync gave stand-ins, and of those
+    /// it could not make, and forget those that are no longer in the engine
+    /// or that run. Called after every sync.
     pub(super) fn note_deferred(&mut self) {
         for id in self.engine.mirror.take_deferred() {
             // A device made again (restarted, or undone and done again)
@@ -153,6 +154,12 @@ impl Session {
             self.loads.devices.insert(id, Load::Queued);
             self.loads.tests.remove(&id);
         }
+        for (id, failure) in self.engine.mirror.take_failed() {
+            self.loads.devices.insert(id, Load::Failed(failure));
+            self.loads.tests.remove(&id);
+        }
+        let live = &self.host.live;
+        self.loads.devices.retain(|id, load| !(matches!(load, Load::Failed(_)) && live.contains_key(id)));
         let map = self.engine.mirror.map();
         let dropped = self.loads.keep(|id| map.device_slots().contains_key(&id));
         self.say_dropped(dropped);
