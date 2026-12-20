@@ -34,6 +34,8 @@ public sealed class MirrorResult
     public HashSet<string> MovedParts = new();
     public bool TempoChanged;
     public List<(uint code, string msg)> Errors = new();
+    /// <summary>The tracks that sing with a phonemizer that a test of their voicebank chose (<see cref="PhonemizerProbe"/>).</summary>
+    public List<(string track, PhonemizerProbe.Choice choice)> Chosen = new();
 }
 
 sealed class TrackEntry
@@ -45,6 +47,9 @@ sealed class TrackEntry
     public int KeyShift;          // track option keyshift (semitones, -12..12): sung tones = written + this (Phase 5 A6)
     public int PitchShift;        // track option pitchshift (cents, -50..50): added to the sung pitch at render time
     public bool AiPitch = true;   // track option pitchmode: "ai" (default) sings the renderer's pitch model + PITD, "manual" = notes + PITD
+    /// <summary>The track sings with a phonemizer that a test of its voicebank chose: when the test no longer applies, the
+    /// track goes back to the default phonemizer.</summary>
+    public bool Probed;
 }
 
 sealed class PartEntry
@@ -470,7 +475,18 @@ public sealed class ProjectMirror
                 factory = null;
             }
         }
-        if (factory == null && (cfg.Phonemizer.Length > 0 || wantSinger != haveSinger || !PhonemizerFits(track.Phonemizer.GetType(), singer)))
+        bool wasProbed = te.Probed;
+        te.Probed = false;
+        string language = Option(cfg, "language").ToUpperInvariant();
+        if (factory == null && cfg.Phonemizer.Length == 0 && language.Length > 0 && singer is { Found: true, SingerType: USingerType.Classic }
+            && DefaultPhonemizerFor(singer) == null
+            && PhonemizerProbe.Best(singer, language, project, track, t => PhonemizerFits(t, singer)) is { } choice)
+        {
+            factory = choice.Factory;
+            te.Probed = true;
+            if (track.Phonemizer.GetType() != factory.type) res.Chosen.Add((te.Id, choice));
+        }
+        if (factory == null && (wasProbed || cfg.Phonemizer.Length > 0 || wantSinger != haveSinger || !PhonemizerFits(track.Phonemizer.GetType(), singer)))
         {
             factory = DefaultPhonemizerFor(singer);
             if (factory == null && !PhonemizerFits(track.Phonemizer.GetType(), singer))

@@ -104,6 +104,7 @@ public sealed class Session : IDisposable
                 break;
             case Audition a: OnAudition(a); break;
             case Invalidate i: OnInvalidate(i); break;
+            case AudioWanted w: if (RequireSync(0)) scheduler?.SendAgain(w.TrackId, w.Hashes); break;
             case ProtoLog l: Log.Debug("extension log [{Level}] {Source}: {Message}", l.Level, l.Source, l.Message); break;
             case ProtoError e: Log.Warning("extension error 0x{Code:x}: {Message}", e.Code, e.Message); break;
             default:
@@ -628,6 +629,12 @@ public sealed class Session : IDisposable
     void ReportErrors(MirrorResult res, ulong refSeq)
     {
         foreach (var (code, msg) in res.Errors) SendError(code, msg, false, refSeq);
+        foreach (var (track, choice) in res.Chosen)
+            conn.Send(new PhonemizerChosen
+            {
+                TrackId = track, Phonemizer = choice.Factory.type.FullName ?? choice.Factory.type.Name,
+                Matched = (uint)choice.Matched, Total = (uint)choice.Total,
+            });
     }
 
     void SendError(uint code, string message, bool fatal, ulong refSeq) =>

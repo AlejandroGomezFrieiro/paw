@@ -314,6 +314,7 @@ function M.snapshot()
       options[key] = value
     end
     if config.voice_color then options.subbank = config.voice_color end
+    local guess = (config.phonemizer or "") == "" and {} or nil
     snap.parts[#snap.parts + 1] = {
       id = id,
       name = api.part_get(vocal.part, "name"),
@@ -354,6 +355,11 @@ function M.snapshot()
           }
         end
         local lyrics = sung.lyrics(read, paw.opt.phrase_rest, default_lyric)
+        if guess then
+          for _, lyric in pairs(lyrics) do
+            if lyric ~= "+" and lyric ~= "-" and lyric ~= "R" and lyric ~= "r" then guess[#guess + 1] = lyric end
+          end
+        end
         local own = M.own[clip.id] or {}
         for index, note in ipairs(list) do
           local lyric = lyrics[index]
@@ -380,6 +386,8 @@ function M.snapshot()
         snap.vparts[#snap.vparts + 1] = vpart
       end
     end
+    local language = guess and sung.latin_language(guess)
+    if language then options.language = language:lower() end
     ::next_part::
   end
   return snap
@@ -572,9 +580,16 @@ function M.assign_voices()
   end
 end
 
+local put_waiting
+--- The audio of phrases whose part had no vocal device when it came, by
+--- part key and hash: `{ message, raw }`. It goes to the device when the
+--- device comes.
+local waiting_audio = {}
+
 --- Empty the voices of every vocal part, for a project that was just loaded.
 function M.clear_voices()
   M.layouts, M.received, M.phonemes, M.pitch, M.own = {}, {}, {}, {}, {}
+  waiting_audio = {}
   M.assign_voices()
   for _, vocal in ipairs(M.vocal_parts()) do
     voices.clear(vocal.device)
@@ -585,6 +600,7 @@ end
 --- there is a vocal part to sing.
 local function sync_engine()
   M.assign_voices()
+  put_waiting()
   if #M.vocal_parts() == 0 and engine.state == "off" then return end
   if engine.state == "off" then engine.start() end
   if not engine.connected() or engine.state == "failed" then return end
@@ -678,6 +694,61 @@ local function retained(layout, have)
   return keep
 end
 
+--- Whether the engine speaks protocol 1.`minor` or a later one.
+local function engine_has(minor)
+  local version = engine.info and engine.info.version
+  if not version then return false end
+  local _, has = proto.version_parts(version)
+  return has >= minor
+end
+
+--- Keep the audio of a phrase as received from the device of its part.
+local function receive(device, part_key, m, raw)
+  local have = M.received[part_key] or {}
+  M.received[part_key] = have
+  local old = have[m.hash]
+  if old and old.quality > m.quality then return end
+  put(device, m, raw)
+  have[m.hash] = { quality = m.quality, start = m.start, stop = m.start + m.frames / m.rate }
+end
+
+--- Put the audio that waits for the device of a part, when it is there.
+function put_waiting()
+  for part_key, list in pairs(waiting_audio) do
+    local device = vocal_device(part_key)
+    if device then
+      waiting_audio[part_key] = nil
+      for _, kept in pairs(list) do
+        receive(device, part_key, kept.message, kept.raw)
+      end
+      api.ui_redraw()
+    elseif not tonumber(part_key) or not pcall(api.part_get, tonumber(part_key), "id") then
+      waiting_audio[part_key] = nil
+    end
+  end
+end
+
+--- The hashes of the final phrases of the layout of the part `part_key`
+--- whose audio the extension does not have.
+function M.missing_audio(part_key)
+  local layout = M.layouts[part_key]
+  local have = M.received[part_key] or {}
+  local waiting = waiting_audio[part_key] or {}
+  local out = {}
+  for _, p in ipairs(layout and layout.phrases or {}) do
+    if p.state == proto.state.final and not have[p.hash] and not waiting[p.hash] then out[#out + 1] = p.hash end
+  end
+  return out
+end
+
+--- Ask the engine for the audio of the final phrases of the part
+--- `part_key` that the extension does not have. Gives the count asked for.
+function M.want_audio(part_key)
+  local hashes = M.missing_audio(part_key)
+  if #hashes > 0 and engine_has(1) then engine.send(proto.encode.audio_wanted(part_key, hashes)) end
+  return #hashes
+end
+
 engine.handlers.PhraseLayout = function(m)
   arrivals = arrivals + 1
   m.arrival = arrivals
@@ -693,6 +764,8 @@ engine.handlers.PhraseLayout = function(m)
   end
   M.received[m.part] = kept
   if device then voices.keep(device, keep) end
+  put_waiting()
+  M.want_audio(m.part)
   api.ui_redraw()
 end
 
@@ -700,13 +773,14 @@ engine.handlers.PhraseAudio = function(m, frame)
   if m.purpose == 1 and M.on_audition then return M.on_audition(m, frame.raw) end
   if m.purpose ~= 0 then return end
   local device = vocal_device(m.part)
-  if not device then return end
-  local have = M.received[m.part] or {}
-  M.received[m.part] = have
-  local old = have[m.hash]
-  if old and old.quality > m.quality then return end
-  put(device, m, frame.raw)
-  have[m.hash] = { quality = m.quality, start = m.start, stop = m.start + m.frames / m.rate }
+  if not device then
+    local list = waiting_audio[m.part] or {}
+    waiting_audio[m.part] = list
+    local old = list[m.hash]
+    if not (old and old.message.quality > m.quality) then list[m.hash] = { message = m, raw = frame.raw } end
+    return
+  end
+  receive(device, m.part, m, frame.raw)
   api.ui_redraw()
 end
 
@@ -894,6 +968,29 @@ function M.log_errors(limit)
     if (M.log[i].level or 0) >= proto.log_level.error then table.insert(out, 1, first_line(M.log[i].message)) end
   end
   return out
+end
+
+--- The phonemizer that a test of the voicebank chose for each part with no
+--- phonemizer, by part id: the engine sings the part with it.
+M.chosen = {}
+
+engine.handlers.PhonemizerChosen = function(m)
+  local part_id = tonumber(m.part)
+  if not (part_id and pcall(api.part_get, part_id, "id")) or M.chosen[part_id] == m.phonemizer then return end
+  M.chosen[part_id] = m.phonemizer
+  local singer = M.config(part_id).singer
+  local found = singer and M.find_singer(singer)
+  paw.notify(
+    string.format(
+      "utau: %s: %s has no phonemizer of its own, and the lyrics are English. "
+        .. "It sings with %s (%d of %d test phonemes in the voicebank). :utau.phonemizer changes it.",
+      api.part_get(part_id, "name"),
+      found and found.name or singer or "the voicebank",
+      (sung.display_name(m.phonemizer, M.phonemizers):gsub(" [Pp]honemizer$", "")),
+      m.matched,
+      m.total
+    )
+  )
 end
 
 --- The diagnostics of the notes that did not render, by clip: the

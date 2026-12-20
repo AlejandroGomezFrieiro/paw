@@ -70,6 +70,7 @@ public static class Codec
         MsgType.Shutdown => Deserialize<Shutdown>(f.Body),
         MsgType.Audition => Deserialize<Audition>(f.Body),
         MsgType.Invalidate => Deserialize<Invalidate>(f.Body),
+        MsgType.AudioWanted => Deserialize<AudioWanted>(f.Body),
         MsgType.PhraseLayout => Deserialize<PhraseLayout>(f.Body),
         MsgType.Phonemes => Deserialize<Phonemes>(f.Body),
         MsgType.RenderedPitch => Deserialize<RenderedPitch>(f.Body),
@@ -78,6 +79,7 @@ public static class Codec
         MsgType.RendererList => Deserialize<RendererList>(f.Body),
         MsgType.PhonemizerList => Deserialize<PhonemizerList>(f.Body),
         MsgType.BatchEditResult => Deserialize<BatchEditResult>(f.Body),
+        MsgType.PhonemizerChosen => Deserialize<PhonemizerChosen>(f.Body),
         MsgType.PhraseAudio => Deserialize<PhraseAudio>(f.Body),
         _ => null,
     };

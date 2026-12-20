@@ -1000,6 +1000,94 @@ test("utau: the phonemes of many clips that arrive in one turn publish the probl
   eq(refreshes, 1, "one refresh after five messages")
 end)
 
+--- The frames that the extension sends to a fake engine of protocol 1.1,
+--- by their type: `{ [type] = { body, ... } }`.
+local function sent_frames()
+  load()
+  fake_engine()
+  local engine, proto = utau.engine, require("utau.proto")
+  local was = { send = engine.send, info = engine.info }
+  local sent = {}
+  engine.send = function(frame)
+    local kind = frame:byte(5)
+    sent[kind] = sent[kind] or {}
+    table.insert(sent[kind], (require("utau.msgpack").decode(frame:sub(6), 1)))
+    return true
+  end
+  engine.info = { version = proto.VERSION }
+  T.after(function()
+    engine.send, engine.info = was.send, was.info
+  end)
+  return sent
+end
+
+test(
+  "utau: audio that comes before its device plays when the device comes, and audio that never came is asked for",
+  function()
+    T.fresh()
+    local sent = sent_frames()
+    local proto = require("utau.proto")
+    local part = paw.add_part({ name = "Lead" })
+    part:add_clip({ start = 0, length = 8 })
+    local key = tostring(part.id)
+    local raw = sine(330, 0.5, 44100)
+    local audio = { purpose = 0, part = key, hash = "5", start = 0.5, rate = 44100, channels = 1, quality = 1 }
+    audio.frames = #raw / 4
+    utau.engine.handlers.PhraseAudio(audio, { raw = raw })
+    local device = part:add_device(utau.DEVICE)
+    T.settle()
+    eq(#utau.voices.list(device.id), 1, "the audio goes to the device when it comes")
+    utau.engine.handlers.PhraseLayout({
+      part = key,
+      seq = 1,
+      phrases = {
+        { hash = "5", state = proto.state.final, start = 0.5, stop = 1 },
+        { hash = "9", state = proto.state.final, start = 2, stop = 3 },
+        { hash = "12", state = proto.state.rendering, start = 4, stop = 5 },
+      },
+    })
+    eq(sent[proto.type.AudioWanted], { { key, { 9 } } }, "the final phrase with no audio is asked for")
+  end
+)
+
+test(
+  "utau: a part with no phonemizer tells the engine the language of its lyrics, and says what the engine chose",
+  function()
+    local part, clip = lead_in_roll()
+    sent_frames()
+    utau.configure(part.id, { phonemizer = "", singer = "Milk" })
+    local function language()
+      for _, p in ipairs(utau.snapshot().parts) do
+        if p.id == tostring(part.id) then return p.config.options.language end
+      end
+    end
+    eq(language(), nil, "notes with no lyrics tell no language")
+    T.keys("\\wthe love is mine<CR>")
+    T.settle()
+    eq(language(), "en", "English words tell English")
+    local chosen = {
+      part = tostring(part.id),
+      phonemizer = "OpenUtau.Plugin.Builtin.ArpasingPhonemizer",
+      matched = 41,
+      total = 44,
+    }
+    local listed = utau.phonemizers
+    T.after(function() utau.phonemizers = listed end)
+    utau.phonemizers = { { id = chosen.phonemizer, name = "English Arpasing Phonemizer", language = "EN" } }
+    utau.engine.handlers.PhonemizerChosen(chosen)
+    eq(
+      paw.ui.message.text,
+      "utau: Lead: Milk has no phonemizer of its own, and the lyrics are English. It sings with English Arpasing "
+        .. "(41 of 44 test phonemes in the voicebank). :utau.phonemizer changes it.",
+      "the message names the phonemizer and its count"
+    )
+    paw.notify("")
+    utau.engine.handlers.PhonemizerChosen(chosen)
+    eq(paw.ui.message.text, "", "once for each part")
+    eq(clip:notes()[1].lyric, "the", "the project does not change")
+  end
+)
+
 test("utau: a pump hands the frames of the engine to their handlers in order, as many as its time allows", function()
   load()
   local engine, proto, mp = utau.engine, require("utau.proto"), require("utau.msgpack")
@@ -1109,7 +1197,8 @@ local HELLOS = {
     0x00010000,
     "ready",
     "utau: the engine at /old/paw-utau-engine speaks protocol 1.0, and this extension needs 1.1. "
-      .. "Notes with their own phonemizer sing with the part's. Build the engine again (nix build .#utau-engine) "
+      .. "Notes with their own phonemizer sing with the part's, and a phrase whose audio did not arrive stays silent. "
+      .. "Build the engine again (nix build .#utau-engine) "
       .. "or set utau_engine to a new one.",
   },
   {

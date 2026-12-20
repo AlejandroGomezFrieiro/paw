@@ -251,3 +251,33 @@ test("a vocal clip in the piano roll shows the phonemes that the engine sang, an
   eq(now[#now].tick, last.tick + paw.timegrid.TPQ / 96, "the engine sings the phoneme 5 ticks of 480 later")
   paw.ui.focus("arrange")
 end, { tier = "release" })
+
+test(
+  "a classic English voicebank with no phonemizer of its own sings English lyrics with an English phonemizer",
+  function()
+    fresh()
+    load_utau()
+    local english = os.getenv("PAW_UTAU_TEST_EN_SINGER")
+    if not english then
+      return "skipped: set PAW_UTAU_TEST_EN_SINGER to a classic English voicebank that names no phonemizer"
+    end
+    local why = T.utau_need_singer()
+    if why then return why end
+    if not utau.find_singer(english) then return "skipped: voicebank " .. english .. " is not installed" end
+    local part = paw.add_part({ name = "Lead" })
+    part:add_device(utau.DEVICE)
+    local list = {}
+    for i, word in ipairs({ "the", "love", "is", "mine" }) do
+      list[i] = { pitch = 60, start = i - 1, length = 1, lyric = word }
+    end
+    part:add_clip({ start = 0, length = 5, notes = list })
+    utau.configure(part.id, { singer = english })
+    eq(utau.finish(120), true, "the engine sang the clip")
+    eq(
+      require("utau.sung").language(utau.chosen[part.id] or "", utau.phonemizers),
+      "EN",
+      "an English phonemizer sang it"
+    )
+  end,
+  { tier = "release" }
+)

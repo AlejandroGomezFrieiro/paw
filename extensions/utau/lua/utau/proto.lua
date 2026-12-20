@@ -14,7 +14,7 @@ M.TICKS = 480
 --- What each minor version adds, as the words of what an engine of an
 --- older minor does not do.
 M.ADDED = {
-  [1] = "Notes with their own phonemizer sing with the part's.",
+  [1] = "Notes with their own phonemizer sing with the part's, and a phrase whose audio did not arrive stays silent.",
 }
 
 --- The major and the minor version of a protocol version number.
@@ -38,6 +38,7 @@ M.type = {
   Shutdown = 0x19,
   Audition = 0x1A,
   Invalidate = 0x1B,
+  AudioWanted = 0x1C,
   PhraseLayout = 0x40,
   Phonemes = 0x41,
   RenderedPitch = 0x42,
@@ -46,6 +47,7 @@ M.type = {
   RendererList = 0x45,
   PhonemizerList = 0x46,
   BatchEditResult = 0x47,
+  PhonemizerChosen = 0x48,
   PhraseAudio = 0x80,
 }
 local T = M.type
@@ -226,6 +228,12 @@ function encode.invalidate(part_id, vpart_id)
   return M.frame(T.Invalidate, mp.array(2) .. mp.str(part_id) .. mp.str(vpart_id or ""))
 end
 
+--- Ask for the audio of the final phrases `hashes` (their keys) of the
+--- part `part_id` again: the extension has none of it.
+function encode.audio_wanted(part_id, hashes)
+  return M.frame(T.AudioWanted, mp.array(2) .. mp.str(part_id) .. mp.list(hashes, mp.key_uint))
+end
+
 function encode.pong(nonce) return M.frame(T.Pong, mp.array(1) .. mp.uint(nonce)) end
 
 function encode.shutdown() return M.frame(T.Shutdown, mp.array(0)) end
@@ -331,6 +339,7 @@ decode[T.PhonemizerList] = function(a)
   return each(a[1], function(p) return named({ "id", "name", "tag", "language" }, p) end)
 end
 
+decode[T.PhonemizerChosen] = function(a) return named({ "part", "phonemizer", "matched", "total" }, a) end
 decode[T.BatchEditResult] = function(a) return named({ "request", "ok", "message", "remove_notes", "upsert_notes" }, a) end
 
 decode[T.PhraseAudio] = function(a)

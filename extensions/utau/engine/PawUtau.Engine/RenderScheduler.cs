@@ -359,6 +359,22 @@ public sealed class RenderScheduler : IDisposable
         }
     }
 
+    /// <summary>Send again the audio of these phrases of a track, which the extension does not have: from the cache when
+    /// it holds them, else by a new render. A phrase that is not in the layout of the track is skipped.</summary>
+    public void SendAgain(string trackId, IReadOnlyCollection<ulong> hashes)
+    {
+        lock (gate)
+        {
+            if (!tracks.TryGetValue(trackId, out var tr)) return;
+            var set = new HashSet<ulong>(hashes);
+            foreach (var h in set)
+                if (tr.Cache.TryGetValue(h, out var cached)) cached.Sent = false;
+            foreach (var e in tr.Parts.Values.SelectMany(p => p.Entries).Where(e => set.Contains(e.Hash)).GroupBy(e => e.Hash).Select(g => g.First()))
+                EnsureAudio(tr, e);
+            Monitor.PulseAll(gate);
+        }
+    }
+
     /// <summary>Sends the cached audio of an entry (a phrase that only moved), otherwise queues a render.</summary>
     void EnsureAudio(TrackRuntime tr, PhraseEntry e)
     {

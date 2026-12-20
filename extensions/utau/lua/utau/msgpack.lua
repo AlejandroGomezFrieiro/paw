@@ -245,6 +245,21 @@ function M.floats(s)
 end
 
 --- A hash or other 64-bit value as the decimal string used for keys.
+--- A 64-bit unsigned integer from its decimal text, as `M.key` gives a
+--- hash.
+function M.key_uint(text)
+  local v = 0ULL
+  for digit in tostring(text):gmatch("%d") do
+    v = v * 10 + tonumber(digit)
+  end
+  local out = {}
+  for i = 8, 1, -1 do
+    out[i] = char(tonumber(v % 256))
+    v = v / 256
+  end
+  return "\207" .. concat(out)
+end
+
 function M.key(v)
   if type(v) == "number" then return string.format("%.0f", v) end
   return tostring(v)
