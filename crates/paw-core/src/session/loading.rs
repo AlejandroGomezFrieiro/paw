@@ -196,8 +196,7 @@ impl Session {
             .values()
             .filter(|load| matches!(load, Load::Starting(_)))
             .count();
-        let mut waiting = self.waiting_by_need();
-        waiting.truncate(self.loads.at_once.saturating_sub(running));
+        let waiting = self.waiting_by_need(self.loads.at_once.saturating_sub(running));
         for id in waiting {
             if let Some(failure) = self.start_load(id) {
                 failed.push((id, failure));

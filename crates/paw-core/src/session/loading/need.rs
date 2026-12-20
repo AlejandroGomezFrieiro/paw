@@ -11,7 +11,7 @@ use crate::session::Session;
 
 /// Why a device that waits loads before another. The first class loads
 /// first.
-#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Need {
     /// An effect: it loads fast, and each source plays through it.
     Effect,
@@ -27,14 +27,32 @@ enum Need {
 }
 
 impl Need {
-    fn order(&self, other: &Self) -> Ordering {
-        self.partial_cmp(other).unwrap_or(Ordering::Equal)
+    /// The class of the need, the first loads first, and the beat of a
+    /// clip that plays.
+    fn key(self) -> (u8, f64) {
+        match self {
+            Self::Effect => (0, 0.0),
+            Self::AtCursor => (1, 0.0),
+            Self::PlaysAt(beat) => (2, beat),
+            Self::Later => (3, 0.0),
+            Self::Muted => (4, 0.0),
+        }
+    }
+
+    fn order(self, other: Self) -> Ordering {
+        let (class, beat) = self.key();
+        let (other_class, other_beat) = other.key();
+        class.cmp(&other_class).then(beat.total_cmp(&other_beat))
     }
 }
 
 impl Session {
-    /// The devices that wait, in the order in which they start.
-    pub(super) fn waiting_by_need(&self) -> Vec<Id> {
+    /// The first `slots` devices that wait, in the order in which they
+    /// start.
+    pub(super) fn waiting_by_need(&self, slots: usize) -> Vec<Id> {
+        if slots == 0 {
+            return Vec::new();
+        }
         let playhead = self.position();
         let mut waiting: Vec<(Need, Id)> = self
             .loads
@@ -43,8 +61,8 @@ impl Session {
             .filter(|(_, load)| matches!(load, Load::Queued))
             .map(|(id, _)| (self.need_of(*id, &self.doc.project, playhead), *id))
             .collect();
-        waiting.sort_by(|a, b| a.0.order(&b.0).then(a.1.cmp(&b.1)));
-        waiting.into_iter().map(|(_, id)| id).collect()
+        waiting.sort_by(|a, b| a.0.order(b.0).then(a.1.cmp(&b.1)));
+        waiting.into_iter().take(slots).map(|(_, id)| id).collect()
     }
 
     fn need_of(&self, id: Id, project: &Project, playhead: f64) -> Need {
