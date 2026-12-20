@@ -133,7 +133,7 @@ answer.
 | 4. Round trip latency | connect an output to an input with a cable, or let a microphone hear the speakers. Answer yes. The doctor plays and records three clicks, measures the median delay, and offers the recording offset (`paw.transport.record_offset`) | does not run |
 | 5. Dropouts | nothing. A song of many synth voices plays for twenty seconds (`paw.opt.doctor_seconds`). Then it plays again while paw reads a long sound file from the disk. The report gives xruns, late plugin blocks, the CPU load and the time of a block for both | runs |
 | 6. MIDI input | press a key, then move a knob or a fader, within twenty seconds each. The doctor records the port, the channel, the note and the controller | lists the ports |
-| 7. Recording | play or speak for four seconds while a part records from the first input (the first pair, if there are two). The doctor plays the take back and shows its peak. Tell if you heard it | records, and tells if the take is silent |
+| 7. Recording | answer yes when the doctor asks to record, then play or speak for four seconds while a part records from the first input (the first pair, if there are two). The doctor plays the take back and shows its peak. Tell if you heard it | skips the check and names `paw doctor --record`, which records and tells if the take is silent |
 | 8. Plugins | nothing, unless a plugin that you named is silent. Then the doctor offers to open its editor | runs |
 | 9. The environment | nothing | runs |
 
@@ -236,6 +236,7 @@ the same data, for the next report.
 | `--seconds 20` | the length of the dropout runs |
 | `--plugin MT-PowerDrumKit` | a plugin to check. You can give it more than one time. Default: `paw.opt.doctor_plugins` |
 | `--only system,plugins` | the checks to run |
+| `--record` | lets the recording check record from the input device with no person there. Without it, the check asks first, and a run with no person skips it. A run of the tests never records from a device |
 | `--audio`, `--output`, `--input`, `--buffer`, `--rate` | the audio options of paw |
 
 `paw doctor` opens the sound device, and makes sound while it runs. Other
