@@ -623,6 +623,12 @@ test("utau: the provider of a render lists a vocal part until its final phrases 
   eq(frames[before + 1], proto.encode.invalidate(key, ""), "ensure asks the engine to sing the part again, as gR does")
   utau.received[key] = { h1 = { quality = 1 } }
   eq(provider.pending(), {}, "the audio came: the render waits for nothing")
+  engine.handlers.PhraseLayout({ part = key, seq = 1000000, phrases = { { state = proto.state.error, hash = "h2" } } })
+  eq(
+    provider.pending(),
+    { { part = part.id, what = "Lead", state = "failed", why = "the engine could not sing any of its phrases" } },
+    "a part whose phrases all failed fails at once"
+  )
   engine.state, engine.reason = "missing", "no engine is installed"
   utau.received[key] = {}
   eq(

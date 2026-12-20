@@ -981,6 +981,15 @@ local function parts_to_sing()
   return parts
 end
 
+--- Whether the engine failed each phrase of a layout that has phrases.
+local function all_in_error(layout)
+  if not layout or #layout.phrases == 0 then return false end
+  for _, p in ipairs(layout.phrases) do
+    if p.state ~= proto.state.error then return false end
+  end
+  return true
+end
+
 --- What a render still waits for, as a provider of `paw.render.provide`
 --- gives it: each vocal part that is not sung at final quality, with the
 --- count of its phrases that are not ready. Each part fails when the
@@ -997,6 +1006,9 @@ function M.pending()
     if engine.state == "missing" or engine.state == "failed" then
       out[#out + 1] =
         { part = part, what = name, state = "failed", why = engine.reason or ("the engine is " .. engine.state) }
+    elseif all_in_error(M.layouts[tostring(part)]) then
+      out[#out + 1] =
+        { part = part, what = name, state = "failed", why = "the engine could not sing any of its phrases" }
     elseif not M.rendered(part) then
       local layout = M.layouts[tostring(part)]
       local have = M.received[tostring(part)] or {}

@@ -339,8 +339,8 @@ piano roll work but nothing sings, and an offline render tells you so.
   with four phrases costs about 16 µs of its 10.7 ms.
 - The extension gives each render the singing that it needs
   (`paw.render.provide`). A render gets ready until every phrase of every
-  vocal part is final, so offline renders are deterministic, and you can
-  work while it waits. A part whose final phrases have no audio is sung
+  vocal part is final, so offline renders are deterministic. An export
+  gets ready in the background, so the keys work while it waits. A part whose final phrases have no audio is sung
   again, as `gR` does. When the engine is not there or fails, the render
   stops and names the part.
 - A device that crashes stops alone, as any device in Lua, and
