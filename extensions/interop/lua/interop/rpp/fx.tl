@@ -338,22 +338,75 @@ local function export_lv2(d: types.Device, info: types.DeviceType, meta: M.Meta,
   return block, state and "LV2 plugins: state beyond the control ports is not written" or nil
 end
 
---- A VST3 plugin, only when it came from a REAPER project: REAPER's header
---- is kept with the size of the new state.
-local function export_vst3(meta: M.Meta, state: string): fmt.Node, string
-  if not (meta and meta.vst_header and meta.header) then
-    return nil, "a VST3 plugin is only written back when it came from a REAPER project (REAPER's id for it is unknown)"
+--- The magic number of REAPER's header of a plugin's state.
+local REAPER_MAGIC = 0xfeed5eee
+
+--- REAPER's number of a VST3 plugin: the first four bytes of its class id.
+--- REAPER writes it before the class id and at the start of the header.
+local function vst3_number(class: string): integer
+  return math.tointeger(tonumber(class:sub(1, 8), 16))
+end
+
+--- The pins of `count` channels of a plugin, each on its own channel of
+--- the part up to `routed`, the others on none: each pin a 64-bit mask.
+local function pins(count: integer, routed: integer): string
+  local out: {string} = {b64.le32(count)}
+  for i = 1, count do
+    out[#out + 1] = b64.le32(i <= routed and math.tointeger(2 ^ (i - 1)) or 0) .. b64.le32(0)
   end
+  return table.concat(out)
+end
+
+--- REAPER's header of the state of a VST3 plugin made in paw: its number,
+--- the magic number, the pins of its inputs and outputs, and the size of
+--- the state. An instrument has no audio input. A side-chain adds two
+--- inputs on no channel. Each pair of outputs after the first is on no
+--- channel.
+local function new_vst3_header(d: types.Device, info: types.DeviceType, class: string, size: integer): string
+  local ports = d.ports or {}
+  local inputs = info.category == "instrument" and 0 or (ports.sidechain and 4 or 2)
+  local outputs = 2 * math.max(1, #(ports.outputs or {}))
+  return b64.le32(vst3_number(class))
+    .. b64.le32(REAPER_MAGIC)
+    .. pins(inputs, 2)
+    .. pins(outputs, 2)
+    .. b64.le32(size)
+    .. b64.le32(1)
+    .. b64.le32(0x100000)
+end
+
+--- A VST3 plugin. A plugin that came from a REAPER project keeps REAPER's
+--- header with the size of the new state. For a plugin made in paw, paw
+--- builds the line and the header from its class id, name, vendor and
+--- ports. The second result says what was left out: the state, when it
+--- does not read.
+local function export_vst3(d: types.Device, info: types.DeviceType, meta: M.Meta, state: string): fmt.Node, string
   local data = state and M.vst3_state_to_reaper(b64.unbase64(state))
-  if not data then
-    return nil, "its state could not be read"
+  if meta and meta.vst_header and meta.header then
+    if not data then
+      return nil, "its state could not be read"
+    end
+    local header = b64.unbase64(meta.vst_header)
+    header = header:sub(1, #header - 12) .. b64.le32(#data) .. header:sub(#header - 7)
+    local block = fmt.block()
+    block.tokens, block.quotes = meta.header, meta.quotes
+    block:set_data({b64.base64(header), b64.base64(data), meta.vst_trailer or "AAAAAAAA"})
+    return block
   end
-  local header = b64.unbase64(meta.vst_header)
-  header = header:sub(1, #header - 12) .. b64.le32(#data) .. header:sub(#header - 7)
-  local block = fmt.block()
-  block.tokens, block.quotes = meta.header, meta.quotes
-  block:set_data({b64.base64(header), b64.base64(data), meta.vst_trailer or "AAAAAAAA"})
-  return block
+  local class = (info.id ~= "" and info.id or d.plugin and d.plugin.id or ""):upper()
+  if not class:match("^%x+$") or #class ~= 32 then
+    return nil, "paw does not know the class id of the plugin"
+  end
+  local lost: string
+  if not data then
+    data = M.vst3_state_to_reaper(b64.vst3_join("", ""))
+    lost = "VST3 plugins written without their settings (their state does not read)"
+  end
+  local block = fmt.block(
+    "VST", display_of("VST3", info), info.name .. ".vst3", 0, "", string.format("%d{%s}", vst3_number(class), class), ""
+  )
+  block:set_data({b64.base64(new_vst3_header(d, info, class, #data)), b64.base64(data), "AAAAAAAA"})
+  return block, lost
 end
 
 --- A plugin block for a device, or nil and why there is none. The second
@@ -368,7 +421,7 @@ function M.export(device: integer, info: types.DeviceType): fmt.Node, string
   elseif format == "lv2" then
     return export_lv2(d, info, meta, state)
   elseif format == "vst3" then
-    return export_vst3(meta, state)
+    return export_vst3(d, info, meta, state)
   end
   return nil, "no REAPER equivalent"
 end

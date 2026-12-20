@@ -223,7 +223,7 @@ tempo map of the project, and back.
 | Subprojects | Not read (see below) | A block of a subproject becomes an audio item that plays what the block plays into its part. paw renders each block into the folder `<name>-audio` beside the file, as a freeze of the block renders it. A frozen block plays its freeze file, which paw writes as the audio clip that it is. paw lists each block |
 | Automation | Volume and pan envelopes of parts and the master, and the parameter envelopes (`PARMENV`) of plugins that came across, as lanes, on or off as in REAPER. Square points hold. Slow start and end points become smooth | The same |
 | CLAP plugins | When installed here: the same plugin with the state that REAPER saved, which is the own state of the plugin | With their state |
-| VST3 plugins | When installed here (found by the class id in the line of REAPER, else by name and vendor): the same plugin with its state, from the chunk of REAPER (paw checks the sizes first) | Only plugins that came from a REAPER project: paw keeps the header of REAPER for them, and puts the current state into it |
+| VST3 plugins | When installed here (found by the class id in the line of REAPER, else by name and vendor): the same plugin with its state, from the chunk of REAPER (paw checks the sizes first) | With their state. A plugin that came from a REAPER project keeps the header of REAPER, with the current state in it. For a plugin added in paw, paw writes the line and the header from the class id, the name, the vendor and the inputs and outputs of the plugin, and names the file of the plugin after it (`Name.vst3`) |
 | LV2 plugins | When installed here: the same plugin with its control ports (`P` lines. The symbols of the ports are the parameter keys of paw) | With their control ports |
 | Bypass | For each plugin, and a bypassed FX chain | For each plugin |
 | Other plugins | VST2, JSFX, AU, DX, containers, and plugins that are not installed: a placeholder in `meta.rpp_placeholders` of the part (`name`, `format`, `position`, `reason`, and the text of REAPER for it), reported | Placeholders return into the chain at their places, as paw read them |
@@ -268,7 +268,8 @@ After each import or export, paw lists the following items.
   - the key changes of the project (a REAPER project has no place for them)
   - built-in devices (`synth`, `drums`, `gain`, `delay`) and other devices
     that are not plugins, and their automation
-  - VST3 plugins added in paw (paw does not know the id of REAPER for them)
+  - VST3 plugins whose class id paw does not know, and the settings of a
+    VST3 plugin whose state does not read
   - LV2 state other than control ports
   - the tension of smooth curves, stretch modes and warp markers, the loop
     of a stretched audio clip

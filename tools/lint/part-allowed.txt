@@ -25,7 +25,7 @@ extensions/interop/lua/interop/rpp/format.tl 1 the TRACK block of a REAPER proje
 extensions/interop/lua/interop/rpp/import.tl 5 the TRACK block and its keys in a REAPER project
 extensions/interop/lua/interop/rpp/midi.tl 6 the tracks of a MIDI file
 extensions/interop/tests_dawproject.lua 2 the Track element of DAWproject
-extensions/interop/tests_rpp.lua 28 the TRACK block of REAPER and the words of REAPER's report
+extensions/interop/tests_rpp.lua 29 the TRACK block of REAPER and the words of REAPER's report
 extensions/interop/tools/reaper-build.lua 22 a script of REAPER, in its own API
 extensions/interop/tools/reaper-dump.lua 44 a script of REAPER, in its own API
 extensions/plugstate/tests_frameworks.lua 1 the GUITARTRACK path of a plugin's state
