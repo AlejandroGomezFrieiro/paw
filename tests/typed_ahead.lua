@@ -173,56 +173,82 @@ test("a question of one key: another key closes it, says so and runs as itself, 
   eq(pitch(), 62, "and does nothing else")
 end)
 
-test("a plan takes one key: another key closes it with no change, says so, and then does its own work", function()
-  local out = T.scratch .. "/plan-keys.mid"
-  local plans = {
-    marks = {
-      float = "textbuf.plan",
-      closed = "^the plan is closed, and nothing changed: write paw://marks$",
-      open = function()
-        paw.marks.add(8, { letter = "a" })
-        paw.flush()
-        T.keys(":e paw://marks<CR>gg<C-a>:w<CR>")
-      end,
-      changed = function() return paw.marks.get("a").beat ~= 8 end,
-    },
-    export = {
-      float = "export.plan",
-      closed = "^the plan is closed, and nothing changed: Export .*/plan%-keys%.mid$",
-      open = function()
-        T.write_file(out, "old")
-        T.keys(":export " .. out .. "<CR>")
-      end,
-      changed = function() return T.read_file(out) ~= "old" end,
-    },
-  }
-  for _, case in ipairs({
-    { plan = "marks", typed = ":lua typed_after_plan = true<CR>", changed = false, closed = true },
-    { plan = "export", typed = ":lua typed_after_plan = true<CR>", changed = false, closed = true },
-    { plan = "export", typed = "x", changed = false, closed = true },
-    { plan = "export", typed = "N", changed = false },
-    { plan = "export", typed = "Y", changed = true },
-  }) do
-    local what = case.plan .. ", then " .. case.typed
-    local plan = plans[case.plan]
-    T.start({
-      parts = {
-        { name = "A", clips = { { start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } } } },
+test(
+  "a plan takes one key: n or another key closes it with no change and says so, and another key then runs",
+  function()
+    local out = T.scratch .. "/plan-keys.mid"
+    local plans = {
+      marks = {
+        float = "textbuf.plan",
+        closed = "^the plan is closed, and nothing changed: write paw://marks$",
+        open = function()
+          paw.marks.add(8, { letter = "a" })
+          paw.flush()
+          T.keys(":e paw://marks<CR>gg<C-a>:w<CR>")
+        end,
+        changed = function() return paw.marks.get("a").beat ~= 8 end,
       },
-    })
-    rawset(_G, "typed_after_plan", nil)
-    T.after(function() rawset(_G, "typed_after_plan", nil) end)
-    plan.open()
-    eq(paw.ui.focused, plan.float, what .. ": the plan opens")
-    local mark = T.message_mark()
-    T.input(case.typed, { one_turn = true })
-    local said = false
-    for _, m in ipairs(T.messages_since(mark)) do
-      said = said or m.text:match(plan.closed) ~= nil
+      export = {
+        float = "export.plan",
+        closed = "^the plan is closed, and nothing changed: Export .*/plan%-keys%.mid$",
+        open = function()
+          T.write_file(out, "old")
+          T.keys(":export " .. out .. "<CR>")
+        end,
+        changed = function() return T.read_file(out) ~= "old" end,
+      },
+    }
+    for _, case in ipairs({
+      { plan = "marks", typed = ":lua typed_after_plan = true<CR>", changed = false, closed = true },
+      { plan = "export", typed = ":lua typed_after_plan = true<CR>", changed = false, closed = true },
+      { plan = "export", typed = "x", changed = false, closed = true },
+      { plan = "export", typed = "N", changed = false, closed = true },
+      { plan = "export", typed = "Y", changed = true },
+    }) do
+      local what = case.plan .. ", then " .. case.typed
+      local plan = plans[case.plan]
+      T.start({
+        parts = {
+          { name = "A", clips = { { start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } } } },
+        },
+      })
+      rawset(_G, "typed_after_plan", nil)
+      T.after(function() rawset(_G, "typed_after_plan", nil) end)
+      plan.open()
+      eq(paw.ui.focused, plan.float, what .. ": the plan opens")
+      local mark = T.message_mark()
+      T.input(case.typed, { one_turn = true })
+      local said = false
+      for _, m in ipairs(T.messages_since(mark)) do
+        said = said or m.text:match(plan.closed) ~= nil
+      end
+      eq(paw.ui.focused ~= plan.float, true, what .. ": the key closes the plan")
+      eq(plan.changed(), case.changed, what .. ": the plan is done only by y")
+      eq(said, case.closed == true, what .. ": a key of its own says that the plan is closed")
+      if case.typed:sub(1, 1) == ":" then
+        eq(rawget(_G, "typed_after_plan"), true, what .. ": the typed command ran")
+      end
     end
-    eq(paw.ui.focused ~= plan.float, true, what .. ": the key closes the plan")
-    eq(plan.changed(), case.changed, what .. ": the plan is done only by y")
-    eq(said, case.closed == true, what .. ": a key of its own says that the plan is closed")
-    if case.typed:sub(1, 1) == ":" then eq(rawget(_G, "typed_after_plan"), true, what .. ": the typed command ran") end
   end
+)
+
+test("a picker that its own key opens late takes no key typed while that key ran", function()
+  T.start()
+  rawset(_G, "typed_while_it_ran", nil)
+  T.after(function() rawset(_G, "typed_while_it_ran", nil) end)
+  local chosen = {}
+  paw.keymap.set("<F6>", function()
+    api.input_send(paw.keymap.parse(":lua typed_while_it_ran = true<CR>"))
+    paw.pick({
+      title = "Singer",
+      items = { "Alto", "Tenor" },
+      on_choose = function(item) chosen[#chosen + 1] = item end,
+    })
+  end, { mode = "n" })
+  T.after(function() paw.keymap.del("<F6>", { mode = "n" }) end)
+  T.input("<F6>")
+  eq(rawget(_G, "typed_while_it_ran"), true, "the keys typed while the key ran run as themselves")
+  eq(paw.ui.float and paw.ui.float.name, "pick", "the picker shows after them")
+  T.input("<CR>")
+  eq(chosen, { "Alto" }, "the key typed after it shows chooses, with no filter from the keys before")
 end)

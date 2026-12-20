@@ -420,25 +420,27 @@ end
 --- as `paw.cmdline.ask` asks it.
 paw.ui.ask = M.ask
 
+--- The keys that close a plan and do nothing more.
+local BACK: {string: boolean} = {n = true, N = true, q = true, Q = true, ["<Esc>"] = true, ["<C-c>"] = true}
+
 --- The key of a float that shows a plan, by the rule of `ask`: `y` or
---- `<CR>` does the plan, `n`, `q`, `<Esc>` or `<C-c>` closes it with no
---- change, in either case, and `j` `k` scroll it. Any other key closes the
---- plan with no change, says so, and then does what it does: `:` opens the
---- command line, so the `<CR>` of a typed command never does the plan.
+--- `<CR>` does the plan, and `j` `k` scroll it. Each other key closes the
+--- plan with no change and says so: `n`, `q`, `<Esc>` and `<C-c>` do no
+--- more, and any other key then does what it does. So `:` opens the
+--- command line, and the `<CR>` of a typed command never does the plan.
 function M.plan_key(key: string, plan: UiModule.PlanKeys)
-  local lower = key:lower()
-  if lower == "y" or key == "<CR>" then
+  if key == "y" or key == "Y" or key == "<CR>" then
     plan.apply()
-  elseif lower == "n" or lower == "q" or key == "<Esc>" or key == "<C-c>" then
-    plan.back()
   elseif key == "j" or key == "<Down>" then
     plan.scroll(1)
   elseif key == "k" or key == "<Up>" then
     plan.scroll(-1)
   else
     plan.back()
-    paw.notify("the plan is closed, and nothing changed: " .. plan.what)
-    paw.keymap.normal(key)
+    paw.notify("the plan is closed, and nothing changed" .. (plan.what and ": " .. plan.what or ""))
+    if not BACK[key] then
+      paw.keymap.normal(key)
+    end
   end
 end
 --- Give a key to a float that shows a plan, so that the float answers it

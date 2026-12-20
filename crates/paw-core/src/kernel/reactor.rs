@@ -860,9 +860,9 @@ impl<'a> Reactor<'a> {
             self.shared.inbox.tx.key_count().taken();
         }
         let handles_input = matches!(msg, KernelMsg::Input(_) | KernelMsg::Rpc { .. });
-        let outer = self.shared.inbox.handling.replace(handles_input);
+        let outer = self.shared.inbox.begin(handles_input);
         self.handle_message(msg);
-        self.shared.inbox.handling.set(outer);
+        self.shared.inbox.end(outer);
     }
 
     fn handle_message(&self, msg: KernelMsg) {
