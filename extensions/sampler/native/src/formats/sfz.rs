@@ -239,7 +239,8 @@ struct Ctx {
 /// A region at amplitude 0, and the line of the `amplitude` that set it.
 struct Muted {
     line: Option<usize>,
-    scaled_by_controller: bool,
+    /// The controller that scales the amplitude of the region, if one does.
+    scaled_by: Option<u8>,
 }
 
 impl Ctx {
@@ -499,8 +500,8 @@ fn build_region(ctx: &mut Ctx, levels: [&Vec<Written>; 4]) {
         f.keycenter = 60;
     }
     if r.is_muted() {
-        let scaled_by_controller = r.mods.iter().any(|m| m.target == Target::Amplitude);
-        ctx.muted.push(Muted { line: amplitude_line, scaled_by_controller });
+        let scaled_by = r.mods.iter().find(|m| m.target == Target::Amplitude).map(|m| m.cc);
+        ctx.muted.push(Muted { line: amplitude_line, scaled_by });
     }
     ctx.instrument.regions.push(r);
     ctx.switch_ops.push(sw);
@@ -517,12 +518,12 @@ fn warn_muted(ctx: &mut Ctx) {
     for line in lines {
         let of_line: Vec<&Muted> = ctx.muted.iter().filter(|m| m.line == line).collect();
         let count = of_line.len();
-        let mut text = format!("`amplitude=0` mutes {count} of {total} regions");
-        if of_line.iter().any(|m| m.scaled_by_controller) {
-            text.push_str(
-                ": `amplitude_onccN` scales the amplitude and cannot raise it from 0. Without `amplitude=0`, the controller sets the level from silence to full",
-            );
-        }
+        let text = match of_line.iter().find_map(|m| m.scaled_by) {
+            Some(cc) => format!(
+                "`amplitude=0` mutes {count} of {total} regions at every CC {cc} value: remove `amplitude=0`, and `amplitude_oncc{cc}` alone goes from silence to full"
+            ),
+            None => format!("`amplitude=0` mutes {count} of {total} regions"),
+        };
         let place = line.and_then(|l| ctx.place(l));
         ctx.instrument.warn_at(text, place);
     }
@@ -1105,8 +1106,8 @@ mod tests {
         assert_eq!(
             i.warnings,
             vec![Warning {
-                text: "`amplitude=0` mutes 1 of 2 regions: `amplitude_onccN` scales the amplitude and cannot raise it \
-                       from 0. Without `amplitude=0`, the controller sets the level from silence to full"
+                text: "`amplitude=0` mutes 1 of 2 regions at every CC 11 value: remove `amplitude=0`, and \
+                       `amplitude_oncc11` alone goes from silence to full"
                     .into(),
                 place: Some(Place { file: "/lib/test.sfz".into(), line: 3 }),
             }]

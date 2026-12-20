@@ -218,7 +218,15 @@ test("sampler: a load tells what the instrument does not play, with its file and
   )
   paw.cursor.set_part(part)
   paw.ui.focus("arrange")
+  local before = #paw.ui.messages()
   T.keys(":sampler.load " .. path .. "<CR>")
+  T.settle()
+  local silent = {}
+  for i = before + 1, #paw.ui.messages() do
+    local text = paw.ui.messages()[i].text
+    if text:find("makes no sound", 1, true) then silent[#silent + 1] = text end
+  end
+  eq(#silent, 1, "one message tells it: " .. table.concat(silent, " | "))
   eq(
     paw.ui.message and paw.ui.message.text,
     "sampler: muted makes no sound: every region plays at amplitude 0, and no controller can raise it (:copen shows where)",
@@ -233,7 +241,7 @@ test("sampler: a load tells what the instrument does not play, with its file and
     table.concat({
       "Strings: muted makes no sound: every region plays at amplitude 0, and no controller can raise it",
       "Strings: muted.sfz:3: unknown opcode `frobnicate`",
-      "Strings: muted.sfz:2: `amplitude=0` mutes 1 of 2 regions: `amplitude_onccN` scales the amplitude and cannot raise it from 0. Without `amplitude=0`, the controller sets the level from silence to full",
+      "Strings: muted.sfz:2: `amplitude=0` mutes 1 of 2 regions at every CC 11 value: remove `amplitude=0`, and `amplitude_oncc11` alone goes from silence to full",
       "Strings: muted.sfz:3: `amplitude=0` mutes 1 of 2 regions",
     }, "\n"),
     "the problems list"

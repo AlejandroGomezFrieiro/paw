@@ -183,7 +183,7 @@ goes to the sampler of the part.
 The controllers of `amplitude` scale the level of a region, as in sfizz:
 `amplitude_oncc11=100` plays a region from silence at CC 11 = 0 to its
 full level at 127. They cannot raise a region whose `amplitude` is 0, so
-paw warns when `amplitude=0` mutes regions, and when no note of the
+paw warns at the line when `amplitude=0` mutes regions, with the fix, and when no note of the
 instrument can sound at all.
 
 Every instrument follows CC 7 (volume), CC 10 (pan), CC 11 (expression)
