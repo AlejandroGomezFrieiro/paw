@@ -38,5 +38,5 @@ To use the default output of the system, type `:audio.output default`.
 
 - Make sure that the volume of your audio interface and of the system is
   up, and that no other program has the device for itself.
-- In a shell, type `paw doctor`. It checks the sound system, the devices
-  and the plugins, and prints a report.
+- In a shell, type `paw doctor --audio auto`. It checks the sound system,
+  the output device and the plugins, and prints a report.

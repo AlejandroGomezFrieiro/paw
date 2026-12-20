@@ -88,6 +88,17 @@ return function(M)
   --- Whether the input of the engine is a sound device: false for the null
   --- backend and the stepped backend of the tests.
   function M.input_is_device() return not no_device(api.engine_get()) end
+  --- Whether the output of the engine is a sound device, which alone can
+  --- drop out.
+  function M.output_is_device() return not no_device(api.engine_get()) end
+
+  --- Why a check found no device, or nil: `paw doctor` opens a sound device
+  --- or a MIDI port only when one of its options asks for one.
+  local function no_device_asked(ctx)
+    if ctx.run.opts.devices ~= "none" then return nil end
+    return "paw doctor opened no sound device, because no option asked for one: "
+      .. "`paw doctor --audio auto` checks the output, and `paw doctor --record` the input too"
+  end
 
   --- Why a check must not record `seconds` from the input `spec` of a sound
   --- device now, or nil when it may. An attended run asks the person, and a
@@ -112,6 +123,8 @@ return function(M)
     help = "Nothing from you.",
     unattended = true,
     run = function(ctx)
+      local not_asked = no_device_asked(ctx)
+      if not_asked then return "skip", not_asked end
       local e = api.engine_get()
       local list = paw.audio.devices()
       ctx:fact("backend", e.backend)
@@ -200,7 +213,9 @@ return function(M)
             )
           end
         end
-        if e.input_channels == 0 then ctx:warn("no input is open: nothing can be recorded") end
+        if e.input_channels == 0 and ctx.run.opts.devices ~= "output" then
+          ctx:warn("no input is open: nothing can be recorded")
+        end
       end
       local ms = e.block * 1000 / e.sample_rate
       if e.block >= 2048 or ms > 25 then
@@ -304,6 +319,11 @@ return function(M)
     limit = 120,
     run = function(ctx)
       local e = api.engine_get()
+      local not_asked = no_device_asked(ctx)
+      if not_asked then return "skip", not_asked end
+      if e.input_channels == 0 and ctx.run.opts.devices == "output" then
+        return "skip", "paw doctor opened no input, because no option asked for one: `paw doctor --record` opens it"
+      end
       if e.input_channels == 0 then return "skip", "no input is open" end
       local n = e.input_channels
       local peaks = {}
@@ -565,6 +585,9 @@ return function(M)
     unattended = true,
     limit = function(s) return 4 * s.seconds + 240 end,
     run = function(ctx)
+      if not M.output_is_device() then
+        return "skip", no_device_asked(ctx) or "not measured: no sound device is open, and only a device drops out"
+      end
       local e = api.engine_get()
       local seconds = ctx.settings.seconds
       heavy_song(ctx, ctx.settings.voices, math.ceil(seconds * 2 * 2) + 4)
@@ -629,6 +652,8 @@ return function(M)
     unattended = true,
     limit = 150,
     run = function(ctx)
+      local not_asked = no_device_asked(ctx)
+      if not_asked then return "skip", not_asked end
       local ports = paw.midi.inputs()
       local names = {}
       for _, p in ipairs(ports) do

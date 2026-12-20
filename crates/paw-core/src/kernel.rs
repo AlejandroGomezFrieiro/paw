@@ -485,12 +485,18 @@ impl Kernel {
     pub fn run_file(&mut self, path: &Path, args: Vec<String>) -> Result<()> {
         let code =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        let name = format!("@{}", path.display());
+        self.run_source(&format!("@{}", path.display()), &code, args)
+    }
+
+    /// Run the Lua script `code` with `...` set to `args`. `name` is the
+    /// chunk name of Lua: `@` and a path for a file, `=` and a name for
+    /// a script that is not a file.
+    pub fn run_source(&mut self, name: &str, code: &str, args: Vec<String>) -> Result<()> {
         // As Neovim's `-l` and the `lua` program do: `arg[0]` is the
         // script, `arg[1]` on its arguments, besides `...`.
         let set_arg = || -> mlua::Result<()> {
             let arg = self.lua.create_table()?;
-            arg.raw_set(0, path.to_string_lossy().into_owned())?;
+            arg.raw_set(0, name.strip_prefix(['@', '=']).unwrap_or(name))?;
             for (i, a) in args.iter().enumerate() {
                 arg.raw_set(i + 1, a.as_str())?;
             }

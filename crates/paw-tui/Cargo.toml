@@ -33,6 +33,8 @@ rustix = { version = "1", default-features = false, features = ["std", "event", 
 signal-hook = { version = "0.3", default-features = false, features = ["iterator"] }
 # The handlers of the crash signals (sigaction), and raise.
 libc = "0.2"
+# The doctor extension, built into the program for `paw doctor` (doctor.rs).
+include_dir = "0.7"
 
 # Plugins, and the sound devices of the machine. A BrowserPod pod has
 # neither (web/browserpod/README.md).

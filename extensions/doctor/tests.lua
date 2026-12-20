@@ -130,6 +130,31 @@ test("the doctor's sound system check reads the engine and warns about the null 
   eq(joined:find("latency reported", 1, true) ~= nil, true, "the latencies are listed")
 end)
 
+test("paw doctor says which device no option asked for in each check of a device", function()
+  load()
+  fresh()
+  local none = "paw doctor opened no sound device, because no option asked for one: "
+    .. "`paw doctor --audio auto` checks the output, and `paw doctor --record` the input too"
+  local rows = {
+    { "none", "system", none },
+    { "none", "input", none },
+    { "none", "midi", none },
+    { "none", "dropouts", none },
+    { "output", "dropouts", "not measured: no sound device is open, and only a device drops out" },
+    {
+      "output",
+      "input",
+      "paw doctor opened no input, because no option asked for one: `paw doctor --record` opens it",
+    },
+  }
+  eq(api.engine_get().input_channels, 0, "the engine of the test has no input")
+  for _, row in ipairs(rows) do
+    local devices, id, why = row[1], row[2], row[3]
+    local c = result(run({ only = { id }, unattended = true, devices = devices }), id)
+    eq({ c.status, c.summary }, { "skip", why }, devices .. ": " .. id)
+  end
+end)
+
 test("the doctor's input check sees both channels of the test input", function()
   load()
   null_backend()
@@ -290,6 +315,9 @@ test("the doctor's dropout check runs, reports its numbers and takes its file aw
   load()
   null_backend()
   fresh()
+  local device = doctor.output_is_device
+  T.after(function() doctor.output_is_device = device end)
+  doctor.output_is_device = function() return true end
   local streamed = paw.opt.media_stream
   paw.opt.media_stream = 2
   local r = run({ only = { "dropouts" }, unattended = true })

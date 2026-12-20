@@ -45,3 +45,17 @@ fn a_paw_in_another_folder_loads_the_extensions_in_its_share_folder() {
     assert!(status.success(), "paw ends well");
     assert_eq!(std::fs::read_to_string(&out).expect("the script wrote its result"), "hello hello", "the bundled extensions and the one loaded");
 }
+
+#[test]
+fn a_paw_with_no_share_folder_runs_the_doctor_that_is_built_into_it() {
+    let dir = scratch_in(Path::new(env!("CARGO_TARGET_TMPDIR")), "install-doctor");
+    let program = install(&dir.join("prefix"));
+    let mut paw = sealed_command(program.to_str().expect("a path in UTF-8"), &dir);
+    paw.env_remove("PAW_HOME").current_dir(&dir);
+    paw.args(["doctor", "--clean", "--no-plugins", "--audio", "null", "--only", "system"]);
+    let out = paw.output().expect("paw runs");
+
+    let report = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "the doctor ends well: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(report.contains("The sound system"), "the report has the check that was asked for: {report}");
+}
