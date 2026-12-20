@@ -15,7 +15,7 @@ not read it.
 
 | Path | Holds |
 | --- | --- |
-| `init.lua` | The configuration. paw runs it at the start, and `:reload` runs it again. See [How to configure paw](../how-to/configure-paw.md). |
+| `init.lua` | The configuration. paw runs it at the start, and `:reload` runs it again. With a syntax error, paw runs none of it and uses its defaults. An error while it runs keeps what ran before the error. In both cases one message names the file, the line and the reason. See [How to configure paw](../how-to/configure-paw.md). |
 | `extensions/` | Your extensions, one directory or Lua file each. |
 | `devices/` | Devices written in Lua, one `.lua` file each. paw loads a file again each time that you save it. |
 

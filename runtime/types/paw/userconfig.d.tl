@@ -4,13 +4,11 @@ local record M
   record Outcome
     status: Status
     line: integer
-    ran_to: integer
     message: string
   end
   enum Status
     "ran"
     "stopped"
-    "part"
     "none"
   end
   source: function(path: string): M.Outcome

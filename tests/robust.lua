@@ -222,27 +222,11 @@ test("an error in init.lua is one line that names its line and what did not run"
         .. "so what the rest of it sets, such as options and extensions, is missing",
     },
     {
-      "a syntax error at the end",
+      "a syntax error runs nothing of the file",
       "init_lines = { 1 }\ninit_lines[2] = 2\npaw.opt.x = = y\n",
-      "part",
-      { 1, 2 },
-      ", line 3: unexpected symbol near '='. paw ran lines 1 to 2 and none after them, "
-        .. "so what the rest of it sets, such as options and extensions, is missing",
-    },
-    {
-      "a syntax error inside a table",
-      "init_lines = { 1 }\nlocal t = {\n  a = = 1,\n}\n",
-      "part",
-      { 1 },
-      ", line 3: unexpected symbol near '='. paw ran line 1 and none after it, "
-        .. "so what the rest of it sets, such as options and extensions, is missing",
-    },
-    {
-      "a syntax error on the first line",
-      "init_lines = = { 1 }\n",
       "none",
       nil,
-      ", line 1: unexpected symbol near '='. paw did not run it and uses its defaults",
+      ", line 3: unexpected symbol near '='. init.lua did not run, so paw uses its defaults",
     },
   }
   for _, row in ipairs(rows) do

@@ -3,12 +3,10 @@
 local api = require("paw.api")
 local messages = require("paw.messages")
 local util = require("paw.util")
-local fs = require("paw.fs")
 local lang = require("paw.lang")
 local limit = require("paw.limit")
 
 local record Lua51
-  loadstring: function(string, string): function, string
   xpcall: function(function, function(string): string): boolean, string
 end
 local lua51 = _G as Lua51
@@ -17,20 +15,16 @@ local record M
   --- What a start did with the file, for a message and a test.
   record Outcome
     --- "ran": the whole file; "stopped": it stopped at an error;
-    --- "part": a syntax error, and paw ran the lines before it;
     --- "none": a syntax error, and nothing ran.
     status: Status
     --- The line of the error, when it is in the file.
     line: integer
-    --- The last line that ran, for "part".
-    ran_to: integer
     --- The one line that the user sees, nil for "ran".
     message: string
   end
   enum Status
     "ran"
     "stopped"
-    "part"
     "none"
   end
 end
@@ -46,22 +40,6 @@ local function place(err: string, path: string): integer, string
   return math.tointeger(tonumber(line)), messages.reason(err)
 end
 
---- The longest start of `source` before the line `line` that compiles:
---- its last line and its chunk, or 0 when none does.
-local function lines_before(source: string, line: integer, path: string): integer, function
-  local starts: {integer} = {1}
-  for at in source:gmatch("()\n") do
-    starts[#starts + 1] = at + 1
-  end
-  for last = math.min(line - 1, #starts) as integer, 1, -1 do
-    local chunk = lua51.loadstring(source:sub(1, starts[last + 1] and starts[last + 1] - 1 or #source), "@" .. path)
-    if chunk then
-      return last, chunk
-    end
-  end
-  return 0, nil
-end
-
 --- Run `chunk` as code of the user. The error with its traceback, or nil.
 local function run(chunk: function): string
   local ok, err = lua51.xpcall(limit.untrusted(chunk), messages.traceback)
@@ -74,9 +52,10 @@ end
 
 local LOST = "so what the rest of it sets, such as options and extensions, is missing"
 
---- Run the file `path`. A syntax error in a Lua file runs the lines before
---- it that compile, as an error while it runs leaves the lines before it
---- in effect. Says what did not run in one line.
+--- Run the file `path`, and say in one line what did not run. An error
+--- while it runs leaves the lines before it in effect, as Lua ran them. A
+--- syntax error runs nothing of the file: a start of the file that
+--- compiles can still end inside a statement of many lines.
 function M.source(path: string): M.Outcome
   local name = util.tilde(path)
   local chunk, err = lang.loadfile(path)
@@ -98,27 +77,11 @@ function M.source(path: string): M.Outcome
     return outcome
   end
   local line, reason = place(err, path)
-  local outcome: M.Outcome = {status = "none", line = line, ran_to = 0}
-  local source: string
-  if line and not lang.of(path) then
-    source = fs.read(path)
-  end
-  if source then
-    local last, before = lines_before(source, line, path)
-    if before then
-      outcome.status, outcome.ran_to = "part", last
-      local ran = last == 1 and "line 1 and none after it" or string.format("lines 1 to %d and none after them", last)
-      outcome.message = string.format("%s, line %d: %s. paw ran %s, %s", name, line, reason, ran, LOST)
-      messages.notify(outcome.message, "error")
-      local failed = run(before)
-      if failed then
-        messages.notify(string.format("%s: %s", name, messages.failure(failed)), "error")
-      end
-      return outcome
-    end
-  end
   local where = line and string.format(", line %d", line) or ""
-  outcome.message = string.format("%s%s: %s. paw did not run it and uses its defaults", name, where, reason)
+  local outcome: M.Outcome = {status = "none", line = line}
+  outcome.message = string.format(
+    "%s%s: %s. %s did not run, so paw uses its defaults", name, where, reason, path:match("[^/]*$")
+  )
   messages.notify(outcome.message, "error")
   return outcome
 end
