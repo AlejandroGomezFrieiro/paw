@@ -542,32 +542,20 @@ rules.no_sound = {
   floor = -100,
   check = function(ctx, add, rule)
     if ctx.kind ~= "mix" then return end
-    local any_solo = false
-    for _, id in ipairs(api.part_list()) do
-      any_solo = any_solo or api.part_get(id, "solo")
-    end
-    if any_solo then return end
     for _, peak in ipairs(ctx.result.parts or {}) do
-      if peak.id ~= paw.master.id and peak.peak <= rule.floor then
-        local ok, t = pcall(api.part_get, peak.id)
-        local playing = 0
-        for _, c in ipairs(ok and api.clip_list(peak.id) or {}) do
-          if not c.muted and overlaps(c, ctx.range) then playing = playing + 1 end
-        end
-        if ok and not t.mute and playing > 0 then
-          add({
-            severity = "hint",
-            message = string.format(
-              "%s has %d clip%s here but made no sound",
-              t.name,
-              playing,
-              playing == 1 and "" or "s"
-            ),
-            fix = "it may have no instrument, a bypassed one, or its fader all the way down",
-            beat = ctx.range.start,
-            part = peak.id,
-          })
-        end
+      if peak.id ~= paw.master.id and peak.heard and peak.clips > 0 and peak.peak <= rule.floor then
+        add({
+          severity = "hint",
+          message = string.format(
+            "%s has %d clip%s here but made no sound",
+            api.part_get(peak.id).name,
+            peak.clips,
+            peak.clips == 1 and "" or "s"
+          ),
+          fix = "it may have no instrument, a bypassed one, or its fader all the way down",
+          beat = ctx.range.start,
+          part = peak.id,
+        })
       end
     end
   end,

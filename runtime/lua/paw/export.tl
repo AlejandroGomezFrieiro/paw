@@ -24,6 +24,10 @@ local commands = require("paw.commands")
 local events = require("paw.events")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
+local address = require("paw.address")
+local qf = require("paw.qf")
+local graph = require("paw.graph")
+local lanes = require("paw.lanes")
 local render = require("paw.render")
 local store = require("paw.store")
 local templates = require("paw.templates")
@@ -236,6 +240,7 @@ M.words = {
   {"format=", {"wav", "flac", "mp3", "ogg", "opus", "project"}, "the format, when the target has no ending"},
   {"tail=", {"0", "1", "2", "4"}, "seconds after the end"},
   {"settle=", {"5", "30", "60"}, "seconds to wait for a plugin that is still busy"},
+  {"missing=", {"stop", "skip"}, "skip: export without a plugin that does not load or a sound that is not ready"},
   {"rate=", {"44100", "48000", "96000"}, "sample rate"},
   {"bits=", {"16", "24", "32"}, "sample size; 32 is float"},
   {"dither=", {"true"}, "dither at 16 or 24 bits"},
@@ -951,22 +956,6 @@ local function dynamics_notes(renders: {Render}): {string}
   return notes
 end
 
---- Name in `left_out` each device that did not load, on a part that is
---- not muted: the render leaves it out, as the kernel says when it renders.
-local function unloaded(left_out: {string})
-  for _, id in ipairs(api.part_list()) do
-    local part = api.part_get(id)
-    if not part.mute then
-      for _, d in ipairs(part.devices or {}) do
-        local device = api.device_get(d)
-        if device and device.status == "stopped" and not device.bypass then
-          left_out[#left_out + 1] = (device.name or device.kind) .. " on " .. part.name .. ", did not load"
-        end
-      end
-    end
-  end
-end
-
 --- A note that names the plugins that play in the files of a plan of
 --- stems, with their parts: a built-in device plays the same in each
 --- render, but a plugin can play at random, and then the files differ a
@@ -1276,6 +1265,7 @@ local function file_options(words: {string: string}): render.Options
   return {
     tail = tonumber(words.tail) or 2,
     settle = tonumber(words.settle),
+    missing = words.missing as types.RenderMissing,
     rate = tonumber(words.rate) as integer,
     bits = tonumber(words.bits) as integer,
     dither = words.dither == "true" or nil,
@@ -1433,7 +1423,6 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
   for _, r in ipairs(renders) do
     confirm = confirm or r.replaces
   end
-  unloaded(left_out)
   local notes = #renders > 1 and dynamics_notes(renders) or {}
   local plugins = #renders > 1 and plugins_note()
   if plugins then
@@ -1642,8 +1631,84 @@ local function shown(path: string): string
   return path
 end
 
---- The message at the end of an export: what it wrote, how long, how loud.
-local function summary(done: Last): string, string
+--- The level in dB under which a part that plays clips is silent in a file.
+local SILENT_DB = -100.0
+
+--- Whether the notes of `part` play the instrument of another part: a
+--- wire of notes from one of its lanes to a node or a device of another
+--- part. Its sound is in that part.
+local function plays_elsewhere(part: integer): boolean
+  local own: {integer: boolean} = {}
+  for _, lane in ipairs(lanes.clip_lanes(part)) do
+    own[lane.id] = true
+  end
+  for _, wire in ipairs(graph.project().wires) do
+    if wire.kind == "notes" and wire.from.lane and own[wire.from.lane] then
+      local to = wire.to.device and graph.device_part(wire.to.device) or wire.to.node and graph.part_of(wire.to.node)
+      if to and to ~= part then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+--- Whether a clip of `part` makes sound: a clip that is not MIDI, or a
+--- MIDI clip with notes. Rests and controllers alone make none.
+local function has_sounding_clips(part: integer): boolean
+  for _, clip in ipairs(api.clip_list(part)) do
+    if not clip.muted and (clip.kind ~= "midi" or (clip.note_count or 0) > 0) then
+      return true
+    end
+  end
+  return false
+end
+
+--- The parts that play clips with sound and are heard, but have no sound
+--- in the files of `results`: a muted instrument, a device that does not
+--- pass the sound. Each part once, in the order of the files.
+local function silent_parts(results: {types.RenderResult}): {types.PartPeak}
+  local out: {types.PartPeak} = {}
+  local seen: {integer: boolean} = {}
+  for _, r in ipairs(results) do
+    for _, p in ipairs(r.parts or {}) do
+      local quiet = p.heard and p.clips > 0 and p.peak <= SILENT_DB and not seen[p.id]
+      if quiet and has_sounding_clips(p.id) and not plays_elsewhere(p.id) then
+        seen[p.id] = true
+        out[#out + 1] = p
+      end
+    end
+  end
+  return out
+end
+
+--- Put the silent parts of an export in the quickfix list.
+local function list_silent(silent: {types.PartPeak})
+  local entries: {qf.Item} = {}
+  for _, p in ipairs(silent) do
+    entries[#entries + 1] = {
+      address = address.part(p.id),
+      text = string.format(
+        "%s plays %d clip%s and has no sound in the file", name_of(p.id), p.clips, p.clips == 1 and "" or "s"
+      ),
+      level = "warning",
+    }
+  end
+  qf.set(entries, {title = "silent parts of the export", source = "export"})
+end
+
+--- The words that the message of an export adds for its silent parts.
+local function silent_words(silent: {types.PartPeak}): string
+  local first = name_of(silent[1].id)
+  if #silent == 1 then
+    return first .. " plays clips and is silent (see :copen)"
+  end
+  return string.format("%s and %d more parts play clips and are silent (see :copen)", first, #silent - 1)
+end
+
+--- The message at the end of an export: what it wrote, how long, how
+--- loud, and the parts of `silent`.
+local function summary(done: Last, silent: {types.PartPeak}): string, string
   local results, n = done.results, #done.results
   local peak = 0.0
   local shortest, longest = math.huge, 0.0
@@ -1672,6 +1737,9 @@ local function summary(done: Last): string, string
   local level = "info"
   if how and db > 0 then
     how, level = how .. " (clips)", "warn"
+  end
+  if how and #silent > 0 then
+    how, level = how .. "; " .. silent_words(silent), "warn"
   end
   local parts: {string} = {}
   for _, f in ipairs(done.failed) do
@@ -1706,7 +1774,12 @@ local function finish()
     failed = done.failed,
     cancelled = done.cancelled,
   }
-  local text, level = summary(last)
+  local said = not done.cancelled and #done.failed == 0
+  local silent = said and silent_parts(done.results) or {}
+  local text, level = summary(last, silent)
+  if #silent > 0 then
+    list_silent(silent)
+  end
   last.message = text
   paw.notify(text, level)
   api.ui_redraw()
@@ -1739,7 +1812,9 @@ local function tell_file(step: Step)
   if done > 0 and elapsed >= 1 then
     left = ", about " .. length(elapsed / done * (total - done)) .. " left"
   end
-  paw.notify(string.format("exporting %d of %d: %s%s · <Esc> cancels", done + 1, total, shown(step.render.file), left))
+  paw.notify(
+    string.format("exporting %d of %d: %s%s · <Esc> asks to stop", done + 1, total, shown(step.render.file), left)
+  )
 end
 
 --- Start the next render of the export that runs, or end it.
@@ -1798,11 +1873,28 @@ events.on(
     end
   end
 )
+--- Put the needs that stopped the render of a file in the quickfix list:
+--- each device that did not load, at its address, and each sound that
+--- was not ready.
+local function list_needs(e: kernel.RenderEnd)
+  local entries: {qf.Item} = {}
+  for _, need in ipairs(e.needs) do
+    local where = need.device and address.device(need.device)
+      or need.part and address.part(need.part)
+      or address.render(need.file or e.path)
+    entries[#entries + 1] = {address = where, text = need.what .. ": " .. need.why, level = "error"}
+  end
+  qf.set(entries, {title = "what " .. shown(e.path) .. " needs", source = "export"})
+end
+
 events.on(
   kernel.render_failed,
   function(e: kernel.RenderEnd)
     if ours(e.path) then
       job.failed[#job.failed + 1] = {file = e.path, error = tostring(e.error)}
+      if e.needs and #e.needs > 0 then
+        list_needs(e)
+      end
       start_next()
     end
   end
@@ -1868,6 +1960,45 @@ function M.cancel(): boolean
   end
   return true
 end
+
+--- The payload of the event `escape`: a listener that ended something sets
+--- `cancelled`.
+local record Escaped
+  cancelled: boolean
+end
+
+--- `<Esc>` in normal mode while an export of many files runs: ask before
+--- it stops, as the files that it wrote stay. An export of one file stops
+--- at once, as `:export.cancel` does. While the question shows, `<Esc>`
+--- goes to the question, so a closed question asks again on the next one.
+local escape: events.Event<Escaped> = events.event("escape")
+events.on(
+  escape,
+  function(escaped: Escaped)
+    if not job or job.cancelled or paw.keymap.mode == "c" then
+      return
+    end
+    escaped.cancelled = true
+    local total, done = files_of(job)
+    if total < 2 then
+      M.cancel()
+      return
+    end
+    local asked = job
+    paw.ui.input(
+      {prompt = string.format("stop the export? %d of %d files are written, and they stay (y/n) ", done, total)},
+      function(answer: string)
+        if asked ~= job then
+          paw.notify("the export ended already")
+        elseif tostring(answer):lower():match("^y") then
+          M.cancel()
+        else
+          paw.notify("the export goes on")
+        end
+      end
+    )
+  end
+)
 
 --- What the last export did: `{ plan, results, failed, cancelled, message }`.
 --- `results` holds what `paw.render` gives for each file written. Nil

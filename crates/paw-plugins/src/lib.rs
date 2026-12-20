@@ -14,6 +14,7 @@
 
 pub mod attach;
 mod bytes;
+mod cache;
 pub mod clap;
 mod dirs;
 mod echo;
@@ -23,21 +24,23 @@ mod lv2_patch;
 pub mod presets;
 mod rescan;
 pub mod sandbox;
+mod source;
 pub mod vst3;
 mod window;
 
 pub use dirs::PluginDirs;
 pub use rescan::Rescan;
+pub(crate) use cache::{Cache, Lv2Cache};
+pub(crate) use source::PluginSource;
 pub use window::repair_display_env;
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::OnceLock;
 use std::thread::ThreadId;
 use std::time::UNIX_EPOCH;
 
-use paw_engine::{Category, DeviceFactory, DeviceFormat, DeviceInfo, Event, Registry};
+use paw_engine::{Category, DeviceFormat, DeviceInfo, Event, Registry};
 use paw_types::EventKind;
 use serde::{Deserialize, Serialize};
 
@@ -144,10 +147,9 @@ pub fn add_dir(
     // Only the new directory is looked into; the cache keeps what it knew
     // of the rest, which is why it is not saved (and pruned) here.
     let mut cache = Cache::load(cache_file);
-    // The scan starts from the plugins that are registered already, as a
-    // helper scans the added folder after the others: a VST3 plugin that
-    // is known already is not registered again, and a new one with the
-    // name of another gets the next free kind.
+    // The scan starts from the plugins that are registered already: a
+    // VST3 plugin that is known already is not registered again, and a
+    // new one with the name of another gets the next free kind.
     let mut found = Registry::default();
     for factory in registry.iter().filter(|f| f.info().format.is_plugin()) {
         found.register(factory.clone());
@@ -157,27 +159,22 @@ pub fn add_dir(
     let only = [dir.to_path_buf()];
     scan_in::<clap::Clap>(&mut found, &mut cache, &mut notes, dirs, &only);
     scan_in::<vst3::Vst3>(&mut found, &mut cache, &mut notes, dirs, &only);
-    // Only the factories that the scan made are wrapped and registered.
-    let mut added = Registry::default();
+    // Only the factories that the scan made are registered.
+    let mut kinds = Vec::new();
     for factory in found.iter() {
         let made_now = known
             .get(&factory.info().kind)
             .is_none_or(|was| !Rc::ptr_eq(was, factory));
         if made_now {
-            added.register(factory.clone());
+            kinds.push(factory.info().kind.clone());
+            registry.register(factory.clone());
         }
-    }
-    sandbox::wrap(&mut added, dirs);
-    let mut kinds = Vec::new();
-    for factory in added.iter() {
-        kinds.push(factory.info().kind.clone());
-        registry.register(factory.clone());
     }
     (kinds, notes)
 }
 
 /// One plugin inside a plugin file, as remembered between runs.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Found {
     /// What the format uses to create the plugin: a CLAP id, a VST3 class id.
     pub id: String,
@@ -233,14 +230,9 @@ pub(crate) trait PluginFormat {
     fn list(bundle: &Path, libraries: &[PathBuf]) -> anyhow::Result<Vec<Found>>;
     /// The device kind of a plugin, unique in `registry`.
     fn kind(found: &Found, registry: &Registry) -> String;
-    /// The factory of a plugin found in `bundle`, or `None` when its id is
-    /// not one the format can use. `dirs` gives the folders that the
-    /// plugin's load and presets need.
-    fn factory(
-        info: DeviceInfo,
-        bundle: &Path,
-        dirs: &PluginDirs,
-    ) -> Option<Rc<dyn DeviceFactory>>;
+    /// Where the plugin `info` found in `bundle` is, or `None` when its id
+    /// is not one the format can use.
+    fn source(info: &DeviceInfo, bundle: &Path) -> Option<PluginSource>;
 }
 
 /// Register the plugins of format `F` found where that format is installed:
@@ -270,7 +262,9 @@ pub(crate) fn scan_in<F: PluginFormat>(
         .filter(|info| info.format == F::FORMAT)
         .map(|info| info.id.clone())
         .collect();
+    cache.search(folders);
     for bundle in find_bundles(folders, F::NAME) {
+        let folder = folders.iter().find(|folder| bundle.starts_with(folder));
         let library = match F::library(&bundle) {
             Ok(library) => library,
             Err(reason) => {
@@ -278,7 +272,7 @@ pub(crate) fn scan_in<F: PluginFormat>(
                 continue;
             }
         };
-        match cache.plugins(&library, || {
+        match cache.plugins(&library, folder.map(PathBuf::as_path), || {
             list_apart(F::NAME, &bundle, || F::list(&bundle, &dirs.libraries))
         }) {
             Ok(found) => {
@@ -288,189 +282,15 @@ pub(crate) fn scan_in<F: PluginFormat>(
                     }
                     let kind = F::kind(&plugin, registry);
                     let info = plugin.device_info(kind, F::FORMAT);
-                    if let Some(factory) = F::factory(info, &bundle, dirs) {
+                    if let Some(source) = F::source(&info, &bundle)
+                        && let Some(factory) = sandbox::plugin_factory(info, source, dirs)
+                    {
                         registry.register(factory);
                     }
                 }
             }
             Err(err) => notes.push(format!("{}: {err}", bundle.display())),
         }
-    }
-}
-
-#[derive(Serialize, Deserialize)]
-struct CachedFile {
-    modified: u64,
-    size: u64,
-    /// The plugins in the file, or why it could not be read.
-    plugins: Result<Vec<Found>, String>,
-}
-
-/// What each plugin file contained the last time it was loaded.
-/// The LV2 plugins found last time, and what the bundles they came from
-/// looked like then. LV2 is not scanned per file: lilv reads every bundle's
-/// metadata at once, which with large collections takes over a second.
-#[derive(Clone, Serialize, Deserialize)]
-pub(crate) struct Lv2Cache {
-    /// Every bundle with the latest modification time of it and its files.
-    pub bundles: Vec<(PathBuf, u64)>,
-    pub plugins: Vec<Found>,
-    /// Plugins left out because they need host features this host lacks.
-    pub skipped: usize,
-}
-
-#[derive(Default, Serialize, Deserialize)]
-pub(crate) struct Cache {
-    files: HashMap<PathBuf, CachedFile>,
-    #[serde(default)]
-    pub lv2: Option<Lv2Cache>,
-    #[serde(skip)]
-    changed: bool,
-    #[serde(skip)]
-    seen: Vec<PathBuf>,
-    /// Where the cache is kept, to write it as soon as something is learnt.
-    #[serde(skip)]
-    file: Option<PathBuf>,
-    /// The file being looked into right now, written before it is: if the
-    /// program itself is ended meanwhile, the next start knows which it was.
-    #[serde(default)]
-    scanning: Option<PathBuf>,
-    /// Files passed over because they failed before, by name.
-    #[serde(skip)]
-    skipped: Vec<String>,
-    /// Told each file or folder that the scan looks into because this
-    /// cache does not know it, before it does: a scan that loads plugins
-    /// can take long.
-    #[serde(skip)]
-    progress: Option<ScanProgress>,
-    /// What a thread found in files that this cache does not know, by
-    /// the real path of each: [`Cache::plugins`] takes the answer and
-    /// does not look into the file again.
-    #[serde(skip)]
-    answers: HashMap<PathBuf, Result<Vec<Found>, String>>,
-}
-
-/// What the scan tells each file or folder it looks into.
-type ScanProgress = Box<dyn FnMut(&Path)>;
-
-/// Why a file is passed over that was being looked into when the program ended.
-const ENDED_WHILE_SCANNING: &str = "the program ended while this was looked into";
-
-impl Cache {
-    fn load(file: Option<&Path>) -> Self {
-        let mut cache: Self = file
-            .and_then(|f| std::fs::read(f).ok())
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
-        cache.file = file.map(Path::to_path_buf);
-        // Ended (killed, or the machine went down) in the middle of a file:
-        // that file is counted as failed, and not looked into again unasked.
-        if let Some(path) = cache.scanning.take()
-            && !cache.files.contains_key(&path)
-        {
-            let (modified, size) = stamp(&path);
-            cache.files.insert(
-                path,
-                CachedFile {
-                    modified,
-                    size,
-                    plugins: Err(ENDED_WHILE_SCANNING.into()),
-                },
-            );
-            cache.changed = true;
-            cache.write();
-        }
-        cache
-    }
-
-    /// Write the cache out as it is now.
-    fn write(&self) {
-        let Some(file) = &self.file else { return };
-        if let Some(dir) = file.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Ok(text) = serde_json::to_vec_pretty(self) {
-            // Whole or not at all: a half-written cache would be thrown away.
-            let tmp = file.with_extension("json.tmp");
-            if std::fs::write(&tmp, text).is_ok() {
-                let _ = std::fs::rename(&tmp, file);
-            }
-        }
-    }
-
-    fn save(&mut self, file: Option<&Path>) {
-        // Forget files that are no longer installed.
-        let before = self.files.len();
-        let seen = std::mem::take(&mut self.seen);
-        self.files.retain(|path, _| seen.contains(path));
-        if file.is_none() || (!self.changed && before == self.files.len()) {
-            return;
-        }
-        self.write();
-    }
-
-    /// Tell the progress of the scan that it looks into `path` now.
-    pub(crate) fn looking_into(&mut self, path: &Path) {
-        if let Some(progress) = &mut self.progress {
-            progress(path);
-        }
-    }
-
-    /// Note that the cache must be written out.
-    pub(crate) fn mark_changed(&mut self) {
-        self.changed = true;
-    }
-
-    /// Whether the cache knows the file `real` as it is now.
-    fn knows(&self, real: &Path) -> bool {
-        let (modified, size) = stamp(real);
-        self.files.get(real).is_some_and(|known| (known.modified, known.size) == (modified, size))
-    }
-
-    /// The plugins in `path`, calling `scan` only if the file is new or has
-    /// changed since it was last scanned.
-    pub(crate) fn plugins(
-        &mut self,
-        path: &Path,
-        scan: impl FnOnce() -> anyhow::Result<Vec<Found>>,
-    ) -> Result<Vec<Found>, String> {
-        // Key by the real file: plugin directories are often full of links.
-        let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        let (modified, size) = stamp(&real);
-        self.seen.push(real.clone());
-        if let Some(known) = self.files.get(&real)
-            && (known.modified, known.size) == (modified, size)
-        {
-            if known.plugins.is_err() {
-                let name = real.file_name().unwrap_or_default().to_string_lossy();
-                self.skipped.push(name.into_owned());
-            }
-            return known.plugins.clone();
-        }
-        let plugins = match self.answers.remove(&real) {
-            Some(answer) => answer,
-            None => {
-                self.looking_into(&real);
-                self.scanning = Some(real.clone());
-                self.write();
-                let plugins = scan().map_err(|err| format!("{err:#}"));
-                self.scanning = None;
-                plugins
-            }
-        };
-        self.changed = true;
-        self.files.insert(
-            real,
-            CachedFile {
-                modified,
-                size,
-                plugins: plugins.clone(),
-            },
-        );
-        // Kept at once: looking into a file can take long, and what was
-        // learnt should outlast whatever happens with the next one.
-        self.write();
-        plugins
     }
 }
 
@@ -522,13 +342,6 @@ pub fn scan_main(args: &[String], dirs: &PluginDirs) -> i32 {
     0
 }
 
-/// A file's modification time (seconds since the epoch) and size, as the
-/// list of plugins keeps them, or zeros.
-fn stamp(path: &Path) -> (u64, u64) {
-    let stamp = paw_engine::helper::FileStamp::of(path).unwrap_or_default();
-    (stamp.modified.as_secs(), stamp.len)
-}
-
 /// Seconds since the epoch at which a file was last modified, or 0.
 pub(crate) fn mtime(path: &Path) -> u64 {
     std::fs::metadata(path)
@@ -542,7 +355,7 @@ pub(crate) fn mtime(path: &Path) -> u64 {
 /// subdirectories but not inside matches. The entries come in the order of
 /// `dirs`, and in the order of their paths in each. So the first folder
 /// wins where two plugins share an id or a name, and a folder added later
-/// never changes the kinds of the plugins found before it: a helper process,
+/// never changes the kinds of the plugins found before it: a new start,
 /// which scans all folders at once, gives the kinds that the adds gave. An
 /// entry found two times comes once, at its first place.
 pub(crate) fn find_bundles(dirs: &[PathBuf], extension: &str) -> Vec<PathBuf> {
@@ -888,7 +701,7 @@ mod tests {
         std::fs::create_dir_all(library.parent().unwrap()).unwrap();
         std::fs::write(&library, b"never loaded").unwrap();
         let real = std::fs::canonicalize(&library).unwrap();
-        let (modified, size) = stamp(&real);
+        let (modified, size) = cache::stamp(&real);
         let found = Found {
             id: id.into(),
             name: name.into(),
@@ -900,10 +713,11 @@ mod tests {
         let mut cache = Cache::load(Some(cache_file));
         cache.files.insert(
             real,
-            CachedFile {
+            cache::CachedFile {
                 modified,
                 size,
                 plugins: Ok(vec![found]),
+                folder: Some(dir.to_path_buf()),
             },
         );
         cache.lv2 = Some(Lv2Cache {
@@ -927,9 +741,9 @@ mod tests {
             .collect()
     }
 
-    /// The VST3 kinds that a helper process finds with `dirs`: it registers
-    /// the plugins in a new registry.
-    fn helper_kinds(cache_file: &Path, dirs: &PluginDirs) -> Vec<(String, String)> {
+    /// The VST3 kinds that a new start finds with `dirs`: it registers the
+    /// plugins in a new registry.
+    fn start_kinds(cache_file: &Path, dirs: &PluginDirs) -> Vec<(String, String)> {
         let mut helper = Registry::default();
         register(&mut helper, Some(cache_file), dirs, |_| {});
         vst3_kinds(&helper)
@@ -958,7 +772,7 @@ mod tests {
     }
 
     #[test]
-    fn a_rescan_gives_each_plugin_the_kind_that_a_helper_gives_it() {
+    fn a_rescan_gives_each_plugin_the_kind_that_a_new_start_gives_it() {
         let root = tempfile::tempdir().unwrap();
         let cache_file = root.path().join("plugins.json");
         known_vst3(&root.path().join("vst3"), &cache_file, "Same", ONE);
@@ -973,12 +787,12 @@ mod tests {
 
         let kinds = vst3_kinds(&registry);
         assert_eq!(kinds, [("vst3:Same".to_string(), ONE.to_string())], "the plugin once");
-        assert_eq!(kinds, helper_kinds(&cache_file, &dirs), "as a helper names it");
+        assert_eq!(kinds, start_kinds(&cache_file, &dirs), "as a new start names it");
         assert!(registry.get("synth").is_some(), "the built-in devices stay");
     }
 
     #[test]
-    fn a_plugin_in_an_added_folder_gets_the_kind_that_a_helper_gives_it() {
+    fn a_plugin_in_an_added_folder_gets_the_kind_that_a_new_start_gives_it() {
         let root = tempfile::tempdir().unwrap();
         let cache_file = root.path().join("plugins.json");
         let (usual, added) = (root.path().join("vst3"), root.path().join("extension"));
@@ -998,8 +812,8 @@ mod tests {
         assert_eq!(kinds, ["vst3:Same (2)"], "the new plugin only ({notes:?})");
         assert_eq!(
             vst3_kinds(&registry),
-            helper_kinds(&cache_file, &dirs),
-            "each kind names the plugin that a helper makes of it"
+            start_kinds(&cache_file, &dirs),
+            "each kind names the plugin that a new start makes of it"
         );
     }
 }

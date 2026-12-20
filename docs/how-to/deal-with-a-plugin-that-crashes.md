@@ -23,6 +23,19 @@ Press `o` again when you want to try it later.
 If a plugin does not answer for two seconds, it hangs, and paw stops it.
 The plugin then shows as stopped, and you can use the same steps.
 
+## Plugins did not load when the project opened
+
+When the last plugin ends its load, a message says how many are ready and
+how many stopped, for example `28 devices are ready, 2 stopped`.
+
+1. Type `:copen` to see each plugin that did not load and why, for
+   example that it did nothing for 45 seconds while it loaded its state.
+2. Type `:plugins.restart` to try each of them again. They load in the
+   background, and a message says how many run when the last ends.
+
+If a plugin's file is gone, install the plugin again before you restart
+it.
+
 ## A project does not open because of a plugin
 
 1. Open the project with its plugins offline:

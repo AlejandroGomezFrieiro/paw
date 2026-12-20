@@ -152,7 +152,7 @@ command(
     local failed: string
     for _, device in ipairs(chosen and {chosen} or part and part:devices() or {}) do
       local d = device:get()
-      if d.stopped or d.missing or chosen then
+      if d.status == "stopped" or d.status == "failed" or d.missing or chosen then
         local ok, err = pcall(device.restart, device) as (boolean, string)
         if ok then
           started = started + 1
@@ -186,7 +186,9 @@ command(
 --- that does not run reports no editor, so its status comes first.
 local function no_window(device: paw.Device): string
   local name = device.name
-  if device.status == "stopped" then
+  if device.status == "failed" then
+    return name .. " is not loaded: " .. tostring(device.why) .. ". `:device.restart` tries again"
+  elseif device.status == "stopped" then
     return name .. " is not loaded: " .. (device.stopped or "it stopped") .. ". `:device.restart` tries again"
   elseif device.status == "missing" then
     return name .. " is not loaded: the plugin is not installed on this machine"

@@ -634,7 +634,10 @@ local function status_mark(d: types.Device): StatusMark
   if status == "missing" then
     return {text = "not installed", style = "Error", icon = "warning"}
   end
-  if d.stopped or d.missing then
+  if status == "failed" then
+    return {text = "did not load: gR restarts", style = "Error", status = "failed", icon = "warning"}
+  end
+  if d.stopped or status == "stopped" then
     return {text = "stopped: gR restarts", style = "Error", status = "stopped", icon = "warning"}
   end
 end

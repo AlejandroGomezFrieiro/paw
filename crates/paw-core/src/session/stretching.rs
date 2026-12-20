@@ -17,7 +17,6 @@
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
-use crate::session::deadline::Deadline;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,6 +25,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::document::{ClipChange, check_pitch, check_ratio, check_tempo, check_warp};
 use super::{Change as _, ClipKind, Session};
+use super::render::{Need, State};
 use crate::model::{Clip, ClipContent, Id, Project, Timebase};
 use crate::peaks::{self, Span};
 use crate::sync::{Ask, PlayedKey};
@@ -507,31 +507,60 @@ impl Session {
         self.doc.checkpoint(self.clock.now, crate::clock::unix_seconds());
     }
 
-    /// Wait up to `limit` until each sound file that `project` plays at
-    /// `rate` is decoded, or could not be, so that a render plays none of
-    /// them as silence. A short file is decoded here. A long file asks
-    /// again for its decode at `rate` after each end of a decode: a decode
-    /// of it at another rate (for the engine, say) runs first. The wait is
-    /// for the end of a decode, not a sleep.
-    pub(super) fn await_decodes(&mut self, project: &Project, rate: u32, limit: Duration) -> Result<()> {
-        let files = sound_files(project, |_| true);
-        let deadline = Deadline::after(limit);
-        loop {
-            let mut missing = false;
-            for file in &files {
-                let played = self.sounds.audio.get(file, rate, self.clock.now, &mut self.doc.warnings);
-                missing |= played.is_none() && !self.sounds.audio.unreadable(file);
-            }
-            if !missing {
-                return Ok(());
-            }
-            if self.poll_decodes() {
-                continue;
-            }
-            if !deadline.left().is_some_and(|left| self.sounds.audio.decodes.wait_for_an_end(Some(left))) {
-                bail!("the long sound files are still being decoded");
-            }
+    /// The sounds of a span of `project` at `rate` as its needs: each sound
+    /// file that it plays, decoded at `rate`, then each version of a
+    /// stretched or edited clip. What is missing is asked for: a decode
+    /// apart, a hash in the background, a bake. Each rings the loop when it
+    /// ends. Never waits. A file that cannot be read is met: the span plays
+    /// it as silence, and its decode said why.
+    pub(super) fn sound_needs(&mut self, project: &Project, rate: u32) -> Vec<(Need, State)> {
+        let mut files: Vec<std::path::PathBuf> = sound_files(project, |_| true).into_iter().collect();
+        files.sort_unstable();
+        let mut needs = Vec::with_capacity(files.len());
+        let mut decoded = true;
+        for file in files {
+            let played = self.sounds.audio.get(&file, rate, self.clock.now, &mut self.doc.warnings);
+            let ready = played.is_some() || self.sounds.audio.unreadable(&file);
+            decoded &= ready;
+            needs.push((Need::Sound(file), if ready { State::Met } else { State::Working }));
         }
+        if !decoded {
+            return needs;
+        }
+        let keys = wanted(project, rate, &self.sounds.sources);
+        let unhashed: Vec<std::path::PathBuf> = keys.iter().filter(|key| key.source.is_none()).map(|key| key.file.clone()).collect();
+        if !unhashed.is_empty() {
+            self.sounds.sources.notice(unhashed.iter().map(std::path::PathBuf::as_path));
+            needs.extend(unhashed.into_iter().map(|file| (Need::Stretch(file), State::Working)));
+            return needs;
+        }
+        for key in &keys {
+            self.sounds.audio.stretched(key, self.clock.now, &mut self.doc.warnings);
+        }
+        self.sounds.audio.upkeep.exporting.extend(keys.iter().cloned());
+        for key in &keys {
+            let making = self.sounds.audio.renders.making(std::iter::once(key));
+            needs.push((Need::Stretch(key.file.clone()), if making { State::Working } else { State::Met }));
+        }
+        self.doc.warnings.append(&mut self.sounds.audio.renders.failures);
+        needs
+    }
+
+    /// Wait at most `limit` for the end of one decode or one bake, and take
+    /// in what ended: for a span that waits on the kernel thread. Gives
+    /// false when none ended in that time.
+    pub(super) fn wait_for_a_sound(&mut self, limit: Duration) -> bool {
+        if self.poll_decodes() {
+            return true;
+        }
+        let wants = self.bake_wants();
+        if self.sounds.audio.renders.poll(&wants, Duration::ZERO, self.clock.now) {
+            return true;
+        }
+        if !self.sounds.audio.decodes.is_empty() {
+            return self.sounds.audio.decodes.wait_for_an_end(Some(limit));
+        }
+        self.sounds.audio.renders.wait_for_an_end(Some(limit))
     }
 
     /// Whether each sound that a render of `project` at `rate` plays is
@@ -563,52 +592,6 @@ impl Session {
         }
         self.sounds.audio.upkeep.exporting.extend(keys.iter().cloned());
         !self.sounds.audio.renders.making(keys.iter())
-    }
-
-    /// Wait up to `limit` for every version `project`'s clips play at
-    /// `rate`: for rendering, which needs them all. They are made before
-    /// the rest, and pinned in the cache while the render runs.
-    pub(super) fn await_stretches(
-        &mut self,
-        project: &Project,
-        rate: u32,
-        limit: Duration,
-    ) -> Result<()> {
-        // A render cannot wait for the background hashing: its files are
-        // hashed now, so that each stretched clip has a key.
-        let files: Vec<std::path::PathBuf> = project
-            .all_parts()
-            .flat_map(|t| t.clips.iter().chain(&t.cues))
-            .filter_map(|c| match c.playable() {
-                Some(ClipContent::Audio { file, .. }) => Some(file.clone()),
-                _ => None,
-            })
-            .collect();
-        let changed = self.sounds.sources.complete(files.iter().map(std::path::PathBuf::as_path));
-        if !changed.is_empty() {
-            self.tell_changed(changed);
-        }
-        let keys = wanted(project, rate, &self.sounds.sources);
-        if keys.is_empty() {
-            return Ok(());
-        }
-        for key in &keys {
-            self.sounds.audio.stretched(key, self.clock.now, &mut self.doc.warnings);
-        }
-        self.sounds.audio.upkeep.exporting.extend(keys.iter().cloned());
-        let deadline = Deadline::after(limit);
-        loop {
-            let wants = self.bake_wants();
-            self.sounds.audio.renders.poll(&wants, Duration::ZERO, self.clock.now);
-            if !self.sounds.audio.renders.making(keys.iter()) {
-                break;
-            }
-            if !deadline.left().is_some_and(|left| self.sounds.audio.renders.wait_for_an_end(Some(left))) {
-                bail!("the stretched clips are still being made");
-            }
-        }
-        self.doc.warnings.append(&mut self.sounds.audio.renders.failures);
-        Ok(())
     }
 
     /// An audio clip's waveform as [`clip_peaks`](Self::clip_peaks) gives
@@ -759,7 +742,9 @@ mod tests {
         let engine = session.engine.handle.sample_rate as u32;
         let rate = if engine == 22_050 { 32_000 } else { 22_050 };
         let project = session.doc.project.clone();
-        session.await_decodes(&project, rate, Duration::from_secs(600)).unwrap();
+        while session.sound_needs(&project, rate).iter().any(|(_, state)| *state != State::Met) {
+            assert!(session.wait_for_a_sound(Duration::from_secs(600)), "a decode ends");
+        }
         let played = session.sounds.audio.get(&wav, rate, session.clock.now, &mut Vec::new()).expect("decoded at the render's rate");
         assert_eq!(played.sample_rate, rate);
     }

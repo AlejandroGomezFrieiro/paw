@@ -25,6 +25,7 @@ local record M
   builtin_names: {string: {integer: string}}
   scanned: events.Event<Scanned>
   add_dir: function(dir: string, name?: string): types.PluginDir
+  restart: function(): integer
   attach: function(path: string): string, string
   remove_dir: function(dir: string)
   note_names: function(device: integer): {integer: string}

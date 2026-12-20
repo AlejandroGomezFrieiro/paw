@@ -205,6 +205,7 @@ local default: Config = {
     b = {},
     c = {
       "macro",
+      "loading",
       "transport",
       "clock",
       "tempo",
@@ -588,12 +589,15 @@ spec(
   {
     update = {every = 250},
     fn = function(ctx: Context): StatusText
-      local job = api.render_status()
+      local job = paw.render.status()
       if not job then
         return nil
       end
       local width = ctx.width
       local pct = string.format("%d%%", math.floor(job.fraction * 100))
+      if job.stage == "preparing" and job.needs then
+        pct = string.format("getting ready %d/%d", job.needs.met, job.needs.total)
+      end
       local file = tostring(job.path):match("([^/]+)$") or tostring(job.path)
       local verb = job.stage == "encoding" and "encoding" or "rendering"
       local batch = paw.render.batch
@@ -603,7 +607,8 @@ spec(
         file = batch.label or file
         count = batch.total > 1 and (batch.index .. "/" .. batch.total .. " ") or ""
       end
-      local text = width >= 120 and (verb .. " " .. count .. file .. " " .. pct .. " · <Esc> cancels")
+      local stop = count ~= "" and "<Esc> asks to stop" or "<Esc> cancels"
+      local text = width >= 120 and (verb .. " " .. count .. file .. " " .. pct .. " · " .. stop)
         or width >= 80 and (verb:sub(1, 6) .. " " .. count .. pct .. " · <Esc>")
         or (verb:sub(1, 6) .. " " .. pct)
       return {{text, "StatusRec"}}
@@ -618,6 +623,20 @@ spec(
     fn = function(ctx: Context): StatusText
       local text = pack.status(ctx.width)
       return text and {{text, "StatusRec"}} or nil
+    end,
+  }
+)
+
+-- The plugins that load after an open or a restart: how many ended, of all.
+spec(
+  "loading",
+  {
+    fn = function(): StatusText
+      local p = paw.loading and paw.loading.progress()
+      if not p or p.left == 0 then
+        return nil
+      end
+      return {{string.format("loading %d/%d", p.done, p.done + p.left), "StatusLine"}}
     end,
   }
 )
