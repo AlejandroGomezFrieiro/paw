@@ -50,8 +50,8 @@ The motion keys only move, in every view. In **M**, `h` `l` are the columns (str
 | `p` `P` | paste after the clip (parts below), at the cursor (parts above) | after the note, at the cursor |
 | `&` `S` `J` `~` | repeat, split, join, mute the clip | |
 | `H` `L` `<A-h>` `<A-l>` | move the clip, shorten and lengthen it | move the note, shorten and lengthen it |
-| `+` `-` `<C-a>` `<C-x>` | part volume (`6<C-x>` six dB down) | the note's pitch (`12<C-a>` an octave up) |
-| `{` `}` | pan | velocity |
+| `+` `-` `<C-a>` `<C-x>` | on a MIDI clip the pitch of its notes, on an audio clip its gain in dB, on a cell with no clip the part volume (`6<C-x>` six dB down) | the note's pitch (`12<C-a>` an octave up) |
+| `{` `}` | on a MIDI clip the velocity of its notes, on a cell with no clip the pan of the part | velocity |
 | `<CR>` | open the clip in R, or an audio clip in the [audio clip view](audio-clip-view.md) | add or remove a note |
 | `gh` | | hear the pitch |
 | `ga` `gE` | | edit the clip of another part's note under the cursor instead; edit it too, or no longer |

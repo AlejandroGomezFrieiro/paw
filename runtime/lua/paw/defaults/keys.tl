@@ -1485,7 +1485,7 @@ for _, lhs in ipairs({"ih", "ah"}) do
       if lhs == "ih" then
         return region_of(notes, chord, nil, true)
       end
-      -- `ac`: the chord as the harmony reads it (a broken chord too): every
+      -- `ah`: the chord as the harmony reads it (a broken chord too): every
       -- note that starts while it holds, in the phrase of the chord. Where
       -- no chord is read, the notes that sound with these.
       local s0, s1, e1 = math.huge, -math.huge, -math.huge

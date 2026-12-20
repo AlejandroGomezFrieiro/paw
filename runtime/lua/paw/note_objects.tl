@@ -1,5 +1,5 @@
 -- The musical objects of a clip's notes, for the text objects of the piano
--- roll (`in` `ic` `ip` `iv` `i=` and their `a` forms): the note, the chord,
+-- roll (`in` `ih` `ip` `iv` `i=` and their `a` forms): the note, the chord,
 -- the phrase, the voice and the pitch. Each function takes the notes in
 -- the order the roll keeps them (by start, lower pitches first) and gives
 -- the notes of the object. `region` makes a region of `paw.keymap` that
