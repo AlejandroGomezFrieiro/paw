@@ -153,9 +153,10 @@ for word in ("the and you my is are be to of in it that this was with your for o
 ) do
   COMMON_WORDS.EN[word] = true
 end
-for word in ("el los las de que en una tu es por con se lo del te su para como mas pero noche amor corazon"):gmatch(
-  "%S+"
-) do
+for word in (
+  "el los las de que en una tu es por con se lo del te su para como mas pero noche amor corazon y soy eres somos "
+    .. "estoy mar sol luna vida cielo siempre nunca quiero todo nada donde cuando hoy ayer"
+):gmatch("%S+") do
   COMMON_WORDS.ES[word] = true
 end
 
@@ -167,6 +168,12 @@ local SPANISH_LETTERS = {"á", "é", "í", "ó", "ú", "ü"}
 --- Letters that only Spanish has: `ñ` and the marks that open a question
 --- or an exclamation. A word with one counts as two words of Spanish.
 local SPANISH_MARKS = {"ñ", "¿", "¡"}
+
+--- Ends of Spanish words that English words of four letters or more do
+--- not have, and the fewest letters of a word that one counts in.
+local SPANISH_ENDS: {{string, integer}} = {
+  {"mos", 4}, {"cion", 5}, {"dad", 4}, {"ando", 5}, {"iendo", 6}, {"ea", 5},
+}
 
 --- Groups of letters that English words have and Spanish words do not.
 local ENGLISH_LETTERS = {"th", "sh", "w", "k", "ck", "ee", "oo"}
@@ -191,6 +198,11 @@ local function word_points(word: string): number, number
   end
   if COMMON_WORDS.ES[word] then
     es = math.max(es, 1)
+  end
+  for _, ending in ipairs(SPANISH_ENDS) do
+    if #word >= ending[2] and word:sub(-#ending[1]) == ending[1] then
+      es = math.max(es, 1)
+    end
   end
   if COMMON_WORDS.EN[word] then
     en = 1

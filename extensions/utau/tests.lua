@@ -500,7 +500,8 @@ test("utau: English lyrics on a Japanese phonemizer give a warning and one quick
   eq(#entries, 2, "love and zón (Latin letters with an accent) have an entry, ka reads as kana")
   eq(
     entries[1],
-    "lyric-language: `love` is in Latin letters, and the phonemizer reads Japanese: `:utau.phonemizer` changes it"
+    "lyric-language: `love` is in Latin letters, and the phonemizer reads Japanese: select its notes and type"
+      .. " `:note.set po=ArpasingPhonemizer`, or `:utau.phonemizer` for the part"
   )
   eq(
     paw.ui.message.text:match("^utau: Lead: 2 notes cannot be sung") ~= nil,
@@ -820,7 +821,8 @@ test(
     local function says(word)
       return "lyric-language: `"
         .. word
-        .. "` is Spanish, and the phonemizer reads English: `:utau.phonemizer` changes it"
+        .. "` is Spanish, and the phonemizer reads English: select its notes and type"
+        .. " `:note.set po=DiffSingerSpanishPhonemizer`, or `:utau.phonemizer` for the part"
     end
     eq(
       utau_problems("lyric%-language"),
@@ -851,7 +853,9 @@ local LANGUAGE_GUESSES = {
   { "my café", nil },
   { "José", nil },
   { "Beyoncé is all I want", nil },
-  { "hoy soy muy", nil },
+  { "hoy soy muy", "ES" },
+  { "somos la marea", "ES" },
+  { "una idea", nil },
   { "y", nil },
   { "te amor de corazón", "ES" },
   { "amor corazón", "ES" },
