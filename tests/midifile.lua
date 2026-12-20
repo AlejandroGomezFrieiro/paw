@@ -547,6 +547,57 @@ test(":export writes the project as a format 1 MIDI file with its tempo map, and
 end)
 
 test(
+  ":export of a song puts each part on a channel of its own and drums on 10, with the keys and sections of the song",
+  function()
+    start()
+    for _, name in ipairs({ "Strings", "Brass", "Drums" }) do
+      local part = paw.add_part({ name = name })
+      part:add_device("synth")
+      part:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+    end
+    T.sine_wav(T.scratch .. "/toll.wav", 1, 440)
+    paw.add_part({ name = "Toll" }):add_clip({ start = 4, file = T.scratch .. "/toll.wav" })
+    paw.harmony.set_key("D minor")
+    paw.harmony.set_key("E minor", 8)
+    paw.regions.add(4, 4, "Verse")
+    paw.regions.add(12, 4, "Bridge", { key = "G major" })
+    local path = T.scratch .. "/song-channels.mid"
+    T.keys(":export " .. path .. "<CR>")
+    local f = assert(smf.read(path))
+    local channels = {}
+    for i = 2, #f.tracks do
+      channels[#channels + 1] = f.tracks[i].name .. ":" .. f.tracks[i].notes[1].channel
+    end
+    eq(table.concat(channels, " "), "Strings:0 Brass:1 Drums:9", "a channel for each part, drums on 10")
+    local keys = {}
+    for _, k in ipairs(f.keys) do
+      keys[#keys + 1] = k.tick / f.ppq .. ":" .. k.sharps .. ":" .. tostring(k.minor)
+    end
+    eq(
+      table.concat(keys, " "),
+      "0:-1:true 8:1:true 12:1:false 16:1:true",
+      "the key of the song from the start, its changes, the key of a region"
+    )
+    local markers = {}
+    for _, m in ipairs(f.markers) do
+      markers[#markers + 1] = m.tick / f.ppq .. ":" .. m.text
+    end
+    eq(table.concat(markers, " "), "4:Verse 12:Bridge", "the sections as markers")
+    local lost = {}
+    for _, l in ipairs(smf.last_export.losses) do
+      lost[#lost + 1] = l.level .. " " .. l.what
+    end
+    table.sort(lost)
+    eq(
+      table.concat(lost, "; "),
+      "info Brass: Synth; info Drums: Synth; info Strings: Synth; warning Toll: 1 audio clip",
+      "what the file leaves out"
+    )
+    eq(paw.ui.message.text:find("left out Toll: 1 audio clip", 1, true) ~= nil, true, paw.ui.message.text)
+  end
+)
+
+test(
   ":export of MIDI takes the range, each=part and each=clip, writes .midi2 as kept, and refuses words of sound",
   function()
     start()

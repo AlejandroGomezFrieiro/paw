@@ -291,9 +291,11 @@ The limits page lists what paw does not do, and the known limits of what it does
   - A format 1 part that plays on several channels stays one part. Each
     note keeps its channel in `meta.channel`, and paw merges the controls.
   - A melodic part gets no instrument. Only channel 10 gets the drum kit.
-  - `:export` writes only MIDI clips. It writes a looped clip one time, a
-    tempo ramp as steps a sixteenth apart, and every control on the channel
-    of its part. It does not write the bend and controllers of a note
+  - `:export` writes only MIDI clips, and lists the audio clips, the
+    blocks of subprojects and the devices that it leaves out. It writes a
+    looped clip one time, a tempo ramp as steps a sixteenth apart, and
+    every control on the channel of its part. A MIDI file has 16
+    channels: from the 16th part that is not drums, parts share a channel. It does not write the bend and controllers of a note
     (MIDI 2.0).
 - Cues and the clip launcher:
   - No follow actions (a clip that launches the next clip, or a random

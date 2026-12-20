@@ -354,8 +354,12 @@ A `bitrate` is constant for MP3, and the target for Opus and Vorbis.
 
 A target that ends in `.mid` (or `.midi`, `.smf`, `.kar`) writes a
 Standard MIDI file of type 1. The file has the tempo map, the time
-signatures, the marks of the song as marker events (a mark of kind `cue`
-as a cue point, `FF 07`), and one part for each part with notes. A
+signatures, the key of the song from its start and each key change, the
+marks of the song and the start of each region as marker events (a mark
+of kind `cue` as a cue point, `FF 07`), and one part for each part with
+notes. Each part plays on a channel of its own, in the order of the
+parts, and a drum part plays on channel 10. The quickfix list names what
+the file leaves out: audio clips, blocks of subprojects and devices. A
 target that ends in `.midi2` writes one clip as the project keeps it (see
 [MIDI clip files](project-files.md#midi-clip-files)).
 

@@ -93,12 +93,21 @@ local record M
     opening: boolean
   end
 
+  record Loss
+    level: string
+    group: string
+    what: string
+    why: string
+    part: integer
+  end
+
   record Lost
     times: integer
     values: integer
     dropped: integer
     keys: integer
     waits: {string}
+    losses: {Loss}
   end
 
   record ImportOptions
