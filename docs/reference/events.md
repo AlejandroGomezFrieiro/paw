@@ -125,6 +125,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `editor.opened` | `{ editor, clip }` | an editor of placement view opened a clip in its window | `paw.editor.opened` |
 | `exit` | `{}` | the program will stop | `paw.events.exit` |
 | `harmony.changed` | `{ provider }` | the chords that paw hears changed | `paw.harmony.changed` |
+| `key.changed` | `{ key }` | `:key` set or cleared the key of the song | `require("paw.harmony.keys").changed` |
 | `lanes.changed` | `{}` | the lanes shown (automation or takes) changed | `paw.lanes.changed` |
 | `lsp.analysis` | `{ clip, client }` | the analysis of a clip arrived from a language server | `paw.lsp.analysed` |
 | `lsp.status` | `{ client, status, document }` | a language server started, failed or stopped | `paw.lsp.status_changed` |

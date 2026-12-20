@@ -388,6 +388,58 @@ test("harmony: the project's key wins over the one read, and is kept in the proj
   eq(H.key(0).name, "A minor", "read again")
 end)
 
+test(
+  "harmony: :key, :key.remove and :key.move take the change at the place, say what goes on, and are one undo step each",
+  function()
+    T.start()
+    -- 4/4: bar 17 starts at beat 64, bar 77 at 304, bar 85 at 336, bar 101 at 400 and bar 110 at 436.
+    H.set_key("C major")
+    api.project_set({ key_changes = { { beat = 336, key = "A minor" }, { beat = 400, key = "C major" } } })
+    paw.regions.add(436, 8, "Coda", { key = "E minor" })
+    api.undo_checkpoint()
+    local function written()
+      local out = { tostring(api.project_get().key) }
+      for _, k in ipairs(H.key_changes()) do
+        out[#out + 1] = k.key .. "@" .. k.beat
+      end
+      return table.concat(out, " ")
+    end
+    local before = written()
+    local rows = {
+      { ":key", "key: C major, then A minor from 85.1.00 and C major from 101.1.00" },
+      { ":key D minor", "key: D minor", "D minor A minor@336 C major@400" },
+      { ":key off", "key cleared", "nil A minor@336 C major@400" },
+      { ":key E minor at 17", "key: E minor from 17.1.00", "C major E minor@64 A minor@336 C major@400" },
+      {
+        ":key.remove 85",
+        "removed the key change to A minor at 85.1.00: C major from 1.1.00 goes on",
+        "C major C major@400",
+      },
+      {
+        ":key.move 77 85",
+        "moved the key change to A minor from 85.1.00 to 77.1.00",
+        "C major A minor@304 C major@400",
+      },
+      {
+        ":key.remove 89",
+        "no key change in bar 89. The nearest: A minor at 85.1.00, C major at 101.1.00. :key.remove 85.1 removes the one at 85.1",
+      },
+      { ":key.remove 110", "the key E minor at 110.1.00 comes from the region Coda: :region.set Coda key= removes it" },
+    }
+    for _, row in ipairs(rows) do
+      local line, message, after = row[1], row[2], row[3]
+      if not after and line ~= ":key" then T.expect_error(message:sub(1, 12)) end
+      T.keys(line .. "<CR>")
+      eq(paw.ui.message.text, message, line)
+      eq(written(), after or before, line .. ": the key and the key changes after it")
+      if after then
+        T.keys("u")
+        eq(written(), before, line .. ": one u puts them back")
+      end
+    end
+  end
+)
+
 test("harmony: with no project key a key change at the start spells the chords in its key", function()
   fresh()
   chords("Piano", { { "F#3 A#3 C#4", 4 }, { "B2 D#3 F#3", 4 } })

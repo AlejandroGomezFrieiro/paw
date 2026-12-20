@@ -31,11 +31,21 @@ A melody alone, with one note on each beat, gives no chords, and the chord befor
 
 ## Keys
 
-The reading finds major and minor keys on all twelve tonics. A key changes only where the new key is established, usually at its dominant. A key that you set with `:key D minor` replaces the key that paw reads, in all of paw, except where a key change that you wrote applies (see below). The project keeps the key as `key` in its `project.toml` (`key = "D minor"`), and undo applies to it. The `:key` command comes with the musicops extension, and in Lua you use `paw.harmony.set_key`.
+The reading finds major and minor keys on all twelve tonics. A key changes only where the new key is established, usually at its dominant. A key that you set with `:key D minor` replaces the key that paw reads, in all of paw, except where a key change that you wrote applies (see below). The project keeps the key as `key` in its `project.toml` (`key = "D minor"`), and undo applies to it. In Lua, you use `paw.harmony.set_key`.
 
 ## Key changes that you write
 
 A key change is a key from a beat on. The project keeps the key changes in its `project.toml` as `key_changes`, next to `key`. The pencil's `mk` writes one, and `:key D minor at 17` writes one at bar 17 in one undo step. In Lua, `paw.harmony.set_key("D minor", 64)` writes one at beat 64. A region can have a `key` field too, for example `paw.regions.add(32, 16, "Verse", { key = "E minor" })`, and its key holds over its time until a key change inside it changes the key.
+
+| Command | Effect |
+| --- | --- |
+| `:key` | Shows the key of the song and each key change, such as `key: C major, then A minor from 85.1.00 and C major from 101.1.00`. |
+| `:key D minor` | Sets the key of the song. `:key off` clears it. |
+| `:key A minor at 85` | Writes a key change at bar 85. `at 85.3` writes it at beat 3 of bar 85. |
+| `:key.remove`, `:key.remove 85`, `:key.remove 85.3` | Removes the key change at the cursor, else the one change in the cursor's bar. `85`: the one change in bar 85. `85.3`: the change at that beat. The message says what key goes on. With no change at the place, the message names the nearest change before and after it, and a key that a region gives names its region. |
+| `:key.move 77`, `:key.move 77 85` | Moves the key change at the cursor, or at the place after the bar, to bar 77. It takes the change as `:key.remove` does. |
+
+Each of these commands is one undo step.
 
 The key at a beat is the last key change at or before the beat, or the key of a region around it. With neither, it is the key of the project, and with no key set, it is the key that paw reads from the notes. Chord names and numerals use these keys, so a chord is F# in G major and Bb in F major. The key row of the piano roll and the pencil's chords use them too, and the ruler of the arrange view shows each key change over the bars, such as `♮Dm`. When you move or add a key change, paw does not read the notes again.
 
