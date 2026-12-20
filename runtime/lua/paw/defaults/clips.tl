@@ -732,6 +732,9 @@ command(
         )
       end
       clip.length = length
+      if ctx.args.by ~= nil then
+        paw.notify("clip.resize " .. tostring(length) .. " sets the length: by= is not read with a length", "warn")
+      end
       return
     end
     -- One edge: the end goes to the grid's lines, as `h` and `l` go.
