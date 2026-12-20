@@ -683,7 +683,9 @@ end
 --- The options are `show(value)`, which writes the current value,
 --- `parse(text)`, which reads one absolute value or gives nil and the
 --- reason, and `min` and `max`, the limits of the value. A value past a
---- limit is set to the limit, and a message says so.
+--- limit is set to the limit, and a message says so. A text after the
+--- value that `parse` gives is a note on how it read the value: the
+--- message gives it after the value that is set.
 function M.ask_value(opts: UiModule.AskOptions, set: function(value: number))
   local now = opts.now
   local function show(value: number): string
@@ -708,7 +710,9 @@ function M.ask_value(opts: UiModule.AskOptions, set: function(value: number))
       end
       local value = math.min(opts.max or typed, math.max(opts.min or typed, typed))
       set(value)
-      if value ~= typed then
+      if why and value == typed then
+        paw.notify(string.format("%s set to %s (%s)", opts.label, show(value), why))
+      elseif value ~= typed then
         paw.notify(
           string.format(
             "%s set to %s, the %s: %s is past it",

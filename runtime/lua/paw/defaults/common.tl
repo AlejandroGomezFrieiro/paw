@@ -84,13 +84,22 @@ end
 --- shown: a choice by name or by the start of its name, or the text that
 --- the kernel reads (`paw.api.device_param_parse`: a number with or
 --- without a unit). A number with no unit is in `unit`, the unit that the
---- row shows (`shown_unit`), the same rule on each row. Nil and the reason
---- when the text is not a value.
+--- row shows (`shown_unit`), the same rule on each row. When that number
+--- is past the range in `unit` but inside it in the parameter's own unit,
+--- it is read in its own unit, and the value comes with a note that says
+--- so. Nil and the reason when the text is not a value.
 function M.param_reader(device: integer, p: types.ParamInfo, unit?: string): function(string): (number, string)
-  return function(text: string): number, string
-    if unit and text:match("^%s*[%+%-]?[%d%.]+%s*$") then
-      text = text .. " " .. unit
+  local function parse(text: string): number, string
+    local ok, value = pcall(paw.api.device_param_parse, device, p.key, text) as (boolean, number)
+    if ok then
+      return value
     end
+    return nil, tostring(value):match("^[^\n]*")
+  end
+  local function inside(value: number): boolean
+    return value >= p.min and value <= p.max
+  end
+  return function(text: string): number, string
     if #p.choices > 0 then
       local low = text:lower()
       for i, choice in ipairs(p.choices) do
@@ -104,11 +113,19 @@ function M.param_reader(device: integer, p: types.ParamInfo, unit?: string): fun
         end
       end
     end
-    local ok, value = pcall(paw.api.device_param_parse, device, p.key, text) as (boolean, number)
-    if ok then
-      return value
+    local number = text:match("^%s*([%+%-]?[%d%.]+)%s*$")
+    if not (unit and number) then
+      return parse(text)
     end
-    return nil, tostring(value):match("^[^\n]*")
+    local shown, why = parse(number .. " " .. unit)
+    if shown == nil or inside(shown) or unit == p.unit then
+      return shown, why
+    end
+    local own = parse(number)
+    if own == nil or not inside(own) then
+      return shown, why
+    end
+    return own, string.format("read as %s: %s %s is past the range", p.unit, number, unit)
   end
 end
 
