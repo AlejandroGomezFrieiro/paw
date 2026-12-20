@@ -84,6 +84,12 @@ functions! {
     /// What differs from state `a` to state `b`. `b` is the current state
     /// by default, and `a` the parent of `b`: what the step of `b` changed.
     fn undo_diff(_, sh, a: Option<StateId>, b: Option<StateId>) -> UndoDiff { sh.session.borrow_mut().undo_diff(a, b).lua() }
+    /// What changed from state `from` to state `to`, in words: one phrase
+    /// for each part, device, lane or clip that came, went or changed, as
+    /// "Bass moved down to row 3 of 5". With no states, what changed since
+    /// the last undo step, which the next step keeps. With `to` only, what
+    /// the step of `to` changed.
+    fn step_words(_, sh, from: Option<StateId>, to: Option<StateId>) -> Vec<String> { sh.session.borrow_mut().step_words(from, to).lua() }
     /// A state's project as a project file holds it (the current state's
     /// by default): see extensions/projdiff.
     fn undo_project(_, sh, id: Option<StateId>) -> Project { sh.session.borrow_mut().undo_project(id).lua() }

@@ -153,6 +153,7 @@ pub(crate) use render::RenderOpts;
 pub(crate) mod tags;
 mod undo;
 mod diff;
+mod step_words;
 mod checkpoint;
 pub(crate) use checkpoint::Checkpoint;
 pub(crate) use undo::{AdjustStart, UndoDiff};
