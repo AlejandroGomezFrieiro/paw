@@ -617,6 +617,8 @@ mod tests {
         assert_eq!(words.as_deref(), Some(want.as_str()), "the device failed, with the words of the plugin");
         assert!(!session.host.live.contains_key(&id), "and it does not run");
         assert!(restarted.is_err_and(|e| e.contains(REFUSED_WORDS)), "the restart says why");
+        let kept = session.doc.project.device(id).and_then(|d| d.state.clone());
+        assert_eq!(kept, held(REFUSED), "the project keeps the state");
         session.device_load(id, PresetLoad { state: held(7), ..Default::default() }).unwrap();
         session.device_restart(id).unwrap();
         assert!(session.host.live.contains_key(&id) && session.loads.failure(id).is_none(), "a state it takes starts it again");
