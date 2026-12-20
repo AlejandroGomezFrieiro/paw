@@ -5,7 +5,6 @@
 //!
 //! The same words serve three needs: the report of an action that gave no
 //! message, the message of `u` and `Ctrl-r`, and the losses of a plan.
-#![expect(clippy::float_cmp, reason = "the words tell each change of a value, also the smallest")]
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -71,7 +70,7 @@ impl StepWords {
         if a.name != b.name {
             self.say(format!("renamed the project to {}", b.name));
         }
-        if a.tempo != b.tempo {
+        if differs(a.tempo, b.tempo) {
             self.say(format!("the tempo is {} now (was {})", number(b.tempo), number(a.tempo)));
         } else if a.tempo_changes != b.tempo_changes || a.tempo_ramp != b.tempo_ramp {
             self.say("changed the tempo changes".into());
@@ -94,17 +93,23 @@ impl StepWords {
     fn part_order(&mut self, a: &Project, b: &Project) {
         let rows = |p: &Project| p.parts.iter().map(|part| part.id()).collect::<Vec<_>>();
         let (rows_a, rows_b) = (rows(a), rows(b));
-        let common = |rows: &[Id], other: &[Id]| rows.iter().copied().filter(|id| other.contains(id)).collect::<Vec<_>>();
-        let (kept_a, kept_b) = (common(&rows_a, &rows_b), common(&rows_b, &rows_a));
+        if rows_a == rows_b {
+            return;
+        }
+        let row_of = |rows: &[Id]| rows.iter().enumerate().map(|(at, id)| (*id, at)).collect::<HashMap<Id, usize>>();
+        let (row_a, row_b) = (row_of(&rows_a), row_of(&rows_b));
+        let common = |rows: &[Id], other: &HashMap<Id, usize>| rows.iter().copied().filter(|id| other.contains_key(id)).collect::<Vec<_>>();
+        let (kept_a, kept_b) = (common(&rows_a, &row_b), common(&rows_b, &row_a));
         if kept_a == kept_b {
             return;
         }
+        let kept_row_a = row_of(&kept_a);
         let moved = kept_b.iter().enumerate().filter(|&(at, id)| kept_a.get(at) != Some(id)).max_by_key(|&(at, id)| {
-            let was = kept_a.iter().position(|x| x == id).unwrap_or(at);
+            let was = kept_row_a.get(id).copied().unwrap_or(at);
             was.abs_diff(at)
         });
         if let Some((_, &id)) = moved
-            && let (Some(was), Some(now)) = (rows_a.iter().position(|x| *x == id), rows_b.iter().position(|x| *x == id))
+            && let (Some(&was), Some(&now)) = (row_a.get(&id), row_b.get(&id))
             && let Some(part) = b.parts.get(now)
         {
             let way = if now > was { "down" } else { "up" };
@@ -232,10 +237,10 @@ impl StepWords {
         if prev.name != clip.name {
             self.say(format!("renamed the clip {} to {name}", clip_name(prev)));
         }
-        if prev.start != clip.start {
+        if differs(prev.start, clip.start) {
             self.say(format!("moved the clip {name} to beat {}", number(clip.start)));
         }
-        if prev.length != clip.length {
+        if differs(prev.length, clip.length) {
             let way = if clip.length > prev.length { "longer" } else { "shorter" };
             self.say(format!("made the clip {name} {way}: {} beats", number(clip.length)));
         }
@@ -359,6 +364,12 @@ fn number(value: f64) -> String {
 
 fn decibels(value: f64) -> String {
     format!("{value:.1} dB")
+}
+
+/// True when `a` and `b` are not the same value to the bit: the words
+/// tell each change, also the smallest.
+fn differs(a: f64, b: f64) -> bool {
+    a.to_bits() != b.to_bits()
 }
 
 #[cfg(test)]
