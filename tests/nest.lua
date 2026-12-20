@@ -1991,11 +1991,18 @@ test(
 test("inside a subproject, :timesig and :timesig.remove edit the window's meter, one undo step each", function()
   local cases = {
     -- Its own meter of 3/4: its bar 3 is its beat 6.
-    { name = "its own meter", how = ":nest.meter 3/4<CR>", map = "own", set = "0:3/4 6:6/8", was = "0:3/4" },
+    {
+      name = "its own meter",
+      how = ":nest.meter 3/4<CR>",
+      map = "own",
+      set = "0:3/4 6:6/8",
+      was = "0:3/4",
+      on = "3/4",
+    },
     -- Its own tempo, the song's meter: the 4/4 it shows becomes its own.
-    { name = "its own tempo", how = ":nest.time own<CR>", map = "own", set = "0:4/4 8:6/8", was = "" },
+    { name = "its own tempo", how = ":nest.time own<CR>", map = "own", set = "0:4/4 8:6/8", was = "", on = "4/4" },
     -- The song's tempo and meter: its bar 3 is the song's bar 7, beat 24.
-    { name = "the song's time", how = nil, map = "song", set = "0:4/4 24:6/8", was = "0:4/4" },
+    { name = "the song's time", how = nil, map = "song", set = "0:4/4 24:6/8", was = "0:4/4", on = "4/4" },
   }
   for _, case in ipairs(cases) do
     local maps = inside_cue(case.how)
@@ -2010,7 +2017,11 @@ test("inside a subproject, :timesig and :timesig.remove edit the window's meter,
     keys(":timesig 6/8 at 3<CR>")
     api.undo_checkpoint()
     keys(":timesig.remove 3<CR>")
-    eq(paw.ui.message.text, "removed the signature change at bar 3", case.name .. ": the message of the removal")
+    eq(
+      paw.ui.message.text,
+      "removed 6/8 at 3.1.00: " .. case.on .. " from 1.1.00 goes on",
+      case.name .. ": the message of the removal names the meter that goes on"
+    )
     eq(meter() == case.set, false, case.name .. ": the change goes")
     keys("u")
     eq(meter(), case.set, case.name .. ": u brings it back")

@@ -75,7 +75,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `:click level=-6` | Sets the level, the accent (`accent=off`) and the output (`output=3`) of the metronome. |
 | `zt` | Shows or hides the take lanes of the part. `za` on a clip with takes that is in no fold or region does the same. |
 | `zT` | Shows or hides the tempo lane under the ruler. |
-| `:tempo.move 9` | Moves the tempo change at the cursor to bar 9. |
+| `:tempo.move 9` | Moves the tempo change at the cursor, or the one change in its bar, to bar 9. |
 | `]t` `[t` | Selects the next or the previous take of the clip. In visual mode, of each selected clip with takes. |
 | `zi` `zo` | Zooms in and out. |
 | `z+` `z-` `z=` | Taller rows, shorter rows, rows that fit the window again. See [Vertical zoom](#vertical-zoom). |
@@ -218,8 +218,8 @@ Each key is one undo step and says what it did, for example `armed Bass/Audio (i
 | --- | --- |
 | `:tempo 96 at 17` | Adds a tempo change at bar 17. `here` in place of `at 17` adds it at the cursor. |
 | `:tempo.ramp` | Makes the change before the cursor ramp to the next change. |
-| `:tempo.move 9` | Moves the change to bar 9. |
-| `:tempo.remove` | Removes the change. |
+| `:tempo.move 9` | Moves the change at the cursor, or the one change in its bar, to bar 9. |
+| `:tempo.remove` | Removes the change at the cursor, or the one change in its bar. |
 
 Each command is one undo step. You can also draw on the lane with the mouse, as [The mouse](mouse.md) describes.
 

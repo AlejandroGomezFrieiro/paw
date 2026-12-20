@@ -33,6 +33,22 @@ local record Mark
   kind: string
 end
 
+--- A change of the time axis as `paw.tempo.change_at` reads it: its beat
+--- and its words (`78 bpm`, `6/8`, `A minor`).
+local record Change
+  beat: number
+  text: string
+end
+
+--- What a command that takes a change says when the place has none: the
+--- kind of change (`tempo change`), the command before the place
+--- (`:tempo.move 85`) and its verb (`moves`).
+local record ChangeAsk
+  what: string
+  command: string
+  verb: string
+end
+
 --- How `paw.tempo.commands` defines a command: as `paw.command` does.
 local type Define = function(
   name: string, run: function(ctx: CommandModule.Context): (CommandModule.Result), opts?: CommandModule.Options
@@ -42,6 +58,8 @@ local record M
   type SetOptions = SetOptions
   type Mark = Mark
   type Define = Define
+  type Change = Change
+  type ChangeAsk = ChangeAsk
   beats_to_seconds: function(beat: number): number
   seconds_to_beats: function(seconds: number): number
   is_bar_line: function(beat: number): boolean
@@ -208,6 +226,139 @@ function M.point_at(beat: number): types.TempoPoint
   return found
 end
 
+--- The bar of a place that a command takes counts from the start of the
+--- scope (`paw.tempo.place`).
+local function bar_offset(): integer
+  return paw.scope and paw.scope.bar_offset() or 0
+end
+
+--- A beat in the words of a command's message, in the bars that a typed
+--- place counts: "90.3.00" (bar, beat of the meter, hundredths). A beat
+--- before the start of the window reads as its start.
+function M.place_text(beat: number): string
+  local bar, rest = paw.time.format(math.max(beat, 0)):match("^(%-?%d+)(%..*)$")
+  return tostring(math.floor(tonumber(bar) - bar_offset())) .. rest
+end
+
+--- The bar.beat to type after a command for a change at `beat` (`90.3`),
+--- when it is on a beat of the meter; else nil.
+local function typed_place(beat: number): string
+  local place, hundredths = M.place_text(beat):match("^(%d+%.%d+)%.(%d+)$")
+  if hundredths ~= "00" then
+    return nil
+  end
+  return place
+end
+
+--- The words of a change: "78 bpm at 90.3.00".
+local function change_words(c: Change): string
+  return c.text .. " at " .. M.place_text(c.beat)
+end
+
+--- Why no change is at a place, with the nearest before and after it and
+--- the command that takes the nearer one.
+local function none_at(changes: {Change}, from: number, to: number, place: string, ask: ChangeAsk): string
+  local before, after: Change, Change
+  for _, c in ipairs(changes) do
+    if c.beat < from - 1e-6 then
+      before = c
+    elseif c.beat >= to - 1e-6 and not after then
+      after = c
+    end
+  end
+  local text = string.format("no %s %s", ask.what, place)
+  local near: {string} = {}
+  if before then
+    near[#near + 1] = change_words(before)
+  end
+  if after then
+    near[#near + 1] = change_words(after)
+  end
+  if #near == 0 then
+    return text
+  end
+  text = text .. ". The nearest: " .. table.concat(near, ", ")
+  local nearer = before
+  if not nearer or (after and after.beat - to < from - before.beat) then
+    nearer = after
+  end
+  local typed = typed_place(nearer.beat)
+  if typed then
+    text = string.format("%s. %s %s %s the one at %s", text, ask.command, typed, ask.verb, typed)
+  end
+  return text
+end
+
+--- The tempo changes of the window's time, without the start's, as
+--- `change_at` reads them.
+function M.tempo_changes(): {Change}
+  local out: {Change} = {}
+  for i, p in ipairs(paw.time.tempo_points()) do
+    if i > 1 then
+      out[#out + 1] = {beat = p.beat, text = string.format("%g bpm", p.bpm)}
+    end
+  end
+  return out
+end
+
+--- The signature changes of the window's time, without the start's, as
+--- `change_at` reads them.
+function M.signature_changes(): {Change}
+  local out: {Change} = {}
+  for i, s in ipairs(paw.time.signature_points()) do
+    if i > 1 then
+      out[#out + 1] = {beat = s.beat, text = s.num .. "/" .. s.den}
+    end
+  end
+  return out
+end
+
+--- The change that a command of the time axis takes: the one at the
+--- place, never one far from it. `place` is nil for the cursor (the change
+--- at the cursor's beat, else the one change in its bar), a bar (`17`,
+--- `@19`: the one change in that bar) or a bar and beat (`17.3`: the
+--- change at that beat). `changes` are in order of beat. Gives the change,
+--- or nil and why: the nearest changes and the command that takes one, or
+--- each change of a bar that has more than one.
+function M.change_at(changes: {Change}, place: string, ask: ChangeAsk): Change, string
+  local by_beat = place ~= nil and tostring(place):match("^%d+%.%d+$") ~= nil
+  local beat = M.place(place)
+  if place == nil or place == "cursor" or place == "here" or by_beat then
+    for _, c in ipairs(changes) do
+      if math.abs(c.beat - beat) < 1e-6 then
+        return c
+      end
+    end
+    if by_beat then
+      return nil, none_at(changes, beat, beat + 1e-6, "at " .. M.place_text(beat), ask)
+    end
+  end
+  local from = paw.time.bar_floor(beat + 1e-9)
+  local to = paw.time.bar_ceil(from + 1e-6)
+  local bar = paw.time.bar_of(from) - bar_offset()
+  local inside: {Change} = {}
+  for _, c in ipairs(changes) do
+    if c.beat >= from - 1e-6 and c.beat < to - 1e-6 then
+      inside[#inside + 1] = c
+    end
+  end
+  if #inside == 1 then
+    return inside[1]
+  end
+  if #inside == 0 then
+    return nil, none_at(changes, from, to, "in bar " .. bar, ask)
+  end
+  local words: {string} = {}
+  for _, c in ipairs(inside) do
+    words[#words + 1] = change_words(c)
+  end
+  local last = words[#words]
+  table.remove(words)
+  local text = string.format("bar %d has %d %ss: %s and %s", bar, #inside, ask.what, table.concat(words, ", "), last)
+  local typed = typed_place(inside[#inside].beat)
+  return nil, typed and string.format("%s. Give the beat: %s %s", text, ask.command, typed) or text
+end
+
 --- What a position of the window's time reads as in commands' messages:
 --- "bar 9" or "9.2.50".
 local function where(beat: number): string
@@ -372,17 +523,25 @@ function M.commands(command: Define)
   command(
     "tempo.remove",
     function(ctx: CommandModule.Context): CommandModule.Result
-      local a = ctx.args
-      local beat = a[1] and M.place(a[1]) or paw.cursor.beat
-      local p, index = paw.tempolane.point_at(beat)
-      if index == 1 then
-        error("no tempo change at or before " .. where(beat) .. " but the start's", 0)
+      local place = ctx.args[1] and tostring(ctx.args[1]) or nil
+      local ask: ChangeAsk = {what = "tempo change", command = ":tempo.remove", verb = "removes"}
+      local c, why = M.change_at(M.tempo_changes(), place, ask)
+      if not c then
+        error(why, 0)
       end
-      paw.tempolane.remove(p.beat)
-      paw.notify("removed the tempo change at " .. where(p.beat))
+      local before: types.TempoPoint
+      for _, p in ipairs(paw.time.tempo_points()) do
+        if p.beat < c.beat - 1e-6 then
+          before = p
+        end
+      end
+      paw.tempolane.remove(c.beat)
+      paw.notify(
+        string.format("removed %s: %g bpm from %s plays on", change_words(c), before.bpm, M.place_text(before.beat))
+      )
     end,
     {
-      desc = "Remove the tempo change at or before the cursor, or at a bar: `tempo.remove 17`",
+      desc = "Remove the tempo change at the cursor or in its bar, or in a bar or at a beat: `tempo.remove 17`, `tempo.remove 17.3`",
       label = "Remove a tempo change",
       complete = function(): {CommandModule.Candidate}
         local out: {CommandModule.Candidate} = {}
@@ -456,21 +615,27 @@ function M.commands(command: Define)
   command(
     "timesig.remove",
     function(ctx: CommandModule.Context): CommandModule.Result
-      local beat = ctx.args[1] and M.place(ctx.args[1]) or paw.cursor.beat
-      local found, index: types.SigPoint, integer
-      for i, s in ipairs(paw.time.signature_points()) do
-        if s.beat <= beat + 1e-9 then
-          found, index = s, i
+      local place = ctx.args[1] and tostring(ctx.args[1]) or nil
+      local ask: ChangeAsk = {what = "signature change", command = ":timesig.remove", verb = "removes"}
+      local c, why = M.change_at(M.signature_changes(), place, ask)
+      if not c then
+        error(why, 0)
+      end
+      local before: types.SigPoint
+      for _, s in ipairs(paw.time.signature_points()) do
+        if s.beat < c.beat - 1e-6 then
+          before = s
         end
       end
-      if not index or index == 1 then
-        error("no signature change at or before " .. where(beat) .. " but the start's", 0)
-      end
-      paw.tempolane.signature_remove(found.beat)
-      paw.notify("removed the signature change at " .. where(found.beat))
+      paw.tempolane.signature_remove(c.beat)
+      paw.notify(
+        string.format(
+          "removed %s: %d/%d from %s goes on", change_words(c), before.num, before.den, M.place_text(before.beat)
+        )
+      )
     end,
     {
-      desc = "Remove the time signature change at or before the cursor, or at a bar",
+      desc = "Remove the time signature change at the cursor or in its bar, or in a bar or at a beat: `timesig.remove 9`",
       label = "Remove a time signature change",
       complete = function(): {CommandModule.Candidate}
         local out: {CommandModule.Candidate} = {}

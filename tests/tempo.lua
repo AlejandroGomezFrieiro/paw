@@ -221,6 +221,61 @@ test("tempo: commands set, ramp, list and remove changes, each one undo step", f
   fails(function() api.tempo_set(4, 0) end, "between 1 and 999", "a bad tempo")
 end)
 
+test("tempo: a command takes the change at the place it names, or says the nearest ones, and u undoes it", function()
+  T.start()
+  paw.project.tempo = 120
+  -- 4/4: bar 29 starts at beat 112, bar 90 at 356 and bar 95 at 376.
+  for _, c in ipairs({ { 112, 100 }, { 358, 78 }, { 376, 90 }, { 378, 70 } }) do
+    paw.tempo.set(c[1], c[2])
+  end
+  api.undo_checkpoint()
+  local function changes()
+    local out = {}
+    for _, p in ipairs(paw.tempo.points()) do
+      out[#out + 1] = p.bpm .. "@" .. p.beat
+    end
+    return table.concat(out, " ")
+  end
+  local before = changes()
+  local rows = {
+    {
+      1,
+      ":tempo.move 85 89",
+      "no tempo change in bar 89. The nearest: 100 bpm at 29.1.00, 78 bpm at 90.3.00. :tempo.move 85 90.3 moves the one at 90.3",
+    },
+    {
+      1,
+      ":tempo.move 85 95",
+      "bar 95 has 2 tempo changes: 90 bpm at 95.1.00 and 70 bpm at 95.3.00. Give the beat: :tempo.move 85 95.3",
+    },
+    { 1, ":tempo.move 85 90.3", "moved 78 bpm from 90.3.00 to 85.1.00", "120@0 100@112 78@336 90@376 70@378" },
+    {
+      1,
+      ":tempo.remove 90.3",
+      "removed 78 bpm at 90.3.00: 100 bpm from 29.1.00 plays on",
+      "120@0 100@112 90@376 70@378",
+    },
+    { 357, ":tempo.remove", "removed 78 bpm at 90.3.00: 100 bpm from 29.1.00 plays on", "120@0 100@112 90@376 70@378" },
+    { 378, ":tempo.remove", "removed 70 bpm at 95.3.00: 90 bpm from 95.1.00 plays on", "120@0 100@112 78@358 90@376" },
+  }
+  for _, row in ipairs(rows) do
+    local cursor, line, message, after = row[1], row[2], row[3], row[4]
+    paw.cursor.set_beat(cursor)
+    if not after then T.expect_error(message:sub(1, 12)) end
+    T.keys(line .. "<CR>")
+    eq(paw.ui.message.text, message, line .. " with the cursor at beat " .. cursor)
+    eq(changes(), after or before, line .. ": the changes after it")
+    if after then
+      T.keys("u")
+      eq(changes(), before, line .. ": one u puts the changes back")
+    end
+  end
+  T.keys(":timesig 6/8 at 85<CR>")
+  api.undo_checkpoint()
+  T.keys(":timesig.remove 85<CR>")
+  eq(paw.ui.message.text, "removed 6/8 at 85.1.00: 4/4 from 1.1.00 goes on", ":timesig.remove names what plays on")
+end)
+
 test("tempo: tap tempo sets the tempo from the taps", function()
   fresh()
   paw.commands.exec("tempo.tap")
