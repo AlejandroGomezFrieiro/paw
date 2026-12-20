@@ -337,7 +337,14 @@ fn receive_watched(
             }
             Err(err) => return Err(broken(err.into())),
         }
-        match watch.sample(started.elapsed(), progress.counts()) {
+        let counts = progress.counts();
+        if counts.is_none() {
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| {
+                tracing::warn!("the system gives no processor time of a plugin helper: a load stops on the time since its last answer");
+            });
+        }
+        match watch.sample(started.elapsed(), counts) {
             Verdict::Wait => {}
             Verdict::Hung { step } => return Err(HelperError::Idle(step, watch.idle_limit())),
             Verdict::TooLong { step } => return Err(HelperError::TooLong(step, LOAD_CEILING)),

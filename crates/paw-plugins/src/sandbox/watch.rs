@@ -97,7 +97,6 @@ pub(super) struct GroupProgress {
 impl Progress for GroupProgress {
     fn counts(&self) -> Option<Counts> {
         let mut sum = Counts::default();
-        let mut found = false;
         for entry in std::fs::read_dir("/proc").ok()?.flatten() {
             let name = entry.file_name();
             let Some(pid) = name.to_str().filter(|n| n.bytes().all(|b| b.is_ascii_digit())) else {
@@ -112,13 +111,12 @@ impl Progress for GroupProgress {
             if group != self.group {
                 continue;
             }
-            found = true;
             sum.ticks += ticks;
             if let Ok(io) = std::fs::read_to_string(format!("/proc/{pid}/io")) {
                 sum.read_bytes += read_bytes(&io).unwrap_or(0);
             }
         }
-        found.then_some(sum)
+        Some(sum)
     }
 }
 
