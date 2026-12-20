@@ -26,6 +26,7 @@
 //! itself does. It takes the render mode (`clap.render`), and
 //! `stub.render` answers the mode of its first block and the mode it has
 //! now, each `none` (never set), `realtime` or `offline`, or `no-block`.
+//! It refuses the state `u32::MAX`, and logs why to the host first.
 
 #![expect(clippy::unwrap_used, reason = "the stub plugin of the tests: a failed unwrap is a failed test")]
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
@@ -50,6 +51,7 @@ use clap_sys::ext::render::{
     CLAP_EXT_RENDER, CLAP_RENDER_OFFLINE, CLAP_RENDER_REALTIME, clap_plugin_render,
     clap_plugin_render_mode,
 };
+use clap_sys::ext::log::{CLAP_EXT_LOG, CLAP_LOG_ERROR, clap_host_log};
 use clap_sys::ext::state::{CLAP_EXT_STATE, clap_host_state, clap_plugin_state};
 use clap_sys::stream::{clap_istream, clap_ostream};
 
@@ -146,6 +148,19 @@ unsafe fn mark_dirty(plugin: *const clap_plugin) {
         let state = (*host).get_extension.unwrap()(host, CLAP_EXT_STATE.as_ptr()).cast::<clap_host_state>();
         if let Some(mark) = state.as_ref().and_then(|state| state.mark_dirty) {
             mark(host);
+        }
+    }
+}
+
+/// Log an error to the host, as a plugin that refuses a call says why.
+unsafe fn log_error(plugin: *const clap_plugin, message: &CStr) {
+    // SAFETY: the host that `create_plugin` was given lives as long as the plugin (CLAP), and its
+    // log extension, when it gives one, is a `clap_host_log`.
+    unsafe {
+        let host = instance(plugin).host;
+        let log = (*host).get_extension.unwrap()(host, CLAP_EXT_LOG.as_ptr()).cast::<clap_host_log>();
+        if let Some(log) = log.as_ref().and_then(|log| log.log) {
+            log(host, CLAP_LOG_ERROR, message.as_ptr());
         }
     }
 }
@@ -387,10 +402,15 @@ unsafe extern "C" fn state_save(_: *const clap_plugin, stream: *const clap_ostre
     // SAFETY: the host gives a stream with a `write` that takes 4 bytes (CLAP).
     unsafe { (*stream).write.unwrap()(stream, bytes.as_ptr().cast(), 4) == 4 }
 }
-unsafe extern "C" fn state_load(_: *const clap_plugin, stream: *const clap_istream) -> bool {
+unsafe extern "C" fn state_load(plugin: *const clap_plugin, stream: *const clap_istream) -> bool {
     let mut bytes = [0u8; 4];
     // SAFETY: the host gives a stream with a `read` that writes at most 4 bytes (CLAP).
     if unsafe { (*stream).read.unwrap()(stream, bytes.as_mut_ptr().cast(), 4) } != 4 {
+        return false;
+    }
+    if u32::from_le_bytes(bytes) == u32::MAX {
+        // SAFETY: the host calls with the plugin that `create_plugin` made.
+        unsafe { log_error(plugin, c"stub: this state is refused") };
         return false;
     }
     // Taken on in the next block, on the audio thread.

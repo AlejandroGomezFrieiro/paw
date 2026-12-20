@@ -3,8 +3,9 @@
 //! for in [`HostFlags`], for the main thread to act on.
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::{Acquire, Relaxed, Release}};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::ThreadId;
 
 use clack_extensions::gui::{GuiSize, HostGui, HostGuiImpl};
 use clack_extensions::log::{HostLog, HostLogImpl, LogSeverity};
@@ -63,6 +64,54 @@ pub(super) struct HostFlags {
     pub(super) held: AtomicU32,
     /// The plugin said that its state changed (`state.mark_dirty`).
     pub(super) dirty: AtomicBool,
+    /// The error that the plugin logs while it takes a state.
+    pub(super) state_log: StateLog,
+}
+
+/// The last error that a plugin logs on the thread that gives it a state,
+/// while that call runs: the plugin's words for why it refuses the state.
+#[derive(Default)]
+pub(super) struct StateLog {
+    /// Set only while a state call runs, so that a log from another time
+    /// or thread costs one atomic load.
+    listening: AtomicBool,
+    heard: Mutex<Option<Heard>>,
+}
+
+struct Heard {
+    thread: ThreadId,
+    error: Option<String>,
+}
+
+impl StateLog {
+    /// Keep the errors that this thread logs, until [`end`](Self::end).
+    pub(super) fn begin(&self) {
+        *self.heard.lock().expect("a thread panicked while it held the lock") =
+            Some(Heard { thread: std::thread::current().id(), error: None });
+        self.listening.store(true, Release);
+    }
+
+    /// Stop, and give the last error that was logged.
+    pub(super) fn end(&self) -> Option<String> {
+        self.listening.store(false, Release);
+        self.heard.lock().expect("a thread panicked while it held the lock").take().and_then(|h| h.error)
+    }
+
+    /// Keep `message` when the thread that listens logged it. Another
+    /// thread, the audio thread too, does not wait and does not allocate.
+    fn hear(&self, message: &str) {
+        if !self.listening.load(Acquire) {
+            return;
+        }
+        let Ok(mut heard) = self.heard.try_lock() else {
+            return;
+        };
+        if let Some(heard) = heard.as_mut()
+            && heard.thread == std::thread::current().id()
+        {
+            heard.error = Some(message.to_owned());
+        }
+    }
 }
 
 impl HostFlags {
@@ -82,6 +131,7 @@ impl HostFlags {
             next_timer: AtomicU32::new(0),
             held: AtomicU32::new(0),
             dirty: AtomicBool::new(false),
+            state_log: StateLog::default(),
         }
     }
 
@@ -168,7 +218,11 @@ impl HostThreadCheckImpl for HostShared {
 }
 
 impl HostLogImpl for HostShared {
-    fn log(&self, _: LogSeverity, _: &str) {}
+    fn log(&self, severity: LogSeverity, message: &str) {
+        if matches!(severity, LogSeverity::Error | LogSeverity::Fatal) {
+            self.flags.state_log.hear(message);
+        }
+    }
 }
 
 impl HostParamsImplShared for HostShared {

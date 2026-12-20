@@ -32,9 +32,14 @@ impl ClapController {
             return Ok(());
         };
         let mut rest = state;
-        self.shared
-            .on_main(|plugin| ext.load(plugin, &mut rest))
-            .map_err(|_| anyhow::anyhow!("the plugin rejected the saved state"))?;
+        let log = &self.shared.flags.state_log;
+        log.begin();
+        let loaded = self.shared.on_main(|plugin| ext.load(plugin, &mut rest));
+        let said = log.end();
+        loaded.map_err(|_| match said {
+            Some(why) => anyhow::anyhow!("{why}"),
+            None => anyhow::anyhow!("the plugin rejected the saved state"),
+        })?;
         // Some plugins take a state on only in their next block. The mark
         // comes first: a block that the wake starts counts.
         self.given_state();

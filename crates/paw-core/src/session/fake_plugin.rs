@@ -1,6 +1,7 @@
 //! Fake plugins for the tests of the session. `late` takes a call on in
 //! its next block, as an LV2 plugin takes a property in its `run`, and
-//! tells whether a thread of its own works, as the sandbox does. `slow`
+//! tells whether a thread of its own works, as the sandbox does. It
+//! refuses the state `[REFUSED]`. `slow`
 //! is silent until a thread of its own prepared its sound, as a plugin
 //! that loads a model is. `knobs` has two parameters and a window, and the
 //! test makes what a person does in the window.
@@ -47,6 +48,10 @@ impl Device for LateDevice {
 
 struct LateController(Values);
 
+/// The state that `late` refuses, with the words [`REFUSED_WORDS`].
+pub(crate) const REFUSED: u8 = 255;
+pub(crate) const REFUSED_WORDS: &str = "late: this state is refused";
+
 impl Controller for LateController {
     fn params(&self) -> Vec<ParamInfo> {
         Vec::new()
@@ -59,6 +64,9 @@ impl Controller for LateController {
     }
     fn load_state(&mut self, state: &[u8]) -> anyhow::Result<()> {
         let value = state.first().copied().unwrap_or(0);
+        if value == REFUSED {
+            anyhow::bail!(REFUSED_WORDS);
+        }
         self.0.asked.store(value, Ordering::Relaxed);
         self.0.held.store(value, Ordering::Relaxed);
         Ok(())

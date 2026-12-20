@@ -39,9 +39,10 @@ local described = {}
 
 --- What the device's instrument says of itself (decoded `describe`):
 --- name, format, path, range `{ lo, hi }`, keyswitches `{ pitch, name }`,
---- articulations `{ name, m2, keyswitch, default, custom }`, warnings,
---- params, and `error` when the file could not be read. Nil while the
---- device is not running.
+--- articulations `{ name, m2, keyswitch, default, custom }`, controllers
+--- `{ number, moves }`, warnings `{ text, file?, line? }`, `silent` (why no
+--- note can sound), params, and `error` when the file could not be read.
+--- Nil while the device is not running.
 function M.describe(device)
   local ok, text = pcall(api.device_call, device, "describe")
   if not ok then return nil end
@@ -88,6 +89,26 @@ function M.preview(device, i)
     if #(d.warnings or {}) > 0 then lines[#lines + 1] = #d.warnings .. " things in the file are not played" end
   end
   return lines
+end
+
+--- A warning of a description with its file and line: "Tuba.sfz:12:
+--- unknown opcode `x`".
+function M.warning_text(w)
+  if not w.file then return w.text end
+  return string.format("%s:%d: %s", w.file:match("([^/]+)$"), w.line, w.text)
+end
+
+--- The controllers that every instrument follows, as the player plays them.
+M.EVERY_CONTROLLER = "CC 7 volume, CC 10 pan, CC 11 expression and CC 64 sustain"
+
+--- What the file makes the sound follow: "CC 1 (cutoff, volume), CC 11
+--- (amplitude)", or nil when it follows no controller of its own.
+function M.controllers_text(d)
+  local words = {}
+  for _, c in ipairs(d.controllers or {}) do
+    words[#words + 1] = string.format("CC %d (%s)", c.number, table.concat(c.moves, ", "))
+  end
+  if #words > 0 then return table.concat(words, ", ") end
 end
 
 --- A few words on an instrument: "Violins · SFZ · 3 articulations".

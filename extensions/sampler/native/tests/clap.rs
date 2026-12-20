@@ -3,6 +3,7 @@
 //! attribute, key names, the state, and paw's `describe`.
 
 use clap_sys::events::*;
+use clap_sys::ext::log::{CLAP_EXT_LOG, clap_host_log};
 use clap_sys::ext::note_name::*;
 use clap_sys::ext::note_ports::*;
 use clap_sys::ext::preset_load::*;
@@ -37,17 +38,34 @@ static HOST: clap_host = clap_host {
     request_callback: Some(nothing),
 };
 
+/// A host that keeps what the plugin logs, in the `Vec<String>` that its
+/// `host_data` points at.
+fn logging_host(heard: &mut Vec<String>) -> clap_host {
+    unsafe extern "C" fn log(host: *const clap_host, _: i32, message: *const c_char) {
+        unsafe { (*((*host).host_data as *mut Vec<String>)).push(CStr::from_ptr(message).to_string_lossy().into_owned()) };
+    }
+    static LOG: clap_host_log = clap_host_log { log: Some(log) };
+    unsafe extern "C" fn extension(_: *const clap_host, id: *const c_char) -> *const c_void {
+        if unsafe { CStr::from_ptr(id) } == CLAP_EXT_LOG { &LOG as *const _ as *const c_void } else { null() }
+    }
+    clap_host { host_data: heard as *mut Vec<String> as *mut c_void, get_extension: Some(extension), ..HOST }
+}
+
 struct Plugin(*const clap_plugin);
 
 impl Plugin {
     fn new() -> Plugin {
+        Plugin::with_host(&HOST)
+    }
+
+    fn with_host(host: &clap_host) -> Plugin {
         unsafe {
             assert!(clap_entry.init.unwrap()(c"".as_ptr()));
             let factory = clap_entry.get_factory.unwrap()(CLAP_PLUGIN_FACTORY_ID.as_ptr()) as *const clap_plugin_factory;
             assert_eq!((*factory).get_plugin_count.unwrap()(factory), 1);
             let desc = (*factory).get_plugin_descriptor.unwrap()(factory, 0);
             assert_eq!(CStr::from_ptr((*desc).id), c"dev.paw.sampler");
-            let plugin = (*factory).create_plugin.unwrap()(factory, &HOST, (*desc).id);
+            let plugin = (*factory).create_plugin.unwrap()(factory, host, (*desc).id);
             assert!((*plugin).init.unwrap()(plugin));
             Plugin(plugin)
         }
@@ -61,6 +79,23 @@ impl Plugin {
         let ext: &clap_plugin_preset_load = self.ext(CLAP_EXT_PRESET_LOAD);
         let path = CString::new(path.to_str().unwrap()).unwrap();
         unsafe { ext.from_location.unwrap()(self.0, CLAP_PRESET_DISCOVERY_LOCATION_FILE, path.as_ptr(), null()) }
+    }
+
+    /// Gives the plugin a saved state, as a host does when it opens a project.
+    fn load_state(&self, saved: Vec<u8>) -> bool {
+        unsafe extern "C" fn read(s: *const clap_istream, buffer: *mut c_void, size: u64) -> i64 {
+            unsafe {
+                let (data, at) = &mut *((*s).ctx as *mut (Vec<u8>, usize));
+                let n = (data.len() - *at).min(size as usize);
+                std::ptr::copy_nonoverlapping(data[*at..].as_ptr(), buffer as *mut u8, n);
+                *at += n;
+                n as i64
+            }
+        }
+        let mut source = (saved, 0usize);
+        let input = clap_istream { ctx: &mut source as *mut _ as *mut c_void, read: Some(read) };
+        let state: &clap_plugin_state = self.ext(CLAP_EXT_STATE);
+        unsafe { state.load.unwrap()(self.0, &input) }
     }
 
     fn call(&self, method: &CStr) -> (bool, String) {
@@ -219,19 +254,7 @@ fn the_state_keeps_the_instrument_and_the_parameters() {
     assert!(text.contains("rr.dspreset") && text.contains("\"polyphony\":128"), "{text}");
 
     let q = Plugin::new();
-    unsafe extern "C" fn read(s: *const clap_istream, buffer: *mut c_void, size: u64) -> i64 {
-        unsafe {
-            let (data, at) = &mut *((*s).ctx as *mut (Vec<u8>, usize));
-            let n = (data.len() - *at).min(size as usize);
-            std::ptr::copy_nonoverlapping(data[*at..].as_ptr(), buffer as *mut u8, n);
-            *at += n;
-            n as i64
-        }
-    }
-    let mut source = (saved, 0usize);
-    let input = clap_istream { ctx: &mut source as *mut _ as *mut c_void, read: Some(read) };
-    let state: &clap_plugin_state = q.ext(CLAP_EXT_STATE);
-    unsafe { assert!(state.load.unwrap()(q.0, &input)) };
+    assert!(q.load_state(saved));
     let (_, json) = q.call(c"describe");
     let v: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!((v["format"].as_str(), v["round_robin"].as_u64()), (Some("dspreset"), Some(3)));
@@ -246,4 +269,19 @@ fn a_missing_instrument_is_reported_and_kept() {
     let v: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(v["path"], "/nowhere/strings.sfz");
     assert!(v["error"].as_str().unwrap().contains("strings.sfz"));
+}
+
+#[test]
+fn a_state_whose_instrument_is_missing_is_refused_with_the_path_in_the_log() {
+    let mut heard = Vec::new();
+    let host = logging_host(&mut heard);
+    let p = Plugin::with_host(&host);
+    let state = br#"{"version":1,"instrument":"/nowhere/Tuba.sfz","params":{}}"#.to_vec();
+    assert!(!p.load_state(state), "the state is refused");
+    let (_, json) = p.call(c"describe");
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["path"], "/nowhere/Tuba.sfz", "the path is kept");
+    drop(p);
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert!(heard[0].starts_with("cannot read its instrument /nowhere/Tuba.sfz: "), "{heard:?}");
 }
