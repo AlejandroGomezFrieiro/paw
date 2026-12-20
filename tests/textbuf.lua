@@ -53,17 +53,28 @@ local function band()
   return drums, bass, pad
 end
 
-test(":enew opens an empty buffer in the window, and :w with a name writes its lines to that file", function()
-  start()
-  keys(":enew<CR>")
-  eq(table.concat(T.buffer_lines(), "|"), "", "an empty buffer")
-  keys("iverse<CR>chorus<Esc>:w<CR>")
-  eq(T.message(), "an empty buffer is written to a file: `:w notes.txt`", ":w with no name says how")
-  local path = T.scratch .. "/enew.txt"
-  keys(":w " .. path .. "<CR>")
-  eq(T.read_file(path), "verse\nchorus\n", "the lines are in the file")
-  eq(T.message(), "wrote " .. path .. ": 2 lines", "and said")
-end)
+test(
+  ":enew opens an empty buffer in the window, :w with a name writes its lines to a new file, and only :w! replaces a file",
+  function()
+    start()
+    keys(":enew<CR>")
+    eq(table.concat(T.buffer_lines(), "|"), "", "an empty buffer")
+    keys("iverse<CR>chorus<Esc>:w<CR>")
+    eq(T.message(), "an empty buffer is written to a file: `:w notes.txt`", ":w with no name says how")
+    local path = T.scratch .. "/enew.txt"
+    keys(":w " .. path .. "<CR>")
+    eq(T.read_file(path), "verse\nchorus\n", "the lines are in the file")
+    eq(T.message(), "wrote " .. path .. ": 2 lines", "and said")
+    for _, row in ipairs({
+      { "Gobridge<Esc>:w ", "verse\nchorus\n", path .. " exists: :w! replaces it", ":w keeps a file that is there" },
+      { ":w! ", "verse\nchorus\nbridge\n", "wrote " .. path .. ": 3 lines", ":w! replaces it" },
+    }) do
+      keys(row[1] .. path .. "<CR>")
+      eq(T.read_file(path), row[2], row[4])
+      eq(T.message(), row[3], row[4])
+    end
+  end
+)
 
 test("deleting a part in paw://parts lists the lanes and clips that go with it", function()
   start()

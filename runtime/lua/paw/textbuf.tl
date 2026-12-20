@@ -1860,8 +1860,13 @@ ex.global = ex.g
 ex.v = global(true)
 ex.vglobal = ex.v
 --- `:w file` in an empty buffer of `:enew`: its lines go into the file.
+--- A file that is there already is replaced only by `:w!`, as Vim's E13.
 local function write_text(c: ExLine): boolean
   local path = paw.files.path(c.args)
+  if not c.bang and api.fs_exists(path) then
+    paw.notify(c.args .. " exists: :w! replaces it", "warn")
+    return true
+  end
   local lines: {string} = {}
   for i = 1, c.t:count() do
     lines[i] = c.t:line(i)
