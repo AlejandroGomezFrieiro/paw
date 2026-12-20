@@ -1147,8 +1147,8 @@ do
   end
   sobject("in", function(sc) return O.note(sc, false) end, "The note under the cursor")
   sobject("an", function(sc) return O.note(sc, true) end, "The note and the notes its ties join")
-  sobject("ic", function(sc, n) return O.chord(sc, false, n) end, "The chord under the cursor, or N chords from it")
-  sobject("ac", function(sc, n) return O.chord(sc, true, n) end, "The chord with its grace notes and ties")
+  sobject("ih", function(sc, n) return O.chord(sc, false, n) end, "The chord under the cursor, or N chords from it")
+  sobject("ah", function(sc, n) return O.chord(sc, true, n) end, "The chord with its grace notes and ties")
   sobject("i.", function(sc, n) return O.beat_of(sc, false, n) end, "The beat under the cursor, in its voice")
   sobject("a.", function(sc, n) return O.beat_of(sc, true, n) end, "The beat in every staff and voice")
   sobject("ib", function(sc, n) return O.bar(sc, false, n) end, "What the bar holds, or N bars")
@@ -1169,6 +1169,8 @@ do
   sobject("al", function(sc) return O.slur(sc, true) end, "The notes under the slur, and the slur")
   sobject("ie", function(sc) return O.all(sc) end, "The whole clip")
   sobject("ae", function(sc) return O.all(sc) end, "The whole clip")
+  sobject("ic", function(sc) return O.all(sc) end, "The clip, as in every view")
+  sobject("ac", function(sc) return O.all(sc) end, "The clip, as in every view")
 
   -- Operators on what is written.
   local function sop(lhs, fn, desc, opts)
@@ -1259,7 +1261,7 @@ do
     P.on(region, function(sc, sel)
       if ctx.op_count then return P.invert(sc, sel) > 0 end
       if sel.notes or sel.pitches then
-        paw.notify("a retrograde takes whole chords: ic, i., ib, ip, iv", "warn")
+        paw.notify("a retrograde takes whole chords: ih, i., ib, ip, iv", "warn")
         return false
       end
       return P.retrograde(sc, sel)

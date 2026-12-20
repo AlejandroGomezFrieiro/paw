@@ -23,10 +23,10 @@ All keys start with `gz`.
 
 1. Type `:ext.load musicops`.
 2. Open a clip with chords in the piano roll. Put the cursor on a chord.
-3. Type `gzsic`. The notes of the chord now start one after the other,
+3. Type `gzsih`. The notes of the chord now start one after the other,
    which is a strum.
 4. Press `u`. The chord is as before.
-5. Type `gzpic`. The chord becomes an arpeggio, for its full length.
+5. Type `gzpih`. The chord becomes an arpeggio, for its full length.
 
 ## How to
 
@@ -93,8 +93,8 @@ before the operator sets its amount: `vip2gzk` is two scale steps, and
 | Keys | Effect | Count in visual mode | Views | Example |
 | --- | --- | --- | --- | --- |
 | `gzh` | humanize: moves starts and velocities at random, with a seed | timing in 1/100 beat, and velocity range | all | `gzhip` loosens the phrase |
-| `gzs` `gzS` | strum each chord up, down: notes start `musicops_strum` beats apart and end together | step in 1/100 beat | roll, arrange | `gzsic` strums the chord at the cursor |
-| `gzp` `gzP` | arpeggiate each chord up, down, for its full length | steps for each beat (4: sixteenths) | roll, arrange | `gzpic`, `vac4gzP` |
+| `gzs` `gzS` | strum each chord up, down: notes start `musicops_strum` beats apart and end together | step in 1/100 beat | roll, arrange | `gzsih` strums the chord at the cursor |
+| `gzp` `gzP` | arpeggiate each chord up, down, for its full length | steps for each beat (4: sixteenths) | roll, arrange | `gzpih`, `vah4gzP` |
 | `gzb` `gzB` | arpeggiate up and down. In the order that the notes were played | steps for each beat | roll, arrange | `gzBic` the full clip |
 | `gzl` | legato: hold each note to the next | | all | `gzlip` |
 | `gzt` | staccato: shorten each note to `musicops_staccato` of its length | percent of the length that stays | all | `vip25gzt` a quarter |
@@ -106,7 +106,7 @@ before the operator sets its amount: `vip2gzk` is two scale steps, and
 | `gze` | accent: louder notes on the beat (`musicops_accent`) | velocity added | roll, arrange | `gzeic` |
 | `gzr` | reverse the passage in time (retrograde) | | all | `gzrip` |
 | `gzd` `gzD` | double time, half time, from the first note | | all | `gzdip` |
-| `gzu` `gzU` | invert each chord up (the lowest note goes an octave up), down | the number of inversions | roll, arrange | `gzuic`, `vac2gzU` |
+| `gzu` `gzU` | invert each chord up (the lowest note goes an octave up), down | the number of inversions | roll, arrange | `gzuih`, `vah2gzU` |
 | `gzk` `gzj` | up, down a step of the scale of the project | scale steps | all | `gzkip`, `vip3gzj` |
 | `gzn` | snap notes outside the key into it (`musicops_snap`) | | all | `gznic` |
 | `gzm` | mirror the melody around its first note, in scale steps | | all | `gzmip` |
@@ -125,10 +125,10 @@ before the operator sets its amount: `vip2gzk` is two scale steps, and
 
 ### Text objects and motions
 
-The operators take paw's text objects of the piano roll: `ic` the chord,
+The operators take paw's text objects of the piano roll: `ih` the chord,
 `ip` the phrase, `iv` the voice, and the others that
 [Motions, operators and modes](../../docs/reference/grammar.md#objects-of-the-piano-roll)
-lists. `gzsic` strums the chord at the cursor, `gzkip` moves the phrase a
+lists. `gzsih` strums the chord at the cursor, `gzkip` moves the phrase a
 step up the scale.
 
 ### Key and scale

@@ -52,11 +52,11 @@ test("grammar: h and l go to the lines of the chosen value from the bars of the 
   eq(view.beat, 3, "3l: three eighths on")
 end)
 
-test("grammar: the text objects ic an ab ip and counts take what they say", function()
+test("grammar: the text objects ih an ab ip and counts take what they say", function()
   local rows = {
-    { "CEgde", 8, C4, 0, "dic", "qr q D4 q E4 qr | R", "dic: the chord is a rest" },
+    { "CEgde", 8, C4, 0, "dih", "qr q D4 q E4 qr | R", "dih: the chord is a rest" },
     { "CEgde", 8, E4, 0, "din", "q <C4 G4> q D4 q E4 qr | R", "din: only the E leaves the chord" },
-    { "CEgde", 8, D4, 1, "d2ic", "q <C4 E4 G4> qr hr | R", "d2ic: two chords" },
+    { "CEgde", 8, D4, 1, "d2ih", "q <C4 E4 G4> qr hr | R", "d2ih: two chords" },
     { "cc~d", 8, C4, 1, "dan", "q C4 qr qr q D4 | R", "dan: the C and the C its tie joins" },
     { "cdefgabc", 12, C4, 0, "d2ab", "R | R | R", "d2ab: both bars out" },
     { "cdefgabc", 12, D4, 1, "d2i.", "q C4 qr qr q F4 | q G4 q A4 q B4 q C5 | R", "d2i.: two beats" },
@@ -146,12 +146,12 @@ end)
 test("grammar: g+ and g- move by semitones, spelled by the key, g~ respells", function()
   local view = song("cdef")
   view:set(C4, 0)
-  keys("g+ic")
-  eq(written(view), "q C#4 q D4 q E4 q F4 | R", "g+ic: C sharp")
-  keys("g~ic")
+  keys("g+ih")
+  eq(written(view), "q C#4 q D4 q E4 q F4 | R", "g+ih: C sharp")
+  keys("g~ih")
   eq(written(view), "q Db4 q Dn4 q E4 q F4 | R", "g~: D flat")
   view:set(E4, 2)
-  keys("2g-ic")
+  keys("2g-ih")
   eq(written(view), "q Db4 q Dn4 q D4 q F4 | R", "2g-: a whole tone down")
 end)
 
@@ -170,8 +170,8 @@ test("grammar: gq spells in the key and writes the values as the metre has them"
   local view = song("c~ef")
   eq(written(view), "h C4 q E4 q F4 | R", "a C held on by a tie is one note: a half, as the metre writes it")
   view:set(E4, 2)
-  keys("g+ic")
-  keys("g~ic")
+  keys("g+ih")
+  keys("g~ih")
   eq(written(view), "h C4 q E#4 q F4 | R", "an F written as E sharp")
   keys("gqib")
   eq(written(view), "h C4 q F4 q F4 | R", "gq: one half note, and F as C major spells it")
@@ -181,11 +181,11 @@ test("grammar: > and < move what is written, with its ids", function()
   local view, clip = song("cd")
   view:set(C4, 0)
   local id = clip:notes()[1].id
-  keys(">ic")
-  eq(written(view), "qr q C4 hr | R", ">ic: a quarter later, over what was there")
+  keys(">ih")
+  eq(written(view), "qr q C4 hr | R", ">ih: a quarter later, over what was there")
   eq(clip:notes()[1].id, id, "the same MIDI note, moved")
-  keys("<lt>ic")
-  eq(written(view), "q C4 qr hr | R", "<ic: back")
+  keys("<lt>ih")
+  eq(written(view), "q C4 qr hr | R", "<ih: back")
 end)
 
 test("grammar: ! filters through a named filter or a shell command", function()
@@ -225,15 +225,15 @@ end)
 test("grammar: . repeats an operator with its object, and each is one undo step", function()
   local view = song("cdef")
   view:set(C4, 0)
-  keys("gUic")
+  keys("gUih")
   keys("w.")
-  eq(written(view), "q D4 q E4 q E4 q F4 | R", "gUic then w.")
+  eq(written(view), "q D4 q E4 q E4 q F4 | R", "gUih then w.")
   keys("u")
   eq(written(view), "q D4 q D4 q E4 q F4 | R", "u takes back the repeat alone")
   view:set(E4, 2)
-  keys("dic")
+  keys("dih")
   keys("w.")
-  eq(written(view), "q D4 q D4 hr | R", "dic then w.")
+  eq(written(view), "q D4 q D4 hr | R", "dih then w.")
 end)
 
 -- Motions ------------------------------------------------------------------------------------------

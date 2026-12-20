@@ -52,12 +52,12 @@ test("the piano roll's text objects take notes, chords, phrases, voices and pitc
   eq(yanked(), 2, "2in: the note and the next of its voice")
 
   roll:set(52, 0)
-  keys("yic")
-  eq(yanked(), 4, "ic: the notes that start together")
-  keys("y2ic")
-  eq(yanked(), 8, "2ic: and the next chord")
-  keys("vicicy")
-  eq(yanked(), 8, "ic again in visual mode takes in the next chord")
+  keys("yih")
+  eq(yanked(), 4, "ih: the notes that start together")
+  keys("y2ih")
+  eq(yanked(), 8, "2ih: and the next chord")
+  keys("vihihy")
+  eq(yanked(), 8, "ih again in visual mode takes in the next chord")
 
   roll:set(74, 1)
   keys("dip")
@@ -102,6 +102,6 @@ test("the piano roll's text objects take notes, chords, phrases, voices and pitc
   eq(yanked(), 4, "a=: every C, in every octave")
 
   roll:set(60, 5)
-  keys("yac")
-  eq(yanked(), 4, "ac: the broken chord, as the harmony reads it")
+  keys("yah")
+  eq(yanked(), 4, "ah: the broken chord, as the harmony reads it")
 end)

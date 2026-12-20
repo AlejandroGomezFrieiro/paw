@@ -487,13 +487,60 @@ tmap("<Down>", "cursor.down", "Next part", linewise)
 tmap("<Up>", "cursor.up", "Previous part", linewise)
 tmap("gg", "cursor.first_part", "First part, or part N", far_lines)
 tmap("G", "cursor.last_part", "Last part, or part N", far_lines)
--- A part's main value is its volume and its second its pan, as in the mixer.
-tmap("+", "part.volume by=1", "Volume up 1 dB", {role = "main+"})
-tmap("-", "part.volume by=-1", "Volume down 1 dB", {role = "main-"})
-tmap("<C-a>", "part.volume by=1", "Volume up, a dB for each of the count", {role = "main+"})
-tmap("<C-x>", "part.volume by=-1", "Volume down, a dB for each of the count", {role = "main-"})
-tmap("}", "part.pan by=0.1", "Pan right", {role = "second+"})
-tmap("{", "part.pan by=-0.1", "Pan left", {role = "second-"})
+--- What the values of the thing under the cursor change, by `n` steps: a
+--- MIDI clip, an audio clip, or the part on a cell with no clip.
+local record CursorValues
+  main: function(n: integer)
+  second: function(n: integer)
+end
+--- The arguments `by=n` of a command.
+local function by_args(n: number): contracts.CommandArgs
+  local args: contracts.CommandArgs = {}
+  args["by"] = n
+  return args
+end
+local CURSOR_VALUES: {string: CursorValues} = {
+  midi = {
+    main = function(n: integer) command.run("clip.transpose", by_args(n)) end,
+    second = function(n: integer) command.run("clip.velocity", by_args(10 * n)) end,
+  },
+  audio = {main = function(n: integer) command.run("clip.gain.by", {tostring(n)}) end},
+  part = {
+    main = function(n: integer) command.run("part.volume", by_args(n)) end,
+    second = function(n: integer) command.run("part.pan", by_args(0.1 * n)) end,
+  },
+}
+
+--- A key of the main or the `second` value of the thing under the cursor,
+--- in the direction `dir`, a step for each of the count. On a MIDI clip
+--- the main value is the pitch of its notes and the second their velocity.
+--- On an audio clip the main value is its gain. On a cell with no clip
+--- they are the volume and the pan of the part, as in the mixer.
+local function cursor_value(second: boolean, dir: integer): function(KeyContext)
+  return function(ctx: KeyContext)
+    local clip = cursor.clip()
+    local thing = not clip and "part" or paw.clip_kinds.can(clip.kind, "notes") and "midi" or "audio"
+    local values = CURSOR_VALUES[thing]
+    local change = second and values.second or values.main
+    if second and not values.second then
+      return paw.notify(clip.name .. " is an audio clip: it has no second value, only its gain (+ and -)", "warn")
+    end
+    change(dir * (ctx.count or 1))
+  end
+end
+tmap(
+  "+", cursor_value(false, 1), "Up a step: the clip's notes a semitone, its gain or the volume a dB", {role = "main+"}
+)
+tmap(
+  "-",
+  cursor_value(false, -1),
+  "Down a step: the clip's notes a semitone, its gain or the volume a dB",
+  {role = "main-"}
+)
+tmap("<C-a>", cursor_value(false, 1), "Up a step for each of the count", {role = "main+"})
+tmap("<C-x>", cursor_value(false, -1), "Down a step for each of the count", {role = "main-"})
+tmap("}", cursor_value(true, 1), "Louder notes of the clip, or pan the part right", {role = "second+"})
+tmap("{", cursor_value(true, -1), "Softer notes of the clip, or pan the part left", {role = "second-"})
 keymap.classic("<C-a>", "clip.transpose by=1", {view = "arrange", desc = "Transpose the clip up a semitone"})
 keymap.classic("<C-x>", "clip.transpose by=-1", {view = "arrange", desc = "Transpose the clip down a semitone"})
 require("paw.mixer_rows")
@@ -1336,7 +1383,7 @@ local function to_phrase(dir: integer, count: integer)
   end
 end
 -- The chords: `]c` the start of the next place where two or more notes
--- start together, `[c` of the one before (`ic` is the chord).
+-- start together, `[c` of the one before (`ih` is the chord).
 local function to_chord(dir: integer, count: integer)
   local notes = here()
   if not notes then
@@ -1360,9 +1407,9 @@ pmap("[f", function(ctx: KeyContext) to_phrase(-1, ctx.count) end, "Start of thi
 pmap("gp", "transport.to_cursor", "Playhead to the cursor")
 
 -- Piano roll: text objects. The musical objects of the notes
--- (paw/note_objects.tl): `in` the note, `ic` the chord, `ip` the phrase,
--- `iv` the voice, `i=` the pitch, then `ib` the bar, `ir` the region and
--- `ie` everything. `a` takes in what surrounds the object. A count takes
+-- (paw/note_objects.tl): `in` the note, `ih` the chord, `ip` the phrase,
+-- `iv` the voice, `i=` the pitch, then `ib` the bar, `ic` the clip, `ir`
+-- the region and `ie` everything. `a` takes in what surrounds the object. A count takes
 -- more of them, and the same object again in visual mode takes one more.
 local function pobject(lhs: string, fn: KeymapModule.TextObject, desc: string, action?: string)
   keymap.textobject(lhs, fn, {view = "pianoroll", desc = desc, action = action})
@@ -1423,7 +1470,7 @@ for _, lhs in ipairs({"in", "an"}) do
     lhs == "in" and "object.note" or "object.note_around"
   )
 end
-for _, lhs in ipairs({"ic", "ac"}) do
+for _, lhs in ipairs({"ih", "ah"}) do
   pobject(
     lhs,
     function(ctx: KeyContext): Region, {ObjectRef}
@@ -1435,7 +1482,7 @@ for _, lhs in ipairs({"ic", "ac"}) do
       if #chord == 0 then
         return
       end
-      if lhs == "ic" then
+      if lhs == "ih" then
         return region_of(notes, chord, nil, true)
       end
       -- `ac`: the chord as the harmony reads it (a broken chord too): every
@@ -1471,8 +1518,21 @@ for _, lhs in ipairs({"ic", "ac"}) do
       end
       return region_of(notes, picked)
     end,
-    lhs == "ic" and "The chord: the notes that start with the one under the cursor (2ic: and the next chord)"
+    lhs == "ih" and "The chord: the notes that start with the one under the cursor (2ih: and the next chord)"
       or "The chord as the harmony reads it: every note that starts while it holds"
+  )
+end
+for _, lhs in ipairs({"ic", "ac"}) do
+  pobject(
+    lhs,
+    function(): Region, {ObjectRef}
+      if not roll:clip() then
+        return
+      end
+      local portion = paw.roll_clips.target(roll:beat())
+      return stretch(portion.offset, portion.offset + portion.length)
+    end,
+    "Every note of the clip under the cursor"
   )
 end
 for _, lhs in ipairs({"ip", "ap"}) do

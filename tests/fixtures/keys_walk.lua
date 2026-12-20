@@ -79,6 +79,25 @@ for _, map in ipairs(paw.keymap.every()) do
   end
 end
 
+-- A letter of a text object names one thing in every view (docs/reference/grammar.md):
+-- `ic` is the clip, `ih` the chord, `in` the note (a hit in the drum grid, a node in
+-- the devices view).
+local things = { c = { "clip" }, h = { "chord" }, n = { "note", "hit", "node" } }
+for _, map in ipairs(paw.keymap.every()) do
+  local keys = map.keys
+  local words = #keys == 2 and (keys[1] == "i" or keys[1] == "a") and things[keys[2]]
+  if map.mode == "o" and words then
+    local desc = (map.desc or ""):lower()
+    local names = false
+    for _, word in ipairs(words) do
+      names = names or desc:find(word, 1, true) ~= nil
+    end
+    if not names then
+      print("wrong: object " .. map.scope .. " " .. map.lhs .. ": " .. tostring(map.desc) .. " is not the " .. words[1])
+    end
+  end
+end
+
 -- Escape cancels and stays.
 local t = paw.add_part({ name = "Keys" })
 t:add_device("synth")

@@ -291,11 +291,11 @@ gmap("gp", "transport.to_cursor", "Playhead to the cursor")
 
 -- Text objects.
 local function object(lhs, fn, desc) keymap.textobject(lhs, fn, { view = "drums", desc = desc }) end
-for _, lhs in ipairs({ "ih", "ah" }) do
+for _, lhs in ipairs({ "in", "an" }) do
   object(lhs, function()
     local c0, c1 = grid:cell()
     return { view = "drums", kind = "block", r0 = grid.row, r1 = grid.row, c0 = c0, c1 = c1 }
-  end, "The cell under the cursor")
+  end, "The hit under the cursor: its cell")
 end
 for _, lhs in ipairs({ "ib", "ab" }) do
   object(lhs, function(ctx)
@@ -356,7 +356,7 @@ end, "Swing: every other step later (a count is the percent of a step)")
 
 -- Single keys.
 gmap("<CR>", function() grid:toggle() end, "Add or remove a hit")
-gmap("x", function() keymap.normal("dih") end, "Remove the hit")
+gmap("x", function() keymap.normal("din") end, "Remove the hit")
 gmap("D", function() keymap.normal("d$") end, "Delete to the end of the clip")
 gmap("Y", function() keymap.normal("y$") end, "Yank to the end of the clip")
 local function paste(before)

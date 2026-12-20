@@ -374,7 +374,7 @@ set in one undo step. A set holds the notes of the clip of one staff.
 | Object | `i…` | `a…` |
 | --- | --- | --- |
 | note `n` | the note under the cursor | with the notes its ties join |
-| chord `c` | the chord (`3ic` three) | with its grace notes and ties |
+| chord `h` | the chord (`3ih` three) | with its grace notes and ties |
 | beat `.` | the beat, in the cursor's voice (`2i.` two) | the beat in every staff and voice |
 | bar `b` | what the bar holds, every staff and voice (`2ib`) | the bar itself: `dab` takes it out and the music closes up, `yab` then `p` or `P` puts it in after or before the cursor's bar |
 | phrase `p` | the notes under the cursor's slur, else between the rests around it (`2ip`) | with the rests after it |
@@ -382,10 +382,10 @@ set in one undo step. A set holds the notes of the clip of one staff.
 | staff `s` | every voice of the staff in the bar | the staff through the score |
 | tuplet `t` | the tuplet's notes | the tuplet, rests and all |
 | slur `l` | the notes under the slur | and the slur |
-| clip `e` | the whole clip | the whole clip |
+| clip `c` or `e` | the whole clip | the whole clip |
 
-In notation, `ic` is the chord and the clip is `ie`. In the piano roll, `ie`
-is also the clip.
+The letters are the same in every view: `ic` is the clip and `ih` is the
+chord, in the score, the piano roll and the arrange view.
 
 | Operator | |
 | --- | --- |

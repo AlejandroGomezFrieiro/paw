@@ -326,7 +326,7 @@ test("musicops: inverting a unison or a chord at the edge of the range ends and 
   eq(str(mo.invert({ N(120, 0, 1), N(124, 0, 1) })), "120@0+1 124@0+1", "a note that would pass 127 stays")
   eq(str(mo.invert({ N(3, 0, 1), N(7, 0, 1) }, { dir = -1 })), "3@0+1 7@0+1", "one that would pass 0 stays")
   local clip = roll_with({ N(60, 0, 1), N(60, 0, 1) })
-  T.keys("gzuic")
+  T.keys("gzuih")
   eq(T.melody(clip), "60@0+1 72@0+1", "gzu on a unison, by keys")
   done()
 end)
@@ -358,34 +358,34 @@ test("musicops: operators in the piano roll, with . and counts", function()
   paw.undo()
 
   roll:set(60, 4)
-  T.keys("gzsic")
-  eq(T.melody(clip):match("60@4.-67@%S+"), "60@4+1 64@4.125+0.875 67@4.25+0.75", "gzsic strums the chord at the cursor")
+  T.keys("gzsih")
+  eq(T.melody(clip):match("60@4.-67@%S+"), "60@4+1 64@4.125+0.875 67@4.25+0.75", "gzsih strums the chord at the cursor")
   roll:set(62, 6)
   T.keys(".")
   eq(T.melody(clip):match("62@6.-$"), "62@6+1 65@6.125+0.875 69@6.25+0.75", ". strums the next one")
   paw.undo()
   paw.undo()
   roll:set(60, 4)
-  T.keys("gzSic")
+  T.keys("gzSih")
   eq(T.melody(clip):match("67@4.-60@%S+"), "67@4+1 64@4.125+0.875 60@4.25+0.75", "gzS strums down")
   paw.undo()
-  T.keys("gzpic")
+  T.keys("gzpih")
   eq(
     T.melody(clip):match("60@4.-$"),
     "60@4+0.25 64@4.25+0.25 67@4.5+0.25 60@4.75+0.25 62@6+1 65@6+1 69@6+1",
     "gzp arpeggiates"
   )
   paw.undo()
-  T.keys("vac4gzP")
+  T.keys("vah4gzP")
   eq(
     T.melody(clip):match("6%d@4.-$"),
     "67@4+0.25 64@4.25+0.25 60@4.5+0.25 67@4.75+0.25 62@6+1 65@6+1 69@6+1",
     "a count sets the steps per beat"
   )
   paw.undo()
-  T.keys("gzuic")
+  T.keys("gzuih")
   eq(T.melody(clip):match("64@4.-72@%S+"), "64@4+1 67@4+1 72@4+1", "gzu inverts the chord")
-  T.keys("vac2gzU")
+  T.keys("vah2gzU")
   eq(T.melody(clip):match("5%d@4.-64@%S+"), "55@4+1 60@4+1 64@4+1", "two inversions down from the first")
   paw.undo()
   paw.undo()

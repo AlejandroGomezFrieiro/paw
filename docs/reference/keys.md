@@ -165,8 +165,10 @@ The [devices view](devices-view.md#the-devices-view) lists every key of **D**, w
 
 | Keys | A | R |
 | --- | --- | --- |
-| `ic` | the clip under the cursor | the chord: the notes that start together (`2ic` two chords) |
-| `ac` | the clip and the gap after it | the chord as the harmony reads it, also a broken chord |
+| `ic` | the clip under the cursor | every note of the clip under the cursor |
+| `ac` | the clip and the gap after it | the same |
+| `ih` | | the chord: the notes that start together (`2ih` two chords) |
+| `ah` | | the chord as the harmony reads it, also a broken chord |
 | `in` `an` | | the note under the cursor (`2in` and the next of its voice), with the rest after it |
 | `ip` `ap` | | the phrase, with the rest after it |
 | `iv` `av` | | the voice of the note: the top line, the bass or a line between, with its octave doublings |
@@ -177,7 +179,7 @@ The [devices view](devices-view.md#the-devices-view) lists every key of **D**, w
 | `it` | everything on the part | |
 | `ie` | the entire project (in a scope, the entire scope) | every note of the clip |
 
-In visual mode, the same text object again takes in one more, so `vic` and then `ic` selects two chords.
+In visual mode, the same text object again takes in one more, so `vih` and then `ih` selects two chords.
 
 ## Select (visual mode)
 
@@ -378,7 +380,7 @@ After the leader, the first key is a domain, and the next key is what to do in i
 | --- | --- |
 | `?` | every key of this view |
 | `:` | a command by name; `<Tab>` completes, `<Up>` for history |
-| `/` `n` `N` `*` | find a clip or part by name (in R a pitch: `/c4`); next, previous; next with this name |
+| `/` `n` `N` `*` | find a clip or part by name (in R a pitch: `/c4`, and with no note of that key, the row of the key); next, previous; next with this name |
 | `<Space>f:` | pick a command |
 | `<Space>fk` `<Space>ft` `<Space>fc` `<Space>fd` | pick a key, part, clip, device of the part |
 | `<Space>fr` `<Space>f'` `<Space>f"` | regions, marks, registers |

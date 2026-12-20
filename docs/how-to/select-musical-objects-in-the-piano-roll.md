@@ -15,12 +15,12 @@ broken chord.
 
 ## Work on a chord
 
-1. Put the cursor on one note of a chord. Press `yic` to copy the notes
-   that start with it, or `dic` to delete them.
-2. To include the notes of a broken chord, press `yac`. paw reads the
+1. Put the cursor on one note of a chord. Press `yih` to copy the notes
+   that start with it, or `dih` to delete them.
+2. To include the notes of a broken chord, press `yah`. paw reads the
    chord as [the harmony](../reference/harmony.md) does, which means every
    note of its phrase that starts while that chord holds.
-3. To take in the next chord too, press `vic`, and then `ic` again. Press
+3. To take in the next chord too, press `vih`, and then `ih` again. Press
    an operator to act on both.
 4. To go to the next chord or the one before, press `]c` or `[c`.
 

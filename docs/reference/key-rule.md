@@ -42,7 +42,9 @@ In every view, `}` and `{` change the second value at once, and `]` or `[` with 
 
 | View, under the cursor | Main: `+` `-` `Ctrl-a` `Ctrl-x` | Second: `}` `{` |
 | --- | --- | --- |
-| Arrange view, a part (and `V` over parts) | the volume, a dB | the pan, a tenth |
+| Arrange view, a MIDI clip | the pitch of its notes, a semitone | the velocity of its notes, by 10 |
+| Arrange view, an audio clip | its gain, a dB | |
+| Arrange view, a part where no clip is (and `V` over parts) | the volume, a dB | the pan, a tenth |
 | Arrange view, a selection of clips (`v`, `Ctrl-v`) | the pitch of their notes, a semitone | |
 | Arrange view, a lane row | the value of the point | |
 | Mixer | the row: the fader or a send in dB, the pan in tenths, a switch on (`+`) or off (`-`), an insert on or bypassed | the pan of the strip |
@@ -85,7 +87,7 @@ Earlier versions of paw called a part a track. The keys kept their letters when 
 
 | View | Before | Now |
 | --- | --- | --- |
-| Arrange | `Ctrl-a` `Ctrl-x` transpose the clip | volume. `vic` then `Ctrl-a` transposes |
+| Arrange | `Ctrl-a` `Ctrl-x` transpose the clip | the same on a clip. Where no clip is, the volume |
 | Everywhere | `gC` count a bar in | `gM` |
 | Lane row | `gc` the curve | `gC` or `Enter`. `gc` turns the lane off or on |
 | Mixer | `j` `k` the fader | `+` `-`. `j` `k` move along the strip |

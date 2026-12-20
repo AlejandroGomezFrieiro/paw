@@ -100,12 +100,14 @@ An operator acts on what a motion moves over, on a text object, or on a selectio
 
 ## Text objects
 
-A text object names a part of the project.
+A text object names a part of the project. A letter names the same thing in every view: `c` is the clip, `h` the chord and `n` the note (a hit in the drum grid).
 
 | Keys | Arrange view | Piano roll |
 | --- | --- | --- |
-| `ic` | the clip under the cursor | the chord at the cursor |
-| `ac` | the clip and the gap after it | the chord as the harmony reads it |
+| `ic` | the clip under the cursor | every note of the clip under the cursor |
+| `ac` | the clip and the gap after it | the same |
+| `ih` | | the chord at the cursor |
+| `ah` | | the chord as the harmony reads it |
 | `ib` | this bar (`2ib` two bars) | this bar |
 | `il` | the loop | |
 | `ir` | the innermost region that the cursor is in, on this part (`2ir` the region around it) | the region that the cursor is in |
@@ -115,20 +117,21 @@ A text object names a part of the project.
 
 In a window narrowed to a scope ([Scopes](narrowing.md)), the text objects take only what the scope shows. `ie` is the entire scope, its parts in its time. `ar` is the region on the parts of the scope, cut at the edges of its time, and `ir` and `it` are cut there too. So in `Song › Bridge › Strings`, `dar` deletes the clips of the strings in the region, and the other parts keep theirs.
 
-In visual mode, the same text object again takes in one more, as `iw` does in Vim, so `vic` and then `ic` selects this chord and the next.
+In visual mode, the same text object again takes in one more, as `iw` does in Vim, so `vih` and then `ih` selects this chord and the next.
 
 ### Objects of the piano roll
 
-In the piano roll, the text objects are the objects of the music. `i` names the object, and `a` names the object with what is around it. A count takes more of the same object, and each operator acts on each object, so `div` deletes a voice, `>ic` moves a chord later, `yip` copies a phrase, and `vi=` and then `+` transposes every note of a pitch.
+In the piano roll, the text objects are the objects of the music. `i` names the object, and `a` names the object with what is around it. A count takes more of the same object, and each operator acts on each object, so `div` deletes a voice, `>ih` moves a chord later, `yip` copies a phrase, and `vi=` and then `+` transposes every note of a pitch.
 
 | Keys | `i`: the object | `a`: with what is around it | A count |
 | --- | --- | --- | --- |
 | `in` `an` | the note under the cursor | the note and the rest after it, up to the next note of its voice | `3in`: the note and the next two notes of its voice |
-| `ic` `ac` | the chord: the notes that start with the note under the cursor. Away from a note, the notes that sound at the cursor | the chord as [the harmony](harmony.md) reads it: every note of its phrase that starts while that chord holds, also the notes of a broken chord. Where the harmony reads no chord, the notes that sound with the chord | `2ic`: the chord and the next place where two or more notes start together |
+| `ih` `ah` | the chord: the notes that start with the note under the cursor. Away from a note, the notes that sound at the cursor | the chord as [the harmony](harmony.md) reads it: every note of its phrase that starts while that chord holds, also the notes of a broken chord. Where the harmony reads no chord, the notes that sound with the chord | `2ih`: the chord and the next place where two or more notes start together |
 | `ip` `ap` | the phrase: the notes with no rest between them longer than `paw.opt.phrase_rest` (half a beat). From a rest, the next phrase | the phrase and the rest after it | `2ip`: two phrases |
 | `iv` `av` | the voice of the note: the bass if the note is the lowest of the notes that sound with it, else the line at its place from the top (the top line, the second line) | the voice and the notes that double it, on the same pitch class, at the same time | |
 | `i=` `a=` | every note of the pitch | every note of the pitch class, in every octave | |
 | `ib` `ab` | the bar | the same | `2ib`: two bars |
+| `ic` `ac` | every note of the clip under the cursor | the same | |
 | `ir` `ar` | the region of the song that the cursor is in | the same | `2ir`: the region around it |
 | `ie` `ae` | every note of the clip, or of the clips that the roll edits | the same | |
 
