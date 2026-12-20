@@ -272,9 +272,12 @@ test("mixdiag: things that look forgotten", function()
   end
   -- A bypassed instrument also makes no sound.
   eq(one(findings, "no_sound").part, a.id, "the bypassed instrument's part")
-  -- Solo: the measurement only hears soloed parts.
+  -- Solo: the measurement only hears soloed parts, and names a soloed part that made no sound.
   c.solo = true
-  one(measure(), "forgotten", "soloed")
+  a.solo = true
+  local soloed = measure()
+  one(soloed, "forgotten", "soloed")
+  eq(one(soloed, "no_sound").part, a.id, "the soloed part with no sound")
   -- Rules can be switched off by name.
   paw.opt.mixdiag_ignore = "forgotten, no_sound"
   local quiet = measure()

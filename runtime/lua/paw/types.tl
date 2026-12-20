@@ -448,6 +448,8 @@ local record types is base.Types, schema.Types
   --- `elapsed` and `processing` in milliseconds; `left_out` names devices
   --- that stopped during it, and modifiers that it played unchanged;
   --- `silenced` holds the devices that the engine silenced during it.
+  --- `parts` gives the peak of each part before the gain of the file, and
+  --- `soloed` the parts that are soloed in what it played.
   record RenderResult
     path: string
     frames: integer
@@ -468,6 +470,8 @@ local record types is base.Types, schema.Types
     device_sleeps: integer
     left_out: {string}
     silenced: {RenderSilenced}
+    parts: {PartPeak}
+    soloed: {integer}
   end
 
   --- Why the engine silenced a device in a render: it panicked, or it put
@@ -528,12 +532,17 @@ local record types is base.Types, schema.Types
     dc_right: {number}
   end
 
-  --- The peak of one part's output in a measurement (`PartPeak`).
+  --- The peak of a part in a render or a measurement, after its fader:
+  --- `peak` in dBFS, `peak_at` and `over_at` in seconds from the start.
+  --- `clips` counts the clips of the part that play in that time, and
+  --- `heard` is false when a mute or a solo of other parts silences it.
   record PartPeak
     id: integer
     peak: number
     peak_at: number
     over_at: number
+    clips: integer
+    heard: boolean
   end
 
   --- What a measurement gives (`analysis::Analysis` with the parts' peaks,
@@ -573,6 +582,7 @@ local record types is base.Types, schema.Types
     centroid: number
     series: MeasureSeries
     parts: {PartPeak}
+    soloed: {integer}
     elapsed: number
     floor: number
     file: string

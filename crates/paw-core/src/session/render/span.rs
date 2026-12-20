@@ -18,8 +18,9 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
-use paw_engine::{AudioData, Engine, EngineHandle, Msg, backend};
-use paw_measure::Analyzer;
+use paw_engine::{AudioData, Engine, EngineHandle, Msg, PartSlot, backend};
+use paw_measure::{Analyzer, FLOOR_DB};
+use serde::Serialize;
 use serde_json::Value;
 
 use super::Channels;
@@ -126,6 +127,12 @@ pub(crate) struct Span {
     pub(crate) progress: Arc<Progress>,
     /// The engine's slot of each device of the span.
     pub(super) devices: Vec<(Id, paw_engine::DeviceSlot)>,
+    /// Each part of the span that has a slot, the master included: the
+    /// span reads the meter of each one as it plays.
+    pub(crate) parts: Vec<SpanPart>,
+    /// The parts that are soloed in what the span plays: the solo of the
+    /// user in a mix, the parts of a stem.
+    pub(crate) soloed: Vec<Id>,
     /// The sounds on the disk that the span can play. The span gives back
     /// their pages each [`paw_engine::RELEASE_FRAMES`] and at its end, so
     /// that a long clip is never resident whole.
@@ -141,6 +148,8 @@ pub(super) struct SpanParts {
     pub(super) start: f64,
     pub(super) stops: Vec<Stop>,
     pub(super) devices: Vec<(Id, paw_engine::DeviceSlot)>,
+    pub(super) parts: Vec<SpanPart>,
+    pub(super) soloed: Vec<Id>,
     pub(super) live: LiveDevices,
     pub(super) settle: Duration,
     pub(super) bell: paw_engine::Bell,
@@ -150,7 +159,7 @@ pub(super) struct SpanParts {
 /// The two sides of a new span: the thread side, and the main side with
 /// the devices of the span.
 pub(super) fn sides(parts: SpanParts) -> (Span, Waits) {
-    let SpanParts { sample_rate, frames, latency, channels, start, stops, devices, live, settle, bell, sounds } = parts;
+    let SpanParts { sample_rate, frames, latency, channels, start, stops, devices, parts, soloed, live, settle, bell, sounds } = parts;
     let (ask, asks) = std::sync::mpsc::channel();
     let (answers, answered) = std::sync::mpsc::channel();
     let span = Span {
@@ -166,6 +175,8 @@ pub(super) fn sides(parts: SpanParts) -> (Span, Waits) {
         bell,
         progress: Arc::new(Progress::default()),
         devices,
+        parts,
+        soloed,
         sounds,
     };
     let waits = Waits { live: Some(live), stops, asks, answers, settling: None, settle, ran_out: false, end: None };
@@ -189,6 +200,87 @@ pub(crate) struct Pass {
     /// The devices that the engine silenced, each with why: `panicked`
     /// or `not_finite` (it put out NaN or infinity).
     pub(super) silenced: Vec<(Id, &'static str)>,
+    /// The peak of each part of the span.
+    pub(crate) parts: Vec<PartPeak>,
+}
+
+/// A part of a span, as the span knows it before it plays.
+#[derive(Clone, Debug)]
+pub(crate) struct SpanPart {
+    pub(crate) id: Id,
+    pub(crate) slot: PartSlot,
+    /// The clips of the part in the span that play: not muted.
+    pub(crate) clips: usize,
+    /// Whether the mix hears the part: a mute does not silence it, and a
+    /// solo of other parts does not leave it quiet (see
+    /// [`crate::sync::Mapper::silent`]).
+    pub(crate) heard: bool,
+}
+
+/// The peak of one part's output after its fader, from the engine's
+/// meters, and what the span knew of the part. The results of a render
+/// and of a measurement give one for each part.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct PartPeak {
+    pub(crate) id: Id,
+    /// dBFS, and where, in seconds from the start of the span: the end of
+    /// the block of the span (about 11 ms at 48 kHz) it happened in.
+    pub(crate) peak: f64,
+    pub(crate) peak_at: f64,
+    /// Where the part first went over full scale, if it did.
+    pub(crate) over_at: Option<f64>,
+    pub(crate) clips: usize,
+    pub(crate) heard: bool,
+}
+
+/// The readings of the meters of the parts of a span as it plays. Each
+/// reading is the peak of the last block or the falling hold of an earlier,
+/// higher one: the largest reading is the part's peak, in its own block.
+struct Meters(Vec<(f32, usize, Option<usize>)>);
+
+impl Meters {
+    fn new(parts: &[SpanPart]) -> Self {
+        Self(vec![(0.0, 0, None); parts.len()])
+    }
+
+    /// Read each meter after the block that ends at frame `at` of the span.
+    /// A block is placed by its end, so that an over just after a bar line
+    /// is not put in the bar before.
+    fn read(&mut self, engine: &Engine, parts: &[SpanPart], at: usize) {
+        for (part, reading) in parts.iter().zip(self.0.iter_mut()) {
+            let (left, right) = engine.shared().peak(part.slot);
+            let level = left.max(right);
+            if level > reading.0 {
+                reading.0 = level;
+                reading.1 = at;
+            }
+            if level > 1.0 && reading.2.is_none() {
+                reading.2 = Some(at);
+            }
+        }
+    }
+
+    #[expect(clippy::cast_precision_loss, reason = "a frame of a span")]
+    fn finish(self, parts: &[SpanPart], rate: u32) -> Vec<PartPeak> {
+        let rate = f64::from(rate);
+        parts
+            .iter()
+            .zip(self.0)
+            .map(|(part, (peak, peak_at, over))| PartPeak {
+                id: part.id,
+                peak: level_db(peak),
+                peak_at: peak_at as f64 / rate,
+                over_at: over.map(|frame| frame as f64 / rate),
+                clips: part.clips,
+                heard: part.heard,
+            })
+            .collect()
+    }
+}
+
+/// A level as dBFS, no lower than the floor of the measurements.
+fn level_db(level: f32) -> f64 {
+    if level > 0.0 { (20.0 * f64::from(level).log10()).max(FLOOR_DB) } else { FLOOR_DB }
 }
 
 /// What the sink of a span takes: the frames of one block of the engine,
@@ -264,6 +356,7 @@ impl Span {
         let mut skip = self.latency;
         let mut played = 0u64;
         let mut stop = 0;
+        let mut meters = Meters::new(&self.parts);
         while done < frames {
             if self.progress.cancelled() {
                 bail!("the render was cancelled");
@@ -299,6 +392,7 @@ impl Span {
             }
             if !left.is_empty() {
                 sink(left, right)?;
+                meters.read(engine, &self.parts, done + left.len());
             }
             if let Some(analyzer) = &mut analyzer {
                 analyzer.push(left, right);
@@ -322,6 +416,7 @@ impl Span {
             device_blocks: engine.shared().device_blocks(),
             loudness: analyzer.and_then(|a| a.finish().integrated),
             silenced: silenced(engine, &self.devices),
+            parts: meters.finish(&self.parts, self.sample_rate),
         })
     }
 }

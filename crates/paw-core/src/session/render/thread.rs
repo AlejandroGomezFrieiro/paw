@@ -227,6 +227,7 @@ fn write(mut engine: Engine, plan: &Plan, part: &OwnFile, raw: &OwnFile) -> Resu
         "blocks": pass.blocks, "threads": pass.threads,
         // Blocks of devices run, and blocks that devices at rest slept through.
         "device_runs": pass.device_blocks.0, "device_sleeps": pass.device_blocks.1,
+        "parts": pass.parts, "soloed": plan.span.soloed,
     }))
 }
 

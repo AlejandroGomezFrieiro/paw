@@ -11,12 +11,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use anyhow::Result;
-use paw_engine::{Engine, EngineHandle, PartSlot};
+use paw_engine::{Engine, EngineHandle};
 
 use super::render::{self, SpanStart, Waits, Work};
 use super::{RenderOpts, Session};
 use crate::doorbell::Woken;
-use crate::model::Id;
 
 pub(crate) struct Offline {
     pub engine: Engine,
@@ -27,8 +26,6 @@ pub(crate) struct Offline {
     /// serves: it holds the devices of the engine. Keep it on the main
     /// thread, alive until the engine is dropped.
     pub waits: Rc<RefCell<Waits>>,
-    /// Every part's slot in the engine, the master included.
-    pub slots: Vec<(Id, PartSlot)>,
     /// Beat the span starts at, and the tempo.
     pub start: f64,
     pub tempo: f64,
@@ -46,11 +43,11 @@ impl Session {
         self.leave_out_failed(&mut project);
         let tempo = project.tempo;
         let (project, sample_rate, frames) = self.span_project(project, opts, Work::Measure, &|_, _| Ok(()))?;
-        let SpanStart { engine, handle, span, waits, slots, unchanged } =
+        let SpanStart { engine, handle, span, waits, unchanged } =
             self.start_span(&project, opts, (sample_rate, frames), Woken::MEASURES)?;
         self.doc.warnings.extend(unchanged);
         let waits = Rc::new(RefCell::new(waits));
         self.spans.add(&waits);
-        Ok(Offline { engine, handle, span, waits, slots, start: opts.start, tempo })
+        Ok(Offline { engine, handle, span, waits, start: opts.start, tempo })
     }
 }

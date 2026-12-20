@@ -55,9 +55,9 @@ mod thread;
 pub(crate) use format::{Format, RenderFormat, format_of, formats};
 pub(crate) use returns::Returns;
 pub(super) use job::Job;
-pub(crate) use span::{Progress, Span, Spans, Waits};
+pub(crate) use span::{PartPeak, Progress, Span, Spans, Waits};
 use job::{Ended, JobStart, Owner, Polled};
-use span::SpanParts;
+use span::{SpanPart, SpanParts};
 use thread::{Encode, Plan, run};
 
 /// Seconds a render goes on after its end at most: ten minutes is more
@@ -181,8 +181,8 @@ struct BuiltEngine {
     latency: usize,
     mapper_states: std::collections::HashMap<Id, Vec<bool>>,
     mapper_devices: std::collections::HashMap<Id, paw_engine::DeviceSlot>,
-    /// Every part's slot in the engine, the master included.
-    slots: Vec<(Id, paw_engine::PartSlot)>,
+    /// Every part that has a slot in the engine, the master included.
+    parts: Vec<SpanPart>,
     /// The modifiers that the render plays unchanged, as messages.
     unchanged: Vec<String>,
 }
@@ -218,8 +218,6 @@ pub(crate) struct SpanStart {
     pub(crate) handle: paw_engine::EngineHandle,
     pub(crate) span: Span,
     pub(crate) waits: Waits,
-    /// Every part's slot in the engine, the master included.
-    pub(crate) slots: Vec<(Id, paw_engine::PartSlot)>,
     /// The modifiers that the span plays unchanged, as messages.
     pub(crate) unchanged: Vec<String>,
 }
@@ -626,7 +624,7 @@ impl Session {
         let stops = self.start_render_engine(&mut built, project, opts, sample_rate);
         let mut devices: Vec<(Id, paw_engine::DeviceSlot)> = built.mapper_devices.iter().map(|(id, slot)| (*id, *slot)).collect();
         devices.sort_unstable_by_key(|(id, _)| *id);
-        let BuiltEngine { engine, handle, live, latency, unchanged, slots, .. } = built;
+        let BuiltEngine { engine, handle, live, latency, unchanged, parts, .. } = built;
         let (span, waits) = span::sides(SpanParts {
             sample_rate,
             frames,
@@ -635,12 +633,14 @@ impl Session {
             start: opts.start,
             stops,
             devices,
+            parts,
+            soloed: soloed(project),
             live,
             settle: Duration::from_secs_f64(opts.settle.clamp(0.0, 600.0)),
             bell: self.clock.bell.bell(bell),
             sounds: self.span_sounds(project, opts, sample_rate),
         });
-        Ok(SpanStart { engine, handle, span, waits, slots, unchanged })
+        Ok(SpanStart { engine, handle, span, waits, unchanged })
     }
 
     /// The sounds on the disk that a span of `project` plays at `rate`: those
@@ -767,9 +767,16 @@ impl Session {
         mirror.bring(project.clone(), &mut ctx, &mut send, &mut Vec::new());
         let mapper = mirror.map();
         let unchanged = self.unchanged(project, mapper);
+        let beats = (opts.start, opts.end.unwrap_or_else(|| project.end()));
+        let mut parts: Vec<SpanPart> = mapper
+            .part_slots()
+            .iter()
+            .map(|(id, slot)| SpanPart { id: *id, slot: *slot, clips: playing_clips(project, *id, beats), heard: !mapper.silent(*id) })
+            .collect();
+        parts.sort_unstable_by_key(|part| part.id);
         Ok(BuiltEngine {
             unchanged,
-            slots: mapper.part_slots().iter().map(|(id, slot)| (*id, *slot)).collect(),
+            parts,
             latency: mapper.latency() as usize,
             mapper_states: mapper.state_main().clone(),
             mapper_devices: mapper.device_slots().clone(),
@@ -922,6 +929,19 @@ fn with_left_out(mut info: Value, left_out: Vec<String>) -> Value {
         map.insert("left_out".into(), json!(left_out));
     }
     info
+}
+
+/// The clips of part `id` that play between the beats `start` and `end`:
+/// not muted, and in that time.
+fn playing_clips(project: &Project, id: Id, (start, end): (f64, f64)) -> usize {
+    project
+        .part(id)
+        .map_or(0, |part| part.clips.iter().filter(|clip| !clip.muted && clip.start < end && clip.start + clip.length > start).count())
+}
+
+/// The parts that are soloed in `project`, by id.
+fn soloed(project: &Project) -> Vec<Id> {
+    project.parts.iter().filter(|part| part.solo()).map(|part| part.id()).collect()
 }
 
 /// Take the master part's own processing out: its devices, fader, pan and

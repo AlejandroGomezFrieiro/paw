@@ -32,10 +32,10 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow, bail};
-use paw_engine::{AudioData, Engine, EngineHandle, MAX_BLOCK, PartSlot};
+use paw_engine::{AudioData, Engine, EngineHandle, MAX_BLOCK};
 use mlua::{Lua, Table, Value as LuaValue};
 use paw_measure::{Analysis, Analyzer, FLOOR_DB};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::api::{LuaResult, Shared, from_lua, guarded, to_lua};
@@ -43,7 +43,7 @@ use crate::doorbell::Woken;
 use crate::jobs::Handle;
 use crate::model::Id;
 use crate::session::offline::Offline;
-use crate::session::render::{Progress, Span, Waits, Work};
+use crate::session::render::{PartPeak, Progress, Span, Waits, Work};
 use crate::session::{RenderOpts, Session};
 
 mod rhythm;
@@ -65,24 +65,13 @@ struct MeasureOpts {
     file: Option<PathBuf>,
 }
 
-/// Peak of one part's output, after its fader, from the engine's meters.
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct PartPeak {
-    pub id: Id,
-    /// dBFS, and where, in seconds from the start of the render: the end of
-    /// the block of the span (about 11 ms at 48 kHz) it happened in.
-    pub peak: f64,
-    pub peak_at: f64,
-    /// Where the part first went over full scale, if it did.
-    pub over_at: Option<f64>,
-}
-
 /// A measurement of the mix or of a file's loudness: the engine, to be
 /// dropped on the main thread after its controllers, and the measurements.
 struct Mixed {
     engine: Option<(Engine, EngineHandle)>,
     analysis: Analysis,
     parts: Vec<PartPeak>,
+    soloed: Vec<Id>,
 }
 
 /// What the worker thread hands back.
@@ -143,10 +132,11 @@ impl Job {
         drop(live);
         let mut value = match outcome? {
             Made::Mix(mix) => {
-                let Mixed { engine, analysis, parts } = *mix;
+                let Mixed { engine, analysis, parts, soloed } = *mix;
                 drop(engine);
                 let mut value = serde_json::to_value(&analysis)?;
                 value["parts"] = serde_json::to_value(&parts)?;
+                value["soloed"] = json!(soloed);
                 value["floor"] = json!(FLOOR_DB);
                 value
             }
@@ -212,7 +202,7 @@ fn start(shared: &Shared, opts: MeasureOpts) -> Result<Job> {
         let mut analyzer = Analyzer::new(data.sample_rate as f64);
         let [left, right] = &data.channels;
         in_pieces(left, right, &done, |l, r| analyzer.push(l, r))?;
-        Ok(Made::Mix(Box::new(Mixed { engine: None, analysis: analyzer.finish(), parts: Vec::new() })))
+        Ok(Made::Mix(Box::new(Mixed { engine: None, analysis: analyzer.finish(), parts: Vec::new(), soloed: Vec::new() })))
     })?;
     Ok(Job { kind: Kind::Mix, progress, work, waits: None, started, context: json!({ "file": path }) })
 }
@@ -273,14 +263,14 @@ fn start_project(session: &RefCell<Session>, running: &Running, opts: &MeasureOp
 #[expect(clippy::disallowed_methods, reason = "the seconds that a measure took are a measure of work")]
 fn start_span(session: &RefCell<Session>, running: &Running, render: &RenderOpts, solo: Option<Id>) -> Result<Job> {
     let started = Instant::now();
-    let Offline { mut engine, mut handle, span, waits, slots, start, tempo } = session.borrow_mut().offline(render)?;
+    let Offline { mut engine, mut handle, span, waits, start, tempo } = session.borrow_mut().offline(render)?;
     let progress = span.progress.clone();
     let token = running.enter();
     let work = session.borrow().jobs().beside(Woken::MEASURES, "measure", move || -> Outcome {
         let _token = token;
         span.start_playing(&mut engine, &mut handle)?;
-        let (analysis, parts) = measure_span(&mut engine, &handle, &span, &slots)?;
-        Ok(Made::Mix(Box::new(Mixed { engine: Some((engine, handle)), analysis, parts })))
+        let (analysis, parts) = measure_span(&mut engine, &span)?;
+        Ok(Made::Mix(Box::new(Mixed { engine: Some((engine, handle)), analysis, parts, soloed: span.soloed })))
     })?;
     waits.borrow_mut().set_end(work.end_wait());
     let context = json!({
@@ -291,14 +281,9 @@ fn start_span(session: &RefCell<Session>, running: &Running, render: &RenderOpts
 }
 
 /// Play a span through on its thread, and measure what comes out: the
-/// analysis of the mix, and the peak of each part of `slots`. The analysis
+/// analysis of the mix, and the peak of each part of the span. The analysis
 /// runs beside the span on a thread of its own, a few pieces behind it.
-fn measure_span(
-    engine: &mut Engine,
-    handle: &EngineHandle,
-    span: &Span,
-    slots: &[(Id, PartSlot)],
-) -> Result<(Analysis, Vec<PartPeak>)> {
+fn measure_span(engine: &mut Engine, span: &Span) -> Result<(Analysis, Vec<PartPeak>)> {
     const PIECE: usize = 32 * MAX_BLOCK;
     let rate = f64::from(span.sample_rate);
     let (tx, rx) = std::sync::mpsc::sync_channel::<(Vec<f32>, Vec<f32>)>(4);
@@ -311,58 +296,20 @@ fn measure_span(
             }
             analyzer.finish()
         })?;
-    let mut peaks: Vec<(f32, usize, Option<usize>)> = vec![(0.0, 0, None); slots.len()];
     let mut piece = (Vec::with_capacity(PIECE), Vec::with_capacity(PIECE));
-    let mut at = 0;
     let played = span.play(engine, false, (0.0, 1.0), &mut |left, right| {
         piece.0.extend_from_slice(left);
         piece.1.extend_from_slice(right);
         if piece.0.len() >= PIECE {
             let full = std::mem::replace(&mut piece, (Vec::with_capacity(PIECE), Vec::with_capacity(PIECE)));
-            // The receiver only goes away if it panicked; join reports that.
             let _ = tx.send(full);
-        }
-        at += left.len();
-        // Each meter reading is this block's peak or the falling hold of
-        // an earlier, higher one: the largest reading is the part's peak,
-        // in its own block. A block is placed by its end, so that an over
-        // just after a bar line is not put in the bar before.
-        for ((_, slot), peak) in slots.iter().zip(peaks.iter_mut()) {
-            let (l, r) = handle.shared.peak(*slot);
-            let level = l.max(r);
-            if level > peak.0 {
-                peak.0 = level;
-                peak.1 = at;
-            }
-            if level > 1.0 && peak.2.is_none() {
-                peak.2 = Some(at);
-            }
         }
         Ok(())
     });
     let _ = tx.send(piece);
     drop(tx);
     let analysis = analysis.join().map_err(|_| anyhow!("the analysis thread panicked"))?;
-    played?;
-    let parts = slots
-        .iter()
-        .zip(peaks)
-        .map(|((id, _), (peak, peak_at, over))| PartPeak {
-            id: *id,
-            peak: analysis_db(peak),
-            peak_at: peak_at as f64 / rate,
-            over_at: over.map(|f| f as f64 / rate),
-        })
-        .collect();
-    Ok((analysis, parts))
-}
-
-fn analysis_db(level: f32) -> f64 {
-    if level > 0.0 {
-        (20.0 * (level as f64).log10()).max(FLOOR_DB)
-    } else {
-        FLOOR_DB
-    }
+    Ok((analysis, played?.parts))
 }
 
 /// The measurements that `measure_poll` has not given back yet, by id.
