@@ -96,17 +96,19 @@ part.
 
 A save moves only the files that paw read when it opened the project, and
 the files that it wrote since. A file that you or another program put in a
-part folder stays where it is. If a lane folder in a part folder has no
-`part.json` that names it, the open tells you, and `:cfix` reads the lane
-into its part, because only you know whether the folder is a change that
-you want.
+part folder stays where it is. When no file of the project names some
+files, the open tells you and lists them, because only you know whether
+they're a change that you want. For a lane folder of a part, `:cfix` reads
+the lane into the part.
 
 ## Repeats share one file
 
 When you copy a clip in a part, the two clips have the same notes, so the
 part writes their notes to one file and both clips name it. When you change
 one of the two clips, it gets a file of its own at the next save. Two parts
-never share a file, so each part folder holds all of its own files.
+never share a clip file in a part folder, so each part folder holds all of
+its own clip files. The clips of a link are different: all of them name
+one file in `linked/notes/`, also when they're in many parts.
 
 ## Files from outside the folder
 

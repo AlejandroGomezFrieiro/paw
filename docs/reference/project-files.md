@@ -105,7 +105,10 @@ song/
   file outside the folder by its full path, or from the home folder as
   `~/…`.
 - Clips of one part with the same notes, controller moves and length
-  share one file. Two parts never share a file.
+  share one file. A clip file in the folder of a part is a file of that
+  part alone: two parts never share a clip file in a part folder. The
+  file of a link in `linked/notes/` and a file outside the folder can
+  have clips of many parts.
 - Each clip of a link has `"link": "riff"` in its entry, and all the
   clips of the link name one file, `linked/notes/riff.midi2`, wherever
   their parts are. The file holds the notes and the controller moves of
@@ -318,9 +321,9 @@ places in the song. In commands and in the files, a subproject is a
 - paw writes only the files that are different from the files on the
   disk.
 - paw writes each file next to its place, writes it to the disk, and
-  renames it over the old file. It renames a file before the file that
+  renames it over the old file. It renames a file before each file that
   names it, for example a clip file before its `take.json`, and
-  `project.toml` last.
+  `project.toml` last. A file leaves its place only after that.
 - `:w` of a folder that has other files and no `project.toml` does not
   save, so name a folder inside it.
 - A name alone goes beside the folder of the project: `:w take2` makes the
@@ -328,17 +331,23 @@ places in the song. In commands and in the files, a subproject is a
 - paw keeps the `project.toml` before a save that changes it as
   `project.toml.bak`.
 - A file that the project does not use now goes to `unused/` at the same
-  path, and the message of the save gives the count. A file that is there
+  path, and the message of the save gives the count after the path:
+  `saved song/project.toml; 5 files that the project no longer uses went
+  to unused/`. A file that is there
   already stays, and the new one gets `-2`. paw never deletes a file from
   `unused/`.
 - A save moves only the files that paw read when it opened the project
   and the files that it wrote since. Another file stays where it is. If a
   save must write over such a file, the file goes to `unused/` first.
-- A lane folder in a part folder that no `part.json` names stays where it
-  is. The open says so and puts it in the Problems list (`:copen`), and
-  `:cfix` reads it into its part. `u` takes it back out.
+- A file in the folders of the parts, the subprojects and the links that
+  no file of the project names stays where it is, for example the files
+  of a save that stopped. The open says so and puts each place in the
+  Problems list (`:copen`). For a lane folder of a part, `:cfix` reads it
+  into the part. `u` takes the lane back out, and the folder is in the
+  list again: a save leaves it where it is until a save writes the lane.
 - A file with the same bytes as a new file moves to the place of the new
-  file (a renamed part).
+  file (a renamed part). The old name goes after `project.toml` is in its
+  place.
 - The project is saved when no file is different from the disk. An undo
   back to the saved state makes the files the same again.
 - After a save of the whole project, paw writes the undo history to the
