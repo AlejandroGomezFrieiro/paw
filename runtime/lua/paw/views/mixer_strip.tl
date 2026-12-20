@@ -79,8 +79,19 @@ end
 --- column's width with its gap, the mark before its name (`▸` on a folded
 --- group), and the first line of the strip: the line under the brackets.
 --- How much a strip shows goes by the height of the whole mixer.
+--- The volume and the pan that a strip shows, and whether a lane drives
+--- the volume.
+local record Shown
+  volume: number
+  pan: number
+  driven: boolean
+end
+
 local record Column
   part: Part
+  --- What the strip shows of the values of the part, read once for each
+  --- draw by `M.draw`.
+  shown: Shown
   index: integer
   selected: boolean
   here: Row
@@ -267,28 +278,33 @@ local option_reads = options.watch(
 
 --- All that a column reads, as text: when it is the same, the kept cells
 --- are the same.
---- The value that a lane of the part `t` gives `target` (`volume` or
---- `pan`) at the playhead, when a lane drives it: the lane is on and has
---- points, and the automation of the part is not off. The kernel's strip
---- reads the same (`Session::lane_value`).
-local function lane_value(t: Part, target: string): number
+--- The volume and the pan that the strip of `t` shows: the value of a
+--- lane at the playhead when a lane drives them (the lane is on and has
+--- points, and the automation of the part is not off), else the value of
+--- the part. `driven` is true when a lane drives the volume. The kernel's
+--- strip reads the same (`Session::lane_value`).
+local function shown_values(t: Part): Shown
+  local shown: Shown = {volume = t.volume, pan = t.pan or 0, driven = false}
   if t.automation == "off" then
-    return nil
+    return shown
   end
+  local beat: number
   for _, lane in ipairs(api.lane_list(t.id)) do
-    if lane.target as string == target and lane.enabled then
-      local _, beat = api.transport_playhead()
-      return api.lane_value_at(lane.id, beat)
+    local target = lane.target as string
+    if lane.enabled and (target == "volume" or target == "pan") then
+      if not beat then
+        local _, at = api.transport_playhead()
+        beat = at
+      end
+      local value = api.lane_value_at(lane.id, beat)
+      if value and target == "volume" and not shown.driven then
+        shown.volume, shown.driven = value, true
+      elseif value and target == "pan" then
+        shown.pan = value
+      end
     end
   end
-  return nil
-end
-
---- The volume and the pan that the strip of `t` shows, and whether a lane
---- drives the volume.
-local function shown_values(t: Part): number, number, boolean
-  local volume = lane_value(t, "volume")
-  return volume or t.volume, lane_value(t, "pan") or t.pan or 0, volume ~= nil
+  return shown
 end
 
 local function key_of(c: Column, full: integer): string
@@ -305,7 +321,7 @@ local function key_of(c: Column, full: integer): string
     tostring(c.top),
     t.name,
     t.color or "",
-    string.format("%.4f %.4f %s", shown_values(t)),
+    string.format("%.4f %.4f %s", c.shown.volume, c.shown.pan, tostring(c.shown.driven)),
     tostring(t.mute) .. tostring(t.solo) .. tostring(t.armed) .. tostring(t.monitor),
     tostring(role),
     M.info_words(t),
@@ -488,7 +504,7 @@ end
 local function lower_rows(buf: Buf, drawn: Drawn, c: Column, area: integer, y: integer)
   local t, p = c.part, drawn.placed
   local x, w, id = p.x, p.w, t.id
-  local volume, pan, driven = shown_values(t)
+  local volume, pan, driven = c.shown.volume, c.shown.pan, c.shown.driven
   local rows = math.max(1, area - y - 4)
   p.fader, p.rows = y, rows
   hit(buf, drawn, x, y, w, rows, {kind = "fader", part = id})
@@ -632,6 +648,7 @@ function M.draw(buf: Buf, x: integer, c: Column): Placed
   local height = buf.height - c.top
   local body = buf:sub(0, c.top, buf.width, height)
   local place = "mixer:" .. buf.x + x .. ":" .. buf.y + c.top
+  c.shown = shown_values(c.part)
   local key = not paw.ui.scene_drawing and key_of(c, buf.height)
   local was = key and kept[place]
   local placed: Placed

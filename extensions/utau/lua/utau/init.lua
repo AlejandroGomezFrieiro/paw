@@ -712,11 +712,35 @@ local function receive(device, part_key, m, raw)
   have[m.hash] = { quality = m.quality, start = m.start, stop = m.start + m.frames / m.rate }
 end
 
---- Put the audio that waits for the device of a part, when it is there.
+--- The hashes of the phrases of the last layout of the part `part_key`,
+--- as a set, or nil before its first layout.
+local function layout_hashes(part_key)
+  local layout = M.layouts[part_key]
+  if not layout then return nil end
+  local set = {}
+  for _, p in ipairs(layout.phrases) do
+    set[p.hash] = true
+  end
+  return set
+end
+
+--- Forget the waiting audio of the part `part_key` whose phrase is not in
+--- its last layout: an edit made that version of the phrase old.
+local function drop_old_waiting(part_key)
+  local list, current = waiting_audio[part_key], layout_hashes(part_key)
+  if not (list and current) then return end
+  for hash in pairs(list) do
+    if not current[hash] then list[hash] = nil end
+  end
+end
+
+--- Put the audio that waits for the device of a part, when it is there,
+--- for the phrases that the last layout of the part still has.
 function put_waiting()
   for part_key, list in pairs(waiting_audio) do
     local device = vocal_device(part_key)
     if device then
+      drop_old_waiting(part_key)
       waiting_audio[part_key] = nil
       for _, kept in pairs(list) do
         receive(device, part_key, kept.message, kept.raw)
@@ -764,6 +788,7 @@ engine.handlers.PhraseLayout = function(m)
   end
   M.received[m.part] = kept
   if device then voices.keep(device, keep) end
+  drop_old_waiting(m.part)
   put_waiting()
   M.want_audio(m.part)
   api.ui_redraw()
@@ -993,6 +1018,8 @@ engine.handlers.PhonemizerChosen = function(m)
   )
 end
 
+local tell_failure
+
 --- The diagnostics of the notes that did not render, by clip: the
 --- namespace of `paw.diagnostic` and what each clip has.
 M.RENDER = "utau.render"
@@ -1032,6 +1059,40 @@ local function failure_words(m, part_id)
   )
 end
 
+--- The failures of this turn that are not told yet, by part id, in the
+--- order they came: the words of each, and whether a note failed.
+local untold = {}
+
+--- Tell the failures of this turn: one message for each part. One failure
+--- is told whole; more give their count and the first.
+local function tell_failures()
+  local parts = untold
+  untold = {}
+  for part_id, list in pairs(parts) do
+    local ok, name = pcall(api.part_get, part_id, "name")
+    name = ok and name or tostring(part_id)
+    local first = list[1]
+    if #list == 1 then
+      local advice = first.note and ". Change the lyric, or fix the line in the voicebank" or ""
+      paw.notify(string.format("utau: %s, %s%s", name, first.words, advice), "warn")
+    else
+      paw.notify(
+        string.format("utau: %s: %d phrases cannot be sung. The first: %s. ]q lists them", name, #list, first.words),
+        "warn"
+      )
+    end
+  end
+end
+
+--- Keep the words of a failure of the part `part_id` to tell at the end
+--- of this turn. `note` is true when a note failed.
+function tell_failure(part_id, words, note)
+  if next(untold) == nil then paw.defer(tell_failures, 0) end
+  local list = untold[part_id] or {}
+  untold[part_id] = list
+  list[#list + 1] = { words = words, note = note }
+end
+
 --- Say where a phrase did not render. A failed request of a note names
 --- the note, its alias and the line of `oto.ini`, and puts the note in the
 --- quickfix list; another failure names the bars of the phrase.
@@ -1040,31 +1101,27 @@ local function render_failed(m)
   if not (part_id and pcall(api.part_get, part_id, "id")) then
     return paw.notify("utau: " .. tostring(m.message), "warn")
   end
-  local name = api.part_get(part_id, "name")
   local ok, info = pcall(api.clip_get, clip)
   local note = ok and (m.note or 0) > 0 and api.clip_notes(clip)[m.note]
   if not note then
     local from, to = paw.time.to_beat(m.start or 0), paw.time.to_beat(m.stop or 0)
-    return paw.notify(
-      string.format("utau: %s, bars %s to %s: %s", name, bar_text(from), bar_text(to), tostring(m.message)),
-      "warn"
-    )
+    return tell_failure(part_id, string.format("bars %s to %s: %s", bar_text(from), bar_text(to), tostring(m.message)))
   end
   local lyric = "`" .. (note.lyric ~= nil and note.lyric ~= "" and note.lyric or tostring(m.lyric)) .. "`"
   local words = lyric .. ": " .. failure_words(m, part_id)
   local list = render_errors[clip] or {}
   render_errors[clip] = list
-  list[#list + 1] = { notes = { m.note }, severity = "error", rule = "render", source = "utau", message = words }
+  local entry = { notes = { m.note }, severity = "error", rule = "render", source = "utau", message = words }
+  for i, old in ipairs(list) do
+    if old.notes[1] == m.note then
+      if old.message == words then return end
+      table.remove(list, i)
+      break
+    end
+  end
+  list[#list + 1] = entry
   paw.diagnostic.set(M.RENDER, clip, list)
-  paw.notify(
-    string.format(
-      "utau: %s, bar %s, %s. Change the lyric, or fix the line in the voicebank",
-      name,
-      bar_text(info.start + note.start),
-      words
-    ),
-    "warn"
-  )
+  tell_failure(part_id, string.format("bar %s, %s", bar_text(info.start + note.start), words), true)
 end
 
 engine.handlers.Error = function(m)
@@ -1228,12 +1285,16 @@ function M.ensure()
   if engine.state ~= "ready" then return end
   for _, part in ipairs(parts) do
     local key = tostring(part)
-    local layout = M.layouts[key]
-    local have = M.received[key] or {}
-    for _, p in ipairs(layout and layout.phrases or {}) do
-      if p.state == proto.state.final and not have[p.hash] then
-        engine.send(proto.encode.invalidate(key, ""))
-        break
+    if engine_has(1) then
+      M.want_audio(key)
+    else
+      local layout = M.layouts[key]
+      local have = M.received[key] or {}
+      for _, p in ipairs(layout and layout.phrases or {}) do
+        if p.state == proto.state.final and not have[p.hash] then
+          engine.send(proto.encode.invalidate(key, ""))
+          break
+        end
       end
     end
   end

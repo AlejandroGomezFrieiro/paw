@@ -21,12 +21,23 @@ public static class PhonemizerProbe
         "thank", "you", "very", "much", "love", "my", "heart", "light", "of", "night", "strong", "world", "play", "time",
     };
 
-    static readonly ConcurrentDictionary<(string singer, string language), Choice?> Kept = new();
+    /// <summary>The result of a test by voicebank id and language, with the singer object that it tested. A rescan of the
+    /// voicebanks makes new singer objects, so an entry of an old object is tested again.</summary>
+    static readonly ConcurrentDictionary<(string singer, string language), (USinger tested, Choice? choice)> Kept = new();
 
     /// <summary>The phonemizer of <paramref name="language"/> (OpenUtau's code, "EN") that fits <paramref name="singer"/>
     /// best, or null when the language has no test text or no phonemizer of it gives a phoneme the voicebank has.</summary>
-    public static Choice? Best(USinger singer, string language, UProject project, UTrack track, Func<Type, bool> fits) =>
-        Kept.GetOrAdd((singer.Id, language), _ => Test(singer, language, project, track, fits));
+    public static Choice? Best(USinger singer, string language, UProject project, UTrack track, Func<Type, bool> fits)
+    {
+        var key = (singer.Id, language);
+        if (Kept.TryGetValue(key, out var kept) && ReferenceEquals(kept.tested, singer)) return kept.choice;
+        var choice = Test(singer, language, project, track, fits);
+        Kept[key] = (singer, choice);
+        return choice;
+    }
+
+    /// <summary>Forget each result: the voicebank files changed (an install or a rescan).</summary>
+    public static void Forget() => Kept.Clear();
 
     static Choice? Test(USinger singer, string language, UProject project, UTrack track, Func<Type, bool> fits)
     {

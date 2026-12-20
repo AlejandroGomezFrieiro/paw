@@ -287,8 +287,8 @@ impl Session {
             } else {
                 self.write_latch(latch, now)
             };
-            let ended = written.and_then(|()| if ends { self.end_pass(latch, mode) } else { Ok(()) });
-            if let Err(err) = ended {
+            let ended = if ends { self.end_pass(latch, mode) } else { Ok(()) };
+            for err in [written.err(), ended.err()].into_iter().flatten() {
                 self.doc.warnings
                     .push(format!("could not write automation: {err:#}"));
             }
@@ -632,6 +632,26 @@ mod tests {
             assert!(!lane(&session), "{mode}: one undo takes the pass back");
             assert_eq!(volume(&session), 0.0, "{mode}: and keeps the value from before the pass");
         }
+    }
+
+    #[test]
+    fn a_pass_whose_last_write_fails_still_gives_the_control_back_its_value_and_says_why() {
+        let (mut session, part) = touching();
+        set(&mut session, part, json!({ "automation": "latch" }));
+        session.set_now(at(0));
+        set(&mut session, part, json!({ "volume": -6.0 }));
+        session.write_automation();
+        session.writing.latched[0].value = f64::NAN;
+        session.set_now(at(100));
+        session.stop();
+
+        assert_eq!(session.doc.project.part(part).unwrap().volume(), 0.0, "the fader is back where the pass found it");
+        assert_eq!(passes(&mut session).len(), 1, "the pass ends");
+        assert!(
+            session.doc.warnings.iter().any(|w| w.contains("could not write automation")),
+            "the failed write is told: {:?}",
+            session.doc.warnings
+        );
     }
 
     #[test]

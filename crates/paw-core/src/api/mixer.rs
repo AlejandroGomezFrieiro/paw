@@ -199,14 +199,15 @@ fn facts(session: &Session, routes: &Routes, look: &Look, master_colour: &str, p
     let name_of = |target: Id| project.part(target).map_or_else(|| "?".to_owned(), |t| t.name.clone());
     let colour = if master { Some(master_colour) } else { part_colour(project, part, &look.hues, None) };
     let plate = colour.and_then(hue_groups).map(|groups| (groups["plate"].clone(), groups["title_cur"].clone())).unwrap_or_default();
+    let lane_volume = session.lane_value(part, &Target::Volume);
     crate::mixer::Facts {
         id,
         name: part.name.clone(),
         master,
         bus: part.role() == Some(Role::Bus),
-        volume: session.lane_value(part, &Target::Volume).unwrap_or_else(|| part.volume()),
+        volume: lane_volume.unwrap_or_else(|| part.volume()),
         pan: session.lane_value(part, &Target::Pan).unwrap_or_else(|| part.pan()),
-        driven: session.lane_value(part, &Target::Volume).is_some(),
+        driven: lane_volume.is_some(),
         flags: crate::mixer::rows::flags(project, id, false).iter().map(|flag| (*flag, title::switch_on(part, flag))).collect(),
         output: project.output_with(routes, id).map(name_of),
         devices: part.devices().iter().map(|d| (session.device_shown_name(d).to_owned(), d.bypass)).collect(),

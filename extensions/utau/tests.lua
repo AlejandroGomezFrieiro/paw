@@ -640,11 +640,39 @@ test("utau: a note that does not render names its alias and the line of oto.ini,
   T.keys("]q")
   local roll = paw.ui.views:get("pianoroll")
   eq(roll:beat() .. " " .. roll.pitch, "1 62", "]q goes to the note")
+  local notify, told = paw.notify, 0
+  T.after(function() paw.notify = notify end)
+  paw.notify = function(...)
+    told = told + 1
+    return notify(...)
+  end
+  render_failed(
+    part,
+    clip,
+    { note = 2, lyric = "love", alias = "l ah", kind = "CutOffBeforeOffsetError", oto_set = "B4", oto_line = 212 }
+  )
+  T.settle()
+  paw.notify = notify
+  eq(#utau_problems("render") .. " " .. told, "1 0", "the same failure again, after gR: one entry, no second message")
   T.keys("\\wglove<CR>")
   T.settle()
   eq(utau_problems("render"), {}, "notes sent again forget it")
   render_failed(part, clip)
+  T.settle()
   eq(paw.ui.message.text, "utau: Lead, bars 1.1 to 2.1: render failed: cutoff", "another failure names its bars")
+  render_failed(part, clip, { note = 1, lyric = "we", alias = "w e", kind = "CutOffExceedDurationError", oto_line = 3 })
+  render_failed(
+    part,
+    clip,
+    { note = 3, lyric = "now", alias = "n aw", kind = "CutOffExceedDurationError", oto_line = 9 }
+  )
+  T.settle()
+  eq(
+    paw.ui.message.text,
+    "utau: Lead: 2 phrases cannot be sung. The first: bar 1.1, `we`: the alias `w e` ends after the end of its sound file "
+      .. "(cutoff past its end), oto.ini line 3 of Milk. ]q lists them",
+    "many failures in one turn: one message for the part"
+  )
 end)
 
 test("utau: a note whose own phonemizer the engine does not know is a problem that names both phonemizers", function()
@@ -730,6 +758,12 @@ test("utau: the provider of a render lists a vocal part until its final phrases 
   local before = #frames
   provider.ensure()
   eq(frames[before + 1], proto.encode.invalidate(key, ""), "ensure asks the engine to sing the part again, as gR does")
+  local info = engine.info
+  T.after(function() engine.info = info end)
+  engine.info = { version = proto.VERSION }
+  provider.ensure()
+  eq(frames[#frames], proto.encode.audio_wanted(key, { "h1" }), "an engine of protocol 1.1 is asked for the audio")
+  engine.info = info
   utau.received[key] = { h1 = { quality = 1 } }
   eq(provider.pending(), {}, "the audio came: the render waits for nothing")
   engine.handlers.PhraseLayout({ part = key, seq = 1000000, phrases = { { state = proto.state.error, hash = "h2" } } })
@@ -1093,6 +1127,28 @@ test(
     eq(sent[proto.type.AudioWanted], { { key, { 9 } } }, "the final phrase with no audio is asked for")
   end
 )
+
+test("utau: audio that waits for its device is dropped when an edit makes its phrase old", function()
+  T.fresh()
+  sent_frames()
+  local proto = require("utau.proto")
+  local part = paw.add_part({ name = "Lead" })
+  part:add_clip({ start = 0, length = 8 })
+  local key = tostring(part.id)
+  local raw = sine(330, 0.5, 44100)
+  local audio = { purpose = 0, part = key, hash = "5", start = 0.5, rate = 44100, channels = 1, quality = 1 }
+  audio.frames = #raw / 4
+  utau.engine.handlers.PhraseAudio(audio, { raw = raw })
+  utau.engine.handlers.PhraseLayout({
+    part = key,
+    seq = 2,
+    phrases = { { hash = "7", state = proto.state.final, start = 0.5, stop = 1 } },
+  })
+  local device = part:add_device(utau.DEVICE)
+  T.settle()
+  eq(#utau.voices.list(device.id), 0, "the old version of the phrase does not play")
+  eq(utau.missing_audio(key), { "7" }, "the new version is still missing")
+end)
 
 test(
   "utau: a part with no phonemizer tells the engine the language of its lyrics, and says what the engine chose",

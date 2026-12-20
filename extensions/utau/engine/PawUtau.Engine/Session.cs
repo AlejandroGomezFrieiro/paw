@@ -396,6 +396,7 @@ public sealed class Session : IDisposable
         {
             try { SingerManager.Inst.SearchAllSingers(); }
             catch (Exception e) { Log.Warning(e, "singer rescan failed"); }
+            PhonemizerProbe.Forget();
         }
         Lists.SendSingers(conn);
     }
