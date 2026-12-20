@@ -159,15 +159,6 @@ impl OwnWrites {
         Ok(())
     }
 
-    /// Write `bytes` to `path` in place, with a claim on it, and note them.
-    pub(crate) fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
-        let claim = self.begin(path.to_path_buf());
-        std::fs::write(path, bytes)?;
-        drop(claim);
-        self.wrote(path.to_path_buf(), Some(bytes));
-        Ok(())
-    }
-
     /// Rename `from` to `to`, with a claim on both.
     pub(crate) fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
         let _claims = (self.begin(from.to_path_buf()), self.begin(to.to_path_buf()));

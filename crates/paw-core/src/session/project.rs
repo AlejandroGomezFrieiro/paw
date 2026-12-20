@@ -134,6 +134,7 @@ impl Session {
             path: self.opened.path.clone(),
             lazy: self.undo_file_swap(Default::default()),
             bakes_open: self.settle_gate(),
+            known: std::mem::take(&mut self.opened.known),
         });
         self.replace_project(fresh, Transport::default(), None);
         Ok(())
@@ -159,6 +160,7 @@ impl Session {
         self.undo_file_swap(shelf.lazy);
         self.doc.undo.history.set_limits(limits.0, limits.1);
         self.put_project(shelf.project, shelf.transport, shelf.path, Some(shelf.touched));
+        self.opened.known = shelf.known;
         if shelf.bakes_open {
             self.open_bakes();
         }
@@ -231,6 +233,7 @@ impl Session {
             ..transport
         };
         self.opened.path = path;
+        self.opened.known = Default::default();
         // Another project opens with its own screen, if it keeps one.
         self.opened.screen = None;
         self.send_transport();

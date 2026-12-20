@@ -432,7 +432,6 @@ Stop half way through a sequence and the keys that can follow are listed.
 | `ge` | the part's plugin window |
 | `zi` `zo` `z[` `z]` | zoom in, out; finer, coarser grid (on the `auto` grid, narrower or wider cells) |
 | `z+` `z-` `z=` | taller rows, shorter rows, rows as tall as the options say: parts in the arrange view (on a selection or with a count, those parts), the lane at the cursor, keys in the piano roll. `<C-=>` `<C-->` `<C-0>` do the same in the graphical window: herdr and ghostty keep them for their font zoom |
-| `<C-s>` `:w` | save |
 | `<C-l>` | draw the whole screen again, over text that another program wrote on the terminal |
 | `ZZ` `ZQ` `:q` | save and close the window, close it without saving, close it (quit in the last window) |
 

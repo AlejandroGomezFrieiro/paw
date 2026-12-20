@@ -128,6 +128,7 @@ local record schema
     "running"
     "stopped"
     "loading"
+    "failed"
     "offline"
     "missing"
   end
@@ -291,6 +292,20 @@ local record schema
   enum LayoutDir
     "v"
     "h"
+  end
+
+  enum LoadCauseKind
+    "hung"
+    "crashed"
+    "refused"
+    "not_found"
+    "broken"
+  end
+
+  --- The step of a load that a device was in.
+  enum LoadStep
+    "make"
+    "state"
   end
 
   --- What a window of the roll shows of the modifier stack of its clips
@@ -525,6 +540,12 @@ local record schema
     "stereo"
     "mono"
     "auto"
+  end
+
+  --- What a span does when one of its needs failed (`missing=`).
+  enum RenderMissing
+    "stop"
+    "skip"
   end
 
   --- What a stem does with the returns that its sends reach (`returns=`).
@@ -1973,6 +1994,9 @@ local record schema
   --- A device on a part.
   record Device
     bypass: boolean
+    --- Why its load failed, as a kind with its fields; nil unless
+    --- `status` is `failed`.
+    cause: LoadCause
     --- Whether its own window shows; nil for a device with no window.
     editor: EditorState
     format: string
@@ -1984,7 +2008,7 @@ local record schema
     index: integer
     kind: string
     meta: base.Meta
-    --- Not running: not installed, not made yet, or made and gone.
+    --- The kind is not installed on this machine.
     missing: boolean
     name: string
     offline: boolean
@@ -2006,12 +2030,14 @@ local record schema
     sidechain: integer
     sidechain_pre: boolean
     status: DeviceStatus
-    --- Why the device has stopped working, for a plugin that crashed, hung
-    --- or could not be made.
+    --- Why the device stopped working after it ran: a plugin that
+    --- crashed or hung.
     stopped: string
     --- The node of the chain of its part that it listens to: a tap. A tap
     --- comes before a side-chain from a part.
     tap: TapView
+    --- Why its load failed, in words; nil unless `status` is `failed`.
+    why: string
   end
 
   record DeviceCallData
@@ -3315,6 +3341,16 @@ local record schema
     xruns: integer
   end
 
+  --- Why a device made apart did not start, as a kind with its fields: the
+  --- messages, the problems list and the memory of failed loads read it.
+  record LoadCause
+    code: integer
+    kind: LoadCauseKind
+    signal: integer
+    step: LoadStep
+    words: string
+  end
+
   --- The files of the log, for `:log`. Each is `None` in a run with no file.
   record LogFiles
     --- `paw.log` (or `paw.k.log` in slot `k`): this run.
@@ -4107,6 +4143,23 @@ local record schema
     kind: RegionKind
     r0: integer
     r1: integer
+  end
+
+  --- Files in the folders that paw manages that no file of the project
+  --- names, so that the open did not read them: the files of a save cut
+  --- short, or of a change from outside paw. `paw.api.project_orphans`
+  --- lists them.
+  record Orphan
+    --- The count of files there.
+    files: integer
+    --- For a lane folder with its `lane.json` in the folder of a part that
+    --- the open read, the part: `paw.api.lane_adopt` reads the lane into
+    --- it.
+    part: integer
+    --- Their place in the project folder: the folder of a part, a lane, a
+    --- take or a subproject that holds no file that the open read, or one
+    --- file.
+    path: string
   end
 
   --- A pack that ended (`paw.api.project_pack`). The open project, its
@@ -5360,6 +5413,9 @@ local record schema
     --- The older word for `tap`: false is `tap = groups`. `paw.render`
     --- still takes it.
     master: boolean
+    --- What the render does when a device does not load or a sound is not
+    --- ready: see [`Missing`].
+    missing: RenderMissing
     --- Bring the loudest sample to this level in dB.
     normalize: number
     --- Only these parts, heard at `tap`: a stem. All when empty.
@@ -7194,6 +7250,8 @@ local record schema
     type LangProblemKind = LangProblemKind
     type LangVerb = LangVerb
     type LayoutDir = LayoutDir
+    type LoadCauseKind = LoadCauseKind
+    type LoadStep = LoadStep
     type Look = Look
     type MarkPlace = MarkPlace
     type MemberShape = MemberShape
@@ -7225,6 +7283,7 @@ local record schema
     type RegionKind = RegionKind
     type RegionMade = RegionMade
     type RenderChannels = RenderChannels
+    type RenderMissing = RenderMissing
     type RenderReturns = RenderReturns
     type RenderTap = RenderTap
     type Repeat = Repeat
@@ -7428,6 +7487,7 @@ local record schema
     type LayoutShare = LayoutShare
     type Line = Line
     type LiveFrame = LiveFrame
+    type LoadCause = LoadCause
     type LogFiles = LogFiles
     type LostSound = LostSound
     type LuaDeviceError = LuaDeviceError
@@ -7494,6 +7554,7 @@ local record schema
     type OpenRows = OpenRows
     type Operate = Operate
     type OperatorRegion = OperatorRegion
+    type Orphan = Orphan
     type PackEnded = PackEnded
     type PackLink = PackLink
     type PackNeed = PackNeed

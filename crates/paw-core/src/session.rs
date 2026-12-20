@@ -117,6 +117,7 @@ pub(crate) use undo_file::UndoFileOpen;
 mod keep;
 pub(crate) mod cues;
 mod loading;
+mod preparing;
 pub(crate) mod media;
 mod midi_out;
 mod promote;

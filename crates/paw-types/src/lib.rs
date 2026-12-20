@@ -24,6 +24,7 @@ pub mod event;
 pub mod gain;
 pub mod ids;
 pub mod kinds;
+pub mod load;
 pub mod midi_form;
 pub mod names;
 pub mod pitch;

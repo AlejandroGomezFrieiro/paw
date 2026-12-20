@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use crate::events::{PackEnded, PackProgress};
 use crate::model::{Id, Project};
+use crate::session::folder::Orphan;
 use crate::session::{BackupQueued, PackPlan, Generations, OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, SafetyCopyListing, list_safety_copies, recovery_note};
 
 use super::typed::{Bytes, Data, Many, Raw, hand_value};
@@ -171,6 +172,20 @@ functions! {
     /// The files of a project kept in a folder, with what each holds and
     /// if it differs from the disk (see `:ls`).
     fn project_files(_, sh) -> Vec<ProjectFileView> { sh.session.borrow_mut().project_files().lua() }
+    /// The files in the folders of the parts, the subprojects and the
+    /// links of a project kept in a folder that no file of the project
+    /// names, so that the open did not read them: the files of a save
+    /// that stopped, or files that another program put there. A save
+    /// leaves them where they are. `lane_adopt` reads a lane folder of
+    /// them into its part.
+    fn project_orphans(_, sh) -> Vec<Orphan> { Ok(sh.session.borrow().project_orphans()) }
+    /// Read a lane folder that `project_orphans` lists for the part `part`
+    /// (its path in the project folder) into the part, as one undo step:
+    /// its lane, its takes and their clips. After an undo, the list has the
+    /// folder again.
+    fn lane_adopt(_, sh, part: Id, folder: String) -> () {
+        sh.session.borrow_mut().lane_adopt(part, Path::new(&folder)).lua()
+    }
     /// Read a project folder (`song` or `song/project.toml`) without
     /// opening it, in the form that `undo_project` gives. `files` holds
     /// the files that paw writes in the folder, by their path in it, for

@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 pub use paw_types::chain::MAX_PAIRS;
+pub use paw_types::load::{LoadCause, LoadStep};
 use serde::{Deserialize, Serialize};
 
 use crate::event::EventBuf;
@@ -1012,12 +1013,29 @@ pub trait Starting {
     /// The device once it is made, with its state loaded; why it could not
     /// be made; or None while that is not known yet. Asked on the main
     /// thread, and never blocks.
-    fn poll(&mut self) -> Option<Result<Instance>>;
+    fn poll(&mut self) -> Option<Result<Instance, LoadFailure>>;
     /// Block until [`poll`](Self::poll) has its answer, at most `limit`.
     /// Gives whether the answer is there. A caller that must have the
     /// device now (a render, a script that reads the plugin) waits here
     /// for the event, not in a loop of sleeps.
     fn wait(&mut self, limit: std::time::Duration) -> bool;
+}
+
+/// A load that failed: its cause, and the words for the user.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{words}")]
+pub struct LoadFailure {
+    pub cause: LoadCause,
+    pub words: String,
+}
+
+impl LoadFailure {
+    /// A failure of the host, in `words`: it gives the cause
+    /// [`LoadCause::Broken`].
+    pub fn broken(words: impl Into<String>) -> Self {
+        let words = words.into();
+        Self { cause: LoadCause::Broken { words: words.clone() }, words }
+    }
 }
 
 /// A [`DeviceFactory`] made from a descriptor and a constructor function.

@@ -141,6 +141,65 @@ test("repeats of a part share one file until one of them is edited", function()
   eq(written:find("riff.midi2", 1, true) ~= nil, false, "the first one's file stays: " .. written)
 end)
 
+test(":w after a part is removed says how many files went to unused/", function()
+  local _, bass = song()
+  local dir = folder("count-unused")
+  paw.project.save(dir)
+  api.part_remove(bass)
+  api.undo_checkpoint()
+  T.keys(":w<CR>")
+  local said = T.last_message()
+  eq(said:sub(1, 6), "saved ", "the save says where: " .. said)
+  eq(said:match("; (.*)$"), "5 files that the project no longer uses went to unused/", "the files of Bass")
+  eq(T.exists(dir .. "/unused/parts/Bass/part.json"), true, "kept in unused/")
+end)
+
+test("a save through another path to the project folder moves the files of a removed part to unused/", function()
+  local _, bass = song()
+  local dir = folder("other-path")
+  paw.project.save(dir)
+  os.execute("ln -s '" .. dir .. "' '" .. dir .. "-link'")
+  api.part_remove(bass)
+  api.undo_checkpoint()
+  paw.project.save(dir .. "-link")
+  eq(T.exists(dir .. "/unused/parts/Bass/part.json"), true, "the files of Bass are in unused/")
+  eq(T.exists(dir .. "/parts/Bass"), false, "and not in parts/")
+end)
+
+test("a lane folder that no part.json names is a problem whose fix reads it into its part", function()
+  local _, bass = song()
+  local dir = folder("orphan")
+  paw.project.save(dir)
+  local notes, old = dir .. "/parts/Bass/lanes/Notes", dir .. "/parts/Bass/lanes/Old"
+  os.execute("mkdir -p '" .. old .. "/takes/1'")
+  for _, file in ipairs({ "lane.json", "takes/1/take.json", "takes/1/line.midi2" }) do
+    T.write_file(old .. "/" .. file, T.read_file(notes .. "/" .. file))
+  end
+  paw.project.load(dir)
+  paw.flush()
+  local said =
+    "Bass: parts/Bass/lanes/Old holds a lane that part.json does not name (3 files): `:cfix` reads it into the part"
+  eq(T.last_message(), said, "the open says it")
+  eq(#paw.qf.fed("orphans"), 1, "the Problems list has it")
+  T.keys(":w<CR>")
+  eq(T.exists(old .. "/takes/1/line.midi2"), true, "a save leaves it where it is")
+  for _, path in ipairs({ "parts/Bass/lanes/Notes", "parts/Bass/lanes/../lanes/Old", "parts/Bass/lanes/Old/takes" }) do
+    eq(pcall(api.lane_adopt, bass, path), false, "only a listed lane folder is read: " .. path)
+  end
+  T.keys(":cfix<CR>")
+  eq(#api.clip_list(bass), 2, "its clip is in the part")
+  eq(#paw.qf.fed("orphans"), 0, "no problem is left")
+  T.keys("u")
+  eq(#api.clip_list(bass), 1, "u takes it back")
+  eq(#paw.qf.fed("orphans"), 1, "the folder is in the list again")
+  api.part_set(bass, "volume", -3)
+  api.undo_checkpoint()
+  T.keys(":wa<CR>")
+  for _, file in ipairs({ "lane.json", "takes/1/take.json", "takes/1/line.midi2" }) do
+    eq(T.exists(old .. "/" .. file), true, "and a save leaves " .. file .. " where it is")
+  end
+end)
+
 test("a renamed part's folder moves, and a removed clip's file goes to unused/", function()
   local _, bass = song()
   local dir = folder("unused")
@@ -239,7 +298,11 @@ test(
     eq(files["parts/Bass/devices.chain"], true, "the bass part too")
     eq(files["parts/Keys/devices.chain"], false, "the chain does not")
     T.keys("<Esc>:w<CR>")
-    eq(paw.ui.message.text, "wrote riff.midi2", "only the clip's file (its part.json and project.toml did not change)")
+    eq(
+      paw.ui.message.text,
+      "wrote riff.midi2; Bass has changes that are not saved: `:wa` saves it",
+      "only the clip's file (its part.json and project.toml did not change), and the part that is not saved"
+    )
     files = {}
     for _, f in ipairs(api.project_files()) do
       files[f.path] = f.modified
@@ -266,6 +329,52 @@ test(
     eq(files["parts/Bass/devices.chain"], false, "redone: as on the disk")
   end
 )
+
+test(":w in the piano roll of one part leaves each other part as it was saved until :wa", function()
+  fresh()
+  local horns = api.part_add({ name = "Horns" })
+  local tuba = api.part_add({ name = "Tuba" })
+  local riff =
+    api.clip_add(api.part_add({ name = "Tromb" }), { name = "riff", start = 0, length = 4, notes = notes(0) })
+  api.undo_checkpoint()
+  local dir = folder("closed")
+  paw.project.save(dir)
+  api.clip_add(horns, { name = "h1", start = 4, length = 4, notes = notes(1) })
+  api.clip_add(tuba, { name = "low", start = 0, length = 4, notes = notes(2) })
+  api.clip_note_set(riff, 1, { velocity = 50 })
+  api.undo_checkpoint()
+  paw.ui.views:get("pianoroll"):edit(paw.clip(riff))
+  paw.flush()
+  local function clips_on_disk()
+    local out = {}
+    for _, part in ipairs(api.project_read(dir).parts) do
+      out[part.name] = #part.clips
+    end
+    return out
+  end
+  T.keys(":w<CR>")
+  eq(
+    paw.ui.message.text,
+    "wrote riff.midi2; 2 parts have changes that are not saved: `:wa` saves them",
+    ":w counts the parts"
+  )
+  eq(T.exists(dir .. "/parts/Horns/lanes/Notes/takes/1/h1.midi2"), false, "no file of Horns is written")
+  eq(clips_on_disk(), { Horns = 0, Tromb = 1, Tuba = 0 }, "the folder opens with Horns and Tuba as they were saved")
+  local quits, real = 0, api.quit
+  api.quit = function() quits = quits + 1 end
+  T.after(function() api.quit = real end)
+  T.keys(":q<CR>:q<CR>")
+  eq(quits, 0, ":q closes the piano roll, and in the last window it refuses")
+  eq(
+    T.last_message(),
+    "2 parts have changes that are not saved (Horns, Tuba): `:wa` saves them, `:q!` quits without them",
+    ":q names the parts"
+  )
+  T.keys(":wa<CR>")
+  eq(clips_on_disk(), { Horns = 1, Tromb = 1, Tuba = 1 }, ":wa writes them")
+  T.keys(":q<CR>")
+  eq(quits, 1, ":q quits")
+end)
 
 test("a clip file from outside is referred to until its first edit, which makes a copy that undo takes back", function()
   fresh()

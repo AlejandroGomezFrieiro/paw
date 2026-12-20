@@ -39,7 +39,6 @@ use super::tags::Tags;
 use super::statelanes::{self, Stop};
 use super::Session;
 use super::engine::check_sample_rate;
-use super::deadline::{LOAD_WAIT, SOUND_WAIT};
 use super::freezing::Target;
 use crate::bake::scheduler::{Made, Task};
 use crate::model::freeze::Fader;
@@ -48,6 +47,7 @@ use crate::sync::{LiveDevices, Mapper, Mirror, SyncTarget};
 
 mod format;
 mod job;
+mod needs;
 mod returns;
 mod span;
 mod thread;
@@ -55,9 +55,11 @@ mod thread;
 pub(crate) use format::{Format, RenderFormat, format_of, formats};
 pub(crate) use returns::Returns;
 pub(super) use job::Job;
-pub(crate) use span::{Progress, Span, Spans, Waits};
+pub(crate) use needs::{Failed, Kind, Load, Look, Missing, Need, Preparation, Refusal, State};
+pub(crate) use span::{PartPeak, Progress, Ready, Span, Spans, Waits};
+use needs::PreparationStart;
 use job::{Ended, JobStart, Owner, Polled};
-use span::SpanParts;
+use span::{SpanPart, SpanParts};
 use thread::{Encode, Plan, run};
 
 /// Seconds a render goes on after its end at most: ten minutes is more
@@ -139,6 +141,9 @@ pub(crate) struct RenderOpts {
     /// until no thread of a plugin's own works and no plugin says that it
     /// is busy (`paw.busy`).
     pub settle: f64,
+    /// What the render does when a device does not load or a sound is not
+    /// ready: see [`Missing`].
+    pub missing: Missing,
 }
 
 impl Default for RenderOpts {
@@ -169,20 +174,23 @@ impl Default for RenderOpts {
             tags: Tags::default(),
             marks: None,
             settle: 5.0,
+            missing: Missing::Stop,
         }
     }
 }
 
-/// An engine built for a render, with what the render needs from the sync.
+/// An engine built for a span, with what the span needs from the sync:
+/// the devices that start apart are stand-ins, which its preparation makes.
 struct BuiltEngine {
     engine: Engine,
     handle: paw_engine::EngineHandle,
     live: LiveDevices,
-    latency: usize,
-    mapper_states: std::collections::HashMap<Id, Vec<bool>>,
-    mapper_devices: std::collections::HashMap<Id, paw_engine::DeviceSlot>,
-    /// Every part's slot in the engine, the master included.
-    slots: Vec<(Id, paw_engine::PartSlot)>,
+    mirror: Mirror,
+    target: SyncTarget,
+    /// The devices that the sync gave a stand-in.
+    deferred: Vec<Id>,
+    /// Every part that has a slot in the engine, the master included.
+    parts: Vec<SpanPart>,
     /// The modifiers that the render plays unchanged, as messages.
     unchanged: Vec<String>,
 }
@@ -196,14 +204,14 @@ pub(crate) enum Work {
 }
 
 impl Work {
-    fn noun(self) -> &'static str {
+    pub(super) fn noun(self) -> &'static str {
         match self {
             Work::Render => "render",
             Work::Measure => "measurement",
         }
     }
 
-    fn verb(self) -> &'static str {
+    pub(super) fn verb(self) -> &'static str {
         match self {
             Work::Render => "render",
             Work::Measure => "measure",
@@ -218,8 +226,6 @@ pub(crate) struct SpanStart {
     pub(crate) handle: paw_engine::EngineHandle,
     pub(crate) span: Span,
     pub(crate) waits: Waits,
-    /// Every part's slot in the engine, the master included.
-    pub(crate) slots: Vec<(Id, paw_engine::PartSlot)>,
     /// The modifiers that the span plays unchanged, as messages.
     pub(crate) unchanged: Vec<String>,
 }
@@ -366,8 +372,8 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
 
 /// The check that a file of `format` holds the frames of a render: a WAV
 /// file holds at most 4 GiB of samples.
-fn check_file_size(opts: &RenderOpts, format: Format, bits: u16, sample_rate: u32, frames: usize) -> Result<()> {
-    let bytes = frames as f64 * f64::from(opts.channels.most()) * (bits / 8) as f64;
+fn check_file_size(channels: Channels, format: Format, bits: u16, sample_rate: u32, frames: usize) -> Result<()> {
+    let bytes = frames as f64 * f64::from(channels.most()) * (bits / 8) as f64;
     if (format == Format::Wav || format.lossy().is_some()) && bytes >= u32::MAX as f64 - 64.0 {
         let seconds = frames as f64 / f64::from(sample_rate);
         bail!("{seconds:.0} s at {sample_rate} Hz and {bits} bits is more than a WAV file can hold");
@@ -415,9 +421,19 @@ impl Session {
         self.render_wait()
     }
 
-    /// Wait for the running render to end, and give what it gives.
+    /// Wait for the running render to end, and give what it gives. Its
+    /// preparation waits on the kernel thread. A device that a test holds
+    /// as it loads stops the wait with an error.
     pub(super) fn render_wait(&mut self) -> Result<Value> {
         let mut job = self.render_job.take().context("the render did not start")?;
+        self.prepare(job.waits_mut(), true);
+        if job.waits_mut().preparation().is_some() {
+            job.cancel();
+            let failed = job.run_out();
+            self.warn_late(&failed, Work::Render);
+            drop(job.end());
+            bail!("a device of the render is still loading");
+        }
         let late = job.run_out();
         self.warn_late(&late, Work::Render);
         let Ended { result, unchanged: mut left_out, live, .. } = job.end();
@@ -427,12 +443,16 @@ impl Session {
 
     /// Serve the running render until it ends, and leave its end for
     /// [`render_poll`](Self::render_poll): for a wait on the kernel thread
-    /// that needs the render to end.
+    /// that needs the render to end. A render whose preparation a test
+    /// holds is left as it is.
     pub(super) fn render_run_out(&mut self) {
-        if let Some(job) = self.render_job.as_mut() {
+        let Some(mut job) = self.render_job.take() else { return };
+        self.prepare(job.waits_mut(), true);
+        if job.waits_mut().preparation().is_none() {
             let late = job.run_out();
             self.warn_late(&late, Work::Render);
         }
+        self.render_job = Some(job);
     }
 
     /// Tell of each plugin that still worked when the time to get ready
@@ -451,12 +471,18 @@ impl Session {
         }
     }
 
-    /// Serve what the threads of the measurements ask. Gives true when a
-    /// thread asked or ended.
+    /// Move the preparations of the measurements on, and serve what their
+    /// threads ask. Gives true when a preparation ended, or a thread asked
+    /// or ended.
     pub(crate) fn spans_poll(&mut self) -> bool {
-        let (news, late) = self.spans.poll(self.clock.jobs.mode() == Mode::Stepped);
+        let stepped = self.clock.jobs.mode() == Mode::Stepped;
+        let mut prepared = false;
+        for waits in self.spans.running() {
+            prepared |= self.prepare(&mut waits.borrow_mut(), stepped);
+        }
+        let (news, late) = self.spans.poll(stepped);
         self.warn_late(&late, Work::Measure);
-        news
+        news || prepared
     }
 
     /// What the measurements leave for the loop.
@@ -488,10 +514,8 @@ impl Session {
     /// reports progress and the end as events.
     pub(crate) fn render_start(&mut self, path: &Path, opts: &RenderOpts) -> Result<()> {
         format_of(path, opts.ffmpeg.as_deref())?;
-        self.await_loads(LOAD_WAIT)?;
         self.capture_states();
-        let mut project = self.doc.project.clone();
-        self.leave_out_failed(&mut project);
+        let project = self.doc.project.clone();
         // The file's tags are the project's, over which the render's own
         // go. A lossy file's title is the project's name unless one is
         // given; a WAV or FLAC is only tagged with what was asked for, so
@@ -507,8 +531,9 @@ impl Session {
     }
 
     /// Start rendering `project`, which need not be the session's: a glue
-    /// renders a few clips of it. It waits first for the decodes of long
-    /// files at the render's rate, then for the versions of stretched
+    /// renders a few clips of it. The render prepares its needs first (see
+    /// `render/needs.rs`): its devices that start apart, the decodes of
+    /// long files at the render's rate, then the versions of stretched
     /// clips, which are made from the decoded files. A clip whose length
     /// was told before its decode ended renders with the length that the
     /// decode found; the session's own clip is corrected at the end of the
@@ -523,8 +548,9 @@ impl Session {
         marks: bool,
     ) -> Result<()> {
         let (format, quality, bits) = self.check_render_opts(path, opts)?;
-        let fits = |sample_rate, frames| check_file_size(opts, format, bits, sample_rate, frames);
-        let (project, sample_rate, frames) = self.span_project(project, opts, Work::Render, &fits)?;
+        let channels = opts.channels;
+        let fits = Box::new(move |sample_rate, frames| check_file_size(channels, format, bits, sample_rate, frames));
+        let (project, sample_rate, frames) = self.span_project(project, opts, Work::Render, fits.as_ref())?;
         let project = &project;
         check_render_target(opts, path)?;
 
@@ -538,7 +564,7 @@ impl Session {
             .load_cover(self.opened.path.as_deref().and_then(Path::parent))?;
 
         let SpanStart { engine, handle, span, waits, unchanged, .. } =
-            self.start_span(project, opts, (sample_rate, frames), Woken::RENDER)?;
+            self.start_span(project, opts, (sample_rate, frames), (Work::Render, Woken::RENDER), fits)?;
         let progress = span.progress.clone();
         let plan = Plan {
             span,
@@ -565,7 +591,7 @@ impl Session {
         let work = self
             .jobs()
             .beside(Woken::RENDER, "render", move || {
-                let (mut engine, mut handle) = (engine, handle);
+                let (mut engine, mut handle, mut plan) = (engine, handle, plan);
                 plan.span.start_playing(&mut engine, &mut handle)?;
                 run(engine, plan)
             })
@@ -585,10 +611,8 @@ impl Session {
     }
 
     /// The project as a span of `work` hears it, with its sample rate and
-    /// its frames. It waits first for the decodes of long files at the
-    /// span's rate, then for the versions of stretched clips, which are
-    /// made from the decoded files. `fits` checks the extent before each
-    /// wait.
+    /// its frames as they are now. `fits` checks the extent. The lengths
+    /// that the decodes of its files find come with its preparation.
     pub(super) fn span_project(
         &mut self,
         mut project: Project,
@@ -599,55 +623,63 @@ impl Session {
         select_render_parts(&mut project, opts)?;
         let (sample_rate, frames) = self.span_extent(&project, opts, work)?;
         fits(sample_rate, frames)?;
-        self.await_decodes(&project, sample_rate, SOUND_WAIT)?;
-        for (id, length) in super::stretching::length_fixes(&project, &self.sounds.audio.corrections) {
-            if let Some(clip) = project.clip_mut(id) {
-                clip.length = length;
-            }
-        }
-        let (sample_rate, frames) = self.span_extent(&project, opts, work)?;
-        fits(sample_rate, frames)?;
-        self.await_stretches(&project, sample_rate, SOUND_WAIT)?;
         Ok((project, sample_rate, frames))
     }
 
-    /// Build the private engine of a span of `project`, give it the state
-    /// lanes' states in force at the start, and make the two sides of the
-    /// span. The thread of the span rings `bell` when it asks for its
-    /// plugins or ends.
+    /// Build the private engine of a span of `project` with a stand-in for
+    /// each device that starts apart, and make the two sides of the span
+    /// and its preparation. The turns of the session move the preparation
+    /// on ([`prepare`](Self::prepare)). The thread of the span rings `bell`
+    /// when it asks for its plugins or ends. `fits` checks the extent of
+    /// the span when the preparation ends.
     pub(super) fn start_span(
         &mut self,
         project: &Project,
         opts: &RenderOpts,
         (sample_rate, frames): (u32, usize),
-        bell: Woken,
+        (work, bell): (Work, Woken),
+        fits: Box<dyn Fn(u32, usize) -> Result<()>>,
     ) -> Result<SpanStart> {
-        let mut built = self.build_render_engine(project, sample_rate, opts)?;
-        let stops = self.start_render_engine(&mut built, project, opts, sample_rate);
-        let mut devices: Vec<(Id, paw_engine::DeviceSlot)> = built.mapper_devices.iter().map(|(id, slot)| (*id, *slot)).collect();
+        let built = self.build_render_engine(project, sample_rate, opts)?;
+        let stops = start_stops(project, built.mirror.map(), opts, sample_rate);
+        let mut devices: Vec<(Id, paw_engine::DeviceSlot)> = built.mirror.map().device_slots().iter().map(|(id, slot)| (*id, *slot)).collect();
         devices.sort_unstable_by_key(|(id, _)| *id);
-        let BuiltEngine { engine, handle, live, latency, unchanged, slots, .. } = built;
-        let (span, waits) = span::sides(SpanParts {
+        let BuiltEngine { engine, handle, live, mirror, target, deferred, unchanged, parts } = built;
+        let mut preparation = Preparation::new(PreparationStart {
+            project: project.clone(),
+            mirror,
+            opts: opts.clone(),
+            work,
+            sample_rate,
+            target,
+            bell,
+            deferred,
+            fits,
+        });
+        self.name_needs(&mut preparation);
+        let (span, mut waits) = span::sides(SpanParts {
             sample_rate,
             frames,
-            latency,
             channels: opts.channels,
             start: opts.start,
             stops,
             devices,
+            parts,
+            soloed: soloed(project),
             live,
             settle: Duration::from_secs_f64(opts.settle.clamp(0.0, 600.0)),
             bell: self.clock.bell.bell(bell),
-            sounds: self.span_sounds(project, opts, sample_rate),
+            preparation,
         });
-        Ok(SpanStart { engine, handle, span, waits, slots, unchanged })
+        self.prepare(&mut waits, false);
+        Ok(SpanStart { engine, handle, span, waits, unchanged })
     }
 
     /// The sounds on the disk that a span of `project` plays at `rate`: those
     /// of the clips that overlap the beats of the span, and of the frozen
     /// parts. The span gives back their pages, so a file that only plays
     /// live keeps its pages.
-    fn span_sounds(&self, project: &Project, opts: &RenderOpts, rate: u32) -> Vec<Arc<paw_engine::AudioData>> {
+    pub(super) fn span_sounds(&self, project: &Project, opts: &RenderOpts, rate: u32) -> Vec<Arc<paw_engine::AudioData>> {
         let end = opts.end.unwrap_or(f64::INFINITY);
         let in_span = |clip: &crate::model::Clip| clip.start < end && clip.start + clip.length > opts.start;
         super::stretching::sound_files(project, in_span)
@@ -717,7 +749,7 @@ impl Session {
 
     /// The sample rate and the number of frames of a span of `work`,
     /// after the checks of its range.
-    fn span_extent(&self, project: &Project, opts: &RenderOpts, work: Work) -> Result<(u32, usize)> {
+    pub(super) fn span_extent(&self, project: &Project, opts: &RenderOpts, work: Work) -> Result<(u32, usize)> {
         let sample_rate = opts.sample_rate.unwrap_or(self.engine.stream.info.sample_rate);
         check_sample_rate(sample_rate)?;
         let end = opts.end.unwrap_or_else(|| project.end());
@@ -734,8 +766,9 @@ impl Session {
         Ok((sample_rate, (seconds * sample_rate as f64).ceil() as usize))
     }
 
-    /// A private engine with its own instances of every device, plugins
-    /// included, and the project synced into it.
+    /// A private engine with its own instances of every device, and the
+    /// project synced into it. A device that starts apart is a stand-in,
+    /// which the preparation of the span makes.
     fn build_render_engine(
         &mut self,
         project: &Project,
@@ -762,68 +795,21 @@ impl Session {
             den: project.sig_den,
         });
         let mut mirror = Mirror::rendering(&self.engine.mirror);
+        mirror.set_defer(true);
         let target = SyncTarget { sample_rate: sample_rate as f32, offline: true, waker, bell: paw_engine::Bell::none() };
-        let mut ctx = self.sync_ctx(Some(&mut live), target);
+        let mut ctx = self.sync_ctx(Some(&mut live), target.clone());
         mirror.bring(project.clone(), &mut ctx, &mut send, &mut Vec::new());
+        let deferred = mirror.take_deferred();
         let mapper = mirror.map();
         let unchanged = self.unchanged(project, mapper);
-        Ok(BuiltEngine {
-            unchanged,
-            slots: mapper.part_slots().iter().map(|(id, slot)| (*id, *slot)).collect(),
-            latency: mapper.latency() as usize,
-            mapper_states: mapper.state_main().clone(),
-            mapper_devices: mapper.device_slots().clone(),
-            engine,
-            handle,
-            live,
-        })
-    }
-
-    /// Give the built engine the state lanes' states in force at the
-    /// start, and return the stops where the render waits for states. The
-    /// render's thread brings the engine to its first frame
-    /// ([`start_playing`]).
-    fn start_render_engine(
-        &mut self,
-        built: &mut BuiltEngine,
-        project: &Project,
-        opts: &RenderOpts,
-        sample_rate: u32,
-    ) -> Vec<Stop> {
-        let BuiltEngine { engine, handle, live, mapper_states, mapper_devices, .. } = built;
-        // A state lane's saved states: the one in force at the start is
-        // given now, the others where the render stops for them.
-        let (first, stops) = {
-            let mut mapper = Mapper::new();
-            mapper.set_state_main(mapper_states.clone());
-            let map = project.tempo_map().clone();
-            let t0 = map.seconds(opts.start);
-            let sr = sample_rate as f64;
-            statelanes::render_stops(project, &mapper, opts.start, |beat| {
-                let x = (map.seconds(beat) - t0) * sr;
-                if (x - x.round()).abs() < 1e-6 { x.round() as u64 } else { x.ceil() as u64 }
-            })
-        };
-        // Each state lane's state at the start is given now, whole, so
-        // that the plugin holds it from the first frame.
-        let starting = statelanes::states_at(project, opts.start);
-        for (id, state) in &starting {
-            let Some(device) = live.get_mut(id) else { continue };
-            match statelanes::give_all(device, state) {
-                Ok(params) => {
-                    if let Some(&slot) = mapper_devices.get(id) {
-                        for (param, value) in params {
-                            handle.send_while(Msg::SetParam { device: slot, param, value }, engine);
-                        }
-                    }
-                }
-                Err(err) => self
-                    .doc.warnings
-                    .push(format!("state `{}` of a lane: {err:#}", state.name)),
-            }
-        }
-        drop(first);
-        stops
+        let beats = (opts.start, opts.end.unwrap_or_else(|| project.end()));
+        let mut parts: Vec<SpanPart> = mapper
+            .part_slots()
+            .iter()
+            .map(|(id, slot)| SpanPart { id: *id, slot: *slot, clips: playing_clips(project, *id, beats), heard: !mapper.silent(*id) })
+            .collect();
+        parts.sort_unstable_by_key(|part| part.id);
+        Ok(BuiltEngine { engine, handle, live, mirror, target, deferred, parts, unchanged })
     }
 
     /// Ask the running render to stop. It leaves no file behind. Returns
@@ -865,10 +851,17 @@ impl Session {
     /// Gives true when the render's thread asked for a stop's state or
     /// ended: the news that it rings for.
     pub(crate) fn render_poll(&mut self) -> bool {
-        let Some(job) = &mut self.render_job else {
+        let stepped = self.clock.jobs.mode() == Mode::Stepped;
+        let Some(mut job) = self.render_job.take() else {
             return false;
         };
-        let Polled { asked, progress, ended, late } = job.poll(self.clock.jobs.mode() == Mode::Stepped, self.clock.now);
+        let prepared = self.prepare(job.waits_mut(), stepped);
+        let preparing = job.waits_mut().preparation().is_some();
+        let job = self.render_job.insert(job);
+        if preparing {
+            return prepared;
+        }
+        let Polled { asked, progress, ended, late } = job.poll(stepped, self.clock.now);
         self.warn_late(&late, Work::Render);
         if let Some(progress) = progress {
             self.doc.emit(E::RenderProgress(progress));
@@ -877,7 +870,7 @@ impl Session {
             return asked;
         }
         let job = self.render_job.take().expect("checked above");
-        let Ended { result, unchanged: mut left_out, live, owner, cancelled, file } = job.end();
+        let Ended { result, unchanged: mut left_out, refusal, live, owner, cancelled, file } = job.end();
         left_out.extend(self.render_left_out(live));
         match owner {
             Some(Owner::Bake(task, target)) => {
@@ -897,10 +890,15 @@ impl Session {
             }
             None => {}
         }
+        let path = file.path().to_path_buf();
         let event = match result {
             Ok(info) => E::RenderDone(with_left_out(info, left_out)),
-            Err(_) if cancelled => E::RenderCancelled(RenderEnd { path: file.path().to_path_buf(), error: None }),
-            Err(err) => E::RenderFailed(RenderEnd { path: file.path().to_path_buf(), error: Some(format!("{err:#}")) }),
+            Err(_) if cancelled => E::RenderCancelled(RenderEnd { path, error: None, needs: Vec::new() }),
+            Err(err) => E::RenderFailed(RenderEnd {
+                path,
+                error: Some(format!("{err:#}")),
+                needs: refusal.map(|refusal| refusal.failed.iter().map(Failed::to_event).collect()).unwrap_or_default(),
+            }),
         };
         self.doc.emit(event);
         true
@@ -914,6 +912,23 @@ impl Session {
     }
 }
 
+/// The stops where a span of `project` waits for the states of its state
+/// lanes, after the one in force at the start, which its preparation gives
+/// (see `statelanes.rs`).
+fn start_stops(project: &Project, map: &Mapper, opts: &RenderOpts, sample_rate: u32) -> Vec<Stop> {
+    let mut mapper = Mapper::new();
+    mapper.set_state_main(map.state_main().clone());
+    let tempo = project.tempo_map().clone();
+    let t0 = tempo.seconds(opts.start);
+    let rate = f64::from(sample_rate);
+    let (first, stops) = statelanes::render_stops(project, &mapper, opts.start, |beat| {
+        let x = (tempo.seconds(beat) - t0) * rate;
+        if (x - x.round()).abs() < 1e-6 { x.round() as u64 } else { x.ceil() as u64 }
+    });
+    drop(first);
+    stops
+}
+
 /// A render's answer with what it had to leave out, if anything.
 fn with_left_out(mut info: Value, left_out: Vec<String>) -> Value {
     if !left_out.is_empty()
@@ -922,6 +937,19 @@ fn with_left_out(mut info: Value, left_out: Vec<String>) -> Value {
         map.insert("left_out".into(), json!(left_out));
     }
     info
+}
+
+/// The clips of part `id` that play between the beats `start` and `end`:
+/// not muted, and in that time.
+fn playing_clips(project: &Project, id: Id, (start, end): (f64, f64)) -> usize {
+    project
+        .part(id)
+        .map_or(0, |part| part.clips.iter().filter(|clip| !clip.muted && clip.start < end && clip.start + clip.length > start).count())
+}
+
+/// The parts that are soloed in `project`, by id.
+fn soloed(project: &Project) -> Vec<Id> {
+    project.parts.iter().filter(|part| part.solo()).map(|part| part.id()).collect()
 }
 
 /// Take the master part's own processing out: its devices, fader, pan and

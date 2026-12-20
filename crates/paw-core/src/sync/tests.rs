@@ -969,10 +969,10 @@ fn null_moved() -> Project {
 
 /// The mix, saved to a project folder and read back.
 fn null_saved_and_loaded() -> Project {
-    use crate::session::folder::{Home, SaveFolder, commit, layout, read};
+    use crate::session::folder::{CommitScope, Home, SaveFolder, commit, layout, read};
     let dir = tempfile::tempdir().unwrap();
     let files = layout(&null_mix(), &Value::Null, None, &SaveFolder::on_disk(dir.path(), &Home::default())).unwrap();
-    commit(dir.path(), &files, None, &crate::session::OwnWrites::default()).unwrap();
+    commit(dir.path(), &files, CommitScope::default(), &crate::session::OwnWrites::default()).unwrap();
     read(&Home::default(), dir.path()).unwrap().project
 }
 

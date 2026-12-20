@@ -198,7 +198,12 @@ impl<'a> Reactor<'a> {
         self.run_stepped_jobs();
         let woken = self.shared.waiter.doorbell().take();
         self.take_messages(nested);
-        let news = self.shared.session.borrow_mut().idle();
+        let cursor_part = self.shared.view_state.borrow().instance_cursor().part;
+        let news = {
+            let mut session = self.shared.session.borrow_mut();
+            session.set_load_cursor(cursor_part);
+            session.idle()
+        };
         self.note_missed_wakes(woken, news);
         self.watch_audio(now);
         self.fire_timers(now);

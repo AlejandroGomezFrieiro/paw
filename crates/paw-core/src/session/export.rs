@@ -14,7 +14,7 @@
 use super::*;
 use crate::model::{NestId, Standalone};
 
-use super::folder::{MEDIA_FILE, PROJECT_FILE, SaveFolder, commit, layout, read_nested};
+use super::folder::{CommitScope, MEDIA_FILE, PROJECT_FILE, SaveFolder, commit, layout, read_nested};
 use super::project_files::DiskFiles;
 
 /// What [`Session::scope_export`] takes: a view, as `paw.scope` gives it.
@@ -107,7 +107,7 @@ impl Session {
         if !media.is_empty() {
             files.files.insert(MEDIA_FILE.into(), media.to_json());
         }
-        commit(dir, &files, None, self.files_watch.own())?;
+        commit(dir, &files, CommitScope::default(), self.files_watch.own())?;
         Ok(Exported {
             path: dir.join(PROJECT_FILE),
             parts: project.song_parts().count(),

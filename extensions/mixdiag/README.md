@@ -162,7 +162,7 @@ that thread too, so a file that paw cannot read gives its error in
 | Crest factor, peak-to-loudness ratio | sample peak over RMS. True peak minus integrated loudness | arithmetic |
 | Correlation, width, side level | Pearson correlation of left and right. Side energy over mid plus side | arithmetic |
 | Mono-sum loss | K-weighted loudness of (L+R)/2 on both sides, over the blocks that the stereo measurement kept | arithmetic on BS.1770 |
-| Spectral balance | Hann-windowed FFT of the mid signal, frames of about 1/6 s. The share of energy in each octave band, IEC 61260-1 base-ten mid frequencies 31.5 Hz to 16 kHz, with `sub` below and `air` above | the bands of IEC. No target curve |
+| Spectral balance | Hann-windowed FFT of the mid signal, frames of about 1/6 s. The share of energy in each octave band in dB of the whole energy, IEC 61260-1 base-ten mid frequencies 31.5 Hz to 16 kHz, with `sub` below and `air` above | the bands of IEC. No target curve |
 | Spectral centroid | the mean frequency of the same spectrum, weighted by power | arithmetic |
 | Peaks of each part | the post-fader meter of each part, read every engine block (1024 samples) | |
 | Series every 100 ms | momentary and short-term loudness, correlation (400 ms and for each 100 ms), mono loss, sample and true peak. DC for each second | |
@@ -259,9 +259,10 @@ The fields of the result:
 | `dc`, `dc_mean` | `{ left, right }`, linear |
 | `correlation`, `width`, `side`, `mono_loss` | the stereo image |
 | `sound_start`, `sound_end` | where sound starts and stops |
-| `bands` | `{ name, low, high, share }` |
+| `bands` | `{ name, low, high, share }`. `share` is in dB of the whole energy: 0 dB is all of it, and -10 dB is a tenth of it |
 | `centroid` | Hz, the spectral centroid. 0 for silence |
-| `parts` | `{ id, peak, peak_at, over_at }`. `peak_at` and `over_at` are the end of the block of 512 frames that holds the peak or the first sample over full scale, about 11 ms at 48 kHz |
+| `parts` | `{ id, peak, peak_at, over_at, clips, heard }`. `peak_at` and `over_at` are the end of the block of 512 frames that holds the peak or the first sample over full scale, about 11 ms at 48 kHz. `clips` is the count of clips of the part that play in the range, and `heard` is false when a mute, a VCA or a solo elsewhere keeps the part out of the mix |
+| `soloed` | the ids of the soloed parts |
 | `series` | `hop`, `momentary`, `short_term`, `correlation`, `correlation_hop`, `mono_loss`, `sample_peak`, `true_peak`, `dc_left`, `dc_right`. Point `i` is the window that ends at `(i + 1) * hop` seconds. `-150` is silence |
 | `sample_rate`, `frames`, `seconds`, `elapsed` | the measurement |
 | `start` (beat), `end`, `tail`, `tempo`, `part`, `edits` | for a project |
