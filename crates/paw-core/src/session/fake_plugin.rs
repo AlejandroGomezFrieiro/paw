@@ -165,6 +165,9 @@ pub(crate) struct KnobsHeld {
     pub open: bool,
     /// How many times the host asked for its state.
     pub saves: usize,
+    /// Its state ends with a byte that is new at each read, as the state
+    /// of MODO BASS 2 has.
+    pub noisy: bool,
 }
 
 /// The fake plugin `knobs`, shared by its device, its controller and the
@@ -220,6 +223,9 @@ impl Controller for KnobsController {
         held.saves += 1;
         let mut bytes: Vec<u8> = held.values.iter().flat_map(|v| v.to_le_bytes()).collect();
         bytes.push(held.secret);
+        if held.noisy {
+            bytes.push(held.saves.to_le_bytes()[0]);
+        }
         Ok(Some(bytes))
     }
     fn load_state(&mut self, state: &[u8]) -> anyhow::Result<()> {

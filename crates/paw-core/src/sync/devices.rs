@@ -357,6 +357,7 @@ fn put_in(
             clips: TakesClips::Unasked,
             states_given: 0,
             states_told: 0,
+            watch: Default::default(),
         },
     );
 }

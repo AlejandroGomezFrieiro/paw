@@ -228,7 +228,11 @@ An edit in the window of a plugin is an undo step, and `u` takes it back:
   window makes no step.
 - A plugin that says nothing of a change still keeps it. Before each undo,
   redo and save, paw reads the state of each plugin whose window is or was
-  open, and keeps a new state in the current step.
+  open, and keeps a new state in the current step when it differs from the
+  kept state in more than its noise. Some plugins, such as MODO BASS 2, give
+  a few other bytes each time paw reads their state, and paw keeps the old
+  state when only those bytes differ. So a click that changes nothing makes
+  no step.
 - A move of a parameter that a lane drives makes no step, because the lane
   is the truth. A move while paw writes automation makes no step either,
   because the lane keeps the move, and a gesture holds the parameter in
