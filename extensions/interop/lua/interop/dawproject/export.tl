@@ -791,8 +791,7 @@ end
 --- mark goes in the comment.
 local function markers(arr: Element, ctx: Ctx)
   local marks = interop.markers()
-  local parts = interop.sections()
-  if #marks + #parts == 0 then
+  if #marks == 0 then
     return
   end
   local me = add(arr, node("Markers", "id", ctx.id()))
@@ -817,23 +816,6 @@ local function markers(arr: Element, ctx: Ctx)
     if m.length then
       ctx.report:count("Regions written as markers at their start (paw reads them back as regions)", "regions")
     end
-  end
-  for _, s in ipairs(parts) do
-    add(
-      me,
-      node(
-        "Marker",
-        "time",
-        s.start,
-        "name",
-        s.name,
-        "comment",
-        string.format("paw region: %s beats", xml.number(s.finish - s.start))
-      )
-    )
-  end
-  if #parts > 0 then
-    ctx.report:count("Sections written as markers (they come back as regions)", "sections", #parts)
   end
 end
 

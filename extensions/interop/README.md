@@ -123,7 +123,6 @@ too:
 | `interop.db(gain)` | a gain as decibels from -120 to 24 |
 | `interop.amp(db)` | decibels as a gain, 0 at -120 dB and below |
 | `interop.markers()`, `interop.add_markers(list)` | the marks and regions of the song as the markers of another program (each with `name`, `beat`, `length` for a region, `color`, `note`, `letter`, `kind` and `seconds`), and new ones added after them |
-| `interop.sections()` | the song sections of the sections extension, or none when it is not loaded |
 | `interop.vst3_split(state)`, `interop.vst3_join(component, controller)` | the parts of the state of a VST3 plugin |
 
 A format written in Teal can name the types of what its `import` and
@@ -214,7 +213,7 @@ tempo map of the project, and back.
 | --- | --- | --- |
 | Tempo, time signature | The full tempo map: `TEMPO` and the `TEMPOENVEX` points. Square points become steps. Linear points become ramps (linear in time, as REAPER plays them), with their time signatures (packed as numerator + denominator × 65536). Other point shapes become ramps and are reported. When merged into an open project, the project keeps its own map | `TEMPO`, and `TEMPOENVEX` when the tempo or the signature changes along the song |
 | Loop | Loop points (`SELECTION`) and the repeat switch (`LOOP`) | The same |
-| Markers and regions | REAPER's markers become marks of paw, and its regions become regions, with their colors | The marks and regions of paw (`paw.marks`, `paw.regions`), with their colors. Song sections (`project.meta.sections`) become regions, each to the start of the next |
+| Markers and regions | REAPER's markers become marks of paw, and its regions become regions, with their colors | The marks and regions of paw (`paw.marks`, `paw.regions`), with their colors. A song section is a region, so it goes out once, as a region |
 | Parts | Name, color (`PEAKCOL`), volume, pan, mute, solo, record arm, audio input and monitoring | The same |
 | Folders | The children of a folder go into the folder part | A part that goes into the part above it (or into its folder) becomes a child of the folder. paw writes other routes into a part as a send from a part with its parent send off, and reports them |
 | Sends | Receives (`AUXRECV`) become sends from the source part, at their level. Pre-fader receives become pre-fader sends | Sends become receives, post-fader or pre-fader |
