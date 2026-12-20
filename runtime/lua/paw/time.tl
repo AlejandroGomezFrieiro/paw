@@ -45,6 +45,7 @@ local record M
   local_beat: function(song_beat: number): number
   span: function(from: number, to: number): string
   rearrange: function(plan: types.RearrangePlan): types.Rearranged, string
+  refused_text: function(refused: types.RearrangeRefused): string
 end
 
 -- These ask the tempo map (`paw.tempo`): bars follow the signature changes
@@ -417,9 +418,12 @@ end
 ---
 --- Returns the report: for each piece, its new start (`at`), the counts
 --- of its `clips`, `parts`, `marks` and `regions`, the `tempo`, `meter` and
---- `key` that it brings to its new place, and its `words`. When a piece
---- edge cuts a region, nothing changes, and it returns the report with
---- `refused` and a message.
+--- `key` that it brings to its new place, and its `words`. Nothing
+--- changes, and it returns the report with `refused` and a message, when
+--- a piece edge cuts a region (`refused.kind` is `"region"`), or when the
+--- song has key changes but no key before the first one and the plan puts
+--- a stretch with no key where a key is (`"key"`): that stretch would play
+--- in a key that it never had.
 function M.rearrange(plan: types.RearrangePlan): types.Rearranged, string
   local window = plan.window
   if window == nil and paw.scope then
@@ -438,11 +442,26 @@ function M.rearrange(plan: types.RearrangePlan): types.Rearranged, string
   )
   local refused = report.refused
   if refused then
-    local name = refused.name or "with no name"
-    local span = M.span(refused.beat, refused.beat + refused.length)
-    return report, string.format("the region %s (%s) crosses the edge at %s", name, span, M.format(refused.edge))
+    return report, M.refused_text(refused)
   end
   return report
+end
+
+--- The words of the refusal of a rearrange: "the region Build (bars 11
+--- to 13) crosses the edge at 13.1.00", or "bars 1 to 4 have no key: set
+--- the key of the song first (:key at bar 1)".
+function M.refused_text(refused: types.RearrangeRefused): string
+  if refused.kind == "key" then
+    local first = "the song from bar " .. M.bar_of(refused.beat) .. " has"
+    if refused.length then
+      local span = M.span(refused.beat, refused.beat + refused.length)
+      first = span .. (span:find("^bars ") and " have" or " has")
+    end
+    return first .. " no key: set the key of the song first (:key at bar 1)"
+  end
+  local name = refused.name or "with no name"
+  local span = M.span(refused.beat, refused.beat + (refused.length or 0))
+  return string.format("the region %s (%s) crosses the edge at %s", name, span, M.format(refused.edge or refused.beat))
 end
 
 return M

@@ -37,6 +37,7 @@ local record M
   local_beat: function(song_beat: number): number
   span: function(from: number, to: number): string
   rearrange: function(plan: types.RearrangePlan): types.Rearranged, string
+  refused_text: function(refused: types.RearrangeRefused): string
 end
 
 return M

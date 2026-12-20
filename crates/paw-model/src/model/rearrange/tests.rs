@@ -52,6 +52,43 @@ fn a_key_change_starts_each_piece_and_the_key_after_the_plan_stays() {
     }
 }
 
+/// The stretch of a refusal for no key: its start, and its end if any.
+type NoKey = Option<(f64, Option<f64>)>;
+
+#[test]
+fn a_stretch_with_no_key_that_would_take_one_stops_the_plan() {
+    let song = keys(&[(16.0, "A minor"), (24.0, "C major")]);
+    let rows: [Row<(Option<&str>, NoKey)>; 4] = [
+        ("bars 1 to 4 after bar 8", plan(0.0, 32.0, &[(16.0, 32.0), (0.0, 16.0)]), (None, Some((0.0, Some(16.0))))),
+        ("the same with a key of the song", plan(0.0, 32.0, &[(16.0, 32.0), (0.0, 16.0)]), (Some("C major"), None)),
+        ("a move that keeps bars 1 to 4 first", plan(16.0, 32.0, &[(24.0, 32.0), (16.0, 24.0)]), (None, None)),
+        ("a copy of bar 5 to the start", plan(0.0, 0.0, &[(16.0, 20.0)]), (None, Some((0.0, Some(16.0))))),
+    ];
+    for (name, plan, (key, want)) in rows {
+        let markings = Markings { key_changes: song.clone(), ..Markings::default() };
+        let got = match markings.refusal(&plan, key.map(str::to_owned).as_ref()) {
+            Ok(()) => None,
+            Err(Refusal::NoKey { from, to }) => Some((from, to)),
+            Err(other) => panic!("{name}: {other}"),
+        };
+        assert_eq!(got, want, "{name}");
+    }
+}
+
+#[test]
+fn a_clip_is_cut_only_where_the_time_changes() {
+    let rows: [Row<&[f64]>; 5] = [
+        ("move", move_c_before_b(), &[8.0, 16.0, 24.0]),
+        ("repeat in place", repeat_b(), &[8.0, 16.0]),
+        ("delete", delete_b(), &[8.0, 16.0]),
+        ("a copy put at 24: the time goes on at 16", copy_a_before_d(), &[24.0]),
+        ("a cut of beats 16 to 20: the ends of the plan go on", plan(8.0, 24.0, &[(8.0, 16.0), (20.0, 24.0)]), &[16.0, 20.0]),
+    ];
+    for (name, plan, want) in rows {
+        assert_eq!(plan.cuts(), want, "{name}");
+    }
+}
+
 /// The song of the review: the bridge C is 78 bpm in 6/8 and A minor,
 /// two bars of 6/8, between sections of 100 bpm in 4/4 and C major.
 fn song_with_a_bridge() -> Project {
@@ -137,8 +174,9 @@ fn a_mark_moves_with_its_piece_and_a_copy_has_no_letter() {
 #[test]
 fn a_region_moves_with_its_piece_a_parent_changes_its_length_and_a_cut_one_stops_the_plan() {
     let regions = vec![region(1, 8.0, 8.0, "B"), region(2, 10.0, 2.0, "B inner"), region(3, 0.0, 32.0, "Song"), region(4, 24.0, 8.0, "D")];
-    let rows: [Row<Result<Places, (&str, f64)>>; 5] = [
+    let rows: [Row<Result<Places, (&str, f64)>>; 6] = [
         ("move", move_c_before_b(), Ok(&[(1, 16.0, 8.0), (2, 18.0, 2.0), (3, 0.0, 32.0), (4, 24.0, 8.0)])),
+        ("repeat the last section: Song grows, D stays", plan(32.0, 32.0, &[(24.0, 32.0)]), Ok(&[(1, 8.0, 8.0), (2, 10.0, 2.0), (3, 0.0, 40.0), (4, 24.0, 8.0), (5, 32.0, 8.0)])),
         ("repeat", repeat_b(), Ok(&[(1, 8.0, 8.0), (2, 10.0, 2.0), (3, 0.0, 40.0), (4, 32.0, 8.0), (5, 16.0, 8.0), (6, 18.0, 2.0)])),
         ("delete", delete_b(), Ok(&[(3, 0.0, 24.0), (4, 16.0, 8.0)])),
         ("copy", copy_a_before_d(), Ok(&[(1, 8.0, 8.0), (2, 10.0, 2.0), (3, 0.0, 40.0), (4, 32.0, 8.0)])),
@@ -148,7 +186,10 @@ fn a_region_moves_with_its_piece_a_parent_changes_its_length_and_a_cut_one_stops
         let markings = Markings { regions: regions.clone(), ..Markings::default() };
         let got = markings.rearranged(&plan, None);
         let got = got.map(|(m, _)| m.regions.iter().map(|r| (r.id, r.beat, r.length)).collect::<Vec<_>>());
-        let got = got.as_ref().map(Vec::as_slice).map_err(|cut| (cut.region.name.as_deref().unwrap_or_default(), cut.edge));
+        let got = got.as_ref().map(Vec::as_slice).map_err(|refusal| match refusal {
+            Refusal::CutRegion { region, edge } => (region.name.as_deref().unwrap_or_default(), *edge),
+            Refusal::NoKey { .. } => panic!("{name}: no key change, so no key refusal"),
+        });
         assert_eq!(got, want, "{name}");
     }
 }

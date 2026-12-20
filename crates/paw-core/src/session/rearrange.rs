@@ -15,7 +15,7 @@ use serde_json::json;
 
 use super::{ClipSnapshot, EPS, Session, Timeline};
 use crate::events::{KernelEvent, Rearranged};
-use crate::model::rearrange::{Carried, CutRegion, Placed, Plan};
+use crate::model::rearrange::{Carried, Placed, Plan, Refusal};
 use crate::model::{Id, Markings};
 use crate::rows::WindowTime;
 
@@ -59,14 +59,14 @@ struct ClipUses {
 
 impl Session {
     /// Rearrange the timeline `timeline` by the plan. With [`Carry::All`],
-    /// a region that a piece edge cuts stops the plan before anything
-    /// changes, and the result is that region. Else gives what each piece
-    /// moved.
-    pub(crate) fn rearrange(&mut self, plan: &Plan, carry: Carry, timeline: Timeline) -> Result<std::result::Result<Vec<PieceMoved>, CutRegion>> {
+    /// the [`Refusal`] of the plan (a region that a piece edge cuts, a
+    /// stretch with no key that would take one) stops it before anything
+    /// changes, and is the result. Else gives what each piece moved.
+    pub(crate) fn rearrange(&mut self, plan: &Plan, carry: Carry, timeline: Timeline) -> Result<std::result::Result<Vec<PieceMoved>, Refusal>> {
         if carry == Carry::All
-            && let Err(cut) = self.markings_of(timeline)?.rearranged(plan, None)
+            && let Err(refusal) = self.refusal_of(plan, timeline)?
         {
-            return Ok(Err(cut));
+            return Ok(Err(refusal));
         }
         let nest = timeline.nest.map(|n| n.0);
         self.doc.emit(KernelEvent::Rearranged(Rearranged { from: plan.from(), to: plan.to(), pieces: plan.pieces().to_vec(), nest }));
@@ -91,11 +91,18 @@ impl Session {
         Ok(Ok(moved))
     }
 
-    fn markings_of(&self, timeline: Timeline) -> Result<&Markings> {
-        match timeline.nest {
-            Some(id) => Ok(&self.doc.project.nest(id).ok_or_else(|| anyhow!("no subproject {}", id.0))?.markings),
-            None => Ok(&self.doc.project.markings),
-        }
+    /// The [`Refusal`] of the plan on the timeline, with the key of the
+    /// song or of the nest before its first key change.
+    fn refusal_of(&self, plan: &Plan, timeline: Timeline) -> Result<std::result::Result<(), Refusal>> {
+        let project = &self.doc.project;
+        let (markings, key): (&Markings, Option<String>) = match timeline.nest {
+            Some(id) => {
+                let nest = project.nest(id).ok_or_else(|| anyhow!("no subproject {}", id.0))?;
+                (&nest.markings, nest.key())
+            }
+            None => (&project.markings, project.key.clone()),
+        };
+        Ok(markings.refusal(plan, key.as_ref()))
     }
 
     /// The parts of the timeline: the song's with its master, or the parts
@@ -190,3 +197,6 @@ fn outer_spans(placed: Placed, plan: &Plan) -> Vec<(f64, f64)> {
     let after = (piece.from.max(plan.to()), piece.to);
     [before, after].into_iter().filter(|&(from, to)| to - from > EPS).collect()
 }
+
+#[cfg(test)]
+mod props;

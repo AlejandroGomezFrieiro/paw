@@ -528,6 +528,12 @@ local record schema
     "parts"
   end
 
+  --- Why a rearrange stopped.
+  enum RearrangeRefusal
+    "region"
+    "key"
+  end
+
   --- The shape of a region.
   enum RegionKind
     "char"
@@ -5296,10 +5302,12 @@ local record schema
     window: integer
   end
 
-  --- The region that stopped a rearrange: a piece edge at `edge` cuts it.
+  --- What stopped a rearrange: a region that a piece edge cuts, or a
+  --- stretch with no key.
   record RearrangeRefused
     beat: number
     edge: number
+    kind: RearrangeRefusal
     length: number
     name: string
     region: integer
@@ -7349,6 +7357,7 @@ local record schema
     type PromptReadKind = PromptReadKind
     type Quantize = Quantize
     type RearrangeCarry = RearrangeCarry
+    type RearrangeRefusal = RearrangeRefusal
     type RegionKind = RegionKind
     type RegionMade = RegionMade
     type RenderChannels = RenderChannels

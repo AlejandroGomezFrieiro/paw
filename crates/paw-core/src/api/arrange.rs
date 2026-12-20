@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::keymap::{Binding, Change, Done, Edit, Level, Object, Operator, Region, RegionKind, Repeat, Said, Typing, part_of, set_part};
-use crate::model::rearrange::{self, CutRegion, Piece};
+use crate::model::rearrange::{self, Piece, Refusal};
 use crate::model::{Id, NestId, Project};
 use crate::rows::{Lens, RowMap, WindowTime, no_block, skipped_words};
 use crate::session::{Carry, PieceMoved, RippleMode, Timeline, carried_words, ClipSnapshot, ClipTime, DeviceSnapshot, EPS, Moved, Notice, PartSnapshot, PasteMove, PastePlace, Pasted, Pieces, Range, Register, Session, clip_shown, taken as taken_words};
@@ -128,16 +128,53 @@ struct RearrangedPiece {
     words: String,
 }
 
-/// The region that stopped a rearrange: a piece edge at `edge` cuts it.
+/// Why a rearrange stopped.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(rename = "RearrangeRefusal")]
+enum RefusalKind {
+    /// A piece edge at `edge` cuts the region `region`, from `beat` for
+    /// `length` beats.
+    Region,
+    /// The song has key changes and no key before the first one, and the
+    /// stretch from `beat` (for `length` beats, or to the end) would take
+    /// a key that it never had.
+    Key,
+}
+
+/// What stopped a rearrange: a region that a piece edge cuts, or a
+/// stretch with no key.
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "RearrangeRefused")]
 struct RearrangeRefused {
-    region: Id,
+    kind: RefusalKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    region: Option<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
     beat: f64,
-    length: f64,
-    edge: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    length: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    edge: Option<f64>,
+}
+
+impl From<Refusal> for RearrangeRefused {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::CutRegion { region, edge } => Self {
+                kind: RefusalKind::Region,
+                region: Some(region.id),
+                name: region.name,
+                beat: region.beat,
+                length: Some(region.length),
+                edge: Some(edge),
+            },
+            Refusal::NoKey { from, to } => {
+                Self { kind: RefusalKind::Key, region: None, name: None, beat: from, length: to.map(|to| to - from), edge: None }
+            }
+        }
+    }
 }
 
 /// What a rearrange did: each piece, or the region that stopped it.
@@ -150,13 +187,10 @@ struct RearrangedOut {
 }
 
 impl RearrangedOut {
-    fn new(plan: &rearrange::Plan, result: Result<Vec<PieceMoved>, CutRegion>) -> Self {
+    fn new(plan: &rearrange::Plan, result: Result<Vec<PieceMoved>, Refusal>) -> Self {
         let moved = match result {
             Ok(moved) => moved,
-            Err(CutRegion { region, edge }) => {
-                let refused = RearrangeRefused { region: region.id, name: region.name, beat: region.beat, length: region.length, edge };
-                return Self { pieces: Vec::new(), refused: Some(refused) };
-            }
+            Err(refusal) => return Self { pieces: Vec::new(), refused: Some(refusal.into()) },
         };
         let pieces = plan
             .placed()
@@ -253,8 +287,9 @@ functions! {
     /// Rearrange the time of a timeline by `plan`, as one undo step named
     /// `plan.label`: the time from `plan.from` to `plan.to` goes, and the
     /// pieces of the old time take its place in a row (`paw.time.rearrange`).
-    /// Nothing changes when a piece edge cuts a region: the result names
-    /// it in `refused`.
+    /// Nothing changes when a piece edge cuts a region, or when the song
+    /// has no key before its first key change and the plan puts a stretch
+    /// with no key where a key is: the result names it in `refused`.
     /// @type function(plan: types.RearrangePlan): types.Rearranged
     fn time_rearrange(_, sh, plan: Data<RearrangePlan>) -> RearrangedOut {
         let input = plan.0;

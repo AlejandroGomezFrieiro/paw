@@ -140,3 +140,82 @@ proptest! {
         prop_assert_eq!(facts(&project, &lane, end), before);
     }
 }
+
+/// The section of `beat` among the spans.
+fn section_of(spans: &[(f64, f64)], beat: f64) -> usize {
+    spans.iter().position(|&(a, b)| beat >= a - EPS && beat < b - EPS).unwrap_or(spans.len() - 1)
+}
+
+/// The points of a lane strictly inside the spans, and the beats of the
+/// marks, each at the new places of its section: `places[i]` holds each
+/// new start of section `i`.
+fn expected(song: &Song, spans: &[(f64, f64)], places: &[Vec<f64>]) -> (Vec<(f64, f64)>, Vec<f64>) {
+    let r = |b: f64| (b * 1e6).round() / 1e6;
+    let inner = |b: f64| spans.iter().any(|&(a, e)| b > a + EPS && b < e - EPS);
+    let mut points = Vec::new();
+    for &(beat, value) in song.lane.points.iter().filter(|p| inner(p.0)) {
+        let i = section_of(spans, beat);
+        points.extend(places[i].iter().map(|at| (r(beat - spans[i].0 + at), value)));
+    }
+    let mut marks = Vec::new();
+    for mark in &song.project.markings.marks {
+        let i = section_of(spans, mark.beat);
+        marks.extend(places[i].iter().map(|at| r(mark.beat - spans[i].0 + at)));
+    }
+    points.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    marks.sort_by(f64::total_cmp);
+    (points, marks)
+}
+
+/// The points of a lane strictly inside the new spans, and the beats of
+/// the marks.
+fn found(project: &Project, lane: &Lane, spans: &[(f64, f64)]) -> (Vec<(f64, f64)>, Vec<f64>) {
+    let r = |b: f64| (b * 1e6).round() / 1e6;
+    let inner = |b: f64| spans.iter().any(|&(a, e)| b > a + EPS && b < e - EPS);
+    let mut points: Vec<(f64, f64)> = lane.points.iter().filter(|p| inner(p.0)).map(|&(b, v)| (r(b), v)).collect();
+    let mut marks: Vec<f64> = project.markings.marks.iter().map(|m| r(m.beat)).collect();
+    points.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    marks.sort_by(f64::total_cmp);
+    (points, marks)
+}
+
+proptest! {
+    #![proptest_config(paw_test_support::proptest_config())]
+
+    #[test]
+    fn a_permutation_of_sections_keeps_each_lane_point_and_mark_once(
+        sections in vec(section(), 2..5),
+        order in Just((0..4usize).collect::<Vec<_>>()).prop_shuffle(),
+        pick in any::<prop::sample::Index>(),
+    ) {
+        let song = song(&sections);
+        let ends = song.starts.iter().skip(1).copied().chain([song.end]);
+        let spans: Vec<(f64, f64)> = song.starts.iter().copied().zip(ends).collect();
+        let order: Vec<usize> = order.into_iter().filter(|&i| i < spans.len()).collect();
+        let plan = Plan::new(0.0, song.end, order.iter().map(|&i| Piece { from: spans[i].0, to: spans[i].1 }).collect()).unwrap();
+        let mut places = vec![Vec::new(); spans.len()];
+        for placed in plan.placed() {
+            places[section_of(&spans, placed.piece.from)].push(placed.at);
+        }
+        let new_spans: Vec<(f64, f64)> = plan.placed().map(|p| (p.at, p.end())).collect();
+        let i = pick.index(spans.len());
+        let (from, to) = spans[i];
+        let mut rows = vec![(plan, places, new_spans)];
+        for copies in [2usize, 0] {
+            let plan = if copies == 2 { Plan::new(to, to, vec![Piece { from, to }]).unwrap() } else { Plan::new(from, to, vec![]).unwrap() };
+            let mut places: Vec<Vec<f64>> = spans.iter().map(|s| vec![s.0]).collect();
+            for place in places.iter_mut().skip(i + 1) {
+                place[0] += plan.by();
+            }
+            places[i] = [from, to].into_iter().take(copies).collect();
+            let new_spans = places.iter().zip(&spans).flat_map(|(at, s)| at.iter().map(move |&a| (a, a + s.1 - s.0))).collect();
+            rows.push((plan, places, new_spans));
+        }
+        for (plan, places, new_spans) in rows {
+            let Song { mut project, mut lane, .. } = self::song(&sections);
+            project.rearrange_time(&plan).expect("each region is inside one section");
+            lane.rearrange(&plan);
+            prop_assert_eq!(found(&project, &lane, &new_spans), expected(&song, &spans, &places));
+        }
+    }
+}

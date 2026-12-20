@@ -142,12 +142,24 @@ impl Plan {
         !self.is_before(beat) && !self.is_after(beat)
     }
 
-    /// The beats where the session cuts the clips of the time that goes:
-    /// `from`, `to` and each piece edge between them, in order.
+    /// The seams of the new timeline: for each place where one span of
+    /// old time meets the next, the old beat where the first ends and the
+    /// old beat where the next starts. The spans are the time before
+    /// `from`, the pieces, and the time after `to`.
+    fn seams(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+        let ends = std::iter::once(self.from).chain(self.pieces.iter().map(|p| p.to));
+        let starts = self.pieces.iter().map(|p| p.from).chain(std::iter::once(self.to));
+        ends.zip(starts)
+    }
+
+    /// The beats where the session cuts the clips: each beat of the time
+    /// that goes, its two ends included, where the time changes. The time
+    /// changes at a seam where the first span does not end where the next
+    /// starts. A clip across a seam where the time goes on stays whole.
     pub fn cuts(&self) -> Vec<f64> {
-        let mut cuts = vec![self.from, self.to];
-        let inside = |beat: f64| beat > self.from + EPS && beat < self.to - EPS;
-        cuts.extend(self.pieces.iter().flat_map(|p| [p.from, p.to]).filter(|&beat| inside(beat)));
+        let within = |beat: f64| beat >= self.from - EPS && beat <= self.to + EPS;
+        let broken = self.seams().filter(|(end, start)| (end - start).abs() >= EPS);
+        let mut cuts: Vec<f64> = broken.flat_map(|(end, start)| [end, start]).filter(|&beat| within(beat)).collect();
         cuts.sort_by(f64::total_cmp);
         cuts.dedup_by(|a, b| (*a - *b).abs() < EPS);
         cuts
@@ -328,6 +340,29 @@ pub fn rearrange_held<P: Held>(points: &[P], first: Option<&P::Value>, plan: &Pl
     kept
 }
 
+/// The first stretch of old time with no value that a plan puts where a
+/// value is in effect: the stretch would take a value that it never had.
+/// Only a list with no `first` value can have such a stretch. A stretch is
+/// the start of a piece before its first point, or the time after `to`
+/// before its first point. Gives its start and its end in the old time,
+/// with no end when the stretch goes to the end of the timeline.
+fn valueless<P: Held>(points: &[P], first: Option<&P::Value>, plan: &Plan) -> Option<(f64, Option<f64>)> {
+    if first.is_some() || points.is_empty() {
+        return None;
+    }
+    let after = rearrange_held(points, None, plan);
+    let next = |beat: f64| points.iter().map(Held::beat).find(|&b| b > beat + EPS);
+    let starts = plan.placed().map(|placed| (placed.piece.from, placed.at, Some(placed.piece.to)));
+    let starts = starts.chain(std::iter::once((plan.to, plan.end(), None)));
+    starts.filter(|&(old, new, _)| held_value(points, None, old).is_none() && held_value(&after, None, new).is_some()).map(|(old, _, end)| {
+        let end = match (next(old), end) {
+            (Some(point), Some(end)) => Some(point.min(end)),
+            (point, end) => point.or(end),
+        };
+        (old, end)
+    }).next()
+}
+
 /// For each piece, the value that it brings: the value at its old start
 /// when the value at its new place before the plan differs.
 fn brought<P: Held>(points: &[P], first: Option<&P::Value>, plan: &Plan) -> Vec<Option<P::Value>> {
@@ -351,22 +386,32 @@ pub struct Carried {
     pub key: Option<String>,
 }
 
-/// A region that a piece edge cuts: the plan stops, and nothing changes.
+/// Why a plan stops before it changes anything.
 #[derive(Clone, Debug, PartialEq)]
-pub struct CutRegion {
-    pub region: Region,
-    /// The edge inside the region.
-    pub edge: f64,
+pub enum Refusal {
+    /// A piece edge at `edge` cuts the region.
+    CutRegion { region: Region, edge: f64 },
+    /// The timeline has key changes and no key before the first one, and
+    /// the plan puts the stretch of old time from `from` (to `to`, or to the
+    /// end) where a key is in effect: it would play in a key that it never
+    /// had.
+    NoKey { from: f64, to: Option<f64> },
 }
 
-impl fmt::Display for CutRegion {
+impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let name = self.region.name.as_deref().unwrap_or("with no name");
-        write!(f, "the region {name} crosses the edge at beat {}", self.edge)
+        match self {
+            Self::CutRegion { region, edge } => {
+                let name = region.name.as_deref().unwrap_or("with no name");
+                write!(f, "the region {name} crosses the edge at beat {edge}")
+            }
+            Self::NoKey { from, to: Some(to) } => write!(f, "the beats {from} to {to} have no key: set the key of the song first"),
+            Self::NoKey { from, to: None } => write!(f, "the time from beat {from} has no key: set the key of the song first"),
+        }
     }
 }
 
-impl std::error::Error for CutRegion {}
+impl std::error::Error for Refusal {}
 
 /// What a plan does to a region.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -388,6 +433,9 @@ enum Fate {
 
 fn fate(plan: &Plan, start: f64, end: f64) -> Fate {
     let holds = start <= plan.from + EPS && end >= plan.to - EPS;
+    if grows_over_insert(plan, start, end) {
+        return Fate::Holds;
+    }
     if end <= plan.from + EPS {
         return Fate::Stays;
     }
@@ -408,6 +456,17 @@ fn fate(plan: &Plan, start: f64, end: f64) -> Fate {
     edge.map_or(Fate::Goes, Fate::Cut)
 }
 
+/// The region ends where a plan that deletes no time puts its pieces, and
+/// it holds each piece with more before it: it is a parent of the copied
+/// sections, as a region over the song is when its last section repeats.
+/// It grows over the new time. A region that is the copied span itself
+/// stays, and the copy is a new region.
+fn grows_over_insert(plan: &Plan, start: f64, end: f64) -> bool {
+    let insert = plan.to - plan.from < EPS && !plan.pieces.is_empty();
+    let ends_there = (end - plan.from).abs() < EPS;
+    insert && ends_there && plan.pieces.iter().all(|p| start < p.from - EPS && p.to <= end + EPS)
+}
+
 /// The next free id of a list.
 fn next_id(ids: impl Iterator<Item = Id>) -> Id {
     ids.max().map_or(1, |id| id + 1)
@@ -423,12 +482,9 @@ impl Markings {
     ///
     /// # Errors
     ///
-    /// A region that a piece edge cuts, and nothing changes.
-    pub fn rearranged(&self, plan: &Plan, key: Option<&String>) -> std::result::Result<(Self, Vec<Carried>), CutRegion> {
-        let fates: Vec<Fate> = self.regions.iter().map(|r| fate(plan, r.beat, r.beat + r.length)).collect();
-        if let Some((region, &Fate::Cut(edge))) = self.regions.iter().zip(&fates).find(|(_, f)| matches!(f, Fate::Cut(_))) {
-            return Err(CutRegion { region: region.clone(), edge });
-        }
+    /// The [`Refusal`] of the plan, and nothing changes.
+    pub fn rearranged(&self, plan: &Plan, key: Option<&String>) -> std::result::Result<(Self, Vec<Carried>), Refusal> {
+        let fates = self.fates(plan, key)?;
         let mut carried = vec![Carried::default(); plan.pieces.len()];
         let marks = self.rearranged_marks(plan, &mut carried);
         let regions = self.rearranged_regions(plan, &fates, &mut carried);
@@ -437,6 +493,29 @@ impl Markings {
         }
         let key_changes = rearrange_held(&self.key_changes, key, plan);
         Ok((Self { marks, regions, key_changes }, carried))
+    }
+
+    /// The fate of each region, or the [`Refusal`] of the plan: a region
+    /// that a piece edge cuts, then a stretch with no key that would take
+    /// one. `key` is the key before the first key change.
+    fn fates(&self, plan: &Plan, key: Option<&String>) -> std::result::Result<Vec<Fate>, Refusal> {
+        let fates: Vec<Fate> = self.regions.iter().map(|r| fate(plan, r.beat, r.beat + r.length)).collect();
+        if let Some((region, &Fate::Cut(edge))) = self.regions.iter().zip(&fates).find(|(_, f)| matches!(f, Fate::Cut(_))) {
+            return Err(Refusal::CutRegion { region: region.clone(), edge });
+        }
+        if let Some((from, to)) = valueless(&self.key_changes, key, plan) {
+            return Err(Refusal::NoKey { from, to });
+        }
+        Ok(fates)
+    }
+
+    /// Whether the plan can go: the [`Refusal`] that stops it, if any.
+    ///
+    /// # Errors
+    ///
+    /// The [`Refusal`] of the plan.
+    pub fn refusal(&self, plan: &Plan, key: Option<&String>) -> std::result::Result<(), Refusal> {
+        self.fates(plan, key).map(drop)
     }
 
     fn rearranged_marks(&self, plan: &Plan, carried: &mut [Carried]) -> Vec<Mark> {
@@ -515,8 +594,8 @@ impl Project {
     ///
     /// # Errors
     ///
-    /// A region that a piece edge cuts, and nothing changes.
-    pub fn rearrange_time(&mut self, plan: &Plan) -> std::result::Result<Vec<Carried>, CutRegion> {
+    /// The [`Refusal`] of the plan, and nothing changes.
+    pub fn rearrange_time(&mut self, plan: &Plan) -> std::result::Result<Vec<Carried>, Refusal> {
         let (markings, mut carried) = self.markings.rearranged(plan, self.key.as_ref())?;
         let tempos: Vec<TempoChange> = self.tempo_points().iter().map(|p| TempoChange { beat: p.beat, bpm: p.bpm, ramp: p.ramp }).collect();
         let sigs: Vec<SigChange> = self.sig_points().iter().map(|p| SigChange { beat: p.beat, num: p.num, den: p.den }).collect();
@@ -539,9 +618,9 @@ impl Nest {
     ///
     /// # Errors
     ///
-    /// A region that a piece edge cuts, and nothing changes.
-    pub fn rearrange(&mut self, plan: &Plan) -> std::result::Result<Vec<Carried>, CutRegion> {
-        let key = self.meta.get("key").and_then(|key| key.as_str()).map(str::to_owned);
+    /// The [`Refusal`] of the plan, and nothing changes.
+    pub fn rearrange(&mut self, plan: &Plan) -> std::result::Result<Vec<Carried>, Refusal> {
+        let key = self.key();
         let (markings, mut carried) = self.markings.rearranged(plan, key.as_ref())?;
         self.markings = markings;
         if let NestTempo::Own { points } = &mut self.tempo {
@@ -557,6 +636,13 @@ impl Nest {
             *changes = rearrange_held(changes, None, plan);
         }
         Ok(carried)
+    }
+}
+
+impl Nest {
+    /// The key of the nest before its first key change.
+    pub fn key(&self) -> Option<String> {
+        self.meta.get("key").and_then(|key| key.as_str()).map(str::to_owned)
     }
 }
 
