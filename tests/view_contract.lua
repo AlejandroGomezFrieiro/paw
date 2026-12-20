@@ -127,7 +127,9 @@ test("the marks that the core gives the arrange view follow their data", functio
   T.after(function()
     paw.diagnostic.reset()
     paw.keymap.feed("<Esc><Esc>")
-    sections.set({})
+    for _, section in ipairs(sections.list()) do
+      sections.remove(section.index)
+    end
   end)
   local rows = {
     {
@@ -162,12 +164,12 @@ test("the marks that the core gives the arrange view follow their data", functio
     {
       layer = "sections",
       give = function()
-        sections.set({ { name = "Verse", start = 8 } })
+        sections.add("Verse", 8)
         T.input({})
       end,
       want = { priority = 10, marks = { { from = 8, style = "SectionEdge", place = "over" } } },
       take = function()
-        sections.set({})
+        sections.remove("Verse")
         T.input({})
       end,
     },
