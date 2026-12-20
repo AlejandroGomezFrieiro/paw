@@ -26,7 +26,7 @@ local record M
   record Options
     --- Add to the current project (import).
     merge: boolean
-    --- Where the file was read from (import).
+    --- Where the file was read from (import) or is written to (export).
     path: string
     --- The folder of the file (rpp): media paths are relative to it.
     dir: string
@@ -109,6 +109,17 @@ local record M
   record ChainEntry
     device: integer
     holder: Held
+  end
+
+  --- The audio of the blocks of subprojects in an export: the folder of
+  --- the files rendered for it, and the names that its files took.
+  record Blocks
+    dir: string
+    --- The folder is a temporary one, which `remove` takes away.
+    temporary: boolean
+    taken: {string: boolean}
+    audio: function(self: Blocks, clip: types.Clip, report: reports.Report, label: string): types.Clip
+    remove: function(self: Blocks)
   end
 
   --- The module of a format (`spec.module`).
@@ -203,6 +214,85 @@ function M.played(clip: types.Clip, report: reports.Report, label: string): type
     report:add("Modifiers written without their change", label .. ": " .. why)
   end
   return played
+end
+
+local type Blocks = M.Blocks
+
+local blocks_meta: metatable<Blocks> = {__index = M.Blocks}
+
+--- The blocks of subprojects of an export to the file `path`: each block
+--- that is not frozen is rendered into the folder `<name>-audio` beside
+--- the file. With no `path`, into a temporary folder that `remove` takes
+--- away, for a file that holds a copy of each rendered file.
+function M.blocks(path?: string): Blocks
+  local stem = path and (path:match("^(.*)%.[^./]*$") or path)
+  return setmetatable({dir = stem and stem .. "-audio", taken = {}} as Blocks, blocks_meta)
+end
+
+--- A file name of the folder of `self` for `name` that no block took yet.
+local function block_file(self: Blocks, name: string): string
+  local base = name:gsub("[^%w%-_ ]", "_")
+  local file = base .. ".wav"
+  local n = 1
+  while self.taken[file] do
+    n = n + 1
+    file = string.format("%s %d.wav", base, n)
+  end
+  self.taken[file] = true
+  return self.dir .. "/" .. file
+end
+
+--- What a block of a subproject (a clip of the kind `nest`) gives the
+--- file of another program: an audio clip at its place, which plays what
+--- the block plays into its part. A frozen block gives nil, because its
+--- freeze is an audio clip of the part, which the writer writes. Another
+--- block is rendered, as its freeze renders it. `report` says which, or
+--- why the block is not written.
+function M.Blocks:audio(clip: types.Clip, report: reports.Report, label: string): types.Clip
+  local name = (api.nest_get as function(integer, string): string)(clip.nest, "name") or clip.name or "subproject"
+  if api.freeze_played(clip.id) == "frozen" then
+    report:add("Subprojects (written as the audio of their freeze)", label)
+    return nil
+  end
+  if not self.dir then
+    self.dir = api.fs_tmpname()
+    self.temporary = true
+    api.fs_remove(self.dir)
+  end
+  local made, why = paw.fs.ensure_dir(self.dir)
+  local path: string
+  if made then
+    path = block_file(self, name)
+    local ok, err = pcall(
+      paw.render.render, path, {block = clip.id, start = clip.start, ["end"] = clip.start + clip.length, tail = 0}
+    ) as (boolean, string)
+    why = not ok and M.first_line(err) or nil
+  end
+  if why then
+    report:add("Subprojects not written (they play nothing in the file)", label .. ": " .. why)
+    return nil
+  end
+  local shown = self.temporary and path:match("[^/]+$") or path:match("[^/]+/[^/]+$") or path
+  report:add("Subprojects (written as audio)", label .. ": " .. shown)
+  return {
+    id = clip.id,
+    kind = "audio",
+    name = clip.name,
+    start = clip.start,
+    length = clip.length,
+    muted = clip.muted,
+    file = path,
+    offset = 0,
+    gain = 0,
+    stretch = 1,
+  }
+end
+
+--- Remove the temporary folder of the rendered files, when `self` made one.
+function M.Blocks:remove()
+  if self.temporary then
+    api.fs_remove(self.dir)
+  end
 end
 
 --- The marks and the regions of the song, in order of time.

@@ -39,6 +39,8 @@ local record Ctx
   --- A new GUID, from the seed of the export.
   guid: function(): string
   report: Report
+  --- The blocks of subprojects, written as audio.
+  blocks: interop.Blocks
   --- How far the write is (`paw.formats`): a share and the part.
   progress: function(share?: number, what?: string)
 end
@@ -492,6 +494,26 @@ local function midi_item(clip: types.Clip, ctx: Ctx, label: string): Node
   return item
 end
 
+--- The item of a clip, or nil when the clip gives none. A block of a
+--- subproject is written as audio. A clip of another kind is written as
+--- the notes that it plays; when it plays none, the report says so.
+local function clip_item(clip: types.Clip, ctx: Ctx, label: string): Node
+  if clip.kind == "audio" then
+    return audio_item(clip, ctx, label)
+  elseif clip.kind == "nest" then
+    local audio = ctx.blocks:audio(clip, ctx.report, label)
+    return audio and audio_item(audio, ctx, label)
+  end
+  local ok, item = pcall(midi_item, clip, ctx, label) as (boolean, Node)
+  if ok then
+    return item
+  end
+  ctx.report:add(
+    "Clips not written (they play nothing in the file)", label .. ": " .. interop.first_line(tostring(item))
+  )
+  return nil
+end
+
 -- Parts and folders -----------------------------------------------------------------
 
 --- Folder depth changes for REAPER (`ISBUS`), and which parts' outputs a
@@ -830,11 +852,9 @@ local function parts(root: Node, ctx: Ctx)
       block:add(chain)
     end
     for _, clip in ipairs(api.clip_list(t.id)) do
-      local label = t.name .. ": " .. (clip.name or "clip")
-      if clip.kind == "audio" then
-        block:add(audio_item(clip, ctx, label))
-      else
-        block:add(midi_item(clip, ctx, label))
+      local item = clip_item(clip, ctx, t.name .. ": " .. (clip.name or "clip"))
+      if item then
+        block:add(item)
       end
     end
     local cues = #api.cue_list(t.id)
@@ -856,6 +876,7 @@ function M.doc(opts?: interop.Options): Node, Report
     iid = 0,
     guid = guid_maker(opts.seed or (os.time() + math.floor(api.now()))),
     report = reports.new("Not written to " .. (opts.name or "the REAPER project") .. ":"),
+    blocks = interop.blocks((opts.dir or ".") .. "/" .. (opts.name or "project.rpp")),
     progress = opts.progress or function() end,
   }
   local doc = fmt.document("\r\n")

@@ -476,6 +476,48 @@ test("interop: the writers of both formats tell their progress for each part", f
   end
 end)
 
+test("interop: both formats write a subproject as the audio of its block, and a frozen block as its freeze", function()
+  load()
+  local dir = project_dir("song.rpp")
+  T.start()
+  T.keys(":nest.new Toll 1<CR>")
+  local inner = paw.part(paw.scope.parts()[1])
+  inner:add_device("synth", { attack = 0.001, release = 0.01 })
+  inner:add_clip({ start = 0, length = 4, notes = { { pitch = 57, start = 0, length = 3 } } })
+  T.keys("zw")
+  local row = paw.part("Toll")
+  local block = row:clips()[1].id
+  paw.flush()
+  for _, ext in ipairs({ "rpp", "dawproject" }) do
+    for _, frozen in ipairs({ false, true }) do
+      local what = ext .. (frozen and ", frozen" or "")
+      if frozen then paw.freeze.freeze_block(block) end
+      T.until_(function() return (api.freeze_played(block) == "frozen") == frozen end, what .. ": the freeze")
+      local path = string.format("%s/toll-%s-%s.%s", dir, frozen and "frozen" or "live", ext, ext)
+      local format = require("interop." .. ext)
+      local report = format.export(path).report
+      local group = frozen and "Subprojects (written as the audio of their freeze)" or "Subprojects (written as audio)"
+      eq(T.report_has(report, group, "Toll"), true, what .. ": " .. report:text())
+      local back = format.import(path, { merge = true }).parts
+      local toll
+      for _, id in ipairs(back) do
+        if api.part_get(id).name == "Toll" then toll = id end
+      end
+      local clips = api.clip_list(toll)
+      eq(#clips, 1, what .. ": one clip on the part of the subproject")
+      eq(clips[1].kind, "audio", what .. ": an audio clip")
+      eq(api.sound_envelope(clips[1].file).peak > 0.05, true, what .. ": it sounds")
+      local beside = io.open(path:gsub("%.%w+$", "") .. "-audio/Toll.wav")
+      if beside then beside:close() end
+      eq(beside ~= nil, ext == "rpp" and not frozen, what .. ": a rendered file beside it only for REAPER")
+      for _, id in ipairs(back) do
+        api.part_remove(id)
+      end
+    end
+    paw.freeze.unfreeze_block(block)
+  end
+end)
+
 test(
   "interop: :import, :e, :export and :w take REAPER and DAWproject files, their ending choosing the format",
   function()

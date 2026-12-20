@@ -74,6 +74,8 @@ local record Ctx
   plugins: integer
   --- Copy audio files into the archive.
   embed: boolean
+  --- The blocks of subprojects, written as audio.
+  blocks: interop.Blocks
   --- How far the write is (`paw.formats`): a share and the part.
   progress: function(share?: number, what?: string)
 end
@@ -355,7 +357,7 @@ end
 local function content_type(t: types.Part): string
   local kinds: {string: boolean} = {}
   for _, c in ipairs(api.clip_list(t.id)) do
-    kinds[c.kind == "audio" and "audio" or "notes"] = true
+    kinds[(c.kind == "audio" or c.kind == "nest") and "audio" or "notes"] = true
   end
   local list: {string} = {}
   if kinds.audio then
@@ -643,6 +645,24 @@ local function audio_clip(clip: types.Clip, ctx: Ctx, label: string): Element
   return e
 end
 
+--- The element of a clip, or nil when the clip gives none. A block of a
+--- subproject is written as audio. A clip of another kind is written as
+--- the notes that it plays; when it plays none, the report says so.
+local function clip_element(clip: types.Clip, ctx: Ctx, label: string): Element
+  if clip.kind == "audio" then
+    return audio_clip(clip, ctx, label)
+  elseif clip.kind == "nest" then
+    local audio = ctx.blocks:audio(clip, ctx.report, label)
+    return audio and audio_clip(audio, ctx, label)
+  end
+  local ok, e = pcall(midi_clip, clip, ctx, label) as (boolean, Element)
+  if ok then
+    return e
+  end
+  ctx.report:add("Clips not written (they play nothing in the file)", label .. ": " .. interop.first_line(tostring(e)))
+  return nil
+end
+
 -- Automation ---------------------------------------------------------------------------
 
 local function lane_points(
@@ -777,8 +797,10 @@ local function arrangement_lanes(arr: Element, list: {types.Part}, master: types
     local tl = add(lanes, node("Lanes", "id", ctx.id(), "track", ctx.part_el[t.id]))
     local clips = add(tl, node("Clips", "id", ctx.id()))
     for _, clip in ipairs(api.clip_list(t.id)) do
-      local label = t.name .. ": " .. (clip.name ~= "" and clip.name or "clip")
-      add(clips, clip.kind == "audio" and audio_clip(clip, ctx, label) or midi_clip(clip, ctx, label))
+      local e = clip_element(clip, ctx, t.name .. ": " .. (clip.name ~= "" and clip.name or "clip"))
+      if e then
+        add(clips, e)
+      end
     end
     automation(t, tl, t.name, ctx)
   end
@@ -839,8 +861,9 @@ local function tempo_automation(arr: Element, tempo: Element, sig: Element, ctx:
 end
 
 --- Build the archive's files for the current project. Returns the list of
---- { name, data }, the report and the project element.
-function M.build(opts?: interop.Options): {zip.Entry}, Report, Element
+--- { name, data }, the report, the project element and the audio of the
+--- blocks of subprojects.
+function M.build(opts?: interop.Options): {zip.Entry}, Report, Element, interop.Blocks
   opts = opts or {}
   local n = 0
   local ctx: Ctx = {
@@ -856,6 +879,7 @@ function M.build(opts?: interop.Options): {zip.Entry}, Report, Element
     taken = {},
     plugins = 0,
     embed = opts.embed ~= false,
+    blocks = interop.blocks(opts.embed == false and (opts.path or opts.name) or nil),
     progress = opts.progress or function() end,
   }
   local p = api.project_get()
@@ -897,7 +921,7 @@ function M.build(opts?: interop.Options): {zip.Entry}, Report, Element
   for _, f in ipairs(ctx.files) do
     files[#files + 1] = f
   end
-  return files, ctx.report, root
+  return files, ctx.report, root, ctx.blocks
 end
 
 --- Write the current project to a file. `opts.embed = false` refers to
@@ -905,8 +929,11 @@ end
 function M.file(path: string, opts?: interop.Options): interop.Result
   opts = opts or {}
   opts.name = path:match("([^/]+)$") or path
-  local files, report = M.build(opts)
-  assert(paw.util.write_file(path, paw.zip.write(files)))
+  opts.path = path
+  local files, report, _, blocks = M.build(opts)
+  local written, why = paw.util.write_file(path, paw.zip.write(files))
+  blocks:remove()
+  assert(written, why)
   return {report = report, files = files}
 end
 
