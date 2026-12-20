@@ -23,6 +23,13 @@ public static class OuInternals
     static readonly FieldInfo phonemesTimestampField = typeof(UVoicePart).GetField("phonemesTimestamp", NP) ?? throw Missing("UVoicePart.phonemesTimestamp");
     static readonly MethodInfo waitMethod = typeof(UVoicePart).GetMethod("WaitPhraseSource", NP) ?? throw Missing("UVoicePart.WaitPhraseSource");
 
+    static readonly FieldInfo? otoField = typeof(UOto).GetField("oto", NP);
+
+    /// <summary>The line (from 1) of oto.ini that gives an alias of a classic voicebank, or 0 when OpenUtau keeps none.
+    /// UOto keeps its line of oto.ini in a private field: a newer OpenUtau without it only loses the line.</summary>
+    public static int OtoLineOf(UOto? oto) =>
+        oto != null && otoField?.GetValue(oto) is OpenUtau.Classic.Oto { FileTrace: { } trace } ? trace.lineNumber + 1 : 0;
+
     static Exception Missing(string what) => new MissingMemberException("OpenUtau.Core internal changed, cannot find " + what);
 
     /// <summary>Forces the static constructor (and thus the reflection lookups) to run.</summary>

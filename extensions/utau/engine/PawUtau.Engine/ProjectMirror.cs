@@ -687,9 +687,21 @@ public sealed class ProjectMirror
         return new Phonemes
         {
             PartId = partId, Seq = seq,
+            Fallback = pe.Notes
+                .Where(kv => !string.IsNullOrEmpty(kv.Value.PhonemizerOverride) && !NoteMapper.KnowsName(kv.Value.PhonemizerOverride))
+                .Select(kv => kv.Key).OrderBy(k => k).ToArray(),
             Notes = pe.Notes.Keys.OrderBy(k => pe.Notes[k].position).Select(id => new NotePhonemes
             { NoteId = id, Phonemes = byNote.TryGetValue(id, out var l) ? l.ToArray() : Array.Empty<PhonemeInfo>() }).ToArray(),
         };
+    }
+
+    /// <summary>The id of the note at <paramref name="index"/> of the notes of a part in their order (the note index of a
+    /// phrase of OpenUtau), or 0 when the part changed since.</summary>
+    internal uint NoteIdAt(string partId, UVoicePart part, int index)
+    {
+        if (index < 0 || !parts.TryGetValue(partId, out var pe) || !ReferenceEquals(pe.Part, part)) return 0;
+        var note = part.notes.ElementAtOrDefault(index);
+        return note != null && pe.Ids.TryGetValue(note, out var id) ? id : 0;
     }
 
     public string? PartIdOf(UVoicePart part) => parts.FirstOrDefault(kv => ReferenceEquals(kv.Value.Part, part)).Key;

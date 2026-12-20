@@ -13,14 +13,91 @@ local function vocal_part()
   paw.notify("not a vocal part: `:utau.part` adds one, `:utau.voice` makes this one sing", "warn")
 end
 
---- The vocal clip under the cursor, or a warning.
-local function vocal_clip()
-  local clip = paw.cursor.clip()
-  if not (clip and utau.device_of(api.clip_get(clip.id).part)) then
-    paw.notify("no vocal clip under the cursor", "warn")
+local function is_vocal(clip_id)
+  local clip = api.clip_get(clip_id)
+  return clip.kind == "midi" and utau.device_of(clip.part) ~= nil
+end
+
+--- The place of the note of `clip` at `beat` of the clip and `pitch`, or nil.
+local function note_at(clip_id, beat, pitch)
+  for place, note in ipairs(api.clip_notes(clip_id)) do
+    if note.pitch == pitch and note.start <= beat and beat < note.start + note.length then return place end
+  end
+end
+
+--- The vocal clips of the selected notes of the note editor `editor`, else
+--- of the note at its cursor, else its clip.
+local function editor_targets(editor, sel)
+  local out = {}
+  if sel and sel.view ~= "arrange" then
+    for _, portion in ipairs(editor:portions()) do
+      local _, places = paw.edit.roll.notes(portion.clip, sel)
+      if #places > 0 and is_vocal(portion.id) then
+        local which = {}
+        for _, place in ipairs(places) do
+          which[place] = true
+        end
+        out[#out + 1] = { clip = portion.id, which = which, count = #places }
+      end
+    end
+    return out
+  end
+  local clip = editor:clip()
+  if not (clip and is_vocal(clip.id)) then return out end
+  local place = note_at(clip.id, editor:beat(), editor.pitch)
+  if place then return { { clip = clip.id, which = { [place] = true }, count = 1 } } end
+  return { { clip = clip.id, count = #api.clip_notes(clip.id) } }
+end
+
+--- What a utau command of notes changes, as `{ clip, which, count }`
+--- each: `which` the set of note places (nil for each note of the clip)
+--- and `count` the number of notes. In a note editor: the selected notes,
+--- else the note at the cursor, else the notes of the clip. Elsewhere: the
+--- selected vocal clips, else the vocal clip under the cursor. Gives a
+--- warning when there is none.
+local function note_targets()
+  local sel = paw.selection.extent()
+  local editor = paw.editor.focused()
+  local out
+  if editor then
+    out = editor_targets(editor, sel)
+  elseif sel and sel.view == "arrange" then
+    out = {}
+    for _, c in ipairs(paw.edit.arrange.clips(sel)) do
+      if is_vocal(c.id) then out[#out + 1] = { clip = c.id, count = #api.clip_notes(c.id) } end
+    end
+  else
+    local clip = paw.cursor.clip()
+    out = clip and is_vocal(clip.id) and { { clip = clip.id, count = #api.clip_notes(clip.id) } } or {}
+  end
+  if #out == 0 then
+    paw.notify("no vocal clip under the cursor or in the selection", "warn")
     return nil
   end
-  return clip
+  return out
+end
+
+--- What a command did to `targets`: `preset vib_gentle on 3 clips of
+--- Lead: 48 notes`.
+local function on_targets(what, targets)
+  local notes, parts, names = 0, {}, {}
+  for _, t in ipairs(targets) do
+    notes = notes + t.count
+    local part = api.clip_get(t.clip).part
+    if not parts[part] then
+      parts[part] = true
+      names[#names + 1] = api.part_get(part, "name")
+    end
+  end
+  return string.format(
+    "%s on %d %s of %s: %d %s",
+    what,
+    #targets,
+    #targets == 1 and "clip" or "clips",
+    #names == 1 and names[1] or (#names .. " parts"),
+    notes,
+    notes == 1 and "note" or "notes"
+  )
 end
 
 local function set_singer(part, words)
@@ -100,37 +177,43 @@ end
 
 local sung = require("utau.sung")
 
---- A phonemizer as a line of a list: its short name, the name that
---- OpenUtau shows, and its language.
-local function phonemizer_line(p, current)
-  local language = p.language ~= "" and " (" .. p.language .. ")" or ""
-  return string.format("%s %s  %s%s", p.id == current and "●" or " ", sung.short_name(p.id), p.name, language)
-end
-
---- The phonemizer of the part and every phonemizer of the engine, as the
---- text of a message.
-local function phonemizer_list(part)
-  local own = utau.config(part).phonemizer
-  local current = utau.phonemizer_of(part)
-  local shown = current ~= "" and current or "none"
-  for _, p in ipairs(utau.phonemizers) do
-    if p.id == current then shown = p.name ~= "" and p.name or p.id end
-  end
-  local lines = { "phonemizer: " .. shown .. (own and "" or " (the singer's default)") }
+--- The phonemizers of the engine in a pager: a title with the phonemizer
+--- that sings the part, then a line for each with its tag, the name that
+--- OpenUtau shows and its language.
+local function page_phonemizers(part)
   if #utau.phonemizers == 0 then
-    lines[2] = "the engine has listed no phonemizers yet: the engine is " .. tostring(utau.engine.state)
+    return paw.notify("the engine has listed no phonemizers yet: the engine is " .. tostring(utau.engine.state), "warn")
   end
+  local current = utau.phonemizer_of(part)
+  local title = string.format(
+    "Phonemizers for %s: %s%s",
+    api.part_get(part, "name"),
+    current ~= "" and sung.display_name(current, utau.phonemizers) or "none",
+    utau.config(part).phonemizer and "" or " (the singer's default)"
+  )
+  local tag_width, name_width = 0, 0
   for _, p in ipairs(utau.phonemizers) do
-    lines[#lines + 1] = phonemizer_line(p, current)
+    tag_width = math.max(tag_width, #(p.tag or ""))
+    name_width = math.max(name_width, #(p.name or ""))
   end
-  return table.concat(lines, "\n")
+  local lines = {}
+  for _, p in ipairs(utau.phonemizers) do
+    lines[#lines + 1] = string.format(
+      "%s %-" .. tag_width .. "s  %-" .. name_width .. "s  %s",
+      p.id == current and "●" or " ",
+      p.tag or "",
+      p.name or "",
+      (p.language or ""):lower()
+    )
+  end
+  paw.ui.page(title, lines)
 end
 
 command("utau.phonemizer", function(ctx)
   local part = vocal_part()
   if not part then return end
   local query = table.concat(ctx.args, " ")
-  if query == "" then return paw.notify(phonemizer_list(part)) end
+  if query == "" then return page_phonemizers(part) end
   if query == "default" then
     utau.configure(part, { phonemizer = false })
     return paw.notify("phonemizer: the singer's default")
@@ -164,7 +247,7 @@ command("utau.phonemizer", function(ctx)
   utau.configure(part, { phonemizer = found[1].id })
   paw.notify("phonemizer: " .. (found[1].name ~= "" and found[1].name or found[1].id))
 end, {
-  desc = "Set the vocal part's phonemizer by a part of its name (`default` for the singer's own); with no name, list them",
+  desc = "Set the vocal part's phonemizer by its tag or a part of its name (`default` for the singer's own); with no name, list them in a pager",
   complete = function()
     local out = { "default" }
     for _, p in ipairs(utau.phonemizers) do
@@ -188,12 +271,17 @@ command("utau.batch", function(ctx)
     end
     return paw.notify(table.concat(names, "\n"))
   end
-  local clip = vocal_clip()
-  if not clip then return end
-  local count = batch.run(id, clip.id, ctx.args)
-  paw.notify(string.format("%s: %d notes changed", id, count))
+  if not batch.BY_ID[id] then return paw.notify("no batch edit `" .. id .. "`: `:utau.batch` lists them", "warn") end
+  local targets = note_targets()
+  if not targets then return end
+  local count = 0
+  for _, t in ipairs(targets) do
+    count = count + batch.run(id, t.clip, ctx.args, t.which)
+  end
+  paw.notify(string.format("%s, %d changed", on_targets(id, targets), count))
 end, {
-  desc = "Run a batch edit on the vocal clip; no name lists them",
+  desc = "Run a batch edit on the selected notes or vocal clips, else the note or vocal clip at the cursor; no name lists them",
+  range = true,
   complete = function()
     local out = {}
     for _, op in ipairs(batch.OPS) do
@@ -212,11 +300,18 @@ command("utau.preset", function(ctx)
     end
     return paw.notify(table.concat(names, "\n"))
   end
-  local clip = vocal_clip()
-  if not clip then return end
-  paw.notify(id .. ": " .. table.concat(batch.preset(id, clip.id), ", "))
+  if not batch.PRESET_BY_ID[id] then
+    return paw.notify("no tuning preset `" .. id .. "`: `:utau.preset` lists them", "warn")
+  end
+  local targets = note_targets()
+  if not targets then return end
+  for _, t in ipairs(targets) do
+    batch.preset(id, t.clip, t.which)
+  end
+  paw.notify(on_targets("preset " .. id, targets))
 end, {
-  desc = "Apply a tuning preset to the vocal clip; no name lists them",
+  desc = "Apply a tuning preset to the selected notes or vocal clips, else the note or vocal clip at the cursor; no name lists them",
+  range = true,
   complete = function()
     local out = {}
     for _, p in ipairs(batch.PRESETS) do
@@ -496,29 +591,38 @@ command("utau.ai_pitch", function(ctx)
 end, { desc = "AI pitch on or off for the vocal part (DiffSinger and other renderers with a pitch model)" })
 
 command("utau.retake", function(ctx)
-  local clip = vocal_clip()
-  if not clip then return end
+  local targets = note_targets()
+  if not targets then return end
   local action = ctx.args[1] or "new"
-  local id = renderer.retake(clip.id, action, {
-    kind = ctx.args.kind or "pitch",
-    whole = ctx.args.whole and true or nil,
-    index = tonumber(ctx.args.index),
-  })
-  if not id then return paw.notify("the singing engine is not connected", "warn") end
+  for _, t in ipairs(targets) do
+    local id = renderer.retake(t.clip, action, {
+      kind = ctx.args.kind or "pitch",
+      whole = ctx.args.whole and true or nil,
+      index = tonumber(ctx.args.index),
+      notes = t.which,
+    })
+    if not id then return paw.notify("the singing engine is not connected", "warn") end
+  end
 end, {
-  desc = "AI takes of the vocal clip: `utau.retake` a new one, `prev`, `next`, `info`; `kind=timbre` for timbre takes",
+  desc = "AI takes of the selected notes or vocal clips: `utau.retake` a new one, `prev`, `next`, `info`; `kind=timbre` for timbre takes",
+  range = true,
   complete = function() return { "new", "prev", "next", "info", "select" } end,
 })
 
 command("utau.timing", function(ctx)
-  local clip = vocal_clip()
-  if not clip then return end
+  local targets = note_targets()
+  if not targets then return end
   local take = tonumber(ctx.args[1]) or 1
-  local n = renderer.timing(clip.id, take)
-  paw.notify(
-    take > 0 and string.format("timing take %d on %d notes", take, n) or string.format("timing reset on %d notes", n)
-  )
-end, { desc = "A timing take of the vocal clip: note onsets humanized, `utau.timing 2` another, `utau.timing 0` back" })
+  local n = 0
+  for _, t in ipairs(targets) do
+    n = n + renderer.timing(t.clip, take, t.which)
+  end
+  local what = take > 0 and ("timing take " .. take) or "timing reset"
+  paw.notify(string.format("%s, %d changed", on_targets(what, targets), n))
+end, {
+  desc = "A timing take of the selected notes or vocal clips: note onsets humanized, `utau.timing 2` another, `utau.timing 0` back",
+  range = true,
+})
 
 command("utau.curve", function(ctx)
   local part = vocal_part()
@@ -594,9 +698,19 @@ end, { desc = "Restart the singing engine" })
 command("utau.status", function()
   local e = utau.engine
   local lines = { string.format("engine: %s%s", e.state, e.reason and (" (" .. e.reason .. ")") or "") }
+  if e.path then lines[#lines + 1] = "path: " .. e.path end
   if e.info then
-    lines[#lines + 1] = string.format("paw-utau-engine %s, OpenUtau %s", e.info.engine, e.info.openutau)
+    local major, minor = require("utau.proto").version_parts(e.info.version or 0)
+    lines[#lines + 1] = string.format(
+      "paw-utau-engine %s, OpenUtau %s, protocol %d.%d, can: %s",
+      e.info.engine,
+      e.info.openutau,
+      major,
+      minor,
+      table.concat(e.info.capabilities or {}, ", ")
+    )
   end
+  if utau.no_cuda() then lines[#lines + 1] = "no CUDA GPU: DiffSinger renders on the processor" end
   lines[#lines + 1] = string.format("%d singers; log: %s", #utau.singers, e.log_path())
   for _, vocal in ipairs(utau.vocal_parts()) do
     local state, counts = utau.status(vocal.part)

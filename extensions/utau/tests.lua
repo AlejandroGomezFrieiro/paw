@@ -594,13 +594,132 @@ test("utau: a note whose phonemes the voicebank lacks, or that gets none, is a p
   }, "one entry for each note that does not sing")
 end)
 
+--- What the engine says when a phrase of the clip `clip` of `part` did
+--- not render, with the fields of `with`.
+local function render_failed(part, clip, with)
+  local m = {
+    code = 6,
+    message = "render failed: cutoff",
+    fatal = false,
+    ref_seq = 0,
+    part = tostring(part.id),
+    vpart = tostring(clip.id),
+    start = 0,
+    stop = 2,
+  }
+  for k, v in pairs(with or {}) do
+    m[k] = v
+  end
+  utau.engine.handlers.Error(m)
+end
+
+test("utau: a note that does not render names its alias and the line of oto.ini, and ]q goes to it", function()
+  local part, clip = lead_in_roll()
+  fake_engine()
+  utau.configure(part.id, { singer = "Milk" })
+  T.keys("\\wwe love now<CR>")
+  T.settle()
+  render_failed(part, clip, {
+    note = 2,
+    lyric = "love",
+    alias = "l ah",
+    kind = "CutOffBeforeOffsetError",
+    oto_set = "B4",
+    oto_line = 212,
+  })
+  T.settle()
+  eq(
+    paw.ui.message.text,
+    "utau: Lead, bar 1.2, `love`: the alias `l ah` ends before it starts (cutoff before offset), "
+      .. "oto.ini line 212 of Milk/B4. Change the lyric, or fix the line in the voicebank",
+    "the message names the note, its alias and the line"
+  )
+  eq(utau_problems("render"), {
+    "render: `love`: the alias `l ah` ends before it starts (cutoff before offset), oto.ini line 212 of Milk/B4",
+  }, "the note is in the Problems list")
+  T.keys("]q")
+  local roll = paw.ui.views:get("pianoroll")
+  eq(roll:beat() .. " " .. roll.pitch, "1 62", "]q goes to the note")
+  T.keys("\\wglove<CR>")
+  T.settle()
+  eq(utau_problems("render"), {}, "notes sent again forget it")
+  render_failed(part, clip)
+  eq(paw.ui.message.text, "utau: Lead, bars 1.1 to 2.1: render failed: cutoff", "another failure names its bars")
+end)
+
+test("utau: a note whose own phonemizer the engine does not know is a problem that names both phonemizers", function()
+  local _, clip = lead_in_roll()
+  local engine = utau.engine
+  fake_engine()
+  local listed = utau.phonemizers
+  T.after(function()
+    utau.phonemes[clip.id], utau.phonemizers = nil, listed
+  end)
+  utau.phonemizers = {
+    { id = ENGLISH, name = "EN ARPA", language = "EN" },
+    { id = "OpenUtau.Core.DiffSinger.DiffSingerSpanishPhonemizer", name = "DiffSinger Spanish", language = "ES" },
+  }
+  T.keys("\\wsol mar<CR>")
+  T.keys("0w:note.set po=OpenUtau.Core.DiffSinger.DiffSingerSpanishPhonemizer<CR>")
+  T.settle()
+  local function sang(fallback)
+    engine.handlers.Phonemes({
+      vpart = tostring(clip.id),
+      seq = 1000000,
+      notes = {
+        { id = 1, phonemes = { { phoneme = "s", alias = "", start = 0, flags = 0 } } },
+        { id = 2, phonemes = { { phoneme = "a", alias = "", start = 480, flags = 0 } } },
+      },
+      fallback = fallback,
+    })
+    T.settle()
+  end
+  sang({ 2 })
+  eq(utau_problems("phonemizer"), {
+    "phonemizer: `mar` asks for DiffSinger Spanish and sings with EN ARPA: the engine does not know DiffSinger Spanish",
+  }, "the note that the part's phonemizer sang")
+  sang({})
+  eq(utau_problems("phonemizer"), {}, "an engine that knows it sings it with its own")
+end)
+
+test("utau: when the last note of a part that could not be sung can be, a message says so", function()
+  local _, clip = lead_in_roll()
+  local engine = utau.engine
+  fake_engine()
+  T.after(function() utau.phonemes[clip.id] = nil end)
+  T.keys("\\wwe<CR>")
+  T.settle()
+  local function sang(flags)
+    engine.handlers.Phonemes({
+      vpart = tostring(clip.id),
+      seq = 1000000,
+      notes = { { id = 1, phonemes = { { phoneme = "w", alias = "", start = 0, flags = flags } } } },
+    })
+    T.settle()
+  end
+  sang(1)
+  eq(paw.ui.message.text:match("^utau: Lead: 1 note cannot be sung") ~= nil, true, paw.ui.message.text)
+  sang(0)
+  eq(paw.ui.message.text, "utau: Lead: each note can be sung now", "the count fell to 0")
+end)
+
 --- Phonemizers as the engine lists them: two of DiffSinger and two of
 --- the classic family.
 local LISTED = {
-  { id = "OpenUtau.Core.DiffSinger.DiffSingerEnglishPhonemizer", name = "DiffSinger English", language = "EN" },
-  { id = "OpenUtau.Core.DiffSinger.DiffSingerSpanishPhonemizer", name = "DiffSinger Spanish", language = "ES" },
-  { id = ENGLISH, name = "EN ARPA", language = "EN" },
-  { id = "OpenUtau.Plugin.Builtin.SpanishVCVPhonemizer", name = "ES VCV", language = "ES" },
+  {
+    id = "OpenUtau.Core.DiffSinger.DiffSingerEnglishPhonemizer",
+    name = "DiffSinger English",
+    tag = "DIFFS EN",
+    language = "EN",
+  },
+  {
+    id = "OpenUtau.Core.DiffSinger.DiffSingerSpanishPhonemizer",
+    name = "DiffSinger Spanish",
+    tag = "DIFFS ES",
+    language = "ES",
+  },
+  { id = ENGLISH, name = "EN ARPA", tag = "EN ARPA", language = "EN" },
+  { id = "OpenUtau.Plugin.Builtin.SpanishVCVPhonemizer", name = "ES VCV", tag = "ES VCV", language = "ES" },
 }
 
 local function list_phonemizers()
@@ -657,6 +776,10 @@ local LANGUAGE_GUESSES = {
   { "hoy soy muy", nil },
   { "y", nil },
   { "te amor de corazón", "ES" },
+  { "amor corazón", "ES" },
+  { "niño", "ES" },
+  { "¿qué", "ES" },
+  { "the café is mine", nil },
   { "el amor es para siempre", "ES" },
   { "the night is all we have", "EN" },
 }
@@ -673,11 +796,36 @@ test("utau: the words of a clip tell Spanish from English only when they are sur
   end
 end)
 
+--- The words that the problems flag on an English part: its lyrics, the
+--- keys that select the notes that get the Spanish phonemizer, and the
+--- words.
+local WORD_GROUPS = {
+  { "te amor", nil, { "te", "amor" } },
+  { "niño", nil, { "niño" } },
+  { "the café is", nil, {} },
+  { "yes amor corazón", "0wv$", {} },
+}
+
+test("utau: the words that one phonemizer sings tell their language apart from the words of another", function()
+  for _, row in ipairs(WORD_GROUPS) do
+    lead_in_roll()
+    list_phonemizers()
+    T.keys("\\w" .. row[1] .. "<CR>")
+    if row[2] then T.keys(row[2] .. ":note.set po=" .. LISTED[4].id .. "<CR><Esc>") end
+    T.settle()
+    local words = {}
+    for _, text in ipairs(utau_problems("lyric%-language")) do
+      words[#words + 1] = text:match("`([^`]+)`")
+    end
+    eq(words, row[3], row[1])
+  end
+end)
+
 --- What `:utau.phonemizer` says and sets for a typed name, on a part with
 --- the phonemizer of English of DiffSinger: the message, the phonemizer
 --- that it sets when not that one, and the engine's list when not LISTED.
 local PHONEMIZER_NAMES = {
-  { "", "^phonemizer: DiffSinger English\n● DiffSingerEnglishPhonemizer  DiffSinger English %(EN%)\n" },
+  { "DIFFS ES", "^phonemizer: DiffSinger Spanish$", LISTED[2].id },
   { "spanish", "^phonemizer: DiffSinger Spanish$", LISTED[2].id },
   { "SpanishVCVPhonemizer", "^phonemizer: ES VCV$", LISTED[4].id },
   {
@@ -706,6 +854,65 @@ test("utau: :utau.phonemizer finds a phonemizer by a part of its name: listed, c
     T.keys(":utau.phonemizer " .. row[1] .. "<CR>")
     eq(paw.ui.message.text:find(row[2]) ~= nil, true, row[1] .. " says: " .. paw.ui.message.text)
     eq(utau.config(part.id).phonemizer, row[3] or LISTED[1].id, row[1] .. " sets")
+  end
+end)
+
+test("utau: :utau.phonemizer with no name lists the phonemizers in a pager, with tags and names", function()
+  local part = lead_in_roll()
+  list_phonemizers()
+  utau.configure(part.id, { phonemizer = LISTED[1].id })
+  T.keys(":utau.phonemizer<CR>")
+  eq(paw.ui.focused, "pager", "a pager opens")
+  local pager = paw.ui.views:get("pager")
+  local lines = {}
+  for _, line in ipairs(pager.lines) do
+    lines[#lines + 1] = line.text
+  end
+  eq(paw.ui.float.title, "Phonemizers for Lead: DiffSinger English", "the title names the phonemizer of the part")
+  eq(lines[1], "● DIFFS EN  DiffSinger English  en", "the line of the phonemizer that sings, marked")
+  eq(lines[4], "  ES VCV    ES VCV              es", "a line has the tag, the name and the language")
+end)
+
+--- Which notes of two vocal clips have a vibrato, as text: `11 00`.
+local function vibrato_marks(clips)
+  local shapes = require("utau.shapes")
+  local out = {}
+  for i, clip in ipairs(clips) do
+    local marks = {}
+    for k, note in ipairs(clip:notes()) do
+      marks[k] = (shapes.vb(note) or {})[2] == 180 and "1" or "0"
+    end
+    out[i] = table.concat(marks)
+  end
+  return table.concat(out, " ")
+end
+
+--- The keys that select, the notes that get the preset, and the message.
+local PRESET_TARGETS = {
+  { "V", "11 11", "preset vib_gentle on 2 clips of Vocal: 4 notes" },
+  { "<CR>vw", "11 00", "preset vib_gentle on 1 clip of Vocal: 2 notes" },
+  { "<CR>", "10 00", "preset vib_gentle on 1 clip of Vocal: 1 note" },
+}
+
+test("utau: :utau.preset changes the selected clips or notes, else the note or clip at the cursor", function()
+  for _, row in ipairs(PRESET_TARGETS) do
+    T.start()
+    load()
+    local part, first = vocal("Vocal", { 60, 62 }, 0)
+    local second = part:add_clip({
+      start = 4,
+      length = 2,
+      notes = { { pitch = 60, start = 0, length = 1 }, { pitch = 62, start = 1, length = 1 } },
+    })
+    paw.cursor.set_part(part)
+    paw.cursor.set_beat(0)
+    paw.flush()
+    api.undo_checkpoint()
+    T.keys(row[1] .. ":utau.preset vib_gentle<CR>")
+    eq(vibrato_marks({ first, second }), row[2], row[1] .. " changes these notes")
+    eq(paw.ui.message.text, row[3], row[1] .. " says")
+    T.keys("<Esc>u")
+    eq(vibrato_marks({ first, second }), "00 00", row[1] .. ": one u takes it back")
   end
 end)
 
@@ -818,40 +1025,147 @@ test("utau: a pump hands the frames of the engine to their handlers in order, as
   eq(engine.dispatch(60000), false, "and no frame waits then")
 end)
 
-test("utau: the errors that the engine logs in one turn are told in one message", function()
+test("utau: the errors that the engine logs in one turn are told in one message, by their first lines", function()
   T.fresh()
   load()
   local log = utau.log
   T.after(function() utau.log = log end)
   utau.log = {}
   for i = 1, 3 do
-    utau.engine.handlers.Log({ level = 4, source = "openutau", message = "phonemizer failed " .. i })
+    utau.engine.handlers.Log({
+      level = 4,
+      source = "openutau",
+      message = "phonemizer failed " .. i .. "\n  /lib/libcuda.so: no such file\n  /lib64/libcuda.so: no such file",
+    })
   end
   utau.engine.handlers.Log({ level = 4, source = "render", message = "told by the failed render" })
   T.settle()
   eq(paw.ui.message.text, "utau: the engine logged 3 errors, the last: phonemizer failed 3 (:utau.status lists them)")
 end)
 
-test("utau: an engine path in the option that is not there is said when a vocal part needs the engine", function()
+--- Where the engine is looked for, and what a vocal part that needs it
+--- says: the option, `$PAW_UTAU_ENGINE` and `$PATH`.
+local ENGINE_PLACES = {
+  {
+    "/no-such-engine",
+    nil,
+    "utau: the option utau_engine names /no-such-engine, and no file is there: set it to the path of paw-utau-engine",
+  },
+  {
+    "",
+    nil,
+    "utau: paw-utau-engine not found. Looked at: the option utau_engine (not set), $PAW_UTAU_ENGINE (not set), "
+      .. "extensions/utau/bin/paw-utau-engine (no file), PATH (no match)",
+  },
+  {
+    "",
+    "/no-such-engine",
+    "utau: paw-utau-engine not found. Looked at: the option utau_engine (not set), $PAW_UTAU_ENGINE "
+      .. "/no-such-engine (no file), extensions/utau/bin/paw-utau-engine (no file), PATH (no match)",
+  },
+}
+
+test("utau: a vocal part that needs an engine that is not there names each place where paw looked", function()
   T.fresh()
   load()
   local engine = utau.engine
   utau.engine.stop()
-  local state, reason = engine.state, engine.reason
+  local state, reason, getenv = engine.state, engine.reason, engine.getenv
   T.after(function()
-    engine.state, engine.reason = state, reason
+    engine.state, engine.reason, engine.getenv = state, reason, getenv
   end)
-  engine.state = "off"
-  local gone = T.scratch .. "/no-such-engine"
-  paw.opt.utau_engine = gone
   vocal("Lead")
-  utau.sync()
-  eq(
-    paw.ui.message.text,
-    "utau: the option utau_engine names " .. gone .. ", and no file is there: set it to the path of paw-utau-engine",
-    "the message names the path"
-  )
-  eq(engine.state, "missing", "the engine is not started")
+  for _, row in ipairs(ENGINE_PLACES) do
+    engine.state = "off"
+    paw.opt.utau_engine = row[1]
+    engine.getenv = function(name)
+      if name == "PAW_UTAU_ENGINE" then return row[2] end
+      if name == "PATH" then return T.scratch end
+    end
+    utau.sync()
+    eq(paw.ui.message.text, row[3], "the message with " .. row[1] .. " and " .. tostring(row[2]))
+    eq(engine.state, "missing", "the engine is not started")
+  end
+end)
+
+--- The Hello of an engine that speaks protocol `version`.
+local function engine_hello(version)
+  local proto, mp = require("utau.proto"), require("utau.msgpack")
+  return {
+    type = proto.type.Hello,
+    body = mp.array(6)
+      .. mp.uint(version)
+      .. mp.uint(1)
+      .. mp.str("0.1.0")
+      .. mp.str("0.1.1")
+      .. mp.uint(0)
+      .. mp.list({ "classic", "note-phonemizer" }, mp.str),
+  }
+end
+
+--- What the extension says of the Hello of an engine of each protocol.
+local HELLOS = {
+  {
+    0x00010000,
+    "ready",
+    "utau: the engine at /old/paw-utau-engine speaks protocol 1.0, and this extension needs 1.1. "
+      .. "Notes with their own phonemizer sing with the part's. Build the engine again (nix build .#utau-engine) "
+      .. "or set utau_engine to a new one.",
+  },
+  {
+    0x00020000,
+    "failed",
+    "utau: the engine at /old/paw-utau-engine speaks protocol 2.0, and this extension speaks 1.1. "
+      .. "Build the engine again (nix build .#utau-engine) or set utau_engine to a new one.",
+  },
+  { 0x00010001, "ready", "before" },
+  { 0x00010002, "ready", "before" },
+}
+
+test("utau: an engine of an older protocol runs with a warning, and one of another major is refused", function()
+  T.fresh()
+  load()
+  local engine = utau.engine
+  fake_engine()
+  local path, reason = engine.path, engine.reason
+  T.after(function()
+    engine.path, engine.reason = path, reason
+  end)
+  engine.path = "/old/paw-utau-engine"
+  for _, row in ipairs(HELLOS) do
+    engine.state = "starting"
+    paw.notify("before")
+    engine.receive({ engine_hello(row[1]) })
+    engine.dispatch(60000)
+    eq(engine.state, row[2], string.format("the state after a Hello of %x", row[1]))
+    eq(paw.ui.message.text, row[3], string.format("the message after a Hello of %x", row[1]))
+  end
+end)
+
+test("utau: :utau.status names the path of the engine, its protocol, what it can do and the GPU", function()
+  T.fresh()
+  load()
+  local engine = utau.engine
+  fake_engine()
+  local path = engine.path
+  T.after(function()
+    engine.path, engine.info = path, nil
+  end)
+  engine.path = "/nix/store/x/bin/paw-utau-engine"
+  engine.receive({ engine_hello(0x00010001) })
+  engine.dispatch(60000)
+  local log = utau.log
+  T.after(function() utau.log = log end)
+  utau.log = {}
+  engine.handlers.Log({ level = 2, source = "openutau", message = "[CUDA DETECTOR] libcuda.so not found: no file" })
+  T.keys(":utau.status<CR>")
+  local lines = {}
+  for line in paw.ui.message.text:gmatch("[^\n]+") do
+    lines[#lines + 1] = line
+  end
+  eq(lines[2], "path: /nix/store/x/bin/paw-utau-engine", "the path")
+  eq(lines[3], "paw-utau-engine 0.1.0, OpenUtau 0.1.1, protocol 1.1, can: classic, note-phonemizer", "the engine")
+  eq(lines[4], "no CUDA GPU: DiffSinger renders on the processor", "a machine with no CUDA GPU")
 end)
 
 test("utau: gR in the piano roll says why the engine cannot sing the clip again", function()

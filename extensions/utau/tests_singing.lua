@@ -135,32 +135,6 @@ test("vocal parts keep lyrics, properties and curves through undo and saving", f
   eq(notes.curve_at(part.id, device, "pitd", 1.5), 50, "with its points")
 end)
 
-test("batch edits and tuning presets change the vocal clip under the cursor", function()
-  fresh()
-  load_utau()
-  local part, clip = vocal({ 60, 62, 64, 65 })
-  paw.cursor.set_part(part)
-  paw.cursor.set_beat(0)
-  paw.ui.focus("arrange")
-  local function lyrics()
-    local out = {}
-    for i, n in ipairs(clip:notes()) do
-      out[i] = n.lyric or ""
-    end
-    return table.concat(out, " ")
-  end
-  require("utau.notes").set_lyric(clip.id, 1, "ka")
-  paw.cmd("utau.batch", { "romaji_to_hiragana" })
-  eq(lyrics(), "か - い - う - え", "a batch edit")
-  paw.cmd("utau.batch", { "replace", find = "か", replace = "き" })
-  eq(lyrics(), "き - い - う - え", "find and replace")
-  paw.cmd("utau.preset", { "vib_pop" })
-  eq(require("utau.shapes").vb(clip:notes()[1])[2], 150, "a tuning preset sets vibrato")
-  paw.cmd("utau.preset", { "raspy" })
-  local notes = require("utau.notes")
-  eq(notes.curve_at(part.id, utau.device_of(part.id), "tenc", 1.5), 40, "and curves")
-end)
-
 test("OpenUtau projects import as vocal parts", function()
   fresh()
   load_utau()

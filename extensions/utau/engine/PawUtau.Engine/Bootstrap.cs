@@ -35,11 +35,15 @@ public sealed class ProtocolLogSink : ILogEventSink
     }
     public void Detach() { lock (gate) conn = null; }
 
+    /// <summary>The prefix of the lines of OpenUtau's CUDA detector. A machine with no CUDA GPU is normal: DiffSinger
+    /// then renders on the processor, so these lines are information, not errors.</summary>
+    const string CudaDetector = "[CUDA DETECTOR]";
+
     public void Emit(LogEvent e)
     {
         string src = e.Properties.TryGetValue("SourceContext", out var sc) ? sc.ToString().Trim('"') : "openutau";
         string msg = e.RenderMessage() + (e.Exception != null ? " " + e.Exception : "");
-        byte level = Map(e.Level);
+        byte level = msg.StartsWith(CudaDetector, StringComparison.Ordinal) ? Math.Min(Map(e.Level), LogLevel.Info) : Map(e.Level);
         Console.Error.WriteLine($"[{e.Timestamp:HH:mm:ss.fff} {e.Level.ToString()[..3].ToUpperInvariant()}] {msg}");
         lock (gate)
         {

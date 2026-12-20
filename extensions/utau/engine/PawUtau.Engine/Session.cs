@@ -42,6 +42,7 @@ public sealed class Session : IDisposable
             scheduler.AiPitchFor = tid => !mirror.AiPitchFlags.TryGetValue(tid, out var on) || on;
             scheduler.UnisonFor = tid => mirror.UnisonByTrack.TryGetValue(tid, out var u) ? u : null;
             scheduler.PitchShiftFor = tid => mirror.PitchShiftByTrack.TryGetValue(tid, out var c) ? c : 0;
+            scheduler.NoteIdFor = (pid, part, index) => Bootstrap.Pump.Invoke(() => mirror.NoteIdAt(pid, part, index));
         }
         Bootstrap.Listener.Phonemized += OnPhonemized;
         Bootstrap.Listener.ErrorRaised += OnErrorRaised;
@@ -399,17 +400,19 @@ public sealed class Session : IDisposable
     }
 
     // ---- notifications (pump thread) ---------------------------------------------------------------------------------------
+    /// <summary>The phonemes of a part go to the extension only when they answer the newest request: the phonemes of an
+    /// older response, stamped with the newest number, have no phonemes for the new notes.</summary>
     void OnPhonemized(UVoicePart part)
     {
         if (!synced) return;
         string? partId = mirror.PartIdOf(part);
         if (partId == null || !mirror.TryGetPart(partId, out var pe)) return;
+        if (!part.PhonemesUpToDate) return;
 
         var phonemes = mirror.BuildPhonemes(partId, seq);
         if (phonemes != null) conn.Send(phonemes);
 
         if (scheduler == null || !scheduler.IsWaiting(part)) return;
-        if (!part.PhonemesUpToDate) return;   // an older response landed; wait for the newest request
         scheduler.SchedulePart(pe.TrackId, pe.Id, part, seq);
     }
 

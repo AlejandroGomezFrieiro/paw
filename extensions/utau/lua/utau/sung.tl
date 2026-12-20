@@ -29,10 +29,11 @@ local record M
   end
 
   --- A phonemizer as the engine lists it: `id` is the name of its type,
-  --- `name` the name that OpenUtau shows.
+  --- `name` the name that OpenUtau shows, `tag` its short tag (`EN ARPA`).
   record Phonemizer
     id: string
     name: string
+    tag: string
     language: string
   end
 
@@ -95,6 +96,17 @@ function M.short_name(id: string): string
   return id:match("([^.]+)$") or id
 end
 
+--- The name that OpenUtau shows for the phonemizer `id` (its id or its
+--- name) when the engine lists it in `list`, else its short name.
+function M.display_name(id: string, list: {M.Phonemizer}): string
+  for _, p in ipairs(list) do
+    if (p.id == id or p.name == id) and p.name and p.name ~= "" then
+      return p.name
+    end
+  end
+  return id ~= "" and M.short_name(id) or "no phonemizer"
+end
+
 --- The namespace of the type of the phonemizer `id`: its family
 --- (DiffSinger, the classic ones).
 function M.family(id: string): string
@@ -102,18 +114,18 @@ function M.family(id: string): string
 end
 
 --- The phonemizers of `list` that `query` names, in any case: the one
---- whose id, name or short name is the query, else each whose id or name
---- holds it. Of several, only those of the family of `prefer` (the
---- phonemizer that sings now), when that family has some.
+--- whose id, name, tag or short name is the query, else each whose id,
+--- name or tag holds it. Of several, only those of the family of `prefer`
+--- (the phonemizer that sings now), when that family has some.
 function M.find(query: string, list: {M.Phonemizer}, prefer: string): {M.Phonemizer}
   local want = query:lower()
   local holding: {M.Phonemizer} = {}
   for _, p in ipairs(list) do
-    local id, name = p.id:lower(), (p.name or ""):lower()
-    if id == want or name == want or M.short_name(id) == want then
+    local id, name, tag = p.id:lower(), (p.name or ""):lower(), (p.tag or ""):lower()
+    if id == want or name == want or tag == want or M.short_name(id) == want then
       return {p}
     end
-    if id:find(want, 1, true) or name:find(want, 1, true) then
+    if id:find(want, 1, true) or name:find(want, 1, true) or tag:find(want, 1, true) then
       holding[#holding + 1] = p
     end
   end
@@ -148,26 +160,37 @@ for word in ("el los las de que en una tu es por con se lo del te su para como m
 end
 
 --- Letters that a word in Spanish has, and few English words have: an
---- accent, ñ, and the marks that open a question or an exclamation. A
---- name or a word that English took (`café`) has them too.
-local SPANISH_LETTERS = {"ñ", "á", "é", "í", "ó", "ú", "ü", "¿", "¡"}
+--- accent, and the letters of `SPANISH_MARKS`. A name or a word that
+--- English took (`café`) has them too.
+local SPANISH_LETTERS = {"á", "é", "í", "ó", "ú", "ü"}
+
+--- Letters that only Spanish has: `ñ` and the marks that open a question
+--- or an exclamation. A word with one counts as two words of Spanish.
+local SPANISH_MARKS = {"ñ", "¿", "¡"}
 
 --- Groups of letters that English words have and Spanish words do not.
 local ENGLISH_LETTERS = {"th", "sh", "w", "k", "ck", "ee", "oo"}
 
 --- The fewest words of one language that make a verdict.
-local MIN_WORDS = 3
+local MIN_WORDS = 2
 
---- The points that one word gives each language: at most one each.
+--- The points that one word gives each language: at most one each, and
+--- two for Spanish to a word with a letter of `SPANISH_MARKS`.
 local function word_points(word: string): number, number
-  local en, es = 0, 0
+  local en: number = 0
+  local es: number = 0
   for _, letter in ipairs(SPANISH_LETTERS) do
     if word:find(letter, 1, true) then
       es = 1
     end
   end
+  for _, letter in ipairs(SPANISH_MARKS) do
+    if word:find(letter, 1, true) then
+      es = 2
+    end
+  end
   if COMMON_WORDS.ES[word] then
-    es = 1
+    es = math.max(es, 1)
   end
   if COMMON_WORDS.EN[word] then
     en = 1
@@ -183,9 +206,9 @@ end
 --- The language of a lyric of Latin letters from its words (each a whole
 --- word, its syllables joined): `EN` or `ES`, or nil when the words do not
 --- tell for sure. Each word counts once, and gives a language a point for a
---- common word of it or for its letters. A language is the answer when
---- `MIN_WORDS` words or more give it a point and the other has none. A
---- false warning is worse than none, so a doubt gives nil.
+--- common word of it or for its letters. A language is the answer when it
+--- has `MIN_WORDS` points or more and the other has none. A doubt gives
+--- nil.
 function M.latin_language(words: {string}): string
   local points: {string: number} = {EN = 0, ES = 0}
   local seen: {string: boolean} = {}

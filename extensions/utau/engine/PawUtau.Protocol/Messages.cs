@@ -6,7 +6,7 @@ namespace PawUtau.Protocol;
 
 public static class Proto
 {
-    public const uint Major = 1, Minor = 0;
+    public const uint Major = 1, Minor = 1;
     public const uint Version = (Major << 16) | Minor;
     public const uint MaxFrameBytes = 256u * 1024u * 1024u;
     public const int TicksPerQuarter = 480;
@@ -110,6 +110,12 @@ public interface IMessage { byte Type { get; } }
 {
     [IgnoreMember] public byte Type => MsgType.Error;
     [Key(0)] public uint Code; [Key(1)] public string Message = ""; [Key(2)] public bool Fatal; [Key(3)] public ulong RefSeq;
+    /// <summary>1.1, a failed render: the track and the part of the phrase, and where the phrase is in project seconds.</summary>
+    [Key(4)] public string TrackId = ""; [Key(5)] public string PartId = ""; [Key(6)] public double StartSec; [Key(7)] public double EndSec;
+    /// <summary>1.1, a failed request of a phrase: the note (0: not known), its lyric, the alias of the phone, the kind of
+    /// the failure (the name of OpenUtau's error class), and the set and the line (from 1, 0: not known) of oto.ini.</summary>
+    [Key(8)] public uint NoteId; [Key(9)] public string Lyric = ""; [Key(10)] public string Alias = ""; [Key(11)] public string Kind = "";
+    [Key(12)] public string OtoSet = ""; [Key(13)] public int OtoLine;
 }
 [MessagePackObject] public sealed class Log : IMessage
 {
@@ -214,6 +220,8 @@ public interface IMessage { byte Type { get; } }
 {
     [IgnoreMember] public byte Type => MsgType.Phonemes;
     [Key(0)] public string PartId = ""; [Key(1)] public ulong Seq; [Key(2)] public NotePhonemes[] Notes = Array.Empty<NotePhonemes>();
+    /// <summary>1.1: the notes whose own phonemizer OpenUtau does not know, so the phonemizer of the part sang them.</summary>
+    [Key(3)] public uint[] Fallback = Array.Empty<uint>();
 }
 [MessagePackObject] public sealed class RenderedPitch : IMessage
 {

@@ -10,6 +10,8 @@ local proto = require("utau.proto")
 local M = {
   state = "off", -- off, missing, starting, ready, failed
   reason = nil, -- why it is missing or failed
+  --- The program that runs, or that ran last.
+  path = nil,
   info = nil, -- the engine's Hello
   handlers = {}, -- message name -> function(message, frame)
   on_connect = nil, -- called once the socket is up, to send the project
@@ -28,32 +30,36 @@ local poller -- the timer of `pump` while there is a link: no event tells of dat
 
 local exists = paw.api.fs_exists
 
-local NOT_FOUND = "paw-utau-engine not found: set PAW_UTAU_ENGINE or paw.opt.utau_engine"
+--- The environment where `find` looks for the engine: a test gives its own.
+M.getenv = os.getenv
 
 --- Where the engine is: the `utau_engine` option, `$PAW_UTAU_ENGINE`, the
 --- one built with the extension (`bin/` beside it, where the Nix package
 --- puts it), or `paw-utau-engine` on the PATH. Nil and why when there is
---- none, or when the option names a file that is not there.
+--- none, or when the option names a file that is not there. The why names
+--- each place that it looked.
 function M.find()
   local set = paw.opt.utau_engine
   if set and set ~= "" and not exists(set) then
     return nil,
       "the option utau_engine names " .. set .. ", and no file is there: set it to the path of paw-utau-engine"
   end
+  if set and set ~= "" then return set end
+  local env = M.getenv("PAW_UTAU_ENGINE")
+  if env and env ~= "" and exists(env) then return env end
   local loaded = paw.ext.loaded.utau
-  -- `false`, not nil, where there is nothing: the list must have no holes.
-  local candidates = {
-    paw.opt.utau_engine or false,
-    os.getenv("PAW_UTAU_ENGINE") or false,
-    loaded and loaded.path .. "/bin/paw-utau-engine" or false,
+  local beside = loaded and loaded.path .. "/bin/paw-utau-engine"
+  if beside and exists(beside) then return beside end
+  for dir in (M.getenv("PATH") or ""):gmatch("[^:]+") do
+    if exists(dir .. "/paw-utau-engine") then return dir .. "/paw-utau-engine" end
+  end
+  local looked = {
+    "the option utau_engine (not set)",
+    env and env ~= "" and ("$PAW_UTAU_ENGINE " .. env .. " (no file)") or "$PAW_UTAU_ENGINE (not set)",
+    (beside or "<extension>/bin/paw-utau-engine") .. " (no file)",
+    "PATH (no match)",
   }
-  for dir in (os.getenv("PATH") or ""):gmatch("[^:]+") do
-    candidates[#candidates + 1] = dir .. "/paw-utau-engine"
-  end
-  for _, path in ipairs(candidates) do
-    if type(path) == "string" and path ~= "" and exists(path) then return path end
-  end
-  return nil, NOT_FOUND
+  return nil, "paw-utau-engine not found. Looked at: " .. table.concat(looked, ", ")
 end
 
 --- The engine's own log file.
@@ -158,7 +164,7 @@ function M.start()
     return false
   end
   link = { proc = proc, listener = listener, path = path, chunks = {}, started = api.now() }
-  M.state, M.reason, M.info = "starting", nil, nil
+  M.state, M.reason, M.info, M.path = "starting", nil, nil, engine
   save()
   poller = paw.every(25, function()
     if M.pump() then api.ui_redraw() end
@@ -228,12 +234,47 @@ function M.tool(args, seconds)
   return code, text
 end
 
+--- What the extension says of the protocol of the engine's Hello: nil
+--- when it is the same or newer, "warn" and the words when its minor
+--- version is older, "fail" and the words when its major version differs.
+function M.check_version(info)
+  local major, minor = proto.version_parts(info.version or 0)
+  local want_major, want_minor = proto.version_parts(proto.VERSION)
+  local at = string.format("the engine at %s speaks protocol %d.%d", tostring(M.path), major, minor)
+  local again = "Build the engine again (nix build .#utau-engine) or set utau_engine to a new one."
+  if major ~= want_major then
+    return "fail", string.format("%s, and this extension speaks %d.%d. %s", at, want_major, want_minor, again)
+  end
+  if minor >= want_minor then return nil end
+  local lost = {}
+  for added = minor + 1, want_minor do
+    lost[#lost + 1] = proto.ADDED[added]
+  end
+  return "warn",
+    string.format(
+      "%s, and this extension needs %d.%d. %s %s",
+      at,
+      want_major,
+      want_minor,
+      table.concat(lost, " "),
+      again
+    )
+end
+
+local function hello(message)
+  local verdict, words = M.check_version(message)
+  if verdict == "fail" then return M.fail(words) end
+  M.info, M.state = message, "ready"
+  if verdict == "warn" then paw.notify("utau: " .. words, "warn") end
+end
+
 local function dispatch(frame)
   local name = proto.name[frame.type]
   local ok, message = pcall(proto.message, frame)
   if not ok then return paw.notify("utau: bad " .. tostring(name) .. " message: " .. tostring(message), "warn") end
   if frame.type == proto.type.Hello then
-    M.info, M.state = message, "ready"
+    hello(message)
+    if M.state ~= "ready" then return end
   elseif frame.type == proto.type.Ping then
     M.send(proto.encode.pong(message.nonce))
   end

@@ -1,4 +1,4 @@
--- The paw-utau-engine wire protocol, version 1.0, written down by engine/PawUtau.Protocol/Messages.cs.
+-- The paw-utau-engine wire protocol, version 1.1, written down by engine/PawUtau.Protocol/Messages.cs.
 --
 -- A frame is a little-endian u32 length, a type byte and a msgpack array
 -- whose fields are positional. Frames of type 0x80 and up carry a binary
@@ -8,8 +8,17 @@ local mp = require("utau.msgpack")
 
 local M = {}
 
-M.VERSION = 0x00010000
+M.VERSION = 0x00010001
 M.TICKS = 480
+
+--- What each minor version adds, as the words of what an engine of an
+--- older minor does not do.
+M.ADDED = {
+  [1] = "Notes with their own phonemizer sing with the part's.",
+}
+
+--- The major and the minor version of a protocol version number.
+function M.version_parts(version) return math.floor(version / 0x10000), version % 0x10000 end
 
 M.type = {
   Hello = 0x01,
@@ -48,6 +57,7 @@ end
 M.state = { pending = 0, rendering = 1, draft = 2, final = 3, error = 4 }
 M.state_name = { [0] = "pending", "rendering", "draft", "final", "error" }
 M.log_level = { trace = 0, debug = 1, info = 2, warn = 3, error = 4 }
+M.error_code = { invalid_state = 4, render_failed = 6, config_adjusted = 8 }
 
 --- One frame around an encoded body.
 function M.frame(kind, body) return mp.le32(#body + 1) .. string.char(kind) .. body end
@@ -242,7 +252,24 @@ local decode = {}
 M.decode = decode
 
 decode[T.Hello] = function(a) return named({ "version", "role", "engine", "openutau", "pid", "capabilities" }, a) end
-decode[T.Error] = function(a) return named({ "code", "message", "fatal", "ref_seq" }, a) end
+decode[T.Error] = function(a)
+  return named({
+    "code",
+    "message",
+    "fatal",
+    "ref_seq",
+    "part",
+    "vpart",
+    "start",
+    "stop",
+    "note",
+    "lyric",
+    "alias",
+    "kind",
+    "oto_set",
+    "oto_line",
+  }, a)
+end
 decode[T.Log] = function(a) return named({ "level", "source", "message" }, a) end
 decode[T.Ping] = function(a) return named({ "nonce" }, a) end
 decode[T.Progress] = function(a) return named({ "task", "label", "fraction", "queued" }, a) end
@@ -258,7 +285,8 @@ decode[T.PhraseLayout] = function(a)
 end
 
 decode[T.Phonemes] = function(a)
-  local m = named({ "vpart", "seq", "notes" }, a)
+  local m = named({ "vpart", "seq", "notes", "fallback" }, a)
+  m.fallback = m.fallback or {}
   m.notes = each(m.notes, function(n)
     local note = named({ "id", "phonemes" }, n)
     note.phonemes = each(

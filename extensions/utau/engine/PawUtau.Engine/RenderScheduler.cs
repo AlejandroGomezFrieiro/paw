@@ -119,6 +119,9 @@ public sealed class RenderScheduler : IDisposable
     public Func<string, UnisonSettings?>? UnisonFor;
     /// <summary>Per track: pitch shift in cents added to the sung pitch (track option pitchshift).</summary>
     public Func<string, int>? PitchShiftFor;
+    /// <summary>The id of a note of a part by its index in the notes of the part (on the pump: the mirror is not thread
+    /// safe), or 0.</summary>
+    public Func<string, UVoicePart, int, uint>? NoteIdFor;
 
     public RenderScheduler(IEngineConnection conn)
     {
@@ -523,7 +526,7 @@ public sealed class RenderScheduler : IDisposable
             // the classic renderers without libworldline and without a resampler: say what to do, not "cannot load worldline"
             string why = !Bootstrap.WorldlineAvailable && MissesWorldline(e) && OuInternals.RendererOf(job.Phrase).SingerType == USingerType.Classic
                 ? Bootstrap.NoResamplerMessage : e.Message;
-            SendError(ErrorCode.RenderFailed, $"render failed: {why}", false, job.Seq);
+            conn.Send(RenderFailure(job, e, why));
             conn.Send(new PawUtau.Protocol.Log { Level = LogLevel.Error, Source = "render", Message = $"phrase {job.Hash:x16}: {why}" });
         }
         finally
@@ -536,6 +539,39 @@ public sealed class RenderScheduler : IDisposable
             }
             job.Cts.Dispose();
         }
+    }
+
+    /// <summary>The error of a phrase that did not render: where the phrase is, and for a failed request of a phone (a
+    /// <see cref="SynthRequestError"/>) its note, its alias and the line of oto.ini that gives the alias.</summary>
+    Error RenderFailure(RenderJob job, Exception e, string why)
+    {
+        var error = new Error
+        {
+            Code = ErrorCode.RenderFailed, Message = $"render failed: {why}", RefSeq = job.Seq,
+            TrackId = job.TrackId, PartId = job.PartId, StartSec = job.StartSec, EndSec = job.EndSec,
+        };
+        var failed = RequestError(e);
+        var phone = failed?.Item?.phone;
+        if (failed == null || phone == null) return error;
+        error.Kind = failed.GetType().Name;
+        error.Alias = phone.oto?.Alias ?? phone.phoneme ?? "";
+        error.OtoSet = phone.oto?.Set ?? "";
+        error.OtoLine = OuInternals.OtoLineOf(phone.oto);
+        try { error.NoteId = NoteIdFor?.Invoke(job.PartId, job.Part, phone.noteIndex) ?? 0; }
+        catch (Exception lookup) { Log.Debug("the note of a failed phone is not known: {Message}", lookup.Message); }
+        return error;
+    }
+
+    static SynthRequestError? RequestError(Exception? e)
+    {
+        for (var x = e; x != null; x = x.InnerException)
+        {
+            if (x is SynthRequestError found) return found;
+            if (x is AggregateException ag)
+                foreach (var inner in ag.InnerExceptions)
+                    if (RequestError(inner) is { } nested) return nested;
+        }
+        return null;
     }
 
     static bool MissesWorldline(Exception? e)
@@ -585,9 +621,6 @@ public sealed class RenderScheduler : IDisposable
             TrackId = tr.Id, PhraseHash = e.Hash, StartSec = e.StartSec, SampleRate = SampleRate,
             Channels = channels, Quality = quality, Seq = seq, Purpose = Purpose.Phrase,
         }, samples);
-
-    void SendError(uint code, string message, bool fatal, ulong seq) =>
-        conn.Send(new Error { Code = code, Message = message, Fatal = fatal, RefSeq = seq });
 
     /// <summary>Complete current phrase list of a track: time ordered, one entry per content hash.</summary>
     void PublishLayout(TrackRuntime tr, bool hasPhrases = false)
