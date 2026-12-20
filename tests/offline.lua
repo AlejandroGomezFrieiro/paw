@@ -237,13 +237,22 @@ test("a plugin that is not installed is kept as it was: named, passed over, save
   eq(after.params.cutoff, 0.25, "and its parameters")
 end)
 
+--- Change the text of the device files of the parts of a project folder.
+local function rewrite_devices(project, from, to)
+  for _, entry in ipairs(api.read_dir(project .. "/parts")) do
+    local file = project .. "/parts/" .. entry.name .. "/devices.chain"
+    if entry.is_dir and io.open(file) then rewrite(file, from, to) end
+  end
+end
+
 test("a plugin that was missing is the real plugin again when it is found", function()
   local kind = sandboxed_limiter()
   if not kind then return "skipped: test plugins not found" end
   local path, gain, state = saved_limiter(kind, "found-again")
+  local project = path:match("^(.*)/[^/]+$")
   local quiet = render({ tail = 0.2 }).peak
   local real = kind:gsub("%p", "%%%0")
-  rewrite(path, real, "clap:com.example.not-here")
+  rewrite_devices(project, real, "clap:com.example.not-here")
   fresh()
   paw.project.load(path)
   eq(paw.parts()[1]:devices()[2]:get().status, "missing", "missing while it is not found")
@@ -252,7 +261,7 @@ test("a plugin that was missing is the real plugin again when it is found", func
   paw.project.save(path)
   eq(saved_states(path)[2], state, "saved unchanged")
   -- Installed again (here: named again), the next open finds it.
-  rewrite(path, "clap:com%.example%.not%-here", (kind:gsub("%%", "%%%%")))
+  rewrite_devices(project, "clap:com%.example%.not%-here", (kind:gsub("%%", "%%%%")))
   fresh()
   paw.project.load(path)
   local fx = paw.parts()[1]:devices()[2]
