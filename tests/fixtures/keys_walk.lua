@@ -79,6 +79,14 @@ for _, map in ipairs(paw.keymap.every()) do
   end
 end
 
+-- Each option that an extension defines has a default or a type, so that
+-- `:set` refuses a value of another type.
+for name, definition in pairs(paw.option.definitions()) do
+  if definition.default == nil and not (definition.spec and definition.spec.type) then
+    print("wrong: option " .. name .. " has no default and no type")
+  end
+end
+
 -- A letter of a text object names one thing in every view (docs/reference/grammar.md):
 -- `ic` is the clip, `ih` the chord, `in` the note (a hit in the drum grid, a node in
 -- the devices view).
