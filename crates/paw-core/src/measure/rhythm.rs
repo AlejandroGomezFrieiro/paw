@@ -158,7 +158,7 @@ mod tests {
     /// A session with one MIDI clip, and its id.
     fn session_with_a_midi_clip() -> (RefCell<Session>, Id) {
         let mut session = Session::for_test(BackendChoice::Null, Registry::with_builtins());
-        session.project_new();
+        session.project_new_at(None);
         let part = session.doc.part_add(PartOpts::default()).expect("a part");
         let opts: ClipOpts = serde_json::from_value(json!({ "start": 0.0, "length": 4.0 })).expect("clip options");
         let clip = session.clip_add(part, opts).expect("a clip");

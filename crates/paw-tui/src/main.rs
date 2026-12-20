@@ -299,6 +299,12 @@ fn run() -> Result<i32> {
     // SAFETY: Called from `main` before any thread starts: only the arguments were parsed and, at
     // most, a running paw asked over its socket, so nothing else reads or writes the environment.
     let display_note = unsafe { plugins::repair_display_env() };
+    if !scripted && !args.no_listen {
+        let socket = args.listen.clone().unwrap_or_else(|| rpc::default_path(dirs()));
+        // SAFETY: Still before any thread starts, as above. The programs that paw starts find
+        // this instance by the variable.
+        unsafe { std::env::set_var("PAW_SOCKET", socket) };
+    }
 
     // A script only makes sound if it asks for a device.
     let backend = match args.audio.as_deref() {
@@ -403,8 +409,12 @@ fn main() -> ExitCode {
     match result {
         Ok(code) => ExitCode::from(u8::try_from(code.clamp(0, 255)).unwrap_or(u8::MAX)),
         Err(err) => {
-            logging::fatal(&format!("{err:#}"));
-            say(&format!("{err:#}"));
+            let whole = format!("{err:#}");
+            logging::fatal(&whole);
+            say(&host::start_failure(&whole));
+            if let Some(log) = logging::files().current {
+                say(&format!("the log has the whole error: {}", log.display()));
+            }
             ExitCode::FAILURE
         }
     }

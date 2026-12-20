@@ -62,9 +62,11 @@ functions! {
     fn project_unshelve(_, sh) -> () { sh.session.borrow_mut().project_unshelve().lua() }
     /// True while a project is put aside.
     fn project_shelved(_, sh) -> bool { Ok(sh.session.borrow().project_shelved()) }
-    /// Open an empty project.
-    fn project_new(_, sh) -> () {
-        sh.session.borrow_mut().project_new();
+    /// Open an empty project. With `path`, the project has that folder,
+    /// which is not there yet: a save with no path makes it.
+    fn project_new(_, sh, path: Option<String>) -> () {
+        let path = path.map(std::path::absolute).transpose().map_err(mlua::Error::external)?;
+        sh.session.borrow_mut().project_new_at(path);
         Ok(())
     }
     /// Count the project as it is now as saved, for a script that wrote
