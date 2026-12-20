@@ -285,6 +285,22 @@ test("points are words: w b move between them, x removes, + raises, o adds at th
   eq(#lane:points(), 2, "one undo step")
 end)
 
+test(
+  "A adds a point on the curve, and c types its value: the message gives the value typed and the one A gave",
+  function()
+    start()
+    local _, lane = lane_with({ { 0, -12 }, { 4, 0 } })
+    keys("llllA")
+    local added = lane:points()[2]
+    eq(#lane:points() .. " " .. added[1], "3 1", "A adds a point at the cursor")
+    keys("c-6<CR>")
+    near(lane:points()[2][2], -6, 1e-9, "c sets the value typed")
+    eq(paw.ui.message.text, "Volume: the point at 1.2.00 is -6.0 dB now (was -9.0 dB)", "the message")
+    keys("u")
+    near(lane:points()[2][2], -9, 1e-9, "one u gives back the value of A")
+  end
+)
+
 test("l moves one step of the auto grid, which follows the zoom and the density of the window", function()
   start()
   local _, _, win = lane_with({ { 0, -12 }, { 8, 0 } })

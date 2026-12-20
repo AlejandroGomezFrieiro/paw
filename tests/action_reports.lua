@@ -13,7 +13,24 @@ local function silent_volume()
   T.after(function() paw.keymap.del("<F9>") end)
 end
 
+--- Synth and Delay on Bass, in the inspector with the cursor on the first
+--- device, bypassed or not.
+local function inspector_devices(bypass)
+  return function()
+    local part = paw.part("Bass")
+    for _, kind in ipairs({ "synth", "delay" }) do
+      part:add_device(kind).bypass = bypass
+    end
+    api.undo_checkpoint()
+    paw.ui.show("devices")
+    paw.ui.focus("inspector")
+    paw.ui.views:get("inspector").row = 1
+  end
+end
+
 local ROWS = {
+  { "gcG over the devices in the inspector", inspector_devices(false), "gcG", "bypassed Synth, Delay on Bass" },
+  { "gcG over bypassed devices", inspector_devices(true), "gcG", "Synth, Delay on Bass play again" },
   { "<A-j> on a part", nil, "<A-j>", "Bass moved down to row 2 of 3" },
   { "<A-k> on the first part", nil, "<A-k>", "Bass is on row 1 of 3 already" },
   { "an action with no message", silent_volume, "<F9>", "Bass volume -6.0 dB (was 0.0 dB)" },
