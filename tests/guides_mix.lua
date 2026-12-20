@@ -60,6 +60,7 @@ test("guide: set levels and pan, and keep the master out of the red", function()
   -- The same keys in the arrange view.
   paw.ui.focus("arrange")
   paw.cursor.set_part(bass)
+  paw.cursor.set_beat(20)
   local level = bass.volume
   keys("3-")
   eq(bass.volume, level - 3, "- in the arrange view lowers the part")

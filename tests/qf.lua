@@ -514,7 +514,7 @@ test(
         at_parts,
         function()
           paw.cursor.set_part(t)
-          paw.cursor.set_beat(0)
+          paw.cursor.set_beat(20)
           paw.ui.focus("arrange")
         end,
         function() return t.pan end,
@@ -541,6 +541,7 @@ test(
       T.input("}")
       T.near(value(), after, 1e-9, name .. ": } changes the second value at once")
       eq(paw.keymap.pending(), "", name .. ": and waits for no other key")
+      paw.cursor.set_beat(0)
       paw.qf.set(places, { title = "Places " .. name })
       T.keys("]q")
       eq(paw.ui.focused .. " " .. paw.qf.current().idx, name .. " 1", name .. ": ]q goes to the first entry")
