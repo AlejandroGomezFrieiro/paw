@@ -85,7 +85,9 @@ mod tests;
 /// that a save and an open run the same way on each machine.
 pub(crate) const FILE_THREADS: usize = 8;
 
-pub(crate) use commit::{CommitScope, Committed, Plan, Step, commit, files_to_save, is_on_disk, unused_place};
+pub(crate) use commit::{CommitScope, Committed, commit, files_to_save, is_on_disk, unused_place};
+#[cfg(test)]
+pub(crate) use commit::{Plan, Step};
 use commit::is_paws;
 pub(crate) use kinds::*;
 pub(crate) use layout::{Layout, PartCache, SaveFolder, chain_file_bytes, layout, layout_cached};

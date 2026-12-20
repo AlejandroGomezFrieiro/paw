@@ -125,7 +125,11 @@ impl Session {
         let Some((dir, _)) = self.folder_layout()? else {
             bail!("the project is not kept in a folder");
         };
-        let rel = path.strip_prefix(&dir).unwrap_or(path).to_path_buf();
+        let rel = match path.strip_prefix(&dir) {
+            Ok(rel) => rel.to_path_buf(),
+            Err(_) if path.is_relative() => path.to_path_buf(),
+            Err(_) => bail!("{} is not in the folder of the project", path.display()),
+        };
         let name = self.doc.project.part(part).with_context(|| format!("no part {part}"))?.name.clone();
         if !self.project_orphans().iter().any(|orphan| orphan.path == rel && orphan.part == Some(part)) {
             bail!("{} is not a lane folder of {name} that the project does not name: `:copen` lists them", rel.display());

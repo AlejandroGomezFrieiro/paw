@@ -165,8 +165,10 @@ pub(crate) fn unused_place(dir: &Path, rel: &Path) -> PathBuf {
 /// names is there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Step {
-    /// Move a file that the session does not know, and that the save
-    /// writes over with other bytes, to `unused/`.
+    /// Keep a file that the session does not know, and that the save
+    /// writes over with other bytes, in `unused/`: a second name of it,
+    /// or a copy. The file stays at its path until the [`Step::Put`] of
+    /// the path renames over it.
     Aside(PathBuf),
     /// Rename the file written beside the path over it. Before the
     /// project file, keep the old one as `project.toml.bak`.
@@ -293,7 +295,8 @@ impl<'a> Plan<'a> {
     pub(crate) fn run(&self, step: &Step, own: &OwnWrites, done: &mut Committed) -> Result<()> {
         let dir = self.dir;
         match step {
-            Step::Aside(rel) | Step::Unused(rel) => done.unused.push(move_to_unused(dir, rel, own)?),
+            Step::Aside(rel) => done.unused.push(keep_in_unused(dir, rel, own)?),
+            Step::Unused(rel) => done.unused.push(move_to_unused(dir, rel, own)?),
             Step::Put(rel) => {
                 let path = dir.join(rel);
                 if rel.as_os_str() == PROJECT_FILE && path.is_file() {
@@ -340,7 +343,8 @@ impl<'a> Plan<'a> {
 /// and a file on the disk never names a file that is not there. The
 /// project file before is kept as `project.toml.bak`, from which
 /// `:recover` puts a damaged one right. A file that the session does not
-/// know and that the save writes over goes to `unused/` first. After the
+/// know and that the save writes over gets a second name in `unused/`
+/// first, and stays at its path until the new file is renamed over it. After the
 /// project file, the old names of the files that a renamed part moved go,
 /// and the files that the session knows and that the project does not use
 /// any more go to `unused/`. A file that it does not know stays where it
@@ -355,6 +359,22 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, scope: CommitScope<'_>, own: &
     }
     plan.finish(own, &done);
     Ok(done)
+}
+
+/// Give the file `rel` of the folder `dir` a second name in `unused/`, or
+/// a copy there, and leave it at its path. Gives `rel`.
+fn keep_in_unused(dir: &Path, rel: &Path, own: &OwnWrites) -> Result<PathBuf> {
+    let place = unused_place(dir, rel);
+    let to = dir.join(&place);
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let from = dir.join(rel);
+    if own.hard_link(&from, &to).is_err() {
+        own.copy(&from, &to).with_context(|| format!("keeping {} as {}", rel.display(), place.display()))?;
+        std::fs::File::open(&to)?.sync_all()?;
+    }
+    Ok(rel.to_path_buf())
 }
 
 /// Move the file at `rel` in the folder `dir` to its place in `unused/`.

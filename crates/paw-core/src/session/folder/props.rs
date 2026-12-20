@@ -240,6 +240,7 @@ proptest! {
         head in any::<bool>(),
         full in any::<bool>(),
         cut in any::<prop::sample::Index>(),
+        outside in any::<Option<prop::sample::Index>>(),
     ) {
         let before = before.with_lanes_fitted().into_owned();
         let after = change.apply(&before);
@@ -249,11 +250,22 @@ proptest! {
         let transport = json!({ "tempo": 1 });
         let lay = |project: &Project| layout(project, &transport, None, &SaveFolder::on_disk(dir, &Home::default())).expect("a layout");
         commit(dir, &lay(&before), CommitScope::default(), &OwnWrites::default()).expect("the first save");
-        let known = read(&Home::default(), dir).expect("the first save reads").known;
+        let mut known = read(&Home::default(), dir).expect("the first save reads").known;
         let later = lay(&after);
         let ids: Vec<u64> = after.parts.iter().chain([&after.master]).map(|part| part.id()).collect();
         let parts: Vec<u64> = ids.iter().zip(&windows).filter(|(_, window)| **window).map(|(id, _)| *id).collect();
         let only = (!full).then(|| files_to_save(dir, &later, &window_files(&later, &parts, head)));
+        let changed: Vec<&PathBuf> = later.files.iter()
+            .filter(|(rel, _)| only.as_ref().is_none_or(|only| only.contains(*rel)))
+            .filter(|(rel, bytes)| std::fs::read(dir.join(rel)).is_ok_and(|old| old != **bytes))
+            .map(|(rel, _)| rel)
+            .collect();
+        let edited = outside.filter(|_| !changed.is_empty()).map(|at| changed[at.index(changed.len())].clone());
+        let edited = edited.map(|rel| {
+            known.remove(&rel);
+            let bytes = std::fs::read(dir.join(&rel)).expect("the file of the first save");
+            (rel, bytes)
+        });
         let plan = Plan::new(dir, &later, CommitScope { only: only.as_ref(), known: Some(&known) });
         let at: HashMap<&PathBuf, usize> = plan.steps.iter().enumerate().filter_map(|(at, step)| match step {
             Step::Put(rel) => Some((rel, at)),
@@ -276,6 +288,12 @@ proptest! {
         let steps = &plan.steps[..cut.index(plan.steps.len() + 1)];
         for step in steps {
             plan.run(step, &own, &mut done).expect("a step");
+        }
+        if let Some((rel, bytes)) = &edited {
+            prop_assert!(dir.join(rel).is_file(), "{} that paw did not read is not at its path", rel.display());
+            if steps.contains(&Step::Aside(rel.clone())) {
+                prop_assert_eq!(&std::fs::read(dir.join("unused").join(rel)).ok(), &Some(bytes.clone()), "{} is kept in unused/", rel.display());
+            }
         }
         let read = read(&Home::default(), dir).expect("the folder reads after the cut");
         prop_assert!(read.problems.is_empty(), "{:?}", read.problems);
