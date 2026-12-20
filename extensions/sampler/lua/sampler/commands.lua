@@ -201,9 +201,6 @@ end, { desc = "What the sampler's instrument is: range, articulations, what it d
 
 table.insert(paw.frontend.menus.part, { label = "Sampler instrument…", command = "sampler.load" })
 
--- The problems list: what the instrument of each sampler part does not
--- play as its file writes it, with the file and the line, and an
--- instrument that makes no sound.
 paw.qf.source("sampler", function()
   local out = {}
   for _, part in ipairs(api.part_list()) do
@@ -224,8 +221,6 @@ paw.qf.source("sampler", function()
   return out
 end)
 
--- A sampler that loads as a project opens says at once that its
--- instrument makes no sound, and the problems list tells why.
 paw.on("device.ready", function(e)
   local id = e and e.id
   local ok, d = pcall(api.device_get, id)

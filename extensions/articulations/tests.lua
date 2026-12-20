@@ -355,6 +355,12 @@ test("articulations: :art.check reports a part with no map by what its instrumen
       said = "art.check: nothing to fix in 1 part",
     },
     {
+      answer = '{"name": "Tuba", "range": [40, 70], "keyswitches": [{"pitch": 24, "name": "staccato"}]}',
+      notes = { { pitch = 24, start = 0, length = 1 }, { pitch = 26, start = 1, length = 1 } },
+      rules = "out-of-range",
+      said = "art.check: 1 thing in 1 of 1 part: the quickfix list has them",
+    },
+    {
       answer = '{"name": "Tuba", "range": [40, 70], "silent": "every region plays at amplitude 0"}',
       notes = { { pitch = 50, start = 0, length = 1 } },
       rules = "silent",

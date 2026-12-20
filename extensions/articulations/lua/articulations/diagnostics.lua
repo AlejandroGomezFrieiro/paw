@@ -29,9 +29,6 @@ local function keyswitched(map)
   return false
 end
 
--- What each device says of its instrument, by device id: `{ name, range,
--- silent }`, or false when it says nothing. Asked once for each device:
--- a check runs after each edit.
 local instruments = {}
 
 local function described(device)
@@ -41,11 +38,15 @@ local function described(device)
   local range = type(d.range) == "table" and d.range[1] and { d.range[1], d.range[2] } or nil
   if not range and not d.silent then return nil end
   local name = (d.name and d.name ~= "") and d.name or device.name
-  return { name = name, range = range, silent = d.silent }
+  local keys = {}
+  for _, k in ipairs(type(d.keyswitches) == "table" and d.keyswitches or {}) do
+    if type(k) == "table" and type(k.pitch) == "number" then keys[k.pitch] = k.name or true end
+  end
+  return { name = name, range = range, silent = d.silent, keys = keys }
 end
 
 --- What a device (as `api.device_get` gives it) tells of its instrument,
---- `{ name, range, silent, map }`, or nil: the `range` of a map whose
+--- `{ name, range, silent, map, keys }`, or nil: the `range` of a map whose
 --- `match` names the plugin (with the map, for its keyswitches), else
 --- what a running device that describes itself says. paw moves no note
 --- into the range: the check only tells.
@@ -59,6 +60,9 @@ function M.instrument_of(device)
   if device.status == nil or device.status == "running" then return described(device) end
 end
 
+--- What each device says of its instrument (`instrument_of`), by device
+--- id, or false when it says nothing. Asked once for each device, because
+--- a check runs after each edit.
 local function instrument_of_device(id)
   if instruments[id] == nil then
     local ok, device = pcall(api.device_get, id)
@@ -117,7 +121,8 @@ end
 
 --- The diagnostics of `notes` (`{ pitch }`, by place) on a part with no
 --- map, from what its `instrument` tells (`instrument_of`). A keyswitch
---- of the plugin's map is no problem. A note in its keyswitch zone that
+--- of the plugin's map, or of the instrument that describes itself
+--- (`keys`), is no problem. A note in its keyswitch zone that
 --- is no keyswitch does nothing.
 function M.of_instrument(notes, instrument)
   local out = {}
@@ -129,7 +134,7 @@ function M.of_instrument(notes, instrument)
     }
   end
   local map = instrument.map
-  local keys = map and require("articulations.roll").keyswitch_keys(map) or {}
+  local keys = map and require("articulations.roll").keyswitch_keys(map) or instrument.keys or {}
   for place, n in ipairs(instrument.range and notes or {}) do
     local keyswitch = keys[n.pitch] ~= nil
     if not keyswitch and map and map.keyswitches and inside(map.keyswitches, n.pitch) then
@@ -248,9 +253,6 @@ function M.of_clip(clip_id)
   return out
 end
 
--- The parts of the project that opened last whose first check is not
--- done: that check tells the notes that their instrument cannot play. A
--- part whose instrument loads later stays here until it is checked.
 local untold = {}
 paw.on("project.loaded", function()
   untold = {}
