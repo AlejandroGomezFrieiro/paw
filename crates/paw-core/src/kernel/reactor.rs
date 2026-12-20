@@ -672,6 +672,9 @@ impl<'a> Reactor<'a> {
     /// A terminal's keys, pointer and size, in its own seat.
     fn input(&self, client: ClientId, event: InputEvent) {
         self.enter(client);
+        if matches!(event, InputEvent::Key(_) | InputEvent::Mouse { .. } | InputEvent::Paste(_)) {
+            self.shared.messages.borrow_mut().action_starts(matches!(event, InputEvent::Key(_)));
+        }
         if let InputEvent::Mouse { kind, button, x, y, mods, .. } = &event {
             let seat = self.shared.view_state.borrow().seat();
             if self.kernel_mouse(seat, &mouse::Mouse { kind: *kind, button, x: *x, y: *y, mods }) {
@@ -840,9 +843,6 @@ impl<'a> Reactor<'a> {
             self.shared.inbox.tx.key_count().taken();
         }
         let handles_input = matches!(msg, KernelMsg::Input(_) | KernelMsg::Rpc { .. });
-        if msg.typed_in().is_some() {
-            self.shared.messages.borrow_mut().action_starts();
-        }
         let outer = self.shared.inbox.handling.replace(handles_input);
         self.handle_message(msg);
         self.shared.inbox.handling.set(outer);

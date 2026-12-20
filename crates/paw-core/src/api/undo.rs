@@ -31,8 +31,16 @@ functions! {
     /// (`edit.before`, paw/hooks.tl).
     fn undo_pending(_, sh) -> bool { Ok(sh.session.borrow().undo_pending()) }
     /// Put back what the edits of this turn changed: no step closes. True
-    /// when there was an edit to put back.
-    fn undo_discard(_, sh) -> bool { Ok(sh.session.borrow_mut().undo_discard()) }
+    /// when there was an edit to put back. The report of the action leaves
+    /// the command row, and the next message is the report.
+    fn undo_discard(_, sh) -> bool {
+        let put_back = sh.session.borrow_mut().undo_discard();
+        if put_back {
+            sh.messages.borrow_mut().step_put_back();
+            sh.screen.kernel_live.set(true);
+        }
+        Ok(put_back)
+    }
     /// Make the project as it is now the start of its undo history, and
     /// unchanged: a MIDI file opened as a project (paw/midifile.tl).
     fn undo_reset(_, sh) -> () {

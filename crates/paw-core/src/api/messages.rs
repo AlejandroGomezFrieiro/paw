@@ -38,16 +38,20 @@ impl Shared {
         message
     }
 
-    /// An action of the user that changed the project, gave no message and
-    /// left the seat in normal mode gets the words of its step as its report
-    /// (ADR 0233), and the log a line at the level `debug` that names the
-    /// step. A step that goes on in another mode (insert, grab) is not done.
+    /// A key that changed the project, gave no message and left the seat in
+    /// normal mode gets the words of its step as its report (ADR 0233), and
+    /// the log a line at the level `debug` that names the step. A step that
+    /// goes on in another mode (insert, grab) is not done. A turn that
+    /// changed nothing costs no walk of the project.
     fn report_silent_step(&self) {
-        if !self.messages.borrow().action_silent() || self.view_state.borrow().mode() != crate::keymap::Mode::Normal {
+        if !self.messages.borrow().key_silent() || self.view_state.borrow().mode() != crate::keymap::Mode::Normal {
             return;
         }
         let (words, label) = {
             let session = self.session.borrow();
+            if !session.undo_pending() {
+                return;
+            }
             (session.open_step_words(), session.doc.undo.history.open_step_name())
         };
         let Some(words) = words else { return };

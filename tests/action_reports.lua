@@ -29,3 +29,20 @@ test("each key that changes the project gives a message of its own", function()
     eq(api.message_shown() and api.message_shown().text, want, what)
   end
 end)
+
+test("an edit that an edit.before handler refuses says so in place of what the key changed", function()
+  T.start({ parts = { { name = "Bass" } } })
+  T.keys("gg")
+  silent_volume()
+  local id = paw.on("edit.before", function() return false, "the volume stays" end)
+  T.after(function() paw.off(id) end)
+  T.input("<F9>")
+  eq(paw.part("Bass").volume, 0, "the volume is as the key found it")
+  eq(api.message_shown().text, "not done: the volume stays", "the refusal is the report")
+  local row = T.screen(80, 6):match("[^\n]*\n?$")
+  eq(
+    row:find("not done: the volume stays", 1, true) ~= nil and row:find("(+", 1, true) == nil,
+    true,
+    "the row: " .. row
+  )
+end)
