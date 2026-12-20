@@ -104,11 +104,30 @@ function M.notify(text: string, level?: string)
   end
 end
 
---- Say what the kernel warns of (`paw.api.warnings`): five at most, and
---- how many more there are, in the log (`:log`), when one edit warns of
---- thousands of things.
+--- The warnings of `list` with each text once, in their order. A text
+--- that came more than once says how many times.
+local function each_once(list: {string}): {string}
+  local count: {string: integer} = {}
+  local order: {string} = {}
+  for _, warning in ipairs(list) do
+    if not count[warning] then
+      order[#order + 1] = warning
+    end
+    count[warning] = (count[warning] or 0) + 1
+  end
+  for i, warning in ipairs(order) do
+    if count[warning] > 1 then
+      order[i] = string.format("%s (%d times)", warning, count[warning])
+    end
+  end
+  return order
+end
+
+--- Say what the kernel warns of (`paw.api.warnings`): each text once,
+--- five at most, and how many more there are, in the log (`:log`), when
+--- one edit warns of thousands of things.
 function M.say_warnings()
-  local list = api.warnings()
+  local list = each_once(api.warnings())
   for i, warning in ipairs(list) do
     if i <= 5 then
       M.notify(warning, "warn")

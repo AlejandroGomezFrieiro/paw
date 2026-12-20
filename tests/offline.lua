@@ -237,6 +237,22 @@ test("a plugin that is not installed is kept as it was: named, passed over, save
   eq(after.params.cutoff, 0.25, "and its parameters")
 end)
 
+test("the same warning of many devices that are not installed comes as one line", function()
+  local gain = { kind = "gain", params = { gain = -6 } }
+  local path = project_with("missing-three", { gain, gain, gain })
+  rewrite(path, '"kind": "gain"', '"kind": "clap:com.example.gone", "name": "Gone Synth"')
+  fresh()
+  local before = #paw.ui.messages()
+  api.project_recover(path)
+  paw.flush()
+  local said = {}
+  for i = before + 1, #paw.ui.messages() do
+    local text = paw.ui.messages()[i].text
+    if text:find("Gone Synth", 1, true) then said[#said + 1] = text end
+  end
+  eq(said, { "`Gone Synth` is not installed: it is passed over, and kept with its saved state (3 times)" }, "one line")
+end)
+
 test("a plugin that was missing is the real plugin again when it is found", function()
   local kind = sandboxed_limiter()
   if not kind then return "skipped: test plugins not found" end

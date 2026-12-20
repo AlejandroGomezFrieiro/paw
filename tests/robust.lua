@@ -199,6 +199,63 @@ test("thousands of parts and the warnings they bring stay usable", function()
   fresh()
 end)
 
+test("an error in init.lua is one line that names its line and what did not run", function()
+  local userconfig = require("paw.userconfig")
+  local path = T.scratch .. "/init.lua"
+  T.after(function() _G.init_lines = nil end)
+  local rows = {
+    { "a whole file", "init_lines = { 1 }\ninit_lines[2] = 2\n", "ran", { 1, 2 }, nil },
+    {
+      "an error while it runs",
+      "init_lines = { 1 }\nnot_a_function()\ninit_lines[2] = 2\n",
+      "stopped",
+      { 1 },
+      ", line 2: attempt to call global 'not_a_function' (a nil value). The lines after it did not run, "
+        .. "so what the rest of it sets, such as options and extensions, is missing",
+    },
+    {
+      "an error raised in a call",
+      "init_lines = { 1 }\nerror('a reason of the call', 0)\ninit_lines[2] = 2\n",
+      "stopped",
+      { 1 },
+      ", line 2: a reason of the call. The lines after it did not run, "
+        .. "so what the rest of it sets, such as options and extensions, is missing",
+    },
+    {
+      "a syntax error at the end",
+      "init_lines = { 1 }\ninit_lines[2] = 2\npaw.opt.x = = y\n",
+      "part",
+      { 1, 2 },
+      ", line 3: unexpected symbol near '='. paw ran lines 1 to 2 and none after them, "
+        .. "so what the rest of it sets, such as options and extensions, is missing",
+    },
+    {
+      "a syntax error inside a table",
+      "init_lines = { 1 }\nlocal t = {\n  a = = 1,\n}\n",
+      "part",
+      { 1 },
+      ", line 3: unexpected symbol near '='. paw ran line 1 and none after it, "
+        .. "so what the rest of it sets, such as options and extensions, is missing",
+    },
+    {
+      "a syntax error on the first line",
+      "init_lines = = { 1 }\n",
+      "none",
+      nil,
+      ", line 1: unexpected symbol near '='. paw did not run it and uses its defaults",
+    },
+  }
+  for _, row in ipairs(rows) do
+    local what, text, status, lines, message = row[1], row[2], row[3], row[4], row[5]
+    _G.init_lines = nil
+    T.write_file(path, text)
+    local outcome = userconfig.source(path)
+    eq(outcome.status, status, what)
+    eq(_G.init_lines, lines, what .. ": the lines that ran")
+    if message then eq(said("error"), paw.util.tilde(path) .. message, what .. ": the message") end
+  end
+end)
+
 test("an undo step is named by what changed the project, and a command line by the line", function()
   T.three_clips()
   T.keys("x")
