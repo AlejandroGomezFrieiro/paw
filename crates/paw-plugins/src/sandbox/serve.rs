@@ -502,7 +502,10 @@ impl Helper {
                 Ok(Vec::new())
             }
             Request::Call { method, data } => controller.call(&method, data),
-            Request::Values => Ok(self.values()?),
+            Request::Values => {
+                self.publish_changes();
+                Ok(self.values()?)
+            }
         };
         self.reply(reply)?;
         Ok(ControlFlow::Continue(()))
@@ -540,29 +543,14 @@ impl Helper {
     /// The plugin's own work between requests, and what the DAW reads of
     /// it in the header. Break when the plugin has stopped working.
     fn housekeeping(&mut self) -> ControlFlow<()> {
+        self.publish_changes();
         let header = self.shm.header();
-        self.controller.idle();
         // A device that has stopped working by itself (a script that
         // failed) says why, and its helper ends: the DAW shows it as
         // stopped, with that reason.
         if let Some(why) = self.controller.health() {
             header.set_reason(&why);
             return ControlFlow::Break(());
-        }
-        for change in self.controller.take_changes() {
-            let head = header.change_head.load(Ordering::Relaxed);
-            // A reader that has fallen a whole ring behind loses the oldest.
-            self.shm.put_change(
-                head,
-                ChangeSlot {
-                    index: change.index as u32,
-                    flags: (u32::from(change.edit) * ChangeSlot::EDIT) | (u32::from(change.gesture) * ChangeSlot::GESTURE),
-                    value: change.value,
-                },
-            );
-            header
-                .change_head
-                .store(head.wrapping_add(1), Ordering::Release);
         }
         header
             .latency
@@ -578,6 +566,29 @@ impl Helper {
             header.wake.store(1, Ordering::Release);
         }
         ControlFlow::Continue(())
+    }
+
+    /// Put the changes that the plugin made by itself in the ring of the
+    /// DAW. A values request does it before its answer, so the DAW reads
+    /// each change of a value before the value.
+    fn publish_changes(&mut self) {
+        let header = self.shm.header();
+        self.controller.idle();
+        for change in self.controller.take_changes() {
+            let head = header.change_head.load(Ordering::Relaxed);
+            // A reader that has fallen a whole ring behind loses the oldest.
+            self.shm.put_change(
+                head,
+                ChangeSlot {
+                    index: change.index as u32,
+                    flags: (u32::from(change.edit) * ChangeSlot::EDIT) | (u32::from(change.gesture) * ChangeSlot::GESTURE),
+                    value: change.value,
+                },
+            );
+            header
+                .change_head
+                .store(head.wrapping_add(1), Ordering::Release);
+        }
     }
 }
 

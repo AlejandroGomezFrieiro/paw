@@ -150,14 +150,45 @@ impl RemoteController {
         }
     }
 
-    fn refresh_values(&mut self) {
+    /// Read the values of the plugin again, and give the values that the
+    /// read replaced. The helper puts each change that the plugin made by
+    /// itself in the ring before it answers, and those changes are taken
+    /// first: each keeps the value before it.
+    fn refresh_values(&mut self) -> Vec<f64> {
+        let mut replaced = self.values.clone();
         if let Ok(answer) = self.ask(&Request::Values, QUICK_LIMIT)
             && let Some(values) = read_values(&answer)
         {
+            self.take_ring_changes();
+            replaced.clone_from(&self.values);
             for (slot, value) in self.values.iter_mut().zip(values) {
                 *slot = value.unwrap_or(*slot);
             }
         }
+        replaced
+    }
+
+    /// Take the changes that the plugin made by itself from the ring.
+    fn take_ring_changes(&mut self) {
+        let shm = &self.link.shm;
+        let header = shm.header();
+        let head = header.change_head.load(Ordering::Acquire);
+        let mut tail = header.change_tail.load(Ordering::Relaxed);
+        while tail != head {
+            let change = shm.change(tail);
+            if let Some(slot) = self.values.get_mut(change.index as usize) {
+                let before = std::mem::replace(slot, change.value);
+                self.pending.push(Change {
+                    index: change.index as usize,
+                    value: change.value,
+                    edit: change.flags & ChangeSlot::EDIT != 0,
+                    gesture: change.flags & ChangeSlot::GESTURE != 0,
+                    before: Some(before),
+                });
+            }
+            tail = tail.wrapping_add(1);
+        }
+        header.change_tail.store(tail, Ordering::Release);
     }
 }
 
@@ -248,26 +279,8 @@ impl Controller for RemoteController {
         {
             self.end(how);
         }
-        // What the plugin changed by itself.
-        let shm = &self.link.shm;
-        let header = shm.header();
-        let head = header.change_head.load(Ordering::Acquire);
-        let mut tail = header.change_tail.load(Ordering::Relaxed);
-        while tail != head {
-            let change = shm.change(tail);
-            if let Some(slot) = self.values.get_mut(change.index as usize) {
-                let before = std::mem::replace(slot, change.value);
-                self.pending.push(Change {
-                    index: change.index as usize,
-                    value: change.value,
-                    edit: change.flags & ChangeSlot::EDIT != 0,
-                    gesture: change.flags & ChangeSlot::GESTURE != 0,
-                    before: Some(before),
-                });
-            }
-            tail = tail.wrapping_add(1);
-        }
-        header.change_tail.store(tail, Ordering::Release);
+        self.take_ring_changes();
+        let header = self.link.shm.header();
         // The plugin asked for a block in its helper.
         if header.wake.swap(0, Ordering::Acquire) != 0 {
             self.wake();
@@ -277,8 +290,7 @@ impl Controller for RemoteController {
             && (header.done.load(Ordering::Acquire).wrapping_sub(asked) as i32) > 0
         {
             self.reread = None;
-            let before = self.values.clone();
-            self.refresh_values();
+            let before = self.refresh_values();
             // Read back by the host: the echo of the state.
             for (index, (old, new)) in before.iter().zip(&self.values).enumerate() {
                 if old != new {
