@@ -102,6 +102,7 @@ impl Domain for Parts {
         self.vca_lanes(turn);
         for part in turn.graph.removed().iter().copied().chain(turn.unslotted_parts().collect::<Vec<_>>()) {
             self.vca_lanes.remove(&part);
+            turn.map.relane.remove(&part);
         }
     }
 }

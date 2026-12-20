@@ -1388,3 +1388,82 @@ fn copies_share_their_stack_runs_and_their_compiled_events() {
         assert_eq!(work(&states), want, "{what}");
     }
 }
+
+/// The gain device, made apart from the sync as a plugin is.
+struct ApartGain {
+    info: DeviceInfo,
+    gain: std::rc::Rc<dyn DeviceFactory>,
+}
+
+impl DeviceFactory for ApartGain {
+    fn info(&self) -> &DeviceInfo {
+        &self.info
+    }
+    fn create(&self, sample_rate: f32, max_block: usize) -> anyhow::Result<Instance> {
+        self.gain.create(sample_rate, max_block)
+    }
+    fn starts_apart(&self) -> bool {
+        true
+    }
+}
+
+/// The lanes that the messages give to the engine, in each `SetAutomation`.
+fn lanes_sent(sent: &[Msg]) -> Vec<usize> {
+    sent.iter()
+        .filter_map(|msg| match msg {
+            Msg::SetAutomation { automation, .. } => Some(automation.lanes.len()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A lane of a parameter of a device that is made apart has no parameters to
+/// name while the device is a stand-in. It reaches the engine when the device
+/// is in place and the next sync brings the part again.
+#[test]
+fn a_lane_of_a_device_made_apart_reaches_the_engine_when_the_device_is_in_place() {
+    let gain = Registry::with_builtins().get("gain").expect("the gain device").clone();
+    let info = DeviceInfo { kind: "test.apart".into(), ..gain.info().clone() };
+    let mut syncs = Syncs::default();
+    syncs.registry.register(std::rc::Rc::new(ApartGain { info, gain }));
+    let device = json!([{ "id": 2, "kind": "test.apart", "bypass": false, "params": {} }]);
+    let mut project: Project = serde_json::from_value(json!({
+        "name": "t", "tempo": 120.0, "sig_num": 4, "sig_den": 4,
+        "master": part_json(0, "Master", None, json!([]), json!([])),
+        "parts": [part_json(1, "Keys", None, device, json!([]))],
+    }))
+    .unwrap();
+    let lane = crate::model::Lane { points: vec![(0.0, 0.0), (4.0, -12.0)], ..crate::model::Lane::new(50, crate::model::LaneBase::Curve) };
+    project.part_mut(1).unwrap().add_lane(lane, &crate::model::Target::Param { device: 2, param: "gain".into() });
+
+    let mut map = Mapper::new();
+    map.set_defer(true);
+    let mut sent = Vec::new();
+    syncs.sync(&Project::default(), &project, &mut map, &mut |msg| sent.push(msg));
+    assert_eq!(map.take_deferred(), [2], "the device is made apart");
+    assert!(lanes_sent(&sent).iter().all(|n| *n == 0), "no lane while the device has no parameters: {:?}", lanes_sent(&sent));
+
+    let mut sent = Vec::new();
+    syncs.install(&project, 2, &map, &mut |msg| sent.push(msg));
+    map.deliver_clips_to(1);
+    syncs.sync(&project, &project, &mut map, &mut |msg| sent.push(msg));
+    assert_eq!(lanes_sent(&sent), [1], "the lane is sent once, with the device in place");
+
+    let mut sent = Vec::new();
+    syncs.sync(&project, &project, &mut map, &mut |msg| sent.push(msg));
+    assert!(lanes_sent(&sent).is_empty(), "and not again at the next sync");
+}
+
+/// A mark to build the lanes again of a part that leaves the project goes
+/// with it.
+#[test]
+fn the_mark_of_a_part_that_left_the_project_is_dropped() {
+    let project = with_clip(json!({ "kind": "midi", "notes": [] }), false);
+    let mut syncs = Syncs::default();
+    let mut map = Mapper::new();
+    syncs.sync(&Project::default(), &project, &mut map, &mut |_| {});
+    map.deliver_clips_to(1);
+    let empty = Project::default();
+    syncs.sync(&project, &empty, &mut map, &mut |_| {});
+    assert!(!map.ledger.relane.contains(&1), "no mark stays for a part that is gone");
+}

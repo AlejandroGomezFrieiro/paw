@@ -56,6 +56,29 @@ impl Syncs {
         sync(old, new, map, &mut ctx, sent, &mut Vec::new());
     }
 
+    /// Put the device `id` of `project`, made apart from the sync, in place
+    /// of its stand-in, as the session does when its load ends.
+    pub(super) fn install(&mut self, project: &Project, id: crate::model::Id, map: &Mapper, sent: &mut dyn FnMut(Msg)) {
+        let device = project.device(id).expect("the device is in the project").clone();
+        let slot = *map.device_slots().get(&id).expect("the device has a slot");
+        let instance = self.registry.get(&device.kind).expect("its factory").create(48000.0, paw_engine::MAX_BLOCK).expect("it is made");
+        let mut ctx = SyncCtx {
+            registry: &self.registry,
+            sources: &self.sources,
+            audio: &mut self.audio,
+            live: &mut self.live,
+            sample_rate: 48000.0,
+            warnings: &mut self.warnings,
+            offline: self.offline,
+            waker: paw_engine::Waker::default(),
+            bell: paw_engine::Bell::none(),
+            now: crate::clock::ScheduleTime::ZERO,
+            kinds: &self.splits,
+            modifiers: &self.modifiers,
+        };
+        super::devices::install(&device, instance, slot, &mut ctx, sent);
+    }
+
     /// A new mapper brought through each of `states` in turn from an empty
     /// project. `each` gets the mapper after each sync and what it sent.
     pub(super) fn through(&mut self, states: &[&Project], mut each: impl FnMut(&Mapper, Vec<Msg>)) -> Mapper {
