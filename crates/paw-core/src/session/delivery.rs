@@ -29,11 +29,32 @@ impl Drop for Delivery<'_> {
     }
 }
 
+/// A handler of an input that the user played, for as long as it lives:
+/// what it changes is the user's. Each exit ends it, also a panic.
+pub(crate) struct UserInput<'a>(&'a RefCell<Session>);
+
+impl<'a> UserInput<'a> {
+    pub(crate) fn begin(session: &'a RefCell<Session>) -> Self {
+        session.borrow_mut().user_input(true);
+        Self(session)
+    }
+}
+
+impl Drop for UserInput<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut session) = self.0.try_borrow_mut() {
+            session.user_input(false);
+        }
+    }
+}
+
 /// Whether the action of an input of the user runs, from the input until
-/// the end of the turn pushes its edits.
+/// the end of the turn pushes its edits, and whether a handler of an input
+/// that the user played (a key of a MIDI controller) runs.
 #[derive(Default)]
 pub(crate) struct UserAction {
     runs: bool,
+    input: bool,
 }
 
 impl Session {
@@ -43,11 +64,20 @@ impl Session {
         self.mark_user_changes();
     }
 
+    /// A handler of an input that the user played starts (`true`) or ends:
+    /// what it changes is the user's, also inside a delivery.
+    fn user_input(&mut self, runs: bool) {
+        self.user_action.input = runs;
+        self.mark_user_changes();
+    }
+
     /// The changes of now are the user's while the action of an input runs
-    /// and no delivery of events is under way: a handler of an event is not
+    /// and no delivery of events is under way, or while a handler of an
+    /// input that the user played runs: a handler of another event is not
     /// the user.
     fn mark_user_changes(&mut self) {
-        self.doc.user = self.user_action.runs && self.sounds.audio.upkeep.delivery_depth == 0;
+        let action = self.user_action.runs && self.sounds.audio.upkeep.delivery_depth == 0;
+        self.doc.user = action || self.user_action.input;
     }
 
     fn delivery_begins(&mut self) {

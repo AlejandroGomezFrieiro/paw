@@ -227,6 +227,7 @@ local record api
    engine_set_strip_meter: function(mode: string)
    engine_set_threads: function(threads: integer)
    env: function(): types.Env
+   events_as_user: function(func: function())
    events_deliver: function(func: function())
    events_listen: function(pattern: string, on: boolean)
    events_listen_name: function(pattern: string, name: string, on: boolean)

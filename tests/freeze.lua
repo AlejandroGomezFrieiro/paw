@@ -293,3 +293,32 @@ test("a change of a frozen part that the program makes asks nothing and names th
     "the handler's change is told in :messages"
   )
 end)
+
+test("notes that step input writes on a frozen part from the pad of the MIDI controller ask", function()
+  api.midi_test_ports({ "Test Keys" })
+  local _, clip = frozen_pad()
+  local roll = paw.ui.views:get("pianoroll")
+  local pad = { port = "Test Keys", note = 36 }
+  paw.step.bind(pad, "finish")
+  T.after(function()
+    paw.keymap.feed("<Esc><Esc>")
+    paw.step.unbind(pad)
+    roll:set_step(nil)
+    api.midi_test_ports({})
+    paw.ui.hide("pianoroll")
+    paw.ui.focus("arrange")
+  end)
+  paw.ui.show("pianoroll")
+  paw.ui.focus("pianoroll")
+  roll:edit(clip)
+  roll:set(64, 0)
+  T.typed("I")
+  for _, pitch in ipairs({ 64, 36 }) do
+    paw.midi.inject({ type = "note_on", pitch = pitch, velocity = 100, port = "Test Keys" })
+    paw.midi.inject({ type = "note_off", pitch = pitch, port = "Test Keys" })
+    T.settle()
+  end
+  eq(#clip:notes(), 2, "the pad of finish wrote the note of the key")
+  eq(asks(), true, "the pad of the controller is the user's")
+  keys("<Esc>")
+end)

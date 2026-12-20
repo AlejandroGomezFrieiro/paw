@@ -145,7 +145,7 @@ pub(crate) use test_mark::TestMark;
 pub(crate) use stretching::BakeRow;
 mod delivery;
 pub(crate) mod dry_run;
-pub(crate) use delivery::Delivery;
+pub(crate) use delivery::{Delivery, UserInput};
 pub(crate) mod offline;
 pub mod panic;
 mod ports;

@@ -6,7 +6,7 @@ use mlua::{Function, Lua, LuaString, Table, Value as LuaValue};
 use serde_json::Value;
 
 use crate::events::{KernelEvent, ModelEvent, NO_ITEM};
-use crate::session::Delivery;
+use crate::session::{Delivery, UserInput};
 
 use super::{LuaResult, Shared, from_lua, options, to_lua};
 
@@ -127,6 +127,16 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         /// @return nil
         fn events_deliver(_, sh, func => Function) {
             let _delivery = Delivery::begin(&sh.session);
+            super::lua_code(|| func.call::<()>(()))
+        }
+        /// Call `func`, a handler of an input that the user played, such as a
+        /// key of a MIDI controller (`midi.in`): what it changes is the
+        /// user's, as an edit of a key of the computer is. Only the runtime
+        /// calls it, as it delivers the event.
+        /// @param func function()
+        /// @return nil
+        fn events_as_user(_, sh, func => Function) {
+            let _input = UserInput::begin(&sh.session);
             super::lua_code(|| func.call::<()>(()))
         }
         /// The change events of the edits pushed until now (`flush`), taken
