@@ -248,8 +248,8 @@ the same data, for the next report.
   The checks of the sound system, the input, dropouts and MIDI say so,
   and the checks of the plugins and the environment run.
 - `--audio auto` (or another sound system), or `--output <name>`, opens
-  the output device and makes sound while it runs. It does not open the
-  input.
+  the output device and the MIDI ports, and makes sound while it runs.
+  It does not open the input.
 - `--record`, or `--input <name>`, opens the input device too.
 
 Other scripts get the null backend. The exit status is 1 if a check failed.
