@@ -16,6 +16,9 @@ impl Session {
     }
 
     pub(crate) fn flush(&mut self) {
+        if self.dry_running() {
+            return;
+        }
         self.engine.handle.collect_garbage();
         self.collect_take();
         if !self.doc.dirty {
@@ -43,7 +46,7 @@ impl Session {
     /// ([`Document::checkpoint`](super::Document::checkpoint)).
     pub(crate) fn checkpoint(&mut self) {
         // A trial's edits are one step, made when it ends.
-        if self.audition.in_trial() {
+        if self.audition.in_trial() || self.dry_running() {
             return;
         }
         // A state that a plugin holds now belongs to the step that loaded it.

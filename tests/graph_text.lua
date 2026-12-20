@@ -268,3 +268,40 @@ test(":chain.link in the text of a part graph links the rack of the line at the 
     eq(#api.part_get(bass.id).devices, 0, row.what .. ": one u takes them away")
   end
 end)
+
+test(
+  "the plan of a text that removes a device names the lane that goes with it, and n leaves the project as it was",
+  function()
+    local bass = mix()
+    local eq_id = api.part_get(bass.id).devices[1]
+    local lane = api.lane_add(bass.id, { target = "param", device = eq_id, param = "b1_freq" })
+    local points = {}
+    for beat = 0, 11 do
+      points[#points + 1] = { beat, 0.5 }
+    end
+    api.lane_set_points(lane, points)
+    paw.flush()
+    api.undo_checkpoint()
+    local step = api.undo_current()
+    T.keys(":e paw://part/Bass/devices<CR>")
+    T.keys("/eq #<CR>dd/b1_freq<CR>dd:w<CR>")
+    eq(paw.ui.focused, "textbuf.plan", "the plan opens")
+    local said = {}
+    for _, line in ipairs(paw.ui.views:get("textbuf.plan").shown) do
+      said[#said + 1] = line.text
+    end
+    eq(
+      said[#said - 1] .. "|" .. said[#said],
+      'This also deletes:|  the lane "eq b1_freq" (12 points)',
+      table.concat(said, "|")
+    )
+    T.keys("n")
+    eq(#api.lane_points(lane), 12, "n: the lane is there with its points")
+    eq(api.undo_current(), step, "and the dry run made no undo step")
+    eq(write(), table.concat(said, "; "), "y applies the same plan")
+    eq(api.part_get(bass.id).devices[1], nil, "the EQ went")
+    paw.ui.focus("arrange")
+    T.keys("u")
+    eq(#api.lane_points(lane), 12, "one u brings back the lane")
+  end
+)

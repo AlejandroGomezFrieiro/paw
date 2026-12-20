@@ -58,6 +58,11 @@ pub(crate) struct GraphApplied {
     pub refused: bool,
     /// Each change, in words: `send To Reverb -9 dB to -6 dB`.
     pub changes: Vec<String>,
+    /// What the apply deletes of the data inside the part, that the
+    /// changes do not name: `the lane "synth cutoff" (12 points)`. Only a
+    /// dry run gives it: it applies the text, words what went, and puts
+    /// the project back.
+    pub losses: Vec<String>,
     /// The diagnostics of the text, with the errors of its routes. An
     /// error stops the apply.
     pub diagnostics: Vec<ChainDiagnostic>,
@@ -861,7 +866,7 @@ impl Session {
         };
         let parsed = chain_syntax::lint_text(text, &crate::chain_schema::with_device_fields(schema.clone()), Some(&context));
         let mut report =
-            GraphApplied { applied: false, stale: false, refused: true, changes: Vec::new(), diagnostics: diagnostics(text, &parsed.diagnostics), message: String::new() };
+            GraphApplied { applied: false, stale: false, refused: true, changes: Vec::new(), losses: Vec::new(), diagnostics: diagnostics(text, &parsed.diagnostics), message: String::new() };
         if !options.force && self.stale_text(id, &schema, &parsed.document)? {
             report.stale = true;
             report.message = format!("{name} changed since this text was printed: print it again, or apply with force; nothing changed");
@@ -926,6 +931,8 @@ impl Session {
         }
         report.changes.clone_from(&changes);
         if dry_run {
+            let (_, words) = self.dry_run(|session| session.part_graph_apply(id, text, GraphApplyOptions { dry_run: false, force: true }))?;
+            report.losses = words.losses;
             report.message = format!("{name}: would change {}", changes.join("; "));
             return Ok(report);
         }

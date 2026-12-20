@@ -1299,6 +1299,9 @@ local record contracts
   record PlanStep
     text: string
     quiet: boolean
+    --- A line of what the plan also deletes: shown under the changes,
+    --- under "This also deletes:", and never run.
+    loss: boolean
     run: function(state: PlanState)
   end
 
@@ -1323,6 +1326,9 @@ local record contracts
     --- lines are one text that the kernel checks as a whole. A plan with
     --- no step gives its second value as the message.
     direct: boolean
+    --- The steps change only the project: the plan runs them in a dry run
+    --- first, and lists the lanes and clips that they delete.
+    dry_run: boolean
   end
 
   record TextKind<I is TextItem, F> is Powers, TextKindInfo

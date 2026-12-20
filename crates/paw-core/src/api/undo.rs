@@ -5,6 +5,7 @@ use std::path::Path;
 use crate::clipfile::Clip as ClipFile;
 use crate::history::StateId;
 use crate::model::Project;
+use crate::session::dry_run::DryRunWords;
 use crate::session::{AdjustStart, Checkpoint, UndoDiff, UndoFileOpen, UndoTreeView};
 
 use super::LuaResult;
@@ -122,6 +123,16 @@ functions! {
     fn midi2_text(_, _, path: String) -> String {
         Ok(crate::clipfile::text(&crate::clipfile::decode(&read_file(&path)?).lua()?))
     }
+    /// Start a dry run. Each edit after it is put back by `dry_run_end`,
+    /// and while the run is open, the engine and the undo history see none
+    /// of them. A plan uses it to find what an apply would delete. A dry run
+    /// is never inside another, and it is an error to start one then.
+    fn dry_run_begin(_, sh) -> () { sh.session.borrow_mut().dry_run_begin().lua() }
+    /// End the dry run: the project is put back as `dry_run_begin` found it,
+    /// with no event, no undo label and no mark of a change. It gives what
+    /// the edits changed, in words, and the lanes and clips that they
+    /// deleted.
+    fn dry_run_end(_, sh) -> DryRunWords { Ok(sh.session.borrow_mut().dry_run_end()) }
     /// Give a name to the open step. The first name wins. nil removes a name
     /// given while the step changed nothing.
     fn undo_label(_, sh, text: Option<String>) -> () {

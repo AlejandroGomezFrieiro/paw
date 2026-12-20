@@ -855,6 +855,7 @@ local record contracts
   record PlanStep
     text: string
     quiet: boolean
+    loss: boolean
     run: function(state: PlanState)
   end
 
@@ -867,6 +868,7 @@ local record contracts
     static: boolean
     hint: string
     direct: boolean
+    dry_run: boolean
   end
 
   record TextKind<I is TextItem, F> is Powers, TextKindInfo

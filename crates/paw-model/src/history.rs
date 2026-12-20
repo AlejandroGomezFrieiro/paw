@@ -82,6 +82,15 @@ impl<T> State<T> {
     }
 }
 
+/// The name, the keys and the edit mark of the open step of a
+/// [`History`], as a dry run keeps them.
+#[derive(Clone, Debug, Default)]
+pub struct OpenStep {
+    label: Option<String>,
+    edited: bool,
+    keys: Option<String>,
+}
+
 #[expect(clippy::struct_excessive_bools, reason = "independent flags, each set by its own event")]
 pub struct History<T> {
     states: BTreeMap<StateId, State<T>>,
@@ -379,6 +388,19 @@ impl<T: Clone> History<T> {
         let keys = self.pending_keys.as_deref().unwrap_or("no keys");
         let label = self.pending_label.as_deref().unwrap_or("no label");
         format!("{keys} ({label})")
+    }
+
+    /// The name and the keys of the open step, and whether it has an
+    /// edit: a dry run keeps them and puts them back.
+    pub fn open_step(&self) -> OpenStep {
+        OpenStep { label: self.pending_label.clone(), edited: self.step_edited, keys: self.pending_keys.clone() }
+    }
+
+    /// Put back the open step as [`History::open_step`] gave it.
+    pub fn set_open_step(&mut self, step: OpenStep) {
+        self.pending_label = step.label;
+        self.step_edited = step.edited;
+        self.pending_keys = step.keys;
     }
 
     /// Forget the labels gathered for a step that changed nothing.

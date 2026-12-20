@@ -191,6 +191,9 @@ tb.kind(
       for _, change in ipairs(dry.changes) do
         steps[#steps + 1] = {text = change}
       end
+      for _, loss in ipairs(dry.losses) do
+        steps[#steps + 1] = {text = loss, loss = true}
+      end
       steps[#steps + 1] = {
         text = "apply " .. ctx.target,
         quiet = true,

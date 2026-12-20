@@ -666,3 +666,22 @@ fn a_dry_run_names_each_move_and_no_band_that_the_text_did_not_touch() {
     assert_eq!(dry.changes.len(), 1, "one move:\n{reordered}\n{:?}", dry.changes);
     assert!(dry.changes[0].starts_with(&format!("moved gain #{gain} before eq #")), "{:?}", dry.changes);
 }
+
+#[test]
+fn a_dry_run_names_the_lane_a_removed_device_takes_and_leaves_the_project_and_the_engine_as_they_were() {
+    let Mix { mut session, bass, .. } = mix();
+    let eq = session.doc.project.part(bass).expect("Bass").devices()[0].id;
+    let lane = session.lane_add(bass, serde_json::from_value(json!({ "target": "param", "device": eq, "param": "b1_freq" })).expect("lane options")).expect("a lane");
+    session.lane_set_points(lane, (0..12).map(|beat| (f64::from(beat), 0.5)).collect(), false).expect("points");
+    session.flush();
+    session.checkpoint();
+    let text = session.part_graph_text(bass).expect("a text");
+    let without = edited(&text, &[("  eq #5\n", ""), ("\"eq b1_freq\" -> #5.b1_freq\n", "")]);
+    let (project, events, edits) = (session.doc.project.clone(), session.doc.events.len(), session.doc.changes());
+    let dry = session.part_graph_apply(bass, &without, GraphApplyOptions { dry_run: true, force: true }).expect("a dry run");
+    assert!(!dry.applied && !dry.refused, "{dry:?}");
+    assert_eq!(dry.losses, ["the lane \"eq b1_freq\" (12 points)"], "{dry:?}");
+    assert!(std::sync::Arc::ptr_eq(&session.doc.project.parts[0], &project.parts[0]), "the project is as it was");
+    assert_eq!((session.doc.events.len(), session.doc.changes(), session.doc.dirty), (events, edits, false), "no event, no edit and no dirty mark");
+    assert!(!session.doc.undo.history.step_named(), "no undo label");
+}

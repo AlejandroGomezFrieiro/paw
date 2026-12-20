@@ -2219,6 +2219,15 @@ local record schema
     moved: boolean
   end
 
+  --- What a dry run changed: its words, and what it deleted of the data
+  --- inside the parts (see [`StepWords::losses`]).
+  record DryRunWords
+    --- Each change, in words: `removed Synth from Lead and its lane "synth cutoff" (12 points)`.
+    changes: {string}
+    --- Each lane and clip that the run deleted: `the lane "synth cutoff" (12 points)`.
+    losses: {string}
+  end
+
   --- A message of an edit, and whether it is a warning.
   record EditNotice
     text: string
@@ -2625,6 +2634,11 @@ local record schema
     --- The diagnostics of the text, with the errors of its routes. An
     --- error stops the apply.
     diagnostics: {ChainDiagnostic}
+    --- What the apply deletes of the data inside the part, that the
+    --- changes do not name: `the lane "synth cutoff" (12 points)`. Only a
+    --- dry run gives it: it applies the text, words what went, and puts
+    --- the project back.
+    losses: {string}
     --- What the apply did, or why it changed nothing, in one line:
     --- `Bass: output Master to Drums`, `Bass: no change`.
     message: string
@@ -7409,6 +7423,7 @@ local record schema
     type DirEntry = DirEntry
     type DiskSpace = DiskSpace
     type Done = Done
+    type DryRunWords = DryRunWords
     type EditNotice = EditNotice
     type EditedClip = EditedClip
     type EngineInfo = EngineInfo

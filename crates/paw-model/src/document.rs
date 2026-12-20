@@ -44,6 +44,8 @@ pub mod controls;
 mod devices;
 #[cfg(test)]
 mod device_rewrite_tests;
+mod dry_run;
+pub use dry_run::DryMark;
 mod freezes;
 mod graph;
 mod chain;

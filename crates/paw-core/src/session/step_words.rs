@@ -43,6 +43,30 @@ impl StepWords {
         words
     }
 
+    /// What the change from `before` to `after` deleted of the data inside
+    /// the parts: each lane with its points and each clip with its notes,
+    /// also those of a part that went. A part or a device that went is not
+    /// a loss here: the plan of the change names it.
+    pub(crate) fn losses(before: &Project, after: &Project) -> Vec<String> {
+        let parts_after: HashMap<Id, &Arc<Part>> = after.all_parts().map(|part| (part.id(), part)).collect();
+        let clips_after: BTreeSet<Id> = after.all_parts().flat_map(|part| part.clips.iter().map(|clip| clip.id)).collect();
+        let mut losses = Vec::new();
+        for was in before.all_parts() {
+            let now = parts_after.get(&was.id()).copied();
+            if now.is_some_and(|now| Arc::ptr_eq(now, was)) {
+                continue;
+            }
+            let lanes: Vec<&Arc<Lane>> = match now {
+                Some(now) => gone_lanes(was, now),
+                None => was.curve_lanes().collect(),
+            };
+            losses.extend(lanes.into_iter().map(|lane| format!("the lane {}", lane_words(lane))));
+            let clips = was.clips.iter().filter(|clip| !clips_after.contains(&clip.id));
+            losses.extend(clips.map(|clip| format!("the clip {}{}", clip_name(clip), note_count(clip))));
+        }
+        losses
+    }
+
     /// The words as one line: three phrases at most, then a count of the
     /// rest. `None` when the step changed nothing.
     pub(crate) fn text(&self) -> Option<String> {
@@ -411,6 +435,12 @@ mod tests {
     /// and a lane of 12 points on the cutoff of the synth, then the same
     /// project changed by `edit`.
     fn step(names: &[&str], edit: impl FnOnce(&mut Project)) -> StepWords {
+        let (before, after) = states(names, edit);
+        StepWords::of(&before, &after)
+    }
+
+    /// The two states of [`step`].
+    fn states(names: &[&str], edit: impl FnOnce(&mut Project)) -> (Project, Project) {
         let mut before = project(names);
         let part = Arc::make_mut(&mut before.parts[0]);
         part.devices_mut().expect("a part has devices").extend([device(10, "synth"), device(12, "limiter")]);
@@ -418,7 +448,30 @@ mod tests {
         part.add_lane(lane, &Target::Param { device: 10, param: "cutoff".into() });
         let mut after = before.clone();
         edit(&mut after);
-        StepWords::of(&before, &after)
+        (before, after)
+    }
+
+    #[test]
+    fn the_losses_of_a_step_are_the_lanes_and_clips_that_went_with_their_part_or_device() {
+        type Edit = fn(&mut Project);
+        let lane = "the lane \"synth cutoff\" (12 points)";
+        let rows: [(&str, Edit, &[&str]); 3] = [
+            ("a renamed part", |p| Arc::make_mut(&mut p.parts[0]).name = "Low".into(), &[]),
+            (
+                "a removed device with a lane",
+                |p| {
+                    let part = Arc::make_mut(&mut p.parts[0]);
+                    part.devices_mut().expect("devices").retain(|device| device.id != 10);
+                    part.drop_lanes_of(10);
+                },
+                &[lane],
+            ),
+            ("a removed part", |p| drop(p.parts.remove(0)), &[lane]),
+        ];
+        for (what, edit, want) in rows {
+            let (before, after) = states(&["Bass", "Drums"], edit);
+            assert_eq!(StepWords::losses(&before, &after), want, "{what}");
+        }
     }
 
     #[test]
