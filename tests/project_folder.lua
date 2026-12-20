@@ -239,7 +239,11 @@ test(
     eq(files["parts/Bass/devices.chain"], true, "the bass part too")
     eq(files["parts/Keys/devices.chain"], false, "the chain does not")
     T.keys("<Esc>:w<CR>")
-    eq(paw.ui.message.text, "wrote riff.midi2", "only the clip's file (its part.json and project.toml did not change)")
+    eq(
+      paw.ui.message.text,
+      "wrote riff.midi2; Bass has changes that are not saved: `:wa` saves it",
+      "only the clip's file (its part.json and project.toml did not change), and the part that is not saved"
+    )
     files = {}
     for _, f in ipairs(api.project_files()) do
       files[f.path] = f.modified
@@ -266,6 +270,52 @@ test(
     eq(files["parts/Bass/devices.chain"], false, "redone: as on the disk")
   end
 )
+
+test(":w in the piano roll of one part leaves each other part as it was saved until :wa", function()
+  fresh()
+  local horns = api.part_add({ name = "Horns" })
+  local tuba = api.part_add({ name = "Tuba" })
+  local riff =
+    api.clip_add(api.part_add({ name = "Tromb" }), { name = "riff", start = 0, length = 4, notes = notes(0) })
+  api.undo_checkpoint()
+  local dir = folder("closed")
+  paw.project.save(dir)
+  api.clip_add(horns, { name = "h1", start = 4, length = 4, notes = notes(1) })
+  api.clip_add(tuba, { name = "low", start = 0, length = 4, notes = notes(2) })
+  api.clip_note_set(riff, 1, { velocity = 50 })
+  api.undo_checkpoint()
+  paw.ui.views:get("pianoroll"):edit(paw.clip(riff))
+  paw.flush()
+  local function clips_on_disk()
+    local out = {}
+    for _, part in ipairs(api.project_read(dir).parts) do
+      out[part.name] = #part.clips
+    end
+    return out
+  end
+  T.keys(":w<CR>")
+  eq(
+    paw.ui.message.text,
+    "wrote riff.midi2; 2 parts have changes that are not saved: `:wa` saves them",
+    ":w counts the parts"
+  )
+  eq(T.exists(dir .. "/parts/Horns/lanes/Notes/takes/1/h1.midi2"), false, "no file of Horns is written")
+  eq(clips_on_disk(), { Horns = 0, Tromb = 1, Tuba = 0 }, "the folder opens with Horns and Tuba as they were saved")
+  local quits, real = 0, api.quit
+  api.quit = function() quits = quits + 1 end
+  T.after(function() api.quit = real end)
+  T.keys(":q<CR>:q<CR>")
+  eq(quits, 0, ":q closes the piano roll, and in the last window it refuses")
+  eq(
+    T.last_message(),
+    "2 parts have changes that are not saved (Horns, Tuba): `:wa` saves them, `:q!` quits without them",
+    ":q names the parts"
+  )
+  T.keys(":wa<CR>")
+  eq(clips_on_disk(), { Horns = 1, Tromb = 1, Tuba = 1 }, ":wa writes them")
+  T.keys(":q<CR>")
+  eq(quits, 1, ":q quits")
+end)
 
 test("a clip file from outside is referred to until its first edit, which makes a copy that undo takes back", function()
   fresh()

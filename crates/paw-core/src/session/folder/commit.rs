@@ -246,27 +246,28 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
 }
 
 /// The files of `layout` that a save of `paths` (paths in the folder `dir`)
-/// writes: those, each file not on the disk yet that a file written names
-/// (the project file names all, a `part.json` the files in its folder).
+/// writes: a closed set. It holds `paths`, each new file (a file that is
+/// not on the disk) that a file of the set names, and the file that names
+/// each new file of the set, up to `project.toml` ([`parent_file`]). So a
+/// file of the project on the disk names each file that the save writes.
 pub(crate) fn files_to_save(dir: &Path, layout: &Layout, paths: &[PathBuf]) -> BTreeSet<PathBuf> {
-    let mut only: BTreeSet<PathBuf> = paths.iter().cloned().collect();
-    loop {
-        let more: Vec<PathBuf> = layout
-            .files
-            .keys()
-            .filter(|rel| !only.contains(*rel) && !dir.join(rel).exists())
-            .filter(|rel| {
-                only.iter().any(|o| {
-                    o.as_os_str() == PROJECT_FILE
-                        || (o.file_name().is_some_and(|n| n == PART_FILE) && o.parent().is_some_and(|f| rel.starts_with(f)))
-                })
-            })
-            .cloned()
-            .collect();
-        if more.is_empty() {
-            break;
+    let new: BTreeSet<&Path> = layout.files.keys().map(PathBuf::as_path).filter(|rel| !dir.join(rel).exists()).collect();
+    let mut new_children: HashMap<PathBuf, Vec<&Path>> = HashMap::new();
+    for rel in &new {
+        if let Some(parent) = parent_file(rel) {
+            new_children.entry(parent).or_default().push(rel);
         }
-        only.extend(more);
+    }
+    let mut only: BTreeSet<PathBuf> = paths.iter().cloned().collect();
+    let mut queue: Vec<PathBuf> = paths.to_vec();
+    while let Some(rel) = queue.pop() {
+        let children = new_children.get(&rel).into_iter().flatten().map(|child| child.to_path_buf());
+        let parent = new.contains(rel.as_path()).then(|| parent_file(&rel)).flatten().filter(|parent| layout.files.contains_key(parent));
+        for more in children.chain(parent) {
+            if only.insert(more.clone()) {
+                queue.push(more);
+            }
+        }
     }
     only
 }

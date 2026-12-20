@@ -257,6 +257,79 @@ pub(crate) fn project_file(path: &Path) -> PathBuf {
     }
 }
 
+/// The file that names the file at `rel`, a path in a project folder. The
+/// chain is a clip file, `take.json`, `lane.json`, `part.json`, then the
+/// `nest.toml` of a part of a nest, then `project.toml`. A state file
+/// beside `devices.chain` has `devices.chain`, and `devices.chain` and a
+/// cue file have `part.json`. A file at the top of the folder or of a
+/// nest has `project.toml` or its `nest.toml`. `None` for `project.toml`
+/// and for the `nest.toml` of a nest in `unused/nests/`: no file names
+/// them.
+pub(crate) fn parent_file(rel: &Path) -> Option<PathBuf> {
+    if rel.as_os_str() == PROJECT_FILE {
+        return None;
+    }
+    let (root, below) = nest_of(rel);
+    let head = if root.as_os_str().is_empty() { PathBuf::from(PROJECT_FILE) } else { root.join(NEST_FILE) };
+    if below == Path::new(NEST_FILE) && !root.as_os_str().is_empty() {
+        return root.starts_with(NESTS_DIR).then(|| PathBuf::from(PROJECT_FILE));
+    }
+    Some(match part_folder_of(below) {
+        Some((folder, in_part)) => parent_in_part(&root.join(folder), in_part, head),
+        None => head,
+    })
+}
+
+/// The folder of the nest that holds `rel` (`nests/<name>`, or
+/// `unused/nests/<name>`), or an empty path for a file of the song, and
+/// the path of `rel` in that folder.
+fn nest_of(rel: &Path) -> (PathBuf, &Path) {
+    for top in [Path::new(NESTS_DIR).to_path_buf(), Path::new(UNUSED_DIR).join(NESTS_DIR)] {
+        if let Ok(in_nests) = rel.strip_prefix(&top) {
+            let mut parts = in_nests.components();
+            if let Some(name) = parts.next() {
+                return (top.join(name), parts.as_path());
+            }
+        }
+    }
+    (PathBuf::new(), rel)
+}
+
+/// The part folder that holds `rel` (`parts/<name>` or `master`), a path
+/// in the song or in a nest, and the path of `rel` in that folder.
+fn part_folder_of(rel: &Path) -> Option<(PathBuf, &Path)> {
+    let mut parts = rel.components();
+    let first = parts.next()?.as_os_str();
+    let folder = if first == PARTS_DIR {
+        Path::new(PARTS_DIR).join(parts.next()?)
+    } else if first == MASTER_DIR {
+        PathBuf::from(MASTER_DIR)
+    } else {
+        return None;
+    };
+    let in_part = parts.as_path();
+    (!in_part.as_os_str().is_empty()).then_some((folder, in_part))
+}
+
+/// The file that names `in_part`, a path in the part folder `folder`
+/// whose `part.json` the file `head` names.
+fn parent_in_part(folder: &Path, in_part: &Path, head: PathBuf) -> PathBuf {
+    let names: Vec<&std::ffi::OsStr> = in_part.iter().collect();
+    match names.as_slice() {
+        [name] if *name == PART_FILE => head,
+        [name] if *name == CHAIN_FILE => folder.join(PART_FILE),
+        [_] => folder.join(CHAIN_FILE),
+        [lanes, _, name] if *lanes == LANES_DIR && *name == LANE_FILE => folder.join(PART_FILE),
+        [lanes, lane, takes, _, name] if *lanes == LANES_DIR && *takes == TAKES_DIR && *name == TAKE_FILE => {
+            folder.join(LANES_DIR).join(lane).join(LANE_FILE)
+        }
+        [lanes, lane, takes, take, _] if *lanes == LANES_DIR && *takes == TAKES_DIR => {
+            folder.join(LANES_DIR).join(lane).join(TAKES_DIR).join(take).join(TAKE_FILE)
+        }
+        _ => folder.join(PART_FILE),
+    }
+}
+
 /// Whether `rel` is a file of a clip's own in a part folder: in its
 /// `clips/` (the cues), or in the folder of a take, but not the take's
 /// `take.json`.
@@ -301,6 +374,33 @@ mod tests {
         ];
         for (path, what) in cases {
             assert_eq!(what_of(Path::new(path)), what, "{path}");
+        }
+    }
+
+    #[test]
+    fn each_file_has_the_file_that_names_it_as_its_parent() {
+        let cases = [
+            ("project.toml", None),
+            ("meta.json", Some("project.toml")),
+            ("linked/notes/a.midi2", Some("project.toml")),
+            ("parts/Keys/part.json", Some("project.toml")),
+            ("parts/Keys/devices.chain", Some("parts/Keys/part.json")),
+            ("parts/Keys/1-synth.state", Some("parts/Keys/devices.chain")),
+            ("parts/Keys/clips/hit.midi2", Some("parts/Keys/part.json")),
+            ("parts/Keys/lanes/Notes/lane.json", Some("parts/Keys/part.json")),
+            ("parts/Keys/lanes/Notes/takes/1/take.json", Some("parts/Keys/lanes/Notes/lane.json")),
+            ("parts/Keys/lanes/Notes/takes/1/riff.midi2", Some("parts/Keys/lanes/Notes/takes/1/take.json")),
+            ("master/part.json", Some("project.toml")),
+            ("master/devices.chain", Some("master/part.json")),
+            ("nests/Bridge/nest.toml", Some("project.toml")),
+            ("nests/Bridge/meta.json", Some("nests/Bridge/nest.toml")),
+            ("nests/Bridge/parts/Pad/part.json", Some("nests/Bridge/nest.toml")),
+            ("nests/Bridge/master/lanes/Notes/lane.json", Some("nests/Bridge/master/part.json")),
+            ("unused/nests/Old/nest.toml", None),
+            ("unused/nests/Old/parts/Pad/part.json", Some("unused/nests/Old/nest.toml")),
+        ];
+        for (path, parent) in cases {
+            assert_eq!(parent_file(Path::new(path)), parent.map(PathBuf::from), "{path}");
         }
     }
 

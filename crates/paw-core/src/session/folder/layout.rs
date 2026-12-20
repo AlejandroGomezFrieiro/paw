@@ -94,8 +94,10 @@ const MIX_META: [&str; 3] = ["vca", "group_head", "vcas"];
 
 pub(super) struct Writer<'a> {
     pub layout: Layout,
-    /// The file that holds each set of clip bytes already written: repeats
-    /// of a part share one.
+    /// The file that holds each set of clip bytes already written in the
+    /// part folder of now: repeats in a part share one. A part shares no
+    /// file with another part, so that the file that names a file is the
+    /// one that `kinds::parent_file` gives.
     written: HashMap<Vec<u8>, PathBuf>,
     pub dir: &'a Path,
     pub home: &'a Home,
@@ -116,6 +118,7 @@ impl Writer<'_> {
         self.layout
             .part_folders
             .insert(part.id(), folder.to_path_buf());
+        self.written.clear();
         let mut taken = BTreeSet::new();
         let mut entry = part.clone();
         entry.retain_devices(|_| false);

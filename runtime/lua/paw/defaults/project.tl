@@ -153,6 +153,45 @@ local function file_names(list: {string}): string
   return table.concat(names, ", ")
 end
 
+--- The names of the parts of a project kept in a folder that have a file
+--- that differs from the disk, in the order of the files.
+local function unsaved_parts(): {string}
+  local seen: {integer: boolean} = {}
+  local names: {string} = {}
+  for _, f in ipairs(api.project_files()) do
+    if f.modified and f.part and not seen[f.part] then
+      seen[f.part] = true
+      names[#names + 1] = api.part_get(f.part).name
+    end
+  end
+  return names
+end
+
+--- The parts in `names` as the subject of "changes that are not saved":
+--- `Horns has`, or `3 parts have`, with the first three names when
+--- `listed`.
+local function parts_unsaved(names: {string}, listed: boolean): string
+  if #names == 1 then
+    return names[1] .. " has changes that are not saved"
+  end
+  local list = ""
+  if listed then
+    local shown = table.concat(names, ", ", 1, math.min(#names, 3))
+    list = #names > 3 and string.format(" (%s and %d more)", shown, #names - 3) or " (" .. shown .. ")"
+  end
+  return string.format("%d parts have changes that are not saved%s", #names, list)
+end
+
+--- What a write of some files says: `text`, and the parts that still have
+--- changes that are not saved.
+local function after_write(text: string): string
+  local names = unsaved_parts()
+  if #names == 0 then
+    return text
+  end
+  return text .. "; " .. parts_unsaved(names, false) .. ": `:wa` saves " .. (#names == 1 and "it" or "them")
+end
+
 --- Say what a save wrote, then, once, the files that it reads from outside
 --- its folder.
 local function saved_message(saved: string, note?: string)
@@ -192,9 +231,9 @@ local function write(ctx: Context, bang: boolean): Result
       return paw.notify(messages.reason(written as string), "error")
     end
     if #written == 0 then
-      return paw.notify("nothing to write: " .. file_names(files) .. " are as on the disk")
+      return paw.notify(after_write("nothing to write: " .. file_names(files) .. " are as on the disk"))
     end
-    return paw.notify(string.format("wrote %s", file_names(written)))
+    return paw.notify(after_write("wrote " .. file_names(written)))
   end
   -- A relative name goes beside the project, or to the folder `:cd` set.
   if path then
@@ -722,6 +761,13 @@ command(
   "quit",
   function()
     if paw.project.unsaved() then
+      local names = unsaved_parts()
+      if #names > 0 then
+        local them = #names == 1 and "it" or "them"
+        return paw.notify(
+          parts_unsaved(names, true) .. ": `:wa` saves " .. them .. ", `:q!` quits without " .. them, "error"
+        )
+      end
       return paw.notify("the project has unsaved work: `:w` saves it, `:q!` quits without it", "error")
     end
     api.quit(0)

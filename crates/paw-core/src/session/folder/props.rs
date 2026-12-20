@@ -1,6 +1,7 @@
 //! Property tests of the project folder: a project saved as a folder in
 //! memory and read again.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use proptest::collection::vec;
@@ -8,7 +9,7 @@ use proptest::prelude::*;
 use serde_json::json;
 
 use super::tests::{canonical, files_of};
-use super::{Home, read_from};
+use super::{Home, Layout, OwnWrites, PROJECT_FILE, SaveFolder, commit, files_to_save, layout, read, read_from};
 use crate::model::{Clip, ClipContent, NestId, Note, Part, Project};
 use crate::session::project_files::MemoryFiles;
 
@@ -90,8 +91,84 @@ pub(super) fn project() -> impl Strategy<Value = Project> {
     })
 }
 
+/// A change of a project: a clip added to some of its parts, and maybe a
+/// new part of the song after the others. The first clip of a part that
+/// had none makes its first lane.
+fn changed(before: &Project, added: &[Option<ClipPlan>], new_part: Option<PartPlan>) -> Project {
+    let mut after = before.clone();
+    let ids = 1000..;
+    for ((part, plan), id) in after.parts.iter_mut().zip(added).zip(ids) {
+        if let Some(plan) = plan.clone() {
+            Arc::make_mut(part).clips.push(midi_clip(id, plan));
+        }
+    }
+    if let Some((name, volume, pan, mute, solo, clips)) = new_part {
+        let mut part = Part::new(2000).with_volume(volume).with_pan(pan).with_mute(mute).with_solo(solo);
+        part.name = name;
+        part.clips = clips.into_iter().zip(2001..).map(|(plan, id)| midi_clip(id, plan)).collect::<Vec<_>>().into();
+        after.parts.push(Arc::new(part));
+    }
+    after
+}
+
+/// Each part of `project`, the master and the masters of its nests too,
+/// by id, as JSON that compares two reads of one part.
+fn parts_by_id(project: &Project) -> std::collections::BTreeMap<u64, serde_json::Value> {
+    let mut named = project.with_lanes_fitted().into_owned();
+    named.name_notes(&Project::default());
+    named.parts.iter().chain([&named.master]).map(|part| (part.id(), serde_json::to_value(&**part).expect("a part as JSON"))).collect()
+}
+
+/// The files of the windows of `parts` (each file of their part folders)
+/// and, with `head`, `project.toml`: what `:w` in those windows asks to
+/// save.
+fn window_files(layout: &Layout, parts: &[u64], head: bool) -> Vec<PathBuf> {
+    let folders: Vec<&PathBuf> = parts.iter().filter_map(|id| layout.part_folders.get(id)).collect();
+    layout
+        .files
+        .keys()
+        .filter(|rel| folders.iter().any(|folder| rel.starts_with(folder)) || (head && rel.as_os_str() == PROJECT_FILE))
+        .cloned()
+        .collect()
+}
+
 proptest! {
     #![proptest_config(paw_test_support::proptest_config())]
+
+    /// A save of the files of some windows writes a closed set: the folder
+    /// reads back with each part as before the change or as after it, and
+    /// a file of the project names each file that the save wrote.
+    #[test]
+    fn a_save_of_some_files_leaves_each_part_whole_and_each_file_it_wrote_named(
+        before in project(),
+        added in vec(prop::option::of(clip_plan()), 8),
+        new_part in prop::option::of(part_plan()),
+        windows in vec(any::<bool>(), 9),
+        head in any::<bool>(),
+    ) {
+        let after = changed(&before, &added, new_part);
+        after.validate().expect("the change makes a valid project");
+        let scratch = paw_test_support::scratch("save-some");
+        let dir = scratch.path();
+        let transport = json!({ "tempo": 1 });
+        let lay = |project: &Project| layout(project, &transport, None, &SaveFolder::on_disk(dir, &Home::default())).expect("a layout");
+        commit(dir, &lay(&before), None, &OwnWrites::default()).expect("the first save");
+        let later = lay(&after);
+        let ids: Vec<u64> = after.parts.iter().chain([&after.master]).map(|part| part.id()).collect();
+        let parts: Vec<u64> = ids.iter().zip(&windows).filter(|(_, window)| **window).map(|(id, _)| *id).collect();
+        let only = files_to_save(dir, &later, &window_files(&later, &parts, head));
+        let done = commit(dir, &later, Some(&only), &OwnWrites::default()).expect("the save of some files");
+        let read = read(&Home::default(), dir).expect("the folder reads");
+        prop_assert!(read.problems.is_empty(), "{:?}", read.problems);
+        let (old, new) = (parts_by_id(&before), parts_by_id(&after));
+        for (id, part) in parts_by_id(&read.project) {
+            prop_assert!(old.get(&id) == Some(&part) || new.get(&id) == Some(&part), "part {id} is neither as before nor as after");
+        }
+        let named = lay(&read.project);
+        for rel in done.written.iter().filter(|rel| rel.components().count() > 1) {
+            prop_assert!(named.files.contains_key(rel), "{} is written, but no file of the folder names it", rel.display());
+        }
+    }
 
     /// A project saved as a folder reads back with no problem as the same
     /// project, and a save of what was read gives the same bytes.
