@@ -32,9 +32,11 @@ use crate::model::Id;
 use crate::sync::install;
 
 mod load_test;
+mod need;
 use load_test::LoadTest;
 
-/// How many plugins are made at the same time.
+/// How many plugins are made at the same time, until a profile of the
+/// machine sets it.
 const AT_ONCE: usize = 4;
 
 /// Longer than any plugin is let take to be made and load its state: the
@@ -49,15 +51,31 @@ pub(super) enum Load {
     Failed(LoadFailure),
 }
 
-#[derive(Default)]
 pub(super) struct Loads {
     /// Whether devices are made apart (see [`Session::set_load_apart`]).
     pub on: bool,
+    /// How many devices are made at the same time.
+    at_once: usize,
+    /// The part under the cursor of the instance: its instruments load
+    /// before the instruments of other parts.
+    cursor_part: Option<Id>,
     /// By id, which is also the order they were added in.
     pub devices: BTreeMap<Id, Load>,
     /// What tests asked of devices that load, by id. An entry goes with
     /// the load: a device made again starts with none.
     tests: BTreeMap<Id, LoadTest>,
+}
+
+impl Default for Loads {
+    fn default() -> Self {
+        Self {
+            on: false,
+            at_once: AT_ONCE,
+            cursor_part: None,
+            devices: BTreeMap::new(),
+            tests: BTreeMap::new(),
+        }
+    }
 }
 
 impl Loads {
@@ -178,14 +196,8 @@ impl Session {
             .values()
             .filter(|load| matches!(load, Load::Starting(_)))
             .count();
-        let waiting: Vec<Id> = self
-            .loads
-            .devices
-            .iter()
-            .filter(|(_, load)| matches!(load, Load::Queued))
-            .map(|(id, _)| *id)
-            .take(AT_ONCE.saturating_sub(running))
-            .collect();
+        let mut waiting = self.waiting_by_need();
+        waiting.truncate(self.loads.at_once.saturating_sub(running));
         for id in waiting {
             if let Some(failure) = self.start_load(id) {
                 failed.push((id, failure));
@@ -554,6 +566,78 @@ mod tests {
         fn start(&self, _: f32, _: usize, _: Option<Vec<u8>>, _: StartTest, _: &dyn Spawner) -> Option<Box<dyn Starting>> {
             Some(Box::new(Broken))
         }
+    }
+
+    /// A load that never ends.
+    struct Endless;
+
+    impl Starting for Endless {
+        fn poll(&mut self) -> Option<Result<Instance, LoadFailure>> {
+            None
+        }
+
+        fn wait(&mut self, _limit: Duration) -> bool {
+            false
+        }
+    }
+
+    /// A factory that writes its kind in `started` at each start.
+    struct Starts(DeviceInfo, Rc<RefCell<Vec<String>>>);
+
+    impl DeviceFactory for Starts {
+        fn info(&self) -> &DeviceInfo {
+            &self.0
+        }
+        fn create(&self, _sample_rate: f32, _max_block: usize) -> Result<Instance> {
+            Ok(Instance { device: Box::new(Silent), controller: None })
+        }
+        fn starts_apart(&self) -> bool {
+            true
+        }
+        fn start(&self, _: f32, _: usize, _: Option<Vec<u8>>, _: StartTest, _: &dyn Spawner) -> Option<Box<dyn Starting>> {
+            self.1.borrow_mut().push(self.0.kind.clone());
+            Some(Box::new(Endless))
+        }
+    }
+
+    #[test]
+    fn devices_load_in_the_order_that_the_song_needs_them() {
+        use paw_engine::device::Category;
+        let started = Rc::new(RefCell::new(Vec::new()));
+        let mut registry = Registry::with_builtins();
+        let parts = [
+            ("muted", Category::Instrument, Some(0.0)),
+            ("none", Category::Instrument, None),
+            ("later", Category::Instrument, Some(16.0)),
+            ("cursor", Category::Instrument, Some(64.0)),
+            ("soon", Category::Instrument, Some(4.0)),
+            ("playing", Category::Instrument, Some(1.0)),
+            ("fx", Category::Effect, None),
+        ];
+        for (kind, category, _) in parts {
+            let info = DeviceInfo { kind: kind.into(), category, ..Default::default() };
+            registry.register(Rc::new(Starts(info, started.clone())));
+        }
+        let mut session = Session::for_test(BackendChoice::Step, registry);
+        session.set_load_apart(true);
+        session.loads.at_once = 0;
+        for (kind, _, clip) in parts {
+            let part = session.doc.part_add(PartOpts::default()).unwrap();
+            session.device_add(part, kind, Default::default()).unwrap();
+            if let Some(start) = clip {
+                session.clip_add(part, crate::session::ClipOpts { start, length: Some(4.0), ..Default::default() }).unwrap();
+            }
+            match kind {
+                "muted" => session.doc.project.part_mut(part).unwrap().set_mute(true),
+                "cursor" => session.set_load_cursor(Some(part)),
+                _ => {}
+            }
+        }
+        session.flush();
+        session.seek(2.0);
+        session.loads.at_once = 10;
+        session.poll_loads();
+        assert_eq!(*started.borrow(), ["fx", "cursor", "playing", "soon", "later", "none", "muted"]);
     }
 
     #[test]
