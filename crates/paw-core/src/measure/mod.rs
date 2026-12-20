@@ -118,7 +118,12 @@ impl Job {
     /// thread of a project's span runs, this serves what it asks.
     fn join(mut self, session: &RefCell<Session>) -> Result<Value> {
         if let Some(waits) = &self.waits {
-            let late = waits.borrow_mut().run_out();
+            let mut waits = waits.borrow_mut();
+            session.borrow_mut().prepare(&mut waits, true);
+            if waits.preparation().is_some() {
+                bail!("a device of the measurement is still loading");
+            }
+            let late = waits.run_out();
             session.borrow_mut().warn_late(&late, Work::Measure);
         }
         let outcome = self
@@ -263,7 +268,7 @@ fn start_project(session: &RefCell<Session>, running: &Running, opts: &MeasureOp
 #[expect(clippy::disallowed_methods, reason = "the seconds that a measure took are a measure of work")]
 fn start_span(session: &RefCell<Session>, running: &Running, render: &RenderOpts, solo: Option<Id>) -> Result<Job> {
     let started = Instant::now();
-    let Offline { mut engine, mut handle, span, waits, start, tempo } = session.borrow_mut().offline(render)?;
+    let Offline { mut engine, mut handle, mut span, waits, start, tempo } = session.borrow_mut().offline(render)?;
     let progress = span.progress.clone();
     let token = running.enter();
     let work = session.borrow().jobs().beside(Woken::MEASURES, "measure", move || -> Outcome {

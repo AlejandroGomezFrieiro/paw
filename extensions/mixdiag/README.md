@@ -261,7 +261,8 @@ The fields of the result:
 | `sound_start`, `sound_end` | where sound starts and stops |
 | `bands` | `{ name, low, high, share }`. `share` is in dB of the whole energy: 0 dB is all of it, and -10 dB is a tenth of it |
 | `centroid` | Hz, the spectral centroid. 0 for silence |
-| `parts` | `{ id, peak, peak_at, over_at }`. `peak_at` and `over_at` are the end of the block of 512 frames that holds the peak or the first sample over full scale, about 11 ms at 48 kHz |
+| `parts` | `{ id, peak, peak_at, over_at, clips, heard }`. `peak_at` and `over_at` are the end of the block of 512 frames that holds the peak or the first sample over full scale, about 11 ms at 48 kHz. `clips` is the count of clips of the part that play in the range, and `heard` is false when a mute, a VCA or a solo elsewhere keeps the part out of the mix |
+| `soloed` | the ids of the soloed parts |
 | `series` | `hop`, `momentary`, `short_term`, `correlation`, `correlation_hop`, `mono_loss`, `sample_peak`, `true_peak`, `dc_left`, `dc_right`. Point `i` is the window that ends at `(i + 1) * hop` seconds. `-150` is silence |
 | `sample_rate`, `frames`, `seconds`, `elapsed` | the measurement |
 | `start` (beat), `end`, `tail`, `tempo`, `part`, `edits` | for a project |

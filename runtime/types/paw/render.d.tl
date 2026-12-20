@@ -31,6 +31,7 @@ local record Options
   through: {integer}
   sleep: boolean
   settle: number
+  missing: types.RenderMissing
   ffmpeg: string
   background: boolean
   format: string | boolean
@@ -63,6 +64,7 @@ local record Status
   seconds: number
   cancelling: boolean
   stage: types.RenderStage
+  needs: types.RenderNeeds
   queued: integer
 end
 local record Before

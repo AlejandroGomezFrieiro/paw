@@ -73,7 +73,7 @@ replaces it with no plan.
 | `format=` | `wav`, `flac`, `mp3`, `ogg`, `opus`, when the target has no ending, or `project` for a project folder | `wav` |
 | `level=` | with `each=region`: a level from 1, or `leaves` | every region |
 | `wait=true` | export in the foreground | |
-| `tail=`, `settle=`, `rate=`, `bits=`, `dither=`, `quality=`, `bitrate=`, `normalize=`, `loudness=`, and the tags | see Sound files | `tail=2` |
+| `tail=`, `settle=`, `missing=`, `rate=`, `bits=`, `dither=`, `quality=`, `bitrate=`, `normalize=`, `loudness=`, and the tags | see Sound files | `tail=2` |
 
 - `each=group` makes one file for each group at the top level, and one for
   each part outside a group. A part outside a group that plays into a
@@ -200,11 +200,19 @@ A range of only muted parts writes nothing, and the message says so.
 ### Progress and the result
 
 The files render one at a time, in one queue. The status line shows
-`exporting 3/12 Bass.wav 43% · Esc cancels`. When an export of many files
+`exporting 3/12 Bass.wav 43% · <Esc> asks to stop`. When an export of many files
 starts each file, a message names it, with the time that the export still
 needs at the speed of the files before it, for example `exporting 3 of 12:
-renders/stems/Bass.wav, about 4:10 left · <Esc> cancels`. `Esc` in normal mode, or
-`:export.cancel`, stops the whole queue.
+renders/stems/Bass.wav, about 4:10 left · <Esc> asks to stop`.
+
+`Esc` in normal mode asks before it stops an export of many files, for
+example `stop the export? 3 of 12 files are written, and they stay (y/n)`.
+`y` and `Enter` stop the whole queue, and the files that were written stay.
+An export of one file stops at once, and so does `:export.cancel`.
+
+When a part plays clips and has no sound in the files, for example
+because its instrument is muted, the message at the end names it, and the
+quickfix list `silent parts of the export` holds each such part.
 
 A freeze that was started renders between two files, and the export goes on
 after it. At the end, one message names the
@@ -271,6 +279,7 @@ them.
 | --- | --- |
 | `tail=2` | seconds after the end, for reverbs (default: 2) |
 | `settle=30` | seconds to wait for a plugin that is still busy at the start and after each saved state (default: 5). A plugin that is still busy then is named in a warning, and the file may miss some of its sound. |
+| `missing=` | `stop` (default) or `skip`: what the export does when a plugin does not load or a sound file is not ready. See [Before a file plays](#before-a-file-plays). |
 | `rate=44100` | the sample rate |
 | `bits=` | `16`, `24` (default) or `32` (float, WAV only) |
 | `channels=` | `stereo` (default), `mono` or `auto` (see [Mono and stereo](#mono-and-stereo)) |
@@ -638,12 +647,31 @@ The graphical window finds the render in `paw.frontend.state().modal.render`.
 - paw tells plugins when a render is offline, and gives them time to
   prepare before it starts, because many plugins load the data of a setting in the
   background and would still be silent at the end of a fast render.
-- A render waits for devices with the status `loading` (see
-  [Plugins](plugins.md#load-in-the-background)).
 - Language servers can get each render as a subject, so a delivery or
   settings check can look at each render and show diagnostics with
   fixes. A server of the mix gets the fader, pan, sends and devices of each
   part. See [Language servers and diagnostics](language-servers.md).
+
+### Before a file plays
+
+A render gets ready before it plays, and keys still work while it does.
+It makes its own copy of each plugin that loads in a helper process, it
+decodes each sound file at the sample rate of the file, and it makes each
+stretched clip. A plugin that did not load in your session is loaded
+again for the render. The status line counts what is ready, for example
+`exporting 3/12 Bass.wav getting ready 12/30`, and the file plays only
+when all of it is ready.
+
+A plugin that does not load, or a sound that isn't ready in time, stops
+the render before it writes anything. The message names the first one and
+counts the others, for example `render not started: Limiter on Bass did
+not load (it took more than 60 s), and 2 more: missing=skip renders without
+them`. A sound waits at most 120 seconds and a plugin at most 60 seconds
+when paw waits for the render, as `wait=true` does. In the background, a
+plugin has the time that its helper process gives it.
+
+With `missing=skip`, the render plays without them, and a warning names
+each of them.
 
 ### Plugins in a render
 

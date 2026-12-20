@@ -139,14 +139,15 @@ test("a plugin that hangs while it is made is stopped and keeps its saved state"
     eq(d.status, "stopped", "the device is stopped")
     local after = paw.project.save(T.scratch .. "/hang-after")
     eq(saved_states(after)[2], state, "saved when stopped: the state is kept")
-    render({ tail = 0 })
+    local stopped_peak = render({ tail = 0.2 }).peak
     local said = table.concat(paw.api.warnings(), "\n")
-    eq(said:find("did not load", 1, true) ~= nil, true, "the render leaves out the plugin that did not load: " .. said)
+    eq(said:find("did not load", 1, true), nil, "the render loads its own copy of the plugin: " .. said)
     -- Once the plugin behaves, a restart brings it in with its state.
     fx:restart()
     eq(fx:get().status ~= "stopped", true, "restarting starts it again")
     T.until_(function() return fx:get().status == "running" end, "the plugin to be made again")
     eq(fx.params[gain.key], gain.min, "with what the project had of it")
+    eq(render({ tail = 0.2 }).peak, stopped_peak, "the render of the stopped plugin had the plugin in it")
     eq(saved_states(paw.project.save(T.scratch .. "/hang-restarted"))[2] ~= nil, true, "it saves a state again")
   end)
 end)
@@ -164,9 +165,21 @@ test("rendering waits for plugins that are still loading", function()
     api.device_call(fx.id, "sandbox.hold")
     T.settle()
     eq(fx:get().status, "loading", "loading when the render starts")
+    local done = {}
+    local handler = paw.on("render.done", function(e) done[#done + 1] = e end)
+    T.after(function() paw.off(handler) end)
+    paw.render(T.scratch .. "/held.wav", { tail = 0.2, background = true })
+    T.settle()
+    local status = paw.render.status()
+    eq(
+      { status.stage, status.needs.met, status.needs.total },
+      { "preparing", 0, 1 },
+      "the render waits for its copy of the held plugin"
+    )
+    eq(#done, 0, "and plays nothing yet")
     api.device_call(fx.id, "sandbox.release")
-    local info = render({ tail = 0.2 })
-    eq(info.peak <= quiet + 1e-6, true, "the render has the plugin in it")
+    T.until_(function() return #done > 0 end, "the render to end")
+    eq(done[1].peak <= quiet + 1e-6, true, "the render has the plugin in it")
   end)
 end)
 

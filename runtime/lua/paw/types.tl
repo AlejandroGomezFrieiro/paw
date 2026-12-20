@@ -487,18 +487,39 @@ local record types is base.Types, schema.Types
     reason: SilenceReason
   end
 
+  --- What a render does now: it makes its devices and gets its sounds
+  --- ready, it plays, or it encodes the file.
   enum RenderStage
+    "preparing"
     "rendering"
     "encoding"
   end
 
-  --- The render that runs (`Session::render_status`).
+  --- A need of a render that is not met yet: a device that loads, or a
+  --- sound or a stretched clip that is not ready.
+  record RenderNeed
+    what: string
+    part: integer
+    kind: string
+  end
+
+  --- What a render that gets ready still waits for: how many needs are
+  --- met of how many, and the ones that are not met yet.
+  record RenderNeeds
+    met: integer
+    total: integer
+    waiting: {RenderNeed}
+  end
+
+  --- The render that runs (`Session::render_status`). `needs` is there
+  --- while it gets ready (stage `preparing`).
   record RenderStatus
     path: string
     fraction: number
     seconds: number
     cancelling: boolean
     stage: RenderStage
+    needs: RenderNeeds
   end
 
   -- Measuring (measure/) -------------------------------------------------------------

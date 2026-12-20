@@ -358,6 +358,8 @@ local record types is base.Types, schema.Types
     device_sleeps: integer
     left_out: {string}
     silenced: {RenderSilenced}
+    parts: {PartPeak}
+    soloed: {integer}
   end
 
   enum SilenceReason
@@ -371,8 +373,21 @@ local record types is base.Types, schema.Types
   end
 
   enum RenderStage
+    "preparing"
     "rendering"
     "encoding"
+  end
+
+  record RenderNeed
+    what: string
+    part: integer
+    kind: string
+  end
+
+  record RenderNeeds
+    met: integer
+    total: integer
+    waiting: {RenderNeed}
   end
 
   record RenderStatus
@@ -381,6 +396,7 @@ local record types is base.Types, schema.Types
     seconds: number
     cancelling: boolean
     stage: RenderStage
+    needs: RenderNeeds
   end
 
 
@@ -415,6 +431,8 @@ local record types is base.Types, schema.Types
     peak: number
     peak_at: number
     over_at: number
+    clips: integer
+    heard: boolean
   end
 
   record Measurement
@@ -451,6 +469,7 @@ local record types is base.Types, schema.Types
     centroid: number
     series: MeasureSeries
     parts: {PartPeak}
+    soloed: {integer}
     elapsed: number
     floor: number
     file: string

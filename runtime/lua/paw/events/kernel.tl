@@ -262,10 +262,23 @@ local record kernel
       kind: types.ClipJobKind
    end
 
-   --- A render that stopped: its file, and why when it failed.
+   --- A render that stopped: its file, and why when it failed. `needs` names
+   --- each need that failed when they stopped the render before it played.
    record RenderEnd is Payload
       path: string
       error: string
+      needs: {NeedFailed}
+   end
+
+   --- A need of a render that failed: a device that did not load, or a sound
+   --- that is not ready. `what` names it in words, and `part`, `device` or
+   --- `file` is where it is.
+   record NeedFailed is Payload
+      what: string
+      why: string
+      part: integer
+      device: integer
+      file: string
    end
 
    --- A project that was opened, from `path` (none for a new one).

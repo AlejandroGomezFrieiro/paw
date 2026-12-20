@@ -151,7 +151,7 @@ Each plugin runs in a helper process, which is the `paw` program started again.
 - When the plugin is ready, it gets its saved state, and paw sends the event `device.ready`.
 - `:device.restart` tries a stopped device again.
 - A device with the status `loading` or `stopped` keeps the state that it had when the project opened, and a save writes that state back with no change.
-- A render waits for devices with the status `loading`, and it refuses to start if paw cannot make a device, and names the device.
+- A render loads its own copy of each plugin in the background, and it plays when each copy is ready. It refuses to start if paw cannot make a copy, and names the device. See [Before a file plays](export.md#before-a-file-plays).
 - A script run with `-l` waits for each plugin that it adds, unless it calls `paw.api.load_apart(true)`.
 
 ### Plugins that are not installed

@@ -4,11 +4,13 @@
 //! here, so that both hear the same sound.
 //!
 //! The span has two sides. The thread side ([`Span`]) brings the engine to
-//! its first frame and plays it through. When the span has plugins, it
-//! asks the main thread ([`Ask`]) to wait until the threads of the plugins
-//! are ready, at the start and at each stop for a state lane's state. The
-//! main side ([`Waits`]) holds the devices of the span and answers each
-//! ask (ADR 0111).
+//! its first frame and plays it through. It waits first until the main
+//! thread met the needs of the span ([`super::needs`], ADR 0228): its
+//! devices made apart, its sounds decoded and stretched. When the span has
+//! plugins, it then asks the main thread ([`Ask`]) to wait until the
+//! threads of the plugins are ready, at the start and at each stop for a
+//! state lane's state. The main side ([`Waits`]) holds the devices and the
+//! preparation of the span and answers each ask (ADR 0111).
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -24,6 +26,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::Channels;
+use super::needs::{Preparation, Refusal};
 use crate::clock::Agenda;
 use crate::model::Id;
 use crate::session::statelanes::{self, Settle, Settling, Stop};
@@ -99,6 +102,28 @@ pub(super) enum Ask {
     Stop(usize),
 }
 
+/// What the main thread answers to the thread of a span.
+pub(super) enum Answer {
+    /// The plugins are ready, or late: the span goes on.
+    Go,
+    /// Each need of the span is met: the span takes what its preparation
+    /// made, and plays.
+    Ready(Box<Ready>),
+    /// A need of the span failed: the span does not play, for this reason.
+    Refuse(String),
+}
+
+/// What the preparation of a span gives its thread when each need is met.
+pub(crate) struct Ready {
+    /// The messages that put the devices made apart in place of their
+    /// stand-ins, and that play the sounds that came in.
+    pub(crate) msgs: Vec<Msg>,
+    pub(crate) frames: usize,
+    pub(crate) latency: usize,
+    pub(crate) plugins: bool,
+    pub(crate) sounds: Vec<Arc<AudioData>>,
+}
+
 /// The thread side of a span: what plays its engine through.
 pub(crate) struct Span {
     pub(crate) sample_rate: u32,
@@ -120,7 +145,7 @@ pub(crate) struct Span {
     /// The thread drops it as it ends: the main thread then sees the
     /// channel closed.
     ask: Sender<Ask>,
-    answered: Receiver<()>,
+    answered: Receiver<Answer>,
     /// Tells the main loop that the span asks for its plugins, or that it
     /// ended.
     bell: paw_engine::Bell,
@@ -143,7 +168,6 @@ pub(crate) struct Span {
 pub(super) struct SpanParts {
     pub(super) sample_rate: u32,
     pub(super) frames: usize,
-    pub(super) latency: usize,
     pub(super) channels: Channels,
     pub(super) start: f64,
     pub(super) stops: Vec<Stop>,
@@ -153,22 +177,22 @@ pub(super) struct SpanParts {
     pub(super) live: LiveDevices,
     pub(super) settle: Duration,
     pub(super) bell: paw_engine::Bell,
-    pub(super) sounds: Vec<Arc<AudioData>>,
+    pub(super) preparation: Preparation,
 }
 
 /// The two sides of a new span: the thread side, and the main side with
-/// the devices of the span.
+/// the devices and the preparation of the span.
 pub(super) fn sides(parts: SpanParts) -> (Span, Waits) {
-    let SpanParts { sample_rate, frames, latency, channels, start, stops, devices, parts, soloed, live, settle, bell, sounds } = parts;
+    let SpanParts { sample_rate, frames, channels, start, stops, devices, parts, soloed, live, settle, bell, preparation } = parts;
     let (ask, asks) = std::sync::mpsc::channel();
     let (answers, answered) = std::sync::mpsc::channel();
     let span = Span {
         sample_rate,
         frames,
-        latency,
+        latency: 0,
         channels,
         start,
-        plugins: live.values().any(|device| device.controller.is_some()),
+        plugins: false,
         stops: stops.iter().map(|stop| stop.frame).collect(),
         ask,
         answered,
@@ -177,9 +201,21 @@ pub(super) fn sides(parts: SpanParts) -> (Span, Waits) {
         devices,
         parts,
         soloed,
-        sounds,
+        sounds: Vec::new(),
     };
-    let waits = Waits { live: Some(live), stops, asks, answers, settling: None, settle, ran_out: false, end: None };
+    let waits = Waits {
+        live: Some(live),
+        preparation: Some(Box::new(preparation)),
+        left_out: Vec::new(),
+        refusal: None,
+        stops,
+        asks,
+        answers,
+        settling: None,
+        settle,
+        ran_out: false,
+        end: None,
+    };
     (span, waits)
 }
 
@@ -295,7 +331,8 @@ impl Span {
     /// it plays (TONE3000 takes about a third of a second): half a second
     /// of silence, with the song stopped, lets it finish before the first
     /// frame, so that each span starts the same.
-    pub(crate) fn start_playing(&self, engine: &mut Engine, handle: &mut EngineHandle) -> Result<()> {
+    pub(crate) fn start_playing(&mut self, engine: &mut Engine, handle: &mut EngineHandle) -> Result<()> {
+        self.take_ready(engine, handle)?;
         if self.plugins {
             play_silence(engine, SETTLE_BLOCKS);
             self.wait_for(Ask::Start)?;
@@ -307,6 +344,25 @@ impl Span {
         Ok(())
     }
 
+    /// Wait until the main thread met the needs of the span, and take
+    /// what its preparation made: the devices made apart and the sounds.
+    /// A need that failed stops the span with its reason.
+    fn take_ready(&mut self, engine: &mut Engine, handle: &mut EngineHandle) -> Result<()> {
+        match self.answer()? {
+            Some(Answer::Ready(ready)) => {
+                let Ready { msgs, frames, latency, plugins, sounds } = *ready;
+                for msg in msgs {
+                    handle.send_while(msg, engine);
+                }
+                engine.pump();
+                (self.frames, self.latency, self.plugins, self.sounds) = (frames, latency, plugins, sounds);
+                Ok(())
+            }
+            Some(Answer::Refuse(why)) => bail!(why),
+            Some(Answer::Go) | None => Ok(()),
+        }
+    }
+
     /// Ask the main thread for `ask`, and wait for its answer: the plugins
     /// are ready, or late.
     fn wait_for(&self, ask: Ask) -> Result<()> {
@@ -315,9 +371,16 @@ impl Span {
         if asked.is_err() {
             return Ok(());
         }
+        self.answer().map(drop)
+    }
+
+    /// Wait for the next answer of the main thread. Gives none when the
+    /// main side is gone.
+    fn answer(&self) -> Result<Option<Answer>> {
         loop {
             match self.answered.recv_timeout(Duration::from_millis(50)) {
-                Ok(()) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
+                Ok(answer) => return Ok(Some(answer)),
+                Err(RecvTimeoutError::Disconnected) => return Ok(None),
                 Err(RecvTimeoutError::Timeout) => {
                     if self.progress.cancelled() {
                         bail!("the render was cancelled");
@@ -445,12 +508,19 @@ pub(crate) struct Waits {
     /// The main-thread side of the span's devices: kept here until its
     /// engine is gone.
     live: Option<LiveDevices>,
+    /// The work that meets the needs of the span, until each need is met
+    /// or one failed: the session moves it on (see [`super::needs`]).
+    preparation: Option<Box<Preparation>>,
+    /// The needs that the span plays without (`missing=skip`), as messages.
+    left_out: Vec<String>,
+    /// The needs that failed, when they stopped the span.
+    refusal: Option<Refusal>,
     /// Where the span stops for a state lane's state that the main thread
     /// gives (see `statelanes.rs`): the span's thread asks by the stop's
     /// number, and is answered once the plugin is ready.
     stops: Vec<Stop>,
     asks: Receiver<Ask>,
-    answers: Sender<()>,
+    answers: Sender<Answer>,
     /// The stop being given, while the plugin gets ready; or the start,
     /// while all the plugins get ready (no device).
     settling: Option<(Option<Id>, Settle)>,
@@ -484,6 +554,45 @@ impl Waits {
                 }
             }
         }
+    }
+
+    /// The preparation of the span, while it prepares, and the devices of
+    /// the span: the session moves the preparation on.
+    pub(crate) fn preparing(&mut self) -> Option<(&mut Preparation, &mut LiveDevices)> {
+        Some((self.preparation.as_deref_mut()?, self.live.as_mut()?))
+    }
+
+    /// The preparation of the span, while it prepares.
+    pub(crate) fn preparation(&self) -> Option<&Preparation> {
+        self.preparation.as_deref()
+    }
+
+    /// End the preparation: give the thread what it made, or stop the span
+    /// for the needs that failed.
+    pub(crate) fn prepared(&mut self, outcome: std::result::Result<(Ready, Vec<String>), Refusal>) {
+        self.preparation = None;
+        let answer = match outcome {
+            Ok((ready, left_out)) => {
+                self.left_out = left_out;
+                Answer::Ready(Box::new(ready))
+            }
+            Err(refusal) => {
+                let why = refusal.message.clone();
+                self.refusal = Some(refusal);
+                Answer::Refuse(why)
+            }
+        };
+        let _ = self.answers.send(answer);
+    }
+
+    /// The needs that the span played without, as messages.
+    pub(super) fn take_left_out(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.left_out)
+    }
+
+    /// The needs that failed and stopped the span, if they did.
+    pub(super) fn take_refusal(&mut self) -> Option<Refusal> {
+        self.refusal.take()
     }
 
     /// Take what the thread asked, and answer it once the plugins are
@@ -523,7 +632,7 @@ impl Waits {
     /// plugins to be ready. Gives the plugins that were late.
     fn serve_ask(&mut self, ask: Ask) -> Vec<Id> {
         let Some(live) = self.live.as_mut() else {
-            let _ = self.answers.send(());
+            let _ = self.answers.send(Answer::Go);
             return Vec::new();
         };
         match ask {
@@ -534,7 +643,7 @@ impl Waits {
                     self.settling = Some((Some(stop.device), Settle::new(self.settle)));
                 }
                 None => {
-                    let _ = self.answers.send(());
+                    let _ = self.answers.send(Answer::Go);
                 }
             },
         }
@@ -553,7 +662,7 @@ impl Waits {
             Settling::Late(late) => late,
         };
         self.settling = None;
-        let _ = self.answers.send(());
+        let _ = self.answers.send(Answer::Go);
         late
     }
 }
@@ -569,6 +678,11 @@ impl Spans {
         self.0.push(Rc::downgrade(waits));
     }
 
+    /// The spans whose owner keeps them and whose thread did not end.
+    pub(super) fn running(&self) -> Vec<Rc<RefCell<Waits>>> {
+        self.0.iter().filter_map(Weak::upgrade).filter(|waits| !waits.borrow().ran_out).collect()
+    }
+
     /// Serve the asks of each span. With `stepped` jobs each span runs out
     /// here, and the turn waits for the value of its job. Gives whether a
     /// thread asked or ended, and the plugins that were late.
@@ -578,7 +692,7 @@ impl Spans {
         let mut late = Vec::new();
         for waits in self.0.iter().filter_map(Weak::upgrade) {
             let mut waits = waits.borrow_mut();
-            if waits.ran_out {
+            if waits.ran_out || waits.preparation.is_some() {
                 continue;
             }
             if stepped {
@@ -599,7 +713,12 @@ impl Spans {
     /// What the spans leave for the loop: a tick while plugins get ready;
     /// with `stepped` jobs, a turn to run out each span.
     pub(super) fn agenda(&self, stepped: bool) -> Agenda {
-        let running = || self.0.iter().filter_map(Weak::upgrade).filter(|waits| !waits.borrow().ran_out);
+        let running = || {
+            self.0.iter().filter_map(Weak::upgrade).filter(|waits| {
+                let waits = waits.borrow();
+                !waits.ran_out && !waits.preparation.as_ref().is_some_and(|preparation| preparation.held())
+            })
+        };
         if stepped {
             return Agenda { ready: running().next().is_some(), ..Agenda::default() };
         }

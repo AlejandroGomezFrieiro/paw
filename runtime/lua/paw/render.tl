@@ -51,6 +51,7 @@ local record Options
   through: {integer}
   sleep: boolean
   settle: number
+  missing: types.RenderMissing
   ffmpeg: string
   background: boolean
   format: string | boolean
@@ -103,6 +104,7 @@ local record Status
   seconds: number
   cancelling: boolean
   stage: types.RenderStage
+  needs: types.RenderNeeds
   queued: integer
 end
 
@@ -282,6 +284,9 @@ end
 ---   through     with `block` inside a subproject: the blocks that place it in the song,
 ---               outer first (`paw.api.block_path`); its first ones when left out
 ---   threads     threads to render on
+---   missing     what the render does when a plugin does not load or a sound file is
+---               not ready: "stop" (the default) renders nothing and names what is
+---               missing, "skip" renders without it and names it in `left_out`
 ---   background  true to return at once and render on a thread of its own:
 ---               `render.progress` ({ path, fraction, seconds }) follows now
 ---               and then, and `render.done` (what is returned below),
@@ -293,10 +298,11 @@ end
 --- the frames, the seconds, the peak, the gain and the loudness. It also has
 --- the format, the bits (nil for a lossy format) and the channels.
 ---
---- paw emits `render.before` first. Its handlers run before the render
---- starts, so an extension that makes audio of its own can complete it. paw refuses a file that it cannot
---- write before it renders. When a render fails or stops, no file has the
---- name that you gave.
+--- Before the render plays, paw makes its own copy of each plugin and
+--- gets each sound file ready, apart from your work; the render plays
+--- only when each is ready. paw emits `render.before` first. paw refuses a
+--- file that it cannot write before it renders. When a render fails or
+--- stops, no file has the name that you gave.
 function M.render(path: string, opts?: Options): types.RenderResult
   path = util.expand_path(path)
   check(path)
@@ -562,7 +568,7 @@ local escape: events.Event<events.Payload> = events.event("escape")
 events.on(
   escape,
   function()
-    if api.render_status() then
+    if api.render_status() and not M.batch then
       M.cancel()
     end
   end

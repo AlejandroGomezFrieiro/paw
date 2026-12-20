@@ -188,6 +188,15 @@ local record kernel
    record RenderEnd is Payload
       path: string
       error: string
+      needs: {NeedFailed}
+   end
+
+   record NeedFailed is Payload
+      what: string
+      why: string
+      part: integer
+      device: integer
+      file: string
    end
 
    record Loaded is Payload

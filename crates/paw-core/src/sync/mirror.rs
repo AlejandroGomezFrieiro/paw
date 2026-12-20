@@ -189,6 +189,7 @@ pub(crate) struct World<'a> {
 }
 
 /// The engine that a sync brings to the project.
+#[derive(Clone)]
 pub(crate) struct SyncTarget {
     pub sample_rate: f32,
     /// It renders to a file.

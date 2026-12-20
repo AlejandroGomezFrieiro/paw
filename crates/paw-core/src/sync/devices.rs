@@ -195,7 +195,7 @@ pub(super) fn add_device(device: &DeviceInst, map: &mut Ledger, ctx: &mut SyncCt
         ctx.warnings
             .push(format!("too many devices: `{}` will be skipped", device.kind));
     };
-    if map.defer && !ctx.offline && factory.starts_apart() {
+    if map.defer && factory.starts_apart() {
         let Some(slot) = map.alloc_device() else {
             return too_many(ctx);
         };
@@ -219,9 +219,6 @@ pub(super) fn add_device(device: &DeviceInst, map: &mut Ledger, ctx: &mut SyncCt
         return too_many(ctx);
     };
     let mut controller = instance.controller;
-    if let (Some(controller), true) = (controller.as_mut(), ctx.offline) {
-        controller.set_offline(true);
-    }
     if let (Some(controller), Some(state)) = (controller.as_mut(), &device.state) {
         let loaded = BASE64
             .decode(state)
@@ -284,6 +281,9 @@ fn put_in(
     send: &mut dyn FnMut(Msg),
 ) {
     if let Some(controller) = controller.as_mut() {
+        if ctx.offline {
+            controller.set_offline(true);
+        }
         controller.set_waker(ctx.waker.clone());
         controller.set_bell(ctx.bell.clone());
         deliver_posts(&device.kind, controller.as_mut(), ctx);

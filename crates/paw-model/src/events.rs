@@ -371,12 +371,30 @@ pub enum ClipJobKind {
     Glue,
 }
 
-/// A render that stopped: its file, and why when it failed.
+/// A render that stopped: its file, and why when it failed. `needs` names
+/// each need that failed when they stopped the render before it played.
 #[derive(Debug, Clone, Serialize)]
 pub struct RenderEnd {
     pub path: PathBuf,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<NeedFailed>,
+}
+
+/// A need of a render that failed: a device that did not load, or a sound
+/// that is not ready. `what` names it in words, and `part`, `device` or
+/// `file` is where it is.
+#[derive(Debug, Clone, Serialize)]
+pub struct NeedFailed {
+    pub what: String,
+    pub why: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<PathBuf>,
 }
 
 /// A project that was opened, from `path` (none for a new one).

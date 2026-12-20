@@ -527,6 +527,12 @@ local record schema
     "auto"
   end
 
+  --- What a span does when one of its needs failed (`missing=`).
+  enum RenderMissing
+    "stop"
+    "skip"
+  end
+
   --- What a stem does with the returns that its sends reach (`returns=`).
   enum RenderReturns
     "in"
@@ -5360,6 +5366,9 @@ local record schema
     --- The older word for `tap`: false is `tap = groups`. `paw.render`
     --- still takes it.
     master: boolean
+    --- What the render does when a device does not load or a sound is not
+    --- ready: see [`Missing`].
+    missing: RenderMissing
     --- Bring the loudest sample to this level in dB.
     normalize: number
     --- Only these parts, heard at `tap`: a stem. All when empty.
@@ -7225,6 +7234,7 @@ local record schema
     type RegionKind = RegionKind
     type RegionMade = RegionMade
     type RenderChannels = RenderChannels
+    type RenderMissing = RenderMissing
     type RenderReturns = RenderReturns
     type RenderTap = RenderTap
     type Repeat = Repeat

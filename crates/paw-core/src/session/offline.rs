@@ -1,8 +1,9 @@
 //! The offline span of a measurement of the mix.
 //!
 //! A measurement plays the project as a render does ([`Session::render`]):
-//! the same private engine, brought to its first frame on its thread by
-//! the same [`render::Span`], which waits for the threads of its plugins.
+//! the same private engine and the same preparation of its needs, brought
+//! to its first frame on its thread by the same [`render::Span`], which
+//! waits for the threads of its plugins.
 //! The caller plays the span on a thread of its own and reads the output
 //! and the part meters as it goes. The turn of the session serves what
 //! the thread asks ([`Session::spans_poll`]).
@@ -34,17 +35,15 @@ pub(crate) struct Offline {
 impl Session {
     /// Build the span of a measurement of the project from `opts.start` to
     /// `opts.end` plus `opts.tail` seconds, of the parts of `opts.parts`
-    /// (all of them when it is empty), as a render of them hears it. Waits
-    /// first for the loads of plugins, as a render does.
+    /// (all of them when it is empty), as a render of them hears it. It
+    /// prepares its needs as a render does.
     pub(crate) fn offline(&mut self, opts: &RenderOpts) -> Result<Offline> {
-        self.await_loads(super::deadline::LOAD_WAIT)?;
         self.capture_states();
-        let mut project = self.doc.project.clone();
-        self.leave_out_failed(&mut project);
+        let project = self.doc.project.clone();
         let tempo = project.tempo;
         let (project, sample_rate, frames) = self.span_project(project, opts, Work::Measure, &|_, _| Ok(()))?;
         let SpanStart { engine, handle, span, waits, unchanged } =
-            self.start_span(&project, opts, (sample_rate, frames), Woken::MEASURES)?;
+            self.start_span(&project, opts, (sample_rate, frames), (Work::Measure, Woken::MEASURES), Box::new(|_, _| Ok(())))?;
         self.doc.warnings.extend(unchanged);
         let waits = Rc::new(RefCell::new(waits));
         self.spans.add(&waits);

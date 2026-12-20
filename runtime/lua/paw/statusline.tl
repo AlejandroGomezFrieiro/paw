@@ -594,6 +594,9 @@ spec(
       end
       local width = ctx.width
       local pct = string.format("%d%%", math.floor(job.fraction * 100))
+      if job.stage == "preparing" and job.needs then
+        pct = string.format("getting ready %d/%d", job.needs.met, job.needs.total)
+      end
       local file = tostring(job.path):match("([^/]+)$") or tostring(job.path)
       local verb = job.stage == "encoding" and "encoding" or "rendering"
       local batch = paw.render.batch
@@ -603,7 +606,8 @@ spec(
         file = batch.label or file
         count = batch.total > 1 and (batch.index .. "/" .. batch.total .. " ") or ""
       end
-      local text = width >= 120 and (verb .. " " .. count .. file .. " " .. pct .. " · <Esc> cancels")
+      local stop = count ~= "" and "<Esc> asks to stop" or "<Esc> cancels"
+      local text = width >= 120 and (verb .. " " .. count .. file .. " " .. pct .. " · " .. stop)
         or width >= 80 and (verb:sub(1, 6) .. " " .. count .. pct .. " · <Esc>")
         or (verb:sub(1, 6) .. " " .. pct)
       return {{text, "StatusRec"}}
