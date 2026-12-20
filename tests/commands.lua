@@ -331,9 +331,15 @@ test(":luafile runs a file of Lua as Vim's does, and says in one line why a file
   local fails = file("fails.lua", "error('x')\n")
   local broken = file("broken.lua", "local = 1\n")
   local none = file("none.lua")
+  T.after(function() paw.files.cd(false) end)
+  T.keys(":cd " .. scratch .. "<CR>")
   for _, row in ipairs({
     { ran, "ran " .. ran, "it says which file ran" },
-    { none, "cannot run " .. none .. ", ", "a file that is not there" },
+    {
+      "none.lua",
+      "no file " .. none .. ": a relative name is in " .. scratch .. ", as :pwd shows",
+      "a file that is not there: its full path and the folder of relative names",
+    },
     { broken, "cannot run " .. broken .. ", line 1: '<name>' expected near '='", "a file that does not parse" },
     { fails, fails .. " stopped at line 1: x", "a file that raises an error" },
   }) do
