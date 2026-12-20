@@ -369,6 +369,30 @@ test("mixdiag: <leader>ma measures the mix without an error message", function()
   mixdiag.clear()
 end)
 
+test("mixdiag: a measurement waits on a timer for a provider of sound, while the keys work", function()
+  load()
+  T.start()
+  synth("Pad", 0, 8, { volume = -6 })
+  local looks = 0
+  paw.render.provide("test", {
+    pending = function()
+      looks = looks + 1
+      if looks > 3 then return {} end
+      return { { what = "Pad: 1 phrase", state = "working" } }
+    end,
+  })
+  T.after(function() paw.render.provide("test", nil) end)
+  local found
+  mixdiag.analyze("song", { quiet = true, done = function(findings) found = findings end })
+  eq({ mixdiag.job ~= nil, mixdiag.job and mixdiag.job.id }, { true, nil }, "it waits, and no measurement runs yet")
+  T.advance_until(function()
+    mixdiag.poll()
+    return found
+  end, "the measurement after the provider is ready", 5000)
+  eq(looks, 4, "it measured after the fourth look")
+  mixdiag.clear()
+end)
+
 --- A project with findings at known places: clipping from beat 8 (bar 3) on
 --- the Hot part, a passage out of phase at beat 20 (bar 6), silence from
 --- beat 26 and a muted clip at beat 28 on Keys.

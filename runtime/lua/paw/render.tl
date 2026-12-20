@@ -139,12 +139,13 @@ end
 --- of a vocal part (`paw.render.provide`). `ensure(span)` starts the work
 --- once, when the render gets ready. `pending(span)` is asked on each turn
 --- while the render gets ready: it gives what is still made, and must
---- return at once. An empty list is ready. `limit` is the most seconds that
---- the list may stay the same before the render stops (600 when not given).
+--- return at once. An empty list is ready. `limit()` gives the most
+--- seconds that the list may stay the same before the render stops (600
+--- when not given). Each look asks it again, so it can read an option.
 local record Provider
   pending: function(span: Span): {Pending}
   ensure: function(span: Span)
-  limit: number
+  limit: function(): number
 end
 
 --- The payload of `render.before`: the file, and the options as the kernel
@@ -154,6 +155,29 @@ local record Before
   path: string
   opts: types.RenderOptions
   measure: boolean
+end
+
+--- The progress of the providers of one render: the list of each
+--- provider, and when it last changed, in milliseconds of `now`.
+local record Watch
+  keys: {string: string}
+  since: {string: number}
+  now: function(): number
+end
+
+--- A wait for the providers of one render on a timer
+--- (`paw.render.when_ready`). `waiting` holds what they still make.
+local record Wait
+  span: Span
+  skip: boolean
+  broken: {string: string}
+  watch: Watch
+  waiting: {Pending}
+  timer: integer
+  ended: boolean
+  done: function(message: string, needs: {kernel.NeedFailed})
+  --- Stop the wait: `done` is not called.
+  cancel: function(self: Wait)
 end
 
 local record M
@@ -167,6 +191,7 @@ local record M
   type Pending = Pending
   type Span = Span
   type Provider = Provider
+  type Wait = Wait
   --- The providers of sound by name, with the extension that added each
   --- one (`M.provide`).
   providers: registry.Registry<Provider>
@@ -197,10 +222,11 @@ M.providers = registry.new("render_providers", "providers of sound for renders")
 --- Add the provider `name` of sound that a render needs, or take it away
 --- with nil. Each render first asks the providers what they still make in
 --- its time, and plays only when none makes anything. A render in the
---- background waits for them while you work: the status line says
+--- background waits for them while the keys work: the status line says
 --- `getting ready`. A provider that says `failed`, or whose list stays the
 --- same for longer than its `limit`, stops the render before it plays, and
---- the message names the part.
+--- the message names the part. With `missing=skip`, the render plays
+--- without what failed, and a warning names it.
 ---   paw.render.provide("voices", {
 ---     pending = function(span) return { { part = 4, what = "Lead: 3 phrases", state = "working" } } end,
 ---     ensure = function(span) start_singing() end,
@@ -274,14 +300,6 @@ local function key_of(list: {Pending}): string
   return table.concat(parts, "\1")
 end
 
---- The progress of the providers of one render: the list of each
---- provider, and when it last changed, in milliseconds of `now`.
-local record Watch
-  keys: {string: string}
-  since: {string: number}
-  now: function(): number
-end
-
 --- Each pending item that failed: the ones a provider says failed, and
 --- every item of a provider whose list stayed the same longer than its
 --- limit.
@@ -296,7 +314,7 @@ local function failures(all: {string: {Pending}}, watch: Watch): {Pending}
         watch.keys[name], watch.since[name] = key, now
       end
       local provider = M.providers:get(name)
-      local limit = (provider and provider.limit or 600) * 1000
+      local limit = (provider and provider.limit and provider.limit() or 600) * 1000
       for _, p in ipairs(list) do
         if p.state == "failed" then
           out[#out + 1] = p
@@ -337,9 +355,37 @@ local function flat(all: {string: {Pending}}): {Pending}
   return out
 end
 
+--- What the render `left` names in a warning: each failed item that it
+--- leaves out with `missing=skip`.
+local function warn_left_out(left: {Pending})
+  for _, p in ipairs(left) do
+    paw.notify(string.format("%s is not ready (%s): the render leaves it out", p.what, p.why or "it failed"), "warn")
+  end
+end
+
+--- One look at the providers: nil while they still make something, else
+--- "ready" or "refused". With `skip`, the items that failed are left out:
+--- the render is ready when only they are left.
+local function look(span: Span, broken: {string: string}, watch: Watch, skip: boolean): string, {Pending}, {Pending}
+  local all = ask_all(span, broken)
+  local items = flat(all)
+  if #items == 0 then
+    return "ready", items, {}
+  end
+  local failed = failures(all, watch)
+  if skip and #failed == #items then
+    return "ready", items, failed
+  end
+  if #failed > 0 and not skip then
+    return "refused", items, failed
+  end
+  return nil, items, failed
+end
+
 --- Wait on this thread until the providers have the sound of a render
---- with the options `opts`: for a render in the foreground and a
---- measurement. An error says what is not ready.
+--- with the options `opts`, for a render in the foreground and a
+--- measurement that waits. The keys wait too. An error says what is not
+--- ready. `paw.render.when_ready` waits on a timer.
 function M.ready(opts: types.RenderOptions)
   if #provider_names() == 0 then
     return
@@ -348,16 +394,64 @@ function M.ready(opts: types.RenderOptions)
   local broken = ensure_all(span)
   local watch: Watch = {keys = {}, since = {}, now = api.real_ms}
   while true do
-    local all = ask_all(span, broken)
-    if next(all) == nil then
+    local state, _, failed = look(span, broken, watch, opts.missing == "skip")
+    if state == "ready" then
+      warn_left_out(failed)
       return
-    end
-    local failed = failures(all, watch)
-    if #failed > 0 then
+    elseif state == "refused" then
       error((refusal(failed)), 0)
     end
     api.sleep(10)
   end
+end
+
+--- Stop the wait `self`: `done` is not called.
+local function cancel_wait(self: Wait)
+  self.ended = true
+  if self.timer then
+    timers.cancel(self.timer)
+  end
+end
+
+--- Look at the providers of `w`, and end the wait when they are ready or
+--- one of them failed.
+local function look_at(w: Wait)
+  local state, items, failed = look(w.span, w.broken, w.watch, w.skip)
+  w.waiting = items
+  if not state then
+    api.ui_redraw()
+    return
+  end
+  w:cancel()
+  if state == "ready" then
+    warn_left_out(failed)
+    w.done(nil, nil)
+  else
+    w.done(refusal(failed))
+  end
+end
+
+--- Wait on a timer until the providers have the sound of a render with
+--- the options `opts`, while the keys work. Then `done(nil)` runs, or
+--- `done(message, needs)` when a provider failed: `needs` names each part
+--- as the event `render.failed` does. With no provider, `done` runs at
+--- once. Gives the wait: `wait:cancel()` stops it.
+function M.when_ready(opts: types.RenderOptions, done: function(message: string, needs: {kernel.NeedFailed})): Wait
+  local span = span_of(opts)
+  local w: Wait = {
+    span = span,
+    skip = opts.missing == "skip",
+    broken = ensure_all(span),
+    watch = {keys = {}, since = {}, now = api.now},
+    waiting = {},
+    done = done,
+    cancel = cancel_wait,
+  }
+  look_at(w)
+  if not w.ended then
+    w.timer = timers.every(100, function() look_at(w) end)
+  end
+  return w
 end
 
 M.before = events.event("render.before")
@@ -446,13 +540,8 @@ local quiet: {string: boolean} = {}
 --- kernel starts it.
 local record Getting
   path: string
-  opts: types.RenderOptions
-  span: Span
-  broken: {string: string}
-  watch: Watch
-  waiting: {Pending}
   started: number
-  timer: integer
+  wait: Wait
 end
 
 -- The render that waits for its providers, while it waits.
@@ -466,33 +555,9 @@ end
 --- Stop the wait for the providers, if it runs.
 local function stop_getting()
   if getting then
-    timers.cancel(getting.timer)
+    getting.wait:cancel()
     getting = nil
   end
-end
-
---- Look at the providers of the render that waits: start it when none
---- makes anything, or stop it when one failed.
-local function look_at_providers()
-  local g = getting
-  local all = ask_all(g.span, g.broken)
-  if next(all) == nil then
-    stop_getting()
-    local ok, err = pcall(api.render_start, g.path, g.opts) as (boolean, string)
-    if not ok then
-      events.emit(kernel.render_failed, {path = g.path, error = tostring(err)})
-    end
-    return
-  end
-  g.waiting = flat(all)
-  local failed = failures(all, g.watch)
-  if #failed > 0 then
-    stop_getting()
-    local message, needs = refusal(failed)
-    events.emit(kernel.render_failed, {path = g.path, error = message, needs = needs})
-    return
-  end
-  api.ui_redraw()
 end
 
 local function start(path: string, opts: types.RenderOptions)
@@ -502,18 +567,24 @@ local function start(path: string, opts: types.RenderOptions)
     paw.ui.poke()
     return
   end
-  local span = span_of(opts)
-  getting = {
-    path = path,
-    opts = opts,
-    span = span,
-    broken = ensure_all(span),
-    watch = {keys = {}, since = {}, now = api.now},
-    waiting = {},
-    started = api.now(),
-    timer = timers.every(100, function() look_at_providers() end),
-  }
-  look_at_providers()
+  local g: Getting = {path = path, started = api.now()}
+  getting = g
+  g.wait = M.when_ready(
+    opts,
+    function(message: string, needs: {kernel.NeedFailed})
+      if getting == g then
+        getting = nil
+      end
+      if message then
+        events.emit(kernel.render_failed, {path = path, error = message, needs = needs})
+        return
+      end
+      local ok, err = pcall(api.render_start, path, opts) as (boolean, string)
+      if not ok then
+        events.emit(kernel.render_failed, {path = path, error = tostring(err)})
+      end
+    end
+  )
   paw.ui.poke()
 end
 
@@ -766,7 +837,7 @@ end
 function M.status(): Status
   if getting then
     local waiting: {types.RenderNeed} = {}
-    for i, p in ipairs(getting.waiting) do
+    for i, p in ipairs(getting.wait.waiting) do
       waiting[i] = {what = p.what, part = p.part, kind = "sound"}
     end
     return {

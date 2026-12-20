@@ -38,7 +38,7 @@ end
 paw.render.provide("utau", {
   pending = function() return utau.pending() end,
   ensure = function() utau.ensure() end,
-  limit = paw.opt.utau_render_timeout,
+  limit = function() return paw.opt.utau_render_timeout end,
 })
 
 require("utau.singer_picker")

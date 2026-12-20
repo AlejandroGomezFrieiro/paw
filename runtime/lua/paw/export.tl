@@ -26,6 +26,8 @@ local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local address = require("paw.address")
 local qf = require("paw.qf")
+local graph = require("paw.graph")
+local lanes = require("paw.lanes")
 local render = require("paw.render")
 local store = require("paw.store")
 local templates = require("paw.templates")
@@ -1632,15 +1634,46 @@ end
 --- The level in dB under which a part that plays clips is silent in a file.
 local SILENT_DB = -100.0
 
---- The parts that play clips and are heard, but have no sound in the files
---- of `results`: a muted instrument, a device that does not pass the sound.
---- Each part once, in the order of the files.
+--- Whether the notes of `part` play the instrument of another part: a
+--- wire of notes from one of its lanes to a node or a device of another
+--- part. Its sound is in that part.
+local function plays_elsewhere(part: integer): boolean
+  local own: {integer: boolean} = {}
+  for _, lane in ipairs(lanes.clip_lanes(part)) do
+    own[lane.id] = true
+  end
+  for _, wire in ipairs(graph.project().wires) do
+    if wire.kind == "notes" and wire.from.lane and own[wire.from.lane] then
+      local to = wire.to.device and graph.device_part(wire.to.device) or wire.to.node and graph.part_of(wire.to.node)
+      if to and to ~= part then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+--- Whether a clip of `part` makes sound: a clip that is not MIDI, or a
+--- MIDI clip with notes. Rests and controllers alone make none.
+local function has_sounding_clips(part: integer): boolean
+  for _, clip in ipairs(api.clip_list(part)) do
+    if not clip.muted and (clip.kind ~= "midi" or (clip.note_count or 0) > 0) then
+      return true
+    end
+  end
+  return false
+end
+
+--- The parts that play clips with sound and are heard, but have no sound
+--- in the files of `results`: a muted instrument, a device that does not
+--- pass the sound. Each part once, in the order of the files.
 local function silent_parts(results: {types.RenderResult}): {types.PartPeak}
   local out: {types.PartPeak} = {}
   local seen: {integer: boolean} = {}
   for _, r in ipairs(results) do
     for _, p in ipairs(r.parts or {}) do
-      if p.heard and p.clips > 0 and p.peak <= SILENT_DB and not seen[p.id] then
+      local quiet = p.heard and p.clips > 0 and p.peak <= SILENT_DB and not seen[p.id]
+      if quiet and has_sounding_clips(p.id) and not plays_elsewhere(p.id) then
         seen[p.id] = true
         out[#out + 1] = p
       end
@@ -1649,13 +1682,8 @@ local function silent_parts(results: {types.RenderResult}): {types.PartPeak}
   return out
 end
 
---- Put the silent parts of an export in the quickfix list, and give the
---- words that the message adds for them: nil when no part is silent.
-local function tell_silent(results: {types.RenderResult}): string
-  local silent = silent_parts(results)
-  if #silent == 0 then
-    return nil
-  end
+--- Put the silent parts of an export in the quickfix list.
+local function list_silent(silent: {types.PartPeak})
   local entries: {qf.Item} = {}
   for _, p in ipairs(silent) do
     entries[#entries + 1] = {
@@ -1667,6 +1695,10 @@ local function tell_silent(results: {types.RenderResult}): string
     }
   end
   qf.set(entries, {title = "silent parts of the export", source = "export"})
+end
+
+--- The words that the message of an export adds for its silent parts.
+local function silent_words(silent: {types.PartPeak}): string
   local first = name_of(silent[1].id)
   if #silent == 1 then
     return first .. " plays clips and is silent (see :copen)"
@@ -1674,8 +1706,9 @@ local function tell_silent(results: {types.RenderResult}): string
   return string.format("%s and %d more parts play clips and are silent (see :copen)", first, #silent - 1)
 end
 
---- The message at the end of an export: what it wrote, how long, how loud.
-local function summary(done: Last): string, string
+--- The message at the end of an export: what it wrote, how long, how
+--- loud, and the parts of `silent`.
+local function summary(done: Last, silent: {types.PartPeak}): string, string
   local results, n = done.results, #done.results
   local peak = 0.0
   local shortest, longest = math.huge, 0.0
@@ -1705,9 +1738,8 @@ local function summary(done: Last): string, string
   if how and db > 0 then
     how, level = how .. " (clips)", "warn"
   end
-  local silent = how and tell_silent(results)
-  if silent then
-    how, level = how .. "; " .. silent, "warn"
+  if how and #silent > 0 then
+    how, level = how .. "; " .. silent_words(silent), "warn"
   end
   local parts: {string} = {}
   for _, f in ipairs(done.failed) do
@@ -1742,7 +1774,12 @@ local function finish()
     failed = done.failed,
     cancelled = done.cancelled,
   }
-  local text, level = summary(last)
+  local said = not done.cancelled and #done.failed == 0
+  local silent = said and silent_parts(done.results) or {}
+  local text, level = summary(last, silent)
+  if #silent > 0 then
+    list_silent(silent)
+  end
   last.message = text
   paw.notify(text, level)
   api.ui_redraw()
@@ -1924,30 +1961,36 @@ function M.cancel(): boolean
   return true
 end
 
---- Whether `<Esc>` asks before it stops the export that runs.
-local asking_stop = false
+--- The payload of the event `escape`: a listener that ended something sets
+--- `cancelled`.
+local record Escaped
+  cancelled: boolean
+end
 
 --- `<Esc>` in normal mode while an export of many files runs: ask before
 --- it stops, as the files that it wrote stay. An export of one file stops
---- at once, as `:export.cancel` does.
-local escape: events.Event<events.Payload> = events.event("escape")
+--- at once, as `:export.cancel` does. While the question shows, `<Esc>`
+--- goes to the question, so a closed question asks again on the next one.
+local escape: events.Event<Escaped> = events.event("escape")
 events.on(
   escape,
-  function()
-    if not job or job.cancelled or asking_stop then
+  function(escaped: Escaped)
+    if not job or job.cancelled or paw.keymap.mode == "c" then
       return
     end
+    escaped.cancelled = true
     local total, done = files_of(job)
     if total < 2 then
       M.cancel()
       return
     end
-    asking_stop = true
+    local asked = job
     paw.ui.input(
       {prompt = string.format("stop the export? %d of %d files are written, and they stay (y/n) ", done, total)},
       function(answer: string)
-        asking_stop = false
-        if tostring(answer):lower():match("^y") then
+        if asked ~= job then
+          paw.notify("the export ended already")
+        elseif tostring(answer):lower():match("^y") then
           M.cancel()
         else
           paw.notify("the export goes on")

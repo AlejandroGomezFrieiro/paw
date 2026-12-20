@@ -654,7 +654,10 @@ The graphical window finds the render in `paw.frontend.state().modal.render`.
 
 ### Before a file plays
 
-A render gets ready before it plays, and keys still work while it does.
+A render gets ready before it plays. In the background, as `:export`
+runs it, the keys work while it gets ready. A render that paw waits for,
+as `wait=true` and `paw.render` in a script do, holds the keys until it
+is ready.
 It makes its own copy of each plugin that loads in a helper process, it
 decodes each sound file at the sample rate of the file, and it makes each
 stretched clip. A plugin that did not load in your session is loaded
@@ -677,7 +680,8 @@ An extension that makes sound, such as the singing of a vocal part, gives
 it to the render as a provider (`paw.render.provide`). The render gets
 ready until each provider has made its sound, and the status line counts
 the parts that it still waits for. A provider that can't make the sound
-stops the render, and the message names the part.
+stops the render, and the message names the part. With `missing=skip`,
+the render plays without that sound, and a warning names the part.
 
 ### Plugins in a render
 
