@@ -887,11 +887,11 @@ test("rpp: plugins go out and come back with their settings", function()
   near(paw.part("V"):devices()[1].params[key], want, 1e-6, "and back again")
 end)
 
-test("rpp: a VST3 plugin made in paw is in the FX chain with the header of REAPER, and comes back", function()
-  local r = load()
+--- A fresh project with the part Drums that plays the stub VST3 of the
+--- tests, made in paw, and the folder of its bundle; or nil and why.
+local function stub_vst3_project(dir)
   local built = (os.getenv("PAW_TEST_BIN") or "") .. "/examples/libstub_vst3.so"
-  if not io.open(built) then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
-  local dir = project_dir("song.rpp")
+  if not io.open(built) then return nil, "skipped: `cargo test -p paw-plugins` builds the test plugin" end
   local library = dir .. "/plugins/stub.vst3/Contents/x86_64-linux"
   os.execute("mkdir -p '" .. library .. "' && cp '" .. built .. "' '" .. library .. "/stub.so'")
   paw.plugins.add_dir(dir .. "/plugins", "stubs")
@@ -900,6 +900,14 @@ test("rpp: a VST3 plugin made in paw is in the FX chain with the header of REAPE
   local drums = paw.add_part({ name = "Drums" })
   drums:add_device("vst3:Paw Stub")
   T.until_(function() return drums:devices()[1]:get().status == "running" end, "the plugin to run")
+  return dir .. "/plugins"
+end
+
+test("rpp: a VST3 plugin made in paw is in the FX chain with the header of REAPER, and comes back", function()
+  local r = load()
+  local dir = project_dir("song.rpp")
+  local plugins, why = stub_vst3_project(dir)
+  if not plugins then return why end
   local report = r.export(dir .. "/stub.rpp").report
   eq(T.report_has(report, "Plugins not written", "Paw Stub"), false, report:text())
   local vst = r.read(dir .. "/stub.rpp").project:child("TRACK"):child("FXCHAIN"):child("VST")
@@ -1103,7 +1111,7 @@ end)
 
 --- What REAPER read from a project (tools/reaper-dump.lua): tables of the
 --- dump's lines by kind, each line a list of its values.
-local function reaper_open(path, build)
+local function reaper_open(path, build, vst3)
   local reaper = os.getenv("PAW_REAPER")
   if not reaper or reaper == "" then
     return nil, "skipped: set PAW_REAPER to the reaper program to open the file in REAPER"
@@ -1111,11 +1119,13 @@ local function reaper_open(path, build)
   local dump = path .. ".dump"
   local code, _, exit = os.execute(
     string.format(
-      "'%s/tools/reaper-open.sh' '%s' '%s' %s 2>&1",
+      "%s'%s/tools/reaper-open.sh' '%s' '%s' %s > '%s.log' 2>&1",
+      vst3 and ("RPP_VST3='" .. vst3 .. "' ") or "",
       HERE,
       path,
       dump,
-      build and ("'" .. build .. "'") or ""
+      build and ("'" .. build .. "'") or "",
+      dump
     )
   )
   -- The script exits 77 when REAPER cannot start on this machine. LuaJIT
@@ -1123,7 +1133,9 @@ local function reaper_open(path, build)
   if code == 77 * 256 or exit == 77 then
     return nil, "skipped: reaper-open.sh cannot start REAPER here (no Xvfb or bwrap, or bwrap in a sandbox)"
   end
-  if code ~= 0 and code ~= true then error("reaper-open.sh failed: " .. tostring(code)) end
+  if code ~= 0 and code ~= true then
+    error("reaper-open.sh failed: " .. tostring(code) .. "\n" .. (T.read_file(dump .. ".log") or ""))
+  end
   local out = {}
   for line in T.read_file(dump):gmatch("[^\n]+") do
     local fields = {}
@@ -1352,4 +1364,52 @@ test("rpp: a project that REAPER made and saved comes into paw as REAPER has it"
   eq(marks[2].name, got.region[1][3], "region name")
   near(sec(marks[2].beat + marks[2].length), got.region[1][2], 1e-6, "region end")
   eq(result.report:empty(), true, "everything came across: " .. result.report:text())
+end, { tier = "release" })
+
+test("rpp: REAPER loads a VST3 plugin made in paw from the FX chain of the file", function()
+  local r = load()
+  local bundle = os.getenv("PAW_REAPER_VST3")
+  if not bundle or bundle == "" then
+    return "skipped: set PAW_REAPER_VST3 to a .vst3 bundle that REAPER loads (the stub of the tests does not load in REAPER)"
+  end
+  local dir = project_dir("song.rpp")
+  local plugins = dir .. "/vst3"
+  os.execute("mkdir -p '" .. plugins .. "' && cp -rL '" .. bundle .. "' '" .. plugins .. "/'")
+  local found = paw.plugins.add_dir(plugins, "reaper-vst3")
+  T.after(function() paw.plugins.remove_dir(plugins) end)
+  local kind = found and found.kinds[1]
+  eq(kind ~= nil and kind:match("^vst3:") ~= nil, true, "paw finds the plugin: " .. tostring(kind))
+  T.fresh()
+  local part = paw.add_part({ name = "Keys" })
+  part:add_device(kind)
+  T.until_(function() return part:devices()[1]:get().status == "running" end, "the plugin to run")
+  local id = part:devices()[1].id
+  local setting
+  for _, info in ipairs(api.device_get(id).param_info or {}) do
+    if not setting and info.name ~= "" and not info.read_only and info.max > info.min and (info.steps or 0) == 0 then
+      setting = info
+    end
+  end
+  eq(setting ~= nil, true, "the plugin has a setting to change")
+  api.device_set_param(id, setting.key, setting.min + 0.3 * (setting.max - setting.min))
+  T.next_block(4)
+  T.settle()
+  local path = dir .. "/vst3.rpp"
+  local result = r.export(path)
+  eq(T.report_has(result.report, "Plugins not written", kind), false, result.report:text())
+  local got, skip = reaper_open(path, nil, plugins)
+  if not got then return skip end
+  local module = got.fxmodule and got.fxmodule[1] or {}
+  eq(tostring(module[3]) ~= "", true, "REAPER loaded the module of " .. tostring(got.fx and got.fx[1][3]))
+  eq((tonumber(module[4]) or 0) > 0, true, "the plugin has its parameters: " .. tostring(module[4]))
+  local value
+  for _, p in ipairs(got.fxparam or {}) do
+    if p[3] == setting.name then value = p[4] end
+  end
+  near(
+    tonumber(value) or -1,
+    0.3,
+    0.01,
+    "REAPER reads the setting " .. setting.name .. " from the state that paw wrote"
+  )
 end, { tier = "release" })

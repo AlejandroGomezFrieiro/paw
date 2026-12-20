@@ -341,8 +341,10 @@ end
 --- The magic number of REAPER's header of a plugin's state.
 local REAPER_MAGIC = 0xfeed5eee
 
---- REAPER's number of a VST3 plugin: the first four bytes of its class id.
---- REAPER writes it before the class id and at the start of the header.
+--- The number before the class id and at the start of the header. REAPER
+--- 7.84 writes a number of its own there, but finds the plugin by the
+--- class id and reads the state whatever the number is: paw gives the
+--- first four bytes of the class id.
 local function vst3_number(class: string): integer
   return math.tointeger(tonumber(class:sub(1, 8), 16))
 end
@@ -359,7 +361,8 @@ end
 
 --- REAPER's header of the state of a VST3 plugin made in paw: its number,
 --- the magic number, the pins of its inputs and outputs, and the size of
---- the state. An instrument has no audio input. A side-chain adds two
+--- the state, then 1 and 0xffff as REAPER 7.84 writes them. An
+--- instrument has no audio input. A side-chain adds two
 --- inputs on no channel. Each pair of outputs after the first is on no
 --- channel.
 local function new_vst3_header(d: types.Device, info: types.DeviceType, class: string, size: integer): string
@@ -372,7 +375,7 @@ local function new_vst3_header(d: types.Device, info: types.DeviceType, class: s
     .. pins(outputs, 2)
     .. b64.le32(size)
     .. b64.le32(1)
-    .. b64.le32(0x100000)
+    .. b64.le32(0xffff)
 end
 
 --- A VST3 plugin. A plugin that came from a REAPER project keeps REAPER's

@@ -418,7 +418,20 @@ and otherwise the suite skips them:
 PAW_REAPER=/path/to/reaper nix develop -c tests/tools/suite.sh only "REAPER"
 ```
 
+One REAPER test also needs a VST3 plugin that REAPER can load, such as
+sfizz. paw adds the plugin to a part and writes the project, and REAPER must
+load the plugin from the FX chain with the setting that paw changed. Give
+the bundle in `PAW_REAPER_VST3`. The stub plugin of the tests does not load
+in REAPER.
+
+```sh
+PAW_REAPER=/path/to/reaper PAW_REAPER_VST3=/path/to/sfizz.vst3 \
+  nix develop -c tests/tools/suite.sh --tier release only "REAPER loads a VST3"
+```
+
 `tools/reaper-open.sh song.rpp dump.txt` does the same for any project.
+With `RPP_VST3` set to a folder of `.vst3` bundles, REAPER finds those
+plugins.
 REAPER runs in a sandbox (`bwrap`) on a private X display, with no audio
 device and its own new configuration, so it does not touch the configuration
 of a REAPER that you have. The startup script `tools/reaper-dump.lua`
