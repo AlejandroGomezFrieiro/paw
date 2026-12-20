@@ -238,21 +238,87 @@ test("yit on a frozen part and P on another part put the clip only, not the free
   eq(label(), "Paste at the cursor, or parts above", "P put the clip")
 end)
 
-test("an edit of a frozen part that leaves what it plays as it was asks nothing", function()
+--- Map `<F9>` to `fn` until the test ends: a key of the user that edits.
+local function key_edits(fn)
+  paw.keymap.set("<F9>", fn, { desc = "test" })
+  T.after(function() paw.keymap.del("<F9>") end)
+end
+
+--- A frozen part Str Pad, and its clip of notes.
+local function frozen_pad()
   start()
   local pad = synth("Str Pad")
   paw.freeze.freeze(pad, { wait = true })
   api.undo_checkpoint()
-  local clip
   for _, c in ipairs(pad:clips()) do
-    if c:get().kind == "midi" then clip = c end
+    if c:get().kind == "midi" then return pad, c end
   end
-  api.clip_set(clip.id, "name", "renamed")
-  paw.flush()
+end
+
+local function asks() return T.screen(120, 40):find("Str Pad is frozen: unfreeze it", 1, true) ~= nil end
+
+test("an edit of a frozen part that leaves what it plays as it was asks nothing", function()
+  local _, clip = frozen_pad()
+  key_edits(function() api.clip_set(clip.id, "name", "renamed") end)
+  T.input("<F9>")
   T.settle()
   eq(paw.ui.prompt(), nil, "no question")
-  clip:set_notes({ { pitch = 70, start = 0, length = 1 } })
+  key_edits(function() clip:set_notes({ { pitch = 70, start = 0, length = 1 } }) end)
+  T.input("<F9>")
+  eq(asks(), true, "an edit of what it plays asks")
+  keys("<Esc>")
+end)
+
+test("a change of a frozen part that the program makes asks nothing and names the command", function()
+  local pad, clip = frozen_pad()
+  local id
+  id = paw.on("part.changed", function()
+    paw.off(id)
+    clip:set_notes({ { pitch = 72, start = 0, length = 1 } })
+  end)
+  T.after(function() paw.off(id) end)
+  key_edits(function() api.part_set(pad.id, { volume = -3 }) end)
+  T.input("<F9>")
   T.settle()
-  eq(T.screen(120, 40):find("Str Pad is frozen: unfreeze it", 1, true) ~= nil, true, "an edit of what it plays asks")
+  eq(paw.ui.prompt(), nil, "the change of a handler asks nothing")
+  eq(api.message_shown().text, "Str Pad volume -3.0 dB (was 0.0 dB)", "the key keeps its report")
+  local said = {}
+  for _, m in ipairs(api.messages()) do
+    said[#said + 1] = m.text
+  end
+  eq(
+    table.concat(said, "\n"):find("Str Pad is frozen: a change of its clips plays after :unfreeze Str Pad", 1, true)
+      ~= nil,
+    true,
+    "the handler's change is told in :messages"
+  )
+end)
+
+test("notes that step input writes on a frozen part from the pad of the MIDI controller ask", function()
+  api.midi_test_ports({ "Test Keys" })
+  local _, clip = frozen_pad()
+  local roll = paw.ui.views:get("pianoroll")
+  local pad = { port = "Test Keys", note = 36 }
+  paw.step.bind(pad, "finish")
+  T.after(function()
+    paw.keymap.feed("<Esc><Esc>")
+    paw.step.unbind(pad)
+    roll:set_step(nil)
+    api.midi_test_ports({})
+    paw.ui.hide("pianoroll")
+    paw.ui.focus("arrange")
+  end)
+  paw.ui.show("pianoroll")
+  paw.ui.focus("pianoroll")
+  roll:edit(clip)
+  roll:set(64, 0)
+  T.typed("I")
+  for _, pitch in ipairs({ 64, 36 }) do
+    paw.midi.inject({ type = "note_on", pitch = pitch, velocity = 100, port = "Test Keys" })
+    paw.midi.inject({ type = "note_off", pitch = pitch, port = "Test Keys" })
+    T.settle()
+  end
+  eq(#clip:notes(), 2, "the pad of finish wrote the note of the key")
+  eq(asks(), true, "the pad of the controller is the user's")
   keys("<Esc>")
 end)

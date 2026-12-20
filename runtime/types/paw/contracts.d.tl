@@ -597,6 +597,7 @@ local record contracts
     on_drop: function(self: View, e: MouseEvent)
     gestures: {string: function(self: View, e: MouseEvent): boolean}
     grid: Grid
+    timed: boolean
     status: function(self: View, ctx?: StatusContext): string | {Piece}
     describe: function(self: View): Description
     caret: ScreenRect
@@ -855,6 +856,7 @@ local record contracts
   record PlanStep
     text: string
     quiet: boolean
+    loss: boolean
     run: function(state: PlanState)
   end
 
@@ -867,6 +869,7 @@ local record contracts
     static: boolean
     hint: string
     direct: boolean
+    dry_run: boolean
   end
 
   record TextKind<I is TextItem, F> is Powers, TextKindInfo
@@ -1406,6 +1409,7 @@ local record contracts
     on_choose: function(item: T)
     on_choose_multi: function(items: {T})
     on_cancel: function()
+    on_no_match: function(query: string)
     preview: function(item: T, width: integer, height: integer): {string | PageLine}
     actions: {string: function(item: T, query: string) | PickAction<T>}
     multi: boolean
@@ -1966,6 +1970,7 @@ local record contracts
     range: boolean
     ext: string
     adjust: {AdjustParam}
+    args: string
     key: string | {string}
     mode: string | {string}
     view: string | {string}

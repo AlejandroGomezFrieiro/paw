@@ -347,9 +347,10 @@ local function takes(name: string): string
 end
 
 --- Tells if option `name` accepts `value`: true, or nil and an error that
---- tells what it accepts. An option with no default accepts any value.
+--- tells what it accepts. An option with no default and no `type` accepts
+--- any value: only an option that no one defined is so.
 function M.check(name: string, value: Value): boolean, string
-  if defaults[name] == nil or value == nil then
+  if value == nil or (defaults[name] == nil and not (specs[name] and specs[name].type)) then
     return true
   end
   local spec: Spec = specs[name] or {}
@@ -535,8 +536,13 @@ M.defined = registry.new(
 ---   paw.option.define("lanes", 4, { min = 1, max = 16, integer = true })
 ---   paw.option.define("look", "plain", { values = { "plain", "fancy" } })
 ---   paw.option.define("size", "auto", { type = { "number", "string" }, min = 1, values = { "auto" } })
+--- An option with no default (nil) needs a `type` in its spec:
+---   paw.option.define("arp_step", nil, { type = "number", min = 0 })
 --- It gives a handle with the type of the default: `get()` and `set(value)`.
 function M.define<T>(name: string, default: T, spec?: Spec): Option<T>
+  if default == nil and not (spec and spec.type) then
+    error(string.format("paw.option.define: %s has no default, so its spec needs a type", name), 2)
+  end
   M.defined:put(name, {default = default as Value, spec = spec or specs[name]})
   return {
     name = name,

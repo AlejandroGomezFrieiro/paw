@@ -321,11 +321,22 @@ impl<'a> Reactor<'a> {
     /// has work ([`crate::kernel::TurnEnd`]) deliver the events they
     /// caused, run the edit hooks, send the scenes and the state, and
     /// give the kernel the keys of each seat in which Lua ran. Then close
-    /// the undo step.
+    /// the undo step. A dry run left open is closed first, and the edits of
+    /// the action of an input end with the sync: the rest of the turn is
+    /// not the user.
     pub(crate) fn end_turn(&self) {
         // a. The sync: the engine gets the edits, automation is written,
         // files are read ahead, the media is looked after.
-        self.shared.session.borrow_mut().push_edits();
+        let left_open = {
+            let mut session = self.shared.session.borrow_mut();
+            let left_open = session.dry_run_close_left();
+            session.push_edits();
+            session.user_action(false);
+            left_open
+        };
+        if left_open {
+            self.shared.notify("a dry run was left open at the end of the turn: its edits are put back".into(), crate::messages::Level::Warn);
+        }
         self.run_modifier_jobs();
         // c to e. In Lua, when it has work: deliver the events, the edit
         // hooks, the scenes and the state of the connections. The state
@@ -679,6 +690,7 @@ impl<'a> Reactor<'a> {
         self.enter(client);
         if matches!(event, InputEvent::Key(_) | InputEvent::Mouse { .. } | InputEvent::Paste(_)) {
             self.shared.messages.borrow_mut().action_starts(matches!(event, InputEvent::Key(_)));
+            self.shared.session.borrow_mut().user_action(true);
         }
         if let InputEvent::Mouse { kind, button, x, y, mods, .. } = &event {
             let seat = self.shared.view_state.borrow().seat();

@@ -6,7 +6,7 @@
 
 In this lesson, we change a short riff in the piano roll with the grammar of lesson 5.
 
-All the keys of the last lesson work in the piano roll, where notes take the place of clips and pitches take the place of parts. For example, `w` goes to the next note, so `dw` deletes up to the next note. `in` is the note under the cursor, and `ic` is the notes that sound together at the cursor. `ie` is all the notes of the clip.
+All the keys of the last lesson work in the piano roll, where notes take the place of clips and pitches take the place of parts. For example, `w` goes to the next note, so `dw` deletes up to the next note. `in` is the note under the cursor, and `ih` is the notes that sound together at the cursor, which is the chord. `ic` is the clip, as in the arrange view, so `ic` and `ie` are all the notes of the clip.
 
 `dd` deletes a whole row, which is all the notes of one pitch. `.` repeats, and `y` and `p` copy.
 
@@ -14,7 +14,7 @@ The clip `riff` is open in the piano roll. Its notes are C, D, E, G, E, D and C,
 
 ## The idea
 
-You learn the grammar one time and use it in each view. The operators are the same (`d` `y` `c` `>` `<` `=` `gl`), and the motions are the same keys (`w` `b` `e` `0` `$` `W` `B`, and `j` `k` by pitch). The text objects are `in` (the note), `ib` (the bar), `ie` (the whole clip) and `ic` (the chord).
+You learn the grammar one time and use it in each view. The operators are the same (`d` `y` `c` `>` `<` `=` `gl`), and the motions are the same keys (`w` `b` `e` `0` `$` `W` `B`, and `j` `k` by pitch). The text objects are `in` (the note), `ib` (the bar), `ic` (the clip) and `ih` (the chord). A letter names the same thing in every view.
 
 Longer songs also have `ip` (the phrase) and `iv` (the voice), and `]f` and `]c` go to the next phrase and the next chord. A note is part of the range where it starts, so `dw` from the middle of a gap deletes nothing.
 

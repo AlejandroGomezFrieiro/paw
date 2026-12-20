@@ -268,3 +268,55 @@ test(":chain.link in the text of a part graph links the rack of the line at the 
     eq(#api.part_get(bass.id).devices, 0, row.what .. ": one u takes them away")
   end
 end)
+
+test(
+  "the plan of a text that removes a device names the lane that goes with it, and n leaves the project as it was",
+  function()
+    local bass = mix()
+    local eq_id = api.part_get(bass.id).devices[1]
+    local lane = api.lane_add(bass.id, { target = "param", device = eq_id, param = "b1_freq" })
+    local points = {}
+    for beat = 0, 11 do
+      points[#points + 1] = { beat, 0.5 }
+    end
+    api.lane_set_points(lane, points)
+    paw.flush()
+    api.undo_checkpoint()
+    local step = api.undo_current()
+    T.keys(":e paw://part/Bass/devices<CR>")
+    T.keys("/eq #<CR>dd/b1_freq<CR>dd:w<CR>")
+    eq(paw.ui.focused, "textbuf.plan", "the plan opens")
+    local said = {}
+    for _, line in ipairs(paw.ui.views:get("textbuf.plan").shown) do
+      said[#said + 1] = line.text
+    end
+    eq(
+      said[#said - 1] .. "|" .. said[#said],
+      'This also deletes:|  the lane "eq b1_freq" (12 points)',
+      table.concat(said, "|")
+    )
+    T.keys("n")
+    eq(#api.lane_points(lane), 12, "n: the lane is there with its points")
+    eq(api.undo_current(), step, "and the dry run made no undo step")
+    eq(write(), table.concat(said, "; "), "y applies the same plan")
+    eq(api.part_get(bass.id).devices[1], nil, "the EQ went")
+    paw.ui.focus("arrange")
+    T.keys("u")
+    eq(#api.lane_points(lane), 12, "one u brings back the lane")
+  end
+)
+
+test("a dry run that a key leaves open closes at the end of the turn: its edits go, and a warning says so", function()
+  local bass = mix()
+  paw.keymap.set("<F9>", function()
+    api.dry_run_begin()
+    api.part_set(bass.id, { volume = -12 })
+  end, { desc = "test" })
+  T.after(function() paw.keymap.del("<F9>") end)
+  local step = api.undo_current()
+  T.input("<F9>")
+  T.settle()
+  eq(api.part_get(bass.id).volume, 0, "the volume is put back")
+  eq(api.undo_current(), step, "no undo step")
+  eq(T.message(), "a dry run was left open at the end of the turn: its edits are put back", "the warning")
+end)

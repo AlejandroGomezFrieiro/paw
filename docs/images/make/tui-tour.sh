@@ -61,7 +61,7 @@ expect 'moved \+4 steps, pitch \+2'
 cap "<C-w>c closes the piano roll"
 key ctrl+w c; pause 0.9
 
-expect 'NORMAL·arrange +■ 1\.1\.00'
+expect 'NORMAL·arrange +cur 1\.1\.00'
 # Edits 7 and 8: the group, and the subproject.
 cap "Groups: Vj <Space>tg makes a group, znn enters it, zw comes back"
 keys 0.3 g g V j; key space t g; pause 0.6; TYPE_DELAY=110 typ "Rhythm"; key Return; pause 0.9
@@ -77,7 +77,7 @@ keys 0.3 z w; pause 0.8; TYPE_DELAY=150 typ "4G"; key z a; pause 2.0; key z a; p
 expect 'closed .Hook under its row'
 cap "<Space><Space> plays the song"
 key space space; pause 2.8; key space space; pause 0.4
-expect '■ [5-9]\.[0-9]\.[0-9][0-9]'
+expect 'cur [0-9]+\.[0-9]\.[0-9][0-9]'
 cap "${CHANGES}u undoes the tour's ${CHANGES} changes, and the tour starts again"
 TYPE_DELAY=150 typ "$CHANGES"; key u; pause 1.2; keys 0.2 g s g g 0; pause 1.6
 expect 'undid :scope\.write! Hook'

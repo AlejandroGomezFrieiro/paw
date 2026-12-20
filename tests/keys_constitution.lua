@@ -367,6 +367,68 @@ test(
 
 -- The old keys ---------------------------------------------------------------------------------
 
+--- A MIDI part Keys (one note C4 at velocity 80 in a clip of beats 0 to 4)
+--- and an audio part Loop (a clip of beats 0 to 2), with the cursor on the
+--- part `row` at `beat`.
+local function clips_at(row, beat)
+  T.start({ hide = { "pianoroll", "mixer", "devices" } })
+  local keys_part = paw.add_part({ name = "Keys" })
+  keys_part:add_clip({
+    name = "riff",
+    start = 0,
+    length = 4,
+    notes = { { pitch = 60, start = 0, length = 1, velocity = 80 } },
+  })
+  local samples = {}
+  for i = 1, 4800 do
+    samples[i] = 0.25
+  end
+  local loop = paw.add_part({ name = "Loop" })
+  loop:add_clip({ file = T.write_wav(T.scratch .. "/loop.wav", samples), start = 0, length = 2 })
+  paw.flush()
+  api.undo_checkpoint()
+  paw.cursor.set_part(row == 1 and keys_part or loop)
+  paw.cursor.set_beat(beat)
+  return keys_part, loop
+end
+
+--- The values that the keys of the arrange view can change.
+local function arrange_values(keys_part, loop)
+  local note = keys_part:clips()[1]:notes()[1]
+  return {
+    pitch = note.pitch,
+    velocity = note.velocity,
+    gain = loop:clips()[1].gain,
+    volume = keys_part.volume,
+    pan = keys_part.pan,
+  }
+end
+
+local ARRANGE_VALUES = {
+  { "12<C-x> on a MIDI clip moves its notes", 1, 0, "12<C-x>", { pitch = 48 } },
+  { "} on a MIDI clip makes its notes louder", 1, 0, "}", { velocity = 90 } },
+  { "+ on an audio clip raises its gain", 2, 0, "+", { gain = 1 } },
+  { "2<C-a> on a cell with no clip raises the volume of the part", 1, 8, "2<C-a>", { volume = 2 } },
+  { "{ on a cell with no clip pans the part", 1, 8, "{", { pan = -0.1 } },
+}
+
+test("in the arrange view + - <C-a> <C-x> } { change the thing under the cursor: the clip, else the part", function()
+  for _, row in ipairs(ARRANGE_VALUES) do
+    local what, part_row, beat, typed, changed = row[1], row[2], row[3], row[4], row[5]
+    local keys_part, loop = clips_at(part_row, beat)
+    local want = arrange_values(keys_part, loop)
+    for name, value in pairs(changed) do
+      want[name] = value
+    end
+    keys(typed)
+    local got = arrange_values(keys_part, loop)
+    got.pan = math.floor(got.pan * 10 + 0.5) / 10
+    eq(got, want, what)
+    keys("u")
+    eq(arrange_values(keys_part, loop).pitch, 60, what .. ": one u undoes it")
+  end
+end)
+
 test("paw.opt.keys = classic puts the old keys back, and the default takes them away again", function()
   local a = mixer({ "A" })
   T.after(function() paw.opt.keys = "default" end)

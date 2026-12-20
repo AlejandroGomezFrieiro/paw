@@ -474,6 +474,7 @@ end
 paw.roll_clips = clips
 
 local view: PianoRoll = {
+  timed = true,
   pitch = 60, -- cursor row
   tick = 0,
   want = 0,
@@ -1464,14 +1465,10 @@ local function frame_of(self: PianoRoll, w: integer, h: integer, clip: objects.C
   }
 end
 
---- The smallest window that shows the grid: its columns, and its rows of
---- pitch. The message gives the rows of the window: the header, the ruler,
---- the rows of pitch and the strip.
-local MIN_COLUMNS, MIN_ROWS = 24, 6
-
---- True when a layout is too small to show the grid.
+--- True when a layout cannot show one row of pitch or one column of the
+--- grid. A larger window shows the part of the grid that fits.
 local function too_small(f: Frame): boolean
-  return f.w < MIN_COLUMNS or f.geometry.rows < MIN_ROWS
+  return f.tw < 1 or f.geometry.lines < f.geometry.per
 end
 
 --- The pitches with a note in the clips edited, and with a note of what
@@ -2121,7 +2118,7 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
       f.w,
       f.h - 1,
       {
-        string.format("The piano roll needs %d by %d.", MIN_COLUMNS, g.head + g.vel + MIN_ROWS * g.per),
+        string.format("The piano roll needs %d by %d.", f.w - f.tw + 1, g.head + g.vel + g.per),
         string.format("This window is %d by %d.", f.w, f.h),
         "<C-w>o makes it the only window.",
       }
@@ -2839,7 +2836,9 @@ view.grid = {
       return note.start + note.length
     end
   end,
-  -- Notes by the name of their pitch: `c` finds every C and C sharp, `c4` one key.
+  --- Notes by the name of their pitch: `c` finds every C and C sharp, `c4`
+  --- one key. A key with its octave that no note has is the row of that
+  --- key, at the beat of the cursor.
   search = function(text: string): {contracts.GridHit}
     local wanted = text:lower()
     local hits: {contracts.GridHit} = {}
@@ -2847,6 +2846,11 @@ view.grid = {
       if music.name(n.pitch):lower():find(wanted, 1, true) == 1 then
         hits[#hits + 1] = {row = n.pitch, col = n.start}
       end
+    end
+    local key = #hits == 0 and music.pitch_word(text)
+    if key and key.pitch then
+      paw.notify(string.format("no note is %s: the cursor goes to its row", music.name(key.pitch)))
+      hits[1] = {row = key.pitch, col = view:beat()}
     end
     return hits
   end,

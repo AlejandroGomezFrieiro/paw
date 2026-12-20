@@ -44,6 +44,14 @@ The words of what a clip can do are `fade`, `stretch`, `pitch`, `formants` and `
 paw.command("clip.tidy", function(ctx) tidy(ctx.clip) end, { needs = { clip = "notes" } })
 ```
 
+### The words a command reads
+
+The `args` option names what a command reads after its name, in the form that `:help` shows: `[length] [by=N]`. A word with `=` is a named argument, another word is a positional one, and `...` stands for any number of positional words. When a typed command line has a word that `args` does not name, paw shows a warning such as `clip.resize does not read to=2: it takes [length] [by=N]; nothing changed`, and the command doesn't run. A command without `args` reads any word.
+
+```lua
+paw.command("clip.resize", resize, { args = "[length] [by=N]", desc = "..." })
+```
+
 ### Completion of arguments
 
 The `complete` option says what the arguments complete to on the command line, and it takes one of these values:
@@ -258,7 +266,7 @@ paw.option.define("lanes", 4, { min = 1, max = 16, integer = true })
 paw.option.define("look", "plain", { values = { "plain", "fancy" } })
 ```
 
-- An option with a default takes values of the type of the default.
+- An option with a default takes values of the type of the default. An option with no default names its type in the spec, as in `paw.option.define("seed", nil, { type = "number", integer = true })`, and `paw.option.define` refuses an option with neither.
 - The numbers of the runtime have ranges, e.g., `grid` from 1/128 to 64 beats and `velocity` from 1 to 127.
 - `paw.opt.grid = "abc"` is an error that says what `grid` takes, and `:set grid=abc` shows the error and does not change `grid`.
 - An option that nobody defined takes all values.

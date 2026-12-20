@@ -893,6 +893,10 @@ local record contracts
     --- Functions for the hit regions of roles, by the kind of action.
     gestures: {string: function(self: View, e: MouseEvent): boolean}
     grid: Grid
+    --- The view shows time: while the song stops, the status line shows
+    --- the place of its cursor (`cur 29.1.00`), else the place of the
+    --- playhead.
+    timed: boolean
     status: function(self: View, ctx?: StatusContext): string | {Piece}
     describe: function(self: View): Description
     --- The screen cell of the cursor at the last draw, or nil. `K`
@@ -1299,6 +1303,9 @@ local record contracts
   record PlanStep
     text: string
     quiet: boolean
+    --- A line of what the plan also deletes: shown under the changes,
+    --- under "This also deletes:", and never run.
+    loss: boolean
     run: function(state: PlanState)
   end
 
@@ -1323,6 +1330,9 @@ local record contracts
     --- lines are one text that the kernel checks as a whole. A plan with
     --- no step gives its second value as the message.
     direct: boolean
+    --- The steps change only the project: the plan runs them in a dry run
+    --- first, and lists the lanes and clips that they delete.
+    dry_run: boolean
   end
 
   record TextKind<I is TextItem, F> is Powers, TextKindInfo
@@ -2189,6 +2199,7 @@ local record contracts
     on_choose: function(item: T)
     on_choose_multi: function(items: {T})
     on_cancel: function()
+    on_no_match: function(query: string)
     preview: function(item: T, width: integer, height: integer): {string | PageLine}
     actions: {string: function(item: T, query: string) | PickAction<T>}
     multi: boolean
@@ -3099,6 +3110,12 @@ local record contracts
     range: boolean
     ext: string
     adjust: {AdjustParam}
+    --- What the command reads after its name, as `:help` shows it:
+    --- `"[length] [by=N]"`. A word with `=` is a named argument, another
+    --- word is a positional one, and `...` stands for any number more. A
+    --- command line with a word that `args` does not name gives a warning,
+    --- and the command does not run.
+    args: string
     --- The key, or the keys, that run the command. paw maps each one with
     --- the `hint` or the `desc` of the command, as `paw.keymap.set` does.
     key: string | {string}

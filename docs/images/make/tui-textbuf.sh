@@ -20,5 +20,5 @@ key y; pause 2.0
 expect 'written: 2 changes, one undo step'
 # The loop: close the text window and undo the plan (one step).
 key ctrl+w c; pause 0.4; key u; pause 0.8
-expect 'NORMAL·arrange +■ 1\.1\.00'
+expect 'NORMAL·arrange +cur 1\.1\.00'
 rec_stop

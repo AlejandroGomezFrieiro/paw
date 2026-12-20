@@ -32,6 +32,7 @@ local record Spec
   items: boolean
   previews: boolean
   adjust: {contracts.AdjustParam}
+  args: string
   keyed: Keyed
   needs: contracts.CommandNeeds
 end

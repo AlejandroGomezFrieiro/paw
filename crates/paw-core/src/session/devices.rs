@@ -235,6 +235,10 @@ impl Session {
         })
     }
 
+    /// Add a device of `kind` to `part` and load it, with the parameters of
+    /// `opts`. In a dry run the device is added and not loaded, and takes no
+    /// parameters: the steps after it are worded too, and nothing reaches
+    /// the engine.
     pub(crate) fn device_add(&mut self, part: Id, kind: &str, opts: DeviceOpts) -> Result<Id> {
         if self.host.registry.get(kind).is_none() {
             bail!("no device kind `{kind}`");
@@ -274,6 +278,9 @@ impl Session {
             t.devices_mut()?.insert(index, Arc::new(device));
             Ok(())
         })?;
+        if self.dry_running() {
+            return Ok(id);
+        }
         // Create it now: a plugin's parameters are only known once it exists,
         // and a plugin that fails to load should fail here, not later.
         let before = self.doc.warnings.len();

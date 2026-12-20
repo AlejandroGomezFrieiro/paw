@@ -1,6 +1,6 @@
 -- The keys of musicops: operators under `gz`,
 -- the key commands, and the scale lock. The piano roll's text objects
--- (`ip`, `ic` and the rest) are paw's own.
+-- (`ip`, `ih` and the rest) are paw's own.
 --
 -- Operators act in the piano roll on the notes of the
 -- region (as `d` and `>` do), and in the arrange view on the notes of the

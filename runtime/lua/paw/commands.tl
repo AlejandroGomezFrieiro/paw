@@ -306,6 +306,42 @@ function M.parse(line: string): string, Args
   return name, args
 end
 
+--- The warning for a word of `args` that the command of `spec` does not
+--- read, by its `args`, or nil. A command with no `args` reads any word.
+function M.stray(spec: Spec, args: Args): string
+  if not spec.args or spec.raw then
+    return nil
+  end
+  local named: {string: boolean} = {}
+  local positional, more = 0, false
+  for word in spec.args:gsub("[%[%]]", " "):gmatch("%S+") do
+    local key = word:match("^([%a_][%w_]*)=")
+    if key then
+      named[key] = true
+    elseif word == "..." then
+      more = true
+    else
+      positional = positional + 1
+    end
+  end
+  local stray: {string} = {}
+  for i = positional + 1, more and 0 or #args do
+    stray[#stray + 1] = tostring(args[i])
+  end
+  for key, value in pairs(args as {string: Arg}) do
+    if type(key) == "string" and not named[key] then
+      stray[#stray + 1] = key .. "=" .. tostring(value)
+    end
+  end
+  if #stray == 0 then
+    return nil
+  end
+  table.sort(stray)
+  return string.format(
+    "%s does not read %s: it takes %s; nothing changed", spec.name, table.concat(stray, " "), spec.args
+  )
+end
+
 -- Adjusting ---------------------------------------------------------------------
 --
 -- A command lists in `adjust` the parameters that the user can change after

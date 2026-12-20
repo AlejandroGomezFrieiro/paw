@@ -187,6 +187,15 @@ test("the built-in commands do what their descriptions say", function()
   eq(right.start, 6, "clip.move")
   run("clip.resize by=-1")
   eq(right.length, 3, "clip.resize")
+  T.keys(":clip.resize 16<CR>")
+  eq(right.length, 16, ":clip.resize 16 makes it 16 beats long")
+  T.keys(":clip.resize 8 to=2<CR>")
+  eq(right.length, 16, "a word that clip.resize does not read changes nothing")
+  eq(T.message(), "clip.resize does not read to=2: it takes [length] [by=N]; nothing changed", "and says so")
+  T.keys(":clip.resize 12 by=2<CR>")
+  eq(right.length, 12, "a length with by= sets the length")
+  eq(T.message(), "clip.resize 12 sets the length: by= is not read with a length", "and says that by= is not read")
+  run("clip.resize 3")
   run("clip.mute")
   eq(right.muted, true, "clip.mute")
   run("clip.duplicate")
@@ -331,9 +340,15 @@ test(":luafile runs a file of Lua as Vim's does, and says in one line why a file
   local fails = file("fails.lua", "error('x')\n")
   local broken = file("broken.lua", "local = 1\n")
   local none = file("none.lua")
+  T.after(function() paw.files.cd(false) end)
+  T.keys(":cd " .. scratch .. "<CR>")
   for _, row in ipairs({
     { ran, "ran " .. ran, "it says which file ran" },
-    { none, "cannot run " .. none .. ", ", "a file that is not there" },
+    {
+      "none.lua",
+      "no file " .. none .. ": a relative name is in " .. scratch .. ", as :pwd shows",
+      "a file that is not there: its full path and the folder of relative names",
+    },
     { broken, "cannot run " .. broken .. ", line 1: '<name>' expected near '='", "a file that does not parse" },
     { fails, fails .. " stopped at line 1: x", "a file that raises an error" },
   }) do

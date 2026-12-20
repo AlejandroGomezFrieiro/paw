@@ -33,7 +33,7 @@ The piano roll edits one active clip, where new notes go, and any number
 of other clips with it, and each action on notes works on all of them, as in the list below.
 
 - motions (`w` goes from note to note across the clips)
-- operators and text objects (`d`, `y`, `>`, `=`, and `ic`, which is each
+- operators and text objects (`d`, `y`, `>`, `=`, and `ie`, which is each
   note of each clip)
 - visual mode, `p`, and the keys on the note under the cursor
 - the clicks, boxes and drags of the pointer, and the velocity lane

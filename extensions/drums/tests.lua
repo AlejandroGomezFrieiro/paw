@@ -229,8 +229,8 @@ test("drums: the edit keys + - { x dd > < change the hits under the cursor", fun
     { KICKS_AND_SNARE, "dd", "38@1:100", "dd clears a row, the snare stays" },
     { KICKS_AND_SNARE, "2dd", "", "2dd clears two rows" },
     { KICKS_AND_SNARE, "x", "38@1:100 36@2:100", "x removes the hit under the cursor" },
-    { { { pitch = 36, start = 0, length = 0.25 } }, ">ih", "36@0.25:100", "> moves a hit a step later" },
-    { { { pitch = 36, start = 0, length = 0.25 } }, ">ih<lt>ih", "36@0:100", "and < back" },
+    { { { pitch = 36, start = 0, length = 0.25 } }, ">in", "36@0.25:100", "> moves a hit a step later" },
+    { { { pitch = 36, start = 0, length = 0.25 } }, ">in<lt>in", "36@0:100", "and < back" },
   }
   for _, row in ipairs(rows) do
     local _, clip = drum_part()
@@ -258,7 +258,7 @@ test("drums: 200 keys from a fixed seed: each motion keeps the hits, each edit i
     end,
     state = function() return hits(clip, true) end,
     motions = { "h", "l", "j", "k", "w", "b", "W", "0", "gg", "G", "3l", "2j" },
-    changes = { "<CR>", "+", "-", "x", "dd", ">ih", "<lt>ih", "&", "1&", "gsir" },
+    changes = { "<CR>", "+", "-", "x", "dd", ">in", "<lt>in", "&", "1&", "gsir" },
   })
 end)
 

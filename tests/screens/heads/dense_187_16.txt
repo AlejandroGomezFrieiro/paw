@@ -52,7 +52,7 @@
                             {1:│}
    {1:▌} Master                 {1:│}
    {1:▌}   {25:▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀}     {1:│}
-{26: NORMAL·arrange } {1:■}{2: 1.1.00}{1: │ 0:00.0 │ }120 bpm 4/4{1: │ grid 1/4}                                                                                           {8:● }{2:untitled}{1: │ step 48k 512 │ cpu ▁ 0%}
+{26: NORMAL·arrange } {1:cur}{2: 1.1.00}{1: │ 0:00.0 │ }120 bpm 4/4{1: │ grid 1/4}                                                                                         {8:● }{2:untitled}{1: │ step 48k 512 │ cpu ▁ 0%}
 {1: }{8:<Space><Space>}{1: play · }{8:o}{1: part · }{8:a}{1: device · }{8:i}{1: insert · }{8:<CR>}{1: open clip · }{8:<Space>mm}{1: mixer · }{8:x}{1: delete · }{8:u}{1: undo · }{8:<Space>f:}{1: commands · }{8:?}{1: keys                                :help arrange-view }
 --
 0: fg=7 bg=0

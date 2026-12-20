@@ -210,6 +210,8 @@ local record api
    device_snapshot: function(id: integer): types.DeviceSnapshot
    device_state: function(id: integer): string
    device_types: function(): {types.DeviceType}
+   dry_run_begin: function()
+   dry_run_end: function(): types.DryRunWords
    engine_audible: function(parts?: {integer})
    engine_follow: function(part?: integer)
    engine_follow_always: function(part?: integer)
@@ -225,6 +227,7 @@ local record api
    engine_set_strip_meter: function(mode: string)
    engine_set_threads: function(threads: integer)
    env: function(): types.Env
+   events_as_user: function(func: function())
    events_deliver: function(func: function())
    events_listen: function(pattern: string, on: boolean)
    events_listen_name: function(pattern: string, name: string, on: boolean)

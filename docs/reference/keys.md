@@ -50,8 +50,8 @@ The motion keys only move, in every view. In **M**, `h` `l` are the columns (str
 | `p` `P` | paste after the clip (parts below), at the cursor (parts above) | after the note, at the cursor |
 | `&` `S` `J` `~` | repeat, split, join, mute the clip | |
 | `H` `L` `<A-h>` `<A-l>` | move the clip, shorten and lengthen it | move the note, shorten and lengthen it |
-| `+` `-` `<C-a>` `<C-x>` | part volume (`6<C-x>` six dB down) | the note's pitch (`12<C-a>` an octave up) |
-| `{` `}` | pan | velocity |
+| `+` `-` `<C-a>` `<C-x>` | on a MIDI clip the pitch of its notes, on an audio clip its gain in dB, on a cell with no clip the part volume (`6<C-x>` six dB down) | the note's pitch (`12<C-a>` an octave up) |
+| `{` `}` | on a MIDI clip the velocity of its notes, on a cell with no clip the pan of the part | velocity |
 | `<CR>` | open the clip in R, or an audio clip in the [audio clip view](audio-clip-view.md) | add or remove a note |
 | `gh` | | hear the pitch |
 | `ga` `gE` | | edit the clip of another part's note under the cursor instead; edit it too, or no longer |
@@ -165,8 +165,10 @@ The [devices view](devices-view.md#the-devices-view) lists every key of **D**, w
 
 | Keys | A | R |
 | --- | --- | --- |
-| `ic` | the clip under the cursor | the chord: the notes that start together (`2ic` two chords) |
-| `ac` | the clip and the gap after it | the chord as the harmony reads it, also a broken chord |
+| `ic` | the clip under the cursor | every note of the clip under the cursor |
+| `ac` | the clip and the gap after it | the same |
+| `ih` | | the chord: the notes that start together (`2ih` two chords) |
+| `ah` | | the chord as the harmony reads it, also a broken chord |
 | `in` `an` | | the note under the cursor (`2in` and the next of its voice), with the rest after it |
 | `ip` `ap` | | the phrase, with the rest after it |
 | `iv` `av` | | the voice of the note: the top line, the bass or a line between, with its octave doublings |
@@ -177,7 +179,7 @@ The [devices view](devices-view.md#the-devices-view) lists every key of **D**, w
 | `it` | everything on the part | |
 | `ie` | the entire project (in a scope, the entire scope) | every note of the clip |
 
-In visual mode, the same text object again takes in one more, so `vic` and then `ic` selects two chords.
+In visual mode, the same text object again takes in one more, so `vih` and then `ih` selects two chords.
 
 ## Select (visual mode)
 
@@ -383,7 +385,7 @@ After the leader, the first key is a domain, and the next key is what to do in i
 | --- | --- |
 | `?` | every key of this view |
 | `:` | a command by name; `<Tab>` completes, `<Up>` for history |
-| `/` `n` `N` `*` | find a clip or part by name (in R a pitch: `/c4`); next, previous; next with this name |
+| `/` `n` `N` `*` | find a clip or part by name (in R a pitch: `/c4`, and with no note of that key, the row of the key); next, previous; next with this name |
 | `<Space>f:` | pick a command |
 | `<Space>fk` `<Space>ft` `<Space>fc` `<Space>fd` | pick a key, part, clip, device of the part |
 | `<Space>fr` `<Space>f'` `<Space>f"` | regions, marks, registers |

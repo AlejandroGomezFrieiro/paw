@@ -48,6 +48,7 @@ local record M
   unknown: function(name: string): string
   run: function<C is Context>(name: string, args?: Args, ctx?: C): Result
   parse: function(line: string): string, Args
+  stray: function(spec: Spec, args: Args): string
   params: function(ctx: Context): {string: Arg}
   adjusting: function(): string
   about: function(text: string)

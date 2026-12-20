@@ -86,6 +86,7 @@ local record AudioClip is contracts.NoteEditor
 end
 
 local view: AudioClip = {
+  timed = true,
   title = "Audio clip",
   focusable = true,
   scroll = 0,

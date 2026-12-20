@@ -488,7 +488,7 @@ test(
     inspector.row = 1
     local step = paw.api.undo_current()
     T.keys("f")
-    eq(paw.pick.state().title, "Parameters · Synth", "f opens the parameter picker")
+    eq(paw.pick.state().title, "Parameters · keys", "f opens the parameter picker of the part")
     T.keys("reso<CR>")
     eq(inspector:rows()[inspector.row].param.key, "resonance", "Enter chooses it in the panel")
     eq(paw.api.undo_current(), step, "and makes no undo step")
@@ -499,6 +499,31 @@ test(
     fresh()
     paw.project.load(path)
     eq(paw.fx.shown(paw.parts()[1]:devices()[1])[1], "resonance", "the choice is saved with the project")
+  end
+)
+
+test(
+  "params: f finds a parameter of another device of the part, and a find with no match says where the cursor stays",
+  function()
+    fresh()
+    local t = paw.add_part({ name = "keys" })
+    paw.cursor.set_part(t.id)
+    local synth = t:add_device("synth")
+    local delay = t:add_device("delay")
+    paw.flush()
+    paw.ui.focus("inspector")
+    local inspector = paw.ui.views:get("inspector")
+    inspector:show(synth.id, "resonance")
+    T.keys("ffeedback<CR>")
+    local row = inspector:rows()[inspector.row]
+    eq({ row.device.id, row.param.key }, { delay.id, "feedback" }, "Enter goes to the parameter of the delay")
+    T.keys("fzzzz<CR>")
+    eq(inspector:rows()[inspector.row].param.key, "feedback", "a find with no match leaves the cursor")
+    eq(
+      paw.api.message_shown().text,
+      'no parameter matches "zzzz": the cursor stays on Feedback of Delay',
+      "and says where it stays"
+    )
   end
 )
 

@@ -292,6 +292,7 @@ end
 
 local parts_kind: contracts.TextKind<PartItem, PartFields> = {
   title = function(): string return "Parts" end,
+  dry_run = true,
   keywords = {vol = true, pan = true, out = true, ["in"] = true, color = true, group = true},
   hint = "edit the parts and `:w` · `dd` deletes, `yyp` copies one with its devices, `cw` renames, <C-a> on a number, <CR> its devices",
   style = function(cell: string, i: integer): string

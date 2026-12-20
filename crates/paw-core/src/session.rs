@@ -146,7 +146,8 @@ mod test_mark;
 pub(crate) use test_mark::TestMark;
 pub(crate) use stretching::BakeRow;
 mod delivery;
-pub(crate) use delivery::Delivery;
+pub(crate) mod dry_run;
+pub(crate) use delivery::{Delivery, UserInput};
 pub(crate) mod offline;
 pub mod panic;
 mod ports;
@@ -352,6 +353,11 @@ pub(crate) struct Session {
     audition: audition::Audition,
     /// The chord reading of the song: see `session/harmony.rs`.
     harmony: harmony::Harmony,
+    /// Whether the action of an input of the user runs: see
+    /// `session/delivery.rs`.
+    user_action: delivery::UserAction,
+    /// The open dry run, if any: see `session/dry_run.rs`.
+    dry_run: dry_run::DryRun,
 }
 
 /// The rest of what [`Session::audio_use`] can change: the sound system
@@ -409,6 +415,8 @@ impl Session {
             watch: Default::default(),
             audition: Default::default(),
             harmony: Default::default(),
+            user_action: Default::default(),
+            dry_run: Default::default(),
         };
         session.doc.warnings.extend(session.engine.stream.info.warning.clone());
         session.send_settings();

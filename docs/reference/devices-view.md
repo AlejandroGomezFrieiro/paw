@@ -231,7 +231,7 @@ The row of the inspector and the cursor of the devices view go together. When th
 | `V` | Selects several devices or parameters, for the keys above. |
 | `.` | Repeats the last change. |
 | `Alt-j` `Alt-k` | Move the device down or up the chain. |
-| `f` | Finds a parameter. |
+| `f` | Finds a parameter of any device of the part. The device under the cursor comes first, and each line names its device. When nothing matches, `Enter` says where the cursor stays. |
 | `t` | Goes to the last parameter that you changed. |
 | `gS` | Chooses the key of the device: a node of the chain before it (a tap, such as `@in`), or another part as its side-chain. |
 | `O` | Chooses where the further output pairs of the device play. |

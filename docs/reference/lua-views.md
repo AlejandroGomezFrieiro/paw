@@ -36,6 +36,7 @@ A view has the same fields in both frontends, and the graphical window shows a v
 | `on_mouse(self, event)` | gets the pointer (see [The pointer](#the-pointer)) |
 | `gestures` | functions for the hit regions of roles (see [Roles](#roles)) |
 | `grid` | the cursor of the view (see [Commands, keys and options](lua-commands.md#a-grid-for-a-view)) |
+| `timed` | true when the view shows time: while the song stops, the status line shows the place of its cursor (`cur 29.1.00`), else the place of the playhead |
 | `status(self, line)` | the part of the status line for the view |
 | `help` | the topic of `:help` for the key line of the view |
 | `live_roles` | the roles that change while the song plays (see [Roles](#roles)) |

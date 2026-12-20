@@ -179,7 +179,7 @@ tb.kind(
         return nil, err
       end
       local text = text_of(changes)
-      local dry = api.part_graph_apply(id, text, {dry_run = true, force = true})
+      local dry = api.part_graph_apply(id, text, {dry_run = true, force = true, losses = true})
       if dry.refused then
         show_errors(ctx.target, dry)
         return nil, refusal(ctx.target, dry)
@@ -190,6 +190,9 @@ tb.kind(
       local steps: {contracts.PlanStep} = {}
       for _, change in ipairs(dry.changes) do
         steps[#steps + 1] = {text = change}
+      end
+      for _, loss in ipairs(dry.losses) do
+        steps[#steps + 1] = {text = loss, loss = true}
       end
       steps[#steps + 1] = {
         text = "apply " .. ctx.target,

@@ -722,6 +722,7 @@ paw.selection.kind("hit", {
   end,
 })
 
+view.timed = true
 paw.ui.view("drums", view)
 paw.ui.dock("drums", { side = "bottom", hidden = true })
 

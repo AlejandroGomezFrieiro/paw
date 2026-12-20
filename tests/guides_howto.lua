@@ -1320,9 +1320,9 @@ test("guide: select a chord, a phrase, a voice or a pitch in the piano roll", fu
   local roll = paw.ui.views:get("pianoroll")
   local function yanked() return #paw.keymap.getreg().notes end
   for _, row in ipairs({
-    { 52, 0, "yic", 4, "yic: the notes that start with the note" },
-    { 60, 5, "yac", 4, "yac: the broken chord" },
-    { 52, 0, "vicicy", 8, "vic then ic takes in the next chord" },
+    { 52, 0, "yih", 4, "yih: the notes that start with the note" },
+    { 60, 5, "yah", 4, "yah: the broken chord" },
+    { 52, 0, "vihihy", 8, "vih then ih takes in the next chord" },
     { 60, 5, "yip", 4, "yip: the phrase" },
     { 60, 4.5, "yap", 4, "yap from a rest: the next phrase" },
     { 52, 0, "yiv", 2, "yiv: the second line" },
@@ -1332,8 +1332,8 @@ test("guide: select a chord, a phrase, a voice or a pitch in the piano roll", fu
     eq(yanked(), row[4], row[5])
   end
   roll:set(52, 0)
-  keys("dic")
-  eq(#c:notes(), 9, "dic deletes the notes that start with the note")
+  keys("dih")
+  eq(#c:notes(), 9, "dih deletes the notes that start with the note")
   keys("u")
   roll:set(74, 1)
   keys("]c")

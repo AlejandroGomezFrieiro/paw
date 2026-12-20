@@ -514,6 +514,14 @@ test(":help with a topic puts the cursor on its line, and says when there is non
   eq(line:find("The key rule", 1, true) ~= nil, true, "the heading: " .. line)
   paw.cmd("help", { "zzzzqqqqxxxx" })
   eq(T.message():find("no help for zzzzqqqqxxxx", 1, true) ~= nil, true, T.message())
+  T.after(function() paw.commands.specs:remove("test.nopage") end)
+  paw.command("test.nopage", function() end, { args = "[count] [by=N]", desc = "Move the thing" })
+  T.keys(":help test.nopage<CR>")
+  eq(
+    T.message(),
+    ":test.nopage [count] [by=N]  Move the thing",
+    "a command with no page: its arguments and its description"
+  )
 end)
 
 test("Ctrl-] follows a link, Ctrl-t and Ctrl-o come back", function()

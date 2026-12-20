@@ -724,6 +724,19 @@ command(
   "clip.resize",
   function(ctx: Context)
     local clip = ctx.clip
+    local length = ctx.args[1]
+    if length ~= nil then
+      if not (length is number) or length <= 0 then
+        return paw.notify(
+          "clip.resize takes a length in beats, as in :clip.resize 16, not " .. tostring(length), "warn"
+        )
+      end
+      clip.length = length
+      if ctx.args.by ~= nil then
+        paw.notify("clip.resize " .. tostring(length) .. " sets the length: by= is not read with a length", "warn")
+      end
+      return
+    end
     -- One edge: the end goes to the grid's lines, as `h` and `l` go.
     local n = (tonumber(ctx.args.by) or 1) * (ctx.count or 1)
     local start = timegrid.tick(clip.start)
@@ -732,7 +745,11 @@ command(
       clip.length = timegrid.beat(finish - start)
     end
   end,
-  {needs = {clip = true}, desc = "Move the clip's end to the next grid line or the one before: `clip.resize by=-1`"}
+  {
+    needs = {clip = true},
+    args = "[length] [by=N]",
+    desc = "Make the clip `length` beats long (`clip.resize 16`), or move its end by grid lines: `clip.resize by=-1`",
+  }
 )
 command(
   "clip.split",
@@ -927,6 +944,44 @@ command(
     )
   end,
   {desc = "Move the clip's notes by semitones: `clip.transpose 12`, `clip.transpose by=-1`"}
+)
+command(
+  "clip.velocity",
+  function(ctx: Context)
+    local clip = need_clip()
+    if not clip then
+      return
+    end
+    if not paw.clip_kinds.can(clip.kind, "notes") then
+      return paw.notify(clip.name .. " has no notes: only the notes of a MIDI clip have a velocity", "warn")
+    end
+    local by = math.floor((tonumber(ctx.args.by) or tonumber(ctx.args[1]) or 10) * (ctx.count or 1))
+    local notes = api.clip_notes(clip.id)
+    local changed = 0
+    for _, n in ipairs(notes) do
+      local velocity = math.max(1, math.min(127, n.velocity + by))
+      if velocity ~= n.velocity then
+        n.velocity, changed = velocity, changed + 1
+      end
+    end
+    if changed == 0 then
+      return paw.notify(
+        string.format("the notes of %s are as %s as they go", clip.name, by > 0 and "loud" or "soft"), "warn"
+      )
+    end
+    api.clip_set_notes(clip.id, notes)
+    paw.notify(
+      string.format(
+        "made %d note%s of %s %s by %d",
+        changed,
+        changed == 1 and "" or "s",
+        clip.name,
+        by > 0 and "louder" or "softer",
+        math.abs(by)
+      )
+    )
+  end,
+  {desc = "Make the notes of the clip louder or softer: `clip.velocity by=10`, `clip.velocity -20`"}
 )
 command(
   "clip.insert",

@@ -3371,6 +3371,7 @@ function view:scroll_by(bars: number)
   api.ui_redraw()
 end
 
+view.timed = true
 -- What modal editing works on: rows are positions in the part list.
 view.grid = {
   get = function(): number, number return paw.cursor.row() or 1, paw.cursor.beat end,

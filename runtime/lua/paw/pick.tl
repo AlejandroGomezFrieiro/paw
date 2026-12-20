@@ -6,6 +6,7 @@
 --     format = function(item) return item.text end,    -- optional: the line shown and matched
 --     on_choose = function(item) end,                  -- Enter
 --     on_cancel = function() end,                      -- optional: Escape
+--     on_no_match = function(query) end,               -- optional: Enter, no match
 --   })
 --
 -- Optional fields beyond those: `query` (typed in already), `prompt`,
@@ -545,6 +546,7 @@ end
 
 local function choose_item(p: Picker)
   local item = current(p)
+  local query = state_of().query
   local marked = p.multi and marked_entries(p, state_of()) or {}
   local keep = p.hearing and p.hearing.keep
   local kept = keep and item ~= nil and p.heard == item and #marked == 0
@@ -565,7 +567,11 @@ local function choose_item(p: Picker)
     return
   end
   if item == nil then
-    if p.spec.on_cancel then p.spec.on_cancel() end
+    if p.spec.on_no_match and query ~= "" then
+      p.spec.on_no_match(query)
+    elseif p.spec.on_cancel then
+      p.spec.on_cancel()
+    end
     return
   end
   if p.spec.on_choose then p.spec.on_choose(item) end

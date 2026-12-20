@@ -271,9 +271,28 @@ function M.unfreeze_block(clip: integer)
   api.freeze_remove(nil, clip)
 end
 
+--- What an edit of a clip or a device is, for the question of a frozen part.
+local record ItemEdit
+  removed: boolean
+  clip: boolean
+end
+local ITEM_EDITS: {string: ItemEdit} = {
+  [kernel.clip_added.name] = {removed = false, clip = true},
+  [kernel.clip_changed.name] = {removed = false, clip = true},
+  [kernel.clip_removed.name] = {removed = true, clip = true},
+  [kernel.device_added.name] = {removed = false, clip = false},
+  [kernel.device_changed.name] = {removed = false, clip = false},
+  [kernel.device_removed.name] = {removed = true, clip = false},
+}
+
 --- Frozen parts already asked about since they were frozen: one question
 --- each, not one per note.
 local asked: {integer: boolean} = {}
+
+--- Frozen parts already told about a change of the program since they
+--- were frozen: one message each. A told part still gets the question
+--- at the next edit of the user.
+local told: {integer: boolean} = {}
 
 --- True when the freeze of part `part` holds what the part plays now:
 --- an edit that the kernel does not count (a mark, a note of an
@@ -283,12 +302,25 @@ local function up_to_date(part: integer): boolean
   return state ~= nil and #state.changed == 0
 end
 
-local function ask(part: integer)
+--- The frozen part that holds part `part` and that its edit makes stale,
+--- the first time for `seen` only: nil when there is none, or when `seen`
+--- has it already.
+local function stale_holder(part: integer, seen: {integer: boolean}): integer
   local frozen = M.frozen(part) and part or M.holder(part)
-  if not frozen or asked[frozen] or up_to_date(frozen) then
+  if not frozen or seen[frozen] or up_to_date(frozen) then
+    return nil
+  end
+  seen[frozen] = true
+  return frozen
+end
+
+--- Ask the user, after an edit of theirs, to unfreeze the frozen part that
+--- holds part `part`.
+local function ask(part: integer)
+  local frozen = stale_holder(part, asked)
+  if not frozen then
     return
   end
-  asked[frozen] = true
   local name = part_name(frozen, "name")
   paw.ui.ask(
     name .. " is frozen: unfreeze it to hear this edit?",
@@ -305,6 +337,18 @@ local function ask(part: integer)
       end
     end
   )
+end
+
+--- Tell, with no question, of a change that paw or a plugin made to the
+--- frozen part that holds part `part`: no action of the user asked for it.
+local function tell(part: integer, how: ItemEdit)
+  local frozen = stale_holder(part, told)
+  if not frozen then
+    return
+  end
+  local name = part_name(frozen, "name")
+  local what = how.clip and "its clips" or "its plugin"
+  paw.notify(string.format("%s is frozen: a change of %s plays after :unfreeze %s", name, what, name))
 end
 
 --- True when part `part` is gone: a clip or device removed with its part.
@@ -328,24 +372,11 @@ local function file_clip(id: integer, part: integer): boolean
   return state ~= nil and state.file == c.file
 end
 
---- What an edit of a clip or a device is, for the question of a frozen part.
-local record ItemEdit
-  removed: boolean
-  clip: boolean
-end
-local ITEM_EDITS: {string: ItemEdit} = {
-  [kernel.clip_added.name] = {removed = false, clip = true},
-  [kernel.clip_changed.name] = {removed = false, clip = true},
-  [kernel.clip_removed.name] = {removed = true, clip = true},
-  [kernel.device_added.name] = {removed = false, clip = false},
-  [kernel.device_changed.name] = {removed = false, clip = false},
-  [kernel.device_removed.name] = {removed = true, clip = false},
-}
-
---- Ask about the frozen part of item `id` of part `part` that an edit
---- changed. True when no other edit of that part in the list can change
+--- Ask or tell about the frozen part of item `id` of part `part` that an
+--- edit changed: ask after an edit of the user, tell after a change of the
+--- program. True when no other edit of that part in the list can change
 --- the answer: the part is gone, has no freeze, or was asked about.
-local function edited(id: integer, part: integer, how: ItemEdit): boolean
+local function edited(id: integer, part: integer, how: ItemEdit, user: boolean): boolean
   if how.removed and gone(part) then
     return true
   end
@@ -355,7 +386,11 @@ local function edited(id: integer, part: integer, how: ItemEdit): boolean
   if how.clip and not how.removed and M.frozen(part) and file_clip(id, part) then
     return false
   end
-  ask(part)
+  if user then
+    ask(part)
+  else
+    tell(part, how)
+  end
   return true
 end
 
@@ -369,11 +404,11 @@ events.on(
       local how = ITEM_EDITS[name]
       local part = list.part[i]
       if how and part ~= consts.NO_ITEM and not settled[part] and not list.restored[i] then
-        settled[part] = edited(list.id[i], part, how)
+        settled[part] = edited(list.id[i], part, how, list.user[i])
       elseif name == kernel.part_changed.name then
         local id = (list.payload[i] as kernel.PartChange).id
-        if asked[id] and not M.frozen(id) then
-          asked[id] = nil
+        if not M.frozen(id) then
+          asked[id], told[id] = nil, nil
         end
       end
     end

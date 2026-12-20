@@ -16,7 +16,7 @@ hits                 {7:▾}                       {7:▾}
 -6                                           {8:████████}      {9: }{10: } {11:████}
 
  peak -inf dB · rms -inf dB · gain +0.0 dB · fade in 0.5, out 0 · amplitude ×2…
-{13: NORMAL·audioclip }{14: }{15:■}{16: 1.1.00}{17: │ }{14:120 bpm 4/4                            }{18:● }{19:untitled}{14: }
+{13: NORMAL·audioclip }{14: }{15:cur}{16: 2.2.38}{17: │ }{14:120 bpm 4/4                          }{18:● }{19:untitled}{14: }
 {14:amplitude ×2}{3:                                                                    }
 --
 0: fg=#c9ced8 bg=#101216

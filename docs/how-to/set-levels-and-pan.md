@@ -27,8 +27,10 @@ In the `grv` prompt, a number is the level, so `-6` is -6 dB and `+2` is
 `-=3` lowers the fader by 3 dB, and `+=2` raises it by 2 dB. Each prompt
 that asks for a value has the same rule.
 
-The same keys work on a part in the arrange view: `+`, `-`, `}`, `{`,
-`grv` and `grp`.
+The same keys work on a part in the arrange view when the cursor is on a
+cell with no clip: `+`, `-`, `}`, `{`, `grv` and `grp`. On a clip, `+`
+and `-` change the clip instead: the pitch of its notes, or the gain of an
+audio clip.
 
 In the graphical window, drag the fader or the pan of a strip, and a
 double click resets it.

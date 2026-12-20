@@ -77,6 +77,12 @@ function M.on_changes(fn: function(kernel_events.Changes))
   takers[#takers + 1] = fn
 end
 
+--- The events of an input that the user played: what their handlers
+--- change is the user's (the step input of a MIDI controller). The edits
+--- before the handlers are pushed first, and theirs before they end, so
+--- that each change has its own mark.
+local USER_INPUTS: {string: boolean} = {["midi.in"] = true}
+
 --- Deliver the change events of the edits pushed to the engine until now.
 --- Handlers may edit the project and cause more events, so the delivery
 --- goes round until it is quiet, with a limit in case two handlers keep
@@ -106,7 +112,11 @@ local function deliver_rounds()
       elseif name == "transport.record" or name == "transport.recorded" or name == "transport.lost" then
         messages.say_warnings()
       end
-      if events.heard(name) then
+      if events.heard(name) and USER_INPUTS[name] then
+        local payload = changes.payload(list, i)
+        api.flush()
+        api.events_as_user(function() events.emit(name, payload); api.flush() end)
+      elseif events.heard(name) then
         events.emit(name, changes.payload(list, i))
       end
     end

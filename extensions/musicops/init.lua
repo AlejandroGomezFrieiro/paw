@@ -4,12 +4,12 @@
 -- functions themselves are in `require("musicops")`. See README.md.
 local define = paw.option.define
 
-define("musicops_seed", nil) -- fixed seed for `gzh`; nil: a new one each time
+define("musicops_seed", nil, { type = "number", integer = true }) -- fixed seed for `gzh`; nil: a new one each time
 define("musicops_humanize_timing", 0.02) -- beats either way
 define("musicops_humanize_velocity", 8) -- velocity either way
 define("musicops_humanize_length", 0) -- fraction of the length either way
 define("musicops_strum", 0.05) -- beats between the strings of a strum
-define("musicops_arp_step", nil) -- beats between arpeggio notes; nil: the piano roll's grid
+define("musicops_arp_step", nil, { type = "number", min = 0 }) -- beats between arpeggio notes; nil: the piano roll's grid
 define("musicops_arp_gate", 1) -- arpeggio notes' length, in steps
 define("musicops_legato_gap", 0) -- beats left between notes by `gzl`
 define("musicops_staccato", 0.5) -- `gzt` keeps this much of each note

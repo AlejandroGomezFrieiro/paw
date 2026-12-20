@@ -31,8 +31,8 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `:part.new` | Adds a part of a kind chosen from a list (a vocal part, a drum part: kinds that extensions define). |
 | `:part.add vocal` | Adds a part of the named kind. |
 | `M` `s` `r` | Mutes, solos, arms the part. `r` arms each lane of the part that records, and a part with no such lane gets a MIDI lane named Notes. On a clip lane row, the keys act on the lane, as [Clip lanes as rows](#clip-lanes-as-rows) gives. |
-| `+` `-`, `Ctrl-a` `Ctrl-x` | Changes the volume of the part. A count first gives the dB. |
-| `}` `{` | Changes the pan of the part. |
+| `+` `-`, `Ctrl-a` `Ctrl-x` | Changes the main value of what is under the cursor. On a MIDI clip, it moves the notes a semitone, so `12Ctrl-x` moves them down an octave. On an audio clip, it changes the gain a dB. Where no clip is, it changes the volume of the part a dB. A count first gives the steps. |
+| `}` `{` | On a MIDI clip, makes its notes louder or softer by 10. Where no clip is, changes the pan of the part. An audio clip has no second value. |
 | `grv` `grp` | Types the volume (dB) or the pan (`L30`, `R25`, `C`, -100 to 100). |
 | `grt` | Types the tempo. |
 | `I` | Selects the next input (audio, MIDI port and channel). |
@@ -42,7 +42,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `grc` | Renames the clip. |
 | `H` `L` | Moves the clip. |
 | `Alt-h` `Alt-l` | Shortens and lengthens the clip. |
-| `vic` `Ctrl-a` | Transposes the clip. On a selection, `Ctrl-a` `Ctrl-x` `+` `-` move only the notes that start in the selection, so `vib12Ctrl-a` moves one bar up an octave and leaves the rest of the clip. A count gives the semitones. The message says how many notes moved, how far and in which clips, for example `moved 4 notes up 12 semitones in Keys`. With the [classic keys](key-rule.md#the-classic-keys), `Ctrl-a` with no selection transposes the whole clip at the cursor. |
+| `vic` `Ctrl-a` | Transposes the clip, as `Ctrl-a` on the clip does. On a selection, `Ctrl-a` `Ctrl-x` `+` `-` move only the notes that start in the selection, so `vib12Ctrl-a` moves one bar up an octave and leaves the rest of the clip. A count gives the semitones. The message says how many notes moved, how far and in which clips, for example `moved 4 notes up 12 semitones in Keys`. |
 | `gw` `gW` | Puts a warp marker on the audio clip at the cursor. Removes the warp marker nearest to the cursor. |
 | `<Space>cl` | Puts a linked copy after the MIDI clip, as `&` puts a plain copy. See [Linked clips](#linked-clips). |
 | `<Space>cu` | Takes the clip out of its link, so that it is a plain copy again. |

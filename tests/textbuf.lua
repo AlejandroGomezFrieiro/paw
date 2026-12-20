@@ -53,6 +53,51 @@ local function band()
   return drums, bass, pad
 end
 
+test(
+  ":enew opens an empty buffer in the window, :w with a name writes its lines to a new file, and only :w! replaces a file",
+  function()
+    start()
+    keys(":enew<CR>")
+    eq(table.concat(T.buffer_lines(), "|"), "", "an empty buffer")
+    keys("iverse<CR>chorus<Esc>:w<CR>")
+    eq(T.message(), "an empty buffer is written to a file: `:w notes.txt`", ":w with no name says how")
+    local path = T.scratch .. "/enew.txt"
+    keys(":w " .. path .. "<CR>")
+    eq(T.read_file(path), "verse\nchorus\n", "the lines are in the file")
+    eq(T.message(), "wrote " .. path .. ": 2 lines", "and said")
+    for _, row in ipairs({
+      { "Gobridge<Esc>:w ", "verse\nchorus\n", path .. " exists: :w! replaces it", ":w keeps a file that is there" },
+      { ":w! ", "verse\nchorus\nbridge\n", "wrote " .. path .. ": 3 lines", ":w! replaces it" },
+    }) do
+      keys(row[1] .. path .. "<CR>")
+      eq(T.read_file(path), row[2], row[4])
+      eq(T.message(), row[3], row[4])
+    end
+  end
+)
+
+test("deleting a part in paw://parts lists the lanes and clips that go with it", function()
+  start()
+  local _, bass = band()
+  bass:add_clip({ name = "riff", start = 0, length = 4, notes = { { pitch = 40, start = 0, length = 1 } } })
+  local lane = bass:automate("volume")
+  lane:set_points({ { 0, -12 }, { 4, 0 } })
+  paw.flush()
+  api.undo_checkpoint()
+  keys(":e paw://parts<CR>jdd:w<CR>")
+  local said = {}
+  for _, step in ipairs(paw.ui.views:get("textbuf.plan").shown) do
+    said[#said + 1] = step.text
+  end
+  eq(
+    table.concat(said, "|"),
+    'delete Bass (0 devices, 1 clip)|This also deletes:|  the lane "Volume" (2 points)|  the clip riff (1 note)',
+    "the plan"
+  )
+  keys("n")
+  eq(names(), "Drums Bass Pad", "n: the dry run left the parts as they were")
+end)
+
 -- Edits ------------------------------------------------------------------------
 
 test("cw renames a part, Ctrl-a changes its volume, and :w applies both as one undo step", function()

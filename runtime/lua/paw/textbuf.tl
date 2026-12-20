@@ -1859,8 +1859,32 @@ ex.g = global(false)
 ex.global = ex.g
 ex.v = global(true)
 ex.vglobal = ex.v
+--- `:w file` in an empty buffer of `:enew`: its lines go into the file.
+--- A file that is there already is replaced only by `:w!`, as Vim's E13.
+local function write_text(c: ExLine): boolean
+  local path = paw.files.path(c.args)
+  if not c.bang and api.fs_exists(path) then
+    paw.notify(c.args .. " exists: :w! replaces it", "warn")
+    return true
+  end
+  local lines: {string} = {}
+  for i = 1, c.t:count() do
+    lines[i] = c.t:line(i)
+  end
+  local ok, why = util.write_file(path, table.concat(lines, "\n") .. "\n")
+  if not ok then
+    paw.notify("cannot write " .. path .. ": " .. tostring(why), "error")
+    return true
+  end
+  paw.notify(string.format("wrote %s: %d line%s", path, #lines, #lines == 1 and "" or "s"))
+  return true
+end
+
 -- `:w file`, `:e name` and the like are the commands', not the buffer's.
 ex.w = function(c: ExLine): boolean
+  if c.args ~= "" and not c.ranged and c.buf.state.kind.name == "new" then
+    return write_text(c)
+  end
   if c.args ~= "" or c.ranged then
     return false
   end
@@ -1912,6 +1936,24 @@ ex.redo = ex.red
 
 -- Writing --------------------------------------------------------------------------------
 
+--- The lanes and clips that `steps` delete: a dry run applies them and
+--- puts the project back. A step that fails ends the run with what came
+--- before it.
+local function losses_of(steps: {contracts.PlanStep}): {string}
+  local plan_state: contracts.PlanState = {made = {}, undo = {}}
+  api.dry_run_begin()
+  pcall(
+    function()
+      for _, s in ipairs(steps) do
+        if s.run then
+          s.run(plan_state)
+        end
+      end
+    end
+  )
+  return api.dry_run_end().losses
+end
+
 --- The plan a buffer's changes make: `{ text, run }` steps and the note
 --- of the kind, or nil and why (and the line that does not read).
 function M.plan(buf: TextBuffer): {contracts.PlanStep}, string, contracts.TextError
@@ -1930,6 +1972,11 @@ function M.plan(buf: TextBuffer): {contracts.PlanStep}, string, contracts.TextEr
   end
   if not steps then
     return nil, err
+  end
+  if st.kind.dry_run then
+    for _, loss in ipairs(losses_of(steps)) do
+      steps[#steps + 1] = {text = loss, loss = true}
+    end
   end
   return steps, err
 end
@@ -1999,7 +2046,9 @@ function confirm:render(canvas: Buf, _: contracts.RenderContext)
   self.scroll = math.tointeger(util.clamp(self.scroll, 0, math.max(0, #lines - h)))
   for row = 0, h - 1 do
     local s = lines[row + 1 + self.scroll]
-    if s then
+    if s and s.loss then
+      canvas:text(1, row, util.fit(s.text, canvas.width - 2), s.quiet and "Normal" or "Error")
+    elseif s then
       local verb = s.text:match("^(%a+)")
       canvas:text(1, row, util.fit(s.text, canvas.width - 2), verbs[verb or ""] or "Normal")
     end
@@ -2020,7 +2069,10 @@ end
 
 function confirm:on_key(key: string): boolean
   if key == "y" or key == "<CR>" then
-    local buf, steps, n = self.buf, self.steps, #self.shown
+    local buf, steps, n = self.buf, self.steps, 0
+    for _, s in ipairs(self.shown) do
+      n = n + (s.loss and 0 or 1)
+    end
     close_plan()
     self.steps, self.shown, self.buf = {}, {}, nil
     if not (buf and layout.buffers[buf.id]) then
@@ -2075,12 +2127,22 @@ function M.write(buf: TextBuffer, force: boolean)
   -- Steps marked `quiet` are applied but not listed: they carry out what
   -- the listed ones say.
   local shown: {contracts.PlanStep} = {}
+  local losses: {contracts.PlanStep} = {}
   for _, s in ipairs(steps) do
-    if not s.quiet then
+    if s.loss then
+      losses[#losses + 1] = {text = "  " .. s.text, loss = true}
+    elseif not s.quiet then
       shown[#shown + 1] = s
     end
   end
-  if #shown == 0 then
+  local changes = #shown
+  if #losses > 0 and changes > 0 then
+    shown[#shown + 1] = {text = "This also deletes:", loss = true, quiet = true}
+    for _, s in ipairs(losses) do
+      shown[#shown + 1] = s
+    end
+  end
+  if changes == 0 then
     M.reload(buf)
     return paw.notify(direct and err or "nothing to change: " .. buf.name .. " read again")
   end
@@ -2101,7 +2163,7 @@ function M.write(buf: TextBuffer, force: boolean)
   ui().open(
     "textbuf.plan",
     {
-      title = "Write " .. shown_name(buf) .. ": " .. #shown .. " change" .. (#shown == 1 and "" or "s"),
+      title = "Write " .. shown_name(buf) .. ": " .. changes .. " change" .. (changes == 1 and "" or "s"),
       width = math.min(w, 110),
       height = math.min(#shown + 3, 30),
     }
@@ -2855,6 +2917,35 @@ ui().keybar.set(
 
 -- Lines typed after `:` in a text buffer are its own first.
 table.insert(commands.line_handlers, function(line: string): boolean return M.exec(line) end)
+
+--- A line of an empty buffer of `:enew`.
+local record NewLine is contracts.TextItem
+  text: string
+end
+
+M.kind(
+  "new",
+  {
+    pattern = "^paw://new/(%d+)$",
+    gutter = false,
+    scratch = "an empty buffer is written to a file: `:w notes.txt`",
+    title = function(): string return "Empty buffer" end,
+    hint = "type, then `:w <file>` writes the lines to a file · `:q` closes",
+    read = function(): {NewLine}, string return {} end,
+    format = function(item: NewLine): {string} return {item.text} end,
+    parse = function(): Fields, string return {} end,
+  } as contracts.TextKind<NewLine, Fields>
+)
+
+local made_empty = 0
+commands.define(
+  "enew",
+  function(): contracts.CommandResult
+    made_empty = made_empty + 1
+    M.open("paw://new/" .. made_empty, {here = true})
+  end,
+  {desc = "Open an empty text buffer in the window, as Vim's `:enew`: `:w notes.txt` then writes it to a file"}
+)
 
 -- By name too, for completion and scripts; typed after `:` in a text buffer
 -- these lines are taken before they get here.

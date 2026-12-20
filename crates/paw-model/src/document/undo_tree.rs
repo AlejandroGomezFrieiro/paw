@@ -30,7 +30,7 @@ pub fn new_history(project: Project, wall: f64, (limit, bytes): (usize, usize)) 
 
 /// The edits of the open undo step: how many, how many of them moved a
 /// control, and which control if they all moved the same one.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Sweep {
     pub edits: u32,
     pub moves: u32,

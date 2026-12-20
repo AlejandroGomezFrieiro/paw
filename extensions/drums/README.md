@@ -146,7 +146,7 @@ with a dot in the step before.
 | `Esc` | cancels. The grid stays |
 | `Ctrl-w p` | returns to the window before, or with the grid alone in its window, to the arrange view |
 
-- Text objects: `ih` `ah` the cell, `ir` `ar` the row, `ib` the bar on every row,
+- Text objects: `in` `an` the hit (its cell), `ir` `ar` the row, `ib` the bar on every row,
   `ic` every hit.
 - Visual mode: `v` a time on every row, `Ctrl-v` a block, `V` full rows.
   Then `x`, `+` `-`, `gs`, `y`, `p`.

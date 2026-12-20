@@ -950,6 +950,13 @@ command(
       return paw.notify("which file? `:luafile ~/tools/fade.lua`", "warn")
     end
     local path = paw.files.path(given)
+    local found = io.open(path)
+    if not found then
+      return paw.notify(
+        string.format("no file %s: a relative name is in %s, as :pwd shows", path, paw.files.here()), "warn"
+      )
+    end
+    found:close()
     local chunk, why = loadfile(path)
     if not chunk then
       return paw.notify("cannot run " .. given .. ", " .. luafile_reason(why), "warn")

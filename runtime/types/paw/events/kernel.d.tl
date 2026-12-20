@@ -324,6 +324,7 @@ local record kernel
       part: {integer}
       stamp: {integer}
       restored: {boolean}
+      user: {boolean}
       payload: {integer: Payload}
    end
 

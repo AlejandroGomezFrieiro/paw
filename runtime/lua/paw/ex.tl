@@ -2703,6 +2703,11 @@ function M.exec(line: string, ctx?: Context): Result
     )
   end
   local _, parsed = commands.parse(name .. " " .. command.args)
+  local stray = commands.stray(spec, parsed)
+  if stray then
+    paw.notify(stray, "warn")
+    return
+  end
   if not range then
     return commands.run(name, parsed, ctx)
   end

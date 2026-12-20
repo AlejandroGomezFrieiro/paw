@@ -2231,6 +2231,15 @@ local record schema
     moved: boolean
   end
 
+  --- What a dry run changed: its words, and what it deleted of the data
+  --- inside the parts (see [`StepWords::losses`]).
+  record DryRunWords
+    --- Each change, in words: `removed Synth from Lead and its lane "synth cutoff" (12 points)`.
+    changes: {string}
+    --- Each lane and clip that the run deleted: `the lane "synth cutoff" (12 points)`.
+    losses: {string}
+  end
+
   --- A message of an edit, and whether it is a warning.
   record EditNotice
     text: string
@@ -2637,6 +2646,11 @@ local record schema
     --- The diagnostics of the text, with the errors of its routes. An
     --- error stops the apply.
     diagnostics: {ChainDiagnostic}
+    --- What the apply deletes of the data inside the part, that the
+    --- changes do not name: `the lane "synth cutoff" (12 points)`. Only a
+    --- dry run with `losses` gives it: it applies the text, words what
+    --- went, and puts the project back.
+    losses: {string}
     --- What the apply did, or why it changed nothing, in one line:
     --- `Bass: output Master to Drums`, `Bass: no change`.
     message: string
@@ -2655,6 +2669,10 @@ local record schema
     dry_run: boolean
     --- Apply even when the `rev` of the text is not the part graph now.
     force: boolean
+    --- With `dry_run`, also name the lanes and clips that the apply
+    --- deletes: the text is applied once more in a dry run of the session.
+    --- A lint that wants only the diagnostics leaves it out.
+    losses: boolean
   end
 
   --- A node of a part graph, as `paw.api.node_get(id)` gives it. `gain` is
@@ -6515,6 +6533,9 @@ local record schema
   record StatusTime
     --- The bars of the song before the first bar of the scope.
     bar_offset: integer
+    --- The window shows time: while the song stops, the transport and the
+    --- clock show its cursor, else the playhead.
+    cursor: boolean
     --- The song's beat of beat 0 of the window's time.
     origin: number
     --- The block of the subproject with a time of its own that the window
@@ -7490,6 +7511,7 @@ local record schema
     type DirEntry = DirEntry
     type DiskSpace = DiskSpace
     type Done = Done
+    type DryRunWords = DryRunWords
     type EditNotice = EditNotice
     type EditedClip = EditedClip
     type EngineInfo = EngineInfo

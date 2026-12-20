@@ -130,14 +130,25 @@ test(":set sets a list option: a,b, += and -=, and shows it as a list", function
   )
 end)
 
-test(":set sets and shows an option that an extension defined with no default", function()
-  start()
-  paw.option.define("test_arp_step", nil)
-  T.after(function() paw.opt.test_arp_step = nil end)
-  keys(":set test_arp_step=0.25<CR>")
-  eq(paw.opt.test_arp_step, 0.25, "set")
-  eq(T.message(), "test_arp_step = 0.25", "and said")
-end)
+test(
+  ":set sets and shows an option that an extension defined with no default, and refuses a value of another type",
+  function()
+    start()
+    T.fails(
+      function() paw.option.define("test_untyped", nil) end,
+      "test_untyped has no default, so its spec needs a type",
+      "no default and no type"
+    )
+    paw.option.define("test_arp_step", nil, { type = "number", min = 0 })
+    T.after(function() paw.opt.test_arp_step = nil end)
+    keys(":set test_arp_step=0.25<CR>")
+    eq(paw.opt.test_arp_step, 0.25, "set")
+    eq(T.message(), "test_arp_step = 0.25", "and said")
+    keys(":set test_arp_step=banana<CR>")
+    eq(paw.opt.test_arp_step, 0.25, "a word is refused")
+    eq(T.message(), 'test_arp_step takes a number from 0 up, not "banana"', "and said")
+  end
+)
 
 test(":set on a true or false option and on a number, as in Vim, and an unknown option is an error", function()
   start()
