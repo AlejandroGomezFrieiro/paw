@@ -507,6 +507,12 @@ local record schema
     "beat"
   end
 
+  --- What a rearrange moves.
+  enum RearrangeCarry
+    "all"
+    "parts"
+  end
+
   --- The shape of a region.
   enum RegionKind
     "char"
@@ -5211,6 +5217,68 @@ local record schema
     y: integer
   end
 
+  --- A span of the old time that a plan puts in its row.
+  record RearrangePiece
+    from: number
+    to: number
+  end
+
+  --- The plan of `paw.api.time_rearrange`.
+  record RearrangePlan
+    --- What moves: `all` (the default), or `parts` for the clips and the
+    --- lanes only.
+    carry: RearrangeCarry
+    --- The first beat of the time that goes.
+    from: number
+    --- The name of the undo step.
+    label: string
+    --- The spans of the old time that take the place of the time that
+    --- goes, in a row from `from`. None deletes the time.
+    pieces: {RearrangePiece}
+    --- The beat after the time that goes: the time after it moves by the
+    --- change of length.
+    to: number
+    --- The window whose timeline the plan is on: the song, or the
+    --- subproject that the window shows. None is the song.
+    window: integer
+  end
+
+  --- The region that stopped a rearrange: a piece edge at `edge` cuts it.
+  record RearrangeRefused
+    beat: number
+    edge: number
+    length: number
+    name: string
+    region: integer
+  end
+
+  --- What a rearrange did: each piece, or the region that stopped it.
+  record Rearranged
+    pieces: {RearrangedPiece}
+    refused: RearrangeRefused
+  end
+
+  --- What one piece of a rearrange put at its new place.
+  record RearrangedPiece
+    --- Its new start.
+    at: number
+    clips: integer
+    from: number
+    key: string
+    marks: integer
+    meter: string
+    --- The parts that have a clip of the piece.
+    parts: integer
+    regions: integer
+    --- The tempo, meter and key that the piece brings, where they differ
+    --- from the values at its new place before the rearrange.
+    tempo: number
+    to: number
+    --- What it moved in words: "14 clips on 9 parts, 2 marks and 1
+    --- region, with 78 bpm, 6/8 and A minor".
+    words: string
+  end
+
   --- A line of a recipe that does not read, with why.
   record RecipeError
     --- The line, from 1.
@@ -7222,6 +7290,7 @@ local record schema
     type PromptPreview = PromptPreview
     type PromptReadKind = PromptReadKind
     type Quantize = Quantize
+    type RearrangeCarry = RearrangeCarry
     type RegionKind = RegionKind
     type RegionMade = RegionMade
     type RenderChannels = RenderChannels
@@ -7559,6 +7628,11 @@ local record schema
     type RackOwn = RackOwn
     type Range = Range
     type RangeFill = RangeFill
+    type RearrangePiece = RearrangePiece
+    type RearrangePlan = RearrangePlan
+    type RearrangeRefused = RearrangeRefused
+    type Rearranged = Rearranged
+    type RearrangedPiece = RearrangedPiece
     type RecipeError = RecipeError
     type RecipeRead = RecipeRead
     type RecordFaults = RecordFaults

@@ -35,6 +35,8 @@ local record M
   window: function(): types.WindowTime
   song_beat: function(beat: number): number
   local_beat: function(song_beat: number): number
+  span: function(from: number, to: number): string
+  rearrange: function(plan: types.RearrangePlan): types.Rearranged, string
 end
 
 return M

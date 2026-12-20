@@ -43,6 +43,8 @@ local record M
   window: function(): types.WindowTime
   song_beat: function(beat: number): number
   local_beat: function(song_beat: number): number
+  span: function(from: number, to: number): string
+  rearrange: function(plan: types.RearrangePlan): types.Rearranged, string
 end
 
 -- These ask the tempo map (`paw.tempo`): bars follow the signature changes
@@ -386,6 +388,61 @@ function M.smpte_seconds(text: string): number, string
   end
   local whole = (tonumber(h) * 60 + tonumber(m)) * 60 + tonumber(s)
   return (whole * per + tonumber(f)) / rate
+end
+
+--- The bars of the time from `from` to `to`, both counted whole: "bars 77
+--- to 86", or "bar 77" for a time in one bar.
+function M.span(from: number, to: number): string
+  local first, last = M.bar_of(from), M.bar_of(math.max(from, to - 1e-6))
+  if first == last then
+    return "bar " .. first
+  end
+  return string.format("bars %d to %d", first, last)
+end
+
+--- Rearrange the time of the song, or of the subproject that the window
+--- shows, in one undo step named `plan.label`. The time from `plan.from`
+--- to `plan.to` goes, and the spans of the old time in `plan.pieces` take
+--- its place, one after another from `plan.from`. The time after `plan.to`
+--- moves by the change of length. Each piece moves its clips and its
+--- automation, and with `carry = "all"` (the default) its marks, regions,
+--- key changes, tempo and meter: it starts with the tempo, meter and key
+--- that were in effect at its old start. `carry = "parts"` moves the clips
+--- and the automation only.
+---
+--- ```lua
+--- -- Swap bars 5 to 8 and bars 9 to 12 of a song in 4/4.
+--- paw.time.rearrange({ from = 16, to = 48, pieces = { { from = 32, to = 48 }, { from = 16, to = 32 } } })
+--- ```
+---
+--- Returns the report: for each piece, its new start (`at`), the counts
+--- of its `clips`, `parts`, `marks` and `regions`, the `tempo`, `meter` and
+--- `key` that it brings to its new place, and its `words`. When a piece
+--- edge cuts a region, nothing changes, and it returns the report with
+--- `refused` and a message.
+function M.rearrange(plan: types.RearrangePlan): types.Rearranged, string
+  local window = plan.window
+  if window == nil and paw.scope then
+    local win = paw.scope.window()
+    window = win and win.id
+  end
+  local report = api.time_rearrange(
+    {
+      from = plan.from,
+      to = plan.to,
+      pieces = plan.pieces,
+      carry = plan.carry,
+      label = plan.label,
+      window = window,
+    }
+  )
+  local refused = report.refused
+  if refused then
+    local name = refused.name or "with no name"
+    local span = M.span(refused.beat, refused.beat + refused.length)
+    return report, string.format("the region %s (%s) crosses the edge at %s", name, span, M.format(refused.edge))
+  end
+  return report
 end
 
 return M

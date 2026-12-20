@@ -5,6 +5,8 @@
 
 use serde_json::Value;
 
+use super::PieceMoved;
+
 /// A message of an edit, and whether it is a warning.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Notice {
@@ -118,6 +120,38 @@ pub(crate) fn say_pieces(landed: usize, total: usize, span: f64) -> Notice {
     Notice::info(format!("pasted {}{over}", words(total)))
 }
 
+/// Words joined as a list: "a", "a and b", "a, b and c".
+fn list_words(words: &[String]) -> String {
+    match words {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// What a piece of a rearrange put at its new place, as a message says
+/// it: "14 clips on 9 parts, 2 marks and 1 region, with 78 bpm, 6/8 and
+/// A minor". The held values are the ones that differ from the values at
+/// its new place. "nothing" for a piece that holds nothing.
+pub(crate) fn carried_words(moved: &PieceMoved) -> String {
+    let count = |n: usize, word: &str| amount(f64::from(u32::try_from(n).unwrap_or(u32::MAX)), word);
+    let c = &moved.carried;
+    let mut things = Vec::new();
+    if moved.clips > 0 {
+        things.push(format!("{} on {}", count(moved.clips, "clip"), count(moved.parts, "part")));
+    }
+    for (n, word) in [(c.marks, "mark"), (c.regions, "region")] {
+        if n > 0 {
+            things.push(count(n, word));
+        }
+    }
+    let things = if things.is_empty() { "nothing".to_owned() } else { list_words(&things) };
+    let tempo = c.tempo.map(|bpm| format!("{} bpm", general_number(bpm, 6)));
+    let meter = c.meter.map(|(num, den)| format!("{num}/{den}"));
+    let held: Vec<String> = [tempo, meter, c.key.clone()].into_iter().flatten().collect();
+    if held.is_empty() { things } else { format!("{things}, with {}", list_words(&held)) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +172,26 @@ mod tests {
             (0.0001, "0.0001 beats"),
         ] {
             assert_eq!(amount(n, "beat"), want, "{n} beats");
+        }
+    }
+
+    #[test]
+    fn the_words_of_a_piece_name_what_it_carried_and_the_held_values_that_it_brings() {
+        use crate::model::rearrange::Carried;
+        let piece = |clips, parts, marks, regions, held: Option<(f64, (u32, u32), &str)>| PieceMoved {
+            clips,
+            parts,
+            carried: Carried { marks, regions, tempo: held.map(|h| h.0), meter: held.map(|h| h.1), key: held.map(|h| h.2.to_owned()) },
+        };
+        let rows = [
+            (piece(14, 9, 2, 1, Some((78.0, (6, 8), "A minor"))), "14 clips on 9 parts, 2 marks and 1 region, with 78 bpm, 6/8 and A minor"),
+            (piece(1, 1, 0, 0, None), "1 clip on 1 part"),
+            (piece(0, 0, 1, 0, None), "1 mark"),
+            (piece(0, 0, 0, 0, None), "nothing"),
+            (PieceMoved { carried: Carried { tempo: Some(92.5), ..Carried::default() }, ..PieceMoved::default() }, "nothing, with 92.5 bpm"),
+        ];
+        for (moved, want) in rows {
+            assert_eq!(carried_words(&moved), want);
         }
     }
 

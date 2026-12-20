@@ -13,6 +13,7 @@
 --     kept for this session, so pasting the clip back brings them;
 --   * a clip split, trimmed or lengthened: nothing moves;
 --   * a ripple: the core moved the curves with the clips (`edit.ripple`).
+--   * a rearrange: the core moved the curves with the time (`edit.rearrange`).
 --
 -- A copy knows its original by `clip.meta.utau_clip`, the id of the clip it
 -- was made from: every vocal clip carries its own id there, and the core
@@ -250,6 +251,40 @@ function M.rippled(event)
   end
 end
 
+--- A rearrange moved the time of the song and the clips and curves with it
+--- (`edit.rearrange`, before the clip events of its turn): take note of
+--- the new places. A clip in a piece goes with its piece, a clip after
+--- the plan moves by the change of length, and a clip in the time that
+--- went is forgotten.
+function M.rearranged(event)
+  if event.nest then return end
+  local by = event.from - event.to
+  for _, piece in ipairs(event.pieces) do
+    by = by + piece.to - piece.from
+  end
+  local places = {}
+  local at = event.from
+  for _, piece in ipairs(event.pieces) do
+    places[#places + 1] = { from = piece.from, to = piece.to, at = at }
+    at = at + piece.to - piece.from
+  end
+  for id, c in pairs(M.known) do
+    if c.start >= event.to - EPS then
+      c.start = c.start + by
+    elseif c.start >= event.from - EPS then
+      local moved
+      for _, p in ipairs(places) do
+        if not moved and c.start >= p.from - EPS and c.start < p.to - EPS then moved = p.at + c.start - p.from end
+      end
+      if moved then
+        c.start = moved
+      else
+        M.known[id] = nil
+      end
+    end
+  end
+end
+
 local busy = false
 
 --- Bring the curves after the clip edits made since the last turn.
@@ -361,6 +396,7 @@ function M.attach()
   paw.on("part.*", on_part)
   paw.on("device.*", function(event) on_part(event, true) end)
   paw.on("edit.ripple", M.rippled)
+  paw.on("edit.rearrange", M.rearranged)
   paw.on("project.loaded", function()
     M.kept = {}
     M.refresh()

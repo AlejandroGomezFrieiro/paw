@@ -15,9 +15,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::keymap::{Binding, Change, Done, Edit, Level, Object, Operator, Region, RegionKind, Repeat, Said, Typing, part_of, set_part};
+use crate::model::rearrange::{self, CutRegion, Piece};
 use crate::model::{Id, NestId, Project};
 use crate::rows::{Lens, RowMap, WindowTime, no_block, skipped_words};
-use crate::session::{RippleMode, Timeline, ClipSnapshot, ClipTime, DeviceSnapshot, EPS, Moved, Notice, PartSnapshot, PasteMove, PastePlace, Pasted, Pieces, Range, Register, Session, clip_shown, taken as taken_words};
+use crate::session::{Carry, PieceMoved, RippleMode, Timeline, carried_words, ClipSnapshot, ClipTime, DeviceSnapshot, EPS, Moved, Notice, PartSnapshot, PasteMove, PastePlace, Pasted, Pieces, Range, Register, Session, clip_shown, taken as taken_words};
 use crate::view_state::WindowId;
 use crate::view_state::{AutoName, AutoPlace, Cursor, beat_of, tick_of};
 
@@ -71,6 +72,110 @@ struct PastedOut {
 impl From<Notice> for NoticeOut {
     fn from(notice: Notice) -> Self {
         Self { text: notice.text, warn: notice.warn }
+    }
+}
+
+/// The plan of `paw.api.time_rearrange`.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "RearrangePlan")]
+struct RearrangePlan {
+    /// The first beat of the time that goes.
+    from: f64,
+    /// The beat after the time that goes: the time after it moves by the
+    /// change of length.
+    to: f64,
+    /// The spans of the old time that take the place of the time that
+    /// goes, in a row from `from`. None deletes the time.
+    #[serde(default)]
+    pieces: Vec<Piece>,
+    /// What moves: `all` (the default), or `parts` for the clips and the
+    /// lanes only.
+    #[serde(default)]
+    carry: Carry,
+    /// The name of the undo step.
+    #[serde(default)]
+    label: Option<String>,
+    /// The window whose timeline the plan is on: the song, or the
+    /// subproject that the window shows. None is the song.
+    #[serde(default)]
+    window: Option<WindowId>,
+}
+
+/// What one piece of a rearrange put at its new place.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "RearrangedPiece")]
+struct RearrangedPiece {
+    from: f64,
+    to: f64,
+    /// Its new start.
+    at: f64,
+    clips: usize,
+    /// The parts that have a clip of the piece.
+    parts: usize,
+    marks: usize,
+    regions: usize,
+    /// The tempo, meter and key that the piece brings, where they differ
+    /// from the values at its new place before the rearrange.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tempo: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    meter: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    key: Option<String>,
+    /// What it moved in words: "14 clips on 9 parts, 2 marks and 1
+    /// region, with 78 bpm, 6/8 and A minor".
+    words: String,
+}
+
+/// The region that stopped a rearrange: a piece edge at `edge` cuts it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "RearrangeRefused")]
+struct RearrangeRefused {
+    region: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    beat: f64,
+    length: f64,
+    edge: f64,
+}
+
+/// What a rearrange did: each piece, or the region that stopped it.
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "Rearranged")]
+struct RearrangedOut {
+    pieces: Vec<RearrangedPiece>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refused: Option<RearrangeRefused>,
+}
+
+impl RearrangedOut {
+    fn new(plan: &rearrange::Plan, result: Result<Vec<PieceMoved>, CutRegion>) -> Self {
+        let moved = match result {
+            Ok(moved) => moved,
+            Err(CutRegion { region, edge }) => {
+                let refused = RearrangeRefused { region: region.id, name: region.name, beat: region.beat, length: region.length, edge };
+                return Self { pieces: Vec::new(), refused: Some(refused) };
+            }
+        };
+        let pieces = plan
+            .placed()
+            .zip(moved)
+            .map(|(placed, moved)| RearrangedPiece {
+                from: placed.piece.from,
+                to: placed.piece.to,
+                at: placed.at,
+                clips: moved.clips,
+                parts: moved.parts,
+                marks: moved.carried.marks,
+                regions: moved.carried.regions,
+                tempo: moved.carried.tempo,
+                meter: moved.carried.meter.map(|(num, den)| format!("{num}/{den}")),
+                key: moved.carried.key.clone(),
+                words: carried_words(&moved),
+            })
+            .collect();
+        Self { pieces, refused: None }
     }
 }
 
@@ -144,6 +249,30 @@ functions! {
             None => (None, None),
         };
         Ok(PastedOut { said: pasted.said.into_iter().map(NoticeOut::from).collect(), part, beat })
+    }
+    /// Rearrange the time of a timeline by `plan`, as one undo step named
+    /// `plan.label`: the time from `plan.from` to `plan.to` goes, and the
+    /// pieces of the old time take its place in a row (`paw.time.rearrange`).
+    /// Nothing changes when a piece edge cuts a region: the result names
+    /// it in `refused`.
+    /// @type function(plan: types.RearrangePlan): types.Rearranged
+    fn time_rearrange(_, sh, plan: Data<RearrangePlan>) -> RearrangedOut {
+        let input = plan.0;
+        let timeline = match input.window {
+            Some(window) => {
+                let map = super::rows::row_map(&sh, window);
+                Timeline { nest: map.nest.map(NestId), time: map.time }
+            }
+            None => Timeline { nest: None, time: WindowTime::default() },
+        };
+        let plan = rearrange::Plan::new(input.from, input.to, input.pieces).lua()?;
+        let mut session = sh.session.borrow_mut();
+        if let Some(label) = input.label {
+            session.doc.undo_label(None);
+            session.doc.undo_label(Some(label));
+        }
+        let result = session.rearrange(&plan, input.carry, timeline).lua()?;
+        Ok(RearrangedOut::new(&plan, result))
     }
     /// The beats from the start of the first piece of a register of pieces
     /// to the end of its last piece: the stretch that a paste of it fills.
