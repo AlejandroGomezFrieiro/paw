@@ -89,11 +89,13 @@ found nothing to fix.
 A part with no map is checked too when its instrument tells its range. A
 map with a `range` and a `match` that names a plugin
 (`plugin:MODO BASS 2`) gives the range of that plugin, and the sampler
-tells the range of its file. Notes outside the range are flagged and stay where they are: paw
-moves no note. An instrument that makes no sound (every region at
-amplitude 0) is an error of the part. When a project opens, each part
-with notes outside the range of its instrument says so once on the
-message line.
+tells the range of its file. A note outside the range is flagged, and so
+is a note in the `keyswitches` zone of such a map that is no keyswitch,
+because the plugin does not sound it. The notes stay where they are,
+because paw moves no note. An instrument that makes no sound (every
+region at amplitude 0) is an error of the part. When a project opens,
+each part with notes that its instrument does not sound says so once on
+the message line.
 
 ## Reference
 

@@ -340,42 +340,39 @@ return dev
   return part, clip
 end
 
-test(
-  "articulations: :art.check reports a part with no map by what its instrument tells",
-  function()
-    local rows = {
-      {
-        answer = '{"name": "Tuba", "range": [40, 70]}',
-        notes = { { pitch = 30, start = 0, length = 1 }, { pitch = 50, start = 1, length = 1 } },
-        rules = "out-of-range",
-        said = "art.check: 1 thing in 1 of 1 part: the quickfix list has them",
-      },
-      {
-        answer = '{"name": "Tuba", "range": [40, 70]}',
-        notes = { { pitch = 50, start = 0, length = 1 } },
-        rules = "",
-        said = "art.check: nothing to fix in 1 part",
-      },
-      {
-        answer = '{"name": "Tuba", "range": [40, 70], "silent": "every region plays at amplitude 0"}',
-        notes = { { pitch = 50, start = 0, length = 1 } },
-        rules = "silent",
-        said = "art.check: 1 thing in 1 of 1 part: the quickfix list has them",
-      },
-    }
-    for _, row in ipairs(rows) do
-      local _, clip = described_part(row.answer, row.notes)
-      keys(":art.check<CR>")
-      local rules = {}
-      for i, d in ipairs(paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })) do
-        rules[i] = d.rule
-      end
-      eq(table.concat(rules, " "), row.rules, "what :art.check finds for " .. row.answer)
-      eq(#paw.qf.current().entries, #rules, "the quickfix list holds what it found")
-      eq(paw.ui.messages()[#paw.ui.messages()].text, row.said, "what :art.check says for " .. row.answer)
+test("articulations: :art.check reports a part with no map by what its instrument tells", function()
+  local rows = {
+    {
+      answer = '{"name": "Tuba", "range": [40, 70]}',
+      notes = { { pitch = 30, start = 0, length = 1 }, { pitch = 50, start = 1, length = 1 } },
+      rules = "out-of-range",
+      said = "art.check: 1 thing in 1 of 1 part: the quickfix list has them",
+    },
+    {
+      answer = '{"name": "Tuba", "range": [40, 70]}',
+      notes = { { pitch = 50, start = 0, length = 1 } },
+      rules = "",
+      said = "art.check: nothing to fix in 1 part",
+    },
+    {
+      answer = '{"name": "Tuba", "range": [40, 70], "silent": "every region plays at amplitude 0"}',
+      notes = { { pitch = 50, start = 0, length = 1 } },
+      rules = "silent",
+      said = "art.check: 1 thing in 1 of 1 part: the quickfix list has them",
+    },
+  }
+  for _, row in ipairs(rows) do
+    local _, clip = described_part(row.answer, row.notes)
+    keys(":art.check<CR>")
+    local rules = {}
+    for i, d in ipairs(paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })) do
+      rules[i] = d.rule
     end
+    eq(table.concat(rules, " "), row.rules, "what :art.check finds for " .. row.answer)
+    eq(#paw.qf.current().entries, #rules, "the quickfix list holds what it found")
+    eq(paw.ui.messages()[#paw.ui.messages()].text, row.said, "what :art.check says for " .. row.answer)
   end
-)
+end)
 
 test("articulations: :art.generate on an instrument of one articulation says once that it needs no map", function()
   described_part('{"name": "Glock", "range": [60, 96], "articulations": [], "keyswitches": []}', {})
