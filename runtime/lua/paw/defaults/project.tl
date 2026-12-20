@@ -347,8 +347,6 @@ command.define(
   function(ctx: Context): Result return write(ctx, false) end,
   {
     desc = "Save the project as a folder: `write song`. A file of another program by its ending (`write song.rpp`); over a file that is there, the plan of `:export` first",
-    key = "<C-s>",
-    mode = {"n", "x"},
     hint = "Save the project",
     complete = {"projects"},
   }
