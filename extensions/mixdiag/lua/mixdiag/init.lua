@@ -265,9 +265,7 @@ end
 
 --- The seconds of sound that `result` measured, without the tail after
 --- the end.
-function M.measured_seconds(result)
-  return math.max(0, (result.seconds or 0) - (result.tail or 0))
-end
+function M.measured_seconds(result) return math.max(0, (result.seconds or 0) - (result.tail or 0)) end
 
 --- "5:25" for a time in seconds.
 function M.clock(seconds)

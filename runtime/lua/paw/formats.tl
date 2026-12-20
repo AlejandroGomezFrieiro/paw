@@ -254,13 +254,16 @@ function M.sorted(losses: {M.Loss}): {M.Loss}
   for i, loss in ipairs(losses) do
     order[loss], out[i] = i, loss
   end
-  table.sort(out, function(a: M.Loss, b: M.Loss): boolean
-    local ra, rb = RANK[a.level] or 2, RANK[b.level] or 2
-    if ra ~= rb then
-      return ra < rb
+  table.sort(
+    out,
+    function(a: M.Loss, b: M.Loss): boolean
+      local ra, rb = RANK[a.level] or 2, RANK[b.level] or 2
+      if ra ~= rb then
+        return ra < rb
+      end
+      return order[a] < order[b]
     end
-    return order[a] < order[b]
-  end)
+  )
   return out
 end
 

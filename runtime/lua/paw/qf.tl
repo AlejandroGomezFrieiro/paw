@@ -1635,7 +1635,6 @@ map("[Q", function() M.first() end, {desc = "First entry of the quickfix list", 
 map("]l", "lnext", {desc = "Next entry of the window's location list", jump = true})
 map("[l", "lprevious", {desc = "Entry before in the window's location list", jump = true})
 
-
 --- The address of what a loss of a file is about: its device, clip, part
 --- or sound file, the first that is still there.
 local function loss_address(loss: formats.Loss): string

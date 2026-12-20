@@ -789,7 +789,9 @@ test("utau: a render waits only for the singing of the vocal parts and the time 
   local late = vocal("Late", { 60 }, 8)
   local engine = utau.engine
   local was = { state = engine.state, reason = engine.reason }
-  T.after(function() engine.state, engine.reason = was.state, was.reason end)
+  T.after(function()
+    engine.state, engine.reason = was.state, was.reason
+  end)
   engine.state, engine.reason = "missing", "no engine is installed"
   local provider = paw.render.providers:get("utau")
   local function names(span)
@@ -1636,7 +1638,8 @@ test("utau: an edit of the notes of many vocal clips reads the vocal clips no mo
   local part = vocal("Lead", { 60, 62 }, 0)
   local clips = { part:clips()[1] }
   for i = 1, 5 do
-    clips[#clips + 1] = part:add_clip({ start = 4 * i, length = 2, notes = { { pitch = 60, start = 0, length = 1, lyric = "la" } } })
+    clips[#clips + 1] =
+      part:add_clip({ start = 4 * i, length = 2, notes = { { pitch = 60, start = 0, length = 1, lyric = "la" } } })
   end
   paw.flush()
   local follow = require("utau.follow")

@@ -364,10 +364,9 @@ local function define(name: string, spec: Component | ComponentFn): Component
   return c
 end
 local work: registry.Registry<M.WorkFn> = registry.new("status work", "work on the status line")
-work:put("derived", function(): M.Work
-  local p = derived.progress()
-  return p and {label = p.label, fraction = p.fraction}
-end)
+work:put(
+  "derived", function(): M.Work local p = derived.progress(); return p and {label = p.label, fraction = p.fraction} end
+)
 M.status = {components = components, component = define, work = work}
 
 -- Themes ----------------------------------------------------------------------------
