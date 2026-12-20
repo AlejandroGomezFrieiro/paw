@@ -61,7 +61,7 @@ A tolerance after `+-` widens each comparison. paw also renders pink noise at -2
 | `--input <name>` | The input device, by its name or a part of it. |
 | `--no-input` | Does not open the input of the audio device. |
 | `--clock <clock>` | The clock that timers and delays wait for. `wall` (the default) is the time on the wall. With `manual`, the time moves only when a script waits with `paw.wait`, so a test steps the timers in order. The tests use it. |
-| `--listen <path>` | The path of the control socket. The default is `$XDG_RUNTIME_DIR/paw.sock`. |
+| `--listen <path>` | The path of the control socket. The default is `$XDG_RUNTIME_DIR/paw/<pid>.sock`, one for each instance. When another instance listens on the path, paw stops with one line that says so. |
 | `--no-listen` | Does not open a control socket. paw stops with an error if you also give `--listen`. The graphical window always gives `--listen`, so `paw-gui --no-listen` stops at once with this error. |
 | `--listen-tcp <address>` | Also accepts connections from the network, on `host:port`, in TLS. `127.0.0.1:7700` accepts only this computer, `0.0.0.0:7700` any computer that knows the token. |
 | `--no-tls` | Accepts network connections without encryption. |
@@ -80,11 +80,12 @@ and stop with the exit code 2.
 ### Options of `paw ctl` and `paw attach`
 
 `paw ctl` and `paw attach` connect to the socket of the instance on this
-computer, unless an option names a different one.
+computer, unless an option names a different one. With two or more
+instances, they stop and list them. `paw ctl list` prints the list.
 
 | Option | Effect |
 | --- | --- |
-| `--socket <path>` | A different socket. |
+| `--socket <path>` | The socket of the instance. The default is `$PAW_SOCKET`, else the socket of the one instance that runs. |
 | `--connect <host:port>` | An instance that listens on the network. |
 | `--token <token>`, `--token-file <path>` | The token of that instance. `$PAW_TOKEN` also gives it. |
 | `--accept-certificate` | Accepts the certificate that the instance shows, though a different one is remembered for it. |
@@ -122,6 +123,7 @@ in its shell or with `kill -CONT <pid>`.
 | `--seconds <n>` | The length of the dropout runs. |
 | `--plugin <name>` | A plugin to load and play. You can give it more than one time. |
 | `--only <ids>` | Only these checks, separated by commas. |
+| `--record` | Lets the recording check record from the input device. Without it, `paw doctor` skips that check. |
 
 `paw doctor` also takes the audio options of `paw` (`--audio`, `--output` and the others).
 
@@ -161,7 +163,7 @@ paw ctl --connect studio:7700 --token-file studio.token cmd transport.toggle
 
 | Option | Effect |
 | --- | --- |
-| `--socket <path>` | The control socket of the kernel. The default is `$PAW_SOCKET`, else `$XDG_RUNTIME_DIR/paw.sock`. |
+| `--socket <path>` | The control socket of the kernel. The default is `$PAW_SOCKET`, else the socket of the one `paw` that runs. With two or more, it stops and lists them. |
 | `--paw <path>` | The `paw` program for `--spawn`. The default is `$PAW_BIN`, the `paw` next to this program, or `paw` on the `PATH`. |
 | `--root <dir>` | Where relative paths start, and where files can be written. The default is the current directory. |
 | `--allow-eval` | Gives the tools `lua`, `run_command` and `send_keys`, which run any code in paw. |
@@ -209,9 +211,9 @@ The `initializationOptions` of the editor come before these options. Without a s
 | `PAW_LANG_BUILT` | The folders, with `:` between them, of the Lua that the build made of the Teal files that paw ships (`tools/lang-build.lua`). paw loads that Lua in place of a compile. The package sets it to its `share/paw/lang`. |
 | `PAW_TOKEN` | The token for a network connection. |
 | `PAW_LOG` | The levels of the log for this run, in the form of [`paw.opt.loglevel`](options.md#the-log), for example `debug` or `info,plugin=debug`. It wins over the option. For `paw-mcp`, the levels of its standard error. |
-| `PAW_SOCKET` | The control socket for `paw-mcp`. |
+| `PAW_SOCKET` | The control socket for `paw ctl`, `paw attach` and `paw-mcp`. paw sets it to its own socket for the programs that it starts. |
 | `PAW_BIN` | The `paw` program for `paw-mcp --spawn`. |
 | `PAW_GUI_RENDERER` | `gpu` or `software`, as `--renderer`. |
 | `PAW_TTIMEOUTLEN` | How long the terminal waits after an Escape key for the rest of a key, in milliseconds. The default is 15. A slow link can send the Escape first and the arrow after it. `0` turns the wait off. |
-| `XDG_RUNTIME_DIR` | The directory of the default control socket, `paw.sock`. |
+| `XDG_RUNTIME_DIR` | The directory of the folder of the default control sockets, `paw/<pid>.sock`. |
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` | The base directories of [the files that paw keeps](state-files.md). |

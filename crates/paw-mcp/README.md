@@ -36,8 +36,9 @@ cannot listen.
 ### How to connect to paw that is open
 
 Start the server with no `--socket` and no `--spawn`. It then connects
-where `paw ctl` connects, which is `$PAW_SOCKET`, or else
-`$XDG_RUNTIME_DIR/paw.sock`.
+where `paw ctl` connects, which is `$PAW_SOCKET`, or else the socket of
+the one `paw` that runs. With two or more, it stops and lists them, and
+you give one with `--socket`.
 
 ### How to give the assistant a private session
 

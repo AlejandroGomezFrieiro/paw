@@ -73,14 +73,72 @@ impl Dirs {
         paw_folder(self.cache.as_deref())
     }
 
-    /// The control socket of a kernel that was not told where to listen:
-    /// `$XDG_RUNTIME_DIR/paw.sock`, in the temporary directory without the
-    /// variable.
-    pub fn listen_socket(&self) -> PathBuf {
-        self.runtime
-            .clone()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("paw.sock")
+    /// The folder of the control sockets: `$XDG_RUNTIME_DIR/paw`, in the
+    /// temporary directory without the variable.
+    pub fn socket_folder(&self) -> PathBuf {
+        paw_folder(self.runtime.as_deref())
+    }
+
+    /// The control socket of the kernel of process `pid` when it was not
+    /// told where to listen: `$XDG_RUNTIME_DIR/paw/<pid>.sock`. Each
+    /// instance has its own socket.
+    pub fn listen_socket(&self, pid: u32) -> PathBuf {
+        self.socket_folder().join(format!("{pid}.sock"))
+    }
+}
+
+impl Dirs {
+    /// The sockets of [`Dirs::socket_folder`] that a kernel listens on, by
+    /// process id. A socket file that no kernel listens on is left over
+    /// from an instance that stopped, and goes.
+    pub fn live_sockets(&self) -> Vec<LiveSocket> {
+        let Ok(entries) = std::fs::read_dir(self.socket_folder()) else { return Vec::new() };
+        let mut live: Vec<LiveSocket> = entries
+            .flatten()
+            .filter_map(|entry| {
+                let path = entry.path();
+                let pid = path.file_name()?.to_str()?.strip_suffix(".sock")?.parse().ok()?;
+                if std::os::unix::net::UnixStream::connect(&path).is_ok() {
+                    return Some(LiveSocket { pid, path });
+                }
+                let _ = std::fs::remove_file(&path);
+                None
+            })
+            .collect();
+        live.sort_by_key(|socket| socket.pid);
+        live
+    }
+}
+
+/// A control socket that a kernel listens on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LiveSocket {
+    /// The process of the kernel, from the name of the socket.
+    pub pid: u32,
+    pub path: PathBuf,
+}
+
+/// Why a client found no socket to talk to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoSocket {
+    /// No kernel listens in the folder of the sockets.
+    NoneRuns,
+    /// More than one kernel listens: the client must name one.
+    Many(Vec<LiveSocket>),
+}
+
+/// The socket that a client talks to: `given` (`--socket`), else `from_env`
+/// (`$PAW_SOCKET`, which paw sets for the programs that it starts), else
+/// the one socket of `live`.
+pub fn choose_socket(given: Option<PathBuf>, from_env: Option<PathBuf>, live: Vec<LiveSocket>) -> Result<PathBuf, NoSocket> {
+    if let Some(path) = given.or(from_env) {
+        return Ok(path);
+    }
+    let mut live = live;
+    match live.len() {
+        0 => Err(NoSocket::NoneRuns),
+        1 => Ok(live.remove(0).path),
+        _ => Err(NoSocket::Many(live)),
     }
 }
 
@@ -100,6 +158,22 @@ pub fn runtime() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_client_takes_the_socket_it_is_given_else_the_only_one_that_runs() {
+        let socket = |pid: u32| LiveSocket { pid, path: PathBuf::from(format!("/r/paw/{pid}.sock")) };
+        let path = |text: &str| Some(PathBuf::from(text));
+        let rows = [
+            ("--socket wins", path("/given"), path("/env"), vec![socket(1), socket(2)], Ok(PathBuf::from("/given"))),
+            ("PAW_SOCKET next", None, path("/env"), vec![socket(1), socket(2)], Ok(PathBuf::from("/env"))),
+            ("the only one", None, None, vec![socket(7)], Ok(PathBuf::from("/r/paw/7.sock"))),
+            ("none runs", None, None, Vec::new(), Err(NoSocket::NoneRuns)),
+            ("two run", None, None, vec![socket(1), socket(2)], Err(NoSocket::Many(vec![socket(1), socket(2)]))),
+        ];
+        for (what, given, from_env, live, want) in rows {
+            assert_eq!(choose_socket(given, from_env, live), want, "{what}");
+        }
+    }
 
     fn check(vars: &[(&str, &str)], expected: Dirs) {
         let found = Dirs::from_vars(|name| {
