@@ -72,7 +72,7 @@ test(":vs roll puts the piano roll beside the arrange view, both drawn and both 
   local text = T.screen(W, H)
   eq(text:find("Keys", 1, true) ~= nil, true, "the arrange view draws its part")
   eq(text:find("riff", 1, true) ~= nil, true, "the roll draws its clip")
-  eq(text:find("traceback", 1, true), nil, "neither failed")
+  eq(text:find("cannot draw", 1, true), nil, "neither failed")
   local roll = paw.ui.views:get("pianoroll")
   local pitch = roll.pitch
   keys("k")
@@ -542,7 +542,7 @@ test("every view still opens: by its keys, and in a window of its own", function
       local text = T.screen(W, H)
       if not paw.ui.visible(name) then
         failed[#failed + 1] = name .. " (not shown)"
-      elseif text:find("traceback", 1, true) then
+      elseif text:find("cannot draw", 1, true) then
         failed[#failed + 1] = name .. " (failed to draw)"
       end
       T.restore_layout()
@@ -602,4 +602,76 @@ test("empty windows are numbered among those there are, from none", function()
   eq(L.tab_title(paw.ui.tabs[2]), "[No Name]", "the numbers are free again once the windows are closed")
   eq(L.tab_title(paw.ui.tabs[1]), "arrange", "the first tab is named after its buffer")
   paw.cmd("tabclose")
+end)
+
+--- The commands of the property test of windows: each run types some of
+--- them in an order that its seed gives.
+local WINDOW_COMMANDS = {
+  "<C-w>o",
+  ":b arrange<CR>",
+  ":b mixer<CR>",
+  ":b devices<CR>",
+  ":b roll<CR>",
+  ":b inspector<CR>",
+  ":bd<CR>",
+  "<C-^>",
+  ":close<CR>",
+  "<C-w>c",
+  "<C-w>w",
+  ":sp<CR>",
+  ":vs mixer<CR>",
+  ":view.toggle mixer<CR>",
+  ":view.toggle devices<CR>",
+  ":tabnew<CR>",
+  ":tabclose<CR>",
+}
+
+test("each run of window commands leaves the tab a window on screen that takes the keyboard", function()
+  start()
+  local _, clip = riff()
+  paw.ui.views:get("pianoroll").clip_id = clip.id
+  for seed = 1, 12 do
+    T.restore_layout()
+    local state, run = seed, {}
+    for _ = 1, 30 do
+      state = (state * 1103515245 + 12345) % 2147483648
+      local typed = WINDOW_COMMANDS[state % #WINDOW_COMMANDS + 1]
+      run[#run + 1] = typed
+      T.sized(W, H, function() keys("<Esc>" .. typed) end)
+      local win = L.current()
+      local shown = win and not win.hidden and L.focusable(win.view)
+      eq(shown, true, "seed " .. seed .. ": the keyboard is in a window on screen after " .. table.concat(run, " "))
+    end
+  end
+  T.restore_layout()
+end)
+
+test("a buffer type that cannot take a target makes no buffer and says why", function()
+  start()
+  for _, typed in ipairs({ ":b textbuf<CR>", ":sp textbuf<CR>", ":tabnew textbuf<CR>" }) do
+    local tabs = #paw.ui.tabs
+    T.sized(W, H, function() keys(typed) end)
+    eq(T.message(), "no kind of text buffer takes a buffer with no name", typed .. " says why")
+    eq(#paw.ui.tabs, tabs, typed .. " opens no tab")
+    for _, buf in pairs(L.buffers) do
+      eq(buf.type == "textbuf" and buf.state.kind == nil, false, typed .. " leaves no text buffer with no kind")
+    end
+  end
+end)
+
+test("a saved screen with a window that cannot come back opens the arrange view and names the window", function()
+  start()
+  local said = #paw.ui.messages()
+  eq(
+    L.restore({ tabs = { { layout = { dir = "v", children = { { view = "textbuf", target = "paw://gone" } } } } } }),
+    true,
+    "restored"
+  )
+  eq(windows(), "arrange", "the arrange view in place of the window")
+  local texts = {}
+  for i = said + 1, #paw.ui.messages() do
+    texts[#texts + 1] = paw.ui.messages()[i].text
+  end
+  eq(texts, { "a window did not come back: paw://gone: no kind of text buffer takes `paw://gone`" }, "one message")
+  T.restore_layout()
 end)
