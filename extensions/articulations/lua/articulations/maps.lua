@@ -59,6 +59,14 @@ function M.offset(middle_c)
   return (4 - octave) * 12
 end
 
+--- What a map says of how far it was checked, when it says that it was
+--- not checked with the instrument (its `checked` holds "not checked"); nil
+--- for a map that was checked, or that says nothing.
+function M.unchecked(map)
+  local text = map and map.checked
+  if type(text) == "string" and text:lower():find("not checked", 1, true) then return text end
+end
+
 --- A key as a map writes it (`D1`, `C#1`, `24`), or nil. `offset` (from
 --- `M.offset`) moves a name, not a number: a number is a MIDI key.
 function M.key(text, offset)
@@ -259,6 +267,7 @@ local TOP_FIELDS = {
   linked = true,
   middle_c = true,
   checked = true,
+  sounds = true,
 }
 
 --- Read a map from its text. Returns the map, or nil and what is wrong.
@@ -298,6 +307,17 @@ function M.parse(text, file)
     )
   end
   map.offset, map.middle_c, map.checked = offset, t.middle_c, t.checked
+  if t.sounds ~= nil then
+    local sounds = tonumber(t.sounds)
+    if not sounds or sounds ~= math.floor(sounds) or sounds < -48 or sounds > 48 then
+      return bad(
+        "`sounds = "
+          .. tostring(t.sounds)
+          .. "`: the keys the instrument sounds above its key, -48 to 48 (`sounds = -12`: an octave below)"
+      )
+    end
+    map.sounds = sounds ~= 0 and sounds or nil
+  end
   for _, name in ipairs({ "range", "comfortable", "keyswitches" }) do
     if t[name] ~= nil then
       map[name] = M.range(t[name], offset)
