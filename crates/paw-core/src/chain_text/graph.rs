@@ -854,6 +854,16 @@ impl Session {
         Ok(rev != self.graph_printer(id, schema)?.rev())
     }
 
+    /// The report of a dry run of `text` on part `id`, whose changes
+    /// `report` holds: the text is applied in a dry run of the session, which
+    /// names the lanes and clips that go with it.
+    fn dry_report(&mut self, id: Id, text: &str, name: &str, mut report: GraphApplied) -> Result<GraphApplied> {
+        let (_, words) = self.dry_run(|session| session.part_graph_apply(id, text, GraphApplyOptions { dry_run: false, force: true }))?;
+        report.losses = words.losses;
+        report.message = format!("{name}: would change {}", report.changes.join("; "));
+        Ok(report)
+    }
+
     /// Apply `text` to the part graph of part `id` as one undo step: see
     /// [`GraphApplied`]. With `dry_run`, say what would change and change
     /// nothing.
@@ -931,10 +941,7 @@ impl Session {
         }
         report.changes.clone_from(&changes);
         if dry_run {
-            let (_, words) = self.dry_run(|session| session.part_graph_apply(id, text, GraphApplyOptions { dry_run: false, force: true }))?;
-            report.losses = words.losses;
-            report.message = format!("{name}: would change {}", changes.join("; "));
-            return Ok(report);
+            return self.dry_report(id, text, &name, report);
         }
         let before = self.doc.project.clone();
         if let Err(error) = self.doc.routing_apply(id, &asked.routing) {
