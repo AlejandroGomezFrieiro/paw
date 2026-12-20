@@ -1197,3 +1197,13 @@ test("opening a project puts the cursor back at its start", function()
   eq(paw.cursor.beat, 0, "at the start")
   eq(paw.cursor.index(), 1, "on the first part")
 end)
+
+test("a path that is not there opens a new project there, and :w makes its folder", function()
+  local path = folder("not-yet") .. "/song"
+  fresh()
+  T.keys(":e " .. path .. "<CR>")
+  eq(paw.ui.message.text, "new project song: `:w` makes the folder", "said")
+  eq(api.fs_exists(path), false, "no folder yet")
+  T.keys(":w<CR>")
+  eq(api.fs_exists(path .. "/project.toml"), true, "the folder of the project")
+end)

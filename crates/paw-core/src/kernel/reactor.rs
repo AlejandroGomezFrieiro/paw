@@ -341,6 +341,7 @@ impl<'a> Reactor<'a> {
         }
         // f. The undo step.
         self.shared.session.borrow_mut().checkpoint();
+        self.shared.messages.borrow_mut().turn_closed();
     }
 
     /// The end of a frame: a frame that scrolled a window, or made
@@ -671,6 +672,9 @@ impl<'a> Reactor<'a> {
     /// A terminal's keys, pointer and size, in its own seat.
     fn input(&self, client: ClientId, event: InputEvent) {
         self.enter(client);
+        if matches!(event, InputEvent::Key(_) | InputEvent::Mouse { .. } | InputEvent::Paste(_)) {
+            self.shared.messages.borrow_mut().action_starts(matches!(event, InputEvent::Key(_)));
+        }
         if let InputEvent::Mouse { kind, button, x, y, mods, .. } = &event {
             let seat = self.shared.view_state.borrow().seat();
             if self.kernel_mouse(seat, &mouse::Mouse { kind: *kind, button, x: *x, y: *y, mods }) {

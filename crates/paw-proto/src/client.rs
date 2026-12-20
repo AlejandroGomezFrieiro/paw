@@ -263,6 +263,34 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
     out
 }
 
+/// The socket that a client talks to: `given` (`--socket`), else
+/// `from_env` (`$PAW_SOCKET`), else the one instance that runs. With none,
+/// or with two or more, the error says so, and lists each instance by its
+/// process, its project and its socket.
+pub fn client_socket(dirs: &crate::dirs::Dirs, given: Option<std::path::PathBuf>, from_env: Option<std::path::PathBuf>) -> Result<std::path::PathBuf> {
+    use crate::dirs::{NoSocket, choose_socket};
+    match choose_socket(given, from_env, dirs.live_sockets()) {
+        Ok(path) => Ok(path),
+        Err(NoSocket::NoneRuns) => Err(anyhow!("no paw runs: {} has no control socket", dirs.socket_folder().display())),
+        Err(NoSocket::Many(live)) => Err(anyhow!("{}", instances_text(&live))),
+    }
+}
+
+/// `2 instances run, give one with --socket:` and a line for each: its
+/// process, the name of its project and its socket.
+pub fn instances_text(live: &[crate::dirs::LiveSocket]) -> String {
+    let mut text = format!("{} instances run, give one with --socket:", live.len());
+    for socket in live {
+        let project = Connection::unix(&socket.path)
+            .and_then(|mut connection| connection.call("eval", serde_json::json!(["return paw.api.project_get().name"])))
+            .ok()
+            .and_then(|name| name.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "?".to_owned());
+        text.push_str(&format!("\n  {}  {project}  {}", socket.pid, socket.path.display()));
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -36,8 +36,9 @@ cannot listen.
 ### How to connect to paw that is open
 
 Start the server with no `--socket` and no `--spawn`. It then connects
-where `paw ctl` connects, which is `$PAW_SOCKET`, or else
-`$XDG_RUNTIME_DIR/paw.sock`.
+where `paw ctl` connects, which is `$PAW_SOCKET`, or else the socket of
+the one `paw` that runs. With two or more, it stops and lists them, and
+you give one with `--socket`.
 
 ### How to give the assistant a private session
 
@@ -89,7 +90,7 @@ start there, and the server saves and renders only there (see `--root`).
      "mcpServers": {
        "paw": {
          "command": "/path/to/paw/target/release/paw-mcp",
-         "args": ["--root", "/home/you/music", "--socket", "/run/user/1000/paw.sock"]
+         "args": ["--root", "/home/you/music"]
        }
      }
    }
@@ -98,8 +99,9 @@ start there, and the server saves and renders only there (see `--root`).
 3. Restart Claude Desktop.
 
 Claude Desktop does not start servers in a folder that you choose, so give
-`--root`. Use the socket path of paw (`echo $XDG_RUNTIME_DIR/paw.sock`),
-or `"--spawn"` in place of `"--socket", ...`.
+`--root`. The server talks to the paw that runs. When several run, add
+`"--socket"` and the path that `paw ctl list` shows for the one you want,
+or add `"--spawn"` to start a paw of its own.
 
 ## Reference
 

@@ -3272,7 +3272,7 @@ for _, case in ipairs({
   { "ggddu", "<C-r>", 2, "redid Delete" },
   { "999u", "u", 0, "nothing to undo" },
   { "ggddu", "3<C-r>", 2, "redid Delete" },
-  { "", "u", 3, "undid a change", added = true },
+  { "", "u", 3, "undid added the part D", added = true },
 }) do
   test("u and Ctrl-r run in the kernel and say what they moved: " .. case[1] .. " then " .. case[2], function()
     song()

@@ -42,8 +42,8 @@ use tools::{Policy, Tools};
                       start a headless kernel of its own"
 )]
 struct Cli {
-    /// The kernel's control socket (default: $PAW_SOCKET, else
-    /// $XDG_RUNTIME_DIR/paw.sock, where `paw` listens)
+    /// The kernel's control socket (default: $PAW_SOCKET, else the only
+    /// `paw` that runs)
     #[arg(long, value_name = "path")]
     socket: Option<PathBuf>,
     /// Start `paw --headless` and stop it on exit; anything after `--` is
@@ -163,7 +163,10 @@ fn run() -> Result<()> {
         };
         Kernel::spawned(opts, timeout, runtime.handle().clone())
     } else {
-        let socket = cli.socket.unwrap_or_else(kernel::default_socket);
+        let socket = match cli.socket {
+            Some(socket) => socket,
+            None => kernel::default_socket()?,
+        };
         Kernel::attach(socket, timeout, runtime.handle().clone())
     };
     if kernel.is_spawned() {

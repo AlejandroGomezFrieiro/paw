@@ -22,6 +22,9 @@ rustls = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["rt", "net", "io-util", "time"], optional = true }
 tokio-rustls = { workspace = true, optional = true }
 base64.workspace = true
+# The user of the socket folder without $XDG_RUNTIME_DIR, and whether the
+# process of a socket runs.
+rustix = { version = "1", default-features = false, features = ["std", "process"] }
 hex = { workspace = true, optional = true }
 # SHA-256 for proofs and fingerprints, at the version rustls links.
 ring = { version = "0.17", optional = true }

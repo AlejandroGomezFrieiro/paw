@@ -43,7 +43,7 @@ fn wait_for(c: &mut Connection, what: &str, code: &str, check: impl Fn(&Value) -
 #[test]
 fn a_second_paw_on_an_open_project_joins_it_as_a_seat_and_acts_on_changes_when_its_terminal_gets_the_focus() {
     let dir = scratch("jn-seat");
-    let socket = dir.join("paw.sock");
+    let socket = dir.join("paw").join("1.sock");
     let mut headless = paw(&dir)
         .args(["--headless", "--clean", "--no-plugins", "--audio", "null", "--listen"])
         .arg(&socket)

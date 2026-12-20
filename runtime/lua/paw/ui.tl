@@ -613,12 +613,17 @@ local float_squeezed: function(name: string)
 
 --- Give a view the keyboard, and show it first if it is hidden. The window
 --- that contains it gets the keys, and paw goes to the tab of that window.
+--- A view that only a window of its own shows (`paw.canvas.open_view`)
+--- gets the keys there.
 function M.focus(name: string)
   local view = M.views:get(name)
   if not view then error("no view `" .. tostring(name) .. "`", 2) end
   local win = L.reveal(name, true)
   if win and view.hide_below and not M.visible(name) then return float_squeezed(name) end
   if win then return L.enter(win) end
+  if paw.canvas.open_views[name] and not M.float then
+    return paw.canvas.focus(name)
+  end
   if not (M.float and M.float.name == name) then
     -- A view with no window and no place of its own (its window showed a
     -- buffer since) goes into the window with time, as `:b` would there:
@@ -798,14 +803,12 @@ local function draw_view(view: View, buf: Buf, ctx: RenderContext)
     end
     return
   end
-  local ok, err = xpcall(settle_and_render, debug.traceback, view, buf, ctx) as (boolean, string)
+  local ok, err = xpcall(settle_and_render, messages.traceback, view, buf, ctx) as (boolean, string)
   if not ok then
-    -- Show the failure where the view would have been.
     buf:fill(0, 0, buf.width, buf.height, " ", "Normal")
-    local row = 0
-    for line in tostring(err):gmatch("[^\n]+") do
-      buf:text(0, row, (line:gsub("\t", "  ")), "Error")
-      row = row + 1
+    buf:text(0, 0, util.fit(messages.draw_failure(view.name, view.title or view.name, err), buf.width), "Error")
+    if buf.height > 1 then
+      buf:text(0, 1, util.fit(messages.DRAW_FAILED_HINT, buf.width), "Dim")
     end
   end
 end
@@ -1558,6 +1561,7 @@ end
 
 --- Draw the whole screen. Called by the kernel.
 function M.render(buf: Buf)
+  L.current()
   move = nil
   M.screen, frame_transport, frame_live = true, nil, nil
   recording = {}

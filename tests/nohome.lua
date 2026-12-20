@@ -34,7 +34,7 @@ test("nohome: a start layout of the notation alone: one tab, one window, no arra
   eq(paw.ui.views:get("notation").clip_id, clip.id, "on the clip the layout names")
   local r = T.window_rects(W, H).notation
   eq(r.x == 0 and r.w == W and r.y == 0, true, "full screen")
-  eq(T.screen(W, H):find("traceback", 1, true), nil, "drawn")
+  eq(T.screen(W, H):find("cannot draw", 1, true), nil, "drawn")
   eq(has_arrange(), false, "no arrange view in any tab")
 end)
 

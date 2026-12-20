@@ -686,7 +686,7 @@ impl ParamInfo {
     /// The value text stands for, where the device has no reading of its
     /// own: the name of a step, `on` or `off`, or a number, with no unit,
     /// with the parameter's unit, or with a larger or smaller unit of the
-    /// same kind ("2.5 kHz" or "250 ms" for a parameter in Hz or in s).
+    /// same kind ("2.5 kHz", "2.5k" or "250 ms" for a parameter in Hz or in s).
     ///
     /// # Errors
     ///
@@ -753,7 +753,7 @@ impl UnitKind {
             "ms" => Some((Self::Time, 0.001)),
             "s" => Some((Self::Time, 1.0)),
             "hz" => Some((Self::Frequency, 1.0)),
-            "khz" => Some((Self::Frequency, 1000.0)),
+            "khz" | "k" => Some((Self::Frequency, 1000.0)),
             _ => None,
         }
     }
@@ -1378,11 +1378,12 @@ mod tests {
     #[test]
     fn a_number_takes_the_unit_of_its_parameter_or_another_of_the_same_kind() {
         let unit_error = |typed: &str, wants: &str| Err(ParseError::Unit { typed: typed.into(), wants: wants.into() });
-        let rows: [(&str, &str, Result<f64, ParseError>); 14] = [
+        let rows: [(&str, &str, Result<f64, ParseError>); 15] = [
             ("Hz", "440", Ok(440.0)),
             ("Hz", "440 Hz", Ok(440.0)),
             ("Hz", "2.5 kHz", Ok(2500.0)),
             ("Hz", "2.5khz", Ok(2500.0)),
+            ("Hz", "0.8k", Ok(800.0)),
             ("kHz", "500 Hz", Ok(0.5)),
             ("s", "250 ms", Ok(0.25)),
             ("ms", "1.5 s", Ok(1500.0)),

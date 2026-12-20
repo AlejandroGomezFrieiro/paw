@@ -245,8 +245,10 @@ impl Session {
         self.doc.emit(E::ProjectLoaded(Loaded { path: self.opened.path.clone() }));
     }
 
-    pub(crate) fn project_new(&mut self) {
-        self.replace_project(Project::default(), Transport::default(), None);
+    /// Open an empty project whose folder is `path`, which a save with no
+    /// path makes.
+    pub(crate) fn project_new_at(&mut self, path: Option<PathBuf>) {
+        self.replace_project(Project::default(), Transport::default(), path);
     }
 
     /// Start the undo history again from the project as it is now, which
@@ -445,7 +447,7 @@ mod tests {
 
     fn opened() -> RefCell<Session> {
         let session = RefCell::new(Session::for_test(BackendChoice::Null, Registry::with_builtins()));
-        session.borrow_mut().project_new();
+        session.borrow_mut().project_new_at(None);
         session
     }
 
@@ -484,7 +486,7 @@ mod tests {
 
         let delivery = Delivery::begin(&session);
         assert_eq!(take(&session), 0);
-        session.borrow_mut().project_new();
+        session.borrow_mut().project_new_at(None);
         take(&session);
         edit(&session);
         drop(delivery);

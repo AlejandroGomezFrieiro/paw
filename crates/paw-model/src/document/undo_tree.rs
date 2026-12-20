@@ -158,6 +158,12 @@ impl Document {
         state.label.clone().or_else(|| state.keys.clone())
     }
 
+    /// The label of the step of the current state, when a command named it.
+    pub fn step_label(&self) -> Option<String> {
+        let history = &self.undo.history;
+        history.get(history.current())?.label.clone()
+    }
+
     /// The whole tree, as plain data.
     pub fn undo_tree(&self) -> UndoTreeView<'_> {
         let h = &self.undo.history;

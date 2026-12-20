@@ -157,6 +157,49 @@ test("the doctor's recording check records the test tone and takes it away", fun
   eq(api.project_shelved(), false, "the scratch project is closed")
 end)
 
+test("the doctor's recording check records from a sound device only when the person allows it", function()
+  load()
+  null_backend()
+  fresh()
+  local device, test_run = doctor.input_is_device, doctor.test_run
+  T.after(function()
+    doctor.input_is_device, doctor.test_run = device, test_run
+  end)
+  doctor.input_is_device = function() return true end
+  local rows = {
+    {
+      "a run with nobody there",
+      { unattended = true },
+      false,
+      "skip",
+      "it records 1 s from input 1/2 (paw doctor --record runs it)",
+    },
+    {
+      "a test run",
+      { unattended = true, record = true },
+      true,
+      "skip",
+      "it records 1 s from input 1/2, and a test run opens no device",
+    },
+    {
+      "a person who says no",
+      { auto = function() return "n" end },
+      false,
+      "skip",
+      "it records 1 s from input 1/2, and you said no",
+    },
+    { "paw doctor --record", { unattended = true, record = true }, false, "ok", nil },
+  }
+  for _, row in ipairs(rows) do
+    local what, opts, in_test, status, summary = row[1], row[2], row[3], row[4], row[5]
+    doctor.test_run = in_test
+    opts.only = { "recording" }
+    local c = result(run(opts), "recording")
+    eq(c.status, status, what .. ": " .. tostring(c.summary))
+    if summary then eq(c.summary, summary, what) end
+  end
+end)
+
 test("the doctor's MIDI check records the port, channel, note and controller that arrived", function()
   load()
   null_backend()

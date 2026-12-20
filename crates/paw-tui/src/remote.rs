@@ -15,7 +15,6 @@ use crate::terminal;
 
 /// Connect to the instance `ctl` and `attach` are pointed at.
 pub(crate) fn connect(options: &Connect) -> Result<rpc::Connection> {
-    let socket = options.socket.clone().unwrap_or_else(|| rpc::default_path(dirs()));
     let address = options.connect.clone();
     let mut token = std::env::var("PAW_TOKEN").ok();
     let mut wire = if options.no_tls { rpc::Wire::Plain } else { rpc::Wire::tls(dirs()) };
@@ -49,8 +48,13 @@ pub(crate) fn connect(options: &Connect) -> Result<rpc::Connection> {
             }
             Ok(connection)
         }
-        None => rpc::Connection::unix(&socket),
+        None => rpc::Connection::unix(&paw_proto::client_socket(dirs(), options.socket.clone(), paw_socket())?),
     }
+}
+
+/// `$PAW_SOCKET`: the socket of the paw that started this program.
+fn paw_socket() -> Option<PathBuf> {
+    std::env::var_os("PAW_SOCKET").filter(|value| !value.is_empty()).map(PathBuf::from)
 }
 
 /// `paw ctl [--json] <method> [params...]`: each parameter is JSON, or a plain
@@ -58,6 +62,12 @@ pub(crate) fn connect(options: &Connect) -> Result<rpc::Connection> {
 /// of JSON on stdout, `{"ok": true, "result": ...}` or `{"ok": false,
 /// "error": "..."}` (and the exit status 1), whatever went wrong.
 pub(crate) fn ctl(call: Ctl) -> Result<()> {
+    if call.method == "list" && call.params.is_empty() && call.connect.socket.is_none() && call.connect.connect.is_none() {
+        let live = dirs().live_sockets();
+        let text = if live.is_empty() { "no paw runs".to_owned() } else { paw_proto::instances_text(&live) };
+        println!("{text}");
+        return Ok(());
+    }
     let outcome = ctl_call(&call);
     if !call.json {
         match outcome? {
@@ -259,24 +269,16 @@ fn project_file_of(path: &std::path::Path) -> Option<PathBuf> {
     path.canonicalize().ok()
 }
 
-/// Whether the paw on this machine's socket has this project open.
-fn running_has(project: &std::path::Path) -> bool {
-    let Some(wanted) = project_file_of(project) else {
-        return false;
-    };
-    let socket = rpc::default_path(dirs());
-    if !socket.exists() {
-        return false;
-    }
-    let Ok(mut connection) = rpc::Connection::unix(&socket) else {
-        return false;
-    };
-    let Ok(Value::String(open)) =
-        connection.call("eval", serde_json::json!(["return paw.api.project_get().path"]))
-    else {
-        return false;
-    };
-    project_file_of(std::path::Path::new(&open)).is_some_and(|open| open == wanted)
+/// The socket of the paw on this machine that has this project open.
+fn running_has(project: &std::path::Path) -> Option<PathBuf> {
+    let wanted = project_file_of(project)?;
+    dirs().live_sockets().into_iter().map(|socket| socket.path).find(|socket| {
+        let Ok(mut connection) = rpc::Connection::unix(socket) else { return false };
+        let Ok(Value::String(open)) = connection.call("eval", serde_json::json!(["return paw.api.project_get().path"])) else {
+            return false;
+        };
+        project_file_of(std::path::Path::new(&open)).is_some_and(|open| open == wanted)
+    })
 }
 
 /// A project that a running paw has open: this terminal joins it as a
@@ -286,10 +288,12 @@ pub(crate) fn join_running(args: &args::Run, scripted: bool) -> Result<bool> {
         && !args.headless
         && args.listen.is_none()
         && let Some(project) = &args.project
-        && running_has(project)
+        && let Some(socket) = running_has(project)
     {
         say(&format!("{} is open in a running paw: joining it as a new seat (`:detach` leaves)", project.display()));
-        let result = attach(&Attach::default());
+        let mut options = Attach::default();
+        options.connect.socket = Some(socket);
+        let result = attach(&options);
         terminal::restore();
         result?;
         return Ok(true);
