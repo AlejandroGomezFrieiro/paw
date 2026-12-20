@@ -68,6 +68,7 @@ mod tests {
     fn a_dry_run_puts_back_the_project_the_marks_and_the_label() {
         let mut doc = Document::default();
         let id = doc.part_add(PartOpts { name: Some("Bass".into()), ..PartOpts::default() }).expect("a part");
+        doc.dirty = false;
         let edits = doc.changes();
         let dirty = doc.dirty;
         let mark = doc.dry_run_begin();
