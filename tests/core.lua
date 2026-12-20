@@ -472,7 +472,7 @@ test("unsaved work is copied aside, and offered again after a session that ended
   local before = paw.ui.messages()[#paw.ui.messages()]
   paw.commands.exec("quit")
   local said = paw.ui.messages()[#paw.ui.messages()]
-  eq(said ~= before and said.text:find("unsaved", 1, true) ~= nil, true, "quit says why it will not")
+  eq(said ~= before and said.text:find("not saved", 1, true) ~= nil, true, "quit says why it will not")
 end)
 
 test("clip events name each clip added, changed, moved to another part and removed, also among many", function()
