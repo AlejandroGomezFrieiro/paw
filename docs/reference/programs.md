@@ -211,7 +211,7 @@ The `initializationOptions` of the editor come before these options. Without a s
 | `PAW_LANG_BUILT` | The folders, with `:` between them, of the Lua that the build made of the Teal files that paw ships (`tools/lang-build.lua`). paw loads that Lua in place of a compile. The package sets it to its `share/paw/lang`. |
 | `PAW_TOKEN` | The token for a network connection. |
 | `PAW_LOG` | The levels of the log for this run, in the form of [`paw.opt.loglevel`](options.md#the-log), for example `debug` or `info,plugin=debug`. It wins over the option. For `paw-mcp`, the levels of its standard error. |
-| `PAW_SOCKET` | The control socket for `paw ctl`, `paw attach` and `paw-mcp`. paw sets it to its own socket for the programs that it starts. |
+| `PAW_SOCKET` | The control socket for `paw ctl`, `paw attach` and `paw-mcp`. paw sets it to its own socket for the programs that it starts. A paw with no socket, with `--no-listen` or for a script, takes it away from the programs that it starts. |
 | `PAW_BIN` | The `paw` program for `paw-mcp --spawn`. |
 | `PAW_GUI_RENDERER` | `gpu` or `software`, as `--renderer`. |
 | `PAW_TTIMEOUTLEN` | How long the terminal waits after an Escape key for the rest of a key, in milliseconds. The default is 15. A slow link can send the Escape first and the arrow after it. `0` turns the wait off. |

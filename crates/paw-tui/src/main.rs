@@ -270,6 +270,22 @@ fn open_and_feed(args: &args::Run, kernel: &mut Kernel) -> Result<()> {
 }
 
 
+/// Tell the programs that paw starts where its socket is (`$PAW_SOCKET`).
+/// With no socket, they get none, also not the socket of a paw that runs
+/// around this one.
+///
+/// # Safety
+///
+/// It writes the environment: call it before any thread starts.
+unsafe fn give_socket_to_programs(socket: Option<&std::path::Path>) {
+    match socket {
+        // SAFETY: The caller calls it before any thread starts.
+        Some(socket) => unsafe { std::env::set_var("PAW_SOCKET", socket) },
+        // SAFETY: As above.
+        None => unsafe { std::env::remove_var("PAW_SOCKET") },
+    }
+}
+
 fn run() -> Result<i32> {
     let (args, purpose) = match dispatch(Cli::parse())? {
         Start::Done(code) => return Ok(code),
@@ -299,12 +315,9 @@ fn run() -> Result<i32> {
     // SAFETY: Called from `main` before any thread starts: only the arguments were parsed and, at
     // most, a running paw asked over its socket, so nothing else reads or writes the environment.
     let display_note = unsafe { plugins::repair_display_env() };
-    if !scripted && !args.no_listen {
-        let socket = args.listen.clone().unwrap_or_else(|| rpc::default_path(dirs()));
-        // SAFETY: Still before any thread starts, as above. The programs that paw starts find
-        // this instance by the variable.
-        unsafe { std::env::set_var("PAW_SOCKET", socket) };
-    }
+    let socket = (!scripted && !args.no_listen).then(|| args.listen.clone().unwrap_or_else(|| rpc::default_path(dirs())));
+    // SAFETY: Still before any thread starts, as above.
+    unsafe { give_socket_to_programs(socket.as_deref()) };
 
     // A script only makes sound if it asks for a device.
     let backend = match args.audio.as_deref() {
