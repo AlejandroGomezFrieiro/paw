@@ -1641,8 +1641,29 @@ function M.jump(tag: Tag): contracts.Window
   return M.show(source, row, col)
 end
 
---- `:help topic`: go to the best tag for it, or say there is none.
+--- What a command with no page of help says of itself: its name, its
+--- arguments and its description, on one line. Nil for a name that is no
+--- command.
+local function command_line(topic: string): string
+  local spec = commands.get((tostring(topic):gsub("^:", "")))
+  if not spec then
+    return nil
+  end
+  local args = spec.args and (" " .. spec.args) or ""
+  return string.format(":%s%s  %s", spec.name, args, spec.desc ~= "" and spec.desc or "(no description)")
+end
+
+--- `:help topic`: go to the best tag for it. A command that no page names
+--- gives its arguments and its description, and another topic with no tag
+--- says there is none.
 function M.open(topic: string): contracts.Window
+  local name = tostring(topic):gsub("^:", "")
+  local tags = build_now().tags
+  local line = command_line(topic)
+  if line and not tags[":" .. name] and not tags[name] then
+    paw.notify(line)
+    return nil
+  end
   local tag = M.lookup(topic)
   if not tag then
     paw.notify("no help for " .. tostring(topic), "warn")
