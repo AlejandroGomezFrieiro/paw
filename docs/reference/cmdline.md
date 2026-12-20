@@ -109,7 +109,7 @@ you read it.
 
 | Key or command | Effect |
 | --- | --- |
-| `:messages` | Shows all messages in a page, newest at the bottom. A long message wraps over many rows. `j` and `k` scroll, `:` closes the page and opens the command line, and any other key closes the page. |
+| `:messages` | Shows all messages in a page, newest at the bottom. A long message wraps over many rows. `j` and `k` scroll, `:` closes the page and opens the command line, and any other key closes the page. The command row keeps the message of a key and counts the warnings and errors that came after it in the same turn, for example `undid Add (+1 warning: :messages)`. A key that changes the project and gives no message of its own shows what it changed. |
 | `:log` | Shows the log of this run (`paw.log`, or `paw.2.log` in a second session that runs at the same time), with the text of `stderr.log` so far at the end. See [Files that paw keeps](state-files.md). |
 | `:log!` | Shows the log of the run before (`paw.log.1`). |
 | `:log dump` | Writes the flight recorder into the log: the last events of the `debug` level and above that the log left out. |

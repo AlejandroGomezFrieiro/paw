@@ -12,7 +12,7 @@ The practice project already has a folder of its own in the folder of the tutor,
 
 ## The idea
 
-`:w` and `<C-s>` save, and `:w name` saves under a new name. `:e name` opens a project, and `:e song.mid` makes a project from a MIDI file, which has no folder until you type `:w name`. `:new` starts an empty project. `:wq` or `ZZ` save and quit, and `:q` or `ZQ` quit without a save.
+`:w` saves, and `:w name` saves under a new name. `:e name` opens a project, and `:e song.mid` makes a project from a MIDI file, which has no folder until you type `:w name`. `:new` starts an empty project. `:wq` or `ZZ` save and quit, and `:q` or `ZQ` quit without a save.
 
 The status line shows the name of the project, with `[+]` when there are changes that are not saved. `:export name.wav` writes the song to a file. `tail=2` adds two seconds for the echoes to stop, and `bits=16` makes a 16-bit file.
 
@@ -28,7 +28,7 @@ The tutor opens a practice project for the lesson, and it checks each step when 
 
 1. First, change the song. `&` puts a copy of the chords after them, so press `&`, and the name of the project in the status line gets a `[+]`.
    - ✓ The `[+]` shows that some changes are not saved.
-2. Type `:w` and `<CR>` to save. `<C-s>` does the same.
+2. Type `:w` and `<CR>` to save.
    - ✓ The project is saved, the `[+]` is gone, and the message line shows the file.
 3. `:export` plays the song into a WAV file. Type `:export tutor-song.wav tail=2` and `<CR>`.
    - *Hint:* `tail=2` keeps two more seconds after the last note, so the echo does not stop too early.

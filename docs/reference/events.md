@@ -46,7 +46,8 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `part.frozen`, `part.thawed` | `{ id, file }` | a part is rendered to a file and plays from it, or plays live again |
 | `device.added`, `device.changed`, `device.removed` | `{ id, part }` | a device in the project |
 | `device.added_by_hand` | `{ id, kind }` | the user added a device (not a script) |
-| `device.ready`, `device.stopped`, `device.invalid` | `{ id, part, name, ... }` | a plugin is ready, stopped (it crashed or went offline), or cannot be used |
+| `device.ready`, `device.stopped`, `device.invalid` | `{ id, part, name, left, cause, ... }` | a plugin is ready, did not load (`cause`), stopped (it crashed or went offline), or cannot be used; `left` counts the plugins that still load |
+| `device.loads_dropped` | `{ left }` | plugins that were loading stopped with no result, because their devices were removed or the audio engine started again; `left` counts the plugins that still load |
 | `device.state_applied` | `{ device, part, name, seq }` | a running plugin took on a state that paw gave it, e.g., a snapshot, a preset, an undo step or a point of a state lane. `seq` counts the states given to the device since paw made it |
 | `preset.loaded` | `{ id, name }` | a preset loaded into a device |
 | `param.touched` | `{ device, param, from }` | a parameter moved in the editor of the plugin |
@@ -136,8 +137,8 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `option.changed` | `{ name, value, old }` | an option got a different value | `paw.option.changed` |
 | `plugins.scanned` | `{ notes, dir, kinds, name }` | a scan for plugins ended | `paw.plugins.scanned` |
 | `qf.changed` | `{ title, win }` | the quickfix list or a location list changed | `paw.qf.event` |
-| `render.before` | `{ path, opts, measure }` | a render will start | `paw.render.before` |
-| `render.finished` | `{ path, frames, seconds, sample_rate, peak, format, bits, channels, gain, loudness, nonfinite, elapsed, processing, blocks, threads, device_runs, device_sleeps, left_out, silenced }` | what a render in the foreground wrote | `paw.render.finished` |
+| `render.before` | `{ path, opts, measure }` | a render will start. A handler must return at once: an extension that makes sound for a render waits for it as a provider (`paw.render.provide`), not in a handler | `paw.render.before` |
+| `render.finished` | `{ path, frames, seconds, sample_rate, peak, format, bits, channels, gain, loudness, nonfinite, elapsed, processing, blocks, threads, device_runs, device_sleeps, left_out, silenced, parts, soloed }` | what a render in the foreground wrote | `paw.render.finished` |
 | `roll_clips.changed` | `{ active, count }` | the clips that the piano roll edits changed | `paw.roll_clips.changed` |
 | `scope.changed` | `{ seat, window, group, levels }` | a window shows a different scope (`paw.scope`), or the whole song. `levels` is the scope stack of the window, outermost first, and empty for the song. `group` is the innermost group of the scope, if any. The kernel gives it at the end of the turn, and only to a listener of `scope.changed` or `scope.*` | `paw.scope.changed` |
 | `selection.kind` | `{ name, view }` | a kind of object was declared (`name`, and `view` its view) | `paw.selection.declared` |

@@ -148,6 +148,11 @@ impl Mirror {
         self.map.take_deferred()
     }
 
+    /// The devices that could not be made since the last call, with why.
+    pub(crate) fn take_failed(&mut self) -> Vec<(Id, paw_engine::device::LoadFailure)> {
+        self.map.take_failed()
+    }
+
     /// Give the devices of part `part` that read whole clips the clips of
     /// the part at the next sync.
     pub(crate) fn deliver_clips_to(&mut self, part: Id) {
@@ -189,6 +194,7 @@ pub(crate) struct World<'a> {
 }
 
 /// The engine that a sync brings to the project.
+#[derive(Clone)]
 pub(crate) struct SyncTarget {
     pub sample_rate: f32,
     /// It renders to a file.

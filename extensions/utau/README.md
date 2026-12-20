@@ -334,7 +334,7 @@ each side speaks.
 | --- | --- | --- |
 | `utau_drafts` | `true` | sings a quick draft of each DiffSinger phrase before the final quality |
 | `utau_final_delay` | `1500` | the milliseconds without an edit before the engine sings the final quality |
-| `utau_render_timeout` | `600` | the seconds that an offline render waits for the singing |
+| `utau_render_timeout` | `600` | the seconds that a render waits while the singing makes no progress, before it stops |
 | `utau_log_level` | `info` | the log level of the engine (`--log-level`) |
 
 ### How it works
@@ -371,9 +371,12 @@ each side speaks.
 - The device places phrases by whole frames of the song, so live playback and a
   render agree bit for bit (`tests.lua` checks it). A block of 512 frames
   with four phrases costs about 16 µs of its 10.7 ms.
-- `paw.render` sends `render.before`, and the extension then waits until every
-  phrase of every vocal part is final before the render starts, so
-  offline renders are deterministic.
+- The extension gives each render the singing that it needs
+  (`paw.render.provide`). A render gets ready until every phrase of every
+  vocal part is final, so offline renders are deterministic. An export
+  gets ready in the background, so the keys work while it waits. A part whose final phrases have no audio is sung
+  again, as `gR` does. When the engine is not there or fails, the render
+  stops and names the part.
 - A device that crashes stops alone, as any device in Lua, and
   `:device.restart` starts it again with its voice.
 - The engine runs only while there is a vocal part or a command needs it, and it stops with paw.

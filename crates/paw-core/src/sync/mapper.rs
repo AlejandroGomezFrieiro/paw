@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use paw_engine::device::LoadFailure;
 use paw_engine::{DeviceSlot, MAX_DEVICES, MAX_SLOTS, MidiEv, PartSlot};
 
 use super::clips::{Compiled, Pieces};
@@ -85,6 +86,9 @@ pub(crate) struct Ledger {
     pub(super) defer: bool,
     /// Devices given a stand-in since the session last looked.
     pub(super) deferred: Vec<Id>,
+    /// Devices whose plugin could not be made, given a stand-in since the
+    /// session last looked, with why.
+    pub(super) failed: Vec<(Id, LoadFailure)>,
     /// What the engine was last told to play of each part that is not live.
     pub(super) played: HashMap<Id, Played>,
     /// The clip in each of a part's cue rows in the engine, so that a
@@ -217,6 +221,11 @@ impl Mapper {
         std::mem::take(&mut self.ledger.deferred)
     }
 
+    /// The devices that could not be made since the last call, with why.
+    pub(super) fn take_failed(&mut self) -> Vec<(Id, LoadFailure)> {
+        std::mem::take(&mut self.ledger.failed)
+    }
+
     /// Which states of each state lane need the main thread, by the id of
     /// the lane (see [`Ledger::state_main`]).
     pub(crate) fn state_main(&self) -> &HashMap<Id, Vec<bool>> {
@@ -301,6 +310,7 @@ impl Ledger {
             compiled: Compiled::default(),
             defer: false,
             deferred: Vec::new(),
+            failed: Vec::new(),
             played: HashMap::new(),
             cue_rows: HashMap::new(),
             cue_events: HashMap::new(),

@@ -136,11 +136,19 @@ M.on("after turn", function() timers.run_after_turn(M.flush) end)
 --- ran in the turn.
 local SEAT_STEPS: {M.Step: boolean} = {["kernel keys"] = true, ["key reader"] = true}
 
+--- The first step whose messages are side messages of the report of the
+--- turn (`paw.api.message_turn_ends`): the commands of the kernel are
+--- still the action of the input.
+local SIDE_FROM: M.Step = "events"
+
 --- Run the steps of `STEPS` for which `wanted` is true, in order, each
 --- with the time limit. A step that fails does not stop the steps after
 --- it.
 local function run(wanted: function(M.Step): boolean)
   for _, step in ipairs(STEPS) do
+    if step[1] == SIDE_FROM then
+      api.message_turn_ends()
+    end
     local fn = work[step[1]]
     if fn and wanted(step[1]) then
       messages.try(function() limit.named(step[2], fn) end)

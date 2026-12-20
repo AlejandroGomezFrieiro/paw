@@ -505,7 +505,7 @@ test("views draw without errors at several sizes, and the screen draws what the 
   text = screen(140, 50)
   eq(text:find("wave saw", 1, true) ~= nil, true, "the devices view lists each device with its main value")
   eq(text:find("A3", 1, true) ~= nil, true, "piano roll shows note names")
-  eq(text:find("traceback", 1, true), nil, "no view raised an error")
+  eq(text:find("cannot draw", 1, true), nil, "no view raised an error")
   -- Tiny screens must not raise either, and drawing garbage is collected safely.
   for _ = 1, 50 do
     screen(12, 4)

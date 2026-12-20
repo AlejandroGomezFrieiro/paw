@@ -40,11 +40,13 @@ On a network that you trust, you can use no encryption by adding
 
 ## Connect through SSH
 
-You can connect through an SSH tunnel to the socket of the instance, and
-the instance needs no option for it.
+You can connect through an SSH tunnel to the socket of the instance.
+`paw ctl list` on `studio` names the socket of each instance that runs
+there, and an instance that you start with `--listen <path>` has its
+socket at that path.
 
 ```sh
-ssh -N -L /tmp/studio.sock:/run/user/1000/paw.sock studio &
+ssh -N -L /tmp/studio.sock:/run/user/1000/paw/4120.sock studio &
 paw attach --socket /tmp/studio.sock
 ```
 

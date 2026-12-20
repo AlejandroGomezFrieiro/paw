@@ -76,10 +76,11 @@ fn dirs() -> &'static Dirs {
     DIRS.get_or_init(|| Dirs::from_vars(|name| std::env::var_os(name)))
 }
 
-/// Where `paw` listens unless told otherwise, as its clients find it:
-/// `$PAW_SOCKET`, else `$XDG_RUNTIME_DIR/paw.sock`.
-pub(crate) fn default_socket() -> PathBuf {
-    std::env::var_os("PAW_SOCKET").map_or_else(|| dirs().listen_socket(), PathBuf::from)
+/// The socket of the `paw` that this server drives, as `paw ctl` finds
+/// it: `$PAW_SOCKET`, else the only instance that runs.
+pub(crate) fn default_socket() -> anyhow::Result<PathBuf> {
+    let from_env = std::env::var_os("PAW_SOCKET").filter(|value| !value.is_empty()).map(PathBuf::from);
+    paw_proto::client_socket(dirs(), None, from_env)
 }
 
 /// The `paw` binary: `$PAW_BIN`, the one beside this program, or `paw` on the path.
@@ -230,15 +231,7 @@ impl Kernel {
         let how = if self.spawn.is_some() {
             "The kernel this server started is gone; the next call starts a new one.".to_string()
         } else {
-            format!(
-                "Start one with `paw --headless --listen {0}`{1}; this server reconnects on the next call.",
-                self.socket.display(),
-                if self.socket == default_socket() {
-                    " (or run `paw` with its UI, which listens there by default)"
-                } else {
-                    ""
-                }
-            )
+            format!("Start one with `paw --headless --listen {}`; this server reconnects on the next call.", self.socket.display())
         };
         CallError::Unavailable(format!(
             "No paw kernel at {}: {err}. {how}",

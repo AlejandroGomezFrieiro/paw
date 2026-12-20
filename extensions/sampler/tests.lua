@@ -204,7 +204,7 @@ test("sampler: a file that is not there, or not an instrument, is said so in a l
     said[#said + 1] = m.text
   end
   local text = table.concat(said, "\n")
-  eq(text:find("traceback", 1, true), nil, "no stack trace: " .. text)
+  eq(text:find("cannot draw", 1, true), nil, "no stack trace: " .. text)
   eq(text:find("junk", 1, true) ~= nil, true, "the file is named: " .. text)
 end)
 

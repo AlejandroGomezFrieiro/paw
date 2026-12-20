@@ -92,33 +92,47 @@ local function measure_args(range)
 end
 
 --- Measure and diagnose. Without `opts.wait` the measurement runs on a
---- worker thread and `opts.done(findings)` is called when it is finished;
---- with it, this waits and returns the findings.
+--- worker thread after the providers of sound are ready, and
+--- `opts.done(findings)` is called when it is finished; with it, this waits
+--- and returns the findings.
 function M.analyze(scope, opts)
   opts = opts or {}
   local range = M.range(scope)
-  if not range.file then
-    -- Extensions that make audio of their own finish it first, as for a render.
-    paw.emit("render.before", { path = nil, opts = measure_args(range), measure = true })
-    paw.flush()
-  end
   if opts.wait then
+    if not range.file then paw.render.ready(measure_args(range)) end
+    paw.flush()
     local result = api.measure(measure_args(range))
     return M.finish(result, range, opts.quiet)
   end
   M.cancel()
-  local id = api.measure_start(measure_args(range))
-  M.job = { id = id, range = range, progress = 0, started = api.now(), done = opts.done, quiet = opts.quiet }
-  M.job.timer = paw.every(50, function() M.poll() end)
+  local job = { range = range, progress = 0, started = api.now(), done = opts.done, quiet = opts.quiet }
+  M.job = job
+  local function measure(message)
+    if M.job ~= job then return end
+    if message then
+      M.job = nil
+      paw.notify("mix: " .. message, "error")
+      api.ui_redraw()
+      return
+    end
+    paw.flush()
+    job.id = api.measure_start(measure_args(range))
+    job.timer = paw.every(50, function() M.poll() end)
+  end
+  if range.file then
+    measure()
+  else
+    job.wait = paw.render.when_ready(measure_args(range), measure)
+  end
   if not opts.quiet then paw.notify("mix: measuring the " .. range.label .. "…") end
   M.show_strip()
-  return id
+  return job.id
 end
 
 --- Check on a running measurement; called by a timer.
 function M.poll()
   local job = M.job
-  if not job then return end
+  if not job or not job.id then return end
   local status = api.measure_poll(job.id)
   if not status.done then
     job.progress = status.progress
@@ -139,8 +153,9 @@ end
 function M.cancel()
   local job = M.job
   if not job then return false end
-  paw.cancel(job.timer)
-  api.measure_cancel(job.id)
+  if job.wait then job.wait:cancel() end
+  if job.timer then paw.cancel(job.timer) end
+  if job.id then api.measure_cancel(job.id) end
   M.job = nil
   api.ui_redraw()
   return true

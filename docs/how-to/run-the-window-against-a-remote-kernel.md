@@ -39,11 +39,11 @@ do not connect, because a different machine can pretend to be `studio`.
 
 If you can sign in to `studio` with SSH, you do not need `--listen-tcp`:
 
-1. On `studio`, start paw: `paw --headless`.
+1. On `studio`, start paw with a socket at a path that you choose: `paw --headless --listen /run/user/1000/paw/studio.sock`.
 2. On your machine, forward the socket:
 
    ```sh
-   ssh -N -L /tmp/studio.sock:/run/user/1000/paw.sock studio &
+   ssh -N -L /tmp/studio.sock:/run/user/1000/paw/studio.sock studio &
    ```
 
 3. Start the window on the forwarded socket:

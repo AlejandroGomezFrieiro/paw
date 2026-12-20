@@ -35,6 +35,9 @@ export WINEPREFIX=$SCRATCH/wine
 export USER=paw-test LOGNAME=paw-test GIT_CONFIG_NOSYSTEM=1
 export LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC
 unset DISPLAY WAYLAND_DISPLAY XAUTHORITY
+# A paw gives its programs the path of its socket: a test that runs from a
+# terminal inside a paw does not talk to it.
+unset PAW_SOCKET
 if [ -z "${PAW_ENV_BY_HAND:-}" ]; then
   export TERM=xterm-256color COLORTERM=truecolor
   unset NO_COLOR

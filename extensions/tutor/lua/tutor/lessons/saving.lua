@@ -15,7 +15,7 @@ The practice project already has a folder of its own in the folder of the
 tutor, so `:w` saves it there. paw saves your own projects where you tell
 it to, e.g., `:w song`.]],
   idea = [[
-`:w` and `<C-s>` save, and `:w name` saves under a new name. `:e name`
+`:w` saves, and `:w name` saves under a new name. `:e name`
 opens a project, and `:e song.mid` makes a project from a MIDI file, which
 has no folder until you type `:w name`. `:new` starts an empty project.
 `:wq` or `ZZ` save and quit, and `:q` or `ZQ` quit without a save.
@@ -60,7 +60,7 @@ paw does not make such a copy.]],
       done = "The `[+]` shows that some changes are not saved.",
     },
     {
-      say = "Type `:w` and `<CR>` to save. `<C-s>` does the same.",
+      say = "Type `:w` and `<CR>` to save.",
       keys = { ":w", "<CR>" },
       check = function(ctx, look) return look.saw(ctx, "project.saved") and not paw.project.modified end,
       done = "The project is saved, the `[+]` is gone, and the message line shows the file.",

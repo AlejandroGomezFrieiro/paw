@@ -3,6 +3,12 @@
 //! reads them through `paw.api.messages`), and the command row shows the
 //! last one until its time passes. A message of the kernel needs no Lua:
 //! the kernel draws the command row itself (`crate::bars`).
+//!
+//! In a turn with input of the user, the messages of the action are its
+//! report. A message that the end of the turn gives (an event handler, the
+//! warnings of the kernel) is a side message: it goes to the list and the
+//! log, and the command row keeps the report with a count of the side
+//! messages after it (ADR 0233).
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -72,12 +78,43 @@ struct Shown {
     goes_at_key: bool,
 }
 
+/// Where a turn is, for its messages.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Phase {
+    /// No input of the user: each message shows.
+    #[default]
+    Free,
+    /// The action of an input runs: each message shows, and is the report.
+    Action,
+    /// The end of a turn with input: a message shows only when the action
+    /// gave no report.
+    Side,
+}
+
+/// The report of the last turn with input, and the side messages that
+/// came after it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Report {
+    pub serial: u64,
+    pub warnings: u32,
+    pub errors: u32,
+}
+
 /// The messages so far, the one shown, and the errors that were read.
 #[derive(Debug)]
 pub(crate) struct Messages {
     list: VecDeque<Message>,
     next: u64,
     shown: Option<Shown>,
+    phase: Phase,
+    /// The input of the action is a key: a silent key gets the words of its
+    /// step, a click, a drag or a paste does not.
+    by_key: bool,
+    /// The edits of the action were put back: the next message replaces
+    /// its report, also at the end of the turn.
+    put_back: bool,
+    /// The report of the last turn with input, while one came.
+    report: Option<Report>,
     /// The number of the last message when the messages were last read
     /// (`:messages`): an error at or before it is read.
     read: u64,
@@ -87,21 +124,93 @@ pub(crate) struct Messages {
 
 impl Default for Messages {
     fn default() -> Self {
-        Self { list: VecDeque::new(), next: 1, shown: None, read: 0, show_for: Duration::from_secs(4) }
+        Self { list: VecDeque::new(), next: 1, shown: None, phase: Phase::Free, by_key: false, put_back: false, report: None, read: 0, show_for: Duration::from_secs(4) }
     }
 }
 
 impl Messages {
-    /// Keep a message that came at `now`, and show it. Gives the message.
+    /// Keep a message that came at `now`, and show it, unless it is a side
+    /// message of a turn whose report is shown. Gives the message.
     pub(crate) fn push(&mut self, text: String, level: Level, now: ScheduleTime) -> &Message {
         if self.list.len() >= KEEP {
             self.list.pop_front();
         }
         let serial = self.next;
         self.next += 1;
-        self.shown = Some(Shown { serial, until: now + self.show_for, goes_at_key: false });
+        if !self.counted_aside(level) {
+            self.shown = Some(Shown { serial, until: now + self.show_for, goes_at_key: false });
+            if self.phase == Phase::Action || std::mem::take(&mut self.put_back) {
+                self.report = Some(Report { serial, ..Report::default() });
+            }
+        }
         self.list.push_back(Message { serial, text, level, time: now.as_ms() });
         self.list.back().expect("a message was pushed")
+    }
+
+    /// Count a message of `level` against the report on the command row
+    /// when it is a side message. True when it was: it does not show.
+    fn counted_aside(&mut self, level: Level) -> bool {
+        let shown = self.shown.map(|shown| shown.serial);
+        let Some(report) = self.report.as_mut().filter(|report| self.phase == Phase::Side && shown == Some(report.serial)) else {
+            return false;
+        };
+        match level {
+            Level::Warn => report.warnings += 1,
+            Level::Error => report.errors += 1,
+            Level::Debug | Level::Info => {}
+        }
+        true
+    }
+
+    /// An input of the user came: its action runs now, and its messages are
+    /// the report of the turn. `by_key` when the input is a key.
+    pub(crate) fn action_starts(&mut self, by_key: bool) {
+        self.phase = Phase::Action;
+        self.by_key = by_key;
+        self.put_back = false;
+        self.report = None;
+    }
+
+    /// The edits of the action were put back (an `edit.before` handler
+    /// refused them): its report is not true. It leaves the command row,
+    /// and the next message is the report, also a message of the end of
+    /// the turn.
+    pub(crate) fn step_put_back(&mut self) {
+        if self.phase == Phase::Free {
+            return;
+        }
+        if let Some(report) = self.report.take()
+            && self.shown.is_some_and(|shown| shown.serial == report.serial)
+        {
+            self.shown = None;
+        }
+        self.put_back = true;
+    }
+
+    /// The end of a turn starts: the messages that come now are side
+    /// messages of the action's report. Nothing changes in a turn with no
+    /// input.
+    pub(crate) fn turn_ends(&mut self) {
+        if self.phase == Phase::Action {
+            self.phase = Phase::Side;
+        }
+    }
+
+    /// The turn is closed: the next messages show until the next input.
+    pub(crate) fn turn_closed(&mut self) {
+        self.phase = Phase::Free;
+        self.put_back = false;
+    }
+
+    /// True while the action of a key runs and gave no message yet.
+    pub(crate) fn key_silent(&self) -> bool {
+        self.phase == Phase::Action && self.by_key && self.report.is_none()
+    }
+
+    /// The report on the command row, with its count of side messages.
+    pub(crate) fn shown_report(&self) -> Option<Report> {
+        let shown = self.shown?.serial;
+        self.report.filter(|report| report.serial == shown)
     }
 
     /// Show the last message on the command row again when it has `text`
@@ -277,6 +386,52 @@ mod tests {
         assert!(!messages.key_came(), "a message that was not shown has no mark");
         assert!(messages.show_again("full", Level::Warn, at(30), true));
         assert!(messages.key_came(), "a view that takes the message at a key marks it again");
+    }
+
+    /// A turn: whether an input starts it, what its action says, whether
+    /// the turn closes before its end gives a warning and an error, and
+    /// whether the end puts back the edits of the action first.
+    struct Turn {
+        what: &'static str,
+        input: bool,
+        said: Option<&'static str>,
+        closed: bool,
+        put_back: bool,
+    }
+
+    #[test]
+    fn the_command_row_keeps_the_report_of_an_input_and_counts_the_messages_of_the_end() {
+        let rows = [
+            (Turn { what: "a report", input: true, said: Some("undid Add"), closed: false, put_back: false }, "undid Add", Some((1, 1))),
+            (Turn { what: "no input", input: false, said: Some("saved"), closed: false, put_back: false }, "a note", None),
+            (Turn { what: "an input that said nothing", input: true, said: None, closed: false, put_back: false }, "a note", None),
+            (Turn { what: "a turn closed before", input: true, said: Some("undid Add"), closed: true, put_back: false }, "a note", None),
+            (Turn { what: "a refused edit", input: true, said: Some("added the part D"), closed: false, put_back: true }, "a warning", Some((0, 1))),
+        ];
+        for (turn, shown, counts) in rows {
+            let mut messages = Messages::default();
+            if turn.input {
+                messages.action_starts(true);
+            }
+            if let Some(text) = turn.said {
+                messages.push(text.into(), Level::Info, at(0));
+            }
+            if turn.closed {
+                messages.turn_closed();
+            }
+            messages.turn_ends();
+            if turn.put_back {
+                messages.step_put_back();
+            }
+            messages.push("a warning".into(), Level::Warn, at(0));
+            messages.push("an error".into(), Level::Error, at(0));
+            messages.push("a note".into(), Level::Info, at(0));
+            let what = turn.what;
+            assert_eq!(messages.shown().map(|m| m.text.as_str()), Some(shown), "{what}: the message shown");
+            let got = messages.shown_report().map(|report| (report.warnings, report.errors));
+            assert_eq!(got, counts, "{what}: the counts after the report");
+            assert_eq!(messages.list().len(), 3 + usize::from(turn.said.is_some()), "{what}: every message is in the list");
+        }
     }
 
     #[test]

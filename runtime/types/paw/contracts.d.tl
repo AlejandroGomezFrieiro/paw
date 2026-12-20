@@ -776,7 +776,7 @@ local record contracts
 
   interface Buftype is Powers
     name: string
-    create: function(target: string, buf: LayoutBuffer): {string: string | number | boolean}
+    create: function(target: string, buf: LayoutBuffer): {string: string | number | boolean}, string
     render: function(win: Window, buf: Buf, ctx?: RenderContext)
     on_key: function(win: Window, key: string): boolean
     on_mouse: function(win: Window, e: MouseEvent): boolean

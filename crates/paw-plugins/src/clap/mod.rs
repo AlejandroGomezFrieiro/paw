@@ -44,7 +44,7 @@ use std::rc::Rc;
 use anyhow::Result;
 use paw_engine::{DeviceFactory, DeviceFormat, DeviceInfo, Registry};
 
-use crate::{Found, PluginDirs, PluginFormat};
+use crate::{Found, PluginDirs, PluginFormat, PluginSource};
 
 /// The text in a fixed-size buffer that a plugin filled, as Clack gives it:
 /// up to its first NUL, or the whole buffer when the plugin wrote none.
@@ -86,17 +86,19 @@ impl PluginFormat for Clap {
         format!("clap:{}", found.id)
     }
 
-    fn factory(
-        info: DeviceInfo,
-        bundle: &Path,
-        dirs: &PluginDirs,
-    ) -> Option<Rc<dyn DeviceFactory>> {
-        let id = CString::new(info.id.as_str()).ok()?;
-        Some(Rc::new(factory::ClapFactory {
-            info,
-            id,
-            path: bundle.to_path_buf(),
-            libraries: dirs.libraries.clone(),
-        }))
+    fn source(info: &DeviceInfo, bundle: &Path) -> Option<PluginSource> {
+        Some(PluginSource::Clap { library: bundle.to_path_buf(), id: info.id.clone() })
     }
+}
+
+/// The factory of the plugin `info.id` of the CLAP `library`, or `None`
+/// when the id is not one that CLAP can use.
+pub(crate) fn factory(info: DeviceInfo, library: &Path, dirs: &PluginDirs) -> Option<Rc<dyn DeviceFactory>> {
+    let id = CString::new(info.id.as_str()).ok()?;
+    Some(Rc::new(factory::ClapFactory {
+        info,
+        id,
+        path: library.to_path_buf(),
+        libraries: dirs.libraries.clone(),
+    }))
 }

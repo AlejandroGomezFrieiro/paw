@@ -1202,7 +1202,9 @@ local record contracts
   --- is the window's own, and `ctx.buf`, the buffer.
   interface Buftype is Powers
     name: string
-    create: function(target: string, buf: LayoutBuffer): {string: string | number | boolean}
+    --- The state of a new buffer for `target`. A type that cannot claim the
+    --- target gives nil and the reason, and paw makes no buffer.
+    create: function(target: string, buf: LayoutBuffer): {string: string | number | boolean}, string
     render: function(win: Window, buf: Buf, ctx?: RenderContext)
     on_key: function(win: Window, key: string): boolean
     on_mouse: function(win: Window, e: MouseEvent): boolean

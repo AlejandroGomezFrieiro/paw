@@ -253,7 +253,7 @@ pub(crate) fn paint_tabs(grid: &mut Grid, highlights: &Highlights, area: Rect, t
 /// Draw the command row `row` along `area`, with the messages of now.
 pub(crate) fn paint_command(grid: &mut Grid, highlights: &Highlights, area: Rect, row: &CommandRow, messages: &Messages, now: crate::clock::ScheduleTime) {
     let unread = messages.unread_error(now).is_some();
-    row.draw(&mut GridRow { grid, highlights, area }, messages.shown(), unread);
+    row.draw(&mut GridRow { grid, highlights, area }, messages.shown(), messages.shown_report(), unread);
 }
 
 #[cfg(test)]

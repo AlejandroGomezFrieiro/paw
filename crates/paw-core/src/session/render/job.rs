@@ -15,6 +15,7 @@ use crate::jobs::Handle;
 use crate::model::Id;
 use crate::session::files_watch::OwnFile;
 use crate::session::freezing::Target;
+use super::needs::Refusal;
 use super::span::{Progress, Waits};
 use crate::sync::LiveDevices;
 
@@ -88,8 +89,11 @@ pub(super) struct Polled {
 /// What a render that ended leaves.
 pub(super) struct Ended {
     pub(super) result: Result<Value>,
-    /// The modifiers that it played unchanged, as messages.
+    /// The modifiers that it played unchanged and the needs that it played
+    /// without, as messages.
     pub(super) unchanged: Vec<String>,
+    /// The needs that failed, when they stopped the render.
+    pub(super) refusal: Option<Refusal>,
     /// The main-thread side of its devices.
     pub(super) live: Option<LiveDevices>,
     pub(super) owner: Option<Owner>,
@@ -121,6 +125,12 @@ impl Job {
         self.waits.run_out()
     }
 
+    /// The main side of the render's span: the session moves its
+    /// preparation on.
+    pub(super) fn waits_mut(&mut self) -> &mut Waits {
+        &mut self.waits
+    }
+
     /// Give the end of the render to `owner` in place of the user.
     pub(super) fn set_owner(&mut self, owner: Owner) {
         self.owner = Some(owner);
@@ -147,15 +157,20 @@ impl Job {
     }
 
     /// The render as `paw.api.render_status` gives it: `{ path, fraction,
-    /// seconds, cancelling, stage }`.
+    /// seconds, cancelling, stage }`, and `needs` while it prepares.
     pub(super) fn status(&self) -> Value {
-        json!({
+        let mut status = json!({
             "path": self.file.path(),
             "fraction": self.progress.get(),
             "seconds": self.started.elapsed().as_secs_f64(),
             "cancelling": self.progress.cancelled(),
             "stage": self.progress.stage(),
-        })
+        });
+        if let Some(preparation) = self.waits.preparation() {
+            status["stage"] = json!("preparing");
+            status["needs"] = preparation.status();
+        }
+        status
     }
 
     /// Serve the stops of the render, tell a bake that owns it how far it
@@ -191,9 +206,12 @@ impl Job {
     /// or [`Self::run_out`] waited for it.
     pub(super) fn end(mut self) -> Ended {
         let result = job_result(&self);
+        let mut unchanged = std::mem::take(&mut self.unchanged);
+        unchanged.extend(self.waits.take_left_out());
         Ended {
             result,
-            unchanged: std::mem::take(&mut self.unchanged),
+            unchanged,
+            refusal: self.waits.take_refusal(),
             live: self.waits.take_live(),
             owner: self.owner.take(),
             cancelled: self.progress.cancelled(),
@@ -203,8 +221,12 @@ impl Job {
 
     /// What the render leaves for the loop: its thread in flight, its next
     /// report of progress, and a tick while a plugin gets ready for a
-    /// stop's state. With `stepped` jobs it is ready at once.
+    /// stop's state. With `stepped` jobs it is ready at once. A render
+    /// whose preparation only a test holds has no work in flight.
     pub(super) fn agenda(&self, stepped: bool) -> Agenda {
+        if self.waits.preparation().is_some_and(|preparation| preparation.held()) {
+            return Agenda::default();
+        }
         if stepped {
             return Agenda { ready: true, ..Agenda::default() };
         }

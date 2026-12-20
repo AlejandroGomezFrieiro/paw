@@ -115,22 +115,29 @@ impl Drop for Server {
     }
 }
 
-/// Where the control socket lives unless told otherwise.
+/// Where the control socket of this process lives unless told otherwise:
+/// its own file in the folder of the sockets, which only the user may
+/// open.
 pub fn default_path(dirs: &Dirs) -> PathBuf {
-    dirs.listen_socket()
+    dirs.listen_socket(std::process::id())
 }
 
-/// Listen on `path` and forward calls to the kernel.
+/// Listen on `path` and forward calls to the kernel. A path where another
+/// instance listens stops the start.
 pub fn serve(path: &Path, kernel: KernelSender, clients: Clients) -> Result<Server> {
     if path.exists() {
         if UnixStream::connect(path).is_ok() {
             bail!(
-                "another instance is already listening on {}",
+                "another instance listens on {}: give another --listen path",
                 path.display()
             );
         }
         // Left behind by an instance that did not shut down cleanly.
         std::fs::remove_file(path)?;
+    }
+    if let Some(folder) = path.parent() {
+        use std::os::unix::fs::DirBuilderExt as _;
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(folder).with_context(|| format!("making {}", folder.display()))?;
     }
     let listener = std::os::unix::net::UnixListener::bind(path)
         .with_context(|| format!("listening on {}", path.display()))?;
@@ -475,6 +482,23 @@ mod tests {
         assert!(same(&a, &proof("0123456789abcdef", "n1")));
         assert!(!same(&a, &a[..63]));
         assert!(!same(&a, &proof("0123456789abcdef", "n2")));
+    }
+
+    #[test]
+    fn two_instances_listen_on_two_sockets_and_a_client_must_name_one() {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let dirs = Dirs { runtime: Some(dir.path().to_path_buf()), ..Dirs::default() };
+        let _servers = [41, 42].map(|pid| serve(&dirs.listen_socket(pid), KernelSender::to_nowhere(), Clients::default()).expect("each instance listens"));
+        std::fs::write(dirs.listen_socket(43), "").expect("a socket left over");
+        std::fs::write(dirs.listen_socket(44), "").expect("a socket that does not listen yet");
+
+        let live = dirs.live_sockets_by(|pid| pid != 43);
+
+        assert_eq!(live.iter().map(|socket| socket.pid).collect::<Vec<_>>(), [41, 42], "the live sockets");
+        assert!(!dirs.listen_socket(43).exists(), "the socket of a process that stopped goes");
+        assert!(dirs.listen_socket(44).exists(), "the socket of a process that runs stays");
+        let chosen = paw_proto::dirs::choose_socket(None, None, live.clone());
+        assert_eq!(chosen, Err(paw_proto::dirs::NoSocket::Many(live)), "a client with no --socket stops");
     }
 
     /// A network connection that says nothing gets the greeting, and is let

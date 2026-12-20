@@ -267,7 +267,7 @@ pub(crate) struct Run {
     /// (it moves only when a script waits)
     #[arg(long, value_enum, value_name = "CLOCK", default_value_t)]
     pub clock: ClockChoice,
-    /// Control socket path (default: $XDG_RUNTIME_DIR/paw.sock)
+    /// Control socket path (default: $XDG_RUNTIME_DIR/paw/<pid>.sock)
     #[arg(long, value_name = "PATH")]
     pub listen: Option<PathBuf>,
     /// Do not open a control socket
@@ -313,7 +313,8 @@ impl Run {
 #[derive(Args, Debug, Default)]
 #[command(next_help_heading = "Connection")]
 pub(crate) struct Connect {
-    /// Another socket
+    /// The socket of the instance (default: $PAW_SOCKET, else the only
+    /// instance that runs)
     #[arg(long, value_name = "PATH")]
     pub socket: Option<PathBuf>,
     /// An instance listening on the network
@@ -374,6 +375,9 @@ pub(crate) struct Doctor {
     /// Only these checks (comma separated)
     #[arg(long, value_name = "IDS")]
     pub only: Option<String>,
+    /// Let the recording check record from the input device with nobody there
+    #[arg(long)]
+    pub record: bool,
 }
 
 impl Doctor {
@@ -386,6 +390,9 @@ impl Doctor {
         own.extend(self.plugin.iter().map(|p| format!("--plugin={p}")));
         if let Some(only) = &self.only {
             own.push(format!("--only={only}"));
+        }
+        if self.record {
+            own.push("--record=yes".to_owned());
         }
         own
     }

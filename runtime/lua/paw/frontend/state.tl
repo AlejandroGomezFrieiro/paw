@@ -76,11 +76,11 @@ local function device_state(id: integer): DeviceState
     gain = d.params.fx_gain or 0,
     -- "open", "closed", or "" for a device with no window of its own.
     editor = d.editor or "",
-    -- Why a plugin has stopped working, or "".
-    stopped = d.stopped or (d.missing and "it is not installed or did not load") or "",
+    -- Why a plugin did not load or has stopped working, or "".
+    stopped = d.why or d.stopped or (d.missing and "it is not installed") or "",
     -- The preset last loaded or saved, or "".
     preset = type(d.meta) == "table" and meta.preset or "",
-    -- "running", "loading", "stopped", "offline" or "missing".
+    -- "running", "loading", "failed", "stopped", "offline" or "missing".
     status = d.status or "running",
     -- Whether it can listen to a side-chain, and the part it listens to
     -- ("" for its own input); `sidechain_menu` lists the choices.

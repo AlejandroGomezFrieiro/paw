@@ -340,6 +340,7 @@ local record api
    lane_add: function(part: integer, opts: types.LaneOptions): integer
    lane_add_point: function(id: integer, beat: number, value: number)
    lane_add_state: function(id: integer, state: types.LaneState): integer
+   lane_adopt: function(part: integer, folder: string)
    lane_detach: function(lane: integer): types.LaneDetached
    lane_get: function(id: integer): types.Lane
    lane_list: function(part: integer): {types.Lane}
@@ -412,6 +413,7 @@ local record api
    message_push: function(text: string, level?: types.MessageLevel): types.Message
    message_shown: function(): types.Message
    message_time: function(ms: number)
+   message_turn_ends: function()
    message_unread_error: function(): types.Message
    messages: function(): {types.Message}
    messages_forget: function()
@@ -570,7 +572,8 @@ local record api
    project_load: function(path: string, opts?: types.OpenOptions)
    project_mark_changed: function()
    project_mark_saved: function()
-   project_new: function()
+   project_new: function(path?: string)
+   project_orphans: function(): {types.Orphan}
    project_pack: function(dir: string): types.PackPlan
    project_pack_cancel: function(): boolean
    project_pack_last: function(): types.PackEnded
@@ -697,6 +700,7 @@ local record api
    status_line: function(row: types.StatusRowIn, width: integer): types.Line
    status_set: function(row: types.StatusRowIn)
    step: function()
+   step_words: function(from?: integer, to?: integer): {string}
    str_width: function(text: string): integer
    stream_check: function(ty: types.StreamType)
    surface_act: function(window: integer, line: string, count?: integer): types.BoxActed

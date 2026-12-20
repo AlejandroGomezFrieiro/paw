@@ -18,7 +18,7 @@ pub mod tls;
 mod client;
 
 #[cfg(feature = "net")]
-pub use client::{Connection, call, proof, sha256};
+pub use client::{Connection, call, client_socket, instances_text, proof, sha256};
 #[cfg(feature = "net")]
 pub use tls::Wire;
 

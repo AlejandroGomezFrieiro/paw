@@ -14,16 +14,16 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
 use crate::session::deadline::Deadline;
-use crate::events::{DeviceReady, DeviceTrouble, Item, KernelEvent as E};
+use crate::events::{DeviceReady, DeviceTrouble, Item, KernelEvent as E, LoadsDropped};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use paw_engine::MAX_BLOCK;
 use paw_engine::Bell;
-use paw_engine::device::{Spawner, Starting};
+use paw_engine::device::{LoadCause, LoadFailure, Spawner, StartTest, Starting};
 
 use super::Session;
 use crate::doorbell::Woken;
@@ -32,9 +32,11 @@ use crate::model::Id;
 use crate::sync::install;
 
 mod load_test;
+mod need;
 use load_test::LoadTest;
 
-/// How many plugins are made at the same time.
+/// How many plugins are made at the same time, until a profile of the
+/// machine sets it.
 const AT_ONCE: usize = 4;
 
 /// Longer than any plugin is let take to be made and load its state: the
@@ -45,19 +47,35 @@ pub(super) enum Load {
     /// Waiting for its turn.
     Queued,
     Starting(Box<dyn Starting>),
-    /// It could not be made, for this reason.
-    Failed(String),
+    /// It could not be made: the cause and the words.
+    Failed(LoadFailure),
 }
 
-#[derive(Default)]
 pub(super) struct Loads {
     /// Whether devices are made apart (see [`Session::set_load_apart`]).
     pub on: bool,
+    /// How many devices are made at the same time.
+    at_once: usize,
+    /// The part under the cursor of the instance: its instruments load
+    /// before the instruments of other parts.
+    cursor_part: Option<Id>,
     /// By id, which is also the order they were added in.
     pub devices: BTreeMap<Id, Load>,
     /// What tests asked of devices that load, by id. An entry goes with
     /// the load: a device made again starts with none.
     tests: BTreeMap<Id, LoadTest>,
+}
+
+impl Default for Loads {
+    fn default() -> Self {
+        Self {
+            on: false,
+            at_once: AT_ONCE,
+            cursor_part: None,
+            devices: BTreeMap::new(),
+            tests: BTreeMap::new(),
+        }
+    }
 }
 
 impl Loads {
@@ -70,14 +88,14 @@ impl Loads {
     }
 
     /// Whether a test holds the device back (`sandbox.hold`).
-    fn held(&self, id: Id) -> bool {
+    pub(super) fn held(&self, id: Id) -> bool {
         self.tests.get(&id).is_some_and(LoadTest::held)
     }
 
     /// Why the device could not be made, if that is what happened to it.
-    pub(super) fn failed(&self, id: Id) -> Option<&str> {
+    pub(super) fn failure(&self, id: Id) -> Option<&LoadFailure> {
         match self.devices.get(&id) {
-            Some(Load::Failed(why)) => Some(why),
+            Some(Load::Failed(failure)) => Some(failure),
             _ => None,
         }
     }
@@ -100,6 +118,16 @@ impl Loads {
         self.unheld().filter(|(_, load)| !matches!(load, Load::Failed(_))).count()
     }
 
+    /// Keep the loads of the devices that `keep` names. Returns how many
+    /// of those it dropped were waiting or being made.
+    pub(super) fn keep(&mut self, keep: impl Fn(Id) -> bool) -> usize {
+        let before = self.count();
+        self.devices.retain(|id, _| keep(*id));
+        let devices = &self.devices;
+        self.tests.retain(|id, _| devices.contains_key(id));
+        before - self.count()
+    }
+
     /// The loads that no test holds back, by id.
     fn unheld(&self) -> impl Iterator<Item = (Id, &Load)> {
         self.devices.iter().filter(|(id, _)| !self.held(**id)).map(|(id, load)| (*id, load))
@@ -116,8 +144,9 @@ impl Session {
         std::mem::replace(&mut self.loads.on, on)
     }
 
-    /// Take note of the devices the last sync gave stand-ins, and forget
-    /// those that are no longer in the engine. Called after every sync.
+    /// Take note of the devices the last sync gave stand-ins, and of those
+    /// it could not make, and forget those that are no longer in the engine
+    /// or that run. Called after every sync.
     pub(super) fn note_deferred(&mut self) {
         for id in self.engine.mirror.take_deferred() {
             // A device made again (restarted, or undone and done again)
@@ -125,19 +154,23 @@ impl Session {
             self.loads.devices.insert(id, Load::Queued);
             self.loads.tests.remove(&id);
         }
+        for (id, failure) in self.engine.mirror.take_failed() {
+            self.loads.devices.insert(id, Load::Failed(failure));
+            self.loads.tests.remove(&id);
+        }
+        let live = &self.host.live;
+        self.loads.devices.retain(|id, load| !(matches!(load, Load::Failed(_)) && live.contains_key(id)));
         let map = self.engine.mirror.map();
-        self.loads
-            .devices
-            .retain(|id, _| map.device_slots().contains_key(id));
-        let loads = &self.loads.devices;
-        self.loads.tests.retain(|id, _| loads.contains_key(id));
+        let dropped = self.loads.keep(|id| map.device_slots().contains_key(&id));
+        self.say_dropped(dropped);
     }
 
-    /// The first device under way that no test holds: the load that
-    /// [`await_loads`](Self::await_loads) waits for next. A queued device
-    /// starts in [`poll_loads`](Self::poll_loads) when a load before it ends.
-    fn next_load_to_wait_for(&self) -> Option<Id> {
-        self.loads.unheld().find(|(_, load)| matches!(load, Load::Starting(_))).map(|(id, _)| id)
+    /// Say how many loads are left when `dropped` loads ended with no
+    /// answer, which no `device.ready` or `device.stopped` says.
+    pub(super) fn say_dropped(&mut self, dropped: usize) {
+        if dropped > 0 {
+            self.doc.emit(E::DeviceLoadsDropped(LoadsDropped { left: self.loads.count() }));
+        }
     }
 
     /// Start what is waiting, while there is room, and put in place what
@@ -160,10 +193,9 @@ impl Session {
             {
                 match outcome {
                     Ok(instance) => ready.push((*id, instance)),
-                    Err(err) => {
-                        let why = format!("{err:#}");
-                        failed.push((*id, why.clone()));
-                        *load = Load::Failed(why);
+                    Err(failure) => {
+                        failed.push((*id, failure.clone()));
+                        *load = Load::Failed(failure);
                     }
                 }
             }
@@ -179,20 +211,15 @@ impl Session {
             .values()
             .filter(|load| matches!(load, Load::Starting(_)))
             .count();
-        let waiting: Vec<Id> = self
-            .loads
-            .devices
-            .iter()
-            .filter(|(_, load)| matches!(load, Load::Queued))
-            .map(|(id, _)| *id)
-            .take(AT_ONCE.saturating_sub(running))
-            .collect();
+        let waiting = self.waiting_by_need(self.loads.at_once.saturating_sub(running));
         for id in waiting {
-            if let Some(why) = self.start_load(id) {
-                failed.push((id, why));
+            if let Some(failure) = self.start_load(id) {
+                failed.push((id, failure));
             }
         }
+        let mut left = self.loads.count() + ready.len() + failed.len();
         for (id, instance) in ready {
+            left -= 1;
             let Some(device) = self.doc.project.device(id).cloned() else {
                 continue;
             };
@@ -209,20 +236,30 @@ impl Session {
                 self.engine.mirror.deliver_clips_to(part);
             }
             let name = self.device_name(&device.kind);
-            self.doc.emit(E::DeviceReady(DeviceReady { id, part, name }));
+            self.doc.emit(E::DeviceReady(DeviceReady { id, part, name, left }));
             self.doc.emit_no_edit(E::DeviceChanged(Item::on(id, part)));
             self.doc.emit(E::changed());
             // Its latency lines the parts up again.
             self.doc.dirty = true;
         }
-        for (id, why) in failed {
+        for (id, failure) in failed {
+            left -= 1;
             self.loads.tests.remove(&id);
             let Some((part, _)) = self.doc.project.find_device(id) else {
                 continue;
             };
             let kind = self.doc.project.device(id).map_or("", |d| d.kind.as_str());
             let name = self.device_name(kind);
-            self.doc.emit(E::DeviceStopped(DeviceTrouble { device: id, part, name, reason: Some(why), loading: true }));
+            let trouble = DeviceTrouble {
+                device: id,
+                part,
+                name,
+                reason: Some(failure.words),
+                loading: true,
+                cause: Some(failure.cause),
+                left: Some(left),
+            };
+            self.doc.emit(E::DeviceStopped(trouble));
             self.doc.emit_no_edit(E::DeviceChanged(Item::on(id, Some(part))));
             self.doc.emit(E::changed());
         }
@@ -232,27 +269,40 @@ impl Session {
 
     /// Begin making a device that was waiting. Returns why it could not
     /// even begin, having marked it failed.
-    fn start_load(&mut self, id: Id) -> Option<String> {
+    fn start_load(&mut self, id: Id) -> Option<LoadFailure> {
         let device = self.doc.project.device(id)?;
-        let state = device.state.as_deref().map(|text| BASE64.decode(text));
-        let why = match (self.host.registry.get(&device.kind), state) {
-            (_, Some(Err(err))) => format!("its saved state is not base64: {err}"),
-            (Some(factory), state) => {
-                let state = state.and_then(Result::ok);
-                let test = self.loads.tests.get(&id).map(LoadTest::start).unwrap_or_default();
-                let jobs = LoadJobs { jobs: self.clock.jobs.clone(), ready: self.clock.bell.bell(Woken::LOADS) };
-                match factory.start(self.engine.handle.sample_rate as f32, MAX_BLOCK, state, test, &jobs) {
-                    Some(starting) => {
-                        self.loads.devices.insert(id, Load::Starting(starting));
-                        return None;
-                    }
-                    None => "it cannot be made apart".into(),
-                }
+        let test = self.loads.tests.get(&id).map(LoadTest::start).unwrap_or_default();
+        let jobs = LoadJobs::new(self.clock.jobs.clone(), self.clock.bell.bell(Woken::LOADS));
+        match self.begin_load(device, self.engine.handle.sample_rate as f32, test, &jobs) {
+            Ok(starting) => {
+                self.loads.devices.insert(id, Load::Starting(starting));
+                None
             }
-            (None, _) => format!("`{}` is not installed", device.kind),
+            Err(failure) => {
+                self.loads.devices.insert(id, Load::Failed(failure.clone()));
+                Some(failure)
+            }
+        }
+    }
+
+    /// Begin to make `device` apart at `sample_rate`, with the jobs `jobs`:
+    /// for the session and for the copy of a span. Gives the load that
+    /// started, or why it could not start.
+    pub(super) fn begin_load(
+        &self,
+        device: &crate::model::DeviceInst,
+        sample_rate: f32,
+        test: StartTest,
+        jobs: &LoadJobs,
+    ) -> Result<Box<dyn Starting>, LoadFailure> {
+        let Some(factory) = self.host.registry.get(&device.kind) else {
+            return Err(LoadFailure { cause: LoadCause::NotFound, words: format!("`{}` is not installed", device.kind) });
         };
-        self.loads.devices.insert(id, Load::Failed(why.clone()));
-        Some(why)
+        let state = match device.state.as_deref().map(|text| BASE64.decode(text)).transpose() {
+            Ok(state) => state,
+            Err(err) => return Err(LoadFailure::broken(format!("its saved state is not base64: {err}"))),
+        };
+        factory.start(sample_rate, MAX_BLOCK, state, test, jobs).ok_or_else(|| LoadFailure::broken("it cannot be made apart"))
     }
 
     /// The name a device kind is shown with.
@@ -270,9 +320,9 @@ impl Session {
         let deadline = Deadline::after(LONGEST);
         while self.loads.loading(id) && !self.loads.held(id) {
             if matches!(self.loads.devices.get(&id), Some(Load::Queued))
-                && let Some(why) = self.start_load(id)
+                && let Some(failure) = self.start_load(id)
             {
-                self.doc.warnings.push(why);
+                self.doc.warnings.push(failure.words);
             }
             if !deadline.left().is_some_and(|left| self.wait_for_load(id, left)) {
                 return;
@@ -289,75 +339,6 @@ impl Session {
             _ => false,
         }
     }
-
-    /// Wait up to `limit` for every device being made; then say which is
-    /// still loading, if one is. For rendering, which needs them all. The
-    /// wait is for the answer of each load in turn. A device that a test
-    /// holds is not waited for: it is still loading. A device whose load
-    /// failed is no reason to stop: see
-    /// [`leave_out_failed`](Self::leave_out_failed) and
-    /// [`refuse_failed_loads`](Self::refuse_failed_loads).
-    pub(crate) fn await_loads(&mut self, limit: Duration) -> Result<()> {
-        self.flush();
-        let deadline = Deadline::after(limit);
-        loop {
-            self.poll_loads();
-            let Some(id) = self.next_load_to_wait_for() else { break };
-            if !deadline.left().is_some_and(|left| self.wait_for_load(id, left)) {
-                break;
-            }
-        }
-        match self.loads.devices.iter().find(|(_, load)| !matches!(load, Load::Failed(_))) {
-            Some((id, _)) => bail!("{} is still loading", self.device_on_part(*id)),
-            None => Ok(()),
-        }
-    }
-
-    /// Refuse when a device did not load: for a freeze, whose file would
-    /// keep the sound without it.
-    pub(crate) fn refuse_failed_loads(&self) -> Result<()> {
-        match self.failed_loads().first() {
-            Some((id, why)) => bail!("{} did not load ({why}): restart it or set it offline first", self.device_on_part(*id)),
-            None => Ok(()),
-        }
-    }
-
-    /// Set offline, in `project`, each device whose load failed: a render
-    /// of it passes over the device and does not try to make it again. A
-    /// warning names each device of a part that `project` has.
-    pub(crate) fn leave_out_failed(&mut self, project: &mut crate::model::Project) {
-        let failed = self.failed_loads();
-        for (id, why) in failed {
-            let Some(device) = project.device_mut(id) else { continue };
-            device.offline = true;
-            let warning = format!("{} did not load ({why}): the render leaves it out", self.device_on_part(id));
-            self.doc.warnings.push(warning);
-        }
-    }
-
-    /// The devices whose load failed, by id, with why.
-    fn failed_loads(&self) -> Vec<(Id, String)> {
-        self.loads
-            .devices
-            .iter()
-            .filter_map(|(id, load)| match load {
-                Load::Failed(why) => Some((*id, why.clone())),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// A device and its part, in words: `GxCabinet on Gtr L`.
-    fn device_on_part(&self, id: Id) -> String {
-        let device = self.doc.project.device(id);
-        let name = self.device_name(device.map_or("", |d| d.kind.as_str()));
-        let part = self
-            .doc.project
-            .find_device(id)
-            .and_then(|(part, _)| self.doc.project.part(part))
-            .map_or(String::new(), |t| t.name.clone());
-        format!("{name} on {part}")
-    }
 }
 
 /// The jobs of the session as a factory of devices sees them. The wait
@@ -365,9 +346,16 @@ impl Session {
 /// adapters: it waits for a process outside paw, which the manual clock
 /// does not step, and a wait for one load ([`Starting::wait`]) cannot
 /// wait for the next turn.
-struct LoadJobs {
+pub(super) struct LoadJobs {
     jobs: Jobs,
     ready: Bell,
+}
+
+impl LoadJobs {
+    /// The jobs of the session for the loads whose end rings `ready`.
+    pub(super) fn new(jobs: Jobs, ready: Bell) -> Self {
+        Self { jobs, ready }
+    }
 }
 
 impl Spawner for LoadJobs {
@@ -467,7 +455,7 @@ mod tests {
     }
 
     impl Starting for Gate {
-        fn poll(&mut self) -> Option<Result<Instance>> {
+        fn poll(&mut self) -> Option<Result<Instance, LoadFailure>> {
             std::mem::take(&mut self.made).then(|| Ok(Instance { device: Box::new(Silent), controller: None }))
         }
 
@@ -519,22 +507,23 @@ mod tests {
         (session, id, opener)
     }
 
-    /// A device made apart whose load fails at once.
-    struct Broken;
+    /// A load that never ends.
+    struct Endless;
 
-    impl Starting for Broken {
-        fn poll(&mut self) -> Option<Result<Instance>> {
-            Some(Err(anyhow::anyhow!("the library cannot be opened")))
+    impl Starting for Endless {
+        fn poll(&mut self) -> Option<Result<Instance, LoadFailure>> {
+            None
         }
 
         fn wait(&mut self, _limit: Duration) -> bool {
-            true
+            false
         }
     }
 
-    struct BrokenFactory(DeviceInfo);
+    /// A factory that writes its kind in `started` at each start.
+    struct Starts(DeviceInfo, Rc<RefCell<Vec<String>>>);
 
-    impl DeviceFactory for BrokenFactory {
+    impl DeviceFactory for Starts {
         fn info(&self) -> &DeviceInfo {
             &self.0
         }
@@ -545,48 +534,56 @@ mod tests {
             true
         }
         fn start(&self, _: f32, _: usize, _: Option<Vec<u8>>, _: StartTest, _: &dyn Spawner) -> Option<Box<dyn Starting>> {
-            Some(Box::new(Broken))
+            self.1.borrow_mut().push(self.0.kind.clone());
+            Some(Box::new(Endless))
         }
     }
 
     #[test]
-    fn a_render_leaves_out_a_device_that_did_not_load_and_a_freeze_refuses_it() {
+    fn devices_load_in_the_order_that_the_song_needs_them() {
+        use paw_engine::device::Category;
+        let started = Rc::new(RefCell::new(Vec::new()));
         let mut registry = Registry::with_builtins();
-        let info = DeviceInfo { kind: "broken".into(), name: "Cabinet".into(), ..Default::default() };
-        registry.register(Rc::new(BrokenFactory(info)));
+        let parts = [
+            ("muted", Category::Instrument, Some(0.0)),
+            ("none", Category::Instrument, None),
+            ("later", Category::Instrument, Some(16.0)),
+            ("cursor", Category::Instrument, Some(64.0)),
+            ("soon", Category::Instrument, Some(4.0)),
+            ("playing", Category::Instrument, Some(1.0)),
+            ("fx", Category::Effect, None),
+        ];
+        for (kind, category, _) in parts {
+            let info = DeviceInfo { kind: kind.into(), category, ..Default::default() };
+            registry.register(Rc::new(Starts(info, started.clone())));
+        }
         let mut session = Session::for_test(BackendChoice::Step, registry);
         session.set_load_apart(true);
-        let part = session.doc.part_add(PartOpts { name: Some("Gtr".into()), ..Default::default() }).unwrap();
-        let id = session.device_add(part, "broken", Default::default()).unwrap();
+        session.loads.at_once = 0;
+        for (kind, _, clip) in parts {
+            let part = session.doc.part_add(PartOpts::default()).unwrap();
+            session.device_add(part, kind, Default::default()).unwrap();
+            if let Some(start) = clip {
+                session.clip_add(part, crate::session::ClipOpts { start, length: Some(4.0), ..Default::default() }).unwrap();
+            }
+            match kind {
+                "muted" => session.doc.project.part_mut(part).unwrap().set_mute(true),
+                "cursor" => session.set_load_cursor(Some(part)),
+                _ => {}
+            }
+        }
         session.flush();
-        session.await_loads(LONGEST).expect("a failed load is no reason to stop a render");
-        let mut project = session.doc.project.clone();
-        session.doc.warnings.clear();
-        session.leave_out_failed(&mut project);
-        assert!(project.device(id).unwrap().offline, "the render's copy has the device offline");
-        assert!(!session.doc.project.device(id).unwrap().offline, "the project keeps it as it was");
-        assert_eq!(
-            session.doc.warnings,
-            ["Cabinet on Gtr did not load (the library cannot be opened): the render leaves it out"]
-        );
-        let refused = session.refuse_failed_loads().unwrap_err().to_string();
-        assert!(refused.starts_with("Cabinet on Gtr did not load"), "{refused}");
-    }
-
-    #[test]
-    fn a_render_waits_for_the_answer_of_each_load() {
-        let (mut session, id, opener) = gated();
-        assert!(session.loads.loading(id), "the gate is made apart");
-        session.await_loads(LONGEST).unwrap();
-        assert!(!session.loads.loading(id), "made when its answer came");
-        opener.join().unwrap();
+        session.seek(2.0);
+        session.loads.at_once = 10;
+        session.poll_loads();
+        assert_eq!(*started.borrow(), ["fx", "cursor", "playing", "soon", "later", "none", "muted"]);
     }
 
     #[test]
     fn a_device_that_ends_its_load_is_no_edit() {
         let (mut session, id, opener) = gated();
         session.doc.events.clear();
-        session.await_loads(LONGEST).unwrap();
+        session.await_device(id);
         let changed: Vec<bool> = session
             .doc
             .events

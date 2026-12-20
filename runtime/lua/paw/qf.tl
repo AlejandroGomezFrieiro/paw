@@ -1276,11 +1276,23 @@ M.source(
           local restart: FixSpec = {
             title = "Start " .. d.name .. " again", apply = function() api.device_restart(id) end
           }
-          if d.missing or d.status == "missing" then
+          if d.status == "missing" then
             out[#out + 1] = {
               address = uri,
               level = "error",
-              text = d.name .. " on " .. part_name(part, "name") .. " is not installed or did not load",
+              text = d.name .. " on " .. part_name(part, "name") .. " is not installed on this machine",
+            }
+          elseif d.status == "failed" then
+            out[#out + 1] = {
+              address = uri,
+              level = "error",
+              fix = restart,
+              text = string.format(
+                "%s on %s did not load: %s; :device.restart tries again",
+                d.name,
+                part_name(part, "name"),
+                tostring(d.why)
+              ),
             }
           elseif d.stopped or d.status == "stopped" then
             out[#out + 1] = {

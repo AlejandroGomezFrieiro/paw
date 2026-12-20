@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use paw_engine::device::LoadCause;
 use paw_engine::{DeviceInfo, HiddenParams, ParamInfo, ParamKind, Ports};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -113,11 +114,16 @@ paw_model::view! {
         pub(super) meta: &'a Map<String, Value>,
         /// Whether its own window shows; nil for a device with no window.
         pub(super) editor: Option<EditorState>,
-        /// Not running: not installed, not made yet, or made and gone.
+        /// The kind is not installed on this machine.
         pub(super) missing: bool,
-        /// Why the device has stopped working, for a plugin that crashed, hung
-        /// or could not be made.
+        /// Why the device stopped working after it ran: a plugin that
+        /// crashed or hung.
         pub(super) stopped: Option<String>,
+        /// Why its load failed, in words; nil unless `status` is `failed`.
+        pub(super) why: Option<&'a str>,
+        /// Why its load failed, as a kind with its fields; nil unless
+        /// `status` is `failed`.
+        pub(super) cause: Option<&'a LoadCause>,
         pub(super) status: DeviceStatus,
         /// The part it listens to.
         pub(super) sidechain: Option<Id>,
@@ -229,6 +235,8 @@ pub(crate) enum DeviceStatus {
     Running,
     /// Being made apart (session/loading.rs).
     Loading,
+    /// Its load failed: `why` and `cause` say why.
+    Failed,
     Stopped,
     /// Set so: not made at all.
     Offline,

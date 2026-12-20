@@ -33,6 +33,8 @@ local record M
   --- The handler of `xpcall` that paw uses: the error and its traceback,
   --- or a stop of the cap of the Lua heap as it is, with no allocation.
   traceback: function(err: string): string
+  --- The second line of a window whose view failed to draw.
+  DRAW_FAILED_HINT: string
 
   --- How many messages of each level ("warn", "error") came so far, also
   --- those that went to a sink. A caller reads it before and after some
@@ -151,6 +153,41 @@ function M.failure(err: string): string
     short = internal and string.format("%s (%s:%s)", rest, file, line) or rest
   end
   return short
+end
+
+M.DRAW_FAILED_HINT = ":messages has the error, :b arrange shows the arrange view"
+
+--- The failures of a draw that gave a message, by the name of the view and
+--- the place of the error (`file:line`). A failure that is in the set
+--- gives no message again. The set keeps `DRAW_FAILURES_KEPT` at most: a
+--- view whose error text changes at each frame does not fill memory.
+local draw_failures: {string: boolean} = {}
+local draw_failures_count = 0
+local DRAW_FAILURES_KEPT = 64
+
+--- Where `err` came from: the first `file:line` of its text, else the
+--- start of its first line.
+local function place(err: string): string
+  local text = tostring(err)
+  return text:match("([%w_%-]+%.lua:%d+):") or text:match("([%w_%-]+%.tl:%d+):") or text:match("^[^\n]*"):sub(1, 80)
+end
+
+--- The line that a window shows when its view `name` fails to draw:
+--- "<title> cannot draw: <reason> (<file>:<line>)". The first failure of
+--- a view at a place gives one message at the level `error` and writes the
+--- whole error to the log. A failure at the same place gives nothing more.
+function M.draw_failure(name: string, title: string, err: string): string
+  local line = title .. " cannot draw: " .. M.failure(err)
+  local key = name .. "\n" .. place(err)
+  if not draw_failures[key] and not M.capped(err) then
+    if draw_failures_count >= DRAW_FAILURES_KEPT then
+      draw_failures, draw_failures_count = {}, 0
+    end
+    draw_failures[key], draw_failures_count = true, draw_failures_count + 1
+    api.log(name .. " cannot draw: " .. tostring(err), "error")
+    M.notify(line, "error")
+  end
+  return line
 end
 
 M.STOPPED = "the Lua heap is over its cap: the callback was stopped"

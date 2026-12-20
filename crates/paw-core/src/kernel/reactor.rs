@@ -198,7 +198,12 @@ impl<'a> Reactor<'a> {
         self.run_stepped_jobs();
         let woken = self.shared.waiter.doorbell().take();
         self.take_messages(nested);
-        let news = self.shared.session.borrow_mut().idle();
+        let cursor_part = self.shared.view_state.borrow().instance_cursor().part;
+        let news = {
+            let mut session = self.shared.session.borrow_mut();
+            session.set_load_cursor(cursor_part);
+            session.idle()
+        };
         self.note_missed_wakes(woken, news);
         self.watch_audio(now);
         self.fire_timers(now);
@@ -341,6 +346,7 @@ impl<'a> Reactor<'a> {
         }
         // f. The undo step.
         self.shared.session.borrow_mut().checkpoint();
+        self.shared.messages.borrow_mut().turn_closed();
     }
 
     /// The end of a frame: a frame that scrolled a window, or made
@@ -671,6 +677,9 @@ impl<'a> Reactor<'a> {
     /// A terminal's keys, pointer and size, in its own seat.
     fn input(&self, client: ClientId, event: InputEvent) {
         self.enter(client);
+        if matches!(event, InputEvent::Key(_) | InputEvent::Mouse { .. } | InputEvent::Paste(_)) {
+            self.shared.messages.borrow_mut().action_starts(matches!(event, InputEvent::Key(_)));
+        }
         if let InputEvent::Mouse { kind, button, x, y, mods, .. } = &event {
             let seat = self.shared.view_state.borrow().seat();
             if self.kernel_mouse(seat, &mouse::Mouse { kind: *kind, button, x: *x, y: *y, mods }) {

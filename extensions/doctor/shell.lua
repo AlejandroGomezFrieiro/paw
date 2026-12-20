@@ -2,7 +2,7 @@
 -- with the report on the standard output. It does not need the extension to be
 -- in the configuration: it loads the modules from beside this file.
 --
---   paw doctor [--seconds 20] [--plugin MT-PowerDrumKit]... [--only system,plugins] [--audio pipewire] ...
+--   paw doctor [--seconds 20] [--plugin MT-PowerDrumKit]... [--only system,plugins] [--record] [--audio pipewire] ...
 local here = debug.getinfo(1, "S").source:match("^@(.*)/shell%.lua$") or "."
 package.path = here .. "/lua/?.lua;" .. here .. "/lua/?/init.lua;" .. package.path
 
@@ -14,6 +14,8 @@ for _, arg in ipairs(argv) do
     opts.seconds = tonumber(value)
   elseif key == "plugin" then
     opts.plugins[#opts.plugins + 1] = value
+  elseif key == "record" then
+    opts.record = value ~= "no"
   elseif key == "only" then
     opts.only = {}
     for id in value:gmatch("[^,]+") do

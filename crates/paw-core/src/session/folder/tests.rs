@@ -189,7 +189,7 @@ fn custom_clips_save_their_data_in_one_canonical_form() {
     assert_eq!(saved[0]["to"]["body"], json!({ "a": 0, "b": 1000.0 }), "a body is JSON, not a string");
     assert_eq!(first.files[&lanes.join("lyrics/takes/1/verse.lyrics.lrc")], b"[00:01.00]one\n[00:02.00]two");
     assert_eq!(first.clip_files[&2], first.clip_files[&3], "the halves share a data file");
-    commit(&dir, &first, None, &OwnWrites::default()).unwrap();
+    commit(&dir, &first, CommitScope::default(), &OwnWrites::default()).unwrap();
     // Read it back, with no kind defined anywhere: the same value, and
     // saved again as the same bytes.
     let read = read(&Home::default(), &dir).unwrap();
@@ -204,7 +204,7 @@ fn custom_clips_save_their_data_in_one_canonical_form() {
         panic!("a custom clip");
     };
     assert_eq!((c.version.get(), c.timeline), (2, crate::model::Timeline::Seconds));
-    assert!(commit(&dir, &again, None, &OwnWrites::default()).unwrap().written.is_empty());
+    assert!(commit(&dir, &again, CommitScope::default(), &OwnWrites::default()).unwrap().written.is_empty());
     // A data file that is not JSON is said with its name and the place.
     std::fs::write(dir.join(clips).join("intro.video.json"), "{\n  \"a\": }").unwrap();
     let err = format!("{:#}", read_err(&dir));
@@ -248,17 +248,57 @@ fn a_project_folder_has_the_files_of_the_golden_file() {
     let screen = json!({ "tabs": [{ "view": "arrange" }] });
     let dir = tempfile::tempdir().unwrap();
     let layout = layout(&song, &transport, Some(&screen), &SaveFolder::on_disk(dir.path(), &Home::default())).unwrap();
-    commit(dir.path(), &layout, None, &OwnWrites::default()).unwrap();
+    commit(dir.path(), &layout, CommitScope::default(), &OwnWrites::default()).unwrap();
     crate::golden::settings(dir.path()).bind(|| {
         insta::assert_snapshot!(crate::golden::folder_text(dir.path()));
     });
+}
+
+/// A full save moves to `unused/` only a file that the session knows: a
+/// lane folder that no `part.json` names stays where it is, and the read
+/// lists it.
+#[test]
+fn a_save_leaves_a_lane_folder_that_no_part_json_names_in_its_place() {
+    let dir = scratch("orphan-lane");
+    let p = project(1, 1);
+    commit(&dir, &layout(&p, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap(), CommitScope::default(), &OwnWrites::default()).unwrap();
+    let (notes, old) = (dir.join("parts/T0/lanes/Notes"), dir.join("parts/T0/lanes/Old"));
+    for rel in ["lane.json", "takes/1/take.json", "takes/1/c0.midi2"] {
+        std::fs::create_dir_all(old.join(rel).parent().unwrap()).unwrap();
+        std::fs::copy(notes.join(rel), old.join(rel)).unwrap();
+    }
+    let read = read(&Home::default(), &dir).unwrap();
+    assert_eq!(read.orphans, [Orphan { path: "parts/T0/lanes/Old".into(), files: 3, part: Some(1) }]);
+    let again = layout(&read.project, &read.transport, None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
+    let done = commit(&dir, &again, CommitScope { only: None, known: Some(&read.known) }, &OwnWrites::default()).unwrap();
+    assert_eq!(done.unused, Vec::<PathBuf>::new());
+    assert!(old.join("takes/1/c0.midi2").is_file(), "the lane folder stays");
+}
+
+/// A save writes over a file that the session knows. A file that it does
+/// not know goes to `unused/` first.
+#[test]
+fn a_save_moves_a_file_that_it_does_not_know_to_unused_before_it_writes_over_it() {
+    let clip_file = PathBuf::from("parts/T0/lanes/Notes/takes/1/c0.midi2");
+    for (knows_the_read, unused) in [(true, vec![]), (false, vec![clip_file.clone()])] {
+        let dir = scratch("unknown-file");
+        let mut p = project(1, 1);
+        commit(&dir, &layout(&p, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap(), CommitScope::default(), &OwnWrites::default()).unwrap();
+        let known = if knows_the_read { read(&Home::default(), &dir).unwrap().known } else { BTreeSet::new() };
+        let ClipContent::Midi { notes, .. } = &mut first_clip(&mut p, 0).content else { panic!("a MIDI clip") };
+        notes.assign(Vec::new());
+        let changed = layout(&p, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
+        let done = commit(&dir, &changed, CommitScope { only: None, known: Some(&known) }, &OwnWrites::default()).unwrap();
+        assert_eq!(done.unused, unused, "the session knows the files of the read: {knows_the_read}");
+        assert_eq!(dir.join(UNUSED_DIR).join(&clip_file).is_file(), !knows_the_read);
+    }
 }
 
 /// Save the project of the folder `from` into the folder `to`.
 fn save_as(from: &Path, to: &Path) -> Committed {
     let read = read(&Home::default(), from).unwrap();
     let layout = layout(&read.project, &read.transport, None, &SaveFolder::on_disk(to, &Home::default())).unwrap();
-    commit(to, &layout, None, &OwnWrites::default()).unwrap()
+    commit(to, &layout, CommitScope::default(), &OwnWrites::default()).unwrap()
 }
 
 /// The files of an extension that is not there, and a template of the
@@ -269,7 +309,7 @@ fn sections_of_an_absent_extension_are_saved_with_the_same_bytes() {
     let dir = scratch("sections");
     let again = scratch("sections-again");
     let p = project(1, 1);
-    commit(&dir, &layout(&p, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap(), None, &OwnWrites::default()).unwrap();
+    commit(&dir, &layout(&p, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap(), CommitScope::default(), &OwnWrites::default()).unwrap();
     let files: [(&str, &[u8]); 4] = [
         ("ext/gone/state.bin", &[0, 159, 146, 150, 255, 13, 10]),
         ("ext/gone/deep/notes.txt", b"no newline at the end"),
@@ -289,7 +329,7 @@ fn sections_of_an_absent_extension_are_saved_with_the_same_bytes() {
     let mut read = read(&Home::default(), &dir).unwrap();
     read.project.sections.set(RelPath::parse("ext/gone/state.bin").unwrap(), None).unwrap();
     let layout = layout(&read.project, &read.transport, None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
-    let done = commit(&dir, &layout, None, &OwnWrites::default()).unwrap();
+    let done = commit(&dir, &layout, CommitScope::default(), &OwnWrites::default()).unwrap();
     assert_eq!(done.unused, [PathBuf::from("ext/gone/state.bin")]);
     assert_eq!(std::fs::read(dir.join("unused/ext/gone/state.bin")).unwrap(), files[0].1);
 }
@@ -302,7 +342,7 @@ fn a_link_in_a_section_folder_stays_where_it_is_on_a_save() {
     std::fs::create_dir_all(&outside).unwrap();
     std::fs::write(outside.join("shared.json"), b"{}").unwrap();
     let p = project(1, 1);
-    commit(&dir, &layout(&p, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap(), None, &OwnWrites::default()).unwrap();
+    commit(&dir, &layout(&p, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap(), CommitScope::default(), &OwnWrites::default()).unwrap();
     std::fs::create_dir_all(dir.join("templates/export")).unwrap();
     let link = dir.join("templates/export/shared.json");
     std::os::unix::fs::symlink(outside.join("shared.json"), &link).unwrap();
@@ -490,7 +530,7 @@ pub(super) fn a_session() -> crate::session::Session {
 fn song_with_a_rack(name: &str) -> paw_test_support::Scratch {
     let dir = scratch(name);
     let files = layout(&chains(), &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
-    commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+    commit(&dir, &files, CommitScope::default(), &crate::session::OwnWrites::default()).unwrap();
     dir
 }
 
@@ -539,7 +579,7 @@ fn a_part_folder_of_a_song_with_a_rack_brings_the_definition_and_the_song_opens_
     assert_eq!(project.racks.iter().count(), 1);
     let files = layout(project, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
     assert!(!files.files.contains_key(Path::new("racks.json")), "the part folder has the definition");
-    commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+    commit(&dir, &files, CommitScope::default(), &crate::session::OwnWrites::default()).unwrap();
     let back = read(&Home::default(), &dir).unwrap();
     back.project.validate().expect("the song opens again");
     assert_eq!(back.project.racks.iter().count(), 1, "the definition comes from the part folder");
@@ -551,7 +591,7 @@ fn a_part_folder_of_a_song_with_a_rack_brings_the_definition_and_the_song_opens_
 fn linked_song_folder() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let files = layout(&linked_song(), &json!({}), None, &SaveFolder::on_disk(dir.path(), &Home::default())).unwrap();
-    commit(dir.path(), &files, None, &crate::session::OwnWrites::default()).unwrap();
+    commit(dir.path(), &files, CommitScope::default(), &crate::session::OwnWrites::default()).unwrap();
     dir
 }
 
@@ -625,7 +665,7 @@ fn routes_to_a_part_from_outside_name_it_after_the_song_grows_and_opens_again() 
     session.doc.edit(route).unwrap();
     session.doc.checkpoint(crate::clock::ScheduleTime::ZERO, 0.0);
     let routed = layout(&session.doc.project, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
-    commit(&dir, &routed, None, &crate::session::OwnWrites::default()).unwrap();
+    commit(&dir, &routed, CommitScope::default(), &crate::session::OwnWrites::default()).unwrap();
     let grow = |p: &mut Project| {
         let next = p.max_id() + 1;
         for id in next..next + 3 {
@@ -636,7 +676,7 @@ fn routes_to_a_part_from_outside_name_it_after_the_song_grows_and_opens_again() 
     session.doc.edit(grow).unwrap();
     session.doc.checkpoint(crate::clock::ScheduleTime::ZERO, 0.0);
     let grown = layout(&session.doc.project, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
-    commit(&dir, &grown, None, &crate::session::OwnWrites::default()).unwrap();
+    commit(&dir, &grown, CommitScope::default(), &crate::session::OwnWrites::default()).unwrap();
 
     let back = read(&Home::default(), &dir).unwrap().project;
 
@@ -670,7 +710,7 @@ fn a_part_from_outside_keeps_its_id_when_a_device_of_a_chain_file_needs_a_new_on
     session.part_chain_file(2, &chain, true).unwrap();
     session.doc.checkpoint(crate::clock::ScheduleTime::ZERO, 0.0);
     let files = layout(&session.doc.project, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
-    commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+    commit(&dir, &files, CommitScope::default(), &crate::session::OwnWrites::default()).unwrap();
 
     let read = read(&Home::default(), &dir).unwrap();
 
@@ -688,7 +728,7 @@ fn a_part_from_outside_whose_id_the_song_gives_another_part_takes_a_new_one_and_
     let dir = scratch("taken-id-here");
     let (session, _other, t2) = a_song_with_t2_from_outside("taken-id-other");
     let files = layout(&session.doc.project, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
-    commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+    commit(&dir, &files, CommitScope::default(), &crate::session::OwnWrites::default()).unwrap();
     let toml = dir.join(PROJECT_FILE);
     let text = std::fs::read_to_string(&toml).unwrap();
     let changed = text.replace(&format!("id = {t2} }}"), "id = 1 }");
@@ -720,7 +760,7 @@ fn an_edit_of_a_rack_that_only_a_part_from_outside_links_makes_the_part_the_song
     let part = session.doc.project.part(t2).unwrap();
     assert_eq!((part.source.as_ref(), part.origin.as_ref()), (None, Some(&other.join("parts/T2"))), "T2 is the song's own");
     let files = layout(&session.doc.project, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
-    commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+    commit(&dir, &files, CommitScope::default(), &crate::session::OwnWrites::default()).unwrap();
 
     let back = read(&Home::default(), &dir).unwrap().project;
 
@@ -737,7 +777,7 @@ fn a_part_folder_of_a_song_without_its_rack_is_refused_and_a_song_that_names_it_
     let mut session = a_session();
     session.part_import_folder(&other.join("parts/T2"), None).unwrap();
     let files = layout(&session.doc.project, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
-    commit(&dir, &files, None, &crate::session::OwnWrites::default()).unwrap();
+    commit(&dir, &files, CommitScope::default(), &crate::session::OwnWrites::default()).unwrap();
     std::fs::remove_file(other.join("racks.json")).unwrap();
     let mut fresh = a_session();
     let before = fresh.doc.project.parts.len();

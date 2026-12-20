@@ -84,6 +84,25 @@ end
 return function(M)
   M.write_sound = write_sound
   local checks = M.checks
+  M.test_run = os.getenv("PAW_TEST_IN_SUITE") ~= nil
+  --- Whether the input of the engine is a sound device: false for the null
+  --- backend and the stepped backend of the tests.
+  function M.input_is_device() return not no_device(api.engine_get()) end
+
+  --- Why a check must not record `seconds` from the input `spec` of a sound
+  --- device now, or nil when it may. An attended run asks the person, and a
+  --- run with nobody there records only with `paw doctor --record`. A test
+  --- run never opens a device. An engine with no device records its own
+  --- test input, which needs no consent.
+  local function may_not_record(ctx, spec, seconds)
+    if not M.input_is_device() then return nil end
+    local what = string.format("it records %d s from input %s", seconds, spec)
+    if M.test_run then return what .. ", and a test run opens no device" end
+    if ctx.run.opts.record then return nil end
+    if not ctx:attended() then return what .. " (paw doctor --record runs it)" end
+    local question = string.format("Record %d s from input %s now?", seconds, spec)
+    if ctx:ask(question, { { "y", "yes" }, { "n", "no" } }) ~= "y" then return what .. ", and you said no" end
+  end
 
   -- 1. The sound system ------------------------------------------------------------
 
@@ -704,6 +723,8 @@ return function(M)
       if not spec then return "skip", "no input is open" end
       local e = api.engine_get()
       local seconds = ctx.settings.record_seconds
+      local refused = may_not_record(ctx, spec, seconds)
+      if refused then return "skip", refused end
       local part = ctx:part({ name = "doctor recording" })
       part.input = spec
       part.mute = true
@@ -792,7 +813,7 @@ return function(M)
         t.name
           .. " did not start ("
           .. tostring(device.status)
-          .. (device.stopped and (": " .. tostring(device.stopped)) or "")
+          .. ((device.why or device.stopped) and (": " .. tostring(device.why or device.stopped)) or "")
           .. ")"
     end
     local function play_notes()

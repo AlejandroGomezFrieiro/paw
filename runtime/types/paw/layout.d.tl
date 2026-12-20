@@ -201,7 +201,7 @@ local record M
   record Bufs
     list: function(): {Buffer}
     get: function(name: string | integer): Buffer
-    create: function(type_name: string, target?: string): Buffer
+    create: function(type_name: string, target?: string): Buffer, string
     delete: function(name: string | integer)
     current: function(): Buffer
     of: function(win: Node): Buffer
@@ -243,8 +243,9 @@ local record M
   shows: function(win: Node, name: string): boolean
   single: function(name: string): Buffer
   take: function(name: string)
+  called: function(name: string): string
   export: function(node: Node, scopes?: boolean): SpecNode
-  import: function(spec: Spec): Node
+  import: function(spec: Spec, lost?: {string}): Node
   get: function(id: integer): Node, integer
   find_id: function(root: Node, id: integer): Node
   find: function(root: Node, name: string, on_screen?: boolean): Node
@@ -281,8 +282,8 @@ local record M
   tidy: function(root: Node)
   dock: function(name: string, opts: DockOptions)
   buf_of: function(win: Node): Buffer
-  buf_create: function(type_name: string, target?: string): Buffer
-  resolve: function(name: string | integer): string, Buffer, string
+  buf_create: function(type_name: string, target?: string): Buffer, string
+  resolve: function(name: string | integer): string, Buffer, string, string
   clip_named: function(target: string | integer): objects.Clip
   buffers_list: function(): {Buffer}
   buffer_names: function(): {command_registry.Item}

@@ -24,10 +24,10 @@ const DIFF_ITEMS: usize = 200;
 /// How many of a kind of thing a diff added, removed and changed.
 #[derive(Default, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "DiffCount")]
-struct Count {
-    added: usize,
-    removed: usize,
-    changed: usize,
+pub(super) struct Count {
+    pub(super) added: usize,
+    pub(super) removed: usize,
+    pub(super) changed: usize,
 }
 
 impl Count {
@@ -431,7 +431,7 @@ fn same_note(a: &Note, b: &Note) -> bool {
     a.start == b.start && a.length == b.length && a.pitch == b.pitch && a.velocity == b.velocity && a.meta == b.meta
 }
 
-fn diff_notes(was: &Notes, now: &Notes) -> Count {
+pub(super) fn diff_notes(was: &Notes, now: &Notes) -> Count {
     let mut count = Count::default();
     let mut left: HashMap<(u64, u8), Vec<&Note>> = HashMap::new();
     for note in was {

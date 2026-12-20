@@ -1167,6 +1167,78 @@ function M.finish(seconds)
   return false, engine.reason or "timed out waiting for the engine"
 end
 
+--- The vocal parts with notes that a render needs the singing of.
+local function parts_to_sing()
+  local parts = {}
+  for _, vocal in ipairs(M.vocal_parts()) do
+    if has_notes(vocal.part) and not M.frozen(vocal.part) then parts[#parts + 1] = vocal.part end
+  end
+  return parts
+end
+
+--- Whether the engine failed each phrase of a layout that has phrases.
+local function all_in_error(layout)
+  if not layout or #layout.phrases == 0 then return false end
+  for _, p in ipairs(layout.phrases) do
+    if p.state ~= proto.state.error then return false end
+  end
+  return true
+end
+
+--- What a render still waits for, as a provider of `paw.render.provide`
+--- gives it: each vocal part that is not sung at final quality, with the
+--- count of its phrases that are not ready. Each part fails when the
+--- engine is not there or failed. It does not wait: it lets the engine
+--- answer, and asks again.
+function M.pending()
+  local parts = parts_to_sing()
+  if #parts == 0 then return {} end
+  if dirty or not sent then M.sync() end
+  engine.pump()
+  local out = {}
+  for _, part in ipairs(parts) do
+    local name = api.part_get(part).name
+    if engine.state == "missing" or engine.state == "failed" then
+      out[#out + 1] =
+        { part = part, what = name, state = "failed", why = engine.reason or ("the engine is " .. engine.state) }
+    elseif all_in_error(M.layouts[tostring(part)]) then
+      out[#out + 1] =
+        { part = part, what = name, state = "failed", why = "the engine could not sing any of its phrases" }
+    elseif not M.rendered(part) then
+      local layout = M.layouts[tostring(part)]
+      local have = M.received[tostring(part)] or {}
+      local left = 0
+      for _, p in ipairs(layout and layout.phrases or {}) do
+        if p.state ~= proto.state.error and (p.state ~= proto.state.final or not have[p.hash]) then left = left + 1 end
+      end
+      local what = left > 0 and string.format("%s: %d %s", name, left, left == 1 and "phrase" or "phrases") or name
+      out[#out + 1] = { part = part, what = what, state = "working" }
+    end
+  end
+  return out
+end
+
+--- Start what a render needs, as a provider of `paw.render.provide`: send
+--- the parts to the engine, and ask it to sing again each part whose final
+--- phrases have no audio, as `gR` does.
+function M.ensure()
+  local parts = parts_to_sing()
+  if #parts == 0 then return end
+  M.sync()
+  if engine.state ~= "ready" then return end
+  for _, part in ipairs(parts) do
+    local key = tostring(part)
+    local layout = M.layouts[key]
+    local have = M.received[key] or {}
+    for _, p in ipairs(layout and layout.phrases or {}) do
+      if p.state == proto.state.final and not have[p.hash] then
+        engine.send(proto.encode.invalidate(key, ""))
+        break
+      end
+    end
+  end
+end
+
 --- The render state of a vocal part: "off", "missing", "starting",
 --- "rendering", "ready" or "failed", and a count of phrases by state.
 function M.status(part_id)

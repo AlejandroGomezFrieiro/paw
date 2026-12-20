@@ -134,6 +134,7 @@ impl Session {
             path: self.opened.path.clone(),
             lazy: self.undo_file_swap(Default::default()),
             bakes_open: self.settle_gate(),
+            known: std::mem::take(&mut self.opened.known),
         });
         self.replace_project(fresh, Transport::default(), None);
         Ok(())
@@ -159,6 +160,7 @@ impl Session {
         self.undo_file_swap(shelf.lazy);
         self.doc.undo.history.set_limits(limits.0, limits.1);
         self.put_project(shelf.project, shelf.transport, shelf.path, Some(shelf.touched));
+        self.opened.known = shelf.known;
         if shelf.bakes_open {
             self.open_bakes();
         }
@@ -231,6 +233,7 @@ impl Session {
             ..transport
         };
         self.opened.path = path;
+        self.opened.known = Default::default();
         // Another project opens with its own screen, if it keeps one.
         self.opened.screen = None;
         self.send_transport();
@@ -242,8 +245,10 @@ impl Session {
         self.doc.emit(E::ProjectLoaded(Loaded { path: self.opened.path.clone() }));
     }
 
-    pub(crate) fn project_new(&mut self) {
-        self.replace_project(Project::default(), Transport::default(), None);
+    /// Open an empty project whose folder is `path`, which a save with no
+    /// path makes.
+    pub(crate) fn project_new_at(&mut self, path: Option<PathBuf>) {
+        self.replace_project(Project::default(), Transport::default(), path);
     }
 
     /// Start the undo history again from the project as it is now, which
@@ -442,7 +447,7 @@ mod tests {
 
     fn opened() -> RefCell<Session> {
         let session = RefCell::new(Session::for_test(BackendChoice::Null, Registry::with_builtins()));
-        session.borrow_mut().project_new();
+        session.borrow_mut().project_new_at(None);
         session
     }
 
@@ -481,7 +486,7 @@ mod tests {
 
         let delivery = Delivery::begin(&session);
         assert_eq!(take(&session), 0);
-        session.borrow_mut().project_new();
+        session.borrow_mut().project_new_at(None);
         take(&session);
         edit(&session);
         drop(delivery);

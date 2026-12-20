@@ -1,6 +1,8 @@
 //! The read: a project put together again from the files of its folder,
 //! the disk's or those in memory ([`ProjectFiles`]).
 
+use std::borrow::Cow;
+
 use super::*;
 
 /// A project folder read back.
@@ -12,6 +14,29 @@ pub struct Read {
     pub clip_files: HashMap<u64, PathBuf>,
     /// What could not be read, said once each.
     pub problems: Vec<String>,
+    /// The files of the folder that the read read, by their path in it.
+    pub known: BTreeSet<PathBuf>,
+    /// The files in the folders of the parts, the nests and the links that
+    /// no file of the project names, so that the read did not read them.
+    pub orphans: Vec<Orphan>,
+}
+
+/// Files in the folders that paw manages that no file of the project
+/// names, so that the open did not read them: the files of a save cut
+/// short, or of a change from outside paw. `paw.api.project_orphans`
+/// lists them.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+pub struct Orphan {
+    /// Their place in the project folder: the folder of a part, a lane, a
+    /// take or a subproject that holds no file that the open read, or one
+    /// file.
+    pub path: PathBuf,
+    /// The count of files there.
+    pub files: usize,
+    /// For a lane folder with its `lane.json` in the folder of a part that
+    /// the open read, the part: `paw.api.lane_adopt` reads the lane into
+    /// it.
+    pub part: Option<u64>,
 }
 
 pub(super) fn read_json(fs: &dyn ProjectFiles, path: &Path) -> Result<Value> {
@@ -415,9 +440,62 @@ pub fn read_from(fs: &dyn ProjectFiles, home: &Home, dir: &Path) -> Result<Read>
 }
 
 /// Read a project folder with `head_path` in place of its `project.toml`
-/// (its `.bak`, for one that is damaged).
+/// (its `.bak`, for one that is damaged). The read knows the files that it
+/// read and the files at the top that paw manages (`media.json` is read
+/// apart, by `session/media.rs`).
 pub(crate) fn read_with(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path) -> Result<Read> {
-    read_at(fs, home, dir, head_path, 0)
+    let recorded = Recorded::new(fs);
+    let mut read = read_at(&recorded, home, dir, head_path, 0)?;
+    read.known = recorded.read_in(&tidy(dir));
+    read.known.extend(top_managed_files().filter(|name| fs.exists(&dir.join(name))).map(PathBuf::from));
+    read.orphans = orphans(fs, dir, &read.known);
+    Ok(read)
+}
+
+/// The files under the folders of the parts, the nests and the links that
+/// are not in `known` (the files that a read read), by their place: the
+/// highest folder of a part, a lane, a take or a nest that holds no known
+/// file, or the file itself.
+fn orphans(fs: &dyn ProjectFiles, dir: &Path, known: &BTreeSet<PathBuf>) -> Vec<Orphan> {
+    let known_dirs: BTreeSet<&Path> = known.iter().flat_map(|rel| rel.ancestors().skip(1)).collect();
+    let mut places: BTreeMap<PathBuf, usize> = BTreeMap::new();
+    for top in [PARTS_DIR, MASTER_DIR, NESTS_DIR, LINKED_DIR] {
+        for file in fs.files_under(&dir.join(top)) {
+            let Ok(rel) = file.strip_prefix(dir) else { continue };
+            if known.contains(rel) || !is_paws(rel) {
+                continue;
+            }
+            *places.entry(orphan_place(rel, &known_dirs)).or_default() += 1;
+        }
+    }
+    places.into_iter().map(|(path, files)| Orphan { part: lane_part(fs, dir, &path, known), path, files }).collect()
+}
+
+/// The id of the part whose folder holds the lane folder `path`, when
+/// the folder has its `lane.json` and the read read the `part.json` of
+/// the part.
+fn lane_part(fs: &dyn ProjectFiles, dir: &Path, path: &Path, known: &BTreeSet<PathBuf>) -> Option<u64> {
+    let lanes = path.parent().filter(|lanes| lanes.file_name().is_some_and(|name| name == LANES_DIR))?;
+    let part_file = lanes.parent()?.join(PART_FILE);
+    if !known.contains(&part_file) || !fs.exists(&dir.join(path).join(LANE_FILE)) {
+        return None;
+    }
+    read_json(fs, &dir.join(part_file)).ok()?.get("id")?.as_u64()
+}
+
+/// The place of the file `rel` that no read read: see [`orphans`].
+fn orphan_place(rel: &Path, known_dirs: &BTreeSet<&Path>) -> PathBuf {
+    let holds_one = |folder: &Path| {
+        folder.file_name().is_some_and(|name| name == MASTER_DIR)
+            || folder.parent().and_then(Path::file_name).is_some_and(|name| [PARTS_DIR, LANES_DIR, TAKES_DIR, NESTS_DIR].iter().any(|d| name == *d))
+    };
+    let mut place = rel;
+    for folder in rel.ancestors().skip(1).take_while(|folder| !folder.as_os_str().is_empty() && !known_dirs.contains(folder)) {
+        if holds_one(folder) {
+            place = folder;
+        }
+    }
+    place.to_path_buf()
 }
 
 /// [`read_with`] for a project folder that `depth` songs refer to as a
@@ -476,6 +554,8 @@ pub(super) fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path:
         screen,
         clip_files,
         problems,
+        known: BTreeSet::new(),
+        orphans: Vec::new(),
     })
 }
 
@@ -818,6 +898,84 @@ pub(super) fn read_clips(fs: &dyn ProjectFiles, paths: &[PathBuf]) -> Vec<Result
             .flat_map(|h| h.join().unwrap_or_default())
             .collect()
     })
+}
+
+/// A lane folder that no `part.json` names, read for the part of its part
+/// folder.
+pub(crate) struct LaneFolder {
+    /// The lanes of the folder: one, with each of its takes.
+    pub lanes: Vec<PartLane>,
+    /// The clips of its takes, each the project's own (no `source`).
+    pub clips: Vec<Arc<Clip>>,
+    /// The files that the read read, by their path in the project folder.
+    pub read: BTreeSet<PathBuf>,
+    /// What could not be read, said once each.
+    pub problems: Vec<String>,
+}
+
+/// The files of a part folder with a `part.json` that names only the lane
+/// `lane` and a `devices.chain` with no device in place of its own: the
+/// reader of a part folder then reads that lane only.
+struct OneLane<'a> {
+    fs: &'a dyn ProjectFiles,
+    part_file: PathBuf,
+    part: Vec<u8>,
+    chain_file: PathBuf,
+    chain: Vec<u8>,
+}
+
+impl ProjectFiles for OneLane<'_> {
+    fn read(&self, path: &Path) -> std::io::Result<Cow<'_, [u8]>> {
+        if path == self.part_file {
+            Ok(Cow::Borrowed(&self.part))
+        } else if path == self.chain_file {
+            Ok(Cow::Borrowed(&self.chain))
+        } else {
+            self.fs.read(path)
+        }
+    }
+
+    fn exists(&self, path: &Path) -> bool {
+        path == self.part_file || path == self.chain_file || self.fs.exists(path)
+    }
+
+    fn files_under(&self, folder: &Path) -> Vec<PathBuf> {
+        self.fs.files_under(folder)
+    }
+}
+
+/// Read the lane folder `<part_folder>/lanes/<lane>` of the project folder
+/// `dir`: its lane, its takes and their clips, each id that `used` has
+/// with a new one, now in `used`. Refuses a lane of points, whose wire the
+/// `devices.chain` of the part keeps.
+pub(crate) fn read_lane_folder(fs: &dyn ProjectFiles, home: &Home, dir: &Path, part_folder: &Path, lane: &str, used: &mut BTreeSet<u64>) -> Result<LaneFolder> {
+    let base = dir.join(part_folder);
+    let empty = Part::new(0);
+    let one = OneLane {
+        fs,
+        part_file: base.join(PART_FILE),
+        part: serde_json::to_vec(&json!({ "id": 0, "name": "", "lanes": [lane] }))?,
+        chain_file: base.join(CHAIN_FILE),
+        chain: chain_file::write(&empty, &chain_file::Paths::of(&Project::default()), &[], true).into_bytes(),
+    };
+    let recorded = Recorded::new(&one);
+    let OutsidePart { part, problems, .. } = read_part_folder(&recorded, home, &base, used)?;
+    if part.lanes.iter().any(|lane| matches!(lane, PartLane::Curve(_))) {
+        bail!("{} holds a lane of points: paw reads only a lane of clips into a part", part_folder.join(LANES_DIR).join(lane).display());
+    }
+    let mut read = recorded.read_in(&tidy(dir));
+    read.remove(&part_folder.join(PART_FILE));
+    read.remove(&part_folder.join(CHAIN_FILE));
+    let clips = part
+        .clips
+        .iter()
+        .map(|clip| {
+            let mut clip = (**clip).clone();
+            clip.source = None;
+            Arc::new(clip)
+        })
+        .collect();
+    Ok(LaneFolder { lanes: part.lanes, clips, read, problems })
 }
 
 /// A part folder outside the project, read for an import.
