@@ -92,6 +92,12 @@ impl RemoteController {
         let _ = self.child.wait();
     }
 
+    /// The id of the process of the helper, which is also the id of its
+    /// process group.
+    pub(super) fn pid(&self) -> i32 {
+        self.child.id() as i32
+    }
+
     /// How the process of the helper ended, if it has.
     pub(super) fn exit_status(&mut self) -> Option<std::process::ExitStatus> {
         self.child.try_wait().ok().flatten()

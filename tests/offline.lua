@@ -114,7 +114,7 @@ test("six plugins that load at the same time are all made", function()
   end)
 end)
 
-test("a plugin that hangs while it is made is stopped and keeps its saved state", function()
+test("a plugin that hangs while it is made fails to load and keeps its saved state", function()
   local kind = sandboxed_limiter()
   if not kind then return "skipped: test plugins not found" end
   local path, gain, state = saved_limiter(kind, "hang")
@@ -134,7 +134,7 @@ test("a plugin that hangs while it is made is stopped and keeps its saved state"
     paw.off(handler)
     eq(stopped[1].device, fx.id, "device.stopped names it")
     eq(stopped[1].loading, true, "while it was loading")
-    eq(stopped[1].reason:find("did not answer") ~= nil, true, "and says why: " .. stopped[1].reason)
+    eq(stopped[1].reason:find("did nothing for", 1, true) ~= nil, true, "and says why: " .. stopped[1].reason)
     eq(stopped[1].cause, { kind = "hung", step = "make" }, "the cause: it hung while it was made")
     local d = fx:get()
     eq({ d.status, d.missing, d.why }, { "failed", false, stopped[1].reason }, "the device failed and says why")

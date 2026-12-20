@@ -55,6 +55,7 @@ mod device;
 mod factory;
 mod serve;
 mod shm;
+mod watch;
 mod wire;
 
 use factory::RemoteFactory;

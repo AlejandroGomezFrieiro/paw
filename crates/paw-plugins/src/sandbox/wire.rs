@@ -8,7 +8,7 @@ use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
 use anyhow::Result;
-use paw_engine::device::{HiddenParams, ParamInfo};
+use paw_engine::device::{HiddenParams, LoadStep, ParamInfo};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use super::*;
@@ -309,18 +309,30 @@ pub(super) enum HelperError {
         .0.as_secs()
     )]
     SilentMaking(Duration),
-    #[error("it did not load its state within {} seconds, and was ended", .0.as_secs())]
-    SilentLoading(Duration),
     /// No block answered for this long, while some came late.
     #[error("it stopped answering (no block for {} seconds) and was ended", .0.as_secs())]
     Stalled(Duration),
     /// Given up on by the audio side in a render, with no reason given.
     #[error("it did not answer a block of the render in time and was ended")]
     LateInRender,
+    /// Its load made no progress for the limit, in a step.
+    #[error("it did nothing for {} seconds while it {} (no processor time, no disk reads), and was ended", .1.as_secs(), doing(*.0))]
+    Idle(LoadStep, Duration),
+    /// Its load went on past the ceiling, in a step.
+    #[error("it took more than {} minutes while it {}, and was ended", .1.as_secs() / 60, doing(*.0))]
+    TooLong(LoadStep, Duration),
     #[error("the connection to it broke ({0})")]
     Broken(String),
     #[error("the connection to it broke")]
     Disconnected,
+}
+
+/// The words of a step of a load, after "while it".
+fn doing(step: LoadStep) -> &'static str {
+    match step {
+        LoadStep::Make => "was made",
+        LoadStep::State => "loaded its state",
+    }
 }
 
 impl HelperError {
