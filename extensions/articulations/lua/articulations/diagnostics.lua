@@ -3,10 +3,14 @@
 -- notes the instrument cannot play (outside its range, or the range of
 -- their articulation), notes on keyswitch rows, articulations the map does
 -- not have (played by M2-123's fallback), and chords of two articulations
--- that keyswitches cannot tell apart.
+-- that keyswitches cannot tell apart. A part with no map is checked too
+-- when its instrument tells its range (a map that names its plugin, or a
+-- device that describes itself): its notes outside the range, and an
+-- instrument that makes no sound.
 local api = paw.api
 local music = paw.music
 local art = require("articulations")
+local maps = require("articulations.maps")
 local m2 = art.m2
 
 local M = { namespace = "articulations" }
@@ -25,11 +29,133 @@ local function keyswitched(map)
   return false
 end
 
+-- What each device says of its instrument, by device id: `{ name, range,
+-- silent }`, or false when it says nothing. Asked once for each device:
+-- a check runs after each edit.
+local instruments = {}
+
+local function described(device)
+  local ok, answer = pcall(api.device_call, device.id, "describe")
+  local d = ok and type(answer) == "string" and paw.json.decode(answer)
+  if type(d) ~= "table" then return nil end
+  local range = type(d.range) == "table" and d.range[1] and { d.range[1], d.range[2] } or nil
+  if not range and not d.silent then return nil end
+  local name = (d.name and d.name ~= "") and d.name or device.name
+  return { name = name, range = range, silent = d.silent }
+end
+
+--- What a device (as `api.device_get` gives it) tells of its instrument,
+--- `{ name, range, silent, map }`, or nil: the `range` of a map whose
+--- `match` names the plugin (with the map, for its keyswitches), else
+--- what a running device that describes itself says. paw moves no note
+--- into the range: the check only tells.
+function M.instrument_of(device)
+  for _, f in ipairs(maps.list()) do
+    local map = maps.load(f.file, f.id)
+    for _, entry in ipairs(map and map.range and map.match or {}) do
+      if maps.plugin_matches(entry, device) then return { name = map.name, range = map.range, map = map } end
+    end
+  end
+  if device.status == nil or device.status == "running" then return described(device) end
+end
+
+local function instrument_of_device(id)
+  if instruments[id] == nil then
+    local ok, device = pcall(api.device_get, id)
+    instruments[id] = ok and M.instrument_of(device) or false
+  end
+  return instruments[id] or nil
+end
+
+--- What the first device of a part that tells of its instrument tells
+--- (`instrument_of`), or nil.
+function M.instrument(part)
+  local ok, devices = pcall(api.part_get, part, "devices")
+  for _, id in ipairs(ok and devices or {}) do
+    local found = instrument_of_device(id)
+    if found then return found end
+  end
+end
+
+for _, pattern in ipairs({
+  "device.added",
+  "device.removed",
+  "device.ready",
+  "device.stopped",
+  "device.state_applied",
+  "sampler.loaded",
+  "project.loaded",
+}) do
+  paw.on(pattern, function() instruments = {} end)
+end
+
+--- A note outside `range`, with the fix that moves it into it by octaves.
+local function out_of_range(place, pitch, range, name, as)
+  local fixes = {}
+  for _, step in ipairs({ 12, -12, 24, -24 }) do
+    if inside(range, pitch + step) and #fixes == 0 then
+      fixes[1] = {
+        title = "Move it an octave " .. (step > 0 and "up" or "down") .. (math.abs(step) == 24 and " twice" or ""),
+        edits = { { note = place, pitch = pitch + step } },
+      }
+    end
+  end
+  return {
+    notes = { place },
+    severity = "warning",
+    rule = "out-of-range",
+    fixes = fixes,
+    message = string.format(
+      "%s is outside what %s plays%s (%s)",
+      music.name(pitch),
+      name,
+      as and (" as " .. as) or "",
+      range_text(range)
+    ),
+  }
+end
+
+--- The diagnostics of `notes` (`{ pitch }`, by place) on a part with no
+--- map, from what its `instrument` tells (`instrument_of`). A keyswitch
+--- of the plugin's map is no problem. A note in its keyswitch zone that
+--- is no keyswitch does nothing.
+function M.of_instrument(notes, instrument)
+  local out = {}
+  if instrument.silent then
+    out[1] = {
+      severity = "error",
+      rule = "silent",
+      message = instrument.name .. " makes no sound: " .. instrument.silent,
+    }
+  end
+  local map = instrument.map
+  local keys = map and require("articulations.roll").keyswitch_keys(map) or {}
+  for place, n in ipairs(instrument.range and notes or {}) do
+    local keyswitch = keys[n.pitch] ~= nil
+    if not keyswitch and map and map.keyswitches and inside(map.keyswitches, n.pitch) then
+      out[#out + 1] = {
+        notes = { place },
+        severity = "warning",
+        rule = "keyswitch-row",
+        message = music.name(n.pitch)
+          .. " is in the keyswitch zone of "
+          .. map.name
+          .. ", and it is no keyswitch: it does not sound",
+      }
+    elseif not keyswitch and not inside(instrument.range, n.pitch) then
+      out[#out + 1] = out_of_range(place, n.pitch, instrument.range, instrument.name)
+    end
+  end
+  return out
+end
+
 --- The diagnostics of one clip.
 function M.of_clip(clip_id)
   local c = api.clip_get(clip_id)
+  if c.kind ~= "midi" then return {} end
   local map = art.map_of(c.part)
-  if not map or c.kind ~= "midi" then return {} end
+  local instrument = M.instrument(c.part)
+  if not map then return instrument and M.of_instrument(api.clip_notes(clip_id), instrument) or {} end
   local keys = require("articulations.roll").keyswitch_keys(map)
   local out = {}
   local notes = api.clip_notes(clip_id)
@@ -58,32 +184,9 @@ function M.of_clip(clip_id)
         },
       }
     else
-      local range = a and a.range or map.range
+      local range = a and a.range or map.range or (instrument and instrument.range)
       if range and not inside(range, n.pitch) then
-        local fixes = {}
-        for _, step in ipairs({ 12, -12, 24, -24 }) do
-          if inside(range, n.pitch + step) and #fixes == 0 then
-            fixes[1] = {
-              title = "Move it an octave "
-                .. (step > 0 and "up" or "down")
-                .. (math.abs(step) == 24 and " twice" or ""),
-              edits = { { note = place, pitch = n.pitch + step } },
-            }
-          end
-        end
-        out[#out + 1] = {
-          notes = { place },
-          severity = "warning",
-          rule = "out-of-range",
-          fixes = fixes,
-          message = string.format(
-            "%s is outside what %s plays%s (%s)",
-            music.name(n.pitch),
-            map.name,
-            a and a.range and (" as " .. a.name) or "",
-            range_text(range)
-          ),
-        }
+        out[#out + 1] = out_of_range(place, n.pitch, range, map.name, a and a.range and a.name)
       end
     end
     if attr and not exact then
@@ -115,6 +218,13 @@ function M.of_clip(clip_id)
       table.insert(by_start[key], { place = place, art = a })
     end
   end
+  if instrument and instrument.silent then
+    table.insert(out, 1, {
+      severity = "error",
+      rule = "silent",
+      message = instrument.name .. " makes no sound: " .. instrument.silent,
+    })
+  end
   if keyswitched(map) then
     for _, chord in pairs(by_start) do
       local first = chord[1].art
@@ -138,6 +248,44 @@ function M.of_clip(clip_id)
   return out
 end
 
+-- The parts of the project that opened last whose first check is not
+-- done: that check tells the notes that their instrument cannot play. A
+-- part whose instrument loads later stays here until it is checked.
+local untold = {}
+paw.on("project.loaded", function()
+  untold = {}
+  for _, part in ipairs(api.part_list()) do
+    untold[part] = true
+  end
+end)
+
+--- Tell, once for each part of the project that opened, the notes that do
+--- not sound: outside the range of its instrument, or on its keyswitch rows.
+local function tell_first(checked, found)
+  for _, part in ipairs(checked) do
+    if untold[part] then
+      untold[part] = nil
+      local rules = found[part] or {}
+      local outside = (rules["out-of-range"] or 0) + (rules["keyswitch-row"] or 0)
+      if outside > 0 then
+        local map = art.map_of(part)
+        local instrument = M.instrument(part)
+        paw.notify(
+          string.format(
+            "%s: %d %s outside what %s plays: :art.check lists %s",
+            api.part_get(part, "name"),
+            outside,
+            outside == 1 and "note is" or "notes are",
+            map and map.name or instrument.name,
+            outside == 1 and "it" or "them"
+          ),
+          "warn"
+        )
+      end
+    end
+  end
+end
+
 local pending = false
 
 --- Check every MIDI clip of the parts that have a map, soon (once for many edits).
@@ -146,23 +294,31 @@ function M.schedule()
   pending = true
   paw.defer(function()
     pending = false
-    M.check()
+    tell_first(M.check())
   end, 150)
 end
 
 local published = {} -- the clips something was said about, to take it back
 
---- Check every MIDI clip of the parts that have a map, now.
+--- Check every MIDI clip of the parts that have a map, or whose
+--- instrument tells its range, now. Returns the parts checked and, by
+--- part, the count of what was found by rule.
 function M.check()
   local now = {}
+  local checked, found = {}, {}
   for _, part in ipairs(api.part_list()) do
     local info = art.info(part)
-    if info and info.map then
+    if (info and info.map) or M.instrument(part) then
+      checked[#checked + 1] = part
       for _, c in ipairs(api.clip_list(part)) do
         if c.kind == "midi" then
           local ok, list = pcall(M.of_clip, c.id)
           if ok and #list > 0 then
             now[c.id] = true
+            found[part] = found[part] or {}
+            for _, d in ipairs(list) do
+              found[part][d.rule] = (found[part][d.rule] or 0) + 1
+            end
             paw.diagnostic.set(M.namespace, c.id, list)
           end
         end
@@ -173,18 +329,49 @@ function M.check()
     if not now[id] then paw.diagnostic.set(M.namespace, id, {}) end
   end
   published = now
+  return checked, found
+end
+
+--- What `:art.check` says when it ends.
+function M.summary(checked, found)
+  local entries, parts = 0, 0
+  for _, rules in pairs(found) do
+    parts = parts + 1
+    for _, count in pairs(rules) do
+      entries = entries + count
+    end
+  end
+  local of = #checked == 1 and "1 part" or (#checked .. " parts")
+  if entries == 0 then return "art.check: nothing to fix in " .. of end
+  return string.format(
+    "art.check: %d %s in %d of %s: the quickfix list has them",
+    entries,
+    entries == 1 and "thing" or "things",
+    parts,
+    of
+  )
 end
 
 -- Check again after each change of the notes or the maps. Undo and redo
 -- need no handler of their own: the changes that they put back come as
 -- these events too, with `restored = true`.
-for _, pattern in ipairs({ "clip.*", "part.*", "project.loaded", "articulations.bound" }) do
+for _, pattern in ipairs({
+  "clip.*",
+  "part.*",
+  "project.loaded",
+  "articulations.bound",
+  "device.ready",
+  "sampler.loaded",
+}) do
   paw.on(pattern, function() M.schedule() end)
 end
 
 paw.command("art.check", function()
-  M.check()
+  local checked, found = M.check()
   paw.diagnostic.setqflist({ namespace = M.namespace })
-end, { desc = "Check the notes of the parts that have an articulation map, into the quickfix list" })
+  paw.notify(M.summary(checked, found), next(found) and "warn" or "info")
+end, {
+  desc = "Check the notes of the parts that have an articulation map or an instrument with a known range, into the quickfix list",
+})
 
 return M

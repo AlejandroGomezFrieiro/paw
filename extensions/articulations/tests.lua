@@ -307,6 +307,148 @@ test("articulations: the diagnostics follow u and <C-r>", function()
   T.advance_until(function() return said() == 0 end, "nothing is wrong again after <C-r>", 5000)
 end)
 
+local described = 0
+
+--- A part with a Lua device whose `describe` answers `answer` (JSON), and
+--- a clip of `notes`, with no map.
+local function described_part(answer, notes)
+  load()
+  fresh()
+  paw.keymap.feed("<Esc><Esc>")
+  described = described + 1
+  local dir = T.scratch .. "/art-described" .. described
+  os.execute("mkdir -p '" .. dir .. "'")
+  local name = "describes" .. described
+  T.write_file(
+    dir .. "/" .. name .. ".lua",
+    string.format(
+      [[
+local dev = require("paw.dsp").device { category = "instrument" }
+function dev.process() end
+function dev.call(method) if method == "describe" then return %q end end
+return dev
+]],
+      answer
+    )
+  )
+  paw.luadev.add_dir(dir)
+  local part = paw.add_part({ name = "Tuba" })
+  part:add_device("lua:" .. name)
+  local clip = part:add_clip({ start = 0, length = 4, notes = notes })
+  T.settle()
+  api.undo_checkpoint()
+  return part, clip
+end
+
+test(
+  "articulations: :art.check reports a part with no map by what its instrument tells",
+  function()
+    local rows = {
+      {
+        answer = '{"name": "Tuba", "range": [40, 70]}',
+        notes = { { pitch = 30, start = 0, length = 1 }, { pitch = 50, start = 1, length = 1 } },
+        rules = "out-of-range",
+        said = "art.check: 1 thing in 1 of 1 part: the quickfix list has them",
+      },
+      {
+        answer = '{"name": "Tuba", "range": [40, 70]}',
+        notes = { { pitch = 50, start = 0, length = 1 } },
+        rules = "",
+        said = "art.check: nothing to fix in 1 part",
+      },
+      {
+        answer = '{"name": "Tuba", "range": [40, 70], "silent": "every region plays at amplitude 0"}',
+        notes = { { pitch = 50, start = 0, length = 1 } },
+        rules = "silent",
+        said = "art.check: 1 thing in 1 of 1 part: the quickfix list has them",
+      },
+    }
+    for _, row in ipairs(rows) do
+      local _, clip = described_part(row.answer, row.notes)
+      keys(":art.check<CR>")
+      local rules = {}
+      for i, d in ipairs(paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })) do
+        rules[i] = d.rule
+      end
+      eq(table.concat(rules, " "), row.rules, "what :art.check finds for " .. row.answer)
+      eq(#paw.qf.current().entries, #rules, "the quickfix list holds what it found")
+      eq(paw.ui.messages()[#paw.ui.messages()].text, row.said, "what :art.check says for " .. row.answer)
+    end
+  end
+)
+
+test("articulations: :art.generate on an instrument of one articulation says once that it needs no map", function()
+  described_part('{"name": "Glock", "range": [60, 96], "articulations": [], "keyswitches": []}', {})
+  T.expect_error("needs no map")
+  local before = #paw.ui.messages()
+  keys(":art.generate<CR>")
+  local said = {}
+  for i = before + 1, #paw.ui.messages() do
+    said[#said + 1] = paw.ui.messages()[i].text
+  end
+  eq(
+    table.concat(said, "\n"),
+    "Glock has one articulation and no keyswitches, so it needs no map: `:art.check` checks its range without one",
+    "one message"
+  )
+end)
+
+test("articulations: a map that names a plugin flags the notes that the plugin does not sound", function()
+  load()
+  local dir = api.env().config_dir .. "/articulations"
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(
+    dir .. "/test-bass.art.toml",
+    table.concat({
+      "format = 1",
+      'name = "Test Bass"',
+      'match = ["plugin:Test Bass"]',
+      'range = "E2-G4"',
+      'keyswitches = "C1-B1"',
+      "[art]",
+      'finger = { m2 = "10.0", out = "ks=C1" }',
+      "",
+    }, "\n")
+  )
+  T.after(function()
+    os.remove(dir .. "/test-bass.art.toml")
+    require("articulations.maps").forget()
+  end)
+  require("articulations.maps").forget()
+  local diags = require("articulations.diagnostics")
+  eq(diags.instrument_of({ name = "Other", plugin = { format = "clap", name = "Other" } }), nil, "another plugin")
+  local bass = diags.instrument_of({ name = "Test Bass", plugin = { format = "clap", name = "Test Bass" } })
+  local said = {}
+  for i, d in ipairs(diags.of_instrument({ { pitch = 24 }, { pitch = 26 }, { pitch = 38 }, { pitch = 45 } }, bass)) do
+    said[i] = d.notes[1] .. " " .. d.rule
+  end
+  eq(table.concat(said, ", "), "2 keyswitch-row, 3 out-of-range", "the keyswitch C1 and the E2 pass")
+end)
+
+test("articulations: a project that opens with notes outside its instrument's range says so once", function()
+  local part = strings({
+    { pitch = 43, start = 0, length = 1 },
+    { pitch = 40, start = 1, length = 1 },
+    { pitch = 72, start = 2, length = 1 },
+  })
+  local path = T.scratch .. "/outside"
+  api.project_save(path)
+  paw.project.new()
+  local before = #paw.ui.messages()
+  api.project_load(path)
+  T.advance(500)
+  local said = {}
+  for i = before + 1, #paw.ui.messages() do
+    local m = paw.ui.messages()[i]
+    if m.text:find("outside what", 1, true) then said[#said + 1] = m.text end
+  end
+  eq(
+    table.concat(said, "\n"),
+    part:get().name .. ": 2 notes are outside what Violin section plays: :art.check lists them",
+    "one warning"
+  )
+end)
+
 -- Making maps ---------------------------------------------------------------------------
 
 test("articulations: :query and :select find notes by their attribute's tag, name and code", function()
