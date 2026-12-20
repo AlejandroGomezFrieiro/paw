@@ -168,6 +168,8 @@ end
 --- they say the note's articulation, in place of its attribute's words.
 local record Described is {string | contracts.PageLine}
   articulation: boolean
+  --- Words after the pitch on the title line, as `(sounds E1)`.
+  heading: string
 end
 local record Describer is Provided
   fn: function(note: types.Note, portion: Portion): Described
@@ -2950,11 +2952,7 @@ function view:describe(): contracts.Description
   if not note then
     return nil
   end
-  local lines: contracts.Description = {
-    {text = "Note  " .. music.name(note.pitch), style = "Title"},
-    start_text(self, self:origin() + timegrid.tick(note.start)),
-    length_text(note),
-  }
+  local title = "Note  " .. music.name(note.pitch)
   -- A describer that says the articulation (an articulation map's name for
   -- it) says it instead of the attribute's plain words.
   local more: {string | contracts.PageLine} = {}
@@ -2963,11 +2961,19 @@ function view:describe(): contracts.Description
     local ok, got = pcall(d.fn, note, portion) as (boolean, Described)
     if ok and got is Described then
       said = said or got.articulation == true
+      if got.heading then
+        title = title .. " " .. got.heading
+      end
       for _, line in ipairs(got) do
         more[#more + 1] = line
       end
     end
   end
+  local lines: contracts.Description = {
+    {text = title, style = "Title"},
+    start_text(self, self:origin() + timegrid.tick(note.start)),
+    length_text(note),
+  }
   local attr = not said and note.attr and paw.attr.describe(note.attr)
   if attr then
     lines[#lines + 1] = "  articulation: " .. attr.text

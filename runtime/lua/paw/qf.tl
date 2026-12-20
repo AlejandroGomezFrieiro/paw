@@ -1281,7 +1281,10 @@ M.source(
             out[#out + 1] = {
               address = uri,
               level = "error",
-              text = d.name .. " on " .. part_name(part, "name") .. " is not installed on this machine",
+              text = d.name
+                .. " on "
+                .. part_name(part, "name")
+                .. (d.why and (" is not loaded: " .. d.why) or " is not installed on this machine"),
             }
           elseif d.status == "failed" then
             out[#out + 1] = {

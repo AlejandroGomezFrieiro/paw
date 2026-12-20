@@ -73,6 +73,7 @@ paw loads the display libraries (`libX11` and related libraries) before each plu
 
 - The project file holds the state of each plugin. paw restores the state when it loads the project, and gives it to offline renders and to the engine after a restart.
 - Parameters set through the project apply after the state.
+- When you save or render, paw reads the state of a plugin only if it was used since paw last read it: you changed something in its window, a parameter moved, the plugin said that its state changed, or a script called it. paw keeps the new state only when it differs from the kept state in more than its noise. Some plugins, such as MODO BASS 2, give a few other bytes each time paw reads their state, and paw keeps the old state when only those bytes differ. So a save with no edit writes no file for a plugin, and a click in a window that changes nothing makes no undo step.
 - A CLAP plugin that loads files (an instrument, a patch) takes a file by its path, with `paw.api.device_load(device, { name = "Violins", factory = "file:/path/Violins.sfz" })` (one undo step) or `paw.api.device_call(device, "preset.load", "file:/path")`.
 - An LV2 plugin can list properties (`patch:writable`), which are files and values outside its parameters, such as the model of an amp. `paw.api.device_call(device, "properties")` lists them as JSON, with the value that the plugin told last, and a plugin tells a new value after it processes a block, so a value that you set shows a little later. `paw.api.device_call(device, "property.set", '{"property": "model", "value": "/path/amp.nam"}')` sets one, as the window of the plugin does, and a path must be absolute.
 - `paw.api.device_load(device, { name = "Deluxe", params = p, call = { method = "property.set", data = json } })` makes the same change as one undo step, and the project keeps the state that the plugin has after the call. The [plugstate](../../extensions/plugstate/README.md) extension uses it.
@@ -145,7 +146,7 @@ Each plugin runs in a helper process, which is the `paw` program started again.
 | `failed` | The plugin did not load. `why` gives the reason in words, and `cause` gives it as a table. |
 | `stopped` | The plugin loaded and then crashed or hung. `stopped` gives the reason. |
 | `offline` | The device is set offline. paw does not make it. |
-| `missing` | The plugin is not installed. |
+| `missing` | The plugin is not installed, or its plugin file is installed and refuses to load when paw looks into it. For the second, `why` gives the file and its reason, as `its plugin file Guitarcatcher.vst3 is installed and refuses to load: the module refused to initialize`. |
 
 `cause.kind` of a device that failed has one of the values in this table.
 

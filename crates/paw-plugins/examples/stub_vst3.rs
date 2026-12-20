@@ -23,7 +23,10 @@
 //! and a parameter `MIDI CC <channel>|<controller>` for each of the 16
 //! channels and 130 controllers, which `IMidiMapping` assigns. It puts out
 //! the value of controller 1 on the second channel (`MOD_ON_2`), from
-//! the frame of each point of the parameter's queue.
+//! the frame of each point of the parameter's queue. It is keyswitched as
+//! SFZ's `sw_last` is: a key below 32 chooses what the notes after it
+//! play, and while a note sounds its right side puts out the key that was
+//! chosen when the note started, / 128, in place of the level.
 
 #![expect(clippy::unwrap_used, reason = "the stub plugin of the tests: a failed unwrap is a failed test")]
 #![expect(clippy::cast_possible_truncation, reason = "a level of 0 to 1 as a sample")]
@@ -44,6 +47,8 @@ use vst3::Steinberg::*;
 use vst3::{Class, ComPtr, ComRef, ComWrapper, Interface};
 
 const AUDIO: MediaType = 0;
+const EVENT: MediaType = 1;
+const INPUT: BusDirection = 0;
 const OUTPUT: BusDirection = 1;
 const MAIN: BusType = 0;
 const LEVEL: ParamID = 100;
@@ -75,6 +80,12 @@ static FOREIGN_CALLS: AtomicU32 = AtomicU32::new(0);
 static LATENCY: AtomicU32 = AtomicU32::new(0);
 /// The times the component was activated.
 static ACTIVATIONS: AtomicU32 = AtomicU32::new(0);
+/// The keys below this one are keyswitches of `Paw Stub MIDI`.
+const LOWEST_NOTE: i16 = 32;
+/// The keyswitch chosen last, and the one that the sounding note started
+/// with: `u32::MAX` while no note sounds.
+static CHOSEN: AtomicU32 = AtomicU32::new(0);
+static SOUNDING: AtomicU32 = AtomicU32::new(u32::MAX);
 
 fn slot(id: ParamID) -> Option<&'static AtomicU64> {
     match id {
@@ -250,19 +261,20 @@ impl IComponentTrait for Stub {
     }
 
     unsafe fn getBusCount(&self, kind: MediaType, dir: BusDirection) -> int32 {
-        i32::from(kind == AUDIO && dir == OUTPUT)
+        i32::from(kind == AUDIO && dir == OUTPUT || self.midi && kind == EVENT && dir == INPUT)
     }
 
     unsafe fn getBusInfo(&self, kind: MediaType, dir: BusDirection, index: int32, bus: *mut BusInfo) -> tresult {
-        if kind != AUDIO || dir != OUTPUT || index != 0 {
+        // SAFETY: `getBusCount` reads only the fields of the stub.
+        if index != 0 || unsafe { self.getBusCount(kind, dir) } == 0 {
             return kInvalidArgument;
         }
         // SAFETY: The host gives a `BusInfo` to fill.
         let bus = unsafe { &mut *bus };
         bus.mediaType = kind;
         bus.direction = dir;
-        bus.channelCount = 2;
-        put_wide(&mut bus.name, "Out");
+        bus.channelCount = if kind == EVENT { 16 } else { 2 };
+        put_wide(&mut bus.name, if kind == EVENT { "MIDI" } else { "Out" });
         bus.busType = MAIN;
         bus.flags = kDefaultActive;
         kResultOk
@@ -348,9 +360,10 @@ impl IAudioProcessorTrait for Stub {
                     }
                 }
             }
+            let frames = usize::try_from(data.numSamples).unwrap_or(0);
+            let switched = if self.midi { keyswitched(data.inputEvents, frames) } else { Vec::new() };
             if data.numOutputs > 0 {
                 let out = &*data.outputs;
-                let frames = usize::try_from(data.numSamples).unwrap_or(0);
                 let mut levels = vec![f64::from_bits(PLAYED.load(Relaxed)) as f32; frames];
                 for &(offset, value) in &points {
                     levels[offset.min(frames)..].fill(value as f32);
@@ -358,7 +371,13 @@ impl IAudioProcessorTrait for Stub {
                 }
                 for channel in 0..usize::try_from(out.numChannels).unwrap_or(0) {
                     let buffer = *out.__field0.channelBuffers32.add(channel);
-                    std::slice::from_raw_parts_mut(buffer, frames).copy_from_slice(&levels);
+                    let played = std::slice::from_raw_parts_mut(buffer, frames);
+                    played.copy_from_slice(&levels);
+                    if channel == 1 {
+                        for (sample, key) in played.iter_mut().zip(&switched) {
+                            *sample = key.unwrap_or(*sample);
+                        }
+                    }
                 }
             }
         }
@@ -466,6 +485,51 @@ impl Stub {
     fn played_param(&self) -> ParamID {
         if self.midi { MOD_ON_2 } else { LEVEL }
     }
+}
+
+/// What `Paw Stub MIDI` puts out on its right side for each frame of a
+/// block of `frames` with the note events of `events`: the keyswitch that
+/// the sounding note started with / 128, from the frame of each event, or
+/// `None` while no note sounds.
+///
+/// # Safety
+/// `events` is the host's live event list of the block, or null.
+unsafe fn keyswitched(events: *mut IEventList, frames: usize) -> Vec<Option<f32>> {
+    let level = || match SOUNDING.load(Relaxed) {
+        u32::MAX => None,
+        key => Some(u8::try_from(key).map_or(0.0, f32::from) / 128.0),
+    };
+    let mut out = vec![level(); frames];
+    // SAFETY: The caller gives the host's live list or null.
+    let Some(events) = (unsafe { ComRef::from_raw(events) }) else {
+        return out;
+    };
+    // SAFETY: The list lives for the call of `process`; each `Event` is written by the host.
+    unsafe {
+        for index in 0..events.getEventCount() {
+            let mut event: Event = std::mem::zeroed();
+            if events.getEvent(index, &raw mut event) != kResultOk {
+                continue;
+            }
+            let at = usize::try_from(event.sampleOffset).unwrap_or(0).min(frames);
+            match u32::from(event.r#type) {
+                Event_::EventTypes_::kNoteOnEvent => {
+                    let pitch = event.__field0.noteOn.pitch;
+                    if pitch < LOWEST_NOTE {
+                        CHOSEN.store(u32::try_from(pitch).unwrap_or(0), Relaxed);
+                    } else {
+                        SOUNDING.store(CHOSEN.load(Relaxed), Relaxed);
+                    }
+                }
+                Event_::EventTypes_::kNoteOffEvent if event.__field0.noteOff.pitch >= LOWEST_NOTE => {
+                    SOUNDING.store(u32::MAX, Relaxed);
+                }
+                _ => continue,
+            }
+            out[at..].fill(level());
+        }
+    }
+    out
 }
 
 struct Factory;

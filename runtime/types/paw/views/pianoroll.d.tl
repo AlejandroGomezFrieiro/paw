@@ -75,6 +75,7 @@ local record Band is Provided
 end
 local record Described is {string | contracts.PageLine}
   articulation: boolean
+  heading: string
 end
 local record Describer is Provided
   fn: function(note: types.Note, portion: Portion): Described

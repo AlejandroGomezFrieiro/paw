@@ -126,6 +126,7 @@ mod promote;
 mod readback;
 mod param_bases;
 mod editor_steps;
+pub(crate) mod plugin_states;
 #[cfg(test)]
 pub(crate) mod fake_plugin;
 #[cfg(test)]

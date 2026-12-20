@@ -501,6 +501,7 @@ local record api
    open_rows_set: function(kind: types.OpenKind, part: integer, on: boolean): integer, integer
    part_add: function(opts?: types.PartOptions): integer
    part_attr_delay: function(id: integer, attr?: types.NoteAttr): number
+   part_attr_sent: function(id: integer, notes: {types.Note}): types.AttrSent
    part_chain_file: function(part: integer, file: string, refer?: boolean): integer
    part_collect: function(): integer, integer
    part_colour: function(part: integer): string

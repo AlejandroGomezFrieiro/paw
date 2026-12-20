@@ -15,6 +15,15 @@ local record schema
     "kept"
   end
 
+  enum AttrSentControlType
+    "cc"
+    "bend"
+    "pressure"
+    "registered"
+    "assignable"
+    "program"
+  end
+
   enum AudioEditKind
     "reverse"
     "gain"
@@ -874,6 +883,43 @@ local record schema
     name: string
     tag: string
     text: string
+  end
+
+  --- What the instrument of a part gets through its attribute map
+  --- (`part_attr_sent`).
+  record AttrSent
+    controls: {AttrSentControl}
+    --- The keys that the map strikes or holds, in the order they start.
+    keys: {AttrSentNote}
+    --- The notes given, in their order.
+    notes: {AttrSentNote}
+  end
+
+  --- A controller move or a program change that the attribute map of a
+  --- part sends (`part_attr_sent`).
+  record AttrSentControl
+    bank: integer
+    channel: integer
+    index: integer
+    key: integer
+    number: integer
+    program: integer
+    --- Beats from the start of the clip; below 0 it is hidden before the
+    --- clip's start and not played.
+    start: number
+    type: AttrSentControlType
+    --- 0 to 1, or -1 to 1 for pitch bend. Kept as a fraction, so nothing of
+    --- a 32-bit value is lost.
+    value: number
+  end
+
+  --- A note as the attribute map of a part sends it (`part_attr_sent`).
+  record AttrSentNote
+    channel: integer
+    length: number
+    pitch: integer
+    start: number
+    velocity: integer
   end
 
   --- An audio device the system offers, as [`list_devices`] reports it.
@@ -2048,7 +2094,9 @@ local record schema
     --- The node of the chain of its part that it listens to: a tap. A tap
     --- comes before a side-chain from a part.
     tap: TapView
-    --- Why its load failed, in words; nil unless `status` is `failed`.
+    --- Why its load failed, in words, when `status` is `failed`; why it
+    --- is not there, when `status` is `missing` and a plugin file of
+    --- its name is installed and refuses to load.
     why: string
   end
 
@@ -7316,6 +7364,7 @@ local record schema
   --- Each record and enum of this file, as `paw.types` gives it.
   interface Types
     type AdjustStatus = AdjustStatus
+    type AttrSentControlType = AttrSentControlType
     type AudioEditKind = AudioEditKind
     type AutoMode = AutoMode
     type AutoName = AutoName
@@ -7420,6 +7469,9 @@ local record schema
     type ArrangeHeadDrawn = ArrangeHeadDrawn
     type ArrangeRow = ArrangeRow
     type AttrDescription = AttrDescription
+    type AttrSent = AttrSent
+    type AttrSentControl = AttrSentControl
+    type AttrSentNote = AttrSentNote
     type AudioDevice = AudioDevice
     type AudioDevices = AudioDevices
     type AudioEdit = AudioEdit

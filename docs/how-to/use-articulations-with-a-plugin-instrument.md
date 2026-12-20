@@ -15,10 +15,16 @@ a map is in the README of the
 3. If no map names the plugin, type `:art.maps`, and then bind a map by
    its name: `:art.map sine-cc`.
 
-paw has maps for MODO BASS 2 and SINE Player. The maps of paw come from
-the documentation of each vendor, and nobody checked them with each
-plugin. Read the top of the map file before you use it. For MODO BASS
-2, first set the keys of the map in the Control tab of the plugin.
+paw has maps for MODO BASS 2 and SINE Player. The map of MODO BASS 2
+uses the factory keys of its Control tab, and it was checked with the
+plugin. The maps of SINE Player come from its documentation, and nobody
+checked them with the plugin, so the message of the binding and `K` on a
+note say so. Read the top of a map file before you use it.
+
+MODO BASS 2 plays each note an octave below its key, as a bass part in
+other programs is written: key 40 sounds the low E string. `K` on a note
+of the part gives the pitch that you hear, for example `Note  E2 (sounds
+E1)`. A note below the range of the plugin plays nothing.
 
 ## Give notes an articulation
 
@@ -59,6 +65,8 @@ The part keeps the shift, and the keys that the notes play do not move.
 
 4. If the chart of the vendor calls key 60 `C3`, add `middle_c = "C3"`,
    and then write the keys as the chart writes them.
+5. If the plugin sounds each note an octave below its key, add
+   `sounds = -12`, so that `K` gives the pitch that you hear.
 
 Your own maps come before the maps of paw.
 

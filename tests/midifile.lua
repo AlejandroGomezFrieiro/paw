@@ -346,6 +346,43 @@ test(":export writes the lyric of each note, and the file opens with it on the n
   eq(notes[1].lyric .. " " .. notes[2].lyric, "la li", "and back on the notes")
 end)
 
+test(
+  ":export writes the keyswitches of a part's attribute map before its notes, and notes=source leaves them out",
+  function()
+    start()
+    local bass = paw.add_part({ name = "Bass" })
+    bass:add_clip({
+      start = 0,
+      length = 4,
+      notes = {
+        { pitch = 40, start = 0, length = 1 },
+        { pitch = 43, start = 2, length = 1, attr = paw.attr.m2("17.C") },
+      },
+    })
+    bass.attr_map = { default = "10.0", arts = { ["10.0"] = { out = "ks=C#1" }, ["17.C"] = { out = "ks=F#1 cc65=0" } } }
+    local function written(words)
+      local path = T.scratch .. "/keyswitched" .. #words .. ".mid"
+      T.keys(":export " .. path .. words .. "<CR>")
+      local got = assert(smf.read(path)).tracks[2]
+      local out = {}
+      for _, n in ipairs(got.notes) do
+        out[#out + 1] = n.tick .. ":" .. n.pitch
+      end
+      for _, c in ipairs(got.controls) do
+        out[#out + 1] = c.tick .. ":cc" .. c.number
+      end
+      return table.concat(out, " ")
+    end
+    eq(
+      written(""),
+      "0:25 0:40 1920:30 1920:43 1920:cc65",
+      "finger before the first note, slap and its controller before the second"
+    )
+    eq(paw.ui.message.text:match("%d+ notes?"), "2 notes", "the keyswitches are not counted as notes")
+    eq(written(" notes=source"), "0:40 1920:43", "the notes as they are kept")
+  end
+)
+
 -- Opening ----------------------------------------------------------------------
 
 test(

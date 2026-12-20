@@ -152,6 +152,7 @@ local record M
   skipped_text: function(file: File): string
   open: function(path: string): M.Opened
   import: function(path: string, opts?: M.ImportOptions): M.Imported
+  keyswitched: function(part: objects.Part, notes: {Note}, controls: {Control}, channel: integer): {Note}
   waits_text: function(): string
   lost_text: function(): string
   export: function(path: string, opts?: M.ExportOptions): integer

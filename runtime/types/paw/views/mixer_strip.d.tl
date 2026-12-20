@@ -31,8 +31,14 @@ local record Placed
   chip_gap: integer
   flags: {string}
 end
+local record Shown
+  volume: number
+  pan: number
+  driven: boolean
+end
 local record Column
   part: Part
+  shown: Shown
   index: integer
   selected: boolean
   here: Row
