@@ -174,7 +174,7 @@ pub fn add_dir(
 }
 
 /// One plugin inside a plugin file, as remembered between runs.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Found {
     /// What the format uses to create the plugin: a CLAP id, a VST3 class id.
     pub id: String,
