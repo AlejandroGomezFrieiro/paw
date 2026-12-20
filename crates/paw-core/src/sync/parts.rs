@@ -39,8 +39,6 @@ struct Look<'p> {
     retimed_notes: bool,
     /// A clip of the part has a new result of its stack.
     restacked: bool,
-    /// A device of the part was made apart, and its lanes are built again.
-    relane: bool,
 }
 
 impl Domain for Parts {
@@ -153,7 +151,7 @@ fn look<'p>(
     let retimed_notes = turn.told.retimed && part.attr_map().is_some_and(|m| m.has_delay());
     let replayed = turn.map.played.get(&part.id()).unwrap_or(&Played::Live) != &plays;
     let restacked = turn.map.compiled.stacks.restacks(part);
-    let relane = turn.map.relane.remove(&part.id());
+    let relane = turn.map.relane.contains(&part.id());
     if !fresh && !replayed && !retimed_notes && !moved && !restacked && !relane && prev.is_some_and(|p| Arc::ptr_eq(p, part)) {
         return None;
     }
@@ -181,7 +179,6 @@ fn look<'p>(
         replayed,
         retimed_notes,
         restacked,
-        relane,
     })
 }
 
@@ -299,9 +296,10 @@ fn cues(turn: &mut Turn<'_, '_, '_>, part: &Part, look: &Look, held: bool) {
 /// `prev` is the part as the engine last had it.
 fn lanes(turn: &mut Turn<'_, '_, '_>, part: &Part, prev: Option<&Part>, look: &Look, same_chain: bool) {
     let has_lanes = part.curve_lanes().next().is_some();
+    let relane = turn.map.relane.remove(&part.id());
     let same_lanes = prev.map_or(!has_lanes, |p| part.same_curve_lanes(p));
     // A lane's compiled form names device slots, so a new chain needs it rebuilt.
-    if !same_lanes || (!same_chain && has_lanes) || (look.relane && has_lanes) {
+    if !same_lanes || (!same_chain && has_lanes) || (relane && has_lanes) {
         turn.told.items.lanes |= !same_lanes;
         let automation = build_automation(part, turn.graph, turn.map, turn.ctx);
         (turn.send)(Msg::SetAutomation { part: look.slot, automation: Box::new(automation) });
