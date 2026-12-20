@@ -215,5 +215,5 @@ The `initializationOptions` of the editor come before these options. Without a s
 | `PAW_BIN` | The `paw` program for `paw-mcp --spawn`. |
 | `PAW_GUI_RENDERER` | `gpu` or `software`, as `--renderer`. |
 | `PAW_TTIMEOUTLEN` | How long the terminal waits after an Escape key for the rest of a key, in milliseconds. The default is 15. A slow link can send the Escape first and the arrow after it. `0` turns the wait off. |
-| `XDG_RUNTIME_DIR` | The directory of the folder of the default control sockets, `paw/<pid>.sock`. |
+| `XDG_RUNTIME_DIR` | The directory of the folder of the default control sockets, `paw/<pid>.sock`. When it is not set, the sockets are in a folder of your own in the temporary directory, `paw-<uid>`, where `<uid>` is your user number. |
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` | The base directories of [the files that paw keeps](state-files.md). |

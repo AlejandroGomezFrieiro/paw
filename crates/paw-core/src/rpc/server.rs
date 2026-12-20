@@ -490,11 +490,13 @@ mod tests {
         let dirs = Dirs { runtime: Some(dir.path().to_path_buf()), ..Dirs::default() };
         let _servers = [41, 42].map(|pid| serve(&dirs.listen_socket(pid), KernelSender::to_nowhere(), Clients::default()).expect("each instance listens"));
         std::fs::write(dirs.listen_socket(43), "").expect("a socket left over");
+        std::fs::write(dirs.listen_socket(44), "").expect("a socket that does not listen yet");
 
-        let live = dirs.live_sockets();
+        let live = dirs.live_sockets_by(|pid| pid != 43);
 
         assert_eq!(live.iter().map(|socket| socket.pid).collect::<Vec<_>>(), [41, 42], "the live sockets");
-        assert!(!dirs.listen_socket(43).exists(), "the socket left over goes");
+        assert!(!dirs.listen_socket(43).exists(), "the socket of a process that stopped goes");
+        assert!(dirs.listen_socket(44).exists(), "the socket of a process that runs stays");
         let chosen = paw_proto::dirs::choose_socket(None, None, live.clone());
         assert_eq!(chosen, Err(paw_proto::dirs::NoSocket::Many(live)), "a client with no --socket stops");
     }

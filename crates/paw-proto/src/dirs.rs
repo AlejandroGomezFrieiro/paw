@@ -73,14 +73,18 @@ impl Dirs {
         paw_folder(self.cache.as_deref())
     }
 
-    /// The folder of the control sockets: `$XDG_RUNTIME_DIR/paw`, in the
-    /// temporary directory without the variable.
+    /// The folder of the control sockets: `$XDG_RUNTIME_DIR/paw`. Without
+    /// the variable, a folder of this user in the temporary directory,
+    /// `paw-<uid>`, so that the users of one machine do not share one.
     pub fn socket_folder(&self) -> PathBuf {
-        paw_folder(self.runtime.as_deref())
+        match &self.runtime {
+            Some(runtime) => runtime.join("paw"),
+            None => std::env::temp_dir().join(format!("paw-{}", rustix::process::getuid().as_raw())),
+        }
     }
 
     /// The control socket of the kernel of process `pid` when it was not
-    /// told where to listen: `$XDG_RUNTIME_DIR/paw/<pid>.sock`. Each
+    /// told where to listen: `<pid>.sock` in [`Dirs::socket_folder`]. Each
     /// instance has its own socket.
     pub fn listen_socket(&self, pid: u32) -> PathBuf {
         self.socket_folder().join(format!("{pid}.sock"))
@@ -89,9 +93,15 @@ impl Dirs {
 
 impl Dirs {
     /// The sockets of [`Dirs::socket_folder`] that a kernel listens on, by
-    /// process id. A socket file that no kernel listens on is left over
-    /// from an instance that stopped, and goes.
+    /// process id. A socket file whose process stopped is left over, and
+    /// goes. The socket of a process that runs and does not listen yet
+    /// stays.
     pub fn live_sockets(&self) -> Vec<LiveSocket> {
+        self.live_sockets_by(process_runs)
+    }
+
+    /// [`Dirs::live_sockets`], with `runs` to tell whether a process runs.
+    pub fn live_sockets_by(&self, runs: impl Fn(u32) -> bool) -> Vec<LiveSocket> {
         let Ok(entries) = std::fs::read_dir(self.socket_folder()) else { return Vec::new() };
         let mut live: Vec<LiveSocket> = entries
             .flatten()
@@ -101,7 +111,9 @@ impl Dirs {
                 if std::os::unix::net::UnixStream::connect(&path).is_ok() {
                     return Some(LiveSocket { pid, path });
                 }
-                let _ = std::fs::remove_file(&path);
+                if !runs(pid) {
+                    let _ = std::fs::remove_file(&path);
+                }
                 None
             })
             .collect();
@@ -140,6 +152,13 @@ pub fn choose_socket(given: Option<PathBuf>, from_env: Option<PathBuf>, live: Ve
         1 => Ok(live.remove(0).path),
         _ => Err(NoSocket::Many(live)),
     }
+}
+
+/// Whether process `pid` runs: a signal 0 finds it, also a process of
+/// another user.
+fn process_runs(pid: u32) -> bool {
+    let Some(pid) = i32::try_from(pid).ok().and_then(rustix::process::Pid::from_raw) else { return false };
+    rustix::process::test_kill_process(pid) != Err(rustix::io::Errno::SRCH)
 }
 
 /// `base/paw`, with the temporary directory for a missing `base`.
@@ -201,6 +220,14 @@ mod tests {
                 runtime: Some("/r".into()),
             },
         );
+    }
+
+    #[test]
+    fn the_sockets_of_a_user_without_a_runtime_folder_are_in_a_folder_of_its_own() {
+        let folder = Dirs::default().socket_folder();
+        let name = folder.file_name().and_then(|name| name.to_str()).expect("a name");
+        assert_eq!(name, format!("paw-{}", rustix::process::getuid().as_raw()));
+        assert_eq!(Dirs { runtime: Some("/r".into()), ..Dirs::default() }.socket_folder(), Path::new("/r/paw"));
     }
 
     #[test]
