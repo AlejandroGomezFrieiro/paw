@@ -18,7 +18,7 @@
 {3:                    }│{47:                                                           }
 {3:    }{48:▌}{3: Master        }│{47:                                                           }
 {3:    }{48:▌}{3:   }{49:▀▀▀▀▀▀▀}{3:     }│{47:                                                           }
-{50: NORMAL·arrange }{3: }{48:■}{2: 1.1.00}{19: │ }{3:120 bpm 4/4                              }{51:● }{52:untitled}{3: }
+{50: NORMAL·arrange }{3: }{48:cur}{2: 4.2.00}{19: │ }{3:120 bpm 4/4                            }{51:● }{52:untitled}{3: }
 {3:showing the 2 parts of ⧉Bridge under its row: an edit here changes both places…}{1: }
 --
 0: fg=#363d4b bg=default
