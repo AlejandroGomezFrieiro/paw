@@ -251,39 +251,11 @@ function M.rippled(event)
   end
 end
 
---- A rearrange moved the time of the song and the clips and curves with it
---- (`edit.rearrange`, before the clip events of its turn): take note of
---- the new places. A clip in a piece goes with its piece, a clip after
---- the plan moves by the change of length, and a clip in the time that
---- went is forgotten.
-function M.rearranged(event)
-  if event.nest then return end
-  local by = event.from - event.to
-  for _, piece in ipairs(event.pieces) do
-    by = by + piece.to - piece.from
-  end
-  local places = {}
-  local at = event.from
-  for _, piece in ipairs(event.pieces) do
-    places[#places + 1] = { from = piece.from, to = piece.to, at = at }
-    at = at + piece.to - piece.from
-  end
-  for id, c in pairs(M.known) do
-    if c.start >= event.to - EPS then
-      c.start = c.start + by
-    elseif c.start >= event.from - EPS then
-      local moved
-      for _, p in ipairs(places) do
-        if not moved and c.start >= p.from - EPS and c.start < p.to - EPS then moved = p.at + c.start - p.from end
-      end
-      if moved then
-        c.start = moved
-      else
-        M.known[id] = nil
-      end
-    end
-  end
-end
+--- A rearrange moved the time and the clips and curves with it
+--- (`edit.rearrange`, which comes after its edits and before their clip
+--- events): take note of where every vocal clip is now. Its copies have
+--- their curves already, and a clip in the time that went is forgotten.
+function M.rearranged() M.refresh() end
 
 local busy = false
 

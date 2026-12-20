@@ -1253,6 +1253,52 @@ test("utau: the curves follow each edit of their clip, and undo and redo move th
   end
 end)
 
+test("utau: a rearrange of the song moves the curves once with their clip, and one u puts them back", function()
+  local after = { 8, 9, 10, 11, 11.9 }
+  local rows = {
+    {
+      what = "a move of the clip's bars before the bars before it",
+      plan = { from = 0, to = 8, pieces = { { from = 4, to = 8 }, { from = 0, to = 4 } } },
+      clips = "0+4",
+      at = moved(UNDER, -4),
+      shift = -4,
+    },
+    {
+      what = "a copy of the clip's bars after them",
+      plan = { from = 8, to = 8, pieces = { { from = 4, to = 8 } } },
+      clips = "4+4 8+4",
+      at = after,
+      shift = 4,
+    },
+    {
+      what = "a delete of the clip's bars",
+      plan = { from = 4, to = 8, pieces = {} },
+      clips = "",
+      at = UNDER,
+      from = after,
+    },
+  }
+  for _, row in ipairs(rows) do
+    local part = sung()
+    local before = curves(part, UNDER)
+    local want = row.from and shifted(curves(part, row.from), -4) or shifted(before, row.shift)
+    paw.time.rearrange(row.plan)
+    paw.flush()
+    api.undo_checkpoint()
+    local clips = {}
+    for _, c in ipairs(part:clips()) do
+      clips[#clips + 1] = string.format("%g+%g", c.start, c.length)
+    end
+    table.sort(clips)
+    eq(table.concat(clips, " "), row.clips, row.what .. ": the clips")
+    eq(curves(part, row.at), want, row.what .. ": the curves are where the time put them, once")
+    if row.shift == 4 then eq(curves(part, UNDER), before, row.what .. ": the first clip keeps its curves") end
+    paw.undo()
+    paw.flush()
+    eq(curves(part, UNDER), before, row.what .. ": one u puts the curves back")
+  end
+end)
+
 -- Getting the work out ------------------------------------------------------------
 
 --- A vocal clip with every kind of note property, and curves under it.
