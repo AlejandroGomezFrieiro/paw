@@ -173,7 +173,7 @@ local function place(err: string): string
 end
 
 --- The line that a window shows when its view `name` fails to draw:
---- "<title> cannot draw: <reason> (<file>:<line>)". The first failure of
+--- `<title> cannot draw: <reason> (<file>:<line>)`. The first failure of
 --- a view at a place gives one message at the level `error` and writes the
 --- whole error to the log. A failure at the same place gives nothing more.
 function M.draw_failure(name: string, title: string, err: string): string
