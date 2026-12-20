@@ -3403,8 +3403,6 @@ view.grid = {
     paw.cursor.set_beat(pos.beat)
   end,
   -- Clips by name where they start, and parts by name at the cursor's beat.
-  -- A part in a folded group that matches opens the folds around it, as a
-  -- search of Vim opens a fold.
   search = function(text: string): {contracts.GridHit}
     local wanted = text:lower()
     local hits: {contracts.GridHit} = {}

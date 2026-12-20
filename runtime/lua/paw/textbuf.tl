@@ -1595,7 +1595,12 @@ local function replace_matches(
 ): integer, integer
   local anchored = pat:sub(1, 1) == "^"
   local body = anchored and pat:sub(2) or pat
-  local placed = (anchored and "^" or "") .. "()" .. body .. "()"
+  local escapes = body:match("(%%*)%$$")
+  local at_end = escapes ~= nil and #escapes % 2 == 0
+  if at_end then
+    body = body:sub(1, -2)
+  end
+  local placed = (anchored and "^" or "") .. "()" .. body .. "()" .. (at_end and "$" or "")
   local whole = "^" .. body .. "$"
   local count, lines = 0, 0
   for r = a, b do

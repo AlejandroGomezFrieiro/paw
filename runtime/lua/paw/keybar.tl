@@ -284,6 +284,7 @@ set_all(
           {"C", "add to chord", "C…B"},
           {"=", "next value"},
           {"<A-=>", "value of the last"},
+          {"K", "whole chord", "K J"},
           {"<Space>", "rest"},
           {"<BS>", "back"},
           {"<A-c>", "chord"},

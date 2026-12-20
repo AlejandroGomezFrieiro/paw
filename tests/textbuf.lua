@@ -228,6 +228,10 @@ local SUBSTITUTE = {
   { keys = ":%s/la/na/gc<CR>ynY", want = "na la na", said = "2 substitutions on 1 line" },
   { keys = ":%s/la/na/gc<CR>nA", want = "la na na", said = "2 substitutions on 1 line" },
   { keys = ":%s/la/na/gc<CR>q", want = "la la la", said = "0 substitutions on 0 lines" },
+  { keys = ":%s/la$/x/g<CR>", want = "la la x", said = "1 substitution on 1 line" },
+  { keys = ":%s/$/;/<CR>", want = "la la la;", said = "1 substitution on 1 line" },
+  { keys = ":%s/^la/x/g<CR>", want = "x la la", said = "1 substitution on 1 line" },
+  { keys = ":%s/^/> /<CR>", want = "> la la la", said = "1 substitution on 1 line" },
 }
 
 test(":s in a text buffer replaces each match with g, and asks for each one with c", function()
