@@ -341,6 +341,7 @@ impl<'a> Reactor<'a> {
         }
         // f. The undo step.
         self.shared.session.borrow_mut().checkpoint();
+        self.shared.messages.borrow_mut().turn_closed();
     }
 
     /// The end of a frame: a frame that scrolled a window, or made
@@ -839,6 +840,9 @@ impl<'a> Reactor<'a> {
             self.shared.inbox.tx.key_count().taken();
         }
         let handles_input = matches!(msg, KernelMsg::Input(_) | KernelMsg::Rpc { .. });
+        if msg.typed_in().is_some() {
+            self.shared.messages.borrow_mut().action_starts();
+        }
         let outer = self.shared.inbox.handling.replace(handles_input);
         self.handle_message(msg);
         self.shared.inbox.handling.set(outer);

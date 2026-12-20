@@ -38,6 +38,23 @@ impl Shared {
         message
     }
 
+    /// An action of the user that changed the project, gave no message and
+    /// left the seat in normal mode gets the words of its step as its report
+    /// (ADR 0233), and the log a line at the level `debug` that names the
+    /// step. A step that goes on in another mode (insert, grab) is not done.
+    fn report_silent_step(&self) {
+        if !self.messages.borrow().action_silent() || self.view_state.borrow().mode() != crate::keymap::Mode::Normal {
+            return;
+        }
+        let (words, label) = {
+            let session = self.session.borrow();
+            (session.open_step_words(), session.doc.undo.history.open_step_name())
+        };
+        let Some(words) = words else { return };
+        tracing::debug!(target: "lua", "an action gave no message: {label}");
+        self.notify(words, Level::Info);
+    }
+
     /// Show `text` on the command row again when it is the last message,
     /// with no new entry in the list; else give it as [`Shared::notify`]
     /// does. In the piano roll the next key takes it off, as for each message
@@ -107,6 +124,15 @@ functions! {
     /// for a minute at most, or nil.
     fn message_unread_error(_, sh) -> Option<Message> {
         Ok(sh.messages.borrow().unread_error(sh.clock.now()).cloned())
+    }
+    /// The end of the turn starts (`paw/turn.tl`): in a turn with input of
+    /// the user, a message that comes now is a side message. It goes to the
+    /// list and the log, and the command row keeps the report of the action
+    /// with a count of the side messages.
+    fn message_turn_ends(_, sh) -> () {
+        sh.report_silent_step();
+        sh.messages.borrow_mut().turn_ends();
+        Ok(())
     }
     /// How long a message stays on the command row, in milliseconds
     /// (`paw.opt.message_time`), a day at most.
