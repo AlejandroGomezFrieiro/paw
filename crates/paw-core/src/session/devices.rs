@@ -153,6 +153,30 @@ impl Session {
         info.map(|i| i.name.as_str()).or(d.name.as_deref()).unwrap_or(&d.kind)
     }
 
+    /// Whether the device runs, and why not: the entry `status` of
+    /// [`device_view`](Self::device_view), read without the rest.
+    pub(crate) fn device_status(&self, id: Id) -> Result<DeviceStatus> {
+        let device = self.doc.project.device(id).with_context(|| format!("no device {id}"))?;
+        Ok(self.status_of(device))
+    }
+
+    fn status_of(&self, d: &DeviceInst) -> DeviceStatus {
+        let live = self.host.live.get(&d.id);
+        if d.offline {
+            DeviceStatus::Offline
+        } else if self.host.registry.get(&d.kind).is_none() {
+            DeviceStatus::Missing
+        } else if self.loads.loading(d.id) {
+            DeviceStatus::Loading
+        } else if self.loads.failure(d.id).is_some() {
+            DeviceStatus::Failed
+        } else if live.is_none_or(|l| l.stopped.is_some()) {
+            DeviceStatus::Stopped
+        } else {
+            DeviceStatus::Running
+        }
+    }
+
     pub(crate) fn device_view(&self, id: Id) -> Result<DeviceView<'_>> {
         let (part, index) = self
             .doc.project
@@ -164,22 +188,9 @@ impl Session {
         let info = self.host.registry.get(&d.kind).map(|f| f.info());
         let live = self.host.live.get(&id);
         let (mut params, param_info) = self.device_params(id, part, d, live);
-        let loading = self.loads.loading(id);
         let failure = self.loads.failure(id);
         let stopped = live.and_then(|l| l.stopped.clone());
-        let status = if d.offline {
-            DeviceStatus::Offline
-        } else if info.is_none() {
-            DeviceStatus::Missing
-        } else if loading {
-            DeviceStatus::Loading
-        } else if failure.is_some() {
-            DeviceStatus::Failed
-        } else if stopped.is_some() || live.is_none() {
-            DeviceStatus::Stopped
-        } else {
-            DeviceStatus::Running
-        };
+        let status = self.status_of(d);
         let editor = live
             .and_then(|l| l.controller.as_ref())
             .filter(|c| c.has_editor())

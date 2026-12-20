@@ -14,7 +14,7 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
 use crate::session::deadline::Deadline;
-use crate::events::{DeviceReady, DeviceTrouble, Item, KernelEvent as E};
+use crate::events::{DeviceReady, DeviceTrouble, Item, KernelEvent as E, LoadsDropped};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -118,6 +118,16 @@ impl Loads {
         self.unheld().filter(|(_, load)| !matches!(load, Load::Failed(_))).count()
     }
 
+    /// Keep the loads of the devices that `keep` names. Returns how many
+    /// of those it dropped were waiting or being made.
+    pub(super) fn keep(&mut self, keep: impl Fn(Id) -> bool) -> usize {
+        let before = self.count();
+        self.devices.retain(|id, _| keep(*id));
+        let devices = &self.devices;
+        self.tests.retain(|id, _| devices.contains_key(id));
+        before - self.count()
+    }
+
     /// The loads that no test holds back, by id.
     fn unheld(&self) -> impl Iterator<Item = (Id, &Load)> {
         self.devices.iter().filter(|(id, _)| !self.held(**id)).map(|(id, load)| (*id, load))
@@ -144,11 +154,16 @@ impl Session {
             self.loads.tests.remove(&id);
         }
         let map = self.engine.mirror.map();
-        self.loads
-            .devices
-            .retain(|id, _| map.device_slots().contains_key(id));
-        let loads = &self.loads.devices;
-        self.loads.tests.retain(|id, _| loads.contains_key(id));
+        let dropped = self.loads.keep(|id| map.device_slots().contains_key(&id));
+        self.say_dropped(dropped);
+    }
+
+    /// Say how many loads are left when `dropped` loads ended with no
+    /// answer, which no `device.ready` or `device.stopped` says.
+    pub(super) fn say_dropped(&mut self, dropped: usize) {
+        if dropped > 0 {
+            self.doc.emit(E::DeviceLoadsDropped(LoadsDropped { left: self.loads.count() }));
+        }
     }
 
     /// The first device under way that no test holds: the load that

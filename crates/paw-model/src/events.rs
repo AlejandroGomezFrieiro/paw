@@ -102,6 +102,14 @@ pub struct DeviceReady {
     pub left: usize,
 }
 
+/// Loads that ended with no answer: their devices went, or the engine
+/// started again.
+#[derive(Debug, Clone, Serialize)]
+pub struct LoadsDropped {
+    /// How many devices still wait or load.
+    pub left: usize,
+}
+
 /// A device that stopped (`reason`; `loading` when it never started) or
 /// that gave values it should not (`device.invalid`, no reason).
 #[derive(Debug, Clone, Serialize)]
@@ -700,6 +708,8 @@ pub enum KernelEvent {
     DeviceReady(DeviceReady),
     #[serde(rename = "device.stopped")]
     DeviceStopped(DeviceTrouble),
+    #[serde(rename = "device.loads_dropped")]
+    DeviceLoadsDropped(LoadsDropped),
     #[serde(rename = "device.invalid")]
     DeviceInvalid(DeviceTrouble),
     #[serde(rename = "device.state_applied")]
@@ -815,7 +825,7 @@ impl KernelEvent {
             E::DeviceRemoved(item) => ("device.removed", item),
             E::Changed(_) | E::ProjectChanged(_) | E::ProjectLoaded(_) | E::ProjectSaved(_) | E::PartAdded(_) |
             E::PartChanged(_) | E::PartRemoved(_) | E::PartMoved(_) | E::PartCopied(_) | E::ChainCopied(_) |
-            E::ClipCopied(_) | E::NestCopied(_) | E::CueChanged(_) | E::Rippled(_) | E::DeviceReady(_) | E::DeviceStopped(_) |
+            E::ClipCopied(_) | E::NestCopied(_) | E::CueChanged(_) | E::Rippled(_) | E::DeviceReady(_) | E::DeviceStopped(_) | E::DeviceLoadsDropped(_) |
             E::DeviceInvalid(_) | E::DeviceStateApplied(_) | E::ParamTouched(_) | E::TransportChanged(_) |
             E::TransportPlay(_) | E::TransportStop(_) | E::TransportSeek(_) | E::TransportRecord(_) |
             E::TransportRecorded(_) | E::TransportLost(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |

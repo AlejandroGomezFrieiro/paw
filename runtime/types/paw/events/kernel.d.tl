@@ -41,6 +41,10 @@ local record kernel
       left: integer
    end
 
+   record LoadsDropped is Payload
+      left: integer
+   end
+
    record DeviceTrouble is Payload
       device: integer
       part: integer
@@ -323,6 +327,7 @@ local record kernel
    device_removed: events.Event<Item>
    device_ready: events.Event<DeviceReady>
    device_stopped: events.Event<DeviceTrouble>
+   device_loads_dropped: events.Event<LoadsDropped>
    device_invalid: events.Event<DeviceTrouble>
    device_state_applied: events.Event<StateApplied>
    param_touched: events.Event<ParamTouched>

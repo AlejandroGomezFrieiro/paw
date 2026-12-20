@@ -47,6 +47,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `device.added`, `device.changed`, `device.removed` | `{ id, part }` | a device in the project |
 | `device.added_by_hand` | `{ id, kind }` | the user added a device (not a script) |
 | `device.ready`, `device.stopped`, `device.invalid` | `{ id, part, name, left, cause, ... }` | a plugin is ready, did not load (`cause`), stopped (it crashed or went offline), or cannot be used; `left` counts the plugins that still load |
+| `device.loads_dropped` | `{ left }` | plugins that were loading stopped with no result, because their devices were removed or the audio engine started again; `left` counts the plugins that still load |
 | `device.state_applied` | `{ device, part, name, seq }` | a running plugin took on a state that paw gave it, e.g., a snapshot, a preset, an undo step or a point of a state lane. `seq` counts the states given to the device since paw made it |
 | `preset.loaded` | `{ id, name }` | a preset loaded into a device |
 | `param.touched` | `{ device, param, from }` | a parameter moved in the editor of the plugin |

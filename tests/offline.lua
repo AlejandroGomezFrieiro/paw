@@ -440,6 +440,63 @@ test("the status line counts the loads after an open, and one message ends them"
   end)
 end)
 
+test("the count of the loads ends when their devices go: another project, or the last one removed", function()
+  local kind = sandboxed_limiter()
+  if not kind then return "skipped: test plugins not found" end
+  local path = two_limiters(kind, "dropped")
+  fresh()
+  local empty = paw.project.save(T.scratch .. "/dropped-empty")
+  local function held_open()
+    paw.open(path, { all_online = true })
+    local devices = { paw.parts()[1]:devices()[2], paw.parts()[2]:devices()[2] }
+    for _, fx in ipairs(devices) do
+      api.device_call(fx.id, "sandbox.hold")
+    end
+    T.settle()
+    return devices
+  end
+  return apart(function()
+    fresh()
+    held_open()
+    T.contains(T.screen(), "loading 0/2", "the loads of the first project")
+    T.keys(":edit " .. empty .. "<CR>")
+    eq(T.screen():find("loading", 1, true), nil, "a project with no load has no count")
+    local devices = held_open()
+    api.device_call(devices[1].id, "sandbox.release")
+    T.until_(function() return devices[1]:get().status == "running" end, "the first plugin to be made")
+    T.contains(T.screen(), "loading 1/2", "one of two")
+    local before = #paw.ui.messages()
+    paw.ui.focus("arrange")
+    paw.cursor.set_part(paw.parts()[2])
+    T.keys("<Space>ddwx")
+    eq(#paw.parts()[2]:devices(), 1, "x removes the plugin that loads")
+    eq(T.screen():find("loading", 1, true), nil, "and the count ends")
+    eq(table.concat(said_after(before), "\n"):find("ready", 1, true), nil, "with no message")
+  end)
+end)
+
+test("a restart while the loads of an open run joins their count and their message", function()
+  local kind = sandboxed_limiter()
+  if not kind then return "skipped: test plugins not found" end
+  local path = two_limiters(kind, "joined")
+  return apart(function()
+    fresh()
+    paw.open(path, { all_online = true })
+    local devices = { paw.parts()[1]:devices()[2], paw.parts()[2]:devices()[2] }
+    hang_while_made(devices[1])
+    api.device_call(devices[2].id, "sandbox.hold")
+    T.until_(function() return devices[1]:get().status == "failed" end, "the first plugin to fail to load")
+    local before = #paw.ui.messages()
+    T.keys(":plugins.restart<CR>")
+    eq(said_after(before), { "restarting 1 stopped device: it loads in the background" }, "the restart")
+    T.until_(function() return devices[1]:get().status == "running" end, "the restarted plugin to run")
+    T.contains(T.screen(), "loading 1/2", "counted once, with the loads of the open")
+    api.device_call(devices[2].id, "sandbox.release")
+    T.until_(function() return devices[2]:get().status == "running" end, "the second plugin to be made")
+    eq(said_after(before)[2]:match("^2 devices are ready %("), "2 devices are ready (", "the message of the open")
+  end)
+end)
+
 -- The audio device going away ---------------------------------------------------
 
 --- Run `fn` on the `test` backend, whose device can be unplugged, and put
