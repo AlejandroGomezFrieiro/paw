@@ -926,6 +926,9 @@ test("a part's automation mode says what moving a control writes", function()
   near(lane:value_at(late), -12, 0.001, "and holds until the song stops, long after the move")
   -- Touch: while it is moved, then the lane takes over again.
   lane:set_points({ { 0, -20 }, { 64, -20 } })
+  local ride = paw.opt.touch_ride
+  T.after(function() paw.opt.touch_ride = ride end)
+  paw.opt.touch_ride = 0.6
   t.automation = "touch"
   paw.transport.seek(0)
   paw.transport.play()
