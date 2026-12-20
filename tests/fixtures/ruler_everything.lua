@@ -51,9 +51,6 @@ return function(T)
   -- rulerplus and sections, the extensions that add to the ruler.
   paw.ext.load("extensions/rulerplus")
   paw.ext.load("extensions/sections")
-  local sections = require("sections")
-  sections.add("Intro", 0)
-  sections.add("Verse", 16)
   T.after(function()
     paw.transport.loop_enabled, paw.transport.punch_enabled = false, false
     paw.tempolane.show(false)
