@@ -154,7 +154,7 @@ local function lowered(name, width, height)
   -- A view that cannot draw by itself (a buffer's, with no buffer) shows
   -- where it failed, which differs with who asked.
   for _, row in ipairs(snap.rows) do
-    if row[1] and row[1].text:find("^stack traceback:") then
+    if row[1] and row[1].text:find(" cannot draw: ", 1, true) then
       api.part_meter = meter
       return nil
     end

@@ -185,7 +185,7 @@ local qflist: Qflist = {
     local list = qf.current(loc and (qf.loc_stack(loc, true)) or qf.stack())
     return (loc and "Location list" or "Quickfix list") .. (list and list.title ~= "" and (" · " .. list.title) or "")
   end,
-  create = function(): {string: string | number | boolean} return {} end,
+  create = function(): {string: string | number | boolean}, string return {} end,
   render = render,
   window = function(): contracts.Window
     if not loose then

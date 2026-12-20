@@ -33,6 +33,8 @@ local record M
   --- The handler of `xpcall` that paw uses: the error and its traceback,
   --- or a stop of the cap of the Lua heap as it is, with no allocation.
   traceback: function(err: string): string
+  --- The second line of a window whose view failed to draw.
+  DRAW_FAILED_HINT: string
 
   --- How many messages of each level ("warn", "error") came so far, also
   --- those that went to a sink. A caller reads it before and after some
@@ -151,6 +153,27 @@ function M.failure(err: string): string
     short = internal and string.format("%s (%s:%s)", rest, file, line) or rest
   end
   return short
+end
+
+M.DRAW_FAILED_HINT = ":messages has the error, :b arrange shows the arrange view"
+
+--- The failures of a draw that gave a message: the name of the view and
+--- the line, joined. A line that is in the set gives no message again.
+local draw_failures: {string: boolean} = {}
+
+--- The line that a window shows when its view `name` fails to draw:
+--- "<title> cannot draw: <reason> (<file>:<line>)". The first failure of
+--- a view with a line gives one message at the level `error` and writes the
+--- whole error to the log. The same failure gives nothing more.
+function M.draw_failure(name: string, title: string, err: string): string
+  local line = title .. " cannot draw: " .. M.failure(err)
+  local key = name .. "\n" .. line
+  if not draw_failures[key] and not M.capped(err) then
+    draw_failures[key] = true
+    api.log(name .. " cannot draw: " .. tostring(err), "error")
+    M.notify(line, "error")
+  end
+  return line
 end
 
 M.STOPPED = "the Lua heap is over its cap: the callback was stopped"

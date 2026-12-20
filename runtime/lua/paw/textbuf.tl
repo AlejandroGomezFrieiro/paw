@@ -2333,17 +2333,18 @@ local def: Def = layout.buftype(
       end
       return buf.target
     end,
-    create = function(target: string, lbuf: LayoutBuffer): {string: string | number | boolean}
+    create = function(target: string, lbuf: LayoutBuffer): {string: string | number | boolean}, string
       local buf = lbuf as TextBuffer
       local kind, args = kind_of(target)
-      local readonly = kind and kind.readonly as string | boolean
+      if not kind then
+        return nil, "no kind of text buffer takes " .. (target and "`" .. target .. "`" or "a buffer with no name")
+      end
+      local readonly = kind.readonly as string | boolean
       local frozen_by = readonly and (readonly is string and readonly or "this buffer cannot be changed") or nil
       local text = M.text(buf.id, buf.name, {}, frozen_by)
       local st: State = {kind = kind, args = args, text = text, fields = {}, order = {}, parsed = {}}
       buf.state = st
-      if kind then
-        M.reload(buf)
-      end
+      M.reload(buf)
       return st as {string: string | number | boolean}
     end,
     render = render,

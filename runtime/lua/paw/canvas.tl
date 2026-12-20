@@ -54,6 +54,7 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
+local messages = require("paw.messages")
 local type registry = require("paw.registry")
 local events = require("paw.events")
 local type types = require("paw.types")
@@ -1212,9 +1213,9 @@ function M.paint_cells(name: string, window: OpenView, width: number, height: nu
       }
       local g = painter(ops, p.x * cell.w, p.y * cell.h, p.w * cell.w, p.h * cell.h)
       g.ox, g.oy = (p.x - p.left) * cell.w, (p.y - p.top) * cell.h
-      local drawn, err = xpcall(p.draw, debug.traceback, g, px) as (boolean, string)
+      local drawn, err = xpcall(p.draw, messages.traceback, g, px) as (boolean, string)
       if not drawn then
-        api.log("a strip failed to draw: " .. tostring(err), "warn")
+        messages.draw_failure(name, "a strip of " .. name, err)
       end
     end
     add(snap.rows, 0, "text")
@@ -1379,7 +1380,7 @@ function M.paint(name: string, width: number, height: number, opts?: PaintOption
   local colors = opts.colors or {}
   local ok, err = xpcall(
     view.paint,
-    debug.traceback,
+    messages.traceback,
     view,
     g,
     {
@@ -1394,15 +1395,11 @@ function M.paint(name: string, width: number, height: number, opts?: PaintOption
     } as contracts.PaintContext
   ) as (boolean, string)
   if not ok then
-    -- Show the failure where the view would have been.
     ops = {}
     g = painter(ops, 0, 0, width, height)
     g:rect(0, 0, width, height, {fill = c.surface})
-    local row = 0
-    for line in tostring(err):gmatch("[^\n]+") do
-      g:text(12, 12 + row * 16, (line:gsub("\t", "  ")), {color = c.error})
-      row = row + 1
-    end
+    g:text(12, 12, messages.draw_failure(name, view.title or name, err), {color = c.error})
+    g:text(12, 28, messages.DRAW_FAILED_HINT, {color = c.text_3})
   end
   if under > 0 then
     bars(ops, width, full - under)
@@ -1459,20 +1456,17 @@ end
 ---   local ops = paw.canvas.draw(function(g, px) g:rect(0, 0, px.w, 2, { fill = "#ffffff" }) end, { w = 80, h = 40 })
 function M.draw(draw: function(g: contracts.Painter, px: Pixels), px: Pixels): {CanvasOp}
   local ops: {CanvasOp} = {}
-  local ok, err = xpcall(draw, debug.traceback, painter(ops, 0, 0, px.w, px.h), px) as (boolean, string)
+  local ok, err = xpcall(draw, messages.traceback, painter(ops, 0, 0, px.w, px.h), px) as (boolean, string)
   if not ok then
     ops = {}
     local g = painter(ops, 0, 0, px.w, px.h)
-    local row = 0
-    for line in tostring(err):gmatch("[^\n]+") do
-      g:text(
-        4 + (px.view and px.view.x or 0),
-        2 + (px.view and px.view.y or 0) + row * 14,
-        (line:gsub("\t", "  ")),
-        {color = c.error}
-      )
-      row = row + 1
-    end
+    local name = paw.ui.drawing or "a strip"
+    g:text(
+      4 + (px.view and px.view.x or 0),
+      2 + (px.view and px.view.y or 0),
+      messages.draw_failure(name, "a strip of " .. name, err),
+      {color = c.error}
+    )
   end
   return ops
 end

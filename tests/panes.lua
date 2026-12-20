@@ -265,7 +265,7 @@ test("panes: every kind of buffer paints in a pane without failing", function()
       for _, pane in ipairs(P.state().panes) do
         if pane.win == made.id then
           local text = painted(pane)
-          eq(text:find("traceback", 1, true), nil, name .. " paints: " .. text:sub(1, 300))
+          eq(text:find("cannot draw", 1, true), nil, name .. " paints: " .. text:sub(1, 300))
         end
       end
       -- Closed, so that an empty window's buffer is forgotten with it.

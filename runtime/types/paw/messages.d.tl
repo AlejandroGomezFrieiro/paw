@@ -8,6 +8,7 @@ local record M
   REFUSED: string
   capped: function(err: string): boolean
   traceback: function(err: string): string
+  DRAW_FAILED_HINT: string
 
   counts: {string: integer}
   last_text: {string: string}
@@ -18,6 +19,7 @@ local record M
   say_warnings: function()
   reason: function(err: string): string
   failure: function(err: string): string
+  draw_failure: function(name: string, title: string, err: string): string
   try: function<A, R>(fn: function(...: A): (R...), ...: A): boolean, R...
 end
 
