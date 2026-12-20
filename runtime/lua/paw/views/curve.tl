@@ -2045,7 +2045,16 @@ paw.on(
 paw.ui.keybar.set(
   "curve",
   "n",
-  {{"i", "draw"}, {"o", "point"}, {"x", "remove"}, {"w", "next"}, {"~", "shape"}, {"g~", "wave"}, {"?", "keys"}}
+  {
+    {"i", "draw"},
+    {"o", "point"},
+    {"x", "remove"},
+    {"w", "next"},
+    {"~", "shape"},
+    {"g~", "wave"},
+    {"?", "keys"},
+    {"", "close", ":q"},
+  }
 )
 paw.ui.keybar.set("curve", "i", {{"h", "back"}, {"l", "right"}, {"k", "up"}, {"j", "down"}, {"<Esc>", "write"}})
 paw.ui.keybar.set(

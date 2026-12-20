@@ -272,10 +272,13 @@ impl StepWords {
             self.say(format!("the clip {name} is {}", if clip.muted { "muted" } else { "not muted" }));
         }
         if let (ClipContent::Midi { notes: was, .. }, ClipContent::Midi { notes: now, .. }) = (&prev.content, &clip.content) {
-            let count = super::diff::diff_notes(was, now);
-            let changed = count.added + count.removed + count.changed;
-            if changed > 0 {
-                self.say(format!("changed {changed} note{} of {name}", if changed == 1 { "" } else { "s" }));
+            let count = super::diff::note_changes(was, now);
+            let notes = |n: usize| format!("{n} note{}", if n == 1 { "" } else { "s" });
+            match (count.added, count.removed, count.changed) {
+                (0, 0, 0) => {}
+                (0, removed, 0) => self.say(format!("removed {} of {name}", notes(removed))),
+                (added, 0, 0) => self.say(format!("added {} to {name}", notes(added))),
+                (added, removed, changed) => self.say(format!("changed {} of {name}", notes(added + removed + changed))),
             }
         }
     }

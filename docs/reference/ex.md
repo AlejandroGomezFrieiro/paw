@@ -34,7 +34,7 @@ A range of parts comes before a range of time.
 - A range of time alone covers every part. In the piano roll and the score, it covers the notes of the clips that the view edits.
 - A range of parts alone covers whole parts.
 - Both together cover that time on those parts, so `:t2 5,8d` empties bars 5 to 8 of part 2.
-- A range with no command goes there: `:$`, `:t3`, `:'a`, `:@19`. A range of parts gives the keys to the arrange view, when the keys were in another view. A bar or a time (`:89`, `:89.2`) typed in a panel such as the devices gives the keys to the window that shows time.
+- A range with no command goes there: `:$`, `:t3`, `:'a`, `:@19`. In the piano roll, `:9` moves the cursor of the roll to bar 9. A range of parts gives the keys to the arrange view, when the keys were in another view. A bar or a time (`:89`, `:89.2`) typed in a panel such as the devices gives the keys to the window that shows time.
 - `:t` with the name of a part goes to that part, as `:t3` goes to the third: `:t Lead Vox`. The name follows the rule of every command that takes a part, so a name that two parts hold gives a message and the cursor stays. Digits alone are a number, also after a space: `:t 25` goes to the 25th part, even when a part is named `25`. To go to a part by such a name, type `:t/25/`.
 - In a window narrowed to a scope ([Scopes](narrowing.md)), the ranges see only its parts and its time. The bars that you type are the bars of the scope, from 1 at its start, and `@19` is bar 19 of the song. In `Song › Bridge`, where the bridge starts at bar 17 of the song, `:%quantize` snaps only the notes of the bridge, and `:3` and `:@19` go to the same bar.
 - A number before a command that takes no range is its count: `:3snippet arp`.
@@ -58,7 +58,7 @@ Without a range, most commands take the bar of the cursor (`.`), in the same way
 | `:adjust grid=1/8`, `:adjust 7` | Does the last command again with other parameters, in place of its undo step. See below. |
 | `:t2,t4 mute`, `:t* unmute`, `:t/Drums/ solo`, `:t* unsolo` | Mutes and solos parts. `mute!` and `solo!` switch each part. `:5,8 mute` mutes the clips in bars 5 to 8. |
 | `:t* volume -=3`, `:t2 volume -6` | Steps the volume of parts down 3 dB. Sets it to -6 dB. |
-| `:t2 pan -0.5`, `:t2 pan +=0.1` | Sets the pan, from -1 (left) to 1 (right). Steps it to the right. |
+| `:t2 pan -0.5`, `:t2 pan +=0.1`, `:t2 pan -80` | Sets the pan, from -1 (left) to 1 (right), or from -100 to 100 when the number is past 1. Steps it to the right. The message gives the name of the part and the pan that it got, for example `Drums pan L80`. |
 | `:t2,t4bounce`, `:'<,'>bounce` | Renders the parts to one new audio part and mutes them. With a range of time, it renders that time and mutes only the pieces of the clips in it. See [Bounce](export.md#bounce). |
 | `:5,8normal x`, `:t* normal gcc` | Types keys at the start of each bar of the range, on each of its parts. With a range of parts, at each part. With `'<,'>` on a selection of several members or of things, at each member, from the last to the first, in one undo step: a run that fails stops the rest, and the message names the member. |
 | `:%s/pattern/replacement/flags` | Changes what matches (below). |

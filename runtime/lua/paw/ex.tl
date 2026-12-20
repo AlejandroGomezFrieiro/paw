@@ -31,6 +31,7 @@ local api = require("paw.api")
 local messages = require("paw.messages")
 local consts = require("paw.types.consts")
 local registry = require("paw.registry")
+local draw = require("paw.draw")
 local util = require("paw.util")
 local commands = require("paw.commands")
 local options = require("paw.options")
@@ -2377,6 +2378,27 @@ ex(
   function(ctx: Context): Result mute_or_solo(ctx, "solo", false) end,
   {items = true, desc = "Unsolo parts: `:t* unsolo`", label = "Unsolo"}
 )
+--- What a command that sets a value of parts says: the name and the
+--- new value of one part, `Strings volume -6.0 dB`; of more, the value
+--- when they share it, `pan L80 on 3 parts`, or else their count.
+local function set_words(ids: {integer}, what: string, shown: function(t: types.Part): string): string
+  local values: {string: boolean} = {}
+  local first: string
+  for _, id in ipairs(ids) do
+    local value = shown(api.part_get(id) as types.Part)
+    first = first or value
+    values[value] = true
+  end
+  if #ids == 1 then
+    return string.format("%s %s %s", (api.part_get(ids[1]) as types.Part).name, what, first)
+  end
+  local one = next(values)
+  if one and next(values, one) == nil then
+    return string.format("%s %s on %s", what, first, util.amount(#ids, "part"))
+  end
+  return what .. " of " .. util.amount(#ids, "part")
+end
+
 ex(
   {"volume"},
   function(ctx: Context): Result
@@ -2393,7 +2415,7 @@ ex(
         return {volume = util.clamp(v, -150, 24)}
       end
     )
-    paw.notify("volume of " .. util.amount(#ids, "part"))
+    paw.notify(set_words(ids, "volume", function(t: types.Part): string return draw.db_text(t.volume) .. " dB" end))
   end,
   {items = true, desc = "Set the volume of parts: `:t* volume -6` sets -6 dB, `-=3` steps down 3 dB", label = "Volume"}
 )
@@ -2401,6 +2423,13 @@ ex(
   {"pan"},
   function(ctx: Context): Result
     local text = number_arg(ctx, "pan", "`:t2 pan -0.5` half left, `+=0.1` a step right")
+    local number = tonumber(text:match("([%d.]+)$"))
+    if number and number > 1 then
+      if number > 100 then
+        fail("`%s`: a pan is from -1 (left) to 1 (right), or from -100 to 100", text)
+      end
+      text = text:gsub("[%d.]+$", tostring(number / 100))
+    end
     local read = cmdline().read_value
     local ids = set_parts(
       ctx,
@@ -2413,9 +2442,13 @@ ex(
         return {pan = util.clamp(v, -1, 1)}
       end
     )
-    paw.notify("pan of " .. util.amount(#ids, "part"))
+    paw.notify(set_words(ids, "pan", function(t: types.Part): string return draw.pan_text(t.pan) end))
   end,
-  {items = true, desc = "Pan parts, -1 left to 1 right: `:t2 pan -0.5`, `+=0.1` a step right", label = "Pan"}
+  {
+    items = true,
+    desc = "Pan parts, -1 left to 1 right, or -100 to 100: `:t2 pan -0.5`, `:pan -80`, `+=0.1` a step right",
+    label = "Pan",
+  }
 )
 --- The lines of grid `g` from the line at or before beat `first` to the
 --- second line after beat `final`: each line that a note from `first` to

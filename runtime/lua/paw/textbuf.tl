@@ -1542,10 +1542,19 @@ local function replacement(rep: string): string
   return (rep:gsub("%%", "%%%%"):gsub("\\(%d)", "%%%1"):gsub("&", "%%0"):gsub("\\%%%%0", "&"))
 end
 
-local function substitute(t: Text, a: integer, b: integer, args: string): integer, integer, string
+--- A match that `:s` with the flag `c` asks about: its line, and the
+--- number of the match in that line.
+local record Match
+  row: integer
+  nth: integer
+end
+
+--- The pattern, the replacement and the flags of the line of `:s`, or
+--- nil and the reason.
+local function substitute_parts(args: string): string, string, string, string
   local sep = args:sub(1, 1)
   if sep == "" or sep:match("[%w%s\"|]") then
-    return nil, nil, "usage: s/pattern/replacement/[g]"
+    return nil, nil, nil, "usage: s/pattern/replacement/[gc]"
   end
   local parts: {string} = {}
   local cur, i = "", 2
@@ -1564,24 +1573,74 @@ local function substitute(t: Text, a: integer, b: integer, args: string): intege
   parts[#parts + 1] = cur
   local pat, rep, flags = parts[1] or "", parts[2] or "", parts[3] or ""
   if pat == "" then
-    return nil, nil, "no pattern"
+    return nil, nil, nil, "no pattern"
+  end
+  local bad = flags:match("[^gc]")
+  if bad then
+    return nil, nil, nil, "s takes the flags g and c, not " .. bad
   end
   local lua, why = lua_pattern(pat)
   if not lua then
-    return nil, nil, why
+    return nil, nil, nil, why
   end
-  pat = lua
-  rep = replacement(rep)
+  return lua, replacement(rep), flags
+end
+
+--- Replace the matches of `pat` in the lines `a` to `b`: each match with
+--- the flag `g`, else the first of each line. With `chosen`, only the
+--- matches that it names. Gives the count of the matches replaced and of
+--- the lines.
+local function replace_matches(
+  t: Text, a: integer, b: integer, pat: string, rep: string, all: boolean, chosen?: {string: boolean}
+): integer, integer
+  local anchored = pat:sub(1, 1) == "^"
+  local body = anchored and pat:sub(2) or pat
+  local placed = (anchored and "^" or "") .. "()" .. body .. "()"
+  local whole = "^" .. body .. "$"
   local count, lines = 0, 0
   for r = a, b do
-    local text = t:line(r)
-    local new, n = text:gsub(pat, rep, flags:find("g") and nil or 1)
-    if n > 0 then
+    local line, nth = t:line(r), 0
+    local new = line:gsub(
+      placed,
+      function(...: string | integer): string
+        local n = select("#", ...)
+        local from, to = select(1, ...) as integer, select(n, ...) as integer
+        nth = nth + 1
+        if (nth > 1 and not all) or (chosen and not chosen[r .. ":" .. nth]) then
+          return nil
+        end
+        count = count + 1
+        return (line:sub(from, to - 1):gsub(whole, rep))
+      end
+    )
+    if new ~= line then
       t:set(r, new)
-      count, lines = count + n, lines + 1
+      lines = lines + 1
     end
   end
   return count, lines
+end
+
+--- The matches that `:s` with the flag `c` asks about, in order.
+local function matches(t: Text, a: integer, b: integer, pat: string, all: boolean): {Match}
+  local out: {Match} = {}
+  for r = a, b do
+    local nth = 0
+    for _ in t:line(r):gmatch(pat) do
+      nth = nth + 1
+      if nth > 1 and not all then
+        break
+      end
+      out[#out + 1] = {row = r, nth = nth}
+    end
+  end
+  return out
+end
+
+local function said_substitutions(count: integer, lines: integer)
+  paw.notify(
+    string.format("%d substitution%s on %d line%s", count, count == 1 and "" or "s", lines, lines == 1 and "" or "s")
+  )
 end
 
 local function sort_lines(t: Text, a: integer, b: integer, flags: string)
@@ -1707,20 +1766,86 @@ local function edit_lines(fn: function(c: ExLine): string): ExFn
   end
 end
 
-ex.s = edit_lines(
-  function(c: ExLine): string
-    local count, lines, err = substitute(c.t, c.a, c.b, c.args)
-    if not count then
-      return err
+--- Ask for each match of `list` in turn, as Vim's `:s` with the flag `c`:
+--- `y` replaces it, `n` leaves it, `a` replaces it and the rest, `l`
+--- replaces it and stops, `q`, `Esc` or another key stops. Then the
+--- matches chosen are replaced as one change.
+local function confirm_matches(c: ExLine, list: {Match}, pat: string, rep: string, all: boolean)
+  local chosen: {string: boolean} = {}
+  local function finish()
+    c.t:begin(c.s.row, c.s.col)
+    local count, lines = replace_matches(c.t, c.a, c.b, pat, rep, all, chosen)
+    c.t:finish()
+    clamp(c.t, c.s)
+    changed(c.buf)
+    said_substitutions(count, lines)
+  end
+  local function ask(i: integer)
+    local m = list[i]
+    if not m then
+      return finish()
     end
-    if count == 0 then
-      return "pattern not found"
-    end
-    paw.notify(
-      string.format("%d substitution%s on %d line%s", count, count == 1 and "" or "s", lines, lines == 1 and "" or "s")
+    c.s.row = m.row
+    ui().ask(
+      string.format("replace match %d of %d, on line %d?", i, #list, m.row),
+      {
+        {key = "y", does = "yes"},
+        {key = "n", does = "no"},
+        {key = "a", does = "all"},
+        {key = "l", does = "this, then stop"},
+        {key = "q", does = "stop"},
+      },
+      function(key: string)
+        key = key and key:lower()
+        local id = m.row .. ":" .. m.nth
+        if key == "y" then
+          chosen[id] = true
+          ask(i + 1)
+        elseif key == "n" then
+          ask(i + 1)
+        elseif key == "a" then
+          for j = i, #list do
+            chosen[list[j].row .. ":" .. list[j].nth] = true
+          end
+          finish()
+        elseif key == "l" then
+          chosen[id] = true
+          finish()
+        else
+          finish()
+        end
+      end
     )
   end
-)
+  ask(1)
+end
+
+ex.s = function(c: ExLine): boolean
+  local pat, rep, flags, err = substitute_parts(c.args)
+  if not pat then
+    paw.notify(err, "warn")
+    return true
+  end
+  local all = flags:find("g") ~= nil
+  if flags:find("c") then
+    local list = matches(c.t, c.a, c.b, pat, all)
+    if #list == 0 then
+      paw.notify("pattern not found", "warn")
+      return true
+    end
+    confirm_matches(c, list, pat, rep, all)
+    return true
+  end
+  return edit_lines(
+    function(): string
+      local count, lines = replace_matches(c.t, c.a, c.b, pat, rep, all)
+      if count == 0 then
+        return "pattern not found"
+      end
+      said_substitutions(count, lines)
+    end
+  )(c)
+end
 ex.substitute = ex.s
 ex.sort = edit_lines(function(c: ExLine): string sort_lines(c.t, c.a, c.b, (c.bang and "!" or "") .. c.args) end)
 ex.sor = ex.sort
@@ -1929,10 +2054,6 @@ ex.q = function(c: ExLine): boolean
 end
 ex.quit = ex.q
 ex.close = ex.q
-ex.u = function(): boolean M.undo(false, 1) end
-ex.undo = ex.u
-ex.red = function(): boolean M.undo(true, 1) end
-ex.redo = ex.red
 
 -- Writing --------------------------------------------------------------------------------
 

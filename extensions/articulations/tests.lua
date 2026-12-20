@@ -279,6 +279,12 @@ test("articulations: notes out of range and on keyswitch rows are diagnosed, wit
   diags.check()
   local found = paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })
   eq(#found, 2, "published")
+  T.keys(":art.check<CR>")
+  eq(
+    paw.ui.message.text,
+    "art.check: 2 problems in the quickfix list: ]q goes to the next",
+    ":art.check says what it found"
+  )
   for _, d in ipairs(found) do
     if d.rule == "out-of-range" then paw.diagnostic.apply(d, d.fixes[1]) end
   end

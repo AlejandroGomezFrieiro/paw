@@ -431,7 +431,7 @@ fn same_note(a: &Note, b: &Note) -> bool {
     a.start == b.start && a.length == b.length && a.pitch == b.pitch && a.velocity == b.velocity && a.meta == b.meta
 }
 
-pub(super) fn diff_notes(was: &Notes, now: &Notes) -> Count {
+pub(super) fn diff_notes<'a>(was: impl IntoIterator<Item = &'a Note>, now: impl IntoIterator<Item = &'a Note>) -> Count {
     let mut count = Count::default();
     let mut left: HashMap<(u64, u8), Vec<&Note>> = HashMap::new();
     for note in was {
@@ -461,6 +461,24 @@ pub(super) fn diff_notes(was: &Notes, now: &Notes) -> Count {
     count
 }
 
+/// The notes added, removed and changed from `was` to `now`, paired by
+/// their id, so a note that moved in time or pitch is one changed note.
+/// The notes with no id (0) are paired as `diff_notes` pairs them.
+pub(super) fn note_changes(was: &Notes, now: &Notes) -> Count {
+    let named = |note: &&Note| note.id != 0;
+    let mut before: HashMap<u64, &Note> = was.iter().filter(named).map(|note| (note.id, note)).collect();
+    let mut count = diff_notes(was.iter().filter(|note| note.id == 0), now.iter().filter(|note| note.id == 0));
+    for note in now.iter().filter(named) {
+        match before.remove(&note.id) {
+            Some(old) if old != note => count.changed += 1,
+            Some(_) => {}
+            None => count.added += 1,
+        }
+    }
+    count.removed += before.len();
+    count
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -469,6 +487,25 @@ mod tests {
 
     fn diff(a: &Project, b: &Project) -> Value {
         serde_json::to_value(super::diff(a, b)).unwrap()
+    }
+
+    #[test]
+    fn note_changes_pair_the_notes_by_id_so_a_moved_note_is_one_change() {
+        let note = |id: u64, start: f64, pitch: u8| -> Note {
+            serde_json::from_value(json!({ "id": id, "start": start, "length": 1.0, "pitch": pitch })).expect("a note")
+        };
+        let was: Notes = vec![note(1, 0.0, 60), note(2, 1.0, 62), note(3, 2.0, 64)].into();
+        type Counts = (usize, usize, usize);
+        let rows: [(&str, Vec<Note>, Counts); 4] = [
+            ("one note up a semitone", vec![note(1, 0.0, 61), note(2, 1.0, 62), note(3, 2.0, 64)], (0, 0, 1)),
+            ("every note down an octave", vec![note(1, 0.0, 48), note(2, 1.0, 50), note(3, 2.0, 52)], (0, 0, 3)),
+            ("two notes deleted", vec![note(2, 1.0, 62)], (0, 2, 0)),
+            ("a note added", vec![note(1, 0.0, 60), note(2, 1.0, 62), note(3, 2.0, 64), note(4, 3.0, 65)], (1, 0, 0)),
+        ];
+        for (what, now, want) in rows {
+            let count = note_changes(&was, &now.into());
+            assert_eq!((count.added, count.removed, count.changed), want, "{what}");
+        }
     }
 
     #[test]

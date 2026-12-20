@@ -188,6 +188,7 @@ test("a curve is a buffer named by its address, shown in a window split off", fu
     true,
     "the curve drawn in sextants"
   )
+  eq(text:find(":q close", 1, true) ~= nil, true, "the key line says how to close it")
   paw.commands.exec("close")
   paw.commands.exec("vs " .. uri)
   eq(paw.win.current().view, "curve", ":vs takes an address")

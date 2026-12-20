@@ -32,7 +32,7 @@ All keys of the text work as in Vim, and the list below names the main groups.
 - `x` `X` `s` `S` `C` `D` `Y` `r` `~` `J` `p` `P`.
 - insert mode with `i` `a` `I` `A` `o` `O`. `Tab` types the two spaces between fields.
 - `v`, `V` and `Ctrl-v` selections. `I` and `A` type on every line of a block.
-- `u` and `Ctrl-r` undo and redo the text, and `.` repeats the last change.
+- `u` and `Ctrl-r` undo and redo the text, and `.` repeats the last change. `:undo` and `:redo` undo and redo the project, as in every other window.
 
 | Keys or command | Effect |
 | --- | --- |
@@ -67,7 +67,7 @@ Each line has the id of its thing, which does not show, so a renamed line is a r
 | Key or command | Effect |
 | --- | --- |
 | `y`, `Enter` | Applies the plan as one undo step. One `u` in any other window undoes all of it. |
-| `n`, `q`, `Esc` | Returns to the buffer. |
+| `n`, `q`, `Esc` | Returns to the buffer, and says that nothing changed. |
 | `j`, `k` | Scroll the plan. |
 | Another key | Closes the plan with no change, says so, and then does its own work. `:` opens the command line, so the `Enter` of a command that you type never applies the plan. |
 | `:w` without changes | Saves the project, as in other buffers. |

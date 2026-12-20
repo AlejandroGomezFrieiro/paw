@@ -480,7 +480,8 @@ function M.commands(command: TempoModule.Define)
         if paw.time.bar_floor(here + 1e-9) < 1e-9 and why:match("^no ") then
           error("the start's tempo does not move", 0)
         end
-        error(why, 0)
+        paw.notify(why, "warn")
+        return nil
       end
       local from = M.point_at(c.beat)
       local target = paw.tempo.place(to)

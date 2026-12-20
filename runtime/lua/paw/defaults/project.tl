@@ -383,6 +383,11 @@ local function write(ctx: Context, bang: boolean): Result
       "warn"
     )
   end
+  local own = (project_text("path") or ""):gsub("/project%.toml$", ""):gsub("%.[jJ][sS][oO][nN]$", ""):gsub("/+$", "")
+  local there = folder:gsub("/+$", "")
+  if path and not bang and there ~= own and paw.files.is_dir(there) and paw.project.is_folder(there) then
+    return paw.notify(there .. " is another project: `:w! " .. there .. "` replaces it", "warn")
+  end
   saved_message(paw.project.write(path))
 end
 command.define(
@@ -398,7 +403,7 @@ command.define(
   "write!",
   function(ctx: Context): Result return write(ctx, true) end,
   {
-    desc = "Save as `write` does, and replace a file of another program with no plan: `write! song.rpp`",
+    desc = "Save as `write` does, and replace another project, or a file of another program with no plan: `write! song.rpp`",
     complete = {"projects"},
   }
 )

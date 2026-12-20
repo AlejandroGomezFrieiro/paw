@@ -74,7 +74,14 @@ command(
     end
     local beat = cursor.beat
     local function add(value: number)
-      owner.automate(target):add(beat, value)
+      local lane = owner.automate(target)
+      local first = #lane:points() == 0
+      lane:add(beat, value)
+      local said = string.format("%s %g at %s", target, value, paw.time.format(beat))
+      if first and beat > 0 then
+        said = said .. string.format(": the first point, %g plays from the start of the song up to it", value)
+      end
+      paw.notify(said)
     end
     local current = owner.value_at(target, beat)
     if tonumber(ctx.args[1]) then

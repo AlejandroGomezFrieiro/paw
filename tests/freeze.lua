@@ -43,6 +43,8 @@ test(
     T.until_(function() return paw.freeze.state(t) == "frozen" end, "the file to play")
     eq(label(), "freeze Keys", "the swap is one undo step")
     eq(#t:clips(), 2, "the file is a clip of its own, on the lane Freeze")
+    paw.cursor.set_beat(1)
+    eq(paw.cursor.clip().kind, "midi", "the clip under the cursor is the part's own, not the sound of the freeze")
     keys("u")
     eq(paw.freeze.state(t), nil, "u plays the part live again")
     eq(#t:clips(), 1, "u takes the clip of the file away")

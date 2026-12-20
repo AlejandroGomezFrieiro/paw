@@ -82,7 +82,8 @@ instrument](../../docs/how-to/use-articulations-with-a-plugin-instrument.md).
 
 ### How to find problems
 
-Type `:art.check`. The problems of the notes go to the quickfix list.
+Type `:art.check`. The problems of the notes go to the quickfix list, and
+the message gives their count.
 
 ## Reference
 

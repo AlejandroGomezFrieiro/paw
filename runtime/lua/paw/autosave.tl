@@ -602,8 +602,7 @@ function M.choices(): {Choice}
   return list
 end
 
---- The lines of the picker for `list`: each copy twice, the second time
---- with every plugin offline, and each take once.
+--- The lines of the picker for `list`: each copy and each take once.
 local function items_of(list: {Choice}): {Item}
   local items: {Item} = {}
   for i, item in ipairs(list) do
@@ -621,16 +620,6 @@ local function items_of(list: {Choice}): {Item}
       item.stale and "  (older than the saved project)" or ""
     )
     items[#items + 1] = {text = text, file = item.file, older = item.older, as_path = item.as_path, take = item.take}
-    -- A plugin may be what ended the session: the same, without them.
-    if not item.take then
-      items[#items + 1] = {
-        text = text .. "  (plugins offline)",
-        file = item.file,
-        older = item.older,
-        as_path = item.as_path,
-        offline = true,
-      }
-    end
   end
   return items
 end
@@ -655,6 +644,17 @@ local function show(list: {Choice}, force: boolean)
         title = "Recover",
         items = items,
         on_choose = function(item: Item) choose(item, force) end,
+        actions = {
+          ["<C-o>"] = {
+            desc = "open with the plugins offline",
+            fn = function(item: Item)
+              if item then
+                item.offline = not item.take
+                choose(item, force)
+              end
+            end,
+          },
+        },
       }
     )
     return

@@ -184,7 +184,12 @@ end
 
 paw.command("art.check", function()
   M.check()
-  paw.diagnostic.setqflist({ namespace = M.namespace })
+  local list = paw.diagnostic.setqflist({ namespace = M.namespace })
+  local count = list and #list.entries or 0
+  if count == 0 then return paw.notify("art.check: the notes of the parts with an articulation map have no problem") end
+  paw.notify(
+    string.format("art.check: %d problem%s in the quickfix list: ]q goes to the next", count, count == 1 and "" or "s")
+  )
 end, { desc = "Check the notes of the parts that have an articulation map, into the quickfix list" })
 
 return M

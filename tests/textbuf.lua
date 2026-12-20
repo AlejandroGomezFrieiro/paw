@@ -196,7 +196,7 @@ end)
 
 test(". repeats a change to the text, and u and Ctrl-r undo and redo it", function()
   start()
-  band()
+  local drums = band()
   keys(":e paw://parts<CR>")
   keys("fv<C-a>")
   keys("j.")
@@ -209,6 +209,35 @@ test(". repeats a change to the text, and u and Ctrl-r undo and redo it", functi
   eq(line(3):find("color #ff0000", 1, true) ~= nil, true, "Ctrl-r redoes it")
   keys("uuuu")
   eq(tb.buf().state.text:modified(), false, "undone to what was read")
+  keys("u")
+  eq(
+    T.message(),
+    "already at the oldest change: the project's own undo is `:undo`",
+    "u says where the project's undo is"
+  )
+  drums.volume = -9
+  api.undo_checkpoint()
+  keys(":undo<CR>")
+  eq(drums.volume, -3, ":undo in the buffer undoes the project")
+  eq(T.message():match("^undid ") ~= nil, true, "and says what it undid: " .. T.message())
+end)
+
+local SUBSTITUTE = {
+  { keys = ":%s/la/na/<CR>", want = "na la la", said = "1 substitution on 1 line" },
+  { keys = ":%s/la/na/g<CR>", want = "na na na", said = "3 substitutions on 1 line" },
+  { keys = ":%s/la/na/gc<CR>ynY", want = "na la na", said = "2 substitutions on 1 line" },
+  { keys = ":%s/la/na/gc<CR>nA", want = "la na na", said = "2 substitutions on 1 line" },
+  { keys = ":%s/la/na/gc<CR>q", want = "la la la", said = "0 substitutions on 0 lines" },
+}
+
+test(":s in a text buffer replaces each match with g, and asks for each one with c", function()
+  for _, row in ipairs(SUBSTITUTE) do
+    start()
+    keys(":enew<CR>ila la la<Esc>")
+    keys(row.keys)
+    eq(line(1), row.want, row.keys)
+    eq(T.message(), row.said, row.keys .. ": the message")
+  end
 end)
 
 -- Other buffers -------------------------------------------------------------------
@@ -250,8 +279,12 @@ test("the marks buffer moves, renames and adds marks and regions", function()
   keys("oChorus<Esc>0i9.1  <Esc>")
   keys("$a  to 13.1<Esc>")
   local plan = T.write_plan()
-  eq(plan:find("change the region Verse at 5.1 to region Verse at 6.1", 1, true) ~= nil, true, "moved: " .. plan)
-  eq(plan:find("add the region Chorus at 9.1", 1, true) ~= nil, true, "added")
+  eq(
+    plan:find("change the region Verse (5.1 to 9.1) to region Verse (6.1 to 9.1)", 1, true) ~= nil,
+    true,
+    "moved, with the start and the end: " .. plan
+  )
+  eq(plan:find("add the region Chorus (9.1 to 13.1)", 1, true) ~= nil, true, "added")
   local chorus = paw.regions.find("Chorus")
   eq(chorus.beat, 32, "at bar 9")
   eq(chorus.length, 16, "four bars long")

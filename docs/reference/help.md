@@ -9,7 +9,7 @@ The manual is in paw, in the same way that the manual of Vim is in Vim. `:help` 
 | Topic | Goes to |
 | --- | --- |
 | `:help gU`, `:help Ctrl-w o`, `:help <C-w>o` | a key, written in either form: its row in the key table (`reference/keys.md`) if it has one |
-| `:help :s`, `:help :helpgrep` | a command. A command that no page names shows its arguments and its description on the message line: `:clip.resize [length] [by=N]  Make the clip ...` |
+| `:help :s`, `:help :helpgrep` | a command. A command that no page names shows its arguments and its description on the message line: `:clip.resize [length [bars]] [by=N]  Make the clip ...` |
 | `:help 'timebind'` | an option |
 | `:help paw.qf`, `:help paw.qf.feed` | a Lua module or function |
 | `:help paw://parts` | an address |
