@@ -151,9 +151,6 @@ pub(crate) unsafe fn host(args: &[String]) -> i32 {
                 })
             };
         }
-        // The program names the plugin. The helper reads the folders of
-        // the libraries and presets that the plugin needs from the same
-        // environment as the program.
         let dirs = paw_plugins::PluginDirs::from_env(|name| std::env::var_os(name));
         // SAFETY: As the caller promises.
         unsafe { paw_plugins::sandbox::serve(args, &dirs) }
