@@ -27,7 +27,7 @@ extensions/interop/lua/interop/rpp/midi.tl 6 the tracks of a MIDI file
 extensions/interop/tests_dawproject.lua 2 the Track element of DAWproject
 extensions/interop/tests_rpp.lua 29 the TRACK block of REAPER and the words of REAPER's report
 extensions/interop/tools/reaper-build.lua 22 a script of REAPER, in its own API
-extensions/interop/tools/reaper-dump.lua 44 a script of REAPER, in its own API
+extensions/interop/tools/reaper-dump.lua 51 a script of REAPER, in its own API
 extensions/plugstate/tests_frameworks.lua 1 the GUITARTRACK path of a plugin's state
 extensions/sampler/native/src/audio.rs 9 the API of symphonia: a track of a sound file
 extensions/utau/lua/utau/export.lua 3 the tracks of an OpenUtau project
@@ -37,7 +37,7 @@ extensions/utau/lua/utau/singer_presets.lua 1 the bridgetrack option of a singer
 extensions/utau/tests.lua 1 the tracks of an OpenUtau project
 runtime/lua/paw/audition.tl 3 the tracks of a MIDI file
 runtime/lua/paw/export.tl 1 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)
-runtime/lua/paw/midifile.tl 124 the tracks of a MIDI file
+runtime/lua/paw/midifile.tl 121 the tracks of a MIDI file
 runtime/types/paw/midifile.d.tl 3 the tracks of a MIDI file
 runtime/types/paw/types/schema.d.tl 2 the number of a track on an album in the tags of a render (the TRACKNUMBER tag, the ID3 TRCK frame)
 runtime/lua/paw/render.tl 3 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)

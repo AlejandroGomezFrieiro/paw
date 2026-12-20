@@ -1310,10 +1310,6 @@ local function is_drum_part(part: objects.Part, drums: {string: boolean}): boole
   return api.harmony_is_drums(part.id as integer)
 end
 
---- The writer of the keyswitch notes of a part's articulations, when the
---- runtime has it: it adds them to the track on the part's channel.
-local type Keyswitched = function(part: objects.Part, track: Track, channel: integer)
-
 --- The channels other than the channel of drums (10), from 0.
 local OTHER_CHANNELS: {integer} = {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15}
 
@@ -1669,10 +1665,6 @@ function M.export(path: string, opts?: M.ExportOptions): integer
   for _, part in ipairs(parts) do
     local channel = channels[part.id as integer] or 0
     local t, ends = export_part(part, channel, opts, only, lost)
-    local keyswitched = (M as {string: Keyswitched}).keyswitched
-    if keyswitched then
-      keyswitched(part, t, channel)
-    end
     if #t.notes > 0 or #t.controls > 0 then
       file.tracks[#file.tracks + 1] = t
       notes, last = notes + #t.notes, math.max(last, ends)
