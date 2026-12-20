@@ -85,9 +85,11 @@ end
 --- the kernel reads (`paw.api.device_param_parse`: a number with or
 --- without a unit). A number with no unit is in `unit`, the unit that the
 --- row shows (`shown_unit`), the same rule on each row. When that number
---- is past the range in `unit` but inside it in the parameter's own unit,
+--- is above the range in `unit` but inside it in the parameter's own unit,
 --- it is read in its own unit, and the value comes with a note that says
---- so. Nil and the reason when the text is not a value.
+--- so. A number below the range stays in `unit`: 50 on a row of
+--- milliseconds is not 50 seconds. Nil and the reason when the text is not
+--- a value.
 function M.param_reader(device: integer, p: types.ParamInfo, unit?: string): function(string): (number, string)
   local function parse(text: string): number, string
     local ok, value = pcall(paw.api.device_param_parse, device, p.key, text) as (boolean, number)
@@ -118,7 +120,7 @@ function M.param_reader(device: integer, p: types.ParamInfo, unit?: string): fun
       return parse(text)
     end
     local shown, why = parse(number .. " " .. unit)
-    if shown == nil or inside(shown) or unit == p.unit then
+    if shown == nil or shown <= p.max or unit == p.unit then
       return shown, why
     end
     local own = parse(number)
