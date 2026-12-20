@@ -859,11 +859,16 @@ impl Session {
         Ok(rev != self.graph_printer(id, schema)?.rev())
     }
 
-    /// The lanes and clips that go with an apply of `text` on part `id`:
-    /// the text is applied in a dry run of the session, which names them.
-    fn dry_losses(&mut self, id: Id, text: &str) -> Result<Vec<String>> {
-        let (_, words) = self.dry_run(|session| session.part_graph_apply(id, text, GraphApplyOptions { force: true, ..GraphApplyOptions::default() }))?;
-        Ok(words.losses)
+    /// The report of a dry run of `text` on part `id`, whose changes
+    /// `report` holds. With `losses`, the text is applied in a dry run of
+    /// the session, which names the lanes and clips that go with it.
+    fn dry_report(&mut self, id: Id, text: &str, name: &str, losses: bool, mut report: GraphApplied) -> Result<GraphApplied> {
+        if losses {
+            let (_, words) = self.dry_run(|session| session.part_graph_apply(id, text, GraphApplyOptions { force: true, ..GraphApplyOptions::default() }))?;
+            report.losses = words.losses;
+        }
+        report.message = format!("{name}: would change {}", report.changes.join("; "));
+        Ok(report)
     }
 
     /// Apply `text` to the part graph of part `id` as one undo step: see
@@ -943,11 +948,7 @@ impl Session {
         }
         report.changes.clone_from(&changes);
         if dry_run {
-            if options.losses {
-                report.losses = self.dry_losses(id, text)?;
-            }
-            report.message = format!("{name}: would change {}", report.changes.join("; "));
-            return Ok(report);
+            return self.dry_report(id, text, &name, options.losses, report);
         }
         let before = self.doc.project.clone();
         if let Err(error) = self.doc.routing_apply(id, &asked.routing) {
