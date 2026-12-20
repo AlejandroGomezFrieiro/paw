@@ -349,6 +349,9 @@ pub(crate) struct Session {
     audition: audition::Audition,
     /// The chord reading of the song: see `session/harmony.rs`.
     harmony: harmony::Harmony,
+    /// Whether the action of an input of the user runs: see
+    /// `session/delivery.rs`.
+    user_action: delivery::UserAction,
 }
 
 /// The rest of what [`Session::audio_use`] can change: the sound system
@@ -406,6 +409,7 @@ impl Session {
             watch: Default::default(),
             audition: Default::default(),
             harmony: Default::default(),
+            user_action: Default::default(),
         };
         session.doc.warnings.extend(session.engine.stream.info.warning.clone());
         session.send_settings();

@@ -114,6 +114,10 @@ pub struct Document {
     pub split_kinds: crate::model::chain::SplitKinds,
     /// Change notifications waiting to be delivered to Lua.
     pub events: Vec<ModelEvent>,
+    /// The changes of now are the user's (`ModelEvent::user`): the session
+    /// sets it while the action of an input of the user runs, outside a
+    /// delivery of events.
+    pub user: bool,
     /// The revision of each part, raised by the syncs that change it.
     pub revisions: revisions::PartRevisions,
     pub warnings: Vec<String>,
@@ -150,6 +154,7 @@ impl Document {
             kinds: KindBook::default(),
             split_kinds: crate::model::chain::SplitKinds::builtin(),
             events: Vec::new(),
+            user: false,
             revisions: revisions::PartRevisions::default(),
             warnings: Vec::new(),
             composed: project_graph::Composed::default(),
@@ -161,14 +166,14 @@ impl Document {
 impl Document {
     /// Report an event to Lua at the end of the turn (`events_take`).
     pub fn emit(&mut self, event: crate::events::KernelEvent) {
-        self.events.push(event.into());
+        self.events.push(ModelEvent { event, restored: false, user: self.user });
     }
 
     /// Report an event that no edit made, such as a device that finished
     /// its load: Lua sees it as `restored`, so a handler that answers
     /// edits with edits or questions leaves it alone.
     pub fn emit_no_edit(&mut self, event: crate::events::KernelEvent) {
-        self.events.push(ModelEvent { event, restored: true });
+        self.events.push(ModelEvent { event, restored: true, user: false });
     }
 
     /// Change the project. The engine catches up at the session's next

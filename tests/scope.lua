@@ -883,8 +883,9 @@ test(":freeze and :unfreeze, and an edit to a frozen part asks to unfreeze it", 
   local clip = t:clips()[1]
   freeze_keys(":freeze<CR>", t)
   eq(paw.freeze.state(t), "frozen", ":freeze the cursor's part")
-  clip:set_notes({ { pitch = 70, start = 0, length = 1 } })
-  T.settle()
+  paw.keymap.set("<F9>", function() clip:set_notes({ { pitch = 70, start = 0, length = 1 } }) end, { desc = "test" })
+  T.after(function() paw.keymap.del("<F9>") end)
+  T.input("<F9>")
   eq(T.screen(W, H):find("Keys is frozen: unfreeze it", 1, true) ~= nil, true, "asked")
   keys("y<CR>")
   eq(paw.freeze.state(t), nil, "y: unfrozen")

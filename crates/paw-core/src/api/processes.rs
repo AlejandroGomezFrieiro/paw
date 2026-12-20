@@ -161,15 +161,18 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
 /// The events of a delivery as the columns of `kernel.Changes`. An event
 /// of a clip, a lane or a device puts its `id`, `part` and `stamp`
 /// (`NO_ITEM` for none) in the columns and has no payload. Each other event
-/// has its payload in `payload[i]`, and `NO_ITEM` in the columns.
+/// has its payload in `payload[i]`, and `NO_ITEM` in the columns. `user[i]`
+/// is true for a change that the action of an input of the user made.
 fn change_list(lua: &Lua, events: Vec<ModelEvent>) -> mlua::Result<Table> {
     let n = events.len();
     let column = || lua.create_table_with_capacity(n, 0);
-    let (names, ids, parts, stamps, restored) = (column()?, column()?, column()?, column()?, column()?);
+    let (names, ids, parts, stamps) = (column()?, column()?, column()?, column()?);
+    let (restored, users) = (column()?, column()?);
     let payloads = lua.create_table()?;
-    for (index, ModelEvent { event, restored: back }) in events.into_iter().enumerate() {
+    for (index, ModelEvent { event, restored: back, user }) in events.into_iter().enumerate() {
         let i = index + 1;
         restored.raw_set(i, back)?;
+        users.raw_set(i, user)?;
         if let Some((name, item)) = event.item() {
             let column = |value: Option<u64>| value.map_or(Ok(LuaValue::Integer(NO_ITEM)), |v| to_lua(lua, &v));
             names.raw_set(i, name)?;
@@ -191,12 +194,13 @@ fn change_list(lua: &Lua, events: Vec<ModelEvent>) -> mlua::Result<Table> {
             none.raw_set(i, NO_ITEM)?;
         }
     }
-    let list = lua.create_table_with_capacity(0, 6)?;
+    let list = lua.create_table_with_capacity(0, 7)?;
     list.set("name", names)?;
     list.set("id", ids)?;
     list.set("part", parts)?;
     list.set("stamp", stamps)?;
     list.set("restored", restored)?;
+    list.set("user", users)?;
     list.set("payload", payloads)?;
     Ok(list)
 }

@@ -1,7 +1,8 @@
 //! The delivery of the change events of a turn to the handlers of Lua, and
 //! the opening of a project that the delivery can hold open: the changes
 //! that the handlers make for the `project.loaded` of a project fix that
-//! project, and do not open the gate of the bakes.
+//! project, and do not open the gate of the bakes. The changes of the
+//! action of an input of the user, outside a delivery, are the user's.
 
 use std::cell::RefCell;
 
@@ -28,9 +29,30 @@ impl Drop for Delivery<'_> {
     }
 }
 
+/// Whether the action of an input of the user runs, from the input until
+/// the end of the turn pushes its edits.
+#[derive(Default)]
+pub(crate) struct UserAction {
+    runs: bool,
+}
+
 impl Session {
+    /// The action of an input of the user starts (`true`) or ends.
+    pub(crate) fn user_action(&mut self, runs: bool) {
+        self.user_action.runs = runs;
+        self.mark_user_changes();
+    }
+
+    /// The changes of now are the user's while the action of an input runs
+    /// and no delivery of events is under way: a handler of an event is not
+    /// the user.
+    fn mark_user_changes(&mut self) {
+        self.doc.user = self.user_action.runs && self.sounds.audio.upkeep.delivery_depth == 0;
+    }
+
     fn delivery_begins(&mut self) {
         self.sounds.audio.upkeep.delivery_depth += 1;
+        self.mark_user_changes();
     }
 
     /// True when change events wait for [`Self::take_events`].
@@ -60,8 +82,10 @@ impl Session {
     /// opening.
     fn delivery_ends(&mut self) {
         let changes = self.doc.changes();
+        let depth = &mut self.sounds.audio.upkeep.delivery_depth;
+        *depth = depth.saturating_sub(1);
+        self.mark_user_changes();
         let upkeep = &mut self.sounds.audio.upkeep;
-        upkeep.delivery_depth = upkeep.delivery_depth.saturating_sub(1);
         if upkeep.delivery_depth > 0 {
             return;
         }

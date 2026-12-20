@@ -319,8 +319,13 @@ impl<'a> Reactor<'a> {
     /// the undo step.
     pub(crate) fn end_turn(&self) {
         // a. The sync: the engine gets the edits, automation is written,
-        // files are read ahead, the media is looked after.
-        self.shared.session.borrow_mut().push_edits();
+        // files are read ahead, the media is looked after. The edits of the
+        // action of an input end here: the rest of the turn is not the user.
+        {
+            let mut session = self.shared.session.borrow_mut();
+            session.push_edits();
+            session.user_action(false);
+        }
         self.run_modifier_jobs();
         // c to e. In Lua, when it has work: deliver the events, the edit
         // hooks, the scenes and the state of the connections. The state
@@ -674,6 +679,7 @@ impl<'a> Reactor<'a> {
         self.enter(client);
         if matches!(event, InputEvent::Key(_) | InputEvent::Mouse { .. } | InputEvent::Paste(_)) {
             self.shared.messages.borrow_mut().action_starts(matches!(event, InputEvent::Key(_)));
+            self.shared.session.borrow_mut().user_action(true);
         }
         if let InputEvent::Mouse { kind, button, x, y, mods, .. } = &event {
             let seat = self.shared.view_state.borrow().seat();

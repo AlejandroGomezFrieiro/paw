@@ -32,10 +32,10 @@ impl Session {
         self.note_deferred();
         // Whoever answers edits with edits of their own (in the same undo
         // step) leaves alone a state that was put back: it holds the answer.
-        if std::mem::take(&mut self.doc.undo.restoring) {
-            for event in &mut self.doc.events[before..] {
-                event.restored = true;
-            }
+        let restored = std::mem::take(&mut self.doc.undo.restoring);
+        for event in &mut self.doc.events[before..] {
+            event.restored |= restored;
+            event.user = self.doc.user;
         }
     }
 

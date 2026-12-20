@@ -419,12 +419,16 @@ local record kernel
    --- payload: `paw.changes.payload` makes one.
    --- Each other event has `NO_ITEM` there and its payload in `payload[i]`.
    --- `restored[i]` is true for a change that undo or redo put back.
+   --- `user[i]` is true for a change that the action of an input of the
+   --- user made (a key, a click, a paste), and false for the change of an
+   --- event handler, a timer, a job or a plugin.
    record Changes
       name: {string}
       id: {integer}
       part: {integer}
       stamp: {integer}
       restored: {boolean}
+      user: {boolean}
       payload: {integer: Payload}
    end
 
