@@ -523,7 +523,7 @@ The practice project already has a folder of its own in the folder of the tutor,
 
 1. First, change the song. `&` puts a copy of the chords after them, so press `&`, and the name of the project in the status line gets a `[+]`. <span data-paw-keys='["&amp;"]' data-paw-state='{"lesson":13,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ The `[+]` shows that some changes are not saved.
-2. Type `:w` and `<CR>` to save. `<C-s>` does the same. <span data-paw-keys='[":w",400,"&lt;CR&gt;"]' data-paw-state='{"lesson":13,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
+2. Type `:w` and `<CR>` to save. <span data-paw-keys='[":w",400,"&lt;CR&gt;"]' data-paw-state='{"lesson":13,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - ✓ The project is saved, the `[+]` is gone, and the message line shows the file.
 3. `:export` plays the song into a WAV file. Type `:export tutor-song.wav tail=2` and `<CR>`. <span data-paw-keys='[":export tutor-song.wav tail=2",400,"&lt;CR&gt;"]' data-paw-state='{"lesson":13,"keys":"&lt;Esc&gt;"}' data-paw-label='Type it'></span>
    - *Hint:* `tail=2` keeps two more seconds after the last note, so the echo does not stop too early.
