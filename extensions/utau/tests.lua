@@ -782,6 +782,36 @@ test("utau: the provider of a render lists a vocal part until its final phrases 
   )
 end)
 
+test("utau: a render waits only for the singing of the vocal parts and the time in its file", function()
+  T.start()
+  load()
+  local early = vocal("Early", { 60 }, 0)
+  local late = vocal("Late", { 60 }, 8)
+  local engine = utau.engine
+  local was = { state = engine.state, reason = engine.reason }
+  T.after(function() engine.state, engine.reason = was.state, was.reason end)
+  engine.state, engine.reason = "missing", "no engine is installed"
+  local provider = paw.render.providers:get("utau")
+  local function names(span)
+    local out = {}
+    for i, p in ipairs(provider.pending(span)) do
+      out[i] = p.what
+    end
+    return table.concat(out, " ")
+  end
+  local rows = {
+    { span = { start = 0 }, want = "Early Late" },
+    { span = { start = 0, ["end"] = 4 }, want = "Early" },
+    { span = { start = 0, parts = { late.id } }, want = "Late" },
+    { span = { start = 8, parts = { early.id } }, want = "" },
+  }
+  for _, row in ipairs(rows) do
+    eq(names(row.span), row.want, row.want)
+  end
+  early.mute = true
+  eq(names({ start = 0 }), "Late", "a muted part is not in the song")
+end)
+
 --- Phonemizers as the engine lists them: two of DiffSinger and two of
 --- the classic family.
 local LISTED = {
@@ -1600,6 +1630,26 @@ local function moved(beats, shift)
   end
   return out
 end
+
+test("utau: an edit of the notes of many vocal clips reads the vocal clips no more often than of one", function()
+  T.start()
+  local part = vocal("Lead", { 60, 62 }, 0)
+  local clips = { part:clips()[1] }
+  for i = 1, 5 do
+    clips[#clips + 1] = part:add_clip({ start = 4 * i, length = 2, notes = { { pitch = 60, start = 0, length = 1, lyric = "la" } } })
+  end
+  paw.flush()
+  local follow = require("utau.follow")
+  local function scans(list)
+    local before = follow.scans
+    for _, clip in ipairs(list) do
+      clip:add_note({ pitch = 64, start = 1, length = 1, lyric = "lo" })
+    end
+    paw.flush()
+    return follow.scans - before
+  end
+  eq(scans(clips), scans({ clips[1] }), "six clips with a new note each, and one")
+end)
 
 test("utau: the curves follow each edit of their clip, and undo and redo move them with it", function()
   local function other(name, at)

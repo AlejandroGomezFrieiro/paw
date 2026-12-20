@@ -28,6 +28,7 @@ local notes = require("utau.notes")
 local M = {
   known = {}, -- clip id -> { id, part, start, length, stamp, notes } as of the last turn
   kept = {}, -- clip id -> a segment, for clips that left the vocal parts
+  scans = 0, -- how many times a follow read every vocal clip, for the tests
 }
 
 local EPS = 1e-9
@@ -46,6 +47,7 @@ end
 
 --- The MIDI clips of every vocal part, by id.
 local function scan()
+  M.scans = M.scans + 1
   local out = {}
   for _, vocal in ipairs(utau().vocal_parts()) do
     for _, c in ipairs(api.clip_list(vocal.part)) do
@@ -186,8 +188,9 @@ end
 function M.clear(part, device, from, to)
   if not part_exists(part) then return end
   local params = api.device_get(device, "params")
+  local lanes = lanes_of(part, device)
   for _, info in ipairs(M.params(device)) do
-    local lane = lanes_of(part, device)[info.key]
+    local lane = lanes[info.key]
     if lane and api.lane_get(lane).point_count > 0 then splice(lane, params[info.key] or info.default, from, to) end
   end
 end
@@ -256,6 +259,17 @@ end
 --- events): take note of where every vocal clip is now. Its copies have
 --- their curves already, and a clip in the time that went is forgotten.
 function M.rearranged() M.refresh() end
+
+--- Whether the vocal clip `id` is on `part` where it was at the last
+--- follow, with the same length and its own mark: nothing of it moved.
+function M.stays(id, part)
+  local old = M.known[id]
+  if not old or old.part ~= part or old.mark ~= id then return false end
+  local ok, clip = pcall(api.clip_get, id)
+  if not ok or not clip then return false end
+  local mark = type(clip.meta) == "table" and tonumber(clip.meta.utau_clip) or nil
+  return mark == id and math.abs(clip.start - old.start) < EPS and math.abs(clip.length - old.length) < EPS
+end
 
 local busy = false
 
@@ -354,9 +368,13 @@ function M.attach()
     M.follow()
   end
   -- A clip edit off the vocal parts moves no curves: most clips of a big
-  -- song are not vocal, and a follow reads every vocal clip.
+  -- song are not vocal, and a follow reads every vocal clip. A vocal clip
+  -- that is where it was, with its mark, moves no curves either: an edit
+  -- of its notes, or one of the many clip events of an edit that the
+  -- first event of its turn followed already.
   local function on_clip(event)
     if event and not event.restored and not M.known[event.id] and not vocal(event.part) then return end
+    if event and not event.restored and M.stays(event.id, event.part) then return end
     on_change(event)
   end
   local function on_part(event, device)

@@ -36,9 +36,11 @@ for _, name in ipairs({ "transport.play", "transport.stop", "transport.seek" }) 
 end
 
 paw.render.provide("utau", {
-  pending = function() return utau.pending() end,
-  ensure = function() utau.ensure() end,
+  pending = function(span) return utau.pending(span) end,
+  ensure = function(span) utau.ensure(span) end,
   limit = function() return paw.opt.utau_render_timeout end,
+  remedy = utau.REMEDY,
+  stalled = function(span) return utau.stalled(span) end,
 })
 
 require("utau.singer_picker")
