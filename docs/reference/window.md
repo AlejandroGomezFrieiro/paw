@@ -327,8 +327,8 @@ and `:tempo.lane` show and hide it, and its corner shows its range of tempos.
 Under the marks, each extension that adds a band
 (`paw.frontend.bands`) has a row, in the terminal too, for example the
 findings of the mix. A click on an entry does what the entry is for, and the
-status line says what the click does. The sections of the song are on the
-ruler's second row, and a click on one goes to its start.
+status line says what the click does. The sections of the song are
+regions, so they are on the ruler's row of regions.
 
 ## Timeline
 
