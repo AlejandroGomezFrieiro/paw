@@ -266,7 +266,7 @@ paw.option.define("lanes", 4, { min = 1, max = 16, integer = true })
 paw.option.define("look", "plain", { values = { "plain", "fancy" } })
 ```
 
-- An option with a default takes values of the type of the default.
+- An option with a default takes values of the type of the default. An option with no default names its type in the spec, as in `paw.option.define("seed", nil, { type = "number", integer = true })`, and `paw.option.define` refuses an option with neither.
 - The numbers of the runtime have ranges, e.g., `grid` from 1/128 to 64 beats and `velocity` from 1 to 127.
 - `paw.opt.grid = "abc"` is an error that says what `grid` takes, and `:set grid=abc` shows the error and does not change `grid`.
 - An option that nobody defined takes all values.
