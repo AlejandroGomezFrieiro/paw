@@ -3,6 +3,9 @@
 local type types = require("paw.types")
 local record M
   type Message = types.Message
+  record NotifyOptions
+    ended: boolean
+  end
 
   STOPPED: string
   REFUSED: string
@@ -15,7 +18,7 @@ local record M
   show: function(message: Message)
   push_sink: function(sink: function(text: string, level: string))
   pop_sink: function()
-  notify: function(text: string, level?: string)
+  notify: function(text: string, level?: string, opts?: M.NotifyOptions)
   say_warnings: function()
   reason: function(err: string): string
   failure: function(err: string): string

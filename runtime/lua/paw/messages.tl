@@ -19,6 +19,12 @@ local registry = require("paw.registry")
 
 local record M
   type Message = types.Message
+  --- How `notify` gives a message. `ended`: the message says that work in
+  --- the background ended, such as a measure of the mix. It shows also
+  --- when the last key gave its own message, and stays until the next key.
+  record NotifyOptions
+    ended: boolean
+  end
 
   --- The error of a callback that the cap of the Lua heap stopped
   --- (paw/limit.tl). The kernel names the callback on the message row,
@@ -88,7 +94,10 @@ function M.pop_sink()
 end
 
 --- Give a message. `level` is "info" (the default), "warn" or "error".
-function M.notify(text: string, level?: string)
+--- With `{ ended = true }`, the message says that work in the background
+--- ended: it shows also when the last key gave its own message, and stays
+--- on the command row until the next key.
+function M.notify(text: string, level?: string, opts?: M.NotifyOptions)
   -- What the kernel refused, as it said it, without the prefix its errors
   -- carry through Lua.
   text, level = (tostring(text):gsub("runtime error: ", "")), level or "info"
@@ -98,7 +107,7 @@ function M.notify(text: string, level?: string)
     current(text, level)
     return
   end
-  local message = api.message_push(text, level as types.MessageLevel)
+  local message = api.message_push(text, level as types.MessageLevel, opts and opts.ended or nil)
   if M.show then
     M.show(message)
   end

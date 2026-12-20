@@ -263,6 +263,25 @@ function M.summary(result)
   return table.concat(parts, "  ")
 end
 
+--- The seconds of sound that `result` measured, without the tail after
+--- the end.
+function M.measured_seconds(result)
+  return math.max(0, (result.seconds or 0) - (result.tail or 0))
+end
+
+--- "5:25" for a time in seconds.
+function M.clock(seconds)
+  local whole = math.floor(seconds + 0.5)
+  return string.format("%d:%02d", math.floor(whole / 60), whole % 60)
+end
+
+--- What the status line says while a measurement runs: what, and how far.
+function M.work()
+  local job = M.job
+  if not job then return nil end
+  return { label = "measuring the " .. job.range.label, fraction = job.progress or 0 }
+end
+
 function M.finish(result, range, quiet)
   M.result, M.range_measured = result, range
   M.measured_at = api.now()
@@ -276,11 +295,11 @@ function M.finish(result, range, quiet)
     if counts[s] then tally[#tally + 1] = counts[s] .. " " .. s end
   end
   M.line = string.format(
-    "mix (%s): %s  │ %s  │ %.1f s",
+    "mix (%s, %s measured): %s  │ %s",
     range.label,
+    M.clock(M.measured_seconds(result)),
     M.summary(result),
-    #tally > 0 and table.concat(tally, ", ") or "no findings",
-    result.elapsed or 0
+    #tally > 0 and table.concat(tally, ", ") or "no findings"
   )
   if not quiet then
     local worst = M.findings[1] and "info"
@@ -291,7 +310,7 @@ function M.finish(result, range, quiet)
         worst = "warn"
       end
     end
-    paw.notify(M.line, worst == "error" and "warn" or "info")
+    paw.notify(M.line, worst == "error" and "warn" or "info", { ended = true })
   end
   paw.emit(M.done, { count = #M.findings })
   require("mixdiag.lens").publish()

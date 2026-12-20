@@ -14,8 +14,9 @@ paw.ext.load("extensions/mixdiag")      -- or put it in ~/.config/paw/extensions
 ## Try it
 
 1. Type `:ext.load mixdiag`, and open a song.
-2. Press `<Space>ma`. The status line shows `measuring` and a percentage. At the
-   end, a message gives the summary: LUFS, true peak, LRA.
+2. Press `<Space>ma`. The status line shows `measuring the song` and a
+   percentage. At the end, a message gives the length that paw measured and
+   the summary: `mix (song, 5:25 measured): LUFS -12.9  TP -2.2 dBTP ...`.
 3. Look above the arrange view. A row has a letter (`E`, `W`, `I` or `H`)
    at the beat of each finding.
 4. Press `]d`. The cursor goes to the first finding, and the message gives
@@ -90,7 +91,9 @@ mixdiag.targets.album = { name = "my album", kind = "deliver", integrated = -16,
 | | `mix.next` `mix.prev` | the next and the previous finding only, with its message. A count goes further. They wrap. `<C-o>` returns |
 | | `mix.file path` | measures an audio file |
 
-- When a measurement ends, its summary shows as a message.
+- When a measurement ends, its summary shows as a message, with the length
+  of sound that paw measured. The message stays until the next key, also
+  when you typed other keys while paw measured.
 - A row above the arrange view marks each finding with `E`, `W`, `I` or `H`
   at its beat. It shows `measuring 40%` during a measurement, and `(old)`
   when the project changed after the measurement.

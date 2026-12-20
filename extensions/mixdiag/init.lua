@@ -20,6 +20,8 @@ local function try(fn)
   if not ok then paw.notify("mix: " .. tostring(err), "error") end
 end
 
+paw.status.work:put("mixdiag", function() return mixdiag.work() end)
+
 local scopes = { "song", "loop", "selection", "part" }
 
 paw.command("mix.analyze", function(ctx)

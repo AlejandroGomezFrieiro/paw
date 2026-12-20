@@ -27,6 +27,19 @@ impl Shared {
     /// the kernel needs no Lua: the kernel draws the command row.
     pub(crate) fn notify(&self, text: String, level: Level) -> Message {
         let message = self.messages.borrow_mut().push(text, level, self.clock.now()).clone();
+        self.said(message)
+    }
+
+    /// Give the message of work in the background that ended, as
+    /// [`Messages::push_ended`](crate::messages::Messages::push_ended) shows
+    /// it, and keep it as [`Shared::notify`] does.
+    pub(crate) fn notify_ended(&self, text: String, level: Level) -> Message {
+        let message = self.messages.borrow_mut().push_ended(text, level, self.clock.now()).clone();
+        self.said(message)
+    }
+
+    fn said(&self, message: Message) -> Message {
+        let level = message.level;
         crate::logging::lua(level.log_level(), &message.text);
         if level.log_level() <= tracing::Level::INFO {
             self.keep(message.text.clone());
@@ -81,9 +94,13 @@ functions! {
     /// to the log, and shows it on the command row until
     /// `paw.opt.message_time` passes. `level` is "info" (the default),
     /// "warn", "error" or "debug". Without a terminal the message also goes
-    /// to stderr. Gives the message as paw keeps it.
-    fn message_push(_, sh, text: String, level: Option<Data<Level>>) -> Message {
-        Ok(sh.notify(text, level.map(|l| l.0).unwrap_or_default()))
+    /// to stderr. With `ended`, the message tells that work in the
+    /// background ended: it shows also at the end of a turn with an action
+    /// of the user, and stays until the next key. Gives the message as paw
+    /// keeps it.
+    fn message_push(_, sh, text: String, level: Option<Data<Level>>, ended: Option<bool>) -> Message {
+        let level = level.map(|l| l.0).unwrap_or_default();
+        Ok(if ended == Some(true) { sh.notify_ended(text, level) } else { sh.notify(text, level) })
     }
     /// The messages that paw keeps, the oldest first: the last 500.
     fn messages(_, sh) -> Vec<Message> { Ok(sh.messages.borrow().list().cloned().collect()) }

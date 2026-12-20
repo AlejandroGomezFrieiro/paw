@@ -90,7 +90,7 @@ test("derived: the status component shows a job after one second of the clock of
   paw.slices.stop("derived")
   eq(derived.busy(), true, "the job has work and no timer")
   local function text()
-    local pieces = paw.status.components:get("derived").fn()
+    local pieces = paw.status.components:get("work").fn()
     return pieces and pieces[1][1]
   end
   T.advance(999)

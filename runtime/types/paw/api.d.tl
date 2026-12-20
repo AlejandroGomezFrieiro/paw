@@ -413,7 +413,7 @@ local record api
    message_clear: function(serial?: integer): boolean
    message_clear_at_key: function(serial: integer)
    message_key: function(): boolean
-   message_push: function(text: string, level?: types.MessageLevel): types.Message
+   message_push: function(text: string, level?: types.MessageLevel, ended?: boolean): types.Message
    message_shown: function(): types.Message
    message_time: function(ms: number)
    message_turn_ends: function()

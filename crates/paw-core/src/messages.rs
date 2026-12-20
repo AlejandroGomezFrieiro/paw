@@ -21,6 +21,10 @@ use crate::clock::ScheduleTime;
 /// The most messages that the kernel keeps.
 pub(crate) const KEEP: usize = 500;
 
+/// How long the message of work that ended stays on the command row when no
+/// key comes.
+const ENDED_SHOWN: Duration = Duration::from_secs(86_400);
+
 /// How long an error stays named on the command row while it is not read.
 const ERROR_NAMED: Duration = Duration::from_secs(60);
 
@@ -132,17 +136,32 @@ impl Messages {
     /// Keep a message that came at `now`, and show it, unless it is a side
     /// message of a turn whose report is shown. Gives the message.
     pub(crate) fn push(&mut self, text: String, level: Level, now: ScheduleTime) -> &Message {
-        if self.list.len() >= KEEP {
-            self.list.pop_front();
-        }
         let serial = self.next;
-        self.next += 1;
         if !self.counted_aside(level) {
             self.shown = Some(Shown { serial, until: now + self.show_for, goes_at_key: false });
             if self.phase == Phase::Action || std::mem::take(&mut self.put_back) {
                 self.report = Some(Report { serial, ..Report::default() });
             }
         }
+        self.keep(text, level, now)
+    }
+
+    /// Keep the message of work in the background that ended at `now`, such
+    /// as an export or a measure of the mix. It is never a side message of
+    /// the action of the turn, and it stays on the command row until the
+    /// next key: the user may look away while the work runs.
+    pub(crate) fn push_ended(&mut self, text: String, level: Level, now: ScheduleTime) -> &Message {
+        let serial = self.next;
+        self.shown = Some(Shown { serial, until: now + ENDED_SHOWN, goes_at_key: true });
+        self.keep(text, level, now)
+    }
+
+    fn keep(&mut self, text: String, level: Level, now: ScheduleTime) -> &Message {
+        if self.list.len() >= KEEP {
+            self.list.pop_front();
+        }
+        let serial = self.next;
+        self.next += 1;
         self.list.push_back(Message { serial, text, level, time: now.as_ms() });
         self.list.back().expect("a message was pushed")
     }
@@ -386,6 +405,22 @@ mod tests {
         assert!(!messages.key_came(), "a message that was not shown has no mark");
         assert!(messages.show_again("full", Level::Warn, at(30), true));
         assert!(messages.key_came(), "a view that takes the message at a key marks it again");
+    }
+
+    #[test]
+    fn the_message_of_work_that_ended_shows_at_the_end_of_a_turn_with_an_action_and_stays_until_a_key() {
+        let mut messages = Messages::default();
+        messages.show_for(Duration::from_millis(100));
+        messages.action_starts(true);
+        messages.push("moved 3 notes".into(), Level::Info, at(0));
+        messages.turn_ends();
+        messages.push("a side message".into(), Level::Info, at(0));
+        assert_eq!(messages.shown().map(|m| m.text.as_str()), Some("moved 3 notes"), "a side message does not show");
+        messages.push_ended("mix (song, 5:25): LUFS -12.9".into(), Level::Info, at(0));
+        messages.turn_closed();
+        assert_eq!(messages.shown().map(|m| m.text.as_str()), Some("mix (song, 5:25): LUFS -12.9"), "the end of the work shows");
+        assert!(!messages.expire(at(60_000)), "a minute later it is still shown");
+        assert!(messages.key_came(), "the next key takes it off");
     }
 
     /// A turn: whether an input starts it, what its action says, whether

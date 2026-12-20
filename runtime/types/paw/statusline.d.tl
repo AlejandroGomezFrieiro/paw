@@ -94,9 +94,15 @@ local record M
   stats: Stats
   set_up: boolean
   config: function(): Config
+  record Work
+    label: string
+    fraction: number
+  end
+  type WorkFn = function(): Work
   record Status
     components: registry.Registry<Component>
     component: function(name: string, spec: Component | ComponentFn): Component
+    work: registry.Registry<WorkFn>
   end
   status: Status
   setup: function(opts?: Setup)
