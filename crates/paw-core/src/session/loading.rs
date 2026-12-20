@@ -296,7 +296,11 @@ impl Session {
         jobs: &LoadJobs,
     ) -> Result<Box<dyn Starting>, LoadFailure> {
         let Some(factory) = self.host.registry.get(&device.kind) else {
-            return Err(LoadFailure { cause: LoadCause::NotFound, words: format!("`{}` is not installed", device.kind) });
+            let words = match self.host.registry.refused(&device.kind) {
+                Some(why) => format!("`{}` is not loaded: {why}", device.kind),
+                None => format!("`{}` is not installed", device.kind),
+            };
+            return Err(LoadFailure { cause: LoadCause::NotFound, words });
         };
         let state = match device.state.as_deref().map(|text| BASE64.decode(text)).transpose() {
             Ok(state) => state,

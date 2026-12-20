@@ -191,7 +191,7 @@ local function no_window(device: paw.Device): string
   elseif device.status == "stopped" then
     return name .. " is not loaded: " .. (device.stopped or "it stopped") .. ". `:device.restart` tries again"
   elseif device.status == "missing" then
-    return name .. " is not loaded: the plugin is not installed on this machine"
+    return name .. " is not loaded: " .. (device.why or "the plugin is not installed on this machine")
   elseif device.status == "offline" then
     return name .. " is offline: `:device.offline` sets it back online"
   elseif device.status == "loading" then

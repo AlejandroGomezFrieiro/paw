@@ -224,7 +224,9 @@ impl Session {
             editor,
             missing: matches!(status, DeviceStatus::Missing),
             stopped,
-            why: failure.map(|f| f.words.as_str()),
+            why: failure
+                .map(|f| f.words.as_str())
+                .or_else(|| info.is_none().then(|| self.host.registry.refused(&d.kind)).flatten()),
             cause: failure.map(|f| &f.cause),
             status,
             sidechain: d.sidechain,

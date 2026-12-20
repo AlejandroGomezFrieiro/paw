@@ -1122,6 +1122,9 @@ pub struct Registry {
     posts: BTreeMap<String, Posts>,
     /// Kinds that were renamed, and what they are called now.
     aliases: BTreeMap<String, String>,
+    /// The plugin files that refused to load when a scan looked into them:
+    /// by the name of the file without its extension, in lowercase, why.
+    refused: BTreeMap<String, String>,
 }
 
 impl Registry {
@@ -1133,6 +1136,31 @@ impl Registry {
 
     pub fn register(&mut self, factory: Rc<dyn DeviceFactory>) {
         self.factories.insert(factory.info().kind.clone(), factory);
+    }
+
+    /// Keep that the plugin file `file` refused to load, and `why`, for
+    /// the kinds of its name that the registry does not have
+    /// ([`refused`](Self::refused)).
+    pub fn refuse(&mut self, file: &std::path::Path, why: &str) {
+        let Some(stem) = file.file_stem().map(|s| s.to_string_lossy().to_lowercase()) else {
+            return;
+        };
+        let name = file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        self.refused.insert(stem, format!("its plugin file {name} is installed and refuses to load: {why}"));
+    }
+
+    /// Keep the plugin files that refused to load in `other` too: a scan
+    /// into a registry of its own.
+    pub fn keep_refused(&mut self, other: &Registry) {
+        self.refused.extend(other.refused.iter().map(|(file, why)| (file.clone(), why.clone())));
+    }
+
+    /// Why a kind that the registry does not have is not there, when a
+    /// plugin file of its name refused to load: `vst3:Guitarcatcher` and
+    /// the file `Guitarcatcher.vst3`.
+    pub fn refused(&self, kind: &str) -> Option<&str> {
+        let name = kind.split_once(':').map_or(kind, |(_, name)| name);
+        self.refused.get(&name.to_lowercase()).map(String::as_str)
     }
 
     /// Make no more devices of `kind` (an extension that brought it was
