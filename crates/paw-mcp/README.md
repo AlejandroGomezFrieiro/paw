@@ -90,7 +90,7 @@ start there, and the server saves and renders only there (see `--root`).
      "mcpServers": {
        "paw": {
          "command": "/path/to/paw/target/release/paw-mcp",
-         "args": ["--root", "/home/you/music", "--socket", "/run/user/1000/paw.sock"]
+         "args": ["--root", "/home/you/music"]
        }
      }
    }
@@ -99,8 +99,9 @@ start there, and the server saves and renders only there (see `--root`).
 3. Restart Claude Desktop.
 
 Claude Desktop does not start servers in a folder that you choose, so give
-`--root`. Use the socket path of paw (`echo $XDG_RUNTIME_DIR/paw.sock`),
-or `"--spawn"` in place of `"--socket", ...`.
+`--root`. The server talks to the paw that runs. When several run, add
+`"--socket"` and the path that `paw ctl list` shows for the one you want,
+or add `"--spawn"` to start a paw of its own.
 
 ## Reference
 
