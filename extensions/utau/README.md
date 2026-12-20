@@ -374,8 +374,10 @@ each side speaks.
 - The extension gives each render the singing that it needs
   (`paw.render.provide`). A render gets ready until every phrase of every
   vocal part is final, so offline renders are deterministic. An export
-  gets ready in the background, so the keys work while it waits. A part whose final phrases have no audio is sung
-  again, as `gR` does. When the engine is not there or fails, the render
+  gets ready in the background, so the keys work while it waits. After each layout of phrases, the
+  extension asks an engine of protocol 1.1 for the audio that it didn't get,
+  which sings nothing again. A part whose final phrases still have no audio
+  is sung again, as `gR` does. When the engine is not there or fails, the render
   stops and names the part.
 - A device that crashes stops alone, as any device in Lua, and
   `:device.restart` starts it again with its voice.
