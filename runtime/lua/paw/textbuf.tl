@@ -1931,8 +1931,6 @@ ex.redo = ex.red
 
 -- Writing --------------------------------------------------------------------------------
 
---- The plan a buffer's changes make: `{ text, run }` steps and the note
---- of the kind, or nil and why (and the line that does not read).
 --- The lanes and clips that `steps` delete: a dry run applies them and
 --- puts the project back. A step that fails ends the run with what came
 --- before it.
@@ -1951,6 +1949,8 @@ local function losses_of(steps: {contracts.PlanStep}): {string}
   return api.dry_run_end().losses
 end
 
+--- The plan a buffer's changes make: `{ text, run }` steps and the note
+--- of the kind, or nil and why (and the line that does not read).
 function M.plan(buf: TextBuffer): {contracts.PlanStep}, string, contracts.TextError
   M.sync(buf)
   local st = buf.state
