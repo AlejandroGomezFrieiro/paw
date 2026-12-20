@@ -186,13 +186,10 @@ local function articulation_lines(note, part, map)
   return lines
 end
 
--- `K` on a note: its articulation, the pitch it sounds at when the
--- instrument sounds away from its key, and a map that was not checked.
 roll.describer("articulations", function(note, portion)
   local part = portion and portion.part
   if not part then return nil end
   local map = art.map_of(part)
-  -- Without a map the roll's own line says the attribute.
   if not map then return nil end
   local lines = articulation_lines(note, part, map)
   local sounds = map.sounds and note.pitch + map.sounds

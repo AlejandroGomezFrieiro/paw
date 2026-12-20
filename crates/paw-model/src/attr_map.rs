@@ -394,7 +394,6 @@ pub fn sent(notes: &[SentNote], plan: &Plan, tempo: &TempoMap) -> (Vec<SentNote>
         }
     };
     for n in &routed {
-        // The same computation gave both beats: they are the same bits.
         let at = |e: &MidiEv, beat: f64| e.beat.to_bits() == beat.to_bits();
         take(&|e| at(e, n.start) && matches!(e.kind, EventKind::NoteOn { key, vel, .. } if key == n.key && vel.to_bits() == n.vel.to_bits()));
         take(&|e| at(e, n.end) && matches!(e.kind, EventKind::NoteOff { key, .. } if key == n.key));

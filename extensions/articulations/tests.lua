@@ -846,8 +846,6 @@ test("articulations: MODO BASS 2's map strikes its F#0, key 30, before a slapped
   if not io.open(built) then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
   load()
   fresh()
-  -- The stub plays a key below 32 as a keyswitch, and puts out on its right
-  -- side the keyswitch that the sounding note started with, / 128.
   local dir = T.scratch .. "/stub-vst3-modo"
   local library = dir .. "/stub.vst3/Contents/x86_64-linux"
   os.execute("mkdir -p '" .. library .. "' && cp '" .. built .. "' '" .. library .. "/stub.so'")
