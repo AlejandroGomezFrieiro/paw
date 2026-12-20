@@ -1058,7 +1058,7 @@ test("an edit inside a frozen part makes it stale with the reason, K says so, an
   local said = info()
   eq(said:find("frozen, up to date", 1, true) ~= nil, true, "K after :freeze: " .. said)
   keys("<Space>dd")
-  keys("j+")
+  T.input("j+")
   T.until_(
     function() return T.screen(W, H):find("Drums is frozen: unfreeze it", 1, true) ~= nil end,
     "the question to unfreeze"
