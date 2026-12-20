@@ -139,27 +139,24 @@ fn bundle_candidates(exe: &std::path::Path) -> Vec<PathBuf> {
     out
 }
 
-/// Where `extensions/doctor/shell.lua` is: in the folder of what comes
-/// with paw ([`bundle_dir`]), or under the current folder.
-pub(crate) fn doctor_script() -> Result<PathBuf> {
-    bundle_dir()
-        .into_iter()
-        .chain(std::env::current_dir())
-        .map(|root| root.join("extensions/doctor/shell.lua"))
-        .find(|path| path.is_file())
-        .context("cannot find the doctor extension: install paw with its share/paw folder, or set PAW_HOME to the folder that holds paw's extensions")
-}
-
 /// What a start that failed says on the standard error: the first line of
 /// `text`, as a message of paw says an error (`paw.messages.failure`). The
 /// place in the code goes to the end of an internal error, and the place of
-/// an error that the code raised on purpose goes. The log keeps the whole
-/// text.
+/// an error that the code raised on purpose goes. A first line that ends
+/// with `:` keeps the indented lines under it: they are its list, such as
+/// the instances that `paw ctl` can talk to. The log keeps the whole text.
 pub(crate) fn start_failure(text: &str) -> String {
     let short = text.split("stack traceback:").next().unwrap_or_default();
-    let first = short.lines().find(|line| !line.trim().is_empty()).unwrap_or_default().trim();
+    let mut lines = short.lines().skip_while(|line| line.trim().is_empty());
+    let first = lines.next().unwrap_or_default().trim();
     let first = first.trim_start_matches("runtime error: ");
-    let Some((place, rest)) = code_place(first) else { return first.to_owned() };
+    let Some((place, rest)) = code_place(first) else {
+        if !first.ends_with(':') {
+            return first.to_owned();
+        }
+        let list = lines.take_while(|line| line.starts_with("  "));
+        return std::iter::once(first).chain(list).collect::<Vec<_>>().join("\n");
+    };
     let internal = ["attempt to ", "bad argument", "stack overflow", "table index is "].iter().any(|start| rest.starts_with(start));
     if internal { format!("{rest} ({place})") } else { rest.to_owned() }
 }
@@ -182,12 +179,14 @@ mod tests {
     use super::start_failure;
 
     #[test]
-    fn a_start_error_is_one_line_with_the_place_of_an_internal_error_at_the_end() {
+    fn a_start_error_is_its_first_line_and_the_list_under_it_with_the_place_of_an_internal_error_at_the_end() {
         let rows = [
             ("runtime error: [string \"paw\"]:1: paw/loading.lua:88: the folder song has no project\nstack traceback:\n\t[C]: in ?", "the folder song has no project"),
             ("runtime error: paw/textbuf.lua:735: attempt to index field 'kind' (a nil value)\nstack traceback:\n\tx", "attempt to index field 'kind' (a nil value) (textbuf.lua:735)"),
             ("opening the project: the file is cut short", "opening the project: the file is cut short"),
             ("\nlocal song: cannot read\nmore", "local song: cannot read"),
+            ("2 instances run, give one with --socket:\n  7  song  /run/7.sock\n  9  ?  /run/9.sock\nmore", "2 instances run, give one with --socket:\n  7  song  /run/7.sock\n  9  ?  /run/9.sock"),
+            ("a list:\nnot indented", "a list:"),
         ];
         for (text, want) in rows {
             assert_eq!(start_failure(text), want, "{text:?}");
