@@ -98,6 +98,8 @@ pub struct DeviceReady {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<Id>,
     pub name: String,
+    /// How many devices still wait or load after this one.
+    pub left: usize,
 }
 
 /// A device that stopped (`reason`; `loading` when it never started) or
@@ -116,6 +118,10 @@ pub struct DeviceTrouble {
     /// @type types.LoadCause
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cause: Option<paw_types::load::LoadCause>,
+    /// How many devices still wait or load after this one; nil for a
+    /// device that stopped after it ran.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left: Option<usize>,
 }
 
 /// A running device that took on a state given to it (a snapshot, a

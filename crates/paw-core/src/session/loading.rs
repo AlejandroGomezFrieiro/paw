@@ -203,7 +203,9 @@ impl Session {
                 failed.push((id, failure));
             }
         }
+        let mut left = self.loads.count() + ready.len() + failed.len();
         for (id, instance) in ready {
+            left -= 1;
             let Some(device) = self.doc.project.device(id).cloned() else {
                 continue;
             };
@@ -220,13 +222,14 @@ impl Session {
                 self.engine.mirror.deliver_clips_to(part);
             }
             let name = self.device_name(&device.kind);
-            self.doc.emit(E::DeviceReady(DeviceReady { id, part, name }));
+            self.doc.emit(E::DeviceReady(DeviceReady { id, part, name, left }));
             self.doc.emit_no_edit(E::DeviceChanged(Item::on(id, part)));
             self.doc.emit(E::changed());
             // Its latency lines the parts up again.
             self.doc.dirty = true;
         }
         for (id, failure) in failed {
+            left -= 1;
             self.loads.tests.remove(&id);
             let Some((part, _)) = self.doc.project.find_device(id) else {
                 continue;
@@ -240,6 +243,7 @@ impl Session {
                 reason: Some(failure.words),
                 loading: true,
                 cause: Some(failure.cause),
+                left: Some(left),
             };
             self.doc.emit(E::DeviceStopped(trouble));
             self.doc.emit_no_edit(E::DeviceChanged(Item::on(id, Some(part))));

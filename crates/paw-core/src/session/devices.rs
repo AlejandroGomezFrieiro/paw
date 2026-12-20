@@ -684,7 +684,7 @@ impl Session {
                 .host.registry
                 .get(kind)
                 .map_or(kind.to_string(), |f| f.info().name.clone());
-            self.doc.emit(E::DeviceStopped(DeviceTrouble { device, part, name, reason: Some(why), loading: false, cause: None }));
+            self.doc.emit(E::DeviceStopped(DeviceTrouble { device, part, name, reason: Some(why), loading: false, cause: None, left: None }));
         }
         for device in invalid {
             let Some((part, _)) = self.doc.project.find_device(device) else {
@@ -695,7 +695,7 @@ impl Session {
                 .host.registry
                 .get(kind)
                 .map_or(kind.to_string(), |f| f.info().name.clone());
-            self.doc.emit(E::DeviceInvalid(DeviceTrouble { device, part, name, reason: None, loading: false, cause: None }));
+            self.doc.emit(E::DeviceInvalid(DeviceTrouble { device, part, name, reason: None, loading: false, cause: None, left: None }));
         }
         for (device, seq) in applied {
             let Some((part, _)) = self.doc.project.find_device(device) else {

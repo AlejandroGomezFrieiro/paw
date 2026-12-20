@@ -6,7 +6,12 @@
 --   :edit song offline                                  -- the same
 --   :plugins.online                                     -- bring them all up
 --   :device.offline                                     -- the selected device, on or off
+--   :plugins.restart                                    -- restart each device that failed or stopped
 --   device:set_offline(true)
+--
+-- After an open and after `:plugins.restart`, the loads are counted:
+-- `progress()` gives how many are done of all for the status line, and
+-- one message says the result when the last load ends.
 --
 -- A plugin that could not be loaded when a project was opened (it hung,
 -- crashed or refused) is remembered in the project's state directory, and
@@ -55,8 +60,20 @@ local record Inspector
   selected: function(self: Inspector): objects.Device
 end
 
+--- The loads since the queue was last empty: how many ended (`done`, of
+--- them `stopped` did not load), how many still wait or load (`left`), and
+--- for what the message at the end is (`after`), with its start time.
+local record Progress
+  done: integer
+  stopped: integer
+  left: integer
+  after: string
+  began: number
+end
+
 local record M
   type Stopped = Stopped
+  type Progress = Progress
   type Memory = Memory
   type Suggested = Suggested
   type OpenOptions = OpenOptions
@@ -144,10 +161,98 @@ events.on(
   end
 )
 
+local progress: Progress = {done = 0, stopped = 0, left = 0}
+
+--- The loads that are counted now.
+function M.progress(): Progress
+  return progress
+end
+
+local function plural(count: integer, one: string, more: string): string
+  return string.format("%d %s", count, count == 1 and one or more)
+end
+
+--- The one message at the end of the loads after an open or a restart.
+local function said_at_end(p: Progress): string
+  local ready = p.done - p.stopped
+  if p.after == "restart" then
+    if p.stopped == 0 then
+      return plural(ready, "device is", "devices are") .. " running again"
+    end
+    return string.format(
+      "%s running again, %d stopped again: :copen lists why", plural(ready, "device is", "devices are"), p.stopped
+    )
+  end
+  if p.stopped == 0 then
+    return string.format(
+      "%s ready (%d s)", plural(ready, "device is", "devices are"), math.floor((api.now() - p.began) / 1000 + 0.5)
+    )
+  end
+  return string.format(
+    "%s ready, %d stopped: :plugins.restart tries them again, :copen lists why",
+    plural(ready, "device is", "devices are"),
+    p.stopped
+  )
+end
+
+--- Count a load that ended, with `left` loads after it.
+local function load_ended(left: integer, stopped: boolean)
+  progress.done = progress.done + 1
+  progress.stopped = progress.stopped + (stopped and 1 or 0)
+  progress.left = left
+  if left > 0 then
+    return
+  end
+  if progress.after then
+    paw.notify(said_at_end(progress), progress.stopped > 0 and "warn" or "info")
+  end
+  progress = {done = 0, stopped = 0, left = 0}
+end
+
+--- Every device of the project, with its part.
+local function each_device(fn: function(device: objects.Device))
+  for _, part in ipairs(paw.parts()) do
+    for _, device in ipairs(part:devices()) do
+      fn(device)
+    end
+  end
+  for _, device in ipairs(paw.master:devices()) do
+    fn(device)
+  end
+end
+
+--- Count the loads from now on, for the message `after` an open or a
+--- restart, when any device loads.
+local function count_loads(after: string)
+  local left = 0
+  each_device(
+    function(device: objects.Device)
+      if device:get().status == "loading" then
+        left = left + 1
+      end
+    end
+  )
+  if left > 0 then
+    progress = {done = 0, stopped = 0, left = left, after = after, began = api.now()}
+  end
+end
+
+events.on(kernel.project_loaded, function() count_loads("open") end)
+
+events.on(
+  kernel.device_stopped,
+  function(event: kernel.DeviceTrouble)
+    if event.loading and event.left then
+      load_ended(event.left, true)
+    end
+  end
+)
+
 -- One that loads is no longer suggested offline.
 events.on(
   kernel.device_ready,
   function(event: kernel.DeviceReady)
+    load_ended(event.left, false)
     local path = project_field("path") as string
     if not path then
       return
@@ -201,18 +306,6 @@ function M.open(path: string, opts?: OpenOptions)
   end
 end
 
---- Every device of the project, with its part.
-local function each_device(fn: function(device: objects.Device))
-  for _, part in ipairs(paw.parts()) do
-    for _, device in ipairs(part:devices()) do
-      fn(device)
-    end
-  end
-  for _, device in ipairs(paw.master:devices()) do
-    fn(device)
-  end
-end
-
 --- Bring every offline device up. Returns how many.
 function M.online(): integer
   local count = 0
@@ -255,6 +348,57 @@ paw.command(
     )
   end,
   {desc = "Bring every offline device up"}
+)
+
+--- Restart each device whose load failed or that stopped. Returns how
+--- many. They load in the background, and one message says the result
+--- when the last ends.
+local function not_running(): {objects.Device}
+  local out: {objects.Device} = {}
+  each_device(
+    function(device: objects.Device)
+      local status = device:get().status
+      if status == "failed" or status == "stopped" then
+        out[#out + 1] = device
+      end
+    end
+  )
+  return out
+end
+
+function M.restart(): integer
+  local devices = not_running()
+  for _, device in ipairs(devices) do
+    api.device_restart(device.id)
+  end
+  if #devices > 0 then
+    count_loads("restart")
+  end
+  return #devices
+end
+
+paw.command(
+  "plugins.restart",
+  function()
+    local count = M.restart()
+    if count == 0 then
+      paw.notify("no device has stopped")
+    elseif progress.after == "restart" then
+      paw.notify(
+        string.format(
+          "restarting %s: %s in the background",
+          plural(count, "stopped device", "stopped devices"),
+          count == 1 and "it loads" or "they load"
+        )
+      )
+    else
+      local stopped = #not_running()
+      paw.notify(
+        said_at_end({done = count, stopped = stopped, left = 0, after = "restart"}), stopped > 0 and "warn" or "info"
+      )
+    end
+  end,
+  {desc = "Restart each device whose plugin did not load or stopped"}
 )
 
 paw.command(

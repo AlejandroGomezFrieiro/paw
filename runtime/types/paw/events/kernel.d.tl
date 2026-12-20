@@ -38,6 +38,7 @@ local record kernel
       id: integer
       part: integer
       name: string
+      left: integer
    end
 
    record DeviceTrouble is Payload
@@ -47,6 +48,7 @@ local record kernel
       reason: string
       loading: boolean
       cause: types.LoadCause
+      left: integer
    end
 
    record StateApplied is Payload

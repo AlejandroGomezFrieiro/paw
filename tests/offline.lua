@@ -371,6 +371,75 @@ test("a plugin whose file is gone fails to load as not found, and is not remembe
   end)
 end)
 
+--- A saved project with a limiter on each of two parts: its path.
+local function two_limiters(kind, name)
+  fresh()
+  T.tone("one", 2):add_device(kind)
+  T.tone("two", 2):add_device(kind)
+  return paw.project.save(T.scratch .. "/" .. name)
+end
+
+--- The text of the messages after the `n` first ones.
+local function said_after(n)
+  local out = {}
+  for i = n + 1, #paw.ui.messages() do
+    out[#out + 1] = paw.ui.messages()[i].text
+  end
+  return out
+end
+
+test(":plugins.restart restarts the devices that did not load, and says when they run", function()
+  local kind = sandboxed_limiter()
+  if not kind then return "skipped: test plugins not found" end
+  local path = two_limiters(kind, "restart")
+  return apart(function()
+    fresh()
+    paw.open(path, { all_online = true })
+    local devices = { paw.parts()[1]:devices()[2], paw.parts()[2]:devices()[2] }
+    for _, fx in ipairs(devices) do
+      hang_while_made(fx)
+    end
+    T.until_(
+      function() return devices[1]:get().status == "failed" and devices[2]:get().status == "failed" end,
+      "both plugins to fail to load"
+    )
+    local before = #paw.ui.messages()
+    T.keys(":plugins.restart<CR>")
+    eq(said_after(before), { "restarting 2 stopped devices: they load in the background" }, "the first message")
+    T.until_(
+      function() return devices[1]:get().status == "running" and devices[2]:get().status == "running" end,
+      "both plugins to run"
+    )
+    eq(said_after(before)[2], "2 devices are running again", "one message at the end")
+    before = #paw.ui.messages()
+    T.keys(":plugins.restart<CR>")
+    eq(said_after(before), { "no device has stopped" }, "with none stopped")
+  end)
+end)
+
+test("the status line counts the loads after an open, and one message ends them", function()
+  local kind = sandboxed_limiter()
+  if not kind then return "skipped: test plugins not found" end
+  local path = two_limiters(kind, "progress")
+  return apart(function()
+    fresh()
+    paw.open(path, { all_online = true })
+    local devices = { paw.parts()[1]:devices()[2], paw.parts()[2]:devices()[2] }
+    for _, fx in ipairs(devices) do
+      api.device_call(fx.id, "sandbox.hold")
+    end
+    T.settle()
+    local before = #paw.ui.messages()
+    api.device_call(devices[1].id, "sandbox.release")
+    T.until_(function() return devices[1]:get().status == "running" end, "the first plugin to be made")
+    eq(T.screen():find("loading 1/2", 1, true) ~= nil, true, "the status line shows the loads")
+    api.device_call(devices[2].id, "sandbox.release")
+    T.until_(function() return devices[2]:get().status == "running" end, "the second plugin to be made")
+    eq(said_after(before), { "2 devices are ready (0 s)" }, "one message when the last load ends")
+    eq(T.screen():find("loading", 1, true), nil, "and the count is gone")
+  end)
+end)
+
 -- The audio device going away ---------------------------------------------------
 
 --- Run `fn` on the `test` backend, whose device can be unplugged, and put

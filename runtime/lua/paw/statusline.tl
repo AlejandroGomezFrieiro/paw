@@ -205,6 +205,7 @@ local default: Config = {
     b = {},
     c = {
       "macro",
+      "loading",
       "transport",
       "clock",
       "tempo",
@@ -618,6 +619,20 @@ spec(
     fn = function(ctx: Context): StatusText
       local text = pack.status(ctx.width)
       return text and {{text, "StatusRec"}} or nil
+    end,
+  }
+)
+
+-- The plugins that load after an open or a restart: how many ended, of all.
+spec(
+  "loading",
+  {
+    fn = function(): StatusText
+      local p = paw.loading and paw.loading.progress()
+      if not p or p.left == 0 then
+        return nil
+      end
+      return {{string.format("loading %d/%d", p.done, p.done + p.left), "StatusLine"}}
     end,
   }
 )

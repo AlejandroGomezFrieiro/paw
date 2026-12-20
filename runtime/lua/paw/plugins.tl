@@ -121,6 +121,15 @@ function M.add_dir(dir: string, name?: string): types.PluginDir
   return found
 end
 
+--- Restart each device whose plugin did not load or stopped, as
+--- `:plugins.restart` does. Returns how many. They load in the background,
+--- and one message says the result when the last of them ends.
+---   paw.plugins.restart()   -- 2
+function M.restart(): integer
+  local loading = require("paw.loading")
+  return loading.restart()
+end
+
 --- Load an attachment: a native library that an extension ships, which
 --- can take each CLAP plugin that paw makes from now on, and reach the
 --- extensions of the plugin (ARA). The library implements

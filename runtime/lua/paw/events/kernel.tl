@@ -61,6 +61,8 @@ local record kernel
       id: integer
       part: integer
       name: string
+      --- How many devices still wait or load after this one.
+      left: integer
    end
 
    --- A device that stopped (`reason`; `loading` when it never started) or
@@ -74,6 +76,9 @@ local record kernel
       --- Why a load failed, as a kind with its fields; nil for a device that
       --- stopped after it ran.
       cause: types.LoadCause
+      --- How many devices still wait or load after this one; nil for a
+      --- device that stopped after it ran.
+      left: integer
    end
 
    --- A running device that took on a state given to it (a snapshot, a
