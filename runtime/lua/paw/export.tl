@@ -33,6 +33,7 @@ local store = require("paw.store")
 local templates = require("paw.templates")
 local families = require("paw.kinds")
 local util = require("paw.util")
+local formats = require("paw.formats")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type RegionsModule = require("paw.regions")
@@ -2354,8 +2355,8 @@ end
 
 --- Write the MIDI 2 clip file `file` of the clip `id`: what it plays, or
 --- with `source` its notes as kept. Each modifier that passes its notes
---- through goes into `waits` as words. Gives the count of notes.
-local function midi2_export(file: string, id: integer, source: boolean, waits: {string}): integer
+--- through goes into `losses`. Gives the count of notes.
+local function midi2_export(file: string, id: integer, source: boolean, losses: {formats.Loss}): integer
   local c = api.clip_get(id)
   local notes, controls: {types.Note}, {types.Control}
   if source then
@@ -2364,7 +2365,14 @@ local function midi2_export(file: string, id: integer, source: boolean, waits: {
     local played = api.clip_played(id)
     notes, controls = played.notes, played.controls
     for _, why in ipairs(played.waits) do
-      waits[#waits + 1] = c.name .. ": " .. why .. ", exported without it"
+      losses[#losses + 1] = {
+        level = "warning",
+        group = "Modifiers written without their change",
+        what = c.name,
+        why = why .. ", written without it",
+        part = c.part,
+        clip = c.id,
+      }
     end
   end
   api.midi2_write(file, {notes = notes, controls = controls, length = c.length})
@@ -2400,34 +2408,29 @@ local function midi_export(args: Args, range: Range, bang: boolean, found: Found
     end
   end
   local notes = 0
-  local lost: string
-  local waits: {string} = {}
+  local losses: {formats.Loss} = {}
   for _, f in ipairs(files) do
     local made, why = fs.ensure_dir(util.dirname(f.file))
     if not made then
       error(why, 0)
     end
     if kind == "midi2" then
-      notes = notes + midi2_export(f.file, f.clips[1], source, waits)
+      notes = notes + midi2_export(f.file, f.clips[1], source, losses)
     else
       notes = notes + paw.midifile.export(
         f.file, {parts = f.parts, clips = f.clips, from = span.from, to = span.to, source = source}
       )
-      lost = lost or paw.midifile.lost_text()
-      waits[#waits + 1] = paw.midifile.waits_text()
+      for _, loss in ipairs(paw.midifile.last_export.losses) do
+        losses[#losses + 1] = loss
+      end
     end
   end
   local where = #files == 1 and shown(files[1].file)
     or string.format("%d files in %s", #files, shown(files[1].file:match("^(.*)/[^/]+$") or "."))
+  local words = formats.report_losses(#files == 1 and (files[1].file:match("[^/]+$") or files[1].file) or where, losses)
   paw.notify(
-    string.format(
-      "exported %d note%s to %s%s%s",
-      notes,
-      notes == 1 and "" or "s",
-      where,
-      lost and ("; MIDI 1.0 " .. lost) or "",
-      #waits > 0 and ("; " .. table.concat(waits, "; ")) or ""
-    )
+    string.format("exported %d note%s to %s%s", notes, notes == 1 and "" or "s", where, words and "; " .. words or ""),
+    formats.loss_level(losses)
   )
 end
 

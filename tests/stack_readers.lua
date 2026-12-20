@@ -73,8 +73,8 @@ test(":export of a clip with an entry that cannot run writes the notes past it, 
     T.last_message(),
     "exported 2 notes to "
       .. path
-      .. "; riff: modifier 1: `nosuch` waits: no extension that is loaded defines it, "
-      .. "exported without it",
+      .. "; :copen lists what it leaves out: 1 warning (riff: modifier 1: `nosuch` waits: "
+      .. "no extension that is loaded defines it, written without it)",
     "the message names the entry"
   )
 end)

@@ -57,8 +57,16 @@ paw.formats.register({
   to the project, and false for `:open` and `:edit`, which open the file
   in place of the project.
 - `export` writes the project to the file.
-- Each one returns the message to show. To list on a page what did not
-  carry over, return `{ said = "...", lost = { "a line", ... } }`.
+- Each one returns the message to show. To list what did not carry over,
+  return `{ said = "...", losses = { ... } }`. Each loss is a
+  `paw.formats.Loss`, for example
+  `{ level = "warning", group = "Devices", what = "Bass: reverb", why = "not written", device = id }`.
+  The level is `error` when a part or a clip plays nothing or sounds
+  different, `warning` when a device, a lane or a setting is not written,
+  and `info` when it is written in another form. paw puts the losses in
+  the quickfix list, the errors first, and each one with its `part`,
+  `device`, `clip` or `file` goes to that place. The list stays open for
+  `:copen`, and the message counts the losses.
 - An error that they raise shows as a message, and the project stays as
   it was.
 - paw draws nothing while they run. To show how far a long read or write

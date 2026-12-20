@@ -29,7 +29,7 @@ local record M
 
   record Said
     said: string
-    lost: {string}
+    losses: {Loss}
   end
 
   type Result = string | Said | boolean
@@ -63,6 +63,7 @@ local record M
   loss_text: function(loss: M.Loss): string
   loss_words: function(losses: {M.Loss}): string
   report_losses: function(file: string, losses: {M.Loss}): string
+  loss_level: function(losses: {M.Loss}): string
   import: function(path: string, opts?: Options): M.Result
   export: function(path: string, opts?: Options): M.Result
   help_text: function(): string

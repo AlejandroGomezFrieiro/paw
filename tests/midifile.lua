@@ -320,11 +320,11 @@ test("key changes are written as key signatures and read back, by the nearest si
     want[#want + 1] = c.want
   end
   eq(got, want, "the nearest signature that exists, flats for a flat name, at 960 ticks a beat")
-  eq(
-    smf.lost_text():find("1 key change", 1, true) ~= nil,
-    true,
-    "the dorian key is said to be left out: " .. tostring(smf.lost_text())
-  )
+  local keys_lost
+  for _, l in ipairs(smf.last_export.losses) do
+    if l.what == "1 key change" then keys_lost = l.level .. " " .. l.why end
+  end
+  eq(keys_lost, "warning a key signature is major or minor only", "the dorian key is said to be left out")
   smf.open(out)
   local list = paw.harmony.key_changes()
   eq({ #list, list[4].key, list[4].beat }, { 4, "F# minor", 5 }, "the round trip")
@@ -630,7 +630,20 @@ test(
       "info Brass: Synth; info Drums: Synth; info Strings: Synth; warning Toll: 1 audio clip",
       "what the file leaves out"
     )
-    eq(paw.ui.message.text:find("left out Toll: 1 audio clip", 1, true) ~= nil, true, paw.ui.message.text)
+    eq(
+      paw.ui.message.text,
+      "exported 3 notes to "
+        .. path
+        .. "; :copen lists what it leaves out: 1 warning, 3 notes (Toll: 1 audio clip: not written, a MIDI file holds notes only)",
+      "the message counts what the file leaves out"
+    )
+    local list = paw.qf.current()
+    eq(list.title, "what song-channels.mid leaves out", "the quickfix list")
+    eq(
+      { list.entries[1].level, list.entries[1].address },
+      { "warning", paw.address.part(paw.part("Toll").id) },
+      "the warning first, at the address of its part"
+    )
   end
 )
 

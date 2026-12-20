@@ -18,12 +18,14 @@
 -- (`instrument=synth` is `args.instrument`). A side can be left out: a
 -- format that is read only, or written only.
 --
--- `import` and `export` return what to say: text, or `{ said, lost }`,
--- where `lost` is a list of lines of what did not carry over, shown on a
--- page. An error is said as the error. `paw.formats.list()` gives the
--- formats, `:help formats` lists them. A `paw.formats.Loss` names one
--- thing that a file leaves out: `report_losses` puts a list of them in the
--- quickfix list, as the `:export` of sound does.
+-- `import` and `export` return what to say: text, or `{ said, losses }`,
+-- where `losses` is a list of `paw.formats.Loss`, each one thing that did
+-- not carry over. They go in the quickfix list ("what song.rpp leaves
+-- out", or "what paw leaves out of song.rpp" for an import), the errors
+-- first, and the message counts them. An error is said as the error.
+-- `paw.formats.list()` gives the formats, `:help formats` lists them.
+-- `report_losses` puts a list of losses in the quickfix list for a writer
+-- that is not a format, as the `:export` of sound does.
 --
 -- An extension in Teal gives its format the type `paw.formats.Format`, so
 -- the checker checks its fields.
@@ -77,10 +79,11 @@ local record M
   end
 
   --- What `import` and `export` return when they say more than text: what
-  --- they did, and the lines of what did not carry over (shown on a page).
+  --- they did, and each thing that did not carry over (put in the
+  --- quickfix list).
   record Said
     said: string
-    lost: {string}
+    losses: {Loss}
   end
 
   --- What `import` and `export` return: what to say (text, or a `Said`),
@@ -254,13 +257,16 @@ function M.sorted(losses: {M.Loss}): {M.Loss}
   for i, loss in ipairs(losses) do
     order[loss], out[i] = i, loss
   end
-  table.sort(out, function(a: M.Loss, b: M.Loss): boolean
-    local ra, rb = RANK[a.level] or 2, RANK[b.level] or 2
-    if ra ~= rb then
-      return ra < rb
+  table.sort(
+    out,
+    function(a: M.Loss, b: M.Loss): boolean
+      local ra, rb = RANK[a.level] or 2, RANK[b.level] or 2
+      if ra ~= rb then
+        return ra < rb
+      end
+      return order[a] < order[b]
     end
-    return order[a] < order[b]
-  end)
+  )
   return out
 end
 
@@ -307,17 +313,38 @@ function M.report_losses(file: string, losses: {M.Loss}): string
   return M.loss_words(losses)
 end
 
---- Say what a side of a format did: its text, and its lost lines on a page.
-local function say(f: Format, result: M.Result, default: string): M.Result
+--- The level of a message that tells of `losses`: `warn` when one of
+--- them is an error or a warning, else nil.
+function M.loss_level(losses: {M.Loss}): string
+  for _, loss in ipairs(losses or {}) do
+    if loss.level ~= "info" then
+      return "warn"
+    end
+  end
+  return nil
+end
+
+--- Say what a side of a format did: its text, and its losses in the
+--- quickfix list.
+local function say(side: M.Side, path: string, result: M.Result, default: string): M.Result
   if result is string then
     paw.notify(result)
     return result
   end
   local said: M.Said = result is M.Said and result or {}
-  local lost = said.lost
-  if lost and #lost > 0 then
-    paw.notify((said.said or default) .. "; see the list of what was not carried over", "warn")
-    pcall(paw.ui.page, f.desc or f.name, lost)
+  local name = path:match("[^/]+$") or path
+  local losses = said.losses
+  local words: string
+  if side == "export" then
+    words = M.report_losses(name, losses)
+  elseif losses and #losses > 0 then
+    if M.show_losses then
+      M.show_losses("what paw leaves out of " .. name, M.sorted(losses))
+    end
+    words = M.loss_words(losses)
+  end
+  if words then
+    paw.notify((said.said or default) .. "; " .. words, M.loss_level(said.losses))
   else
     paw.notify(said.said or default)
   end
@@ -355,7 +382,7 @@ local function run(f: Format, side: M.Side, path: string, opts: Options): M.Resu
   if result == false then
     return nil
   end
-  return say(f, result, (side == "import" and "read " or "wrote ") .. path)
+  return say(side, path, result, (side == "import" and "read " or "wrote ") .. path)
 end
 
 --- Bring a file in with its format: `opts.merge` adds to the project,

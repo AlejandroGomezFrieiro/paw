@@ -518,6 +518,52 @@ test("interop: both formats write a subproject as the audio of its block, and a 
   end
 end)
 
+test("rpp: :export puts what the file leaves out in the quickfix list, the errors first, and the list stays", function()
+  load()
+  local scripts = T.scratch .. "/losses-dev"
+  os.execute("mkdir -p '" .. scripts .. "'")
+  T.write_file(
+    scripts .. "/hum.lua",
+    "local dev = require('paw.dsp').device { name = 'Hum', category = 'instrument' }\n"
+      .. "function dev.process(b) end\nreturn dev\n"
+  )
+  paw.luadev.add_dir(scripts)
+  T.start()
+  local lead = paw.add_part({ name = "Lead" })
+  local hum = lead:add_device("lua:hum")
+  lead:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+  local bass = paw.add_part({ name = "Bass" })
+  local verb = bass:add_device("reverb")
+  paw.flush()
+  local path = T.scratch .. "/losses.rpp"
+  T.keys(":export " .. path .. "<CR>")
+  local message = paw.ui.message.text
+  eq(
+    message:match("^wrote .-losses%.rpp; :copen lists what it leaves out: 1 error, 1 warning %(Lead: lua:hum") ~= nil,
+    true,
+    message
+  )
+  local list = paw.qf.current()
+  eq(list.title, "what losses.rpp leaves out", "the quickfix list")
+  local got = {}
+  for i, e in ipairs(list.entries) do
+    got[i] = { e.level, e.address }
+  end
+  eq(got, {
+    { "error", paw.address.device(hum.id) },
+    { "warning", paw.address.device(verb.id) },
+  }, "the instrument that is not written first, each at its device")
+  T.keys(":copen<CR>")
+  T.keys("<C-w>p")
+  T.keys(":messages<CR>")
+  T.keys("<Esc>")
+  eq(paw.qf.current().title, "what losses.rpp leaves out", "the list stays after :copen and :messages")
+  local dir = project_dir("song.rpp")
+  T.keys(":e! " .. dir .. "/song.rpp<CR>")
+  eq(paw.qf.current().title, "what paw leaves out of song.rpp", "an import has a list of its own")
+  eq(paw.ui.message.text:find("; :copen lists what it leaves out: ", 1, true) ~= nil, true, paw.ui.message.text)
+end)
+
 test(
   "interop: :import, :e, :export and :w take REAPER and DAWproject files, their ending choosing the format",
   function()

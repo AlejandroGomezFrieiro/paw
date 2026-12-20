@@ -659,7 +659,11 @@ local function clip_element(clip: types.Clip, ctx: Ctx, label: string): Element
   if ok then
     return e
   end
-  ctx.report:add("Clips not written (they play nothing in the file)", label .. ": " .. interop.first_line(tostring(e)))
+  ctx.report:add(
+    "Clips not written (they play nothing in the file)",
+    label .. ": " .. interop.first_line(tostring(e)),
+    {part = clip.part, clip = clip.id}
+  )
   return nil
 end
 

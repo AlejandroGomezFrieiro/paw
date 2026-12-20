@@ -2,7 +2,22 @@
 --
 --   report:add("Plugins not installed here", "Guitar: VST3: Archetype (Neural DSP)")
 --   report:lines()   -- for showing to the user
+local type formats = require("paw.formats")
+
 local record M
+  --- Where a thing that did not carry over is, and its level when it is
+  --- not the level of its group.
+  record At
+    level: formats.LossLevel
+    part: integer
+    device: integer
+    clip: integer
+    file: string
+  end
+
+  --- The level of each group whose things are not warnings.
+  levels: {string: formats.LossLevel}
+
   --- One group of a report as plain data: its name, how many things it
   --- holds, and the text of each (with its total when it was counted).
   record GroupData
@@ -19,8 +34,9 @@ local record M
     --- The names of the groups in the order they were first used.
     order: {string}
 
-    add: function(self: Report, name: string, text: string)
-    count: function(self: Report, name: string, text: string, n?: integer)
+    add: function(self: Report, name: string, text: string, at?: At)
+    count: function(self: Report, name: string, text: string, n?: integer, at?: At)
+    losses: function(self: Report): {formats.Loss}
     empty: function(self: Report): boolean
     data: function(self: Report): {GroupData}
     lines: function(self: Report, limit?: integer): {string}
@@ -34,13 +50,32 @@ local record M
     items: {string}
     count: integer
     totals: {string: integer}
+    --- The place of each text that has one.
+    at: {string: At}
   end
 end
 
 local type Report = M.Report
 local type Group = M.Group
+local type At = M.At
 
 local Report_meta: metatable<Report> = {__index = M.Report}
+
+M.levels = {
+  ["Subprojects (written as audio)"] = "info",
+  ["Subprojects (written as the audio of their freeze)"] = "info",
+  ["Subprojects not written (they play nothing in the file)"] = "error",
+  ["Clips not written (they play nothing in the file)"] = "error",
+  ["Missing media"] = "error",
+  ["Unreadable media"] = "error",
+  ["Modifier stacks (written as the notes they play)"] = "info",
+  ["Regions written as markers at their start (paw reads them back as regions)"] = "info",
+  ["Smooth automation curves (written as straight lines)"] = "info",
+  ["Tempo curve shapes (made straight ramps)"] = "info",
+  ["Note times rounded to 1/960 beat"] = "info",
+  ["Devices of paw (written as built-in devices that only paw reads)"] = "info",
+  ["Missing audio files (written as a reference to where they were)"] = "info",
+}
 
 function M.new(title: string): Report
   return setmetatable({title = title, groups = {}, order = {}} as Report, Report_meta)
@@ -57,16 +92,24 @@ local function group(self: Report, name: string): Group
 end
 
 --- Add one thing that was not carried over, under a group name.
-function M.Report:add(name: string, text: string)
+function M.Report:add(name: string, text: string, at?: At)
   local g = group(self, name)
   g.count = g.count + 1
   g.items[#g.items + 1] = text
+  if at then
+    g.at = g.at or {}
+    g.at[text] = at
+  end
 end
 
 --- Count things of a group without listing each (`n` defaults to 1); the
 --- same `text` is listed once with its total.
-function M.Report:count(name: string, text: string, n?: integer)
+function M.Report:count(name: string, text: string, n?: integer, at?: At)
   local g = group(self, name)
+  if at then
+    g.at = g.at or {}
+    g.at[text] = at
+  end
   g.count = g.count + (n or 1)
   g.totals = g.totals or {}
   if not g.totals[text] then
@@ -92,6 +135,30 @@ function M.Report:data(): {M.GroupData}
       items[i] = total and total > 1 and string.format("%s (%d)", text, total) or text
     end
     out[#out + 1] = {name = name, count = g.count, items = items}
+  end
+  return out
+end
+
+--- Each thing that did not carry over as a `paw.formats.Loss`, in the
+--- order of its group: what it is, the group as why, its level (the level
+--- of its place, else of its group, else `warning`) and its place.
+function M.Report:losses(): {formats.Loss}
+  local out: {formats.Loss} = {}
+  for _, g in ipairs(self:data()) do
+    local group_of = self.groups[g.name]
+    for i, text in ipairs(g.items) do
+      local at = group_of.at and group_of.at[group_of.items[i]] or {}
+      out[#out + 1] = {
+        level = at.level or M.levels[g.name] or "warning",
+        group = g.name,
+        what = text,
+        why = g.name,
+        part = at.part,
+        device = at.device,
+        clip = at.clip,
+        file = at.file,
+      }
+    end
   end
   return out
 end

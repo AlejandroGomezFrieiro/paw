@@ -61,9 +61,9 @@ local record M
     doc: rpp_format.Node
     --- Export of a DAWproject file: the files of the archive.
     files: {zip.Entry}
-    --- What `paw.formats` says, and the lines of what did not carry over.
+    --- What `paw.formats` says, and each thing that did not carry over.
     said: string
-    lost: {string}
+    losses: {formats.Loss}
   end
 
   --- What `register` takes: a format of `paw.formats` whose `module` has
@@ -251,7 +251,7 @@ end
 function M.Blocks:audio(clip: types.Clip, report: reports.Report, label: string): types.Clip
   local name = (api.nest_get as function(integer, string): string)(clip.nest, "name") or clip.name or "subproject"
   if api.freeze_played(clip.id) == "frozen" then
-    report:add("Subprojects (written as the audio of their freeze)", label)
+    report:add("Subprojects (written as the audio of their freeze)", label, {part = clip.part, clip = clip.id})
     return nil
   end
   if not self.dir then
@@ -269,11 +269,15 @@ function M.Blocks:audio(clip: types.Clip, report: reports.Report, label: string)
     why = not ok and M.first_line(err) or nil
   end
   if why then
-    report:add("Subprojects not written (they play nothing in the file)", label .. ": " .. why)
+    report:add(
+      "Subprojects not written (they play nothing in the file)",
+      label .. ": " .. why,
+      {part = clip.part, clip = clip.id}
+    )
     return nil
   end
   local shown = self.temporary and path:match("[^/]+$") or path:match("[^/]+/[^/]+$") or path
-  report:add("Subprojects (written as audio)", label .. ": " .. shown)
+  report:add("Subprojects (written as audio)", label .. ": " .. shown, {part = clip.part, clip = clip.id})
   return {
     id = clip.id,
     kind = "audio",
@@ -391,12 +395,12 @@ M.tempo_from_seconds = api.tempo_from_seconds
 M.vst3_split, M.vst3_join = paw.bytes.vst3_split, paw.bytes.vst3_join
 
 --- What an import or an export says (`paw.formats`): `said`, and what did
---- not carry over (`lost`, the lines of `result.report`), with the rest of
+--- not carry over (`losses`, those of `result.report`), with the rest of
 --- `result`.
 function M.said(result: Result, text: string): Result
   result.said = text
   if result.report and not result.report:empty() then
-    result.lost = result.report:lines(30)
+    result.losses = result.report:losses()
   end
   return result
 end

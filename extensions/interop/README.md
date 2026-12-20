@@ -36,8 +36,8 @@ paw.ext.load("/path/to/paw/extensions/interop")   -- or link it into ~/.config/p
 
 ### How to open a project of another program
 
-Type `:e song.rpp` or `:e song.dawproject`. The page that opens lists what
-paw could not bring across, grouped by kind. paw puts the audio files of
+Type `:e song.rpp` or `:e song.dawproject`. The message counts what paw
+could not bring across, and `:copen` lists it. paw puts the audio files of
 a DAWproject file in a folder beside the file, `song media`.
 
 If the MIDI parts of a REAPER project are silent because their
@@ -51,8 +51,8 @@ its own tempo map and its own master.
 
 ### How to write a project for another program
 
-Type `:w song.rpp` or `:w song.dawproject`. The page that opens lists what
-paw could not write. A DAWproject file holds the audio files and the
+Type `:w song.rpp` or `:w song.dawproject`. The message counts what paw
+could not write, and `:copen` lists it, the errors first. A DAWproject file holds the audio files and the
 states of the plugins. To keep the audio files outside the file, type
 `:export song.dawproject embed=false`, and the file then refers to the audio
 files where they are.
@@ -83,9 +83,9 @@ extension or from your `init.lua`:
 | `import(path, opts)` | optional: reads the file. `opts.merge` is true for `:import` (add to the project) and false for `:open` and `:e` (in place of the project). `opts.args` holds the `key=value` words after the path |
 | `export(path, opts)` | optional: writes the project to the file. `opts.args` as above. `opts.progress(share, what)` shows on the status row how far the work is, from 0 to 1, with `what` after the name of the file, for example `part 3 of 12`. `import` gets it too |
 
-`import` and `export` return what to say, as text or as `{ said, lost }`,
-where `lost` is the lines of what did not carry over, and paw shows them on a
-page. paw says an error that they raise as the error. A format with no
+`import` and `export` return what to say, as text or as `{ said, losses }`,
+where `losses` is a list of `paw.formats.Loss`, one for each thing that did
+not carry over. paw puts them in the quickfix list. paw says an error that they raise as the error. A format with no
 `export` only reads, and a format with no `import` only writes.
 
 The extension registers its two formats in `init.lua`, through
@@ -113,9 +113,9 @@ too:
 
 | Function | Effect |
 | --- | --- |
-| `interop.report.new(title)` | a list of what did not carry over, by group: `add(group, item)`, `count(group, what, n)`, `empty()`, `lines(n)`, `data()` |
+| `interop.report.new(title)` | a list of what did not carry over, by group: `add(group, item, at)`, `count(group, what, n, at)`, `empty()`, `lines(n)`, `data()`, `losses()`. `at` gives the `part`, `device`, `clip` or `file`, and a `level` other than the level of the group |
 | `interop.register(spec)` | registers a format from a module (`spec.module`). The message of an import tells how many parts, clips and plugins came in |
-| `interop.said(result, text)` | what an import or export says, with the lines of `result.report` |
+| `interop.said(result, text)` | what an import or export says, with the losses of `result.report` |
 | `interop.installed(kind)` | the kind of device installed here, or nil |
 | `interop.find_plugin(query)` | the plugin installed here that a file names, by its own id, else by name and vendor (`paw.api.device_find`) |
 | `interop.device_types()` | the kinds of device by kind, looked up as they are met |
@@ -145,10 +145,12 @@ paw take its files:
 | `:export song.rpp`, `:export song.dawproject` | writes the project to the file. `embed=false` refers to the audio files of a DAWproject file and does not copy them into it |
 | `:write song.rpp`, `:w song.dawproject` | the same as `:export`. Other files save as before |
 
-After an import or an export, a page lists what paw could not bring
-across, grouped by kind (plugins, takes, envelopes, and other). The
-message line tells how much came across, and paw lists every item that it
-drops.
+After an import or an export, the quickfix list holds each thing that paw
+could not bring across, in the list "what paw leaves out of song.rpp" or
+"what song.rpp leaves out". The errors come first, then the warnings, then
+the things written in another form. An entry goes to its part, device or
+clip. The message counts the entries and names the first one, for example
+`wrote song.rpp; :copen lists what it leaves out: 1 error, 2 warnings (...)`.
 
 ```lua
 local rpp = require("interop.rpp")

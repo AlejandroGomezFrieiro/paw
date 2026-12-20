@@ -31,6 +31,7 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local type types = require("paw.types")
 local type objects = require("paw.objects")
+local type formats = require("paw.formats")
 local type Attr = types.NoteAttr
 local api = require("paw.api")
 local kernel = require("paw.events.kernel")
@@ -153,26 +154,15 @@ local record M
     opening: boolean
   end
 
-  --- One thing that an export leaves out: its level (`error`, `warning`
-  --- or `info`), its group, what it is, why, and the part.
-  record Loss
-    level: string
-    group: string
-    what: string
-    why: string
-    part: integer
-  end
-
-  --- What the last export could not keep: note times and values rounded,
-  --- moves left out, the modifiers that passed their notes through, and
-  --- the other losses (audio, devices, shared channels).
+  --- What the last export could not keep: the counts of note times and
+  --- values rounded, moves and keys left out, and each loss of the file
+  --- (`losses`, the counts among them).
   record Lost
     times: integer
     values: integer
     dropped: integer
     keys: integer
-    waits: {string}
-    losses: {Loss}
+    losses: {formats.Loss}
   end
 
   --- What `import` takes: where (`start`, in beats; the cursor by
@@ -1382,7 +1372,7 @@ end
 
 --- The notes and moves that a MIDI clip gives an export: what it plays,
 --- through its modifier stacks, or with `source` its notes as kept. Each
---- modifier that passes its notes through goes into `lost.waits`.
+--- modifier that passes its notes through goes into `lost.losses`.
 local function clip_content(
   clip: objects.Clip, c: types.Clip, source: boolean, lost: M.Lost
 ): {types.Note}, {types.Control}
@@ -1391,7 +1381,14 @@ local function clip_content(
   end
   local played = clip:played() as types.Played
   for _, why in ipairs(played.waits) do
-    lost.waits[#lost.waits + 1] = c.name .. ": " .. why
+    lost.losses[#lost.losses + 1] = {
+      level = "warning",
+      group = "Modifiers written without their change",
+      what = c.name,
+      why = why .. ", written without it",
+      part = c.part,
+      clip = c.id,
+    }
   end
   return played.notes, played.controls
 end
@@ -1520,58 +1517,28 @@ local function export_part(
   return out, last, played
 end
 
---- The modifiers that the last export played as if they were off, as one
---- line, or nil: ``riff: modifier 2: `arp` has not run yet, exported
---- without it``.
-function M.waits_text(): string
-  local lost = M.last_export
-  if not lost or #lost.waits == 0 then
-    return nil
-  end
-  local out: {string} = {}
-  for _, why in ipairs(lost.waits) do
-    out[#out + 1] = why .. ", exported without it"
-  end
-  return table.concat(out, "; ")
-end
-
---- What the last export could not keep, as one line, or nil: MIDI 1.0
---- has 960 ticks to a beat here, values of 7 bits (14 for the pitch
---- bend), and no controllers of one note but its pressure.
-function M.lost_text(): string
-  local lost = M.last_export
-  local out: {string} = {}
-  if not lost then
-    return nil
-  end
-  if lost.times > 0 then
-    out[#out + 1] = string.format("rounded %d note time%s to a tick", lost.times, lost.times == 1 and "" or "s")
-  end
-  if lost.values > 0 then
-    out[#out + 1] = string.format(
-      "rounded %d controller value%s to 7 bits", lost.values, lost.values == 1 and "" or "s"
-    )
-  end
-  if lost.dropped > 0 then
-    out[#out + 1] = string.format(
-      "left out %d move%s of a controller of one note or of an RPN/NRPN", lost.dropped, lost.dropped == 1 and "" or "s"
-    )
-  end
-  if lost.keys > 0 then
-    out[#out + 1] = string.format(
-      "left out %d key change%s that is not major or minor", lost.keys, lost.keys == 1 and "" or "s"
-    )
-  end
-  local parts: {string} = {}
-  for _, loss in ipairs(lost.losses or {}) do
-    if loss.level == "warning" then
-      parts[#parts + 1] = loss.what
+--- Add to `lost.losses` what MIDI 1.0 rounded or left out in the last
+--- export: MIDI 1.0 has 960 ticks to a beat here, values of 7 bits (14
+--- for the pitch bend), no controllers of one note but its pressure, and
+--- keys that are major or minor only.
+local function rounding_losses(lost: M.Lost)
+  local function add(level: formats.LossLevel, n: integer, one: string, many: string, why: string)
+    if n > 0 then
+      lost.losses[#lost.losses + 1] = {
+        level = level, group = "MIDI 1.0", what = string.format("%d %s", n, n == 1 and one or many), why = why
+      }
     end
   end
-  if #parts > 0 then
-    out[#out + 1] = "left out " .. table.concat(parts, ", ")
-  end
-  return #out > 0 and table.concat(out, ", ") or nil
+  add("info", lost.times, "note time", "note times", "rounded to a tick (960 to a beat)")
+  add("info", lost.values, "controller value", "controller values", "rounded to 7 bits")
+  add(
+    "warning",
+    lost.dropped,
+    "move of a controller of one note or of an RPN/NRPN",
+    "moves of controllers of one note or of RPN/NRPN",
+    "MIDI 1.0 has no event for it"
+  )
+  add("warning", lost.keys, "key change", "key changes", "a key signature is major or minor only")
 end
 
 --- The keys that the song writes, in order of time: the key of the
@@ -1643,7 +1610,7 @@ end
 
 --- Add to `losses` the devices of a part that the file has: a MIDI file
 --- holds notes, and no sound.
-local function left_out_devices(part: objects.Part, losses: {M.Loss})
+local function left_out_devices(part: objects.Part, losses: {formats.Loss})
   local names: {string} = {}
   for _, device in ipairs(part:devices() as {Device}) do
     names[#names + 1] = device.name or device.kind
@@ -1653,6 +1620,7 @@ local function left_out_devices(part: objects.Part, losses: {M.Loss})
       level = "info",
       group = "Devices (a MIDI file holds notes, and no sound)",
       what = part.name as string .. ": " .. table.concat(names, ", "),
+      why = "not written, a MIDI file holds no sound",
       part = part.id as integer,
     }
   end
@@ -1660,7 +1628,7 @@ end
 
 --- Add to `losses` the audio clips and the blocks of subprojects of a
 --- part in the time of the export: a MIDI file has no place for them.
-local function left_out_clips(part: objects.Part, opts: M.ExportOptions, losses: {M.Loss})
+local function left_out_clips(part: objects.Part, opts: M.ExportOptions, losses: {formats.Loss})
   local audio, blocks = 0, 0
   for _, clip in ipairs(part:clips()) do
     local c = clip:get() as types.Clip
@@ -1677,6 +1645,7 @@ local function left_out_clips(part: objects.Part, opts: M.ExportOptions, losses:
         level = "warning",
         group = "Audio and subprojects (a MIDI file holds notes only)",
         what = string.format("%s: %d %s%s", part.name as string, count, what, count == 1 and "" or "s"),
+        why = "not written, a MIDI file holds notes only",
         part = part.id as integer,
       }
     end
@@ -1725,7 +1694,7 @@ function M.export(path: string, opts?: M.ExportOptions): integer
   }
   local notes = 0
   local last: number = 0
-  local lost: M.Lost = {times = 0, values = 0, dropped = 0, keys = 0, waits = {}, losses = {}}
+  local lost: M.Lost = {times = 0, values = 0, dropped = 0, keys = 0, losses = {}}
   M.last_export = lost
   local channels, shared = channel_plan(parts, only)
   for _, part in ipairs(parts) do
@@ -1745,6 +1714,7 @@ function M.export(path: string, opts?: M.ExportOptions): integer
       level = "info",
       group = "Parts that share a channel (a MIDI file has 16)",
       what = string.format("%s: channel %d", part.name as string, channels[part.id as integer] + 1),
+      why = "shared with another part, a MIDI file has 16 channels",
       part = part.id as integer,
     }
   end
@@ -1761,6 +1731,7 @@ function M.export(path: string, opts?: M.ExportOptions): integer
     end
   end
   file.markers = song_markers()
+  rounding_losses(lost)
   local ok, err = util.write_file(path, M.encode(file))
   if not ok then
     error(err, 0)

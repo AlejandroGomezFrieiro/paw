@@ -233,7 +233,7 @@ local function add_device(chain: Chain, device: integer)
   local d = api.device_get(device)
   local info = chain.types[d.kind]
   if not info or info.format == "builtin" then
-    ctx.report:add("Built-in devices (no REAPER equivalent)", label .. ": " .. d.kind)
+    ctx.report:add("Built-in devices (no REAPER equivalent)", label .. ": " .. d.kind, {part = d.part, device = device})
     param_lanes(chain, device, false)
     return
   end
@@ -247,7 +247,11 @@ local function add_device(chain: Chain, device: integer)
   else
     -- A failed call gives its error in place of the block.
     local reason = ok and why or tostring(block)
-    ctx.report:add("Plugins not written", label .. ": " .. d.kind .. " (" .. reason .. ")")
+    ctx.report:add(
+      "Plugins not written",
+      label .. ": " .. d.kind .. " (" .. reason .. ")",
+      {part = d.part, device = device, level = info.category == "instrument" and "error" or nil}
+    )
     param_lanes(chain, device, false)
   end
 end
@@ -509,7 +513,9 @@ local function clip_item(clip: types.Clip, ctx: Ctx, label: string): Node
     return item
   end
   ctx.report:add(
-    "Clips not written (they play nothing in the file)", label .. ": " .. interop.first_line(tostring(item))
+    "Clips not written (they play nothing in the file)",
+    label .. ": " .. interop.first_line(tostring(item)),
+    {part = clip.part, clip = clip.id}
   )
   return nil
 end
