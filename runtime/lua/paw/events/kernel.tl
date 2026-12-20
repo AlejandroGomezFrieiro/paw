@@ -440,6 +440,22 @@ local record kernel
       nest: integer
    end
 
+   --- A rearrange replaced the time from `from` to `to` of a timeline with
+   --- the `pieces` of the old time, in a row from `from`
+   --- (`paw.time.rearrange`). The time after `to` moved by the change of
+   --- length. Without `nest` the timeline is the song, else the subproject
+   --- `nest`. The kernel moved the clips and the lanes of each part of the
+   --- timeline, and with the carry `all` its marks, regions, key changes and
+   --- tempo map. An extension moves the data that it keeps in time in the
+   --- same way. As with `edit.ripple`, the events of the clips that moved
+   --- come later in the delivery.
+   record Rearranged is Payload
+      from: number
+      to: number
+      pieces: {types.RearrangePiece}
+      nest: integer
+   end
+
    --- The events of one delivery as columns (`paw.api.events_take`):
    --- entry `i` is the event `name[i]`, and `#name` is the count. An event
    --- of a clip, a lane or a device has its `id`, `part` and `stamp` in the
@@ -477,6 +493,7 @@ local record kernel
    lane_removed: events.Event<Item>
    cue_changed: events.Event<Cue>
    edit_ripple: events.Event<Rippled>
+   edit_rearrange: events.Event<Rearranged>
    device_added: events.Event<Item>
    device_changed: events.Event<Item>
    device_removed: events.Event<Item>
@@ -547,6 +564,7 @@ kernel.lane_changed = events.event("lane.changed")
 kernel.lane_removed = events.event("lane.removed")
 kernel.cue_changed = events.event("cue.changed")
 kernel.edit_ripple = events.event("edit.ripple")
+kernel.edit_rearrange = events.event("edit.rearrange")
 kernel.device_added = events.event("device.added")
 kernel.device_changed = events.event("device.changed")
 kernel.device_removed = events.event("device.removed")

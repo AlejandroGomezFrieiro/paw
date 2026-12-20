@@ -748,11 +748,14 @@ command.define(
   }
 )
 
---- What a move says: where it went, and what went with it.
+--- What a move says: where it went, what went with it, and what stays.
+--- A region is a label of a time: the clips, the tempo and the meter stay
+--- (`:section.move` moves a section with them).
 local function moved_text(r: Region, along: integer, keys: integer, alone: boolean): string
   local text = "moved the " .. M.describe(r)
+  local stays = ". The clips, the tempo and the meter do not move."
   if alone then
-    return text .. ", alone"
+    return text .. ", alone" .. stays
   end
   local with: {string} = {}
   if along > 0 then
@@ -762,9 +765,9 @@ local function moved_text(r: Region, along: integer, keys: integer, alone: boole
     with[#with + 1] = string.format("%d key change%s", keys, keys == 1 and "" or "s")
   end
   if #with > 0 then
-    text = text .. ", with " .. table.concat(with, ", and ") .. " inside"
+    text = text .. ", with " .. table.concat(with, " and ") .. " inside"
   end
-  return text
+  return text .. stays
 end
 
 --- `:region.move Chorus 2 +8`: the region named (or the one the cursor is

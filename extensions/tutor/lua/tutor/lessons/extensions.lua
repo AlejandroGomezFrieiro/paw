@@ -72,7 +72,7 @@ the loaded extensions.]],
           if s.name == "Verse" then return true end
         end
       end,
-      done = "Verse shows on the ruler, and `is` is now a text object. `yis` yanks the section on all parts, and `]]` goes to the next section.",
+      done = "Verse is now a region of the song, and its name shows on the ruler. `is` is now a text object: `yis` yanks the section on all parts, and `]]` goes to the next section.",
     },
     {
       say = "undotree shows each state of the project. Type `:tutor.try undotree` and `<CR>`, and press `<leader>pu` to open the undo tree. Look at the tree, and then press `q` to close it.",

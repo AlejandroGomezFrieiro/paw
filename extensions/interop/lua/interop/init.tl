@@ -111,13 +111,6 @@ local record M
     holder: Held
   end
 
-  --- A song section as the sections extension gives it, in beats.
-  record Section
-    start: number
-    finish: number
-    name: string
-  end
-
   --- The module of a format (`spec.module`).
   record Module
     import: function(path: string, opts?: Options): Result
@@ -263,18 +256,6 @@ function M.add_markers(list: {M.Marker})
     end
   end
   api.project_set({marks = p.marks, regions = p.regions} as types.ProjectChanges)
-end
-
---- The part of the sections extension that a format reads.
-local record Sections
-  list: function(): {M.Section}
-end
-
---- The song sections, when the sections extension is there; none when
---- it is not.
-function M.sections(): {M.Section}
-  local ok, sections = pcall(require as (function(string): Sections), "sections") as (boolean, Sections)
-  return ok and sections.list() or {}
 end
 
 --- The kind of device installed here that is `kind`, or nil.

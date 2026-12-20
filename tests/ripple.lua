@@ -125,6 +125,57 @@ test("a listener of edit.ripple gets the cut and the shift of each part and of t
   )
 end)
 
+--- The song of `song`, with 90 bpm from beat 8 and the regions Intro and
+--- Verse on the two halves of beats 0 to 16; a plan that swaps them; and
+--- the state of the clips, the tempo and the timeline as text.
+local function swap_song()
+  local a, b = song("off")
+  paw.tempo.set(8, 90)
+  paw.regions.add(0, 8, "Intro")
+  paw.regions.add(8, 8, "Verse")
+  api.undo_checkpoint()
+  local plan = { from = 0, to = 16, pieces = { { from = 8, to = 16 }, { from = 0, to = 8 } }, label = "swap" }
+  return plan, function() return layout(a) .. " | " .. layout(b) .. " | " .. paw.project.tempo .. " " .. timeline() end
+end
+
+test("paw.time.rearrange swaps two spans with their clips, regions and tempo, in one undo step", function()
+  local plan, state = swap_song()
+  local heard = {}
+  local handle = paw.on(
+    "edit.rearrange",
+    function(e) heard[#heard + 1] = string.format("%g %g %d", e.from, e.to, #e.pieces) end
+  )
+  T.after(function() paw.off(handle) end)
+  local before = state()
+  local report, why = paw.time.rearrange(plan)
+  eq(why, nil, "no refusal")
+  eq(
+    state(),
+    "b@4+4 a@8+4 | c@4+4 | 90 region Verse@0+8 region Intro@8+8 tempo 120@8 tempo 90@16",
+    "each span takes its clips, its region and its tempo to its new place"
+  )
+  eq(
+    report.pieces[1].words .. "; " .. report.pieces[2].words,
+    "2 clips on 2 parts and 1 region, with 90 bpm; 1 clip on 1 part and 1 region, with 120 bpm",
+    "the words of each piece"
+  )
+  paw.flush()
+  eq(table.concat(heard, ", "), "0 16 2", "one edit.rearrange")
+  keys("u")
+  eq(state(), before, "one u puts it all back")
+end)
+
+test("paw.time.rearrange changes nothing when a piece edge cuts a region, and names it", function()
+  local plan, state = swap_song()
+  paw.regions.add(6, 4, "Cross")
+  api.undo_checkpoint()
+  local before = state()
+  local report, why = paw.time.rearrange(plan)
+  eq(why, "the region Cross (bars 2 to 3) crosses the edge at 3.1.00", "the message")
+  eq(report.refused.name .. " " .. #report.pieces, "Cross 0", "the report names it")
+  eq(state(), before, "nothing changes")
+end)
+
 test("\\r goes through the ripple modes off, parts and all, and the status line shows the mode", function()
   song("off")
   local function status()

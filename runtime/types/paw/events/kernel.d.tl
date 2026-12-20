@@ -302,6 +302,13 @@ local record kernel
       nest: integer
    end
 
+   record Rearranged is Payload
+      from: number
+      to: number
+      pieces: {types.RearrangePiece}
+      nest: integer
+   end
+
    record Changes
       name: {string}
       id: {integer}
@@ -331,6 +338,7 @@ local record kernel
    lane_removed: events.Event<Item>
    cue_changed: events.Event<Cue>
    edit_ripple: events.Event<Rippled>
+   edit_rearrange: events.Event<Rearranged>
    device_added: events.Event<Item>
    device_changed: events.Event<Item>
    device_removed: events.Event<Item>

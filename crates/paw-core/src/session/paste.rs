@@ -255,7 +255,7 @@ impl Session {
     /// Put the clips of one row of a register on `part` from beat `at`. The
     /// copies of the pieces of one comp are a comp of their own, so that a
     /// note of the comp does not play on into a copy beside it.
-    fn paste_clips(&mut self, clips: &[ClipSnapshot], at: f64, part: Id) -> Result<()> {
+    pub(super) fn paste_clips(&mut self, clips: &[ClipSnapshot], at: f64, part: Id) -> Result<()> {
         let mut comps: Vec<(Id, Id)> = Vec::new();
         for snap in clips {
             let mut copy = snap.clone();

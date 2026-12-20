@@ -752,8 +752,8 @@ end
 
 --- Marks and regions (`paw.marks` and `paw.regions`: the `marks` and
 --- `regions` of the project), in beats; `project.meta.regions` as older versions of
---- this extension kept them; and the song sections, as regions each up to
---- where the next starts.
+--- this extension kept them. A song section is a region, so it goes out
+--- once, as a region.
 local function markers(root: Node, p: types.Project, ctx: Ctx)
   local function line(...: fmt.Token): Node
     return root:add(fmt.line(...))
@@ -785,15 +785,6 @@ local function markers(root: Node, p: types.Project, ctx: Ctx)
     n = n + 1
     line("MARKER", n, ctx.sec(r.start or 0), r.name or "", 1, colour(r.color), 1, "R", ctx.guid(), 0):quoted(3)
     line("MARKER", n, ctx.sec((r.start or 0) + (r.length or 0)), "", 1):quoted(3)
-  end
-  local parts = interop.sections()
-  for _, s in ipairs(parts) do
-    n = n + 1
-    line("MARKER", n, ctx.sec(s.start), s.name, 1, 0, 1, "B", ctx.guid(), 0):quoted(3)
-    line("MARKER", n, ctx.sec(s.finish), "", 1):quoted(3)
-  end
-  if #parts > 0 then
-    ctx.report:count("Sections written as regions (they come back as regions)", "sections", #parts)
   end
 end
 

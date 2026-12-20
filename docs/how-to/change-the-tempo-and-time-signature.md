@@ -40,7 +40,9 @@ song.
 
 The ruler marks a tempo change as `▾140` and a signature change as
 `‖7/8`. To see all the changes, type `:tempo.list`. To remove a change,
-put the cursor after it and type `:tempo.remove` or `:timesig.remove`.
+put the cursor in its bar and type `:tempo.remove` or `:timesig.remove`.
+If the bar has two changes, give the beat of the one to remove, as in
+`:tempo.remove 17.3`.
 
 To see the tempo as a curve under the ruler, press `zT`.
 

@@ -987,17 +987,16 @@ test("rpp: the tempo map goes out as TEMPOENVEX and comes back", function()
   near(paw.tempo.beats_to_seconds(clip.start), seconds, 1e-6, "and its time")
 end)
 
-test("rpp: sections go out as regions and note attributes are listed as left out", function()
+test("rpp: each region goes out once, and note attributes are listed as left out", function()
   local r = load()
-  paw.ext.load("extensions/sections")
   T.fresh()
   local t = paw.add_part({ name = "Strings" })
   local clip = t:add_clip({ start = 0, length = 8, notes = { { pitch = 60, start = 0, length = 1, velocity = 90 } } })
   local notes = clip:notes()
   notes[1].attr = paw.attr.m2("11.A")
   clip:set_notes(notes)
-  require("sections").add("Verse", 0)
-  require("sections").add("Chorus", 4)
+  paw.regions.add(0, 4, "Verse")
+  paw.regions.add(4, 4, "Chorus")
   paw.flush()
   local result = r.export(T.scratch .. "/sections.rpp")
   eq(
@@ -1005,15 +1004,12 @@ test("rpp: sections go out as regions and note attributes are listed as left out
     true,
     "attributes listed: " .. result.report:text()
   )
-  eq(
-    T.report_has(result.report, "Sections written as regions (they come back as regions)", "sections"),
-    true,
-    "sections listed"
-  )
   r.import(T.scratch .. "/sections.rpp")
-  local regions = paw.regions.list()
-  eq(regions[1].name .. " " .. regions[2].name, "Verse Chorus", "the sections are REAPER regions")
-  near(regions[1].length, 4, 1e-9, "a section runs to the next")
+  local regions = {}
+  for _, region in ipairs(paw.regions.list()) do
+    regions[#regions + 1] = string.format("%s@%g+%g", region.name, region.beat, region.length)
+  end
+  eq(table.concat(regions, " "), "Verse@0+4 Chorus@4+4", "each region comes back once from REAPER's regions")
 end)
 
 test("rpp: a note that plays across the edge of a comp keeps its length and is listed, as REAPER cuts it", function()

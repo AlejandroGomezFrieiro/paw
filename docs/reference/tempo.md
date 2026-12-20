@@ -39,12 +39,13 @@ The tempo and the time signature can change along the song, and the module is
 | `:tempo 96 here` | Set the tempo from the cursor. |
 | `:tempo by=-1` | Change the tempo at the start by -1 BPM. |
 | `:tempo.ramp` | Make the change at or before the cursor ramp to the next change. Again: hold. `:tempo.ramp off`: hold. |
-| `:tempo.remove`, `:tempo.remove 17` | Remove the change at or before the cursor, or at bar 17. |
+| `:tempo.remove`, `:tempo.remove 17`, `:tempo.remove 17.3` | Remove the change at the cursor, else the one change in the cursor's bar. `17`: the one change in bar 17. `17.3` or `@19.3`: the change at that beat. paw removes no change far from the place: with none there, the message names the nearest change before and after it, and with two in the bar, it names each. The message says what tempo plays on. |
+| `:tempo.move 85`, `:tempo.move 85 90.3` | Move the change at the cursor, or at the place after the bar, to bar 85. It takes the change as `:tempo.remove` does. The tempo at the start does not move. |
 | `:tempo.list` | List the tempo and time signature changes in a page, one change on each line. With one change only, the message line shows it. |
 | `:tempo.tap`, `<Space>Tt` | Tap again and again, in time, to set the tempo at the cursor. |
 | `:timesig 6/8` | Start 6/8 at the bar of the cursor. `:timesig 6/8 at 9`: at bar 9. |
 | `:timesig` | Show the time signature at the cursor. |
-| `:timesig.remove` | Remove the time signature change at the cursor, or at a bar. |
+| `:timesig.remove`, `:timesig.remove 9` | Remove the time signature change at the cursor or in its bar, or in bar 9. It takes the change as `:tempo.remove` does, and the message says what meter goes on. |
 
 A tempo is from 1 to 999 BPM.
 

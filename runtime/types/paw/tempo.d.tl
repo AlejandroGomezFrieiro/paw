@@ -10,6 +10,15 @@ local record Mark
   text: string
   kind: string
 end
+local record Change
+  beat: number
+  text: string
+end
+local record ChangeAsk
+  what: string
+  command: string
+  verb: string
+end
 local type Define = function(
   name: string, run: function(ctx: CommandModule.Context): (CommandModule.Result), opts?: CommandModule.Options
 )
@@ -17,6 +26,8 @@ local record M
   type SetOptions = SetOptions
   type Mark = Mark
   type Define = Define
+  type Change = Change
+  type ChangeAsk = ChangeAsk
   beats_to_seconds: function(beat: number): number
   seconds_to_beats: function(seconds: number): number
   is_bar_line: function(beat: number): boolean
@@ -37,6 +48,10 @@ local record M
   marks: function(from: number, to: number): {Mark}
   place: function(text?: CommandModule.Arg): number
   point_at: function(beat: number): types.TempoPoint
+  place_text: function(beat: number): string
+  tempo_changes: function(): {Change}
+  signature_changes: function(): {Change}
+  change_at: function(changes: {Change}, place: string, ask: ChangeAsk): Change, string
   describe: function(): {string}
   commands: function(command: Define)
 end

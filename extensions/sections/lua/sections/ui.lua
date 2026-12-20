@@ -118,8 +118,9 @@ command(
     local at = tonumber(ctx.args.at) or cursor.beat
     local function add(name)
       if name == "" then return end
-      local ok, err = pcall(S.add, name, at)
-      if not ok then paw.notify(tostring(err), "warn") end
+      local ok, made = pcall(S.add, name, at)
+      if not ok then return paw.notify(tostring(made), "warn") end
+      paw.notify(string.format("added the section %s, %s", made.name, paw.time.span(made.start, made.finish)))
     end
     if ctx.args[1] then return add(table.concat(ctx.args, " ")) end
     local here = S.at(at)
@@ -151,10 +152,16 @@ command(
   "section.remove",
   guarded(function(ctx)
     local s = target(ctx)
-    S.remove({ start = s.start })
-    paw.notify("removed section " .. s.name .. "; what was in it stays")
+    local before = S.remove({ start = s.start })
+    if before then
+      local bar = paw.time.bar_of(before.finish - 1e-6)
+      return paw.notify(
+        string.format("removed the section %s: %s runs to bar %d now, and the clips stay", s.name, before.name, bar)
+      )
+    end
+    paw.notify(string.format("removed the section %s, and the clips stay", s.name))
   end),
-  { desc = "Remove the section marker at the cursor, or a named one; the timeline stays as it is" }
+  { desc = "Remove the section at the cursor, or a named one: the section before runs on, and the clips stay" }
 )
 
 command(
@@ -181,39 +188,69 @@ end, {
   end,
 })
 
-command(
-  "section.move",
-  guarded(function(ctx)
-    local by = tonumber(ctx.args.by) or 1
-    by = by * (ctx.count or 1)
-    local s = A.move(target(ctx), by)
-    if s then cursor.set_beat(s.start) end
-  end),
-  { desc = "Move the section past the next one on every part: `section.move by=-1` past the one before" }
-)
+--- The section that a command of the arrange names: the words of its
+--- arguments, or the section at the cursor.
+local function named(ctx)
+  local list = {}
+  for _, w in ipairs(ctx.args) do
+    list[#list + 1] = tostring(w)
+  end
+  return S.need(#list > 0 and table.concat(list, " ") or nil)
+end
 
-command(
-  "section.duplicate",
-  guarded(function(ctx)
-    local copy
+--- Move: `section.move Bridge before=Breakdown`, `after=Outro`, `by=-1`;
+--- with `parts`, the clips and the lanes only.
+local function move(parts)
+  return guarded(function(ctx)
+    local opts = { before = ctx.args.before, after = ctx.args.after, parts = parts }
+    if not (opts.before or opts.after) then opts.by = (tonumber(ctx.args.by) or 1) * (ctx.count or 1) end
+    local s, text = A.move(named(ctx), opts)
+    if s then cursor.set_beat(s.start) end
+    paw.notify(text)
+  end)
+end
+
+command("section.move", move(false), {
+  desc = "Move the section with its tempo, meter, key, marks and regions: `section.move Bridge before=Breakdown`, `after=Outro`, `by=-1`; alone past the next one",
+})
+command("section.move!", move(true), {
+  desc = "Move only the clips and the lanes of the section: `section.move! Bridge before=Breakdown`",
+})
+
+local function duplicate(parts)
+  return guarded(function(ctx)
+    local copy, text
     for _ = 1, ctx.count or 1 do
-      copy = A.duplicate(target(ctx))
+      copy, text = A.duplicate(named(ctx), parts)
     end
     if copy then cursor.set_beat(copy.start) end
-  end),
-  { desc = "Repeat the section after itself on every part, pushing the rest along" }
-)
+    paw.notify(text)
+  end)
+end
 
-command(
-  "section.delete",
-  guarded(function(ctx)
-    local s = target(ctx)
-    keymap.setreg(A.delete({ start = s.start }), ctx.register)
+command("section.duplicate", duplicate(false), {
+  desc = "Repeat the section after itself on every part, with its tempo, meter and key, pushing the rest along",
+})
+command("section.duplicate!", duplicate(true), {
+  desc = "Repeat only the clips and the lanes of the section after itself",
+})
+
+local function delete(parts)
+  return guarded(function(ctx)
+    local s = named(ctx)
+    local value, text = A.delete({ start = s.start }, ctx.register, parts)
+    keymap.setreg(value, ctx.register)
     cursor.set_beat(s.start)
-    paw.notify("deleted section " .. s.name)
-  end),
-  { desc = "Delete the section from every part and close the gap; `section.put` puts it back elsewhere" }
-)
+    paw.notify(text)
+  end)
+end
+
+command("section.delete", delete(false), {
+  desc = "Delete the section from every part and close the gap; `section.put` puts it back elsewhere",
+})
+command("section.delete!", delete(true), {
+  desc = "Delete only the clips and the lanes of the section and close the gap of the parts",
+})
 
 command(
   "section.yank",
@@ -237,12 +274,19 @@ command(
   "section.put",
   guarded(function(ctx)
     local value = keymap.getreg(ctx.register)
-    local at = insert_point(not ctx.args.before)
+    local after = not ctx.args.before
+    local here = S.current()
+    local at = insert_point(after)
     local s
     for _ = 1, ctx.count or 1 do
       s = A.insert(value, at)
     end
     if s then cursor.set_beat(s.start) end
+    local name = value.sections and value.sections[1] and value.sections[1].name or "the register"
+    local where = here and ((after and "after " or "before ") .. here.name) or ("at bar " .. paw.time.bar_of(at + EPS))
+    paw.notify(
+      string.format("put %s %s: %s. The register holds no tempo, meter or key yet.", name, where, A.counted(value))
+    )
   end),
   {
     desc = "Insert the register after the section at the cursor on every part, pushing the rest along; `before=true` before it",
@@ -255,8 +299,11 @@ command(
     local after = ctx.args.after
     local function copy(s)
       local ok, err = pcall(function()
-        local new = A.copy({ start = s.start }, insert_point(after))
+        local here = S.current()
+        local where = here and ((after and "after " or "before ") .. here.name) or "at the cursor"
+        local new, text = A.copy({ start = s.start }, insert_point(after), where)
         if new then cursor.set_beat(new.start) end
+        paw.notify(text)
       end)
       if not ok then paw.notify(tostring(err), "warn") end
     end
@@ -329,7 +376,7 @@ keymap.textobject(
 keymap.group("<localleader>S", "sections", { view = "arrange" })
 amap("<localleader>Sa", "section.add", "Add a section at the cursor")
 amap("<localleader>Sr", "section.rename", "Rename the section")
-amap("<localleader>Sx", "section.remove", "Remove the section marker, keeping the timeline")
+amap("<localleader>Sx", "section.remove", "Remove the section: the section before runs on, and the clips stay")
 amap("<localleader>Ss", "section.goto", "Go to a section from the list")
 amap("<localleader>Sl", "section.list", "List the sections")
 amap(
@@ -369,50 +416,10 @@ amap(
 )
 amap("<localleader>Sc", "section.copy", "Insert a copy of a section before this one")
 
--- The ruler ---------------------------------------------------------------------------
-
--- On the theme's palette: a section is a quiet pill, the one at the cursor
--- lit in the colour of focus.
 local palette = paw.theme.palette
 paw.ui.hl("Section", { fg = palette.fg, bg = palette.raise })
 paw.ui.hl("SectionCurrent", { fg = palette.bg, bg = palette.accent, bold = true })
 paw.ui.hl("SectionEdge", { fg = palette.faint })
-
--- The sections are a row of the ruler, `sections`, under the bars: each
--- name where its section starts, the one at the cursor in `current`, and
--- the one at the left edge kept in sight after a `‹` when its start has
--- scrolled away. A click on a name goes to the section. The row shows
--- while there are sections. Styles: `section`, `current`.
-paw.ruler.row("sections", {
-  after = "bars",
-  sight = false,
-  styles = { section = "Section", current = "SectionCurrent" },
-  height = function() return #S.list() > 0 and 1 or 0 end,
-  marks = function(ctx)
-    local list, out = S.list(), {}
-    local current = S.current()
-    for i, s in ipairs(list) do
-      local style = current and current.index == i and ctx.styles.current or ctx.styles.section
-      -- The row's beats are the window's: they differ inside a subproject.
-      local after = ctx.here(s.finish)
-      local start = ctx.here(s.start)
-      if after > ctx.left and start < ctx.right and not (ctx.to and start >= ctx.to) then
-        out[#out + 1] = {
-          beat = start,
-          sign = "▍",
-          stays_to = after,
-          stays_sign = "‹",
-          label = s.name,
-          style = style,
-          kind = "section",
-          cmd = "section.goto " .. i,
-          text = "section " .. s.name,
-        }
-      end
-    end
-    return out
-  end,
-})
 
 --- A faint line down the parts in the column where each section starts: marks
 --- of the arrange view, which paw keeps and draws on each frame.

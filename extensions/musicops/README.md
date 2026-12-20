@@ -133,13 +133,14 @@ step up the scale.
 
 ### Key and scale
 
+musicops works in the song's key. The core's `:key` sets it, for example
+`:key D minor`, and `:key D minor at 17` writes a key change at bar 17
+([Harmony](../../docs/reference/harmony.md)). With no key set, musicops
+works in C major.
+
 | Command | Effect |
 | --- | --- |
-| `:key D minor`, `:musicops.key F# dorian` | sets the key. The default scale is major |
-| `:key D minor at 17` | writes a key change at bar 17, in one undo step |
-| `:key` | shows the key |
-| `:key off` | clears the key |
-| `:musicops.scales` | lists the scales |
+| `:musicops.scales` | lists the scales that `:key` knows |
 | `:musicops.lock`, `:musicops.lock on`, `gzL` | the scale lock, on or off |
 | `:musicops.apply <function> name=value ...` | applies a function of the module to the full clip that you edit (the clip of the piano roll, or the clip under the arrange cursor) |
 

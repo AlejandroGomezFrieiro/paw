@@ -472,16 +472,25 @@ function M.commands(command: TempoModule.Define)
       if not to then
         error("tempo.move: say where to, a bar (17) or a bar and beat (17.3)", 0)
       end
-      local from, index = M.point_at(a[2] and paw.tempo.place(a[2]) or paw.cursor.beat)
-      if index == 1 then
-        error("the start's tempo does not move", 0)
+      local place = a[2] and tostring(a[2]) or nil
+      local ask = {what = "tempo change", command = ":tempo.move " .. tostring(to), verb = "moves"}
+      local c, why = paw.tempo.change_at(paw.tempo.tempo_changes(), place, ask)
+      if not c then
+        local here = place and paw.tempo.place(place) or paw.cursor.beat
+        if paw.time.bar_floor(here + 1e-9) < 1e-9 and why:match("^no ") then
+          error("the start's tempo does not move", 0)
+        end
+        error(why, 0)
       end
+      local from = M.point_at(c.beat)
       local target = paw.tempo.place(to)
       M.move(from.beat, target, from.bpm)
-      paw.notify(string.format("%g bpm moved to %s", from.bpm, paw.time.format(target)))
+      paw.notify(
+        string.format("moved %s from %s to %s", c.text, paw.tempo.place_text(from.beat), paw.tempo.place_text(target))
+      )
     end,
     {
-      desc = "Move the tempo change at or before the cursor (or at a bar) to another bar: `tempo.move 17`, `tempo.move 17 9`",
+      desc = "Move the tempo change at the cursor or in its bar (or in a bar, or at a beat) to another place: `tempo.move 17`, `tempo.move 17 9.3`",
       label = "Move a tempo change",
     }
   )

@@ -13,6 +13,7 @@
 --     kept for this session, so pasting the clip back brings them;
 --   * a clip split, trimmed or lengthened: nothing moves;
 --   * a ripple: the core moved the curves with the clips (`edit.ripple`).
+--   * a rearrange: the core moved the curves with the time (`edit.rearrange`).
 --
 -- A copy knows its original by `clip.meta.utau_clip`, the id of the clip it
 -- was made from: every vocal clip carries its own id there, and the core
@@ -250,6 +251,12 @@ function M.rippled(event)
   end
 end
 
+--- A rearrange moved the time and the clips and curves with it
+--- (`edit.rearrange`, which comes after its edits and before their clip
+--- events): take note of where every vocal clip is now. Its copies have
+--- their curves already, and a clip in the time that went is forgotten.
+function M.rearranged() M.refresh() end
+
 local busy = false
 
 --- Bring the curves after the clip edits made since the last turn.
@@ -361,6 +368,7 @@ function M.attach()
   paw.on("part.*", on_part)
   paw.on("device.*", function(event) on_part(event, true) end)
   paw.on("edit.ripple", M.rippled)
+  paw.on("edit.rearrange", M.rearranged)
   paw.on("project.loaded", function()
     M.kept = {}
     M.refresh()

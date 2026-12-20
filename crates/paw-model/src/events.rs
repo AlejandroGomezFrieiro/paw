@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::model::rearrange::Piece;
 use crate::model::scope::ScopeKind;
 use crate::model::{Id, ScopeLevel};
 
@@ -671,6 +672,25 @@ pub struct Rippled {
     pub nest: Option<u64>,
 }
 
+/// A rearrange replaced the time from `from` to `to` of a timeline with
+/// the `pieces` of the old time, in a row from `from`
+/// (`paw.time.rearrange`). The time after `to` moved by the change of
+/// length. Without `nest` the timeline is the song, else the subproject
+/// `nest`. The kernel moved the clips and the lanes of each part of the
+/// timeline, and with the carry `all` its marks, regions, key changes and
+/// tempo map. An extension moves the data that it keeps in time in the
+/// same way. As with `edit.ripple`, the events of the clips that moved
+/// come later in the delivery.
+#[derive(Debug, Clone, Serialize)]
+pub struct Rearranged {
+    pub from: f64,
+    pub to: f64,
+    /// @type {types.RearrangePiece}
+    pub pieces: Vec<Piece>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nest: Option<u64>,
+}
+
 /// Each event of the kernel, by its name, with its payload.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "name", content = "payload")]
@@ -716,6 +736,8 @@ pub enum KernelEvent {
     CueChanged(Cue),
     #[serde(rename = "edit.ripple")]
     Rippled(Rippled),
+    #[serde(rename = "edit.rearrange")]
+    Rearranged(Rearranged),
     #[serde(rename = "device.added")]
     DeviceAdded(Item),
     #[serde(rename = "device.changed")]
@@ -843,7 +865,7 @@ impl KernelEvent {
             E::DeviceRemoved(item) => ("device.removed", item),
             E::Changed(_) | E::ProjectChanged(_) | E::ProjectLoaded(_) | E::ProjectSaved(_) | E::PartAdded(_) |
             E::PartChanged(_) | E::PartRemoved(_) | E::PartMoved(_) | E::PartCopied(_) | E::ChainCopied(_) |
-            E::ClipCopied(_) | E::NestCopied(_) | E::CueChanged(_) | E::Rippled(_) | E::DeviceReady(_) | E::DeviceStopped(_) | E::DeviceLoadsDropped(_) |
+            E::ClipCopied(_) | E::NestCopied(_) | E::CueChanged(_) | E::Rippled(_) | E::Rearranged(_) | E::DeviceReady(_) | E::DeviceStopped(_) | E::DeviceLoadsDropped(_) |
             E::DeviceInvalid(_) | E::DeviceStateApplied(_) | E::ParamTouched(_) | E::TransportChanged(_) |
             E::TransportPlay(_) | E::TransportStop(_) | E::TransportSeek(_) | E::TransportRecord(_) |
             E::TransportRecorded(_) | E::TransportLost(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |

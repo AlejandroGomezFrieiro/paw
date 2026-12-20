@@ -762,6 +762,7 @@ local record api
    textbuf_splice: function(buffer: integer, r0: integer, c0: integer, r1: integer, c1: integer, text: string): integer, integer
    textbuf_state: function(buffer: integer): types.TextState
    textbuf_word: function(buffer: integer, window: integer, around: boolean, big: boolean): types.TextWord
+   time_rearrange: function(plan: types.RearrangePlan): types.Rearranged
    timer_start: function(ms: number, repeat_: boolean, func: function(), idle?: boolean): integer
    timer_stop: function(id: integer)
    toml_decode: function(text: string): any, string

@@ -57,6 +57,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `nest.copied` | `{ nest, name, origin }` | the first edit of a subproject from a project folder outside the song (`:import`) made it the song's own |
 | `lane.added`, `lane.changed`, `lane.removed` | `{ id, part }` | an automation lane |
 | `edit.ripple` | `{ from, by, part, nest }` | a ripple moved what follows a stretch of time that went or came (`paw.opt.ripple`, `:d!`). Each thing at or after `from` moved by `by` beats, and when `by` is below 0, the time from `from + by` to `from` went. With `part`, the clips and the automation of that part moved, in the beats of the part. Without `part`, the marks, the regions and the tempo map of the song moved, or of the subproject `nest`. An extension moves the data that it keeps in time in the same way. The ripple events of a delivery come before its other events |
+| `edit.rearrange` | `{ from, to, pieces, nest }` | a rearrange (`paw.time.rearrange`, a move of a section) put the spans of old time in `pieces` (`{ from, to }` each) in a row from `from`, in place of the time from `from` to `to`. The time after `to` moved by the change of length. The clips and the automation of each part moved, and with them the marks, the regions, the key changes and the tempo map of the song, or of the subproject `nest`. An extension moves the data that it keeps in time in the same way. It comes before the clip events of its delivery |
 | `cue.changed` | `{ part }` | the clips off the timeline of a part, which cues play ([About cues](../explanation/about-cues.md)) |
 | `edit.before` | `{ changes }` | a turn edited the project, and the edit will become an undo step. `changes` is a list of `{ name, payload }`: the events above that make the edit. A handler can refuse: paw then puts the project back as the turn found it. Edits of a handler join the step |
 | `edit.after` | `{ changes, state }` | paw made the step. `state` is its id in the undo tree. Edits made here are a separate edit |
@@ -125,6 +126,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `editor.opened` | `{ editor, clip }` | an editor of placement view opened a clip in its window | `paw.editor.opened` |
 | `exit` | `{}` | the program will stop | `paw.events.exit` |
 | `harmony.changed` | `{ provider }` | the chords that paw hears changed | `paw.harmony.changed` |
+| `key.changed` | `{ key }` | `:key` set or cleared the key of the song | `require("paw.harmony.keys").changed` |
 | `lanes.changed` | `{}` | the lanes shown (automation or takes) changed | `paw.lanes.changed` |
 | `lsp.analysis` | `{ clip, client }` | the analysis of a clip arrived from a language server | `paw.lsp.analysed` |
 | `lsp.status` | `{ client, status, document }` | a language server started, failed or stopped | `paw.lsp.status_changed` |
