@@ -1479,3 +1479,18 @@ test("roll frame: the key of the song on the edge of the chords row has a label 
   T.expect_screen("key_label-120", 120, 40, { rows = { 1, 6 } })
   T.keys(":roll.rulerrows<CR>")
 end)
+
+test("roll bars: :3 and 2| move the cursor of the roll, and the status line shows that cursor", function()
+  song()
+  open()
+  for _, case in ipairs({
+    { keys = ":3<CR>", tick = 8 * TPQ, shown = "cur 3.1.00" },
+    { keys = "2|", tick = 4 * TPQ, shown = "cur 2.1.00" },
+    { keys = "4|", tick = 12 * TPQ, shown = "cur 4.1.00" },
+    { keys = "|", tick = 0, shown = "cur 1.1.00" },
+  }) do
+    T.keys(case.keys)
+    eq(roll.tick, case.tick, case.keys .. " moves the cursor of the roll")
+    eq(T.screen(120, 40):find(case.shown, 1, true) ~= nil, true, case.keys .. ": the status line shows " .. case.shown)
+  end
+end)

@@ -129,6 +129,9 @@ local record Session
   count: integer
   removed: {Source}
   reading: string
+  --- The value typed after `<A-=>` in step input: it sets the length of
+  --- the note or chord just entered too, not only of the notes to come.
+  reading_pen: boolean
   named: boolean
   first: Drawn
   last: {Drawn}
@@ -969,6 +972,22 @@ local function repitch(to: {integer})
   end
   place()
   audition()
+end
+
+--- Move the last note entered in step input by `semitones` (times the
+--- count), and hear it: in a chord, the note added last.
+function M.last_pitch(semitones: integer)
+  if not begin() then
+    return
+  end
+  local n = take_count()
+  session.chord = nil
+  local to: {integer} = {}
+  for i, d in ipairs(session.pen) do
+    to[i] = d.pitch
+  end
+  to[#to] = util.clamp(to[#to] + semitones * n, 0, 127) as integer
+  repitch(to)
 end
 
 --- Move the notes being drawn by `semitones` (times the count), and hear
@@ -1981,10 +2000,8 @@ end
 --- the next notes, rests and inserts are that long.
 local function set_length(beats: number)
   roll():set_step(beats)
-  -- In step input, a caret (nothing entered yet) keeps no length: the
-  -- value is for the notes that come.
   local caret = session.step and session.pen[1].length <= EPS and not session.pen[1].source
-  if caret then
+  if caret or (session.step and not session.reading_pen) then
     changed()
     return
   end
@@ -2003,7 +2020,7 @@ end_reading = function(): boolean
   if not text then
     return true
   end
-  session.reading = nil
+  session.reading, session.reading_pen = nil, nil
   local value = text
   while value ~= "" and not length_of(value) do
     value = value:sub(1, -2)
@@ -2020,19 +2037,24 @@ end_reading = function(): boolean
 end
 
 --- Start typing a note value (`=`), or add a key to it: each key that
---- makes one sets the notes being drawn and the roll that long at once.
---- The value ends at the first key that cannot make it longer: that key
---- does its own work, with the digits after the value as its count. False
---- when no value is being typed.
-function M.length_key(char?: string): boolean
+--- makes one sets the roll that long at once, and the notes being drawn
+--- too. In step input the notes entered keep their length, as in a score
+--- editor: the value is for the notes to come, and with `pen` (`<A-=>`)
+--- for the last note or chord too. The value ends at the first key that
+--- cannot make it longer: that key does its own work, with the digits
+--- after the value as its count. False when no value is being typed.
+function M.length_key(char?: string, pen?: boolean): boolean
   if not session then
     return false
   end
   if not char then
     if begin() then
       session.count = nil
-      session.reading = ""
-      paw.notify("= a note value: 1 2 4 8 16 32 64 128, . dotted, t triplet")
+      session.reading, session.reading_pen = "", pen
+      paw.notify(
+        (pen and "<A-=> a note value for the last note and the next: " or "= a note value: ")
+          .. "1 2 4 8 16 32 64 128, . dotted, t triplet"
+      )
     end
     return true
   end

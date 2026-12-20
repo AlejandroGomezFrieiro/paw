@@ -1331,6 +1331,7 @@ pmap(
   "The last cell of this note, or of the next",
   inclusive
 )
+pmap("|", "cursor.bar", "Bar N", far)
 pmap("W", function(ctx: KeyContext) roll:to_bar(ctx.count or 1) end, "Next bar", motion)
 pmap("B", function(ctx: KeyContext) roll:to_bar(-(ctx.count or 1)) end, "Previous bar", motion)
 pmap("0", function() roll:set(nil, (roll:span())) end, "Start of the clip", motion)
@@ -2618,9 +2619,22 @@ for n = 2, 8 do
     "Add the " .. INTERVALS[n - 1] .. " in the key above the lowest note of the last chord"
   )
 end
-stepmap("#", function() drawing.pitch(1) end, "The last note up a semitone")
-stepmap("'", function() drawing.pitch(12) end, "The last note up an octave")
-stepmap(",", function() drawing.pitch(-12) end, "The last note down an octave")
+for _, lhs in ipairs({"#", "+"}) do
+  stepmap(lhs, function() drawing.last_pitch(1) end, "The last note up a semitone")
+end
+stepmap("-", function() drawing.last_pitch(-1) end, "The last note down a semitone")
+stepmap("'", function() drawing.last_pitch(12) end, "The last note up an octave")
+stepmap(",", function() drawing.last_pitch(-12) end, "The last note down an octave")
+stepmap(
+  "=",
+  function() drawing.length_key() end,
+  "The note value of the next notes and rests: =4 a beat, =8. dotted, =8t triplet"
+)
+stepmap(
+  "<A-=>",
+  function() drawing.length_key(nil, true) end,
+  "The note value of the last note or chord and of the next: <A-=>2 a half note"
+)
 stepmap("<A-c>", function() drawing.pick_chord() end, "A chord here: choose or type its symbol (c out of step input)")
 stepmap(
   "<A-C>",

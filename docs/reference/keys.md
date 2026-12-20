@@ -20,7 +20,7 @@ A command is a count, an operator, and a motion or a text object, e.g., `3>ic`, 
 | `W` `B` `E` | next, previous bar, the last cell of the bar | next, previous bar |
 | `0` `^` `$` | start of the project, first clip, end of the last clip | start of the clip, first note, end of the clip |
 | `gg` `G` | first, last part (`5G` part 5) | highest, lowest note |
-| `5\|` | bar 5 (also `:5`); in a scope with time, its bar 5 | |
+| `5\|` | bar 5 (also `:5`); in a scope with time, its bar 5 | bar 5 of the song in the clips edited (also `:5`) |
 | `@19\|` | bar 19 of the song, also in a scope with its own bars (also `:@19`) | |
 | `gP` | cursor to the playhead | |
 | `]'` `['` | next mark, the one before (marks only) | |
@@ -275,9 +275,10 @@ In visual mode, the same text object again takes in one more, so `vih` and then 
 | `c` to `b` | a note of that name in the key, the nearest to the note before; a count first: `4d` |
 | `C` to `B` | add that name above the last note or chord: `dFA` |
 | `<A-2>` to `<A-8>` | add the second to the octave in the key above the lowest note of the chord |
-| `+` `#` `-`, `'` `,` | the last note a semitone up, down; an octave up, down |
+| `+` `#` `-`, `'` `,` | the last note a semitone up, down; an octave up, down (in a chord, the note added last) |
 | `<A-c>` `<A-C>` `<A-e>` | the `c`, `C` and `e` of the pencil |
-| `=` and a value | the step: the length of the notes and rests that follow |
+| `=` and a value | the step: the length of the notes and rests that follow; the notes entered keep their length |
+| `<A-=>` and a value | the step, and the length of the last note or chord too |
 | `<Space>` | a rest of one step |
 | `<BS>` | take back what was entered last |
 | `I` (in step input) | back to drawing |
