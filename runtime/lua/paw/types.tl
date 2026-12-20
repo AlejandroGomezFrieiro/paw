@@ -448,12 +448,15 @@ local record types is base.Types, schema.Types
   --- `elapsed` and `processing` in milliseconds; `left_out` names devices
   --- that stopped during it, and modifiers that it played unchanged;
   --- `silenced` holds the devices that the engine silenced during it.
+  --- `skipped` holds each need that it played without (`missing=skip`).
   --- `parts` gives the peak of each part before the gain of the file, and
-  --- `soloed` the parts that are soloed in what it played.
+  --- `soloed` the parts that are soloed in what it played. `start` is the
+  --- beat of the song where it starts.
   record RenderResult
     path: string
     frames: integer
     seconds: number
+    start: number
     sample_rate: integer
     peak: number
     format: string
@@ -469,9 +472,21 @@ local record types is base.Types, schema.Types
     device_runs: integer
     device_sleeps: integer
     left_out: {string}
+    skipped: {SkippedNeed}
     silenced: {RenderSilenced}
     parts: {PartPeak}
     soloed: {integer}
+  end
+
+  --- A need that a render played without: a device that did not load, or
+  --- a sound that is not ready. `what` names it in words, `why` says why,
+  --- and `part`, `device` or `file` is where it is.
+  record SkippedNeed
+    what: string
+    why: string
+    part: integer
+    device: integer
+    file: string
   end
 
   --- Why the engine silenced a device in a render: it panicked, or it put
@@ -564,6 +579,7 @@ local record types is base.Types, schema.Types
     over_at: number
     clips: integer
     heard: boolean
+    quiet: {{number}}
   end
 
   --- What a measurement gives (`analysis::Analysis` with the parts' peaks,

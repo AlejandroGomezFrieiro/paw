@@ -3,6 +3,7 @@
 -- the message at the end, and the <Space>e keys. Loaded by tests/suite.lua.
 local T = ...
 local test, eq, keys = T.test, T.eq, T.keys
+local api = paw.api
 
 local folders = 0
 
@@ -377,9 +378,14 @@ test("an export names a part that plays clips and has no sound, in its message a
   local before = paw.export.last()
   keys(":export! mix.wav channels=stereo<CR>")
   local done = exported(before)
-  eq(done.message:match("; Bass plays clips and is silent %(see :copen%)$") ~= nil, true, done.message)
+  eq(
+    done.message:match("; :copen lists what it leaves out: 1 error %(Bass: plays 1 clip and has no sound in the file%)$")
+      ~= nil,
+    true,
+    done.message
+  )
   local list = paw.qf.current()
-  eq(list.title, "silent parts of the export", "the quickfix list of the silent parts")
+  eq(list.title, "what renders/mix.wav leaves out", "the quickfix list of what the file leaves out")
   local where = {}
   for i, e in ipairs(list.entries) do
     where[i] = e.address
@@ -389,6 +395,136 @@ test("an export names a part that plays clips and has no sound, in its message a
     { paw.address.part(s.bass.id) },
     "it holds the part with its address, not the muted Keys or a clip of rests"
   )
+end)
+
+--- The song of `song()`, with a plugin that this machine lacks on Bass and
+--- on the muted Keys, and a part Shaker whose clip plays a sound file that
+--- is not there, in bar `bar` (2 by default). Saved again in a folder of
+--- its own.
+local function song_with_missing_things(bar)
+  local s = song()
+  s.bass:add_device("gain")
+  s.keys:add_device("gain")
+  local wav = T.sine_wav(T.scratch .. "/shaker" .. folders .. ".wav", 2, 440)
+  local shaker = paw.add_part({ name = "Shaker" })
+  shaker:add_clip({ file = wav, start = ((bar or 2) - 1) * 4, length = 4 })
+  local path = T.json_copy(T.scratch .. "/missing" .. folders .. ".json")
+  local text = T.read_file(path)
+    :gsub('"kind": "gain"', '"kind": "clap:com.example.gone", "name": "Ghost Synth"')
+    :gsub("shaker%d+%.wav", "shaker-gone.wav")
+  T.write_file(path, text)
+  api.project_recover(path)
+  local dir = T.scratch .. "/missing" .. folders .. "/song"
+  paw.project.save(dir)
+  paw.flush()
+  return { dir = dir, bass = paw.part("Bass"), shaker = paw.part("Shaker") }
+end
+
+test("a plugin that is not installed and a sound file that is not there stop an export; missing=skip names each", function()
+  local s = song_with_missing_things()
+  local ghost = s.bass:devices()[2]
+  eq({ s.bass.name, s.shaker.name, ghost:get().status }, { "Bass", "Shaker", "missing" }, "the song")
+  local before = paw.export.last()
+  keys(":export! stop.wav channels=stereo<CR>")
+  local done = exported(before)
+  eq(io.open(s.dir .. "/renders/stop.wav"), nil, "no file")
+  eq(
+    done.message,
+    "stop.wav: render not started: Ghost Synth on Bass did not load (it is not installed), and 1 more:"
+      .. " missing=skip renders without them; 0 files written",
+    "the message names the first, not the plugin of the muted Keys"
+  )
+  local list = paw.qf.current()
+  local where = {}
+  for i, e in ipairs(list.entries) do
+    where[i] = { e.address, e.text }
+  end
+  eq(where, {
+    { paw.address.device(ghost.id), "Ghost Synth on Bass: it is not installed" },
+    { paw.address.part(s.shaker.id), "shaker-gone.wav on Shaker: the file is not there" },
+  }, "the quickfix list has each need at its address")
+
+  keys(":export! skip.wav channels=stereo missing=skip<CR>")
+  done = exported(done)
+  eq(#done.results, 1, "missing=skip writes the file")
+  eq(
+    done.message:match("; :copen lists what it leaves out: 2 errors %(Ghost Synth on Bass: it is not installed: the file plays without it%)$")
+      ~= nil,
+    true,
+    done.message
+  )
+  list = paw.qf.current()
+  eq({ list.title, #list.entries }, { "what renders/skip.wav leaves out", 2 }, "and lists each")
+end)
+
+test("an export waits only for the parts and the time of its file", function()
+  local s = song_with_missing_things(2)
+  local before = paw.export.last()
+  keys(":t/Drums/export! drums.wav channels=stereo<CR>")
+  local done = exported(before)
+  eq({ #done.results, #done.failed }, { 1, 0 }, "Ghost Synth on Bass and the file of Shaker are not in it: " .. done.message)
+  s.bass.mute = true
+  keys(":1export! bar1.wav channels=stereo<CR>")
+  done = exported(done)
+  eq({ #done.results, #done.failed }, { 1, 0 }, "a muted Bass and the clip of Shaker in bar 2 are not in bar 1: " .. done.message)
+end)
+
+test("a frozen part whose file is stale is named in the plan and when the export ends", function()
+  local s = song()
+  local clip = s.bass:clips()[1]
+  clip:set_notes({ { pitch = 45, start = 0, length = 1 } })
+  paw.freeze.freeze(s.bass, { wait = true })
+  local stale = "Bass is frozen and its file is stale: :freeze renders it again, :unfreeze plays the clips"
+  eq(plan("stems").notes, {}, "a freeze that is up to date is not named")
+  clip:set_notes({ { pitch = 45, start = 5, length = 2 } })
+  paw.flush()
+  local notes = plan("stems").notes
+  eq(notes[#notes], stale, "the plan names the stale freeze")
+  local before = paw.export.last()
+  keys(":2export! bar2.wav channels=stereo<CR>")
+  local done = exported(before)
+  eq(done.message:match("; :copen lists what it leaves out: 1 error %((.*)%)$"), stale, done.message)
+  eq(done.message:find("silent", 1, true), nil, "it does not say that Bass plays clips and is silent")
+  eq(paw.qf.current().entries[1].address, paw.address.part(s.bass.id), "the quickfix list goes to the part")
+end)
+
+test("a part with no sound for bars where its clips play notes is named when the export ends", function()
+  local s = song()
+  s.bass:add_clip({ start = 8, length = 16, notes = { { pitch = 45, start = 0, length = 16 } } })
+  api.lane_add(s.bass.id, { target = "volume", points = { { 0, -150 }, { 15.99, -150 }, { 16, 0 } } })
+  paw.flush()
+  local before = paw.export.last()
+  keys(":export! quiet.wav channels=stereo<CR>")
+  local done = exported(before)
+  local texts = {}
+  for _, e in ipairs(paw.qf.current().entries) do
+    texts[#texts + 1] = e.text
+  end
+  eq(texts, { "Bass: has no sound in bars 1-4, where its clips play notes" }, done.message)
+end)
+
+test("a provider whose work stalls for a minute is asked once to start it again, and the stop names its remedy", function()
+  T.start()
+  local asked = 0
+  paw.render.provide("test", {
+    pending = function() return { { what = "Pad: 1 phrase", state = "working" } } end,
+    limit = function() return 120 end,
+    remedy = ":test.restart starts it again",
+    stalled = function()
+      asked = asked + 1
+      return "test: started it again"
+    end,
+  })
+  T.after(function() paw.render.provide("test", nil) end)
+  local message
+  local wait = paw.render.when_ready({ start = 0, ["end"] = 4 }, function(m) message = m end)
+  T.after(function() wait:cancel() end)
+  T.advance(60100)
+  local said = paw.ui.messages()
+  eq({ asked, said[#said].text }, { 1, "test: started it again" }, "a minute without progress")
+  T.advance(120100)
+  eq(message, "render not started: Pad: 1 phrase is not ready (no progress for 120 s: :test.restart starts it again)", "its limit after the start")
+  eq(asked, 1, "once in a wait")
 end)
 
 test("an export plays only when each provider of sound is ready", function()
@@ -427,11 +563,13 @@ test("an export plays only when each provider of sound is ready", function()
       eq(#done.results, 1, row.what)
     elseif row.skip then
       eq(#done.results, 1, row.what)
-      local said = {}
-      for _, m in ipairs(paw.ui.messages()) do
-        said[m.text] = true
-      end
-      eq(said["Bass is not ready (the engine is missing): the render leaves it out"], true, row.what .. ": a warning")
+      eq(
+        done.message:match("; :copen lists what it leaves out: 1 error %(Bass: the engine is missing: the file plays without it%)$")
+          ~= nil,
+        true,
+        row.what .. ": " .. done.message
+      )
+      eq(paw.qf.current().entries[1].address, paw.address.part(s.bass.id), row.what .. ": the part in the list")
     else
       eq(io.open(s.dir .. "/renders/" .. file), nil, row.what .. ": no file")
       eq(

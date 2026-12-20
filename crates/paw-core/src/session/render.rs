@@ -49,6 +49,7 @@ mod format;
 mod job;
 mod needs;
 mod returns;
+mod scope;
 mod span;
 mod thread;
 
@@ -58,6 +59,7 @@ pub(super) use job::Job;
 pub(crate) use needs::{Failed, Kind, Load, Look, Missing, Need, Preparation, Refusal, State};
 pub(crate) use span::{PartPeak, Progress, Ready, Span, Spans, Waits};
 use needs::PreparationStart;
+use scope::Scope;
 use job::{Ended, JobStart, Owner, Polled};
 use span::{SpanPart, SpanParts};
 use thread::{Encode, Plan, run};
@@ -189,6 +191,8 @@ struct BuiltEngine {
     target: SyncTarget,
     /// The devices that the sync gave a stand-in.
     deferred: Vec<Id>,
+    /// The devices that the sync could not make, with why.
+    unmade: Vec<(Id, paw_engine::device::LoadFailure)>,
     /// Every part that has a slot in the engine, the master included.
     parts: Vec<SpanPart>,
     /// The modifiers that the render plays unchanged, as messages.
@@ -435,10 +439,10 @@ impl Session {
             bail!("a device of the render is still loading");
         }
         let late = job.run_out();
-        self.warn_late(&late, Work::Render);
-        let Ended { result, unchanged: mut left_out, live, .. } = job.end();
+        job.left_out(self.late_words(&late, Work::Render));
+        let Ended { result, unchanged: mut left_out, skipped, live, .. } = job.end();
         left_out.extend(self.render_left_out(live));
-        result.map(|info| with_left_out(info, left_out))
+        result.map(|info| with_left_out(info, left_out, &skipped))
     }
 
     /// Serve the running render until it ends, and leave its end for
@@ -450,7 +454,7 @@ impl Session {
         self.prepare(job.waits_mut(), true);
         if job.waits_mut().preparation().is_none() {
             let late = job.run_out();
-            self.warn_late(&late, Work::Render);
+            job.left_out(self.late_words(&late, Work::Render));
         }
         self.render_job = Some(job);
     }
@@ -458,17 +462,39 @@ impl Session {
     /// Tell of each plugin that still worked when the time to get ready
     /// was over: the `work` went on with it as it was.
     pub(crate) fn warn_late(&mut self, late: &[Id], work: Work) {
-        for id in late {
-            let kind = self.doc.project.device(*id).map_or("", |d| d.kind.as_str());
-            let name = self.device_name(kind);
-            let warning = match work {
-                Work::Render => format!(
-                    "{name} was still busy when the render went on without it, so the file may miss some of its sound: export again with settle=30 to wait longer for it"
-                ),
-                Work::Measure => format!("{name} was still busy when the measurement went on"),
-            };
-            self.doc.warnings.push(warning);
+        let words = self.late_words(late, work);
+        self.doc.warnings.extend(words);
+    }
+
+    /// Tell of each plugin that still worked when the time of the render
+    /// to get ready was over, with what the render left out: the message
+    /// at its end names it, with its file.
+    fn render_late(&mut self, late: &[Id]) {
+        let words = self.late_words(late, Work::Render);
+        if let Some(job) = self.render_job.as_mut() {
+            job.left_out(words);
         }
+    }
+
+    /// The words of each device of `late` that the `work` went on without.
+    fn late_words(&self, late: &[Id], work: Work) -> Vec<String> {
+        late.iter()
+            .map(|id| {
+                let project = &self.doc.project;
+                let kind = project.device(*id).map_or("", |d| d.kind.as_str());
+                let part = project.find_device(*id).and_then(|(part, _)| project.part(part)).map(|p| p.name.clone());
+                let name = match part {
+                    Some(part) => format!("{} on {part}", self.device_name(kind)),
+                    None => self.device_name(kind),
+                };
+                match work {
+                    Work::Render => format!(
+                        "{name} was still busy when the render went on without it, so the file may miss some of its sound: export again with settle=30 to wait longer for it"
+                    ),
+                    Work::Measure => format!("{name} was still busy when the measurement went on"),
+                }
+            })
+            .collect()
     }
 
     /// Move the preparations of the measurements on, and serve what their
@@ -644,7 +670,11 @@ impl Session {
         let stops = start_stops(project, built.mirror.map(), opts, sample_rate);
         let mut devices: Vec<(Id, paw_engine::DeviceSlot)> = built.mirror.map().device_slots().iter().map(|(id, slot)| (*id, *slot)).collect();
         devices.sort_unstable_by_key(|(id, _)| *id);
-        let BuiltEngine { engine, handle, live, mirror, target, deferred, unchanged, parts } = built;
+        let BuiltEngine { engine, handle, live, mirror, target, deferred, mut unmade, unchanged, parts } = built;
+        let scope = Scope::of(project, &parts, (opts.start, opts.end.unwrap_or_else(|| project.end())));
+        let failed = scope.failed_devices(project, |device| self.device_failure(device));
+        unmade.retain(|(id, _)| !failed.iter().any(|(other, _)| other == id));
+        unmade.extend(failed);
         let mut preparation = Preparation::new(PreparationStart {
             project: project.clone(),
             mirror,
@@ -654,6 +684,8 @@ impl Session {
             target,
             bell,
             deferred,
+            unmade,
+            scope,
             fits,
         });
         self.name_needs(&mut preparation);
@@ -800,6 +832,7 @@ impl Session {
         let mut ctx = self.sync_ctx(Some(&mut live), target.clone());
         mirror.bring(project.clone(), &mut ctx, &mut send, &mut Vec::new());
         let deferred = mirror.take_deferred();
+        let unmade = mirror.take_failed();
         let mapper = mirror.map();
         let unchanged = self.unchanged(project, mapper);
         let beats = (opts.start, opts.end.unwrap_or_else(|| project.end()));
@@ -809,7 +842,7 @@ impl Session {
             .map(|(id, slot)| SpanPart { id: *id, slot: *slot, clips: playing_clips(project, *id, beats), heard: !mapper.silent(*id) })
             .collect();
         parts.sort_unstable_by_key(|part| part.id);
-        Ok(BuiltEngine { engine, handle, live, mirror, target, deferred, parts, unchanged })
+        Ok(BuiltEngine { engine, handle, live, mirror, target, deferred, unmade, parts, unchanged })
     }
 
     /// Ask the running render to stop. It leaves no file behind. Returns
@@ -862,7 +895,7 @@ impl Session {
             return prepared;
         }
         let Polled { asked, progress, ended, late } = job.poll(stepped, self.clock.now);
-        self.warn_late(&late, Work::Render);
+        self.render_late(&late);
         if let Some(progress) = progress {
             self.doc.emit(E::RenderProgress(progress));
         }
@@ -870,7 +903,7 @@ impl Session {
             return asked;
         }
         let job = self.render_job.take().expect("checked above");
-        let Ended { result, unchanged: mut left_out, refusal, live, owner, cancelled, file } = job.end();
+        let Ended { result, unchanged: mut left_out, skipped, refusal, live, owner, cancelled, file } = job.end();
         left_out.extend(self.render_left_out(live));
         match owner {
             Some(Owner::Bake(task, target)) => {
@@ -892,7 +925,7 @@ impl Session {
         }
         let path = file.path().to_path_buf();
         let event = match result {
-            Ok(info) => E::RenderDone(with_left_out(info, left_out)),
+            Ok(info) => E::RenderDone(with_left_out(info, left_out, &skipped)),
             Err(_) if cancelled => E::RenderCancelled(RenderEnd { path, error: None, needs: Vec::new() }),
             Err(err) => E::RenderFailed(RenderEnd {
                 path,
@@ -929,12 +962,18 @@ fn start_stops(project: &Project, map: &Mapper, opts: &RenderOpts, sample_rate: 
     stops
 }
 
-/// A render's answer with what it had to leave out, if anything.
-fn with_left_out(mut info: Value, left_out: Vec<String>) -> Value {
-    if !left_out.is_empty()
-        && let Value::Object(map) = &mut info
-    {
-        map.insert("left_out".into(), json!(left_out));
+/// A render's answer with what it had to leave out, if anything: the
+/// messages in `left_out`, and each need that it played without in
+/// `skipped`, with its address.
+fn with_left_out(mut info: Value, left_out: Vec<String>, skipped: &[Failed]) -> Value {
+    if let Value::Object(map) = &mut info {
+        if !left_out.is_empty() {
+            map.insert("left_out".into(), json!(left_out));
+        }
+        if !skipped.is_empty() {
+            let skipped: Vec<crate::events::NeedFailed> = skipped.iter().map(Failed::to_event).collect();
+            map.insert("skipped".into(), json!(skipped));
+        }
     }
     info
 }
@@ -1009,12 +1048,15 @@ mod tests {
         s.session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
         s.values.busy.store(true, Ordering::Relaxed);
         let dir = render_until_it_asks(&mut s, &waiter, 0.0);
-        s.session.render_wait().unwrap();
+        let info = s.session.render_wait().unwrap();
         assert!(dir.path().join("mix.wav").exists());
+        let part = s.session.doc.project.part(s.part).unwrap().name.clone();
         assert_eq!(
-            s.session.doc.warnings,
-            ["Late was still busy when the render went on without it, so the file may miss some of its sound: export again with settle=30 to wait longer for it"]
+            info["left_out"],
+            json!([format!("Late on {part} was still busy when the render went on without it, so the file may miss some of its sound: export again with settle=30 to wait longer for it")]),
+            "the render names it in what it left out"
         );
+        assert!(s.session.doc.warnings.is_empty(), "and not later, in a warning of no render: {:?}", s.session.doc.warnings);
     }
 
     #[test]
@@ -1026,12 +1068,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let opts = RenderOpts { end: Some(1.0), tail: 0.0, settle: 0.0, ..Default::default() };
         s.session.render_start(&dir.path().join("mix.wav"), &opts).unwrap();
+        s.session.doc.events.clear();
         s.session.render_poll();
         assert!(!s.session.rendering(), "the render ended in the poll");
         assert!(dir.path().join("mix.wav").exists());
-        assert_eq!(
-            s.session.doc.warnings,
-            ["Late was still busy when the render went on without it, so the file may miss some of its sound: export again with settle=30 to wait longer for it"]
-        );
+        let done = s.session.doc.events.iter().find_map(|e| match &e.event {
+            E::RenderDone(info) => Some(info.clone()),
+            _ => None,
+        });
+        let said = done.expect("render.done")["left_out"][0].as_str().unwrap_or_default().to_owned();
+        assert!(said.starts_with("Late on ") && said.contains("was still busy when the render went on"), "{said}");
     }
 }

@@ -15,7 +15,8 @@ use crate::jobs::Handle;
 use crate::model::Id;
 use crate::session::files_watch::OwnFile;
 use crate::session::freezing::Target;
-use super::needs::Refusal;
+use super::Work;
+use super::needs::{Failed, Refusal};
 use super::span::{Progress, Waits};
 use crate::sync::LiveDevices;
 
@@ -92,6 +93,8 @@ pub(super) struct Ended {
     /// The modifiers that it played unchanged and the needs that it played
     /// without, as messages.
     pub(super) unchanged: Vec<String>,
+    /// The needs that it played without.
+    pub(super) skipped: Vec<Failed>,
     /// The needs that failed, when they stopped the render.
     pub(super) refusal: Option<Refusal>,
     /// The main-thread side of its devices.
@@ -204,13 +207,20 @@ impl Job {
 
     /// What the render leaves once its job ended: [`Self::poll`] said so,
     /// or [`Self::run_out`] waited for it.
+    /// Add what the render plays without to what it tells at its end.
+    pub(super) fn left_out(&mut self, words: impl IntoIterator<Item = String>) {
+        self.unchanged.extend(words);
+    }
+
     pub(super) fn end(mut self) -> Ended {
         let result = job_result(&self);
         let mut unchanged = std::mem::take(&mut self.unchanged);
-        unchanged.extend(self.waits.take_left_out());
+        let skipped = self.waits.take_skipped();
+        unchanged.extend(skipped.iter().map(|need| need.left_out(Work::Render)));
         Ended {
             result,
             unchanged,
+            skipped,
             refusal: self.waits.take_refusal(),
             live: self.waits.take_live(),
             owner: self.owner.take(),

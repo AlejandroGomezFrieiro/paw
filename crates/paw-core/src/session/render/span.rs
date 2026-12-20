@@ -26,7 +26,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::Channels;
-use super::needs::{Preparation, Refusal};
+use super::needs::{Failed, Preparation, Refusal};
 use crate::clock::Agenda;
 use crate::model::Id;
 use crate::session::statelanes::{self, Settle, Settling, Stop};
@@ -206,7 +206,7 @@ pub(super) fn sides(parts: SpanParts) -> (Span, Waits) {
     let waits = Waits {
         live: Some(live),
         preparation: Some(Box::new(preparation)),
-        left_out: Vec::new(),
+        skipped: Vec::new(),
         refusal: None,
         stops,
         asks,
@@ -267,48 +267,95 @@ pub(crate) struct PartPeak {
     pub(crate) over_at: Option<f64>,
     pub(crate) clips: usize,
     pub(crate) heard: bool,
+    /// Each stretch of [`QUIET_SECONDS`] or more where the part stayed
+    /// under [`QUIET_DB`]: from and to, in seconds from the start of the
+    /// span.
+    pub(crate) quiet: Vec<[f64; 2]>,
+}
+
+/// The level under which a part is quiet, in dBFS.
+const QUIET_DB: f32 = -60.0;
+/// The shortest stretch under [`QUIET_DB`] that a part tells of.
+const QUIET_SECONDS: f64 = 4.0;
+
+/// What the meter of one part read: its peak and where, where it first
+/// went over full scale, and its quiet stretches, in frames of the span.
+#[derive(Clone, Default)]
+struct Reading {
+    peak: f32,
+    peak_at: usize,
+    over: Option<usize>,
+    quiet_from: Option<usize>,
+    quiet: Vec<(usize, usize)>,
 }
 
 /// The readings of the meters of the parts of a span as it plays. Each
 /// reading is the peak of the last block or the falling hold of an earlier,
 /// higher one: the largest reading is the part's peak, in its own block.
-struct Meters(Vec<(f32, usize, Option<usize>)>);
+struct Meters {
+    readings: Vec<Reading>,
+    /// The frame of the span where the last block that was read ended.
+    last: usize,
+    /// The fewest frames of a quiet stretch that counts.
+    shortest: usize,
+}
 
 impl Meters {
-    fn new(parts: &[SpanPart]) -> Self {
-        Self(vec![(0.0, 0, None); parts.len()])
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a few seconds of frames")]
+    fn new(parts: &[SpanPart], rate: u32) -> Self {
+        Self { readings: vec![Reading::default(); parts.len()], last: 0, shortest: (f64::from(rate) * QUIET_SECONDS) as usize }
     }
 
     /// Read each meter after the block that ends at frame `at` of the span.
     /// A block is placed by its end, so that an over just after a bar line
     /// is not put in the bar before.
     fn read(&mut self, engine: &Engine, parts: &[SpanPart], at: usize) {
-        for (part, reading) in parts.iter().zip(self.0.iter_mut()) {
+        let quiet_level = 10f32.powf(QUIET_DB / 20.0);
+        let from = self.last;
+        for (part, reading) in parts.iter().zip(self.readings.iter_mut()) {
             let (left, right) = engine.shared().peak(part.slot);
             let level = left.max(right);
-            if level > reading.0 {
-                reading.0 = level;
-                reading.1 = at;
+            if level > reading.peak {
+                reading.peak = level;
+                reading.peak_at = at;
             }
-            if level > 1.0 && reading.2.is_none() {
-                reading.2 = Some(at);
+            if level > 1.0 && reading.over.is_none() {
+                reading.over = Some(at);
             }
+            if level <= quiet_level {
+                reading.quiet_from.get_or_insert(from);
+            } else if let Some(start) = reading.quiet_from.take() {
+                Self::keep_quiet(reading, start, from, self.shortest);
+            }
+        }
+        self.last = at;
+    }
+
+    fn keep_quiet(reading: &mut Reading, from: usize, to: usize, shortest: usize) {
+        if to.saturating_sub(from) >= shortest {
+            reading.quiet.push((from, to));
         }
     }
 
     #[expect(clippy::cast_precision_loss, reason = "a frame of a span")]
-    fn finish(self, parts: &[SpanPart], rate: u32) -> Vec<PartPeak> {
+    fn finish(mut self, parts: &[SpanPart], rate: u32) -> Vec<PartPeak> {
         let rate = f64::from(rate);
+        for reading in &mut self.readings {
+            if let Some(start) = reading.quiet_from.take() {
+                Self::keep_quiet(reading, start, self.last, self.shortest);
+            }
+        }
         parts
             .iter()
-            .zip(self.0)
-            .map(|(part, (peak, peak_at, over))| PartPeak {
+            .zip(self.readings)
+            .map(|(part, reading)| PartPeak {
                 id: part.id,
-                peak: level_db(peak),
-                peak_at: peak_at as f64 / rate,
-                over_at: over.map(|frame| frame as f64 / rate),
+                peak: level_db(reading.peak),
+                peak_at: reading.peak_at as f64 / rate,
+                over_at: reading.over.map(|frame| frame as f64 / rate),
                 clips: part.clips,
                 heard: part.heard,
+                quiet: reading.quiet.iter().map(|&(from, to)| [from as f64 / rate, to as f64 / rate]).collect(),
             })
             .collect()
     }
@@ -419,7 +466,7 @@ impl Span {
         let mut skip = self.latency;
         let mut played = 0u64;
         let mut stop = 0;
-        let mut meters = Meters::new(&self.parts);
+        let mut meters = Meters::new(&self.parts, self.sample_rate);
         while done < frames {
             if self.progress.cancelled() {
                 bail!("the render was cancelled");
@@ -511,8 +558,8 @@ pub(crate) struct Waits {
     /// The work that meets the needs of the span, until each need is met
     /// or one failed: the session moves it on (see [`super::needs`]).
     preparation: Option<Box<Preparation>>,
-    /// The needs that the span plays without (`missing=skip`), as messages.
-    left_out: Vec<String>,
+    /// The needs that the span plays without (`missing=skip`).
+    skipped: Vec<Failed>,
     /// The needs that failed, when they stopped the span.
     refusal: Option<Refusal>,
     /// Where the span stops for a state lane's state that the main thread
@@ -569,11 +616,11 @@ impl Waits {
 
     /// End the preparation: give the thread what it made, or stop the span
     /// for the needs that failed.
-    pub(crate) fn prepared(&mut self, outcome: std::result::Result<(Ready, Vec<String>), Refusal>) {
+    pub(crate) fn prepared(&mut self, outcome: std::result::Result<(Ready, Vec<Failed>), Refusal>) {
         self.preparation = None;
         let answer = match outcome {
-            Ok((ready, left_out)) => {
-                self.left_out = left_out;
+            Ok((ready, skipped)) => {
+                self.skipped = skipped;
                 Answer::Ready(Box::new(ready))
             }
             Err(refusal) => {
@@ -585,9 +632,9 @@ impl Waits {
         let _ = self.answers.send(answer);
     }
 
-    /// The needs that the span played without, as messages.
-    pub(super) fn take_left_out(&mut self) -> Vec<String> {
-        std::mem::take(&mut self.left_out)
+    /// The needs that the span played without.
+    pub(super) fn take_skipped(&mut self) -> Vec<Failed> {
+        std::mem::take(&mut self.skipped)
     }
 
     /// The needs that failed and stopped the span, if they did.

@@ -210,9 +210,25 @@ example `stop the export? 3 of 12 files are written, and they stay (y/n)`.
 `y` and `Enter` stop the whole queue, and the files that were written stay.
 An export of one file stops at once, and so does `:export.cancel`.
 
-When a part plays clips and has no sound in the files, for example
-because its instrument is muted, the message at the end names it, and the
-quickfix list `silent parts of the export` holds each such part.
+The message at the end also counts what the files leave out, and the
+quickfix list `what <file> leaves out` holds each of them, the errors
+first, for example `wrote mix.wav (0:04, peak -6.0 dB); :copen lists what
+it leaves out: 1 error (Bass: plays 2 clips and has no sound in the
+file)`. The list holds these:
+
+- A part that plays clips and has no sound in the files, for example
+  because its instrument is muted.
+- A part that has no sound for 4 seconds or more where its clips start
+  notes, for example `Bass: has no sound in bars 1-4, where its clips
+  play notes`.
+- A plugin or a sound file that the files play without, with
+  `missing=skip`.
+- A plugin that was still busy when the render went on without it, with
+  its part and the file.
+- A frozen part whose freeze is stale: its clips changed after the
+  freeze, so its file plays the old sound. The line says `Str Pad is
+  frozen and its file is stale: :freeze renders it again, :unfreeze plays
+  the clips`. The plan names such a part too, before the export starts.
 
 A freeze that was started renders between two files, and the export goes on
 after it. At the end, one message names the
@@ -665,23 +681,34 @@ again for the render. The status line counts what is ready, for example
 `exporting 3/12 Bass.wav getting ready 12/30`, and the file plays only
 when all of it is ready.
 
-A plugin that does not load, or a sound that isn't ready in time, stops
-the render before it writes anything. The message names the first one and
-counts the others, for example `render not started: Limiter on Bass did
-not load (it took more than 60 s), and 2 more: missing=skip renders without
-them`. A sound waits at most 120 seconds and a plugin at most 60 seconds
+A plugin that does not load, a plugin that isn't installed on this
+machine, a sound file that isn't there or can't be read, or a sound that
+isn't ready in time, stops the render before it writes anything. The
+message names the first one and counts the others, for example `render
+not started: Limiter on Bass did not load (it took more than 60 s), and 2
+more: missing=skip renders without them`, and the quickfix list holds
+each of them. A render waits only for the parts that it plays and the
+time of its file: a plugin of a muted part, or a sound file of a clip
+outside the time, doesn't stop it. A sound waits at most 120 seconds and a plugin at most 60 seconds
 when paw waits for the render, as `wait=true` does. In the background, a
 plugin has the time that its helper process gives it.
 
-With `missing=skip`, the render plays without them, and a warning names
-each of them.
+With `missing=skip`, the render plays without them, and the message at the
+end names each of them.
 
 An extension that makes sound, such as the singing of a vocal part, gives
 it to the render as a provider (`paw.render.provide`). The render gets
 ready until each provider has made its sound, and the status line counts
-the parts that it still waits for. A provider that can't make the sound
-stops the render, and the message names the part. With `missing=skip`,
-the render plays without that sound, and a warning names the part.
+the parts that it still waits for. A provider waits only for the parts
+and the time of the file. A provider that can't make the sound stops the
+render, and the message names the part. With `missing=skip`, the render
+plays without that sound, and the message at the end names the part.
+
+When a provider makes no progress for a minute, it can start its work again
+once by itself and say so, as the singing of `utau` does, or a message
+names what you can do about it, such as `:utau.restart`. A provider that
+makes no progress for its whole limit stops the render, and the message
+names the same remedy.
 
 ### Plugins in a render
 
