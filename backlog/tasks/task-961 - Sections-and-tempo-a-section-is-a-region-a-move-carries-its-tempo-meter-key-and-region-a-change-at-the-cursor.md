@@ -3,10 +3,10 @@ id: TASK-961
 title: >-
   Sections and tempo: a section is a region, a move carries its tempo, meter,
   key and region, a change at the cursor
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-20T11:31:00Z'
-updated_date: '2026-12-20T11:32:00Z'
+updated_date: '2026-12-20T16:33:00Z'
 labels:
   - agent:builder
   - sections
@@ -34,3 +34,9 @@ Build of ADRs 0236 and 0237. Design: backlog/docs/designs/sections-tempo-utau.md
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge d8e55c6e969c4c (2026-12-20), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

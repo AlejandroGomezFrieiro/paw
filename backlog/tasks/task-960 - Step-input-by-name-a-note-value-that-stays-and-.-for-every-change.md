@@ -1,10 +1,10 @@
 ---
 id: TASK-960
 title: Step input by name, a note value that stays, and . for every change
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-20T11:31:00Z'
-updated_date: '2026-12-20T11:32:00Z'
+updated_date: '2026-12-20T16:33:00Z'
 labels:
   - agent:builder
   - roll
@@ -32,3 +32,9 @@ Build of ADRs 0239 and 0241. Design: backlog/docs/designs/note-entry.md part 5, 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge 65e2af6eb86add (2026-12-20), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
