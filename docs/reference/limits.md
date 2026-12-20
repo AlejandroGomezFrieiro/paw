@@ -82,7 +82,7 @@ The limits page lists what paw does not do, and the known limits of what it does
   - Floats (help, pickers, pages) are not windows of a tab yet.
   - Each view draws its own window title bar (the winbar).
   - The project keeps a layout for each kind of seat (the graphical window, the terminal), not for each seat. Two terminals attached at the same time share one layout in the project, which is the layout of the terminal that saved it last.
-  - `:new` starts a new project. `:vnew` and `Ctrl-w n` open an empty window.
+  - `:new` starts a new project. `:vnew` and `Ctrl-w n` open an empty window, and `:enew` an empty text buffer in this window.
 - The quickfix list:
   - `:g/pattern/` and `:vimgrep` fill it. paw has no `:grep` that runs a program on the files of the project folder. `/` does not fill it.
   - `:cfdo` runs one time for each part, not for each file of the project folder.

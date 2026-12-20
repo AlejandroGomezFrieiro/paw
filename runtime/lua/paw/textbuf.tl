@@ -1859,8 +1859,27 @@ ex.g = global(false)
 ex.global = ex.g
 ex.v = global(true)
 ex.vglobal = ex.v
+--- `:w file` in an empty buffer of `:enew`: its lines go into the file.
+local function write_text(c: ExLine): boolean
+  local path = paw.files.path(c.args)
+  local lines: {string} = {}
+  for i = 1, c.t:count() do
+    lines[i] = c.t:line(i)
+  end
+  local ok, why = util.write_file(path, table.concat(lines, "\n") .. "\n")
+  if not ok then
+    paw.notify("cannot write " .. path .. ": " .. tostring(why), "error")
+    return true
+  end
+  paw.notify(string.format("wrote %s: %d line%s", path, #lines, #lines == 1 and "" or "s"))
+  return true
+end
+
 -- `:w file`, `:e name` and the like are the commands', not the buffer's.
 ex.w = function(c: ExLine): boolean
+  if c.args ~= "" and not c.ranged and c.buf.state.kind.name == "new" then
+    return write_text(c)
+  end
   if c.args ~= "" or c.ranged then
     return false
   end
@@ -2893,6 +2912,36 @@ ui().keybar.set(
 
 -- Lines typed after `:` in a text buffer are its own first.
 table.insert(commands.line_handlers, function(line: string): boolean return M.exec(line) end)
+
+--- A line of an empty buffer of `:enew`.
+local record NewLine is contracts.TextItem
+  text: string
+end
+
+-- An empty buffer of text, as Vim's `:enew` makes: `:w <file>` writes it.
+M.kind(
+  "new",
+  {
+    pattern = "^paw://new/(%d+)$",
+    gutter = false,
+    scratch = "an empty buffer is written to a file: `:w notes.txt`",
+    title = function(): string return "Empty buffer" end,
+    hint = "type, then `:w <file>` writes the lines to a file · `:q` closes",
+    read = function(): {NewLine}, string return {} end,
+    format = function(item: NewLine): {string} return {item.text} end,
+    parse = function(): Fields, string return {} end,
+  } as contracts.TextKind<NewLine, Fields>
+)
+
+local made_empty = 0
+commands.define(
+  "enew",
+  function(): contracts.CommandResult
+    made_empty = made_empty + 1
+    M.open("paw://new/" .. made_empty, {here = true})
+  end,
+  {desc = "Open an empty text buffer in the window, as Vim's `:enew`: `:w notes.txt` then writes it to a file"}
+)
 
 -- By name too, for completion and scripts; typed after `:` in a text buffer
 -- these lines are taken before they get here.

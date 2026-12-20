@@ -53,6 +53,18 @@ local function band()
   return drums, bass, pad
 end
 
+test(":enew opens an empty buffer in the window, and :w with a name writes its lines to that file", function()
+  start()
+  keys(":enew<CR>")
+  eq(table.concat(T.buffer_lines(), "|"), "", "an empty buffer")
+  keys("iverse<CR>chorus<Esc>:w<CR>")
+  eq(T.message(), "an empty buffer is written to a file: `:w notes.txt`", ":w with no name says how")
+  local path = T.scratch .. "/enew.txt"
+  keys(":w " .. path .. "<CR>")
+  eq(T.read_file(path), "verse\nchorus\n", "the lines are in the file")
+  eq(T.message(), "wrote " .. path .. ": 2 lines", "and said")
+end)
+
 test("deleting a part in paw://parts lists the lanes and clips that go with it", function()
   start()
   local _, bass = band()
