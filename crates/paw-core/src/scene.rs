@@ -608,6 +608,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn writes_while_a_role_is_open_are_its_cells_and_a_frontend_that_draws_it_gets_none() {
         let draw = |s: &mut Scenes| {
             let scene = Scene::new([10.0, 4.0]);
@@ -649,6 +650,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn nodes_put_into_a_plane_are_in_its_domain_with_their_cells_and_keep_the_order_drawn() {
         let mut s = building(20.0, 6.0);
         // A roll: beats along x from beat 4, two units a beat; pitches up,

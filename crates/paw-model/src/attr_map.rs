@@ -681,6 +681,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn a_delay_moves_a_note_its_end_and_its_keyswitch_by_seconds() {
         let plan = map(serde_json::json!({
             "default": "ks=C1",

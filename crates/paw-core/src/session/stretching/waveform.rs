@@ -163,6 +163,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn a_point_that_starts_a_hair_before_a_repeat_starts_it_and_reads_no_further() {
         let map = TempoMap::constant(120.0, 4, 4);
         let lead = 0.3f64.next_up();

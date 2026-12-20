@@ -872,6 +872,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn midi_1_messages_read() {
         let mut bytes = MAGIC.to_vec();
         let words = [
@@ -904,6 +905,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn long_gaps_take_several_clockstamps() {
         let notes = named(vec![note(0.0, 1.0, 60), note(100.0, 1.0, 60)]);
         let clip = decode(&encode(&notes, &[], 101.0).unwrap()).unwrap();
