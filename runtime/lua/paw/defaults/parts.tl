@@ -1111,8 +1111,14 @@ command(
       return
     end
     -- A count moves it that many places: `3<A-j>`.
-    local to = cursor.index() + (tonumber(ctx.args.by) or 1) * (ctx.count or 1)
-    part:move(math.floor(util.clamp(to, 1, #paw.routes.peers(part.id))))
+    local from = cursor.index()
+    local rows = #paw.routes.peers(part.id)
+    local to = math.floor(util.clamp(from + (tonumber(ctx.args.by) or 1) * (ctx.count or 1), 1, rows))
+    if to == from then
+      return paw.notify(part.name .. " is on row " .. from .. " of " .. rows .. " already", "warn")
+    end
+    part:move(to)
+    paw.notify(part.name .. " moved " .. (to > from and "down" or "up") .. " to row " .. to .. " of " .. rows)
   end,
   {desc = "Move the part down or up, by the count: `part.move by=-1`"}
 )

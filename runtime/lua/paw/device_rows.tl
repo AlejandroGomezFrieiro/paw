@@ -464,8 +464,16 @@ op(
     for _, id in ipairs(ids) do
       all = all and api.device_get(id).bypass
     end
+    local names: {string} = {}
     for _, id in ipairs(ids) do
-      objects.device(id).bypass = not all
+      local device = objects.device(id)
+      device.bypass = not all
+      names[#names + 1] = device.name
+    end
+    if #names > 0 then
+      local part = panel:part()
+      local listed = table.concat(names, ", ") .. (part and (" on " .. part.name) or "")
+      paw.notify(all and (listed .. " play again") or ("bypassed " .. listed))
     end
   end,
   "Bypass the devices, or let them play again",
