@@ -111,6 +111,10 @@ pub(crate) struct Ledger {
     /// The parts with a device that reads whole clips that was made apart
     /// from the sync, and is not given its clips yet.
     pub(super) deliver: HashSet<Id>,
+    /// The parts with a device that was made apart from the sync: the
+    /// lanes of its parameters were left out while it had no parameters,
+    /// and are built again at the next sync.
+    pub(super) relane: HashSet<Id>,
 }
 
 /// The part that plays MIDI input as if it were monitored, without the
@@ -238,9 +242,11 @@ impl Mapper {
     }
 
     /// Give the devices of part `part` that read whole clips the clips of
-    /// the part at the next sync: one was made apart from the sync.
+    /// the part at the next sync, and build its lanes again: one was made
+    /// apart from the sync.
     pub(super) fn deliver_clips_to(&mut self, part: Id) {
         self.ledger.deliver.insert(part);
+        self.ledger.relane.insert(part);
     }
 
     /// The peak `(left, right)` of the split or branch `node` of the chain
@@ -318,6 +324,7 @@ impl Ledger {
             expanded: HashMap::new(),
             remix: Vec::new(),
             deliver: HashSet::new(),
+            relane: HashSet::new(),
         }
     }
 
