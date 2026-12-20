@@ -254,6 +254,22 @@ fn a_project_folder_has_the_files_of_the_golden_file() {
     });
 }
 
+/// A save renames each file before the file that names it, and the project
+/// file last: a crash in the save leaves no name of a file that is not on
+/// the disk.
+#[test]
+fn a_save_renames_each_file_before_the_file_that_names_it() {
+    let dir = scratch("children-first");
+    let song = linked_song();
+    let layout = layout(&song, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
+    let written = commit(&dir, &layout, None, &OwnWrites::default()).unwrap().written;
+    assert_eq!(written.last().map(PathBuf::as_path), Some(Path::new(PROJECT_FILE)), "{written:?}");
+    let place: HashMap<&PathBuf, usize> = written.iter().enumerate().map(|(at, rel)| (rel, at)).collect();
+    for (at, rel, parent) in written.iter().enumerate().filter_map(|(at, rel)| Some((at, rel, parent_file(rel)?))) {
+        assert!(place[&parent] > at, "{} is renamed before {}", parent.display(), rel.display());
+    }
+}
+
 /// Save the project of the folder `from` into the folder `to`.
 fn save_as(from: &Path, to: &Path) -> Committed {
     let read = read(&Home::default(), from).unwrap();

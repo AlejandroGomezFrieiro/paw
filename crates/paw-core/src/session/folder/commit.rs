@@ -138,14 +138,15 @@ pub(crate) fn unused_place(dir: &Path, rel: &Path) -> PathBuf {
 }
 
 /// Write the files of `layout` into `dir` that are not there already as
-/// they are, the project file last, each written in full beside its place
-/// and then renamed over it, so a crash leaves each file old or new. Files
-/// paw wrote that the project does not use any more go to `unused/`, or are
-/// moved to where a file of the same bytes is wanted (a renamed part).
-/// The project file is renamed last, so that it is never newer than what
-/// it names, and the one before is kept as `project.toml.bak`, from which
-/// `:recover` puts a damaged one right. A folder that the moves leave
-/// empty is removed.
+/// they are, each written in full beside its place and then renamed over
+/// it, so a crash leaves each file old or new. The renames go from the
+/// deepest file to the file that names it ([`naming_depth`]), the project
+/// file last, so that a file on the disk never names a file that is not
+/// there. The project file before is kept as `project.toml.bak`, from
+/// which `:recover` puts a damaged one right. Then the files paw wrote
+/// that the project does not use any more go to `unused/`. A file of the
+/// same bytes as one that is wanted elsewhere (of a renamed part) is moved
+/// there first. A folder that the moves leave empty is removed.
 pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf>>, own: &OwnWrites) -> Result<Committed> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let mut done = Committed::default();
@@ -198,7 +199,11 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
     })
     .context("writing the project's files")?;
     let mut staged: Vec<PathBuf> = staged.into_iter().map(|(rel, _)| rel).collect();
-    staged.sort_by_key(|rel| rel.as_os_str() == PROJECT_FILE);
+    staged.sort_by_key(|rel| (rel.as_os_str() == PROJECT_FILE, std::cmp::Reverse(naming_depth(rel))));
+    if dir.join(GITATTRIBUTES_FILE).metadata().is_err() {
+        own.write(&dir.join(GITATTRIBUTES_FILE), GITATTRIBUTES.as_bytes())?;
+        done.written.push(GITATTRIBUTES_FILE.into());
+    }
     let mut touched_dirs = BTreeSet::new();
     for rel in &staged {
         let path = dir.join(rel);
@@ -235,10 +240,6 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
             }
             parent = p.parent();
         }
-    }
-    if dir.join(GITATTRIBUTES_FILE).metadata().is_err() {
-        own.write(&dir.join(GITATTRIBUTES_FILE), GITATTRIBUTES.as_bytes())?;
-        done.written.push(GITATTRIBUTES_FILE.into());
     }
     touched_dirs.insert(dir.to_path_buf());
     sync_dirs(&touched_dirs);

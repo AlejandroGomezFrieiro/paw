@@ -14,6 +14,7 @@ local cursor, transport = paw.cursor, paw.transport
 local keymap = paw.keymap
 local common = require("paw.defaults.common")
 local opening = require("paw.opening")
+local kernel = require("paw.events.kernel")
 local need_part, plain_folder = common.need_part, opening.plain_folder
 
 --- A text field of the project (`paw.api.project_get`).
@@ -201,6 +202,19 @@ local function saved_message(saved: string, note?: string)
     paw.notify(outside, "warn")
   end
 end
+
+--- Each save says how many files it moved to `unused/`: the project no
+--- longer reads them, and paw does not delete them.
+paw.on(
+  kernel.project_saved,
+  function(e: kernel.Saved)
+    local count = e.unused and #e.unused or 0
+    if count > 0 then
+      local files = count == 1 and "1 file" or string.format("%d files", count)
+      paw.notify(files .. " that the project no longer uses went to unused/")
+    end
+  end
+)
 
 --- Save the project, or write the file `ctx.args[1]`. With `bang`, a file
 --- of another program that is there is replaced with no plan first.

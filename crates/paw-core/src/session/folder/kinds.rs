@@ -280,6 +280,14 @@ pub(crate) fn parent_file(rel: &Path) -> Option<PathBuf> {
     })
 }
 
+/// How many files name the file at `rel` in turn, up to a file that no
+/// file names: 0 for `project.toml`, 4 for a clip file of a part of the
+/// song. A save renames the files with the most first, so that a file on
+/// the disk never names a file that is not there.
+pub(crate) fn naming_depth(rel: &Path) -> usize {
+    std::iter::successors(parent_file(rel), |parent| parent_file(parent)).count()
+}
+
 /// The folder of the nest that holds `rel` (`nests/<name>`, or
 /// `unused/nests/<name>`), or an empty path for a file of the song, and
 /// the path of `rel` in that folder.
