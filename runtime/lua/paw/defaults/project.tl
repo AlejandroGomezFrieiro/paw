@@ -15,6 +15,8 @@ local keymap = paw.keymap
 local common = require("paw.defaults.common")
 local opening = require("paw.opening")
 local kernel = require("paw.events.kernel")
+local qf = require("paw.qf")
+local address = require("paw.address")
 local need_part, plain_folder = common.need_part, opening.plain_folder
 
 --- A text field of the project (`paw.api.project_get`).
@@ -212,6 +214,58 @@ paw.on(
     if count > 0 then
       local files = count == 1 and "1 file" or string.format("%d files", count)
       paw.notify(files .. " that the project no longer uses went to unused/")
+    end
+  end
+)
+
+--- What the Problems list says of a lane folder that no `part.json` names.
+local function orphan_text(orphan: types.OrphanLane): string
+  local name = orphan.part and api.part_get(orphan.part).name or "a part"
+  return string.format(
+    "%s: %s holds a lane that part.json does not name (%d files): `:cfix` reads it into the part",
+    name,
+    orphan.folder,
+    orphan.files
+  )
+end
+
+qf.source(
+  "lanes",
+  function(): {qf.Item}
+    local out: {qf.Item} = {}
+    for _, orphan in ipairs(api.project_orphans()) do
+      local part = orphan.part
+      out[#out + 1] = {
+        address = part and address.part(part) or address.project(),
+        level = "warning",
+        text = orphan_text(orphan),
+        fix = part
+          and {
+            title = "Read " .. orphan.folder .. " into the part",
+            apply = function() api.lane_adopt(part, orphan.folder); qf.changed("lanes") end,
+          },
+      }
+    end
+    return out
+  end
+)
+--- At the open, say each lane folder that no `part.json` names: a save
+--- leaves it where it is, and `:cfix` reads it in.
+paw.on(
+  kernel.project_loaded,
+  function()
+    qf.changed("lanes")
+    local orphans = api.project_orphans()
+    if #orphans == 1 then
+      paw.notify(orphan_text(orphans[1]), "warn")
+    elseif #orphans > 1 then
+      paw.notify(
+        string.format(
+          "%d lane folders hold lanes that no part.json names: `:copen` lists them, `:cfix` reads them into their parts",
+          #orphans
+        ),
+        "warn"
+      )
     end
   end
 )

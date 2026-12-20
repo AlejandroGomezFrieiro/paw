@@ -235,6 +235,7 @@ impl super::Session {
         };
         let dir = crate::session::folder::dir_of(&file);
         let read = folder::read(&self.places.home, &dir)?;
+        self.opened.known.read_more(&dir, read.known);
         let project = self
             .in_place(read.project)
             .with_context(|| format!("{} cannot be loaded", dir.display()))?;

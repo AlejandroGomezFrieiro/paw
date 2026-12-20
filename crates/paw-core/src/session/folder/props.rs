@@ -9,7 +9,7 @@ use proptest::prelude::*;
 use serde_json::json;
 
 use super::tests::{canonical, files_of};
-use super::{Home, Layout, OwnWrites, PROJECT_FILE, SaveFolder, commit, files_to_save, layout, read, read_from};
+use super::{CommitScope, Home, Layout, OwnWrites, PROJECT_FILE, SaveFolder, commit, files_to_save, layout, read, read_from};
 use crate::model::{Clip, ClipContent, NestId, Note, Part, Project};
 use crate::session::project_files::MemoryFiles;
 
@@ -152,12 +152,12 @@ proptest! {
         let dir = scratch.path();
         let transport = json!({ "tempo": 1 });
         let lay = |project: &Project| layout(project, &transport, None, &SaveFolder::on_disk(dir, &Home::default())).expect("a layout");
-        commit(dir, &lay(&before), None, &OwnWrites::default()).expect("the first save");
+        commit(dir, &lay(&before), CommitScope::default(), &OwnWrites::default()).expect("the first save");
         let later = lay(&after);
         let ids: Vec<u64> = after.parts.iter().chain([&after.master]).map(|part| part.id()).collect();
         let parts: Vec<u64> = ids.iter().zip(&windows).filter(|(_, window)| **window).map(|(id, _)| *id).collect();
         let only = files_to_save(dir, &later, &window_files(&later, &parts, head));
-        let done = commit(dir, &later, Some(&only), &OwnWrites::default()).expect("the save of some files");
+        let done = commit(dir, &later, CommitScope { only: Some(&only), known: None }, &OwnWrites::default()).expect("the save of some files");
         let read = read(&Home::default(), dir).expect("the folder reads");
         prop_assert!(read.problems.is_empty(), "{:?}", read.problems);
         let (old, new) = (parts_by_id(&before), parts_by_id(&after));

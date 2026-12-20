@@ -12,8 +12,32 @@ pub(crate) struct Committed {
     pub unchanged: usize,
     /// Files moved in the folder, as a renamed part's are: (from, to).
     pub moved: Vec<(PathBuf, PathBuf)>,
-    /// Files the project does not use any more, now in `unused/`.
+    /// Files now in `unused/`: those that the project does not use any
+    /// more, and those that the session did not know and the save wrote
+    /// over.
     pub unused: Vec<PathBuf>,
+}
+
+/// Which files of a folder a commit writes and moves.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct CommitScope<'a> {
+    /// The files of the layout that the commit writes, by their path in the
+    /// folder: `None` for each file. With a set, no file moves to `unused/`.
+    pub only: Option<&'a BTreeSet<PathBuf>>,
+    /// The files of the folder that the session knows: the files that its
+    /// open read and the files that its saves wrote. `None` for each file
+    /// that paw manages in the folder.
+    pub known: Option<&'a BTreeSet<PathBuf>>,
+}
+
+impl CommitScope<'_> {
+    fn writes(&self, rel: &Path) -> bool {
+        self.only.is_none_or(|only| only.contains(rel))
+    }
+
+    fn knows(&self, rel: &Path) -> bool {
+        self.known.is_none_or(|known| known.contains(rel))
+    }
 }
 
 /// Every file under the folders paw writes, by its path in the folder.
@@ -143,20 +167,23 @@ pub(crate) fn unused_place(dir: &Path, rel: &Path) -> PathBuf {
 /// deepest file to the file that names it ([`naming_depth`]), the project
 /// file last, so that a file on the disk never names a file that is not
 /// there. The project file before is kept as `project.toml.bak`, from
-/// which `:recover` puts a damaged one right. Then the files paw wrote
-/// that the project does not use any more go to `unused/`. A file of the
-/// same bytes as one that is wanted elsewhere (of a renamed part) is moved
-/// there first. A folder that the moves leave empty is removed.
-pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf>>, own: &OwnWrites) -> Result<Committed> {
+/// which `:recover` puts a damaged one right. Then the files that the
+/// session knows and that the project does not use any more go to
+/// `unused/`, and a file that it does not know stays where it is. A file
+/// that it does not know and that the save writes over goes to `unused/`
+/// first. A file of the same bytes as one that is wanted elsewhere (of a
+/// renamed part) is moved there first. A folder that the moves leave empty
+/// is removed.
+pub(crate) fn commit(dir: &Path, layout: &Layout, scope: CommitScope<'_>, own: &OwnWrites) -> Result<Committed> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let mut done = Committed::default();
     let before = managed_files(dir);
-    let leaving: Vec<PathBuf> = if only.is_some() {
+    let leaving: Vec<PathBuf> = if scope.only.is_some() {
         Vec::new()
     } else {
         before
             .iter()
-            .filter(|p| !layout.files.contains_key(*p))
+            .filter(|p| !layout.files.contains_key(*p) && scope.knows(p))
             .cloned()
             .collect()
     };
@@ -168,8 +195,7 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
     }
     let mut staged = Vec::new();
     let mut gone = BTreeSet::new();
-    let wanted = |rel: &PathBuf| only.is_none_or(|o| o.contains(rel));
-    for (rel, bytes) in layout.files.iter().filter(|(rel, _)| wanted(rel)) {
+    for (rel, bytes) in layout.files.iter().filter(|(rel, _)| scope.writes(rel)) {
         let path = dir.join(rel);
         if std::fs::read(&path).is_ok_and(|old| &old == bytes) {
             done.unchanged += 1;
@@ -178,6 +204,9 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("creating {}", parent.display()))?;
+        }
+        if path.is_file() && !scope.knows(rel) {
+            done.unused.push(move_to_unused(dir, rel, own)?);
         }
         if !path.exists()
             && let Some(from) = by_bytes.get_mut(bytes).and_then(|list| list.pop())
@@ -223,14 +252,10 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
         touched_dirs.extend(dir.join(to).parent().map(Path::to_path_buf));
     }
     for rel in leaving.iter().filter(|r| !gone.contains(*r)) {
-        let place = unused_place(dir, rel);
-        if let Some(parent) = dir.join(&place).parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        own.rename(&dir.join(rel), &dir.join(&place))
-            .with_context(|| format!("moving {} to {}", rel.display(), place.display()))?;
-        done.unused.push(rel.clone());
-        touched_dirs.extend(dir.join(&place).parent().map(Path::to_path_buf));
+        done.unused.push(move_to_unused(dir, rel, own)?);
+    }
+    for rel in &done.unused {
+        touched_dirs.extend(dir.join(UNUSED_DIR).join(rel).parent().map(Path::to_path_buf));
     }
     for rel in leaving.iter() {
         let mut parent = rel.parent();
@@ -244,6 +269,18 @@ pub(crate) fn commit(dir: &Path, layout: &Layout, only: Option<&BTreeSet<PathBuf
     touched_dirs.insert(dir.to_path_buf());
     sync_dirs(&touched_dirs);
     Ok(done)
+}
+
+/// Move the file at `rel` in the folder `dir` to its place in `unused/`.
+/// Gives `rel`.
+fn move_to_unused(dir: &Path, rel: &Path, own: &OwnWrites) -> Result<PathBuf> {
+    let place = unused_place(dir, rel);
+    if let Some(parent) = dir.join(&place).parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    own.rename(&dir.join(rel), &dir.join(&place))
+        .with_context(|| format!("moving {} to {}", rel.display(), place.display()))?;
+    Ok(rel.to_path_buf())
 }
 
 /// The files of `layout` that a save of `paths` (paths in the folder `dir`)

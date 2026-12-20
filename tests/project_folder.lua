@@ -152,6 +152,30 @@ test(":w after a part is removed says how many files went to unused/", function(
   eq(T.exists(dir .. "/unused/parts/Bass/part.json"), true, "kept in unused/")
 end)
 
+test("a lane folder that no part.json names is a problem whose fix reads it into its part", function()
+  local _, bass = song()
+  local dir = folder("orphan")
+  paw.project.save(dir)
+  local notes, old = dir .. "/parts/Bass/lanes/Notes", dir .. "/parts/Bass/lanes/Old"
+  os.execute("mkdir -p '" .. old .. "/takes/1'")
+  for _, file in ipairs({ "lane.json", "takes/1/take.json", "takes/1/line.midi2" }) do
+    T.write_file(old .. "/" .. file, T.read_file(notes .. "/" .. file))
+  end
+  paw.project.load(dir)
+  paw.flush()
+  local said =
+    "Bass: parts/Bass/lanes/Old holds a lane that part.json does not name (3 files): `:cfix` reads it into the part"
+  eq(T.last_message(), said, "the open says it")
+  eq(#paw.qf.fed("lanes"), 1, "the Problems list has it")
+  T.keys(":w<CR>")
+  eq(T.exists(old .. "/takes/1/line.midi2"), true, "a save leaves it where it is")
+  T.keys(":cfix<CR>")
+  eq(#api.clip_list(bass), 2, "its clip is in the part")
+  eq(#paw.qf.fed("lanes"), 0, "no problem is left")
+  T.keys("u")
+  eq(#api.clip_list(bass), 1, "u takes it back")
+end)
+
 test("a renamed part's folder moves, and a removed clip's file goes to unused/", function()
   local _, bass = song()
   local dir = folder("unused")

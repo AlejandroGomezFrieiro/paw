@@ -128,3 +128,37 @@ impl ProjectFiles for MemoryFiles {
         self.files.keys().filter(|path| path.starts_with(rel) && *path != rel).map(|path| self.dir.join(path)).collect()
     }
 }
+
+/// The files of `fs` that a read reads, kept as it reads them.
+pub(crate) struct Recorded<'a> {
+    fs: &'a dyn ProjectFiles,
+    read: std::sync::Mutex<std::collections::BTreeSet<PathBuf>>,
+}
+
+impl<'a> Recorded<'a> {
+    pub(crate) fn new(fs: &'a dyn ProjectFiles) -> Self {
+        Self { fs, read: std::sync::Mutex::default() }
+    }
+
+    /// The files read so far in the folder `dir`, by their path in it.
+    pub(crate) fn read_in(&self, dir: &Path) -> std::collections::BTreeSet<PathBuf> {
+        let read = self.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        read.iter().filter_map(|path| path.strip_prefix(dir).ok()).map(Path::to_path_buf).collect()
+    }
+}
+
+impl ProjectFiles for Recorded<'_> {
+    fn read(&self, path: &Path) -> io::Result<Cow<'_, [u8]>> {
+        let bytes = self.fs.read(path)?;
+        self.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(folder::tidy(path));
+        Ok(bytes)
+    }
+
+    fn exists(&self, path: &Path) -> bool {
+        self.fs.exists(path)
+    }
+
+    fn files_under(&self, folder: &Path) -> Vec<PathBuf> {
+        self.fs.files_under(folder)
+    }
+}

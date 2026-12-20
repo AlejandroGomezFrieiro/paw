@@ -340,6 +340,7 @@ local record api
    lane_add: function(part: integer, opts: types.LaneOptions): integer
    lane_add_point: function(id: integer, beat: number, value: number)
    lane_add_state: function(id: integer, state: types.LaneState): integer
+   lane_adopt: function(part: integer, folder: string)
    lane_detach: function(lane: integer): types.LaneDetached
    lane_get: function(id: integer): types.Lane
    lane_list: function(part: integer): {types.Lane}
@@ -571,6 +572,7 @@ local record api
    project_mark_changed: function()
    project_mark_saved: function()
    project_new: function()
+   project_orphans: function(): {types.OrphanLane}
    project_pack: function(dir: string): types.PackPlan
    project_pack_cancel: function(): boolean
    project_pack_last: function(): types.PackEnded

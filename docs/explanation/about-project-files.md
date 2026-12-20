@@ -74,7 +74,8 @@ file is half old and half new, which means it is damaged. paw instead
 writes each new file next to its place, flushes it to the disk, and then
 renames it over the old file. A rename is atomic on the file system, so
 after a crash each file is either the complete old file or the complete new
-file. paw writes `project.toml` last, so it never names a file that is not
+file. paw renames each file before the file that names it, and
+`project.toml` last, so a file on the disk never names a file that is not
 complete.
 
 Before a save changes `project.toml`, paw keeps the old one as
@@ -93,11 +94,19 @@ When a file has the same bytes as a file that the save needs at another
 path, paw moves the file there, which is what happens when you rename a
 part.
 
+A save moves only the files that paw read when it opened the project, and
+the files that it wrote since. A file that you or another program put in a
+part folder stays where it is. If a lane folder in a part folder has no
+`part.json` that names it, the open tells you, and `:cfix` reads the lane
+into its part, because only you know whether the folder is a change that
+you want.
+
 ## Repeats share one file
 
-When you copy a part, the two clips have the same notes, so the project
-writes their notes to one file and both clips name it. When you change one
-of the two clips, it gets a file of its own at the next save.
+When you copy a clip in a part, the two clips have the same notes, so the
+part writes their notes to one file and both clips name it. When you change
+one of the two clips, it gets a file of its own at the next save. Two parts
+never share a file, so each part folder holds all of its own files.
 
 ## Files from outside the folder
 

@@ -104,7 +104,8 @@ song/
 - The entry of a clip names each clip file by its path in the folder. It names a
   file outside the folder by its full path, or from the home folder as
   `~/…`.
-- Clips with the same notes, controller moves and length share one file.
+- Clips of one part with the same notes, controller moves and length
+  share one file. Two parts never share a file.
 - Each clip of a link has `"link": "riff"` in its entry, and all the
   clips of the link name one file, `linked/notes/riff.midi2`, wherever
   their parts are. The file holds the notes and the controller moves of
@@ -309,7 +310,7 @@ places in the song. In commands and in the files, a subproject is a
 | --- | --- |
 | `:w song` | Save the project as the folder `song`. |
 | `:w song.json` | Also save the project as the folder `song`, and say so. |
-| `:w` | In the piano roll: write the file of the clip. In the devices view: write the files of the chain. Also the `part.json`, `lane.json`, `take.json` and `project.toml` of its part if they changed. Elsewhere: write all the files. |
+| `:w` | In the piano roll: write the file of the clip. In the devices view: write the files of the chain. Also the `part.json`, `lane.json`, `take.json` and `project.toml` of its part if they changed, each new file that one of them names, and the file that names each new file. It writes no file of another part, and its message names the parts that still have changes that aren't saved. Elsewhere: write all the files. |
 | `:wa`, `:wall` | Write all the files of the project. |
 | `:wq`, `:x`, `:wqa`, `:xa` | Write the project, then close the window or quit. |
 | `:ls` | Also list the files of the project. `+` marks a file that is different from the file on the disk. |
@@ -317,7 +318,9 @@ places in the song. In commands and in the files, a subproject is a
 - paw writes only the files that are different from the files on the
   disk.
 - paw writes each file next to its place, writes it to the disk, and
-  renames it over the old file. It writes `project.toml` last.
+  renames it over the old file. It renames a file before the file that
+  names it, for example a clip file before its `take.json`, and
+  `project.toml` last.
 - `:w` of a folder that has other files and no `project.toml` does not
   save, so name a folder inside it.
 - A name alone goes beside the folder of the project: `:w take2` makes the
@@ -325,8 +328,15 @@ places in the song. In commands and in the files, a subproject is a
 - paw keeps the `project.toml` before a save that changes it as
   `project.toml.bak`.
 - A file that the project does not use now goes to `unused/` at the same
-  path. A file that is there already stays, and the new one gets `-2`.
-  paw never deletes a file from `unused/`.
+  path, and the message of the save gives the count. A file that is there
+  already stays, and the new one gets `-2`. paw never deletes a file from
+  `unused/`.
+- A save moves only the files that paw read when it opened the project
+  and the files that it wrote since. Another file stays where it is. If a
+  save must write over such a file, the file goes to `unused/` first.
+- A lane folder in a part folder that no `part.json` names stays where it
+  is. The open says so and puts it in the Problems list (`:copen`), and
+  `:cfix` reads it into its part. `u` takes it back out.
 - A file with the same bytes as a new file moves to the place of the new
   file (a renamed part).
 - The project is saved when no file is different from the disk. An undo
@@ -334,8 +344,8 @@ places in the song. In commands and in the files, a subproject is a
 - After a save of the whole project, paw writes the undo history to the
   undo file in the state directory, not in the folder. See
   [Files that paw keeps](state-files.md#the-undo-file).
-- `:q` refuses to quit with changes that are not saved. `:q!` quits without
-  them.
+- `:q` refuses to quit with changes that are not saved, and it names the
+  parts that have them. `:q!` quits without them.
 
 ### JSON copies of a project
 

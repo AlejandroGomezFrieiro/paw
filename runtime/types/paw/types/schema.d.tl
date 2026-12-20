@@ -4109,6 +4109,17 @@ local record schema
     r1: integer
   end
 
+  --- A lane folder in a part folder that the open did not read, because no
+  --- `part.json` names it, as `paw.api.project_orphans` lists it.
+  record OrphanLane
+    --- The count of files in it.
+    files: integer
+    --- Its path in the project folder.
+    folder: string
+    --- The part whose folder holds it.
+    part: integer
+  end
+
   --- A pack that ended (`paw.api.project_pack`). The open project, its
   --- undo history and its folder are as they were in each case. `missing`
   --- holds the files that the copy still names outside its folder, because
@@ -7494,6 +7505,7 @@ local record schema
     type OpenRows = OpenRows
     type Operate = Operate
     type OperatorRegion = OperatorRegion
+    type OrphanLane = OrphanLane
     type PackEnded = PackEnded
     type PackLink = PackLink
     type PackNeed = PackNeed
