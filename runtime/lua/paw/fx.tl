@@ -292,46 +292,90 @@ local function show_first(d: types.Device, p: types.ParamInfo)
   M.show_param(d.id, p.key)
 end
 
---- Find one of the parameters of the device: type a part of its name.
---- `Enter` selects it in the inspector and changes nothing. `Ctrl-s` also
---- shows it first on the card of the window.
+--- A row of the parameter finder: a parameter of a device of the part.
+local record ParamRow
+  device: types.Device
+  param: types.ParamInfo
+end
+
+--- The devices of the part of `device`, `device` first.
+local function part_devices(device: Device): {types.Device}
+  local first = device:get()
+  local out: {types.Device} = {first}
+  local part = device:part()
+  for _, other in ipairs(part and part:devices() or {}) do
+    if other.id ~= first.id then
+      out[#out + 1] = other:get()
+    end
+  end
+  return out
+end
+
+--- Where the cursor of the inspector is, for a find that matched nothing:
+--- "Gain of Compressor", or the name of the device on a row of no parameter.
+local function cursor_place(): string
+  local _, row = inspector():selected()
+  if not (row and row.device) then
+    return "its row"
+  end
+  if row.param then
+    return row.param.name .. " of " .. row.device.name
+  end
+  return row.device.name
+end
+
+--- Find a parameter of a device of the part: type a part of its name.
+--- The parameters of `device` (else the device of the inspector) come
+--- first, and each line names its device. `Enter` selects it in the
+--- inspector and changes nothing. `Ctrl-s` also shows it first on the card
+--- of the window. `Enter` with no match says where the cursor stays.
 function M.pick_param(device?: Device)
   device = device or M.target()
   if not device then
     return
   end
-  local d = device:get()
-  local items: {types.ParamInfo} = {}
-  local shown: {string: boolean} = {}
-  for _, k in ipairs(shown_of(d)) do
-    shown[k] = true
+  local devices = part_devices(device)
+  local items: {ParamRow} = {}
+  local shown: {integer: {string: boolean}} = {}
+  for _, d in ipairs(devices) do
+    shown[d.id] = {}
+    for _, k in ipairs(shown_of(d)) do
+      shown[d.id][k] = true
+    end
+    for _, p in ipairs(d.param_info) do
+      items[#items + 1] = {device = d, param = p}
+    end
   end
-  for _, p in ipairs(d.param_info) do
-    items[#items + 1] = p
-  end
+  local part = device:part()
   paw.pick(
     {
-      title = "Parameters · " .. d.name,
+      title = "Parameters · " .. (part and part:get().name or devices[1].name),
       items = items,
-      format = function(p: types.ParamInfo): string
-        return string.format("%s %-34s %s", shown[p.key] and "●" or " ", p.name, params.format(p, d.params[p.key]))
+      format = function(row: ParamRow): string
+        local p, d = row.param, row.device
+        return string.format(
+          "%s %-34s %-16s %s", shown[d.id][p.key] and "●" or " ", p.name, d.name, params.format(p, d.params[p.key])
+        )
       end,
-      on_choose = function(p: types.ParamInfo) M.focus_param(d.id, p.key) end,
+      on_choose = function(row: ParamRow) M.focus_param(row.device.id, row.param.key) end,
+      on_no_match = function(query: string)
+        paw.notify(string.format('no parameter matches "%s": the cursor stays on %s', query, cursor_place()), "warn")
+      end,
       actions = {
         ["<C-s>"] = {
           desc = "show it first on the card",
-          fn = function(p: types.ParamInfo)
-            if p then
-              show_first(d, p)
-              M.focus_param(d.id, p.key)
+          fn = function(row: ParamRow)
+            if row then
+              show_first(row.device, row.param)
+              M.focus_param(row.device.id, row.param.key)
             end
           end,
         },
         ["<C-x>"] = {
           desc = "stop showing it first",
-          fn = function(p: types.ParamInfo)
-            if p then
-              M.hide_param(d.id, p.key)
+          fn = function(row: ParamRow)
+            if row then
+              M.hide_param(row.device.id, row.param.key)
             end
           end,
         },

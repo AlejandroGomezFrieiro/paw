@@ -1406,6 +1406,7 @@ local record contracts
     on_choose: function(item: T)
     on_choose_multi: function(items: {T})
     on_cancel: function()
+    on_no_match: function(query: string)
     preview: function(item: T, width: integer, height: integer): {string | PageLine}
     actions: {string: function(item: T, query: string) | PickAction<T>}
     multi: boolean

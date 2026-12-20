@@ -150,6 +150,16 @@ test("roll grid: in a clip that starts off the grid, l goes to the song's line, 
   eq(roll.tick, paw.timegrid.tick(16.5), "h: back one line")
 end)
 
+test("roll search: /g4 finds the note, and /d2 with no D2 goes to the row of D2 at the beat of the cursor", function()
+  song()
+  open()
+  T.keys("/g4<CR>")
+  eq({ roll.pitch, roll.tick }, { 67, paw.timegrid.tick(G4_AT) }, "/g4 goes to the G4")
+  T.keys("/d2<CR>")
+  eq({ roll.pitch, roll.tick }, { 38, paw.timegrid.tick(G4_AT) }, "/d2 goes to the row of D2 and keeps the beat")
+  eq(api.message_shown().text, "no note is D2: the cursor goes to its row", "and says so")
+end)
+
 test("roll grid: w goes to the exact start of a note off the grid, then l and h go to the lines next to it", function()
   song()
   open()
