@@ -388,11 +388,12 @@ end
 
 --- Ask a question that one key answers. The command row shows `question`
 --- and each choice: `Str Pad is frozen: unfreeze it? y unfreezes, n keeps
---- it`. `on_answer` gets the key of the choice. `Esc` cancels, and any
---- other key closes the question with a message: `on_answer` gets nil, and
---- then the key does what it does, so that a command typed while the
---- question showed runs, and `.` can repeat it. A question that an event
---- handler or a timer asks while typed keys wait shows after them.
+--- it`. `on_answer` gets the key of the choice, typed in either case.
+--- `Esc` cancels, and any other key closes the question with a message:
+--- `on_answer` gets nil, and then the key does what it does, so that a
+--- command typed while the question showed runs, and `.` can repeat it.
+--- A question that an event handler or a timer asks while typed keys
+--- wait shows after them.
 ---   paw.ui.ask("Replace it?", { { key = "y", does = "replaces it" }, { key = "n", does = "keeps it" } }, function(key) ... end)
 function M.ask(question: string, choices: {UiModule.AskChoice}, on_answer: function(key: string))
   local words: {string} = {}
@@ -401,8 +402,8 @@ function M.ask(question: string, choices: {UiModule.AskChoice}, on_answer: funct
   end
   local function answer(key: string)
     for _, choice in ipairs(choices) do
-      if choice.key == key then
-        return on_answer(key)
+      if choice.key:lower() == key:lower() then
+        return on_answer(choice.key)
       end
     end
     if key == "<Esc>" or key == "<C-c>" then

@@ -614,9 +614,17 @@ function M.grabbing(): boolean
 end
 
 --- The count typed so far, taken: 1 when there is none.
+--- The largest count of a pencil key. A larger count is cut to it, and
+--- paw says so.
+local MOST_COUNT = 256
+
 local function take_count(): integer
   local n = session.count or 1
   session.count = nil
+  if n > MOST_COUNT then
+    paw.notify(string.format("a count of the pencil is at most %d: %d is cut to %d", MOST_COUNT, n, MOST_COUNT), "warn")
+    return MOST_COUNT
+  end
   return n
 end
 
@@ -2006,7 +2014,7 @@ end_reading = function(): boolean
   end
   local rest = math.tointeger(tonumber(text:sub(#value + 1)))
   if rest then
-    session.count = rest
+    session.count = math.min(rest, 999999)
   end
   return true
 end
@@ -2052,7 +2060,7 @@ function M.digit(d: integer)
   if d == 0 and not session.count then
     return M.edge("start")
   end
-  session.count = (session.count or 0) * 10 + d
+  session.count = math.min((session.count or 0) * 10 + d, 999999)
 end
 
 --- Every note drawn and kept, the ones being drawn last (with `pending`)
@@ -2474,8 +2482,13 @@ function M.enter_name(letter: string, chord?: boolean)
   end
   local top = top_pitch()
   local pitch = music.nearest(letter, top, fifths)
-  while pitch <= top and pitch < 127 do
+  while pitch <= top do
     pitch = pitch + 12
+  end
+  if pitch > 127 then
+    return paw.notify(
+      string.format("no %s fits above %s: G9 is the highest note", letter:upper(), music.name(top)), "warn"
+    )
   end
   add_to_chord(pitch)
 end
@@ -2492,7 +2505,13 @@ function M.add_interval(n: integer)
   for _, d in ipairs(session.pen) do
     low = math.min(low, d.pitch)
   end
-  add_to_chord(music.above(low, n - 1, fifths_here()))
+  local pitch = music.above(low, n - 1, fifths_here())
+  if not pitch then
+    return paw.notify(
+      string.format("no interval of %d fits above %s: G9 is the highest note", n, music.name(low)), "warn"
+    )
+  end
+  add_to_chord(pitch)
 end
 
 --- The step as a note value typed after `=` ("4", "8.", "8t"), or nil.
@@ -2630,9 +2649,10 @@ stepin.target(
 --- (and the key typed after it, with `spec.char`). It reads and changes
 --- `paw.roll_draw.pen()`, then calls `paw.roll_draw.shown()`. The key bar
 --- shows it after the pencil's own keys, by `spec.order` (50 when not
---- given), then by key. Step input takes the letters of note names, so a
---- key that is one of them (`a`, `C`) is also Alt and that letter in step
---- input (`<A-a>`, `<A-C>`).
+--- given), then by key. Step input takes the letters of note names. A
+--- key that is one such letter alone (`a`, `C`) is also Alt and that
+--- letter in step input (`<A-a>`, `<A-C>`). A key of more letters (`gs`)
+--- gets no Alt copy: in step input its first letter is a note name.
 ---   paw.roll_draw.key("gs", { desc = "Staccato: half as long", order = 10, run = function(n) ... end })
 function M.key(lhs: string, spec: PencilKey)
   spec.key = lhs

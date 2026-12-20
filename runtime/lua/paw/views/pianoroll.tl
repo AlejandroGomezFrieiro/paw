@@ -559,14 +559,34 @@ function view:portions(): {Portion}
   return clips.portions()
 end
 
+--- The pitch of the first note of `clip`, or nil when it has none. It
+--- reads the notes from the start of the clip, in windows that double,
+--- so a long clip is not read whole.
+local function first_pitch(clip: objects.Clip, info: types.Clip): integer
+  if info.note_count == 0 then
+    return nil
+  end
+  local to = 1.0
+  while to < 2 * info.length + 1 do
+    local notes = api.clip_notes(clip.id, {from = 0, to = to})
+    if notes[1] then
+      return notes[1].pitch
+    end
+    to = to * 2
+  end
+  local notes = clip:notes()
+  return notes[1] and notes[1].pitch or nil
+end
+
 --- The row that `clip` opens on: its first note, else C4, or the middle
 --- of the range of its part (`paw.harmony.range`) when C4 is outside it.
 local function first_row(clip: objects.Clip): integer
-  local notes = clip:notes()
-  if notes[1] then
-    return notes[1].pitch
+  local info = clip:get()
+  local pitch = first_pitch(clip, info)
+  if pitch then
+    return pitch
   end
-  local range = paw.harmony.range(clip:get().part)
+  local range = paw.harmony.range(info.part)
   if range.low <= 60 and 60 <= range.high then
     return 60
   end

@@ -197,11 +197,15 @@ local function step_of(pitch: integer, fifths: integer): integer
 end
 
 --- The pitch of the diatonic step `step` (7 for each octave, 0 for C-1)
---- as the key signature of `fifths` alters its letter, from 0 to 127.
+--- as the key signature of `fifths` alters its letter, or nil when that
+--- pitch is outside 0 to 127.
 function M.at_step(step: integer, fifths: integer): integer
   local index = step % 7 + 1
   local pitch = math.floor(step / 7) * 12 + NATURAL[index] + key_alter(index, fifths)
-  return math.max(0, math.min(127, pitch)) as integer
+  if pitch < 0 or pitch > 127 then
+    return nil
+  end
+  return pitch
 end
 
 --- The rule of `paw.music.nearest` on diatonic steps (7 for each octave, C on a
@@ -227,15 +231,16 @@ end
 --- zero, flats below: -1 is F major and D minor), in the octave where it
 --- is at most three letters from the letter of `from`. This is the rule
 --- of LilyPond's relative mode: in D minor after D2, `f` is F2, `a` is A1
---- and `b` is B flat 1.
+--- and `b` is B flat 1. At the ends of 0 to 127, the octave inside them.
 ---   paw.music.nearest("b", 38, -1) --> 34
 function M.nearest(letter: string, from: integer, fifths?: integer): integer
   fifths = fifths or 0
-  return M.at_step(M.nearest_step(letter, step_of(from, fifths)), fifths)
+  local step = M.nearest_step(letter, step_of(from, fifths))
+  return M.at_step(step, fifths) or M.at_step(step - 7, fifths) or M.at_step(step + 7, fifths)
 end
 
 --- The pitch `letters` letters above `from` in the key of `fifths`: 1 a
---- second, 2 a third, 7 an octave.
+--- second, 2 a third, 7 an octave. Nil when it is above 127.
 ---   paw.music.above(62, 2, -1) --> 65
 function M.above(from: integer, letters: integer, fifths?: integer): integer
   return M.at_step(step_of(from, fifths or 0) + letters, fifths or 0)

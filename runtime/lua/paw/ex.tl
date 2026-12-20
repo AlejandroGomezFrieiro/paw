@@ -2816,8 +2816,8 @@ confirm = function(chosen: {Chosen}, rep: string, line: string)
         elseif key == "q" or key == "<Esc>" or key == "<C-c>" then
           done()
         else
-          done()
-          paw.keymap.normal(key)
+          i = i - 1
+          ask()
         end
       end
     )

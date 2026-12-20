@@ -171,6 +171,9 @@ local BY_NAME = {
   { keys = "I=4b<Esc>", want = "46@0+1", why = "b in D minor is B flat, three letters above F2" },
   { keys = "I=4d#e,<Esc>", want = "39@0+1 28@1+1" },
   { keys = "I=4D<Esc>", want = "", said = "a capital or Alt and a digit adds to the last note: type its letter first" },
+  { keys = "I=4c'''''''C<Esc>", want = "120@0+1", said = "no C fits above C9: G9 is the highest note" },
+  { keys = "I=4c'''''''<A-8><Esc>", want = "120@0+1", said = "no interval of 8 fits above C9: G9 is the highest note" },
+  { keys = "I=16300c<Esc>", count = 256, said = "a count of the pencil is at most 256: 300 is cut to 256" },
 }
 
 test("step input: letters enter notes by name in the key, capitals and Alt digits add to the chord", function()
@@ -187,7 +190,11 @@ test("step input: letters enter notes by name in the key, capitals and Alt digit
     roll:set_step(nil)
     eq(roll.pitch, 41, "row " .. i .. ": an empty clip of a bass opens on F2")
     T.input(row.keys)
-    eq(melody(clip), row.want, "row " .. i .. ": " .. row.keys .. (row.why and (": " .. row.why) or ""))
+    if row.count then
+      eq(#clip:notes(), row.count, "row " .. i .. ": " .. row.keys)
+    else
+      eq(melody(clip), row.want, "row " .. i .. ": " .. row.keys .. (row.why and (": " .. row.why) or ""))
+    end
     if row.said then
       eq(T.said(row.said), true, "row " .. i .. ": the message")
     else
@@ -195,6 +202,10 @@ test("step input: letters enter notes by name in the key, capitals and Alt digit
       eq(melody(clip), "", "row " .. i .. ": one u takes the notes back")
     end
   end
+  local high = paw.add_part({ name = "Odd" })
+  high.meta = { range = { low = 72, high = 96 } }
+  roll:edit(high:add_clip({ name = "high", start = 0, length = 4 }))
+  eq(roll.pitch, 84, "an empty clip of a part whose own range has no C4 opens in its middle, C6")
   T.input("I")
   eq(
     draw.label():match("· D minor · vel %w+ · from the keys$") ~= nil,
