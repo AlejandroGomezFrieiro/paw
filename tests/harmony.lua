@@ -547,6 +547,21 @@ test("harmony: voicings fit the range and lead smoothly", function()
   eq(V.voice(g7, { low = 60, high = 62 }), nil, "nothing fits a range too narrow")
 end)
 
+test("harmony: the tones and the range of a voicing can be note names", function()
+  local V = H.voice
+  eq(table.concat(V.voice({ "A", "C#", "E" }, { low = "A3", high = "A4" }), " "), "57 61 64", "names as numbers")
+  T.fails(
+    function() V.voice({ "A", "H", "E" }, { low = 57, high = 69 }) end,
+    'tone 2 is a pitch class %(0 to 11%) or a note name such as "C#", not "H"',
+    "a tone"
+  )
+  T.fails(
+    function() V.voice({ 9, 1, 4 }, { low = "low", high = 69 }) end,
+    'low is a MIDI note number or a note name such as "A3", not "low"',
+    "a range"
+  )
+end)
+
 test("harmony: an instrument's range is guessed from the part", function()
   fresh()
   local bass = paw.add_part({ name = "Bass" })

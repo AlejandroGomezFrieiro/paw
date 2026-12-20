@@ -136,11 +136,11 @@ paw.harmony.provide("my-analysis", nil)   -- removed
 
 ### Voicings
 
-`paw.harmony.voice.voice(tones, opts)` gives the pitches for a chord, where `tones` are pitch classes with the root first.
+`paw.harmony.voice.voice(tones, opts)` gives the pitches for a chord, where `tones` are pitch classes with the root first, as numbers (`{ 9, 1, 4 }`) or note names (`{ "A", "C#", "E" }`). A tone that is neither is an error that names it.
 
 | Field of `opts` | Effect |
 | --- | --- |
-| `low`, `high` | The range of the pitches. |
+| `low`, `high` | The range of the pitches, as MIDI note numbers or note names (`"A3"`). |
 | `style` | `"close"`, `"drop2"`, `"open"`, `"spread"`, or `"smooth"`, which is the style that moves least. |
 | `prev`, `next` | The pitches of the chords before and after. The voicing moves least from `prev` and into `next`. |
 | `bass` | Put the bass note lowest. |
