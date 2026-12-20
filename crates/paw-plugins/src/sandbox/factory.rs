@@ -1,7 +1,5 @@
 //! The DAW's side: the factory that starts a helper and makes the stand-in.
 
-#![expect(clippy::unwrap_used, reason = "debt: pay down")]
-
 use std::os::fd::{AsRawFd, BorrowedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
@@ -26,9 +24,9 @@ pub(super) struct RemoteFactory {
     /// How to start the helper, where it is not the plugins' one.
     pub(super) argv: Option<Vec<String>>,
     pub(super) env: Vec<(String, String)>,
-    /// The folders added in the DAW when this factory was made, as
-    /// [`crate::dirs::ADDED_DIRS_ENV`] gives them to the helper.
-    pub(super) added_dirs: Option<std::ffi::OsString>,
+    /// Where the plugin is, for the helper of a plugin. `None` for a
+    /// device that the helper makes from its kind alone (a Lua device).
+    pub(super) source: Option<crate::PluginSource>,
 }
 
 /// The methods by which the stand-in asks the helper for a parameter's
@@ -96,14 +94,11 @@ impl RemoteFactory {
         // the terminal that paw draws on.
         let (output, printed) = std::io::pipe()?;
         command.stdout(printed.try_clone()?).stderr(printed);
-        if let Some(dirs) = &self.added_dirs {
-            command.env(crate::dirs::ADDED_DIRS_ENV, dirs);
-        }
         if let Some(libs) = crate::attach::env() {
             command.env(crate::attach::ATTACH_ENV, libs);
         }
-        if let Some(cache) = CACHE.lock().unwrap().as_ref() {
-            command.arg(cache);
+        if let Some(source) = &self.source {
+            command.arg(serde_json::to_string(source).context("writing where the plugin is")?);
         }
         // SAFETY: the closure runs in the child between fork and exec, where
         // only async-signal-safe calls may be made. Each call below is one

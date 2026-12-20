@@ -10,11 +10,6 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// The variable that gives a plugin's helper the folders added in the
-/// program that started it: the helper must find the plugin where the
-/// program did.
-pub(crate) const ADDED_DIRS_ENV: &str = "PAW_PLUGIN_DIRS";
-
 /// Where the build environment kept the libraries that plugins look for,
 /// when it said (`PAW_PLUGIN_LIB_DIRS`, set by the dev shell on a system
 /// that has them nowhere else).
@@ -80,19 +75,6 @@ impl PluginDirs {
         }
     }
 
-    /// As [`PluginDirs::from_env`], for a plugin's helper: with the
-    /// folders that the program that started it added.
-    pub fn for_helper(var: impl Fn(&str) -> Option<OsString>) -> Self {
-        let handed = var(ADDED_DIRS_ENV);
-        let mut dirs = Self::from_env(var);
-        if let Some(handed) = handed {
-            for dir in std::env::split_paths(&handed) {
-                dirs.add(&dir);
-            }
-        }
-        dirs
-    }
-
     /// Search `dir` too, after the folders that are there. Returns whether
     /// it was new.
     pub fn add(&mut self, dir: &Path) -> bool {
@@ -106,15 +88,6 @@ impl PluginDirs {
     /// Search `dir` no more, when it was added.
     pub fn remove(&mut self, dir: &Path) {
         self.added.retain(|known| known != dir);
-    }
-
-    /// The folders added, as [`ADDED_DIRS_ENV`] gives them to a helper.
-    /// `None` when there are none.
-    pub(crate) fn added_for_helper(&self) -> Option<OsString> {
-        if self.added.is_empty() {
-            return None;
-        }
-        std::env::join_paths(&self.added).ok()
     }
 
     /// The folders to search for one format: its usual folders, then the
@@ -281,7 +254,6 @@ mod tests {
         assert_eq!(dirs.search(&dirs.clap), paths(&["/usual", "/ext"]));
         dirs.remove(Path::new("/ext"));
         assert_eq!(dirs.search(&dirs.clap), paths(&["/usual"]));
-        assert_eq!(dirs.added_for_helper(), None);
     }
 
     #[test]
@@ -300,16 +272,5 @@ mod tests {
                 ("vst3".to_string(), paths(&["/v", "/ext"])),
             ]
         );
-    }
-
-    #[test]
-    fn a_helper_gets_the_folders_that_its_program_added() {
-        let mut program = PluginDirs::from_env(env(&[]));
-        program.add(Path::new("/one"));
-        program.add(Path::new("/two"));
-        let handed = program.added_for_helper().unwrap();
-        let handed = handed.to_str().unwrap();
-        let helper = PluginDirs::for_helper(env(&[(ADDED_DIRS_ENV, handed)]));
-        assert_eq!(helper, program);
     }
 }

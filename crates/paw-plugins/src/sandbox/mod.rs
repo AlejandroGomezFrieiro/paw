@@ -23,9 +23,12 @@
 //! plugin that hangs while it is created, or saving its state, is reported
 //! and ended instead of freezing the program.
 //!
-//! The helper finds the plugin the way the DAW does (`register`, from the
-//! same cache and the same folders), creates it, and opens its editor in a window of its own, so
-//! plugin windows work exactly as they do in-process.
+//! The DAW gives the helper the [`PluginSource`](crate::PluginSource) of
+//! the plugin: the file and the id that its scan found. The helper makes
+//! the plugin from it with the code of its format, with no scan and no
+//! read of the plugin cache: only the DAW writes the cache. The helper
+//! opens the editor in a window of its own, so plugin windows work exactly
+//! as they do in-process.
 //!
 //! Tests ask a running plugin through `paw.api.device_call`:
 //! `sandbox.pid` gives its helper's process, `sandbox.late` the blocks it
@@ -39,14 +42,12 @@
 #![expect(clippy::unwrap_used, reason = "debt: pay down")]
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use anyhow::{Result, bail};
-use paw_engine::Registry;
 use paw_engine::device::{DeviceFactory, DeviceInfo};
 
 mod controller;
@@ -62,8 +63,6 @@ pub use serve::{serve, serve_with};
 
 /// How the helper is started: this program and its first arguments.
 static HOST: OnceLock<Vec<String>> = OnceLock::new();
-/// The plugin cache the helper reads, the DAW's own.
-static CACHE: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// Events a block may carry each way.
 const EVENTS: usize = 1024;
@@ -167,9 +166,8 @@ fn set_kind_test(kind: &str, change: impl FnOnce(&mut KindTest)) {
 /// Say how to start the helper: the program and the arguments that put it
 /// in `plugin-host` mode. Until this is called plugins are hosted in-process,
 /// which is what tests of the hosting code itself want.
-pub fn set_host_command(argv: Vec<String>, cache: Option<&Path>) {
+pub fn set_host_command(argv: Vec<String>) {
     let _ = HOST.set(argv);
-    *CACHE.lock().unwrap() = cache.map(Path::to_path_buf);
 }
 
 /// Whether plugins get processes of their own: the helper is known, and
@@ -182,28 +180,23 @@ pub(crate) fn host_command() -> Option<&'static Vec<String>> {
     if enabled() { HOST.get() } else { None }
 }
 
-/// Replace every plugin's factory with one that makes it in a helper.
-/// Built-in devices are this program's own code and stay where they are.
-/// Each helper gets the folders added in `dirs` now, the folders where its
-/// plugin was found.
-pub fn wrap(registry: &mut Registry, dirs: &crate::PluginDirs) {
+/// The factory of the plugin `info` at `source`: one that makes it in a
+/// helper when plugins get processes of their own, else one that makes it
+/// in this process. `None` when the format cannot use the id of `source`.
+pub(crate) fn plugin_factory(
+    info: DeviceInfo,
+    source: crate::PluginSource,
+    dirs: &crate::PluginDirs,
+) -> Option<Rc<dyn DeviceFactory>> {
     if !enabled() {
-        return;
+        return source.factory(info, dirs);
     }
-    let plugins: Vec<DeviceInfo> = registry
-        .iter()
-        .map(|factory| factory.info().clone())
-        .filter(|info| info.format.is_plugin())
-        .collect();
-    let added_dirs = dirs.added_for_helper();
-    for info in plugins {
-        registry.register(Rc::new(RemoteFactory {
-            info,
-            argv: None,
-            env: Vec::new(),
-            added_dirs: added_dirs.clone(),
-        }));
-    }
+    Some(Rc::new(RemoteFactory {
+        info,
+        argv: None,
+        env: Vec::new(),
+        source: Some(source),
+    }))
 }
 
 /// A factory that makes each device in a helper started with `argv` (this
@@ -219,7 +212,7 @@ pub fn remote(
         info,
         argv: Some(argv),
         env,
-        added_dirs: None,
+        source: None,
     })
 }
 

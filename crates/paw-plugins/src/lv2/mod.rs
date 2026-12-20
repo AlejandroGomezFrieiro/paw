@@ -15,7 +15,7 @@ mod urid;
 mod worker;
 mod world;
 
-pub(crate) use world::scan;
+pub(crate) use world::{factory, scan};
 
 use std::ffi::{CStr, c_char, c_void};
 

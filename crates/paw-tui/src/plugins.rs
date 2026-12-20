@@ -53,15 +53,11 @@ pub(crate) fn registry(
         if !args.plugins_in_process
             && let Ok(exe) = std::env::current_exe()
         {
-            paw_plugins::sandbox::set_host_command(
-                vec![exe.to_string_lossy().into_owned(), "plugin-host".into()],
-                Some(&cache),
-            );
+            paw_plugins::sandbox::set_host_command(vec![exe.to_string_lossy().into_owned(), "plugin-host".into()]);
         }
         let progress = ScanLine::new(on_screen);
         let notes = paw_plugins::register(&mut registry, Some(&cache), &dirs.borrow(), progress.teller());
         progress.clear();
-        paw_plugins::sandbox::wrap(&mut registry, &dirs.borrow());
         registry.set_rescan(std::rc::Rc::new(move |name| {
             Box::new(paw_plugins::Rescan::start(Some(&cache), name, &dirs.borrow()))
         }));
@@ -155,9 +151,10 @@ pub(crate) unsafe fn host(args: &[String]) -> i32 {
                 })
             };
         }
-        // The helper looks for the plugin where the program that started it
-        // did: the same environment, and the folders that it added.
-        let dirs = paw_plugins::PluginDirs::for_helper(|name| std::env::var_os(name));
+        // The program names the plugin. The helper reads the folders of
+        // the libraries and presets that the plugin needs from the same
+        // environment as the program.
+        let dirs = paw_plugins::PluginDirs::from_env(|name| std::env::var_os(name));
         // SAFETY: As the caller promises.
         unsafe { paw_plugins::sandbox::serve(args, &dirs) }
     }
