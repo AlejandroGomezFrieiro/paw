@@ -1,6 +1,10 @@
 //! A dry run of the session: edits that are made, worded and then put back
 //! (ADR 0235). While a run is open, no `flush` reaches the engine and no
 //! undo step closes, so the engine and the undo tree never see its edits.
+//! The end does not put back the counter of new ids (`next_id`) or the
+//! revisions of the parts that the painters read: a run uses ids that no
+//! later edit gets, and no revision changes, because no `flush` ran. A device that the run adds is
+//! not loaded. A turn that ends with a run open closes it, with a warning.
 
 use anyhow::{Result, bail};
 
@@ -45,6 +49,16 @@ impl Session {
         let Some(mark) = self.dry_run.open.take() else { return DryRunWords::default() };
         let made = self.doc.dry_run_end(mark);
         DryRunWords { changes: StepWords::of(&self.doc.project, &made).phrases().to_vec(), losses: StepWords::losses(&self.doc.project, &made) }
+    }
+
+    /// Close a dry run that the turn left open, a bug of the code that
+    /// opened it: the project is put back. True when one was open.
+    pub(crate) fn dry_run_close_left(&mut self) -> bool {
+        let open = self.dry_running();
+        if open {
+            self.dry_run_end();
+        }
+        open
     }
 
     /// Run `edit` in a dry run: its result, and what it changed.

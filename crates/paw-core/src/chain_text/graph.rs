@@ -60,8 +60,8 @@ pub(crate) struct GraphApplied {
     pub changes: Vec<String>,
     /// What the apply deletes of the data inside the part, that the
     /// changes do not name: `the lane "synth cutoff" (12 points)`. Only a
-    /// dry run gives it: it applies the text, words what went, and puts
-    /// the project back.
+    /// dry run with `losses` gives it: it applies the text, words what
+    /// went, and puts the project back.
     pub losses: Vec<String>,
     /// The diagnostics of the text, with the errors of its routes. An
     /// error stops the apply.
@@ -80,6 +80,11 @@ pub(crate) struct GraphApplyOptions {
     /// Apply even when the `rev` of the text is not the part graph now.
     #[serde(default)]
     pub force: bool,
+    /// With `dry_run`, also name the lanes and clips that the apply
+    /// deletes: the text is applied once more in a dry run of the session.
+    /// A lint that wants only the diagnostics leaves it out.
+    #[serde(default)]
+    pub losses: bool,
 }
 
 fn text_role(role: Role) -> TextRole {
@@ -854,14 +859,11 @@ impl Session {
         Ok(rev != self.graph_printer(id, schema)?.rev())
     }
 
-    /// The report of a dry run of `text` on part `id`, whose changes
-    /// `report` holds: the text is applied in a dry run of the session, which
-    /// names the lanes and clips that go with it.
-    fn dry_report(&mut self, id: Id, text: &str, name: &str, mut report: GraphApplied) -> Result<GraphApplied> {
-        let (_, words) = self.dry_run(|session| session.part_graph_apply(id, text, GraphApplyOptions { dry_run: false, force: true }))?;
-        report.losses = words.losses;
-        report.message = format!("{name}: would change {}", report.changes.join("; "));
-        Ok(report)
+    /// The lanes and clips that go with an apply of `text` on part `id`:
+    /// the text is applied in a dry run of the session, which names them.
+    fn dry_losses(&mut self, id: Id, text: &str) -> Result<Vec<String>> {
+        let (_, words) = self.dry_run(|session| session.part_graph_apply(id, text, GraphApplyOptions { force: true, ..GraphApplyOptions::default() }))?;
+        Ok(words.losses)
     }
 
     /// Apply `text` to the part graph of part `id` as one undo step: see
@@ -941,7 +943,11 @@ impl Session {
         }
         report.changes.clone_from(&changes);
         if dry_run {
-            return self.dry_report(id, text, &name, report);
+            if options.losses {
+                report.losses = self.dry_losses(id, text)?;
+            }
+            report.message = format!("{name}: would change {}", report.changes.join("; "));
+            return Ok(report);
         }
         let before = self.doc.project.clone();
         if let Err(error) = self.doc.routing_apply(id, &asked.routing) {

@@ -179,7 +179,7 @@ tb.kind(
         return nil, err
       end
       local text = text_of(changes)
-      local dry = api.part_graph_apply(id, text, {dry_run = true, force = true})
+      local dry = api.part_graph_apply(id, text, {dry_run = true, force = true, losses = true})
       if dry.refused then
         show_errors(ctx.target, dry)
         return nil, refusal(ctx.target, dry)

@@ -2636,8 +2636,8 @@ local record schema
     diagnostics: {ChainDiagnostic}
     --- What the apply deletes of the data inside the part, that the
     --- changes do not name: `the lane "synth cutoff" (12 points)`. Only a
-    --- dry run gives it: it applies the text, words what went, and puts
-    --- the project back.
+    --- dry run with `losses` gives it: it applies the text, words what
+    --- went, and puts the project back.
     losses: {string}
     --- What the apply did, or why it changed nothing, in one line:
     --- `Bass: output Master to Drums`, `Bass: no change`.
@@ -2657,6 +2657,10 @@ local record schema
     dry_run: boolean
     --- Apply even when the `rev` of the text is not the part graph now.
     force: boolean
+    --- With `dry_run`, also name the lanes and clips that the apply
+    --- deletes: the text is applied once more in a dry run of the session.
+    --- A lint that wants only the diagnostics leaves it out.
+    losses: boolean
   end
 
   --- A node of a part graph, as `paw.api.node_get(id)` gives it. `gain` is

@@ -305,3 +305,18 @@ test(
     eq(#api.lane_points(lane), 12, "one u brings back the lane")
   end
 )
+
+test("a dry run that a key leaves open closes at the end of the turn: its edits go, and a warning says so", function()
+  local bass = mix()
+  paw.keymap.set("<F9>", function()
+    api.dry_run_begin()
+    api.part_set(bass.id, { volume = -12 })
+  end, { desc = "test" })
+  T.after(function() paw.keymap.del("<F9>") end)
+  local step = api.undo_current()
+  T.input("<F9>")
+  T.settle()
+  eq(api.part_get(bass.id).volume, 0, "the volume is put back")
+  eq(api.undo_current(), step, "no undo step")
+  eq(T.message(), "a dry run was left open at the end of the turn: its edits are put back", "the warning")
+end)
