@@ -430,6 +430,7 @@ test(
     )
     keys("u")
     eq(timeline(S, a), before, "one u puts it all back")
+    eq(paw.ui.message.text, "undid move section Bridge", "u names the step by the command")
   end
 )
 
