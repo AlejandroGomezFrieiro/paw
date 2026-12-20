@@ -406,6 +406,11 @@ impl ViewStates {
         self.seat
     }
 
+    /// The cursor of the instance: seat 0.
+    pub(crate) fn instance_cursor(&self) -> Cursor {
+        self.seats.get(&0).map_or_else(Cursor::default, |seat| seat.cursor.now)
+    }
+
     /// The cursor of the seat whose turn it is.
     pub(crate) fn cursor(&self) -> Cursor {
         self.seats.get(&self.seat).map_or_else(Cursor::default, |seat| seat.cursor.now)

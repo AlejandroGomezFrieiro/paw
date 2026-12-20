@@ -20,17 +20,28 @@ local record OpenOptions
   offline: {integer}
   all_online: boolean
 end
+local record Progress
+  done: integer
+  stopped: integer
+  left: integer
+  after: string
+  began: number
+  stopped_ids: {integer: boolean}
+end
 local record M
   type Stopped = Stopped
+  type Progress = Progress
   type Memory = Memory
   type Suggested = Suggested
   type OpenOptions = OpenOptions
   project_dir: function(path: string): string
   memory: function(path?: string): Memory
   suggested: function(path: string): {Suggested}
+  progress: function(): Progress
   open: function(path: string, opts?: OpenOptions)
   online: function(): integer
   offline: function(): integer
+  restart: function(): integer
   toggle: function(device: objects.Device)
 end
 

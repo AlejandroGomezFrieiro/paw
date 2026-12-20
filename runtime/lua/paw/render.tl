@@ -16,6 +16,8 @@ local type types = require("paw.types")
 local producers = require("paw.producers")
 local takes = require("paw.takes")
 local lane_derive = require("paw.lane_derive")
+local timers = require("paw.timers")
+local registry = require("paw.registry")
 
 --- A range that a render can take: where it starts and ends, in beats (no
 --- end: the end of the last clip), or nil and why not.
@@ -51,6 +53,7 @@ local record Options
   through: {integer}
   sleep: boolean
   settle: number
+  missing: types.RenderMissing
   ffmpeg: string
   background: boolean
   format: string | boolean
@@ -103,7 +106,46 @@ local record Status
   seconds: number
   cancelling: boolean
   stage: types.RenderStage
+  needs: types.RenderNeeds
   queued: integer
+end
+
+--- What a provider says of a part whose sound a render waits for: it is
+--- still made (`working`), or it cannot be made (`failed`, with `why`).
+local enum PendingState
+  "working"
+  "failed"
+end
+
+--- A part whose sound a provider still makes for a render: `what` names it
+--- for the status line and the messages.
+local record Pending
+  part: integer
+  what: string
+  state: PendingState
+  why: string
+end
+
+--- The time of a render, as a provider sees it: from `start` to `end` in
+--- beats (no `end`: to the end of the song), and the parts that it renders
+--- (no `parts`: all of them).
+local record Span
+  start: number
+  ["end"]: number
+  parts: {integer}
+end
+
+--- An extension that makes sound that a render needs, such as the singing
+--- of a vocal part (`paw.render.provide`). `ensure(span)` starts the work
+--- once, when the render gets ready. `pending(span)` is asked on each turn
+--- while the render gets ready: it gives what is still made, and must
+--- return at once. An empty list is ready. `limit()` gives the most
+--- seconds that the list may stay the same before the render stops (600
+--- when not given). Each look asks it again, so it can read an option.
+local record Provider
+  pending: function(span: Span): {Pending}
+  ensure: function(span: Span)
+  limit: function(): number
 end
 
 --- The payload of `render.before`: the file, and the options as the kernel
@@ -115,6 +157,29 @@ local record Before
   measure: boolean
 end
 
+--- The progress of the providers of one render: the list of each
+--- provider, and when it last changed, in milliseconds of `now`.
+local record Watch
+  keys: {string: string}
+  since: {string: number}
+  now: function(): number
+end
+
+--- A wait for the providers of one render on a timer
+--- (`paw.render.when_ready`). `waiting` holds what they still make.
+local record Wait
+  span: Span
+  skip: boolean
+  broken: {string: string}
+  watch: Watch
+  waiting: {Pending}
+  timer: integer
+  ended: boolean
+  done: function(message: string, needs: {kernel.NeedFailed})
+  --- Stop the wait: `done` is not called.
+  cancel: function(self: Wait)
+end
+
 local record M
   type Range = Range
   type Options = Options
@@ -123,13 +188,22 @@ local record M
   type Batch = Batch
   type Source = Source
   type Made = Made
+  type Pending = Pending
+  type Span = Span
+  type Provider = Provider
+  type Wait = Wait
+  --- The providers of sound by name, with the extension that added each
+  --- one (`M.provide`).
+  providers: registry.Registry<Provider>
   --- Named ranges a render can take besides beats: each a function giving
   --- `start, end` in beats, or nil and why not. Extensions may add their own
   --- (`paw.render.ranges.chorus = function() return 32, 48 end`).
   ranges: {string: Range}
   --- The tags that `paw.render.tags` reads and sets, in order.
   tag_names: {string}
-  --- The event `render.before`: a render will start.
+  --- The event `render.before`: a render will start. A handler must return
+  --- at once: an extension that makes sound for a render waits for it as a
+  --- provider (`paw.render.provide`), not in a handler.
   before: events.Event<Before>
   --- The event `render.finished`: what a render in the foreground wrote.
   finished: events.Event<types.RenderResult>
@@ -141,6 +215,243 @@ local record M
   --- `paw.render(source)` is `paw.render.source(source)` (its result is the
   --- second value).
   metamethod __call: function(self: M, what: string | Source, opts?: Options): types.RenderResult, Made
+end
+
+M.providers = registry.new("render_providers", "providers of sound for renders")
+
+--- Add the provider `name` of sound that a render needs, or take it away
+--- with nil. Each render first asks the providers what they still make in
+--- its time, and plays only when none makes anything. A render in the
+--- background waits for them while the keys work: the status line says
+--- `getting ready`. A provider that says `failed`, or whose list stays the
+--- same for longer than its `limit`, stops the render before it plays, and
+--- the message names the part. With `missing=skip`, the render plays
+--- without what failed, and a warning names it.
+---   paw.render.provide("voices", {
+---     pending = function(span) return { { part = 4, what = "Lead: 3 phrases", state = "working" } } end,
+---     ensure = function(span) start_singing() end,
+---   })
+function M.provide(name: string, provider: Provider)
+  if provider then
+    M.providers:put(name, provider)
+  else
+    M.providers:remove(name)
+  end
+end
+
+--- The span of a render with the options `opts`, as the providers see it.
+local function span_of(opts: types.RenderOptions): Span
+  return {start = opts.start or 0, ["end"] = opts["end"], parts = opts.parts}
+end
+
+--- The names of the providers, in order.
+local function provider_names(): {string}
+  local names: {string} = {}
+  for name in pairs(M.providers:entries()) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  return names
+end
+
+--- Ask each provider to start the work of `span`. A provider whose
+--- `ensure` fails says why in its next answer.
+local function ensure_all(span: Span): {string: string}
+  local broken: {string: string} = {}
+  for _, name in ipairs(provider_names()) do
+    local p = M.providers:get(name)
+    if p.ensure then
+      local ok, err = pcall(p.ensure, span) as (boolean, string)
+      if not ok then
+        broken[name] = tostring(err)
+      end
+    end
+  end
+  return broken
+end
+
+--- What each provider still makes for `span`, by provider: a provider that
+--- fails to answer fails its own need.
+local function ask_all(span: Span, broken: {string: string}): {string: {Pending}}
+  local out: {string: {Pending}} = {}
+  for _, name in ipairs(provider_names()) do
+    local why = broken[name]
+    local list: {Pending}
+    if why then
+      list = {{what = name, state = "failed", why = why}}
+    else
+      local ok, got = pcall(M.providers:get(name).pending, span)
+      list = ok and (got as {Pending} or {}) or {{what = name, state = "failed", why = tostring(got)}}
+    end
+    if #list > 0 then
+      out[name] = list
+    end
+  end
+  return out
+end
+
+--- A list of what a provider makes, as one text: it changes when the list
+--- changes.
+local function key_of(list: {Pending}): string
+  local parts: {string} = {}
+  for i, p in ipairs(list) do
+    parts[i] = tostring(p.part) .. "\0" .. tostring(p.what) .. "\0" .. tostring(p.state)
+  end
+  return table.concat(parts, "\1")
+end
+
+--- Each pending item that failed: the ones a provider says failed, and
+--- every item of a provider whose list stayed the same longer than its
+--- limit.
+local function failures(all: {string: {Pending}}, watch: Watch): {Pending}
+  local out: {Pending} = {}
+  local now = watch.now()
+  for _, name in ipairs(provider_names()) do
+    local list = all[name]
+    if list then
+      local key = key_of(list)
+      if watch.keys[name] ~= key then
+        watch.keys[name], watch.since[name] = key, now
+      end
+      local provider = M.providers:get(name)
+      local limit = (provider and provider.limit and provider.limit() or 600) * 1000
+      for _, p in ipairs(list) do
+        if p.state == "failed" then
+          out[#out + 1] = p
+        elseif now - watch.since[name] > limit then
+          out[#out + 1] = {
+            part = p.part,
+            what = p.what,
+            state = "failed",
+            why = string.format("no progress for %d s", math.floor(limit / 1000)),
+          }
+        end
+      end
+    end
+  end
+  return out
+end
+
+--- The message of a render that its providers stopped, and the needs that
+--- failed as `render.failed` names them.
+local function refusal(failed: {Pending}): string, {kernel.NeedFailed}
+  local first = failed[1]
+  local more = #failed > 1 and string.format(", and %d more", #failed - 1) or ""
+  local needs: {kernel.NeedFailed} = {}
+  for i, p in ipairs(failed) do
+    needs[i] = {what = p.what, why = p.why or "it failed", part = p.part}
+  end
+  return string.format("render not started: %s is not ready (%s)%s", first.what, first.why or "it failed", more), needs
+end
+
+--- Every item that the providers still make, in the order of the providers.
+local function flat(all: {string: {Pending}}): {Pending}
+  local out: {Pending} = {}
+  for _, name in ipairs(provider_names()) do
+    for _, p in ipairs(all[name] or {}) do
+      out[#out + 1] = p
+    end
+  end
+  return out
+end
+
+--- What the render `left` names in a warning: each failed item that it
+--- leaves out with `missing=skip`.
+local function warn_left_out(left: {Pending})
+  for _, p in ipairs(left) do
+    paw.notify(string.format("%s is not ready (%s): the render leaves it out", p.what, p.why or "it failed"), "warn")
+  end
+end
+
+--- One look at the providers: nil while they still make something, else
+--- "ready" or "refused". With `skip`, the items that failed are left out:
+--- the render is ready when only they are left.
+local function look(span: Span, broken: {string: string}, watch: Watch, skip: boolean): string, {Pending}, {Pending}
+  local all = ask_all(span, broken)
+  local items = flat(all)
+  if #items == 0 then
+    return "ready", items, {}
+  end
+  local failed = failures(all, watch)
+  if skip and #failed == #items then
+    return "ready", items, failed
+  end
+  if #failed > 0 and not skip then
+    return "refused", items, failed
+  end
+  return nil, items, failed
+end
+
+--- Wait on this thread until the providers have the sound of a render
+--- with the options `opts`, for a render in the foreground and a
+--- measurement that waits. The keys wait too. An error says what is not
+--- ready. `paw.render.when_ready` waits on a timer.
+function M.ready(opts: types.RenderOptions)
+  if #provider_names() == 0 then
+    return
+  end
+  local span = span_of(opts)
+  local broken = ensure_all(span)
+  local watch: Watch = {keys = {}, since = {}, now = api.real_ms}
+  while true do
+    local state, _, failed = look(span, broken, watch, opts.missing == "skip")
+    if state == "ready" then
+      warn_left_out(failed)
+      return
+    elseif state == "refused" then
+      error((refusal(failed)), 0)
+    end
+    api.sleep(10)
+  end
+end
+
+--- Stop the wait `self`: `done` is not called.
+local function cancel_wait(self: Wait)
+  self.ended = true
+  if self.timer then
+    timers.cancel(self.timer)
+  end
+end
+
+--- Look at the providers of `w`, and end the wait when they are ready or
+--- one of them failed.
+local function look_at(w: Wait)
+  local state, items, failed = look(w.span, w.broken, w.watch, w.skip)
+  w.waiting = items
+  if not state then
+    api.ui_redraw()
+    return
+  end
+  w:cancel()
+  if state == "ready" then
+    warn_left_out(failed)
+    w.done(nil, nil)
+  else
+    w.done(refusal(failed))
+  end
+end
+
+--- Wait on a timer until the providers have the sound of a render with
+--- the options `opts`, while the keys work. Then `done(nil)` runs, or
+--- `done(message, needs)` when a provider failed: `needs` names each part
+--- as the event `render.failed` does. With no provider, `done` runs at
+--- once. Gives the wait: `wait:cancel()` stops it.
+function M.when_ready(opts: types.RenderOptions, done: function(message: string, needs: {kernel.NeedFailed})): Wait
+  local span = span_of(opts)
+  local w: Wait = {
+    span = span,
+    skip = opts.missing == "skip",
+    broken = ensure_all(span),
+    watch = {keys = {}, since = {}, now = api.now},
+    waiting = {},
+    done = done,
+    cancel = cancel_wait,
+  }
+  look_at(w)
+  if not w.ended then
+    w.timer = timers.every(100, function() look_at(w) end)
+  end
+  return w
 end
 
 M.before = events.event("render.before")
@@ -225,9 +536,55 @@ local queue: {Queued} = {}
 -- the export that started them says what they came to.
 local quiet: {string: boolean} = {}
 
+--- A render in the background that waits for its providers before the
+--- kernel starts it.
+local record Getting
+  path: string
+  started: number
+  wait: Wait
+end
+
+-- The render that waits for its providers, while it waits.
+local getting: Getting = nil
+
+--- Whether a render runs or gets ready.
+local function busy(): boolean
+  return getting ~= nil or api.render_status() ~= nil
+end
+
+--- Stop the wait for the providers, if it runs.
+local function stop_getting()
+  if getting then
+    getting.wait:cancel()
+    getting = nil
+  end
+end
+
 local function start(path: string, opts: types.RenderOptions)
   events.emit(M.before, {path = path, opts = opts})
-  api.render_start(path, opts)
+  if #provider_names() == 0 then
+    api.render_start(path, opts)
+    paw.ui.poke()
+    return
+  end
+  local g: Getting = {path = path, started = api.now()}
+  getting = g
+  g.wait = M.when_ready(
+    opts,
+    function(message: string, needs: {kernel.NeedFailed})
+      if getting == g then
+        getting = nil
+      end
+      if message then
+        events.emit(kernel.render_failed, {path = path, error = message, needs = needs})
+        return
+      end
+      local ok, err = pcall(api.render_start, path, opts) as (boolean, string)
+      if not ok then
+        events.emit(kernel.render_failed, {path = path, error = tostring(err)})
+      end
+    end
+  )
   paw.ui.poke()
 end
 
@@ -282,6 +639,9 @@ end
 ---   through     with `block` inside a subproject: the blocks that place it in the song,
 ---               outer first (`paw.api.block_path`); its first ones when left out
 ---   threads     threads to render on
+---   missing     what the render does when a plugin does not load or a sound file is
+---               not ready: "stop" (the default) renders nothing and names what is
+---               missing, "skip" renders without it and names it in `left_out`
 ---   background  true to return at once and render on a thread of its own:
 ---               `render.progress` ({ path, fraction, seconds }) follows now
 ---               and then, and `render.done` (what is returned below),
@@ -293,10 +653,11 @@ end
 --- the frames, the seconds, the peak, the gain and the loudness. It also has
 --- the format, the bits (nil for a lossy format) and the channels.
 ---
---- paw emits `render.before` first. Its handlers run before the render
---- starts, so an extension that makes audio of its own can complete it. paw refuses a file that it cannot
---- write before it renders. When a render fails or stops, no file has the
---- name that you gave.
+--- Before the render plays, paw makes its own copy of each plugin and
+--- gets each sound file ready, apart from your work; the render plays
+--- only when each is ready. paw emits `render.before` first. paw refuses a
+--- file that it cannot write before it renders. When a render fails or
+--- stops, no file has the name that you gave.
 function M.render(path: string, opts?: Options): types.RenderResult
   path = util.expand_path(path)
   check(path)
@@ -312,7 +673,7 @@ function M.render(path: string, opts?: Options): types.RenderResult
   local kopts = kernel_opts(opts)
   if background then
     quiet[path] = opts.quiet or nil
-    if api.render_status() then
+    if busy() then
       queue[#queue + 1] = {path = path, opts = kopts}
     else
       start(path, kopts)
@@ -320,6 +681,7 @@ function M.render(path: string, opts?: Options): types.RenderResult
     return nil
   end
   events.emit(M.before, {path = path, opts = kopts})
+  M.ready(kopts)
   local info = api.render(path, kopts)
   for _, why in ipairs(info.left_out or {}) do
     paw.notify(why, "warn")
@@ -473,6 +835,21 @@ end
 --- ffmpeg makes a lossy file from the render. Then `fraction` tells how
 --- far the encoding is.
 function M.status(): Status
+  if getting then
+    local waiting: {types.RenderNeed} = {}
+    for i, p in ipairs(getting.wait.waiting) do
+      waiting[i] = {what = p.what, part = p.part, kind = "sound"}
+    end
+    return {
+      path = getting.path,
+      fraction = 0,
+      seconds = (api.now() - getting.started) / 1000,
+      cancelling = false,
+      stage = "preparing",
+      needs = {met = 0, total = #waiting, waiting = waiting},
+      queued = #queue,
+    }
+  end
   local s = api.render_status() as Status
   if s then
     s.queued = #queue
@@ -484,6 +861,12 @@ end
 --- paw does not write its file. Returns true if a render ran.
 function M.cancel(): boolean
   queue = {}
+  if getting then
+    local path = getting.path
+    stop_getting()
+    events.emit(kernel.render_cancelled, {path = path})
+    return true
+  end
   return api.render_cancel()
 end
 
@@ -541,7 +924,7 @@ events.on(
 --- Start the render that waits, when no render runs: a freeze or a glue
 --- of clips renders on the same thread and emits no `render.done`.
 local function start_waiting()
-  if not api.render_status() then
+  if not busy() then
     next_in_queue()
   end
 end
@@ -562,7 +945,7 @@ local escape: events.Event<events.Payload> = events.event("escape")
 events.on(
   escape,
   function()
-    if api.render_status() then
+    if busy() and not M.batch then
       M.cancel()
     end
   end

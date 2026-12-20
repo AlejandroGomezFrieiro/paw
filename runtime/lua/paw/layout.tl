@@ -386,7 +386,7 @@ local record M
   record Bufs
     list: function(): {Buffer}
     get: function(name: string | integer): Buffer
-    create: function(type_name: string, target?: string): Buffer
+    create: function(type_name: string, target?: string): Buffer, string
     delete: function(name: string | integer)
     current: function(): Buffer
     of: function(win: Node): Buffer
@@ -436,8 +436,12 @@ local record M
   --- Take the view `name` out of the other windows, when it shows in one
   --- window at a time.
   take: function(name: string)
+  --- What the view `name` is called in a message: its buffer's name.
+  called: function(name: string): string
   export: function(node: Node, scopes?: boolean): SpecNode
-  import: function(spec: Spec): Node
+  --- A tree from its saved form. Each window that cannot come back adds
+  --- "<what it showed>: <reason>" to `lost`.
+  import: function(spec: Spec, lost?: {string}): Node
   get: function(id: integer): Node, integer
   find_id: function(root: Node, id: integer): Node
   find: function(root: Node, name: string, on_screen?: boolean): Node
@@ -1374,8 +1378,9 @@ function M.buf_of(win: Node): Buffer
 end
 
 --- A buffer of a type for a target, made if there is none. A view's type
---- has one buffer, whatever the target.
-function M.buf_create(type_name: string, target?: string): Buffer
+--- has one buffer, whatever the target. Nil and the reason when the type
+--- refuses the target: then no buffer is made.
+function M.buf_create(type_name: string, target?: string): Buffer, string
   local def = M.types:get(type_name)
   if not def then
     return single(type_name)
@@ -1395,14 +1400,34 @@ function M.buf_create(type_name: string, target?: string): Buffer
     or (target ~= nil and type_name .. "://" .. tostring(target))
     or type_name
   M.buffers[buf.id] = buf
-  buf.state = def.create and def.create(target, buf) or {}
+  if not def.create then
+    buf.state = {}
+    return buf
+  end
+  local state, refused = def.create(target, buf)
+  if state == nil and refused then
+    M.buffers[buf.id] = nil
+    return nil, refused
+  end
+  buf.state = state or {}
   return buf
+end
+
+--- A new buffer of a type as `M.resolve` gives it: the type and the
+--- buffer, or nil and the reason of the type that refused the target.
+local function resolved(type_name: string, target?: string): string, Buffer, string, string
+  local buf, refused = M.buf_create(type_name, target)
+  if not buf then
+    return nil, nil, nil, refused
+  end
+  return type_name, buf
 end
 
 --- The type and the buffer of a name. The name is the name or the number of
 --- a buffer, or the name or the short name of a view (`roll`). It can also
---- be a type with a target (`type://target`). Nil when the name is not known.
-function M.resolve(name: string | integer): string, Buffer, string
+--- be a type with a target (`type://target`). Nil when the name is not known,
+--- and the reason as the fourth result when a buffer type refused it.
+function M.resolve(name: string | integer): string, Buffer, string, string
   if name == nil then
     return nil
   end
@@ -1429,7 +1454,7 @@ function M.resolve(name: string | integer): string, Buffer, string
     end
   end
   if M.types:get(text) then
-    return text, M.buf_create(text)
+    return resolved(text)
   end
   if views:get(text) and views:get(text).focusable ~= false then
     return text, single(text)
@@ -1437,12 +1462,12 @@ function M.resolve(name: string | integer): string, Buffer, string
   -- A type may take names of its own form as targets (`paw://lane/3`).
   for type_name, def in pairs(M.types:entries()) do
     if def.claims and def.claims(text) then
-      return type_name, M.buf_create(type_name, text)
+      return resolved(type_name, text)
     end
   end
   local kind, target = text:match("^([%w_]+)://(.*)$")
   if kind and M.types:get(kind) then
-    return kind, M.buf_create(kind, target ~= "" and target or nil)
+    return resolved(kind, target ~= "" and target or nil)
   end
   -- A view that opens a thing of its own in its window (`roll://7`, the
   -- piano roll on clip 7): the view, and what to open, for `open_target`.
@@ -1575,6 +1600,7 @@ local function called(name: string): string
   local buf = by_view[name]
   return buf and buf.name or M.names[name] or name
 end
+M.called = called
 
 --- Forget a buffer that no window shows any more, if it is one to forget:
 --- an unlisted one (an empty window's).
@@ -1924,9 +1950,36 @@ local function first_window(root: Node): Node
   end
 end
 
+--- The message when a tab has no window that takes the keyboard.
+local NO_KEYBOARD = "no window here takes the keyboard: it shows the arrange view"
+
+--- Give the tab `t` a visible window that takes the keyboard when it has
+--- none: its window of the arrange view shows, else a new one. Says so.
+--- Nil while the keyboard is in a window of a view of its own
+--- (`paw.canvas`): the tab needs none then.
+local function keep_keyboard(t: Tab): Node
+  local win = first_window(t.layout)
+  local canvas, focused = canvas_of(), ui().focused
+  if win or (canvas and focused and canvas.open_views[focused] ~= nil) then
+    return win
+  end
+  win = M.find(t.layout, "arrange", false)
+  if not win then
+    win = M.leaf("arrange")
+    table.insert(t.layout, 1, win)
+  end
+  win.hidden = false
+  M.tidy(t.layout)
+  paw.notify(NO_KEYBOARD, "warn")
+  api.ui_redraw()
+  return win
+end
+
 --- The window that has the keyboard, in the current tab. It is the last
 --- window entered, or the window of the focused view when paw gave focus by
---- the name of the view.
+--- the name of the view. Nil only while the keyboard is in a window of a
+--- view of its own: else a tab with no window that takes the keyboard shows
+--- the arrange view first.
 function M.current(): Node
   local u, t = ui(), tab()
   local win = t.win and M.find_id(t.layout, t.win)
@@ -1939,7 +1992,7 @@ function M.current(): Node
       win = named
     end
   end
-  win = win or first_window(t.layout)
+  win = win or keep_keyboard(t)
   if win and t.win ~= win.id then
     t.prev, t.win = t.win, win.id
   end
@@ -2272,7 +2325,14 @@ function M.split(opts: SplitOptions): Node, string
       return nil, "not enough room"
     end
   end
-  local buf = opts.buf or (not single_view and M.buf_create(name).id) or nil
+  local buf = opts.buf
+  if not buf and not single_view then
+    local made, refused = M.buf_create(name)
+    if not made then
+      return nil, refused
+    end
+    buf = made.id
+  end
   local moved = one and remove_view(t.layout, name)
   local win = M.leaf(name, {buf = buf})
   -- A new window shows the part of the song that the one it is split
@@ -2351,19 +2411,25 @@ function M.show_in(win: Node, name: string, buf?: integer, target?: string): Nod
     end
     return win
   end
+  local single_view = not M.types:get(name)
+  if not single_view and not buf then
+    local made, refused = M.buf_create(name)
+    if not made then
+      paw.notify(refused, "warn")
+      return win
+    end
+    buf = made.id
+  end
   local old_view, old_buf = win.view, win.buf
   local before = M.buf_of(win)
   -- What `Ctrl-^` goes back to.
   win.alt = {view = old_view, buf = old_buf}
-  local single_view = not M.types:get(name)
   if M.one_window(name) then
     local moved = remove_view(t.layout, name, win)
     take(name)
     if moved then
       paw.notify(called(name) .. " moved to this window")
     end
-  elseif not single_view and not buf then
-    buf = M.buf_create(name).id
   end
   drop_instances(win)
   win.view, win.buf, win.state = name, not single_view and buf or nil, {}
@@ -2750,8 +2816,15 @@ function M.tab_new(name?: string, view?: string, win?: Node, buf?: integer, targ
   local u = ui()
   if not win then
     view = view or "empty"
-    if M.types:get(view) then
-      buf = buf or M.buf_create(view).id
+    if M.types:get(view) and not buf then
+      local made, refused = M.buf_create(view)
+      if made then
+        buf = made.id
+      else
+        paw.notify(refused, "warn")
+        view = "empty"
+        buf = M.buf_create(view).id
+      end
     end
     win = M.leaf(view, {buf = buf})
   end
@@ -2960,9 +3033,10 @@ end
 
 --- A node as saved, or as a configuration writes it: `"roll"` or
 --- `{ view = "roll", size = 20 }` for a window, `{ dir = "h", "arrange",
---- "roll" }` (or with `children`) for a split. Windows of views that are
---- not there (an extension not loaded) are left out.
-local function import(spec: Spec): Node
+--- "roll" }` (or with `children`) for a split. A window whose view is not
+--- there (an extension not loaded), or whose buffer type refuses its
+--- target, is left out, and `lost` gets what it showed and the reason.
+local function import(spec: Spec, lost?: {string}): Node
   local node_spec: SpecNode
   if spec is string then
     node_spec = {view = spec}
@@ -2973,8 +3047,20 @@ local function import(spec: Spec): Node
     return nil
   end
   if node_spec.view then
-    local name, _, named = M.resolve(node_spec.view)
-    if not name then
+    local buf: Buffer
+    local name, named, refused: string, string, string
+    if M.types:get(node_spec.view) then
+      name = node_spec.view
+      buf, refused = M.buf_create(name, node_spec.target)
+    else
+      local _: Buffer
+      name, _, named, refused = M.resolve(node_spec.view)
+      refused = refused or (not name and "no view or buffer has that name") or nil
+    end
+    if refused then
+      if lost then
+        lost[#lost + 1] = tostring(node_spec.target or node_spec.view) .. ": " .. refused
+      end
       return nil
     end
     local win = M.leaf(
@@ -3000,8 +3086,8 @@ local function import(spec: Spec): Node
     view_state.set_roll_folds(win.id, copy(node_spec.pitch_folds as types.RollFolds))
     win.note_zoom = node_spec.note_zoom
     win.lanes = loaded_lanes(node_spec.lanes)
-    if M.types:get(name) then
-      win.buf = M.buf_create(name, node_spec.target).id
+    if buf then
+      win.buf = buf.id
     else
       -- What the view opens there, once the window is in a tab.
       win.pending = node_spec.target or named
@@ -3012,7 +3098,7 @@ local function import(spec: Spec): Node
     dir = node_spec.dir == "h" and "h" or "v", size = node_spec.size, weight = node_spec.weight, min = node_spec.min
   }
   for _, child in ipairs(node_spec.children or node_spec as {Spec}) do
-    local made = import(child)
+    local made = import(child, lost)
     if made then
       node[#node + 1] = made
     end
@@ -3025,13 +3111,20 @@ M.import = import
 --- Put back tabs and windows from `M.capture()`'s data, or from a list of
 --- tabs as a configuration writes them:
 ---   { { name = "Edit", layout = { dir = "h", "arrange", "roll" } }, { name = "Mix", layout = "mixer" } }
---- Returns false when it holds no window.
+--- A window that cannot come back is left out, and one message names each
+--- one and the reason. A tab that is left with no window shows the arrange
+--- view. Returns false when it holds no window.
 function M.restore(saved: SpecNode): boolean
   local u = ui()
   local tabs: {Tab} = {}
+  local lost: {string} = {}
   for _, entry in ipairs(saved.tabs or saved as {Spec}) do
     local spec = entry as SpecNode
-    local root = import((spec.layout or spec[1] or spec) as Spec)
+    local was = #lost
+    local root = import((spec.layout or spec[1] or spec) as Spec, lost)
+    if #lost > was and not (root and first_window(root)) then
+      root = {dir = "v", M.leaf("arrange")}
+    end
     if root then
       if root.view then
         root = {dir = "v", root}
@@ -3053,6 +3146,13 @@ function M.restore(saved: SpecNode): boolean
         tabs[#tabs + 1] = {name = spec.name, layout = root, win = current and current.id}
       end
     end
+  end
+  if #lost > 0 then
+    paw.notify(
+      (#lost == 1 and "a window did not come back: " or #lost .. " windows did not come back: ")
+        .. table.concat(lost, "; "),
+      "warn"
+    )
   end
   if #tabs == 0 then
     return false

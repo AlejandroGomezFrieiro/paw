@@ -451,7 +451,7 @@ mod tests {
             }, Some(Landed::Changed), Some(Landed::Changed)),
             ("the tempo changes", |s, _| s.doc.tempo_set(0.0, 90.0, None).unwrap(), Some(Landed::Changed), Some(Landed::Changed)),
             ("the clip is deleted", |s, id| s.doc.clip_remove(id).unwrap(), Some(Landed::Gone), Some(Landed::Gone)),
-            ("another project opens", |s, _| s.project_new(), None, None),
+            ("another project opens", |s, _| s.project_new_at(None), None, None),
         ];
         let dir = tempfile::tempdir().unwrap();
         let (a, b) = (tone(dir.path(), "a.wav"), tone(dir.path(), "b.wav"));

@@ -7,7 +7,6 @@ use std::io::Read;
 use std::ops::ControlFlow;
 use std::os::fd::{FromRawFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,7 +15,7 @@ use anyhow::{Context, Result, bail};
 use paw_engine::device::{Controller, Device, Instance, Io, ParamInfo};
 use crate::bytes::le_u32;
 use paw_engine::priority::{self, Scheduling};
-use paw_engine::{MAX_PAIRS, ProcessCtx, Quality, Registry, Waker};
+use paw_engine::{MAX_PAIRS, ProcessCtx, Quality, Waker};
 use super::*;
 use super::shm::*;
 use super::wire::*;
@@ -237,9 +236,11 @@ impl AudioSide {
 
 /// Run as a plugin's helper: `args` are the plugin's kind, the socket and
 /// the shared memory handed over by the DAW, the sample rate, the largest
-/// block, and the plugin cache to read. `dirs` says where to look for the
-/// plugin: the program gives [`crate::PluginDirs::for_helper`]. Returns the
-/// process's exit code.
+/// block, the test word, and where the plugin is ([`crate::PluginSource`],
+/// as JSON). The helper makes the plugin from that alone: it does not scan
+/// and does not read the plugin cache. `dirs` gives the folders of the
+/// libraries and presets that the plugin needs. Returns the process's
+/// exit code.
 ///
 /// # Safety
 ///
@@ -247,17 +248,24 @@ impl AudioSide {
 /// file descriptors that this process owns and that nothing else takes,
 /// and no other thread is running yet.
 pub unsafe fn serve(args: &[String], dirs: &crate::PluginDirs) -> i32 {
-    let cache = cache_of(args);
-    let make = |kind: &str, rate: f32, max_block: usize| {
-        let mut registry = Registry::default();
-        crate::register(&mut registry, cache.as_deref(), dirs, |_| {});
-        registry
-            .get(kind)
-            .with_context(|| format!("no plugin `{kind}` here"))
-            .and_then(|factory| factory.create(rate, max_block))
-    };
+    let source = source_of(args);
+    let make = |kind: &str, rate: f32, max_block: usize| make_plugin(kind, source?, dirs, rate, max_block);
     // SAFETY: The caller makes the same promises to this function.
     unsafe { serve_with(args, make) }
+}
+
+/// Make the plugin `kind` at `source` in this process.
+fn make_plugin(
+    kind: &str,
+    source: crate::PluginSource,
+    dirs: &crate::PluginDirs,
+    rate: f32,
+    max_block: usize,
+) -> Result<Instance> {
+    source
+        .factory(source.helper_info(kind), dirs)
+        .with_context(|| format!("`{kind}` has an id that its format cannot use"))?
+        .create(rate, max_block)
 }
 
 /// Run as the helper of a device that `make` makes from its kind, the
@@ -286,12 +294,12 @@ pub unsafe fn serve_with(
     }
 }
 
-/// The plugin cache that the DAW gives after the test word, if it gives one.
-fn cache_of(args: &[String]) -> Option<PathBuf> {
-    match args {
-        [_kind, _sock, _shm, _rate, _block, _test, cache, ..] => Some(PathBuf::from(cache)),
-        _ => None,
-    }
+/// Where the plugin is, as the DAW gives it after the test word.
+fn source_of(args: &[String]) -> Result<crate::PluginSource> {
+    let [_kind, _sock, _shm, _rate, _block, _test, source, ..] = args else {
+        bail!("the helper of a plugin was not told where the plugin is");
+    };
+    serde_json::from_str(source).with_context(|| format!("where the plugin is makes no sense: {source}"))
 }
 
 /// The helper from start to end: [`serve_with`] less its exit code.
@@ -301,7 +309,7 @@ fn cache_of(args: &[String]) -> Option<PathBuf> {
 /// As for [`serve_with`].
 unsafe fn run(args: &[String], make: impl FnOnce(&str, f32, usize) -> Result<Instance>) -> Result<()> {
     let [kind, sock, shm, rate, block, test, ..] = args else {
-        bail!("usage: plugin-host <kind> <socket> <memory> <sample rate> <block> <test> [cache]");
+        bail!("usage: plugin-host <kind> <socket> <memory> <sample rate> <block> <test> [source]");
     };
     let test = HelperTest::parse(test)?;
     // SAFETY: The caller promised that `sock` names an open file descriptor that this process owns
@@ -587,12 +595,39 @@ fn take_frame(pending: &mut Vec<u8>) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
+    /// The CLAP stub of the tests, which `cargo test` builds beside them,
+    /// copied into a folder of its own.
+    fn stub() -> (tempfile::TempDir, std::path::PathBuf) {
+        let exe = std::env::current_exe().unwrap();
+        let built = exe.parent().and_then(|deps| deps.parent()).unwrap().join("examples/libstub_clap.so");
+        assert!(built.exists(), "{} is built by `cargo test`", built.display());
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path().join("stub.clap");
+        std::fs::copy(&built, &library).unwrap();
+        (dir, library)
+    }
+
     #[test]
-    fn the_helper_reads_the_cache_that_follows_the_test_word() {
-        let args = |rest: &[&str]| {
-            ["clap:x", "3", "4", "48000", "512", "-"].iter().chain(rest).map(ToString::to_string).collect::<Vec<_>>()
-        };
-        assert_eq!(cache_of(&args(&["/cache/plugins.json"])), Some(PathBuf::from("/cache/plugins.json")));
-        assert_eq!(cache_of(&args(&[])), None, "no cache given: the test word is not a cache");
+    fn a_helper_makes_its_plugin_from_the_source_with_no_folder_to_scan() {
+        let (dir, library) = stub();
+        let source = crate::PluginSource::Clap { library, id: "dev.paw.stub".into() };
+        let args: Vec<String> = ["clap:dev.paw.stub", "3", "4", "48000", "512", "-"]
+            .into_iter()
+            .map(String::from)
+            .chain([serde_json::to_string(&source).unwrap()])
+            .collect();
+        let read = source_of(&args).unwrap();
+        assert_eq!(read, source, "the source goes to the helper whole");
+        let made = make_plugin("clap:dev.paw.stub", read, &crate::PluginDirs::default(), 48000.0, 512);
+        assert!(made.is_ok(), "made with no folder and no cache: {:?}", made.err());
+        let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(left, ["stub.clap"], "the helper writes no cache");
+    }
+
+    #[test]
+    fn a_helper_with_no_source_says_so() {
+        let args: Vec<String> = ["clap:x", "3", "4", "48000", "512", "-"].into_iter().map(String::from).collect();
+        let error = source_of(&args).unwrap_err().to_string();
+        assert_eq!(error, "the helper of a plugin was not told where the plugin is");
     }
 }

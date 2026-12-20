@@ -219,6 +219,14 @@ test("c and = in the device panel ask for the parameter's value in its unit", fu
   paw.ui.focus("arrange")
 end)
 
+test("a number below the range of its row stays in the unit of the row", function()
+  start()
+  local d = paw.add_part({ name = "S" }):add_device("reverb")
+  local read = require("paw.defaults.common").param_reader(d.id, api.device_param(d.id, "decay"), "ms")
+  local value, why = read("5")
+  eq({ value, why }, { 0.005, nil }, "5 on a row of ms is 5 ms, not 5 s")
+end)
+
 -- Sizes -----------------------------------------------------------------------
 
 test("Ctrl-w < > + change the sizes of the panels, which are options", function()

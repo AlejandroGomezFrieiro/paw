@@ -1,0 +1,466 @@
+//! The words of a step: what changed between two states of the project, in
+//! phrases that a user reads on the command row (ADR 0233). The undo
+//! history keeps each state as a snapshot that shares its parts through
+//! `Arc`, so the walk skips each part that the two states share.
+//!
+//! The same words serve three needs: the report of an action that gave no
+//! message, the message of `u` and `Ctrl-r`, and the losses of a plan.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
+
+use crate::model::{Clip, ClipContent, DeviceInst, Id, Lane, Part, Project, Target};
+
+/// The most phrases that the words of a step show. The rest is a count.
+const SHOWN: usize = 3;
+
+/// What a step changed, in phrases, in the order of the project: the
+/// project, then each part, its devices, its lanes and its clips.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct StepWords {
+    phrases: Vec<String>,
+}
+
+impl StepWords {
+    /// The words of the change from `before` to `after`.
+    pub(crate) fn of(before: &Project, after: &Project) -> Self {
+        let mut words = Self::default();
+        words.project(before, after);
+        let parts_before: HashMap<Id, &Arc<Part>> = before.all_parts().map(|part| (part.id(), part)).collect();
+        let parts_after: HashMap<Id, &Arc<Part>> = after.all_parts().map(|part| (part.id(), part)).collect();
+        words.part_order(before, after);
+        for part in after.all_parts() {
+            match parts_before.get(&part.id()) {
+                None => words.say(format!("added the part {}", part_name(part))),
+                Some(was) if Arc::ptr_eq(was, part) => {}
+                Some(was) => words.part(was, part),
+            }
+        }
+        words.moved_members(&parts_before, &parts_after);
+        for part in before.all_parts().filter(|part| !parts_after.contains_key(&part.id())) {
+            words.say(format!("removed the part {}", part_name(part)));
+        }
+        words
+    }
+
+    /// The words as one line: three phrases at most, then a count of the
+    /// rest. `None` when the step changed nothing.
+    pub(crate) fn text(&self) -> Option<String> {
+        let (shown, rest) = self.phrases.split_at(self.phrases.len().min(SHOWN));
+        let mut text = shown.join(", ");
+        match rest.len() {
+            0 => {}
+            1 => text.push_str(", and 1 more change"),
+            more => text.push_str(&format!(", and {more} more changes")),
+        }
+        (!text.is_empty()).then_some(text)
+    }
+
+    /// Every phrase, with no limit.
+    pub(crate) fn phrases(&self) -> &[String] {
+        &self.phrases
+    }
+
+    fn say(&mut self, phrase: String) {
+        self.phrases.push(phrase);
+    }
+
+    /// The fields of the project itself.
+    fn project(&mut self, a: &Project, b: &Project) {
+        if a.name != b.name {
+            self.say(format!("renamed the project to {}", b.name));
+        }
+        if differs(a.tempo, b.tempo) {
+            self.say(format!("the tempo is {} now (was {})", number(b.tempo), number(a.tempo)));
+        } else if a.tempo_changes != b.tempo_changes || a.tempo_ramp != b.tempo_ramp {
+            self.say("changed the tempo changes".into());
+        }
+        if (a.sig_num, a.sig_den) != (b.sig_num, b.sig_den) {
+            self.say(format!("the meter is {}/{} now (was {}/{})", b.sig_num, b.sig_den, a.sig_num, a.sig_den));
+        } else if a.sig_changes != b.sig_changes {
+            self.say("changed the meter changes".into());
+        }
+        if a.key != b.key {
+            self.say(format!("the key is {} now", b.key.as_deref().unwrap_or("none")));
+        }
+        if a.markings != b.markings {
+            self.say("changed the marks".into());
+        }
+    }
+
+    /// A part that both states have and that moved in the order of the
+    /// parts: its row in the later order.
+    fn part_order(&mut self, a: &Project, b: &Project) {
+        let rows = |p: &Project| p.parts.iter().map(|part| part.id()).collect::<Vec<_>>();
+        let (rows_a, rows_b) = (rows(a), rows(b));
+        if rows_a == rows_b {
+            return;
+        }
+        let row_of = |rows: &[Id]| rows.iter().enumerate().map(|(at, id)| (*id, at)).collect::<HashMap<Id, usize>>();
+        let (row_a, row_b) = (row_of(&rows_a), row_of(&rows_b));
+        let common = |rows: &[Id], other: &HashMap<Id, usize>| rows.iter().copied().filter(|id| other.contains_key(id)).collect::<Vec<_>>();
+        let (kept_a, kept_b) = (common(&rows_a, &row_b), common(&rows_b, &row_a));
+        if kept_a == kept_b {
+            return;
+        }
+        let kept_row_a = row_of(&kept_a);
+        let moved = kept_b.iter().enumerate().filter(|&(at, id)| kept_a.get(at) != Some(id)).max_by_key(|&(at, id)| {
+            let was = kept_row_a.get(id).copied().unwrap_or(at);
+            was.abs_diff(at)
+        });
+        if let Some((_, &id)) = moved
+            && let (Some(&was), Some(&now)) = (row_a.get(&id), row_b.get(&id))
+            && let Some(part) = b.parts.get(now)
+        {
+            let way = if now > was { "down" } else { "up" };
+            self.say(format!("{} moved {way} to row {} of {}", part_name(part), now + 1, rows_b.len()));
+        }
+    }
+
+    /// The fields of a part that both states have, then its devices, lanes
+    /// and clips that stayed on it.
+    fn part(&mut self, was: &Part, part: &Part) {
+        let name = part_name(part);
+        for field in part.changed_fields(was) {
+            match field {
+                "name" => self.say(format!("renamed {} to {name}", part_name(was))),
+                "volume" => self.say(format!("{name} volume {} (was {})", decibels(part.volume()), decibels(was.volume()))),
+                "pan" => self.say(format!("{name} pan {} (was {})", number(part.pan()), number(was.pan()))),
+                "mute" => self.say(format!("{name} {}", if part.is_muted() { "muted" } else { "not muted" })),
+                "solo" => self.say(format!("{name} {}", if part.solo() { "soloed" } else { "not soloed" })),
+                "armed" => self.say(format!("{name} {}", if part.armed() { "armed" } else { "not armed" })),
+                "devices" | "clips" | "lanes" | "cues" | "graph" | "height" | "meta" => {}
+                other => self.say(format!("changed the {} of {name}", other.replace('_', " "))),
+            }
+        }
+        self.devices(was, part);
+        self.lanes(was, part);
+        self.clips(was, part);
+    }
+
+    /// The devices of a part that came, went or changed on it.
+    fn devices(&mut self, was: &Part, part: &Part) {
+        let before = by_id(was.devices(), |device| device.id);
+        let after = by_id(part.devices(), |device| device.id);
+        let name = part_name(part);
+        let mut bypassed: BTreeMap<bool, Vec<String>> = BTreeMap::new();
+        for device in part.devices() {
+            let Some(prev) = before.get(&device.id) else {
+                if !in_project_before(was, device.id) {
+                    self.say(format!("added {} to {name}", device_name(device)));
+                }
+                continue;
+            };
+            if Arc::ptr_eq(prev, device) {
+                continue;
+            }
+            if prev.bypass != device.bypass {
+                bypassed.entry(device.bypass).or_default().push(device_name(device));
+            }
+            let params: BTreeSet<&String> = device.params.keys().chain(prev.params.keys()).filter(|key| prev.params.get(*key) != device.params.get(*key)).collect();
+            match params.len() {
+                0 => {}
+                1 => self.say(format!("changed {} of {} on {name}", params.iter().next().map_or("", |key| key.as_str()), device_name(device))),
+                many => self.say(format!("changed {many} parameters of {} on {name}", device_name(device))),
+            }
+            if prev.loaded != device.loaded {
+                self.say(format!("loaded a preset into {} on {name}", device_name(device)));
+            }
+        }
+        for (bypass, names) in bypassed {
+            let verb = if bypass { "bypassed" } else { "play again" };
+            self.say(format!("{} on {name} {verb}", and_list(&names)));
+        }
+        for device in was.devices().iter().filter(|device| !after.contains_key(&device.id)) {
+            let mut phrase = format!("removed {} from {name}", device_name(device));
+            let lanes: Vec<&Arc<Lane>> = gone_lanes(was, part).into_iter().filter(|lane| lane_device(was, lane) == Some(device.id)).collect();
+            match lanes.as_slice() {
+                [] => {}
+                [lane] => phrase.push_str(&format!(" and its lane {}", lane_words(lane))),
+                many => phrase.push_str(&format!(" and its lanes {}", and_list(&many.iter().map(|lane| lane_words(lane)).collect::<Vec<_>>()))),
+            }
+            self.say(phrase);
+        }
+    }
+
+    /// The lanes of a part that came, went or changed. A lane that went
+    /// with a device is in the phrase of the device.
+    fn lanes(&mut self, was: &Part, part: &Part) {
+        let before = by_id(was.curve_lanes(), |lane| lane.id);
+        let after = by_id(part.curve_lanes(), |lane| lane.id);
+        let name = part_name(part);
+        for lane in part.curve_lanes() {
+            match before.get(&lane.id) {
+                None => self.say(format!("added the lane \"{}\" to {name}", lane.name)),
+                Some(prev) if !Arc::ptr_eq(prev, lane) && (prev.points != lane.points || prev.shapes != lane.shapes) => {
+                    self.say(format!("changed the points of the lane \"{}\" on {name}", lane.name));
+                }
+                Some(prev) if !Arc::ptr_eq(prev, lane) && prev.enabled != lane.enabled => {
+                    self.say(format!("the lane \"{}\" on {name} is {}", lane.name, if lane.enabled { "on" } else { "off" }));
+                }
+                Some(_) => {}
+            }
+        }
+        let went_with_device = |lane: &Lane| lane_device(was, lane).is_some_and(|device| !part.devices().iter().any(|now| now.id == device));
+        for lane in was.curve_lanes().filter(|lane| !after.contains_key(&lane.id) && !went_with_device(lane)) {
+            self.say(format!("removed the lane {} from {name}", lane_words(lane)));
+        }
+    }
+
+    /// The clips of a part that came, went or changed on it.
+    fn clips(&mut self, was: &Part, part: &Part) {
+        let before = by_id(&was.clips, |clip| clip.id);
+        let after = by_id(&part.clips, |clip| clip.id);
+        let name = part_name(part);
+        for clip in &part.clips {
+            let Some(prev) = before.get(&clip.id) else {
+                if !in_project_before(was, clip.id) {
+                    self.say(format!("added the clip {} to {name}", clip_name(clip)));
+                }
+                continue;
+            };
+            if Arc::ptr_eq(prev, clip) {
+                continue;
+            }
+            self.clip(prev, clip);
+        }
+        for clip in was.clips.iter().filter(|clip| !after.contains_key(&clip.id)) {
+            if !part_holds_elsewhere(part, clip.id) {
+                self.say(format!("removed the clip {}{}", clip_name(clip), note_count(clip)));
+            }
+        }
+    }
+
+    /// A clip that both states have on the same part.
+    fn clip(&mut self, prev: &Clip, clip: &Clip) {
+        let name = clip_name(clip);
+        if prev.name != clip.name {
+            self.say(format!("renamed the clip {} to {name}", clip_name(prev)));
+        }
+        if differs(prev.start, clip.start) {
+            self.say(format!("moved the clip {name} to beat {}", number(clip.start)));
+        }
+        if differs(prev.length, clip.length) {
+            let way = if clip.length > prev.length { "longer" } else { "shorter" };
+            self.say(format!("made the clip {name} {way}: {} beats", number(clip.length)));
+        }
+        if prev.muted != clip.muted {
+            self.say(format!("the clip {name} is {}", if clip.muted { "muted" } else { "not muted" }));
+        }
+        if let (ClipContent::Midi { notes: was, .. }, ClipContent::Midi { notes: now, .. }) = (&prev.content, &clip.content) {
+            let count = super::diff::diff_notes(was, now);
+            let changed = count.added + count.removed + count.changed;
+            if changed > 0 {
+                self.say(format!("changed {changed} note{} of {name}", if changed == 1 { "" } else { "s" }));
+            }
+        }
+    }
+
+    /// The devices and clips that left one part for another.
+    fn moved_members(&mut self, before: &HashMap<Id, &Arc<Part>>, after: &HashMap<Id, &Arc<Part>>) {
+        let homes = |parts: &HashMap<Id, &Arc<Part>>| {
+            let mut home: HashMap<Id, Id> = HashMap::new();
+            for part in parts.values() {
+                home.extend(part.devices().iter().map(|device| (device.id, part.id())));
+                home.extend(part.clips.iter().map(|clip| (clip.id, part.id())));
+            }
+            home
+        };
+        let (was, now) = (homes(before), homes(after));
+        let mut moved: Vec<(Id, Id)> = now.iter().filter(|(id, part)| was.get(id).is_some_and(|old| old != *part)).map(|(id, part)| (*id, *part)).collect();
+        moved.sort_unstable();
+        for (id, to) in moved {
+            let Some(part) = after.get(&to) else { continue };
+            let thing = part
+                .devices()
+                .iter()
+                .find(|device| device.id == id)
+                .map(|device| device_name(device))
+                .or_else(|| part.clips.iter().find(|clip| clip.id == id).map(|clip| format!("the clip {}", clip_name(clip))));
+            if let Some(thing) = thing {
+                self.say(format!("moved {thing} to {}", part_name(part)));
+            }
+        }
+    }
+}
+
+/// The curve lanes of `was` that `part` no longer has.
+fn gone_lanes<'p>(was: &'p Part, part: &Part) -> Vec<&'p Arc<Lane>> {
+    was.curve_lanes().filter(|lane| !part.curve_lanes().any(|now| now.id == lane.id)).collect()
+}
+
+/// The device whose parameter or state the lane moved on `part`.
+fn lane_device(part: &Part, lane: &Lane) -> Option<Id> {
+    match part.lane_target(lane.id)? {
+        Target::Param { device, .. } | Target::State { device } => Some(device),
+        _ => None,
+    }
+}
+
+/// `A`, `A and B`, `A, B and C`.
+fn and_list(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+fn by_id<'a, T: 'a>(list: impl IntoIterator<Item = &'a Arc<T>>, id: impl Fn(&T) -> Id) -> HashMap<Id, &'a Arc<T>> {
+    list.into_iter().map(|item| (id(item), item)).collect()
+}
+
+/// Whether a device or clip of `id` was on the part `was` before: a thing
+/// that came from another part is a move, which [`StepWords::moved_members`]
+/// names.
+fn in_project_before(was: &Part, id: Id) -> bool {
+    was.devices().iter().any(|device| device.id == id) || was.clips.iter().any(|clip| clip.id == id)
+}
+
+/// Whether the part holds the clip `id` now: a clip that moved in place.
+fn part_holds_elsewhere(part: &Part, id: Id) -> bool {
+    part.clips.iter().any(|clip| clip.id == id)
+}
+
+fn part_name(part: &Part) -> String {
+    if part.nest.is_none() && part.role() == Some(crate::model::graph::Role::Master) {
+        "Master".into()
+    } else if part.name.is_empty() {
+        format!("part {}", part.id())
+    } else {
+        part.name.clone()
+    }
+}
+
+fn device_name(device: &DeviceInst) -> String {
+    device.name.clone().unwrap_or_else(|| device.kind.clone())
+}
+
+fn clip_name(clip: &Clip) -> String {
+    if clip.name.is_empty() { clip.id.to_string() } else { clip.name.clone() }
+}
+
+/// `"synth cutoff" (12 points)`.
+fn lane_words(lane: &Lane) -> String {
+    let count = lane.points.len();
+    format!("\"{}\" ({count} point{})", lane.name, if count == 1 { "" } else { "s" })
+}
+
+/// ` (26 notes)` for a MIDI clip, else nothing.
+fn note_count(clip: &Clip) -> String {
+    match &clip.content {
+        ClipContent::Midi { notes, .. } => {
+            let count = notes.len();
+            format!(" ({count} note{})", if count == 1 { "" } else { "s" })
+        }
+        _ => String::new(),
+    }
+}
+
+/// A number as a message gives it: no decimals for a whole number, else two.
+fn number(value: f64) -> String {
+    if value.fract() == 0.0 { format!("{value:.0}") } else { format!("{value:.2}") }
+}
+
+fn decibels(value: f64) -> String {
+    format!("{value:.1} dB")
+}
+
+/// True when `a` and `b` are not the same value to the bit: the words
+/// tell each change, also the smallest.
+fn differs(a: f64, b: f64) -> bool {
+    a.to_bits() != b.to_bits()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::LaneBase;
+
+    fn device(id: Id, kind: &str) -> Arc<DeviceInst> {
+        Arc::new(DeviceInst {
+            id,
+            kind: kind.into(),
+            bypass: false,
+            params: Default::default(),
+            state: None,
+            meta: Default::default(),
+            loaded: 0,
+            name: None,
+            offline: false,
+            sidechain: None,
+            sidechain_pre: false,
+            outputs: Default::default(),
+            param_ids: Default::default(),
+            files: Default::default(),
+        })
+    }
+
+    /// Parts named after `names`, in that order, with ids from 1.
+    fn project(names: &[&str]) -> Project {
+        let mut project = Project::default();
+        for (at, name) in (1..).zip(names) {
+            let mut part = Part::new(at);
+            part.name = (*name).into();
+            project.parts.push(Arc::new(part));
+        }
+        project
+    }
+
+    /// The project of `names`, with a synth and a limiter on the first part
+    /// and a lane of 12 points on the cutoff of the synth, then the same
+    /// project changed by `edit`.
+    fn step(names: &[&str], edit: impl FnOnce(&mut Project)) -> StepWords {
+        let mut before = project(names);
+        let part = Arc::make_mut(&mut before.parts[0]);
+        part.devices_mut().expect("a part has devices").extend([device(10, "synth"), device(12, "limiter")]);
+        let lane = Lane { name: "synth cutoff".into(), points: (0..12).map(|beat| (f64::from(beat), 0.5)).collect(), ..Lane::new(11, LaneBase::Curve) };
+        part.add_lane(lane, &Target::Param { device: 10, param: "cutoff".into() });
+        let mut after = before.clone();
+        edit(&mut after);
+        StepWords::of(&before, &after)
+    }
+
+    #[test]
+    fn the_words_of_a_step_name_what_came_went_and_changed() {
+        type Edit = fn(&mut Project);
+        let rows: [(&str, Edit, &str); 5] = [
+            ("nothing", |_| {}, ""),
+            (
+                "a removed device with a lane",
+                |p| {
+                    let part = Arc::make_mut(&mut p.parts[0]);
+                    part.devices_mut().expect("devices").retain(|device| device.id != 10);
+                    part.drop_lanes_of(10);
+                },
+                "removed synth from Bass and its lane \"synth cutoff\" (12 points)",
+            ),
+            ("a part moved down", |p| p.parts.swap(0, 2), "Bass moved down to row 3 of 3"),
+            (
+                "two devices bypassed",
+                |p| {
+                    let part = Arc::make_mut(&mut p.parts[0]);
+                    for device in part.devices_mut().expect("devices").iter_mut() {
+                        Arc::make_mut(device).bypass = true;
+                    }
+                },
+                "synth and limiter on Bass bypassed",
+            ),
+            (
+                "four changes",
+                |p| {
+                    p.tempo = 90.0;
+                    p.parts.retain(|part| part.name != "Keys");
+                    let bass = Arc::make_mut(&mut p.parts[0]);
+                    bass.name = "Low".into();
+                    bass.set_volume(-6.0);
+                },
+                "the tempo is 90 now (was 120), renamed Bass to Low, Low volume -6.0 dB (was 0.0 dB), and 1 more change",
+            ),
+        ];
+        for (what, edit, want) in rows {
+            let words = step(&["Bass", "Drums", "Keys"], edit);
+            assert_eq!(words.text().unwrap_or_default(), want, "{what}");
+        }
+    }
+}

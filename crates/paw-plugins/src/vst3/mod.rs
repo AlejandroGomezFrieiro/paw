@@ -44,7 +44,7 @@ use paw_engine::{DeviceFactory, DeviceFormat, DeviceInfo, Registry};
 use vst3::Steinberg::Vst::TChar;
 use vst3::Steinberg::{TUID, tresult};
 
-use crate::{Found, PluginDirs, PluginFormat};
+use crate::{Found, PluginDirs, PluginFormat, PluginSource};
 
 const OK: tresult = 0;
 const NO_INTERFACE: tresult = -1;
@@ -119,18 +119,26 @@ impl PluginFormat for Vst3 {
         kind
     }
 
-    fn factory(
-        info: DeviceInfo,
-        bundle: &Path,
-        dirs: &PluginDirs,
-    ) -> Option<Rc<dyn DeviceFactory>> {
-        let class = unhex(&info.id)?;
-        Some(Rc::new(factory::Vst3Factory {
-            info,
+    fn source(info: &DeviceInfo, bundle: &Path) -> Option<PluginSource> {
+        unhex(&info.id)?;
+        Some(PluginSource::Vst3 {
             bundle: bundle.to_path_buf(),
-            class,
-            libraries: dirs.libraries.clone(),
-            preset_roots: dirs.vst3_presets.clone(),
-        }))
+            class: info.id.clone(),
+            vendor: info.vendor.clone(),
+            name: info.name.clone(),
+        })
     }
+}
+
+/// The factory of the plugin class `info.id` of the VST3 `bundle`, or
+/// `None` when the id is not 32 hex digits.
+pub(crate) fn factory(info: DeviceInfo, bundle: &Path, dirs: &PluginDirs) -> Option<Rc<dyn DeviceFactory>> {
+    let class = unhex(&info.id)?;
+    Some(Rc::new(factory::Vst3Factory {
+        info,
+        bundle: bundle.to_path_buf(),
+        class,
+        libraries: dirs.libraries.clone(),
+        preset_roots: dirs.vst3_presets.clone(),
+    }))
 }

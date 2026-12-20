@@ -65,7 +65,7 @@ paw itself uses two jobs. The job `harmony` reads the chords and the keys again 
 | `paw.util.dirname(path)`, `paw.util.basename(path)`, `paw.util.shell_quote(text)` | the folder and the last name of a path, and text quoted for a shell command |
 | `paw.util.shallow_copy(t)`, `paw.util.sorted_keys(t)` | a copy of a table one level deep, and the keys of a table in order |
 | `paw.util.exists(get, id)`, `paw.util.fail(text, ...)` | true when `get(id)` gives no error, and an error whose message is the text alone |
-| `paw.render` | renders. It sends `render.before` and runs its handlers before it starts |
+| `paw.render` | renders. It sends `render.before`, and the render waits for the providers of sound (`paw.render.provide`) before it starts |
 
 ## Helper programs
 

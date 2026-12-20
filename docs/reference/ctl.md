@@ -46,16 +46,26 @@ The socket carries one JSON object on each line, for example `{"id":1,"method":"
 `paw ctl`, `paw attach` and `paw-gui` reach an instance in three ways:
 
 ```sh
-paw attach                                   # the socket of this machine
+paw attach                                   # the one instance that runs on this machine
 paw attach --socket /tmp/studio.sock         # another socket, for example one that SSH carries
 paw attach --connect studio:7700 --token-file studio.token   # over the network
 ```
+
+Without `--socket`, a client takes `$PAW_SOCKET`, which paw sets for the programs that it starts, else the socket of the one instance that runs on this machine. Each instance has its own socket, `$XDG_RUNTIME_DIR/paw/<pid>.sock`. When two or more run, the client stops and lists them, and you give one with `--socket`:
+
+```text
+paw ctl: 2 instances run, give one with --socket:
+  4120  ballad  /run/user/1000/paw/4120.sock
+  5371  sketch  /run/user/1000/paw/5371.sock
+```
+
+`paw ctl list` prints the same list.
 
 Over the network, the instance must start with `--listen-tcp 0.0.0.0:7700`, or `127.0.0.1:7700` for this machine only. The connection is encrypted (TLS) and must show that it knows the token. The section "On another machine" in [How to work on paw from another computer](../how-to/work-from-another-computer.md) gives the steps.
 
 ## `paw doctor`
 
-`paw doctor` runs the checks of [the doctor extension](../../extensions/doctor/README.md) that need no person, and it prints the report. It opens the sound device, but other scripts get the null backend. It takes the audio options of the program, `--seconds`, `--plugin` and `--only`, and it finds the extension where paw finds the extensions that come with it: in `$PAW_HOME`, in the `share/paw` folder beside the program, or in the source tree of the program.
+`paw doctor` runs the checks of [the doctor extension](../../extensions/doctor/README.md) that need no person, and it prints the report. It opens the sound device, but other scripts get the null backend. It takes the audio options of the program, `--seconds`, `--plugin`, `--only` and `--record`, and it finds the extension where paw finds the extensions that come with it: in `$PAW_HOME`, in the `share/paw` folder beside the program, or in the source tree of the program.
 
 ## `paw-mcp`
 

@@ -73,17 +73,46 @@ impl Session {
 
     /// Undo `count` steps, or redo them with `redo`, as the commands
     /// `undo` and `redo` do: the name of each step that moved, from the
-    /// first. It stops where the tree ends.
+    /// first. A step that no command labeled is named by its words, else by
+    /// its keys. It stops where the tree ends.
     pub(crate) fn undo_steps(&mut self, redo: bool, count: u32) -> Vec<String> {
         let mut moved = Vec::new();
         for _ in 0..count {
-            let before = if redo { None } else { self.doc.step_name() };
+            let names = |doc: &Document| (doc.step_label(), doc.step_name());
+            let before = names(&self.doc);
+            let project = self.doc.project.clone();
             if !(if redo { self.redo() } else { self.undo() }) {
                 break;
             }
-            let name = if redo { self.doc.step_name() } else { before };
-            moved.push(name.unwrap_or_else(|| "a change".to_owned()));
+            let (label, keys) = if redo { names(&self.doc) } else { before };
+            let words = || {
+                let (from, to) = if redo { (&project, &self.doc.project) } else { (&self.doc.project, &project) };
+                super::step_words::StepWords::of(from, to).text()
+            };
+            moved.push(label.or_else(words).or(keys).unwrap_or_else(|| "a change".to_owned()));
         }
         moved
+    }
+
+    /// The words of the open step: what the project now holds that the
+    /// last checkpoint did not. `None` when nothing changed.
+    pub(crate) fn open_step_words(&self) -> Option<String> {
+        super::step_words::StepWords::of(&self.doc.undo.checkpoint, &self.doc.project).text()
+    }
+
+    /// The words of the change from state `from` to state `to` of the undo
+    /// tree: `to` is the current state and `from` its parent by default.
+    pub(crate) fn step_words(&mut self, from: Option<crate::history::StateId>, to: Option<crate::history::StateId>) -> Result<Vec<String>> {
+        let projects = if from.is_none() && to.is_none() {
+            (self.doc.undo.checkpoint.clone(), self.doc.project.clone())
+        } else {
+            let to_id = to.unwrap_or(self.doc.undo.history.current());
+            let from_id = match from {
+                Some(id) => id,
+                None => self.doc.undo.history.get(to_id).and_then(|state| state.parent).unwrap_or(to_id),
+            };
+            (self.undo_project(Some(from_id))?, self.undo_project(Some(to_id))?)
+        };
+        Ok(super::step_words::StepWords::of(&projects.0, &projects.1).phrases().to_vec())
     }
 }

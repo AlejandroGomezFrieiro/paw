@@ -272,9 +272,12 @@ test("mixdiag: things that look forgotten", function()
   end
   -- A bypassed instrument also makes no sound.
   eq(one(findings, "no_sound").part, a.id, "the bypassed instrument's part")
-  -- Solo: the measurement only hears soloed parts.
+  -- Solo: the measurement only hears soloed parts, and names a soloed part that made no sound.
   c.solo = true
-  one(measure(), "forgotten", "soloed")
+  a.solo = true
+  local soloed = measure()
+  one(soloed, "forgotten", "soloed")
+  eq(one(soloed, "no_sound").part, a.id, "the soloed part with no sound")
   -- Rules can be switched off by name.
   paw.opt.mixdiag_ignore = "forgotten, no_sound"
   local quiet = measure()
@@ -349,8 +352,6 @@ test("mixdiag: measuring in the background, the loop and a selection", function(
   mixdiag.clear()
 end)
 
--- A measurement writes no file: its `render.before` has no path, and no
--- handler of that event may fail on it.
 test("mixdiag: <leader>ma measures the mix without an error message", function()
   load()
   T.start()
@@ -365,6 +366,30 @@ test("mixdiag: <leader>ma measures the mix without an error message", function()
     if paw.ui.messages()[i].level == "error" then errors[#errors + 1] = paw.ui.messages()[i].text end
   end
   eq(table.concat(errors, "\n"), "", "no error message")
+  mixdiag.clear()
+end)
+
+test("mixdiag: a measurement waits on a timer for a provider of sound, while the keys work", function()
+  load()
+  T.start()
+  synth("Pad", 0, 8, { volume = -6 })
+  local looks = 0
+  paw.render.provide("test", {
+    pending = function()
+      looks = looks + 1
+      if looks > 3 then return {} end
+      return { { what = "Pad: 1 phrase", state = "working" } }
+    end,
+  })
+  T.after(function() paw.render.provide("test", nil) end)
+  local found
+  mixdiag.analyze("song", { quiet = true, done = function(findings) found = findings end })
+  eq({ mixdiag.job ~= nil, mixdiag.job and mixdiag.job.id }, { true, nil }, "it waits, and no measurement runs yet")
+  T.advance_until(function()
+    mixdiag.poll()
+    return found
+  end, "the measurement after the provider is ready", 5000)
+  eq(looks, 4, "it measured after the fourth look")
   mixdiag.clear()
 end)
 

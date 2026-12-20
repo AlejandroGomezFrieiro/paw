@@ -613,7 +613,7 @@ local def: Def = layout.buftype(
       local t = curves.target(buf.target)
       return t and t.name() or buf.target
     end,
-    create = function(target: string): {string: string | number | boolean} return {uri = target} end,
+    create = function(target: string): {string: string | number | boolean}, string return {uri = target} end,
     -- The lane or parameter is in the project, or the window has nothing to show.
     alive = function(buf: contracts.LayoutBuffer): boolean return curves.target(buf.target) ~= nil end,
     render = render,
@@ -946,13 +946,16 @@ function M.type_value()
     function(typed: number)
       local v = typed / t.scale
       local list = t.points()
+      local beat = at and list[at].beat or beat_of(s)
+      local was = at and (" (was " .. t.format(list[at].value) .. ")") or " (a new point)"
       if at then
         list[at].value = v
       else
-        list[#list + 1] = new_point(beat_of(s), v)
+        list[#list + 1] = new_point(beat, v)
       end
       write(t, list, "Set a point")
       s.value = v
+      paw.notify(string.format("%s: the point at %s is %s now%s", t.name(), paw.time.format(beat), t.format(v), was))
     end
   )
 end

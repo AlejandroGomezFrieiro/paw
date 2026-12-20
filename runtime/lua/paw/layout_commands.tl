@@ -38,6 +38,11 @@ end
 --- What a command of this module gets: the arguments as words.
 local type Ctx = command_registry.Context
 
+--- Say that `name` names no buffer, or why its buffer type refused it.
+local function no_buffer(name: string | number | boolean, refused?: string)
+  paw.notify(refused or "no buffer `" .. tostring(name) .. "`: `:ls` lists them", "warn")
+end
+
 --- Make the empty buffer type, the commands and the keys. Run once the
 --- default commands are there, as some of these take over their short names.
 function C.setup()
@@ -75,9 +80,10 @@ function C.setup()
       local name = ctx.args[1]
       local view, buf, target: string, Buffer, string = "empty", nil, nil
       if name ~= nil then
-        view, buf, target = M.resolve(name as string)
+        local refused: string
+        view, buf, target, refused = M.resolve(name as string)
         if not view then
-          paw.notify("no buffer `" .. tostring(name) .. "`: `:ls` lists them", "warn")
+          no_buffer(name, refused)
           return
         end
       elseif not empty then
@@ -201,9 +207,9 @@ function C.setup()
         M.alternate()
         return
       end
-      local view, buf, target = M.resolve(ctx.args[1] as string)
+      local view, buf, target, refused = M.resolve(ctx.args[1] as string)
       if not view then
-        paw.notify("no buffer `" .. tostring(ctx.args[1]) .. "`: `:ls` lists them", "warn")
+        no_buffer(ctx.args[1], refused)
         return
       end
       M.show_in(M.current(), view, buf and not buf.single and buf.id or nil, target)
@@ -227,15 +233,20 @@ function C.setup()
   command(
     "bdelete",
     function(ctx: Ctx): Result
-      local buf: Buffer
-      if ctx.args[1] ~= nil then
-        local _: string
-        _, buf = M.resolve(ctx.args[1] as string)
-      else
-        buf = M.buf_of(M.current())
+      if ctx.args[1] == nil then
+        local win = M.current()
+        local here = M.buf_of(win)
+        if here then
+          M.buf_delete(here)
+        else
+          M.close(win)
+          paw.notify(":bd closes the window of " .. M.called(win.view))
+        end
+        return
       end
+      local _, buf, _, refused = M.resolve(ctx.args[1] as string)
       if not buf then
-        paw.notify("no buffer `" .. tostring(ctx.args[1]) .. "`", "warn")
+        no_buffer(ctx.args[1], refused)
         return
       end
       M.buf_delete(buf)
@@ -295,9 +306,13 @@ function C.setup()
     "tabnew",
     function(ctx: Ctx): Result
       local name = ctx.args[1]
-      local view, buf, target: string, Buffer, string
+      local view, buf, target, refused: string, Buffer, string, string
       if name ~= nil then
-        view, buf, target = M.resolve(name as string)
+        view, buf, target, refused = M.resolve(name as string)
+        if refused then
+          no_buffer(name, refused)
+          return
+        end
       end
       -- `:tabnew mixer` shows the mixer in it, `:tabnew roll://7` the piano
       -- roll on clip 7; any other word names it.

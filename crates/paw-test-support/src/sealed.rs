@@ -59,7 +59,8 @@ pub fn seal<'a>(command: &'a mut Command, dir: &Path) -> &'a mut Command {
 
 /// Give `command` the terminal, the language, the time zone and the display
 /// of every machine: `TERM`, `COLORTERM`, `LANG`, `LC_ALL` and `TZ` of
-/// tests/tools/env.sh, and no `NO_COLOR` or display. The values of the
+/// tests/tools/env.sh, and no `NO_COLOR`, display or `PAW_SOCKET` of a
+/// paw that runs around the test. The values of the
 /// shell that started the test do not reach the command. A variable that
 /// the caller set on `command` before this call stays as the caller set it.
 pub fn seal_terminal(command: &mut Command) -> &mut Command {
@@ -70,7 +71,7 @@ pub fn seal_terminal(command: &mut Command) -> &mut Command {
         ("LC_ALL", "C.UTF-8"),
         ("TZ", "UTC"),
     ];
-    let removed = ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"];
+    let removed = ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "PAW_SOCKET"];
     let unset = unset_on(command);
     for (name, value) in values {
         if unset(name) {
@@ -106,7 +107,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sealed_command_has_the_terminal_and_language_of_each_machine_and_no_display() {
+    fn a_sealed_command_has_the_terminal_and_language_of_each_machine_and_no_display_or_socket() {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let mut command = Command::new("true");
         command.env("TZ", "Europe/Madrid");
@@ -120,7 +121,7 @@ mod tests {
         ] {
             assert_eq!(value(&command, name), Some(Some(OsStr::new(want))), "{name}");
         }
-        for name in ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"] {
+        for name in ["NO_COLOR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "PAW_SOCKET"] {
             assert_eq!(value(&command, name), Some(None), "{name} is removed");
         }
     }

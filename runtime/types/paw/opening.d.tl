@@ -30,6 +30,7 @@ local record M
   import_audio: function(path: string, opts?: ImportOptions): Clip, integer, integer, integer
   is_chain_file: function(path: string): boolean
   open_chain: function(path: string): Part
+  new_project_path: function(path: string): boolean
   open: function(path: string, opts?: OpenOptions)
 end
 

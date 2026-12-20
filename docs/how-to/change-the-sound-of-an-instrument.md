@@ -15,8 +15,12 @@ the editor of the plugin. Each key is listed in
 3. Change the value:
    - Press `+` or `-` to change it by one percent of its range. A count
      changes it more, for example `10+`.
-   - To type a value, press `c`, type the value in the unit of the
-     parameter, for example `800`, and press `Enter`.
+   - To type a value, press `c`, type the value, and press `Enter`. A
+     number with no unit is in the unit that the row shows, and the prompt
+     names it. You can also type the unit, for example `800 Hz`, `0.8k` or
+     `250 ms`. When a number is past the range in the unit of the row, paw
+     reads it in the parameter's own unit and says so, so `800` on a row
+     in kHz sets 800 Hz.
 4. To give the parameter its default value again, press `x`.
 
 To find a parameter of a plugin with many parameters, press `f` and type

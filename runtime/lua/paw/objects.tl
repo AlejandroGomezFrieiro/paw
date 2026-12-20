@@ -232,6 +232,8 @@ local record M
     editor: types.EditorState
     missing: boolean
     stopped: string
+    why: string
+    cause: types.LoadCause
     status: types.DeviceStatus
     sidechain: integer
     sidechain_pre: boolean

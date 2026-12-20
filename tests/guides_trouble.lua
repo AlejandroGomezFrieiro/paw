@@ -135,6 +135,31 @@ test("guide: deal with a plugin that crashes or hangs", function()
   )
 end)
 
+test("guide: restart the plugins that did not load or stopped", function()
+  start()
+  local scripts = T.scratch .. "/guide-restart"
+  os.execute("mkdir -p '" .. scripts .. "'")
+  T.write_file(
+    scripts .. "/guide_fx.lua",
+    "local dev = require('paw.dsp').device { name = 'Guide FX' }\nfunction dev.process(b) end\nreturn dev\n"
+  )
+  paw.luadev.add_dir(scripts)
+  local fx = T.tone("Lead", 8):add_device("lua:guide_fx")
+  os.execute("kill -KILL " .. tonumber(api.device_call(fx.id, "sandbox.pid")))
+  T.until_(function() return fx:get().status == "stopped" end, "the crash to be told")
+  keys(":copen<CR>")
+  local listed = {}
+  for _, entry in ipairs(paw.qf.current().entries) do
+    listed[#listed + 1] = entry.text
+  end
+  eq(table.concat(listed, "\n"):find("Guide FX on Lead", 1, true) ~= nil, true, ":copen lists the plugin")
+  keys("q")
+  local before = T.message_mark()
+  keys(":plugins.restart<CR>")
+  T.until_(function() return fx:get().status == "running" end, "the restart")
+  eq(said(before):find("1 device is running again", 1, true) ~= nil, true, ":plugins.restart says how many run")
+end)
+
 --- The text of the page `:checkhealth` opened.
 local function page()
   local lines = {}

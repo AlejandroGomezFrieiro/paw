@@ -150,8 +150,15 @@ paw.on(
   end
 )
 
+--- True when `path` names a project folder that is not there yet: a
+--- path with no file ending, as Vim opens a new file by its name.
+function M.new_project_path(path: string): boolean
+  return path ~= nil and path ~= "" and not api.fs_exists(path) and not path:match("%.[^./]+$")
+end
+
 --- Open what a path names: a folder that is no project as a list of its
---- files, a sound file as a new part, anything else as a project, with
+--- files, a sound file as a new part, a folder that is not there as a new
+--- empty project that `:w` makes, anything else as a project, with
 --- plugins offline as `opts` says (see `paw.loading.open`). A subproject's
 --- folder in a song (`song/nests/Bridge`) opens the song, inside it.
 function M.open(path: string, opts?: OpenOptions)
@@ -168,6 +175,9 @@ function M.open(path: string, opts?: OpenOptions)
     paw.midifile.open_clip(path)
   elseif paw.formats.for_path(path, "import") then
     paw.formats.import(path, {merge = false, args = opts and opts.args or {}})
+  elseif M.new_project_path(path) then
+    api.project_new(path)
+    paw.notify("new project " .. path:gsub("/+$", ""):match("[^/]*$") .. ": `:w` makes the folder")
   else
     paw.loading.open(path, loading)
   end

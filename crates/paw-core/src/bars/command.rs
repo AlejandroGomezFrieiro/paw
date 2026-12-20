@@ -8,7 +8,7 @@
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use crate::messages::Message;
+use crate::messages::{Message, Report};
 use paw_scene::cells::{fit, text_width};
 
 
@@ -85,16 +85,17 @@ impl CommandRow {
         self.messages.split_once(" or ").map_or(":messages", |(key, _)| key)
     }
 
-    /// Draw the row with `shown`, the message of now, and `unread`, an
-    /// error that the messages were not read for.
-    pub(crate) fn draw(&self, row: &mut dyn Row, shown: Option<&Message>, unread: bool) {
+    /// Draw the row with `shown`, the message of now, `report`, the counts
+    /// of the side messages when `shown` is the report of a turn, and
+    /// `unread`, an error that the messages were not read for.
+    pub(crate) fn draw(&self, row: &mut dyn Row, shown: Option<&Message>, report: Option<Report>, unread: bool) {
         let w = row.width();
         if let Some(prompt) = &self.prompt {
             row.text(0, prompt, "Normal");
             return;
         }
         if let Some(message) = shown {
-            self.draw_message(row, message);
+            self.draw_message(row, message, report.and_then(aside));
         } else if self.keybar {
             let mut room = w - 2;
             if unread {
@@ -116,7 +117,7 @@ impl CommandRow {
         }
     }
 
-    fn draw_message(&self, row: &mut dyn Row, message: &Message) {
+    fn draw_message(&self, row: &mut dyn Row, message: &Message, aside: Option<(String, &'static str)>) {
         let w = row.width();
         let first = message.text.lines().next().unwrap_or("");
         let style = message.level.style();
@@ -133,13 +134,34 @@ impl CommandRow {
         } else {
             String::new()
         };
-        let room = (w - text_width(&more) - 1).max(10);
+        let counted = aside.as_ref().map_or(0, |(text, _)| text_width(text));
+        let room = (w - text_width(&more) - counted - 1).max(10);
         let text = if text_width(first) > room { fit(first, room, &self.ellipsis) } else { first.to_owned() };
-        let used = row.text(0, &text, style);
+        let mut used = row.text(0, &text, style);
+        if let Some((text, style)) = &aside {
+            used += row.text(used, text, style);
+        }
         if !more.is_empty() {
             row.text(used, &more, "Dim");
         }
     }
+}
+
+/// The count of the side messages of a report, as the command row shows it
+/// after the report, and its style: "Error" when an error is among them.
+/// None when no warning or error came after the report.
+fn aside(report: Report) -> Option<(String, &'static str)> {
+    let plural = |count: u32, word: &str| format!("{count} {word}{}", if count == 1 { "" } else { "s" });
+    let counts: Vec<String> = [(report.errors, "error"), (report.warnings, "warning")]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, word)| plural(count, word))
+        .collect();
+    if counts.is_empty() {
+        return None;
+    }
+    let style = if report.errors > 0 { "Error" } else { "Dim" };
+    Some((format!(" (+{}: :messages)", counts.join(", ")), style))
 }
 
 #[cfg(test)]
@@ -204,7 +226,7 @@ mod tests {
         ];
         for (what, shown, unread, want) in rows {
             let mut text = Text::new(50);
-            row().draw(&mut text, shown.as_ref(), unread);
+            row().draw(&mut text, shown.as_ref(), None, unread);
             assert_eq!(text.shown(), want, "{what}");
         }
     }
@@ -212,14 +234,14 @@ mod tests {
     #[test]
     fn a_prompt_that_lua_cannot_draw_takes_the_row_in_place_of_the_message() {
         let mut text = Text::new(30);
-        CommandRow { prompt: Some(":w song".into()), ..row() }.draw(&mut text, Some(&message("the Lua heap is full", Level::Warn)), true);
+        CommandRow { prompt: Some(":w song".into()), ..row() }.draw(&mut text, Some(&message("the Lua heap is full", Level::Warn)), None, true);
         assert_eq!(text.shown(), ":w song");
     }
 
     #[test]
     fn a_long_message_is_cut_to_the_row_in_its_level_colour() {
         let mut text = Text::new(20);
-        row().draw(&mut text, Some(&message(&"x".repeat(40), Level::Warn)), false);
+        row().draw(&mut text, Some(&message(&"x".repeat(40), Level::Warn)), None, false);
         assert_eq!(text.shown(), format!("{}…", "x".repeat(18)));
         assert_eq!(text.styles[0], "Warn");
     }

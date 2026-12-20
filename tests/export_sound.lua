@@ -297,24 +297,57 @@ test("the plan of an export to a folder with a long path still shows what each f
   eq(paw.ui.float, nil, "n goes back")
 end)
 
-test("exports run in one queue with their progress on the status line; Esc and :export.cancel stop it all", function()
-  local s = song()
-  for _, cancel in ipairs({ "<Esc>", ":export.cancel<CR>" }) do
-    local before = paw.export.last()
-    keys(":export! parts channels=stereo tail=600<CR>")
-    eq(paw.export.running(), true, "the export runs")
-    keys(":export mix.wav<CR>")
-    eq(
-      T.screen(140, 10):find("exporting 1/4 Kick.wav %d+%% · <Esc> cancels") ~= nil,
-      true,
-      "a second export waits in the same queue, and the status line says which file"
-    )
-    keys(cancel)
-    local done = exported(before)
-    eq(done.cancelled, true, cancel .. " cancels the queue")
-    eq(io.open(s.dir .. "/renders/mix.wav"), nil, "the last file is not written")
-    eq(done.message:match("^export cancelled; %d of 4 files written$") ~= nil, true, done.message)
+test(
+  "exports run in one queue with their progress on the status line; Esc asks before it stops it all, :export.cancel stops at once",
+  function()
+    local s = song()
+    for _, cancel in ipairs({ "<Esc>y<CR>", ":export.cancel<CR>" }) do
+      local before = paw.export.last()
+      keys(":export! parts channels=stereo tail=600<CR>")
+      eq(paw.export.running(), true, "the export runs")
+      keys(":export mix.wav<CR>")
+      eq(
+        T.screen(140, 10):find("exporting 1/4 Kick.wav %d+%% · <Esc> asks to stop") ~= nil,
+        true,
+        "a second export waits in the same queue, and the status line says which file"
+      )
+      if cancel == "<Esc>y<CR>" then
+        keys("<Esc>")
+        eq(
+          T.screen(140, 10):find("stop the export? 0 of 4 files are written, and they stay (y/n)", 1, true) ~= nil,
+          true,
+          "Esc asks before it stops the export"
+        )
+        keys("n<CR>")
+        eq(paw.export.running(), true, "n keeps the export")
+      end
+      keys(cancel)
+      local done = exported(before)
+      eq(done.cancelled, true, cancel .. " cancels the queue")
+      eq(io.open(s.dir .. "/renders/mix.wav"), nil, "the last file is not written")
+      eq(done.message:match("^export cancelled; %d of 4 files written$") ~= nil, true, done.message)
+    end
   end
+)
+
+test("<Esc> asks again after its question closes, and the answer after the export ended stops nothing", function()
+  song()
+  local function asks() return T.screen(140, 10):find("stop the export? 0 of 3 files are written", 1, true) ~= nil end
+  local before = paw.export.last()
+  keys(":export! parts channels=stereo tail=600<CR>")
+  keys("<Esc>")
+  keys("<Esc>")
+  eq({ paw.export.running(), asks() }, { true, false }, "a second <Esc> closes the question, and the export goes on")
+  keys("<Esc>")
+  eq(asks(), true, "the next <Esc> asks again")
+  eq(exported(before).cancelled == true, false, "the export ends while the question shows")
+  keys("y<CR>")
+  eq(paw.ui.messages()[#paw.ui.messages()].text, "the export ended already", "the answer stops nothing")
+  before = paw.export.last()
+  keys(":export! parts channels=stereo tail=600<CR>")
+  keys("<Esc>")
+  keys("y<CR>")
+  eq(exported(before).cancelled, true, "<Esc> y stops the next export")
 end)
 
 test("an export of many files says which file it writes as each one starts", function()
@@ -328,10 +361,90 @@ test("an export of many files says which file it writes as each one starts", fun
     if i > seen and m.text:find("^exporting ") then said[#said + 1] = m.text end
   end
   eq(said, {
-    "exporting 1 of 3: renders/parts/Kick.wav · <Esc> cancels",
-    "exporting 2 of 3: renders/parts/Snare.wav · <Esc> cancels",
-    "exporting 3 of 3: renders/parts/Bass.wav · <Esc> cancels",
+    "exporting 1 of 3: renders/parts/Kick.wav · <Esc> asks to stop",
+    "exporting 2 of 3: renders/parts/Snare.wav · <Esc> asks to stop",
+    "exporting 3 of 3: renders/parts/Bass.wav · <Esc> asks to stop",
   }, "one message for each file")
+end)
+
+test("an export names a part that plays clips and has no sound, in its message and the quickfix list", function()
+  local s = song()
+  s.bass:devices()[1].bypass = true
+  paw.add_part({ name = "Rests" }):add_clip({ name = "rests", start = 0, length = 4, notes = {} })
+  local before = paw.export.last()
+  keys(":export! mix.wav channels=stereo<CR>")
+  local done = exported(before)
+  eq(done.message:match("; Bass plays clips and is silent %(see :copen%)$") ~= nil, true, done.message)
+  local list = paw.qf.current()
+  eq(list.title, "silent parts of the export", "the quickfix list of the silent parts")
+  local where = {}
+  for i, e in ipairs(list.entries) do
+    where[i] = e.address
+  end
+  eq(
+    where,
+    { paw.address.part(s.bass.id) },
+    "it holds the part with its address, not the muted Keys or a clip of rests"
+  )
+end)
+
+test("an export plays only when each provider of sound is ready", function()
+  local s = song()
+  local rows = {
+    { asks = 3, ok = true, what = "the export waits three looks, then writes the file" },
+    { fails = "the engine is missing", what = "the provider fails: no file, and the part in the quickfix list" },
+    { fails = "the engine is missing", skip = true, what = "missing=skip writes the file without the part" },
+  }
+  for i, row in ipairs(rows) do
+    local asked, ensured = 0, 0
+    paw.render.provide("test", {
+      ensure = function() ensured = ensured + 1 end,
+      pending = function()
+        asked = asked + 1
+        if row.fails then return { { part = s.bass.id, what = "Bass", state = "failed", why = row.fails } } end
+        if asked > row.asks then return {} end
+        return { { part = s.bass.id, what = "Bass: 2 phrases", state = "working" } }
+      end,
+    })
+    T.after(function() paw.render.provide("test", nil) end)
+    local file = "voice" .. i .. ".wav"
+    local before = paw.export.last()
+    keys(":export! " .. file .. " channels=stereo" .. (row.skip and " missing=skip" or "") .. "<CR>")
+    if row.ok then
+      local status = paw.render.status()
+      eq({ status.stage, status.needs.waiting[1].what }, { "preparing", "Bass: 2 phrases" }, "it gets ready")
+    end
+    T.advance_until(function()
+      local last = paw.export.last()
+      return last ~= before and not paw.export.running()
+    end, "the export to end", 5000)
+    local done = paw.export.last()
+    eq(ensured, 1, row.what .. ": the provider starts its work once")
+    if row.ok then
+      eq(#done.results, 1, row.what)
+    elseif row.skip then
+      eq(#done.results, 1, row.what)
+      local said = {}
+      for _, m in ipairs(paw.ui.messages()) do
+        said[m.text] = true
+      end
+      eq(said["Bass is not ready (the engine is missing): the render leaves it out"], true, row.what .. ": a warning")
+    else
+      eq(io.open(s.dir .. "/renders/" .. file), nil, row.what .. ": no file")
+      eq(
+        done.message,
+        file .. ": render not started: Bass is not ready (the engine is missing); 0 files written",
+        row.what
+      )
+      local list = paw.qf.current()
+      eq(
+        { list.title, list.entries[1].address },
+        { "what renders/" .. file .. " needs", paw.address.part(s.bass.id) },
+        row.what
+      )
+    end
+    paw.render.provide("test", nil)
+  end
 end)
 
 test("<Space>e exports the mix, stems, parts and regions, and again; in visual mode for the selection", function()

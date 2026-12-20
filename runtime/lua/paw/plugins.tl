@@ -112,13 +112,22 @@ function M.add_dir(dir: string, name?: string): types.PluginDir
   for _, id in ipairs(api.part_list({all = true})) do
     for _, device in ipairs(api.part_get(id).devices) do
       local d = api.device_get(device)
-      if added[d.kind] and d.missing then
+      if added[d.kind] and (d.status == "stopped" or d.status == "failed") then
         pcall(api.device_restart, device)
       end
     end
   end
   events.emit(M.scanned, {notes = found.notes, dir = dir, kinds = found.kinds})
   return found
+end
+
+--- Restart each device whose plugin did not load or stopped, as
+--- `:plugins.restart` does. Returns how many. They load in the background,
+--- and one message says the result when the last of them ends.
+---   paw.plugins.restart()   -- 2
+function M.restart(): integer
+  local loading = require("paw.loading")
+  return loading.restart()
 end
 
 --- Load an attachment: a native library that an extension ships, which

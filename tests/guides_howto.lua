@@ -312,8 +312,21 @@ test("guide: change the sound of an instrument", function()
   local before = cutoff()
   keys("+")
   eq(cutoff() ~= before, true, "+ changes the parameter")
+  keys("c")
+  shows("a number is in kHz", "the prompt names the unit of the row")
+  keys("<Esc>")
   walk(cutoff, {
     { { "c", "<C-u>800<CR>" }, 800, "c types its value" },
+  })
+  eq(
+    api.message_shown().text,
+    "cutoff set to 800 Hz (read as Hz: 800 kHz is past the range)",
+    "the message says how it read 800"
+  )
+  walk(cutoff, {
+    { { "c", "<C-u>2.5 kHz<CR>" }, 2500, "a value with its unit" },
+    { { "c", "<C-u>5000<CR>" }, 5000, "a number past the range in kHz is in Hz" },
+    { { "c", "<C-u>0.8k<CR>" }, 800, "k is kHz" },
     { "x", before, "x gives the default again" },
     { { "ggc", "sub bass<CR>" }, 400, "a preset by a part of its name" },
     { "]p", 900, "]p the next" },

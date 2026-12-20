@@ -373,6 +373,14 @@ impl<T: Clone> History<T> {
         self.pending_label.is_some() || self.pending_keys.is_some()
     }
 
+    /// The keys and the label of the open step, as a line of the log
+    /// names it: `<keys> (<label>)`.
+    pub fn open_step_name(&self) -> String {
+        let keys = self.pending_keys.as_deref().unwrap_or("no keys");
+        let label = self.pending_label.as_deref().unwrap_or("no label");
+        format!("{keys} ({label})")
+    }
+
     /// Forget the labels gathered for a step that changed nothing.
     pub fn clear_labels(&mut self) {
         self.pending_label = None;

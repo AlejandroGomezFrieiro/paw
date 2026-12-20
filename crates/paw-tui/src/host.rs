@@ -149,3 +149,48 @@ pub(crate) fn doctor_script() -> Result<PathBuf> {
         .find(|path| path.is_file())
         .context("cannot find the doctor extension: install paw with its share/paw folder, or set PAW_HOME to the folder that holds paw's extensions")
 }
+
+/// What a start that failed says on the standard error: the first line of
+/// `text`, as a message of paw says an error (`paw.messages.failure`). The
+/// place in the code goes to the end of an internal error, and the place of
+/// an error that the code raised on purpose goes. The log keeps the whole
+/// text.
+pub(crate) fn start_failure(text: &str) -> String {
+    let short = text.split("stack traceback:").next().unwrap_or_default();
+    let first = short.lines().find(|line| !line.trim().is_empty()).unwrap_or_default().trim();
+    let first = first.trim_start_matches("runtime error: ");
+    let Some((place, rest)) = code_place(first) else { return first.to_owned() };
+    let internal = ["attempt to ", "bad argument", "stack overflow", "table index is "].iter().any(|start| rest.starts_with(start));
+    if internal { format!("{rest} ({place})") } else { rest.to_owned() }
+}
+
+/// The last place in the code in `line`, as `file.lua:12` or `file.tl:12`,
+/// and the text after its `: `.
+fn code_place(line: &str) -> Option<(&str, &str)> {
+    line.rmatch_indices(": ").find_map(|(at, _)| {
+        let head = &line[..at];
+        let (file, number) = head.rsplit_once(':')?;
+        let digits = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
+        let name = file.rsplit(['/', ' ', '"', '[', ']', ':']).next()?;
+        let source = name.ends_with(".lua") || name.ends_with(".tl");
+        (digits && source).then(|| (&line[at - number.len() - 1 - name.len()..at], &line[at + 2..]))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::start_failure;
+
+    #[test]
+    fn a_start_error_is_one_line_with_the_place_of_an_internal_error_at_the_end() {
+        let rows = [
+            ("runtime error: [string \"paw\"]:1: paw/loading.lua:88: the folder song has no project\nstack traceback:\n\t[C]: in ?", "the folder song has no project"),
+            ("runtime error: paw/textbuf.lua:735: attempt to index field 'kind' (a nil value)\nstack traceback:\n\tx", "attempt to index field 'kind' (a nil value) (textbuf.lua:735)"),
+            ("opening the project: the file is cut short", "opening the project: the file is cut short"),
+            ("\nlocal song: cannot read\nmore", "local song: cannot read"),
+        ];
+        for (text, want) in rows {
+            assert_eq!(start_failure(text), want, "{text:?}");
+        }
+    }
+}

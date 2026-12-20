@@ -13,7 +13,7 @@ directions.
 
 | Way in | Who can use it |
 | --- | --- |
-| A Unix socket: `$XDG_RUNTIME_DIR/paw.sock`, or the path of `--listen <path>`. `--no-listen` opens no socket. | A user who can open the file on that machine. |
+| A Unix socket: `$XDG_RUNTIME_DIR/paw/<pid>.sock`, where `<pid>` is the process of the instance, or the path of `--listen <path>`. `--no-listen` opens no socket. | A user who can open the file on that machine. |
 | TCP inside TLS, when paw starts with `--listen-tcp <host:port>` | A user who can get to the port and who knows the token. |
 
 ### The token
@@ -55,7 +55,7 @@ first request gets that error as its reply.
 SSH needs nothing from paw:
 
 ```sh
-ssh -N -L /tmp/studio.sock:/run/user/1000/paw.sock studio &
+ssh -N -L /tmp/studio.sock:/run/user/1000/paw/4120.sock studio &
 paw attach --socket /tmp/studio.sock
 paw-gui --socket /tmp/studio.sock
 ```

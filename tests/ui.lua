@@ -572,3 +572,62 @@ test("the pager breaks a word longer than its width instead of hanging", functio
   eq(#wrap(string.rep("x", 100), 10) > 1, true, "one long word is cut")
   eq(wrap("one two three four five six seven", 12)[2], "  three four", "words still break at spaces")
 end)
+
+test("a view that fails to draw shows one line in its window, says it once, and logs the traceback", function()
+  fresh()
+  local root = T.scratch .. "/broken_view"
+  os.execute("mkdir -p '" .. root .. "'")
+  T.write_file(root .. "/manifest.lua", 'return { version = "1.0.0" }')
+  T.write_file(
+    root .. "/init.lua",
+    'paw.ui.view("brokenview", { title = "Broken", render = function() local missing = nil; return missing.field end })'
+  )
+  eq(paw.ext.load(root).ok, true, "the extension loads")
+  T.after(function() paw.ext.unload("broken_view") end)
+  paw.cmd("buffer", { "brokenview" })
+  local said = #paw.ui.messages()
+  local first, second = T.screen(100, 20), T.screen(100, 20)
+  eq(second, first, "the next frame draws the same")
+  local wanted = "Broken cannot draw: attempt to index local 'missing' (a nil value) (init.lua:1)"
+  eq(first:find(wanted, 1, true) ~= nil, true, "the window shows the reason in one line:\n" .. first)
+  eq(first:find("traceback", 1, true), nil, "no list of calls on the screen")
+  local messages = {}
+  for i = said + 1, #paw.ui.messages() do
+    messages[#messages + 1] = paw.ui.messages()[i].text
+  end
+  eq(messages, { wanted }, "one message in two frames")
+  local logged = false
+  for _, line in ipairs(api.log_get()) do
+    logged = logged or (line:find("brokenview cannot draw", 1, true) and line:find("stack traceback", 1, true)) ~= nil
+  end
+  eq(logged, true, "the log has the traceback")
+  T.write_file(
+    root .. "/init.lua",
+    'local n = 0; paw.ui.view("changingview", { title = "Changing", render = function() n = n + 1; error("frame " .. n) end })'
+  )
+  paw.ext.unload("broken_view")
+  eq(paw.ext.load(root).ok, true, "the extension loads again")
+  paw.cmd("buffer", { "changingview" })
+  said = #paw.ui.messages()
+  T.screen(100, 20)
+  T.screen(100, 20)
+  eq(#paw.ui.messages() - said, 1, "an error whose text changes at each frame says it once")
+end)
+
+test("an action keeps its message on the command row and counts the warnings of the end of its turn", function()
+  T.start()
+  paw.keymap.set("<F9>", function()
+    paw.notify("did the thing")
+    paw.after_turn(function() paw.notify("a late warning", "warn") end)
+  end, { desc = "test" })
+  T.after(function() paw.keymap.del("<F9>") end)
+  T.input("<F9>")
+  eq(api.message_shown().text, "did the thing", "the report stays on the command row")
+  local row = T.screen(80, 6):match("[^\n]*\n?$")
+  eq(row:find("did the thing (+1 warning: :messages)", 1, true) ~= nil, true, "the row counts the warning: " .. row)
+  local texts = {}
+  for _, message in ipairs(api.messages()) do
+    texts[message.text] = true
+  end
+  eq(texts["a late warning"], true, ":messages has the warning")
+end)

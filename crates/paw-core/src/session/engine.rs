@@ -736,7 +736,7 @@ impl Session {
         self.host.live.clear();
         self.play.seeks = 0;
         self.engine.mirror.restart(self.loads.on);
-        self.loads.devices.clear();
+        let dropped = self.loads.keep(|_| false);
         self.doc.dirty = true;
         self.doc.warnings.extend(self.engine.stream.info.warning.clone());
         self.connect_midi();
@@ -745,6 +745,7 @@ impl Session {
         let events = std::mem::take(&mut self.doc.events);
         self.flush();
         self.doc.events = events;
+        self.say_dropped(dropped);
         self.seek(position);
         if was_playing {
             self.play();

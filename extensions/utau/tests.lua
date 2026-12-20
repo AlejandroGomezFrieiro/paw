@@ -594,6 +594,50 @@ test("utau: a note whose phonemes the voicebank lacks, or that gets none, is a p
   }, "one entry for each note that does not sing")
 end)
 
+test("utau: the provider of a render lists a vocal part until its final phrases have audio", function()
+  local part, clip = lead_in_roll()
+  local engine = utau.engine
+  local proto = require("utau.proto")
+  fake_engine()
+  local frames = {}
+  engine.send = function(frame)
+    frames[#frames + 1] = frame
+    return true
+  end
+  local reason = engine.reason
+  T.after(function() engine.reason = reason end)
+  utau.configure(part.id, { phonemizer = ENGLISH, singer = "test" })
+  utau.sync()
+  local key = tostring(part.id)
+  T.after(function() utau.phonemes[clip.id] = nil end)
+  engine.handlers.Phonemes({ vpart = tostring(clip.id), seq = 1000000, notes = {} })
+  engine.handlers.PhraseLayout({ part = key, seq = 1000000, phrases = { { state = proto.state.final, hash = "h1" } } })
+  local provider = paw.render.providers:get("utau")
+  eq(
+    provider.pending(),
+    { { part = part.id, what = "Lead: 1 phrase", state = "working" } },
+    "a final phrase with no audio"
+  )
+  local before = #frames
+  provider.ensure()
+  eq(frames[before + 1], proto.encode.invalidate(key, ""), "ensure asks the engine to sing the part again, as gR does")
+  utau.received[key] = { h1 = { quality = 1 } }
+  eq(provider.pending(), {}, "the audio came: the render waits for nothing")
+  engine.handlers.PhraseLayout({ part = key, seq = 1000000, phrases = { { state = proto.state.error, hash = "h2" } } })
+  eq(
+    provider.pending(),
+    { { part = part.id, what = "Lead", state = "failed", why = "the engine could not sing any of its phrases" } },
+    "a part whose phrases all failed fails at once"
+  )
+  engine.state, engine.reason = "missing", "no engine is installed"
+  utau.received[key] = {}
+  eq(
+    provider.pending(),
+    { { part = part.id, what = "Lead", state = "failed", why = "no engine is installed" } },
+    "with no engine the part fails, with the reason"
+  )
+end)
+
 --- Phonemizers as the engine lists them: two of DiffSinger and two of
 --- the classic family.
 local LISTED = {
