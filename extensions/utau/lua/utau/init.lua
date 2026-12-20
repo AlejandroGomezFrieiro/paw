@@ -954,10 +954,18 @@ local logged_errors = { count = 0 }
 --- paths of a library) goes to the log of paw only.
 local function first_line(text) return (tostring(text):match("^[^\n]*")) end
 
+--- Whether a line of the engine's log is an error. The line of the CUDA
+--- detector on a machine with no CUDA GPU is not: DiffSinger then sings on
+--- the processor.
+local function is_error(m)
+  if (m.level or 0) < proto.log_level.error then return false end
+  return not tostring(m.message):find("%[CUDA DETECTOR%] libcuda%.so not found")
+end
+
 engine.handlers.Log = function(m)
   M.log[#M.log + 1] = m
   if #M.log > 500 then table.remove(M.log, 1) end
-  if (m.level or 0) < proto.log_level.error or m.source == "render" then return end
+  if not is_error(m) or m.source == "render" then return end
   api.log("utau engine: " .. tostring(m.message), "error")
   logged_errors.count, logged_errors.last = logged_errors.count + 1, first_line(m.message)
   if logged_errors.count > 1 then return end
@@ -990,7 +998,7 @@ function M.log_errors(limit)
   local out = {}
   for i = #M.log, 1, -1 do
     if #out >= limit then break end
-    if (M.log[i].level or 0) >= proto.log_level.error then table.insert(out, 1, first_line(M.log[i].message)) end
+    if is_error(M.log[i]) then table.insert(out, 1, first_line(M.log[i].message)) end
   end
   return out
 end

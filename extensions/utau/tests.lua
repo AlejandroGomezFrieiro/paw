@@ -953,6 +953,18 @@ test("utau: :utau.phonemizer with no name lists the phonemizers in a pager, with
   eq(paw.ui.float.title, "Phonemizers for Lead: DiffSinger English", "the title names the phonemizer of the part")
   eq(lines[1], "● DIFFS EN  DiffSinger English  en", "the line of the phonemizer that sings, marked")
   eq(lines[4], "  ES VCV    ES VCV              es", "a line has the tag, the name and the language")
+  local rows = {
+    { nil, "Phonemizers for Lead: OpenUtau's default, which sings each lyric as an alias of the voicebank" },
+    { LISTED[1].id, "Phonemizers for Lead: DiffSinger English (a test of the voicebank chose it)" },
+  }
+  for _, row in ipairs(rows) do
+    paw.ui.close()
+    utau.configure(part.id, { phonemizer = false })
+    utau.chosen[part.id] = row[1]
+    T.keys(":utau.phonemizer<CR>")
+    eq(paw.ui.float.title, row[2], "a part with no phonemizer of its own")
+  end
+  utau.chosen[part.id] = nil
 end)
 
 --- Which notes of two vocal clips have a vibrato, as text: `11 00`.
@@ -1231,6 +1243,7 @@ test("utau: the errors that the engine logs in one turn are told in one message,
     })
   end
   utau.engine.handlers.Log({ level = 4, source = "render", message = "told by the failed render" })
+  utau.engine.handlers.Log({ level = 4, source = "openutau", message = "[CUDA DETECTOR] libcuda.so not found" })
   T.settle()
   eq(paw.ui.message.text, "utau: the engine logged 3 errors, the last: phonemizer failed 3 (:utau.status lists them)")
 end)
