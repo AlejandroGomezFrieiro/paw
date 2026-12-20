@@ -37,6 +37,41 @@ pub(crate) struct Layout {
     pub clip_files: HashMap<u64, PathBuf>,
     /// The folder of each part, by part id.
     pub part_folders: HashMap<u64, PathBuf>,
+    /// The files that name each file that a clip entry names: the
+    /// `take.json` of the take, or the `part.json` of a cue. A file of
+    /// linked notes and a file that clips of two takes share have more
+    /// than one. [`Layout::parents`] gives the parents of the other files
+    /// from their paths.
+    pub namers: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
+}
+
+impl Layout {
+    /// The files of the layout that name the file at `rel`: none for
+    /// `project.toml` and for a file that no file of the layout names.
+    pub(crate) fn parents(&self, rel: &Path) -> Vec<PathBuf> {
+        match self.namers.get(rel) {
+            Some(namers) => namers.iter().cloned().collect(),
+            None => parent_file(rel).into_iter().collect(),
+        }
+    }
+
+    /// How many files name the file at `rel` in turn, by the longest
+    /// chain of parents: 0 for `project.toml`. A file has a larger depth
+    /// than each file that names it.
+    pub(crate) fn naming_depth(&self, rel: &Path, depths: &mut HashMap<PathBuf, usize>) -> usize {
+        if let Some(depth) = depths.get(rel) {
+            return *depth;
+        }
+        let depth = self.parents(rel).iter().map(|parent| self.naming_depth(parent, depths) + 1).max().unwrap_or(0);
+        depths.insert(rel.to_path_buf(), depth);
+        depth
+    }
+
+    fn named_by(&mut self, files: Vec<PathBuf>, namer: &Path) {
+        for file in files {
+            self.namers.entry(file).or_default().insert(namer.to_path_buf());
+        }
+    }
 }
 
 pub(super) fn pretty(value: &Value) -> Vec<u8> {
@@ -96,9 +131,12 @@ pub(super) struct Writer<'a> {
     pub layout: Layout,
     /// The file that holds each set of clip bytes already written in the
     /// part folder of now: repeats in a part share one. A part shares no
-    /// file with another part, so that the file that names a file is the
-    /// one that `kinds::parent_file` gives.
+    /// clip file in its folder with another part, so that a write of the
+    /// files of one part changes no file of another part.
     written: HashMap<Vec<u8>, PathBuf>,
+    /// The files in the folder that the clip entry of now names, for
+    /// [`Layout::namers`].
+    naming: Vec<PathBuf>,
     pub dir: &'a Path,
     pub home: &'a Home,
     /// The nest folders that are in `unused/nests/` now.
@@ -133,6 +171,8 @@ impl Writer<'_> {
         for clip in &part.cues {
             cues.push(self.clip(clip, &cue_files, &mut taken)?);
         }
+        let naming = std::mem::take(&mut self.naming);
+        self.layout.named_by(naming, &folder.join(PART_FILE));
         let outside_chain = part.chain_source.as_ref().map(|f| self.home.outside_name(f, self.dir));
         let mut device_files = Vec::new();
         if outside_chain.is_none() {
@@ -261,6 +301,7 @@ impl Writer<'_> {
             }
         };
         self.layout.clip_files.insert(clip.id, path.clone());
+        self.naming.push(path.clone());
         clip_entry(clip, Some(&path))
     }
 }
@@ -310,6 +351,8 @@ impl Writer<'_> {
             for clip in part.clips.iter().filter(|c| c.take == Some(take.id)) {
                 written.push(clip.id);
                 let mut entry = self.clip(clip, &take_dir, &mut taken)?;
+                let naming = std::mem::take(&mut self.naming);
+                self.layout.named_by(naming, &take_dir.join(TAKE_FILE));
                 entry.as_object_mut().map(|e| e.remove("take"));
                 clips.push(entry);
             }
@@ -336,6 +379,7 @@ impl Writer<'_> {
             self.layout.files.insert(path.clone(), bytes);
         }
         self.layout.clip_files.insert(clip.id, path.clone());
+        self.naming.push(path.clone());
         let mut entry = clip_entry(clip, Some(&path))?;
         entry["link"] = json!(def.name);
         Ok(entry)
@@ -403,6 +447,7 @@ impl Writer<'_> {
         let stem = file_name(if clip.name.is_empty() { "clip" } else { &clip.name });
         let path = files.join(unique(taken, &stem, EDITS_SUFFIX));
         self.layout.files.insert(path.clone(), pretty(&edits));
+        self.naming.push(path.clone());
         value["content"]["edits_file"] = json!(path);
         Ok(value)
     }
@@ -425,12 +470,14 @@ impl Writer<'_> {
         let mut key = format!("{middle}{ext}\0").into_bytes();
         key.extend_from_slice(&bytes);
         if let Some(path) = self.written.get(&key) {
+            self.naming.push(path.clone());
             return path.clone();
         }
         let name = unique(taken, &format!("{stem}{middle}"), &ext);
         let path = files.join(name);
         self.written.insert(key, path.clone());
         self.layout.files.insert(path.clone(), bytes);
+        self.naming.push(path.clone());
         path
     }
 
@@ -503,6 +550,7 @@ struct CachedPart {
     /// The stamp of the paths that its `devices.chain` names other parts by.
     paths: u64,
     files: Vec<(PathBuf, Vec<u8>)>,
+    namers: Vec<(PathBuf, BTreeSet<PathBuf>)>,
 }
 
 impl PartCache {
@@ -518,6 +566,7 @@ impl PartCache {
                 let mut alone = Writer {
                     layout: Layout::default(),
                     written: HashMap::new(),
+                    naming: Vec::new(),
                     dir: w.dir,
                     home: w.home,
                     unused_nests: w.unused_nests,
@@ -525,11 +574,19 @@ impl PartCache {
                     links: w.links,
                 };
                 alone.part(part, folder)?;
-                CachedPart { _part: Arc::clone(part), paths, files: alone.layout.files.into_iter().collect() }
+                CachedPart {
+                    _part: Arc::clone(part),
+                    paths,
+                    files: alone.layout.files.into_iter().collect(),
+                    namers: alone.layout.namers.into_iter().collect(),
+                }
             }
         };
         for (path, bytes) in &entry.files {
             w.layout.files.insert(path.clone(), bytes.clone());
+        }
+        for (path, namers) in &entry.namers {
+            w.layout.namers.entry(path.clone()).or_default().extend(namers.iter().cloned());
         }
         w.layout.part_folders.insert(part.id(), folder.to_path_buf());
         self.now.insert(key, entry);
@@ -566,6 +623,7 @@ fn lay_out(
     let mut w = Writer {
         layout: Layout::default(),
         written: HashMap::new(),
+        naming: Vec::new(),
         dir: folder.dir,
         home: folder.home,
         unused_nests: &folder.unused_nests,

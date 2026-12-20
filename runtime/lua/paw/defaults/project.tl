@@ -104,8 +104,8 @@ command(
 --- window shows: a clip's file in a note editor, a chain's files in the
 --- devices view; nil for the whole project. With each, the files that it
 --- needs to be found: its part's `part.json`, `lane.json` and `take.json`
---- files, and `project.toml`.
-local function buffer_files(): {string}
+--- files, and `project.toml`. Second, each file of the project.
+local function buffer_files(): {string}, {types.ProjectFile}
   local win = paw.layout.current()
   local files = api.project_files()
   if #files == 0 or not win then
@@ -140,7 +140,7 @@ local function buffer_files(): {string}
       out[#out + 1] = f.path
     end
   end
-  return out
+  return out, files
 end
 
 --- Paths as a short list for a message: the names of the files.
@@ -156,13 +156,18 @@ local function file_names(list: {string}): string
   return table.concat(names, ", ")
 end
 
---- The names of the parts of a project kept in a folder that have a file
---- that differs from the disk, in the order of the files.
-local function unsaved_parts(): {string}
+--- The names of the parts that have a file of `files` (as
+--- `api.project_files` gives them) that differs from the disk, but for the
+--- paths in `written`, in the order of the files.
+local function unsaved_parts(files: {types.ProjectFile}, written?: {string}): {string}
+  local done: {string: boolean} = {}
+  for _, path in ipairs(written or {}) do
+    done[path] = true
+  end
   local seen: {integer: boolean} = {}
   local names: {string} = {}
-  for _, f in ipairs(api.project_files()) do
-    if f.modified and f.part and not seen[f.part] then
+  for _, f in ipairs(files) do
+    if f.modified and f.part and not seen[f.part] and not done[f.path] then
       seen[f.part] = true
       names[#names + 1] = api.part_get(f.part).name
     end
@@ -186,13 +191,25 @@ local function parts_unsaved(names: {string}, listed: boolean): string
 end
 
 --- What a write of some files says: `text`, and the parts that still have
---- changes that are not saved.
-local function after_write(text: string): string
-  local names = unsaved_parts()
+--- changes that are not saved: those of `files` (each file of the project
+--- before the write) that the write did not write.
+local function after_write(text: string, files: {types.ProjectFile}, written: {string}): string
+  local names = unsaved_parts(files, written)
   if #names == 0 then
     return text
   end
   return text .. "; " .. parts_unsaved(names, false) .. ": `:wa` saves " .. (#names == 1 and "it" or "them")
+end
+
+--- The note of the files that a save reads from outside its folder, by
+--- the path saved, until the `project.saved` event of the save comes.
+local outside_notes: {string: string} = {}
+
+--- What a save says of the files that it moved to `unused/`: the project
+--- no longer reads them, and paw does not delete them.
+local function unused_text(count: integer): string
+  return (count == 1 and "1 file" or string.format("%d files", count))
+    .. " that the project no longer uses went to unused/"
 end
 
 --- Say what a save wrote, then, once, the files that it reads from outside
@@ -201,36 +218,53 @@ local function saved_message(saved: string, note?: string)
   paw.notify(note and (note .. ": " .. saved) or ("saved " .. saved))
   local outside = paw.media.pack.outside_note(saved)
   if outside then
+    outside_notes[saved] = outside
     paw.notify(outside, "warn")
   end
 end
 
---- Each save says how many files it moved to `unused/`: the project no
---- longer reads them, and paw does not delete them.
+--- A save that moved files to `unused/` says so with the path that it
+--- saved, after the message of the command that saved, so that one message
+--- tells both. The note of the files outside the folder comes again after
+--- it.
 paw.on(
   kernel.project_saved,
   function(e: kernel.Saved)
+    local outside = outside_notes[e.path]
+    outside_notes[e.path] = nil
     local count = e.unused and #e.unused or 0
-    if count > 0 then
-      local files = count == 1 and "1 file" or string.format("%d files", count)
-      paw.notify(files .. " that the project no longer uses went to unused/")
+    if count == 0 then
+      return
+    end
+    paw.notify("saved " .. e.path .. "; " .. unused_text(count))
+    if outside then
+      paw.notify(outside, "warn")
     end
   end
 )
 
---- What the Problems list says of a lane folder that no `part.json` names.
-local function orphan_text(orphan: types.OrphanLane): string
-  local name = orphan.part and api.part_get(orphan.part).name or "a part"
-  return string.format(
-    "%s: %s holds a lane that part.json does not name (%d files): `:cfix` reads it into the part",
-    name,
-    orphan.folder,
-    orphan.files
-  )
+--- What the Problems list says of files that no file of the project
+--- names: a lane folder that `:cfix` reads into its part, or other files
+--- that a save leaves where they are.
+local function orphan_text(orphan: types.Orphan): string
+  if orphan.part then
+    return string.format(
+      "%s: %s holds a lane that part.json does not name (%d files): `:cfix` reads it into the part",
+      api.part_get(orphan.part).name,
+      orphan.path,
+      orphan.files
+    )
+  end
+  local files = orphan.files == 1 and "1 file" or string.format("%d files", orphan.files)
+  return string.format("%s: %s that no file of the project names, which a save leaves there", orphan.path, files)
 end
 
+--- Whether the open found files that no file of the project names: then an
+--- edit or an undo can change the list.
+local has_orphans = false
+
 qf.source(
-  "lanes",
+  "orphans",
   function(): {qf.Item}
     local out: {qf.Item} = {}
     for _, orphan in ipairs(api.project_orphans()) do
@@ -241,31 +275,37 @@ qf.source(
         text = orphan_text(orphan),
         fix = part
           and {
-            title = "Read " .. orphan.folder .. " into the part",
-            apply = function() api.lane_adopt(part, orphan.folder); qf.changed("lanes") end,
+            title = "Read " .. orphan.path .. " into the part",
+            apply = function() api.lane_adopt(part, orphan.path); qf.changed("orphans") end,
           },
       }
     end
     return out
   end
 )
---- At the open, say each lane folder that no `part.json` names: a save
---- leaves it where it is, and `:cfix` reads it in.
+--- At the open, say the files that no file of the project names: a save
+--- leaves them where they are, and `:cfix` reads a lane folder in.
 paw.on(
   kernel.project_loaded,
   function()
-    qf.changed("lanes")
+    qf.changed("orphans")
     local orphans = api.project_orphans()
+    has_orphans = #orphans > 0
     if #orphans == 1 then
       paw.notify(orphan_text(orphans[1]), "warn")
     elseif #orphans > 1 then
       paw.notify(
-        string.format(
-          "%d lane folders hold lanes that no part.json names: `:copen` lists them, `:cfix` reads them into their parts",
-          #orphans
-        ),
-        "warn"
+        string.format("%d places hold files that no file of the project names: `:copen` lists them", #orphans), "warn"
       )
+    end
+  end
+)
+--- An undo of a `:cfix` puts its lane folder back in the list.
+paw.on(
+  kernel.changes,
+  function()
+    if has_orphans then
+      qf.changed("orphans")
     end
   end
 )
@@ -292,16 +332,19 @@ local function write(ctx: Context, bang: boolean): Result
     api.project_mark_saved()
     return paw.notify("wrote " .. doc.path)
   end
-  local files = not path and buffer_files()
+  local files, all: {string}, {types.ProjectFile} = nil, nil
+  if not path then
+    files, all = buffer_files()
+  end
   if files then
     local ok, written = pcall(api.project_save_files, files) as (boolean, {string})
     if not ok then
       return paw.notify(messages.reason(written as string), "error")
     end
     if #written == 0 then
-      return paw.notify(after_write("nothing to write: " .. file_names(files) .. " are as on the disk"))
+      return paw.notify(after_write("nothing to write: " .. file_names(files) .. " are as on the disk", all, written))
     end
-    return paw.notify(after_write("wrote " .. file_names(written)))
+    return paw.notify(after_write("wrote " .. file_names(written), all, written))
   end
   -- A relative name goes beside the project, or to the folder `:cd` set.
   if path then
@@ -827,7 +870,7 @@ command(
   "quit",
   function()
     if paw.project.unsaved() then
-      local names = unsaved_parts()
+      local names = unsaved_parts(api.project_files())
       if #names > 0 then
         local them = #names == 1 and "it" or "them"
         return paw.notify(

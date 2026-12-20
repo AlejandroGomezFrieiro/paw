@@ -572,7 +572,7 @@ local record api
    project_mark_changed: function()
    project_mark_saved: function()
    project_new: function()
-   project_orphans: function(): {types.OrphanLane}
+   project_orphans: function(): {types.Orphan}
    project_pack: function(dir: string): types.PackPlan
    project_pack_cancel: function(): boolean
    project_pack_last: function(): types.PackEnded

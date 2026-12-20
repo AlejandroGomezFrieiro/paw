@@ -53,7 +53,7 @@ pub(crate) use played::{Played, Trace};
 pub(crate) use modifier_jobs::JobDone;
 mod project;
 pub(crate) use project::project_file_text;
-pub(crate) use project::{Generations, OrphanLaneView, ProjectFileView, RecoveryNote, SafetyCopyListing, list_safety_copies, process_started, recovery_note, session_token};
+pub(crate) use project::{Generations, ProjectFileView, RecoveryNote, SafetyCopyListing, list_safety_copies, process_started, recovery_note, session_token};
 pub(crate) use loading::OpenOpts;
 mod parts;
 mod device_view;

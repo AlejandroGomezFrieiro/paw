@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::session::folder::{self, CommitScope, Committed, Layout, PROJECT_FILE, SaveFolder};
+use crate::model::PartLane;
 use crate::session::opened::Known;
 use crate::session::project_files::{DiskFiles, MemoryFiles};
 
@@ -19,19 +20,6 @@ pub(crate) struct ProjectFileView {
     pub part: Option<u64>,
     /// The clip that it holds.
     pub clip: Option<u64>,
-}
-
-/// A lane folder in a part folder that the open did not read, because no
-/// `part.json` names it, as `paw.api.project_orphans` lists it.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
-#[schemars(rename = "OrphanLane")]
-pub(crate) struct OrphanLaneView {
-    /// Its path in the project folder.
-    pub folder: PathBuf,
-    /// The part whose folder holds it.
-    pub part: Option<u64>,
-    /// The count of files in it.
-    pub files: usize,
 }
 
 /// How a project folder opens.
@@ -120,41 +108,41 @@ impl Session {
         Ok(done.written)
     }
 
-    /// The lane folders in the part folders that the open did not read,
-    /// because no `part.json` names them, and that no
-    /// [`lane_adopt`](Self::lane_adopt) read since.
-    pub(crate) fn project_orphans(&mut self) -> Result<Vec<OrphanLaneView>> {
-        if self.opened.known.orphans().next().is_none() {
-            return Ok(Vec::new());
-        }
-        let Some((_, layout)) = self.folder_layout()? else {
-            return Ok(Vec::new());
-        };
-        let owner: HashMap<&Path, u64> = layout.part_folders.iter().map(|(part, folder)| (folder.as_path(), *part)).collect();
-        let part_of = |lane: &Path| lane.parent().and_then(Path::parent).and_then(|folder| owner.get(folder).copied());
-        Ok(self.opened.known.orphans().map(|orphan| OrphanLaneView { folder: orphan.folder.clone(), part: part_of(&orphan.folder), files: orphan.files }).collect())
+    /// The files that the open did not read, because no file of the
+    /// project names them, but for the lane folders that
+    /// [`lane_adopt`](Self::lane_adopt) read into a part that holds them
+    /// now.
+    pub(crate) fn project_orphans(&self) -> Vec<folder::Orphan> {
+        self.opened.known.orphans(&self.doc.project).cloned().collect()
     }
 
-    /// Read the lane folder `folder` (a path in the project folder, or an
-    /// absolute one) of the folder of part `part` into the part, as one
-    /// edit: its lane, its takes and their clips, with new ids. The
-    /// session knows its files from then on, so that a save writes over
-    /// them or moves them to `unused/`.
-    pub(crate) fn lane_adopt(&mut self, part: Id, folder: &Path) -> Result<()> {
-        let Some((dir, layout)) = self.folder_layout()? else {
+    /// Read the lane folder `path` that [`project_orphans`](Self::project_orphans)
+    /// lists for the part `part` into the part, as one edit: its lane, its
+    /// takes and their clips, with new ids. A save that writes the lane
+    /// knows the files of the folder from then on. After an undo of the
+    /// edit, the folder is an orphan again.
+    pub(crate) fn lane_adopt(&mut self, part: Id, path: &Path) -> Result<()> {
+        let Some((dir, _)) = self.folder_layout()? else {
             bail!("the project is not kept in a folder");
         };
-        let rel = folder.strip_prefix(&dir).unwrap_or(folder);
+        let rel = path.strip_prefix(&dir).unwrap_or(path).to_path_buf();
         let name = self.doc.project.part(part).with_context(|| format!("no part {part}"))?.name.clone();
-        let part_folder = layout.part_folders.get(&part).with_context(|| format!("{name} has no folder in the project"))?;
-        let lane = rel
-            .strip_prefix(part_folder.join(folder::LANES_DIR))
-            .ok()
-            .filter(|lane| lane.components().count() == 1)
-            .and_then(Path::to_str)
-            .with_context(|| format!("{} is not a lane folder of {name} ({})", rel.display(), part_folder.display()))?;
+        if !self.project_orphans().iter().any(|orphan| orphan.path == rel && orphan.part == Some(part)) {
+            bail!("{} is not a lane folder of {name} that the project does not name: `:copen` lists them", rel.display());
+        }
+        let (Some(part_folder), Some(lane)) = (rel.parent().and_then(Path::parent), rel.file_name().and_then(|name| name.to_str())) else {
+            bail!("{} is not a lane folder", rel.display());
+        };
         let mut used = self.used_ids();
         let read = folder::read_lane_folder(&DiskFiles, &self.places.home, &dir, part_folder, lane, &mut used)?;
+        let lanes: Vec<Id> = read
+            .lanes
+            .iter()
+            .filter_map(|lane| match lane {
+                PartLane::Clips(clips) => Some(clips.id.get()),
+                PartLane::Curve(_) => None,
+            })
+            .collect();
         self.doc.edit(|project| {
             let target = project.part_mut(part).with_context(|| format!("no part {part}"))?;
             target.lanes.extend(read.lanes);
@@ -164,7 +152,7 @@ impl Session {
             target.check_lanes()
         })?;
         self.doc.next_id = self.doc.next_id.max(used.last().map_or(0, |last| last + 1));
-        self.opened.known.read_more(&dir, read.read);
+        self.opened.known.adopted(&dir, &rel, read.read, part, lanes);
         self.doc.warnings.extend(read.problems);
         Ok(())
     }
@@ -267,11 +255,12 @@ impl Session {
         let transport = serde_json::to_value(&self.transport)?;
         let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home))?;
         self.add_media_file(&mut layout, &dir);
-        let scope = CommitScope { only, known: Some(self.opened.known.of(&dir)) };
+        let known = self.opened.known.of(&dir, &self.doc.project);
+        let scope = CommitScope { only, known: Some(&known) };
         let done = folder::commit(&dir, &layout, scope, self.files_watch.own())?;
         let kept = layout.files.keys().filter(|rel| only.is_none_or(|only| only.contains(*rel)));
         let gone = done.unused.iter().chain(done.moved.iter().map(|(from, _)| from));
-        self.opened.known.saved(&dir, kept, gone);
+        self.opened.known.saved(&dir, &self.doc.project, kept, gone);
         self.files_there.forget();
         for rel in &done.written {
             let bytes = layout.files.get(rel).map(Vec::as_slice);

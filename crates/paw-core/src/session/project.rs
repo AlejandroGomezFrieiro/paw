@@ -6,7 +6,7 @@ use super::*;
 use super::opened::Shelf;
 
 mod as_folder;
-pub(crate) use as_folder::{OrphanLaneView, ProjectFileView};
+pub(crate) use as_folder::ProjectFileView;
 pub(super) mod safety_copy;
 pub(crate) use safety_copy::{Generations, Listing as SafetyCopyListing, RecoveryNote, list as list_safety_copies, process_started, read_note as recovery_note, session_token};
 pub(super) use safety_copy::bytes as safety_copy_bytes;

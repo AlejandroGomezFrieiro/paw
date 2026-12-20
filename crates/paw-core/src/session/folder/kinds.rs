@@ -264,7 +264,9 @@ pub(crate) fn project_file(path: &Path) -> PathBuf {
 /// cue file have `part.json`. A file at the top of the folder or of a
 /// nest has `project.toml` or its `nest.toml`. `None` for `project.toml`
 /// and for the `nest.toml` of a nest in `unused/nests/`: no file names
-/// them.
+/// them. The rule reads the path alone: a file that a clip entry names,
+/// such as a file of linked notes, has the parents that
+/// [`Layout::parents`](super::Layout::parents) gives.
 pub(crate) fn parent_file(rel: &Path) -> Option<PathBuf> {
     if rel.as_os_str() == PROJECT_FILE {
         return None;
@@ -278,14 +280,6 @@ pub(crate) fn parent_file(rel: &Path) -> Option<PathBuf> {
         Some((folder, in_part)) => parent_in_part(&root.join(folder), in_part, head),
         None => head,
     })
-}
-
-/// How many files name the file at `rel` in turn, up to a file that no
-/// file names: 0 for `project.toml`, 4 for a clip file of a part of the
-/// song. A save renames the files with the most first, so that a file on
-/// the disk never names a file that is not there.
-pub(crate) fn naming_depth(rel: &Path) -> usize {
-    std::iter::successors(parent_file(rel), |parent| parent_file(parent)).count()
 }
 
 /// The folder of the nest that holds `rel` (`nests/<name>`, or

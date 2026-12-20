@@ -148,8 +148,22 @@ test(":w after a part is removed says how many files went to unused/", function(
   api.part_remove(bass)
   api.undo_checkpoint()
   T.keys(":w<CR>")
-  eq(T.last_message(), "5 files that the project no longer uses went to unused/", "the files of Bass")
+  local said = T.last_message()
+  eq(said:sub(1, 6), "saved ", "the save says where: " .. said)
+  eq(said:match("; (.*)$"), "5 files that the project no longer uses went to unused/", "the files of Bass")
   eq(T.exists(dir .. "/unused/parts/Bass/part.json"), true, "kept in unused/")
+end)
+
+test("a save through another path to the project folder moves the files of a removed part to unused/", function()
+  local _, bass = song()
+  local dir = folder("other-path")
+  paw.project.save(dir)
+  os.execute("ln -s '" .. dir .. "' '" .. dir .. "-link'")
+  api.part_remove(bass)
+  api.undo_checkpoint()
+  paw.project.save(dir .. "-link")
+  eq(T.exists(dir .. "/unused/parts/Bass/part.json"), true, "the files of Bass are in unused/")
+  eq(T.exists(dir .. "/parts/Bass"), false, "and not in parts/")
 end)
 
 test("a lane folder that no part.json names is a problem whose fix reads it into its part", function()
@@ -166,14 +180,24 @@ test("a lane folder that no part.json names is a problem whose fix reads it into
   local said =
     "Bass: parts/Bass/lanes/Old holds a lane that part.json does not name (3 files): `:cfix` reads it into the part"
   eq(T.last_message(), said, "the open says it")
-  eq(#paw.qf.fed("lanes"), 1, "the Problems list has it")
+  eq(#paw.qf.fed("orphans"), 1, "the Problems list has it")
   T.keys(":w<CR>")
   eq(T.exists(old .. "/takes/1/line.midi2"), true, "a save leaves it where it is")
+  for _, path in ipairs({ "parts/Bass/lanes/Notes", "parts/Bass/lanes/../lanes/Old", "parts/Bass/lanes/Old/takes" }) do
+    eq(pcall(api.lane_adopt, bass, path), false, "only a listed lane folder is read: " .. path)
+  end
   T.keys(":cfix<CR>")
   eq(#api.clip_list(bass), 2, "its clip is in the part")
-  eq(#paw.qf.fed("lanes"), 0, "no problem is left")
+  eq(#paw.qf.fed("orphans"), 0, "no problem is left")
   T.keys("u")
   eq(#api.clip_list(bass), 1, "u takes it back")
+  eq(#paw.qf.fed("orphans"), 1, "the folder is in the list again")
+  api.part_set(bass, "volume", -3)
+  api.undo_checkpoint()
+  T.keys(":wa<CR>")
+  for _, file in ipairs({ "lane.json", "takes/1/take.json", "takes/1/line.midi2" }) do
+    eq(T.exists(old .. "/" .. file), true, "and a save leaves " .. file .. " where it is")
+  end
 end)
 
 test("a renamed part's folder moves, and a removed clip's file goes to unused/", function()

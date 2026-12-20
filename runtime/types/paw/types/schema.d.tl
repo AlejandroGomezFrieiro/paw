@@ -4109,15 +4109,21 @@ local record schema
     r1: integer
   end
 
-  --- A lane folder in a part folder that the open did not read, because no
-  --- `part.json` names it, as `paw.api.project_orphans` lists it.
-  record OrphanLane
-    --- The count of files in it.
+  --- Files in the folders that paw manages that no file of the project
+  --- names, so that the open did not read them: the files of a save cut
+  --- short, or of a change from outside paw. `paw.api.project_orphans`
+  --- lists them.
+  record Orphan
+    --- The count of files there.
     files: integer
-    --- Its path in the project folder.
-    folder: string
-    --- The part whose folder holds it.
+    --- For a lane folder with its `lane.json` in the folder of a part that
+    --- the open read, the part: `paw.api.lane_adopt` reads the lane into
+    --- it.
     part: integer
+    --- Their place in the project folder: the folder of a part, a lane, a
+    --- take or a subproject that holds no file that the open read, or one
+    --- file.
+    path: string
   end
 
   --- A pack that ended (`paw.api.project_pack`). The open project, its
@@ -7505,7 +7511,7 @@ local record schema
     type OpenRows = OpenRows
     type Operate = Operate
     type OperatorRegion = OperatorRegion
-    type OrphanLane = OrphanLane
+    type Orphan = Orphan
     type PackEnded = PackEnded
     type PackLink = PackLink
     type PackNeed = PackNeed

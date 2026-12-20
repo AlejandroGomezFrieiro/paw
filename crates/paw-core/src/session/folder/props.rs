@@ -1,6 +1,7 @@
 //! Property tests of the project folder: a project saved as a folder in
 //! memory and read again.
 
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -9,7 +10,8 @@ use proptest::prelude::*;
 use serde_json::json;
 
 use super::tests::{canonical, files_of};
-use super::{CommitScope, Home, Layout, OwnWrites, PROJECT_FILE, SaveFolder, commit, files_to_save, layout, read, read_from};
+use super::{BASE64, CommitScope, Home, Layout, OwnWrites, PROJECT_FILE, Plan, SaveFolder, Step, commit, files_to_save, layout, read, read_from};
+use base64::Engine as _;
 use crate::model::{Clip, ClipContent, NestId, Note, Part, Project};
 use crate::session::project_files::MemoryFiles;
 
@@ -91,32 +93,86 @@ pub(super) fn project() -> impl Strategy<Value = Project> {
     })
 }
 
-/// A change of a project: a clip added to some of its parts, and maybe a
-/// new part of the song after the others. The first clip of a part that
-/// had none makes its first lane.
-fn changed(before: &Project, added: &[Option<ClipPlan>], new_part: Option<PartPlan>) -> Project {
-    let mut after = before.clone();
-    let ids = 1000..;
-    for ((part, plan), id) in after.parts.iter_mut().zip(added).zip(ids) {
-        if let Some(plan) = plan.clone() {
-            Arc::make_mut(part).clips.push(midi_clip(id, plan));
+/// A change of a project: a clip added to some of its parts, maybe a new
+/// part of the song after the others, a part of the song removed or
+/// renamed, the first clips of two parts linked, and a device with a state
+/// on a part.
+#[derive(Clone, Debug)]
+struct Change {
+    added: Vec<Option<ClipPlan>>,
+    new_part: Option<PartPlan>,
+    removed: Option<prop::sample::Index>,
+    renamed: Option<(prop::sample::Index, String)>,
+    linked: bool,
+    state: Option<(prop::sample::Index, Vec<u8>)>,
+}
+
+fn change() -> impl Strategy<Value = Change> {
+    let index = any::<prop::sample::Index>;
+    (
+        vec(prop::option::of(clip_plan()), 8),
+        prop::option::of(part_plan()),
+        prop::option::of(index()),
+        prop::option::of((index(), "[A-Za-z][A-Za-z0-9 ]{0,7}")),
+        any::<bool>(),
+        prop::option::of((index(), vec(any::<u8>(), 1..16))),
+    )
+        .prop_map(|(added, new_part, removed, renamed, linked, state)| Change { added, new_part, removed, renamed, linked, state })
+}
+
+impl Change {
+    /// The project after the change. The first part of the song plays the
+    /// subproject, so the change does not remove it.
+    fn apply(&self, before: &Project) -> Project {
+        let mut after = before.clone();
+        for ((part, plan), id) in after.parts.iter_mut().zip(&self.added).zip(1000..) {
+            if let Some(plan) = plan.clone() {
+                Arc::make_mut(part).clips.push(midi_clip(id, plan));
+            }
         }
+        if let Some((name, volume, pan, mute, solo, clips)) = self.new_part.clone() {
+            let mut part = Part::new(2000).with_volume(volume).with_pan(pan).with_mute(mute).with_solo(solo);
+            part.name = name;
+            part.clips = clips.into_iter().zip(2001..).map(|(plan, id)| midi_clip(id, plan)).collect::<Vec<_>>().into();
+            after.parts.push(Arc::new(part));
+        }
+        let song: Vec<usize> = (0..after.parts.len()).filter(|at| after.parts[*at].nest.is_none()).collect();
+        if let Some((at, name)) = &self.renamed {
+            Arc::make_mut(&mut after.parts[song[at.index(song.len())]]).name = name.clone();
+        }
+        if let Some((at, state)) = &self.state {
+            let device = json!({ "id": 3000, "kind": "gain", "bypass": false, "params": {}, "state": BASE64.encode(state) });
+            let part = Arc::make_mut(&mut after.parts[song[at.index(song.len())]]);
+            part.devices_mut().expect("the devices of a part").push(Arc::new(serde_json::from_value(device).expect("a device")));
+        }
+        if self.linked {
+            let firsts: Vec<(u64, String)> = after.parts.iter().filter_map(|part| part.clips.iter().find(|clip| matches!(clip.content, ClipContent::Midi { .. }))).take(2).map(|clip| (clip.id, "riff".to_owned())).collect();
+            after.link_by_names(&firsts);
+        }
+        if let Some(at) = self.removed.filter(|_| song.len() > 1) {
+            let at = song[1 + at.index(song.len() - 1)];
+            after.parts.remove(at);
+        }
+        after
     }
-    if let Some((name, volume, pan, mute, solo, clips)) = new_part {
-        let mut part = Part::new(2000).with_volume(volume).with_pan(pan).with_mute(mute).with_solo(solo);
-        part.name = name;
-        part.clips = clips.into_iter().zip(2001..).map(|(plan, id)| midi_clip(id, plan)).collect::<Vec<_>>().into();
-        after.parts.push(Arc::new(part));
-    }
-    after
 }
 
 /// Each part of `project`, the master and the masters of its nests too,
-/// by id, as JSON that compares two reads of one part.
+/// by id, as JSON that compares two reads of one part: a linked clip names
+/// its link by the name of the link, as the folder does.
 fn parts_by_id(project: &Project) -> std::collections::BTreeMap<u64, serde_json::Value> {
     let mut named = project.with_lanes_fitted().into_owned();
     named.name_notes(&Project::default());
-    named.parts.iter().chain([&named.master]).map(|part| (part.id(), serde_json::to_value(&**part).expect("a part as JSON"))).collect()
+    let as_json = |part: &Arc<Part>| {
+        let mut value = serde_json::to_value(&**part).expect("a part as JSON");
+        for (clip, entry) in part.clips.iter().zip(value["clips"].as_array_mut().into_iter().flatten()) {
+            if let Some(link) = named.link_name(clip) {
+                entry["link"] = json!(link);
+            }
+        }
+        value
+    };
+    named.parts.iter().chain([&named.master]).map(|part| (part.id(), as_json(part))).collect()
 }
 
 /// The files of the windows of `parts` (each file of their part folders)
@@ -141,12 +197,12 @@ proptest! {
     #[test]
     fn a_save_of_some_files_leaves_each_part_whole_and_each_file_it_wrote_named(
         before in project(),
-        added in vec(prop::option::of(clip_plan()), 8),
-        new_part in prop::option::of(part_plan()),
+        change in change(),
         windows in vec(any::<bool>(), 9),
         head in any::<bool>(),
     ) {
-        let after = changed(&before, &added, new_part);
+        let before = before.with_lanes_fitted().into_owned();
+        let after = change.apply(&before);
         after.validate().expect("the change makes a valid project");
         let scratch = paw_test_support::scratch("save-some");
         let dir = scratch.path();
@@ -170,6 +226,71 @@ proptest! {
         }
     }
 
+    /// A save cut short after any step, of some files or of all, leaves a
+    /// folder that reads with each file that a file names, and each file
+    /// that the save put in place named or listed as an orphan. Each file
+    /// goes in place before each file of the layout that names it, and no
+    /// file leaves its place before each file, the project file last, is in
+    /// its place.
+    #[test]
+    fn a_save_cut_short_after_any_step_leaves_each_named_file_there_and_each_new_file_named_or_listed(
+        before in project(),
+        change in change(),
+        windows in vec(any::<bool>(), 9),
+        head in any::<bool>(),
+        full in any::<bool>(),
+        cut in any::<prop::sample::Index>(),
+    ) {
+        let before = before.with_lanes_fitted().into_owned();
+        let after = change.apply(&before);
+        after.validate().expect("the change makes a valid project");
+        let scratch = paw_test_support::scratch("save-cut");
+        let dir = scratch.path();
+        let transport = json!({ "tempo": 1 });
+        let lay = |project: &Project| layout(project, &transport, None, &SaveFolder::on_disk(dir, &Home::default())).expect("a layout");
+        commit(dir, &lay(&before), CommitScope::default(), &OwnWrites::default()).expect("the first save");
+        let known = read(&Home::default(), dir).expect("the first save reads").known;
+        let later = lay(&after);
+        let ids: Vec<u64> = after.parts.iter().chain([&after.master]).map(|part| part.id()).collect();
+        let parts: Vec<u64> = ids.iter().zip(&windows).filter(|(_, window)| **window).map(|(id, _)| *id).collect();
+        let only = (!full).then(|| files_to_save(dir, &later, &window_files(&later, &parts, head)));
+        let plan = Plan::new(dir, &later, CommitScope { only: only.as_ref(), known: Some(&known) });
+        let at: HashMap<&PathBuf, usize> = plan.steps.iter().enumerate().filter_map(|(at, step)| match step {
+            Step::Put(rel) => Some((rel, at)),
+            _ => None,
+        }).collect();
+        for (rel, place) in &at {
+            for parent in later.parents(rel) {
+                prop_assert!(at.get(&parent).is_none_or(|of_parent| of_parent > place), "{} goes in place before {}", parent.display(), rel.display());
+            }
+        }
+        let last_put = at.values().max().copied();
+        for (place, step) in plan.steps.iter().enumerate() {
+            if let Step::Drop(rel) | Step::Unused(rel) = step {
+                prop_assert!(last_put.is_none_or(|last_put| last_put < place), "{} leaves before each file is in its place", rel.display());
+            }
+        }
+        let own = OwnWrites::default();
+        plan.write_beside(&own).expect("the files beside their places");
+        let mut done = plan.committed();
+        let steps = &plan.steps[..cut.index(plan.steps.len() + 1)];
+        for step in steps {
+            plan.run(step, &own, &mut done).expect("a step");
+        }
+        let read = read(&Home::default(), dir).expect("the folder reads after the cut");
+        prop_assert!(read.problems.is_empty(), "{:?}", read.problems);
+        let new: BTreeSet<&PathBuf> = steps.iter().filter_map(|step| match step {
+            Step::Put(rel) if !known.contains(rel) => Some(rel),
+            _ => None,
+        }).collect();
+        for rel in new {
+            prop_assert!(
+                read.known.contains(rel) || read.orphans.iter().any(|orphan| rel.starts_with(&orphan.path)),
+                "{} is in place, but no file names it and the read does not list it", rel.display()
+            );
+        }
+    }
+
     /// A project saved as a folder reads back with no problem as the same
     /// project, and a save of what was read gives the same bytes.
     #[test]
@@ -179,6 +300,7 @@ proptest! {
         let files = files_of(&project, dir);
         let read = read_from(&MemoryFiles::new(dir, files.clone()), &Home::default(), dir).expect("the folder reads");
         prop_assert!(read.problems.is_empty(), "{:?}", read.problems);
+        prop_assert!(read.orphans.is_empty(), "the read reads each file of the save: {:?}", read.orphans);
         prop_assert_eq!(canonical(&read.project), canonical(&project));
         let text = |files: &super::tests::Files| -> Vec<(String, String)> {
             files.iter().map(|(path, bytes)| (path.display().to_string(), String::from_utf8_lossy(bytes).into_owned())).collect()

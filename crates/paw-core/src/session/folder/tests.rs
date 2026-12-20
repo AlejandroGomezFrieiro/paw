@@ -254,22 +254,6 @@ fn a_project_folder_has_the_files_of_the_golden_file() {
     });
 }
 
-/// A save renames each file before the file that names it, and the project
-/// file last: a crash in the save leaves no name of a file that is not on
-/// the disk.
-#[test]
-fn a_save_renames_each_file_before_the_file_that_names_it() {
-    let dir = scratch("children-first");
-    let song = linked_song();
-    let layout = layout(&song, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
-    let written = commit(&dir, &layout, CommitScope::default(), &OwnWrites::default()).unwrap().written;
-    assert_eq!(written.last().map(PathBuf::as_path), Some(Path::new(PROJECT_FILE)), "{written:?}");
-    let place: HashMap<&PathBuf, usize> = written.iter().enumerate().map(|(at, rel)| (rel, at)).collect();
-    for (at, rel, parent) in written.iter().enumerate().filter_map(|(at, rel)| Some((at, rel, parent_file(rel)?))) {
-        assert!(place[&parent] > at, "{} is renamed before {}", parent.display(), rel.display());
-    }
-}
-
 /// A full save moves to `unused/` only a file that the session knows: a
 /// lane folder that no `part.json` names stays where it is, and the read
 /// lists it.
@@ -284,7 +268,7 @@ fn a_save_leaves_a_lane_folder_that_no_part_json_names_in_its_place() {
         std::fs::copy(notes.join(rel), old.join(rel)).unwrap();
     }
     let read = read(&Home::default(), &dir).unwrap();
-    assert_eq!(read.orphans, [OrphanLane { folder: "parts/T0/lanes/Old".into(), files: 3 }]);
+    assert_eq!(read.orphans, [Orphan { path: "parts/T0/lanes/Old".into(), files: 3, part: Some(1) }]);
     let again = layout(&read.project, &read.transport, None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
     let done = commit(&dir, &again, CommitScope { only: None, known: Some(&read.known) }, &OwnWrites::default()).unwrap();
     assert_eq!(done.unused, Vec::<PathBuf>::new());

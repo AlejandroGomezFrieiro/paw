@@ -6,10 +6,9 @@ use super::*;
 /// What a save did to the files.
 #[derive(Debug, Default)]
 pub(crate) struct Committed {
-    /// Paths in the folder that were written, `project.toml` last.
+    /// Paths in the folder that were written, `project.toml` last, but
+    /// for the places of the files in `moved`.
     pub written: Vec<PathBuf>,
-    /// Those that were the same already.
-    pub unchanged: usize,
     /// Files moved in the folder, as a renamed part's are: (from, to).
     pub moved: Vec<(PathBuf, PathBuf)>,
     /// Files now in `unused/`: those that the project does not use any
@@ -77,7 +76,7 @@ pub(super) fn managed_files(dir: &Path) -> Vec<PathBuf> {
 /// `read_sections` leaves where it is. `managed_files` also leaves out a
 /// symbolic link in a section folder: the user made it, so a save never
 /// moves it.
-fn is_paws(rel: &Path) -> bool {
+pub(super) fn is_paws(rel: &Path) -> bool {
     if rel.to_string_lossy().ends_with(TMP_SUFFIX) {
         return false;
     }
@@ -161,113 +160,200 @@ pub(crate) fn unused_place(dir: &Path, rel: &Path) -> PathBuf {
     place
 }
 
+/// A step of a commit, in the order that [`Plan::steps`] gives. The
+/// steps after a crash leave a folder in which each file that a file
+/// names is there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Step {
+    /// Move a file that the session does not know, and that the save
+    /// writes over with other bytes, to `unused/`.
+    Aside(PathBuf),
+    /// Rename the file written beside the path over it. Before the
+    /// project file, keep the old one as `project.toml.bak`.
+    Put(PathBuf),
+    /// Remove the old name of a file that went to another path with the
+    /// same bytes (a renamed part): a file at the new path holds them.
+    Drop(PathBuf),
+    /// Move a file that the session knows and that the project does not
+    /// use any more to `unused/`.
+    Unused(PathBuf),
+}
+
+/// What a file written beside its place holds.
+enum Source<'a> {
+    Bytes(&'a [u8]),
+    /// The bytes of a file that the project does not use any more, at
+    /// this path in the folder: a second name of it, or a copy.
+    SameAs(PathBuf),
+}
+
+/// The plan of a commit: the files to write beside their places, then the
+/// steps. Each file goes in place after the files that it names
+/// ([`Layout::naming_depth`]), the project file last. Files leave their
+/// places only after the project file is in its place.
+pub(crate) struct Plan<'a> {
+    dir: &'a Path,
+    beside: Vec<(PathBuf, Source<'a>)>,
+    pub steps: Vec<Step>,
+    moved: Vec<(PathBuf, PathBuf)>,
+    leaving: Vec<PathBuf>,
+}
+
+impl<'a> Plan<'a> {
+    /// The plan to write `layout` into the folder `dir` as it is on the
+    /// disk now.
+    pub(crate) fn new(dir: &'a Path, layout: &'a Layout, scope: CommitScope<'_>) -> Self {
+        let before = managed_files(dir);
+        let leaving: Vec<PathBuf> = if scope.only.is_some() {
+            Vec::new()
+        } else {
+            before.iter().filter(|p| !layout.files.contains_key(*p) && scope.knows(p)).cloned().collect()
+        };
+        let mut by_bytes: HashMap<Vec<u8>, Vec<PathBuf>> = HashMap::new();
+        for rel in &leaving {
+            if let Ok(bytes) = std::fs::read(dir.join(rel)) {
+                by_bytes.entry(bytes).or_default().push(rel.clone());
+            }
+        }
+        let mut plan = Self { dir, beside: Vec::new(), steps: Vec::new(), moved: Vec::new(), leaving };
+        let mut puts = Vec::new();
+        for (rel, bytes) in layout.files.iter().filter(|(rel, _)| scope.writes(rel)) {
+            let path = dir.join(rel);
+            let old = std::fs::read(&path).ok();
+            if old.as_deref() == Some(bytes.as_slice()) {
+                continue;
+            }
+            if old.is_some() && !scope.knows(rel) {
+                plan.steps.push(Step::Aside(rel.clone()));
+            }
+            let same = if old.is_none() { by_bytes.get_mut(bytes).and_then(Vec::pop) } else { None };
+            let source = match same {
+                Some(from) => {
+                    plan.moved.push((from.clone(), rel.clone()));
+                    Source::SameAs(from)
+                }
+                None => Source::Bytes(bytes),
+            };
+            plan.beside.push((rel.clone(), source));
+            puts.push(rel.clone());
+        }
+        if dir.join(GITATTRIBUTES_FILE).metadata().is_err() {
+            plan.beside.push((GITATTRIBUTES_FILE.into(), Source::Bytes(GITATTRIBUTES.as_bytes())));
+            puts.push(GITATTRIBUTES_FILE.into());
+        }
+        let mut depths = HashMap::new();
+        puts.sort_by_cached_key(|rel| (rel.as_os_str() == PROJECT_FILE, std::cmp::Reverse(layout.naming_depth(rel, &mut depths))));
+        plan.steps.extend(puts.into_iter().map(Step::Put));
+        plan.steps.extend(plan.moved.iter().map(|(from, _)| Step::Drop(from.clone())));
+        let gone: BTreeSet<&PathBuf> = plan.moved.iter().map(|(from, _)| from).collect();
+        let unused: Vec<Step> = plan.leaving.iter().filter(|rel| !gone.contains(rel)).cloned().map(Step::Unused).collect();
+        plan.steps.extend(unused);
+        plan
+    }
+
+    /// Write each file beside its place, in full, and flush it to the disk:
+    /// a file of the same bytes gets a second name there, or a copy. The
+    /// folders of the places are made first.
+    pub(crate) fn write_beside(&self, own: &OwnWrites) -> Result<()> {
+        for (rel, _) in &self.beside {
+            if let Some(parent) = self.dir.join(rel).parent() {
+                std::fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+            }
+        }
+        in_parallel(&self.beside, |(rel, source)| {
+            use std::io::Write;
+            let tmp = tmp_of(&self.dir.join(rel));
+            match source {
+                Source::Bytes(bytes) => {
+                    let claim = own.begin(tmp);
+                    let mut file = claim.create()?;
+                    file.write_all(bytes)?;
+                    file.sync_all()
+                }
+                Source::SameAs(from) => {
+                    let from = self.dir.join(from);
+                    let _ = own.remove(&tmp);
+                    if own.hard_link(&from, &tmp).is_err() {
+                        own.copy(&from, &tmp)?;
+                        std::fs::File::open(&tmp)?.sync_all()?;
+                    }
+                    Ok(())
+                }
+            }
+        })
+        .context("writing the project's files")
+    }
+
+    /// What the commit did before its steps.
+    pub(crate) fn committed(&self) -> Committed {
+        Committed { moved: self.moved.clone(), ..Committed::default() }
+    }
+
+    /// Do `step`, and note it in `done`.
+    pub(crate) fn run(&self, step: &Step, own: &OwnWrites, done: &mut Committed) -> Result<()> {
+        let dir = self.dir;
+        match step {
+            Step::Aside(rel) | Step::Unused(rel) => done.unused.push(move_to_unused(dir, rel, own)?),
+            Step::Put(rel) => {
+                let path = dir.join(rel);
+                if rel.as_os_str() == PROJECT_FILE && path.is_file() {
+                    let bak = backup_of(dir);
+                    let _ = own.remove(&bak);
+                    if own.hard_link(&path, &bak).is_err() {
+                        let _ = own.copy(&path, &bak);
+                    }
+                }
+                own.rename(&tmp_of(&path), &path).with_context(|| format!("writing {}", path.display()))?;
+                if !self.moved.iter().any(|(_, to)| to == rel) {
+                    done.written.push(rel.clone());
+                }
+            }
+            Step::Drop(rel) => own.remove(&dir.join(rel)).with_context(|| format!("moving {}", rel.display()))?,
+        }
+        Ok(())
+    }
+
+    /// After the steps: remove each folder that the moves left empty, and
+    /// flush the folders that the steps changed to the disk.
+    pub(crate) fn finish(&self, own: &OwnWrites, done: &Committed) {
+        let dir = self.dir;
+        let mut touched_dirs: BTreeSet<PathBuf> = done.written.iter().filter_map(|rel| dir.join(rel).parent().map(Path::to_path_buf)).collect();
+        touched_dirs.extend(done.moved.iter().filter_map(|(_, to)| dir.join(to).parent().map(Path::to_path_buf)));
+        touched_dirs.extend(done.unused.iter().filter_map(|rel| dir.join(UNUSED_DIR).join(rel).parent().map(Path::to_path_buf)));
+        for rel in self.leaving.iter().chain(done.unused.iter()) {
+            let mut parent = rel.parent();
+            while let Some(p) = parent.filter(|p| !p.as_os_str().is_empty()) {
+                if own.remove_dir(&dir.join(p)).is_err() {
+                    break;
+                }
+                parent = p.parent();
+            }
+        }
+        touched_dirs.insert(dir.to_path_buf());
+        sync_dirs(&touched_dirs);
+    }
+}
+
 /// Write the files of `layout` into `dir` that are not there already as
-/// they are, each written in full beside its place and then renamed over
-/// it, so a crash leaves each file old or new. The renames go from the
-/// deepest file to the file that names it ([`naming_depth`]), the project
-/// file last, so that a file on the disk never names a file that is not
-/// there. The project file before is kept as `project.toml.bak`, from
-/// which `:recover` puts a damaged one right. Then the files that the
-/// session knows and that the project does not use any more go to
-/// `unused/`, and a file that it does not know stays where it is. A file
-/// that it does not know and that the save writes over goes to `unused/`
-/// first. A file of the same bytes as one that is wanted elsewhere (of a
-/// renamed part) is moved there first. A folder that the moves leave empty
-/// is removed.
+/// they are, as [`Plan`] gives the steps: each written in full beside its
+/// place and then renamed over it, so a crash leaves each file old or new,
+/// and a file on the disk never names a file that is not there. The
+/// project file before is kept as `project.toml.bak`, from which
+/// `:recover` puts a damaged one right. A file that the session does not
+/// know and that the save writes over goes to `unused/` first. After the
+/// project file, the old names of the files that a renamed part moved go,
+/// and the files that the session knows and that the project does not use
+/// any more go to `unused/`. A file that it does not know stays where it
+/// is. A folder that the moves leave empty is removed.
 pub(crate) fn commit(dir: &Path, layout: &Layout, scope: CommitScope<'_>, own: &OwnWrites) -> Result<Committed> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-    let mut done = Committed::default();
-    let before = managed_files(dir);
-    let leaving: Vec<PathBuf> = if scope.only.is_some() {
-        Vec::new()
-    } else {
-        before
-            .iter()
-            .filter(|p| !layout.files.contains_key(*p) && scope.knows(p))
-            .cloned()
-            .collect()
-    };
-    let mut by_bytes: HashMap<Vec<u8>, Vec<PathBuf>> = HashMap::new();
-    for rel in &leaving {
-        if let Ok(bytes) = std::fs::read(dir.join(rel)) {
-            by_bytes.entry(bytes).or_default().push(rel.clone());
-        }
+    let plan = Plan::new(dir, layout, scope);
+    plan.write_beside(own)?;
+    let mut done = plan.committed();
+    for step in &plan.steps {
+        plan.run(step, own, &mut done)?;
     }
-    let mut staged = Vec::new();
-    let mut gone = BTreeSet::new();
-    for (rel, bytes) in layout.files.iter().filter(|(rel, _)| scope.writes(rel)) {
-        let path = dir.join(rel);
-        if std::fs::read(&path).is_ok_and(|old| &old == bytes) {
-            done.unchanged += 1;
-            continue;
-        }
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)
-                .with_context(|| format!("creating {}", parent.display()))?;
-        }
-        if path.is_file() && !scope.knows(rel) {
-            done.unused.push(move_to_unused(dir, rel, own)?);
-        }
-        if !path.exists()
-            && let Some(from) = by_bytes.get_mut(bytes).and_then(|list| list.pop())
-        {
-            own.rename(&dir.join(&from), &path)
-                .with_context(|| format!("moving {} to {}", from.display(), rel.display()))?;
-            gone.insert(from.clone());
-            done.moved.push((from, rel.clone()));
-            continue;
-        }
-        staged.push((rel.clone(), bytes));
-    }
-    in_parallel(&staged, |(rel, bytes)| {
-        use std::io::Write;
-        let tmp = own.begin(tmp_of(&dir.join(rel)));
-        let mut file = tmp.create()?;
-        file.write_all(bytes)?;
-        file.sync_all()
-    })
-    .context("writing the project's files")?;
-    let mut staged: Vec<PathBuf> = staged.into_iter().map(|(rel, _)| rel).collect();
-    staged.sort_by_key(|rel| (rel.as_os_str() == PROJECT_FILE, std::cmp::Reverse(naming_depth(rel))));
-    if dir.join(GITATTRIBUTES_FILE).metadata().is_err() {
-        own.write(&dir.join(GITATTRIBUTES_FILE), GITATTRIBUTES.as_bytes())?;
-        done.written.push(GITATTRIBUTES_FILE.into());
-    }
-    let mut touched_dirs = BTreeSet::new();
-    for rel in &staged {
-        let path = dir.join(rel);
-        if rel.as_os_str() == PROJECT_FILE && path.is_file() {
-            let bak = backup_of(dir);
-            let _ = own.remove(&bak);
-            if own.hard_link(&path, &bak).is_err() {
-                let _ = own.copy(&path, &bak);
-            }
-        }
-        own.rename(&tmp_of(&path), &path)
-            .with_context(|| format!("writing {}", path.display()))?;
-        done.written.push(rel.clone());
-        touched_dirs.extend(path.parent().map(Path::to_path_buf));
-    }
-    for (_, to) in &done.moved {
-        touched_dirs.extend(dir.join(to).parent().map(Path::to_path_buf));
-    }
-    for rel in leaving.iter().filter(|r| !gone.contains(*r)) {
-        done.unused.push(move_to_unused(dir, rel, own)?);
-    }
-    for rel in &done.unused {
-        touched_dirs.extend(dir.join(UNUSED_DIR).join(rel).parent().map(Path::to_path_buf));
-    }
-    for rel in leaving.iter() {
-        let mut parent = rel.parent();
-        while let Some(p) = parent.filter(|p| !p.as_os_str().is_empty()) {
-            if own.remove_dir(&dir.join(p)).is_err() {
-                break;
-            }
-            parent = p.parent();
-        }
-    }
-    touched_dirs.insert(dir.to_path_buf());
-    sync_dirs(&touched_dirs);
+    plan.finish(own, &done);
     Ok(done)
 }
 
@@ -285,23 +371,26 @@ fn move_to_unused(dir: &Path, rel: &Path, own: &OwnWrites) -> Result<PathBuf> {
 
 /// The files of `layout` that a save of `paths` (paths in the folder `dir`)
 /// writes: a closed set. It holds `paths`, each new file (a file that is
-/// not on the disk) that a file of the set names, and the file that names
-/// each new file of the set, up to `project.toml` ([`parent_file`]). So a
-/// file of the project on the disk names each file that the save writes.
+/// not on the disk) that a file of the set names, and for each new file of
+/// the set that no file of the set names, one file that names it, up to
+/// `project.toml` ([`Layout::parents`]). So a file of the project on the
+/// disk names each file that the save writes.
 pub(crate) fn files_to_save(dir: &Path, layout: &Layout, paths: &[PathBuf]) -> BTreeSet<PathBuf> {
     let new: BTreeSet<&Path> = layout.files.keys().map(PathBuf::as_path).filter(|rel| !dir.join(rel).exists()).collect();
     let mut new_children: HashMap<PathBuf, Vec<&Path>> = HashMap::new();
     for rel in &new {
-        if let Some(parent) = parent_file(rel) {
+        for parent in layout.parents(rel) {
             new_children.entry(parent).or_default().push(rel);
         }
     }
     let mut only: BTreeSet<PathBuf> = paths.iter().cloned().collect();
     let mut queue: Vec<PathBuf> = paths.to_vec();
     while let Some(rel) = queue.pop() {
-        let children = new_children.get(&rel).into_iter().flatten().map(|child| child.to_path_buf());
-        let parent = new.contains(rel.as_path()).then(|| parent_file(&rel)).flatten().filter(|parent| layout.files.contains_key(parent));
-        for more in children.chain(parent) {
+        let children: Vec<PathBuf> = new_children.get(&rel).into_iter().flatten().map(|child| child.to_path_buf()).collect();
+        let parents = if new.contains(rel.as_path()) { layout.parents(&rel) } else { Vec::new() };
+        let named = parents.iter().any(|parent| only.contains(parent));
+        let parent = parents.into_iter().filter(|parent| !named && layout.files.contains_key(parent)).take(1);
+        for more in children.into_iter().chain(parent) {
             if only.insert(more.clone()) {
                 queue.push(more);
             }

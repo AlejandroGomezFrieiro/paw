@@ -16,19 +16,27 @@ pub struct Read {
     pub problems: Vec<String>,
     /// The files of the folder that the read read, by their path in it.
     pub known: BTreeSet<PathBuf>,
-    /// The lane folders of the part folders that no `part.json` names.
-    pub orphans: Vec<OrphanLane>,
+    /// The files in the folders of the parts, the nests and the links that
+    /// no file of the project names, so that the read did not read them.
+    pub orphans: Vec<Orphan>,
 }
 
-/// A lane folder in a part folder that the `part.json` of the part does not
-/// name, so that the read did not read it: a lane of a save cut short, or
-/// a change from outside paw.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OrphanLane {
-    /// Its path in the project folder: `parts/<part>/lanes/<lane>`.
-    pub folder: PathBuf,
-    /// The count of files in it.
+/// Files in the folders that paw manages that no file of the project
+/// names, so that the open did not read them: the files of a save cut
+/// short, or of a change from outside paw. `paw.api.project_orphans`
+/// lists them.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+pub struct Orphan {
+    /// Their place in the project folder: the folder of a part, a lane, a
+    /// take or a subproject that holds no file that the open read, or one
+    /// file.
+    pub path: PathBuf,
+    /// The count of files there.
     pub files: usize,
+    /// For a lane folder with its `lane.json` in the folder of a part that
+    /// the open read, the part: `paw.api.lane_adopt` reads the lane into
+    /// it.
+    pub part: Option<u64>,
 }
 
 pub(super) fn read_json(fs: &dyn ProjectFiles, path: &Path) -> Result<Value> {
@@ -440,29 +448,54 @@ pub(crate) fn read_with(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_pat
     let mut read = read_at(&recorded, home, dir, head_path, 0)?;
     read.known = recorded.read_in(&tidy(dir));
     read.known.extend(top_managed_files().filter(|name| fs.exists(&dir.join(name))).map(PathBuf::from));
-    read.orphans = orphan_lanes(fs, dir, &read.known);
+    read.orphans = orphans(fs, dir, &read.known);
     Ok(read)
 }
 
-/// The lane folders with a `lane.json` in the part folders of `known` (the
-/// files that a read read) whose `lane.json` the read did not read.
-fn orphan_lanes(fs: &dyn ProjectFiles, dir: &Path, known: &BTreeSet<PathBuf>) -> Vec<OrphanLane> {
-    let mut orphans = Vec::new();
-    for part_folder in known.iter().filter(|rel| rel.file_name().is_some_and(|n| n == PART_FILE)).filter_map(|rel| rel.parent()) {
-        let lanes = part_folder.join(LANES_DIR);
-        let mut by_lane: BTreeMap<PathBuf, usize> = BTreeMap::new();
-        for file in fs.files_under(&dir.join(&lanes)) {
-            let Some(lane) = file.strip_prefix(dir.join(&lanes)).ok().and_then(|below| below.components().next()) else { continue };
-            *by_lane.entry(lanes.join(lane)).or_default() += 1;
+/// The files under the folders of the parts, the nests and the links that
+/// are not in `known` (the files that a read read), by their place: the
+/// highest folder of a part, a lane, a take or a nest that holds no known
+/// file, or the file itself.
+fn orphans(fs: &dyn ProjectFiles, dir: &Path, known: &BTreeSet<PathBuf>) -> Vec<Orphan> {
+    let known_dirs: BTreeSet<&Path> = known.iter().flat_map(|rel| rel.ancestors().skip(1)).collect();
+    let mut places: BTreeMap<PathBuf, usize> = BTreeMap::new();
+    for top in [PARTS_DIR, MASTER_DIR, NESTS_DIR, LINKED_DIR] {
+        for file in fs.files_under(&dir.join(top)) {
+            let Ok(rel) = file.strip_prefix(dir) else { continue };
+            if known.contains(rel) || !is_paws(rel) {
+                continue;
+            }
+            *places.entry(orphan_place(rel, &known_dirs)).or_default() += 1;
         }
-        orphans.extend(
-            by_lane
-                .into_iter()
-                .filter(|(folder, _)| !known.contains(&folder.join(LANE_FILE)) && fs.exists(&dir.join(folder).join(LANE_FILE)))
-                .map(|(folder, files)| OrphanLane { folder, files }),
-        );
     }
-    orphans
+    places.into_iter().map(|(path, files)| Orphan { part: lane_part(fs, dir, &path, known), path, files }).collect()
+}
+
+/// The id of the part whose folder holds the lane folder `path`, when
+/// the folder has its `lane.json` and the read read the `part.json` of
+/// the part.
+fn lane_part(fs: &dyn ProjectFiles, dir: &Path, path: &Path, known: &BTreeSet<PathBuf>) -> Option<u64> {
+    let lanes = path.parent().filter(|lanes| lanes.file_name().is_some_and(|name| name == LANES_DIR))?;
+    let part_file = lanes.parent()?.join(PART_FILE);
+    if !known.contains(&part_file) || !fs.exists(&dir.join(path).join(LANE_FILE)) {
+        return None;
+    }
+    read_json(fs, &dir.join(part_file)).ok()?.get("id")?.as_u64()
+}
+
+/// The place of the file `rel` that no read read: see [`orphans`].
+fn orphan_place(rel: &Path, known_dirs: &BTreeSet<&Path>) -> PathBuf {
+    let holds_one = |folder: &Path| {
+        folder.file_name().is_some_and(|name| name == MASTER_DIR)
+            || folder.parent().and_then(Path::file_name).is_some_and(|name| [PARTS_DIR, LANES_DIR, TAKES_DIR, NESTS_DIR].iter().any(|d| name == *d))
+    };
+    let mut place = rel;
+    for folder in rel.ancestors().skip(1).take_while(|folder| !folder.as_os_str().is_empty() && !known_dirs.contains(folder)) {
+        if holds_one(folder) {
+            place = folder;
+        }
+    }
+    place.to_path_buf()
 }
 
 /// [`read_with`] for a project folder that `depth` songs refer to as a
