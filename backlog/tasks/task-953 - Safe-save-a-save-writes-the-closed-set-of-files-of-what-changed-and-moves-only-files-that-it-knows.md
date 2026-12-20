@@ -3,10 +3,10 @@ id: TASK-953
 title: >-
   Safe save: a save writes the closed set of files of what changed, and moves
   only files that it knows
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-20T07:44:00Z'
-updated_date: '2026-12-20T08:12:00Z'
+updated_date: '2026-12-20T13:13:00Z'
 labels:
   - agent:builder
   - project

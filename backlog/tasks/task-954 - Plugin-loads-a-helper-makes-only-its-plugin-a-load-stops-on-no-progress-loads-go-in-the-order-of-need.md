@@ -3,10 +3,10 @@ id: TASK-954
 title: >-
   Plugin loads: a helper makes only its plugin, a load stops on no progress,
   loads go in the order of need
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-20T07:44:00Z'
-updated_date: '2026-12-20T08:12:00Z'
+updated_date: '2026-12-20T13:13:00Z'
 labels:
   - agent:builder
   - plugins
