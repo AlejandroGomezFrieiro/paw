@@ -26,6 +26,7 @@ local record Progress
   left: integer
   after: string
   began: number
+  stopped_ids: {integer: boolean}
 end
 local record M
   type Stopped = Stopped
