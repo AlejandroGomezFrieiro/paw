@@ -1,0 +1,665 @@
+//! A rearrange: the time from `from` to `to` of a timeline goes, and a
+//! row of pieces of the old time takes its place from `from`. The time
+//! after `to` moves by the change of length. A move, a repeat, a delete
+//! and a copy of a section of the song are each one plan.
+//!
+//! The rules for each kind of thing with a place in time are here: the
+//! points of curve and state lanes ([`Lane::rearrange`]), the held values
+//! ([`Held`]), the marks and the regions ([`Markings::rearranged`]), the
+//! song ([`Project::rearrange_time`]) and a nest ([`Nest::rearrange`]).
+//! The session cuts and moves the clips (`session/rearrange.rs`).
+
+use std::fmt;
+
+use anyhow::{Result, bail};
+use paw_types::tempo::EPS;
+use paw_types::{SigPoint, TempoMap, TempoPoint};
+use serde::{Deserialize, Serialize};
+
+use super::{Id, KeyChange, Lane, Mark, Markings, Nest, NestMeter, NestTempo, Project, Region, Segment, SigChange, TempoChange};
+
+/// A span of the old time that a plan puts in its row.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "RearrangePiece")]
+pub struct Piece {
+    pub from: f64,
+    pub to: f64,
+}
+
+impl Piece {
+    fn length(self) -> f64 {
+        self.to - self.from
+    }
+
+    /// The piece holds the beat: a thing at the start of the piece is in
+    /// it, and a thing at its end is in the next one.
+    fn holds(self, beat: f64) -> bool {
+        beat >= self.from - EPS && beat < self.to - EPS
+    }
+
+    fn holds_span(self, start: f64, end: f64) -> bool {
+        start >= self.from - EPS && end <= self.to + EPS
+    }
+
+    fn overlaps(self, start: f64, end: f64) -> bool {
+        self.from < end - EPS && self.to > start + EPS
+    }
+}
+
+/// A piece of a plan at its new place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placed {
+    pub piece: Piece,
+    /// The new start of the piece.
+    pub at: f64,
+}
+
+impl Placed {
+    /// The new place of a beat of the piece.
+    pub fn beat(self, beat: f64) -> f64 {
+        beat - self.piece.from + self.at
+    }
+
+    pub fn end(self) -> f64 {
+        self.at + self.piece.length()
+    }
+}
+
+/// The plan of a rearrange: the time from `from` to `to` goes, and the
+/// pieces take its place in their order. A piece can be a span of the
+/// time that goes or of the time around it, and a plan can use a span
+/// two times. A plan with no pieces deletes the time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan {
+    from: f64,
+    to: f64,
+    pieces: Vec<Piece>,
+}
+
+impl Plan {
+    /// A plan, when each beat is a number from 0 up, `from` is not after
+    /// `to`, each piece is longer than 0 and the plan changes the time.
+    ///
+    /// # Errors
+    ///
+    /// The words of the first fault.
+    pub fn new(from: f64, to: f64, pieces: Vec<Piece>) -> Result<Self> {
+        let beat = |b: f64| b.is_finite() && b >= 0.0;
+        if !beat(from) || !beat(to) || to < from {
+            bail!("a rearrange goes from a beat to a later beat, not from {from} to {to}");
+        }
+        if let Some(piece) = pieces.iter().find(|p| !beat(p.from) || !beat(p.to) || p.length() <= EPS) {
+            bail!("a piece of a rearrange goes from a beat to a later beat, not from {} to {}", piece.from, piece.to);
+        }
+        if pieces.is_empty() && to - from <= EPS {
+            bail!("the rearrange changes nothing: it has no pieces and no time to delete");
+        }
+        Ok(Self { from, to, pieces })
+    }
+
+    pub fn from(&self) -> f64 {
+        self.from
+    }
+
+    pub fn to(&self) -> f64 {
+        self.to
+    }
+
+    pub fn pieces(&self) -> &[Piece] {
+        &self.pieces
+    }
+
+    /// Each piece at its new place, in order from `from`.
+    pub fn placed(&self) -> impl Iterator<Item = Placed> + '_ {
+        self.pieces.iter().scan(self.from, |at, &piece| {
+            let placed = Placed { piece, at: *at };
+            *at += piece.length();
+            Some(placed)
+        })
+    }
+
+    /// The new place of the old `to`: the end of the last piece.
+    pub fn end(&self) -> f64 {
+        self.from + self.pieces.iter().map(|p| p.length()).sum::<f64>()
+    }
+
+    /// How far the time after `to` moves.
+    pub fn by(&self) -> f64 {
+        self.end() - self.to
+    }
+
+    pub fn is_before(&self, beat: f64) -> bool {
+        beat < self.from - EPS
+    }
+
+    pub fn is_after(&self, beat: f64) -> bool {
+        beat >= self.to - EPS
+    }
+
+    /// The beat is in the time that goes.
+    pub fn is_inside(&self, beat: f64) -> bool {
+        !self.is_before(beat) && !self.is_after(beat)
+    }
+
+    /// The beats where the session cuts the clips of the time that goes:
+    /// `from`, `to` and each piece edge between them, in order.
+    pub fn cuts(&self) -> Vec<f64> {
+        let mut cuts = vec![self.from, self.to];
+        let inside = |beat: f64| beat > self.from + EPS && beat < self.to - EPS;
+        cuts.extend(self.pieces.iter().flat_map(|p| [p.from, p.to]).filter(|&beat| inside(beat)));
+        cuts.sort_by(f64::total_cmp);
+        cuts.dedup_by(|a, b| (*a - *b).abs() < EPS);
+        cuts
+    }
+}
+
+/// A point of a list that holds its value up to the next point: a tempo
+/// change, a signature change, a key change. The written chords of the
+/// song are a fourth kind when the model has them. A rearrange starts
+/// each piece with the value in effect at its old start
+/// ([`rearrange_held`]).
+pub trait Held: Clone {
+    type Value: Clone + PartialEq;
+
+    fn beat(&self) -> f64;
+
+    fn set_beat(&mut self, beat: f64);
+
+    fn value(&self) -> Self::Value;
+
+    /// A point at `beat` with `value`.
+    fn with_value(beat: f64, value: Self::Value) -> Self;
+
+    /// The value in effect at `beat`, which is at or after this point and
+    /// before `next`.
+    fn value_at(&self, beat: f64, next: Option<&Self>) -> Self::Value {
+        let _ = (beat, next);
+        self.value()
+    }
+
+    fn same(a: &Self::Value, b: &Self::Value) -> bool {
+        a == b
+    }
+
+    /// This point changes nothing after the point `before`.
+    fn repeats(&self, before: &Self) -> bool {
+        Self::same(&self.value(), &before.value())
+    }
+}
+
+/// The tempo of a change: beats per minute, and whether it ramps.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tempo {
+    pub bpm: f64,
+    pub ramp: bool,
+}
+
+impl Held for TempoChange {
+    type Value = Tempo;
+
+    fn beat(&self) -> f64 {
+        self.beat
+    }
+
+    fn set_beat(&mut self, beat: f64) {
+        self.beat = beat;
+    }
+
+    fn value(&self) -> Tempo {
+        Tempo { bpm: self.bpm, ramp: self.ramp }
+    }
+
+    fn with_value(beat: f64, value: Tempo) -> Self {
+        Self { beat, bpm: value.bpm, ramp: value.ramp }
+    }
+
+    /// In a ramp, the tempo goes in a straight line in time, so its square
+    /// goes in a straight line in beats.
+    fn value_at(&self, beat: f64, next: Option<&Self>) -> Tempo {
+        match next {
+            Some(next) if self.ramp && next.beat - self.beat > EPS => {
+                let part = ((beat - self.beat) / (next.beat - self.beat)).clamp(0.0, 1.0);
+                let square = self.bpm * self.bpm + (next.bpm * next.bpm - self.bpm * self.bpm) * part;
+                Tempo { bpm: square.sqrt(), ramp: true }
+            }
+            _ => self.value(),
+        }
+    }
+
+    fn same(a: &Tempo, b: &Tempo) -> bool {
+        (a.bpm - b.bpm).abs() < EPS && a.ramp == b.ramp
+    }
+
+    fn repeats(&self, before: &Self) -> bool {
+        !before.ramp && !self.ramp && (self.bpm - before.bpm).abs() < EPS
+    }
+}
+
+impl Held for SigChange {
+    type Value = (u32, u32);
+
+    fn beat(&self) -> f64 {
+        self.beat
+    }
+
+    fn set_beat(&mut self, beat: f64) {
+        self.beat = beat;
+    }
+
+    fn value(&self) -> (u32, u32) {
+        (self.num, self.den)
+    }
+
+    fn with_value(beat: f64, (num, den): (u32, u32)) -> Self {
+        Self { beat, num, den }
+    }
+
+    /// A signature change also starts a bar: it repeats the one before
+    /// only on a bar line of it.
+    fn repeats(&self, before: &Self) -> bool {
+        let bar = f64::from(before.num) * 4.0 / f64::from(before.den.max(1));
+        let bars = (self.beat - before.beat) / bar;
+        self.value() == before.value() && (bars - bars.round()).abs() < EPS
+    }
+}
+
+impl Held for KeyChange {
+    type Value = String;
+
+    fn beat(&self) -> f64 {
+        self.beat
+    }
+
+    fn set_beat(&mut self, beat: f64) {
+        self.beat = beat;
+    }
+
+    fn value(&self) -> String {
+        self.key.clone()
+    }
+
+    fn with_value(beat: f64, key: String) -> Self {
+        Self { beat, key }
+    }
+}
+
+/// The value of a held list at `beat`: the value of the last point at or
+/// before it, else `first`.
+fn held_value<P: Held>(points: &[P], first: Option<&P::Value>, beat: f64) -> Option<P::Value> {
+    let i = points.partition_point(|p| p.beat() <= beat + EPS);
+    match i.checked_sub(1) {
+        Some(i) => Some(points[i].value_at(beat, points.get(i + 1))),
+        None => first.cloned(),
+    }
+}
+
+/// A held list after the plan: each piece starts with a point of the
+/// value in effect at its old start, and keeps the points inside it.
+/// After the last piece, a point of the value at the old `to` keeps the
+/// rest of the timeline as it was. Each of these new points that repeats
+/// the point before it, or `first` (the value before the first point),
+/// goes. `points` are in order of beat.
+pub fn rearrange_held<P: Held>(points: &[P], first: Option<&P::Value>, plan: &Plan) -> Vec<P> {
+    let moved = |p: &P, beat: f64| {
+        let mut p = p.clone();
+        p.set_beat(beat);
+        p
+    };
+    let mut out: Vec<(P, bool)> = points.iter().filter(|p| plan.is_before(p.beat())).map(|p| (p.clone(), false)).collect();
+    for placed in plan.placed() {
+        let Piece { from, to } = placed.piece;
+        out.extend(held_value(points, first, from).map(|value| (P::with_value(placed.at, value), true)));
+        let inner = points.iter().filter(|p| p.beat() > from + EPS && p.beat() < to - EPS);
+        out.extend(inner.map(|p| (moved(p, placed.beat(p.beat())), false)));
+    }
+    out.extend(held_value(points, first, plan.to).map(|value| (P::with_value(plan.end(), value), true)));
+    out.extend(points.iter().filter(|p| p.beat() > plan.to + EPS).map(|p| (moved(p, p.beat() + plan.by()), false)));
+    let mut kept: Vec<P> = Vec::with_capacity(out.len());
+    for (point, made) in out {
+        let repeats = match kept.last() {
+            Some(before) => point.repeats(before),
+            None => first.is_some_and(|first| P::same(&point.value(), first)),
+        };
+        if !(made && repeats) {
+            kept.push(point);
+        }
+    }
+    kept
+}
+
+/// For each piece, the value that it brings: the value at its old start
+/// when the value at its new place before the plan differs.
+fn brought<P: Held>(points: &[P], first: Option<&P::Value>, plan: &Plan) -> Vec<Option<P::Value>> {
+    plan.placed()
+        .map(|placed| {
+            let value = held_value(points, first, placed.piece.from)?;
+            let here = held_value(points, first, placed.at);
+            (!here.is_some_and(|here| P::same(&here, &value))).then_some(value)
+        })
+        .collect()
+}
+
+/// What a piece carried to its new place: the counts of its marks and
+/// regions, and each held value that it brings.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Carried {
+    pub marks: usize,
+    pub regions: usize,
+    pub tempo: Option<f64>,
+    pub meter: Option<(u32, u32)>,
+    pub key: Option<String>,
+}
+
+/// A region that a piece edge cuts: the plan stops, and nothing changes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CutRegion {
+    pub region: Region,
+    /// The edge inside the region.
+    pub edge: f64,
+}
+
+impl fmt::Display for CutRegion {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = self.region.name.as_deref().unwrap_or("with no name");
+        write!(f, "the region {name} crosses the edge at beat {}", self.edge)
+    }
+}
+
+impl std::error::Error for CutRegion {}
+
+/// What a plan does to a region.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Fate {
+    /// It ends before the time that goes.
+    Stays,
+    /// It starts after the time that goes, and moves by the change of
+    /// length.
+    Follows,
+    /// It holds the whole time that goes, and its length changes.
+    Holds,
+    /// One piece holds it.
+    Inside,
+    /// It is in the time that goes, and no piece takes it.
+    Goes,
+    /// A piece edge at this beat cuts it.
+    Cut(f64),
+}
+
+fn fate(plan: &Plan, start: f64, end: f64) -> Fate {
+    let holds = start <= plan.from + EPS && end >= plan.to - EPS;
+    if end <= plan.from + EPS {
+        return Fate::Stays;
+    }
+    if start >= plan.to - EPS {
+        return Fate::Follows;
+    }
+    let within = start >= plan.from - EPS && end <= plan.to + EPS;
+    if within && plan.pieces.iter().any(|p| p.holds_span(start, end)) {
+        return Fate::Inside;
+    }
+    if holds {
+        return Fate::Holds;
+    }
+    if !within {
+        return Fate::Cut(if start < plan.from { plan.from } else { plan.to });
+    }
+    let edge = plan.pieces.iter().filter(|p| p.overlaps(start, end)).flat_map(|p| [p.from, p.to]).find(|&b| b > start + EPS && b < end - EPS);
+    edge.map_or(Fate::Goes, Fate::Cut)
+}
+
+/// The next free id of a list.
+fn next_id(ids: impl Iterator<Item = Id>) -> Id {
+    ids.max().map_or(1, |id| id + 1)
+}
+
+impl Markings {
+    /// The marks, the regions and the key changes after the plan, and
+    /// for each piece the counts of its marks and regions and the key that
+    /// it brings. A mark or a region of the time that goes moves with the
+    /// first piece that holds it, and each other use is a copy with a new
+    /// id. A copy of a mark has no letter, because a letter names one
+    /// mark. `key` is the key before the first key change.
+    ///
+    /// # Errors
+    ///
+    /// A region that a piece edge cuts, and nothing changes.
+    pub fn rearranged(&self, plan: &Plan, key: Option<&String>) -> std::result::Result<(Self, Vec<Carried>), CutRegion> {
+        let fates: Vec<Fate> = self.regions.iter().map(|r| fate(plan, r.beat, r.beat + r.length)).collect();
+        if let Some((region, &Fate::Cut(edge))) = self.regions.iter().zip(&fates).find(|(_, f)| matches!(f, Fate::Cut(_))) {
+            return Err(CutRegion { region: region.clone(), edge });
+        }
+        let mut carried = vec![Carried::default(); plan.pieces.len()];
+        let marks = self.rearranged_marks(plan, &mut carried);
+        let regions = self.rearranged_regions(plan, &fates, &mut carried);
+        for (carried, key) in carried.iter_mut().zip(brought(&self.key_changes, key, plan)) {
+            carried.key = key;
+        }
+        let key_changes = rearrange_held(&self.key_changes, key, plan);
+        Ok((Self { marks, regions, key_changes }, carried))
+    }
+
+    fn rearranged_marks(&self, plan: &Plan, carried: &mut [Carried]) -> Vec<Mark> {
+        let mut used = vec![false; self.marks.len()];
+        let mut places: Vec<Option<f64>> = self.marks.iter().map(|m| plan.is_before(m.beat).then_some(m.beat)).collect();
+        let mut copies = Vec::new();
+        let mut id = next_id(self.marks.iter().map(|m| m.id));
+        for (n, placed) in plan.placed().enumerate() {
+            for (i, mark) in self.marks.iter().enumerate().filter(|(_, m)| placed.piece.holds(m.beat)) {
+                carried[n].marks += 1;
+                if plan.is_inside(mark.beat) && !used[i] {
+                    used[i] = true;
+                    places[i] = Some(placed.beat(mark.beat));
+                } else {
+                    copies.push(Mark { id, beat: placed.beat(mark.beat), letter: None, ..mark.clone() });
+                    id += 1;
+                }
+            }
+        }
+        for (place, mark) in places.iter_mut().zip(&self.marks) {
+            if plan.is_after(mark.beat) {
+                *place = Some(mark.beat + plan.by());
+            }
+        }
+        let kept = self.marks.iter().zip(places).filter_map(|(mark, place)| Some(Mark { beat: place?, ..mark.clone() }));
+        kept.chain(copies).collect()
+    }
+
+    fn rearranged_regions(&self, plan: &Plan, fates: &[Fate], carried: &mut [Carried]) -> Vec<Region> {
+        let mut used = vec![false; self.regions.len()];
+        let mut places: Vec<Option<(f64, f64)>> = self
+            .regions
+            .iter()
+            .zip(fates)
+            .map(|(r, fate)| match fate {
+                Fate::Stays => Some((r.beat, r.length)),
+                Fate::Follows => Some((r.beat + plan.by(), r.length)),
+                Fate::Holds => Some((r.beat, r.length + plan.by())).filter(|&(_, length)| length > EPS),
+                Fate::Inside | Fate::Goes | Fate::Cut(_) => None,
+            })
+            .collect();
+        let mut copies = Vec::new();
+        let mut id = next_id(self.regions.iter().map(|r| r.id));
+        for (n, placed) in plan.placed().enumerate() {
+            let held = self.regions.iter().zip(fates).enumerate().filter(|(_, (r, _))| placed.piece.holds_span(r.beat, r.beat + r.length));
+            for (i, (region, fate)) in held {
+                if *fate == Fate::Holds {
+                    continue;
+                }
+                carried[n].regions += 1;
+                if *fate == Fate::Inside && !used[i] {
+                    used[i] = true;
+                    places[i] = Some((placed.beat(region.beat), region.length));
+                } else {
+                    copies.push(Region { id, beat: placed.beat(region.beat), ..region.clone() });
+                    id += 1;
+                }
+            }
+        }
+        let kept = self.regions.iter().zip(places).filter_map(|(r, place)| place.map(|(beat, length)| Region { beat, length, ..r.clone() }));
+        kept.chain(copies).collect()
+    }
+
+    /// Give each mark that holds a time the time of its beat in `map`.
+    pub(crate) fn keep_seconds(&mut self, map: &TempoMap) {
+        for mark in self.marks.iter_mut().filter(|m| m.seconds.is_some()) {
+            mark.seconds = Some(map.seconds(mark.beat));
+        }
+    }
+}
+
+impl Project {
+    /// Rearrange the song's marks, regions, key changes and tempo map by
+    /// the plan. Gives what each piece carried. The clips and the lanes
+    /// stay: the session moves them.
+    ///
+    /// # Errors
+    ///
+    /// A region that a piece edge cuts, and nothing changes.
+    pub fn rearrange_time(&mut self, plan: &Plan) -> std::result::Result<Vec<Carried>, CutRegion> {
+        let (markings, mut carried) = self.markings.rearranged(plan, self.key.as_ref())?;
+        let tempos: Vec<TempoChange> = self.tempo_points().iter().map(|p| TempoChange { beat: p.beat, bpm: p.bpm, ramp: p.ramp }).collect();
+        let sigs: Vec<SigChange> = self.sig_points().iter().map(|p| SigChange { beat: p.beat, num: p.num, den: p.den }).collect();
+        for ((carried, tempo), meter) in carried.iter_mut().zip(brought(&tempos, None, plan)).zip(brought(&sigs, None, plan)) {
+            (carried.tempo, carried.meter) = (tempo.map(|t| t.bpm), meter);
+        }
+        let tempos: Vec<TempoPoint> = rearrange_held(&tempos, None, plan).iter().map(|c| TempoPoint { beat: c.beat, bpm: c.bpm, ramp: c.ramp }).collect();
+        let sigs: Vec<SigPoint> = rearrange_held(&sigs, None, plan).iter().map(|c| SigPoint { beat: c.beat, num: c.num, den: c.den }).collect();
+        self.set_tempo_map(TempoMap::new(&tempos, &sigs));
+        self.markings = markings;
+        let map = self.tempo_map().clone();
+        self.markings.keep_seconds(&map);
+        Ok(carried)
+    }
+}
+
+impl Nest {
+    /// Rearrange the marks, regions and key changes of the nest, and its
+    /// tempo and meter when it has its own. Gives what each piece carried.
+    ///
+    /// # Errors
+    ///
+    /// A region that a piece edge cuts, and nothing changes.
+    pub fn rearrange(&mut self, plan: &Plan) -> std::result::Result<Vec<Carried>, CutRegion> {
+        let key = self.meta.get("key").and_then(|key| key.as_str()).map(str::to_owned);
+        let (markings, mut carried) = self.markings.rearranged(plan, key.as_ref())?;
+        self.markings = markings;
+        if let NestTempo::Own { points } = &mut self.tempo {
+            for (carried, tempo) in carried.iter_mut().zip(brought(points, None, plan)) {
+                carried.tempo = tempo.map(|t| t.bpm);
+            }
+            *points = rearrange_held(points, None, plan);
+        }
+        if let NestMeter::Own { changes } = &mut self.meter {
+            for (carried, meter) in carried.iter_mut().zip(brought(changes, None, plan)) {
+                carried.meter = meter;
+            }
+            *changes = rearrange_held(changes, None, plan);
+        }
+        Ok(carried)
+    }
+}
+
+/// A point of a lane as a rearrange builds it.
+#[derive(Clone, Copy, Debug)]
+struct LanePoint {
+    beat: f64,
+    value: f64,
+    shape: Option<Segment>,
+    /// The plan made the point at a piece edge.
+    made: bool,
+}
+
+const SAME_VALUE: f64 = 1e-9;
+
+impl LanePoint {
+    fn is_at(&self, other: &Self) -> bool {
+        (self.beat - other.beat).abs() < EPS && (self.value - other.value).abs() < SAME_VALUE
+    }
+
+    /// A made point changes nothing: another point is at its place with its
+    /// value, its value holds on each side, or it is on the straight line
+    /// from the point before to the point after.
+    fn changes_nothing(&self, before: Option<&Self>, after: Option<&Self>) -> bool {
+        let same = |p: Option<&Self>| p.is_none_or(|p| (p.value - self.value).abs() < SAME_VALUE);
+        let twice = before.is_some_and(|p| p.is_at(self)) || after.is_some_and(|p| p.is_at(self));
+        let on_line = match (before, after) {
+            (Some(b), Some(a)) if b.shape.is_none() && self.shape.is_none() && b.beat < self.beat - EPS && a.beat > self.beat + EPS => {
+                let line = b.value + (a.value - b.value) * (self.beat - b.beat) / (a.beat - b.beat);
+                (line - self.value).abs() < SAME_VALUE * self.value.abs().max(1.0)
+            }
+            _ => false,
+        };
+        twice || (same(before) && same(after)) || on_line
+    }
+}
+
+impl Lane {
+    /// The value at `beat`, after a jump there.
+    fn value_after(&self, beat: f64) -> f64 {
+        self.points.iter().rev().find(|p| (p.0 - beat).abs() < EPS).map_or_else(|| self.value_at(beat), |p| p.1)
+    }
+
+    /// The value at `beat`, before a jump there.
+    fn value_before(&self, beat: f64) -> f64 {
+        self.points.iter().find(|p| (p.0 - beat).abs() < EPS).map_or_else(|| self.value_at(beat), |p| p.1)
+    }
+
+    fn shape_of(&self, beat: f64) -> Option<Segment> {
+        self.shapes.iter().find(|s| (s.beat - beat).abs() < EPS).copied()
+    }
+
+    /// The shape of the stretch that holds `beat`.
+    fn shape_over(&self, beat: f64) -> Option<Segment> {
+        let i = self.points.partition_point(|p| p.0 <= beat + EPS);
+        i.checked_sub(1).and_then(|i| self.shape_of(self.points[i].0))
+    }
+
+    /// Rearrange the points by the plan: each piece takes the values of
+    /// the lane at its two edges as points, and keeps the points inside it
+    /// with their shapes. A point that the plan makes at an edge and that
+    /// changes nothing goes. A stretch that is not straight and that an
+    /// edge cuts starts again at the edge with its shape.
+    pub fn rearrange(&mut self, plan: &Plan) {
+        if self.points.is_empty() {
+            return;
+        }
+        let point = |beat: f64, value: f64, shape: Option<Segment>, made: bool| LanePoint { beat, value, shape, made };
+        let mut out: Vec<LanePoint> = Vec::with_capacity(self.points.len() + 2 * plan.pieces.len() + 2);
+        out.extend(self.points.iter().filter(|p| plan.is_before(p.0)).map(|&(beat, value)| point(beat, value, self.shape_of(beat), false)));
+        if plan.from > EPS {
+            out.push(point(plan.from, self.value_before(plan.from), None, true));
+        }
+        for placed in plan.placed() {
+            let Piece { from, to } = placed.piece;
+            out.push(point(placed.at, self.value_after(from), self.shape_over(from), true));
+            let inner = self.points.iter().filter(|p| p.0 > from + EPS && p.0 < to - EPS);
+            out.extend(inner.map(|&(beat, value)| point(placed.beat(beat), value, self.shape_of(beat), false)));
+            out.push(point(placed.end(), self.value_before(to), None, true));
+        }
+        out.push(point(plan.end(), self.value_after(plan.to), self.shape_over(plan.to), true));
+        let after = self.points.iter().filter(|p| p.0 > plan.to + EPS);
+        out.extend(after.map(|&(beat, value)| point(beat + plan.by(), value, self.shape_of(beat), false)));
+        let mut kept: Vec<LanePoint> = Vec::with_capacity(out.len());
+        for (i, p) in out.iter().enumerate() {
+            if !(p.made && p.changes_nothing(kept.last(), out.get(i + 1))) {
+                kept.push(*p);
+            }
+        }
+        if kept.is_empty() {
+            kept.extend(out.first().copied());
+        }
+        self.points = kept.iter().map(|p| (p.beat, p.value)).collect();
+        self.shapes = Vec::with_capacity(self.shapes.len());
+        for p in &kept {
+            let Some(shape) = p.shape else { continue };
+            self.shapes.retain(|s| (s.beat - p.beat).abs() >= EPS);
+            self.shapes.push(Segment { beat: p.beat, ..shape });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod props;
