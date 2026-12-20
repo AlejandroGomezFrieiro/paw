@@ -1768,7 +1768,9 @@ function M.render_screen(buf: Buf)
         window.bar = kind
         move.bars[#move.bars + 1] = { view = view, width = r.w }
       elseif win and (r.w < L.min_width or r.h < (focusable(r.name) and 2 or 1)) then
-        window.small = util.fit("too small", r.w)
+        local size = L.min_width .. (paw.draw.g.ellipsis == "…" and "×" or "x") .. (focusable(r.name) and 2 or 1)
+        local needs = "needs " .. size
+        window.small = util.fit(api.str_width(needs) <= r.w and needs or size, r.w)
       elseif win and paw.surface and paw.surface.shows(r.name) then
         window.surface = win.id
         window.focused = focused or nil

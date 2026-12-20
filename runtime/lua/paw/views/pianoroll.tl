@@ -1432,14 +1432,10 @@ local function frame_of(self: PianoRoll, w: integer, h: integer, clip: objects.C
   }
 end
 
---- The smallest window that shows the grid: its columns, and its rows of
---- pitch. The message gives the rows of the window: the header, the ruler,
---- the rows of pitch and the strip.
-local MIN_COLUMNS, MIN_ROWS = 24, 6
-
---- True when a layout is too small to show the grid.
+--- True when a layout cannot show one row of pitch or one column of the
+--- grid. A larger window shows the part of the grid that fits.
 local function too_small(f: Frame): boolean
-  return f.w < MIN_COLUMNS or f.geometry.rows < MIN_ROWS
+  return f.tw < 1 or f.geometry.lines < f.geometry.per
 end
 
 --- The pitches with a note in the clips edited, and with a note of what
@@ -2089,7 +2085,7 @@ local function draw_roll(self: PianoRoll, buf: Buf, clip: objects.Clip, ctx: con
       f.w,
       f.h - 1,
       {
-        string.format("The piano roll needs %d by %d.", MIN_COLUMNS, g.head + g.vel + MIN_ROWS * g.per),
+        string.format("The piano roll needs %d by %d.", f.w - f.tw + 1, g.head + g.vel + g.per),
         string.format("This window is %d by %d.", f.w, f.h),
         "<C-w>o makes it the only window.",
       }

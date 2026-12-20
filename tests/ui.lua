@@ -254,6 +254,18 @@ test("a screen too small to draw on says so, with the status line", function()
   eq(table.concat(api.ui_snapshot(60, 16), "\n"):find("too small", 1, true), nil, "60 by 16 is enough")
 end)
 
+test("a window too narrow to draw one row of its view says what it needs", function()
+  T.start()
+  local layout = paw.layout.capture()
+  T.after(function() paw.layout.restore(layout) end)
+  for _ = 1, 6 do
+    T.keys(":vsplit<CR>")
+  end
+  local text = table.concat(api.ui_snapshot(60, 16), "\n")
+  local narrow = text:find("needs 10×2", 1, true) == nil and text:find("10×2", 1, true)
+  eq(narrow ~= nil and text:find("too small", 1, true) == nil, true, text)
+end)
+
 test("a highlight group that paw refused does not fail again when termcolors changes", function()
   eq(pcall(paw.ui.hl, {}, {}), false, "a table is not a group's name")
   -- The runner fails the test if the change of colours reports an error.

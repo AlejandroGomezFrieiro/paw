@@ -33,7 +33,9 @@ status line then leaves out its `rec` flag, because the pill says it.
 
 A screen narrower than 80 columns shows the devices view as a float over
 the arrange view. A screen smaller than 60 × 16 shows only a message that
-the screen is too small.
+the screen is too small. A window narrower than 10 columns, or too short
+for one row of its view under its title, shows what it needs, such as
+`needs 10×2`.
 
 A project with no parts shows a message about how to start.
 
