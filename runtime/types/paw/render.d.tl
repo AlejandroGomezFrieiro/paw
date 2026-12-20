@@ -3,6 +3,7 @@
 local type events = require("paw.events")
 local type types = require("paw.types")
 local type producers = require("paw.producers")
+local type registry = require("paw.registry")
 local type Range = function(): number, number | string
 local record Options
   range: string
@@ -67,6 +68,26 @@ local record Status
   needs: types.RenderNeeds
   queued: integer
 end
+local enum PendingState
+  "working"
+  "failed"
+end
+local record Pending
+  part: integer
+  what: string
+  state: PendingState
+  why: string
+end
+local record Span
+  start: number
+  ["end"]: number
+  parts: {integer}
+end
+local record Provider
+  pending: function(span: Span): {Pending}
+  ensure: function(span: Span)
+  limit: number
+end
 local record Before
   path: string
   opts: types.RenderOptions
@@ -80,6 +101,10 @@ local record M
   type Batch = Batch
   type Source = Source
   type Made = Made
+  type Pending = Pending
+  type Span = Span
+  type Provider = Provider
+  providers: registry.Registry<Provider>
   ranges: {string: Range}
   tag_names: {string}
   before: events.Event<Before>
@@ -87,6 +112,8 @@ local record M
   renders_dir: function(): string
   batch: Batch
   metamethod __call: function(self: M, what: string | Source, opts?: Options): types.RenderResult, Made
+  provide: function(name: string, provider: Provider)
+  ready: function(opts: types.RenderOptions)
   render: function(path: string, opts?: Options): types.RenderResult
   source: function(what: Source): Made
   tags: function(set?: types.RenderTags): types.RenderTags

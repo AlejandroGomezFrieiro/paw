@@ -363,6 +363,57 @@ test("an export names a part that plays clips and has no sound, in its message a
   eq(where, { paw.address.part(s.bass.id) }, "it holds the part with its address, and not the muted Keys")
 end)
 
+test("an export plays only when each provider of sound is ready", function()
+  local s = song()
+  local rows = {
+    { asks = 3, ok = true, what = "the export waits three looks, then writes the file" },
+    { fails = "the engine is missing", what = "the provider fails: no file, and the part in the quickfix list" },
+  }
+  for i, row in ipairs(rows) do
+    local asked, ensured = 0, 0
+    paw.render.provide("test", {
+      ensure = function() ensured = ensured + 1 end,
+      pending = function()
+        asked = asked + 1
+        if row.fails then return { { part = s.bass.id, what = "Bass", state = "failed", why = row.fails } } end
+        if asked > row.asks then return {} end
+        return { { part = s.bass.id, what = "Bass: 2 phrases", state = "working" } }
+      end,
+    })
+    T.after(function() paw.render.provide("test", nil) end)
+    local file = "voice" .. i .. ".wav"
+    local before = paw.export.last()
+    keys(":export! " .. file .. " channels=stereo<CR>")
+    if row.ok then
+      local status = paw.render.status()
+      eq({ status.stage, status.needs.waiting[1].what }, { "preparing", "Bass: 2 phrases" }, "it gets ready")
+    end
+    T.advance_until(function()
+      local last = paw.export.last()
+      return last ~= before and not paw.export.running()
+    end, "the export to end", 5000)
+    local done = paw.export.last()
+    eq(ensured, 1, row.what .. ": the provider starts its work once")
+    if row.ok then
+      eq(#done.results, 1, row.what)
+    else
+      eq(io.open(s.dir .. "/renders/" .. file), nil, row.what .. ": no file")
+      eq(
+        done.message,
+        file .. ": render not started: Bass is not ready (the engine is missing); 0 files written",
+        row.what
+      )
+      local list = paw.qf.current()
+      eq(
+        { list.title, list.entries[1].address },
+        { "what renders/" .. file .. " needs", paw.address.part(s.bass.id) },
+        row.what
+      )
+    end
+    paw.render.provide("test", nil)
+  end
+end)
+
 test("<Space>e exports the mix, stems, parts and regions, and again; in visual mode for the selection", function()
   local s = song()
   local before = paw.export.last()

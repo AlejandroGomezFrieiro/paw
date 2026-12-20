@@ -588,7 +588,7 @@ spec(
   {
     update = {every = 250},
     fn = function(ctx: Context): StatusText
-      local job = api.render_status()
+      local job = paw.render.status()
       if not job then
         return nil
       end

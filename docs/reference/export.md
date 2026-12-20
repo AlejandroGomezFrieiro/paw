@@ -639,7 +639,7 @@ The graphical window finds the render in `paw.frontend.state().modal.render`.
 ## Behavior
 
 - Exports and bounces go through `paw.render`, so the hook `render.before`
-  runs for them.
+  runs for them. A handler of `render.before` must return at once.
 - A render, an export, stems, a bounce and a freeze always play the
   built-in devices at full quality, whatever `paw.opt.quality` says (see
   [Edit quality](engine.md#edit-quality)). A file rendered while paw plays
@@ -672,6 +672,12 @@ plugin has the time that its helper process gives it.
 
 With `missing=skip`, the render plays without them, and a warning names
 each of them.
+
+An extension that makes sound, such as the singing of a vocal part, gives
+it to the render as a provider (`paw.render.provide`). The render gets
+ready until each provider has made its sound, and the status line counts
+the parts that it still waits for. A provider that can't make the sound
+stops the render, and the message names the part.
 
 ### Plugins in a render
 

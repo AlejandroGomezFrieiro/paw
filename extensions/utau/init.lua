@@ -35,11 +35,11 @@ for _, name in ipairs({ "transport.play", "transport.stop", "transport.seek" }) 
   paw.on(name, function() utau.send_transport() end)
 end
 
--- An offline render is only deterministic once every phrase is final.
-paw.on("render.before", function()
-  local ok, why = utau.finish(paw.opt.utau_render_timeout)
-  if not ok then paw.notify("utau: rendering without finished singing: " .. tostring(why), "warn") end
-end)
+paw.render.provide("utau", {
+  pending = function() return utau.pending() end,
+  ensure = function() utau.ensure() end,
+  limit = paw.opt.utau_render_timeout,
+})
 
 require("utau.singer_picker")
 require("utau.commands")

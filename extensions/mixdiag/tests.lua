@@ -352,8 +352,6 @@ test("mixdiag: measuring in the background, the loop and a selection", function(
   mixdiag.clear()
 end)
 
--- A measurement writes no file: its `render.before` has no path, and no
--- handler of that event may fail on it.
 test("mixdiag: <leader>ma measures the mix without an error message", function()
   load()
   T.start()

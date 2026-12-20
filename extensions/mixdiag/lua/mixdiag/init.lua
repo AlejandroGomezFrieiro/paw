@@ -98,8 +98,7 @@ function M.analyze(scope, opts)
   opts = opts or {}
   local range = M.range(scope)
   if not range.file then
-    -- Extensions that make audio of their own finish it first, as for a render.
-    paw.emit("render.before", { path = nil, opts = measure_args(range), measure = true })
+    paw.render.ready(measure_args(range))
     paw.flush()
   end
   if opts.wait then

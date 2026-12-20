@@ -603,6 +603,7 @@ local registries = {
   { reg = paw.insert.kinds, core = "m", put = "paw.insert.add(%q, { kind = 'midi', desc = 'Mine' })" },
   { reg = paw.grep.sources, put = "paw.grep.source(%q, function() end)" },
   { reg = paw.curves.providers, core = "lsp", put = "paw.curves.provide(%q, function() end)" },
+  { reg = paw.render.providers, put = "paw.render.provide(%q, { pending = function() return {} end })" },
   { reg = paw.keymap.mappings, prefix = "n global ", put = "paw.keymap.set(%q, function() end, { desc = 'Mine' })" },
   { reg = paw.keymap.group_registry, prefix = "global ", put = "paw.keymap.group(%q, 'mine')" },
   { reg = paw.option.defined, core = "lua_devices_watch", put = "paw.option.define(%q, 1)" },

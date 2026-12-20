@@ -4,8 +4,6 @@
 //! has: the sounds, the loads that a test holds, the factories of the
 //! devices, the jobs and the context of a sync.
 
-use std::time::Duration;
-
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use paw_engine::{MAX_BLOCK, Msg};
@@ -182,6 +180,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use std::rc::Rc;
+    use std::time::Duration;
 
     use anyhow::Result;
     use paw_engine::backend::BackendChoice;
