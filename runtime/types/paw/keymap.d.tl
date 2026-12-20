@@ -195,6 +195,7 @@ local record M
   at_members: function(sel: contracts.Selection, keys: {string}, what: string): boolean
   repeat_in_set: function(n?: integer)
   repeat_as: function(keys: {string})
+  repeat_line: function(line: string)
   held: function(): string
   pending: function(): string
   group_name: function(keys: string): string

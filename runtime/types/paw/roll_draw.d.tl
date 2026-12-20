@@ -93,6 +93,8 @@ local record M
   step_next: function()
   toggle_step: function()
   click_step: function()
+  enter_name: function(letter: string, chord?: boolean)
+  add_interval: function(n: integer)
   extend: function(count?: integer)
   value: function(value: string)
   key: function(lhs: string, spec: PencilKey)

@@ -55,16 +55,16 @@ renames.]],
       say = "`i` starts insert mode. In insert mode, `m` inserts a MIDI clip at the cursor, and `<CR>` opens the clip in the piano roll, where you draw notes. Press `i`, `m` and `<CR>`.",
       keys = { "i", "m", "<CR>" },
       check = function(_, look) return look.mode() == "i" and look.focused() == "pianoroll" end,
-      done = "The mode is INSERT, and the piano roll is open on C4. The title row of the piano roll shows the note that you draw.",
+      done = "The mode is INSERT, and the piano roll is open on F2, in the middle of the range of a bass. The title row of the piano roll shows the note that you draw.",
     },
     {
       say = "`l` makes the note one step longer, so `4l` makes one beat. `<CR>` keeps the note and starts the next note at its end, one step long, so `3l` makes it one beat. `2+` moves the note up two semitones. Press `4l`, `<CR>`, `2+`, `3l`, `<CR>`, `2+`, `3l` and `<Esc>`.",
       keys = { "4l", "<CR>", "2+", "3l", "<CR>", "2+", "3l", "<Esc>" },
       check = function(_, look)
         local clip = look.clip("Bass")
-        return clip and look.melody(clip) == "60@0+1 62@1+1 64@2+1" and look.mode() == "n"
+        return clip and look.melody(clip) == "41@0+1 43@1+1 45@2+1" and look.mode() == "n"
       end,
-      done = "The clip has three notes, C, D and E, and paw wrote them when you left insert mode.",
+      done = "The clip has three notes, F, G and A, and paw wrote them when you left insert mode.",
       hint = "The notes that you draw are green, and `<Esc>` writes them. `h` makes a note shorter, and `j` moves it down.",
     },
     {

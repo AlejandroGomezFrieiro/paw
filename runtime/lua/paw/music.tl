@@ -156,4 +156,89 @@ function M.pitch_word(text: string): PitchWord
   return {pitch = pitch}
 end
 
+local LETTERS = "cdefgab"
+local NATURAL: {integer} = {0, 2, 4, 5, 7, 9, 11}
+local SHARP_ORDER = "fcgdaeb"
+
+--- The alteration that a key signature of `fifths` (sharps above zero,
+--- flats below) gives the letter at `index` (1 for c, 7 for b).
+local function key_alter(index: integer, fifths: integer): integer
+  local letter = LETTERS:sub(index, index)
+  local place = SHARP_ORDER:find(letter, 1, true)
+  if fifths > 0 and place <= fifths then
+    return 1
+  elseif fifths < 0 and 8 - place <= -fifths then
+    return -1
+  end
+  return 0
+end
+
+--- The diatonic step of `pitch` (7 for each octave, 0 for C-1), read with
+--- the letters of the key: the letter that the key gives that pitch
+--- class, else the natural letter below it with sharps or above it with
+--- flats.
+local function step_of(pitch: integer, fifths: integer): integer
+  local octave = math.floor(pitch / 12)
+  local pc = pitch % 12
+  for index = 1, 7 do
+    local altered = NATURAL[index] + key_alter(index, fifths)
+    if altered % 12 == pc then
+      return (octave - math.floor(altered / 12)) * 7 + index - 1
+    end
+  end
+  local best = 1
+  for index = 1, 7 do
+    local natural = NATURAL[index]
+    if (fifths >= 0 and natural <= pc) or (fifths < 0 and natural >= pc and NATURAL[best] < pc) then
+      best = index
+    end
+  end
+  return octave * 7 + best - 1
+end
+
+--- The pitch of the diatonic step `step` (7 for each octave, 0 for C-1)
+--- as the key signature of `fifths` alters its letter, from 0 to 127.
+function M.at_step(step: integer, fifths: integer): integer
+  local index = step % 7 + 1
+  local pitch = math.floor(step / 7) * 12 + NATURAL[index] + key_alter(index, fifths)
+  return math.max(0, math.min(127, pitch)) as integer
+end
+
+--- The rule of `paw.music.nearest` on diatonic steps (7 for each octave, C on a
+--- multiple of 7): the step of the note name `letter` at most three
+--- letters from the step `from`. A score that spells its notes uses it.
+---   paw.music.nearest_step("a", 15) --> 12
+function M.nearest_step(letter: string, from: integer): integer
+  local index = LETTERS:find(letter:lower(), 1, true)
+  if not index or #letter ~= 1 then
+    error("not a note name: " .. tostring(letter), 2)
+  end
+  local step = math.floor(from / 7) * 7 + index - 1
+  if step - from > 3 then
+    step = step - 7
+  elseif from - step > 3 then
+    step = step + 7
+  end
+  return step
+end
+
+--- The pitch of the note name `letter` (c to b) nearest the pitch `from`:
+--- the letter as the key signature of `fifths` alters it (sharps above
+--- zero, flats below: -1 is F major and D minor), in the octave where it
+--- is at most three letters from the letter of `from`. This is the rule
+--- of LilyPond's relative mode: in D minor after D2, `f` is F2, `a` is A1
+--- and `b` is B flat 1.
+---   paw.music.nearest("b", 38, -1) --> 34
+function M.nearest(letter: string, from: integer, fifths?: integer): integer
+  fifths = fifths or 0
+  return M.at_step(M.nearest_step(letter, step_of(from, fifths)), fifths)
+end
+
+--- The pitch `letters` letters above `from` in the key of `fifths`: 1 a
+--- second, 2 a third, 7 an octave.
+---   paw.music.above(62, 2, -1) --> 65
+function M.above(from: integer, letters: integer, fifths?: integer): integer
+  return M.at_step(step_of(from, fifths or 0) + letters, fifths or 0)
+end
+
 return M

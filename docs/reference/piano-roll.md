@@ -70,7 +70,7 @@ The first row is the header. It names the part and the clip (`Keys › verse`), 
 
 Under the header is the ruler, with the bar numbers and the edges of the clips (`[` at a start, `]` at an end). In a window of 30 rows or more, the ruler has a second row with the key of the song at the left (`key C`) and the chords that sound, read over every pitched part. In a smaller window the chord names go on the row of the bars, where there is room. The chords show when `paw.opt.chords` asks for them. `:roll.rulerrows` sets the rows of the ruler of one window, from the top, for example `:roll.rulerrows bars chords tempo`, and the window keeps them until you give `:roll.rulerrows` with no names.
 
-A window that is too small to show the grid, under 24 columns or 6 rows of pitches, shows a message in place of the grid with the size that the roll needs, and the keys still work. A clip without notes shows the rows around C4, the cursor on C4, and how to add notes.
+A window that is too small to show the grid, under 24 columns or 6 rows of pitches, shows a message in place of the grid with the size that the roll needs, and the keys still work. A clip without notes shows the rows around the cursor, on C4 or in the middle of the range of its part, and how to add notes.
 
 A note can have an articulation (its MIDI 2.0 attribute), and such a note shows a short tag of it (`pz` for pizzicato) in place of its pitch, and `K` names the articulation. The instrument of the part can name a key (a drum of a kit, a keyswitch of a sampler), and such a key shows its name on the keyboard, and `K` gives it.
 
@@ -332,10 +332,10 @@ The edge of the pencil is the start or the end of its note, and the cursor is on
 | `o` | Goes to the other edge. `^` and `0` go to the start, `$` to the end. |
 | `k` `j`, `+` `-`, `Ctrl-a` `Ctrl-x` | Move the note a semitone. |
 | `K` `J` | Move the note an octave. |
-| `r` and a name | Moves the note to the nearest pitch of that name, e.g., `ra`, `rf#` or `rbb`. |
+| `r` and a name | Moves the note to the pitch of that name in the key, at most three letters away, e.g., `ra`, `rf#` or `rbb`. In D minor, `rb` gives B flat. |
 | `Alt-k` `Alt-j` | Bend the note up or down at its end, `bend_step` semitones for each key (one by default). |
 | `>` `<` | Move the note one grid step later or earlier, at the same distance from the grid. |
-| `=` and a value | Sets the length as a note value, so `=4` is a beat, `=8` an eighth, `=8.` a dotted eighth and `=8t` a triplet eighth. |
+| `=` and a value | Sets the note length of the roll as a note value, so `=4` is a beat, `=8` an eighth, `=8.` a dotted eighth and `=8t` a triplet eighth. The note takes it, and so do the next notes, rests and inserts until you set another, and the title shows it. The value is the longest one that the keys after `=` start, and the keys after it do their own work, so `=87.` is an eighth and then seven more, and `=12.` is a whole note and then two more. A key that starts no value, as in `=7`, changes nothing and says `= takes a note value: 1 2 4 8 16 32 64 128, then . for a dot or t for a triplet`. |
 | `c` | Makes the note a chord (see [Chords](#chords)). |
 | `C` | Makes the note a strummed chord (see [Chords](#chords)). |
 | `~` | Ties the note to the next note: its end goes to the start of the next note of the clip, or of the next note that you kept. |
@@ -346,7 +346,7 @@ The edge of the pencil is the start or the end of its note, and the cursor is on
 | `Ctrl-e` | Puts back the note from before the suggestions. |
 | `m` and a kind | Puts a mark of the song at the note (see [Marks of the song](#marks-of-the-song)). |
 | `{` `}` | Change the velocity of the note and of the notes after it. |
-| `Enter` | Keeps the note, and draws the next one where it ends (legato). The next note has one note length of the roll, like a note of `i`, so `i` `Enter` `4l` gives a second note of five steps. When a note starts there, the pencil takes it. |
+| `Enter` | Keeps the note, and draws the next one where it ends (legato). The next note has one note length of the roll, like a note of `i`, so `i` `Enter` `4l` gives a second note of five steps. A count first draws that many notes, so `i=8` `3 Enter` gives four eighths. When a note starts there, the pencil takes it. |
 | `Space` | Keeps the note, and draws the next one a step after it ends, with a rest between (`3 Space` three steps). A step is the note length of the roll, or a grid step when it has none. |
 | `.` | Keeps the note or the chord, and draws it again after it. A count goes first: `3.`. |
 | `x` | Erases the note. A note of the clip goes when insert mode ends. |
@@ -457,7 +457,18 @@ The key bar of the pencil shows the keys of extensions after its own keys, with 
 
 <!-- tags: step-input -->
 
-Step input enters notes from the keys of a MIDI controller, such as a keyboard, pads, a wind controller, or a guitar through vinput. `I` in normal mode starts it with a caret at the cursor, and the caret is a pen with no length. `I` in insert mode starts or stops it. Step input is the pencil of insert mode, so all the keys of the pencil work at the same time, and `Esc` writes all the notes as one undo step.
+Step input enters notes by their names from the keys of the computer, or from the keys of a MIDI controller, such as a keyboard, pads, a wind controller, or a guitar through vinput. `I` in normal mode starts it with a caret at the cursor, and the caret is a pen with no length. `I` in insert mode starts or stops it. Step input is the pencil of insert mode, so the other keys of the pencil work at the same time, and `Esc` writes all the notes as one undo step.
+
+For example, `I` `=8` `4d` `2f` `2a` `Esc` in an empty clip of a part named Bass, in D minor, writes four eighths on D2, two on F2 and two on A2.
+
+| Keys | Effect in step input |
+| --- | --- |
+| `c` `d` `e` `f` `g` `a` `b` | Enter a note of that name at the caret, one step long, and the caret goes to its end. The pitch is the one of that name in the key at the caret, so `b` is B flat in D minor, in the octave where it is at most three letters from the note before. The first letter counts from the row of the cursor. A count first enters it that many times: `4d`. |
+| `C` `D` `E` `F` `G` `A` `B` | Add a note of that name above the top note of the last note or chord. `dFA` is the chord D F A. |
+| `Alt-2` to `Alt-8` | Add the second to the octave in the key above the lowest note of the last chord, so `d` `Alt-3` `Alt-5` is D F A too. |
+| `+` `#`, `-` | Move the last note a semitone up or down. |
+| `K` `'`, `J` `,` | Move the last note an octave up or down. |
+| `Alt-c`, `Alt-C`, `Alt-e` | A chord, a strummed chord and a controller point, which are `c`, `C` and `e` out of step input. A key that an extension adds to the pencil on a letter of a name moves to Alt too, as the `Alt-a` of the articulations extension. |
 
 | On the controller | Effect |
 | --- | --- |
@@ -466,7 +477,7 @@ Step input enters notes from the keys of a MIDI controller, such as a keyboard, 
 | The last key released | Closes the chord, so the next key enters after it. |
 | Other messages | Only sound, and step input doesn't enter them. |
 
-| Keys | Effect in step input |
+| More keys | Effect in step input |
 | --- | --- |
 | `=` and a value | Sets the step, which is the length of the pen and of the notes and rests that follow, e.g., `=8.` for dotted eighths and `=8t` for triplet eighths. The step is the note length of the roll. |
 | `Space`, `3 Space` | Keeps the pen and rests one step, or three steps. |
@@ -476,14 +487,15 @@ Step input enters notes from the keys of a MIDI controller, such as a keyboard, 
 | `x` | Erases the pen and leaves the caret at its start, so you can play again there. |
 | `I` | Stops step input, and you stay in the pencil. |
 
-The mode pill of the status line shows `STEP` while step input is on, or `STP` on a screen under 80 columns. The title shows what step input does, e.g., `STEP C4 E4 · 1 beat (=4) · vel key · from Keystation 49`, and while keys are held it shows `STEP holding C4 E4`. The key bar shows the keys of step input.
+The mode pill of the status line shows `STEP` while step input is on, or `STP` on a screen under 80 columns. The title shows what step input does, e.g., `STEP C4 E4 · 1 beat (=4) · D minor · vel key · from Keystation 49 and the keys`, and while keys are held it shows `STEP holding C4 E4`. With no MIDI input, the end of the title is `from the keys`. The key bar shows the keys of step input.
 
 - The step is the note length of the roll, or a grid step when the roll has no note length. The Note tool of the roll shows it.
 - `paw.opt.step_velocity` is `"key"` to use the velocity of each key, or a number from 1 to 127 to use for all notes.
 - Step input listens to the MIDI input of the part of the active clip, which is its port and its channel (`:part.midi`). A part with no MIDI input listens to all ports. While step input is on, that part plays the controller, even when another part is armed.
 - Step input records nothing. While the song plays or records, the keys only sound, and the title shows `STEP (paused: playing)`.
-- When there is no MIDI input, `I` says why and opens the MIDI section of the list of inputs of the part. The pencil still works, and keys that arrive later enter. Step input has no input when no MIDI port is listed, when no port is open (the engine runs without an audio device), or when the port of the part is missing.
-- `:step.input` says what step input listens to, and opens the same list.
+- With no MIDI input, `I` starts step input all the same and says `step input: type c d e f g a b, or play a MIDI key. Esc writes the notes`. Keys of a controller that arrive later enter. Step input has no MIDI input when no MIDI port is listed, when no port is open (the engine runs without an audio device), or when the port of the part is missing.
+- `:step.input` says what step input listens to, and opens the MIDI section of the list of inputs of the part.
+- An empty clip opens in the roll on C4, or at the middle of the range of its part (`paw.harmony.range`) when C4 is outside that range, so the first letter in a bass part lands in the bass: a part named Bass opens on F2.
 - When a port goes away, step input releases the keys held on it.
 - A key that an input filter maps (`paw.api.engine_midi_filter`) doesn't enter.
 - A view of an extension takes step input with `paw.step.target(name, spec)`. See `paw.step` in the [Lua API](api.md).

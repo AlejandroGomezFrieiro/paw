@@ -219,6 +219,17 @@ test("articulations: the popover lists the map's articulations and writes the on
   eq(codes(clip), "67:- 69:- 71:- 72:-", "one undo step")
 end)
 
+test("articulations: . after \\a and a choice gives the next note the same articulation", function()
+  local _, clip = strings()
+  paw.ui.focus("pianoroll")
+  T.input("\\acol<CR>")
+  T.input("w.")
+  eq(codes(clip), "67:11.C 69:11.C 71:- 72:-", "the note stays and gets col legno")
+  eq(T.last_message(), "Col legno on 1 note", "the message of the line")
+  T.input("u")
+  eq(codes(clip), "67:11.C 69:- 71:- 72:-", "one undo step")
+end)
+
 test(
   "articulations: the highlight resting on an articulation tries it on the notes, and Escape takes it back",
   function()

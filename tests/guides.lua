@@ -104,7 +104,7 @@ test("make music 1: the first song has drums, bass and keys in a loop of four ba
   )
 
   step("o", "grn", "<C-u>", "Bass<CR>", "a", "synth", "<CR>", "0")
-  step("i", "<CR>", "J", "3-", "16l", "<CR>", "4-", "15l", "<CR>", "7+", "15l", "<CR>", "5-", "15l", "<Esc>")
+  step("i", "<CR>", "4+", "16l", "<CR>", "4-", "15l", "<CR>", "7+", "15l", "<CR>", "5-", "15l", "<Esc>")
   step("<C-w>p")
   eq(melody(paw.part("Bass"):clips()[1]), "45@0+4 41@4+4 48@8+4 43@12+4", "the bass plays A F C G")
   eq(paw.part("Bass"):clips()[1].length, 16, "the clip ends with the notes, at the end of bar 4")

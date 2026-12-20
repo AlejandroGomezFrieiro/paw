@@ -70,10 +70,11 @@ changes the project is one undo step.
 2. Press `a`, type `synth` and press Enter.
    - The bass part has the built-in synth.
 3. Press `0` to put the cursor at the start of the song.
-4. Press `i` and Enter. Then press `J` and `3-`.
+4. Press `i` and Enter. Then press `4+`.
    - `i` and Enter make a clip at the cursor and open it in the piano
-     roll, in insert mode. Insert mode starts a note on C4. `J` moves the
-     note down one octave, and `3-` moves it down three semitones, to A2.
+     roll, in insert mode. In a part named Bass, insert mode starts a
+     note on F2, in the middle of the range of a bass. `4+` moves it up
+     four semitones, to A2.
 5. Press `16l`, then Enter.
    - The A2 is one bar long. Enter keeps it and starts the next note where
      the A2 ends.

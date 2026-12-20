@@ -559,17 +559,30 @@ function view:portions(): {Portion}
   return clips.portions()
 end
 
+--- The row that `clip` opens on: its first note, else C4, or the middle
+--- of the range of its part (`paw.harmony.range`) when C4 is outside it.
+local function first_row(clip: objects.Clip): integer
+  local notes = clip:notes()
+  if notes[1] then
+    return notes[1].pitch
+  end
+  local range = paw.harmony.range(clip:get().part)
+  if range.low <= 60 and 60 <= range.high then
+    return 60
+  end
+  return math.floor((range.low + range.high) / 2)
+end
+
 --- Open `clip` in this window: the cursor at the tick of the arrange
 --- cursor when it is in the clip, else at its start
---- (`paw.editor.start_tick`), on its first note.
+--- (`paw.editor.start_tick`), on the row of `first_row`.
 local function open(self: PianoRoll, clip: objects.Clip)
   self.clip_id, self.scroll = clip.id, 0
   self.tick = editor.start_tick(clip)
   self.want = self.tick
   self.fit_next = true
   clips.only()
-  local notes = clip:notes()
-  self.pitch = notes[1] and notes[1].pitch or 60
+  self.pitch = first_row(clip)
   self.top = nil
 end
 
@@ -624,8 +637,7 @@ function view:on_show()
   self.clip_id, self.scroll, self.top = clip.id, 0, nil
   self.tick = timegrid.tick(clip.start)
   self.want = self.tick
-  local notes = clip:notes()
-  self.pitch = notes[1] and notes[1].pitch or 60
+  self.pitch = first_row(clip)
   clips.only()
 end
 

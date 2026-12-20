@@ -655,3 +655,50 @@ test("harmony: K on a note names its chord, and says the chord is being read aft
   text = said()
   eq(text:find("the chord here: C5", 1, true) ~= nil, true, "then K names the new chord:\n" .. text)
 end)
+
+local LETTER_PC = { c = 0, d = 2, e = 4, f = 5, g = 7, a = 9, b = 11 }
+local SHARPS = { "f", "c", "g", "d", "a", "e", "b" }
+
+--- The alteration of `letter` in the key signature of `fifths`.
+local function signature_alter(letter, fifths)
+  for i = 1, math.abs(fifths) do
+    if fifths > 0 and SHARPS[i] == letter then return 1 end
+    if fifths < 0 and SHARPS[8 - i] == letter then return -1 end
+  end
+  return 0
+end
+
+test("music: nearest gives the letter as the key alters it, within a fourth of the note before", function()
+  for _, row in ipairs({
+    { "b", 62, -1, 58, "b in D minor after D4 is B flat 3" },
+    { "f", 38, -1, 41, "f after D2 is F2" },
+    { "a", 38, -1, 33, "a after D2 is A1" },
+    { "c", 59, 0, 60, "c after B3 is C4" },
+    { "e", 66, 2, 64, "e after F sharp 4 in D major is E4" },
+    { "f", 64, 2, 66, "f in D major is F sharp" },
+  }) do
+    eq(music.nearest(row[1], row[2], row[3]), row[4], row[5])
+  end
+  for fifths = -6, 5 do
+    local in_key = {}
+    for letter, pc in pairs(LETTER_PC) do
+      in_key[(pc + signature_alter(letter, fifths)) % 12] = true
+    end
+    for letter, pc in pairs(LETTER_PC) do
+      local alter = signature_alter(letter, fifths)
+      for from = 24, 96 do
+        local got = music.nearest(letter, from, fifths)
+        local what = string.format("%s after %d with %d fifths gives %d", letter, from, fifths, got)
+        eq((got - pc - alter) % 12, 0, what .. ": the letter with the alteration of the key")
+        local fourth = in_key[from % 12] and 6 or 7
+        eq(math.abs(got - from) <= fourth, true, what .. ": within a fourth")
+      end
+    end
+  end
+end)
+
+test("harmony: fifths is the key signature of a key", function()
+  for _, row in ipairs({ { "C major", 0 }, { "D minor", -1 }, { "A major", 3 }, { "Eb minor", -6 }, { "B major", 5 } }) do
+    eq(H.fifths(row[1]), row[2], row[1])
+  end
+end)
