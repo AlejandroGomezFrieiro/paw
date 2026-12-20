@@ -14,7 +14,7 @@ namespace PawUtau.Engine;
 /// </summary>
 public sealed class EngineHost
 {
-    static readonly string[] Capabilities = { "classic", "diffsinger", "worldline" };
+    static readonly string[] Capabilities = { "classic", "diffsinger", "worldline", "note-phonemizer" };
     static readonly TimeSpan ConnectFor = TimeSpan.FromSeconds(30);
 
     readonly Options opts;

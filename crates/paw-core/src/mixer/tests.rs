@@ -274,6 +274,7 @@ fn facts_of(id: crate::model::Id, name: &str) -> super::Facts {
         bus: false,
         volume: -6.0,
         pan: 0.0,
+        driven: false,
         flags: if id == MASTER { Vec::new() } else { vec![("mute", false), ("solo", false)] },
         output: None,
         devices: vec![("EQ".to_owned(), false)],
@@ -328,11 +329,12 @@ fn whole(shown: &Shown) -> (Cells, super::Kept) {
 #[test]
 fn a_frame_that_keeps_the_strips_with_the_same_stamp_draws_the_cells_of_a_whole_frame() {
     type Change = fn(&mut Shown);
-    let cases: [(&str, Change); 18] = [
+    let cases: [(&str, Change); 19] = [
         ("the name", |s| s.facts[1].name = "Bass 2".to_owned()),
         ("the master flag", |s| s.facts[1].master = true),
         ("a bus", |s| s.facts[1].bus = true),
         ("the volume", |s| s.facts[1].volume = 2.5),
+        ("a lane that drives the volume", |s| s.facts[1].driven = true),
         ("the pan", |s| s.facts[1].pan = -0.5),
         ("a switch", |s| s.facts[1].flags[0].1 = true),
         ("the output", |s| s.facts[1].output = Some("Bus".to_owned())),

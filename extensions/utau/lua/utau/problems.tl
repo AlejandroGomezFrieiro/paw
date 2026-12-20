@@ -18,6 +18,7 @@ end
 
 local record ClipPhonemes
   notes: {integer: {EnginePhoneme}}
+  fallback: {integer: boolean}
 end
 
 local record SentNote
@@ -55,6 +56,7 @@ local record Utau
   phonemizing: function(clip: integer): boolean
   vocal_parts: function(): {Vocal}
   note_phonemizer: function(config: Config, props: {string: string}): string
+  phonemizer_of: function(part: integer): string
 end
 
 local record Payload
@@ -220,10 +222,26 @@ local function holds(note: SentNote): boolean
   return ok and decoded and (decoded.ly or ""):sub(1, 1) == "+"
 end
 
+--- The diagnostic of a note whose own phonemizer the engine does not
+--- know, so that the phonemizer of the part sang it.
+local function fallback_problem(part: integer, place: integer, lyric: string, asked: string): Published
+  local sang = sung.display_name(utau.phonemizer_of(part), utau.phonemizers)
+  local wanted = sung.display_name(asked, utau.phonemizers)
+  return {
+    notes = {place},
+    severity = "warning",
+    rule = "phonemizer",
+    source = "utau",
+    message = string.format(
+      "%s asks for %s and sings with %s: the engine does not know %s", lyric, wanted, sang, wanted
+    ),
+  }
+end
+
 --- The diagnostics of the phonemes that the engine sang for `clip`, for
 --- the notes that are not in `flagged` yet.
 local function phoneme_problems(
-  clip: integer, notes: {types.Note}, flagged: {integer: boolean}, singer: string, out: {Published}
+  part: integer, clip: integer, notes: {types.Note}, flagged: {integer: boolean}, singer: string, out: {Published}
 )
   local got = utau.phonemes[clip]
   local vpart = utau.sent_vpart(clip)
@@ -235,8 +253,11 @@ local function phoneme_problems(
     local note = notes[sent.id]
     if list and note and not flagged[sent.id] then
       local lyric = quoted(note.lyric ~= nil and note.lyric ~= "" and note.lyric or "a")
+      local meta = note.meta as NoteMeta
       local message: string
-      if #list == 0 and not holds(sent) then
+      if got.fallback and got.fallback[sent.id] then
+        out[#out + 1] = fallback_problem(part, sent.id, lyric, meta and meta.utau and meta.utau.po or "")
+      elseif #list == 0 and not holds(sent) then
         message = lyric .. " sings nothing: the phonemizer gives it no phonemes"
       elseif has_error(list) then
         message = string.format("%s sings `%s`, which %s does not have", lyric, names(list), singer)
@@ -291,26 +312,37 @@ local READS_LATIN: {string: boolean} = {EN = true, ES = true}
 
 --- The diagnostics of the words of a clip whose language (`sung.latin_language`)
 --- is not the language of the phonemizer of their notes, for the notes that
---- are not in `flagged` yet.
+--- are not in `flagged` yet. The words that one phonemizer sings tell their
+--- language apart from the words of another: the phonemizer of the first
+--- note of a word sings it.
 local function word_problems(
   part: integer, config: Config, notes: {types.Note}, flagged: {integer: boolean}, out: {Published}
 )
-  local words = latin_words(notes)
-  local texts: {string} = {}
-  for i, w in ipairs(words) do
-    texts[i] = w.text
-  end
-  local is = sung.latin_language(texts)
-  if not is then
-    return
-  end
-  for _, w in ipairs(words) do
+  local groups: {string: {Word}} = {}
+  local order: {string} = {}
+  for _, w in ipairs(latin_words(notes)) do
     local meta = notes[w.place].meta as NoteMeta
     local id = utau.note_phonemizer(config, meta and meta.utau or {})
+    if not groups[id] then
+      groups[id] = {}
+      order[#order + 1] = id
+    end
+    table.insert(groups[id], w)
+  end
+  for _, id in ipairs(order) do
+    local texts: {string} = {}
+    for i, w in ipairs(groups[id]) do
+      texts[i] = w.text
+    end
+    local is = sung.latin_language(texts)
     local reads = sung.language(id, utau.phonemizers)
-    if READS_LATIN[reads] and reads ~= is and not flagged[w.place] then
-      out[#out + 1] = wrong_language(part, w.place, w.text, id, reads, is)
-      flagged[w.place] = true
+    if is and READS_LATIN[reads] and reads ~= is then
+      for _, w in ipairs(groups[id]) do
+        if not flagged[w.place] then
+          out[#out + 1] = wrong_language(part, w.place, w.text, id, reads, is)
+          flagged[w.place] = true
+        end
+      end
     end
   end
 end
@@ -333,7 +365,7 @@ local function clip_problems(part: integer, config: Config, clip: integer): {Pub
   end
   word_problems(part, config, notes, flagged, out)
   local singer = config.singer and utau.find_singer(config.singer)
-  phoneme_problems(clip, notes, flagged, singer and singer.name or "the voicebank", out)
+  phoneme_problems(part, clip, notes, flagged, singer and singer.name or "the voicebank", out)
   return out
 end
 
@@ -399,12 +431,18 @@ local published: {integer: string} = {}
 --- The count of problems that a message told for each part.
 local told: {integer: integer} = {}
 
+--- Say when a part has more problems than a message told, and when the
+--- last of them is gone.
 local function tell(part: integer, count: integer, first: Published)
-  if count <= (told[part] or 0) then
-    told[part] = count
+  local before = told[part] or 0
+  told[part] = count
+  if count == 0 and before > 0 then
+    paw.notify(string.format("utau: %s: each note can be sung now", paw.api.part_get(part).name))
     return
   end
-  told[part] = count
+  if count <= before then
+    return
+  end
   local name = paw.api.part_get(part).name
   paw.notify(
     string.format(
@@ -428,7 +466,9 @@ function M.refresh()
     local config = utau.config(vocal.part)
     local count = 0
     local first: Published
-    if not utau.frozen(vocal.part) then
+    if utau.frozen(vocal.part) then
+      told[vocal.part] = nil
+    else
       for _, clip in ipairs(paw.api.clip_list(vocal.part)) do
         if clip.kind == "midi" then
           seen[clip.id] = true
@@ -448,8 +488,8 @@ function M.refresh()
           first = first or list[1]
         end
       end
+      tell(vocal.part, count, first)
     end
-    tell(vocal.part, count, first)
   end
   for clip in pairs(published) do
     if not seen[clip] then

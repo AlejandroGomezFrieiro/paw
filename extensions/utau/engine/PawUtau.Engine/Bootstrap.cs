@@ -35,11 +35,16 @@ public sealed class ProtocolLogSink : ILogEventSink
     }
     public void Detach() { lock (gate) conn = null; }
 
+    /// <summary>The line of OpenUtau's CUDA detector on a machine with no CUDA GPU. Such a machine is normal: DiffSinger
+    /// then renders on the processor, so this line is information, not an error. The other lines of the detector keep
+    /// their level. The extension reads this line for <c>:utau.status</c> (<c>M.no_cuda</c>).</summary>
+    const string CudaNotFound = "[CUDA DETECTOR] libcuda.so not found";
+
     public void Emit(LogEvent e)
     {
         string src = e.Properties.TryGetValue("SourceContext", out var sc) ? sc.ToString().Trim('"') : "openutau";
         string msg = e.RenderMessage() + (e.Exception != null ? " " + e.Exception : "");
-        byte level = Map(e.Level);
+        byte level = msg.StartsWith(CudaNotFound, StringComparison.Ordinal) ? Math.Min(Map(e.Level), LogLevel.Info) : Map(e.Level);
         Console.Error.WriteLine($"[{e.Timestamp:HH:mm:ss.fff} {e.Level.ToString()[..3].ToUpperInvariant()}] {msg}");
         lock (gate)
         {

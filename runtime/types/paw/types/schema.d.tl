@@ -6973,6 +6973,9 @@ local record schema
     --- latency of the input.
     record_offset: number
     recording: boolean
+    --- Seconds that a control in touch mode rides after its last
+    --- change, from 0.1 to 60.
+    touch_ride: number
     --- Moves of the controls write automation while the song plays.
     write: boolean
   end

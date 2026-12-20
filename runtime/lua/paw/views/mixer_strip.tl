@@ -79,8 +79,19 @@ end
 --- column's width with its gap, the mark before its name (`▸` on a folded
 --- group), and the first line of the strip: the line under the brackets.
 --- How much a strip shows goes by the height of the whole mixer.
+--- The volume and the pan that a strip shows, and whether a lane drives
+--- the volume.
+local record Shown
+  volume: number
+  pan: number
+  driven: boolean
+end
+
 local record Column
   part: Part
+  --- What the strip shows of the values of the part, read once for each
+  --- draw by `M.draw`.
+  shown: Shown
   index: integer
   selected: boolean
   here: Row
@@ -267,6 +278,35 @@ local option_reads = options.watch(
 
 --- All that a column reads, as text: when it is the same, the kept cells
 --- are the same.
+--- The volume and the pan that the strip of `t` shows: the value of a
+--- lane at the playhead when a lane drives them (the lane is on and has
+--- points, and the automation of the part is not off), else the value of
+--- the part. `driven` is true when a lane drives the volume. The kernel's
+--- strip reads the same (`Session::lane_value`).
+local function shown_values(t: Part): Shown
+  local shown: Shown = {volume = t.volume, pan = t.pan or 0, driven = false}
+  if t.automation == "off" then
+    return shown
+  end
+  local beat: number
+  for _, lane in ipairs(api.lane_list(t.id)) do
+    local target = lane.target as string
+    if lane.enabled and (target == "volume" or target == "pan") then
+      if not beat then
+        local _, at = api.transport_playhead()
+        beat = at
+      end
+      local value = api.lane_value_at(lane.id, beat)
+      if value and target == "volume" and not shown.driven then
+        shown.volume, shown.driven = value, true
+      elseif value and target == "pan" then
+        shown.pan = value
+      end
+    end
+  end
+  return shown
+end
+
 local function key_of(c: Column, full: integer): string
   local t = c.part
   local role = graph.role(t.id)
@@ -281,7 +321,7 @@ local function key_of(c: Column, full: integer): string
     tostring(c.top),
     t.name,
     t.color or "",
-    string.format("%.4f %.4f", t.volume, t.pan or 0),
+    string.format("%.4f %.4f %s", c.shown.volume, c.shown.pan, tostring(c.shown.driven)),
     tostring(t.mute) .. tostring(t.solo) .. tostring(t.armed) .. tostring(t.monitor),
     tostring(role),
     M.info_words(t),
@@ -464,18 +504,19 @@ end
 local function lower_rows(buf: Buf, drawn: Drawn, c: Column, area: integer, y: integer)
   local t, p = c.part, drawn.placed
   local x, w, id = p.x, p.w, t.id
+  local volume, pan, driven = c.shown.volume, c.shown.pan, c.shown.driven
   local rows = math.max(1, area - y - 4)
   p.fader, p.rows = y, rows
   hit(buf, drawn, x, y, w, rows, {kind = "fader", part = id})
   local fader: contracts.FaderMark = {
-    at = M.fader_position(t.volume),
+    at = M.fader_position(volume),
     zero = M.fader_position(0),
-    value = t.volume,
+    value = volume,
     selected = c.selected,
   }
   buf:mark("fader", x + math.floor(w / 2), y, 3, rows, fader)
   y = y + rows
-  local vol = paw.draw.db_text(t.volume)
+  local vol = paw.draw.db_text(volume) .. (driven and " A" or "")
   hit(buf, drawn, x, y + 1, w, 1, {kind = "volume", part = id})
   local label: contracts.LabelMark = {
     text = vol,
@@ -486,7 +527,7 @@ local function lower_rows(buf: Buf, drawn: Drawn, c: Column, area: integer, y: i
   local pan_w = math.min(7, w - 1)
   local vca = graph.role(id) == "vca"
   if not vca then
-    local knob: contracts.KnobMark = {value = t.pan or 0, hit = {kind = "pan", part = id}}
+    local knob: contracts.KnobMark = {value = pan, hit = {kind = "pan", part = id}}
     mark(buf, drawn, "knob", x + 1, y + 2, pan_w, 1, knob)
   end
   p.vol, p.pan, p.pan_w, p.chips = y + 1, y + 2, pan_w, y + 3
@@ -607,6 +648,7 @@ function M.draw(buf: Buf, x: integer, c: Column): Placed
   local height = buf.height - c.top
   local body = buf:sub(0, c.top, buf.width, height)
   local place = "mixer:" .. buf.x + x .. ":" .. buf.y + c.top
+  c.shown = shown_values(c.part)
   local key = not paw.ui.scene_drawing and key_of(c, buf.height)
   local was = key and kept[place]
   local placed: Placed

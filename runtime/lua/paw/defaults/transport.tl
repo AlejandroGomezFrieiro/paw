@@ -550,6 +550,33 @@ paw.on(
   end,
   {names = {"pre_roll", "pre_roll_seconds"}}
 )
+--- Tell the kernel the ride of touch mode (`paw.opt.touch_ride`, seconds):
+--- a control rides while changes come, until none came for that long.
+local function send_touch_ride()
+  api.transport_set({touch_ride = util.clamp(tonumber(paw.opt.touch_ride) or 2, 0.1, 60)})
+end
+send_touch_ride()
+paw.on(paw.option.changed, send_touch_ride, {names = {"touch_ride"}})
+
+--- The end of a pass of automation says what the pass wrote.
+paw.on(
+  kernel.automation_pass,
+  function(e: kernel.AutomationPass)
+    paw.notify(
+      string.format(
+        "%s pass on %s: %s, %s to %s, %d point%s",
+        e.mode,
+        api.part_get(e.part).name,
+        e.control,
+        paw.time.format(e.from),
+        paw.time.format(e.to),
+        e.points,
+        e.points == 1 and "" or "s"
+      )
+    )
+  end
+)
+
 local last_pre_roll = 2
 command(
   "preroll",

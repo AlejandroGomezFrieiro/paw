@@ -13,8 +13,15 @@ static class NoteMapper
     internal static string? OverrideName(string id)
     {
         if (id.Length == 0) return null;
-        return OpenUtau.Api.PhonemizerFactory.Get(id)?.name ?? id;
+        var name = OpenUtau.Api.PhonemizerFactory.Get(id)?.name ?? id;
+        if (!KnowsName(name)) Log.Warning("a note asks for the phonemizer {Id}, which OpenUtau does not know: the part's sings it", id);
+        return name;
     }
+
+    /// <summary>Whether OpenUtau finds a phonemizer by this name, as UPart does for the phonemizer of a note. When it
+    /// does not, the phonemizer of the part sings the note.</summary>
+    internal static bool KnowsName(string name) =>
+        OpenUtau.Api.PhonemizerFactory.GetAll().Any(f => f.name == name);
 
     /// <param name="keyShift">track key shift in semitones (added to the tone)</param>
     public static UNote Build(UProject project, UTrack track, NoteMsg m, int keyShift = 0)

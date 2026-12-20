@@ -8,7 +8,7 @@ use serde::Serialize;
 use super::db_text;
 use super::rows::{RowKind, StripRow};
 use crate::model::graph::{Role, Routes};
-use crate::model::{Id, Part, Project};
+use crate::model::{Id, Part, Project, Target};
 use crate::session::Session;
 
 /// The words of the title of the mixer for the parts `parts` of its scope:
@@ -50,8 +50,11 @@ pub(crate) fn row_text(session: &Session, routes: &Routes, part: &Part, row: &St
     let project = &session.doc.project;
     let index = row.here.index.wrapping_sub(1);
     let (name, value) = match row.here.kind {
-        RowKind::Volume => ("volume".to_owned(), db_text(part.volume())),
-        RowKind::Pan => ("pan".to_owned(), format!("{:+.2}", part.pan())),
+        RowKind::Volume => match session.lane_value(part, &Target::Volume) {
+            Some(value) => ("volume".to_owned(), format!("{} A", db_text(value))),
+            None => ("volume".to_owned(), db_text(part.volume())),
+        },
+        RowKind::Pan => ("pan".to_owned(), format!("{:+.2}", session.lane_value(part, &Target::Pan).unwrap_or_else(|| part.pan()))),
         RowKind::Send => match routes.sends(part).get(index) {
             Some(send) => {
                 let target = project.part(send.target).map_or("?", |t| t.name.as_str());

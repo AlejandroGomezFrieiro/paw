@@ -87,6 +87,7 @@ The log also has a flight recorder. paw keeps the last 2000 events of the `debug
 | `paw.opt.count_in` | `0` | The bars that the metronome counts before a recording from a stop, 0 to 16. |
 | `paw.opt.pre_roll` | `0` | The bars that play before the punch in, or before the playhead when punch is off, when you record from a stop, 0 to 16. |
 | `paw.opt.pre_roll_seconds` | `0` | The seconds that play before those bars, 0 to 30. A part of a bar is possible here. |
+| `paw.opt.touch_ride` | `2` | The seconds that a control in `touch` mode keeps writing after its last change, 0.1 to 60. Changes that come closer together than this write one pass ([Automation](automation.md)). |
 | `paw.opt.click_level` | `0` | The level of the metronome in dB, -60 to 12. `:click level=-6` sets it. |
 | `paw.opt.click_accent` | `true` | The metronome plays a higher click on the first beat of a bar. |
 | `paw.opt.click_output` | `0` | The first output channel of the pair that the metronome plays on, 1 to 63. `0` plays it with the song. |

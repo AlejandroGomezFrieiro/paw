@@ -198,6 +198,20 @@ pub struct Lost {
     pub seconds: f64,
 }
 
+/// A pass of automation that ended: the part, the control (`volume`,
+/// `pan`, `mute`, or the name of the lane), the mode that wrote it
+/// (`touch`, `latch` or `write`), the beats of its first and last point,
+/// and the count of points that it wrote.
+#[derive(Debug, Clone, Serialize)]
+pub struct AutomationPass {
+    pub part: Id,
+    pub control: String,
+    pub mode: String,
+    pub from: f64,
+    pub to: f64,
+    pub points: u32,
+}
+
 /// The audio device that went away, why, whether a take was being
 /// recorded, and whether paw tries to open it again by itself.
 #[derive(Debug, Clone, Serialize)]
@@ -770,6 +784,8 @@ pub enum KernelEvent {
     TransportRecorded(Recorded),
     #[serde(rename = "transport.lost")]
     TransportLost(Lost),
+    #[serde(rename = "automation.pass")]
+    AutomationPass(AutomationPass),
     /// @type types.MidiEvent
     #[serde(rename = "midi.in")]
     MidiIn(Value),
@@ -868,7 +884,7 @@ impl KernelEvent {
             E::ClipCopied(_) | E::NestCopied(_) | E::CueChanged(_) | E::Rippled(_) | E::Rearranged(_) | E::DeviceReady(_) | E::DeviceStopped(_) | E::DeviceLoadsDropped(_) |
             E::DeviceInvalid(_) | E::DeviceStateApplied(_) | E::ParamTouched(_) | E::TransportChanged(_) |
             E::TransportPlay(_) | E::TransportStop(_) | E::TransportSeek(_) | E::TransportRecord(_) |
-            E::TransportRecorded(_) | E::TransportLost(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |
+            E::TransportRecorded(_) | E::TransportLost(_) | E::AutomationPass(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |
             E::AudioLost(_) | E::AudioRestored(_) | E::RenderProgress(_) | E::RenderDone(_) | E::RenderFailed(_) |
             E::RenderCancelled(_) | E::PackProgress(_) | E::PackEnded(_) | E::RescanProgress(_) | E::Rescanned(_) | E::SafetyCopyFailed(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
             E::ProcOutput(_) | E::FilesChanged(_) | E::CursorMoved(_) | E::ViewScrolled(_) | E::ScopeChanged(_) | E::SelectionChanged(_) |

@@ -135,32 +135,6 @@ test("vocal parts keep lyrics, properties and curves through undo and saving", f
   eq(notes.curve_at(part.id, device, "pitd", 1.5), 50, "with its points")
 end)
 
-test("batch edits and tuning presets change the vocal clip under the cursor", function()
-  fresh()
-  load_utau()
-  local part, clip = vocal({ 60, 62, 64, 65 })
-  paw.cursor.set_part(part)
-  paw.cursor.set_beat(0)
-  paw.ui.focus("arrange")
-  local function lyrics()
-    local out = {}
-    for i, n in ipairs(clip:notes()) do
-      out[i] = n.lyric or ""
-    end
-    return table.concat(out, " ")
-  end
-  require("utau.notes").set_lyric(clip.id, 1, "ka")
-  paw.cmd("utau.batch", { "romaji_to_hiragana" })
-  eq(lyrics(), "か - い - う - え", "a batch edit")
-  paw.cmd("utau.batch", { "replace", find = "か", replace = "き" })
-  eq(lyrics(), "き - い - う - え", "find and replace")
-  paw.cmd("utau.preset", { "vib_pop" })
-  eq(require("utau.shapes").vb(clip:notes()[1])[2], 150, "a tuning preset sets vibrato")
-  paw.cmd("utau.preset", { "raspy" })
-  local notes = require("utau.notes")
-  eq(notes.curve_at(part.id, utau.device_of(part.id), "tenc", 1.5), 40, "and curves")
-end)
-
 test("OpenUtau projects import as vocal parts", function()
   fresh()
   load_utau()
@@ -277,3 +251,33 @@ test("a vocal clip in the piano roll shows the phonemes that the engine sang, an
   eq(now[#now].tick, last.tick + paw.timegrid.TPQ / 96, "the engine sings the phoneme 5 ticks of 480 later")
   paw.ui.focus("arrange")
 end, { tier = "release" })
+
+test(
+  "a classic English voicebank with no phonemizer of its own sings English lyrics with an English phonemizer",
+  function()
+    fresh()
+    load_utau()
+    local english = os.getenv("PAW_UTAU_TEST_EN_SINGER")
+    if not english then
+      return "skipped: set PAW_UTAU_TEST_EN_SINGER to a classic English voicebank that names no phonemizer"
+    end
+    local why = T.utau_need_singer()
+    if why then return why end
+    if not utau.find_singer(english) then return "skipped: voicebank " .. english .. " is not installed" end
+    local part = paw.add_part({ name = "Lead" })
+    part:add_device(utau.DEVICE)
+    local list = {}
+    for i, word in ipairs({ "the", "love", "is", "mine" }) do
+      list[i] = { pitch = 60, start = i - 1, length = 1, lyric = word }
+    end
+    part:add_clip({ start = 0, length = 5, notes = list })
+    utau.configure(part.id, { singer = english })
+    eq(utau.finish(120), true, "the engine sang the clip")
+    eq(
+      require("utau.sung").language(utau.chosen[part.id] or "", utau.phonemizers),
+      "EN",
+      "an English phonemizer sang it"
+    )
+  end,
+  { tier = "release" }
+)

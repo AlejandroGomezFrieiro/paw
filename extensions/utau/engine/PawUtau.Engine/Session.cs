@@ -42,6 +42,7 @@ public sealed class Session : IDisposable
             scheduler.AiPitchFor = tid => !mirror.AiPitchFlags.TryGetValue(tid, out var on) || on;
             scheduler.UnisonFor = tid => mirror.UnisonByTrack.TryGetValue(tid, out var u) ? u : null;
             scheduler.PitchShiftFor = tid => mirror.PitchShiftByTrack.TryGetValue(tid, out var c) ? c : 0;
+            scheduler.NoteIdFor = (pid, part, index) => Bootstrap.Pump.Invoke(() => mirror.NoteIdAt(pid, part, index));
         }
         Bootstrap.Listener.Phonemized += OnPhonemized;
         Bootstrap.Listener.ErrorRaised += OnErrorRaised;
@@ -103,6 +104,7 @@ public sealed class Session : IDisposable
                 break;
             case Audition a: OnAudition(a); break;
             case Invalidate i: OnInvalidate(i); break;
+            case AudioWanted w: if (RequireSync(0)) scheduler?.SendAgain(w.TrackId, w.Hashes); break;
             case ProtoLog l: Log.Debug("extension log [{Level}] {Source}: {Message}", l.Level, l.Source, l.Message); break;
             case ProtoError e: Log.Warning("extension error 0x{Code:x}: {Message}", e.Code, e.Message); break;
             default:
@@ -394,22 +396,25 @@ public sealed class Session : IDisposable
         {
             try { SingerManager.Inst.SearchAllSingers(); }
             catch (Exception e) { Log.Warning(e, "singer rescan failed"); }
+            PhonemizerProbe.Forget();
         }
         Lists.SendSingers(conn);
     }
 
     // ---- notifications (pump thread) ---------------------------------------------------------------------------------------
+    /// <summary>The phonemes of a part go to the extension only when they answer the newest request: the phonemes of an
+    /// older response, stamped with the newest number, have no phonemes for the new notes.</summary>
     void OnPhonemized(UVoicePart part)
     {
         if (!synced) return;
         string? partId = mirror.PartIdOf(part);
         if (partId == null || !mirror.TryGetPart(partId, out var pe)) return;
+        if (!part.PhonemesUpToDate) return;
 
         var phonemes = mirror.BuildPhonemes(partId, seq);
         if (phonemes != null) conn.Send(phonemes);
 
         if (scheduler == null || !scheduler.IsWaiting(part)) return;
-        if (!part.PhonemesUpToDate) return;   // an older response landed; wait for the newest request
         scheduler.SchedulePart(pe.TrackId, pe.Id, part, seq);
     }
 
@@ -625,6 +630,12 @@ public sealed class Session : IDisposable
     void ReportErrors(MirrorResult res, ulong refSeq)
     {
         foreach (var (code, msg) in res.Errors) SendError(code, msg, false, refSeq);
+        foreach (var (track, choice) in res.Chosen)
+            conn.Send(new PhonemizerChosen
+            {
+                TrackId = track, Phonemizer = choice.Factory.type.FullName ?? choice.Factory.type.Name,
+                Matched = (uint)choice.Matched, Total = (uint)choice.Total,
+            });
     }
 
     void SendError(uint code, string message, bool fatal, ulong refSeq) =>

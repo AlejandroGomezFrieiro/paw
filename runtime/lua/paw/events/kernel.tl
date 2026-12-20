@@ -144,6 +144,19 @@ local record kernel
       seconds: number
    end
 
+   --- A pass of automation that ended: the part, the control (`volume`,
+   --- `pan`, `mute`, or the name of the lane), the mode that wrote it
+   --- (`touch`, `latch` or `write`), the beats of its first and last point,
+   --- and the count of points that it wrote.
+   record AutomationPass is Payload
+      part: integer
+      control: string
+      mode: string
+      from: number
+      to: number
+      points: integer
+   end
+
    --- The audio device that went away, why, whether a take was being
    --- recorded, and whether paw tries to open it again by itself.
    record AudioLost is Payload
@@ -510,6 +523,7 @@ local record kernel
    transport_record: events.Event<Record>
    transport_recorded: events.Event<Recorded>
    transport_lost: events.Event<Lost>
+   automation_pass: events.Event<AutomationPass>
    midi_in: events.Event<types.MidiEvent>
    midi_lost: events.Event<MidiPort>
    midi_returned: events.Event<MidiPort>
@@ -581,6 +595,7 @@ kernel.transport_seek = events.event("transport.seek")
 kernel.transport_record = events.event("transport.record")
 kernel.transport_recorded = events.event("transport.recorded")
 kernel.transport_lost = events.event("transport.lost")
+kernel.automation_pass = events.event("automation.pass")
 kernel.midi_in = events.event("midi.in")
 kernel.midi_lost = events.event("midi.lost")
 kernel.midi_returned = events.event("midi.returned")

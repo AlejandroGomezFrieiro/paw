@@ -6,7 +6,7 @@ namespace PawUtau.Protocol;
 
 public static class Proto
 {
-    public const uint Major = 1, Minor = 0;
+    public const uint Major = 1, Minor = 1;
     public const uint Version = (Major << 16) | Minor;
     public const uint MaxFrameBytes = 256u * 1024u * 1024u;
     public const int TicksPerQuarter = 480;
@@ -18,9 +18,9 @@ public static class MsgType
     public const byte Hello = 0x01, Error = 0x02, Log = 0x03, Ping = 0x04, Pong = 0x05;
     public const byte SyncProject = 0x10, ApplyDelta = 0x11, Transport = 0x12, SetTrackConfig = 0x13, RequestSingers = 0x14,
         RequestRenderers = 0x15, RequestPhonemizers = 0x16, RunBatchEdit = 0x17, SetRenderPolicy = 0x18, Shutdown = 0x19,
-        Audition = 0x1A, Invalidate = 0x1B;
+        Audition = 0x1A, Invalidate = 0x1B, AudioWanted = 0x1C;
     public const byte PhraseLayout = 0x40, Phonemes = 0x41, RenderedPitch = 0x42, Progress = 0x43, SingerList = 0x44,
-        RendererList = 0x45, PhonemizerList = 0x46, BatchEditResult = 0x47;
+        RendererList = 0x45, PhonemizerList = 0x46, BatchEditResult = 0x47, PhonemizerChosen = 0x48;
     public const byte PhraseAudio = 0x80;
     public static bool HasPayload(byte t) => t >= 0x80;
 }
@@ -110,6 +110,12 @@ public interface IMessage { byte Type { get; } }
 {
     [IgnoreMember] public byte Type => MsgType.Error;
     [Key(0)] public uint Code; [Key(1)] public string Message = ""; [Key(2)] public bool Fatal; [Key(3)] public ulong RefSeq;
+    /// <summary>1.1, a failed render: the track and the part of the phrase, and where the phrase is in project seconds.</summary>
+    [Key(4)] public string TrackId = ""; [Key(5)] public string PartId = ""; [Key(6)] public double StartSec; [Key(7)] public double EndSec;
+    /// <summary>1.1, a failed request of a phrase: the note (0: not known), its lyric, the alias of the phone, the kind of
+    /// the failure (the name of OpenUtau's error class), and the set and the line (from 1, 0: not known) of oto.ini.</summary>
+    [Key(8)] public uint NoteId; [Key(9)] public string Lyric = ""; [Key(10)] public string Alias = ""; [Key(11)] public string Kind = "";
+    [Key(12)] public string OtoSet = ""; [Key(13)] public int OtoLine;
 }
 [MessagePackObject] public sealed class Log : IMessage
 {
@@ -183,6 +189,13 @@ public interface IMessage { byte Type { get; } }
     [IgnoreMember] public byte Type => MsgType.Invalidate; [Key(0)] public string TrackId = ""; [Key(1)] public string PartId = "";
 }
 
+/// <summary>1.1: the extension has no audio of these final phrases of the track. The engine sends their audio again, from
+/// its cache or by a new render.</summary>
+[MessagePackObject] public sealed class AudioWanted : IMessage
+{
+    [IgnoreMember] public byte Type => MsgType.AudioWanted; [Key(0)] public string TrackId = ""; [Key(1)] public ulong[] Hashes = Array.Empty<ulong>();
+}
+
 // ---- engine -> extension ---------------------------------------------------------------------------------------------
 /// <summary>Meta of a PhraseAudio frame; the raw payload is frames*channels little-endian f32 samples.</summary>
 [MessagePackObject] public sealed class PhraseAudio : IMessage
@@ -210,10 +223,20 @@ public interface IMessage { byte Type { get; } }
 {
     [Key(0)] public uint NoteId; [Key(1)] public PhonemeInfo[] Phonemes = Array.Empty<PhonemeInfo>();
 }
+/// <summary>1.1: the track sings with the phonemizer that fits its voicebank best, because the voicebank names none
+/// and the extension gave the language of the lyrics (the track option <c>language</c>). Of the phonemes of a test text,
+/// the voicebank has <see cref="Matched"/> of <see cref="Total"/>.</summary>
+[MessagePackObject] public sealed class PhonemizerChosen : IMessage
+{
+    [IgnoreMember] public byte Type => MsgType.PhonemizerChosen;
+    [Key(0)] public string TrackId = ""; [Key(1)] public string Phonemizer = ""; [Key(2)] public uint Matched; [Key(3)] public uint Total;
+}
 [MessagePackObject] public sealed class Phonemes : IMessage
 {
     [IgnoreMember] public byte Type => MsgType.Phonemes;
     [Key(0)] public string PartId = ""; [Key(1)] public ulong Seq; [Key(2)] public NotePhonemes[] Notes = Array.Empty<NotePhonemes>();
+    /// <summary>1.1: the notes whose own phonemizer OpenUtau does not know, so the phonemizer of the part sang them.</summary>
+    [Key(3)] public uint[] Fallback = Array.Empty<uint>();
 }
 [MessagePackObject] public sealed class RenderedPitch : IMessage
 {

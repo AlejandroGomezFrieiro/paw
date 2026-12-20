@@ -232,6 +232,13 @@ impl Session {
                 self.rec.set_offset(ms);
                 return Ok(());
             }
+            TransportChange::TouchRide(seconds) => {
+                if !(0.1..=60.0).contains(&seconds) {
+                    bail!("a touch ride is from 0.1 to 60 seconds, not {seconds}");
+                }
+                self.writing.ride = std::time::Duration::from_secs_f64(seconds);
+                return Ok(());
+            }
             _ => {}
         }
         let recording = matches!(change, TransportChange::Recording(_));
@@ -346,6 +353,9 @@ patch! {
         /// latency of the input.
         "record_offset" record_offset: f64 => RecordOffset value,
         "recording" recording: bool => Recording value,
+        /// Seconds that a control in touch mode rides after its last
+        /// change, from 0.1 to 60.
+        "touch_ride" touch_ride: f64 => TouchRide value,
         /// Moves of the controls write automation while the song plays.
         "write" write: bool => Write value,
     }
@@ -361,9 +371,9 @@ fn whole_bars(what: &str, bars: f64) -> Result<u32> {
 }
 
 impl TransportChange {
-    /// Set this field of the transport. `Write` and `RecordOffset` belong
-    /// to the session, not the transport: [`Session::transport_set`] sets
-    /// them.
+    /// Set this field of the transport. `Write`, `RecordOffset` and
+    /// `TouchRide` belong to the session, not the transport:
+    /// [`Session::transport_set`] sets them.
     fn set(self, t: &mut Transport) -> Result<()> {
         match self {
             Self::LoopEnabled(on) => t.loop_enabled = on,
@@ -401,7 +411,7 @@ impl TransportChange {
                 }
                 t.clock_out = ports;
             }
-            Self::Write(_) | Self::RecordOffset(_) => unreachable!("set by the session"),
+            Self::Write(_) | Self::RecordOffset(_) | Self::TouchRide(_) => unreachable!("set by the session"),
         }
         Ok(())
     }

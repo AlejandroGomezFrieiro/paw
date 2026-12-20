@@ -24,7 +24,9 @@ local M = {
   phonemizers = {},
   layouts = {}, -- part id -> { seq, phrases = { { hash, start, stop, state } } }
   received = {}, -- part id -> hash -> quality of the audio the device has
-  phonemes = {}, -- clip id -> { seq, notes = { [note index] = { phonemes } } }
+  --- clip id -> { seq, notes = { [note index] = { phonemes } }, fallback = { [note index] = true } }:
+  --- `fallback` holds the notes whose own phonemizer the engine does not know.
+  phonemes = {},
   -- clip id -> note key -> the phonemes that the phonemizer sings with no
   -- override, as `{ phoneme, tick }` with ticks of paw from the note start
   own = {},
@@ -312,6 +314,7 @@ function M.snapshot()
       options[key] = value
     end
     if config.voice_color then options.subbank = config.voice_color end
+    local guess = (config.phonemizer or "") == "" and {} or nil
     snap.parts[#snap.parts + 1] = {
       id = id,
       name = api.part_get(vocal.part, "name"),
@@ -352,6 +355,11 @@ function M.snapshot()
           }
         end
         local lyrics = sung.lyrics(read, paw.opt.phrase_rest, default_lyric)
+        if guess then
+          for _, lyric in pairs(lyrics) do
+            if lyric ~= "+" and lyric ~= "-" and lyric ~= "R" and lyric ~= "r" then guess[#guess + 1] = lyric end
+          end
+        end
         local own = M.own[clip.id] or {}
         for index, note in ipairs(list) do
           local lyric = lyrics[index]
@@ -378,6 +386,8 @@ function M.snapshot()
         snap.vparts[#snap.vparts + 1] = vpart
       end
     end
+    local language = guess and sung.latin_language(guess)
+    if language then options.language = language:lower() end
     ::next_part::
   end
   return snap
@@ -429,8 +439,11 @@ end
 
 local function touch(part) expected[part] = seq end
 
+local forget_render_errors
+
 local function await_phonemes(vpart)
   resent[vpart.clip] = #vpart.notes > 0 and { seq = seq, at = api.now(), part = vpart.part } or nil
+  forget_render_errors(vpart.clip)
 end
 
 --- Send the whole project.
@@ -567,9 +580,16 @@ function M.assign_voices()
   end
 end
 
+local put_waiting
+--- The audio of phrases whose part had no vocal device when it came, by
+--- part key and hash: `{ message, raw }`. It goes to the device when the
+--- device comes.
+local waiting_audio = {}
+
 --- Empty the voices of every vocal part, for a project that was just loaded.
 function M.clear_voices()
   M.layouts, M.received, M.phonemes, M.pitch, M.own = {}, {}, {}, {}, {}
+  waiting_audio = {}
   M.assign_voices()
   for _, vocal in ipairs(M.vocal_parts()) do
     voices.clear(vocal.device)
@@ -580,6 +600,7 @@ end
 --- there is a vocal part to sing.
 local function sync_engine()
   M.assign_voices()
+  put_waiting()
   if #M.vocal_parts() == 0 and engine.state == "off" then return end
   if engine.state == "off" then engine.start() end
   if not engine.connected() or engine.state == "failed" then return end
@@ -673,6 +694,85 @@ local function retained(layout, have)
   return keep
 end
 
+--- Whether the engine speaks protocol 1.`minor` or a later one.
+local function engine_has(minor)
+  local version = engine.info and engine.info.version
+  if not version then return false end
+  local _, has = proto.version_parts(version)
+  return has >= minor
+end
+
+--- Keep the audio of a phrase as received from the device of its part.
+local function receive(device, part_key, m, raw)
+  local have = M.received[part_key] or {}
+  M.received[part_key] = have
+  local old = have[m.hash]
+  if old and old.quality > m.quality then return end
+  put(device, m, raw)
+  have[m.hash] = { quality = m.quality, start = m.start, stop = m.start + m.frames / m.rate }
+end
+
+--- The hashes of the phrases of the last layout of the part `part_key`,
+--- as a set, or nil before its first layout.
+local function layout_hashes(part_key)
+  local layout = M.layouts[part_key]
+  if not layout then return nil end
+  local set = {}
+  for _, p in ipairs(layout.phrases) do
+    set[p.hash] = true
+  end
+  return set
+end
+
+--- Forget the waiting audio of the part `part_key` whose phrase is not in
+--- its last layout: an edit made that version of the phrase old.
+local function drop_old_waiting(part_key)
+  local list, current = waiting_audio[part_key], layout_hashes(part_key)
+  if not (list and current) then return end
+  for hash in pairs(list) do
+    if not current[hash] then list[hash] = nil end
+  end
+end
+
+--- Put the audio that waits for the device of a part, when it is there,
+--- for the phrases that the last layout of the part still has.
+function put_waiting()
+  for part_key, list in pairs(waiting_audio) do
+    local device = vocal_device(part_key)
+    if device then
+      drop_old_waiting(part_key)
+      waiting_audio[part_key] = nil
+      for _, kept in pairs(list) do
+        receive(device, part_key, kept.message, kept.raw)
+      end
+      api.ui_redraw()
+    elseif not tonumber(part_key) or not pcall(api.part_get, tonumber(part_key), "id") then
+      waiting_audio[part_key] = nil
+    end
+  end
+end
+
+--- The hashes of the final phrases of the layout of the part `part_key`
+--- whose audio the extension does not have.
+function M.missing_audio(part_key)
+  local layout = M.layouts[part_key]
+  local have = M.received[part_key] or {}
+  local waiting = waiting_audio[part_key] or {}
+  local out = {}
+  for _, p in ipairs(layout and layout.phrases or {}) do
+    if p.state == proto.state.final and not have[p.hash] and not waiting[p.hash] then out[#out + 1] = p.hash end
+  end
+  return out
+end
+
+--- Ask the engine for the audio of the final phrases of the part
+--- `part_key` that the extension does not have. Gives the count asked for.
+function M.want_audio(part_key)
+  local hashes = M.missing_audio(part_key)
+  if #hashes > 0 and engine_has(1) then engine.send(proto.encode.audio_wanted(part_key, hashes)) end
+  return #hashes
+end
+
 engine.handlers.PhraseLayout = function(m)
   arrivals = arrivals + 1
   m.arrival = arrivals
@@ -688,6 +788,9 @@ engine.handlers.PhraseLayout = function(m)
   end
   M.received[m.part] = kept
   if device then voices.keep(device, keep) end
+  drop_old_waiting(m.part)
+  put_waiting()
+  M.want_audio(m.part)
   api.ui_redraw()
 end
 
@@ -695,13 +798,14 @@ engine.handlers.PhraseAudio = function(m, frame)
   if m.purpose == 1 and M.on_audition then return M.on_audition(m, frame.raw) end
   if m.purpose ~= 0 then return end
   local device = vocal_device(m.part)
-  if not device then return end
-  local have = M.received[m.part] or {}
-  M.received[m.part] = have
-  local old = have[m.hash]
-  if old and old.quality > m.quality then return end
-  put(device, m, frame.raw)
-  have[m.hash] = { quality = m.quality, start = m.start, stop = m.start + m.frames / m.rate }
+  if not device then
+    local list = waiting_audio[m.part] or {}
+    waiting_audio[m.part] = list
+    local old = list[m.hash]
+    if not (old and old.message.quality > m.quality) then list[m.hash] = { message = m, raw = frame.raw } end
+    return
+  end
+  receive(device, m.part, m, frame.raw)
   api.ui_redraw()
 end
 
@@ -759,7 +863,11 @@ engine.handlers.Phonemes = function(m)
   for _, n in ipairs(m.notes) do
     notes[n.id] = n.phonemes
   end
-  M.phonemes[clip] = { seq = m.seq, notes = notes }
+  local fallback = {}
+  for _, id in ipairs(m.fallback or {}) do
+    fallback[id] = true
+  end
+  M.phonemes[clip] = { seq = m.seq, notes = notes, fallback = fallback }
   local waiting = resent[clip]
   if not (waiting and m.seq < waiting.seq) and keep_own(clip, notes) then M.schedule() end
   if waiting and m.seq >= waiting.seq then
@@ -842,11 +950,16 @@ engine.handlers.Progress = function(m) M.progress = m end
 -- failed render has a message of its own (handlers.Error).
 local logged_errors = { count = 0 }
 
+--- The first line of a message of the engine: the rest (a trace, the
+--- paths of a library) goes to the log of paw only.
+local function first_line(text) return (tostring(text):match("^[^\n]*")) end
+
 engine.handlers.Log = function(m)
   M.log[#M.log + 1] = m
   if #M.log > 500 then table.remove(M.log, 1) end
   if (m.level or 0) < proto.log_level.error or m.source == "render" then return end
-  logged_errors.count, logged_errors.last = logged_errors.count + 1, m.message
+  api.log("utau engine: " .. tostring(m.message), "error")
+  logged_errors.count, logged_errors.last = logged_errors.count + 1, first_line(m.message)
   if logged_errors.count > 1 then return end
   paw.defer(function()
     local count = logged_errors.count
@@ -863,21 +976,160 @@ engine.handlers.Log = function(m)
   end, 0)
 end
 
---- The errors of the engine's log, newest last, at most `limit`.
+--- Whether the engine said that the machine has no CUDA GPU, so that
+--- DiffSinger renders on the processor.
+function M.no_cuda()
+  for _, line in ipairs(M.log) do
+    if tostring(line.message):find("^%[CUDA DETECTOR%] libcuda%.so not found") then return true end
+  end
+  return false
+end
+
+--- The first lines of the errors of the engine's log, newest last, at most `limit`.
 function M.log_errors(limit)
   local out = {}
   for i = #M.log, 1, -1 do
     if #out >= limit then break end
-    if (M.log[i].level or 0) >= proto.log_level.error then table.insert(out, 1, M.log[i].message) end
+    if (M.log[i].level or 0) >= proto.log_level.error then table.insert(out, 1, first_line(M.log[i].message)) end
   end
   return out
 end
 
+--- The phonemizer that a test of the voicebank chose for each part with no
+--- phonemizer, by part id: the engine sings the part with it.
+M.chosen = {}
+
+engine.handlers.PhonemizerChosen = function(m)
+  local part_id = tonumber(m.part)
+  if not (part_id and pcall(api.part_get, part_id, "id")) or M.chosen[part_id] == m.phonemizer then return end
+  M.chosen[part_id] = m.phonemizer
+  local singer = M.config(part_id).singer
+  local found = singer and M.find_singer(singer)
+  paw.notify(
+    string.format(
+      "utau: %s: %s has no phonemizer of its own, and the lyrics are English. "
+        .. "It sings with %s (%d of %d test phonemes in the voicebank). :utau.phonemizer changes it.",
+      api.part_get(part_id, "name"),
+      found and found.name or singer or "the voicebank",
+      (sung.display_name(m.phonemizer, M.phonemizers):gsub(" [Pp]honemizer$", "")),
+      m.matched,
+      m.total
+    )
+  )
+end
+
+local tell_failure
+
+--- The diagnostics of the notes that did not render, by clip: the
+--- namespace of `paw.diagnostic` and what each clip has.
+M.RENDER = "utau.render"
+local render_errors = {}
+
+--- What a failed request of OpenUtau's says, by the name of its class.
+local FAILURES = {
+  CutOffBeforeOffsetError = "ends before it starts (cutoff before offset)",
+  CutOffExceedDurationError = "ends after the end of its sound file (cutoff past its end)",
+}
+
+--- A place in the song as a message names it: `86.2`.
+local function bar_text(beat) return (paw.time.format(beat):gsub("%.00$", "")) end
+
+--- Forget the notes of `clip` that did not render: its notes went to the
+--- engine again.
+function forget_render_errors(clip)
+  if not render_errors[clip] then return end
+  render_errors[clip] = nil
+  paw.diagnostic.reset(M.RENDER, clip)
+end
+
+--- The words of a failed request of a note: the alias, what is wrong with
+--- it and the line of `oto.ini` that gives it.
+local function failure_words(m, part_id)
+  local singer = M.config(part_id).singer
+  local found = singer and M.find_singer(singer)
+  local bank = (found and found.name or singer or "the voicebank")
+    .. ((m.oto_set or "") ~= "" and ("/" .. m.oto_set) or "")
+  local line = (m.oto_line or 0) > 0 and ("oto.ini line " .. m.oto_line .. " of ") or "oto.ini of "
+  return string.format(
+    "the alias `%s` %s, %s%s",
+    tostring(m.alias),
+    FAILURES[m.kind] or ("cannot be sung (" .. tostring(m.kind) .. ")"),
+    line,
+    bank
+  )
+end
+
+--- The failures of this turn that are not told yet, by part id, in the
+--- order they came: the words of each, and whether a note failed.
+local untold = {}
+
+--- Tell the failures of this turn: one message for each part. One failure
+--- is told whole; more give their count and the first.
+local function tell_failures()
+  local parts = untold
+  untold = {}
+  for part_id, list in pairs(parts) do
+    local ok, name = pcall(api.part_get, part_id, "name")
+    name = ok and name or tostring(part_id)
+    local first = list[1]
+    if #list == 1 then
+      local advice = first.note and ". Change the lyric, or fix the line in the voicebank" or ""
+      paw.notify(string.format("utau: %s, %s%s", name, first.words, advice), "warn")
+    else
+      paw.notify(
+        string.format("utau: %s: %d phrases cannot be sung. The first: %s. ]q lists them", name, #list, first.words),
+        "warn"
+      )
+    end
+  end
+end
+
+--- Keep the words of a failure of the part `part_id` to tell at the end
+--- of this turn. `note` is true when a note failed.
+function tell_failure(part_id, words, note)
+  if next(untold) == nil then paw.defer(tell_failures, 0) end
+  local list = untold[part_id] or {}
+  untold[part_id] = list
+  list[#list + 1] = { words = words, note = note }
+end
+
+--- Say where a phrase did not render. A failed request of a note names
+--- the note, its alias and the line of `oto.ini`, and puts the note in the
+--- quickfix list; another failure names the bars of the phrase.
+local function render_failed(m)
+  local part_id, clip = tonumber(m.part), tonumber(m.vpart)
+  if not (part_id and pcall(api.part_get, part_id, "id")) then
+    return paw.notify("utau: " .. tostring(m.message), "warn")
+  end
+  local ok, info = pcall(api.clip_get, clip)
+  local note = ok and (m.note or 0) > 0 and api.clip_notes(clip)[m.note]
+  if not note then
+    local from, to = paw.time.to_beat(m.start or 0), paw.time.to_beat(m.stop or 0)
+    return tell_failure(part_id, string.format("bars %s to %s: %s", bar_text(from), bar_text(to), tostring(m.message)))
+  end
+  local lyric = "`" .. (note.lyric ~= nil and note.lyric ~= "" and note.lyric or tostring(m.lyric)) .. "`"
+  local words = lyric .. ": " .. failure_words(m, part_id)
+  local list = render_errors[clip] or {}
+  render_errors[clip] = list
+  local entry = { notes = { m.note }, severity = "error", rule = "render", source = "utau", message = words }
+  for i, old in ipairs(list) do
+    if old.notes[1] == m.note then
+      if old.message == words then return end
+      table.remove(list, i)
+      break
+    end
+  end
+  list[#list + 1] = entry
+  paw.diagnostic.set(M.RENDER, clip, list)
+  tell_failure(part_id, string.format("bar %s, %s", bar_text(info.start + note.start), words), true)
+end
+
 engine.handlers.Error = function(m)
+  if m.code == proto.error_code.render_failed and (m.part or "") ~= "" then return render_failed(m) end
   local level = m.fatal and "error" or "warn"
-  if m.code ~= 8 then paw.notify("utau: " .. tostring(m.message), level) end
+  if m.code ~= proto.error_code.config_adjusted then paw.notify("utau: " .. tostring(m.message), level) end
   -- The engine lost track of something: start over from the whole project.
-  if m.code == 4 and not m.fatal then
+  if m.code == proto.error_code.invalid_state and not m.fatal then
     sent = nil
     M.schedule()
   end
@@ -1033,12 +1285,16 @@ function M.ensure()
   if engine.state ~= "ready" then return end
   for _, part in ipairs(parts) do
     local key = tostring(part)
-    local layout = M.layouts[key]
-    local have = M.received[key] or {}
-    for _, p in ipairs(layout and layout.phrases or {}) do
-      if p.state == proto.state.final and not have[p.hash] then
-        engine.send(proto.encode.invalidate(key, ""))
-        break
+    if engine_has(1) then
+      M.want_audio(key)
+    else
+      local layout = M.layouts[key]
+      local have = M.received[key] or {}
+      for _, p in ipairs(layout and layout.phrases or {}) do
+        if p.state == proto.state.final and not have[p.hash] then
+          engine.send(proto.encode.invalidate(key, ""))
+          break
+        end
       end
     end
   end

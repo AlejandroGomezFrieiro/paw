@@ -9,13 +9,19 @@
 //!
 //! - `latch` holds from the first move until playback stops.
 //! - `touch` holds while the control is held ([`Session::automation_hold`])
-//!   or for a moment after it was last moved, then lets the lane take over
-//!   again: the lane is joined back to what it held before.
+//!   or rides while changes come, until none came for the ride
+//!   (`paw.opt.touch_ride`), then lets the lane take over again: the lane is
+//!   joined back to what it held before.
 //! - `write` holds everything the part's lanes move from where playback
 //!   began, moved or not.
 //!
 //! The stop writes what is held up to where the song stops, so a move in
 //! the turn of the stop is in its lane too, in the undo step of its pass.
+//!
+//! A pass of a control ends when its ride ends, or when the song stops.
+//! The control then gets back the value that it had before the pass, in the
+//! undo step of the pass: the lane holds the pass, not the control. The end
+//! of a pass is the event `automation.pass`.
 #![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::time::Duration;
@@ -26,16 +32,19 @@ use crate::history::StateId;
 use anyhow::Result;
 use paw_types::automation::value_at;
 
-use super::{LaneKind, LaneOpts, Session};
+use super::{LaneKind, LaneOpts, PartPatch, Session};
+use crate::events::{AutomationPass, KernelEvent as E};
 use crate::model::graph::Body;
 use crate::model::{AutoMode, Id, SendParam, Target};
 
 /// Whether moving a fader or a parameter while playing writes automation,
 /// and the values being written.
-#[derive(Default)]
 pub(super) struct Writing {
     /// The transport's `write` switch: every part latches.
     pub on: bool,
+    /// How long a control in touch mode rides after its last change, unless
+    /// something holds it. Set from `paw.opt.touch_ride`.
+    pub ride: Duration,
     pub latched: Vec<Latch>,
     /// The writes of one pass of the song are one undo step: the state that
     /// the first write made, once a later turn knows it, and whether the
@@ -44,6 +53,22 @@ pub(super) struct Writing {
     wrote: bool,
     /// The step of this turn's writes is open: see [`Session::open_write_step`].
     opened: bool,
+    /// The song stops in this turn: each pass ends.
+    stopping: bool,
+}
+
+impl Default for Writing {
+    fn default() -> Self {
+        Self {
+            on: false,
+            ride: DEFAULT_RIDE,
+            latched: Vec::new(),
+            pass: None,
+            wrote: false,
+            opened: false,
+            stopping: false,
+        }
+    }
 }
 
 /// A value being written into a lane as the song plays.
@@ -65,14 +90,18 @@ pub(super) struct Latch {
     let_go: bool,
     /// The lane's points before anything was written, to join back to.
     original: Option<Vec<(f64, f64)>>,
+    /// The beat of the first point that the pass wrote, and the count of
+    /// the points that it wrote.
+    first: Option<f64>,
+    points: u32,
 }
 
 /// The shortest step between two points written while a value is held, in beats.
 const STEP: f64 = 1.0 / 16.0;
 
-/// How long after its last move a control in touch mode is let go, unless
-/// something holds it.
-const TOUCH_RELEASE: Duration = Duration::from_millis(600);
+/// How long after its last change a control in touch mode rides, when
+/// `paw.opt.touch_ride` does not say.
+pub(super) const DEFAULT_RIDE: Duration = Duration::from_secs(2);
 
 /// Beats over which a lane goes back to what it held when a control is let go.
 const RETURN: f64 = 1.0 / 8.0;
@@ -119,6 +148,8 @@ impl Session {
                 held: false,
                 let_go: false,
                 original: None,
+                first: None,
+                points: 0,
             }),
         }
     }
@@ -172,6 +203,17 @@ impl Session {
         }
         self.automation_hold(part, target, on);
         Ok(())
+    }
+
+    /// The value that a lane of `part` gives `target` at the playhead, when
+    /// a lane drives it: the lane is on, has points, and the automation of
+    /// the part is not off.
+    pub(crate) fn lane_value(&self, part: &crate::model::Part, target: &Target) -> Option<f64> {
+        if part.automation() == AutoMode::Off {
+            return None;
+        }
+        let lane = part.curve_for(target).filter(|lane| lane.enabled)?;
+        value_at(&lane.points, self.position())
     }
 
     /// What a fader, pan or parameter is set to in the project.
@@ -237,19 +279,20 @@ impl Session {
             if !mode.writes() {
                 return false;
             }
-            let let_go = mode == AutoMode::Touch
-                && !latch.held
-                && (latch.let_go || self.clock.now - latch.touched >= TOUCH_RELEASE);
+            let rode = self.clock.now - latch.touched >= self.writing.ride;
+            let let_go = mode == AutoMode::Touch && !latch.held && (latch.let_go || rode);
+            let ends = let_go || self.writing.stopping;
             let written = if let_go {
                 self.release_latch(latch, now)
             } else {
                 self.write_latch(latch, now)
             };
-            if let Err(err) = written {
+            let ended = if ends { self.end_pass(latch, mode) } else { Ok(()) };
+            for err in [written.err(), ended.err()].into_iter().flatten() {
                 self.doc.warnings
                     .push(format!("could not write automation: {err:#}"));
             }
-            !let_go
+            !ends
         });
         // Whatever was moved while these were written is held too.
         latched.append(&mut self.writing.latched);
@@ -265,7 +308,71 @@ impl Session {
         for latch in &mut self.writing.latched {
             latch.let_go = true;
         }
+        self.writing.stopping = true;
         self.write_automation();
+        self.writing.stopping = false;
+    }
+
+    /// The pass of `latch` ended: the control gets back its value from
+    /// before the pass, the undo step of the pass is named, and the event
+    /// `automation.pass` tells what the pass wrote.
+    fn end_pass(&mut self, latch: &Latch, mode: AutoMode) -> Result<()> {
+        let Some(from) = latch.first else {
+            return Ok(());
+        };
+        self.open_write_step();
+        self.restore_base(latch)?;
+        let Some(part) = self.doc.project.part(latch.part) else {
+            return Ok(());
+        };
+        let control = match &latch.target {
+            Target::Volume => "volume".to_owned(),
+            Target::Pan => "pan".to_owned(),
+            Target::Mute => "mute".to_owned(),
+            other => part.curve_for(other).map_or_else(|| "a control".to_owned(), |lane| lane.name.clone()),
+        };
+        let mode = match mode {
+            AutoMode::Touch => "touch",
+            AutoMode::Latch => "latch",
+            AutoMode::Write => "write",
+            AutoMode::Read | AutoMode::Off => "read",
+        }
+        .to_owned();
+        let label = format!("{mode} pass on {}: {control}", part.name);
+        match self.writing.pass {
+            Some(state) => {
+                self.doc.undo.history.set_label(state, Some(label));
+            }
+            None => self.doc.undo_label(Some(label)),
+        }
+        let to = latch.last.map_or(from, |(at, _)| at);
+        self.doc.emit(E::AutomationPass(AutomationPass { part: latch.part, control, mode, from, to, points: latch.points }));
+        Ok(())
+    }
+
+    /// Give the control of `latch` back the value it had before the pass,
+    /// with no touch: the stop and the end of a ride do not start a pass.
+    fn restore_base(&mut self, latch: &Latch) -> Result<()> {
+        if self.target_value(latch.part, &latch.target) == Some(latch.before) {
+            return Ok(());
+        }
+        let patch = match &latch.target {
+            Target::Volume => serde_json::json!({ "volume": latch.before }),
+            Target::Pan => serde_json::json!({ "pan": latch.before }),
+            Target::Mute => serde_json::json!({ "mute": latch.before >= 0.5 }),
+            Target::Param { device, param } => {
+                return self.doc.edit(|p| {
+                    p.device_in(*device)?.params.insert(param.clone(), latch.before);
+                    Ok(())
+                });
+            }
+            Target::State { .. } | Target::Macro { .. } | Target::Send { .. } => return Ok(()),
+        };
+        let patch: PartPatch = serde_json::from_value(patch)?;
+        for change in patch.changes()? {
+            self.doc.part_set(latch.part, change)?;
+        }
+        Ok(())
     }
 
     /// Open the undo step of what this turn writes, before its first write.
@@ -353,6 +460,8 @@ impl Session {
             latch.last = None;
             latch.moving = false;
             latch.original = None;
+            latch.first = None;
+            latch.points = 0;
         }
         let same = latch.last.is_some_and(|(_, value)| value == latch.value);
         if let Some((at, _)) = latch.last
@@ -395,6 +504,10 @@ impl Session {
         });
         points.push((now, latch.value));
         self.lane_set_points(lane, points, false)?;
+        latch.first.get_or_insert(now);
+        if !(same && moving) {
+            latch.points += 1;
+        }
         latch.moving = same;
         latch.last = Some((now, latch.value));
         Ok(())
@@ -456,24 +569,89 @@ mod tests {
         (session, part)
     }
 
+    fn at(ms: u64) -> ScheduleTime {
+        ScheduleTime::from_start(Duration::from_millis(ms))
+    }
+
+    /// The passes that ended, as `automation.pass` tells them: the control,
+    /// the mode and the count of points.
+    fn passes(session: &mut Session) -> Vec<(String, String, u32)> {
+        session
+            .doc.events
+            .drain(..)
+            .filter_map(|e| match e.event {
+                E::AutomationPass(pass) => Some((pass.control, pass.mode, pass.points)),
+                _ => None,
+            })
+            .collect()
+    }
+
     #[test]
-    fn a_control_in_touch_mode_is_let_go_after_a_pause_on_the_schedule_clock() {
+    fn keys_a_second_apart_in_touch_mode_ride_as_one_pass_until_the_ride_ends() {
         let (mut session, part) = touching();
-        let at = |ms| ScheduleTime::from_start(Duration::from_millis(ms));
+        for second in 0..=8 {
+            session.set_now(at(second * 1000));
+            set(&mut session, part, json!({ "volume": -1.0 - second as f64 }));
+            session.write_automation();
+        }
+        assert_eq!(session.writing.latched.len(), 1, "changes 1 s apart hold the control");
+        assert!(passes(&mut session).is_empty(), "no pass ended between the keys");
+
+        session.set_now(at(8000) + (DEFAULT_RIDE - Duration::from_millis(1)));
+        session.write_automation();
+        assert_eq!(session.writing.latched.len(), 1, "the ride counts from the last change");
+
+        session.set_now(at(8000) + DEFAULT_RIDE);
+        session.write_automation();
+        assert!(session.writing.latched.is_empty(), "a ride of {DEFAULT_RIDE:?} with no change ends the pass");
+        assert_eq!(passes(&mut session), [("volume".to_owned(), "touch".to_owned(), 9)], "one pass of nine changes");
+        assert_eq!(session.doc.project.part(part).unwrap().volume(), 0.0, "the fader is back where the pass found it");
+    }
+
+    #[test]
+    fn a_stop_gives_the_control_back_its_value_from_before_the_pass_in_the_step_of_the_pass() {
+        for mode in ["touch", "latch"] {
+            let (mut session, part) = touching();
+            set(&mut session, part, json!({ "automation": mode, "name": "Bass" }));
+            session.checkpoint();
+            session.set_now(at(0));
+            set(&mut session, part, json!({ "volume": -6.0 }));
+            session.write_automation();
+            session.checkpoint();
+            session.set_now(at(100));
+            session.stop();
+            session.checkpoint();
+            let volume = |session: &Session| session.doc.project.part(part).unwrap().volume();
+            let lane = |session: &Session| session.doc.project.part(part).unwrap().curve_for(&Target::Volume).is_some();
+            let label = session.doc.undo.history.get(session.doc.undo.history.current()).and_then(|s| s.label.clone());
+
+            assert_eq!(volume(&session), 0.0, "{mode}: the stop gives the fader its value from before the pass");
+            assert!(lane(&session), "{mode}: the lane holds the pass");
+            assert_eq!(label.as_deref(), Some(format!("{mode} pass on Bass: volume").as_str()), "{mode}: the step");
+            assert!(session.undo(), "{mode}: the pass is a step");
+            assert!(!lane(&session), "{mode}: one undo takes the pass back");
+            assert_eq!(volume(&session), 0.0, "{mode}: and keeps the value from before the pass");
+        }
+    }
+
+    #[test]
+    fn a_pass_whose_last_write_fails_still_gives_the_control_back_its_value_and_says_why() {
+        let (mut session, part) = touching();
+        set(&mut session, part, json!({ "automation": "latch" }));
         session.set_now(at(0));
         set(&mut session, part, json!({ "volume": -6.0 }));
         session.write_automation();
-        assert_eq!(session.writing.latched.len(), 1, "a move holds the control");
+        session.writing.latched[0].value = f64::NAN;
+        session.set_now(at(100));
+        session.stop();
 
-        session.set_now(at(400));
-        set(&mut session, part, json!({ "volume": -3.0 }));
-        session.set_now(at(400) + (TOUCH_RELEASE - Duration::from_millis(1)));
-        session.write_automation();
-        assert_eq!(session.writing.latched.len(), 1, "the pause counts from the last move");
-
-        session.set_now(at(400) + TOUCH_RELEASE);
-        session.write_automation();
-        assert!(session.writing.latched.is_empty(), "a pause of {TOUCH_RELEASE:?} lets it go");
+        assert_eq!(session.doc.project.part(part).unwrap().volume(), 0.0, "the fader is back where the pass found it");
+        assert_eq!(passes(&mut session).len(), 1, "the pass ends");
+        assert!(
+            session.doc.warnings.iter().any(|w| w.contains("could not write automation")),
+            "the failed write is told: {:?}",
+            session.doc.warnings
+        );
     }
 
     #[test]
