@@ -646,6 +646,17 @@ test("each run of window commands leaves the tab a window on screen that takes t
   T.restore_layout()
 end)
 
+test("a tab whose windows are all hidden shows the arrange view and says so", function()
+  start()
+  T.after(T.restore_layout)
+  for _, win in ipairs(L.windows(L.tab().layout)) do
+    win.hidden = true
+  end
+  local win = L.current()
+  eq({ win.view, win.hidden }, { "arrange", false }, "the arrange view shows")
+  eq(T.message(), "no window here takes the keyboard: it shows the arrange view", "it says so")
+end)
+
 test("a buffer type that cannot take a target makes no buffer and says why", function()
   start()
   for _, typed in ipairs({ ":b textbuf<CR>", ":sp textbuf<CR>", ":tabnew textbuf<CR>" }) do
