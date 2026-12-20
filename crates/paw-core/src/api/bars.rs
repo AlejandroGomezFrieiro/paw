@@ -79,8 +79,8 @@ impl Shared {
     /// place, only a block of its return row shows a clip.
     fn cursor_shown(&self, project: &Project) -> CursorShown {
         let cursor = self.view_state.borrow().cursor();
-        let Some(part) = crate::keymap::part_of(cursor, project) else { return CursorShown::default() };
         let beat = beat_of(cursor.tick);
+        let Some(part) = crate::keymap::part_of(cursor, project) else { return CursorShown { beat, ..CursorShown::default() } };
         let map = if self.view_state.borrow().open_rows().in_place.is_empty() {
             Rc::default()
         } else {
@@ -92,6 +92,7 @@ impl Shared {
         CursorShown {
             part: project.part(part).map(|part| part.name.clone()),
             clip: clip.map(|clip| clip.name.clone()).filter(|name| !name.is_empty()),
+            beat,
         }
     }
 

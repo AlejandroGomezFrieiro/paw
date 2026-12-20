@@ -26,7 +26,7 @@
     ▌{4:     0.0} ▌{4:     0.0}       0.0 ┃      0.0
      ───┃───   ───┃───   ───┃───  ┃ ───┃───
      M S R I   {2:M} S R I   M S {2:R} I  ┃ master
-{2: VISUAL·mixer } ■{1: 1.1.00} │ 120 bpm 4/4 │ {2:rec}                                  ● {1:untitled}
+{2: VISUAL·mixer } cur{1: 1.1.00} │ 120 bpm 4/4 │ {2:rec}                                ● {1:untitled}
 armed Keys/Notes (MIDI from every port)
 --
 0: fg=default bg=default

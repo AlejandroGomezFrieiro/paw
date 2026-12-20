@@ -20,5 +20,5 @@ in
 
 
 
- NORMAL·graph  ■ 1.1.00 │ 120 bpm 4/4                                ● untitled
+ NORMAL·graph  cur 1.1.00 │ 120 bpm 4/4                              ● untitled
 graph: all nodes

@@ -28,5 +28,5 @@ expect 'frozen: Harmony'
 # The loop: thaw the group and put the cursor and the playhead back.
 key colon; TYPE_DELAY=90 typ "unfreeze Harmony"; key Return; pause 0.8
 keys 0.2 g g 0 g s; pause 0.6
-expect 'NORMAL·arrange +■ 1\.1\.00'
+expect 'NORMAL·arrange +cur 1\.1\.00'
 rec_stop

@@ -20,5 +20,5 @@ key colon; TYPE_DELAY=110 typ "t* unmute"; pause 0.6; key Return; pause 1.0
 # The confirm opens the piano roll on the first match, and it stays open: close it
 # and put the cursor back, so that the GIF loops.
 key ctrl+w c; pause 0.4; key 0; pause 0.8
-expect 'NORMAL·arrange +■ 1\.1\.00'
+expect 'NORMAL·arrange +cur 1\.1\.00'
 rec_stop

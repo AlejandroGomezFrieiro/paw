@@ -24,5 +24,5 @@ key colon; TYPE_DELAY=100 typ "help motions"; key Return; pause 2.4
 expect 'Help · Motions, operators and modes'
 # The loop: close the help window, back to the start screen.
 key ctrl+w c; pause 0.8
-expect 'NORMAL·arrange +■ 1\.1\.00'
+expect 'NORMAL·arrange +cur 1\.1\.00'
 rec_stop

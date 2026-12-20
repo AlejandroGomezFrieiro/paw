@@ -23,6 +23,6 @@ expect 'NORMAL·inspector'
 key space d d; pause 0.4
 # The loop: take the copy back and put the cursor on the first part.
 key u; pause 0.5; keys 0.2 3 G; pause 1.2
-expect 'NORMAL·arrange +■ 1\.1\.00'
+expect 'NORMAL·arrange +cur 1\.1\.00'
 rec_stop
 rm -rf "$PAW_HOME"

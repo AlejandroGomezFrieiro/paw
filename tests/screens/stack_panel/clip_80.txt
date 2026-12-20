@@ -20,5 +20,5 @@
               │                         │
    ▌ Master   │                         │
    ▌ ▀▀▀▀     │                         │
- NORMAL·stack  ■ 1.1.00 │ 120 bpm 4/4                                ● untitled
+ NORMAL·stack  cur 1.1.00 │ 120 bpm 4/4                              ● untitled
  j row · + raise · - lower · a add · gc off · x remove · \a render

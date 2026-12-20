@@ -26,5 +26,5 @@ expect 'Inspector +Chorus'
 # keys, two mutes, the device, two parameters), and put the playhead and the cursor back.
 key space d d; pause 0.5; key space m m; pause 0.5
 TYPE_DELAY=150 typ "8"; key u; pause 0.6; keys 0.2 g s k 0; pause 0.8
-expect 'NORMAL·arrange +■ 1\.1\.00'
+expect 'NORMAL·arrange +cur 1\.1\.00'
 rec_stop

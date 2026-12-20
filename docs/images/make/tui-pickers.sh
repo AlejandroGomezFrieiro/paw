@@ -25,5 +25,5 @@ expect 'qf 3.4'
 # The loop: close the list and put the cursor back. The qf item of the status line
 # stays until the next start.
 key colon; TYPE_DELAY=70 typ "cclose"; key Return; pause 0.4; keys 0.2 j 0; pause 0.8
-expect 'NORMAL·arrange +■ 1\.1\.00'
+expect 'NORMAL·arrange +cur 1\.1\.00'
 rec_stop

@@ -36,6 +36,6 @@ cap "u undoes the part, and u in Neovim undoes the text"
 key space space; key u; key g s; pause 0.4
 pane up; pause 0.4; key u; pause 0.5
 pane down; keys 0.2 3 G; pause 1.0
-expect '■ 1\.1\.00'
+expect 'cur 1\.1\.00'
 expect '2 fewer lines'
 rec_stop

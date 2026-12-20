@@ -19,5 +19,5 @@ key colon; TYPE_DELAY=110 typ "%s/e5/g5/g"; pause 1.4; key Return; pause 1.4
 expect 'changed 3 notes'
 # The loop: undo the substitution, stop the song, and put the cursor and the playhead back.
 key u; pause 0.6; key space space; keys 0.3 g s k 0; pause 0.8
-expect 'NORMAL·arrange +■ 1\.1\.00'
+expect 'NORMAL·arrange +cur 1\.1\.00'
 rec_stop

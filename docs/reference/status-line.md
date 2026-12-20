@@ -27,8 +27,8 @@ name of the project before it removes a component.
 | --- | --- |
 | `mode` | The mode, and the view that has the keys: `NORMAL·mixer`. In insert mode, a view can name the kind of insert mode that it is in (`mode_name` in [Views](lua-views.md)), and the pill shows that name in place of `INSERT`: `STEP` for step input in the piano roll, `PUSH` and `REPITCH` in notation. While paw records, the pill reads `REC` on red in normal and insert mode. Under 80 columns the pill shows a short name, such as `NOR`, `INS` or `STP`, and no view. |
 | `macro` | The register of a macro that paw records. |
-| `transport` | The transport state and the position of the playhead. In a scope with time, the position is in the bars of the scope, and outside the time of the scope it is the place in the song with `@` before it: `@1.1.00`. |
-| `clock` | The time. |
+| `transport` | The transport state and a place. While the song plays, records or counts in, the place is the playhead's, as in `▶ 30.2.50`. When the song stops, it's the cursor's, as in `cur 29.1.00`. In a scope with time, the place is in the bars of the scope, and outside the time of the scope it's the place in the song with `@` before it: `@1.1.00`. |
+| `clock` | The time of the place that `transport` shows. |
 | `tempo` | The tempo, and the time signature at the playhead. |
 | `flags` | What is on: `loop 3–5` (the bars of the playback loop, while looping is on), `click`, punch, count-in, `rec` (only where the mode pill does not read `REC`), `write`, and `edit q` while `paw.opt.quality` is `"edit"` (see [Edit quality](engine.md#edit-quality)). |
 | `take` | The take that records. |

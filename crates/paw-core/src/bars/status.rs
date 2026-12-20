@@ -41,11 +41,13 @@ pub(crate) enum Bound {
 }
 
 /// What the cursor is on, as the status row names it: the name of its
-/// part, and the name of the clip under it when that clip has a name.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// part, the name of the clip under it when that clip has a name, and its
+/// place in the song, in beats.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct CursorShown {
     pub part: Option<String>,
     pub clip: Option<String>,
+    pub beat: f64,
 }
 
 /// A segment of the status row as Lua gives it.
@@ -295,14 +297,21 @@ fn eighth_of(busy: f64) -> usize {
 }
 
 impl Values<'_> {
-    /// The place of the playhead, numbered as the ruler numbers it. In a
-    /// scope with time, the scope's bars while the playhead is in it, else
-    /// the song's with `@` before it.
-    fn place(&self) -> String {
-        let here = self.time.local_beat(self.moving.position);
+    /// The place that the transport and the clock show: the playhead
+    /// while the song plays, counts in or records, else the cursor.
+    fn shown_beat(&self) -> f64 {
+        let m = &self.moving;
+        if m.playing || m.take.is_some() || m.counting > 0 { m.position } else { self.cursor.beat }
+    }
+
+    /// The place of `song` (beats of the song), numbered as the ruler
+    /// numbers it. In a scope with time, the scope's bars while the place
+    /// is in it, else the song's with `@` before it.
+    fn place(&self, song: f64) -> String {
+        let here = self.time.local_beat(song);
         match self.frame.span {
             Some((from, to)) if here >= from - 1e-9 && here < to - 1e-9 => place_text("", self.time.bbt(here), self.frame.bar_offset),
-            Some(_) => place_text("@", self.time.song_bbt(self.moving.position), 0),
+            Some(_) => place_text("@", self.time.song_bbt(song), 0),
             None => place_text("", self.time.bbt(here), 0),
         }
     }
@@ -316,16 +325,17 @@ impl Values<'_> {
                 let state = match (m.take.is_some(), m.playing) {
                     (true, _) => piece(self.glyphs.rec.clone(), "StatusRec"),
                     (false, true) => piece(self.glyphs.play.clone(), "StatusPlay"),
-                    (false, false) => piece(self.glyphs.stop.clone(), "StatusStop"),
+                    (false, false) if m.counting > 0 => piece(self.glyphs.stop.clone(), "StatusStop"),
+                    (false, false) => piece("cur".into(), "StatusStop"),
                 };
                 if m.counting > 0 {
                     vec![state, piece(format!(" count {}", m.counting), "StatusRec")]
                 } else {
-                    vec![state, piece(format!(" {}", self.place()), "StatusTime")]
+                    vec![state, piece(format!(" {}", self.place(self.shown_beat())), "StatusTime")]
                 }
             }
             Bound::Clock => {
-                let seconds = self.time.song_seconds(m.position);
+                let seconds = self.time.song_seconds(self.shown_beat());
                 vec![piece(format!("{}:{:04.1}", (seconds / 60.0).floor(), seconds % 60.0), "StatusDim")]
             }
             Bound::Tempo => {
@@ -577,7 +587,7 @@ mod tests {
     }
 
     fn values<'a>(moving: Moving, frame: &'a StatusTime, glyphs: &'a StatusGlyphs) -> Values<'a> {
-        const NOWHERE: &CursorShown = &CursorShown { part: None, clip: None };
+        const NOWHERE: &CursorShown = &CursorShown { part: None, clip: None, beat: 112.0 };
         Values { moving, time: &Plain, frame, glyphs, load: 0.3, cursor: NOWHERE, keys: "" }
     }
 
@@ -588,7 +598,10 @@ mod tests {
         let scoped = StatusTime { bar_offset: 2, span: Some((8.0, 16.0)), ..StatusTime::default() };
         let playing = Moving { playing: true, position: 9.5, cpu: 0.3, block: 256, ..Moving::default() };
         let engine = Bound::Engine { backend: "null".into(), rate: 48_000.0, buffer: 512 };
-        let rows: [(&str, Moving, &StatusTime, Bound, &str); 9] = [
+        let stopped = Moving { playing: false, ..playing };
+        let rows: [(&str, Moving, &StatusTime, Bound, &str); 11] = [
+            ("stopped: the cursor", stopped, &plain, Bound::Transport, "cur 29.1.00"),
+            ("the clock of the cursor", stopped, &plain, Bound::Clock, "0:56.0"),
             ("playing", playing, &plain, Bound::Transport, "▶ 3.2.50"),
             ("in a scope", playing, &scoped, Bound::Transport, "▶ 1.2.50"),
             ("out of the scope", Moving { position: 20.0, ..playing }, &scoped, Bound::Transport, "▶ @6.1.00"),
