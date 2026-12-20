@@ -75,6 +75,9 @@ end
 --- A project that would not open, and what can replace it.
 local record Offered
   path: string
+  --- The name of the project, for a message: its folder or file.
+  name: string
+  --- The first line of the reason.
   error: string
   list: {Alternative}
 end
@@ -92,6 +95,7 @@ local record M
   type Choice = Choice
   type Alternative = Alternative
   type Take = Take
+  type Offered = Offered
 
   --- Where the copies go.
   dir: string
@@ -355,12 +359,13 @@ function M.offer(path: string, err: string): integer
   if #alternatives == 0 then
     return 0
   end
-  M.offered = {path = path, error = err, list = alternatives}
+  local name = (path:gsub("/+$", ""):gsub("/project%.toml$", ""):match("[^/]+$")) or path
+  M.offered = {path = path, name = name, error = err, list = alternatives}
   -- What can be done first: the reason is long, and a narrow line cuts it.
   paw.notify(
     string.format(
       "%s will not open; `:recover` opens %s instead (%s)",
-      (path:gsub("/+$", ""):gsub("/project%.toml$", ""):match("[^/]+$")) or path,
+      name,
       #alternatives == 1 and ("its " .. alternatives[1].kind) or "its backup or safety copy",
       err
     ),
@@ -488,10 +493,12 @@ end
 events.on(kernel.project_saved, saved)
 
 --- A project that another replaced needs no copy either. The copy that it
---- was recovered from stays, and is offered again at the next start.
+--- was recovered from stays, and is offered again at the next start. A
+--- project that would not open is not offered once another one opens.
 local function loaded()
   forget_own()
   copied, source = nil, nil
+  M.offered = nil
   arm()
   local takes = M.orphan_takes()
   if #takes > 0 then

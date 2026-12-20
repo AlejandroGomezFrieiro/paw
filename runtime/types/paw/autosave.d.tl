@@ -24,6 +24,7 @@ local record Take
 end
 local record Offered
   path: string
+  name: string
   error: string
   list: {Alternative}
 end
@@ -38,6 +39,7 @@ local record M
   type Choice = Choice
   type Alternative = Alternative
   type Take = Take
+  type Offered = Offered
 
   dir: string
   offered: Offered

@@ -387,6 +387,25 @@ fn an_error_that_ends_paw_is_said_once() {
 }
 
 #[test]
+fn a_project_that_does_not_open_at_the_start_shows_why_and_recover_in_place_of_the_welcome() {
+    let mut screen = Screen::start_with("broken-song", |dir, command| {
+        let song = dir.join("song");
+        std::fs::create_dir_all(&song).unwrap();
+        std::fs::write(song.join("project.toml"), "{ broken").unwrap();
+        std::fs::write(song.join("project.toml.bak"), "").unwrap();
+        command.arg(&song);
+    });
+    screen.wait_for("the page in place of the parts", |text| {
+        let shown = visible(text);
+        shown.contains("did not open") || shown.contains("A new project")
+    });
+    let shown = visible(&screen.text);
+    assert!(shown.contains("song did not open"), "the name of the project and that it did not open: {shown}");
+    assert!(shown.contains(":recover") && shown.contains("its backup in its place"), "{shown}");
+    assert!(!shown.contains("A new project"), "{shown}");
+}
+
+#[test]
 fn log_shows_this_run_and_log_bang_the_run_before() {
     let mut screen = Screen::start_with("log-cmd", |dir, _| {
         let state = dir.join("xdg/state/paw");
