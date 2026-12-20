@@ -14,7 +14,9 @@ freezing its part. The rules are in
 4. To change the notes or the devices, type `:unfreeze`, edit, and then
    type `:freeze` again.
 
-If you edit a frozen part, paw asks if it must unfreeze the part.
+If you edit a frozen part, paw asks if it must unfreeze the part. A
+change that paw or a plugin makes asks nothing, and a message names
+`:unfreeze`.
 If you answer no, paw keeps the edit, and you hear it after `:unfreeze`.
 Press `K` on the part to see if its file is up to date, or which part
 changed since you froze it.
