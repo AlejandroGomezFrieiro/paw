@@ -269,6 +269,7 @@ pub(crate) fn scan_in<F: PluginFormat>(
         let library = match F::library(&bundle) {
             Ok(library) => library,
             Err(reason) => {
+                registry.refuse(F::NAME, &bundle, &reason.to_string());
                 notes.push(format!("{}: skipped: {reason}", bundle.display()));
                 continue;
             }
@@ -291,7 +292,7 @@ pub(crate) fn scan_in<F: PluginFormat>(
                 }
             }
             Err(err) => {
-                registry.refuse(&bundle, &err.to_string());
+                registry.refuse(F::NAME, &bundle, &err.to_string());
                 notes.push(format!("{}: {err}", bundle.display()));
             }
         }

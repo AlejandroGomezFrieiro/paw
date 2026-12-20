@@ -1123,7 +1123,8 @@ pub struct Registry {
     /// Kinds that were renamed, and what they are called now.
     aliases: BTreeMap<String, String>,
     /// The plugin files that refused to load when a scan looked into them:
-    /// by the name of the file without its extension, in lowercase, why.
+    /// by `<format>:<name of the file without its extension>`, in
+    /// lowercase, why.
     refused: BTreeMap<String, String>,
 }
 
@@ -1138,15 +1139,18 @@ impl Registry {
         self.factories.insert(factory.info().kind.clone(), factory);
     }
 
-    /// Keep that the plugin file `file` refused to load, and `why`, for
-    /// the kinds of its name that the registry does not have
-    /// ([`refused`](Self::refused)).
-    pub fn refuse(&mut self, file: &std::path::Path, why: &str) {
-        let Some(stem) = file.file_stem().map(|s| s.to_string_lossy().to_lowercase()) else {
+    /// Keep that the plugin file `file` of `format` (`vst3`, `clap`)
+    /// refused to load, and `why`, for the kinds of that format and its
+    /// name that the registry does not have ([`refused`](Self::refused)).
+    pub fn refuse(&mut self, format: &str, file: &std::path::Path, why: &str) {
+        let Some(stem) = file.file_stem().map(|s| s.to_string_lossy()) else {
             return;
         };
         let name = file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        self.refused.insert(stem, format!("its plugin file {name} is installed and refuses to load: {why}"));
+        self.refused.insert(
+            format!("{format}:{stem}").to_lowercase(),
+            format!("its plugin file {name} is installed and refuses to load: {why}"),
+        );
     }
 
     /// Keep the plugin files that refused to load in `other` too: a scan
@@ -1156,11 +1160,10 @@ impl Registry {
     }
 
     /// Why a kind that the registry does not have is not there, when a
-    /// plugin file of its name refused to load: `vst3:Guitarcatcher` and
-    /// the file `Guitarcatcher.vst3`.
+    /// plugin file of its format and its name refused to load:
+    /// `vst3:Guitarcatcher` and the VST3 file `Guitarcatcher.vst3`.
     pub fn refused(&self, kind: &str) -> Option<&str> {
-        let name = kind.split_once(':').map_or(kind, |(_, name)| name);
-        self.refused.get(&name.to_lowercase()).map(String::as_str)
+        self.refused.get(&kind.to_lowercase()).map(String::as_str)
     }
 
     /// Make no more devices of `kind` (an extension that brought it was
@@ -1363,6 +1366,17 @@ pub const BUSY: &str = "paw.busy";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plugin_file_that_refuses_to_load_answers_for_the_kind_of_its_format_and_name_only() {
+        let mut registry = Registry::default();
+        registry.refuse("vst3", std::path::Path::new("/plugins/Guitarcatcher.vst3"), "no class");
+        assert_eq!(
+            registry.refused("vst3:guitarcatcher"),
+            Some("its plugin file Guitarcatcher.vst3 is installed and refuses to load: no class")
+        );
+        assert_eq!(registry.refused("clap:Guitarcatcher"), None, "a CLAP plugin of that name is not installed");
+    }
 
     #[test]
     fn the_words_of_a_category_a_format_and_a_quality_go_both_ways() {
