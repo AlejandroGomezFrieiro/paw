@@ -16,7 +16,6 @@ local D = require("notation.doc")
 local O = require("notation.objects")
 
 local P = {}
-local floor = math.floor
 
 -- Writing a stretch of a voice -------------------------------------------------------------------
 
@@ -863,19 +862,9 @@ function P.push_on(sc, staff, v, t, len)
 end
 view.push_on = P.push_on
 
-local LETTER_STEP = LETTER
-
---- The step of a letter nearest a step (within a fourth).
-function P.nearest(letter, from)
-  local l = LETTER_STEP[letter]
-  local step = floor(from / 7) * 7 + l
-  if step - from > 3 then
-    step = step - 7
-  elseif from - step > 3 then
-    step = step + 7
-  end
-  return step
-end
+--- The step of a letter nearest a step (within a fourth): the rule of
+--- names of `paw.music`.
+P.nearest = paw.music.nearest_step
 
 --- The spelling of a letter at a step, as the key alters it.
 local function key_spelling(step, fifths)

@@ -256,6 +256,13 @@ function M.mode_fifths(scale: string): integer
   return ((MODE_OFFSET[name] or 0) * 7 + 6) % 12 - 6
 end
 
+--- The key signature of `key` in fifths: sharps above zero, flats below,
+--- from -6 (G flat major) to 5 (B major). D minor is -1.
+function M.fifths(key: KeyArg): integer
+  local k = M.parse_key(key)
+  return ((k.root * 7 - M.mode_fifths(k.scale) + 6) % 12) - 6
+end
+
 --- A pitch class (0..11) from a name such as "C", "f#", "Bb", or a number.
 function M.pitch_class(name: string | number): integer
   if name is number then

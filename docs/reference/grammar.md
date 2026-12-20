@@ -256,6 +256,8 @@ After an operator that changes something in visual mode (`d` or `c`, for example
 
 After a change on a selection of things, such as clips or notes, `.` in normal mode acts on the thing under the cursor. In another view than the one of the change, `.` changes nothing and says where the change was. In visual mode, `.` does the last change on each member of the selection that is open now.
 
+A key that opens a picker or a popover, such as `\a` of the articulations extension or `Ctrl-s` for a snippet, makes a change only when you choose. Then `.` repeats the choice as its command line, so after `\a` and `col`, `w.` gives the next note the same articulation, with no picker. A picker that names no command line for its choice leaves nothing to repeat, and `.` then says `. cannot repeat the last change` and names the key. An extension names the line with `paw.keymap.repeat_line(line)` in the function of the choice.
+
 `@a` in visual mode and `:'<,'>normal keys` type the keys in normal mode at each member, from the last member to the first, with the cursor on the thing of the member or at the start of its range. All of it is one undo step, and the message says where it ran: `played @a at 3 clips`. `.` in visual mode after a change of normal mode types the keys of the change at each member in the same way.
 
 A run fails when a key gives an error, or when it gives a warning and changes nothing. A run that fails stops the rest, and the members that ran before it stay changed in that undo step. The message names the member and the reason: `played @a at 1 of 3 clips: stopped at Pad 7: no notes`. A warning of a run that did its work does not stop the rest, and the message counts the warnings at the end: `played @a at 50 clips, 3 warnings`.

@@ -533,6 +533,7 @@ test("tutor: every key in docs/reference/keys.md is a key paw has", function()
       "arrange.take",
       "pianoroll",
       "pianoroll.complete",
+      "pianoroll.step",
       "mixer",
       "devices",
       "inspector",

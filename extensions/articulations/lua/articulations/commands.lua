@@ -506,8 +506,10 @@ function M.popover(opts)
     on_choose = function(it)
       paw.audition.revert()
       local name = ({ default = "art.default", pen = "art.pen", mod = "art.mod" })[mode] or "art"
-      local line = (mode == "mod" and range or (not mode and range or "")) .. name .. " " .. word_of(it)
+      local words = name .. " " .. word_of(it)
+      local line = (mode == "mod" and range or (not mode and range or "")) .. words
       paw.cmdline.ran(line)
+      keymap.repeat_line(words)
       local ok, err = pcall(paw.commands.exec, line)
       if not ok then paw.notify(tostring(err), "error") end
       if entering and keymap.mode ~= "i" then keymap.set_mode("i") end
@@ -784,7 +786,6 @@ keymap.set("<localleader>a", function() M.popover() end, {
   view = "pianoroll",
   mode = { "n", "x" },
   desc = "Articulation of the note under the cursor, or of the selection: a list heard as you move",
-  repeatable = false,
 })
 keymap.set(
   "<localleader>a",
@@ -795,7 +796,6 @@ keymap.set("<localleader>A", function() M.popover({ mode = "mod" }) end, {
   view = "pianoroll",
   mode = { "n", "x" },
   desc = "A modifier of the map (con sord., sul pont.) over the note or the selection",
-  repeatable = false,
 })
 
 --- The run of notes around the cursor that have the articulation of the

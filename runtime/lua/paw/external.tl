@@ -99,12 +99,12 @@ function M.act()
     return
   end
   asking = true
-  local cmdline = require("paw.views.cmdline")
-  cmdline.ask_key(
-    string.format("%s changed outside paw (%s): read again? y/n ", count(paths), names(paths)),
+  paw.ui.ask(
+    string.format("%s changed outside paw (%s): read again?", count(paths), names(paths)),
+    {{key = "y", does = "reads it"}, {key = "n", does = "keeps paw's"}},
     function(key: string)
       asking = false
-      if key == "y" or key == "Y" then
+      if key == "y" then
         M.reload()
       else
         M.keep()

@@ -614,9 +614,17 @@ function M.grabbing(): boolean
 end
 
 --- The count typed so far, taken: 1 when there is none.
+--- The largest count of a pencil key. A larger count is cut to it, and
+--- paw says so.
+local MOST_COUNT = 256
+
 local function take_count(): integer
   local n = session.count or 1
   session.count = nil
+  if n > MOST_COUNT then
+    paw.notify(string.format("a count of the pencil is at most %d: %d is cut to %d", MOST_COUNT, n, MOST_COUNT), "warn")
+    return MOST_COUNT
+  end
   return n
 end
 
@@ -626,15 +634,21 @@ local function counted(): boolean
   return given
 end
 
+--- Ends the note value typed after `=` (`length_key`): false when the
+--- keys made no value, and the key that ends it then does nothing.
+local end_reading: function(): boolean
+
 --- What every key of the pencil does first: the cursor's note, the count;
---- the length typed after `=` and a pitch named by `r` end here.
+--- the length typed after `=` and a pitch named by `r` end here. False
+--- when the key does nothing.
 local function begin(): boolean
   if not session then
     return false
   end
   sync()
-  session.reading, session.named, session.suggest = nil, nil, nil
-  return true
+  local valued = end_reading()
+  session.named, session.suggest = nil, nil
+  return valued
 end
 
 --- A strum's notes end together, where the one that starts first ends.
@@ -973,22 +987,26 @@ function M.pitch(semitones: integer, step?: function(pitch: integer, n: integer)
   repitch(to)
 end
 
+--- The key signature at the pencil in fifths (`paw.harmony.fifths`): of
+--- the key there, else of C major.
+local function fifths_here(): integer
+  local key = paw.harmony.key(session.pen[1].start, true)
+  return key and paw.harmony.fifths(key) or 0
+end
+
 --- Set the pitch by its name (`r` then a letter): the nearest of that
---- name, the chord with it. `#` and `b` next make it sharp or flat.
+--- name in the key (`paw.music.nearest`), the chord with it. `#` and `b`
+--- next make it sharp or flat.
 function M.name(letter: string)
   if not begin() then
     return
   end
   session.count = nil
-  local pc = ({c = 0, d = 2, e = 4, f = 5, g = 7, a = 9, b = 11} as {string: integer})[(letter or ""):lower()]
-  if not pc then
+  if not (letter or ""):match("^[a-gA-G]$") then
     return paw.notify("r takes a note's name: c d e f g a b", "warn")
   end
   local root = session.pen[1].pitch
-  local delta = (pc - root) % 12
-  if delta > 6 then
-    delta = delta - 12
-  end
+  local delta = music.nearest(letter, root, fifths_here()) - root
   local to: {integer} = {}
   for i, d in ipairs(session.pen) do
     to[i] = util.clamp(d.pitch + delta, 0, 127) as integer
@@ -1106,11 +1124,12 @@ local function draw_on(how: string)
   end
 end
 
---- Keep the notes and go on. "legato" starts the next note at the end,
---- "rest" a step (the note length, or count steps) after it. A note of
---- the clip that starts there is taken up, and a new note has one note
---- length (none in step input). "chord" draws another note at the same
---- start and as long (`chord`'s count stacks).
+--- Keep the notes and go on. "legato" starts the next note at the end
+--- (count notes, one after the other), "rest" a step (the note length, or
+--- count steps) after it. A note of the clip that starts there is taken
+--- up, and a new note has one note length (none in step input). "chord"
+--- draws another note at the same start and as long (`chord`'s count
+--- stacks).
 function M.next(how: string)
   if session and session.suggest and how == "legato" then
     session.suggest = nil
@@ -1130,7 +1149,18 @@ function M.next(how: string)
     session.pen[1].bend, session.pen[1].bent = nil, nil
     return place()
   end
-  take(finish_of(d) + (how == "rest" and n * roll():step_length() or 0), d.pitch, "next", not session.step and 1 or nil)
+  local steps = not session.step and 1 or nil
+  if how == "rest" then
+    take(finish_of(d) + n * roll():step_length(), d.pitch, "next", steps)
+    return place()
+  end
+  take(finish_of(d), d.pitch, "next", steps)
+  for _ = 2, steps and n or 1 do
+    put()
+    session.last = session.pen
+    local pen = session.pen[1]
+    take(finish_of(pen), pen.pitch, "next", steps)
+  end
   place()
 end
 
@@ -1926,13 +1956,35 @@ local function length_of(text: string): number
   return beats
 end
 
---- The notes being drawn `beats` long; in step input, the step too.
+local VALUES = {"1", "2", "4", "8", "16", "32", "64", "128"}
+local MOST_DOTS = 2
+local VALUE_HELP = "= takes a note value: 1 2 4 8 16 32 64 128, then . for a dot or t for a triplet"
+
+--- True when more keys can make `text` a note value, or make it a longer one.
+local function can_grow(text: string): boolean
+  local digits, dots, triplet = text:match("^(%d*)(%.*)(t?)$")
+  if not digits then
+    return false
+  end
+  if dots == "" and triplet == "" then
+    for _, value in ipairs(VALUES) do
+      if value:sub(1, #digits) == digits then
+        return true
+      end
+    end
+    return false
+  end
+  return length_of(digits) ~= nil and #dots <= MOST_DOTS
+end
+
+--- The notes being drawn `beats` long, and the note value of the roll:
+--- the next notes, rests and inserts are that long.
 local function set_length(beats: number)
+  roll():set_step(beats)
   -- In step input, a caret (nothing entered yet) keeps no length: the
   -- value is for the notes that come.
   local caret = session.step and session.pen[1].length <= EPS and not session.pen[1].source
   if caret then
-    roll():set_step(beats)
     changed()
     return
   end
@@ -1941,31 +1993,56 @@ local function set_length(beats: number)
     d.length = beats
     fit(d)
   end
-  if session.step then
-    roll():set_step(beats)
-  end
   align()
   session.edge = "end"
   place()
 end
 
---- Start typing a length (`=`), or add to it: each key that makes one
---- sets the notes being drawn that long at once.
+end_reading = function(): boolean
+  local text = session.reading
+  if not text then
+    return true
+  end
+  session.reading = nil
+  local value = text
+  while value ~= "" and not length_of(value) do
+    value = value:sub(1, -2)
+  end
+  if value == "" then
+    paw.notify(VALUE_HELP, "warn")
+    return false
+  end
+  local rest = math.tointeger(tonumber(text:sub(#value + 1)))
+  if rest then
+    session.count = math.min(rest, 999999)
+  end
+  return true
+end
+
+--- Start typing a note value (`=`), or add a key to it: each key that
+--- makes one sets the notes being drawn and the roll that long at once.
+--- The value ends at the first key that cannot make it longer: that key
+--- does its own work, with the digits after the value as its count. False
+--- when no value is being typed.
 function M.length_key(char?: string): boolean
   if not session then
     return false
   end
   if not char then
-    begin()
-    session.count = nil
-    session.reading = ""
-    paw.notify("= a length: 1 2 4 8 16 32, . dotted, t triplet")
+    if begin() then
+      session.count = nil
+      session.reading = ""
+      paw.notify("= a note value: 1 2 4 8 16 32 64 128, . dotted, t triplet")
+    end
     return true
   end
   if not session.reading then
     return false
   end
   local text = session.reading .. char
+  if not can_grow(text) then
+    return not end_reading()
+  end
   session.reading = text
   local beats = length_of(text)
   if beats then
@@ -1974,20 +2051,16 @@ function M.length_key(char?: string): boolean
   return true
 end
 
---- A digit of the count for the next key, or of a length after `=`.
+--- A digit of the count for the next key, or of a value after `=`.
 function M.digit(d: integer)
-  if not session then
-    return
-  end
-  if session.reading then
-    M.length_key(tostring(d))
+  if not session or M.length_key(tostring(d)) then
     return
   end
   sync()
   if d == 0 and not session.count then
     return M.edge("start")
   end
-  session.count = (session.count or 0) * 10 + d
+  session.count = math.min((session.count or 0) * 10 + d, 999999)
 end
 
 --- Every note drawn and kept, the ones being drawn last (with `pending`)
@@ -2301,8 +2374,9 @@ function M.step_next()
   how_next = "step"
 end
 
+local STEP_HELP = "step input: type c d e f g a b, or play a MIDI key. Esc writes the notes"
+
 --- Step input on or off (`I` in insert mode). The pen stays as it is.
---- Without a MIDI input, paw says why and opens the part's list of inputs.
 function M.toggle_step()
   if not begin() then
     return
@@ -2311,13 +2385,7 @@ function M.toggle_step()
   session.count = nil
   session.step = not session.step or nil
   stepin.refresh()
-  if session.step then
-    if not stepin.ask_input(part_here()) then
-      paw.notify("step input: play notes on the MIDI keyboard, <Esc> writes them")
-    end
-  else
-    paw.notify("step input off: drawing")
-  end
+  paw.notify(session.step and STEP_HELP or "step input off: drawing")
   changed()
 end
 
@@ -2380,6 +2448,70 @@ local function step_note(e: contracts.StepNote)
   end
   session.edge = "end"
   place()
+end
+
+--- The highest pitch of the notes being drawn.
+local function top_pitch(): integer
+  local top = session.pen[1].pitch
+  for _, d in ipairs(session.pen) do
+    top = math.max(top, d.pitch)
+  end
+  return top
+end
+
+--- Add `pitch` to the last note or chord of step input, or say why not.
+local function add_to_chord(pitch: integer)
+  if session.pen[1].length <= EPS then
+    return paw.notify("a capital or Alt and a digit adds to the last note: type its letter first", "warn")
+  end
+  step_note({pitch = pitch, velocity = opt.velocity, chord = true})
+end
+
+--- A note name typed in step input (`d`): a note of that name at the
+--- caret, one note value long, nearest the note before in the key
+--- (`paw.music.nearest`), count times. With `chord` (`D`), the name added
+--- to the last note or chord, above its top note.
+function M.enter_name(letter: string, chord?: boolean)
+  if not session then
+    return
+  end
+  sync()
+  local fifths = fifths_here()
+  if not chord then
+    return step_note({pitch = music.nearest(letter, session.pen[1].pitch, fifths), velocity = opt.velocity})
+  end
+  local top = top_pitch()
+  local pitch = music.nearest(letter, top, fifths)
+  while pitch <= top do
+    pitch = pitch + 12
+  end
+  if pitch > 127 then
+    return paw.notify(
+      string.format("no %s fits above %s: G9 is the highest note", letter:upper(), music.name(top)), "warn"
+    )
+  end
+  add_to_chord(pitch)
+end
+
+--- Add the interval `n` in the key above the lowest note of the last
+--- note or chord of step input: `<A-3>` a third, `<A-8>` an octave. So
+--- `d <A-3> <A-5>` is the chord D F A.
+function M.add_interval(n: integer)
+  if not session then
+    return
+  end
+  sync()
+  local low = session.pen[1].pitch
+  for _, d in ipairs(session.pen) do
+    low = math.min(low, d.pitch)
+  end
+  local pitch = music.above(low, n - 1, fifths_here())
+  if not pitch then
+    return paw.notify(
+      string.format("no interval of %d fits above %s: G9 is the highest note", n, music.name(low)), "warn"
+    )
+  end
+  add_to_chord(pitch)
 end
 
 --- The step as a note value typed after `=` ("4", "8.", "8t"), or nil.
@@ -2464,15 +2596,15 @@ local function step_label(): string
     return "STEP holding " .. holding
   end
   local source = stepin.source(part_here())
-  if not source then
-    return "STEP · no MIDI input"
-  end
+  local from = source and (source .. " and the keys") or "the keys"
+  local key = paw.harmony.key(session.pen[1].start, true)
+  local key_text = key and (paw.harmony.key_name(key) .. " · ") or ""
   local pen = session.pen[1].length > EPS and (pitches_text_of(session.pen) .. " · ") or ""
   local count = session.count and (session.count .. " ") or session.reading and ("=" .. session.reading .. " ") or ""
   -- What a control of the controller did a moment ago: "rest", "back".
   local said = stepin.said()
   count = said and (said .. " · " .. count) or count
-  return string.format("STEP %s%s%s · vel %s · from %s", count, pen, step_text(), stepin.velocity(), source)
+  return string.format("STEP %s%s%s · %svel %s · from %s", count, pen, step_text(), key_text, stepin.velocity(), from)
 end
 
 -- What each control of the controller does here: the pencil's own keys.
@@ -2517,23 +2649,28 @@ stepin.target(
 --- (and the key typed after it, with `spec.char`). It reads and changes
 --- `paw.roll_draw.pen()`, then calls `paw.roll_draw.shown()`. The key bar
 --- shows it after the pencil's own keys, by `spec.order` (50 when not
---- given), then by key.
+--- given), then by key. Step input takes the letters of note names. A
+--- key that is one such letter alone (`a`, `C`) is also Alt and that
+--- letter in step input (`<A-a>`, `<A-C>`). A key of more letters (`gs`)
+--- gets no Alt copy: in step input its first letter is a note name.
 ---   paw.roll_draw.key("gs", { desc = "Staccato: half as long", order = 10, run = function(n) ... end })
 function M.key(lhs: string, spec: PencilKey)
   spec.key = lhs
   spec.order = spec.order or 50
   spec.ext = spec.ext or paw.ext.caller()
   M.keys:put(lhs, spec)
-  paw.keymap.set(
-    lhs,
-    function(ctx: contracts.KeyContext)
-      if not begin() then
-        return
-      end
-      spec.run(take_count(), ctx.char)
-    end,
-    {view = "pianoroll", mode = "i", desc = spec.desc, char = spec.char or nil}
-  )
+  local function run(ctx: contracts.KeyContext)
+    if not begin() then
+      return
+    end
+    spec.run(take_count(), ctx.char)
+  end
+  paw.keymap.set(lhs, run, {view = "pianoroll", mode = "i", desc = spec.desc, char = spec.char or nil})
+  if lhs:match("^[a-gA-G]$") then
+    paw.keymap.set(
+      "<A-" .. lhs .. ">", run, {view = "pianoroll.step", mode = "i", desc = spec.desc, char = spec.char or nil}
+    )
+  end
 end
 
 --- The keys that extensions added to the pencil, by `order`, then by key.
@@ -2593,7 +2730,7 @@ events.on(
       M.start(how, count)
       if session and session.step then
         stepin.refresh()
-        stepin.ask_input(part_here())
+        paw.notify(STEP_HELP)
       end
     end
   end

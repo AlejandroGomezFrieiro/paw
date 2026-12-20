@@ -56,6 +56,7 @@ local record M
   changed: function(find: boolean)
   open: function(opts: UiModule.InputOptions, on_submit: function(text: string))
   ask_key: function(prompt: string, on_key: function(key: string))
+  ask: function(text: string, choices: {UiModule.AskChoice}, on_answer: function(key: string))
   state: function(): Shown
   detach: function(): Prompt, string
   resume: function(state: Prompt, line: string)

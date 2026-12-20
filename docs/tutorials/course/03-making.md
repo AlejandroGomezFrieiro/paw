@@ -29,10 +29,10 @@ The tutor opens a practice project for the lesson, and it checks each step when 
    - *Hint:* `a` opens a list of all the devices, and the text that you type makes the list shorter. `<CR>` selects the first item.
    - ✓ Bass has a synth.
 4. `i` starts insert mode. In insert mode, `m` inserts a MIDI clip at the cursor, and `<CR>` opens the clip in the piano roll, where you draw notes. Press `i`, `m` and `<CR>`.
-   - ✓ The mode is INSERT, and the piano roll is open on C4. The title row of the piano roll shows the note that you draw.
+   - ✓ The mode is INSERT, and the piano roll is open on F2, in the middle of the range of a bass. The title row of the piano roll shows the note that you draw.
 5. `l` makes the note one step longer, so `4l` makes one beat. `<CR>` keeps the note and starts the next note at its end, one step long, so `3l` makes it one beat. `2+` moves the note up two semitones. Press `4l`, `<CR>`, `2+`, `3l`, `<CR>`, `2+`, `3l` and `<Esc>`.
    - *Hint:* The notes that you draw are green, and `<Esc>` writes them. `h` makes a note shorter, and `j` moves it down.
-   - ✓ The clip has three notes, C, D and E, and paw wrote them when you left insert mode.
+   - ✓ The clip has three notes, F, G and A, and paw wrote them when you left insert mode.
 6. Press `zw` to go up to the arrange view. Its cursor goes to the time of the piano roll. `<Esc>` does not leave the piano roll, and the same is true in every view.
    - ✓ The arrange view gets the keys again, in NORMAL mode.
 7. Press `<Space><Space>` to hear your notes with the drums. Press `<Space><Space>` again to stop.

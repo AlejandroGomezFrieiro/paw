@@ -1115,6 +1115,7 @@ function M.pick(opts?: PickOptions): Picker
     end,
     on_choose = function(s: Spec)
       M.previewing = nil
+      paw.keymap.repeat_line((opts.count and tostring(opts.count) or "") .. "snippet " .. s.name)
       local _, why = M.expand(s.name, run_opts)
       if why then
         paw.notify(why, "warn")

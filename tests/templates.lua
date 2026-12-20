@@ -215,9 +215,9 @@ test("templates: saving over a template asks first, an empty name saves nothing,
   paw.ui.focus("arrange")
   T.keys(":template.save Keep me<CR>")
   part.volume = -9
-  T.keys(":template.save Keep me<CR>n<CR>")
+  T.keys(":template.save Keep me<CR>n")
   eq(T.message(), "nothing saved: the template “Keep me” stays as it was", "n keeps the old one")
-  T.keys(":template.save Keep me<CR>y<CR>")
+  T.keys(":template.save Keep me<CR>y")
   fresh()
   paw.templates.insert(paw.templates.find("part", "Keep me"))
   eq(paw.parts()[1].volume, -9, "y replaces it")

@@ -20,7 +20,7 @@ You can enter notes one note or one chord at a time from a MIDI keyboard, with n
 7. If you entered a wrong note, press `<BS>` to take it back and play again.
 8. Press `<Esc>` to write all the notes and leave insert mode. Press `u` to undo them all at once.
 
-If the title shows `STEP (paused: playing)`, stop the song first, because step input doesn't enter notes while the song plays or records. If `I` says that there is no MIDI input, check the port with `:midi.inputs` and choose it as in the first section. Step input stays on, and notes that arrive later enter.
+If the title shows `STEP (paused: playing)`, stop the song first, because step input doesn't enter notes while the song plays or records. If the title ends with `from the keys` and not with the name of your keyboard, step input has no MIDI input: check the port with `:midi.inputs` and choose it as in the first section. Step input stays on, and notes that arrive later enter. Until then, the letters `c` to `b` enter notes by name.
 
 ## Use the sustain pedal
 

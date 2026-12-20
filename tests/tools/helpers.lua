@@ -429,9 +429,11 @@ return function(T)
     paw.ui.focus("arrange")
   end
 
-  --- Leave the piano roll with its one clip, hidden, in normal mode.
+  --- Leave the piano roll with its one clip, hidden, in normal mode, and
+  --- with no note value: `=` in insert mode sets one that stays.
   function T.close_roll()
     paw.keymap.feed("<Esc><Esc>")
+    paw.ui.views:get("pianoroll"):set_step(nil)
     paw.roll_clips.only()
     paw.ui.hide("pianoroll")
     paw.ui.focus("arrange")

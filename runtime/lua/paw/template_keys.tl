@@ -224,10 +224,11 @@ local function save(w: Words)
       if not there or there.name ~= kept or there.layer ~= (w.layer or "user") then
         return go(false)
       end
-      ui.input(
-        {prompt = string.format("there is a template “%s”: replace it? (y/n) ", kept)},
-        function(answer: string)
-          if answer and answer:lower():match("^%s*y") then
+      ui.ask(
+        string.format("there is a template “%s”: replace it?", kept),
+        {{key = "y", does = "replaces it"}, {key = "n", does = "keeps it"}},
+        function(key: string)
+          if key == "y" then
             return go(true)
           end
           notify("nothing saved: the template “" .. kept .. "” stays as it was")

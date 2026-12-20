@@ -82,6 +82,7 @@ local record M
   schedule: function()
   scale_names: function(): {string}
   mode_fifths: function(scale: string): integer
+  fifths: function(key: KeyArg): integer
   pitch_class: function(name: string | number): integer
   pc_name: function(pc: integer, key?: KeyArg): string
   in_key: function(key: KeyArg, pitch: integer): boolean

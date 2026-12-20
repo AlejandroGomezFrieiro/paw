@@ -84,6 +84,10 @@ local record AskOptions
   show: function(value: number): string
   parse: function(text: string): (number, string)
 end
+local record AskChoice
+  key: string
+  does: string
+end
 local record PageOptions
   bottom: boolean
   width: integer
@@ -148,6 +152,7 @@ local record M
   type Layer = Layer
   type InputOptions = InputOptions
   type AskOptions = AskOptions
+  type AskChoice = AskChoice
   type PageOptions = PageOptions
   type Keybar = Keybar
   type Buf = Buf
@@ -202,6 +207,7 @@ local record M
   menu_open: function(): boolean
   popup_overlays: function(width: integer, height: integer): {Overlay}
   ask_value: function(opts: AskOptions, set: function(value: number))
+  ask: function(text: string, choices: {AskChoice}, on_answer: function(key: string))
   page: function(title: string, lines: {string | contracts.PageLine}, opts?: PageOptions)
 
   redraw: function()

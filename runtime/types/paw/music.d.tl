@@ -13,6 +13,10 @@ local record M
   is_black: function(pitch: integer): boolean
   degree: function(root: number | string, scale: string | {integer}, degree: integer): integer
   pitch_word: function(text: string): PitchWord
+  at_step: function(step: integer, fifths: integer): integer
+  nearest_step: function(letter: string, from: integer): integer
+  nearest: function(letter: string, from: integer, fifths?: integer): integer
+  above: function(from: integer, letters: integer, fifths?: integer): integer
 end
 
 return M

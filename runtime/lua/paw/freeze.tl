@@ -290,15 +290,18 @@ local function ask(part: integer)
   end
   asked[frozen] = true
   local name = part_name(frozen, "name")
-  paw.ui.input(
-    {prompt = name .. " is frozen: unfreeze it to hear this edit? (y/n) "},
-    function(answer: string)
-      if tostring(answer):lower():match("^y") then
+  paw.ui.ask(
+    name .. " is frozen: unfreeze it to hear this edit?",
+    {{key = "y", does = "unfreezes"}, {key = "n", does = "keeps it"}},
+    function(key: string)
+      if key == "y" then
         M.unfreeze(frozen)
         api.undo_checkpoint()
         paw.notify(name .. " is unfrozen")
-      else
+      elseif key == "n" then
         paw.notify(name .. " stays frozen: the edit is heard once it is unfrozen (`:unfreeze`)")
+      else
+        paw.notify("the question about " .. name .. " is closed: :unfreeze " .. name .. " unfreezes it")
       end
     end
   )

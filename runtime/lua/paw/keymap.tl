@@ -215,12 +215,22 @@ end
 --- The command being typed: its keys, the count of edits of the project
 --- and of text changes when it began, whether `.` leaves it out, and
 --- whether a key of visual mode on a set offered its change to the kernel.
+--- A command that opens a picker is held until the picker closes
+--- (`held`): then the line that the choice named (`repeat_line`) is the
+--- change of `.`.
 local record Command
   keys: {string}
   edits: integer
   texts: integer
   norepeat: boolean
   offered: boolean
+  --- The picker that was open when the command began: its keys belong to
+  --- that picker.
+  float: contracts.Float
+  held: boolean
+  line: string
+  --- The description of the first key that acted: the name of its step.
+  label: string
 end
 
 --- A mapping that `classic` made, with what it covered in each mode (to put back).
@@ -270,6 +280,7 @@ local record Kept
   hint_at: number
   command: Command
   search_text: string
+  cannot_repeat: string
 end
 
 -- paw/ui.tl and paw/commands.tl name this module's types, so this module
@@ -379,6 +390,9 @@ local awaiting: function(key: string) -- takes the next key, whatever it is
 local timer: integer
 local hint_at: number -- when to start listing the keys that can follow
 local command: Command = {} -- the command being typed
+--- The name of the step of the last change that `.` cannot repeat, which
+--- cleared the change of `.`: what `.` says then.
+local cannot_repeat: string
 --- The undo state current when insert mode began. What is done from then
 --- until insert mode ends (the clip `i` made, the notes drawn into it) is
 --- one undo step, as an insert is in Vim: the steps after the first join it.
@@ -411,12 +425,13 @@ paw.seats.keep(
       hint_at = hint_at,
       command = command,
       search_text = M.search_text,
+      cannot_repeat = cannot_repeat,
     }
   end,
   function(k: Kept)
     pending, count, register, op, awaiting = k.pending, k.count, k.register, k.op, k.awaiting
     timer, hint_at, command = k.timer, k.hint_at, k.command
-    M.search_text = k.search_text
+    M.search_text, cannot_repeat = k.search_text, k.cannot_repeat
     insert_undo, insert_hint_at, left_insert = k.insert_undo, k.insert_hint_at, k.left_insert
     insert_held, insert_once = k.insert_held, k.insert_once
   end,
@@ -628,6 +643,7 @@ end
 
 --- Make `change` the change that `.` does again.
 local function keep_change(change: Change)
+  cannot_repeat = nil
   if change.map then
     api.change_set(
       {
@@ -1603,6 +1619,7 @@ local function exec(map: Map, ctx: Context, motion?: boolean)
   -- operator's motion to the operator.
   if not map.norepeat and not motion then
     label(map.desc)
+    command.label = command.label or map.desc
     -- The flight recorder keeps each key that acts, for a log of what led
     -- to a crash. The file leaves it out (it is `debug`), as each motion.
     api.log("key " .. M.human(map.lhs) .. (map.desc and " (" .. map.desc .. ")" or ""), "debug")
@@ -1953,9 +1970,56 @@ function M.insert_once(done?: function(boolean))
   )
 end
 
---- Once a command is complete, remember it for `.` if it changed the project.
+--- The float of a picker that is open, or nil: a picker makes its change
+--- when the user chooses, so the keys typed in it are not the change.
+local function open_picker(): contracts.Float
+  local float = paw.ui.float
+  return float and float.name == "pick" and float or nil
+end
+
+--- True while the picker that the command opened is open.
+local function float_opened(): boolean
+  local float = open_picker()
+  return float ~= nil and float ~= command.float
+end
+
+--- The keys that type `line` on the command line and run it.
+local function line_keys(line: string): {string}
+  return M.parse(":" .. line:gsub("<", "<lt>") .. "<CR>")
+end
+
+--- `.` cannot repeat the change that the command made: `.` then changes
+--- nothing and says why.
+local function clear_change()
+  api.change_set(nil)
+  cannot_repeat = command.label or "a change in a picker"
+end
+
+--- Keep the change of the command for `.`. A picker that the command
+--- opened names its line; keys typed in a picker that was open already
+--- mean nothing outside it.
+local function keep_command()
+  if command.line then
+    keep_change({keys = line_keys(command.line)})
+  elseif command.offered then
+    api.change_keep_offer()
+  elseif command.norepeat then
+    return
+  elseif command.held or command.float then
+    clear_change()
+  else
+    keep_change({keys = command.keys})
+  end
+end
+
+--- Once a command is complete, remember it for `.` if it changed the
+--- project. A command that opened a picker waits until the picker closes.
 local function finish_command()
   if not idle() then
+    return
+  end
+  if command.keys and float_opened() then
+    command.held = true
     return
   end
   local edited = command.keys and edits() ~= command.edits
@@ -1963,12 +2027,8 @@ local function finish_command()
     marks.push_change()
   end
   local changed = command.keys and (edited or text_changes ~= command.texts)
-  if changed and not replaying and (command.offered or not command.norepeat) then
-    if command.offered then
-      api.change_keep_offer()
-    else
-      keep_change({keys = command.keys})
-    end
+  if changed and not replaying then
+    keep_command()
   end
   command = {}
   -- The command that asked is done now; the one after it is the one waited for.
@@ -2359,8 +2419,12 @@ function M.dispatch(key: string)
   if M.inserting() and insert_undo and api.undo_current() ~= insert_undo then
     api.undo_join(api.undo_current())
   end
+  if outer and command.held and not float_opened() then
+    finish_command()
+  end
   if not command.keys then
     command.keys, command.edits, command.texts = {}, edits(), text_changes
+    command.float = open_picker()
   end
   for _, read in ipairs(api.cmdline_keys_take()) do
     command.keys[#command.keys + 1] = read
@@ -2543,7 +2607,9 @@ end
 --- (`set_at_cursor`).
 function M.repeat_last(n?: integer)
   local change = last_change()
-  if not change then
+  if not change and cannot_repeat then
+    return paw.notify(". cannot repeat the last change (" .. cannot_repeat .. ")", "warn")
+  elseif not change then
     return paw.notify("nothing to repeat yet")
   end
   if change.map then
@@ -2659,6 +2725,21 @@ end
 function M.repeat_as(keys: {string})
   keep_change({keys = keys})
   command.norepeat = true
+end
+
+--- Name the command line `line` (with no range) as the change that `.`
+--- does again, when a key opened the picker that runs it: the picker
+--- calls it as it runs the choice. In normal mode, `.` then runs the line
+--- on the thing under the cursor, and in visual mode on each member of
+--- the selection. With no key that waits for its picker, `line` is the
+--- change at once.
+---   paw.keymap.repeat_line("art stc")
+function M.repeat_line(line: string)
+  if command.held then
+    command.line = line
+  elseif not command.keys then
+    keep_change({keys = line_keys(line)})
+  end
 end
 
 -- What to show --------------------------------------------------------------------
@@ -2856,7 +2937,15 @@ kernel_typing = function(): types.Typing
   return api.keymap_typing()
 end
 
-turn.on("kernel commands", function() M.take_done() end)
+turn.on(
+  "kernel commands",
+  function()
+    M.take_done()
+    if command.held and not float_opened() then
+      finish_command()
+    end
+  end
+)
 
 local function map_keyed(keyed: commands_registry.Keyed)
   local view = keyed.view

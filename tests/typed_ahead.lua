@@ -143,3 +143,32 @@ test(
     eq(notes_of(parts[1]), 1, "u undoes the second command alone")
   end
 )
+
+test("a question of one key: another key closes it, says so and runs as itself, and . repeats that key", function()
+  local function ask(answer)
+    paw.ui.ask(
+      "B changed: keep it?",
+      { { key = "y", does = "keeps it" }, { key = "n", does = "drops it" } },
+      function(key) answer(tostring(key)) end
+    )
+  end
+  local a, answers, remove = busy_turn("", ask)
+  T.input("<F5>")
+  eq((paw.ui.prompt() or {}).prompt, "B changed: keep it? y keeps it, n drops it", "the question names each key")
+  T.input(":t1 1,1d<CR>")
+  eq(answers, { "nil" }, "a command closes the question with no answer")
+  eq(T.said("the question is closed: B changed: keep it?"), true, "and says so")
+  eq(notes_of(a), 1, "the command ran")
+  remove()
+  a, answers = busy_turn("", ask)
+  local volume = a:get().volume
+  T.input("<F5>")
+  T.input("+")
+  eq(a:get().volume, volume + 1, "+ closes the question and turns the part up")
+  T.input(".")
+  eq(a:get().volume, volume + 2, ". does + again")
+  T.input("<F5>")
+  T.input("N")
+  eq(answers, { "nil", "n" }, "+ closed the question, and N answers the next as n")
+  eq(a:get().volume, volume + 2, "and does nothing else")
+end)

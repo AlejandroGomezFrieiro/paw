@@ -2536,6 +2536,44 @@ map(
   {view = "pianoroll.grab", mode = "i", desc = "Type a place for the held edge: :3.2.50, :+1/16, :+12ms"}
 )
 
+-- Piano roll: step input by name. In the STEP variant of the pencil a
+-- letter enters a note of that name in the key, and the pencil keys that
+-- the letters take move to Alt.
+roll:key_scope("pianoroll.step", 35, function(): boolean return drawing.stepping() end)
+local function stepmap(lhs: string, fn: Rhs, desc: string, extra?: MapOptions)
+  local o = scoped("pianoroll.step", desc, extra)
+  o.mode = "i"
+  map(lhs, fn, o)
+end
+for letter in ("cdefgab"):gmatch(".") do
+  local name = letter:upper()
+  stepmap(letter, function() drawing.enter_name(letter) end, "Enter " .. name .. ", the nearest in the key")
+  stepmap(name, function() drawing.enter_name(letter, true) end, "Add " .. name .. " above the last note or chord")
+end
+local INTERVALS = {"second", "third", "fourth", "fifth", "sixth", "seventh", "octave"}
+for n = 2, 8 do
+  stepmap(
+    "<A-" .. n .. ">",
+    function() drawing.add_interval(n) end,
+    "Add the " .. INTERVALS[n - 1] .. " in the key above the lowest note of the last chord"
+  )
+end
+stepmap("#", function() drawing.pitch(1) end, "The last note up a semitone")
+stepmap("'", function() drawing.pitch(12) end, "The last note up an octave")
+stepmap(",", function() drawing.pitch(-12) end, "The last note down an octave")
+stepmap("<A-c>", function() drawing.pick_chord() end, "A chord here: choose or type its symbol (c out of step input)")
+stepmap(
+  "<A-C>",
+  function() drawing.pick_chord(true) end,
+  "A strummed chord here: its notes one after the other (C out of step input)"
+)
+stepmap(
+  "<A-e>",
+  function(ctx: KeyContext) drawing.expression(ctx.char) end,
+  "A controller here: <A-e>m modulation, <A-e>e expression (e out of step input)",
+  {char = true}
+)
+
 -- Piano roll: snippets (runtime/lua/paw/snippet.tl). While one is active its
 -- keys come first; otherwise each key does what it does everywhere else.
 paw.editor.layer("snippet", 40, function(p: PianoRollView.Layer) paw.snippet.paint(p) end)
@@ -2579,7 +2617,7 @@ smap("<Esc>", function() paw.snippet.finish() end, "End the snippet, keeping its
 map(
   "<C-s>",
   function(ctx: KeyContext) paw.snippet.pick({count = ctx.count}) end,
-  {view = "pianoroll", mode = {"n", "i", "x"}, desc = "Choose a snippet to expand here", repeatable = false}
+  {view = "pianoroll", mode = {"n", "i", "x"}, desc = "Choose a snippet to expand here"}
 )
 
 -- Piano roll: suggestions (`paw.complete`). Ctrl-Space asks the sources;

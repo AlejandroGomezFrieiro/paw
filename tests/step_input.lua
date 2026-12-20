@@ -149,18 +149,69 @@ test("step input: I in the pencil, the part's port only, and nothing while playi
   eq(melody(clip), "60@0+0.5 64@0.5+0.25", "the notes drawn and played")
 end)
 
-test("step input: with no MIDI input, I says why and opens the part's MIDI inputs", function()
+test("step input: with no MIDI input, I starts it, names the letter keys and opens no list", function()
   empty()
   api.midi_test_ports({})
-  T.typed("I")
-  eq(paw.ui.message.text:find("no MIDI input (no MIDI port is", 1, true) ~= nil, true, paw.ui.message.text)
-  local state = paw.pick.state()
-  eq(state and state.title, "Input of Lead", "the list of the part's inputs opens")
-  eq(table.concat(state.matches, "\n"):find("Monitor", 1, true), nil, "at its MIDI part")
-  paw.keymap.feed("<Esc>")
-  eq(draw.stepping(), true, "step input stays on")
+  T.input("I")
+  eq(T.last_message(), "step input: type c d e f g a b, or play a MIDI key. Esc writes the notes", "the message")
+  eq(paw.ui.float, nil, "no list opens")
+  eq(draw.stepping(), true, "step input is on")
   play(62)
   eq(select(2, draw.text()), "62@0+0.25", "and a key that arrives later enters")
+end)
+
+-- Step input by name: letters, capitals, intervals ---------------------------
+
+--- Each row types its keys from `I` in an empty clip of a part named
+--- Bass, in D minor: the roll opens it on F2, the middle of a bass.
+local BY_NAME = {
+  { keys = "I=84d2f2a<Esc>", want = "38@0+0.5 38@0.5+0.5 38@1+0.5 38@1.5+0.5 41@2+0.5 41@2.5+0.5 45@3+0.5 45@3.5+0.5" },
+  { keys = "I=4dFA<Esc>", want = "38@0+1 41@0+1 45@0+1" },
+  { keys = "I=4d<A-3><A-5>2.<Esc>", want = "38@0+1 41@0+1 45@0+1 38@1+1 41@1+1 45@1+1 38@2+1 41@2+1 45@2+1" },
+  { keys = "I=4b<Esc>", want = "46@0+1", why = "b in D minor is B flat, three letters above F2" },
+  { keys = "I=4d#e,<Esc>", want = "39@0+1 28@1+1" },
+  { keys = "I=4D<Esc>", want = "", said = "a capital or Alt and a digit adds to the last note: type its letter first" },
+  { keys = "I=4c'''''''C<Esc>", want = "120@0+1", said = "no C fits above C9: G9 is the highest note" },
+  { keys = "I=4c'''''''<A-8><Esc>", want = "120@0+1", said = "no interval of 8 fits above C9: G9 is the highest note" },
+  { keys = "I=16300c<Esc>", count = 256, said = "a count of the pencil is at most 256: 300 is cut to 256" },
+}
+
+test("step input: letters enter notes by name in the key, capitals and Alt digits add to the chord", function()
+  for i, row in ipairs(BY_NAME) do
+    fresh()
+    paw.ui.focus("arrange")
+    paw.harmony.set_key("D minor")
+    local part = paw.add_part({ name = "Bass" })
+    local clip = part:add_clip({ name = "riff", start = 0, length = 4 })
+    api.undo_checkpoint()
+    paw.ui.show("pianoroll")
+    paw.ui.focus("pianoroll")
+    roll:edit(clip)
+    roll:set_step(nil)
+    eq(roll.pitch, 41, "row " .. i .. ": an empty clip of a bass opens on F2")
+    T.input(row.keys)
+    if row.count then
+      eq(#clip:notes(), row.count, "row " .. i .. ": " .. row.keys)
+    else
+      eq(melody(clip), row.want, "row " .. i .. ": " .. row.keys .. (row.why and (": " .. row.why) or ""))
+    end
+    if row.said then
+      eq(T.said(row.said), true, "row " .. i .. ": the message")
+    else
+      T.input("u")
+      eq(melody(clip), "", "row " .. i .. ": one u takes the notes back")
+    end
+  end
+  local high = paw.add_part({ name = "Odd" })
+  high.meta = { range = { low = 72, high = 96 } }
+  roll:edit(high:add_clip({ name = "high", start = 0, length = 4 }))
+  eq(roll.pitch, 84, "an empty clip of a part whose own range has no C4 opens in its middle, C6")
+  T.input("I")
+  eq(
+    draw.label():match("· D minor · vel %w+ · from the keys$") ~= nil,
+    true,
+    "the title names the key and the source: " .. draw.label()
+  )
 end)
 
 -- Controls of the controller (paw.step.bind, :step.learn, :step.controls) ------

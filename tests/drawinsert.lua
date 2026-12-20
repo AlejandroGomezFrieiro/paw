@@ -86,6 +86,44 @@ test("a new note of i and a has the note length of the roll, and a count is its 
   end
 end)
 
+local VALUE_HELP = "= takes a note value: 1 2 4 8 16 32 64 128, then . for a dot or t for a triplet"
+
+--- Rows of `=` and a value typed with the real keys on an empty clip: the
+--- notes written, the note value of the roll after them, and the message.
+--- A row with `again` types `i<Esc>` at C4 on beat 2 after it: the next
+--- insert has the value too.
+local NOTE_VALUE = {
+  { keys = "i=8<CR><CR><Esc>", want = "60@0+0.5 60@0.5+0.5 60@1+0.5", value = 0.5 },
+  { keys = "i=8<Esc>", again = true, want = "60@0+0.5 60@2+0.5", value = 0.5 },
+  {
+    keys = "i=87.<Esc>",
+    want = "60@0+0.5 60@0.5+0.5 60@1+0.5 60@1.5+0.5 60@2+0.5 60@2.5+0.5 60@3+0.5 60@3.5+0.5",
+    value = 0.5,
+  },
+  { keys = "i=16<Esc>", want = "60@0+0.25", value = 0.25 },
+  { keys = "i=12.<Esc>", want = "60@0+4 60@4+4 60@8+4", value = 4 },
+  { keys = "i=8.<CR><Esc>", want = "60@0+0.75 60@0.75+0.75", value = 0.75 },
+  { keys = "i=7<CR><Esc>", want = "60@0+0.25 60@0.25+0.25", said = VALUE_HELP },
+  { keys = "i4<CR><Esc>", want = "60@0+0.25 60@0.25+0.25 60@0.5+0.25 60@0.75+0.25 60@1+0.25" },
+}
+
+test("= sets the note value of the roll, and the keys after the value do their own work", function()
+  T.after(function() roll:set_step(nil) end)
+  for i, row in ipairs(NOTE_VALUE) do
+    local clip = empty()
+    roll:set_step(nil)
+    T.input(row.keys)
+    if row.again then
+      roll:set(60, 2)
+      T.input("i<Esc>")
+    end
+    local what = "row " .. i .. ": " .. row.keys
+    eq(melody(clip), row.want, what)
+    eq(roll.length, row.value, what .. ": the note value of the roll")
+    if row.said then eq(T.said(row.said), true, what .. ": the message") end
+  end
+end)
+
 local ONE = { { pitch = 60, start = 0, length = 1 } }
 local LATER = { { pitch = 64, start = 2, length = 1 } }
 local TWO_C = { { pitch = 60, start = 0, length = 0.5 }, { pitch = 60, start = 0.5, length = 0.5 } }
