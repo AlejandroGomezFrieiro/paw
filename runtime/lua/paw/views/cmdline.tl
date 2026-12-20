@@ -76,6 +76,7 @@ local record M
   changed: function(find: boolean)
   open: function(opts: UiModule.InputOptions, on_submit: function(text: string))
   ask_key: function(prompt: string, on_key: function(key: string))
+  ask: function(text: string, choices: {UiModule.AskChoice}, on_answer: function(key: string))
   state: function(): Shown
   detach: function(): Prompt, string
   resume: function(state: Prompt, line: string)
@@ -384,6 +385,38 @@ function M.ask_key(prompt: string, take: function(key: string))
   asked.grab = paw.ui.grab(function(key: string) close(); take(key) end, close)
   paw.keymap.set_mode("c")
 end
+
+--- Ask a question that one key answers. The command row shows `question`
+--- and each choice: `Str Pad is frozen: unfreeze it? y unfreezes, n keeps
+--- it`. `on_answer` gets the key of the choice. `Esc` cancels, and any
+--- other key closes the question with a message: `on_answer` gets nil, and
+--- then the key does what it does, so that a command typed while the
+--- question showed runs, and `.` can repeat it. A question that an event
+--- handler or a timer asks while typed keys wait shows after them.
+---   paw.ui.ask("Replace it?", { { key = "y", does = "replaces it" }, { key = "n", does = "keeps it" } }, function(key) ... end)
+function M.ask(question: string, choices: {UiModule.AskChoice}, on_answer: function(key: string))
+  local words: {string} = {}
+  for i, choice in ipairs(choices) do
+    words[i] = choice.key .. " " .. choice.does
+  end
+  local function answer(key: string)
+    for _, choice in ipairs(choices) do
+      if choice.key == key then
+        return on_answer(key)
+      end
+    end
+    if key == "<Esc>" or key == "<C-c>" then
+      return on_answer(nil)
+    end
+    paw.notify("the question is closed: " .. question)
+    on_answer(nil)
+    paw.keymap.normal(key)
+  end
+  paw.ui.after_typed_ahead(function() M.ask_key(question .. " " .. table.concat(words, ", "), answer) end)
+end
+--- Ask a question that one key answers: `paw.ui.ask(text, choices, on_answer)`
+--- as `paw.cmdline.ask` asks it.
+paw.ui.ask = M.ask
 
 --- Where an anchored prompt is drawn now, `{ x, y }` in cells, or nil.
 local function anchored(a: Prompt): types.Point

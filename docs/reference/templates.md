@@ -22,7 +22,7 @@ The keys are on the local leader of the arrange view. The devices view has its o
 | Command | Effect |
 | --- | --- |
 | `:template` | Lists the templates of each kind, with the layer that each one comes from. |
-| `:template.save [words] [name]` | Saves the cursor part as a template. Without a name, paw asks for one. If you already have a template of that name, paw asks before it replaces it. |
+| `:template.save [words] [name]` | Saves the cursor part as a template. Without a name, paw asks for one. If you already have a template of that name, paw asks before it replaces it, and `y` replaces it. Another key saves nothing. |
 | `:template.insert [words] [name]` | Makes a copy of a template. Some of the name is enough when one template alone has it. Without a name, you choose from a list. |
 | `:template.keep [words] [name]` | Saves a template of paw, of an extension, of the project or one that an extension made for the cursor part as a template of your own. |
 | `:template.delete [words] [name]` | Deletes one of your templates (the file goes to the trash) or a template of the project (`u` takes it back). It takes the whole name only, so that `:template.delete Bas` does not delete `Bass`. paw does not delete the templates of paw or of an extension. |

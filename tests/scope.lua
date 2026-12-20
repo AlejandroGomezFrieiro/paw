@@ -886,7 +886,7 @@ test(":freeze and :unfreeze, and an edit to a frozen part asks to unfreeze it", 
   clip:set_notes({ { pitch = 70, start = 0, length = 1 } })
   T.settle()
   eq(T.screen(W, H):find("Keys is frozen: unfreeze it", 1, true) ~= nil, true, "asked")
-  keys("y<CR>")
+  keys("y")
   eq(paw.freeze.state(t), nil, "y: unfrozen")
   freeze_keys(":freeze Keys<CR>", t)
   eq(paw.freeze.state(t), "frozen", ":freeze by name")
@@ -1062,7 +1062,7 @@ test("an edit inside a frozen part makes it stale with the reason, K says so, an
     function() return T.screen(W, H):find("Drums is frozen: unfreeze it", 1, true) ~= nil end,
     "the question to unfreeze"
   )
-  keys("n<CR>")
+  keys("n")
   keys("<Space>dd")
   eq(paw.ui.focused, "arrange", "back in the arrange view")
   said = info()

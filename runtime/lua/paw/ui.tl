@@ -176,6 +176,12 @@ local record AskOptions
   parse: function(text: string): (number, string)
 end
 
+--- One answer of a question of `paw.ui.ask`: its key and what it does.
+local record AskChoice
+  key: string
+  does: string
+end
+
 --- What `paw.ui.page` takes besides the lines (paw/views/help.tl).
 local record PageOptions
   bottom: boolean
@@ -294,6 +300,7 @@ local record M
   type Layer = Layer
   type InputOptions = InputOptions
   type AskOptions = AskOptions
+  type AskChoice = AskChoice
   type PageOptions = PageOptions
   type Keybar = Keybar
   type Buf = Buf
@@ -410,6 +417,8 @@ local record M
   popup_overlays: function(width: integer, height: integer): {Overlay}
   --- Ask for a value on the command line (paw/views/cmdline.tl).
   ask_value: function(opts: AskOptions, set: function(value: number))
+  --- Ask a question that one key answers (paw/views/cmdline.tl).
+  ask: function(text: string, choices: {AskChoice}, on_answer: function(key: string))
   --- Show lines of text in a float (paw/views/help.tl).
   page: function(title: string, lines: {string | contracts.PageLine}, opts?: PageOptions)
 

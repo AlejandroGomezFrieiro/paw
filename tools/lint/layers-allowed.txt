@@ -28,7 +28,6 @@ paw.diagnostic>paw.views.arrange 1 a lower layer reads a higher one, to remove t
 paw.ex>paw.views.arrange 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.ex>paw.views.cmdline 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.export>paw.views.files 1 a lower layer reads a higher one, to remove through an event or a callback
-paw.external>paw.views.cmdline 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.formats>paw.help 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.formats>paw.ui 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.freeze>paw.ui 1 a lower layer reads a higher one, to remove through an event or a callback
