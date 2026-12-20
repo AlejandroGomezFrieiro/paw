@@ -258,6 +258,7 @@ impl Work<'_> {
                 run.quiet = None;
             }
         }
+        let took_events = !events.is_empty();
         let fall = self.block.meter_fall;
         if self.block.sleep && dev.rests() {
             let keyed = dev
@@ -312,6 +313,9 @@ impl Work<'_> {
         // reaches the fader, the meters or the master. The host's wet/dry
         // mix and bypass fade go around it.
         let ok = dev.process(ctx, &mut io);
+        if took_events {
+            self.shared.note_events(slot);
+        }
         dev.key = key;
         dev.outs = outs;
         if !ok {

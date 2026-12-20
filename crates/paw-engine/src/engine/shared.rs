@@ -61,6 +61,11 @@ pub struct Shared {
     /// Blocks each device slot has run (not slept through) since the engine
     /// was made. Only the thread that runs the slot's part writes it.
     pub(super) device_ran: Vec<AtomicU64>,
+    /// Whether each device slot processed events (notes, controllers,
+    /// program changes) since the kernel last asked. It is set after the
+    /// block that took them. Only the thread that runs the slot's part sets
+    /// it.
+    pub(super) device_events: Vec<AtomicBool>,
     /// The peak of each device slot's output, falling as a part's meter
     /// does. Only the thread that runs the slot's part writes it.
     pub(super) device_peaks: Vec<AtomicF32>,
@@ -103,6 +108,7 @@ impl Shared {
             shared_groups: AtomicU64::new(0),
             processed: AtomicU64::new(0),
             device_ran: (0..MAX_DEVICES).map(|_| AtomicU64::new(0)).collect(),
+            device_events: (0..MAX_DEVICES).map(|_| AtomicBool::new(false)).collect(),
             device_peaks: (0..MAX_DEVICES).map(|_| AtomicF32::new(0.0)).collect(),
             device_loudness: (0..MAX_DEVICES).map(|_| AtomicF32::new(crate::plan::LOUDNESS_FLOOR)).collect(),
             device_ns: (0..MAX_DEVICES).map(|_| AtomicU64::new(0)).collect(),
@@ -149,6 +155,18 @@ impl Shared {
         self.device_ran
             .get(slot.index())
             .map_or(0, |c| c.load(Relaxed))
+    }
+
+    /// Whether the device in `slot` took events since the last call: a note,
+    /// a controller or a program change, from a clip, a port or a state lane.
+    pub fn took_events(&self, slot: DeviceSlot) -> bool {
+        self.device_events.get(slot.index()).is_some_and(|e| e.swap(false, Relaxed))
+    }
+
+    pub(super) fn note_events(&self, slot: DeviceSlot) {
+        if let Some(events) = self.device_events.get(slot.index()) {
+            events.store(true, Relaxed);
+        }
     }
 
     /// The peak of the output of the device in `slot`, linear, the larger

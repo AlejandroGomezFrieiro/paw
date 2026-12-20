@@ -428,7 +428,6 @@ impl Session {
             // A device that stopped working has no state to give: the
             // project keeps the one it had, and its stop was told already.
             // One a state lane drives holds the lane's state, not its own.
-            // One that nobody used since its state was read holds that state.
             let owed = self.state_owed(id);
             let Some(live) = self.host.live.get_mut(&id) else {
                 continue;
@@ -622,6 +621,7 @@ impl Session {
     /// its own window changed.
     pub(super) fn scan_devices(&mut self) -> DeviceScan {
         let mut scan = DeviceScan::default();
+        let playing = self.play.playing;
         for (id, live) in &mut self.host.live {
             // Any device, built in or not, that panicked or put out NaN or
             // infinity: the engine has bypassed or silenced it.
@@ -682,7 +682,14 @@ impl Session {
             if controller.take_dirty() {
                 scan.window.dirty.insert(*id);
             }
-            let used = changes.iter().any(|c| c.edit) || scan.window.dirty.contains(id) || controller.editor_open();
+            let events = self
+                .engine.mirror
+                .map()
+                .device_slots()
+                .get(id)
+                .is_some_and(|&slot| self.engine.handle.shared.took_events(slot));
+            let busy = !changes.is_empty() || controller.gesture_held() || events || playing;
+            let used = busy || scan.window.dirty.contains(id) || controller.editor_open();
             if controller.gesture_held() {
                 scan.window.held.insert(*id);
             }
@@ -693,6 +700,7 @@ impl Session {
                 scan.changed.push(*id);
             }
             live.watch.touched |= used;
+            live.watch.idle &= !busy;
         }
         scan
     }
