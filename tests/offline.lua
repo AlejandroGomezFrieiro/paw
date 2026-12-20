@@ -114,7 +114,7 @@ test("six plugins that load at the same time are all made", function()
   end)
 end)
 
-test("a plugin that hangs while it is made is stopped and keeps its saved state", function()
+test("a plugin that hangs while it is made fails to load and keeps its saved state", function()
   local kind = sandboxed_limiter()
   if not kind then return "skipped: test plugins not found" end
   local path, gain, state = saved_limiter(kind, "hang")
@@ -134,9 +134,10 @@ test("a plugin that hangs while it is made is stopped and keeps its saved state"
     paw.off(handler)
     eq(stopped[1].device, fx.id, "device.stopped names it")
     eq(stopped[1].loading, true, "while it was loading")
-    eq(stopped[1].reason:find("did not answer") ~= nil, true, "and says why: " .. stopped[1].reason)
+    eq(stopped[1].reason:find("did nothing for", 1, true) ~= nil, true, "and says why: " .. stopped[1].reason)
+    eq(stopped[1].cause, { kind = "hung", step = "make" }, "the cause: it hung while it was made")
     local d = fx:get()
-    eq(d.status, "stopped", "the device is stopped")
+    eq({ d.status, d.missing, d.why }, { "failed", false, stopped[1].reason }, "the device failed and says why")
     local after = paw.project.save(T.scratch .. "/hang-after")
     eq(saved_states(after)[2], state, "saved when stopped: the state is kept")
     local stopped_peak = render({ tail = 0.2 }).peak
@@ -144,7 +145,7 @@ test("a plugin that hangs while it is made is stopped and keeps its saved state"
     eq(said:find("did not load", 1, true), nil, "the render loads its own copy of the plugin: " .. said)
     -- Once the plugin behaves, a restart brings it in with its state.
     fx:restart()
-    eq(fx:get().status ~= "stopped", true, "restarting starts it again")
+    eq(fx:get().status ~= "failed", true, "restarting starts it again")
     T.until_(function() return fx:get().status == "running" end, "the plugin to be made again")
     eq(fx.params[gain.key], gain.min, "with what the project had of it")
     eq(render({ tail = 0.2 }).peak, stopped_peak, "the render of the stopped plugin had the plugin in it")
@@ -344,7 +345,7 @@ test("a plugin that could not be loaded is opened offline next time, until it lo
     paw.open(path)
     local fx = paw.parts()[1]:devices()[2]
     hang_while_made(fx)
-    T.until_(function() return fx:get().status == "stopped" end, "the plugin that hangs to fail to load")
+    T.until_(function() return fx:get().status == "failed" end, "the plugin that hangs to fail to load")
     eq(#paw.loading.suggested(path), 1, "and is remembered")
     eq(io.open(paw.loading.project_dir(path) .. "/plugins.json") ~= nil, true, "in the project's state directory")
     eq(api.project_read(path).parts[1].devices[2].offline, nil, "not in the project")
@@ -359,6 +360,156 @@ test("a plugin that could not be loaded is opened offline next time, until it lo
     fresh()
     paw.open(path)
     eq(paw.parts()[1]:devices()[2]:get().status ~= "offline", true, "so the next open loads it")
+  end)
+end)
+
+test("a plugin whose file is gone fails to load as not found, apart or at once, and is not remembered", function()
+  local built = os.getenv("PAW_TEST_STUB")
+  if not sandboxed_limiter() or not built or not io.open(built) then return "skipped: test plugins not found" end
+  fresh()
+  local dir = T.scratch .. "/gone-stub"
+  os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
+  paw.plugins.add_dir(dir, "stubs")
+  T.after(function() paw.plugins.remove_dir(dir) end)
+  paw.add_part({ name = "Stub" }):add_device("clap:dev.paw.stub")
+  local path = paw.project.save(T.scratch .. "/gone-stub-project")
+  os.remove(dir .. "/stub.clap")
+  local ways = { apart = apart, ["at once"] = function(fn) return fn() end }
+  for way, run in pairs(ways) do
+    run(function()
+      fresh()
+      paw.open(path)
+      local fx = paw.parts()[1]:devices()[1]
+      T.until_(function() return fx:get().status == "failed" end, way .. ": the plugin with no file to fail to load")
+      eq(fx:get().cause, { kind = "not_found" }, way .. ": the cause, its file is not there")
+      eq(#paw.loading.suggested(path), 0, way .. ": not remembered as a plugin that fails")
+    end)
+  end
+end)
+
+--- A saved project with a limiter on each of two parts: its path.
+local function two_limiters(kind, name)
+  fresh()
+  T.tone("one", 2):add_device(kind)
+  T.tone("two", 2):add_device(kind)
+  return paw.project.save(T.scratch .. "/" .. name)
+end
+
+--- The text of the messages after the `n` first ones.
+local function said_after(n)
+  local out = {}
+  for i = n + 1, #paw.ui.messages() do
+    out[#out + 1] = paw.ui.messages()[i].text
+  end
+  return out
+end
+
+test(":plugins.restart restarts the devices that did not load, and says when they run", function()
+  local kind = sandboxed_limiter()
+  if not kind then return "skipped: test plugins not found" end
+  local path = two_limiters(kind, "restart")
+  return apart(function()
+    fresh()
+    paw.open(path, { all_online = true })
+    local devices = { paw.parts()[1]:devices()[2], paw.parts()[2]:devices()[2] }
+    for _, fx in ipairs(devices) do
+      hang_while_made(fx)
+    end
+    T.until_(
+      function() return devices[1]:get().status == "failed" and devices[2]:get().status == "failed" end,
+      "both plugins to fail to load"
+    )
+    local before = #paw.ui.messages()
+    T.keys(":plugins.restart<CR>")
+    eq(said_after(before), { "restarting 2 stopped devices: they load in the background" }, "the first message")
+    T.until_(
+      function() return devices[1]:get().status == "running" and devices[2]:get().status == "running" end,
+      "both plugins to run"
+    )
+    eq(said_after(before)[2], "2 devices are running again", "one message at the end")
+    before = #paw.ui.messages()
+    T.keys(":plugins.restart<CR>")
+    eq(said_after(before), { "no device has stopped" }, "with none stopped")
+  end)
+end)
+
+test("the status line counts the loads after an open, and one message ends them", function()
+  local kind = sandboxed_limiter()
+  if not kind then return "skipped: test plugins not found" end
+  local path = two_limiters(kind, "progress")
+  return apart(function()
+    fresh()
+    paw.open(path, { all_online = true })
+    local devices = { paw.parts()[1]:devices()[2], paw.parts()[2]:devices()[2] }
+    for _, fx in ipairs(devices) do
+      api.device_call(fx.id, "sandbox.hold")
+    end
+    T.settle()
+    local before = #paw.ui.messages()
+    api.device_call(devices[1].id, "sandbox.release")
+    T.until_(function() return devices[1]:get().status == "running" end, "the first plugin to be made")
+    eq(T.screen():find("loading 1/2", 1, true) ~= nil, true, "the status line shows the loads")
+    api.device_call(devices[2].id, "sandbox.release")
+    T.until_(function() return devices[2]:get().status == "running" end, "the second plugin to be made")
+    eq(said_after(before), { "2 devices are ready (0 s)" }, "one message when the last load ends")
+    eq(T.screen():find("loading", 1, true), nil, "and the count is gone")
+  end)
+end)
+
+test("the count of the loads ends when their devices go: another project, or the last one removed", function()
+  local kind = sandboxed_limiter()
+  if not kind then return "skipped: test plugins not found" end
+  local path = two_limiters(kind, "dropped")
+  fresh()
+  local empty = paw.project.save(T.scratch .. "/dropped-empty")
+  local function held_open()
+    paw.open(path, { all_online = true })
+    local devices = { paw.parts()[1]:devices()[2], paw.parts()[2]:devices()[2] }
+    for _, fx in ipairs(devices) do
+      api.device_call(fx.id, "sandbox.hold")
+    end
+    T.settle()
+    return devices
+  end
+  return apart(function()
+    fresh()
+    held_open()
+    T.contains(T.screen(), "loading 0/2", "the loads of the first project")
+    T.keys(":edit " .. empty .. "<CR>")
+    eq(T.screen():find("loading", 1, true), nil, "a project with no load has no count")
+    local devices = held_open()
+    api.device_call(devices[1].id, "sandbox.release")
+    T.until_(function() return devices[1]:get().status == "running" end, "the first plugin to be made")
+    T.contains(T.screen(), "loading 1/2", "one of two")
+    local before = #paw.ui.messages()
+    paw.ui.focus("arrange")
+    paw.cursor.set_part(paw.parts()[2])
+    T.keys("<Space>ddwx")
+    eq(#paw.parts()[2]:devices(), 1, "x removes the plugin that loads")
+    eq(T.screen():find("loading", 1, true), nil, "and the count ends")
+    eq(table.concat(said_after(before), "\n"):find("ready", 1, true), nil, "with no message")
+  end)
+end)
+
+test("a restart while the loads of an open run joins their count and their message", function()
+  local kind = sandboxed_limiter()
+  if not kind then return "skipped: test plugins not found" end
+  local path = two_limiters(kind, "joined")
+  return apart(function()
+    fresh()
+    paw.open(path, { all_online = true })
+    local devices = { paw.parts()[1]:devices()[2], paw.parts()[2]:devices()[2] }
+    hang_while_made(devices[1])
+    api.device_call(devices[2].id, "sandbox.hold")
+    T.until_(function() return devices[1]:get().status == "failed" end, "the first plugin to fail to load")
+    local before = #paw.ui.messages()
+    T.keys(":plugins.restart<CR>")
+    eq(said_after(before), { "restarting 1 stopped device: it loads in the background" }, "the restart")
+    T.until_(function() return devices[1]:get().status == "running" end, "the restarted plugin to run")
+    T.contains(T.screen(), "loading 1/2", "counted once, with the loads of the open")
+    api.device_call(devices[2].id, "sandbox.release")
+    T.until_(function() return devices[2]:get().status == "running" end, "the second plugin to be made")
+    eq(said_after(before)[2]:match("^2 devices are ready %("), "2 devices are ready (", "the message of the open")
   end)
 end)
 

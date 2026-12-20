@@ -130,7 +130,8 @@ Each plugin runs in a helper process, which is the `paw` program started again.
 - The audio thread waits for a plugin for about the time of one block, so a slow plugin costs its own part a block of sound and does not cause a dropout for all parts. The notes and controllers of that block are not lost, because the plugin gets them at the start of the next block that it takes.
 - A plugin that gives no block for two seconds has hung, and paw stops it and reports it as a crash.
 - A render waits for a block of a plugin for 20 seconds at most, one time, and after that the render continues without the plugin and says so.
-- Each other request has a time limit, and if a plugin hangs while paw makes it or saves its state, paw stops it and reports it.
+- While a plugin loads, paw watches the processor time and the disk reads of its helper and of the processes that the helper starts. If they don't move for 45 seconds, the plugin has hung, and paw stops it and says in which step: while paw made it, or while it loaded its state. A load that goes on for 10 minutes stops too.
+- Each other request has a time limit, and if a plugin hangs while paw saves its state, paw stops it and reports it.
 - `--plugins-in-process` (or `PAW_PLUGIN_SANDBOX=0`) loads the plugins into paw itself, which removes the cost of the transfer and also removes the protection.
 
 ## Status of a device
@@ -141,16 +142,31 @@ Each plugin runs in a helper process, which is the `paw` program started again.
 | --- | --- |
 | `running` | The device plays. |
 | `loading` | The helper makes the device. An instrument is silent and an effect lets the sound through. |
-| `stopped` | The device crashed, hung, failed to load, or took longer than 45 seconds to load. The message gives the reason. |
+| `failed` | The plugin did not load. `why` gives the reason in words, and `cause` gives it as a table. |
+| `stopped` | The plugin loaded and then crashed or hung. `stopped` gives the reason. |
 | `offline` | The device is set offline. paw does not make it. |
 | `missing` | The plugin is not installed. |
+
+`cause.kind` of a device that failed has one of the values in this table.
+
+| `cause.kind` | Meaning | Other fields |
+| --- | --- | --- |
+| `hung` | The plugin did nothing for 45 seconds, or loaded for 10 minutes. | `step`: `make` or `state` |
+| `crashed` | The helper of the plugin ended. | `signal` or `code` |
+| `refused` | The plugin said that it can't load, for example with no license. | `words`: what the plugin said |
+| `not_found` | The plugin file is not there any more. | |
+| `broken` | paw could not start the helper, or did not understand it. | `words` |
 
 ### Load in the background
 
 - When a project opens or you add a plugin, the device shows immediately, with the status `loading`, and its helper makes it, four plugins at a time.
-- When the plugin is ready, it gets its saved state, and paw sends the event `device.ready`.
-- `:device.restart` tries a stopped device again.
-- A device with the status `loading` or `stopped` keeps the state that it had when the project opened, and a save writes that state back with no change.
+- The plugins load in the order that the song needs them. Effects load first, then the instruments of the part under the cursor, then the instruments of the parts that play next from the playhead, then the parts that play nothing after the playhead, and the muted parts last. When you start to play, the plugins that wait take the order again from the playhead.
+- When the plugin is ready, it gets its saved state, and paw sends the event `device.ready`. The events `device.ready` and `device.stopped` give in `left` the count of plugins that still wait or load.
+- After a project opens, the status line shows the loads as `loading 12/30`, and one message says the result when the last ends: `30 devices are ready (41 s)`, or `28 devices are ready, 2 stopped: :plugins.restart tries them again, :copen lists why`. When you open another project, or remove the devices that still load, the count ends with no message.
+- `:device.restart` tries a device that failed or stopped again.
+- `:plugins.restart` (`paw.plugins.restart()` in Lua) restarts each device of the project that failed or stopped, and says `restarting 9 stopped devices: they load in the background`. When the last of them ends, one message says `9 devices are running again`, or `7 devices are running again, 2 stopped again: :copen lists why`. While the plugins of an open still load, the restarted devices join that count, and the one message of the open says the result. With no such device, it says `no device has stopped`. It is not an undo step.
+- [The quickfix list](quickfix.md) has an entry for each device that failed, with the reason.
+- A device with the status `loading`, `failed` or `stopped` keeps the state that it had when the project opened, and a save writes that state back with no change.
 - A render loads its own copy of each plugin in the background, and it plays when each copy is ready. It refuses to start if paw cannot make a copy, and names the device. See [Before a file plays](export.md#before-a-file-plays).
 - A script run with `-l` waits for each plugin that it adds, unless it calls `paw.api.load_apart(true)`.
 
@@ -168,6 +184,7 @@ paw does not make an offline device, so it has no process and no sound, and the 
 | `device:set_offline(true)` | The same in Lua. |
 | the plug button on the card of a plugin | The same in the graphical window. An offline card says so, and has an Online button. |
 | `:plugins.online` | Set every offline device online. |
+| `:plugins.restart` | Restart each device that failed to load or stopped. |
 | `:plugins.offline` | Set every plugin offline, which means CLAP, LV2 and VST3 plugins and devices written in Lua. |
 
 To open a project with its plugins offline, use one of the ways in this table.
@@ -183,7 +200,7 @@ The ways above also set the devices written in Lua offline, because they run cod
 
 ### Plugins that failed to load
 
-If a plugin fails or hangs while a project opens, paw records the failure. The record is next to the other state of the project (`$XDG_STATE_HOME/paw/projects/`), not in the project file. The next time that the project opens, that plugin is offline and a message says so, and `:edit song online` opens the project with all its plugins. When the plugin loads, paw forgets the failure.
+If a plugin hangs, crashes or refuses while a project opens, paw records the failure. A plugin whose file is gone, or a fault of paw, is not recorded. The record is next to the other state of the project (`$XDG_STATE_HOME/paw/projects/`), not in the project file. The next time that the project opens, that plugin is offline and a message says so, and `:edit song online` opens the project with all its plugins. When the plugin loads, paw forgets the failure.
 
 ## Attachments and ARA
 

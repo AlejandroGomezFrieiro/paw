@@ -88,17 +88,21 @@ functions! {
     /// that entry of the table. paw still reads the whole device, but makes
     /// only that entry into Lua, where the whole table lists each parameter
     /// twice. An entry that the project keeps (`kind`, `part`, `meta`) does
-    /// not bring the engine up to date, so it is much quicker.
+    /// not bring the engine up to date, so it is much quicker. The entry
+    /// `status` is read without the rest of the device.
     /// @type function(id: integer): types.Device
     fn device_get(lua, sh, id: Id, key: Option<String>) -> Raw {
         if !key.as_deref().is_some_and(is_project_entry) {
             sh.session.borrow_mut().flush();
         }
         let session = sh.session.borrow();
-        let view = session.device_view(id).lua()?;
-        match key {
-            Some(key) => field_to_lua(lua, |lua| view.field(&key, lua)),
-            None => to_lua(lua, &view),
+        match key.as_deref() {
+            Some("status") => to_lua(lua, &session.device_status(id).lua()?),
+            Some(key) => {
+                let view = session.device_view(id).lua()?;
+                field_to_lua(lua, |lua| view.field(key, lua))
+            }
+            None => to_lua(lua, &session.device_view(id).lua()?),
         }
         .map(Raw)
     }

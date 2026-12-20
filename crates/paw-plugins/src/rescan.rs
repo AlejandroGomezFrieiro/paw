@@ -23,10 +23,10 @@ struct Unknown {
 /// a name) those whose file name or plugin names contain it. All plugins
 /// are then registered again, in helper processes where those are used,
 /// with the kinds that a new start gives them: a plugin that is not found
-/// again has no kind any more. The register starts from no plugin kind, as
-/// a helper process does: a kind of the last scan that stayed would take
+/// again has no kind any more. The register starts from no plugin kind,
+/// as a new start does: a kind of the last scan that stayed would take
 /// the name of a VST3 plugin, and the plugin would come back as
-/// `vst3:<name> (2)`, a kind that no helper knows.
+/// `vst3:<name> (2)`.
 ///
 /// The look reads files only when a helper process can read them. Without
 /// one, a file is loaded into this process, which only the main thread
@@ -74,9 +74,7 @@ impl paw_engine::PluginRescan for Rescan {
         let mut cache = Cache::load(self.cache_file.as_deref());
         cache.answers.extend(self.answers);
         registry.unregister_where(|info| info.format.is_plugin());
-        let notes = crate::register_with(registry, cache, &self.dirs, |_| {});
-        sandbox::wrap(registry, &self.dirs);
-        notes
+        crate::register_with(registry, cache, &self.dirs, |_| {})
     }
 }
 

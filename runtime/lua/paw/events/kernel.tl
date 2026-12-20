@@ -61,6 +61,15 @@ local record kernel
       id: integer
       part: integer
       name: string
+      --- How many devices still wait or load after this one.
+      left: integer
+   end
+
+   --- Loads that ended with no answer: their devices went, or the engine
+   --- started again.
+   record LoadsDropped is Payload
+      --- How many devices still wait or load.
+      left: integer
    end
 
    --- A device that stopped (`reason`; `loading` when it never started) or
@@ -71,6 +80,12 @@ local record kernel
       name: string
       reason: string
       loading: boolean
+      --- Why a load failed, as a kind with its fields; nil for a device that
+      --- stopped after it ran.
+      cause: types.LoadCause
+      --- How many devices still wait or load after this one; nil for a
+      --- device that stopped after it ran.
+      left: integer
    end
 
    --- A running device that took on a state given to it (a snapshot, a
@@ -467,6 +482,7 @@ local record kernel
    device_removed: events.Event<Item>
    device_ready: events.Event<DeviceReady>
    device_stopped: events.Event<DeviceTrouble>
+   device_loads_dropped: events.Event<LoadsDropped>
    device_invalid: events.Event<DeviceTrouble>
    device_state_applied: events.Event<StateApplied>
    param_touched: events.Event<ParamTouched>
@@ -536,6 +552,7 @@ kernel.device_changed = events.event("device.changed")
 kernel.device_removed = events.event("device.removed")
 kernel.device_ready = events.event("device.ready")
 kernel.device_stopped = events.event("device.stopped")
+kernel.device_loads_dropped = events.event("device.loads_dropped")
 kernel.device_invalid = events.event("device.invalid")
 kernel.device_state_applied = events.event("device.state_applied")
 kernel.param_touched = events.event("param.touched")

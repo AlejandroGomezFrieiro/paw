@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::Result;
-use paw_engine::device::{Instance, Starting};
+use paw_engine::device::{Instance, LoadCause, LoadFailure, LoadStep, Starting};
 use paw_engine::Msg;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -117,7 +117,7 @@ pub(crate) enum Load {
     Queued,
     Starting(Box<dyn Starting>),
     Made,
-    Failed(String),
+    Failed(LoadFailure),
 }
 
 impl Load {
@@ -126,7 +126,7 @@ impl Load {
             Self::Queued => State::Waiting,
             Self::Starting(_) => State::Working,
             Self::Made => State::Met,
-            Self::Failed(why) => State::Failed(why.clone()),
+            Self::Failed(failure) => State::Failed(failure.words.clone()),
         }
     }
 }
@@ -269,7 +269,7 @@ impl Preparation {
                         made.push((*id, instance));
                         *load = Load::Made;
                     }
-                    Err(err) => *load = Load::Failed(format!("{err:#}")),
+                    Err(failure) => *load = Load::Failed(failure),
                 }
             }
         }
@@ -359,7 +359,8 @@ impl Preparation {
             if of_kind && entry.state.open() {
                 entry.state = State::Failed(why.clone());
                 if let Need::Device(id) = entry.need {
-                    self.loads.insert(id, Load::Failed(why.clone()));
+                    let cause = LoadCause::Hung { step: LoadStep::Make };
+                    self.loads.insert(id, Load::Failed(LoadFailure { cause, words: why.clone() }));
                 }
             }
         }

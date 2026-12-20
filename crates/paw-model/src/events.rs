@@ -98,6 +98,16 @@ pub struct DeviceReady {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<Id>,
     pub name: String,
+    /// How many devices still wait or load after this one.
+    pub left: usize,
+}
+
+/// Loads that ended with no answer: their devices went, or the engine
+/// started again.
+#[derive(Debug, Clone, Serialize)]
+pub struct LoadsDropped {
+    /// How many devices still wait or load.
+    pub left: usize,
 }
 
 /// A device that stopped (`reason`; `loading` when it never started) or
@@ -111,6 +121,15 @@ pub struct DeviceTrouble {
     pub reason: Option<String>,
     #[serde(skip_serializing_if = "crate::model::serde_util::is_default")]
     pub loading: bool,
+    /// Why a load failed, as a kind with its fields; nil for a device that
+    /// stopped after it ran.
+    /// @type types.LoadCause
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cause: Option<paw_types::load::LoadCause>,
+    /// How many devices still wait or load after this one; nil for a
+    /// device that stopped after it ran.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left: Option<usize>,
 }
 
 /// A running device that took on a state given to it (a snapshot, a
@@ -707,6 +726,8 @@ pub enum KernelEvent {
     DeviceReady(DeviceReady),
     #[serde(rename = "device.stopped")]
     DeviceStopped(DeviceTrouble),
+    #[serde(rename = "device.loads_dropped")]
+    DeviceLoadsDropped(LoadsDropped),
     #[serde(rename = "device.invalid")]
     DeviceInvalid(DeviceTrouble),
     #[serde(rename = "device.state_applied")]
@@ -822,7 +843,7 @@ impl KernelEvent {
             E::DeviceRemoved(item) => ("device.removed", item),
             E::Changed(_) | E::ProjectChanged(_) | E::ProjectLoaded(_) | E::ProjectSaved(_) | E::PartAdded(_) |
             E::PartChanged(_) | E::PartRemoved(_) | E::PartMoved(_) | E::PartCopied(_) | E::ChainCopied(_) |
-            E::ClipCopied(_) | E::NestCopied(_) | E::CueChanged(_) | E::Rippled(_) | E::DeviceReady(_) | E::DeviceStopped(_) |
+            E::ClipCopied(_) | E::NestCopied(_) | E::CueChanged(_) | E::Rippled(_) | E::DeviceReady(_) | E::DeviceStopped(_) | E::DeviceLoadsDropped(_) |
             E::DeviceInvalid(_) | E::DeviceStateApplied(_) | E::ParamTouched(_) | E::TransportChanged(_) |
             E::TransportPlay(_) | E::TransportStop(_) | E::TransportSeek(_) | E::TransportRecord(_) |
             E::TransportRecorded(_) | E::TransportLost(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |

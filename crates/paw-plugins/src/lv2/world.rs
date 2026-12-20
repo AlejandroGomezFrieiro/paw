@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::ptr;
 use std::sync::{Arc, OnceLock};
 
-use paw_engine::{DeviceFormat, ParamInfo, Registry};
+use paw_engine::{DeviceFormat, DeviceInfo, ParamInfo, Registry};
 use lilv_sys::*;
 
 use super::*;
@@ -341,13 +341,10 @@ pub(crate) fn scan(
     for plugin in found.plugins {
         let uri = plugin.id.clone();
         let info = plugin.device_info(format!("lv2:{uri}"), DeviceFormat::Lv2);
-        registry.register(std::rc::Rc::new(Lv2Factory {
-            info,
-            uri,
-            plugin: OnceLock::new(),
-            folders: folders.clone(),
-            libraries: dirs.libraries.clone(),
-        }));
+        let source = crate::PluginSource::Lv2 { uri, folders: folders.to_vec() };
+        if let Some(factory) = crate::sandbox::plugin_factory(info, source, dirs) {
+            registry.register(factory);
+        }
     }
     if found.skipped > 0 {
         notes.push(format!(
@@ -355,6 +352,23 @@ pub(crate) fn scan(
             found.skipped
         ));
     }
+}
+
+/// The factory of the LV2 plugin `uri`, which the lilv world of `folders`
+/// finds when it is first used.
+pub(crate) fn factory(
+    info: DeviceInfo,
+    uri: &str,
+    folders: Arc<[PathBuf]>,
+    dirs: &crate::PluginDirs,
+) -> std::rc::Rc<dyn paw_engine::DeviceFactory> {
+    std::rc::Rc::new(Lv2Factory {
+        info,
+        uri: uri.into(),
+        plugin: OnceLock::new(),
+        folders,
+        libraries: dirs.libraries.clone(),
+    })
 }
 
 /// Load every bundle with lilv and list the plugins this host can run.

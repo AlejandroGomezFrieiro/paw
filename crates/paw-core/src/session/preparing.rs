@@ -4,9 +4,8 @@
 //! has: the sounds, the loads that a test holds, the factories of the
 //! devices, the jobs and the context of a sync.
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
-use paw_engine::{MAX_BLOCK, Msg};
+use paw_engine::Msg;
+use paw_engine::device::{LoadFailure, StartTest};
 
 use super::Session;
 use super::deadline::{Deadline, LOAD_WAIT, SOUND_WAIT};
@@ -71,21 +70,14 @@ impl Session {
     /// with the saved state of the span's copy.
     fn start_span_load(&self, preparation: &Preparation, id: Id) -> Load {
         let Some(device) = preparation.project.device(id) else {
-            return Load::Failed("it is not in the project".into());
-        };
-        let Some(factory) = self.host.registry.get(&device.kind) else {
-            return Load::Failed(format!("`{}` is not installed", device.kind));
-        };
-        let state = match device.state.as_deref().map(|text| BASE64.decode(text)).transpose() {
-            Ok(state) => state,
-            Err(err) => return Load::Failed(format!("its saved state is not base64: {err}")),
+            return Load::Failed(LoadFailure::broken("it is not in the project"));
         };
         let jobs = LoadJobs::new(self.clock.jobs.clone(), self.clock.bell.bell(preparation.bell));
         #[expect(clippy::cast_precision_loss, reason = "a sample rate")]
         let rate = preparation.sample_rate as f32;
-        match factory.start(rate, MAX_BLOCK, state, Default::default(), &jobs) {
-            Some(starting) => Load::Starting(starting),
-            None => Load::Failed("it cannot be made apart".into()),
+        match self.begin_load(device, rate, StartTest::default(), &jobs) {
+            Ok(starting) => Load::Starting(starting),
+            Err(failure) => Load::Failed(failure),
         }
     }
 
@@ -203,10 +195,10 @@ mod tests {
     }
 
     /// A device made apart whose start has its answer at once.
-    struct Answered(Option<Result<Instance>>);
+    struct Answered(Option<Result<Instance, LoadFailure>>);
 
     impl Starting for Answered {
-        fn poll(&mut self) -> Option<Result<Instance>> {
+        fn poll(&mut self) -> Option<Result<Instance, LoadFailure>> {
             self.0.take()
         }
 
@@ -231,7 +223,7 @@ mod tests {
         }
         fn start(&self, _: f32, _: usize, _: Option<Vec<u8>>, _: StartTest, jobs: &dyn Spawner) -> Option<Box<dyn Starting>> {
             let outcome = match self.1 {
-                Some(why) => Err(anyhow::anyhow!(why)),
+                Some(why) => Err(LoadFailure::broken(why)),
                 None => Ok(Instance { device: Box::new(Silent), controller: None }),
             };
             jobs.wake();

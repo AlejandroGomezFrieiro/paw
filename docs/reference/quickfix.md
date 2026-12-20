@@ -15,7 +15,7 @@ paw keeps one list, called Problems, and adds entries when something goes wrong,
 - the diagnostics worse than a hint, with those of language servers and of the mix diagnostics. `:set qf_diagnostics=error` keeps only errors, and `off` none.
 - renders that go over full scale, that are louder than `render_loudest` (-9 LUFS), or that fail.
 - sound files that are not there.
-- plugins that stopped, that gave numbers that are not valid, or that are not installed.
+- plugins that did not load, that stopped, that gave numbers that are not valid, or that are not installed. An entry of a plugin that did not load gives the reason, and its fix starts the plugin again.
 - plugin files that a scan could not use.
 
 The other places keep their entries too: the marks, `]d`, `:diagnostics`,

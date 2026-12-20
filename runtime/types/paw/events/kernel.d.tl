@@ -38,6 +38,11 @@ local record kernel
       id: integer
       part: integer
       name: string
+      left: integer
+   end
+
+   record LoadsDropped is Payload
+      left: integer
    end
 
    record DeviceTrouble is Payload
@@ -46,6 +51,8 @@ local record kernel
       name: string
       reason: string
       loading: boolean
+      cause: types.LoadCause
+      left: integer
    end
 
    record StateApplied is Payload
@@ -329,6 +336,7 @@ local record kernel
    device_removed: events.Event<Item>
    device_ready: events.Event<DeviceReady>
    device_stopped: events.Event<DeviceTrouble>
+   device_loads_dropped: events.Event<LoadsDropped>
    device_invalid: events.Event<DeviceTrouble>
    device_state_applied: events.Event<StateApplied>
    param_touched: events.Event<ParamTouched>

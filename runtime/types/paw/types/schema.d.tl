@@ -128,6 +128,7 @@ local record schema
     "running"
     "stopped"
     "loading"
+    "failed"
     "offline"
     "missing"
   end
@@ -291,6 +292,20 @@ local record schema
   enum LayoutDir
     "v"
     "h"
+  end
+
+  enum LoadCauseKind
+    "hung"
+    "crashed"
+    "refused"
+    "not_found"
+    "broken"
+  end
+
+  --- The step of a load that a device was in.
+  enum LoadStep
+    "make"
+    "state"
   end
 
   --- What a window of the roll shows of the modifier stack of its clips
@@ -1979,6 +1994,9 @@ local record schema
   --- A device on a part.
   record Device
     bypass: boolean
+    --- Why its load failed, as a kind with its fields; nil unless
+    --- `status` is `failed`.
+    cause: LoadCause
     --- Whether its own window shows; nil for a device with no window.
     editor: EditorState
     format: string
@@ -1990,7 +2008,7 @@ local record schema
     index: integer
     kind: string
     meta: base.Meta
-    --- Not running: not installed, not made yet, or made and gone.
+    --- The kind is not installed on this machine.
     missing: boolean
     name: string
     offline: boolean
@@ -2012,12 +2030,14 @@ local record schema
     sidechain: integer
     sidechain_pre: boolean
     status: DeviceStatus
-    --- Why the device has stopped working, for a plugin that crashed, hung
-    --- or could not be made.
+    --- Why the device stopped working after it ran: a plugin that
+    --- crashed or hung.
     stopped: string
     --- The node of the chain of its part that it listens to: a tap. A tap
     --- comes before a side-chain from a part.
     tap: TapView
+    --- Why its load failed, in words; nil unless `status` is `failed`.
+    why: string
   end
 
   record DeviceCallData
@@ -3319,6 +3339,16 @@ local record schema
     position: number
     take: integer
     xruns: integer
+  end
+
+  --- Why a device made apart did not start, as a kind with its fields: the
+  --- messages, the problems list and the memory of failed loads read it.
+  record LoadCause
+    code: integer
+    kind: LoadCauseKind
+    signal: integer
+    step: LoadStep
+    words: string
   end
 
   --- The files of the log, for `:log`. Each is `None` in a run with no file.
@@ -7203,6 +7233,8 @@ local record schema
     type LangProblemKind = LangProblemKind
     type LangVerb = LangVerb
     type LayoutDir = LayoutDir
+    type LoadCauseKind = LoadCauseKind
+    type LoadStep = LoadStep
     type Look = Look
     type MarkPlace = MarkPlace
     type MemberShape = MemberShape
@@ -7438,6 +7470,7 @@ local record schema
     type LayoutShare = LayoutShare
     type Line = Line
     type LiveFrame = LiveFrame
+    type LoadCause = LoadCause
     type LogFiles = LogFiles
     type LostSound = LostSound
     type LuaDeviceError = LuaDeviceError
