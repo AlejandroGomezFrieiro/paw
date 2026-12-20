@@ -44,6 +44,14 @@ The words of what a clip can do are `fade`, `stretch`, `pitch`, `formants` and `
 paw.command("clip.tidy", function(ctx) tidy(ctx.clip) end, { needs = { clip = "notes" } })
 ```
 
+### The words a command reads
+
+The `args` option names what a command reads after its name, in the form that `:help` shows: `[length] [by=N]`. A word with `=` is a named argument, another word is a positional one, and `...` stands for any number of positional words. When a typed command line has a word that `args` does not name, paw shows a warning such as `clip.resize does not read to=2: it takes [length] [by=N]; nothing changed`, and the command doesn't run. A command without `args` reads any word.
+
+```lua
+paw.command("clip.resize", resize, { args = "[length] [by=N]", desc = "..." })
+```
+
 ### Completion of arguments
 
 The `complete` option says what the arguments complete to on the command line, and it takes one of these values:

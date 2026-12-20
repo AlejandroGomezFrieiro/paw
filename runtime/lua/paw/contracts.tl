@@ -3106,6 +3106,12 @@ local record contracts
     range: boolean
     ext: string
     adjust: {AdjustParam}
+    --- What the command reads after its name, as `:help` shows it:
+    --- `"[length] [by=N]"`. A word with `=` is a named argument, another
+    --- word is a positional one, and `...` stands for any number more. A
+    --- command line with a word that `args` does not name gives a warning,
+    --- and the command does not run.
+    args: string
     --- The key, or the keys, that run the command. paw maps each one with
     --- the `hint` or the `desc` of the command, as `paw.keymap.set` does.
     key: string | {string}

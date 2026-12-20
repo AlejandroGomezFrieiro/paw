@@ -7,7 +7,7 @@ The limits page lists what paw does not do, and the known limits of what it does
 ## Edit and undo
 
 - The undo steps share the notes of a clip in runs of a few hundred, but they do not share its controller moves, so a step that changes a clip keeps a full copy of its controller moves. The engine plays a changed clip again from all its notes, so an edit or an undo on a clip of 200,000 notes takes some milliseconds to reach the engine.
-- A MIDI clip has its own length, so when you delete its last notes, the clip does not become shorter. `:clip.resize`, or a drag on its end, changes the length.
+- A MIDI clip has its own length, so when you delete its last notes, the clip does not become shorter. `:clip.resize 16` makes it 16 beats long, and a drag on its end changes the length too.
 - Harmony:
   - The reading uses steps of half a beat, so it reads a chord shorter than about a beat as passing tones.
   - The arrange ruler does not show the chords and the key. The piano roll

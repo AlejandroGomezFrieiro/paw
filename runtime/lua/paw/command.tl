@@ -65,6 +65,8 @@ local record Spec
   items: boolean
   previews: boolean
   adjust: {contracts.AdjustParam}
+  --- What the command reads after its name (`opts.args`).
+  args: string
   --- What `opts.key` maps, for paw/keymap.tl when it loads after the
   --- command is defined.
   keyed: Keyed
@@ -194,6 +196,7 @@ function M.define<C is Context>(name: string, run: function(C): (Result), opts?:
       label = opts.label,
       range = opts.range,
       adjust = opts.adjust,
+      args = opts.args,
       ext = opts.ext or M.owner(),
       keyed = keyed,
       needs = opts.needs,

@@ -1969,6 +1969,7 @@ local record contracts
     range: boolean
     ext: string
     adjust: {AdjustParam}
+    args: string
     key: string | {string}
     mode: string | {string}
     view: string | {string}

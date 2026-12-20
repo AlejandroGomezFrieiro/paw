@@ -724,6 +724,16 @@ command(
   "clip.resize",
   function(ctx: Context)
     local clip = ctx.clip
+    local length = ctx.args[1]
+    if length ~= nil then
+      if not (length is number) or length <= 0 then
+        return paw.notify(
+          "clip.resize takes a length in beats, as in :clip.resize 16, not " .. tostring(length), "warn"
+        )
+      end
+      clip.length = length
+      return
+    end
     -- One edge: the end goes to the grid's lines, as `h` and `l` go.
     local n = (tonumber(ctx.args.by) or 1) * (ctx.count or 1)
     local start = timegrid.tick(clip.start)
@@ -732,7 +742,11 @@ command(
       clip.length = timegrid.beat(finish - start)
     end
   end,
-  {needs = {clip = true}, desc = "Move the clip's end to the next grid line or the one before: `clip.resize by=-1`"}
+  {
+    needs = {clip = true},
+    args = "[length] [by=N]",
+    desc = "Make the clip `length` beats long (`clip.resize 16`), or move its end by grid lines: `clip.resize by=-1`",
+  }
 )
 command(
   "clip.split",
