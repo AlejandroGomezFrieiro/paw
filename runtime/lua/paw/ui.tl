@@ -613,17 +613,17 @@ local float_squeezed: function(name: string)
 
 --- Give a view the keyboard, and show it first if it is hidden. The window
 --- that contains it gets the keys, and paw goes to the tab of that window.
---- A view in a window of its own (`paw.canvas.open_view`) gets the keys
---- there.
+--- A view that only a window of its own shows (`paw.canvas.open_view`)
+--- gets the keys there.
 function M.focus(name: string)
   local view = M.views:get(name)
   if not view then error("no view `" .. tostring(name) .. "`", 2) end
-  if paw.canvas.open_views[name] and not M.float then
-    return paw.canvas.focus(name)
-  end
   local win = L.reveal(name, true)
   if win and view.hide_below and not M.visible(name) then return float_squeezed(name) end
   if win then return L.enter(win) end
+  if paw.canvas.open_views[name] and not M.float then
+    return paw.canvas.focus(name)
+  end
   if not (M.float and M.float.name == name) then
     -- A view with no window and no place of its own (its window showed a
     -- buffer since) goes into the window with time, as `:b` would there:
