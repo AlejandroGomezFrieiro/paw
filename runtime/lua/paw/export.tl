@@ -201,9 +201,9 @@ local BUILTIN: {string: Preset} = {
     words = {format = "mp3", quality = "high", loudness = "-14"},
   },
   stems = {
-    desc = "one file for each group, for a mastering engineer",
+    desc = "one file for each group, before the master",
     target = "stems/{group}.wav",
-    words = {each = "group", tap = "master", channels = "auto"},
+    words = {each = "group", tap = "groups", channels = "auto"},
   },
   parts = {
     desc = "one file for each part, for a mixing engineer",
@@ -260,8 +260,8 @@ local DYNAMICS: {string: boolean} = {compressor = true, limiter = true, gate = t
 --- True for a device that changes its level by the level that it hears: a
 --- compressor, a limiter or a gate, built in or a plugin with such a name.
 --- Such a device on a group or on the master that several files of an
---- export pass makes the files differ a little from the mix. Replace it to
---- name other devices.
+--- export pass makes each file louder than its share of the mix. Replace
+--- it to name other devices.
 function M.is_dynamics(device: types.Device): boolean
   if DYNAMICS[device.kind] then
     return true
@@ -947,9 +947,10 @@ local function dynamics_notes(renders: {Render}): {string}
     if #found > 0 then
       local where = songmaster.is(id) and "the master" or name_of(id)
       notes[#notes + 1] = string.format(
-        "%s has %s: it hears each file alone, so the files differ a little from the mix",
+        "%s has %s: it hears each file alone, so each file is louder than its share of the mix%s",
         where,
-        table.concat(found, ", ")
+        table.concat(found, ", "),
+        songmaster.is(id) and ", and tap=groups leaves the master out" or ""
       )
     end
   end

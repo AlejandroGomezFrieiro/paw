@@ -118,7 +118,7 @@ four places, and the first one that it finds wins:
 | --- | --- | --- |
 | `mix` | none | `{project}.wav` |
 | `review` | `format=mp3 quality=high loudness=-14` | `{project}.mp3` |
-| `stems` | `each=group tap=master channels=auto` | `stems/{group}.wav` |
+| `stems` | `each=group tap=groups channels=auto` | `stems/{group}.wav` |
 | `parts` | `each=part tap=post channels=auto` | `parts/{part}.wav` |
 | `regions` | `each=region` | `regions/{n} {region}.wav` |
 | `project` | `format=project` | `{project}-export/`, a project folder (see Project folders) |
@@ -183,8 +183,8 @@ outside `renders/` in any format, paw shows the plan in a float. The plan lists 
 file with what it holds, when, its tap and its channels. Below the files,
 it names the muted parts that it leaves out and each device that did
 not load, which the files play without. It also says when a
-compressor, limiter or gate on a group or on the master makes the files
-differ a little from the mix. It also names the plugins that play in the
+compressor, limiter or gate on a group or on the master hears each file
+alone, so that each file is louder than its share of the mix. It also names the plugins that play in the
 files, with their parts. The built-in devices play the same in each
 render, but a plugin can play at random, and then the files add up to
 the mix only nearly.
@@ -517,7 +517,7 @@ group, into `renders/stems`:
 The files add up to the mix exactly through sends, returns and buses that
 only filter, delay or mix. A compressor or a limiter on a shared bus hears
 each stem alone and acts on a stem differently than on the sum, so with
-those the files differ a little from the mix, and the plan says so.
+those each file is louder than its share of the mix, and the plan says so.
 
 | Command | Effect |
 | --- | --- |

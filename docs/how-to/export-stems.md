@@ -11,12 +11,14 @@ word is in [Export](../reference/export.md#stems).
 3. Press `y` or `Enter` to export. The files go into the folder
    `renders/stems` of the project, for example `song/renders/stems`.
 
-Each file has all the sound that its group goes through, so the files add
-up to the mix.
+Each file has all the sound that its group goes through, but not the
+devices of the master, so a compressor or a limiter on the master does not
+make each file louder than its share of the mix. A mastering engineer adds
+those again.
 
 To use a different folder, type `:export stems out/`. To export FLAC, add
-`format=flac`. To export without the devices of the master, add
-`tap=groups`.
+`format=flac`. To export through the devices of the master, add
+`tap=master`.
 
 ## A file for each return
 

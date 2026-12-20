@@ -195,17 +195,20 @@ test(
     s.drums:add_device("compressor")
     eq(
       plan("each=part").notes,
-      { "Drums has Compressor: it hears each file alone, so the files differ a little from the mix" },
+      { "Drums has Compressor: it hears each file alone, so each file is louder than its share of the mix" },
       "a compressor on a group that two files pass"
     )
     eq(plan("stems").notes, {}, "a group that one file holds whole needs no note")
     paw.part(0):add_device("limiter")
+    eq(plan("stems").notes, {}, "the stems leave out the master")
     eq(
-      plan("stems").notes,
-      { "the master has Limiter: it hears each file alone, so the files differ a little from the mix" },
-      "a limiter on the master"
+      plan("stems tap=master").notes,
+      {
+        "the master has Limiter: it hears each file alone, so each file is louder than its share of the mix,"
+          .. " and tap=groups leaves the master out",
+      },
+      "a limiter on the master that the stems pass"
     )
-    eq(plan("stems tap=groups").notes, {}, "not when the files leave out the master")
   end
 )
 
@@ -501,8 +504,8 @@ test("export presets: paw's have their words, by the plan of each", function()
     {
       "stems",
       {
-        "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | master | auto",
-        "renders/stems/Bass.wav | Bass | song | nil-nil | master | auto",
+        "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | groups | auto",
+        "renders/stems/Bass.wav | Bass | song | nil-nil | groups | auto",
       },
       {},
     },
@@ -641,8 +644,8 @@ test("a preset that is a list of exports gives one plan, one confirm and one que
   project_presets({ delivery = { "mix format=flac", "stems channels=stereo" } })
   eq(shown(plan("delivery tail=0"), s), {
     "renders/song.flac | the mix | song | nil-nil | master | stereo",
-    "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | master | stereo",
-    "renders/stems/Bass.wav | Bass | song | nil-nil | master | stereo",
+    "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | groups | stereo",
+    "renders/stems/Bass.wav | Bass | song | nil-nil | groups | stereo",
   }, "one plan of the files of each export")
   local before = paw.export.last()
   keys(":export delivery tail=0<CR>")
@@ -727,10 +730,10 @@ test(
   function()
     local s = mixed_song()
     eq(shown(plan("stems returns=own"), s), {
-      "renders/stems/Drums.wav | Kick, Snare, Arp | song | nil-nil | master | auto",
-      "renders/stems/Bass.wav | Bass | song | nil-nil | master | auto",
-      "renders/stems/Verb.wav | Verb (from Kick, Bass) | song | nil-nil | master | auto",
-      "renders/stems/Echo.wav | Echo (from Drums, Bass) | song | nil-nil | master | auto",
+      "renders/stems/Drums.wav | Kick, Snare, Arp | song | nil-nil | groups | auto",
+      "renders/stems/Bass.wav | Bass | song | nil-nil | groups | auto",
+      "renders/stems/Verb.wav | Verb (from Kick, Bass) | song | nil-nil | groups | auto",
+      "renders/stems/Echo.wav | Echo (from Drums, Bass) | song | nil-nil | groups | auto",
     }, "a file for each return, after the groups, and Arp in the file of the group it plays into")
     local m, n = T.float_samples(T.render({ bits = 32, tail = 0 }).path)
     for _, row in ipairs({ { "returns=own", 4 }, { "returns=in", 2 } }) do

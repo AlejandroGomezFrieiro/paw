@@ -125,7 +125,10 @@ test("an export plan names the master that hears each file alone", function()
   paw.master:add_device("limiter")
   eq(
     paw.export.plan("each=part").notes,
-    { "the master has Limiter: it hears each file alone, so the files differ a little from the mix" },
+    {
+      "the master has Limiter: it hears each file alone, so each file is louder than its share of the mix,"
+        .. " and tap=groups leaves the master out",
+    },
     "the note of the master"
   )
 end)
