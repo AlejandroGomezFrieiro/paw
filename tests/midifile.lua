@@ -383,6 +383,28 @@ test(
   end
 )
 
+test(":export starts a note that a negative delay moves before the song at the start of the file", function()
+  start()
+  local bass = paw.add_part({ name = "Bass" })
+  bass:add_clip({
+    start = 0,
+    length = 4,
+    notes = { { pitch = 40, start = 0, length = 1 }, { pitch = 43, start = 2, length = 1 } },
+  })
+  bass.attr_map = { default = "10.0", arts = { ["10.0"] = { out = "ks=C#1", delay = -30 } } }
+  local path = T.scratch .. "/early.mid"
+  T.keys(":export " .. path .. "<CR>")
+  local out = {}
+  for _, n in ipairs(assert(smf.read(path)).tracks[2].notes) do
+    out[#out + 1] = n.tick .. ":" .. n.pitch .. "+" .. n.length
+  end
+  eq(
+    table.concat(out, " "),
+    "0:25+2822 0:40+902 1862:43+960",
+    "the first note and its keyswitch at 0, the second 30 ms early"
+  )
+end)
+
 -- Opening ----------------------------------------------------------------------
 
 test(

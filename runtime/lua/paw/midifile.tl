@@ -1370,7 +1370,8 @@ end
 --- each note on the beat and the channel that its articulation gives.
 --- Then the file plays the articulations on an instrument that does not
 --- read the attribute of a note. `channel` (from 0) is the channel of
---- the part in the file. It moves the notes in place, adds the
+--- the part in the file. An event that a delay moves before the start
+--- of the file starts at its start. It moves the notes in place, adds the
 --- controllers to `controls`, and gives the notes with each keyswitch
 --- before the notes that start with it. A part with no map gives its
 --- notes as they are.
@@ -1389,12 +1390,16 @@ function M.keyswitched(part: objects.Part, notes: {Note}, controls: {Control}, c
     }
   end
   local sent = api.part_attr_sent(part.id as integer, given)
+  local function tick_of(beat: number): number
+    return math.max(0, beat * EXPORT_PPQ)
+  end
   local function on(c: integer): integer
     return c == 0 and channel or c
   end
   for i, n in ipairs(sent.notes) do
     local note = notes[i]
-    note.tick, note.length = n.start * EXPORT_PPQ, n.length * EXPORT_PPQ
+    note.tick = tick_of(n.start)
+    note.length = tick_of(n.start + n.length) - note.tick
     if n.channel ~= 0 then
       note.channel = n.channel
     end
@@ -1402,8 +1407,8 @@ function M.keyswitched(part: objects.Part, notes: {Note}, controls: {Control}, c
   local all: {Note} = {}
   for _, k in ipairs(sent.keys) do
     all[#all + 1] = {
-      tick = k.start * EXPORT_PPQ,
-      length = k.length * EXPORT_PPQ,
+      tick = tick_of(k.start),
+      length = tick_of(k.start + k.length) - tick_of(k.start),
       pitch = k.pitch,
       velocity = k.velocity,
       channel = on(k.channel),
@@ -1413,7 +1418,7 @@ function M.keyswitched(part: objects.Part, notes: {Note}, controls: {Control}, c
     all[#all + 1] = n
   end
   for _, k in ipairs(sent.controls) do
-    controls[#controls + 1] = control_of(k as types.Control, k.start * EXPORT_PPQ, on(k.channel))
+    controls[#controls + 1] = control_of(k as types.Control, tick_of(k.start), on(k.channel))
   end
   return all
 end
