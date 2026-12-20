@@ -1985,12 +1985,13 @@ events.on(
       return
     end
     local asked = job
-    paw.ui.input(
-      {prompt = string.format("stop the export? %d of %d files are written, and they stay (y/n) ", done, total)},
+    paw.ui.ask(
+      string.format("%d of %d files are written, and they stay. Stop the export?", done, total),
+      {{key = "y", does = "stops it"}, {key = "n", does = "lets it go on"}},
       function(answer: string)
         if asked ~= job then
           paw.notify("the export ended already")
-        elseif tostring(answer):lower():match("^y") then
+        elseif answer == "y" then
           M.cancel()
         else
           paw.notify("the export goes on")
@@ -2014,19 +2015,20 @@ end
 
 -- The plan float -------------------------------------------------------------------------
 
-local FOOTER = "y or <CR>: export · n or <Esc>: back · j k: scroll"
+local FOOTER = "y or <CR>: export · n or <Esc>: back · j k: scroll · another key closes it"
 
 --- The float that shows a plan before paw writes it.
 local record Confirm is contracts.View
   scroll: integer
   lines: {string}
   plan: Plan
+  title: string
 end
 local confirm: Confirm = {modal = true, focusable = true, window = false, scroll = 0, lines = {}}
 paw.seats.fields(
   "export.plan",
   confirm as {string: util.Data},
-  {"scroll", "lines", "plan"},
+  {"scroll", "lines", "plan", "title"},
   {scroll = 0, lines = {}} as {string: util.Data}
 )
 
@@ -2047,23 +2049,25 @@ function confirm:render(canvas: contracts.Buf, _: contracts.RenderContext)
 end
 
 function confirm:on_key(key: string): boolean
-  if key == "y" or key == "<CR>" then
-    local plan = self.plan
-    self.plan, self.lines = nil, {}
-    paw.ui.close()
-    if plan and plan.again then
-      commands.exec(plan.again)
-    elseif plan then
-      M.run(plan)
-    end
-  elseif key == "n" or key == "q" or key == "<Esc>" or key == "<C-c>" then
-    self.plan, self.lines = nil, {}
-    paw.ui.close()
-  elseif key == "j" or key == "<Down>" then
-    self.scroll = self.scroll + 1
-  elseif key == "k" or key == "<Up>" then
-    self.scroll = self.scroll - 1
-  end
+  paw.ui.plan_key(
+    key,
+    {
+      what = self.title,
+      apply = function()
+        local plan = self.plan
+        self.plan, self.lines = nil, {}
+        paw.ui.close()
+        if plan and plan.again then
+          commands.exec(plan.again)
+        elseif plan then
+          M.run(plan)
+        end
+      end,
+      back = function() self.plan, self.lines = nil, {}; paw.ui.close() end,
+      scroll = function(rows: integer) self.scroll = self.scroll + rows end,
+    }
+  )
+  return true
 end
 
 paw.ui.view("export.plan", confirm)
@@ -2147,12 +2151,13 @@ function M.confirm(plan: Plan)
   for _, line in ipairs(lines) do
     w = math.max(w, api.str_width(line) + 4)
   end
-  confirm.plan, confirm.lines, confirm.scroll = plan, lines, 0
   local n = #plan.renders
+  local title = n == 1 and ("Export " .. shown(plan.renders[1].file)) or string.format("Export %d files", n)
+  confirm.plan, confirm.lines, confirm.scroll, confirm.title = plan, lines, 0, title
   paw.ui.open(
     "export.plan",
     {
-      title = n == 1 and ("Export " .. shown(plan.renders[1].file)) or string.format("Export %d files", n),
+      title = title,
       width = math.min(w, PLAN_WIDTH),
       height = math.min(#lines + 3, 30),
     }

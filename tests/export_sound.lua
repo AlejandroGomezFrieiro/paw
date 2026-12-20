@@ -257,7 +257,7 @@ test(":export shows the plan before several files or a file it replaces outside 
   local s = song()
   keys(":export stems channels=stereo<CR>")
   eq(paw.ui.float and paw.ui.float.name, "export.plan", "several files: the plan first")
-  T.expect_screen("stems_plan", 90, 24, { styles = false, rows = { 9, 15 }, cols = { 14, 77 } })
+  T.expect_screen("stems_plan", 90, 24, { styles = false, rows = { 9, 15 }, cols = { 7, 84 } })
   keys("n")
   eq(paw.ui.float, nil, "n goes back")
   eq(io.open(s.dir .. "/renders/stems/Bass.wav"), nil, "and writes nothing")
@@ -301,7 +301,7 @@ test(
   "exports run in one queue with their progress on the status line; Esc asks before it stops it all, :export.cancel stops at once",
   function()
     local s = song()
-    for _, cancel in ipairs({ "<Esc>y<CR>", ":export.cancel<CR>" }) do
+    for _, cancel in ipairs({ "<Esc>y", ":export.cancel<CR>" }) do
       local before = paw.export.last()
       keys(":export! parts channels=stereo tail=600<CR>")
       eq(paw.export.running(), true, "the export runs")
@@ -311,14 +311,16 @@ test(
         true,
         "a second export waits in the same queue, and the status line says which file"
       )
-      if cancel == "<Esc>y<CR>" then
+      if cancel == "<Esc>y" then
         keys("<Esc>")
         eq(
-          T.screen(140, 10):find("stop the export? 0 of 4 files are written, and they stay (y/n)", 1, true) ~= nil,
+          T.screen(140, 10)
+            :find("0 of 4 files are written, and they stay. Stop the export? y stops it, n lets it go on", 1, true)
+            ~= nil,
           true,
           "Esc asks before it stops the export"
         )
-        keys("n<CR>")
+        keys("n")
         eq(paw.export.running(), true, "n keeps the export")
       end
       keys(cancel)
@@ -332,7 +334,9 @@ test(
 
 test("<Esc> asks again after its question closes, and the answer after the export ended stops nothing", function()
   song()
-  local function asks() return T.screen(140, 10):find("stop the export? 0 of 3 files are written", 1, true) ~= nil end
+  local function asks()
+    return T.screen(140, 10):find("0 of 3 files are written, and they stay. Stop the export?", 1, true) ~= nil
+  end
   local before = paw.export.last()
   keys(":export! parts channels=stereo tail=600<CR>")
   keys("<Esc>")
@@ -341,12 +345,12 @@ test("<Esc> asks again after its question closes, and the answer after the expor
   keys("<Esc>")
   eq(asks(), true, "the next <Esc> asks again")
   eq(exported(before).cancelled == true, false, "the export ends while the question shows")
-  keys("y<CR>")
+  keys("y")
   eq(paw.ui.messages()[#paw.ui.messages()].text, "the export ended already", "the answer stops nothing")
   before = paw.export.last()
   keys(":export! parts channels=stereo tail=600<CR>")
   keys("<Esc>")
-  keys("y<CR>")
+  keys("y")
   eq(exported(before).cancelled, true, "<Esc> y stops the next export")
 end)
 

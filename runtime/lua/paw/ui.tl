@@ -182,6 +182,19 @@ local record AskChoice
   does: string
 end
 
+--- A plan that a float shows before paw changes anything (the plan of
+--- an export, of a text buffer), for `paw.ui.plan_key`.
+local record PlanKeys
+  --- What the plan does, as its title says: `Export check.rpp`.
+  what: string
+  --- Close the float and do the plan.
+  apply: function()
+  --- Close the float with no change.
+  back: function()
+  --- Move the lines of the plan by `rows`.
+  scroll: function(rows: integer)
+end
+
 --- What `paw.ui.page` takes besides the lines (paw/views/help.tl).
 local record PageOptions
   bottom: boolean
@@ -301,6 +314,7 @@ local record M
   type InputOptions = InputOptions
   type AskOptions = AskOptions
   type AskChoice = AskChoice
+  type PlanKeys = PlanKeys
   type PageOptions = PageOptions
   type Keybar = Keybar
   type Buf = Buf
@@ -419,6 +433,8 @@ local record M
   ask_value: function(opts: AskOptions, set: function(value: number))
   --- Ask a question that one key answers (paw/views/cmdline.tl).
   ask: function(text: string, choices: {AskChoice}, on_answer: function(key: string))
+  --- The key of a plan float, by the rule of each question (paw/views/cmdline.tl).
+  plan_key: function(key: string, plan: PlanKeys)
   --- Show lines of text in a float (paw/views/help.tl).
   page: function(title: string, lines: {string | contracts.PageLine}, opts?: PageOptions)
 

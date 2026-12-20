@@ -77,6 +77,7 @@ local record M
   open: function(opts: UiModule.InputOptions, on_submit: function(text: string))
   ask_key: function(prompt: string, on_key: function(key: string))
   ask: function(text: string, choices: {UiModule.AskChoice}, on_answer: function(key: string))
+  plan_key: function(key: string, plan: UiModule.PlanKeys)
   state: function(): Shown
   detach: function(): Prompt, string
   resume: function(state: Prompt, line: string)
@@ -418,6 +419,31 @@ end
 --- Ask a question that one key answers: `paw.ui.ask(text, choices, on_answer)`
 --- as `paw.cmdline.ask` asks it.
 paw.ui.ask = M.ask
+
+--- The key of a float that shows a plan, by the rule of `ask`: `y` or
+--- `<CR>` does the plan, `n`, `q`, `<Esc>` or `<C-c>` closes it with no
+--- change, in either case, and `j` `k` scroll it. Any other key closes the
+--- plan with no change, says so, and then does what it does: `:` opens the
+--- command line, so the `<CR>` of a typed command never does the plan.
+function M.plan_key(key: string, plan: UiModule.PlanKeys)
+  local lower = key:lower()
+  if lower == "y" or key == "<CR>" then
+    plan.apply()
+  elseif lower == "n" or lower == "q" or key == "<Esc>" or key == "<C-c>" then
+    plan.back()
+  elseif key == "j" or key == "<Down>" then
+    plan.scroll(1)
+  elseif key == "k" or key == "<Up>" then
+    plan.scroll(-1)
+  else
+    plan.back()
+    paw.notify("the plan is closed, and nothing changed: " .. plan.what)
+    paw.keymap.normal(key)
+  end
+end
+--- Give a key to a float that shows a plan, so that the float answers it
+--- as every question of paw does: `paw.ui.plan_key(key, plan)`.
+paw.ui.plan_key = M.plan_key
 
 --- Where an anchored prompt is drawn now, `{ x, y }` in cells, or nil.
 local function anchored(a: Prompt): types.Point

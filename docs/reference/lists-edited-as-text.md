@@ -67,7 +67,9 @@ Each line has the id of its thing, which does not show, so a renamed line is a r
 | Key or command | Effect |
 | --- | --- |
 | `y`, `Enter` | Applies the plan as one undo step. One `u` in any other window undoes all of it. |
-| `n`, `Esc` | Returns to the buffer. |
+| `n`, `q`, `Esc` | Returns to the buffer. |
+| `j`, `k` | Scroll the plan. |
+| Another key | Closes the plan with no change, says so, and then does its own work. `:` opens the command line, so the `Enter` of a command that you type never applies the plan. |
 | `:w` without changes | Saves the project, as in other buffers. |
 | `:e!` | Discards the changes and reads the buffer again. |
 | `:q` | Does not close a window on a buffer with changes. `:q!` does. |

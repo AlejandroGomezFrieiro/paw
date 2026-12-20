@@ -2020,8 +2020,8 @@ function M.apply(buf: TextBuffer, steps: {contracts.PlanStep}): boolean, string
   return true
 end
 
--- The plan shown before writing, as oil.nvim shows it: a float that takes
--- y or Enter to apply, n, q or Esc to leave it.
+--- The plan shown before writing, as oil.nvim shows it: a float that takes
+--- one key by the rule of `paw.ui.plan_key`.
 local record Confirm is contracts.View
   scroll: integer
   steps: {contracts.PlanStep}
@@ -2037,7 +2037,7 @@ paw.seats.fields(
   {scroll = 0, steps = {}, shown = {}} as {string: Data}
 )
 
-local FOOTER = "y or <CR>: apply, as one undo step · n or <Esc>: back"
+local FOOTER = "y or <CR>: apply, as one undo step · n or <Esc>: back · another key closes it"
 local verbs: {string: string} = {delete = "Error", remove = "Error", add = "Info", copy = "Info", new = "Info"}
 
 function confirm:render(canvas: Buf, _: contracts.RenderContext)
@@ -2068,30 +2068,32 @@ local function close_plan()
 end
 
 function confirm:on_key(key: string): boolean
-  if key == "y" or key == "<CR>" then
-    local buf, steps, n = self.buf, self.steps, 0
-    for _, s in ipairs(self.shown) do
-      n = n + (s.loss and 0 or 1)
-    end
-    close_plan()
-    self.steps, self.shown, self.buf = {}, {}, nil
-    if not (buf and layout.buffers[buf.id]) then
-      return
-    end
-    local ok, err = M.apply(buf, steps)
-    if ok then
-      paw.notify(string.format("%s written: %d change%s, one undo step", shown_name(buf), n, n == 1 and "" or "s"))
-    else
-      paw.notify(err, "error")
-    end
-  elseif key == "n" or key == "q" or key == "<Esc>" or key == "<C-c>" then
-    self.steps, self.shown, self.buf = {}, {}, nil
-    close_plan()
-  elseif key == "j" or key == "<Down>" then
-    self.scroll = self.scroll + 1
-  elseif key == "k" or key == "<Up>" then
-    self.scroll = self.scroll - 1
-  end
+  ui().plan_key(
+    key,
+    {
+      what = "write " .. (self.buf and shown_name(self.buf) or "the buffer"),
+      apply = function()
+        local buf, steps, n = self.buf, self.steps, 0
+        for _, s in ipairs(self.shown) do
+          n = n + (s.loss and 0 or 1)
+        end
+        close_plan()
+        self.steps, self.shown, self.buf = {}, {}, nil
+        if not (buf and layout.buffers[buf.id]) then
+          return
+        end
+        local ok, err = M.apply(buf, steps)
+        if ok then
+          paw.notify(string.format("%s written: %d change%s, one undo step", shown_name(buf), n, n == 1 and "" or "s"))
+        else
+          paw.notify(err, "error")
+        end
+      end,
+      back = function() self.steps, self.shown, self.buf = {}, {}, nil; close_plan() end,
+      scroll = function(rows: integer) self.scroll = self.scroll + rows end,
+    }
+  )
+  return true
 end
 
 ui().view("textbuf.plan", confirm)

@@ -192,8 +192,9 @@ the mix only nearly.
 | Key | Effect |
 | --- | --- |
 | `y`, `Enter` | write the files |
-| `n`, `Esc` | close the plan, and write nothing |
+| `n`, `q`, `Esc` | close the plan, and write nothing |
 | `j`, `k` | scroll |
+| another key | close the plan, write nothing and say so, then do the work of the key: `:` opens the command line, so the `Enter` of a typed command never writes the plan |
 
 A range of only muted parts writes nothing, and the message says so.
 
@@ -206,8 +207,11 @@ needs at the speed of the files before it, for example `exporting 3 of 12:
 renders/stems/Bass.wav, about 4:10 left · <Esc> asks to stop`.
 
 `Esc` in normal mode asks before it stops an export of many files, for
-example `stop the export? 3 of 12 files are written, and they stay (y/n)`.
-`y` and `Enter` stop the whole queue, and the files that were written stay.
+example `3 of 12 files are written, and they stay. Stop the export? y
+stops it, n lets it go on`. One key answers it, as each question of paw:
+`y` stops the whole queue, and the files that were written stay. `n` or
+`Esc` lets the export go on. Another key closes the question and then does
+its own work.
 An export of one file stops at once, and so does `:export.cancel`.
 
 When a part plays clips and has no sound in the files, for example
