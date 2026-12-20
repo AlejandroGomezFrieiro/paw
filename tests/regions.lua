@@ -57,7 +57,7 @@ test(":region.move takes the key changes inside the region and says so, in one u
   eq(key_beats(), "C major@0 D minor@28", "the key change in the chorus goes two bars later, the one before it stays")
   eq(
     T.message(),
-    "moved the region “Chorus 2” at 7.1.00, with 3 marks and regions, and 1 key change inside",
+    "moved the region “Chorus 2” at 7.1.00, with 3 marks and regions and 1 key change inside. The clips, the tempo and the meter do not move.",
     "the message"
   )
   keys("u")
