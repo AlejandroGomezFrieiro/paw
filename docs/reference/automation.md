@@ -25,15 +25,17 @@ Each part has an automation mode: `part.automation`.
 | `<Space>al` | Select what to automate, and show its lane. The list has the volume, the pan and the mute of the part, the level and the mute of each send (`Send to Bus › level`), and the parameters and states of its devices. |
 
 In the graphical window, the `A` flag on the part header shows the mode.
+In the mixer, a volume that a lane drives shows the value of the lane at the playhead, with `A` after it, and `K` and the title bar show it too. The pan shows the value of its lane.
 
 ## Rules
 
 - A control is a fader, a pan, the mute of a part, the level of a send or a parameter, and a move can come from the keyboard, a frontend, a MIDI controller or the editor of a plugin. In the mixer, `+` and `-` on a send row move the level of the send.
 - paw writes into the lane at the playhead, over what the lane had there, and it makes a lane if there is none.
-- In the graphical window, a control is held while the pointer holds it (`paw.api.automation_hold`). Any other control counts as held for a little more than half a second after its last move.
+- In the graphical window, a control is held while the pointer holds it (`paw.api.automation_hold`). Any other control rides: it counts as held while changes come, until none came for `paw.opt.touch_ride` seconds (2 by default). So `+` and `-` typed a second apart write one pass, with the steps of the keys.
 - While `:lane.write` is on, each part that does not write in its own mode latches.
 - When the song stops, paw writes each control that is held up to the stop, so a move that you make just before the stop, or that waits with the stop key while paw is busy, is in the lane. In `touch` mode the control is released there.
-- The writes of one pass of the song, from play to stop, are one undo step, with the writes of the stop. A command that you run during the pass is a step of its own.
+- A pass of a control ends when its ride ends in `touch` mode, or when the song stops. Then the control gets back the value that it had before the pass, and the lane holds what the pass wrote. The message says what the pass wrote: `touch pass on Bass: volume, 12.1.00 to 20.3.00, 14 points`.
+- The writes of one pass of the song, from play to stop, are one undo step, with the writes of the stop and the value that the control gets back. The step is named after the pass, for example `touch pass on Bass: volume`. A command that you run during the pass is a step of its own.
 - The part header in the terminal shows `T`, `L` or `W` in red while a
   part writes, and `-` when its automation is off.
 

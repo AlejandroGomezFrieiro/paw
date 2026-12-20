@@ -65,6 +65,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `transport.record` | `{ ... }` | recording started, or a take started |
 | `transport.recorded` | `{ take }` | a take that stopped is now clips in the project, as one undo step. It comes a moment after the stop |
 | `transport.lost` | `{ take, part, seconds }` | the input of a part that records began to lose sound because the disk falls behind. It comes once for each part in a take |
+| `automation.pass` | `{ part, control, mode, from, to, points }` | a pass of automation ended: its ride ended in touch mode, or the song stopped. `control` is `volume`, `pan`, `mute` or the name of the lane, `mode` is `touch`, `latch` or `write`, `from` and `to` are the beats of its first and its last point, and `points` counts the points that it wrote. The control has its value from before the pass again |
 | `transport.changed` | `{}` | the loop, the punch, the metronome or a similar setting changed |
 | `midi.in` | `{ port, ... }` | a MIDI message arrived |
 | `midi.lost`, `midi.returned` | `{ port, parts }` | a MIDI port disappeared, or is available again |

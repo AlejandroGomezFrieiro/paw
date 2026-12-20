@@ -202,6 +202,7 @@ local defaults: {string: Value} = {
   count_in = 0, -- bars the metronome counts before recording from a stop; 0 for none
   pre_roll = 0, -- bars a take recorded from a stop plays before the punch in, or before the playhead with punch off
   pre_roll_seconds = 0, -- and seconds more, before those bars
+  touch_ride = 2, -- seconds that a control in touch mode keeps writing after its last change
   -- A MIDI take over a clip: "new" is a clip of its own on top, "merge"
   -- joins its notes into the clips under it (overdub).
   midi_record = "new",
@@ -270,6 +271,7 @@ local specs: {string: Spec} = {
   count_in = {min = 0, max = 16, integer = true},
   pre_roll = {min = 0, max = 16, integer = true},
   pre_roll_seconds = {min = 0, max = 30},
+  touch_ride = {min = 0.1, max = 60},
   files_limit = {min = 100, max = 10000000, integer = true},
   files_depth = {min = 1, max = 64, integer = true},
   click_level = {min = -60, max = 12},

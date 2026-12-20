@@ -127,6 +127,7 @@ local record Opts
    termpalette: boolean
    threads: integer
    timeoutlen: number
+   touch_ride: number
    true_peak_target: number
    undo_memory: number
    undo_steps: integer

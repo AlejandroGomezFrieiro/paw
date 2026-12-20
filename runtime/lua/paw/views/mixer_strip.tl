@@ -267,6 +267,30 @@ local option_reads = options.watch(
 
 --- All that a column reads, as text: when it is the same, the kept cells
 --- are the same.
+--- The value that a lane of the part `t` gives `target` (`volume` or
+--- `pan`) at the playhead, when a lane drives it: the lane is on and has
+--- points, and the automation of the part is not off. The kernel's strip
+--- reads the same (`Session::lane_value`).
+local function lane_value(t: Part, target: string): number
+  if t.automation == "off" then
+    return nil
+  end
+  for _, lane in ipairs(api.lane_list(t.id)) do
+    if lane.target as string == target and lane.enabled then
+      local _, beat = api.transport_playhead()
+      return api.lane_value_at(lane.id, beat)
+    end
+  end
+  return nil
+end
+
+--- The volume and the pan that the strip of `t` shows, and whether a lane
+--- drives the volume.
+local function shown_values(t: Part): number, number, boolean
+  local volume = lane_value(t, "volume")
+  return volume or t.volume, lane_value(t, "pan") or t.pan or 0, volume ~= nil
+end
+
 local function key_of(c: Column, full: integer): string
   local t = c.part
   local role = graph.role(t.id)
@@ -281,7 +305,7 @@ local function key_of(c: Column, full: integer): string
     tostring(c.top),
     t.name,
     t.color or "",
-    string.format("%.4f %.4f", t.volume, t.pan or 0),
+    string.format("%.4f %.4f %s", shown_values(t)),
     tostring(t.mute) .. tostring(t.solo) .. tostring(t.armed) .. tostring(t.monitor),
     tostring(role),
     M.info_words(t),
@@ -464,18 +488,19 @@ end
 local function lower_rows(buf: Buf, drawn: Drawn, c: Column, area: integer, y: integer)
   local t, p = c.part, drawn.placed
   local x, w, id = p.x, p.w, t.id
+  local volume, pan, driven = shown_values(t)
   local rows = math.max(1, area - y - 4)
   p.fader, p.rows = y, rows
   hit(buf, drawn, x, y, w, rows, {kind = "fader", part = id})
   local fader: contracts.FaderMark = {
-    at = M.fader_position(t.volume),
+    at = M.fader_position(volume),
     zero = M.fader_position(0),
-    value = t.volume,
+    value = volume,
     selected = c.selected,
   }
   buf:mark("fader", x + math.floor(w / 2), y, 3, rows, fader)
   y = y + rows
-  local vol = paw.draw.db_text(t.volume)
+  local vol = paw.draw.db_text(volume) .. (driven and " A" or "")
   hit(buf, drawn, x, y + 1, w, 1, {kind = "volume", part = id})
   local label: contracts.LabelMark = {
     text = vol,
@@ -486,7 +511,7 @@ local function lower_rows(buf: Buf, drawn: Drawn, c: Column, area: integer, y: i
   local pan_w = math.min(7, w - 1)
   local vca = graph.role(id) == "vca"
   if not vca then
-    local knob: contracts.KnobMark = {value = t.pan or 0, hit = {kind = "pan", part = id}}
+    local knob: contracts.KnobMark = {value = pan, hit = {kind = "pan", part = id}}
     mark(buf, drawn, "knob", x + 1, y + 2, pan_w, 1, knob)
   end
   p.vol, p.pan, p.pan_w, p.chips = y + 1, y + 2, pan_w, y + 3

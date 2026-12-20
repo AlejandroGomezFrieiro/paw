@@ -255,7 +255,7 @@ test("in touch mode a pass of + and - over a volume lane, let go between the key
     T.keys(key)
     T.advance(300)
     api.part_set(keys.id, { meta = { touched = key } })
-    T.advance(400)
+    T.advance(2000)
   end
   T.stop()
   paw.flush()
@@ -292,6 +292,7 @@ test(
     each_key[#each_key + 1] = PLAY
     for _, case in ipairs({
       { what = "one key a second", turns = each_key, gap = 1000 },
+      { what = "one key every 1.9 s, in one ride", turns = each_key, gap = 1900 },
       { what = "a fast pass, the stop in the touch of the last key", turns = each_key, gap = 50 },
       { what = "the moves typed while paw was busy, then the stop", turns = { PLAY, MOVES, PLAY }, gap = 50 },
       { what = "the last move in the turn of the stop", turns = { PLAY, "+++----", "-" .. PLAY }, gap = 50 },
@@ -316,6 +317,13 @@ test(
       paw.flush()
       local lane = api.lane_list(lead.id)[1]
       eq(lane and lane.target, "volume", case.what .. ": the pass wrote a volume lane")
+      eq(api.part_get(lead.id).volume, -10, case.what .. ": the fader has its value from before the pass")
+      local said = T.last_message():gsub("[%d.]+ to [%d.]+, %d+ points?$", "A to B, N points")
+      eq(
+        said,
+        (case.mode or "touch") .. " pass on Lead: volume, A to B, N points",
+        case.what .. ": the message of the pass"
+      )
       T.input("u")
       eq(api.undo_current(), before, case.what .. ": one u takes back the whole pass")
       eq(#api.lane_list(lead.id), 0, case.what .. ": and its lane")

@@ -19,8 +19,12 @@ pub(crate) struct Facts {
     pub name: String,
     pub master: bool,
     pub bus: bool,
+    /// The volume and the pan that play: the value of a lane at the
+    /// playhead when a lane drives them, else the value of the part.
     pub volume: f64,
     pub pan: f64,
+    /// A lane drives the volume: the strip marks the value with `A`.
+    pub driven: bool,
     /// Each switch of the head in the order of its chips, and whether it is on.
     pub flags: Vec<(&'static str, bool)>,
     /// The name of the part that it plays into.
@@ -261,7 +265,7 @@ impl<S: Surface> Strip<'_, '_, S> {
         self.hit(x, y, w, rows, self.action("fader"));
         self.fader(self.body.sub(x + w / 2, y, 3, rows), fader_position(f.volume), c.selected);
         y += rows;
-        let vol = db_text(f.volume);
+        let vol = if f.driven { format!("{} A", db_text(f.volume)) } else { db_text(f.volume) };
         self.hit(x, y + 1, w, 1, self.action("volume"));
         let label = self.body.sub(x + w - text_width(&vol), y + 1, text_width(&vol), 1);
         let text = fit(&vol, label.w, &look.ellipsis);

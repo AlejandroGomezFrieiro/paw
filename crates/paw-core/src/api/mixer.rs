@@ -15,7 +15,7 @@ use crate::mixer::title::{self, RowText};
 use crate::mixer::{Area, Decline, Frame, Here, Hit, Kept, Look, Pen, Placed, RowMark, StripLive, paint, repaint};
 use crate::painter::canvas::Canvas;
 use crate::model::graph::{Role, Routes};
-use crate::model::{Id, Part, Project};
+use crate::model::{Id, Part, Project, Target};
 use crate::painter::{LiveOverlay, hue_groups, is_folder, is_group, part_colour};
 use crate::session::Session;
 use crate::view_state::{SeatId, WindowId, group_folded, parts_of};
@@ -204,8 +204,9 @@ fn facts(session: &Session, routes: &Routes, look: &Look, master_colour: &str, p
         name: part.name.clone(),
         master,
         bus: part.role() == Some(Role::Bus),
-        volume: part.volume(),
-        pan: part.pan(),
+        volume: session.lane_value(part, &Target::Volume).unwrap_or_else(|| part.volume()),
+        pan: session.lane_value(part, &Target::Pan).unwrap_or_else(|| part.pan()),
+        driven: session.lane_value(part, &Target::Volume).is_some(),
         flags: crate::mixer::rows::flags(project, id, false).iter().map(|flag| (*flag, title::switch_on(part, flag))).collect(),
         output: project.output_with(routes, id).map(name_of),
         devices: part.devices().iter().map(|d| (session.device_shown_name(d).to_owned(), d.bypass)).collect(),

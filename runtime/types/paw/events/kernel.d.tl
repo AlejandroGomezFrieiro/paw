@@ -91,6 +91,15 @@ local record kernel
       seconds: number
    end
 
+   record AutomationPass is Payload
+      part: integer
+      control: string
+      mode: string
+      from: number
+      to: number
+      points: integer
+   end
+
    record AudioLost is Payload
       device: string
       reason: string
@@ -330,6 +339,7 @@ local record kernel
    transport_record: events.Event<Record>
    transport_recorded: events.Event<Recorded>
    transport_lost: events.Event<Lost>
+   automation_pass: events.Event<AutomationPass>
    midi_in: events.Event<types.MidiEvent>
    midi_lost: events.Event<MidiPort>
    midi_returned: events.Event<MidiPort>

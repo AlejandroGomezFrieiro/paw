@@ -340,9 +340,12 @@ test("the title of the mixer names the row of the cursor and counts the strips o
   local bass_devices = api.part_get(p.bass.id).devices
   local pad_synth = api.device_get(api.part_get(p.pad.id).devices[1]).name
   local reverb = api.device_get(bass_devices[5]).name
+  local lead = paw.add_part({ name = "Lead" })
+  api.lane_add(lead.id, { target = "volume", points = { { 0, -6 }, { 64, -6 } } })
   local got, want = {}, {}
   for _, case in ipairs({
     { p.bass, "volume", "Bass volume +2.5" },
+    { lead, "volume", "Lead volume -6.0 A" },
     { p.bass, "pan", "Bass pan -0.40" },
     { p.bass, "send2", "Bass send to Reverb -3.0 dB" },
     { p.snare, "send1", "Snare send to 日本語 -7.5 dB" },
@@ -357,6 +360,8 @@ test("the title of the mixer names the row of the cursor and counts the strips o
     got[#got + 1], want[#want + 1] = text and text.title, case[3]
   end
   eq(got, want, "the title of each row")
+  paw.ui.show("mixer")
+  eq(T.screen(160, 40):find("-6.0 A", 1, true) ~= nil, true, "the strip of Lead marks the value of its lane")
   local parts = T.start({ parts = { { name = "A" }, { name = "B" }, { name = "C" } } })
   api.node_set(paw.graph.head(parts[3].id), { role = "bus" })
   local win = paw.scope.window()
