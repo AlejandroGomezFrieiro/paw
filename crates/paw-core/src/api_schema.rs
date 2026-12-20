@@ -87,7 +87,6 @@ fn described() -> (Map<String, Value>, Vec<crate::api::Signature>) {
     generator.subschema_for::<crate::chain_text::ChainApplyOptions>();
     generator.subschema_for::<crate::chain_text::GraphApplied>();
     generator.subschema_for::<crate::chain_text::GraphApplyOptions>();
-    // What a dry run changed (`dry_run_end`).
     generator.subschema_for::<crate::session::dry_run::DryRunWords>();
     // A bake of a render, and the state of a freeze.
     generator.subschema_for::<crate::session::RenderAsk>();

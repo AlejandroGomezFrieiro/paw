@@ -2923,7 +2923,6 @@ local record NewLine is contracts.TextItem
   text: string
 end
 
--- An empty buffer of text, as Vim's `:enew` makes: `:w <file>` writes it.
 M.kind(
   "new",
   {

@@ -2804,9 +2804,9 @@ view.grid = {
       return note.start + note.length
     end
   end,
-  -- Notes by the name of their pitch: `c` finds every C and C sharp, `c4`
-  -- one key. A key with its octave that no note has is the row of that
-  -- key, at the beat of the cursor.
+  --- Notes by the name of their pitch: `c` finds every C and C sharp, `c4`
+  --- one key. A key with its octave that no note has is the row of that
+  --- key, at the beat of the cursor.
   search = function(text: string): {contracts.GridHit}
     local wanted = text:lower()
     local hits: {contracts.GridHit} = {}
