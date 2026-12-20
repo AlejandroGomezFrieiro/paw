@@ -4,6 +4,7 @@
 --   paw --clean --no-plugins -l bench/edit.lua notes <n>     add, move, delete n notes in one clip
 --   paw --clean --no-plugins -l bench/edit.lua scale <parts> one small edit, undo and redo in a big project
 --   paw --clean --no-plugins -l bench/edit.lua stacks <n>    a stack of modifiers on n linked copies; a change of one entry
+--   paw --clean --no-plugins -l bench/edit.lua rearrange <parts> a move of 16 bars of a song of 120 bars (4 minutes at 120 bpm)
 local paw = require("paw")
 local api = paw.api
 local B = dofile(debug.getinfo(1, "S").source:sub(2):match("(.*)/") .. "/lib.lua")
@@ -268,7 +269,31 @@ elseif mode == "stacks" then
     entry_all_max_ms = sa.max,
     rss_kb = B.rss(),
   })
+elseif mode == "rearrange" then
+  -- n parts of 120 bars, a clip in each bar and a volume lane: move bars 33
+  -- to 48 before bars 17 to 32 with paw.time.rearrange, then undo it.
+  local build_ms = B.time(B.build, { parts = n, kind = "audio", automation = true, bars = 120 })
+  local plan = { from = 64, to = 192, pieces = { { from = 128, to = 192 }, { from = 64, to = 128 } } }
+  local moves, undos = {}, {}
+  for i = 1, 5 do
+    moves[i] = turn(paw.time.rearrange, plan)
+    local t = api.real_ms()
+    api.undo()
+    paw.flush()
+    undos[i] = api.real_ms() - t
+  end
+  local sm, su = B.stats(moves), B.stats(undos)
+  B.emit({
+    workload = "rearrange",
+    parts = n,
+    clips = n * 120,
+    build_ms = build_ms,
+    rearrange_ms = sm.p50,
+    rearrange_max_ms = sm.max,
+    undo_ms = su.p50,
+    rss_kb = B.rss(),
+  })
 else
-  error("usage: edit.lua clips|notes|scale|turn|stacks <n>")
+  error("usage: edit.lua clips|notes|scale|turn|stacks|rearrange <n>")
 end
 api.quit(0)
