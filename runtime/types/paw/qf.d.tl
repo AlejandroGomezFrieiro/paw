@@ -4,6 +4,7 @@ local type events = require("paw.events")
 local type A = require("paw.address")
 local type contracts = require("paw.contracts")
 local type DiagnosticModule = require("paw.diagnostic")
+local type formats = require("paw.formats")
 local type Level = DiagnosticModule.Level
 local type Diagnostic = DiagnosticModule.Diagnostic
 local record Data
@@ -137,6 +138,7 @@ local record M
   from_diagnostics: function(target?: DiagnosticModule.Target, filter?: DiagnosticModule.Filter): {Item}
   diagnostics: function(opts?: DiagnosticModule.ListOptions): List
   close: function(loc?: boolean): boolean
+  loss_items: function(losses: {formats.Loss}): {Item}
 end
 
 return M
