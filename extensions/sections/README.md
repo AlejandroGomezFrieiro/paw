@@ -1,14 +1,16 @@
 # sections
 
 The sections extension adds song sections, which are named parts of the timeline such as intro, verse and chorus.
-A section has a name and a start, and it continues to the start of the next
-section. The last section continues to the end of the project, for at least
-one bar.
+A section is a region of the song (`paw.regions`), so `:region`, the ruler's
+row of regions, `]r` and `paw://marks` show and change the same sections.
+When you add a section, it runs to the start of the next section, or to the
+end of the project for at least one bar.
 
 Sections are text objects and motions, so your usual operators work on a
 full section. They are also the units that you arrange the song with, so you can move a chorus
 past the verse, repeat it, cut it, or copy it to another place. Each edit
-applies to every part and is one undo step.
+applies to every part, takes the tempo, the meter, the key, the marks and
+the regions of the section with it, and is one undo step.
 
 ```lua
 paw.ext.load("extensions/sections")   -- or put it in ~/.config/paw/extensions
@@ -20,7 +22,7 @@ paw.ext.load("extensions/sections")   -- or put it in ~/.config/paw/extensions
 
 1. Type `:ext.load sections`, and open a song.
 2. Put the cursor on bar 1. Press `\Sa`, type `Intro` and press Enter, and the
-   name `Intro` appears on a second row of the ruler.
+   name `Intro` appears on the ruler's row of regions.
 3. Move the cursor to bar 5. Press `\Sa`, type `Verse` and press Enter.
 4. Press `[[`, then `]]`, and the cursor goes to the start of each section.
 5. Press `\S&`, and the verse repeats after itself on every part. Press `u` to
@@ -32,8 +34,10 @@ paw.ext.load("extensions/sections")   -- or put it in ~/.config/paw/extensions
 
 - To move it past the next section, press `\SL`. To move it past the
   section before, press `\SH`. A count moves it further.
-- To move it to any place, press `\Sd` on the section. Move the cursor to
-  the new place, and press `\SP`.
+- To move it to any place, type `:section.move Bridge before=Breakdown`
+  or `:section.move Bridge after=Outro`.
+- To move only its clips and automation, and not its tempo, meter, key,
+  marks and regions, add `!`: `:section.move! Bridge before=Breakdown`.
 
 ### How to repeat or copy a section
 
@@ -53,7 +57,6 @@ Use the text object `is` after the operator:
 
 ### In the graphical window
 
-- Click a section on the ruler to go to its start.
 - Choose More, then Sections, or "Open in a window" on `<localleader>Sl`, to open
   the list in a window of its own.
 
@@ -61,17 +64,9 @@ Use the text object `is` after the operator:
 
 ### On the screen
 
-- The name of each section is on the ruler's row `sections`, under the bar
-  numbers, at the start of the section, and the row shows when there are
-  sections. `:set rulerrows-=sections` hides it, and
-  `paw.ruler.set("sections", { styles = { current = "Title" } })` changes
-  its styles `section` and `current`.
-- The section under the cursor is amber.
-- When the start of a section is past the left edge, its name stays at the
-  left, after a `‹`.
+- The name of each section is on the ruler's row `regions`, because a
+  section is a region.
 - The column where each section starts has a tint across the parts.
-- In the graphical window, the sections are a band under the ruler, each
-  over its part. The section under the cursor is lit.
 
 ### Keys
 
@@ -82,16 +77,16 @@ In the arrange view.
 | `]]` `[[` | `]]` goes to the start of the next section, and `[[` goes to the start of this section, or of the section before. A count goes further. After the last section, `]]` goes to the end of the project. They are motions, as in `d))`, `y((` and `v))` |
 | `is` | text object for the section under the cursor, on every part. `2is` takes that section and the next |
 | `as` | the same text object, made wider to full bars (for a section that starts with a pickup) |
-| `<localleader>Sa` | adds a section at the cursor and asks for a name, and Tab offers the usual names |
+| `<localleader>Sa` | adds a section at the cursor and asks for a name, and Tab offers the usual names. The section that holds the cursor ends there |
 | `<localleader>Sr` | renames the section at the cursor |
-| `<localleader>Sx` | removes the marker of the section, and the timeline does not change |
+| `<localleader>Sx` | removes the section. The section before it then runs to where it ended, and the clips stay |
 | `<localleader>Ss` | goes to a section, chosen from a list |
 | `<localleader>Sl` | shows the list of sections |
 | `<localleader>SL` `<localleader>SH` | moves the section later, past the next section, or earlier, past the section before. A count moves it further |
 | `<localleader>S&` | repeats the section after itself, and moves the rest of the song later |
 | `<localleader>Sd` | deletes the section from every part and closes the gap, and the section goes into the register |
-| `<localleader>Sy` | yanks the section with its automation and marker |
-| `<localleader>Sp` `<localleader>SP` | inserts the register after or before the section at the cursor, on every part, and moves the rest later |
+| `<localleader>Sy` | yanks the section with its automation and its name |
+| `<localleader>Sp` `<localleader>SP` | inserts the register after or before the section at the cursor, on every part, and moves the rest later. The register holds the clips, the automation and the name, and no tempo, meter or key |
 | `<localleader>Sc` | inserts a copy of a section, chosen from the list, before the section at the cursor |
 
 - Registers (`"a<localleader>Sy`), counts and `.` work as in all views.
@@ -107,12 +102,13 @@ In the arrange view.
 | --- | --- |
 | `section.add [name] [at=beat]` | adds a section at the cursor, or at a beat. It asks for the name if there is none |
 | `section.rename [name] [section=old]` | renames the section at the cursor, or the section that `section=` names |
-| `section.remove [name]` | removes the marker of a section |
-| `section.list` | shows the list of sections, where `j` `k` choose one (or a click), Enter (or a second click) goes there, `r` renames it, `a` adds one at the cursor, `x` removes its marker, and `q` closes |
+| `section.remove [name]` | removes a section. The section before it runs on, and the clips stay |
+| `section.list` | shows the list of sections, where `j` `k` choose one (or a click), Enter (or a second click) goes there, `r` renames it, `a` adds one at the cursor, `x` removes it, and `q` closes |
 | `section.goto [name or number]` | goes to a section, and with neither a name nor a number you choose from the list |
-| `section.move [name] [by=1]` | moves a section past the section after it. `by=-1` moves it earlier |
-| `section.duplicate [name]` | repeats a section after itself |
-| `section.delete [name]` | deletes a section and closes the gap, and the section goes into the register |
+| `section.move [name] [by=1]` | moves a section past the section after it. `by=-1` moves it earlier. `before=Breakdown` puts it before the section that it names, and `after=Outro` after it |
+| `section.move! [name] ...` | moves only the clips and the automation of a section, as `section.move` does. The tempo, the meter, the key, the marks and the regions stay |
+| `section.duplicate [name]`, `section.duplicate! [name]` | repeats a section after itself. With `!`, only its clips and automation |
+| `section.delete [name]`, `section.delete! [name]` | deletes a section and closes the gap, and the section goes into the register. With `!`, only its clips and automation go |
 | `section.yank [name]` | yanks a section into the register |
 | `section.put [before=true]` | inserts the register after (or before) the section at the cursor |
 | `section.copy [name] [after=true]` | inserts a copy of a section before (or after) the section at the cursor |
@@ -123,8 +119,8 @@ matches exactly first, then without regard to case, and then by its start (`chor
 ### What moves
 
 - Each command that arranges acts on every part at the same time.
-- Clips across the edges of a section are cut there first, and the pieces go
-  with their sections. A MIDI note belongs to the piece that it starts in,
+- Clips across an edge where the song changes are cut there first, and
+  the pieces go with their sections. A MIDI note belongs to the piece that it starts in,
   and becomes shorter to fit in it, as with the built-in operators.
 - A clip that moves keeps its id and its `meta`. When a clip is cut at an
   edge, the pieces that move do not keep its `meta`, as with the built-in
@@ -133,57 +129,76 @@ matches exactly first, then without regard to case, and then by its start (`chor
   the master part) move with their sections. Each piece of the song takes
   the values of the lane at its edges as points, so a moved section sounds
   as before. Where it touches a different section, the lane steps from one
-  value to the other, and paw then removes points that change nothing.
-- Section markers move with what they mark. When a chorus moves, its name
-  moves, a duplicate makes a second chorus, and a delete removes the marker. A
-  section yanked with `<localleader>Sy` or deleted with `<localleader>Sd` brings its
-  marker back when you insert it.
-- The tempo, the time signature, the loop and the playhead do not move.
+  value to the other, and paw then removes the points that it made and
+  that change nothing.
+- The tempo, the time signature and the key go with their section. A
+  section starts at its new place with the tempo, the meter and the key
+  that it had, and the music after it goes on with its own. A section
+  that is not whole bars long makes a new bar start at its end, and the
+  message says so.
+- The marks and the regions in a section move with it, and the region of
+  the section too. A duplicate or a copy makes copies of them, and a mark
+  that a copy makes has no letter.
+- A region that crosses an edge of the move stops it, and nothing
+  changes. The message names the region, and `!` moves the clips and the
+  automation only.
+- The message says what moved, such as `moved Bridge before Breakdown,
+  now bars 77 to 86: 14 clips on 9 parts, 2 marks and 1 region, with 78
+  bpm, 6/8 and A minor`. It names the tempo, the meter and the key that the
+  section brings where they differ from the values at its new place.
+- The loop and the playhead do not move.
 
 ### The Lua module
 
 ```lua
 local sections = require("sections")
 
-sections.list()                 -- { { index, name, start, finish }, ... } in order
-sections.at(beat)               -- the section of a beat. nil before the first
+sections.list()                 -- { { index, id, name, start, finish }, ... } in order
+sections.at(beat)               -- the section that holds a beat, or nil
 sections.current()              -- the section under the edit cursor
 sections.find("chor")           -- by name: exact, any case, or its start
 sections.get(which)             -- an index, a name, a section, or nil for the current one
 sections.next_start(beat)       sections.prev_start(beat)
 
-sections.add("Chorus", 64)      -- fails if a section starts there
+sections.add("Chorus", 64)      -- a region. Fails if a section starts there
 sections.rename("Chorus", "Hook")
-sections.remove(3)
-sections.set_start("Hook", 60)  -- moves the marker only
-sections.set({ { name = "A", start = 0 }, { name = "B", start = 32 } })
+sections.remove(3)              -- the section before runs on
 
--- Arrange, on every part. Each returns the section at its new place.
-sections.move("Verse", 1)       -- past the next section. -1 past the section before
+-- Arrange, on every part, with paw.time.rearrange. Each returns the
+-- section at its new place and the message.
+sections.move("Verse", { by = 1 })            -- past the next section. -1 past the section before
+sections.move("Bridge", { before = "Breakdown" })
+sections.move("Bridge", { after = "Outro", parts = true })   -- the clips and the automation only
 sections.duplicate("Chorus")
-local value = sections.delete("Bridge")   -- a register value
+local value = sections.delete("Bridge")   -- a register value and the message
 sections.insert(value, 96)                -- moves what is at 96 later and puts it there
-sections.copy("Chorus", 128)
+sections.copy("Chorus", 128, "after Outro")
 sections.yank("Chorus")
-sections.rebuild(plan)          -- the general form. See lua/sections/arrange.lua
 
 paw.on("sections.changed", function(event) print(#event.sections) end)
 ```
 
-- The project keeps the sections in `project.meta.sections`, a list of
-  `{ name, start }`, so they are saved with the project, and `u` undoes each change.
+- The project keeps the sections as its regions, so they are saved with
+  the project, and `u` undoes each change. The option `section_level`
+  (1 when not set) gives the level of the regions that are the sections:
+  1 for the regions that no region holds, 2 for the regions inside them,
+  as in a song with one region over all of it.
+- A project of an older version of the extension kept its sections in
+  `project.meta.sections`. When such a project opens, paw makes a region
+  for each section that has no region at its start, removes the old list,
+  and says `sections: the 6 sections of the old list are regions now
+  (:w keeps them)`.
 - paw sends `sections.changed` when the list changes for any reason, such as edits,
   undo, redo, or a new or opened project. It sends the event when the command that
   changed the list returns, or at `paw.flush()`.
 - A register value from `sections.yank` or `sections.delete` is an ordinary
   `range` value, so `p` and `P` paste it too, from the cursor part down,
-  without automation or markers. The value also has `lanes` and `sections`.
+  without automation or names. The value also has `lanes` and `sections`.
 
 ### Limits
 
 - The status line does not show the current section, because the extension adds no
-  component to the status line, but the ruler keeps the name of the current
-  section in view.
+  component to the status line.
 - An insert finds parts by their position, so if you add, remove or move
   parts between the yank and the insert, its clips go on the parts that
   are now at those positions.

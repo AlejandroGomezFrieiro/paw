@@ -1,88 +1,46 @@
--- Song sections: named stretches of the timeline. A section has a name and a
--- start, and runs to the start of the next one; the last runs to the end of
--- the project (at least one bar).
---
--- They are kept in the project, as `project.meta.sections`, a list of
--- `{ name, start }` sorted by start, so they are saved, loaded and undone
--- with everything else. `sections.changed` is emitted whenever the list
--- changes, by these calls, by undo and redo, or by loading a project.
---
---   local sections = require("sections")
---   sections.add("Chorus", 64)
---   sections.list()          -- { { index, name, start, finish }, ... }
---   sections.at(70).name     -- "Chorus"
---   sections.rename("Chorus", "Hook")   sections.remove(1)
---
--- Arranging by section lives in `sections.arrange` and is re-exported here:
--- `move`, `duplicate`, `delete`, `yank`, `insert`, `copy`.
 local api = paw.api
 local M = {}
 --- The event `sections.changed`: the list of sections changed.
 M.changed = paw.events.event("sections.changed")
 local EPS = 1e-9
-local KEY = "sections"
 
--- Stored --------------------------------------------------------------------------
+--- The level of the region tree whose regions are the sections: 1 is the
+--- regions that no region holds, 2 the regions inside them.
+paw.option.define("section_level", 1, { min = 1, max = 8, integer = true })
 
---- The stored list, cleaned up and sorted: { { name, start } }.
-local function read()
-  local meta = api.project_get().meta
-  local raw = type(meta) == "table" and meta[KEY] or nil
-  local out = {}
-  if type(raw) == "table" then
-    for _, s in ipairs(raw) do
-      if type(s) == "table" and type(s.start) == "number" then
-        out[#out + 1] = { name = tostring(s.name or ""), start = s.start }
-      end
-    end
-  end
-  table.sort(out, function(a, b) return a.start < b.start end)
-  return out
-end
-
---- Replace the stored list. Sections at the same beat collapse into the first.
-local function write(list)
-  table.sort(list, function(a, b) return a.start < b.start end)
-  local stored = {}
-  for _, s in ipairs(list) do
-    local last = stored[#stored]
-    if not (last and math.abs(last.start - s.start) < EPS) then
-      stored[#stored + 1] = { name = s.name, start = math.max(0, s.start) }
-    end
-  end
-  local meta = api.project_get().meta
-  if type(meta) ~= "table" then meta = {} end
-  meta[KEY] = stored
-  api.project_set("meta", meta)
-end
-M.write = write
-
---- Where the last section ends: the end of the project, but at least a bar
+--- Where a new last section ends: the end of the project, but at least a bar
 --- after it starts.
 local function last_finish(start) return math.max(paw.project.length or 0, start + paw.time.bar(start)) end
 
---- Every section, in order: { index, name, start, finish }.
-function M.list()
-  local list = read()
-  for i, s in ipairs(list) do
-    s.index = i
-    s.finish = list[i + 1] and list[i + 1].start or last_finish(s.start)
+--- The regions of the section level, in order: each a node of
+--- `paw.regions.walk`.
+local function nodes()
+  local level = paw.opt.section_level
+  local out = {}
+  for _, node in ipairs(paw.regions.walk()) do
+    if node.depth == level then out[#out + 1] = node end
   end
-  return list
+  table.sort(out, function(a, b) return a.region.beat < b.region.beat end)
+  return out
 end
 
---- The section a beat lies in, or nil before the first one. The last
---- section takes in everything after it.
-function M.at(beat)
-  local found
-  for _, s in ipairs(M.list()) do
-    if s.start <= beat + EPS then
-      found = s
-    else
-      break
-    end
+--- Every section, in order: { index, id, name, start, finish }. A section is
+--- a region of the section level (`paw.opt.section_level`), and `id` is
+--- the id of the region.
+function M.list()
+  local out = {}
+  for i, node in ipairs(nodes()) do
+    local r = node.region
+    out[i] = { index = i, id = r.id, name = r.name or "", start = r.beat, finish = r.beat + r.length }
   end
-  return found
+  return out
+end
+
+--- The section that holds a beat, or nil where no section is.
+function M.at(beat)
+  for _, s in ipairs(M.list()) do
+    if s.start <= beat + EPS and beat < s.finish - EPS then return s end
+  end
 end
 
 --- The section under the edit cursor.
@@ -134,20 +92,35 @@ function M.prev_start(beat)
   return found
 end
 
--- Changing them --------------------------------------------------------------------
+--- Where a section that starts at `start` may end at most: the end of the
+--- region one level up that holds it, at a level under the first.
+local function room(start)
+  local level = paw.opt.section_level
+  if level <= 1 then return math.huge end
+  for _, node in ipairs(paw.regions.walk()) do
+    local r = node.region
+    if node.depth == level - 1 and r.beat <= start + EPS and start < r.beat + r.length - EPS then
+      return r.beat + r.length
+    end
+  end
+  return math.huge
+end
 
---- Add a section starting at a beat (the cursor's by default). Returns the
---- new section; fails if one starts there already.
+--- Add a section at a beat (the cursor's by default): a region to the start
+--- of the next section, else to the end of the project. A section that
+--- holds the beat ends there. Returns the new section; fails if one starts
+--- there already.
 function M.add(name, start)
   start = math.max(0, start or paw.cursor.beat)
   name = tostring(name or "")
   if name == "" then error("a section needs a name", 0) end
-  local list = read()
-  for _, s in ipairs(list) do
+  for _, s in ipairs(M.list()) do
     if math.abs(s.start - start) < EPS then error("section `" .. s.name .. "` starts there already", 0) end
   end
-  list[#list + 1] = { name = name, start = start }
-  write(list)
+  local holder = M.at(start)
+  local finish = math.min(M.next_start(start) or last_finish(start), room(start))
+  if holder then paw.regions.set(holder.id, { length = start - holder.start }) end
+  paw.regions.add(start, finish - start, name)
   return M.at(start)
 end
 
@@ -155,62 +128,82 @@ function M.rename(which, name)
   local s = need(which)
   name = tostring(name or "")
   if name == "" then error("a section needs a name", 0) end
-  local list = read()
-  list[s.index].name = name
-  write(list)
+  paw.regions.set(s.id, { name = name })
 end
 
---- Remove a section's marker; what is on the timeline stays where it is and
---- becomes part of the section before.
+--- Remove a section's region. The section before it then runs to where it
+--- ended, and what is on the timeline stays where it is. Returns the
+--- section before, at its new length, or nil.
 function M.remove(which)
   local s = need(which)
-  local list = read()
-  table.remove(list, s.index)
-  write(list)
+  local before = M.list()[s.index - 1]
+  paw.regions.remove(s.id)
+  if before then
+    paw.regions.set(before.id, { length = s.finish - before.start })
+    return M.at(before.start)
+  end
 end
 
---- Move where a section starts, leaving the timeline alone.
-function M.set_start(which, start)
-  local s = need(which)
-  local list = read()
-  for i, other in ipairs(list) do
-    if i ~= s.index and math.abs(other.start - start) < EPS then
-      error("section `" .. other.name .. "` starts there already", 0)
+--- Make regions of the list `meta.sections` of a project of an older
+--- version of the extension, and remove the list. Each entry `{ name,
+--- start }` runs to the start of the next. No region is made where a
+--- section starts already.
+local function convert()
+  local meta = api.project_get().meta
+  local old = type(meta) == "table" and meta.sections
+  if type(old) ~= "table" then return end
+  local list = {}
+  for _, s in ipairs(old) do
+    if type(s) == "table" and type(s.start) == "number" then
+      list[#list + 1] = { name = tostring(s.name or ""), start = math.max(0, s.start) }
     end
   end
-  list[s.index].start = math.max(0, start)
-  write(list)
-end
-
---- Replace every section at once with a list of { name, start }.
-function M.set(list)
-  local copy = {}
-  for i, s in ipairs(list) do
-    copy[i] = { name = tostring(s.name), start = s.start }
+  table.sort(list, function(a, b) return a.start < b.start end)
+  local starts = {}
+  for _, s in ipairs(M.list()) do
+    starts[#starts + 1] = s.start
   end
-  write(copy)
+  local made = 0
+  for i, s in ipairs(list) do
+    local finish = list[i + 1] and list[i + 1].start or last_finish(s.start)
+    local taken = false
+    for _, start in ipairs(starts) do
+      taken = taken or math.abs(start - s.start) < EPS
+    end
+    if not taken and finish > s.start + EPS then
+      paw.regions.add(s.start, finish - s.start, s.name ~= "" and s.name or nil)
+      made = made + 1
+    end
+  end
+  meta.sections = nil
+  api.project_set("meta", meta)
+  local are = made == 1 and "is a region" or "are regions"
+  paw.notify(
+    string.format("sections: the %s of the old list %s now (:w keeps them)", paw.util.amount(made, "section"), are)
+  )
 end
-
--- Events ---------------------------------------------------------------------------
 
 local function fingerprint(list)
   local parts = {}
   for i, s in ipairs(list) do
-    parts[i] = string.format("%.9g\0%s", s.start, s.name)
+    parts[i] = string.format("%.9g\0%.9g\0%s", s.start, s.finish, s.name)
   end
   return table.concat(parts, "\1")
 end
 
-local seen = fingerprint(read())
+local seen = fingerprint(M.list())
 local function check()
-  local now = fingerprint(read())
+  local now = fingerprint(M.list())
   if now == seen then return end
   seen = now
   paw.emit(M.changed, { sections = M.list() })
   api.ui_redraw()
 end
 paw.on("project.changed", check)
-paw.on("project.loaded", check)
+paw.on("project.loaded", function()
+  convert()
+  check()
+end)
+convert()
 
--- `sections.move`, `sections.duplicate` and the rest come from `sections.arrange`.
 return setmetatable(M, { __index = function(_, key) return require("sections.arrange")[key] end })
