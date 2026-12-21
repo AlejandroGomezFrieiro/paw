@@ -231,6 +231,10 @@ local record M
   renders_dir: function(): string
   --- The export that runs, while it runs (paw/export.tl sets it).
   batch: Batch
+  --- The parts, by id, that sounded different in two renders of the same
+  --- time with no edit between them, in this run of paw: a plugin of each
+  --- plays at random, or was not ready.
+  unrepeated: {integer: boolean}
   --- `paw.render(path, opts)` is `paw.render.render(path, opts)`, and
   --- `paw.render(source)` is `paw.render.source(source)` (its result is the
   --- second value).
@@ -238,6 +242,14 @@ local record M
 end
 
 M.providers = registry.new("render_providers", "providers of sound for renders")
+M.unrepeated = {}
+
+--- Keep the parts of `info` that did not repeat in `M.unrepeated`.
+local function keep_unrepeated(info: types.RenderResult)
+  for _, id in ipairs(info.unrepeated or {}) do
+    M.unrepeated[id] = true
+  end
+end
 
 --- Add the provider `name` of sound that a render needs, or take it away
 --- with nil. Each render first asks the providers what they still make in
@@ -794,6 +806,7 @@ function M.render(path: string, opts?: Options): types.RenderResult
   events.emit(M.before, {path = path, opts = kopts})
   M.ready(kopts)
   local info = api.render(path, kopts)
+  keep_unrepeated(info)
   for _, why in ipairs(info.left_out or {}) do
     paw.notify(name_of(path) .. ": " .. why, "warn")
   end
@@ -1008,6 +1021,7 @@ events.on(kernel.render_progress, function() api.ui_redraw() end)
 events.on(
   kernel.render_done,
   function(info: types.RenderResult)
+    keep_unrepeated(info)
     local told = not quiet[info.path]
     if told then
       notify_rendered(info.path, info, info.loudness and string.format(", %.1f LUFS", info.loudness) or "")

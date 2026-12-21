@@ -138,6 +138,7 @@ local record M
   finished: events.Event<types.RenderResult>
   renders_dir: function(): string
   batch: Batch
+  unrepeated: {integer: boolean}
   metamethod __call: function(self: M, what: string | Source, opts?: Options): types.RenderResult, Made
   provide: function(name: string, provider: Provider)
   silences: function(parts: {types.PartPeak}, start: number): {Silence}

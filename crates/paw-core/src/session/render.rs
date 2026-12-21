@@ -447,9 +447,11 @@ impl Session {
         let Ended { result, unchanged: mut left_out, skipped, live, .. } = job.end();
         left_out.extend(self.render_left_out(live));
         let changed = self.repeats.end(result.as_ref().ok());
-        left_out.extend(self.unrepeated_words(&changed));
+        let unrepeated = self.unrepeated(&changed);
+        left_out.extend(self.unrepeated_words(&unrepeated));
+        let changed: Vec<Id> = unrepeated.iter().map(|(id, _)| *id).collect();
         self.doc.emit(E::RenderFree(Nothing {}));
-        result.map(|info| with_left_out(info, left_out, &skipped))
+        result.map(|info| with_left_out(info, left_out, &skipped, &changed))
     }
 
     /// Serve the running render until it ends, and leave its end for
@@ -483,26 +485,40 @@ impl Session {
         }
     }
 
-    /// The words of each part of `changed`, whose sound differs from the
-    /// render before of the same time with no edit between them: its
-    /// plugins play at random, or one was not ready. Names the plugins of
-    /// the part, or each device of it when it has no plugin.
-    fn unrepeated_words(&self, changed: &[Id]) -> Vec<String> {
+    /// The parts of `changed` that a render names as not repeated, with
+    /// the names of their devices to blame. The sound of a part differs
+    /// from the render before of the same time with no edit between them:
+    /// a plugin of it plays at random, or was not ready. A part that only
+    /// hears a part that changed (the master, a bus) changes too, so a part
+    /// with a plugin is named before a part with built-in devices only, and
+    /// a part with no device is not named.
+    fn unrepeated(&self, changed: &[Id]) -> Vec<(Id, Vec<String>)> {
         let project = &self.doc.project;
-        changed
+        let plugin = |kind: &str| self.host.registry.get(kind).is_none_or(|f| f.info().format != DeviceFormat::Builtin);
+        let with_devices: Vec<(Id, Vec<&str>)> = changed
             .iter()
-            .filter_map(|id| project.part(*id))
-            .map(|part| {
-                let plugin = |kind: &str| self.host.registry.get(kind).is_none_or(|f| f.info().format != DeviceFormat::Builtin);
-                let all: Vec<&str> = part.devices().iter().map(|d| d.kind.as_str()).collect();
-                let plugins: Vec<&str> = all.iter().copied().filter(|kind| plugin(kind)).collect();
-                let names: Vec<String> =
-                    if plugins.is_empty() { &all } else { &plugins }.iter().map(|kind| self.device_name(kind)).collect();
-                format!(
+            .filter_map(|id| Some((*id, project.part(*id)?.devices().iter().map(|d| d.kind.as_str()).collect::<Vec<_>>())))
+            .filter(|(_, kinds)| !kinds.is_empty())
+            .collect();
+        let with_plugins: Vec<(Id, Vec<&str>)> = with_devices
+            .iter()
+            .map(|(id, kinds)| (*id, kinds.iter().copied().filter(|kind| plugin(kind)).collect::<Vec<_>>()))
+            .filter(|(_, kinds)| !kinds.is_empty())
+            .collect();
+        let named = if with_plugins.is_empty() { with_devices } else { with_plugins };
+        named.into_iter().map(|(id, kinds)| (id, kinds.iter().map(|kind| self.device_name(kind)).collect())).collect()
+    }
+
+    /// The words of each part of [`unrepeated`](Self::unrepeated).
+    fn unrepeated_words(&self, unrepeated: &[(Id, Vec<String>)]) -> Vec<String> {
+        unrepeated[..0]
+            .iter()
+            .filter_map(|(id, names)| {
+                Some(format!(
                     "{} sounds different from the render before of the same time with no edit between them: {} plays at random, or was not ready",
-                    part.name,
+                    self.doc.project.part(*id)?.name,
                     names.join(", ")
-                )
+                ))
             })
             .collect()
     }
@@ -974,9 +990,11 @@ impl Session {
         }
         let path = file.path().to_path_buf();
         let changed = self.repeats.end(result.as_ref().ok());
-        left_out.extend(self.unrepeated_words(&changed));
+        let unrepeated = self.unrepeated(&changed);
+        left_out.extend(self.unrepeated_words(&unrepeated));
+        let changed: Vec<Id> = unrepeated.iter().map(|(id, _)| *id).collect();
         let event = match result {
-            Ok(info) => E::RenderDone(with_left_out(info, left_out, &skipped)),
+            Ok(info) => E::RenderDone(with_left_out(info, left_out, &skipped, &changed)),
             Err(_) if cancelled => E::RenderCancelled(RenderEnd { path, error: None, needs: Vec::new() }),
             Err(err) => E::RenderFailed(RenderEnd {
                 path,
@@ -1013,10 +1031,14 @@ fn start_stops(project: &Project, map: &Mapper, opts: &RenderOpts, sample_rate: 
 }
 
 /// A render's answer with what it had to leave out, if anything: the
-/// messages in `left_out`, and each need that it played without in
-/// `skipped`, with its address.
-fn with_left_out(mut info: Value, left_out: Vec<String>, skipped: &[Failed]) -> Value {
+/// messages in `left_out`, each need that it played without in
+/// `skipped`, with its address, and the parts that sounded different from
+/// the render before of the same time in `unrepeated`.
+fn with_left_out(mut info: Value, left_out: Vec<String>, skipped: &[Failed], unrepeated: &[Id]) -> Value {
     if let Value::Object(map) = &mut info {
+        if !unrepeated.is_empty() {
+            map.insert("unrepeated".into(), json!(unrepeated));
+        }
         if !left_out.is_empty() {
             map.insert("left_out".into(), json!(left_out));
         }
@@ -1150,6 +1172,7 @@ mod tests {
             json!([format!("{part} sounds different from the render before of the same time with no edit between them: Slow plays at random, or was not ready")]),
             "the second render names the part and its plugin"
         );
+        assert_eq!(second["unrepeated"], json!([s.part]), "and gives its id");
     }
 
     #[test]

@@ -189,6 +189,10 @@ names the plugins that play in the files, with their parts. The built-in
 devices play the same in each render, but a plugin can play at random,
 and then the files add up to the mix only nearly.
 
+When two renders of the
+same time, with no edit between them, sounded different in a part since
+paw started, the plan names the plugins of that part apart.
+
 | Key | Effect |
 | --- | --- |
 | `y`, `Enter` | write the files |
@@ -230,6 +234,9 @@ file)`. The list holds these:
   `missing=skip`.
 - A plugin that was still busy when the render went on without it, with
   its part and the file.
+- A part that sounds different from the render before of the same time,
+  with no edit between them, with its plugins: one of them plays at
+  random, or wasn't ready.
 - A frozen part whose freeze is stale: its clips changed after the
   freeze, so its file plays the old sound. The line says `Str Pad is
   frozen and its file is stale: :freeze renders it again, :unfreeze plays
@@ -299,7 +306,7 @@ them.
 | Word | Values |
 | --- | --- |
 | `tail=2` | seconds after the end, for reverbs (default: 2) |
-| `settle=30` | seconds to wait for a plugin that is still busy at the start and after each saved state (default: 5). A plugin that is still busy then is named in a warning, and the file may miss some of its sound. |
+| `settle=30` | seconds to wait for a plugin that is still busy at the start and after each saved state (default: 5). A plugin is ready when it rests at three looks in a row, about 50 ms. A plugin that is still busy then is named in a warning, and the file may miss some of its sound. |
 | `missing=` | `stop` (default) or `skip`: what the export does when a plugin does not load or a sound file is not ready. See [Before a file plays](#before-a-file-plays). |
 | `rate=44100` | the sample rate |
 | `bits=` | `16`, `24` (default) or `32` (float, WAV only) |

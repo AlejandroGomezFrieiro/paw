@@ -304,15 +304,11 @@ impl Settle {
         let mut resting = false;
         for (id, device) in live.iter_mut().filter(|(id, _)| ids.is_none_or(|ids| ids.contains(id))) {
             let idle = self.idle.entry(*id).or_default();
-            if *idle >= IDLE_LOOKS {
-                continue;
-            }
             if works(*id, device, &mut self.no_busy) {
                 *idle = 0;
                 working.push(*id);
             } else {
                 *idle += 1;
-                resting |= *idle < IDLE_LOOKS;
             }
         }
         if working.is_empty() && !resting {

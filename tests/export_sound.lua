@@ -1149,7 +1149,7 @@ test("the status line counts the files of an export only while one of them rende
   end
 end)
 
-test("the plan of stems names the plugins, which can play differently in each render", function()
+test("the plan of stems names the plugins, which can play differently in each render, and those that did", function()
   local built = os.getenv("PAW_TEST_STUB")
   if not (built and io.open(built)) then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
   local s = song()
@@ -1163,6 +1163,14 @@ test("the plan of stems names the plugins, which can play differently in each re
   local notes = plan("stems").notes
   eq(#notes, 1, "one note")
   eq(notes[1]:match("^plugins in the files: .+ %(Bass%)%. A plugin can play at random") ~= nil, true, notes[1])
+  T.after(function() paw.render.unrepeated[s.bass.id] = nil end)
+  paw.render.unrepeated[s.bass.id] = true
+  notes = plan("stems").notes
+  eq(
+    notes[1]:match("%. These sounded different in two renders of the same time: .+ %(Bass%)%. A plugin") ~= nil,
+    true,
+    "a part that sounded different in two renders names its plugin: " .. notes[1]
+  )
 end)
 
 test("<Space>tf freezes the part at the cursor and <Space>tF unfreezes it, one undo step each", function()

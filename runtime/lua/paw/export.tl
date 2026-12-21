@@ -982,10 +982,13 @@ end
 --- A note that names the plugins that play in the files of a plan of
 --- stems, with their parts: a built-in device plays the same in each
 --- render, but a plugin can play at random, and then the files differ a
---- little from the mix. Nil with no plugin.
+--- little from the mix. The plugins of a part that sounded different in
+--- two renders of the same time (`paw.render.unrepeated`) are named apart.
+--- Nil with no plugin.
 local function plugins_note(): string
   local parts_of: {string: {string}} = {}
   local order: {string} = {}
+  local random: {string} = {}
   for _, id in ipairs(api.part_list()) do
     local part = api.part_get(id)
     if not part.mute then
@@ -998,6 +1001,9 @@ local function plugins_note(): string
             order[#order + 1] = name
           end
           table.insert(parts_of[name], part.name)
+          if render.unrepeated[id] then
+            random[#random + 1] = name .. " (" .. part.name .. ")"
+          end
         end
       end
     end
@@ -1009,9 +1015,13 @@ local function plugins_note(): string
   for _, name in ipairs(order) do
     each[#each + 1] = name .. " (" .. table.concat(parts_of[name], ", ") .. ")"
   end
+  local played = #random > 0
+    and (". These sounded different in two renders of the same time: " .. table.concat(random, ", "))
+    or ""
   return string.format(
-    "plugins in the files: %s. A plugin can play at random: then two renders differ a little, and the files add up to the mix only nearly",
-    table.concat(each, ", ")
+    "plugins in the files: %s%s. A plugin can play at random: then two renders differ a little, and the files add up to the mix only nearly",
+    table.concat(each, ", "),
+    played
   )
 end
 

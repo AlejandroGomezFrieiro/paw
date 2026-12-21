@@ -582,6 +582,11 @@ test("rpp: :export puts what the file leaves out in the quickfix list, the error
     { "error", paw.address.device(hum.id) },
     { "warning", paw.address.device(verb.id) },
   }, "the instrument that is not written first, each at its device")
+  eq(
+    list.entries[1].text:match(": not written$") ~= nil,
+    true,
+    "an entry gives the short reason of its group: " .. list.entries[1].text
+  )
   T.keys(":copen<CR>")
   T.keys("<C-w>p")
   T.keys(":messages<CR>")

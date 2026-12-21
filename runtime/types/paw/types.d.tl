@@ -362,6 +362,7 @@ local record types is base.Types, schema.Types
     silenced: {RenderSilenced}
     parts: {PartPeak}
     soloed: {integer}
+    unrepeated: {integer}
   end
 
   record SkippedNeed
@@ -444,6 +445,7 @@ local record types is base.Types, schema.Types
     clips: integer
     heard: boolean
     quiet: {{number}}
+    sound: string
   end
 
   record Measurement
