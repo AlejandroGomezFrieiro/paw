@@ -839,7 +839,13 @@ impl Session {
         let mut parts: Vec<SpanPart> = mapper
             .part_slots()
             .iter()
-            .map(|(id, slot)| SpanPart { id: *id, slot: *slot, clips: playing_clips(project, *id, beats), heard: !mapper.silent(*id) })
+            .map(|(id, slot)| SpanPart {
+                id: *id,
+                slot: *slot,
+                clips: playing_clips(project, *id, beats),
+                heard: !mapper.silent(*id),
+                muted: mapper.muted(*id),
+            })
             .collect();
         parts.sort_unstable_by_key(|part| part.id);
         Ok(BuiltEngine { engine, handle, live, mirror, target, deferred, unmade, parts, unchanged })

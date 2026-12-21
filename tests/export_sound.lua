@@ -484,7 +484,7 @@ test(
     local s = song_with_missing_things()
     s.bass.mute = true
     s.shaker.mute = true
-    paw.part("Kick"):add_device("compressor"):set_sidechain(paw.part("Keys"))
+    paw.part("Kick"):add_device("compressor"):set_sidechain(paw.part("Keys"), { pre = true })
     paw.flush()
     local before = paw.export.last()
     keys(":export! key.wav channels=stereo<CR>")

@@ -251,6 +251,9 @@ pub(crate) struct SpanPart {
     /// solo of other parts does not leave it quiet (see
     /// [`crate::sync::Mapper::silent`]).
     pub(crate) heard: bool,
+    /// Whether the fader of the part is muted: a side-chain from after
+    /// its fader then hears nothing of it.
+    pub(crate) muted: bool,
 }
 
 /// The peak of one part's output after its fader, from the engine's
