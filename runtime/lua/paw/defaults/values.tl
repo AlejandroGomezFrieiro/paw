@@ -108,4 +108,4 @@ for _, name in ipairs({"arrange", "mixer"}) do
   map("grv", "part.volume.set", {view = name, desc = "Type the volume"})
   map("grp", "part.pan.set", {view = name, desc = "Type the pan"})
 end
-map("<leader>Tt", "tempo.tap", {desc = "Tap the tempo (the beat): again and again, in time", repeatable = false})
+map("<leader>Tt", "tempo.tap", {desc = "Tap the tempo (the beat): again and again, in time", cannot_repeat = true})

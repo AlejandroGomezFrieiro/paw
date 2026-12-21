@@ -20,8 +20,9 @@ local function two_notes()
   return clip
 end
 
---- A snippet that writes a D a beat long at the cursor, and a key that
---- opens a picker whose choice writes an E there and names no line.
+--- A snippet that writes a D a beat long at the cursor, a key that opens
+--- a picker whose choice writes an E there and names no line, and a key
+--- that writes an F and that `.` cannot repeat.
 local function prompts()
   paw.snippet.add({
     name = "repeatd",
@@ -35,9 +36,15 @@ local function prompts()
       on_choose = function() paw.clip(roll:clip().id):add_note({ pitch = 64, start = roll:beat(), length = 1 }) end,
     })
   end, { view = "pianoroll", desc = "Write an E from a picker" })
+  paw.keymap.set(
+    "gW",
+    function() paw.clip(roll:clip().id):add_note({ pitch = 65, start = roll:beat(), length = 1 }) end,
+    { view = "pianoroll", desc = "Write an F once", cannot_repeat = true }
+  )
   T.after(function()
     paw.snippet.remove("repeatd")
     paw.keymap.del("gQ", { view = "pianoroll" })
+    paw.keymap.del("gW", { view = "pianoroll" })
   end)
 end
 
@@ -57,6 +64,12 @@ local REPEATS = {
     then_keys = ".",
     want = "60@0+1 64@0+1 60@2+1",
     said = ". cannot repeat the last change (Write an E from a picker)",
+  },
+  {
+    first = "gW",
+    then_keys = ".",
+    want = "60@0+1 65@0+1 60@2+1",
+    said = ". cannot repeat the last change (Write an F once)",
   },
 }
 

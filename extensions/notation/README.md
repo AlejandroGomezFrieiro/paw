@@ -194,10 +194,11 @@ steps on, and a capital adds it to the chord. `Alt-2` to `Alt-8` add an
 interval above, `t` enters triplets, `~` ties, and `R` repeats the chord.
 The note to enter shows where it would go.
 
-You choose durations by number as in MuseScore (`5` a quarter, `4` an
-eighth), but paw has no 1 or 9, because its values go from a 32nd to a
-whole note. The keys of the piano roll move pitches (`Ctrl-a` `Ctrl-x` a
-semitone, `Alt-k` `Alt-j` a step of the key, `}` `{` an octave). The arrows
+You choose durations as the piano roll's step input does: `=` and a
+value (`=4` a quarter, `=8` an eighth, `=4.` a dotted quarter), and the
+value stays until you type another. Digits before a key are its count, as
+everywhere in paw: `4d` enters four D notes. The keys of the piano roll
+move pitches (`Ctrl-a` `Ctrl-x` a semitone, `Alt-k` `Alt-j` a step of the key, `}` `{` an octave). The arrows
 do not move pitches, and they move the cursor as in all views. In normal
 mode the letters are motions and operators, so you enter notes by letter
 only in insert mode. A click chooses and does not enter, as in MuseScore

@@ -142,6 +142,7 @@ local function commit(state, text)
   local line = line_of(state, text)
   P.last = { name = state.spec.name, text = text }
   paw.cmdline.ran(line)
+  keymap.repeat_line(state.spec.command .. " " .. text)
   api.undo_label(state.spec.label)
   W.entering = state.mode == "i"
   local ok, err = pcall(over, state, function() paw.commands.exec(line) end)

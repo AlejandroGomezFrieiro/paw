@@ -277,6 +277,7 @@ impl Session {
                 s.children = e.children.clone();
                 s.redo = e.redo;
                 s.label = e.label.clone();
+                s.described = e.described.clone();
                 s.keys = e.keys.clone();
                 s.name = e.name.clone();
                 s.keep = e.keep;
@@ -346,6 +347,7 @@ impl Session {
                     redo: s.redo,
                     time: s.time,
                     label: s.label.clone(),
+                    described: s.described.clone(),
                     keys: s.keys.clone(),
                     name: s.name.clone(),
                     keep: s.keep,

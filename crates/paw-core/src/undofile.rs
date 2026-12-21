@@ -91,6 +91,8 @@ pub(crate) struct StateEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub described: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keys: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -478,6 +480,7 @@ pub(crate) mod tests {
             children,
             time: id as f64,
             label: None,
+            described: None,
             keys: None,
             name: None,
             keep: false,

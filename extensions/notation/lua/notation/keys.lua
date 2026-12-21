@@ -660,6 +660,7 @@ local function insert()
   -- Entry goes into the voice of the note the cursor is on, if it is on one.
   view.last, view.chord, view.voice = nil, nil, view:cursor_voice()
   view.push, view.repitch, view.grace, view.pending_grace = nil, nil, nil, nil
+  view.reading, view.count = nil, nil
   keymap.set_mode("i")
 end
 nmap("i", insert, "Enter notes by letter name (a to g)")
@@ -911,18 +912,128 @@ vmap("{", function(clip, region, ctx)
   edit.roll.each(clip, region, function(n) n.pitch = math.max(0, n.pitch - 12 * (ctx.count or 1)) end)
 end, "Down an octave")
 
--- Insert mode: notes by letter name, as notation programs enter them.
-local function imap(lhs, rhs, desc) map(lhs, guarded(rhs), { view = "notation", mode = "i", desc = desc }) end
+-- Insert mode: notes by letter name, as notation programs enter them, in
+-- the grammar of the piano roll's step input: `=` and a value choose the
+-- value of the notes to come (`=8`, `=4.`, `=8t`), and digits before a key
+-- give it a count (`4d` four D notes).
+local VALUE_HELP = "= takes a note value: 1 2 4 8 16 32, then . for a dot or t for a triplet"
+
+--- The value of the note value `text` as the notation writes it: its
+--- base in beats, whether it is dotted, whether a triplet. Nil when the
+--- notation has no such value (a 64th, two dots).
+local function written_value(text)
+  local n, dots, triplet = text:match("^(%d+)(%.*)(t?)$")
+  local base = n and 4 / tonumber(n)
+  if not (base and model.NAMES[base] and #dots <= 1) then return nil end
+  return base, #dots == 1, triplet ~= ""
+end
+
+--- Enter with the value of `text`, when the notation writes it.
+local function choose_value(text)
+  local base, dotted, triplet = written_value(text)
+  if not base then return false end
+  view:choose(base)
+  view.dot, view.triplets = dotted, triplet
+  if triplet then view.tuplet = nil end
+  return true
+end
+
+--- The value typed after `=` ends: the longest value at its start sets
+--- the value, and the digits after it are the count of the next key.
+--- False when no value starts it.
+local function end_reading()
+  local text = view.reading
+  view.reading = nil
+  local value = text
+  while value ~= "" and not paw.music.note_value(value) do
+    value = value:sub(1, -2)
+  end
+  if value == "" or not choose_value(value) then
+    paw.notify(
+      value == "" and VALUE_HELP or ("the notation writes values from a whole note to a 32nd, with one dot: =" .. value),
+      "warn"
+    )
+    return false
+  end
+  local rest = tonumber(text:sub(#value + 1))
+  if rest then view.count = math.min(rest, 999999) end
+  return true
+end
+
+--- A key while a value is typed after `=`: it makes the value longer, or
+--- ends it. True when the key is spent: it was part of the value, or the
+--- value was wrong.
+local function read_value(key)
+  local text = view.reading .. (#key == 1 and key or " ")
+  if not paw.music.note_value_grows(text) then return not end_reading() end
+  view.reading = text
+  choose_value(text)
+  return true
+end
+
+--- The count typed before the key that runs now, 1 with none: it is for
+--- that key only.
+local function take_count()
+  local n = view.count or 1
+  view.count = nil
+  return n
+end
+
+--- A key of insert mode: `rhs(count)` runs with the count typed before it.
+local function imap(lhs, rhs, desc)
+  map(
+    lhs,
+    guarded(function()
+      if view.reading and read_value(lhs) then return end
+      rhs(take_count())
+    end),
+    { view = "notation", mode = "i", desc = desc }
+  )
+end
 -- (The letters themselves are with the grammar below: they also enter
 -- grace notes and re-pitch.)
-for digit = 2, 7 do
-  imap(tostring(digit), function() view:choose(VALUES[digit]) end, model.NAMES[VALUES[digit]] .. " notes")
+imap(
+  "=",
+  function() view.reading = "" end,
+  "The value of the next notes and rests: =4 a quarter, =8. dotted, =8t triplet"
+)
+for digit = 1, 9 do
+  map(
+    tostring(digit),
+    guarded(function()
+      if view.reading and read_value(tostring(digit)) then return end
+      view.count = math.min((view.count or 0) * 10 + digit, 999999)
+    end),
+    { view = "notation", mode = "i", desc = "A digit of the count of the next key (of the value after =)" }
+  )
 end
-imap(".", function() view.dot = not view.dot end, "Dotted values on or off")
-imap("0", function() view:enter_rest() end, "A rest: clear the chosen value and step on")
-imap("r", function() view:enter_rest() end, "A rest: clear the chosen value and step on")
-imap("<Space>", function() view:step_on(1) end, "Step on, leaving what is there")
-imap("<BS>", function() view:backspace() end, "Step back, removing what starts there")
+map(
+  "0",
+  guarded(function()
+    if view.reading and read_value("0") then return end
+    if view.count then
+      view.count = math.min(view.count * 10, 999999)
+      return
+    end
+    view:enter_rest()
+  end),
+  {
+    view = "notation",
+    mode = "i",
+    desc = "A rest: clear the chosen value and step on (after a digit, a digit of the count)",
+  }
+)
+local function times(fn)
+  return function(count)
+    for _ = 1, count do
+      fn()
+    end
+  end
+end
+imap(".", times(function() view:repeat_chord() end), "Enter the last chord (or note) again and step on: 7. seven more")
+imap("r", times(function() view:enter_rest() end), "A rest: clear the chosen value and step on")
+imap("<Space>", function(count) view:step_on(count) end, "Step on, leaving what is there")
+imap("<BS>", times(function() view:backspace() end), "Step back, removing what starts there")
 imap("+", function() view:inflect_last(1) end, "Sharpen the note just entered")
 imap("#", function() view:inflect_last(1) end, "Sharpen the note just entered")
 imap("-", function() view:inflect_last(-1) end, "Flatten the note just entered")
@@ -947,9 +1058,9 @@ imap("t", function()
   view.triplets, view.tuplet = not (view.triplets or view.tuplet), nil
   paw.notify(view.triplets and "entering triplets" or "entering plain values")
 end, "Enter triplets, or plain values again")
-imap("R", function() view:repeat_chord() end, "Enter the last chord again and step on")
-imap("<Left>", function() view:step_on(-1) end, "Step back")
-imap("<Right>", function() view:step_on(1) end, "Step on")
+imap("R", times(function() view:repeat_chord() end), "Enter the last chord again and step on")
+imap("<Left>", function(count) view:step_on(-count) end, "Step back")
+imap("<Right>", function(count) view:step_on(count) end, "Step on")
 imap("<Up>", function() view:move(1) end, "Up a line or space")
 imap("<Down>", function() view:move(-1) end, "Down a line or space")
 
@@ -1410,6 +1521,7 @@ do
 
     view.last, view.chord, view.voice = nil, nil, view:cursor_voice()
     view.push, view.repitch, view.grace, view.pending_grace = push, repitch, nil, nil
+    view.reading, view.count = nil, nil
     keymap.set_mode("i")
   end
   function view:mode_name()
@@ -1426,12 +1538,18 @@ do
   end, "Re-pitch the note to a letter, keeping its rhythm: rd", { char = true })
   for letter in pairs(LETTERS) do
     local name = letter:upper()
-    imap(letter, function()
-      local l = sounding(letter)
-      if view.grace then return P.grace_enter(l) end
-      if view.repitch then return P.repitch_enter(l, false) end
-      view:enter(l, true)
-    end, "Enter " .. name .. " and step on (a grace note after /, the note there in re-pitch mode)")
+    imap(
+      letter,
+      function(count)
+        local l = sounding(letter)
+        if view.grace then return P.grace_enter(l) end
+        if view.repitch then return P.repitch_enter(l, false) end
+        for _ = 1, count do
+          view:enter(l, true)
+        end
+      end,
+      "Enter " .. name .. " and step on, as many as the count (a grace note after /, the note there in re-pitch mode)"
+    )
     imap(name, function()
       local l = sounding(letter)
       if view.grace then return P.grace_enter(l) end
@@ -1534,11 +1652,11 @@ if paw.ui.keybar then
     { "c", "C..B", "a-g" },
     { "C", "chord", "A-G" },
     { "<A-3>", "+3rd", "<A-2>…<A-8>" },
-    { "5", "value", "2-7" },
-    { ".", "dot" },
+    { "=", "next value", "=8 =4. =8t" },
+    { "4", "count", "4d" },
+    { ".", "again" },
     { "t", "triplets" },
     { "~", "tie" },
-    { "R", "again" },
     { "r", "rest" },
     { "+", "sharp" },
     { "-", "flat" },

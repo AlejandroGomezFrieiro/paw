@@ -116,6 +116,27 @@ test("an event or a view of an extension that waits loads it, and its handler ge
   eq(T.screen():find("the real view", 1, true) ~= nil, true, "the real view draws")
 end)
 
+test("a window of one row that shows the view of an extension that waits loads it, and takes no key", function()
+  T.start()
+  local root = extension(
+    "lazystrip",
+    'return { view = "lazystrip" }',
+    [[paw.ui.view("lazystrip", { focusable = false, render = function(_, buf) buf:text(0, 0, "the strip") end })]]
+  )
+  paw.ext.use(root)
+  paw.ui.dock("lazystrip", { side = "top", size = 1 })
+  T.screen()
+  T.until_(function() return paw.ext.loaded.lazystrip end, "the window too small for the placeholder loads it")
+  local screen = T.screen()
+  eq(
+    screen:find("the strip", 1, true) ~= nil and screen:find("needs ", 1, true) == nil,
+    true,
+    "the strip draws in its row"
+  )
+  T.keys("<C-w>k")
+  eq(paw.ui.focused, "arrange", "<C-w>k does not enter the strip")
+end)
+
 test(
   "a project with a clip of a kind that waits opens and plays as it was saved, and the kind loads its extension",
   function()

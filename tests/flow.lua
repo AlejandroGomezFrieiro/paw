@@ -274,22 +274,30 @@ test("an undo step is named by the key, the command or the choice that made it, 
   paw.cursor.set_part(t)
   paw.cursor.set_beat(0)
   api.undo_checkpoint()
+  --- Each row: the keys, the label of the step, what `u` and `Ctrl-r` say
+  --- (the label that the action gave, else the words of the change), and
+  --- what the row shows.
   local cases = {
-    { "x", "delete the clip c", "the clip that the key deletes" },
-    { "dw", "Delete", "an operator names the step, not its motion" },
-    { "grv-1<CR>", "Set Lead volume", "a value typed at a prompt" },
-    { "asynth<CR>", "add Synth to Lead", "a device chosen in the picker names the device and the part" },
-    { "grCteal<CR>", "color of Lead", "grC names the part" },
-    { "M", "Mute the part", "a key with no prompt" },
+    { "x", "delete the clip c", "delete the clip c", "the clip that the key deletes" },
+    { "dw", "Delete", "removed the clip c (0 notes)", "an operator's step is named by what it changed" },
+    { "grv-1<CR>", "Set Lead volume", "Lead volume -1.0 dB (was 0.0 dB)", "a value typed at a prompt" },
+    {
+      "asynth<CR>",
+      "add Synth to Lead",
+      "add Synth to Lead",
+      "a device chosen in the picker names the device and the part",
+    },
+    { "grCteal<CR>", "color of Lead", "color of Lead", "grC names the part" },
+    { "M", "Mute the part", "Lead muted", "a key with no prompt" },
   }
   for _, case in ipairs(cases) do
     T.input(case[1])
     api.undo_checkpoint()
-    eq(current_label(), case[2], case[3])
+    eq(current_label(), case[2], case[4])
     T.input("u")
-    eq(paw.ui.message and paw.ui.message.text, "undid " .. case[2], "u says what it undid: " .. case[3])
+    eq(paw.ui.message and paw.ui.message.text, "undid " .. case[3], "u says what it undid: " .. case[4])
     T.input("<C-r>")
-    eq(paw.ui.message and paw.ui.message.text, "redid " .. case[2], "Ctrl-r says what it redid: " .. case[3])
+    eq(paw.ui.message and paw.ui.message.text, "redid " .. case[3], "Ctrl-r says what it redid: " .. case[4])
     T.input("u")
   end
   paw.cmd("part.volume", { -3 })
@@ -945,6 +953,31 @@ test("a timer that a full Lua heap refuses waits, and the scene ticks again unde
   local next = scene_ticks()
   eq(#next == 1 and next[1] ~= first[1], true, "the scene ticks at once, and waits for its next tick")
 end)
+
+--- Each row: where the cursor is (`@` the arrange view, a pitch the piano
+--- roll), the keys, and what `u` says after them. A row with `notes` has
+--- them in place of the three notes of the clip.
+for _, case in ipairs({
+  { at = "@0", keys = "12+", said = "moved 3 notes of riff up 12 semitones" },
+  { at = "@0", keys = "}", said = "velocity of 3 notes of riff +10" },
+  { at = "62@1", keys = "+", said = "moved 1 note of riff up 1 semitone" },
+  { at = "62@1", keys = "x", said = "removed 1 note of riff" },
+  { at = "60@0", notes = " 60 0.1+1\n 62 1.2+0.5\n", keys = "=ie", said = "Snap notes to the grid" },
+}) do
+  test(
+    "u names the change of a key with its count and value, else the key: " .. case.keys .. " at " .. case.at,
+    function()
+      T.start()
+      local notes = case.notes or " 60 0+1\n 62 1+1\n 64 2+1\n"
+      T.fixture("part Bass\n clip riff 0+4\n" .. notes .. " cursor " .. case.at)
+      api.undo_checkpoint()
+      T.keys(case.keys)
+      api.undo_checkpoint()
+      T.keys("u")
+      eq(paw.ui.message.text, "undid " .. case.said, case.keys .. " at " .. case.at)
+    end
+  )
+end
 
 for _, case in ipairs({
   { keys = "+", said = "Bass volume +1.0 dB", what = "+ says the new volume" },

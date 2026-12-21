@@ -121,7 +121,7 @@ test("notation: entering and moving notes at the top of the MIDI range stops at 
   T.keys("ieabgab<Esc>")
   T.keys("0kkkkk<C-a><C-a>")
   T.keys("0vwKK<Esc>")
-  T.keys("0i3456<Esc>")
+  T.keys("0i=16=8=4=2<Esc>")
   T.keys("0>>")
   eq(table.concat(errors(from), "; "), "", "no error")
   for _, n in ipairs(clip:notes()) do

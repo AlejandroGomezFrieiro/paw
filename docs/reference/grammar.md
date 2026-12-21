@@ -185,7 +185,7 @@ A selection is a set of members. Each member is a range of `v`, `V` or `Ctrl-v`,
 
 The lines of a split come from the grid of the window, so they follow the time signature, the swing and the scope. A pattern of steps uses the grid of the window, starts again at each bar line, keeps the cells under an `x` and drops the cells under a `.`: on a grid of 1/8, `.x` keeps the off-beats. On a selection of things, a pattern keeps the members by their order (`x.` keeps every other note), and the other splits refuse.
 
-An operator acts on every member, from the last to the first, and the change is one undo step. Its name has the count, as in `undid Delete 3 clips`. In the arrange view, `Ctrl` and a click, `Shift` and a click, and a box drawn with the pointer choose clips in the same set. Each window has its own selection, and the windows of one clip in an editor share one selection while `paw.opt.editor_follow` is on.
+An operator acts on every member, from the last to the first, and the change is one undo step. `u` names the change with its count, as in `undid removed 3 notes of riff`. In the arrange view, `Ctrl` and a click, `Shift` and a click, and a box drawn with the pointer choose clips in the same set. Each window has its own selection, and the windows of one clip in an editor share one selection while `paw.opt.editor_follow` is on.
 
 ### Sets in each view
 
@@ -279,7 +279,7 @@ What the prompt changes is part of the insert. One `u` takes back the whole inse
 
 | Keys | Effect |
 | --- | --- |
-| `u` | Undoes the last step, and shows its name: `undid delete the clip bassline`. A value key and a clip delete say the same words when they act, for example `Bass volume +1.0 dB` and `deleted the clip bassline`. |
+| `u` | Undoes the last step, and shows its name: the name that the action gave (`undid delete the clip bassline`), else what changed, with the count and the amount (`undid moved 8 notes of riff up 12 semitones`), else the description of the key (`undid Snap notes to the grid`). A value key and a clip delete say the same words when they act, for example `Bass volume +1.0 dB` and `deleted the clip bassline`. |
 | `Ctrl-r` | Redoes the step. |
 
 The key or the command that changed something names a step, and a motion before it does not. A line typed after `:` names its step, and a value set to the value that it has makes no step. The undotree extension adds `g-`, `g+`, `:earlier 2m` and `:later 5`, to return in time across branches. [Options](options.md#undo-and-safety) gives the size of the history.

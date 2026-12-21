@@ -76,25 +76,33 @@ impl Session {
 
     /// Undo `count` steps, or redo them with `redo`, as the commands
     /// `undo` and `redo` do: the name of each step that moved, from the
-    /// first. A step that no command labeled is named by its words, else by
-    /// its keys. It stops where the tree ends.
+    /// first, by [`step_title`]. It stops where the tree ends.
     pub(crate) fn undo_steps(&mut self, redo: bool, count: u32) -> Vec<String> {
         let mut moved = Vec::new();
         for _ in 0..count {
-            let names = |doc: &Document| (doc.step_label(), doc.step_name());
-            let before = names(&self.doc);
             let project = self.doc.project.clone();
             if !(if redo { self.redo() } else { self.undo() }) {
                 break;
             }
-            let (label, keys) = if redo { names(&self.doc) } else { before };
-            let words = || {
-                let (from, to) = if redo { (&project, &self.doc.project) } else { (&self.doc.project, &project) };
-                super::step_words::StepWords::of(from, to).text()
-            };
-            moved.push(label.or_else(words).or(keys).unwrap_or_else(|| "a change".to_owned()));
+            let history = &self.doc.undo.history;
+            let here = history.current();
+            let step = if redo { Some(here) } else { history.get(here).and_then(|state| state.redo) };
+            let Some(state) = step.and_then(|step| history.get(step)) else { break };
+            let (before, after) = if redo { (&project, &self.doc.project) } else { (&self.doc.project, &project) };
+            moved.push(step_title(state, || Some(super::step_words::StepWords::of(before, after))));
         }
         moved
+    }
+
+    /// The name of the step that made state `id` (the current state when
+    /// `None`), by [`step_title`].
+    pub(crate) fn step_title(&mut self, id: Option<crate::history::StateId>) -> Result<String> {
+        let id = id.unwrap_or(self.doc.undo.history.current());
+        let parent = self.doc.undo.history.get(id).with_context(|| format!("no state {id} in the undo tree"))?.parent;
+        let after = self.undo_project(Some(id))?;
+        let before = parent.map(|parent| self.undo_project(Some(parent))).transpose()?;
+        let state = self.doc.undo.history.get(id).with_context(|| format!("no state {id} in the undo tree"))?;
+        Ok(step_title(state, || before.map(|before| super::step_words::StepWords::of(&before, &after))))
     }
 
     /// The words of the open step: what the project now holds that the
@@ -118,4 +126,21 @@ impl Session {
         };
         Ok(super::step_words::StepWords::of(&projects.0, &projects.1).phrases().to_vec())
     }
+}
+
+/// The name of the step that made `state`, as `u` and `Ctrl-r` say it: the
+/// name that its action gave, else `words`, the words of what it changed,
+/// else the description of its key or command, else its keys. Words that
+/// give only a count of changed notes come after the description.
+fn step_title(state: &crate::history::State<Project>, words: impl FnOnce() -> Option<super::step_words::StepWords>) -> String {
+    if let Some(label) = &state.label {
+        return label.clone();
+    }
+    let words = words();
+    let exact = words.as_ref().filter(|words| !words.vague()).and_then(super::step_words::StepWords::text);
+    exact
+        .or_else(|| state.described.clone())
+        .or_else(|| words.and_then(|words| words.text()))
+        .or_else(|| state.keys.clone())
+        .unwrap_or_else(|| "a change".to_owned())
 }

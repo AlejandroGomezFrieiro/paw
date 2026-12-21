@@ -1796,6 +1796,7 @@ function M.render_screen(buf: Buf)
         local size = L.min_width .. (paw.draw.g.ellipsis == "…" and "×" or "x") .. (focusable(r.name) and 2 or 1)
         local needs = "needs " .. size
         window.small = util.fit(api.str_width(needs) <= r.w and needs or size, r.w)
+        if view.placeholder then view:render() end
       elseif win and paw.surface and paw.surface.shows(r.name) then
         window.surface = win.id
         window.focused = focused or nil
