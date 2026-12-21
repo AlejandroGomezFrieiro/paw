@@ -65,10 +65,10 @@ pub struct Shared {
     /// was made. Only the thread that runs the slot's part writes it.
     pub(super) device_ran: Vec<AtomicU64>,
     /// Whether each device slot processed events (notes, controllers,
-    /// program changes) since the kernel last asked. It is set after the
-    /// block that took them. Only the thread that runs the slot's part sets
-    /// it.
-    pub(super) device_events: Vec<AtomicBool>,
+    /// program changes) or put out sound since the kernel last asked. It
+    /// is set after such a block. Only the thread that runs the slot's
+    /// part sets it.
+    pub(super) device_active: Vec<AtomicBool>,
     /// The peak of each device slot's output, falling as a part's meter
     /// does. Only the thread that runs the slot's part writes it.
     pub(super) device_peaks: Vec<AtomicF32>,
@@ -112,7 +112,7 @@ impl Shared {
             shared_groups: AtomicU64::new(0),
             processed: AtomicU64::new(0),
             device_ran: (0..MAX_DEVICES).map(|_| AtomicU64::new(0)).collect(),
-            device_events: (0..MAX_DEVICES).map(|_| AtomicBool::new(false)).collect(),
+            device_active: (0..MAX_DEVICES).map(|_| AtomicBool::new(false)).collect(),
             device_peaks: (0..MAX_DEVICES).map(|_| AtomicF32::new(0.0)).collect(),
             device_loudness: (0..MAX_DEVICES).map(|_| AtomicF32::new(crate::plan::LOUDNESS_FLOOR)).collect(),
             device_ns: (0..MAX_DEVICES).map(|_| AtomicU64::new(0)).collect(),
@@ -161,17 +161,19 @@ impl Shared {
             .map_or(0, |c| c.load(Relaxed))
     }
 
-    /// Whether the device in `slot` took events since the last call: a note,
-    /// a controller or a program change, from a clip, a port or a state lane.
-    pub fn took_events(&self, slot: DeviceSlot) -> bool {
-        self.device_events.get(slot.index()).is_some_and(|e| e.swap(false, Relaxed))
+    /// Whether the device in `slot` was active since the last call: it took
+    /// a note, a controller or a program change (from a clip, a port or a
+    /// state lane), or it put out sound above -100 dB, the level under
+    /// which the engine rests.
+    pub fn was_active(&self, slot: DeviceSlot) -> bool {
+        self.device_active.get(slot.index()).is_some_and(|e| e.swap(false, Relaxed))
     }
 
-    /// Say that the device in `slot` took events: the engine says it after
-    /// such a block.
-    pub fn note_events(&self, slot: DeviceSlot) {
-        if let Some(events) = self.device_events.get(slot.index()) {
-            events.store(true, Relaxed);
+    /// Say that the device in `slot` was active: the engine says it after a
+    /// block in which the device took events or put out sound.
+    pub fn note_active(&self, slot: DeviceSlot) {
+        if let Some(active) = self.device_active.get(slot.index()) {
+            active.store(true, Relaxed);
         }
     }
 

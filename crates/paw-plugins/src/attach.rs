@@ -124,12 +124,14 @@ pub fn add(path: &Path) -> Result<String> {
 }
 
 fn open(path: &Path) -> Result<Lib> {
+    let lib = libloading::Library::from(
+        crate::libs::open_attachment(path)
+            .with_context(|| format!("could not load the attachment {}", path.display()))?,
+    );
     // SAFETY: The library is loaded by its path and its entry symbol has the type of the attachment ABI,
     // which `abi` is checked against below; the entry is called once, and the library is never
     // unloaded, so the `&Attachment` and the name pointer it holds stay valid for the life of the program.
     unsafe {
-        let lib = libloading::Library::new(path)
-            .with_context(|| format!("could not load the attachment {}", path.display()))?;
         let entry: libloading::Symbol<unsafe extern "C" fn() -> *const Attachment> = lib
             .get(b"paw_attachment_entry\0")
             .with_context(|| format!("{} has no paw_attachment_entry", path.display()))?;

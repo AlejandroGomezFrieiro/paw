@@ -23,8 +23,9 @@ use super::{Engine, MAX_BLOCK};
 pub(super) const QUIET_BLOCKS: u32 = 8;
 
 /// The meters must have fallen below this (-100 dB) before the engine rests
-/// and sets them to zero: lower than any meter shows.
-const METER_FLOOR: f32 = 1e-5;
+/// and sets them to zero: lower than any meter shows. A device whose peak
+/// is above it put out sound.
+pub(super) const REST_FLOOR: f32 = 1e-5;
 
 /// Wakes a resting engine without a message, from any thread: a plugin
 /// that asks for a block calls it from its own thread or from the audio
@@ -171,7 +172,7 @@ impl Engine {
         };
         let fallen = schedule.entries.iter().all(|entry| {
             self.part_mut(entry.slot)
-                .is_none_or(|t| t.peak.iter().all(|p| *p < METER_FLOOR))
+                .is_none_or(|t| t.peak.iter().all(|p| *p < REST_FLOOR))
         });
         self.schedule = Some(schedule);
         fallen

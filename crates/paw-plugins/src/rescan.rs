@@ -108,3 +108,28 @@ fn unknown_files<F: PluginFormat>(cache: &Cache, dirs: &PluginDirs) -> Vec<Unkno
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_start_looks_into_a_file_that_a_rescan_refused_because_it_changed_while_loaded() {
+        let (dir, plugin) = crate::tests::stub();
+        let kept = tempfile::tempdir().unwrap();
+        let cache_file = kept.path().join("plugins.json");
+        let mut registry = Registry::default();
+        let mut dirs = PluginDirs::default();
+        let (kinds, notes) = crate::add_dir(&mut registry, Some(&cache_file), &mut dirs, dir.path());
+        assert_eq!(kinds, ["clap:dev.paw.stub"], "{notes:?}");
+
+        let beside = plugin.with_extension("new");
+        std::fs::copy(&plugin, &beside).unwrap();
+        std::fs::rename(&beside, &plugin).unwrap();
+        let notes = crate::rescan(&mut registry, Some(&cache_file), None, &dirs);
+        assert!(notes.iter().any(|note| note.contains("changed on disk after paw loaded it")), "{notes:?}");
+
+        let mut next_start = Cache::load(Some(&cache_file));
+        assert_eq!(next_start.plugins(&plugin, None, || Ok(Vec::new())).map(|found| found.len()), Ok(0));
+    }
+}

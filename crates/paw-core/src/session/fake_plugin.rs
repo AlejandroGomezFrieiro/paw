@@ -176,6 +176,8 @@ pub(crate) struct KnobsHeld {
     /// Its state ends with a byte that is new at each read, as the state
     /// of MODO BASS 2 has.
     pub noisy: bool,
+    /// It puts out sound in each block, with no event.
+    pub hum: bool,
     /// What happens to it right after the read of its state with this
     /// count.
     pub then: Option<(usize, Then)>,
@@ -207,7 +209,12 @@ impl Knobs {
 struct KnobsDevice(Knobs);
 
 impl Device for KnobsDevice {
-    fn process(&mut self, _ctx: &ProcessCtx, _io: &mut Io) {}
+    fn process(&mut self, _ctx: &ProcessCtx, io: &mut Io) {
+        if self.0.held().hum {
+            io.left.fill(0.1);
+            io.right.fill(0.1);
+        }
+    }
     fn set_param(&mut self, index: u32, value: f32) {
         if let Some(slot) = self.0.held().values.get_mut(index as usize) {
             *slot = f64::from(value);

@@ -20,12 +20,14 @@ pub(super) struct Library {
     pub(super) entry: PluginEntry,
 }
 
-/// Load a `.clap` file, or return it if it is loaded already. The
-/// libraries that it needs are looked for in `libraries`.
+/// Load a `.clap` file, or return it if it is loaded already and its file
+/// did not change on disk since then. The libraries that it needs are
+/// looked for in `libraries`.
 pub(super) fn load(path: &Path, libraries: &[PathBuf]) -> Result<Arc<Library>> {
     static LOADED: Mutex<Vec<(PathBuf, Arc<Library>)>> = Mutex::new(Vec::new());
     let mut loaded = LOADED.lock().expect("a thread panicked while it held the lock");
     if let Some((_, library)) = loaded.iter().find(|(p, _)| p == path) {
+        crate::libs::check_unchanged(path)?;
         return Ok(library.clone());
     }
     let lib = libloading::Library::from(crate::libs::open_library(path, libraries)?);

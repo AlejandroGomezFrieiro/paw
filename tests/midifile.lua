@@ -358,8 +358,13 @@ test(
         { pitch = 40, start = 0, length = 1 },
         { pitch = 43, start = 2, length = 1, attr = paw.attr.m2("17.C") },
       },
+      controls = { { type = "cc", number = 1, start = 1, value = 0.5 } },
     })
-    bass.attr_map = { default = "10.0", arts = { ["10.0"] = { out = "ks=C#1" }, ["17.C"] = { out = "ks=F#1 cc65=0" } } }
+    bass.attr_map = {
+      default = "10.0",
+      chase = { 1 },
+      arts = { ["10.0"] = { out = "ks=C#1" }, ["17.C"] = { out = "ks=F#1 cc65=0" } },
+    }
     local function written(words)
       local path = T.scratch .. "/keyswitched" .. #words .. ".mid"
       T.keys(":export " .. path .. words .. "<CR>")
@@ -369,17 +374,17 @@ test(
         out[#out + 1] = n.tick .. ":" .. n.pitch
       end
       for _, c in ipairs(got.controls) do
-        out[#out + 1] = c.tick .. ":cc" .. c.number
+        out[#out + 1] = c.tick .. ":cc" .. c.number .. "=" .. math.floor(c.value + 0.5)
       end
       return table.concat(out, " ")
     end
     eq(
       written(""),
-      "0:25 0:40 1920:30 1920:43 1920:cc65",
-      "finger before the first note, slap and its controller before the second"
+      "0:25 0:40 1920:30 1920:43 960:cc1=64 1920:cc65=0 1920:cc1=64",
+      "finger before the first note, slap, its controller and the chased wheel before the second"
     )
     eq(paw.ui.message.text:match("%d+ notes?"), "2 notes", "the keyswitches are not counted as notes")
-    eq(written(" notes=source"), "0:40 1920:43", "the notes as they are kept")
+    eq(written(" notes=source"), "0:40 1920:43 960:cc1=64", "the notes as they are kept")
   end
 )
 
