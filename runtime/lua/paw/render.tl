@@ -142,10 +142,19 @@ end
 --- return at once. An empty list is ready. `limit()` gives the most
 --- seconds that the list may stay the same before the render stops (600
 --- when not given). Each look asks it again, so it can read an option.
+--- `remedy` is what the user can do when the work stops moving, such as
+--- `:utau.restart starts the singing engine again`: the messages of a
+--- stalled wait name it. `stalled(span)` is asked once in a wait, when
+--- the list stayed the same for a minute (or for its `limit`, when that is
+--- shorter): it can start its work again, and gives the words of what it
+--- did and true when it started the work again, or nil when it has
+--- nothing to say.
 local record Provider
   pending: function(span: Span): {Pending}
   ensure: function(span: Span)
   limit: function(): number
+  remedy: string
+  stalled: function(span: Span): string, boolean
 end
 
 --- The payload of `render.before`: the file, and the options as the kernel
@@ -163,6 +172,8 @@ local record Watch
   keys: {string: string}
   since: {string: number}
   now: function(): number
+  --- The providers that were asked what to do of a stall in this wait.
+  told: {string: boolean}
 end
 
 --- A wait for the providers of one render on a timer
@@ -175,12 +186,21 @@ local record Wait
   waiting: {Pending}
   timer: integer
   ended: boolean
-  done: function(message: string, needs: {kernel.NeedFailed})
+  done: function(message: string, needs?: {kernel.NeedFailed}, skipped?: {Pending})
   --- Stop the wait: `done` is not called.
   cancel: function(self: Wait)
 end
 
+--- A stretch where a heard part of a render stayed quiet while its clips
+--- play notes: `from` and `to` in beats of the song.
+local record Silence
+  part: integer
+  from: number
+  to: number
+end
+
 local record M
+  type Silence = Silence
   type Range = Range
   type Options = Options
   type Status = Status
@@ -300,10 +320,35 @@ local function key_of(list: {Pending}): string
   return table.concat(parts, "\1")
 end
 
+--- The most milliseconds that the list of a provider stays the same
+--- before the wait tells of a stall, when the limit is longer.
+local STALL = 60000
+
+--- Tell of the stall of provider `name`, once in a wait: what its
+--- `stalled` did, or else its remedy. A provider that started its work
+--- again gets its whole limit again.
+local function tell_stall(name: string, provider: Provider, list: {Pending}, span: Span, watch: Watch, seconds: integer)
+  watch.told[name] = true
+  local did: string
+  local again = false
+  if provider.stalled then
+    local ok, got, started = pcall(provider.stalled, span) as (boolean, string, boolean)
+    did, again = ok and got or nil, ok and started or false
+  end
+  if did then
+    if again then
+      watch.since[name] = watch.now()
+    end
+    paw.notify(did, "warn")
+  elseif provider.remedy then
+    paw.notify(string.format("%s makes no progress for %d s: %s", list[1].what, seconds, provider.remedy), "warn")
+  end
+end
+
 --- Each pending item that failed: the ones a provider says failed, and
 --- every item of a provider whose list stayed the same longer than its
---- limit.
-local function failures(all: {string: {Pending}}, watch: Watch): {Pending}
+--- limit. A list that stays the same for a minute tells of a stall once.
+local function failures(all: {string: {Pending}}, watch: Watch, span: Span): {Pending}
   local out: {Pending} = {}
   local now = watch.now()
   for _, name in ipairs(provider_names()) do
@@ -315,15 +360,21 @@ local function failures(all: {string: {Pending}}, watch: Watch): {Pending}
       end
       local provider = M.providers:get(name)
       local limit = (provider and provider.limit and provider.limit() or 600) * 1000
+      local still = now - watch.since[name]
+      if provider and not watch.told[name] and still >= math.min(STALL, limit) then
+        tell_stall(name, provider, list, span, watch, math.floor(still / 1000))
+        still = now - watch.since[name]
+      end
+      local remedy = provider and provider.remedy and (": " .. provider.remedy) or ""
       for _, p in ipairs(list) do
         if p.state == "failed" then
           out[#out + 1] = p
-        elseif now - watch.since[name] > limit then
+        elseif still > limit then
           out[#out + 1] = {
             part = p.part,
             what = p.what,
             state = "failed",
-            why = string.format("no progress for %d s", math.floor(limit / 1000)),
+            why = string.format("no progress for %d s%s", math.floor(limit / 1000), remedy),
           }
         end
       end
@@ -372,7 +423,7 @@ local function look(span: Span, broken: {string: string}, watch: Watch, skip: bo
   if #items == 0 then
     return "ready", items, {}
   end
-  local failed = failures(all, watch)
+  local failed = failures(all, watch, span)
   if skip and #failed == #items then
     return "ready", items, failed
   end
@@ -382,17 +433,58 @@ local function look(span: Span, broken: {string: string}, watch: Watch, skip: bo
   return nil, items, failed
 end
 
+local function name_of(path: string): string
+  return tostring(path):match("([^/]+)$") or tostring(path)
+end
+
+--- Whether a clip of part `part` that plays starts a note from beat
+--- `from` up to `to`.
+local function starts_notes(part: integer, from: number, to: number): boolean
+  for _, clip in ipairs(api.clip_list(part, from, to)) do
+    if not clip.muted and clip.kind == "midi" then
+      local notes = api.clip_notes(clip.id, {from = from - clip.start, to = to - clip.start})
+      for _, note in ipairs(notes) do
+        local at = clip.start + note.start
+        if at >= from and at < to then
+          return true
+        end
+      end
+    end
+  end
+  return false
+end
+
+--- Each stretch of a render or a measurement that started at beat `start`
+--- where a heard part of `parts` stayed quiet for seconds, and a clip of
+--- the part starts notes in it.
+function M.silences(parts: {types.PartPeak}, start: number): {Silence}
+  local out: {Silence} = {}
+  local zero = api.tempo_seconds(start or 0)
+  for _, p in ipairs(parts or {}) do
+    for _, quiet in ipairs(p.heard and p.clips > 0 and p.quiet or {}) do
+      local from, to = api.tempo_beat(zero + quiet[1]), api.tempo_beat(zero + quiet[2])
+      if starts_notes(p.id, from, to) then
+        out[#out + 1] = {part = p.id, from = from, to = to}
+      end
+    end
+  end
+  return out
+end
+
 --- Wait on this thread until the providers have the sound of a render
 --- with the options `opts`, for a render in the foreground and a
---- measurement that waits. The keys wait too. An error says what is not
---- ready. `paw.render.when_ready` waits on a timer.
+--- measurement that waits. The time passes by the schedule clock, and
+--- no timer and no key runs while it waits: the render plays the project
+--- of the command that asked for it, and the undo step of the command
+--- stays one step. An error says what is not ready.
+--- `paw.render.when_ready` waits on a timer.
 function M.ready(opts: types.RenderOptions)
   if #provider_names() == 0 then
     return
   end
   local span = span_of(opts)
   local broken = ensure_all(span)
-  local watch: Watch = {keys = {}, since = {}, now = api.real_ms}
+  local watch: Watch = {keys = {}, since = {}, now = api.now, told = {}}
   while true do
     local state, _, failed = look(span, broken, watch, opts.missing == "skip")
     if state == "ready" then
@@ -401,7 +493,7 @@ function M.ready(opts: types.RenderOptions)
     elseif state == "refused" then
       error((refusal(failed)), 0)
     end
-    api.sleep(10)
+    api.wait(10, false)
   end
 end
 
@@ -424,25 +516,27 @@ local function look_at(w: Wait)
   end
   w:cancel()
   if state == "ready" then
-    warn_left_out(failed)
-    w.done(nil, nil)
+    w.done(nil, nil, failed)
   else
     w.done(refusal(failed))
   end
 end
 
 --- Wait on a timer until the providers have the sound of a render with
---- the options `opts`, while the keys work. Then `done(nil)` runs, or
---- `done(message, needs)` when a provider failed: `needs` names each part
---- as the event `render.failed` does. With no provider, `done` runs at
---- once. Gives the wait: `wait:cancel()` stops it.
-function M.when_ready(opts: types.RenderOptions, done: function(message: string, needs: {kernel.NeedFailed})): Wait
+--- the options `opts`, while the keys work. Then `done(nil, nil, skipped)`
+--- runs, with what `missing=skip` plays without, or `done(message, needs)`
+--- when a provider failed: `needs` names each part as the event
+--- `render.failed` does. With no provider, `done` runs at once. Gives the
+--- wait: `wait:cancel()` stops it.
+function M.when_ready(
+  opts: types.RenderOptions, done: function(message: string, needs?: {kernel.NeedFailed}, skipped?: {Pending})
+): Wait
   local span = span_of(opts)
   local w: Wait = {
     span = span,
     skip = opts.missing == "skip",
     broken = ensure_all(span),
-    watch = {keys = {}, since = {}, now = api.now},
+    watch = {keys = {}, since = {}, now = api.now, told = {}},
     waiting = {},
     done = done,
     cancel = cancel_wait,
@@ -535,6 +629,16 @@ local queue: {Queued} = {}
 -- The files of renders in the background that say nothing when they end:
 -- the export that started them says what they came to.
 local quiet: {string: boolean} = {}
+local provider_skips: {string: {Pending}} = {}
+
+--- What the providers could not make for the quiet render of `path`,
+--- which played without it (`missing=skip`): the export that started the
+--- render names it. Gives it once.
+function M.skipped_by_providers(path: string): {Pending}
+  local list = provider_skips[path] or {}
+  provider_skips[path] = nil
+  return list
+end
 
 --- A render in the background that waits for its providers before the
 --- kernel starts it.
@@ -571,13 +675,20 @@ local function start(path: string, opts: types.RenderOptions)
   getting = g
   g.wait = M.when_ready(
     opts,
-    function(message: string, needs: {kernel.NeedFailed})
+    function(message: string, needs: {kernel.NeedFailed}, skipped: {Pending})
       if getting == g then
         getting = nil
       end
       if message then
         events.emit(kernel.render_failed, {path = path, error = message, needs = needs})
         return
+      end
+      if skipped and #skipped > 0 then
+        if quiet[path] then
+          provider_skips[path] = skipped
+        else
+          warn_left_out(skipped)
+        end
       end
       local ok, err = pcall(api.render_start, path, opts) as (boolean, string)
       if not ok then
@@ -684,7 +795,7 @@ function M.render(path: string, opts?: Options): types.RenderResult
   M.ready(kopts)
   local info = api.render(path, kopts)
   for _, why in ipairs(info.left_out or {}) do
-    paw.notify(why, "warn")
+    paw.notify(name_of(path) .. ": " .. why, "warn")
   end
   -- As `render.done` says of a render in the background.
   local finished = util.shallow_copy(info)
@@ -881,10 +992,6 @@ local function next_in_queue()
   end
 end
 
-local function name_of(path: string): string
-  return tostring(path):match("([^/]+)$") or tostring(path)
-end
-
 --- Say what a render came to. The peak has its sign (`+6.2 dB` is over
 --- full scale) and a peak over it is a warning, as it clips.
 local function notify_rendered(path: string, info: types.RenderResult, more: string)
@@ -901,12 +1008,13 @@ events.on(kernel.render_progress, function() api.ui_redraw() end)
 events.on(
   kernel.render_done,
   function(info: types.RenderResult)
-    if not quiet[info.path] then
+    local told = not quiet[info.path]
+    if told then
       notify_rendered(info.path, info, info.loudness and string.format(", %.1f LUFS", info.loudness) or "")
     end
     quiet[info.path] = nil
-    for _, why in ipairs(info.left_out or {}) do
-      paw.notify(why, "warn")
+    for _, why in ipairs(told and info.left_out or {}) do
+      paw.notify(name_of(info.path) .. ": " .. why, "warn")
     end
     next_in_queue()
   end

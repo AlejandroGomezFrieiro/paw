@@ -88,6 +88,8 @@ local record Provider
   pending: function(span: Span): {Pending}
   ensure: function(span: Span)
   limit: function(): number
+  remedy: string
+  stalled: function(span: Span): string, boolean
 end
 local record Before
   path: string
@@ -98,6 +100,7 @@ local record Watch
   keys: {string: string}
   since: {string: number}
   now: function(): number
+  told: {string: boolean}
 end
 local record Wait
   span: Span
@@ -107,10 +110,16 @@ local record Wait
   waiting: {Pending}
   timer: integer
   ended: boolean
-  done: function(message: string, needs: {kernel.NeedFailed})
+  done: function(message: string, needs?: {kernel.NeedFailed}, skipped?: {Pending})
   cancel: function(self: Wait)
 end
+local record Silence
+  part: integer
+  from: number
+  to: number
+end
 local record M
+  type Silence = Silence
   type Range = Range
   type Options = Options
   type Status = Status
@@ -131,8 +140,10 @@ local record M
   batch: Batch
   metamethod __call: function(self: M, what: string | Source, opts?: Options): types.RenderResult, Made
   provide: function(name: string, provider: Provider)
+  silences: function(parts: {types.PartPeak}, start: number): {Silence}
   ready: function(opts: types.RenderOptions)
-  when_ready: function(opts: types.RenderOptions, done: function(message: string, needs: {kernel.NeedFailed})): Wait
+  when_ready: function( opts: types.RenderOptions, done: function(message: string, needs?: {kernel.NeedFailed}, skipped?: {Pending}) ): Wait
+  skipped_by_providers: function(path: string): {Pending}
   render: function(path: string, opts?: Options): types.RenderResult
   source: function(what: Source): Made
   tags: function(set?: types.RenderTags): types.RenderTags

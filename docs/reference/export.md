@@ -118,7 +118,7 @@ four places, and the first one that it finds wins:
 | --- | --- | --- |
 | `mix` | none | `{project}.wav` |
 | `review` | `format=mp3 quality=high loudness=-14` | `{project}.mp3` |
-| `stems` | `each=group tap=master channels=auto` | `stems/{group}.wav` |
+| `stems` | `each=group tap=groups channels=auto` | `stems/{group}.wav` |
 | `parts` | `each=part tap=post channels=auto` | `parts/{part}.wav` |
 | `regions` | `each=region` | `regions/{n} {region}.wav` |
 | `project` | `format=project` | `{project}-export/`, a project folder (see Project folders) |
@@ -183,11 +183,11 @@ outside `renders/` in any format, paw shows the plan in a float. The plan lists 
 file with what it holds, when, its tap and its channels. Below the files,
 it names the muted parts that it leaves out and each device that did
 not load, which the files play without. It also says when a
-compressor, limiter or gate on a group or on the master makes the files
-differ a little from the mix. It also names the plugins that play in the
-files, with their parts. The built-in devices play the same in each
-render, but a plugin can play at random, and then the files add up to
-the mix only nearly.
+compressor, limiter or gate on a group or on the master hears each file
+alone, so that each file is louder than its share of the mix. It also
+names the plugins that play in the files, with their parts. The built-in
+devices play the same in each render, but a plugin can play at random,
+and then the files add up to the mix only nearly.
 
 | Key | Effect |
 | --- | --- |
@@ -214,9 +214,26 @@ stops it, n lets it go on`. One key answers it, as each question of paw:
 its own work.
 An export of one file stops at once, and so does `:export.cancel`.
 
-When a part plays clips and has no sound in the files, for example
-because its instrument is muted, the message at the end names it, and the
-quickfix list `silent parts of the export` holds each such part.
+The message at the end also counts what the files leave out, and the
+quickfix list `what <file> leaves out` holds each of them, the errors
+first, for example `wrote mix.wav (0:04, peak -6.0 dB); :copen lists what
+it leaves out: 1 error (Bass: plays 2 clips and has no sound in the
+file)`. The list holds these:
+
+- A part that plays clips and has no sound in the files, for example
+  because its instrument is muted.
+- A part that has no sound for 4 seconds or more where its clips start
+  notes, for example `Bass: has no sound in bars 1-4, where its clips
+  play notes`. paw listens to the part after its devices and before its
+  fader, so a fade or a low fader is not named.
+- A plugin or a sound file that the files play without, with
+  `missing=skip`.
+- A plugin that was still busy when the render went on without it, with
+  its part and the file.
+- A frozen part whose freeze is stale: its clips changed after the
+  freeze, so its file plays the old sound. The line says `Str Pad is
+  frozen and its file is stale: :freeze renders it again, :unfreeze plays
+  the clips`. The plan names such a part too, before the export starts.
 
 A freeze that was started renders between two files, and the export goes on
 after it. At the end, one message names the
@@ -527,7 +544,7 @@ group, into `renders/stems`:
 The files add up to the mix exactly through sends, returns and buses that
 only filter, delay or mix. A compressor or a limiter on a shared bus hears
 each stem alone and acts on a stem differently than on the sum, so with
-those the files differ a little from the mix, and the plan says so.
+those each file is louder than its share of the mix, and the plan says so.
 
 | Command | Effect |
 | --- | --- |
@@ -675,23 +692,43 @@ again for the render. The status line counts what is ready, for example
 `exporting 3/12 Bass.wav getting ready 12/30`, and the file plays only
 when all of it is ready.
 
-A plugin that does not load, or a sound that isn't ready in time, stops
-the render before it writes anything. The message names the first one and
-counts the others, for example `render not started: Limiter on Bass did
-not load (it took more than 60 s), and 2 more: missing=skip renders without
-them`. A sound waits at most 120 seconds and a plugin at most 60 seconds
-when paw waits for the render, as `wait=true` does. In the background, a
-plugin has the time that its helper process gives it.
+A plugin that does not load, a plugin that isn't installed on this
+machine, a sound file that isn't there or can't be read, or a sound that
+isn't ready in time, stops the render before it writes anything. The
+message names the first one and counts the others, for example `render
+not started: Limiter on Bass did not load (it took more than 60 s), and 2
+more: missing=skip renders without them`, and the quickfix list holds
+each of them. A render waits only for the parts that it plays and the
+time of its file: a plugin of a muted part, or a sound file of a clip
+outside the time, doesn't stop it. But a muted part that is the
+side-chain of a compressor from before its fader (`pre`) still plays
+into the compressor, so a plugin of that part can stop the render. A
+side-chain from after the fader hears nothing of a muted part.
 
-With `missing=skip`, the render plays without them, and a warning names
-each of them.
+A sound waits at most 120 seconds and a plugin at most 60 seconds when
+paw waits for the render, as `wait=true` does. While paw waits for a
+render in the foreground, no timer runs, so the render plays the song as
+it was when you gave the command. In the background, a plugin has the
+time that its helper process gives it.
+
+With `missing=skip`, the render plays without them, and the message at the
+end names each of them.
 
 An extension that makes sound, such as the singing of a vocal part, gives
 it to the render as a provider (`paw.render.provide`). The render gets
 ready until each provider has made its sound, and the status line counts
-the parts that it still waits for. A provider that can't make the sound
-stops the render, and the message names the part. With `missing=skip`,
-the render plays without that sound, and a warning names the part.
+the parts that it still waits for. A provider waits only for the parts
+and the time of the file. A provider that can't make the sound stops the
+render, and the message names the part. With `missing=skip`, the render
+plays without that sound, and the message at the end names the part.
+
+When a provider makes no progress for a minute, it can start its work again
+once by itself and say so, or a message names what you can do about it,
+such as `:utau.restart`. The singing of `utau` starts its engine again at
+most once in 5 minutes: an export of stems waits once for each file, and
+after the first start the message says that paw doesn't start it again. A
+provider that makes no progress for its whole limit stops the render, and
+the message names the same remedy.
 
 ### Plugins in a render
 

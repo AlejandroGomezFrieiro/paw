@@ -188,6 +188,13 @@ impl Mapper {
         graph.slot_head(part).and_then(|node| graph.mix().get(&node)).is_some_and(|mix| mix.mute || mix.quiet)
     }
 
+    /// Whether the fader of part `part` is muted in the mix of the last
+    /// sync, by itself or by a VCA.
+    pub(crate) fn muted(&self, part: Id) -> bool {
+        let Some(graph) = &self.ledger.graph else { return false };
+        graph.slot_head(part).and_then(|node| graph.mix().get(&node)).is_some_and(|mix| mix.mute)
+    }
+
     /// The slot of node `node`: a head, a lane strip, a bus or a master.
     pub(crate) fn node_slot(&self, node: NodeId) -> Option<PartSlot> {
         self.ledger.slots.get(&node).copied()

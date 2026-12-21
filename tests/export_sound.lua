@@ -3,6 +3,7 @@
 -- the message at the end, and the <Space>e keys. Loaded by tests/suite.lua.
 local T = ...
 local test, eq, keys = T.test, T.eq, T.keys
+local api = paw.api
 
 local folders = 0
 
@@ -195,17 +196,16 @@ test(
     s.drums:add_device("compressor")
     eq(
       plan("each=part").notes,
-      { "Drums has Compressor: it hears each file alone, so the files differ a little from the mix" },
+      { "Drums has Compressor: it hears each file alone, so each file is louder than its share of the mix" },
       "a compressor on a group that two files pass"
     )
     eq(plan("stems").notes, {}, "a group that one file holds whole needs no note")
     paw.part(0):add_device("limiter")
-    eq(
-      plan("stems").notes,
-      { "the master has Limiter: it hears each file alone, so the files differ a little from the mix" },
-      "a limiter on the master"
-    )
-    eq(plan("stems tap=groups").notes, {}, "not when the files leave out the master")
+    eq(plan("stems").notes, {}, "the stems leave out the master")
+    eq(plan("stems tap=master").notes, {
+      "the master has Limiter: it hears each file alone, so each file is louder than its share of the mix;"
+        .. " tap=groups takes each file before the master",
+    }, "a limiter on the master that the stems pass")
   end
 )
 
@@ -378,9 +378,15 @@ test("an export names a part that plays clips and has no sound, in its message a
   local before = paw.export.last()
   keys(":export! mix.wav channels=stereo<CR>")
   local done = exported(before)
-  eq(done.message:match("; Bass plays clips and is silent %(see :copen%)$") ~= nil, true, done.message)
+  eq(
+    done.message:match(
+      "; :copen lists what it leaves out: 1 error %(Bass: plays 1 clip and has no sound in the file%)$"
+    ) ~= nil,
+    true,
+    done.message
+  )
   local list = paw.qf.current()
-  eq(list.title, "silent parts of the export", "the quickfix list of the silent parts")
+  eq(list.title, "what renders/mix.wav leaves out", "the quickfix list of what the file leaves out")
   local where = {}
   for i, e in ipairs(list.entries) do
     where[i] = e.address
@@ -390,6 +396,295 @@ test("an export names a part that plays clips and has no sound, in its message a
     { paw.address.part(s.bass.id) },
     "it holds the part with its address, not the muted Keys or a clip of rests"
   )
+end)
+
+--- The song of `song()`, with a plugin that this machine lacks on Bass and
+--- on the muted Keys, and a part Shaker whose clip plays a sound file that
+--- is not there, in bar `bar` (2 by default). Saved again in a folder of
+--- its own.
+local function song_with_missing_things(bar)
+  local s = song()
+  s.bass:add_device("gain")
+  s.keys:add_device("gain")
+  local wav = T.sine_wav(T.scratch .. "/shaker" .. folders .. ".wav", 2, 440)
+  local shaker = paw.add_part({ name = "Shaker" })
+  shaker:add_clip({ file = wav, start = ((bar or 2) - 1) * 4, length = 4 })
+  local path = T.json_copy(T.scratch .. "/missing" .. folders .. ".json")
+  local text = T.read_file(path)
+    :gsub('"kind": "gain"', '"kind": "clap:com.example.gone", "name": "Ghost Synth"')
+    :gsub("shaker%d+%.wav", "shaker-gone.wav")
+  T.write_file(path, text)
+  api.project_recover(path)
+  local dir = T.scratch .. "/missing" .. folders .. "/song"
+  paw.project.save(dir)
+  paw.flush()
+  return { dir = dir, bass = paw.part("Bass"), shaker = paw.part("Shaker") }
+end
+
+test(
+  "a plugin that is not installed and a sound file that is not there stop an export; missing=skip names each",
+  function()
+    local s = song_with_missing_things()
+    local ghost = s.bass:devices()[2]
+    eq({ s.bass.name, s.shaker.name, ghost:get().status }, { "Bass", "Shaker", "missing" }, "the song")
+    local before = paw.export.last()
+    keys(":export! stop.wav channels=stereo<CR>")
+    local done = exported(before)
+    eq(io.open(s.dir .. "/renders/stop.wav"), nil, "no file")
+    eq(
+      done.message,
+      "stop.wav: render not started: Ghost Synth on Bass did not load (it is not installed), and 1 more:"
+        .. " missing=skip renders without them; 0 files written",
+      "the message names the first, not the plugin of the muted Keys"
+    )
+    local list = paw.qf.current()
+    local where = {}
+    for i, e in ipairs(list.entries) do
+      where[i] = { e.address, e.text }
+    end
+    eq(where, {
+      { paw.address.device(ghost.id), "Ghost Synth on Bass: it is not installed" },
+      { paw.address.part(s.shaker.id), "shaker-gone.wav on Shaker: the file is not there" },
+    }, "the quickfix list has each need at its address")
+
+    keys(":export! skip.wav channels=stereo missing=skip<CR>")
+    done = exported(done)
+    eq(#done.results, 1, "missing=skip writes the file")
+    eq(
+      done.message:match(
+        "; :copen lists what it leaves out: 2 errors %(Ghost Synth on Bass: it is not installed: the file plays without it%)$"
+      ) ~= nil,
+      true,
+      done.message
+    )
+    list = paw.qf.current()
+    eq({ list.title, #list.entries }, { "what renders/skip.wav leaves out", 2 }, "and lists each")
+  end
+)
+
+test("an export waits only for the parts and the time of its file", function()
+  local s = song_with_missing_things(2)
+  local before = paw.export.last()
+  keys(":t/Drums/export! drums.wav channels=stereo<CR>")
+  local done = exported(before)
+  eq(
+    { #done.results, #done.failed },
+    { 1, 0 },
+    "Ghost Synth on Bass and the file of Shaker are not in it: " .. done.message
+  )
+  s.bass.mute = true
+  keys(":1export! bar1.wav channels=stereo<CR>")
+  done = exported(done)
+  eq(
+    { #done.results, #done.failed },
+    { 1, 0 },
+    "a muted Bass and the clip of Shaker in bar 2 are not in bar 1: " .. done.message
+  )
+end)
+
+test(
+  "a muted part that keys a side-chain is in the render: its plugin that is not installed stops the export",
+  function()
+    local s = song_with_missing_things()
+    s.bass.mute = true
+    s.shaker.mute = true
+    paw.part("Kick"):add_device("compressor"):set_sidechain(paw.part("Keys"), { pre = true })
+    paw.flush()
+    local before = paw.export.last()
+    keys(":export! key.wav channels=stereo<CR>")
+    local done = exported(before)
+    eq(
+      done.message,
+      "key.wav: render not started: Ghost Synth on Keys did not load (it is not installed):"
+        .. " missing=skip renders without them; 0 files written",
+      "the muted Keys keys the compressor on Kick"
+    )
+    keys(":export! key.wav channels=stereo missing=skip<CR>")
+    done = exported(done)
+    eq(
+      done.message:match("; :copen lists what it leaves out: (.*)$"),
+      "1 error (Ghost Synth on Keys: it is not installed: the file plays without it)",
+      done.message
+    )
+  end
+)
+
+test("a frozen part whose file is stale is named in the plan and when the export ends", function()
+  local s = song()
+  local clip = s.bass:clips()[1]
+  clip:set_notes({ { pitch = 45, start = 0, length = 1 } })
+  paw.freeze.freeze(s.bass, { wait = true })
+  local stale = "Bass is frozen and its file is stale: :freeze renders it again, :unfreeze plays the clips"
+  eq(plan("stems").notes, {}, "a freeze that is up to date is not named")
+  clip:set_notes({ { pitch = 45, start = 5, length = 2 } })
+  paw.flush()
+  local notes = plan("stems").notes
+  eq(notes[#notes], stale, "the plan names the stale freeze")
+  local before = paw.export.last()
+  keys(":2export! bar2.wav channels=stereo<CR>")
+  local done = exported(before)
+  eq(done.message:match("; :copen lists what it leaves out: 1 error %((.*)%)$"), stale, done.message)
+  eq(done.message:find("silent", 1, true), nil, "it does not say that Bass plays clips and is silent")
+  eq(paw.qf.current().entries[1].address, paw.address.part(s.bass.id), "the quickfix list goes to the part")
+end)
+
+test("a part with no sound for bars where its clips play notes is named when the export ends", function()
+  local s = song()
+  local bars_1_to_4 = { { 0, -48 }, { 15.99, -48 }, { 16, 0 } }
+  for _, part in ipairs({ s.bass, s.snare }) do
+    part:add_clip({ start = 8, length = 16, notes = { { pitch = 45, start = 0, length = 16 } } })
+  end
+  for _ = 1, 2 do
+    s.bass:add_device("gain"):automate("gain"):set_points(bars_1_to_4)
+  end
+  s.snare:automate("volume"):set_points({ { 0, -150 }, { 15.99, -150 }, { 16, 0 } })
+  s.kick:add_device("gain", { gain = -40 })
+  paw.flush()
+  local before = paw.export.last()
+  keys(":export! quiet.wav channels=stereo<CR>")
+  exported(before)
+  local texts = {}
+  for _, e in ipairs(paw.qf.current().entries) do
+    texts[#texts + 1] = e.text
+  end
+  eq(
+    texts,
+    { "Bass: has no sound in bars 1-4, where its clips play notes" },
+    "the devices of Bass silence it; the fader of Snare and the quiet Kick are not named"
+  )
+end)
+
+test("a part just under -60 dB is named as having no sound, a part just over is not", function()
+  local s = song()
+  local info = paw.render(T.scratch .. "/level.wav", { start = 0, ["end"] = 8 })
+  local level
+  for _, p in ipairs(info.parts) do
+    if p.id == s.kick.id then level = p.peak end
+  end
+  for part, offset in pairs({ [s.kick] = -3, [s.snare] = 3 }) do
+    part:add_clip({ start = 8, length = 8, notes = { { pitch = "A4", start = 0, length = 8 } } })
+    local gain = -60 + offset - level
+    part:add_device("gain", { gain = math.max(gain, -48) })
+    part:add_device("gain", { gain = gain - math.max(gain, -48) })
+  end
+  paw.flush()
+  local before = paw.export.last()
+  keys(":export! level.wav channels=stereo<CR>")
+  exported(before)
+  local texts = {}
+  for _, e in ipairs(paw.qf.current().entries) do
+    texts[#texts + 1] = e.text
+  end
+  eq(texts, { "Kick: has no sound in bars 1-5, where its clips play notes" }, "Kick at -63 dB, Snare at -57 dB")
+end)
+
+test(
+  "a provider whose work stalls for a minute is asked once to start it again, and the stop names its remedy",
+  function()
+    T.start()
+    local asked = 0
+    paw.render.provide("test", {
+      pending = function() return { { what = "Pad: 1 phrase", state = "working" } } end,
+      limit = function() return 120 end,
+      remedy = ":test.restart starts it again",
+      stalled = function()
+        asked = asked + 1
+        return "test: started it again", true
+      end,
+    })
+    T.after(function() paw.render.provide("test", nil) end)
+    local message
+    local wait = paw.render.when_ready({ start = 0, ["end"] = 4 }, function(m) message = m end)
+    T.after(function() wait:cancel() end)
+    T.advance(60100)
+    local said = paw.ui.messages()
+    eq({ asked, said[#said].text }, { 1, "test: started it again" }, "a minute without progress")
+    T.advance(70000)
+    eq(message, nil, "a provider that started its work again has its whole limit again")
+    T.advance(50100)
+    eq(
+      message,
+      "render not started: Pad: 1 phrase is not ready (no progress for 120 s: :test.restart starts it again)",
+      "its limit after the start"
+    )
+    eq(asked, 1, "once in a wait")
+  end
+)
+
+test("a render in the foreground measures a stall by the clock of the test", function()
+  T.start()
+  local asked = 0
+  paw.render.provide("test", {
+    pending = function() return { { what = "Pad: 1 phrase", state = "working" } } end,
+    limit = function() return 120 end,
+    stalled = function()
+      asked = asked + 1
+      return "test: started it again", true
+    end,
+  })
+  T.after(function() paw.render.provide("test", nil) end)
+  local ok, err = pcall(paw.render, T.scratch .. "/foreground.wav", { start = 0, ["end"] = 4 })
+  eq(
+    { ok, err, asked },
+    { false, "render not started: Pad: 1 phrase is not ready (no progress for 120 s)", 1 },
+    "the stop comes in the time of the test, not of the wall"
+  )
+end)
+
+--- A provider of sound that is ready after `looks` looks.
+local function slow_provider(looks)
+  local asked = 0
+  paw.render.provide("test", {
+    pending = function()
+      asked = asked + 1
+      if asked > looks then return {} end
+      return { { what = "Pad: 1 phrase", state = "working" } }
+    end,
+  })
+  T.after(function() paw.render.provide("test", nil) end)
+end
+
+test("a command that edits, renders in the foreground and edits again is one undo step", function()
+  local s = song()
+  slow_provider(5)
+  local volume, pan = s.bass.volume, s.bass.pan
+  paw.command("test.edit_render", function()
+    s.bass.volume = volume - 6
+    paw.render(T.scratch .. "/one-step.wav", { start = 0, ["end"] = 4 })
+    s.bass.pan = 0.5
+  end, { desc = "test" })
+  T.after(function() paw.commands.specs:remove("test.edit_render") end)
+  T.input(":test.edit_render<CR>")
+  eq({ s.bass.volume, s.bass.pan }, { volume - 6, 0.5 }, "the command edits")
+  T.input("u")
+  eq({ s.bass.volume, s.bass.pan }, { volume, pan }, "one u takes back both edits")
+end)
+
+test("a command that says a line, then exports in the foreground, shows the line of the export", function()
+  song()
+  slow_provider(5)
+  paw.command("test.say_export", function()
+    paw.notify("the mix is checked")
+    paw.export.run(paw.export.plan("said.wav tail=0 wait=true"))
+  end, { desc = "test" })
+  T.after(function() paw.commands.specs:remove("test.say_export") end)
+  T.input(":test.say_export<CR>")
+  local shown = api.message_shown().text
+  eq(shown:match("^wrote renders/said%.wav %(") ~= nil, true, "the command row: " .. shown)
+end)
+
+test("a timer changes the project only after a render in the foreground has played it", function()
+  local s = song()
+  slow_provider(50)
+  paw.defer(function() s.bass.mute = true end, 100)
+  local info = paw.render(T.scratch .. "/held.wav", { start = 0, ["end"] = 4 })
+  local heard
+  for _, p in ipairs(info.parts) do
+    if p.id == s.bass.id then heard = p.heard end
+  end
+  eq({ heard, s.bass.mute }, { true, false }, "the render plays Bass as it was when it was asked for")
+  T.advance(10)
+  eq(s.bass.mute, true, "the timer runs after the render")
 end)
 
 test("an export plays only when each provider of sound is ready", function()
@@ -428,11 +723,14 @@ test("an export plays only when each provider of sound is ready", function()
       eq(#done.results, 1, row.what)
     elseif row.skip then
       eq(#done.results, 1, row.what)
-      local said = {}
-      for _, m in ipairs(paw.ui.messages()) do
-        said[m.text] = true
-      end
-      eq(said["Bass is not ready (the engine is missing): the render leaves it out"], true, row.what .. ": a warning")
+      eq(
+        done.message:match(
+          "; :copen lists what it leaves out: 1 error %(Bass: the engine is missing: the file plays without it%)$"
+        ) ~= nil,
+        true,
+        row.what .. ": " .. done.message
+      )
+      eq(paw.qf.current().entries[1].address, paw.address.part(s.bass.id), row.what .. ": the part in the list")
     else
       eq(io.open(s.dir .. "/renders/" .. file), nil, row.what .. ": no file")
       eq(
@@ -505,8 +803,8 @@ test("export presets: paw's have their words, by the plan of each", function()
     {
       "stems",
       {
-        "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | master | auto",
-        "renders/stems/Bass.wav | Bass | song | nil-nil | master | auto",
+        "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | groups | auto",
+        "renders/stems/Bass.wav | Bass | song | nil-nil | groups | auto",
       },
       {},
     },
@@ -645,8 +943,8 @@ test("a preset that is a list of exports gives one plan, one confirm and one que
   project_presets({ delivery = { "mix format=flac", "stems channels=stereo" } })
   eq(shown(plan("delivery tail=0"), s), {
     "renders/song.flac | the mix | song | nil-nil | master | stereo",
-    "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | master | stereo",
-    "renders/stems/Bass.wav | Bass | song | nil-nil | master | stereo",
+    "renders/stems/Drums.wav | Kick, Snare | song | nil-nil | groups | stereo",
+    "renders/stems/Bass.wav | Bass | song | nil-nil | groups | stereo",
   }, "one plan of the files of each export")
   local before = paw.export.last()
   keys(":export delivery tail=0<CR>")
@@ -731,10 +1029,10 @@ test(
   function()
     local s = mixed_song()
     eq(shown(plan("stems returns=own"), s), {
-      "renders/stems/Drums.wav | Kick, Snare, Arp | song | nil-nil | master | auto",
-      "renders/stems/Bass.wav | Bass | song | nil-nil | master | auto",
-      "renders/stems/Verb.wav | Verb (from Kick, Bass) | song | nil-nil | master | auto",
-      "renders/stems/Echo.wav | Echo (from Drums, Bass) | song | nil-nil | master | auto",
+      "renders/stems/Drums.wav | Kick, Snare, Arp | song | nil-nil | groups | auto",
+      "renders/stems/Bass.wav | Bass | song | nil-nil | groups | auto",
+      "renders/stems/Verb.wav | Verb (from Kick, Bass) | song | nil-nil | groups | auto",
+      "renders/stems/Echo.wav | Echo (from Drums, Bass) | song | nil-nil | groups | auto",
     }, "a file for each return, after the groups, and Arp in the file of the group it plays into")
     local m, n = T.float_samples(T.render({ bits = 32, tail = 0 }).path)
     for _, row in ipairs({ { "returns=own", 4 }, { "returns=in", 2 } }) do

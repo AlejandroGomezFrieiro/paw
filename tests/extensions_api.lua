@@ -562,6 +562,7 @@ local registries = {
     core = "mode",
     put = "paw.status.component(%q, function() return 'mine' end)",
   },
+  { reg = paw.status.work, core = "derived", put = "paw.status.work:put(%q, function() return nil end)" },
   { reg = paw.commands.specs, core = "info", put = "paw.command(%q, function() end, { desc = 'Mine' })" },
   { reg = paw.ui.views, core = "pager", put = "paw.ui.view(%q, { render = function() end })" },
   {

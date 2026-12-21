@@ -26,6 +26,7 @@ local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local address = require("paw.address")
 local qf = require("paw.qf")
+local formats = require("paw.formats")
 local graph = require("paw.graph")
 local lanes = require("paw.lanes")
 local render = require("paw.render")
@@ -202,9 +203,9 @@ local BUILTIN: {string: Preset} = {
     words = {format = "mp3", quality = "high", loudness = "-14"},
   },
   stems = {
-    desc = "one file for each group, for a mastering engineer",
+    desc = "one file for each group, before the master",
     target = "stems/{group}.wav",
-    words = {each = "group", tap = "master", channels = "auto"},
+    words = {each = "group", tap = "groups", channels = "auto"},
   },
   parts = {
     desc = "one file for each part, for a mixing engineer",
@@ -261,8 +262,8 @@ local DYNAMICS: {string: boolean} = {compressor = true, limiter = true, gate = t
 --- True for a device that changes its level by the level that it hears: a
 --- compressor, a limiter or a gate, built in or a plugin with such a name.
 --- Such a device on a group or on the master that several files of an
---- export pass makes the files differ a little from the mix. Replace it to
---- name other devices.
+--- export pass makes each file louder than its share of the mix. Replace
+--- it to name other devices.
 function M.is_dynamics(device: types.Device): boolean
   if DYNAMICS[device.kind] then
     return true
@@ -547,6 +548,27 @@ local function return_units(ids: {integer}, left_out: {string}): {Unit}
     end
   end
   return out
+end
+
+--- Whether part `id` plays a frozen file that is stale: what it froze
+--- changed since.
+local function stale_freeze(id: integer): boolean
+  if api.freeze_played(id) ~= "frozen" then
+    return false
+  end
+  local state = api.freeze_state(id, nil)
+  return state ~= nil and state.key ~= nil and #state.changed > 0
+end
+
+--- The loss of a part that plays a stale frozen file.
+local function stale_loss(id: integer, level: formats.LossLevel): formats.Loss
+  return {
+    level = level,
+    group = "frozen parts",
+    what = name_of(id) .. " is frozen and its file is stale",
+    why = ":freeze renders it again, :unfreeze plays the clips",
+    part = id,
+  }
 end
 
 --- The parts of the range, with the parts inside each group of it that
@@ -948,9 +970,10 @@ local function dynamics_notes(renders: {Render}): {string}
     if #found > 0 then
       local where = songmaster.is(id) and "the master" or name_of(id)
       notes[#notes + 1] = string.format(
-        "%s has %s: it hears each file alone, so the files differ a little from the mix",
+        "%s has %s: it hears each file alone, so each file is louder than its share of the mix%s",
         where,
-        table.concat(found, ", ")
+        table.concat(found, ", "),
+        songmaster.is(id) and "; tap=groups takes each file before the master" or ""
       )
     end
   end
@@ -1432,6 +1455,11 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
   if gain_sets(renders) > 0 then
     notes[#notes + 1] = gain_note(words)
   end
+  for _, id in ipairs(given and inner_parts(given) or api.part_list()) do
+    if stale_freeze(id) then
+      notes[#notes + 1] = formats.loss_text(stale_loss(id, "warning"))
+    end
+  end
   return {renders = renders, left_out = left_out, notes = notes, confirm = confirm, wait = words.wait == "true"}
 end
 
@@ -1667,10 +1695,14 @@ end
 
 --- The parts that play clips with sound and are heard, but have no sound
 --- in the files of `results`: a muted instrument, a device that does not
---- pass the sound. Each part once, in the order of the files.
-local function silent_parts(results: {types.RenderResult}): {types.PartPeak}
+--- pass the sound. Each part once, in the order of the files, and none of
+--- `without`: the parts whose needs the files play without.
+local function silent_parts(results: {types.RenderResult}, without: {integer: boolean}): {types.PartPeak}
   local out: {types.PartPeak} = {}
   local seen: {integer: boolean} = {}
+  for id in pairs(without) do
+    seen[id] = true
+  end
   for _, r in ipairs(results) do
     for _, p in ipairs(r.parts or {}) do
       local quiet = p.heard and p.clips > 0 and p.peak <= SILENT_DB and not seen[p.id]
@@ -1683,33 +1715,120 @@ local function silent_parts(results: {types.RenderResult}): {types.PartPeak}
   return out
 end
 
---- Put the silent parts of an export in the quickfix list.
-local function list_silent(silent: {types.PartPeak})
-  local entries: {qf.Item} = {}
-  for _, p in ipairs(silent) do
-    entries[#entries + 1] = {
-      address = address.part(p.id),
-      text = string.format(
-        "%s plays %d clip%s and has no sound in the file", name_of(p.id), p.clips, p.clips == 1 and "" or "s"
-      ),
-      level = "warning",
-    }
-  end
-  qf.set(entries, {title = "silent parts of the export", source = "export"})
+--- What a file leaves out where a part is quiet and its clips start notes.
+local function silence_loss(quiet: render.Silence): formats.Loss
+  local first = api.tempo_bar_of(quiet.from) + 1
+  local final = math.max(first, api.tempo_bar_of(quiet.to - 1e-6) + 1)
+  local bars = first == final and ("bar " .. first) or string.format("bars %d-%d", first, final)
+  return {
+    level = "warning",
+    group = "silent parts",
+    what = name_of(quiet.part),
+    why = "has no sound in " .. bars .. ", where its clips play notes",
+    part = quiet.part,
+  }
 end
 
---- The words that the message of an export adds for its silent parts.
-local function silent_words(silent: {types.PartPeak}): string
-  local first = name_of(silent[1].id)
-  if #silent == 1 then
-    return first .. " plays clips and is silent (see :copen)"
+--- Whether `why`, a line of what a render left out, tells of one of the
+--- needs of `skipped`: the losses name those already.
+local function said_of_skipped(why: string, skipped: {types.SkippedNeed}): boolean
+  for _, need in ipairs(skipped or {}) do
+    if why:sub(1, #need.what) == need.what then
+      return true
+    end
   end
-  return string.format("%s and %d more parts play clips and are silent (see :copen)", first, #silent - 1)
+  return false
+end
+
+--- What the files of `results` leave out: each need that a render played
+--- without (`missing=skip`), each part that plays clips and has no sound,
+--- and each part that the files heard play a stale frozen file.
+local function losses_of(results: {types.RenderResult}): {formats.Loss}
+  local out: {formats.Loss} = {}
+  local seen: {string: boolean} = {}
+  local without: {integer: boolean} = {}
+  local function skipped(need: types.SkippedNeed)
+    local key = need.what .. "\0" .. need.why
+    if need.part then
+      without[need.part] = true
+    end
+    if not seen[key] then
+      seen[key] = true
+      out[#out + 1] = {
+        level = "error",
+        group = "needs",
+        what = need.what,
+        why = need.why .. ": the file plays without it",
+        part = need.part,
+        device = need.device,
+        file = need.file,
+      }
+    end
+  end
+  for _, r in ipairs(results) do
+    for _, p in ipairs(render.skipped_by_providers(r.path)) do
+      skipped({what = p.what, why = p.why or "it failed", part = p.part})
+    end
+    for _, need in ipairs(r.skipped or {}) do
+      skipped(need)
+    end
+  end
+  for _, r in ipairs(results) do
+    for _, why in ipairs(r.left_out or {}) do
+      if not said_of_skipped(why, r.skipped) and not seen[why] then
+        seen[why] = true
+        out[#out + 1] = {level = "warning", group = "devices", what = shown(r.path), why = why}
+      end
+    end
+  end
+  local stale: {integer: boolean} = {}
+  local silent: {integer: boolean} = {}
+  for _, p in ipairs(silent_parts(results, without)) do
+    silent[p.id] = true
+    if stale_freeze(p.id) then
+      stale[p.id] = true
+      out[#out + 1] = stale_loss(p.id, "error")
+    else
+      out[#out + 1] = {
+        level = "error",
+        group = "silent parts",
+        what = name_of(p.id),
+        why = string.format("plays %d clip%s and has no sound in the file", p.clips, p.clips == 1 and "" or "s"),
+        part = p.id,
+      }
+    end
+  end
+  for _, r in ipairs(results) do
+    for _, quiet in ipairs(render.silences(r.parts, r.start)) do
+      if not without[quiet.part] and not silent[quiet.part] then
+        out[#out + 1] = silence_loss(quiet)
+      end
+    end
+  end
+  for _, r in ipairs(results) do
+    for _, p in ipairs(r.parts or {}) do
+      if p.heard and not stale[p.id] and stale_freeze(p.id) then
+        stale[p.id] = true
+        out[#out + 1] = stale_loss(p.id, "warning")
+      end
+    end
+  end
+  return out
+end
+
+--- The files of `results` as the title of their list names them: the
+--- file, or the folder of several.
+local function shown_files(results: {types.RenderResult}): string
+  if #results == 1 then
+    return shown(results[1].path)
+  end
+  local dir = results[1] and shown(results[1].path):match("^(.*)/[^/]+$")
+  return string.format("the %d files%s", #results, dir and (" in " .. dir) or "")
 end
 
 --- The message at the end of an export: what it wrote, how long, how
---- loud, and the parts of `silent`.
-local function summary(done: Last, silent: {types.PartPeak}): string, string
+--- loud, and the words of what its files leave out (`lost`).
+local function summary(done: Last, lost: string): string, string
   local results, n = done.results, #done.results
   local peak = 0.0
   local shortest, longest = math.huge, 0.0
@@ -1739,8 +1858,8 @@ local function summary(done: Last, silent: {types.PartPeak}): string, string
   if how and db > 0 then
     how, level = how .. " (clips)", "warn"
   end
-  if how and #silent > 0 then
-    how, level = how .. "; " .. silent_words(silent), "warn"
+  if how and lost then
+    how, level = how .. "; " .. lost, "warn"
   end
   local parts: {string} = {}
   for _, f in ipairs(done.failed) do
@@ -1776,11 +1895,8 @@ local function finish()
     cancelled = done.cancelled,
   }
   local said = not done.cancelled and #done.failed == 0
-  local silent = said and silent_parts(done.results) or {}
-  local text, level = summary(last, silent)
-  if #silent > 0 then
-    list_silent(silent)
-  end
+  local lost = said and formats.report_losses(shown_files(done.results), losses_of(done.results)) or nil
+  local text, level = summary(last, lost)
   last.message = text
   paw.notify(text, level)
   api.ui_redraw()

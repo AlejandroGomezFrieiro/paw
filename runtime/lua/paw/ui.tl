@@ -332,7 +332,7 @@ local record M
   --- through a metatable. Set to nil, it goes from the row.
   message: Message
   --- Give a message: the same as `paw.notify` (paw/messages.tl).
-  notify: function(text: string, level?: string)
+  notify: function(text: string, level?: string, opts?: messages.NotifyOptions)
   --- Push a grab of the keys of the current seat: `key` takes every key
   --- and every pasted text while the grab is on top (paw/grab.tl).
   --- `cancel` runs when paw ends the grab from outside.

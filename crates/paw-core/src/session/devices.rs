@@ -160,6 +160,18 @@ impl Session {
         Ok(self.status_of(device))
     }
 
+    /// Why device `d` cannot play: it is not installed, or its load
+    /// failed. A render does not play without it (ADR 0228).
+    pub(crate) fn device_failure(&self, d: &DeviceInst) -> Option<paw_engine::device::LoadFailure> {
+        if self.host.registry.get(&d.kind).is_none() {
+            return Some(paw_engine::device::LoadFailure {
+                cause: paw_engine::device::LoadCause::NotFound,
+                words: "it is not installed".into(),
+            });
+        }
+        self.loads.failure(d.id).cloned()
+    }
+
     fn status_of(&self, d: &DeviceInst) -> DeviceStatus {
         let live = self.host.live.get(&d.id);
         if d.offline {

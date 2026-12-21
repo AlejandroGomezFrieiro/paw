@@ -413,7 +413,7 @@ local record api
    message_clear: function(serial?: integer): boolean
    message_clear_at_key: function(serial: integer)
    message_key: function(): boolean
-   message_push: function(text: string, level?: types.MessageLevel): types.Message
+   message_push: function(text: string, level?: types.MessageLevel, ended?: boolean): types.Message
    message_shown: function(): types.Message
    message_time: function(ms: number)
    message_turn_ends: function()
@@ -783,6 +783,7 @@ local record api
    trial_begin: function()
    trial_end: function(keep?: boolean): boolean
    turn_heap: function(low: integer, high: integer)
+   turn_nested: function(): boolean
    turn_on_redraw: function(name: string, on: boolean)
    typed_ahead: function(): boolean
    ui_active: function(): boolean
@@ -867,7 +868,7 @@ local record api
    view_unload: function(owner: string): integer
    view_zoom: function(window: integer): types.VZoom
    view_zoom_set: function(window: integer, zoom: types.VZoom): integer, integer
-   wait: function(ms: number)
+   wait: function(ms: number, timers?: boolean)
    wait_blocks: function(blocks: integer): integer
    warnings: function(): {string}
    wave_paint: function(window: types.WavePaint): types.WavePainted

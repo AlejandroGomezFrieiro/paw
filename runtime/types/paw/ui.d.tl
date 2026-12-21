@@ -169,7 +169,7 @@ local record M
   focused: string
   messages: function(): {Message}
   message: Message
-  notify: function(text: string, level?: string)
+  notify: function(text: string, level?: string, opts?: messages.NotifyOptions)
   grab: function(key: function(key: string, pasted?: boolean), cancel?: function()): grab.Grab
   grabbed: function(): grab.Grab
   grab_keys: function(key: function(key: string, pasted?: boolean))

@@ -176,6 +176,7 @@ local function wrong_language(
 ): Published
   local fixes: {DiagnosticModule.Fix} = {}
   local other = phonemizer_for(id, is)
+  local po = other and sung.short_name(other.id) or (is == "LATIN" and "English") or LANGUAGE_NAMES[is] or is
   if other then
     fixes[1] = {
       title = "Sing the part with the phonemizer " .. (other.name ~= "" and other.name or other.id),
@@ -188,10 +189,11 @@ local function wrong_language(
     rule = "lyric-language",
     source = "utau",
     message = string.format(
-      "%s is %s, and the phonemizer reads %s: `:utau.phonemizer` changes it",
+      "%s is %s, and the phonemizer reads %s: select its notes and type `:note.set po=%s`, or `:utau.phonemizer` for the part",
       quoted(lyric),
       LANGUAGE_NAMES[is] or is,
-      LANGUAGE_NAMES[reads] or reads
+      LANGUAGE_NAMES[reads] or reads,
+      po
     ),
     fixes = fixes,
   }

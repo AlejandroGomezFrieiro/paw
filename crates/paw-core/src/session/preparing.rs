@@ -10,7 +10,7 @@ use paw_engine::device::{LoadFailure, StartTest};
 use super::Session;
 use super::deadline::{Deadline, LOAD_WAIT, SOUND_WAIT};
 use super::loading::LoadJobs;
-use super::render::{Kind, Load, Look, Preparation, Ready, Refusal, Waits};
+use super::render::{Failed, Kind, Load, Look, Preparation, Ready, Refusal, Waits};
 use super::statelanes;
 use crate::model::Id;
 use crate::sync::{LiveDevices, install};
@@ -54,7 +54,7 @@ impl Session {
     /// Look once at the needs: take in the sounds and the devices made,
     /// and start the next loads. Never waits.
     fn look_at_needs(&mut self, preparation: &mut Preparation, live: &mut LiveDevices) -> Look {
-        let sounds = self.sound_needs(&preparation.project, preparation.sample_rate);
+        let sounds = self.sound_needs(&preparation.heard, preparation.sample_rate);
         let held = self.held_loads(preparation);
         for (id, instance) in preparation.take_made(&held) {
             self.install_in_span(preparation, live, id, instance);
@@ -119,8 +119,8 @@ impl Session {
     /// devices and the states of the state lanes at the start. Gives what
     /// the thread takes and the needs that it plays without, or why it
     /// does not play.
-    fn end_preparation(&mut self, preparation: &mut Preparation, live: &mut LiveDevices) -> Result<(Ready, Vec<String>), Refusal> {
-        let left_out = preparation.refuse_or_skip()?;
+    fn end_preparation(&mut self, preparation: &mut Preparation, live: &mut LiveDevices) -> Result<(Ready, Vec<Failed>), Refusal> {
+        let skipped = preparation.refuse_or_skip()?;
         for (id, length) in super::stretching::length_fixes(&preparation.project, &self.sounds.audio.corrections) {
             if let Some(clip) = preparation.project.clip_mut(id) {
                 clip.length = length;
@@ -147,7 +147,7 @@ impl Session {
             plugins: live.values().any(|device| device.controller.is_some()),
             sounds: self.span_sounds(&preparation.project, &opts, sample_rate),
         };
-        Ok((ready, left_out))
+        Ok((ready, skipped))
     }
 
     /// Give each device of the span the state of its state lane in force
@@ -208,8 +208,9 @@ mod tests {
     }
 
     /// A plugin that the live engine makes at once and a span makes
-    /// apart: the start gives `why` as its failure, or the device.
-    struct Apart(DeviceInfo, Option<&'static str>);
+    /// apart: the start gives `why` as its failure, or the device. With
+    /// a count, only that many starts fail.
+    struct Apart(DeviceInfo, Option<&'static str>, std::cell::Cell<Option<usize>>);
 
     impl DeviceFactory for Apart {
         fn info(&self) -> &DeviceInfo {
@@ -222,7 +223,15 @@ mod tests {
             true
         }
         fn start(&self, _: f32, _: usize, _: Option<Vec<u8>>, _: StartTest, jobs: &dyn Spawner) -> Option<Box<dyn Starting>> {
-            let outcome = match self.1 {
+            let fails = match self.2.get() {
+                Some(0) => false,
+                Some(left) => {
+                    self.2.set(Some(left - 1));
+                    true
+                }
+                None => true,
+            };
+            let outcome = match self.1.filter(|_| fails) {
                 Some(why) => Err(LoadFailure::broken(why)),
                 None => Ok(Instance { device: Box::new(Silent), controller: None }),
             };
@@ -231,18 +240,41 @@ mod tests {
         }
     }
 
+    /// Where a plugin fails to load: nowhere, in each start, or only in
+    /// the session, so that its status is failed and the span makes it.
+    #[derive(Clone, Copy)]
+    enum Fails {
+        No,
+        Always(&'static str),
+        InTheSession(&'static str),
+    }
+
     /// Render one beat of a part with a plugin on it, turn by turn as the
     /// loop does, and give the event that ended the render.
-    fn render_with(fails: Option<&'static str>, missing: Missing) -> E {
+    fn render_with(fails: Fails, missing: Missing) -> E {
         let mut registry = Registry::with_builtins();
-        let name = if fails.is_some() { "Broken" } else { "Sound" };
-        registry.register(Rc::new(Apart(DeviceInfo { kind: "apart".into(), name: name.into(), ..Default::default() }, fails)));
+        let (why, count) = match fails {
+            Fails::No => (None, None),
+            Fails::Always(why) => (Some(why), None),
+            Fails::InTheSession(why) => (Some(why), Some(1)),
+        };
+        let name = if why.is_some() { "Broken" } else { "Sound" };
+        let info = DeviceInfo { kind: "apart".into(), name: name.into(), ..Default::default() };
+        registry.register(Rc::new(Apart(info, why, std::cell::Cell::new(count))));
         let mut session = Session::for_test(BackendChoice::Step, registry);
         let waiter = Waiter::new().unwrap();
         session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
+        let in_session = matches!(fails, Fails::InTheSession(_));
+        session.set_load_apart(in_session);
         let part = session.doc.part_add(PartOpts { name: Some("Vln".into()), ..Default::default() }).unwrap();
         session.device_add(part, "apart", Default::default()).unwrap();
         session.flush();
+        while in_session && session.loads.busy() {
+            if !session.poll_loads() {
+                waiter.wait(None).unwrap();
+                waiter.doorbell().take();
+            }
+        }
         let dir = tempfile::tempdir().unwrap();
         let opts = RenderOpts { end: Some(1.0), tail: 0.0, missing, ..Default::default() };
         session.render_start(&dir.path().join("mix.wav"), &opts).unwrap();
@@ -259,15 +291,17 @@ mod tests {
     #[test]
     fn a_render_plays_only_when_each_device_is_made_and_a_device_that_failed_stops_it_or_is_left_out() {
         type LeftOutOrError = std::result::Result<Vec<&'static str>, &'static str>;
-        let rows: [(&str, Option<&str>, Missing, LeftOutOrError); 3] = [
-            ("made", None, Missing::Stop, Ok(vec![])),
+        let stopped = "render not started: Broken on Vln did not load (it crashed): missing=skip renders without them";
+        let rows: [(&str, Fails, Missing, LeftOutOrError); 4] = [
+            ("made", Fails::No, Missing::Stop, Ok(vec![])),
+            ("failed and stop", Fails::Always("it crashed"), Missing::Stop, Err(stopped)),
             (
-                "failed and stop",
-                Some("it crashed"),
-                Missing::Stop,
-                Err("render not started: Broken on Vln did not load (it crashed): missing=skip renders without them"),
+                "failed and skip",
+                Fails::Always("it crashed"),
+                Missing::Skip,
+                Ok(vec!["Broken on Vln did not load (it crashed): the render leaves it out"]),
             ),
-            ("failed and skip", Some("it crashed"), Missing::Skip, Ok(vec!["Broken on Vln did not load (it crashed): the render leaves it out"])),
+            ("failed in the session, its status failed", Fails::InTheSession("it crashed"), Missing::Stop, Err(stopped)),
         ];
         for (row, fails, missing, expected) in rows {
             match (render_with(fails, missing), expected) {

@@ -248,7 +248,7 @@ global record paw
    music: MusicModule
    nest: NestModule
    notes: NotesModule
-   notify: function(text: string, level?: string)
+   notify: function(text: string, level?: string, opts?: MessagesModule.NotifyOptions)
    off: function(id: integer)
    on: function<P>(event: EventsModule.Event<P>, fn: function(P, string), opts?: EventsModule.OnOptions): integer
    once: function<P>(event: EventsModule.Event<P>, fn: function(P, string)): integer

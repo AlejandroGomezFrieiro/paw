@@ -561,4 +561,25 @@ rules.no_sound = {
   end,
 }
 
+rules.quiet_stretch = {
+  desc = "A part with no sound for a stretch where its clips play notes",
+  check = function(ctx, add)
+    if ctx.kind ~= "mix" then return end
+    for _, quiet in ipairs(paw.render.silences(ctx.result.parts, ctx.result.start)) do
+      local first, last = paw.time.bar_of(quiet.from + 1e-9), paw.time.bar_of(quiet.to - 1e-6)
+      add({
+        severity = "warn",
+        message = string.format(
+          "%s has no sound in %s, where its clips play notes",
+          api.part_get(quiet.part).name,
+          first == last and ("bar " .. first) or string.format("bars %d-%d", first, last)
+        ),
+        fix = "its instrument may be busy, bypassed or missing there",
+        beat = quiet.from,
+        part = quiet.part,
+      })
+    end
+  end,
+}
+
 return rules

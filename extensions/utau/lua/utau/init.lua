@@ -954,10 +954,18 @@ local logged_errors = { count = 0 }
 --- paths of a library) goes to the log of paw only.
 local function first_line(text) return (tostring(text):match("^[^\n]*")) end
 
+--- Whether a line of the engine's log is an error. The line of the CUDA
+--- detector on a machine with no CUDA GPU is not: DiffSinger then sings on
+--- the processor.
+local function is_error(m)
+  if (m.level or 0) < proto.log_level.error then return false end
+  return not tostring(m.message):find("%[CUDA DETECTOR%] libcuda%.so not found")
+end
+
 engine.handlers.Log = function(m)
   M.log[#M.log + 1] = m
   if #M.log > 500 then table.remove(M.log, 1) end
-  if (m.level or 0) < proto.log_level.error or m.source == "render" then return end
+  if not is_error(m) or m.source == "render" then return end
   api.log("utau engine: " .. tostring(m.message), "error")
   logged_errors.count, logged_errors.last = logged_errors.count + 1, first_line(m.message)
   if logged_errors.count > 1 then return end
@@ -990,7 +998,7 @@ function M.log_errors(limit)
   local out = {}
   for i = #M.log, 1, -1 do
     if #out >= limit then break end
-    if (M.log[i].level or 0) >= proto.log_level.error then table.insert(out, 1, first_line(M.log[i].message)) end
+    if is_error(M.log[i]) then table.insert(out, 1, first_line(M.log[i].message)) end
   end
   return out
 end
@@ -1224,13 +1232,78 @@ function M.finish(seconds)
   return false, engine.reason or "timed out waiting for the engine"
 end
 
---- The vocal parts with notes that a render needs the singing of.
-local function parts_to_sing()
+--- Whether part `id`, or a group that holds it, is one of `parts`.
+local function inside(id, parts)
+  local at = id
+  while at do
+    for _, p in ipairs(parts) do
+      if p == at then return true end
+    end
+    at = paw.groups.of(at)
+  end
+  return false
+end
+
+--- Whether a clip of part `id` with notes plays between the beats `from`
+--- and `to` (no `to`: to the end of the song).
+local function notes_between(id, from, to)
+  for _, clip in ipairs(api.clip_list(id)) do
+    local plays = clip.kind == "midi" and (clip.note_count or 0) > 0
+    if plays and clip.start + clip.length > from and (not to or clip.start < to) then return true end
+  end
+  return false
+end
+
+--- Whether a render of `span` hears part `id`: the part is in it (a span
+--- with no parts has all the parts that are not muted), and a clip of the
+--- part plays notes in its time.
+local function in_span(id, span)
+  if not span then return has_notes(id) end
+  if span.parts and #span.parts > 0 then
+    if not inside(id, span.parts) then return false end
+  elseif api.part_get(id, "mute") then
+    return false
+  end
+  return notes_between(id, span.start or 0, span["end"])
+end
+
+--- The vocal parts with notes in `span` that a render needs the singing
+--- of: all of them without a span.
+local function parts_to_sing(span)
   local parts = {}
   for _, vocal in ipairs(M.vocal_parts()) do
-    if has_notes(vocal.part) and not M.frozen(vocal.part) then parts[#parts + 1] = vocal.part end
+    if not M.frozen(vocal.part) and in_span(vocal.part, span) then parts[#parts + 1] = vocal.part end
   end
   return parts
+end
+
+--- What the singing of a render can do when it stalls.
+M.REMEDY = ":utau.restart starts the singing engine again"
+
+--- The fewest milliseconds between two starts of the engine after a
+--- stall: an export of stems waits once for each file.
+M.RESTART_EVERY = 300000
+
+local restarted_at
+
+--- A render waited a minute and the engine sang nothing (`paw.render`
+--- asks once in each wait): start the engine again, at most once in
+--- `M.RESTART_EVERY`, and give the words of what was done, and true when
+--- it started again. Nil when the engine is not up, so there is nothing
+--- to start again.
+function M.stalled(span)
+  if engine.state ~= "ready" or #parts_to_sing(span) == 0 then return nil end
+  local now = api.now()
+  if restarted_at and now - restarted_at < M.RESTART_EVERY then
+    local ago = math.floor((now - restarted_at) / 1000)
+    local words = "utau: the singing engine makes no progress, and paw started it again %d s ago,"
+      .. " so it does not start it again (%s)"
+    return words:format(ago, M.REMEDY), false
+  end
+  restarted_at = now
+  engine.stop()
+  M.sync()
+  return "utau: the singing engine made no progress for a minute, so paw started it again (" .. M.REMEDY .. ")", true
 end
 
 --- Whether the engine failed each phrase of a layout that has phrases.
@@ -1247,8 +1320,8 @@ end
 --- count of its phrases that are not ready. Each part fails when the
 --- engine is not there or failed. It does not wait: it lets the engine
 --- answer, and asks again.
-function M.pending()
-  local parts = parts_to_sing()
+function M.pending(span)
+  local parts = parts_to_sing(span)
   if #parts == 0 then return {} end
   if dirty or not sent then M.sync() end
   engine.pump()
@@ -1278,8 +1351,8 @@ end
 --- Start what a render needs, as a provider of `paw.render.provide`: send
 --- the parts to the engine, and ask it to sing again each part whose final
 --- phrases have no audio, as `gR` does.
-function M.ensure()
-  local parts = parts_to_sing()
+function M.ensure(span)
+  local parts = parts_to_sing(span)
   if #parts == 0 then return end
   M.sync()
   if engine.state ~= "ready" then return end

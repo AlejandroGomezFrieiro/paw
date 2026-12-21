@@ -25,6 +25,7 @@ use paw_engine::Msg;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::scope::Scope;
 use super::{RenderOpts, Work};
 use crate::doorbell::Woken;
 use crate::model::{Id, Project};
@@ -41,7 +42,8 @@ pub(crate) enum Missing {
     /// It does not play, and says which needs failed.
     #[default]
     Stop,
-    /// It plays without them, and its result names them in `left_out`.
+    /// It plays without them, and its result names them in `left_out` and
+    /// `skipped`.
     Skip,
 }
 
@@ -85,6 +87,9 @@ struct Entry {
 /// A need that failed, as the end of a render tells it.
 #[derive(Clone, Debug)]
 pub(crate) struct Failed {
+    /// The need and why it failed, in words: `paw sampler on Vln II did
+    /// not load (it took more than 45 s)`.
+    pub(crate) sentence: String,
     pub(crate) what: String,
     pub(crate) why: String,
     pub(crate) part: Option<Id>,
@@ -93,6 +98,11 @@ pub(crate) struct Failed {
 }
 
 impl Failed {
+    /// What a span of `work` that plays without the need says of it.
+    pub(crate) fn left_out(&self, work: Work) -> String {
+        format!("{}: the {} leaves it out", self.sentence, work.noun())
+    }
+
     /// The need as the event `render.failed` names it.
     pub(crate) fn to_event(&self) -> crate::events::NeedFailed {
         crate::events::NeedFailed {
@@ -154,6 +164,9 @@ pub(crate) enum Kind {
 /// devices are in its `Waits`.
 pub(crate) struct Preparation {
     pub(crate) project: Project,
+    /// The copy of `project` with only the sounds that the span plays: the
+    /// sound needs come from it.
+    pub(crate) heard: Project,
     pub(crate) mirror: Mirror,
     pub(crate) opts: RenderOpts,
     pub(crate) work: Work,
@@ -188,15 +201,22 @@ pub(super) struct PreparationStart {
     pub(super) bell: Woken,
     /// The devices that the sync gave a stand-in, to make apart.
     pub(super) deferred: Vec<Id>,
+    /// The devices that the span cannot make, with why.
+    pub(super) unmade: Vec<(Id, LoadFailure)>,
+    /// What the span hears.
+    pub(super) scope: Scope,
     pub(super) fits: Box<dyn Fn(u32, usize) -> Result<()>>,
 }
 
 impl Preparation {
     pub(super) fn new(start: PreparationStart) -> Self {
-        let PreparationStart { project, mirror, opts, work, sample_rate, target, bell, deferred, fits } = start;
-        let loads = deferred.iter().map(|id| (*id, Load::Queued)).collect();
-        let needs = deferred.iter().map(|id| Entry { need: Need::Device(*id), state: State::Waiting, what: String::new(), part: None }).collect();
+        let PreparationStart { project, mirror, opts, work, sample_rate, target, bell, deferred, unmade, scope, fits } = start;
+        let made = deferred.into_iter().filter(|id| scope.hears_device(&project, *id)).map(|id| (id, Load::Queued));
+        let unmade = unmade.into_iter().filter(|(id, _)| scope.hears_device(&project, *id)).map(|(id, failure)| (id, Load::Failed(failure)));
+        let loads: BTreeMap<Id, Load> = made.chain(unmade).collect();
+        let needs = loads.iter().map(|(id, load)| Entry { need: Need::Device(*id), state: load.state(), what: String::new(), part: None }).collect();
         Self {
+            heard: scope.heard(&project),
             project,
             mirror,
             opts,
@@ -239,10 +259,11 @@ impl Preparation {
     pub(crate) fn name_devices(&mut self, name: impl Fn(&str) -> String) {
         for entry in &mut self.needs {
             if let Need::Device(id) = entry.need {
-                let kind = self.project.device(id).map_or("", |d| d.kind.as_str());
+                let device = self.project.device(id);
+                let device_name = device.and_then(|d| d.name.clone()).unwrap_or_else(|| name(device.map_or("", |d| d.kind.as_str())));
                 let part = self.project.find_device(id).map(|(part, _)| part);
                 let part_name = part.and_then(|part| self.project.part(part)).map_or("", |p| p.name.as_str());
-                entry.what = format!("{} on {part_name}", name(kind));
+                entry.what = format!("{device_name} on {part_name}");
                 entry.part = part;
             }
         }
@@ -307,12 +328,13 @@ impl Preparation {
             }
         }
         self.needs.retain(|entry| matches!(entry.need, Need::Device(_)));
+        let heard = &self.heard;
         self.needs.extend(sounds.into_iter().map(|(need, state)| {
-            let what = match &need {
-                Need::Sound(file) | Need::Stretch(file) => file.file_name().unwrap_or(file.as_os_str()).to_string_lossy().into_owned(),
-                Need::Device(_) => String::new(),
+            let (what, part) = match &need {
+                Need::Sound(file) | Need::Stretch(file) => sound_words(heard, file, matches!(state, State::Failed(_))),
+                Need::Device(_) => (String::new(), None),
             };
-            Entry { need, state, what, part: None }
+            Entry { need, state, what, part }
         }));
         let states: Vec<(Id, State)> = self.loads.iter().map(|(id, load)| (*id, load.state())).collect();
         for (id, state) in states {
@@ -367,8 +389,8 @@ impl Preparation {
     }
 
     /// Stop the span for the needs that failed, or, with `missing=skip`,
-    /// give each of them as a message of what the span plays without.
-    pub(crate) fn refuse_or_skip(&self) -> std::result::Result<Vec<String>, Refusal> {
+    /// give each of them: the span plays without them.
+    pub(crate) fn refuse_or_skip(&self) -> std::result::Result<Vec<Failed>, Refusal> {
         let failed: Vec<(&Entry, &str)> = self
             .needs
             .iter()
@@ -380,7 +402,7 @@ impl Preparation {
         let Some((first, why)) = failed.first() else { return Ok(Vec::new()) };
         let work = self.work;
         if self.opts.missing == Missing::Skip {
-            return Ok(failed.iter().map(|(entry, why)| format!("{}: the {} leaves it out", entry.sentence(why), work.noun())).collect());
+            return Ok(failed.iter().map(|(entry, why)| entry.failed(why)).collect());
         }
         let more = match failed.len() {
             1 => String::new(),
@@ -391,6 +413,21 @@ impl Preparation {
             failed: failed.iter().map(|(entry, why)| entry.failed(why)).collect(),
         })
     }
+}
+
+/// The words of the need of a sound file, and its part. A need that
+/// failed names the first part that plays the file: the user goes there.
+fn sound_words(project: &Project, file: &std::path::Path, failed: bool) -> (String, Option<Id>) {
+    let name = file.file_name().unwrap_or(file.as_os_str()).to_string_lossy().into_owned();
+    let player = failed.then(|| project.parts.iter().find(|part| part.clips.iter().chain(part.cues.iter()).any(|clip| clip_plays(clip, file)))).flatten();
+    match player {
+        Some(part) => (format!("{name} on {}", part.name), Some(part.id())),
+        None => (name, None),
+    }
+}
+
+fn clip_plays(clip: &crate::model::Clip, file: &std::path::Path) -> bool {
+    matches!(clip.playable(), Some(crate::model::ClipContent::Audio { file: played, .. }) if played == file)
 }
 
 impl Entry {
@@ -407,7 +444,7 @@ impl Entry {
             Need::Device(id) => (Some(*id), None),
             Need::Sound(file) | Need::Stretch(file) => (None, Some(file.clone())),
         };
-        Failed { what: self.what.clone(), why: why.to_owned(), part: self.part, device, file }
+        Failed { sentence: self.sentence(why), what: self.what.clone(), why: why.to_owned(), part: self.part, device, file }
     }
 
     /// The need and why it failed, in words: `paw sampler on Vln II did not

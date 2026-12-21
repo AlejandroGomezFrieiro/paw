@@ -610,7 +610,11 @@ mod tests {
         let opts = RenderOpts { settle: 0.0, ..one_beat() };
         measured(&session, &waiter, &opts);
 
-        assert_eq!(session.borrow().doc.warnings, ["Late was still busy when the measurement went on"]);
+        let warnings = &session.borrow().doc.warnings;
+        assert!(
+            warnings.len() == 1 && warnings[0].starts_with("Late on ") && warnings[0].ends_with(" was still busy when the measurement went on"),
+            "{warnings:?}"
+        );
     }
 
     #[test]

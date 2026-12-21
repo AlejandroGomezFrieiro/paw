@@ -511,8 +511,8 @@ impl Session {
     /// file that it plays, decoded at `rate`, then each version of a
     /// stretched or edited clip. What is missing is asked for: a decode
     /// apart, a hash in the background, a bake. Each rings the loop when it
-    /// ends. Never waits. A file that cannot be read is met: the span plays
-    /// it as silence, and its decode said why.
+    /// ends. Never waits. A file that is not there or cannot be read
+    /// fails: the span does not play it as silence.
     pub(super) fn sound_needs(&mut self, project: &Project, rate: u32) -> Vec<(Need, State)> {
         let mut files: Vec<std::path::PathBuf> = sound_files(project, |_| true).into_iter().collect();
         files.sort_unstable();
@@ -520,9 +520,13 @@ impl Session {
         let mut decoded = true;
         for file in files {
             let played = self.sounds.audio.get(&file, rate, self.clock.now, &mut self.doc.warnings);
-            let ready = played.is_some() || self.sounds.audio.unreadable(&file);
-            decoded &= ready;
-            needs.push((Need::Sound(file), if ready { State::Met } else { State::Working }));
+            let state = match played {
+                Some(_) => State::Met,
+                None if self.sounds.audio.unreadable(&file) => State::Failed(unreadable(&file).into()),
+                None => State::Working,
+            };
+            decoded &= state != State::Working;
+            needs.push((Need::Sound(file), state));
         }
         if !decoded {
             return needs;
@@ -658,6 +662,11 @@ pub(super) fn sound_files(project: &Project, plays: impl Fn(&Clip) -> bool) -> H
             clips.filter_map(|c| sound_file(c)).chain(crate::model::freeze::frozen_file(part))
         })
         .collect()
+}
+
+/// Why `file` cannot play, in words.
+fn unreadable(file: &std::path::Path) -> &'static str {
+    if file.exists() { "it cannot be read" } else { "the file is not there" }
 }
 
 fn sound_file(clip: &Clip) -> Option<std::path::PathBuf> {

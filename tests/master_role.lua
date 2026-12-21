@@ -123,11 +123,10 @@ test("an export plan names the master that hears each file alone", function()
     api.clip_add(id, { name = "riff", start = 0, length = 4, notes = {} })
   end
   paw.master:add_device("limiter")
-  eq(
-    paw.export.plan("each=part").notes,
-    { "the master has Limiter: it hears each file alone, so the files differ a little from the mix" },
-    "the note of the master"
-  )
+  eq(paw.export.plan("each=part").notes, {
+    "the master has Limiter: it hears each file alone, so each file is louder than its share of the mix;"
+      .. " tap=groups takes each file before the master",
+  }, "the note of the master")
 end)
 
 test("step input on the master asks for no part", function()

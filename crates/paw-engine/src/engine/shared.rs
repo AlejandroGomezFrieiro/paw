@@ -17,6 +17,9 @@ pub struct Shared {
     pub(super) playing: AtomicBool,
     /// The meter of each strip, by its slot.
     pub(super) meters: Vec<StripReading>,
+    /// The held peak of each strip before its fader and its mute, after its
+    /// devices, by its slot. Only the thread that runs the part writes it.
+    pub(super) pre_fader_peaks: Vec<AtomicF32>,
     pub(super) cpu: AtomicF32,
     pub(super) xruns: AtomicU32,
     pub(super) leaked: AtomicU32,
@@ -85,6 +88,7 @@ impl Shared {
             position: AtomicF64::new(0.0),
             playing: AtomicBool::new(false),
             meters: (0..MAX_SLOTS).map(|_| StripReading::default()).collect(),
+            pre_fader_peaks: (0..MAX_SLOTS).map(|_| AtomicF32::new(0.0)).collect(),
             cpu: AtomicF32::new(0.0),
             xruns: AtomicU32::new(0),
             leaked: AtomicU32::new(0),
@@ -196,6 +200,9 @@ impl Shared {
         if let Some(meter) = self.meters.get(slot.index()) {
             meter.clear();
         }
+        if let Some(peak) = self.pre_fader_peaks.get(slot.index()) {
+            peak.store(0.0, Relaxed);
+        }
     }
 
     /// The loudness of the output of the device in `slot` in LUFS: the
@@ -263,6 +270,13 @@ impl Shared {
     /// in each mode of the meter.
     pub fn peak(&self, slot: PartSlot) -> (f32, f32) {
         self.meters.get(slot.index()).map_or((0.0, 0.0), |m| StripReading::load(&m.peak))
+    }
+
+    /// The held peak of a strip after its devices and before its fader and
+    /// its mute, linear, the larger of its two channels: whether the part
+    /// makes sound, however loud the mix has it.
+    pub fn pre_fader_peak(&self, slot: PartSlot) -> f32 {
+        self.pre_fader_peaks.get(slot.index()).map_or(0.0, |p| p.load(Relaxed))
     }
 
     /// Fraction of the available time the last callbacks spent processing.

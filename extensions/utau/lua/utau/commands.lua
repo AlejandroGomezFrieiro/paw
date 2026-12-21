@@ -184,12 +184,20 @@ local function page_phonemizers(part)
   if #utau.phonemizers == 0 then
     return paw.notify("the engine has listed no phonemizers yet: the engine is " .. tostring(utau.engine.state), "warn")
   end
-  local current = utau.phonemizer_of(part)
+  local current, why = utau.phonemizer_of(part), ""
+  if not utau.config(part).phonemizer then
+    if current ~= "" then
+      why = " (the singer's default)"
+    elseif utau.chosen[part] then
+      current, why = utau.chosen[part], " (a test of the voicebank chose it)"
+    end
+  end
   local title = string.format(
     "Phonemizers for %s: %s%s",
     api.part_get(part, "name"),
-    current ~= "" and sung.display_name(current, utau.phonemizers) or "none",
-    utau.config(part).phonemizer and "" or " (the singer's default)"
+    current ~= "" and sung.display_name(current, utau.phonemizers)
+      or "OpenUtau's default, which sings each lyric as an alias of the voicebank",
+    why
   )
   local tag_width, name_width = 0, 0
   for _, p in ipairs(utau.phonemizers) do

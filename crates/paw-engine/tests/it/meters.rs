@@ -74,3 +74,20 @@ fn each_mode_of_the_strip_meter_reads_a_sine_at_minus_12_dbfs_over_its_held_peak
         }
     }
 }
+
+#[test]
+fn the_peak_before_the_fader_reads_the_sound_of_a_part_that_its_fader_or_its_mute_turns_down() {
+    let rows = [(0.03, false, -41.0), (1.0, true, -100.0)];
+    for (gain, mute, after) in rows {
+        let (mut engine, mut handle) = engine(sine(paw_engine::db_to_gain(-12.0)), StripMeter::Peak);
+        send(&mut handle, Msg::SetMix { slot: PartSlot(1), gain, pan: 0.0, mute, quiet: false, mono: false });
+        let (mut left, mut right) = (vec![0.0; 256], vec![0.0; 256]);
+        for _ in 0..150 {
+            engine.process(&mut left, &mut right);
+        }
+        let before = gain_to_db(handle.shared.pre_fader_peak(PartSlot(1)));
+        assert!((before - -12.0).abs() < 0.1, "gain {gain}, mute {mute}: before the fader {before} dB");
+        let got = db(handle.shared.peak(PartSlot(1)))[0];
+        assert!(got < after, "gain {gain}, mute {mute}: after the fader {got} dB");
+    }
+}

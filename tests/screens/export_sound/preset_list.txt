@@ -6,6 +6,6 @@
 │ project  paw       what the window shows, as a project folder                        │
 │ regions  paw       one file for each region                                          │
 │ review   paw       an MP3 to listen to or send                                       │
-│ stems    paw       one file for each group, for a mastering engineer                 │
+│ stems    paw       one file for each group, before the master                        │
 │ The first one found wins: the project, then the user, then the extensions, then paw. │
 ╰──────────────────────────────────────────────────────────────────────────────────────╯

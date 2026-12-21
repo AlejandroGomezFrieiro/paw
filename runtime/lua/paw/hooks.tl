@@ -229,8 +229,13 @@ local function views_change()
 end
 
 --- The end of a turn, after its events are delivered: the kernel's
---- `close_turn`.
+--- `close_turn`. A nested turn (a command that waits) leaves the edits to
+--- the end of the outer turn, so that they are one undo step.
 function M.turn()
+  if api.turn_nested() then
+    views_change()
+    return
+  end
   for _ = 1, 8 do
     if not finish_edit() then
       break

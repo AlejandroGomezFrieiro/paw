@@ -315,6 +315,7 @@ impl Kernel {
             free_pages: opts.free_pages,
             inbox: Inbox::new(rx, tx.clone()),
             turning: Cell::new(false),
+            nested_turn: Cell::new(false),
             desk: RefCell::new(reactor::Desk::new(clients.clone())),
             seats: Seats::new(clients),
             watchdog: Watchdog::new(),

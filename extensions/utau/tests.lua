@@ -500,7 +500,8 @@ test("utau: English lyrics on a Japanese phonemizer give a warning and one quick
   eq(#entries, 2, "love and zón (Latin letters with an accent) have an entry, ka reads as kana")
   eq(
     entries[1],
-    "lyric-language: `love` is in Latin letters, and the phonemizer reads Japanese: `:utau.phonemizer` changes it"
+    "lyric-language: `love` is in Latin letters, and the phonemizer reads Japanese: select its notes and type"
+      .. " `:note.set po=ArpasingPhonemizer`, or `:utau.phonemizer` for the part"
   )
   eq(
     paw.ui.message.text:match("^utau: Lead: 2 notes cannot be sung") ~= nil,
@@ -781,6 +782,62 @@ test("utau: the provider of a render lists a vocal part until its final phrases 
   )
 end)
 
+test("utau: a render waits only for the singing of the vocal parts and the time in its file", function()
+  T.start()
+  load()
+  local early = vocal("Early", { 60 }, 0)
+  local late = vocal("Late", { 60 }, 8)
+  local engine = utau.engine
+  local was = { state = engine.state, reason = engine.reason }
+  T.after(function()
+    engine.state, engine.reason = was.state, was.reason
+  end)
+  engine.state, engine.reason = "missing", "no engine is installed"
+  local provider = paw.render.providers:get("utau")
+  local function names(span)
+    local out = {}
+    for i, p in ipairs(provider.pending(span)) do
+      out[i] = p.what
+    end
+    return table.concat(out, " ")
+  end
+  local rows = {
+    { span = { start = 0 }, want = "Early Late" },
+    { span = { start = 0, ["end"] = 4 }, want = "Early" },
+    { span = { start = 0, parts = { late.id } }, want = "Late" },
+    { span = { start = 8, parts = { early.id } }, want = "" },
+  }
+  for _, row in ipairs(rows) do
+    eq(names(row.span), row.want, row.want)
+  end
+  early.mute = true
+  eq(names({ start = 0 }), "Late", "a muted part is not in the song")
+end)
+
+test("utau: a stalled render starts the engine again at most once in a few minutes", function()
+  T.start()
+  load()
+  vocal("Lead", { 60 }, 0)
+  local engine = utau.engine
+  local was = { state = engine.state, stop = engine.stop, sync = utau.sync }
+  T.after(function()
+    engine.state, engine.stop, utau.sync = was.state, was.stop, was.sync
+  end)
+  local stops = 0
+  local provider = paw.render.providers:get("utau")
+  local function stall()
+    engine.state, engine.stop, utau.sync = "ready", function() stops = stops + 1 end, function() end
+    local said, again = provider.stalled({ start = 0 })
+    engine.state, engine.stop, utau.sync = was.state, was.stop, was.sync
+    return { stops, again, said:match("so paw started it again") ~= nil }
+  end
+  eq(stall(), { 1, true, true }, "the first stall starts the engine again")
+  T.advance(60000)
+  eq(stall(), { 1, false, false }, "a stall a minute later gives up and says so")
+  T.advance(utau.RESTART_EVERY)
+  eq(stall(), { 2, true, true }, "a stall after a few minutes starts it again")
+end)
+
 --- Phonemizers as the engine lists them: two of DiffSinger and two of
 --- the classic family.
 local LISTED = {
@@ -820,7 +877,8 @@ test(
     local function says(word)
       return "lyric-language: `"
         .. word
-        .. "` is Spanish, and the phonemizer reads English: `:utau.phonemizer` changes it"
+        .. "` is Spanish, and the phonemizer reads English: select its notes and type"
+        .. " `:note.set po=DiffSingerSpanishPhonemizer`, or `:utau.phonemizer` for the part"
     end
     eq(
       utau_problems("lyric%-language"),
@@ -851,7 +909,9 @@ local LANGUAGE_GUESSES = {
   { "my café", nil },
   { "José", nil },
   { "Beyoncé is all I want", nil },
-  { "hoy soy muy", nil },
+  { "hoy soy muy", "ES" },
+  { "somos la marea", "ES" },
+  { "una idea", nil },
   { "y", nil },
   { "te amor de corazón", "ES" },
   { "amor corazón", "ES" },
@@ -949,6 +1009,18 @@ test("utau: :utau.phonemizer with no name lists the phonemizers in a pager, with
   eq(paw.ui.float.title, "Phonemizers for Lead: DiffSinger English", "the title names the phonemizer of the part")
   eq(lines[1], "● DIFFS EN  DiffSinger English  en", "the line of the phonemizer that sings, marked")
   eq(lines[4], "  ES VCV    ES VCV              es", "a line has the tag, the name and the language")
+  local rows = {
+    { nil, "Phonemizers for Lead: OpenUtau's default, which sings each lyric as an alias of the voicebank" },
+    { LISTED[1].id, "Phonemizers for Lead: DiffSinger English (a test of the voicebank chose it)" },
+  }
+  for _, row in ipairs(rows) do
+    paw.ui.close()
+    utau.configure(part.id, { phonemizer = false })
+    utau.chosen[part.id] = row[1]
+    T.keys(":utau.phonemizer<CR>")
+    eq(paw.ui.float.title, row[2], "a part with no phonemizer of its own")
+  end
+  utau.chosen[part.id] = nil
 end)
 
 --- Which notes of two vocal clips have a vibrato, as text: `11 00`.
@@ -1227,6 +1299,7 @@ test("utau: the errors that the engine logs in one turn are told in one message,
     })
   end
   utau.engine.handlers.Log({ level = 4, source = "render", message = "told by the failed render" })
+  utau.engine.handlers.Log({ level = 4, source = "openutau", message = "[CUDA DETECTOR] libcuda.so not found" })
   T.settle()
   eq(paw.ui.message.text, "utau: the engine logged 3 errors, the last: phonemizer failed 3 (:utau.status lists them)")
 end)
@@ -1583,6 +1656,27 @@ local function moved(beats, shift)
   end
   return out
 end
+
+test("utau: an edit of the notes of many vocal clips reads the vocal clips no more often than of one", function()
+  T.start()
+  local part = vocal("Lead", { 60, 62 }, 0)
+  local clips = { part:clips()[1] }
+  for i = 1, 5 do
+    clips[#clips + 1] =
+      part:add_clip({ start = 4 * i, length = 2, notes = { { pitch = 60, start = 0, length = 1, lyric = "la" } } })
+  end
+  paw.flush()
+  local follow = require("utau.follow")
+  local function scans(list)
+    local before = follow.scans
+    for _, clip in ipairs(list) do
+      clip:add_note({ pitch = 64, start = 1, length = 1, lyric = "lo" })
+    end
+    paw.flush()
+    return follow.scans - before
+  end
+  eq(scans(clips), scans({ clips[1] }), "six clips with a new note each, and one")
+end)
 
 test("utau: the curves follow each edit of their clip, and undo and redo move them with it", function()
   local function other(name, at)

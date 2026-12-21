@@ -342,6 +342,7 @@ local record types is base.Types, schema.Types
     path: string
     frames: integer
     seconds: number
+    start: number
     sample_rate: integer
     peak: number
     format: string
@@ -357,9 +358,18 @@ local record types is base.Types, schema.Types
     device_runs: integer
     device_sleeps: integer
     left_out: {string}
+    skipped: {SkippedNeed}
     silenced: {RenderSilenced}
     parts: {PartPeak}
     soloed: {integer}
+  end
+
+  record SkippedNeed
+    what: string
+    why: string
+    part: integer
+    device: integer
+    file: string
   end
 
   enum SilenceReason
@@ -433,6 +443,7 @@ local record types is base.Types, schema.Types
     over_at: number
     clips: integer
     heard: boolean
+    quiet: {{number}}
   end
 
   record Measurement

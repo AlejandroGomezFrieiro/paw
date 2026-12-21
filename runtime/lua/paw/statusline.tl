@@ -177,11 +177,23 @@ local record M
   --- True after `setup`.
   set_up: boolean
   config: function(): Config
+  --- What work in the background tells the component `work`: its words
+  --- (`measuring the song`) and how much of it is done, from 0 to 1.
+  record Work
+    label: string
+    fraction: number
+  end
+  --- A function that tells how far its work is, or nil while it does
+  --- not run.
+  type WorkFn = function(): Work
   --- `paw.status`: the components of the status line. `components`
-  --- holds them by name, and `component` puts one.
+  --- holds them by name, and `component` puts one. `work` holds the
+  --- functions of the work in the background that the component `work`
+  --- shows, by name.
   record Status
     components: registry.Registry<Component>
     component: function(name: string, spec: Component | ComponentFn): Component
+    work: registry.Registry<WorkFn>
   end
   status: Status
 end
@@ -213,7 +225,7 @@ local default: Config = {
       "render",
       "pack",
       "rescan",
-      "derived",
+      "work",
       "frozen",
       "diagnostics",
       "qf",
@@ -351,7 +363,11 @@ local function define(name: string, spec: Component | ComponentFn): Component
   components:put(name, c)
   return c
 end
-M.status = {components = components, component = define}
+local work: registry.Registry<M.WorkFn> = registry.new("status work", "work on the status line")
+work:put(
+  "derived", function(): M.Work local p = derived.progress(); return p and {label = p.label, fraction = p.fraction} end
+)
+M.status = {components = components, component = define, work = work}
 
 -- Themes ----------------------------------------------------------------------------
 
@@ -656,18 +672,28 @@ spec(
   }
 )
 
--- Data that paw derives from the project (the chords of the song) that
--- takes more than a second to make again after an edit: what, and how far.
 spec(
-  "derived",
+  "work",
   {
     update = {every = 250},
     fn = function(): StatusText
-      local p = derived.progress()
-      if not p then
-        return nil
+      local out: StatusText = {}
+      local entries = work:entries()
+      local names: {string} = {}
+      for name in pairs(entries) do
+        names[#names + 1] = name
       end
-      return {{string.format("%s %d%%", p.label, math.floor(p.fraction * 100)), "StatusLine"}}
+      table.sort(names)
+      for _, name in ipairs(names) do
+        local p = entries[name]()
+        if p then
+          if #out > 0 then
+            out[#out + 1] = {" ", "StatusLine"}
+          end
+          out[#out + 1] = {string.format("%s %d%%", p.label, math.floor(p.fraction * 100)), "StatusLine"}
+        end
+      end
+      return #out > 0 and out or nil
     end,
   }
 )
