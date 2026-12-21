@@ -24,7 +24,11 @@ test("v then m chooses the clip, and m adds the next one, with a message", funct
   keys("d")
   eq(T.layout(t), "c@8+4", "d deletes every clip of the set")
   keys("u")
-  eq(T.last_message(), "undid Delete 2 clips", "in one undo step named with the count")
+  eq(
+    T.last_message(),
+    "undid removed the clip a (4 notes), removed the clip b (4 notes)",
+    "in one undo step named by what it removed"
+  )
   eq(T.layout(t), "a@0+4 b@4+4 c@8+4", "which one u takes back")
 end)
 
@@ -295,7 +299,7 @@ test("in the piano roll m chooses notes, and d deletes them as one step", functi
   local clip = paw.clip(api.clip_list(t.id)[1].id)
   eq(T.melody(clip), "62@2+1 63@3+1", "d deletes both notes")
   keys("u")
-  eq(T.last_message(), "undid Delete 2 notes", "in one undo step named with the count")
+  eq(T.last_message(), "undid removed 2 notes of a", "in one undo step named by what it removed")
   eq(T.melody(clip), "60@0+1 61@1+1 62@2+1 63@3+1", "which one u takes back")
 end)
 

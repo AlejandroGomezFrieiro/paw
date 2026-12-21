@@ -15,6 +15,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+paw-test-support.workspace = true
 tempfile = "3"
 
 # The same features as the kernel's, so that both share one build of Lua.

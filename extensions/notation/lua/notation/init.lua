@@ -1892,19 +1892,10 @@ end
 
 -- Insert mode -----------------------------------------------------------------------------
 
-local LETTER_STEP = { c = 0, d = 1, e = 2, f = 3, g = 4, a = 5, b = 6 }
-
 --- Enter a note by its letter at the cursor, in the octave nearest the
 --- note before it, as the key alters it; then step on, or stay for a chord.
 function view:enter(letter, advance)
-  local from = self.last and self.last.step or self.step
-  local l = LETTER_STEP[letter]
-  local step = math.floor(from / 7) * 7 + l
-  if step - from > 3 then
-    step = step - 7
-  elseif from - step > 3 then
-    step = step + 7
-  end
+  local step = paw.music.nearest_step(letter, self.last and self.last.step or self.step)
   self:enter_step(step, model.key_pitch(step, (view.key())), advance)
 end
 

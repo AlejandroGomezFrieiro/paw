@@ -8,7 +8,6 @@
 //! the main thread; the audio thread only reads and writes the buffers.
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use crate::device::ParamInfo;
 use crate::zeroed::Zeroed;
@@ -110,6 +109,7 @@ impl HostPath {
     /// Whether the mix is where it is going and the held-back dry signal
     /// is silent: with a silent input, the host then adds nothing of its
     /// own to the device's silence (see [`Device::resting`]).
+    #[expect(clippy::float_cmp, reason = "a fade is done only when its levels are exactly the targets")]
     pub fn settled(&self, bypass: bool) -> bool {
         let target = if bypass { 0.0 } else { self.wet };
         let delay = if bypass { 0 } else { self.latency };
@@ -142,6 +142,7 @@ impl HostPath {
     /// Run the device on `io` with the mix, the gain and the bypass applied.
     /// False if the device panicked (see `guard`): then the buffers are
     /// not to be trusted.
+    #[expect(clippy::float_cmp, reason = "a host at exactly unit level passes the sound through")]
     pub fn process(
         &mut self,
         device: &mut dyn Device,

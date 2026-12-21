@@ -203,7 +203,7 @@ The ways above also set the devices written in Lua offline, because they run cod
 
 ### Plugins that failed to load
 
-If a plugin hangs, crashes or refuses while a project opens, paw records the failure. A plugin whose file is gone, or a fault of paw, is not recorded. The record is next to the other state of the project (`$XDG_STATE_HOME/paw/projects/`), not in the project file. The next time that the project opens, that plugin is offline and a message says so, and `:edit song online` opens the project with all its plugins. When the plugin loads, paw forgets the failure.
+If a plugin hangs or crashes while a project opens, paw records the failure. A plugin that refuses, for example a state whose sample file is gone, a plugin whose file is gone, and a fault of paw are not recorded, so the next open tries them again. The record is next to the other state of the project (`$XDG_STATE_HOME/paw/projects/`), not in the project file. The next time that the project opens, that plugin is offline and a message says so, and `:edit song online` opens the project with all its plugins. When the plugin loads, paw forgets the failure.
 
 ## Attachments and ARA
 

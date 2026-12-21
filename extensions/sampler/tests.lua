@@ -208,13 +208,49 @@ test("sampler: a file that is not there, or not an instrument, is said so in a l
   eq(text:find("junk", 1, true) ~= nil, true, "the file is named: " .. text)
 end)
 
+test("sampler: amplitude=0 with a controller lets the controller set the level", function()
+  local part, device = sampler_part("basic.sfz")
+  if not part then return device end
+  local function load_level(cc)
+    local path = T.scratch .. "/level.sfz"
+    T.write_file(
+      path,
+      "<control> set_cc11=" .. cc .. "\n<region> sample=*sine amplitude=0 amplitude_oncc11=100\n"
+    )
+    paw.cursor.set_part(part)
+    paw.ui.focus("arrange")
+    T.keys(":sampler.load " .. path .. "<CR>")
+    T.settle()
+  end
+  local function peak_at(cc)
+    load_level(cc)
+    local texts = {}
+    for i, e in ipairs(paw.qf.fed("sampler")) do
+      texts[i] = e.text
+    end
+    eq(table.concat(texts, "\n"), "", "no warning: the controller sets the level")
+    local clip = part:add_clip({
+      start = 0,
+      length = 2,
+      notes = { { pitch = 60, start = 0, length = 1, velocity = 127 } },
+    })
+    local info = T.render({ bits = 16, tail = 0, ["end"] = 2 })
+    clip:remove()
+    return info.peak
+  end
+  local up = peak_at(127)
+  eq(up > 0.1, true, "at CC 11 = 127 the region sounds: peak " .. up)
+  local down = peak_at(0)
+  eq(down < 0.01, true, "at CC 11 = 0 it is silent: peak " .. down)
+end)
+
 test("sampler: a load tells what the instrument does not play, with its file and line", function()
   local part, device = sampler_part("basic.sfz")
   if not part then return device end
   local path = T.scratch .. "/muted.sfz"
   T.write_file(
     path,
-    "<control> set_cc11=127\n<region> sample=*sine amplitude=0 amplitude_oncc11=100\n<region> sample=*sine frobnicate=1 amplitude=0\n"
+    "<global> amplitude=0\n<region> sample=*sine\n<region> sample=*sine frobnicate=1\n"
   )
   paw.cursor.set_part(part)
   paw.ui.focus("arrange")
@@ -241,8 +277,7 @@ test("sampler: a load tells what the instrument does not play, with its file and
     table.concat({
       "Strings: muted makes no sound: every region plays at amplitude 0, and no controller can raise it",
       "Strings: muted.sfz:3: unknown opcode `frobnicate`",
-      "Strings: muted.sfz:2: `amplitude=0` mutes 1 of 2 regions at every CC 11 value: remove `amplitude=0`, and `amplitude_oncc11` alone goes from silence to full",
-      "Strings: muted.sfz:3: `amplitude=0` mutes 1 of 2 regions",
+      "Strings: muted.sfz:1: `amplitude=0` mutes 2 of 2 regions",
     }, "\n"),
     "the problems list"
   )

@@ -17,6 +17,8 @@ local record M
   nearest_step: function(letter: string, from: integer): integer
   nearest: function(letter: string, from: integer, fifths?: integer): integer
   above: function(from: integer, letters: integer, fifths?: integer): integer
+  note_value: function(text: string): number
+  note_value_grows: function(text: string): boolean
 end
 
 return M

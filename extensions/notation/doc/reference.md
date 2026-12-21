@@ -336,17 +336,18 @@ letters `g e a a` on a sketch of C4 D4 E4 F4 replace all four notes.
 
 | Keys | |
 | --- | --- |
-| `a` … `g`, `A` … `G` | enter a note and step on; enter it and stay |
-| `2` … `7` | choose the value |
-| `.` | dotted values on or off |
+| `a` … `g`, `A` … `G` | enter a note and step on (with a count, that many: `4d` four D notes); enter it and stay |
+| `=` and a value | the value of the next notes and rests, until you type another: `=1` a whole note, `=2` a half, `=4` a quarter, `=8` an eighth, `=16`, `=32`; `.` after the number dots it (`=4.`), `t` makes it a triplet (`=8t`) |
+| `1` … `9` | a count for the next key: `4d` enters four D notes, `3r` three rests, `2Space` steps on two values. The digits right after a value are its count: `=8 7.` is an eighth, then the chord seven more times |
+| `.` | enter the last chord (or note) again here, and step on; with a count, that many times |
 | `+` `#`, `-` | sharpen, flatten the last note entered |
 | `'` `,` | the last note entered an octave up, down |
 | `Alt-2` … `Alt-8` | add a second … an octave above the last note entered, in the key, to its chord (`C` `Alt-3` `Alt-3` is a C major triad) |
 | `~` | hold the last note entered on by the chosen value, tied where it crosses a beat or a barline, and step on |
 | `t` | enter triplets of the chosen value (a triplet of rests is made where there is none, and filled), or plain values again |
 | `v` | enter in the other voice (1 or 2); `:notation.voice 3` chooses any of four. A clip that you open starts in voice 1 |
-| `R` | enter the last chord (or note) again here, and step on |
-| `r` `0` | a rest: clear the chosen value and step on |
+| `R` | enter the last chord (or note) again here, and step on, as `.` |
+| `r` `0` | a rest: clear the chosen value and step on (`0` after a digit is a digit of the count) |
 | `Space` | step on, and leave what is there |
 | `Backspace` | step back and remove what starts there |
 | `Esc` | back to normal mode |

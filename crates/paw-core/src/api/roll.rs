@@ -201,7 +201,7 @@ fn take_notes(sh: &Shared, take: &Take, map: &PitchMap, aim: &Aim) -> anyhow::Re
         return session.roll_yank(&clips, aim.region, aim.only.as_ref());
     }
     session.doc.undo_label(None);
-    session.doc.undo_label(take.label.clone());
+    session.doc.undo_describe(take.label.clone());
     match session.roll_delete(&clips, aim.region, aim.only.as_ref())? {
         Edited::Done(value) => Ok(value),
         Edited::Refused(refusal) => Err(anyhow::anyhow!(refusal)),
@@ -460,7 +460,7 @@ fn paste(sh: &Shared, window: WindowId, native: &RollNative, before: bool, bindi
     let pasted = held.and_then(|held| {
         let mut session = sh.session.borrow_mut();
         session.doc.undo_label(None);
-        session.doc.undo_label(binding.desc.clone());
+        session.doc.undo_describe(binding.desc.clone());
         session.roll_paste(&held, before, typing.count.unwrap_or(1), &spot, last)
     });
     let pasted = match pasted {

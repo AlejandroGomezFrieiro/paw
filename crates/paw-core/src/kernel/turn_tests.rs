@@ -580,9 +580,10 @@ fn a_held_wait_fires_no_timer_until_it_ends_and_its_hold_ends_with_its_guard() {
         assert!(timers.paused(), "the end of an inner hold leaves the outer one");
     }
     assert!(!timers.paused(), "the end of the outer hold lets the timers go");
-    let failed: Result<(), &str> = (|| {
+    let wait = || -> Result<(), &str> {
         let _held = timers.pause();
         Err("the wait fails")
-    })();
+    };
+    let failed = wait();
     assert_eq!((failed, timers.paused()), (Err("the wait fails"), false), "a wait that fails lets the timers go");
 }

@@ -64,6 +64,7 @@ proptest! {
                 redo: None,
                 time: m.time,
                 label: m.label.clone(),
+                described: None,
                 keys: m.keys.clone(),
                 name: m.name.clone(),
                 keep: m.keep,

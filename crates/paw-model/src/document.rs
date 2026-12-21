@@ -848,7 +848,6 @@ mod tests {
     /// `SWEEP_GAP` of schedule time after the step before; a pause as long
     /// as the gap starts a new step.
     #[test]
-    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn moves_of_one_control_join_one_step_until_a_pause_on_the_schedule_clock() {
         let at = |ms: u64| ScheduleTime::from_start(std::time::Duration::from_millis(ms));
         let mut doc = Document::default();

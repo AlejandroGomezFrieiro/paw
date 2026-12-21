@@ -268,7 +268,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "a whole number of milliseconds is exact in a float")]
     fn whole_milliseconds_stay_whole_both_ways() {
         // A throttle of 50 ms checks `now - last < 50` at 32451 and 32501 ms:
         // both must be exact, or the second note is not heard.

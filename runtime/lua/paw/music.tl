@@ -246,4 +246,48 @@ function M.above(from: integer, letters: integer, fifths?: integer): integer
   return M.at_step(step_of(from, fifths or 0) + letters, fifths or 0)
 end
 
+local NOTE_VALUES = {"1", "2", "4", "8", "16", "32", "64", "128"}
+local MOST_DOTS = 2
+
+--- The length in beats of a note value in LilyPond's words, as step input
+--- reads it after `=`: 4 a beat, 8 half of one, 2. a dotted half, 8t a
+--- triplet eighth. Nil when `text` is not a note value.
+---   paw.music.note_value("4.") --> 1.5
+function M.note_value(text: string): number
+  local n, dots, triplet = text:match("^(%d+)(%.*)(t?)$")
+  local whole = tonumber(n)
+  if
+    not whole
+    or whole < 1
+    or whole > 128
+    or math.floor(math.log(whole) / math.log(2) + 0.5) ~= math.log(whole) / math.log(2)
+  then
+    return nil
+  end
+  local beats = 4 / whole * (2 - 0.5 ^ (#dots))
+  if triplet ~= "" then
+    beats = beats * 2 / 3
+  end
+  return beats
+end
+
+--- True when more keys can make `text` a note value, or a longer one: a
+--- reader of `=` takes keys while this holds.
+---   paw.music.note_value_grows("1") --> true (16)
+function M.note_value_grows(text: string): boolean
+  local digits, dots, triplet = text:match("^(%d*)(%.*)(t?)$")
+  if not digits then
+    return false
+  end
+  if dots == "" and triplet == "" then
+    for _, value in ipairs(NOTE_VALUES) do
+      if value:sub(1, #digits) == digits then
+        return true
+      end
+    end
+    return false
+  end
+  return M.note_value(digits) ~= nil and #dots <= MOST_DOTS
+end
+
 return M

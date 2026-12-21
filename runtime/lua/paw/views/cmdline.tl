@@ -137,9 +137,8 @@ local function finish(submit: boolean)
     if value ~= "" and state.history[#state.history] ~= value then
       table.insert(state.history, value)
     end
-    -- What the answer changes is an undo step named by the question.
     if state.label and not state.held then
-      api.undo_label(state.label)
+      api.undo_describe(state.label)
     end
     state.on_submit(value)
   end

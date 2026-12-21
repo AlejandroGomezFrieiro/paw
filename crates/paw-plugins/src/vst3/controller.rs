@@ -2,7 +2,6 @@
 //! mode, and the changes its controller reports.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![cfg_attr(test, expect(clippy::cast_possible_wrap, reason = "debt: pay down"))]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -191,6 +190,7 @@ impl Controller for Vst3Controller {
         self.shared.host.take_dirty() || used
     }
 
+    #[expect(clippy::float_cmp, reason = "a value is sent to the plugin when it differs from the known one at all")]
     fn idle(&mut self) {
         self.shared.host.watches.run();
         self.run_editor();
@@ -233,6 +233,7 @@ impl Controller for Vst3Controller {
         }
     }
 
+    #[expect(clippy::float_cmp, reason = "a value is sent to the plugin when it differs from the known one at all")]
     fn take_changes(&mut self) -> Vec<Change> {
         let mut out = std::mem::take(&mut self.reported);
         // An echo of a state is not passed on to the processor, which has

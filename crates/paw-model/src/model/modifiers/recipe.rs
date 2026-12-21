@@ -76,6 +76,7 @@ enum Want {
 }
 
 impl Want {
+    #[expect(clippy::float_cmp, reason = "a maximum of exactly one makes a fraction")]
     fn of_field(field: &Field) -> Self {
         match field.take {
             Take::Number { beats: true, .. } => Self::Beats,

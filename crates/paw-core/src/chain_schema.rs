@@ -5,7 +5,6 @@
 //! modulator, as the generic crate `chain-syntax` reads them.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use chain_syntax::{Count, Kind, Param, ParamValue, Port, Schema, SplitKind, Stream, Trait, Unit};
 use paw_engine::{Category, DeviceFormat, DeviceInfo, ParamInfo};
@@ -193,6 +192,7 @@ fn io() -> Vec<Kind> {
     }]
 }
 
+#[expect(clippy::float_cmp, reason = "a range is whole when its width is exactly its step count")]
 fn param(info: &ParamInfo) -> Param {
     let (min, max, default) = (exact(info.min), exact(info.max), exact(info.default));
     let unit = unit(&info.unit);
