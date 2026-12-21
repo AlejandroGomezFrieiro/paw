@@ -386,3 +386,7 @@ return dev
   end
   fresh()
 end)
+
+T.test("a request for a field of paw.api that is no function says that there is no method", function()
+  T.fails(function() paw._kernel.rpc("version", {}) end, "^no method `version`$", "version")
+end)
