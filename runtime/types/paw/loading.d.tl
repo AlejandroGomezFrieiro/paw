@@ -5,6 +5,7 @@ local record Stopped
   kind: string
   name: string
   reason: string
+  cause: string
 end
 local record Memory
   stopped: {string: Stopped}
