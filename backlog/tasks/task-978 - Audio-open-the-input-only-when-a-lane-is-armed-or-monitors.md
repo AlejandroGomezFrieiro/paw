@@ -1,9 +1,10 @@
 ---
 id: TASK-978
 title: 'Audio: open the input only when a lane is armed or monitors'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-21T17:35:00Z'
+updated_date: '2026-12-21T19:55:00Z'
 labels:
   - agent:builder
 dependencies: []
