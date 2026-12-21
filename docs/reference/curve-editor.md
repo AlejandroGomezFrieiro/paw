@@ -15,7 +15,7 @@ The curve editor edits a curve in a window of its own. The curve can be an autom
 | The fader or the pan in the mixer | the volume or the pan |
 | The piano roll | `gC` gives the keys to the lane of the controller, where the keys of the curve editor work on the time of the piano roll, and `Ctrl-w f` there opens the curve in a window of its own. `gX` gives the keys to the pitch bend lane of the note under the cursor, and `Ctrl-w f` there opens the curve of the note. |
 
-A curve is a buffer named by its address, so `:vs paw://lane/3`, `:e paw://tempo` and `:sp paw://clip/7/control/cc/74` show a curve, and `:setlocal timebind` scrolls it with the arrange view. A window that shows a lane that the project does not have any more (after a different project opens) closes, or becomes empty if it is the last window.
+A curve is a buffer named by its address, so `:vs paw://lane/3`, `:e paw://tempo` and `:sp paw://clip/7/control/cc/74` show a curve, and `:setlocal timebind` scrolls it with the arrange view. A window that shows a lane that the project does not have any more (after a different project opens) closes, or becomes empty if it is the last window. A curve that took the place of a view in its window, as with `:e`, gives the window back to that view at `:q`.
 
 In the graphical window, the curve shows in a pane, and `:curve.window` (`Ctrl-w f`) shows it in a window of its own.
 
