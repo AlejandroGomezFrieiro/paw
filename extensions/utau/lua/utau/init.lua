@@ -1280,15 +1280,31 @@ end
 --- What the singing of a render can do when it stalls.
 M.REMEDY = ":utau.restart starts the singing engine again"
 
+--- The fewest milliseconds between two starts of the engine after a
+--- stall: an export of stems waits once for each file.
+M.RESTART_EVERY = 300000
+
+local restarted_at
+
 --- A render waited a minute and the engine sang nothing (`paw.render`
---- asks once in each wait): start the engine again, once in the session
---- for each stall, and give the words of what was done. Nil when the engine
---- is not up, so there is nothing to start again.
+--- asks once in each wait): start the engine again, at most once in
+--- `M.RESTART_EVERY`, and give the words of what was done, and true when
+--- it started again. Nil when the engine is not up, so there is nothing
+--- to start again.
 function M.stalled(span)
   if engine.state ~= "ready" or #parts_to_sing(span) == 0 then return nil end
+  local now = api.now()
+  if restarted_at and now - restarted_at < M.RESTART_EVERY then
+    return string.format(
+      "utau: the singing engine makes no progress, and paw started it again %d s ago, so it does not start it again (%s)",
+      math.floor((now - restarted_at) / 1000),
+      M.REMEDY
+    ), false
+  end
+  restarted_at = now
   engine.stop()
   M.sync()
-  return "utau: the singing engine made no progress for a minute, so paw started it again (" .. M.REMEDY .. ")"
+  return "utau: the singing engine made no progress for a minute, so paw started it again (" .. M.REMEDY .. ")", true
 end
 
 --- Whether the engine failed each phrase of a layout that has phrases.

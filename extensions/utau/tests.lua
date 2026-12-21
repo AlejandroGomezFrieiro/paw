@@ -814,6 +814,30 @@ test("utau: a render waits only for the singing of the vocal parts and the time 
   eq(names({ start = 0 }), "Late", "a muted part is not in the song")
 end)
 
+test("utau: a stalled render starts the engine again at most once in a few minutes", function()
+  T.start()
+  load()
+  vocal("Lead", { 60 }, 0)
+  local engine = utau.engine
+  local was = { state = engine.state, stop = engine.stop, sync = utau.sync }
+  T.after(function()
+    engine.state, engine.stop, utau.sync = was.state, was.stop, was.sync
+  end)
+  local stops = 0
+  local provider = paw.render.providers:get("utau")
+  local function stall()
+    engine.state, engine.stop, utau.sync = "ready", function() stops = stops + 1 end, function() end
+    local said, again = provider.stalled({ start = 0 })
+    engine.state, engine.stop, utau.sync = was.state, was.stop, was.sync
+    return { stops, again, said:match("so paw started it again") ~= nil }
+  end
+  eq(stall(), { 1, true, true }, "the first stall starts the engine again")
+  T.advance(60000)
+  eq(stall(), { 1, false, false }, "a stall a minute later gives up and says so")
+  T.advance(utau.RESTART_EVERY)
+  eq(stall(), { 2, true, true }, "a stall after a few minutes starts it again")
+end)
+
 --- Phonemizers as the engine lists them: two of DiffSinger and two of
 --- the classic family.
 local LISTED = {

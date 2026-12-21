@@ -707,10 +707,12 @@ render, and the message names the part. With `missing=skip`, the render
 plays without that sound, and the message at the end names the part.
 
 When a provider makes no progress for a minute, it can start its work again
-once by itself and say so, as the singing of `utau` does, or a message
-names what you can do about it, such as `:utau.restart`. A provider that
-makes no progress for its whole limit stops the render, and the message
-names the same remedy.
+once by itself and say so, or a message names what you can do about it,
+such as `:utau.restart`. The singing of `utau` starts its engine again at
+most once in 5 minutes: an export of stems waits once for each file, and
+after the first start the message says that paw doesn't start it again. A
+provider that makes no progress for its whole limit stops the render, and
+the message names the same remedy.
 
 ### Plugins in a render
 

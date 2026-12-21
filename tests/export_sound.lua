@@ -547,7 +547,7 @@ test(
       remedy = ":test.restart starts it again",
       stalled = function()
         asked = asked + 1
-        return "test: started it again"
+        return "test: started it again", true
       end,
     })
     T.after(function() paw.render.provide("test", nil) end)
@@ -557,7 +557,9 @@ test(
     T.advance(60100)
     local said = paw.ui.messages()
     eq({ asked, said[#said].text }, { 1, "test: started it again" }, "a minute without progress")
-    T.advance(120100)
+    T.advance(70000)
+    eq(message, nil, "a provider that started its work again has its whole limit again")
+    T.advance(50100)
     eq(
       message,
       "render not started: Pad: 1 phrase is not ready (no progress for 120 s: :test.restart starts it again)",
@@ -566,6 +568,26 @@ test(
     eq(asked, 1, "once in a wait")
   end
 )
+
+test("a render in the foreground measures a stall by the clock of the test", function()
+  T.start()
+  local asked = 0
+  paw.render.provide("test", {
+    pending = function() return { { what = "Pad: 1 phrase", state = "working" } } end,
+    limit = function() return 120 end,
+    stalled = function()
+      asked = asked + 1
+      return "test: started it again", true
+    end,
+  })
+  T.after(function() paw.render.provide("test", nil) end)
+  local ok, err = pcall(paw.render, T.scratch .. "/foreground.wav", { start = 0, ["end"] = 4 })
+  eq(
+    { ok, err, asked },
+    { false, "render not started: Pad: 1 phrase is not ready (no progress for 120 s)", 1 },
+    "the stop comes in the time of the test, not of the wall"
+  )
+end)
 
 test("an export plays only when each provider of sound is ready", function()
   local s = song()

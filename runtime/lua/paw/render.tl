@@ -147,13 +147,14 @@ end
 --- stalled wait name it. `stalled(span)` is asked once in a wait, when
 --- the list stayed the same for a minute (or for its `limit`, when that is
 --- shorter): it can start its work again, and gives the words of what it
---- did, or nil when it did nothing.
+--- did and true when it started the work again, or nil when it has
+--- nothing to say.
 local record Provider
   pending: function(span: Span): {Pending}
   ensure: function(span: Span)
   limit: function(): number
   remedy: string
-  stalled: function(span: Span): string
+  stalled: function(span: Span): string, boolean
 end
 
 --- The payload of `render.before`: the file, and the options as the kernel
@@ -329,12 +330,15 @@ local STALL = 60000
 local function tell_stall(name: string, provider: Provider, list: {Pending}, span: Span, watch: Watch, seconds: integer)
   watch.told[name] = true
   local did: string
+  local again = false
   if provider.stalled then
-    local ok, got = pcall(provider.stalled, span) as (boolean, string)
-    did = ok and got or nil
+    local ok, got, started = pcall(provider.stalled, span) as (boolean, string, boolean)
+    did, again = ok and got or nil, ok and started or false
   end
   if did then
-    watch.since[name] = watch.now()
+    if again then
+      watch.since[name] = watch.now()
+    end
     paw.notify(did, "warn")
   elseif provider.remedy then
     paw.notify(string.format("%s makes no progress for %d s: %s", list[1].what, seconds, provider.remedy), "warn")
@@ -469,15 +473,16 @@ end
 
 --- Wait on this thread until the providers have the sound of a render
 --- with the options `opts`, for a render in the foreground and a
---- measurement that waits. The keys wait too. An error says what is not
---- ready. `paw.render.when_ready` waits on a timer.
+--- measurement that waits. The timers run while it waits, and the keys
+--- wait. An error says what is not ready. `paw.render.when_ready` waits
+--- on a timer.
 function M.ready(opts: types.RenderOptions)
   if #provider_names() == 0 then
     return
   end
   local span = span_of(opts)
   local broken = ensure_all(span)
-  local watch: Watch = {keys = {}, since = {}, now = api.real_ms, told = {}}
+  local watch: Watch = {keys = {}, since = {}, now = api.now, told = {}}
   while true do
     local state, _, failed = look(span, broken, watch, opts.missing == "skip")
     if state == "ready" then
@@ -486,7 +491,7 @@ function M.ready(opts: types.RenderOptions)
     elseif state == "refused" then
       error((refusal(failed)), 0)
     end
-    api.sleep(10)
+    api.wait(10)
   end
 end
 
