@@ -192,9 +192,9 @@ and then the files add up to the mix only nearly.
 | Key | Effect |
 | --- | --- |
 | `y`, `Enter` | write the files |
-| `n`, `q`, `Esc` | close the plan, write nothing and say so |
 | `j`, `k` | scroll |
-| another key | close the plan, write nothing and say so, then do the work of the key: `:` opens the command line, so the `Enter` of a typed command never writes the plan |
+| `:` | close the plan, write nothing, say so and open the command line, so the `Enter` of a typed command never writes the plan |
+| another key, such as `n`, `q` or `Esc` | close the plan, write nothing and say so: the key does nothing more |
 
 A range of only muted parts writes nothing, and the message says so.
 

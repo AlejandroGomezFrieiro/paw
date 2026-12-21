@@ -2983,6 +2983,8 @@ for _, spec in ipairs(commands_registry.list()) do
   end
 end
 
+events.on(kernel.project_loaded, function() api.change_set(nil); cannot_repeat = nil end)
+
 -- A seat that closes leaves no key waiting to run in it.
 events.on(events.event("seat.closing") as events.Event<events.Payload>, function() reset() end)
 

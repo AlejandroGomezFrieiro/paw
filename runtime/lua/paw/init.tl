@@ -751,7 +751,7 @@ local function rpc(method: string, params: {Value}, client?: integer): Value...
     return (paw.render as Call)(table.unpack(params))
   end
   local call = (api as {string: Call})[method]
-  if call then
+  if type(call) == "function" then
     return call(table.unpack(params))
   end
   error("no method `" .. tostring(method) .. "`", 0)

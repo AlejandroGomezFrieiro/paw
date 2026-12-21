@@ -656,3 +656,38 @@ test("a window whose curve is gone with the project closes", function()
   paw.keymap.feed("<Esc><Esc>")
   paw.commands.run("only")
 end)
+
+--- Windows to close, from one window: the keys that make them, the last of
+--- which leaves the keyboard in the window to close.
+local CLOSES = {
+  { "a curve split from the roll", { ":sp roll<CR>", ":curve.open paw://tempo<CR>" } },
+  {
+    "a curve in a window that showed a text",
+    { ":e paw://marks<CR>", ":sp roll<CR>", "<C-w>p", ":e paw://tempo<CR>" },
+  },
+  { "the roll beside a text", { ":sp roll<CR>", ":sp paw://marks<CR>", "<C-w>p" } },
+  { "the history of the command line", { ":sp roll<CR>", "q:" } },
+  { "a curve after the history", { ":sp roll<CR>", "q:", "<C-c>", ":e paw://tempo<CR>" } },
+  { "a window under the pager of messages", { ":sp roll<CR>", ":messages<CR>" } },
+}
+
+test("after a window closes, the window with the keyboard is one that is drawn", function()
+  for _, case in ipairs(CLOSES) do
+    for _, close in ipairs({ ":q<CR>", ":close<CR>", "ZQ" }) do
+      start()
+      L.restore(initial)
+      for _, step in ipairs(case[2]) do
+        keys(step)
+      end
+      keys(close)
+      local win = paw.win.current()
+      local drawn = false
+      for _, rect in ipairs(paw.ui.arrange()) do
+        drawn = drawn or rect.win == win.id and rect.h > 0 and rect.w > 0
+      end
+      local what = case[1] .. ", " .. close
+      eq(paw.ui.focused, win.view, what .. ": the keys go to the view of the current window")
+      eq(drawn, true, what .. ": the current window is drawn")
+    end
+  end
+end)
