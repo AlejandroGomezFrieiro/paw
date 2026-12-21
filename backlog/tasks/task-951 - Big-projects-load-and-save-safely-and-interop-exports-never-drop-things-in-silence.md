@@ -3,10 +3,10 @@ id: TASK-951
 title: >-
   Big projects load and save safely, and interop exports never drop things in
   silence
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-19T14:14:00Z'
-updated_date: '2026-12-21T03:28:00Z'
+updated_date: '2026-12-21T03:30:00Z'
 labels:
   - agent:builder
   - project

@@ -3,9 +3,10 @@ id: TASK-974
 title: >-
   Test debt: real reasons for the float_cmp expects, and a Rust test of the lane
   sync of a device made apart
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-21T03:27:00Z'
+updated_date: '2026-12-21T03:30:00Z'
 labels:
   - agent:worker
   - tests

@@ -3,10 +3,10 @@ id: TASK-972
 title: >-
   Plugins stay safe: a file replaced while loaded, and a state that changes with
   no sign
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-21T01:59:00Z'
-updated_date: '2026-12-21T03:27:00Z'
+updated_date: '2026-12-21T03:30:00Z'
 labels:
   - bug
   - agent:builder
