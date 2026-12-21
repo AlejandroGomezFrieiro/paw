@@ -184,10 +184,10 @@ file with what it holds, when, its tap and its channels. Below the files,
 it names the muted parts that it leaves out and each device that did
 not load, which the files play without. It also says when a
 compressor, limiter or gate on a group or on the master hears each file
-alone, so that each file is louder than its share of the mix. It also names the plugins that play in the
-files, with their parts. The built-in devices play the same in each
-render, but a plugin can play at random, and then the files add up to
-the mix only nearly.
+alone, so that each file is louder than its share of the mix. It also
+names the plugins that play in the files, with their parts. The built-in
+devices play the same in each render, but a plugin can play at random,
+and then the files add up to the mix only nearly.
 
 | Key | Effect |
 | --- | --- |

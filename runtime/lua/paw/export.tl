@@ -972,7 +972,7 @@ local function dynamics_notes(renders: {Render}): {string}
         "%s has %s: it hears each file alone, so each file is louder than its share of the mix%s",
         where,
         table.concat(found, ", "),
-        songmaster.is(id) and ", and tap=groups leaves the master out" or ""
+        songmaster.is(id) and "; tap=groups takes each file before the master" or ""
       )
     end
   end

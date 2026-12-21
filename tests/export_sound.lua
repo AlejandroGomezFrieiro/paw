@@ -203,8 +203,8 @@ test(
     paw.part(0):add_device("limiter")
     eq(plan("stems").notes, {}, "the stems leave out the master")
     eq(plan("stems tap=master").notes, {
-      "the master has Limiter: it hears each file alone, so each file is louder than its share of the mix,"
-        .. " and tap=groups leaves the master out",
+      "the master has Limiter: it hears each file alone, so each file is louder than its share of the mix;"
+        .. " tap=groups takes each file before the master",
     }, "a limiter on the master that the stems pass")
   end
 )
