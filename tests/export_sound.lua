@@ -550,6 +550,30 @@ test("a part with no sound for bars where its clips play notes is named when the
   )
 end)
 
+test("a part just under -60 dB is named as having no sound, a part just over is not", function()
+  local s = song()
+  local info = paw.render(T.scratch .. "/level.wav", { start = 0, ["end"] = 8 })
+  local level
+  for _, p in ipairs(info.parts) do
+    if p.id == s.kick.id then level = p.peak end
+  end
+  for part, offset in pairs({ [s.kick] = -3, [s.snare] = 3 }) do
+    part:add_clip({ start = 8, length = 8, notes = { { pitch = "A4", start = 0, length = 8 } } })
+    local gain = -60 + offset - level
+    part:add_device("gain", { gain = math.max(gain, -48) })
+    part:add_device("gain", { gain = gain - math.max(gain, -48) })
+  end
+  paw.flush()
+  local before = paw.export.last()
+  keys(":export! level.wav channels=stereo<CR>")
+  exported(before)
+  local texts = {}
+  for _, e in ipairs(paw.qf.current().entries) do
+    texts[#texts + 1] = e.text
+  end
+  eq(texts, { "Kick: has no sound in bars 1-5, where its clips play notes" }, "Kick at -63 dB, Snare at -57 dB")
+end)
+
 test(
   "a provider whose work stalls for a minute is asked once to start it again, and the stop names its remedy",
   function()
