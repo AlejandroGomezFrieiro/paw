@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-19T13:46:00Z'
-updated_date: '2026-12-19T15:15:00Z'
+updated_date: '2026-12-20T18:45:00Z'
 labels:
   - agent:builder
   - ui
@@ -53,4 +53,6 @@ Symphonic review (second reviewer, the symphonic review (review.md of the eval f
 12. Messages: after A on a lane the message shows the old value; 'High cut … 5000 kHz' must name the unit in the prompt; the RPP list of what was not carried over goes into :messages and the problems list, not only a pager the next key closes; :help clip.resize has an entry; [B14] :clip.resize 16 makes a 5-beat clip.
 
 Design done and accepted 2026-12-19: backlog/docs/designs/feedback-and-keys.md. Build tickets come from part 5 of the page when the owner says go.
+
+Item 6 (MODO repaint) is built in TASK-967 (wave 3). Items 1-5 and 7 were built in waves 1 and 2 (955, 959); review-4 checks them.
 <!-- SECTION:NOTES:END -->
