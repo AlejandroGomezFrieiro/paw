@@ -159,6 +159,7 @@ pub fn add_dir(
     let only = [dir.to_path_buf()];
     scan_in::<clap::Clap>(&mut found, &mut cache, &mut notes, dirs, &only);
     scan_in::<vst3::Vst3>(&mut found, &mut cache, &mut notes, dirs, &only);
+    registry.keep_refused(&found);
     // Only the factories that the scan made are registered.
     let mut kinds = Vec::new();
     for factory in found.iter() {
@@ -268,6 +269,7 @@ pub(crate) fn scan_in<F: PluginFormat>(
         let library = match F::library(&bundle) {
             Ok(library) => library,
             Err(reason) => {
+                registry.refuse(F::NAME, &bundle, &reason.to_string());
                 notes.push(format!("{}: skipped: {reason}", bundle.display()));
                 continue;
             }
@@ -289,7 +291,10 @@ pub(crate) fn scan_in<F: PluginFormat>(
                     }
                 }
             }
-            Err(err) => notes.push(format!("{}: {err}", bundle.display())),
+            Err(err) => {
+                registry.refuse(F::NAME, &bundle, &err.to_string());
+                notes.push(format!("{}: {err}", bundle.display()));
+            }
         }
     }
 }

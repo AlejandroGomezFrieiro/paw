@@ -68,6 +68,7 @@ A note can have a MIDI 2.0 attribute, e.g., an articulation (`note.attr`, see [T
 - paw records the attribute from a MIDI 2.0 note-on, and the `midi.in` event gives it as `e.attr`.
 - paw sends the attribute in the note-ons of MIDI 2.0 ports, and it reaches CLAP plugins that prefer MIDI 2.0 notes, and Lua devices.
 - For other devices, the `attr_map` of a part changes the attribute into keyswitches and controllers.
+- A MIDI file that `:export` writes has the keyswitches, controllers and programs of the `attr_map` of each part, before each note, so that the file plays the articulations on an instrument that doesn't read the attribute. `:export song.mid notes=source` writes the notes as they are kept, without them.
 
 ## Edit controller moves
 

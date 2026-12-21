@@ -153,6 +153,12 @@ test("articulations: the example map reads, in file order, with its ranges and k
   eq(#map.mods .. " " .. map.mods[1].id, "2 con-sord", "the modifiers")
   local bad = select(2, maps.parse('format = 1\n[art]\nx = { m2 = "11.0", out = "ks=H9" }\n', "bad.art.toml"))
   eq(bad, "bad.art.toml: articulation `x`: `ks=H9`: `H9` is not a key (D1, C#1, 26)", "a wrong key is named")
+  bad = select(2, maps.parse('format = 1\nsounds = 0.5\n[art]\nx = { m2 = "11.0", out = "ks=C1" }\n', "bad.art.toml"))
+  eq(
+    bad,
+    "bad.art.toml: `sounds = 0.5`: the keys the instrument sounds above its key, -48 to 48 (`sounds = -12`: an octave below)",
+    "a sounds that is not a whole number of keys"
+  )
 end)
 
 test("articulations: a part with no map takes codes and the words libraries use", function()
@@ -985,3 +991,63 @@ test("articulations: a in insert mode gives the note under the pencil an articul
   keys("u")
   eq(codes(clip):match("^%S+"), "67:-", "one undo step")
 end)
+
+test("articulations: MODO BASS 2's map strikes its F#0, key 30, before a slapped note in a render", function()
+  local built = (os.getenv("PAW_TEST_BIN") or "") .. "/examples/libstub_vst3.so"
+  if not io.open(built) then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
+  load()
+  fresh()
+  local dir = T.scratch .. "/stub-vst3-modo"
+  local library = dir .. "/stub.vst3/Contents/x86_64-linux"
+  os.execute("mkdir -p '" .. library .. "' && cp '" .. built .. "' '" .. library .. "/stub.so'")
+  paw.plugins.add_dir(dir, "stubs")
+  T.after(function() paw.plugins.remove_dir(dir) end)
+  paw.project.tempo = 120
+  local bass = paw.add_part({ name = "Bass" })
+  bass:add_device("vst3:Paw Stub MIDI")
+  T.until_(function() return bass:devices()[1]:get().status == "running" end, "the plugin to run")
+  bass:add_clip({
+    start = 0,
+    length = 8,
+    notes = {
+      { pitch = 40, start = 0, length = 1 },
+      { pitch = 43, start = 2, length = 1, attr = paw.attr.m2("17.C") },
+    },
+  })
+  art.bind(bass.id, "modo-bass-2")
+  eq(art.attr_map(bass.id).arts["17.C"].out, "ks=F#1 cc65=0", "slap is MODO's F#0, paw's F#1")
+  local info = T.render({ tail = 0, bits = 16, start = 0, ["end"] = 8 })
+  local _, finger = T.channel_peaks(info, 0.1, 0.4)
+  local _, slap = T.channel_peaks(info, 1.1, 1.4)
+  T.near(finger, 25 / 128, 2e-3, "a note with no articulation plays finger, key 25")
+  T.near(slap, 30 / 128, 2e-3, "the slapped note plays after key 30")
+end)
+
+test(
+  "articulations: K gives the pitch that MODO BASS 2 sounds, and the map of SINE says that nobody checked it",
+  function()
+    local part = strings()
+    paw.ui.focus("pianoroll")
+    keys(":art.map modo-bass-2<CR>")
+    keys("K")
+    local text = T.hover_text()
+    eq(text:find("Note  G4 (sounds G3)", 1, true) ~= nil, true, text)
+    eq(text:find("not checked", 1, true), nil, "a map checked with its plugin says nothing of it")
+    keys("<Esc>:art.map sine-cc<CR>")
+    local said = paw.ui.messages()[#paw.ui.messages()].text
+    eq(
+      said:find("the map is from the SINE Player documentation, not checked with the plugin", 1, true) ~= nil,
+      true,
+      said
+    )
+    keys("K")
+    text = T.hover_text()
+    eq(
+      text:find("map           SINE", 1, true) ~= nil and text:find("not checked with the plugin", 1, true) ~= nil,
+      true,
+      text
+    )
+    eq(text:find("sounds", 1, true), nil, "a map with no `sounds` gives no other pitch")
+    eq(art.info(part.id).map, "plugins/orchestral-tools/sine-cc", "the binding")
+  end
+)

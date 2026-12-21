@@ -173,17 +173,22 @@ Other fields at the top of a map:
 | --- | --- |
 | `match` | the instruments that the map is for. `sfz:File.sfz`, `dspreset:`, `describe:` name a library. `vst3:MODO BASS 2`, `clap:<id>`, `lv2:`, `vst:` name a plugin in that format, by its id, its name or a part of its name. `plugin:Name` names it in any format |
 | `middle_c` | the name of key 60 in the map: `"C4"` (the default) or `"C3"` |
-| `checked` | how far the map was checked: `"from the manual, not checked with the plugin"` |
+| `range` | the keys that the instrument plays: `"E1-D#4"` in the names of the map, or `"40-75"` in MIDI numbers. The piano roll shades the rows outside it |
+| `comfortable` | the keys that it plays well, written as `range` is |
+| `keyswitches` | the keys of its keyswitches, written as `range` is. The piano roll labels those rows with articulations |
+| `sounds` | how many keys away from its key the instrument sounds: `-12` for an instrument that sounds an octave below its key. `K` on a note then gives the pitch that you hear, as `Note  E2 (sounds E1)`. The notes are sent as they are |
+| `checked` | how far the map was checked: `"from the manual, not checked with the plugin"`. When it holds the words `not checked`, the message of the binding and `K` on a note say so |
 
 ### Maps of plugins
 
 The extension has the following maps, in `articulations/plugins/<vendor>/`.
-Each one comes from the documentation of its vendor, which the top of the
-file names, and paw did not check them with the plugins.
+The top of each file says where its keys come from. The map of MODO BASS 2
+was checked with the plugin, and the maps of SINE Player come from its
+documentation.
 
 | Map | Instrument |
 | --- | --- |
-| `modo-bass-2` | MODO BASS 2: finger, pick (down, up), slap, harmonics, ghost notes, hammer-on, legato slide; mute and plucking position as modifiers. Set its keys in the Control tab first: the top of the file tells how |
+| `modo-bass-2` | MODO BASS 2: finger, pick (down, up), slap, harmonics, ghost notes, hammer-on, legato slide; mute and plucking position as modifiers, on the factory keys of its Control tab. It names key 60 C3, and its range is that of the default model (keys 40 to 75). It sounds each note an octave below its key |
 | `sine-keyswitch` | SINE Player in key switch mode, a template. It binds itself to SINE Player |
 | `sine-cc`, `sine-channel`, `sine-program` | SINE Player in its other modes: a controller divided in ranges, a channel for each articulation, program changes |
 

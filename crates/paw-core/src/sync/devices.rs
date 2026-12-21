@@ -186,10 +186,12 @@ pub(super) fn add_device(device: &DeviceInst, map: &mut Ledger, ctx: &mut SyncCt
         return;
     }
     let Some(factory) = ctx.registry.get(&device.kind) else {
-        ctx.warnings.push(format!(
-            "`{}` is not installed: it is passed over, and kept with its saved state",
-            device.name.as_deref().unwrap_or(&device.kind)
-        ));
+        let name = device.name.as_deref().unwrap_or(&device.kind);
+        let why = match ctx.registry.refused(&device.kind) {
+            Some(why) => format!("is not loaded: {why}"),
+            None => "is not installed".to_owned(),
+        };
+        ctx.warnings.push(format!("`{name}` {why}. It is passed over, and kept with its saved state"));
         return;
     };
     let too_many = |ctx: &mut SyncCtx| {
@@ -362,6 +364,7 @@ fn put_in(
             clips: TakesClips::Unasked,
             states_given: 0,
             states_told: 0,
+            watch: Default::default(),
         },
     );
 }

@@ -895,9 +895,9 @@ test("guide: use articulations with a plugin instrument", function()
   -- Move the keyswitches.
   paw.cursor.set_part(bass)
   keys(":art.shift -1oct<CR>")
-  eq(art.attr_map(bass.id).arts["17.C"].out, "ks=D-1", "the keyswitch an octave down")
+  eq(art.attr_map(bass.id).arts["17.C"].out, "ks=F#0 cc65=0", "the keyswitch an octave down")
   keys(":art.shift 0<CR>")
-  eq(art.attr_map(bass.id).arts["17.C"].out, "ks=D0", "and back")
+  eq(art.attr_map(bass.id).arts["17.C"].out, "ks=F#1 cc65=0", "and back: MODO's F#0, key 30")
 
   -- Bind a map by name.
   keys(":art.map sine-cc<CR>")

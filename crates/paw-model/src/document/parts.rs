@@ -12,7 +12,8 @@ use super::Document;
 use super::graph::GraphView;
 use super::values::{Given, Lazy, NoTable, finite, patch};
 use crate::view;
-use crate::attr_map::Plan;
+use crate::attr_map::{Plan, SentNote};
+use paw_types::played::MidiEv;
 use crate::model::AttrMap;
 use crate::model::arm::{Arm, LaneInput, Records};
 use crate::model::graph::Routes;
@@ -511,6 +512,21 @@ impl Document {
         Ok(match &part.attr_map() {
             Some(map) => Plan::try_from(*map)?.delay_of(attr),
             None => 0.0,
+        })
+    }
+
+    /// What the instrument of `part` gets from `notes`, in beats of the
+    /// song, through the attribute map of the part
+    /// ([`crate::attr_map::sent`]): the notes as they are, and no events,
+    /// when the part has no map.
+    pub fn attr_sent(&self, part: Id, notes: &[SentNote]) -> Result<(Vec<SentNote>, Vec<MidiEv>)> {
+        let found = self
+            .project
+            .part(part)
+            .with_context(|| format!("no part {part}"))?;
+        Ok(match &found.attr_map() {
+            Some(map) => crate::attr_map::sent(notes, &Plan::try_from(*map)?, self.project.tempo_map()),
+            None => (notes.to_vec(), Vec::new()),
         })
     }
 }

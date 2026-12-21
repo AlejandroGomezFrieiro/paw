@@ -7,6 +7,9 @@ use serde_json::Value;
 use anyhow::Context;
 
 use crate::model::{Id, NestId};
+use paw_model::attr_map::SentNote;
+use paw_types::EventKind;
+use paw_types::played::MidiEv;
 use crate::session::{ArrangeRow, ExportOpts, Exported, NestOpts, PartListOpts, PartOpts, PartPatch, PartSnapshot, Promoted, SaveOpts, Saved};
 
 use super::typed::{Data, Many, Raw};
@@ -22,6 +25,68 @@ pub(crate) struct AttrDescription {
     #[serde(skip_serializing_if = "Option::is_none")]
     class: Option<&'static str>,
     text: String,
+}
+
+/// A note as the attribute map of a part sends it (`part_attr_sent`).
+#[derive(serde::Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AttrSentNote")]
+pub(crate) struct AttrSentNote {
+    start: f64,
+    length: f64,
+    pitch: u8,
+    velocity: u8,
+    channel: u8,
+}
+
+/// A controller move or a program change that the attribute map of a
+/// part sends (`part_attr_sent`).
+#[derive(serde::Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AttrSentControl")]
+pub(crate) struct AttrSentControl {
+    #[serde(flatten)]
+    control: crate::model::Control,
+    channel: u8,
+}
+
+/// What the instrument of a part gets through its attribute map
+/// (`part_attr_sent`).
+#[derive(serde::Serialize, schemars::JsonSchema)]
+#[schemars(rename = "AttrSent")]
+pub(crate) struct AttrSent {
+    /// The notes given, in their order.
+    notes: Vec<AttrSentNote>,
+    /// The keys that the map strikes or holds, in the order they start.
+    keys: Vec<AttrSentNote>,
+    controls: Vec<AttrSentControl>,
+}
+
+impl AttrSent {
+    fn of(notes: &[SentNote], events: &[MidiEv]) -> Self {
+        let velocity = |vel: f32| crate::model::Velocity::from_unit(vel).0;
+        let mut keys = Vec::new();
+        let mut controls = Vec::new();
+        for (i, event) in events.iter().enumerate() {
+            match event.kind {
+                EventKind::NoteOn { key, vel, ch, .. } => {
+                    let end = events[i + 1..]
+                        .iter()
+                        .find(|e| matches!(e.kind, EventKind::NoteOff { key: k, ch: c } if k == key && c == ch))
+                        .map_or(event.beat, |e| e.beat);
+                    keys.push(AttrSentNote { start: event.beat, length: end - event.beat, pitch: key, velocity: velocity(vel), channel: ch });
+                }
+                kind => {
+                    if let (Some(control), Some(channel)) = (crate::model::Control::from_event(event.beat, kind), kind.channel()) {
+                        controls.push(AttrSentControl { control, channel });
+                    }
+                }
+            }
+        }
+        let notes = notes
+            .iter()
+            .map(|n| AttrSentNote { start: n.start, length: n.end - n.start, pitch: n.key, velocity: velocity(n.vel), channel: n.ch })
+            .collect();
+        Self { notes, keys, controls }
+    }
 }
 
 impl From<paw_types::articulation::Described> for AttrDescription {
@@ -113,6 +178,24 @@ functions! {
     /// `attr` (below 0: earlier). 0 when the part has no attribute map.
     fn part_attr_delay(_, sh, id: Id, attr: LiveAttr) -> f64 {
         sh.session.borrow().doc.attr_delay(id, attr.engine()).lua()
+    }
+    /// What the instrument of a part gets from `notes` through the
+    /// attribute map of the part, as a song plays them: each note as it
+    /// is sent (moved by the delay of its articulation, on its channel),
+    /// and the keys that the map strikes or holds and the controllers and
+    /// programs that it sends, with their beats. A note's `start` is the
+    /// beat of the song. A channel counts from 0, and 0 is the channel of
+    /// the part. With no map, the notes as they are.
+    fn part_attr_sent(_, sh, id: Id, notes: Data<Vec<crate::model::Note>>) -> AttrSent {
+        let given: Vec<SentNote> = notes.0.iter().map(|n| SentNote {
+            start: n.start,
+            end: n.start + n.length,
+            key: n.pitch,
+            vel: n.velocity.unit(),
+            ch: 0,
+            attr: n.attr.map_or(paw_types::Attr::NONE, Into::into),
+        }).collect();
+        sh.session.borrow().doc.attr_sent(id, &given).map(|(notes, events)| AttrSent::of(&notes, &events)).lua()
     }
     /// What the attribute `attr` of a note is, for people: `code` and
     /// `class` for an articulation of M2-123, `tag` (a few letters for the

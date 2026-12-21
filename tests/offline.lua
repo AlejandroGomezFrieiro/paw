@@ -258,7 +258,35 @@ test("the same warning of many devices that are not installed comes as one line"
     local text = paw.ui.messages()[i].text
     if text:find("Gone Synth", 1, true) then said[#said + 1] = text end
   end
-  eq(said, { "`Gone Synth` is not installed: it is passed over, and kept with its saved state (3 times)" }, "one line")
+  eq(said, { "`Gone Synth` is not installed. It is passed over, and kept with its saved state (3 times)" }, "one line")
+end)
+
+test("a plugin whose file is installed and refuses to load says so, not that it is not installed", function()
+  local dir = T.scratch .. "/refusing"
+  local library = dir .. "/Broken.vst3/Contents/x86_64-linux"
+  os.execute("mkdir -p '" .. library .. "'")
+  T.write_file(library .. "/Broken.so", "not a library")
+  paw.plugins.add_dir(dir, "refusing")
+  T.after(function() paw.plugins.remove_dir(dir) end)
+  local path = project_with("refusing", { { kind = "gain" } })
+  rewrite(path, '"kind": "gain"', '"kind": "vst3:Broken", "name": "Broken"')
+  fresh()
+  api.project_recover(path)
+  local d = paw.parts()[1]:devices()[1]:get()
+  eq(d.status, "missing", "the registry has no such kind")
+  eq(
+    tostring(d.why):match("^its plugin file Broken%.vst3 is installed and refuses to load: "),
+    "its plugin file Broken.vst3 is installed and refuses to load: ",
+    tostring(d.why)
+  )
+  paw.cursor.set_part(paw.parts()[1])
+  T.keys("<Space>dd")
+  T.keys("ge")
+  eq(
+    T.message():match("^Broken is not loaded: its plugin file Broken%.vst3 is installed and refuses to load"),
+    "Broken is not loaded: its plugin file Broken.vst3 is installed and refuses to load",
+    T.message()
+  )
 end)
 
 test("a plugin that was missing is the real plugin again when it is found", function()

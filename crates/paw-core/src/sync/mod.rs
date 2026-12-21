@@ -102,6 +102,8 @@ pub struct LiveDevice {
     /// `states_given`.
     pub(crate) states_given: u64,
     pub(crate) states_told: u64,
+    /// When the session reads its state again.
+    pub(crate) watch: crate::session::plugin_states::StateWatch,
 }
 
 impl LiveDevice {

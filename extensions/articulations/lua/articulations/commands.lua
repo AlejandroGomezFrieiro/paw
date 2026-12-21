@@ -137,7 +137,9 @@ command("art.map", function(ctx)
   if which == "" and #maps.matching(part) == 0 then return M.pick_map(part) end
   maps.forget()
   local map = art.bind(part, which ~= "" and which or nil)
-  paw.notify(string.format("%s: %d articulations, %s by default", map.name, #map.arts, map.by_id[map.default].name))
+  local said = string.format("%s: %d articulations, %s by default", map.name, #map.arts, map.by_id[map.default].name)
+  local unchecked = maps.unchecked(map)
+  paw.notify(unchecked and (said .. "; the map is " .. unchecked) or said, unchecked and "warn" or nil)
 end, {
   raw = true,
   desc = "Bind an articulation map to the part: `art.map violin-section`; alone, the one whose `match` names its instrument, else a list",
@@ -250,7 +252,10 @@ function M.auto_map(part, device)
   api.undo_checkpoint()
   if not pcall(art.bind, part, map.id) then return nil end
   api.undo_checkpoint()
-  paw.notify(string.format("%s: articulation map %s bound (:art.unmap takes it away)", device.name or map.name, map.id))
+  local said =
+    string.format("%s: articulation map %s bound (:art.unmap takes it away)", device.name or map.name, map.id)
+  local unchecked = maps.unchecked(map)
+  paw.notify(unchecked and (said .. "; the map is " .. unchecked) or said, unchecked and "warn" or nil)
   return map
 end
 

@@ -224,7 +224,9 @@ impl Session {
             editor,
             missing: matches!(status, DeviceStatus::Missing),
             stopped,
-            why: failure.map(|f| f.words.as_str()),
+            why: failure
+                .map(|f| f.words.as_str())
+                .or_else(|| info.is_none().then(|| self.host.registry.refused(&d.kind)).flatten()),
             cause: failure.map(|f| &f.cause),
             status,
             sidechain: d.sidechain,
@@ -421,31 +423,46 @@ impl Session {
         let mut captured = Vec::new();
         let mut kept = Vec::new();
         let driven = statelanes::driven(&self.doc.project);
-        for (id, live) in &mut self.host.live {
+        let ids: Vec<Id> = self.host.live.keys().copied().collect();
+        for id in ids {
             // A device that stopped working has no state to give: the
             // project keeps the one it had, and its stop was told already.
             // One a state lane drives holds the lane's state, not its own.
-            if live.stopped.is_some() || driven.contains(id) {
+            let owed = self.state_owed(id);
+            let Some(live) = self.host.live.get_mut(&id) else {
+                continue;
+            };
+            if live.stopped.is_some() || driven.contains(&id) {
                 continue;
             }
+            let attached = live.attached;
             let Some(controller) = live.controller.as_mut() else {
                 continue;
             };
-            match controller.save_state() {
-                Ok(Some(bytes)) => captured.push((*id, BASE64.encode(bytes))),
-                Ok(None) => {}
-                Err(err) => self
-                    .doc.warnings
-                    .push(format!("could not save plugin state: {err:#}")),
+            if owed {
+                match controller.save_state() {
+                    Ok(Some(bytes)) => {
+                        if let Some(state) = self.state_that_matters(id, bytes) {
+                            captured.push((id, state));
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(err) => self
+                        .doc.warnings
+                        .push(format!("could not save plugin state: {err:#}")),
+                }
             }
+            let Some(controller) = self.host.live.get_mut(&id).and_then(|live| live.controller.as_mut()) else {
+                continue;
+            };
             // The files it keeps beside its state (an ARA archive).
-            if live.attached {
+            if attached {
                 match controller
                     .call(paw_engine::device::FILE_SAVE, &[])
                     .and_then(|packed| paw_engine::device::unpack_files(&packed))
                 {
                     Ok(files) => kept.push((
-                        *id,
+                        id,
                         files
                             .into_iter()
                             .map(|(name, bytes)| (name, BASE64.encode(bytes)))
@@ -604,6 +621,7 @@ impl Session {
     /// its own window changed.
     pub(super) fn scan_devices(&mut self) -> DeviceScan {
         let mut scan = DeviceScan::default();
+        let playing = self.play.playing;
         for (id, live) in &mut self.host.live {
             // Any device, built in or not, that panicked or put out NaN or
             // infinity: the engine has bypassed or silenced it.
@@ -646,7 +664,8 @@ impl Session {
                 live.latency = latency;
                 scan.latency_changed = true;
             }
-            let changes = controller.take_changes();
+            let mut changes = std::mem::take(&mut live.watch.early);
+            changes.extend(controller.take_changes());
             // The echo of a state it was given only mirrors the state, which
             // the project already holds: nothing was edited.
             for change in changes.iter().filter(|c| c.edit) {
@@ -661,9 +680,15 @@ impl Session {
                     });
                 }
             }
-            if controller.take_dirty() {
+            if std::mem::take(&mut live.watch.early_dirty) | controller.take_dirty() {
                 scan.window.dirty.insert(*id);
             }
+            let busy = !changes.is_empty()
+                || controller.gesture_held()
+                || self.engine.took_events(*id)
+                || playing
+                || scan.window.dirty.contains(id)
+                || controller.editor_open();
             if controller.gesture_held() {
                 scan.window.held.insert(*id);
             }
@@ -673,6 +698,8 @@ impl Session {
             if !changes.is_empty() || was_open != controller.editor_open() {
                 scan.changed.push(*id);
             }
+            live.watch.touched |= busy;
+            live.watch.idle &= !busy;
         }
         scan
     }
@@ -817,6 +844,7 @@ impl Session {
             return answer;
         }
         self.await_device(id);
+        self.touch_state(id);
         let kind = &self
             .doc.project
             .device(id)

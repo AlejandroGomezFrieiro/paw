@@ -246,7 +246,11 @@ local function stub(name)
   local built = os.getenv("PAW_TEST_STUB") or "target/release/examples/libstub_clap.so"
   if not io.open(built) then return nil end
   fresh()
-  local dir = T.scratch .. "/" .. name
+  local copy = 1
+  while io.open(T.scratch .. "/" .. name .. "-" .. copy .. "/stub.clap") do
+    copy = copy + 1
+  end
+  local dir = T.scratch .. "/" .. name .. "-" .. copy
   os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
   paw.plugins.add_dir(dir, "stubs")
   T.after(function() paw.plugins.remove_dir(dir) end)

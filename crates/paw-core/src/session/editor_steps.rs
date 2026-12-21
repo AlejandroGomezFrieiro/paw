@@ -252,10 +252,11 @@ impl Session {
     }
 
     /// Keep the whole state that the plugin holds now, with a new load id,
-    /// as one edit. The state holds the values of the plugin's own
+    /// as one edit, when it differs from the kept state in a way that
+    /// matters. The state holds the values of the plugin's own
     /// parameters, so their overrides go; those of the host stay.
     fn edit_whole_state(&mut self, id: Id) -> bool {
-        let Some(state) = self.plugin_state(id, false) else {
+        let Some(state) = self.plugin_state_bytes(id, false).and_then(|read| self.state_that_matters(id, read)) else {
             return false;
         };
         let loaded = self.next_load_id(id);
@@ -287,13 +288,19 @@ impl Session {
     /// fails to give it is told of, unless `quiet`: its stop is told on its
     /// own.
     fn plugin_state(&mut self, id: Id, quiet: bool) -> Option<String> {
+        self.plugin_state_bytes(id, quiet).map(|bytes| BASE64.encode(bytes))
+    }
+
+    /// The state of [`plugin_state`](Self::plugin_state), as the plugin
+    /// gives it.
+    fn plugin_state_bytes(&mut self, id: Id, quiet: bool) -> Option<Vec<u8>> {
         if statelanes::driven(&self.doc.project).contains(&id) {
             return None;
         }
         let live = self.host.live.get_mut(&id).filter(|live| live.stopped.is_none())?;
         let controller = live.controller.as_mut().filter(|c| !c.follows_state())?;
         match controller.save_state() {
-            Ok(bytes) => bytes.map(|bytes| BASE64.encode(bytes)),
+            Ok(bytes) => bytes,
             Err(_) if quiet => None,
             Err(err) => {
                 self.doc.warnings.push(format!("could not save plugin state: {err:#}"));
@@ -379,14 +386,15 @@ impl Session {
 
     /// Put the state that the plugin of device `id` holds now into the
     /// project and the open step, with a new load id, when it differs from
-    /// the state that the project keeps. No step is made.
+    /// the state that the project keeps in a way that matters. No step is
+    /// made.
     fn keep_window_state(&mut self, id: Id) {
-        let Some(state) = self.plugin_state(id, true) else {
-            return;
-        };
-        if self.doc.project.device(id).is_none_or(|d| d.state.as_deref() == Some(state.as_str())) {
+        if self.doc.project.device(id).is_none() {
             return;
         }
+        let Some(state) = self.plugin_state_bytes(id, true).and_then(|read| self.state_that_matters(id, read)) else {
+            return;
+        };
         let loaded = self.next_load_id(id);
         let mut rewrite = DeviceRewrite::new(id, |device: &DeviceInst| {
             Some(DeviceInst { state: Some(state.clone()), loaded, ..device.clone() })

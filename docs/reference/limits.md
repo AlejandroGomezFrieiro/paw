@@ -613,8 +613,10 @@ The limits page lists what paw does not do, and the known limits of what it does
     of the profile (mute type, playing position).
   - A map switches with keys, controllers, programs and channels, not with
     a parameter of a plugin.
-  - The maps of plugins (MODO BASS 2, SINE Player) come from the
-    documentation of the vendors. They are not checked with the plugins.
+  - The maps of SINE Player come from its documentation. They are not
+    checked with the plugin. The map of MODO BASS 2 gives the range of
+    its default model, so a note that another model plays can show as
+    out of range.
   - `:art.edit` (a map edited in a text buffer) is not available.
   - paw does not make a generated map again when its library changes.
   - paw does not read Kontakt and SF2 libraries.

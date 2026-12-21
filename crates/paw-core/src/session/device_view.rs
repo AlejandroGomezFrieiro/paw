@@ -119,7 +119,9 @@ paw_model::view! {
         /// Why the device stopped working after it ran: a plugin that
         /// crashed or hung.
         pub(super) stopped: Option<String>,
-        /// Why its load failed, in words; nil unless `status` is `failed`.
+        /// Why its load failed, in words, when `status` is `failed`; why it
+        /// is not there, when `status` is `missing` and a plugin file of
+        /// its name is installed and refuses to load.
         pub(super) why: Option<&'a str>,
         /// Why its load failed, as a kind with its fields; nil unless
         /// `status` is `failed`.

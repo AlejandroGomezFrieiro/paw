@@ -1345,9 +1345,87 @@ local function clip_content(
   return played.notes, played.controls
 end
 
+--- A controller move of a clip as a MIDI 1.0 file keeps it at `tick`,
+--- or nil for one that the file has no form for: a note's own bend or
+--- controller, an RPN or an NRPN (a note's pressure has one).
+local function control_of(k: types.Control, tick: number, channel: integer): Control
+  local plain = not k.key or k.type == "pressure"
+  if not plain or not (k.type == "cc" or k.type == "bend" or k.type == "pressure" or k.type == "program") then
+    return nil
+  end
+  local raw: Control = {
+    tick = tick, type = k.type, channel = channel, key = k.key, number = k.number, program = k.program
+  }
+  if k.type == "cc" or k.type == "pressure" then
+    raw.value = k.value * 127
+  elseif k.type == "bend" then
+    raw.value = 8192 + k.value * 8192
+  end
+  return raw
+end
+
+--- The notes and controllers of `part` in a MIDI file, with what the
+--- attribute map of the part sends its instrument: the keys that the
+--- map strikes or holds (keyswitches), its controllers and programs, and
+--- each note on the beat and the channel that its articulation gives.
+--- Then the file plays the articulations on an instrument that does not
+--- read the attribute of a note. `channel` (from 0) is the channel of
+--- the part in the file. An event that a delay moves before the start
+--- of the file starts at its start. It moves the notes in place, adds the
+--- controllers to `controls`, and gives the notes with each keyswitch
+--- before the notes that start with it. A part with no map gives its
+--- notes as they are.
+function M.keyswitched(part: objects.Part, notes: {Note}, controls: {Control}, channel: integer): {Note}
+  if #notes == 0 then
+    return notes
+  end
+  local given: {types.Note} = {}
+  for i, n in ipairs(notes) do
+    given[i] = {
+      start = n.tick / EXPORT_PPQ,
+      length = n.length / EXPORT_PPQ,
+      pitch = n.pitch,
+      velocity = math.floor(n.velocity + 0.5),
+      attr = n.attr,
+    }
+  end
+  local sent = api.part_attr_sent(part.id as integer, given)
+  local function tick_of(beat: number): number
+    return math.max(0, beat * EXPORT_PPQ)
+  end
+  local function on(c: integer): integer
+    return c == 0 and channel or c
+  end
+  for i, n in ipairs(sent.notes) do
+    local note = notes[i]
+    note.tick = tick_of(n.start)
+    note.length = tick_of(n.start + n.length) - note.tick
+    if n.channel ~= 0 then
+      note.channel = n.channel
+    end
+  end
+  local all: {Note} = {}
+  for _, k in ipairs(sent.keys) do
+    all[#all + 1] = {
+      tick = tick_of(k.start),
+      length = tick_of(k.start + k.length) - tick_of(k.start),
+      pitch = k.pitch,
+      velocity = k.velocity,
+      channel = on(k.channel),
+    }
+  end
+  for _, n in ipairs(notes) do
+    all[#all + 1] = n
+  end
+  for _, k in ipairs(sent.controls) do
+    controls[#controls + 1] = control_of(k as types.Control, tick_of(k.start), on(k.channel))
+  end
+  return all
+end
+
 local function export_part(
   part: objects.Part, opts: M.ExportOptions, only: {integer: boolean}, lost: M.Lost
-): Track, number
+): Track, number, integer
   local out: Track = {name = part.name as string, notes = {}, controls = {}}
   local channel = default_channel(part)
   local last: number = 0
@@ -1377,22 +1455,8 @@ local function export_part(
       for _, k in ipairs(controls) do
         local in_range = not k.key or (k.key >= 0 and k.key <= 127)
         if in_range and k.start >= -1e-9 and k.start < c.length - 1e-9 and in_time(c.start + k.start, opts) then
-          local raw: Control = {
-            tick = (c.start + k.start) * EXPORT_PPQ,
-            type = k.type,
-            channel = channel,
-            key = k.key,
-            number = k.number,
-            program = k.program,
-          }
-          if k.type == "cc" or k.type == "pressure" then
-            raw.value = k.value * 127
-          elseif k.type == "bend" then
-            raw.value = 8192 + k.value * 8192
-          end
-          -- A note's own bend or controller has no form in a MIDI 1.0 file; its pressure does.
-          local plain = not k.key or k.type == "pressure"
-          if plain and (k.type == "cc" or k.type == "bend" or k.type == "pressure" or k.type == "program") then
+          local raw = control_of(k, (c.start + k.start) * EXPORT_PPQ, channel)
+          if raw then
             out.controls[#out.controls + 1] = raw
             if raw.value and between(raw.value) then
               lost.values = lost.values + 1
@@ -1404,7 +1468,11 @@ local function export_part(
       end
     end
   end
-  return out, last
+  local played = #out.notes
+  if not opts.source then
+    out.notes = M.keyswitched(part, out.notes, out.controls, channel)
+  end
+  return out, last, played
 end
 
 --- The modifiers that the last export played as if they were off, as one
@@ -1458,8 +1526,11 @@ end
 --- point). It contains the whole project, `opts.parts` (parts or ids), or
 --- only `opts.clips` (ids), with one track of the file for each part that
 --- has notes or moves. `opts.from` and `opts.to` keep the notes and moves
---- that start in that time, at their place in the song. Returns the
---- number of notes written.
+--- that start in that time, at their place in the song. Each part with
+--- an attribute map gets the keyswitches, controllers and programs that
+--- the map sends its instrument, as `paw.midifile.keyswitched` writes
+--- them, unless `opts.source` asks for the notes as they are kept.
+--- Returns the number of notes written, without the keyswitches.
 function M.export(path: string, opts?: M.ExportOptions): integer
   opts = opts or {}
   local parts: {objects.Part} = {}
@@ -1491,10 +1562,10 @@ function M.export(path: string, opts?: M.ExportOptions): integer
   local lost: M.Lost = {times = 0, values = 0, dropped = 0, keys = 0, waits = {}}
   M.last_export = lost
   for _, part in ipairs(parts) do
-    local t, ends = export_part(part, opts, only, lost)
+    local t, ends, played = export_part(part, opts, only, lost)
     if #t.notes > 0 or #t.controls > 0 then
       file.tracks[#file.tracks + 1] = t
-      notes, last = notes + #t.notes, math.max(last, ends)
+      notes, last = notes + played, math.max(last, ends)
     end
   end
   file.tempos = export_tempos(last)
