@@ -16,6 +16,7 @@ use crate::slot::DeviceSlot;
 
 use super::MAX_BLOCK;
 use super::part::PartRt;
+use super::rest::METER_FLOOR;
 use super::work::{Block, Programs, Work, peak_of};
 
 /// One stereo buffer of a plan, as long as the block.
@@ -313,9 +314,6 @@ impl Work<'_> {
         // reaches the fader, the meters or the master. The host's wet/dry
         // mix and bypass fade go around it.
         let ok = dev.process(ctx, &mut io);
-        if took_events {
-            self.shared.note_events(slot);
-        }
         dev.key = key;
         dev.outs = outs;
         if !ok {
@@ -335,9 +333,12 @@ impl Work<'_> {
         if let Some(ns) = self.shared.device_ns.get(slot.index()) {
             ns.store(ns.load(Relaxed).saturating_add(spent), Relaxed);
         }
+        let block_peak = peak_of(left).max(peak_of(right));
         if let Some(peak) = self.shared.device_peaks.get(slot.index()) {
-            let now = peak_of(left).max(peak_of(right));
-            peak.store(now.max(crate::plan::fallen(peak.load(Relaxed), fall)), Relaxed);
+            peak.store(block_peak.max(crate::plan::fallen(peak.load(Relaxed), fall)), Relaxed);
+        }
+        if took_events || block_peak > METER_FLOOR {
+            self.shared.note_active(slot);
         }
         if let Some(loudness) = self.shared.device_loudness.get(slot.index()) {
             let reading = if run.loudness {

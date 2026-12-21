@@ -36,10 +36,11 @@ pub(super) struct EngineLink {
 }
 
 impl EngineLink {
-    /// Whether device `id` took events since the last look: a note, a
-    /// controller or a program change (see `Shared::took_events`).
-    pub(super) fn took_events(&self, id: Id) -> bool {
-        self.mirror.map().device_slots().get(&id).is_some_and(|&slot| self.handle.shared.took_events(slot))
+    /// Whether device `id` was active since the last look: it took a note,
+    /// a controller or a program change, or it put out sound (see
+    /// `Shared::was_active`).
+    pub(super) fn was_active(&self, id: Id) -> bool {
+        self.mirror.map().device_slots().get(&id).is_some_and(|&slot| self.handle.shared.was_active(slot))
     }
 }
 

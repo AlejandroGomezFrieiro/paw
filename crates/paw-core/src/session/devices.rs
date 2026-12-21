@@ -697,7 +697,7 @@ impl Session {
             }
             let busy = !changes.is_empty()
                 || controller.gesture_held()
-                || self.engine.took_events(*id)
+                || self.engine.was_active(*id)
                 || playing
                 || scan.window.dirty.contains(id)
                 || controller.editor_open();
