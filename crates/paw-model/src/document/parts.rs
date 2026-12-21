@@ -515,17 +515,17 @@ impl Document {
         })
     }
 
-    /// What the instrument of `part` gets from `notes`, in beats of the
-    /// song, through the attribute map of the part
-    /// ([`crate::attr_map::sent`]): the notes as they are, and no events,
-    /// when the part has no map.
-    pub fn attr_sent(&self, part: Id, notes: &[SentNote]) -> Result<(Vec<SentNote>, Vec<MidiEv>)> {
+    /// What the instrument of `part` gets from `notes` and the moves of
+    /// controllers `controls`, in beats of the song, through the attribute
+    /// map of the part ([`crate::attr_map::sent`]): the notes as they are,
+    /// and no events, when the part has no map.
+    pub fn attr_sent(&self, part: Id, notes: &[SentNote], controls: &[MidiEv]) -> Result<(Vec<SentNote>, Vec<MidiEv>)> {
         let found = self
             .project
             .part(part)
             .with_context(|| format!("no part {part}"))?;
         Ok(match &found.attr_map() {
-            Some(map) => crate::attr_map::sent(notes, &Plan::try_from(*map)?, self.project.tempo_map()),
+            Some(map) => crate::attr_map::sent(notes, controls, &Plan::try_from(*map)?, self.project.tempo_map()),
             None => (notes.to_vec(), Vec::new()),
         })
     }

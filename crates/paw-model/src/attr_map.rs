@@ -371,12 +371,14 @@ impl Plan {
     }
 }
 
-/// What an instrument gets from `notes` through `plan`, as [`downgrade`]
-/// sends it: each note as it is sent, in the order of `notes`, and the
-/// events of the map among them (keyswitches struck and held,
-/// controllers, programs), sorted, without the notes. A file that holds
-/// both plays the articulations on an instrument with no attributes.
-pub fn sent(notes: &[SentNote], plan: &Plan, tempo: &TempoMap) -> (Vec<SentNote>, Vec<MidiEv>) {
+/// What an instrument gets from `notes` and the moves of controllers
+/// `controls` through `plan`, as [`downgrade`] sends them: each note as it
+/// is sent, in the order of `notes`, and the events of the map among them
+/// (keyswitches struck and held, controllers, programs, and the
+/// controllers that the map chases after a keyswitch), sorted, without
+/// the notes and without `controls`. A file that holds all of them plays
+/// the articulations on an instrument with no attributes.
+pub fn sent(notes: &[SentNote], controls: &[MidiEv], plan: &Plan, tempo: &TempoMap) -> (Vec<SentNote>, Vec<MidiEv>) {
     let mut midi: Vec<MidiEv> = notes
         .iter()
         .flat_map(|n| {
@@ -384,6 +386,7 @@ pub fn sent(notes: &[SentNote], plan: &Plan, tempo: &TempoMap) -> (Vec<SentNote>
             let off = EventKind::NoteOff { key: n.key, ch: 0 };
             [MidiEv { beat: n.start, kind: on }, MidiEv { beat: n.end, kind: off }]
         })
+        .chain(controls.iter().copied())
         .collect();
     played::sort(&mut midi);
     downgrade(&mut midi, &mut Switches::default(), plan, tempo);
@@ -393,6 +396,9 @@ pub fn sent(notes: &[SentNote], plan: &Plan, tempo: &TempoMap) -> (Vec<SentNote>
             midi.remove(at);
         }
     };
+    for given in controls {
+        take(&|e| e.beat.to_bits() == given.beat.to_bits() && e.kind == given.kind);
+    }
     for n in &routed {
         let at = |e: &MidiEv, beat: f64| e.beat.to_bits() == beat.to_bits();
         take(&|e| at(e, n.start) && matches!(e.kind, EventKind::NoteOn { key, vel, .. } if key == n.key && vel.to_bits() == n.vel.to_bits()));
@@ -777,11 +783,13 @@ mod tests {
     fn sent_gives_the_notes_as_routed_and_the_events_of_the_map_without_them() {
         let plan = map(serde_json::json!({
             "default": "ks=C#1",
+            "chase": [1],
             "arts": { "17.C": "ks=F#1 cc65=0", "11.A": { "out": "ch=3", "delay": -500 } },
         }));
         let note = |start: f64, key: u8, attr: Attr| SentNote { start, end: start + 1.0, key, vel: 0.8, ch: 0, attr };
         let notes = [note(0.0, 40, Attr::NONE), note(2.0, 30, m2(0x17, 0xC)), note(4.0, 43, m2(0x11, 0xA))];
-        let (routed, events) = sent(&notes, &plan, &TempoMap::constant(120.0, 4, 4));
+        let wheel = MidiEv { beat: 1.0, kind: EventKind::Control { ctl: Ctl::Cc(1), value: 0.5, ch: 0 } };
+        let (routed, events) = sent(&notes, &[wheel], &plan, &TempoMap::constant(120.0, 4, 4));
         assert_eq!(
             routed.iter().map(|n| format!("{}-{} on{}/{}", n.start, n.end, n.key, n.ch)).collect::<Vec<_>>(),
             ["0-1 on40/0", "2-3 on30/0", "3-4 on43/2"],
@@ -790,8 +798,9 @@ mod tests {
         let set = Set { midi: events, switches: Switches::default() };
         assert_eq!(
             words(&set),
-            ["0 on25/0", "0.015625 off25/0", "2 cc65=0/0", "2 on30/0", "2.015625 off30/0"],
-            "the keyswitches and the controller, and not the note on key 30 that slap strikes too"
+            ["0 on25/0", "0.015625 off25/0", "2 cc65=0/0", "2 cc1=64/0", "2 on30/0", "2.015625 off30/0", "3 cc1=64/2"],
+            "the keyswitches, the controller and the wheel chased after each change, and not the wheel given \
+             or the note on key 30 that slap strikes too"
         );
     }
 

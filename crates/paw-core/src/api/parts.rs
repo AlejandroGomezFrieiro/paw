@@ -179,14 +179,18 @@ functions! {
     fn part_attr_delay(_, sh, id: Id, attr: LiveAttr) -> f64 {
         sh.session.borrow().doc.attr_delay(id, attr.engine()).lua()
     }
-    /// What the instrument of a part gets from `notes` through the
-    /// attribute map of the part, as a song plays them: each note as it
-    /// is sent (moved by the delay of its articulation, on its channel),
-    /// and the keys that the map strikes or holds and the controllers and
-    /// programs that it sends, with their beats. A note's `start` is the
-    /// beat of the song. A channel counts from 0, and 0 is the channel of
-    /// the part. With no map, the notes as they are.
-    fn part_attr_sent(_, sh, id: Id, notes: Data<Vec<crate::model::Note>>) -> AttrSent {
+    /// What the instrument of a part gets from `notes` and the controller
+    /// moves `controls` through the attribute map of the part, as a song
+    /// plays them: each note as it is sent (moved by the delay of its
+    /// articulation, on its channel), and the keys that the map strikes or
+    /// holds and the controllers and programs that it sends, with their
+    /// beats. These include the controllers that the map chases: their
+    /// last value in `controls`, again after each change of articulation.
+    /// The moves of `controls` themselves are not in the answer. A
+    /// `start` is the beat of the song. A channel counts from 0, and 0 is
+    /// the channel of the part. With no map, the notes as they are.
+    fn part_attr_sent(_, sh, id: Id, notes: Data<Vec<crate::model::Note>>, controls: Option<Data<Vec<crate::model::Control>>>) -> AttrSent {
+        let moves: Vec<MidiEv> = controls.map(|c| c.0).unwrap_or_default().iter().map(|c| MidiEv { beat: c.start, kind: c.event(0) }).collect();
         let given: Vec<SentNote> = notes.0.iter().map(|n| SentNote {
             start: n.start,
             end: n.start + n.length,
@@ -195,7 +199,7 @@ functions! {
             ch: 0,
             attr: n.attr.map_or(paw_types::Attr::NONE, Into::into),
         }).collect();
-        sh.session.borrow().doc.attr_sent(id, &given).map(|(notes, events)| AttrSent::of(&notes, &events)).lua()
+        sh.session.borrow().doc.attr_sent(id, &given, &moves).map(|(notes, events)| AttrSent::of(&notes, &events)).lua()
     }
     /// What the attribute `attr` of a note is, for people: `code` and
     /// `class` for an articulation of M2-123, `tag` (a few letters for the

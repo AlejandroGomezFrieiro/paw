@@ -1417,8 +1417,10 @@ end
 --- map strikes or holds (keyswitches), its controllers and programs, and
 --- each note on the beat and the channel that its articulation gives.
 --- Then the file plays the articulations on an instrument that does not
---- read the attribute of a note. `channel` (from 0) is the channel of
---- the part in the file. An event that a delay moves before the start
+--- read the attribute of a note. The controllers that the map chases go
+--- again after each keyswitch, at their last value in `controls`, as
+--- they do when the song plays. `channel` (from 0) is the channel of the
+--- part in the file. An event that a delay moves before the start
 --- of the file starts at its start. It moves the notes in place, adds the
 --- controllers to `controls`, and gives the notes with each keyswitch
 --- before the notes that start with it. A part with no map gives its
@@ -1437,7 +1439,13 @@ function M.keyswitched(part: objects.Part, notes: {Note}, controls: {Control}, c
       attr = n.attr,
     }
   end
-  local sent = api.part_attr_sent(part.id as integer, given)
+  local moves: {types.Control} = {}
+  for _, k in ipairs(controls) do
+    if k.type == "cc" and not k.key then
+      moves[#moves + 1] = {start = k.tick / EXPORT_PPQ, type = "cc", number = k.number, value = k.value / 127}
+    end
+  end
+  local sent = api.part_attr_sent(part.id as integer, given, moves)
   local function tick_of(beat: number): number
     return math.max(0, beat * EXPORT_PPQ)
   end
