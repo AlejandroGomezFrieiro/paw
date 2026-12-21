@@ -1541,81 +1541,59 @@ local function rounding_losses(lost: M.Lost)
   add("warning", lost.keys, "key change", "key changes", "a key signature is major or minor only")
 end
 
---- The keys that the song writes, in order of time: the key of the
---- project from the start, its key changes, and the key of each region
---- that has one over its time. At the end of such a region, the key in
---- force there comes back: the key of a region that holds that beat,
---- else the last key change, else the key of the project. At one beat a
---- region that starts wins over a region that ends, which wins over a key
---- change, which wins over the key of the project. A key change inside a
---- region with a key does not sound there.
+--- The keys that the song writes, in order of time: at the start and at
+--- each beat where a written key starts or ends (the key of the project,
+--- a key change, the start or the end of a region with a key), the key
+--- that paw gives there (`paw.harmony.key`). Each key is spelled as it
+--- was written. A key that paw only reads from the notes is not written.
 local function written_keys(): {types.KeyChange}
   local p = api.project_get()
   local given = api.project_get as function(string): {types.KeyChange}
   local changes = given("key_changes") or {}
   local regions: {types.Region} = {}
+  local cut: {number: boolean} = {[0] = true}
+  for _, k in ipairs(changes) do
+    cut[k.beat] = true
+  end
   for _, r in ipairs(p.regions or {}) do
     if r.key then
       regions[#regions + 1] = r
+      cut[r.beat], cut[r.beat + r.length] = true, true
     end
   end
-  local function key_at(beat: number): string
+  local beats: {number} = {}
+  for beat in pairs(cut) do
+    beats[#beats + 1] = beat
+  end
+  table.sort(beats)
+  local harmony = paw.harmony
+  local function spelled(beat: number): string
+    local key = harmony.key(beat)
+    local written: {string} = {p.key}
+    for _, k in ipairs(changes) do
+      if k.beat <= beat + 1e-9 then
+        written[#written + 1] = k.key
+      end
+    end
     for _, r in ipairs(regions) do
       if r.beat <= beat + 1e-9 and beat < r.beat + r.length - 1e-9 then
-        return r.key
+        written[#written + 1] = r.key
       end
     end
-    local key, at = p.key, -math.huge
-    for _, k in ipairs(changes) do
-      if k.beat <= beat + 1e-9 and k.beat >= at then
-        key, at = k.key, k.beat
+    for i = #written, 1, -1 do
+      local ok, k = pcall(harmony.parse_key, written[i])
+      if ok and k.root == key.root and k.scale == key.scale then
+        return written[i]
       end
     end
-    return key
+    return nil
   end
-  local record Ranked
-    beat: number
-    key: string
-    rank: integer
-    order: integer
-  end
-  local out: {Ranked} = {}
-  local function add(beat: number, key: string, rank: integer)
-    if key then
-      out[#out + 1] = {beat = beat, key = key, rank = rank, order = #out + 1}
-    end
-  end
-  add(0, p.key, 1)
-  for _, k in ipairs(changes) do
-    add(k.beat, key_at(k.beat), 2)
-  end
-  for _, r in ipairs(regions) do
-    add(r.beat + r.length, key_at(r.beat + r.length), 3)
-    add(r.beat, r.key, 4)
-  end
-  table.sort(
-    out,
-    function(x: Ranked, y: Ranked): boolean
-      if math.abs(x.beat - y.beat) >= 1e-9 then
-        return x.beat < y.beat
-      end
-      if x.rank ~= y.rank then
-        return x.rank < y.rank
-      end
-      return x.order < y.order
-    end
-  )
   local keys: {types.KeyChange} = {}
-  for _, k in ipairs(out) do
+  for _, beat in ipairs(beats) do
+    local key = spelled(beat)
     local last = keys[#keys]
-    if last and math.abs(last.beat - k.beat) < 1e-9 then
-      keys[#keys] = {beat = k.beat, key = k.key}
-      local before = keys[#keys - 1]
-      if before and before.key == k.key then
-        keys[#keys] = nil
-      end
-    elseif not last or last.key ~= k.key then
-      keys[#keys + 1] = {beat = k.beat, key = k.key}
+    if key and (not last or last.key ~= key) then
+      keys[#keys + 1] = {beat = beat, key = key}
     end
   end
   return keys

@@ -283,8 +283,10 @@ The limits page lists what paw does not do, and the known limits of what it does
 - MIDI files:
   - paw does not import sysex, text and copyright events, and SMPTE
     offsets. The message counts them. The project has no place for them.
-  - paw writes a key change as a key signature only when it is a major or
-    minor key. The message counts the other keys that it leaves out.
+  - paw writes a key as a key signature only when it is a major or minor
+    key. The quickfix list counts the other keys that it leaves out. paw
+    writes only the keys that you set, not the keys that it reads from
+    the notes.
   - Lyrics go only on notes of their own part, so a karaoke file with its words in a separate part keeps no words.
   - paw does not import controller moves on a channel or part with no
     notes.
