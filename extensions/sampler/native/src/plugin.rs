@@ -13,6 +13,7 @@ use crate::error::FormatError;
 use crate::{describe, formats, params};
 use clap_sys::events::*;
 use clap_sys::ext::audio_ports::*;
+use clap_sys::ext::log::{CLAP_EXT_LOG, CLAP_LOG_ERROR, clap_host_log};
 use clap_sys::ext::note_name::*;
 use clap_sys::ext::note_ports::*;
 use clap_sys::ext::params::*;
@@ -160,6 +161,19 @@ impl Plugin {
         unsafe {
             let get = (*self.host).get_extension?;
             (get(self.host, id.as_ptr()) as *const T).as_ref()
+        }
+    }
+
+    /// Tells the host why a call failed, through its log, when it has one.
+    fn log_error(&self, message: &str) {
+        let text = std::ffi::CString::new(message.replace('\0', " ")).unwrap_or_default();
+        // SAFETY: called on the main thread; the host's log table and `text` are valid for the call.
+        unsafe {
+            if let Some(h) = self.host_extension::<clap_host_log>(CLAP_EXT_LOG)
+                && let Some(log) = h.log
+            {
+                log(self.host, CLAP_LOG_ERROR, text.as_ptr());
+            }
         }
     }
 
@@ -668,11 +682,15 @@ unsafe extern "C" fn state_load(plugin: *const clap_plugin, stream: *const clap_
         p.main().path.clear();
         p.main().program = None;
         p.hand_over(None);
-    } else {
-        // A missing library keeps its path, to play where it is found.
-        let _ = p.load(path);
+        return true;
     }
-    true
+    match p.load(path) {
+        Ok(()) => true,
+        Err(e) => {
+            p.log_error(&format!("cannot read its instrument {e}"));
+            false
+        }
+    }
 }
 
 static PRESET_LOAD: clap_plugin_preset_load = clap_plugin_preset_load { from_location: Some(preset_from_location) };

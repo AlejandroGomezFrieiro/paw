@@ -146,3 +146,13 @@ fn a_state_given_while_a_block_runs_is_read_back_after_the_next_block() {
         "after the next block, the state's value is read back as its echo"
     );
 }
+
+#[test]
+fn a_state_that_the_plugin_refuses_gives_the_words_that_it_logged() {
+    let dir = stub_dir();
+    let (_device, mut controller) = made(&dir);
+    let refused = controller.load_state(&u32::MAX.to_le_bytes()).unwrap_err();
+    assert_eq!(refused.to_string(), "stub: this state is refused");
+    let short = controller.load_state(&[1]).unwrap_err();
+    assert_eq!(short.to_string(), "the plugin rejected the saved state", "no log, the words of the host");
+}

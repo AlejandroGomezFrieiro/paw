@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use paw_engine::device::LoadFailure;
+use paw_engine::device::{LoadCause, LoadFailure};
 use paw_engine::{Category, Controller, DeviceSlot, MAX_BLOCK, Msg, ParamInfo};
 use serde_json::{Value, json};
 
@@ -236,6 +236,11 @@ pub(super) fn add_device(device: &DeviceInst, map: &mut Ledger, ctx: &mut SyncCt
                 "could not restore the state of `{}`: {err:#}",
                 device.kind
             ));
+            let words = format!("could not restore its state: {err:#}");
+            map.devices.insert(device.id, slot);
+            map.failed.push((device.id, LoadFailure { cause: LoadCause::Refused { words: words.clone() }, words }));
+            send(Msg::insert_device(slot, Box::new(Standin { instrument })));
+            return;
         }
     }
     let rate = ctx.sample_rate;

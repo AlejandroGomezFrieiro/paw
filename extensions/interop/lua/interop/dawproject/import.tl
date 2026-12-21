@@ -271,6 +271,12 @@ local function add_from(d: DeviceIn, ctx: Ctx, where: string): integer, string, 
       return nil, "not installed here"
     end
     local id, why = add_device(d, kind, {state = d.state and b64.base64(d.state) or nil})
+    if not id and d.state then
+      id, why = add_device(d, kind)
+      if id then
+        ctx.report:add("Plugin settings", where .. ": the plugin did not take its state; defaults used")
+      end
+    end
     return id, why
   elseif tag == "Vst3Plugin" then
     local id, why = add_vst3(d, ctx, where)

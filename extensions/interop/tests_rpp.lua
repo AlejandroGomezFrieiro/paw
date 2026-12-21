@@ -1282,3 +1282,33 @@ test("rpp: a project that REAPER made and saved comes into paw as REAPER has it"
   near(sec(marks[2].beat + marks[2].length), got.region[1][2], 1e-6, "region end")
   eq(result.report:empty(), true, "everything came across: " .. result.report:text())
 end, { tier = "release" })
+
+test("rpp: a CLAP plugin that refuses its state comes in with its defaults, and the import says so", function()
+  local built = os.getenv("PAW_TEST_STUB")
+  if not (built and io.open(built)) then return "skipped: the stub plugin is not built" end
+  local r = load()
+  T.fresh()
+  local dir = T.scratch .. "/stub-rpp"
+  os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
+  paw.plugins.add_dir(dir, "stubs")
+  T.after(function() paw.plugins.remove_dir(dir) end)
+  local doc = r.parse(table.concat({
+    '<REAPER_PROJECT 0.1 "7.55" 0',
+    "  <TRACK",
+    "    <FXCHAIN",
+    '      <CLAP "CLAP: Stub (paw)" dev.paw.stub ""',
+    "        <STATE",
+    "          /////w==",
+    "        >",
+    "      >",
+    "    >",
+    "  >",
+    ">",
+  }, "\n"))
+  local part = paw.add_part({ name = "S" })
+  local notes = {}
+  local block = doc.project:child("TRACK"):child("FXCHAIN"):child("CLAP")
+  local id, why = require("interop.rpp.fx").import(block, part.id, false, notes)
+  eq(id ~= nil and api.device_get(id).kind, "clap:dev.paw.stub", "the plugin comes in: " .. tostring(why))
+  eq(notes, { "state not carried over (the plugin did not accept the state), defaults used" }, "the import says so")
+end)

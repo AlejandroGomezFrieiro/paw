@@ -82,7 +82,20 @@ instrument](../../docs/how-to/use-articulations-with-a-plugin-instrument.md).
 
 ### How to find problems
 
-Type `:art.check`. The problems of the notes go to the quickfix list.
+Type `:art.check`. The problems of the notes go to the quickfix list, and
+the message line says how many it found in how many parts, or that it
+found nothing to fix.
+
+A part with no map is checked too when its instrument tells its range. A
+map with a `range` and a `match` that names a plugin
+(`plugin:MODO BASS 2`) gives the range of that plugin, and the sampler
+tells the range of its file. A note outside the range is flagged, and so
+is a note in the `keyswitches` zone of such a map that is no keyswitch,
+because the plugin does not sound it. The notes stay where they are,
+because paw moves no note. An instrument that makes no sound (every
+region at amplitude 0) is an error of the part. When a project opens,
+each part with notes that its instrument does not sound says so once on
+the message line.
 
 ## Reference
 
@@ -265,13 +278,13 @@ Notes entered with the keys, in insert mode or by a click take the pen.
 | `:art.pen name` | the articulation of new notes (`none`) |
 | `:art.mod name` | a modifier over the range or the note |
 | `:art.map [name]`, `:art.unmap`, `:art.maps` | binds a map (alone: the map whose `match` names a device of the part, else a list), removes it, lists all maps |
-| `:art.generate [library]` | makes a map from an `.sfz`, a `.dspreset` or `.dslibrary`, a folder of samples named by articulation, or (alone) a device that describes its instrument, and binds it |
+| `:art.generate [library]` | makes a map from an `.sfz`, a `.dspreset` or `.dslibrary`, a folder of samples named by articulation, or (alone) a device that describes its instrument, and binds it; an instrument of one articulation and no keyswitches needs no map, and it says so |
 | `:art.import file.reabank` | makes a map of each bank of a Reaticulate file, in `~/.config/paw/articulations/reaticulate` |
 | `:art.export reabank [file]` | writes the map of the part as a Reaticulate bank |
 | `:art.new name` | a map to fill |
 | `:art.from-keyswitches` | changes keyswitch notes and the controller moves that switch articulations into the articulations of the notes after them: CC32 (UACC), and a controller that two articulations set to other values (not one that the map chases or links) |
 | `:art.shift [keys]` | moves the keyswitches of the map of the part: `-12`, `+2`, `-1oct`. `0` puts them back. Alone, tells where they are |
-| `:art.check` | the problems of the notes of bound parts, in the quickfix list |
+| `:art.check` | the problems of the notes of bound parts, and of parts whose instrument tells its range, in the quickfix list; it ends with a count |
 | `:art.measure`, `:art.measure!` | measures how late each articulation sounds. With `!`, writes it into the map |
 | `:art.lane [name]` | a linked lane of controllers as one curve |
 

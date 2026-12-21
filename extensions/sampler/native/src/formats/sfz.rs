@@ -20,7 +20,7 @@ impl FormatReader for Sfz {
 
     fn read(&self, path: &Path) -> Result<Instrument, FormatError> {
         let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
-        let mut text = String::new();
+        let mut text = Text::default();
         let mut warnings = Vec::new();
         let mut defines = Vec::new();
         include(path, &dir, &mut defines, 0, &mut text, &mut warnings)?;
@@ -32,6 +32,22 @@ impl FormatReader for Sfz {
     }
 }
 
+/// The text of an instrument with its `#include`d files in place, and the
+/// file and line of each of its lines.
+#[derive(Default)]
+struct Text {
+    text: String,
+    places: Vec<Place>,
+}
+
+impl Text {
+    fn push_line(&mut self, line: &str, place: Place) {
+        self.text.push_str(line);
+        self.text.push('\n');
+        self.places.push(place);
+    }
+}
+
 /// Reads `path` into `out` with comments taken out, `#include`d files put
 /// in place and `#define`d names replaced.
 fn include(
@@ -39,7 +55,7 @@ fn include(
     dir: &Path,
     defines: &mut Vec<(String, String)>,
     depth: usize,
-    out: &mut String,
+    out: &mut Text,
     warnings: &mut Vec<String>,
 ) -> Result<(), FormatError> {
     if depth > 16 {
@@ -48,7 +64,7 @@ fn include(
     let bytes = std::fs::read(path).map_err(|e| FormatError::io(path, e))?;
     let text = String::from_utf8_lossy(&bytes);
     let mut in_block = false;
-    for raw in text.lines() {
+    for (number, raw) in (1u32..).zip(text.lines()) {
         let line = strip_comments(raw, &mut in_block);
         let trimmed = line.trim_start();
         if let Some(rest) = trimmed.strip_prefix("#define") {
@@ -70,8 +86,7 @@ fn include(
             }
             continue;
         }
-        out.push_str(&substitute(&line, defines));
-        out.push('\n');
+        out.push_line(&substitute(&line, defines), Place { file: path.to_path_buf(), line: number });
     }
     Ok(())
 }
@@ -128,18 +143,26 @@ enum Token {
     Opcode(String, String),
 }
 
-/// Splits the text into headers and opcodes. A value runs to the end of
-/// the line, the next header, or the next `name=` (sample paths may hold
-/// spaces).
-fn tokens(text: &str) -> Vec<Token> {
+/// An opcode as the file writes it, with the index of its line in the
+/// [`Text`].
+struct Written {
+    name: String,
+    value: String,
+    line: usize,
+}
+
+/// Splits the text into headers and opcodes, each with the index of its
+/// line. A value runs to the end of the line, the next header, or the next
+/// `name=` (sample paths may hold spaces).
+fn tokens(text: &str) -> Vec<(usize, Token)> {
     let mut out = Vec::new();
-    for line in text.lines() {
+    for (line_index, line) in text.lines().enumerate() {
         let mut rest = line;
         while !rest.trim().is_empty() {
             rest = rest.trim_start();
             if let Some(after) = rest.strip_prefix('<') {
                 let end = after.find('>').unwrap_or(after.len());
-                out.push(Token::Header(after[..end].trim().to_ascii_lowercase()));
+                out.push((line_index, Token::Header(after[..end].trim().to_ascii_lowercase())));
                 rest = after.get(end + 1..).unwrap_or("");
                 continue;
             }
@@ -150,7 +173,7 @@ fn tokens(text: &str) -> Vec<Token> {
             if let Some(next) = next_opcode(&after[..end]) {
                 end = next;
             }
-            out.push(Token::Opcode(name, after[..end].trim().to_string()));
+            out.push((line_index, Token::Opcode(name, after[..end].trim().to_string())));
             rest = &after[end..];
         }
     }
@@ -207,9 +230,31 @@ struct Ctx {
     instrument: Instrument,
     switch_ops: Vec<SwitchOps>,
     labels: Vec<Option<String>>,
+    places: Vec<Place>,
+    /// The lines of the `amplitude` opcodes that mute regions, one entry
+    /// for each muted region.
+    muted: Vec<Muted>,
 }
 
-fn parse(text: &str, dir: &Path) -> Instrument {
+/// A region at amplitude 0, and the line of the `amplitude` that set it.
+struct Muted {
+    line: Option<usize>,
+    /// The controller that scales the amplitude of the region, if one does.
+    scaled_by: Option<u8>,
+}
+
+impl Ctx {
+    fn place(&self, line: usize) -> Option<Place> {
+        self.places.get(line).cloned()
+    }
+
+    fn warn_at(&mut self, message: impl Into<String>, line: usize) {
+        let place = self.place(line);
+        self.instrument.warn_at(message, place);
+    }
+}
+
+fn parse(text: &Text, dir: &Path) -> Instrument {
     let mut ctx = Ctx {
         dir: dir.to_path_buf(),
         default_path: String::new(),
@@ -221,18 +266,20 @@ fn parse(text: &str, dir: &Path) -> Instrument {
         instrument: Instrument { curves: Curve::builtin(), ..Default::default() },
         switch_ops: Vec::new(),
         labels: Vec::new(),
+        places: text.places.clone(),
+        muted: Vec::new(),
     };
     let (mut global, mut master, mut group, mut region, mut curve) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut level = Level::Global;
-    let finish = |level: Level, ctx: &mut Ctx, ops: [&Vec<(String, String)>; 4], curve: &[(String, String)]| {
+    let finish = |level: Level, ctx: &mut Ctx, ops: [&Vec<Written>; 4], curve: &[Written]| {
         match level {
             Level::Region => build_region(ctx, ops),
             Level::Curve => build_curve(ctx, curve),
             _ => {}
         }
     };
-    for token in tokens(text) {
+    for (line, token) in tokens(&text.text) {
         match token {
             Token::Header(name) => {
                 finish(level, &mut ctx, [&global, &master, &group, &region], &curve);
@@ -263,19 +310,28 @@ fn parse(text: &str, dir: &Path) -> Instrument {
                     }
                 }
             }
-            Token::Opcode(name, value) => match level {
-                Level::Control => control(&mut ctx, &name, &value),
-                Level::Global => global.push((name, value)),
-                Level::Master => master.push((name, value)),
-                Level::Group => group.push((name, value)),
-                Level::Region => region.push((name, value)),
-                Level::Curve => curve.push((name, value)),
-                Level::Ignored => {}
-            },
+            Token::Opcode(name, value) => {
+                let written = Written { name, value, line };
+                match level {
+                    Level::Control => control(&mut ctx, &written),
+                    Level::Global | Level::Master | Level::Group | Level::Region
+                        if is_instrument_wide(&written.name) =>
+                    {
+                        control(&mut ctx, &written)
+                    }
+                    Level::Global => global.push(written),
+                    Level::Master => master.push(written),
+                    Level::Group => group.push(written),
+                    Level::Region => region.push(written),
+                    Level::Curve => curve.push(written),
+                    Level::Ignored => {}
+                }
+            }
         }
     }
     finish(level, &mut ctx, [&global, &master, &group, &region], &curve);
     resolve_switches(&mut ctx);
+    warn_muted(&mut ctx);
     ctx.instrument
 }
 
@@ -283,7 +339,14 @@ fn cc_suffix(name: &str, prefix: &str) -> Option<u8> {
     name.strip_prefix(prefix)?.parse::<u8>().ok().filter(|&n| n < 128)
 }
 
-fn control(ctx: &mut Ctx, name: &str, value: &str) {
+/// The opcodes of `<control>` that hold for the whole instrument, read in
+/// any header: the first values and the names of controllers and keys.
+fn is_instrument_wide(name: &str) -> bool {
+    ["set_cc", "set_hdcc", "label_cc", "label_key"].iter().any(|prefix| cc_suffix(name, prefix).is_some())
+}
+
+fn control(ctx: &mut Ctx, op: &Written) {
+    let (name, value) = (op.name.as_str(), op.value.as_str());
     if let Some(cc) = cc_suffix(name, "set_cc") {
         let v = value.parse::<f32>().unwrap_or(0.0) / 127.0;
         set_cc(&mut ctx.instrument, cc, v);
@@ -301,7 +364,7 @@ fn control(ctx: &mut Ctx, name: &str, value: &str) {
             "note_offset" => ctx.note_offset = value.parse().unwrap_or(0),
             "octave_offset" => ctx.octave_offset = value.parse().unwrap_or(0),
             _ if name.starts_with("hint_") => {}
-            _ => ctx.instrument.warn(format!("unknown opcode `{name}` in <control>")),
+            _ => ctx.warn_at(format!("unknown opcode `{name}` in <control>"), op.line),
         }
     }
 }
@@ -311,10 +374,10 @@ fn set_cc(instrument: &mut Instrument, cc: u8, value: f32) {
     instrument.cc_init.push((cc, value.clamp(0.0, 1.0)));
 }
 
-fn build_curve(ctx: &mut Ctx, ops: &[(String, String)]) {
+fn build_curve(ctx: &mut Ctx, ops: &[Written]) {
     let mut index = None;
     let mut points: Vec<(usize, f32)> = Vec::new();
-    for (name, value) in ops {
+    for Written { name, value, .. } in ops {
         if name == "curve_index" {
             index = value.parse::<usize>().ok();
         } else if let Some(p) = name.strip_prefix('v').and_then(|n| n.parse::<usize>().ok())
@@ -350,20 +413,24 @@ fn build_curve(ctx: &mut Ctx, ops: &[(String, String)]) {
     curves[index] = Curve(c);
 }
 
-fn build_region(ctx: &mut Ctx, levels: [&Vec<(String, String)>; 4]) {
+fn build_region(ctx: &mut Ctx, levels: [&Vec<Written>; 4]) {
     let mut r = Region { keycenter: Some(60), ..Region::default() };
     let mut sw = SwitchOps::default();
     let mut label = None;
     let mut sample = None;
+    let mut amplitude_line = None;
     let mut b = Build::default();
-    for (name, value) in levels.iter().flat_map(|ops| ops.iter()) {
+    for Written { name, value, line } in levels.iter().flat_map(|ops| ops.iter()) {
+        if name == "amplitude" {
+            amplitude_line = Some(*line);
+        }
         if !opcode(ctx, &mut r, &mut sw, &mut b, name, value) {
             match name.as_str() {
                 "sample" => sample = Some(value.clone()),
                 "region_label" | "group_label" | "master_label" | "global_label" => {
                     label = Some(value.clone())
                 }
-                _ => ctx.instrument.warn(format!("unknown opcode `{name}`")),
+                _ => ctx.warn_at(format!("unknown opcode `{name}`"), *line),
             }
         }
     }
@@ -432,9 +499,34 @@ fn build_region(ctx: &mut Ctx, levels: [&Vec<(String, String)>; 4]) {
     {
         f.keycenter = 60;
     }
+    if r.is_muted() {
+        let scaled_by = r.mods.iter().find(|m| m.target == Target::Amplitude).map(|m| m.cc);
+        ctx.muted.push(Muted { line: amplitude_line, scaled_by });
+    }
     ctx.instrument.regions.push(r);
     ctx.switch_ops.push(sw);
     ctx.labels.push(label);
+}
+
+/// One warning for each `amplitude` opcode that mutes regions, at its line:
+/// with it, the regions make no sound whatever the controllers do.
+fn warn_muted(ctx: &mut Ctx) {
+    let total = ctx.instrument.regions.len();
+    let mut lines: Vec<Option<usize>> = ctx.muted.iter().map(|m| m.line).collect();
+    lines.sort_unstable();
+    lines.dedup();
+    for line in lines {
+        let of_line: Vec<&Muted> = ctx.muted.iter().filter(|m| m.line == line).collect();
+        let count = of_line.len();
+        let text = match of_line.iter().find_map(|m| m.scaled_by) {
+            Some(cc) => format!(
+                "`amplitude=0` mutes {count} of {total} regions at every CC {cc} value: remove `amplitude=0`, and `amplitude_oncc{cc}` alone goes from silence to full"
+            ),
+            None => format!("`amplitude=0` mutes {count} of {total} regions"),
+        };
+        let place = line.and_then(|l| ctx.place(l));
+        ctx.instrument.warn_at(text, place);
+    }
 }
 
 /// What a region collects before it can be put together.
@@ -871,12 +963,19 @@ mod tests {
     use super::*;
 
     fn parse_text(text: &str) -> Instrument {
-        parse(text, Path::new("/lib"))
+        let mut lines = Text::default();
+        for (number, line) in (1u32..).zip(text.lines()) {
+            lines.push_line(line, Place { file: "/lib/test.sfz".into(), line: number });
+        }
+        parse(&lines, Path::new("/lib"))
     }
 
     #[test]
     fn values_with_spaces_end_at_the_next_opcode() {
-        let t = tokens("<region> sample=My Piano C4.wav key=60 <region>sample=x.wav");
+        let t: Vec<Token> = tokens("<region> sample=My Piano C4.wav key=60 <region>sample=x.wav")
+            .into_iter()
+            .map(|(_, token)| token)
+            .collect();
         assert_eq!(
             t,
             vec![
@@ -945,15 +1044,15 @@ mod tests {
     fn unknown_opcodes_are_reported_not_fatal() {
         let i = parse_text("<region> sample=*sine frobnicate=3 <effect> type=reverb");
         assert_eq!(i.regions.len(), 1);
-        assert!(i.warnings.iter().any(|w| w.contains("frobnicate")));
-        assert!(i.warnings.iter().any(|w| w.contains("<effect>")));
+        assert!(i.warnings.iter().any(|w| w.text.contains("frobnicate")));
+        assert!(i.warnings.iter().any(|w| w.text.contains("<effect>")));
     }
 
     #[test]
     fn comments_defines_and_includes() {
         let dir = std::env::temp_dir().join(format!("paw-sampler-sfz-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("part.sfzh"), "<region> sample=*sine key=$KEY // the key\n").unwrap();
+        std::fs::write(dir.join("part.sfzh"), "<region> sample=*sine key=$KEY // the key\nfrobnicate=1\n").unwrap();
         std::fs::write(
             dir.join("main.sfz"),
             "/* a block\n comment */ #define $KEY 62\n#define $KEYS 70\n#include \"part.sfzh\"\n\
@@ -964,6 +1063,8 @@ mod tests {
         assert_eq!(i.regions.len(), 2);
         assert_eq!(i.regions[0].lokey, 62);
         assert_eq!(i.regions[1].lokey, 70);
+        let unknown = i.warnings.iter().find(|w| w.text.contains("frobnicate")).expect("a warning");
+        assert_eq!(unknown.place, Some(Place { file: dir.join("part.sfzh"), line: 2 }), "the file and line it is written at");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -982,5 +1083,84 @@ mod tests {
         assert!((i.curves[7].at(1.0) - 0.5).abs() < 1e-6);
         let vc = &i.curves[r.amp_velcurve.unwrap()];
         assert!((vc.0[64] - 0.8).abs() < 1e-6);
+    }
+
+    #[test]
+    fn instrument_wide_opcodes_are_read_in_any_header() {
+        let i = parse_text(
+            "<global> set_cc11=127 label_cc11=Expression\n<group> set_hdcc1=0.5 label_key24=Sustain\n\
+             <region> sample=*sine set_cc7=0",
+        );
+        assert_eq!(i.cc_init, vec![(11, 1.0), (1, 0.5), (7, 0.0)]);
+        assert_eq!(i.cc_labels, vec![(11, "Expression".to_string())]);
+        assert_eq!(i.key_labels, vec![(24, "Sustain".to_string())]);
+        assert_eq!(i.warnings, vec![], "nothing left unread");
+    }
+
+    #[test]
+    fn amplitude_zero_is_a_warning_at_its_line() {
+        let i = parse_text(
+            "<global>\nset_cc11=127\namplitude=0\namplitude_oncc11=100\n\
+             <region> sample=*sine\n<region> sample=*saw amplitude=50",
+        );
+        assert_eq!(
+            i.warnings,
+            vec![Warning {
+                text: "`amplitude=0` mutes 1 of 2 regions at every CC 11 value: remove `amplitude=0`, and \
+                       `amplitude_oncc11` alone goes from silence to full"
+                    .into(),
+                place: Some(Place { file: "/lib/test.sfz".into(), line: 3 }),
+            }]
+        );
+        assert_eq!(i.silence(), None, "the second region sounds");
+        let all = parse_text("<global> amplitude=0 <region> sample=*sine <region> sample=*saw");
+        assert_eq!(all.warnings[0].text, "`amplitude=0` mutes 2 of 2 regions");
+        assert_eq!(all.silence(), Some("every region plays at amplitude 0, and no controller can raise it"));
+        assert_eq!(parse_text("<control> set_cc1=0").silence(), Some("it has no region that plays"));
+    }
+
+    /// A value that each opcode of the README takes.
+    fn value_for(opcode: &str) -> &'static str {
+        match opcode {
+            "trigger" => "release",
+            "fil_type" => "hpf_2p",
+            "loop_mode" => "one_shot",
+            "off_mode" => "normal",
+            "default_path" => "samples/",
+            "sample" => "*saw",
+            "xf_keycurve" | "xf_velcurve" | "xf_cccurve" => "gain",
+            name if name.starts_with("sw_label") || name.starts_with("label_") => "Sustain",
+            _ => "60",
+        }
+    }
+
+    /// The opcodes of the table "What it reads" of the README, with `N` as 1.
+    fn readme_opcodes() -> Vec<String> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../README.md");
+        let readme = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let table = readme.split("| Kind | Opcodes |").nth(1).expect("the table of SFZ opcodes");
+        table
+            .lines()
+            .skip(2)
+            .take_while(|line| line.starts_with('|'))
+            .filter_map(|row| row.split('|').nth(2))
+            .flat_map(|cell| cell.trim().trim_matches('`').split_whitespace().map(|w| w.replace('N', "1")).collect::<Vec<_>>())
+            .collect()
+    }
+
+    #[test]
+    fn every_opcode_that_the_readme_lists_is_read() {
+        let opcodes = readme_opcodes();
+        assert!(opcodes.len() > 100, "the table has {} opcodes", opcodes.len());
+        for opcode in opcodes {
+            let written = format!("{opcode}={}", value_for(&opcode));
+            let in_region = parse_text(&format!("<region> sample=*sine cutoff=500 {written}"));
+            let in_control = parse_text(&format!("<control> {written}\n<region> sample=*sine"));
+            assert!(
+                in_region.warnings.is_empty() || in_control.warnings.is_empty(),
+                "{written}: {:?}",
+                in_region.warnings
+            );
+        }
     }
 }

@@ -1,6 +1,7 @@
 -- The sampler's kind of part, its commands, and the instrument picker.
 local sampler = require("sampler")
 local command = paw.command
+local api = paw.api
 
 local exists = paw.api.fs_exists
 
@@ -28,18 +29,49 @@ local function cursor_device()
   return device, id
 end
 
+--- One line for what the file does not play as it is written: the first
+--- warning, and how many more the problems list has.
+local function warned(d)
+  local warnings = d.warnings or {}
+  if #warnings == 0 then return nil end
+  local more = #warnings > 1 and string.format(", and %d more: :copen lists them", #warnings - 1) or ""
+  return "sampler: " .. sampler.warning_text(warnings[1]) .. more
+end
+
 local function loaded(d)
-  paw.notify("sampler: " .. sampler.summary(d))
-  for _, w in ipairs(d.warnings or {}) do
-    paw.notify("sampler: " .. w, "warn")
+  paw.qf.changed("sampler")
+  if d.silent then
+    return paw.notify(string.format("sampler: %s makes no sound: %s (:copen shows where)", d.name, d.silent), "error")
   end
+  paw.notify("sampler: " .. sampler.summary(d))
+  local warning = warned(d)
+  if warning then paw.notify(warning, "warn") end
+end
+
+--- Name another file in the saved state of a sampler that did not load,
+--- and start it again: it has no plugin to load the file into.
+local function load_failed(device, path)
+  local ok, text = pcall(function() return paw.bytes.unbase64(api.device_state(device)) end)
+  local state = ok and paw.json.decode(text) or {}
+  local saved = { version = 1, instrument = path, params = type(state) == "table" and state.params or {} }
+  local name = path:match("([^/]+)$"):gsub("%.[%w]+$", "")
+  api.device_load(device, { name = name, state = paw.bytes.base64(paw.json.encode(saved)) })
+  api.device_restart(device)
+  paw.notify("sampler: " .. name .. " loads in the background")
 end
 
 local function load(device, path)
+  if api.device_get(device, "status") == "failed" then return load_failed(device, path) end
   local d, err = sampler.load(device, path)
   if not d then return paw.notify("sampler: " .. tostring(err), "error") end
   loaded(d)
   return d
+end
+
+--- Why the sampler `device` did not load, or nil when it runs.
+local function failure(device)
+  local d = api.device_get(device)
+  if d.status == "failed" then return tostring(d.why) end
 end
 
 --- Choose the instrument of a part's sampler from the library folders,
@@ -48,6 +80,15 @@ end
 function sampler.pick(part_id, query)
   local device = sampler.device_of(part_id)
   if not device then return paw.notify("the part has no sampler", "warn") end
+  local why = failure(device)
+  if why then
+    return paw.notify(
+      "sampler: it did not load ("
+        .. why
+        .. "): `:device.restart` tries again, `:sampler.load <file>` loads another file",
+      "error"
+    )
+  end
   local roots = sampler.roots()
   paw.pick({
     title = "Instruments",
@@ -132,11 +173,14 @@ end, {
 command("sampler.info", function()
   local device = cursor_device()
   if not device then return end
+  local why = failure(device)
+  if why then return paw.notify("sampler: it did not load: " .. why .. ": `:device.restart` tries again", "error") end
   local d = sampler.describe(device)
   if not d then return paw.notify("sampler: not running", "warn") end
   local lines = { sampler.summary(d) }
   if d.path and d.path ~= "" then lines[#lines + 1] = d.path end
   if d.error then lines[#lines + 1] = d.error end
+  if d.silent then lines[#lines + 1] = "makes no sound: " .. d.silent end
   if type(d.range) == "table" and d.range[1] then
     lines[#lines + 1] = "plays " .. paw.music.name(d.range[1]) .. " to " .. paw.music.name(d.range[2])
   end
@@ -144,10 +188,54 @@ command("sampler.info", function()
     lines[#lines + 1] =
       string.format("%s (%s)%s", a.name, a.m2, a.keyswitch and (", keyswitch " .. paw.music.name(a.keyswitch)) or "")
   end
+  if d.name and d.name ~= "" then
+    local own = sampler.controllers_text(d)
+    lines[#lines + 1] = own and ("follows " .. own .. ", and " .. sampler.EVERY_CONTROLLER)
+      or ("follows only " .. sampler.EVERY_CONTROLLER .. ": the file sets no controller of its own")
+  end
   for _, w in ipairs(d.warnings or {}) do
-    lines[#lines + 1] = "not played: " .. w
+    lines[#lines + 1] = "not played: " .. sampler.warning_text(w)
   end
   paw.notify(table.concat(lines, "\n"))
 end, { desc = "What the sampler's instrument is: range, articulations, what it does not play" })
 
 table.insert(paw.frontend.menus.part, { label = "Sampler instrument…", command = "sampler.load" })
+
+paw.qf.source("sampler", function()
+  local out = {}
+  for _, part in ipairs(api.part_list()) do
+    local device = sampler.device_of(part)
+    local d = device and api.device_get(device, "status") == "running" and sampler.known(device)
+    if d then
+      local address = "paw://part/" .. part .. "/device/" .. device
+      local name = api.part_get(part).name
+      if d.silent then
+        out[#out + 1] =
+          { address = address, level = "error", text = name .. ": " .. d.name .. " makes no sound: " .. d.silent }
+      end
+      for _, w in ipairs(d.warnings or {}) do
+        out[#out + 1] = { address = address, level = "warning", text = name .. ": " .. sampler.warning_text(w) }
+      end
+    end
+  end
+  return out
+end)
+
+paw.on("device.ready", function(e)
+  local id = e and e.id
+  local ok, d = pcall(api.device_get, id)
+  if not ok or d.kind ~= sampler.KIND then return end
+  paw.qf.changed("sampler")
+  local described = sampler.describe(id)
+  if described and described.silent then
+    paw.notify(
+      string.format(
+        "%s: %s makes no sound: %s (:copen shows where)",
+        api.part_get(d.part).name,
+        described.name,
+        described.silent
+      ),
+      "warn"
+    )
+  end
+end)

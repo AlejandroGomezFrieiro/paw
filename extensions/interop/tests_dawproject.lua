@@ -585,3 +585,35 @@ for _, format in ipairs({ "clap", "vst3" }) do
     eq(lanes[1].param, "input_gain", "on the same parameter")
   end)
 end
+
+test("dawproject: a CLAP plugin that refuses its state comes in with its defaults, and the report says so", function()
+  local built = os.getenv("PAW_TEST_STUB")
+  if not (built and io.open(built)) then return "skipped: the stub plugin is not built" end
+  local d = load()
+  local dir = scratch_dir()
+  os.execute("mkdir -p '" .. dir .. "/plugs' && cp '" .. built .. "' '" .. dir .. "/plugs/stub.clap'")
+  paw.plugins.add_dir(dir .. "/plugs", "stubs")
+  T.after(function() paw.plugins.remove_dir(dir .. "/plugs") end)
+  T.write_file(
+    dir .. "/refused.dawproject",
+    paw.zip.write({
+      {
+        name = "project.xml",
+        data = [[<?xml version="1.0"?>
+<Project version="1.0"><Transport><Tempo value="120"/></Transport><Structure>
+<Track contentType="notes" id="t1" name="Stub"><Channel id="c1" role="regular"><Devices>
+<ClapPlugin deviceID="dev.paw.stub" deviceName="Stub" deviceRole="instrument" id="p1" name="Stub">
+<State path="plugins/stub.clap-preset"/></ClapPlugin></Devices></Channel></Track></Structure></Project>]],
+      },
+      { name = "plugins/stub.clap-preset", data = "\255\255\255\255" },
+    })
+  )
+  local result = d.import(dir .. "/refused.dawproject")
+  local devices = paw.part("Stub"):devices()
+  eq(devices[1] and devices[1].kind, "clap:dev.paw.stub", "the plugin comes in: " .. result.report:text())
+  eq(
+    T.report_has(result.report, "Plugin settings", "the plugin did not take its state; defaults used"),
+    true,
+    "the report says so: " .. result.report:text()
+  )
+end)

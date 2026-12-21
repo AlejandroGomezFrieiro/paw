@@ -5,17 +5,35 @@
 --     --> { 55, 59, 62, 65 } or whichever G7 lies closest to the C major given
 --
 -- `tones` are pitch classes in chord order, root first (`{ root, third,
--- fifth, seventh, ... }`). Styles: "close" (every tone in one octave),
+-- fifth, seventh, ... }`), as numbers or note names (`{ "G", "B", "D", "F" }`).
+-- `low` and `high` are MIDI note numbers or note names ("A3"). Styles: "close" (every tone in one octave),
 -- "drop2" (the second voice from the top an octave down), "open" (every
 -- other voice down: the triad as root, fifth, tenth), "spread" (the root an
 -- octave under a close chord), and "smooth": whichever of those leads best.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 
+local music = require("paw.music")
 local util = require("paw.util")
+
+--- A pitch as the caller gives it: a MIDI note number, or a note name.
+local type Pitch = integer | string
 
 --- The options of `voice` and `candidates`.
 local record Options
+  low: Pitch
+  high: Pitch
+  count: integer
+  style: string
+  prev: {number}
+  next: {number}
+  bass: Pitch
+  center: number
+end
+
+--- The options with each pitch a number: the range, and the bass as a
+--- pitch class.
+local record Plan
   low: integer
   high: integer
   count: integer
@@ -24,6 +42,55 @@ local record Options
   next: {number}
   bass: integer
   center: number
+end
+
+--- A MIDI note number from a number or a note name ("A3").
+local function pitch_of(value: Pitch, what: string): integer
+  if not (value is string) then
+    return value
+  end
+  local ok, pitch = pcall(music.pitch, value) as (boolean, integer)
+  if not ok then
+    error(string.format("voice: %s is a MIDI note number or a note name such as \"A3\", not %q", what, value), 0)
+  end
+  return pitch
+end
+
+--- A pitch class from a number or a note name, with or without its octave
+--- ("C#", "Bb3").
+local function class_of(value: Pitch, what: string): integer
+  if not (value is string) then
+    return value % 12
+  end
+  local name = value:match("%d$") and value or value .. "4"
+  local ok, pitch = pcall(music.pitch, name) as (boolean, integer)
+  if not ok then
+    error(string.format("voice: %s is a pitch class (0 to 11) or a note name such as \"C#\", not %q", what, value), 0)
+  end
+  return pitch % 12
+end
+
+--- The pitch classes of `tones`.
+local function classes(tones: {Pitch}): {integer}
+  local out: {integer} = {}
+  for i, t in ipairs(tones) do
+    out[i] = class_of(t, "tone " .. i)
+  end
+  return out
+end
+
+local function planned(opts: Options): Plan
+  opts = opts or {}
+  return {
+    low = opts.low and pitch_of(opts.low, "low") or 48,
+    high = opts.high and pitch_of(opts.high, "high") or 84,
+    count = opts.count,
+    style = opts.style,
+    prev = opts.prev,
+    next = opts.next,
+    bass = opts.bass and class_of(opts.bass, "bass"),
+    center = opts.center,
+  }
 end
 
 --- A voicing: its pitches, low to high, and its style.
@@ -144,10 +211,8 @@ function M.distance(a: {number}, b: {number}): number
   return (near(x, y) + near(y, x)) / 2
 end
 
---- Each voicing of the chord in the range of the options, `{ pitches, style }`.
-function M.candidates(tones: {integer}, opts: Options): {Candidate}
-  opts = opts or {}
-  local low, high = opts.low or 48, opts.high or 84
+local function candidates(tones: {integer}, opts: Plan): {Candidate}
+  local low, high = opts.low, opts.high
   local count = opts.count or #tones
   local list = fitted(tones, count)
   local styles = (opts.style == nil or opts.style == "smooth") and {"close", "drop2", "open"} or {opts.style}
@@ -168,20 +233,28 @@ function M.candidates(tones: {integer}, opts: Options): {Candidate}
   return out
 end
 
---- The best voicing of `tones` (pitch classes, root first). The options are
---- `low` and `high` (48 and 84), `count` (the number of voices, by default
---- the number of tones) and `style` ("smooth"). `prev` and `next` are the
---- pitches of the chords around it, to lead from and into. `bass` is the
---- pitch class that must be the lowest. `center` is a pitch to stay near
---- when there is no chord before. Nil when nothing fits the range.
-function M.voice(tones: {integer}, opts: Options): {integer}
-  opts = opts or {}
-  local list = M.candidates(tones, opts)
+--- Each voicing of the chord in the range of the options, `{ pitches, style }`.
+function M.candidates(tones: {Pitch}, opts: Options): {Candidate}
+  return candidates(classes(tones), planned(opts))
+end
+
+--- The best voicing of `tones` (pitch classes or note names, root first).
+--- The options are `low` and `high` (48 and 84, numbers or note names),
+--- `count` (the number of voices, by default the number of tones) and
+--- `style` ("smooth"). `prev` and `next` are the pitches of the chords
+--- around it, to lead from and into. `bass` is the pitch class that must be
+--- the lowest. `center` is a pitch to stay near when there is no chord
+--- before. Nil when nothing fits the range. A pitch that is not a number or
+--- a note name is an error that names it.
+function M.voice(given: {Pitch}, options: Options): {integer}
+  local tones = classes(given)
+  local opts = planned(options)
+  local list = candidates(tones, opts)
   if #list == 0 and opts.bass then
     -- The same options without the bass.
-    list = M.candidates(tones, {low = opts.low, high = opts.high, count = opts.count, style = opts.style})
+    list = candidates(tones, {low = opts.low, high = opts.high, count = opts.count, style = opts.style})
   end
-  local center = opts.center or ((opts.low or 48) + (opts.high or 84)) / 2
+  local center = opts.center or (opts.low + opts.high) / 2
   local best: {integer}
   local cost: number
   for _, c in ipairs(list) do

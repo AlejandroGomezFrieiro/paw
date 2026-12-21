@@ -188,13 +188,22 @@ local function add_device(at: Adder, kind: string, opts?: types.DeviceOptions): 
   return id
 end
 
-local function import_clap(block: fmt.Node, d: Description, at: Adder, meta: M.Meta): integer, string
+--- A CLAP plugin with its state; with its defaults when the plugin refuses
+--- the state.
+local function import_clap(block: fmt.Node, d: Description, at: Adder, meta: M.Meta, notes: {string}): integer, string
   if not interop.installed(d.kind) then
     return nil, "not installed here"
   end
   local state_block = block:child("STATE")
-  local state = state_block and state_block:data()
-  local id, why = add_device(at, d.kind, {state = state ~= "" and state or nil})
+  local data = state_block and state_block:data()
+  local state = data ~= "" and data or nil
+  local id, why = add_device(at, d.kind, {state = state})
+  if not id and state then
+    id, why = add_device(at, d.kind)
+    if id then
+      notes[#notes + 1] = "state not carried over (the plugin did not accept the state), defaults used"
+    end
+  end
   if id then
     api.device_set(id, {meta = {rpp = meta}})
   end
@@ -270,7 +279,7 @@ function M.import(block: fmt.Node, part: integer, bypass: boolean, notes: {strin
   local at: Adder = {part = part, bypass = bypass}
   local meta: M.Meta = {header = block.tokens, quotes = block.quotes}
   if d.format == "CLAP" then
-    return import_clap(block, d, at, meta)
+    return import_clap(block, d, at, meta, notes)
   elseif d.format == "LV2" then
     return import_lv2(block, d, at, meta, notes)
   elseif d.format == "VST3" then

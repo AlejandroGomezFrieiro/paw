@@ -208,6 +208,103 @@ test("sampler: a file that is not there, or not an instrument, is said so in a l
   eq(text:find("junk", 1, true) ~= nil, true, "the file is named: " .. text)
 end)
 
+test("sampler: a load tells what the instrument does not play, with its file and line", function()
+  local part, device = sampler_part("basic.sfz")
+  if not part then return device end
+  local path = T.scratch .. "/muted.sfz"
+  T.write_file(
+    path,
+    "<control> set_cc11=127\n<region> sample=*sine amplitude=0 amplitude_oncc11=100\n<region> sample=*sine frobnicate=1 amplitude=0\n"
+  )
+  paw.cursor.set_part(part)
+  paw.ui.focus("arrange")
+  local before = #paw.ui.messages()
+  T.keys(":sampler.load " .. path .. "<CR>")
+  T.settle()
+  local silent = {}
+  for i = before + 1, #paw.ui.messages() do
+    local text = paw.ui.messages()[i].text
+    if text:find("makes no sound", 1, true) then silent[#silent + 1] = text end
+  end
+  eq(#silent, 1, "one message tells it: " .. table.concat(silent, " | "))
+  eq(
+    paw.ui.message and paw.ui.message.text,
+    "sampler: muted makes no sound: every region plays at amplitude 0, and no controller can raise it (:copen shows where)",
+    "the load says so"
+  )
+  local texts = {}
+  for i, e in ipairs(paw.qf.fed("sampler")) do
+    texts[i] = e.text
+  end
+  eq(
+    table.concat(texts, "\n"),
+    table.concat({
+      "Strings: muted makes no sound: every region plays at amplitude 0, and no controller can raise it",
+      "Strings: muted.sfz:3: unknown opcode `frobnicate`",
+      "Strings: muted.sfz:2: `amplitude=0` mutes 1 of 2 regions at every CC 11 value: remove `amplitude=0`, and `amplitude_oncc11` alone goes from silence to full",
+      "Strings: muted.sfz:3: `amplitude=0` mutes 1 of 2 regions",
+    }, "\n"),
+    "the problems list"
+  )
+end)
+
+test("sampler: :sampler.info names the controllers that the instrument follows", function()
+  local part, device = sampler_part("basic.sfz")
+  if not part then return device end
+  paw.cursor.set_part(part)
+  paw.ui.focus("arrange")
+  local rows = {
+    {
+      file = "<region> sample=*sine\n",
+      said = "follows only CC 7 volume, CC 10 pan, CC 11 expression and CC 64 sustain: the file sets no controller of its own",
+    },
+    {
+      file = "<region> sample=*sine cutoff=500 cutoff_oncc1=1200 amplitude_oncc11=100\n",
+      said = "follows CC 1 (cutoff), CC 11 (amplitude), and CC 7 volume, CC 10 pan, CC 11 expression and CC 64 sustain",
+    },
+  }
+  for i, row in ipairs(rows) do
+    local path = T.scratch .. "/follows" .. i .. ".sfz"
+    T.write_file(path, row.file)
+    sampler.load(device, path)
+    T.keys(":sampler.info<CR>")
+    local text = paw.ui.message and paw.ui.message.text or ""
+    eq(text:find(row.said, 1, true) ~= nil, true, "the line of the controllers in:\n" .. text)
+  end
+end)
+
+test("sampler: an instrument file that is gone at open fails the device until it is back", function()
+  local part, device = sampler_part("basic.sfz")
+  if not part then return device end
+  local apart = api.load_apart(true)
+  T.after(function() api.load_apart(apart) end)
+  local rows = { ":device.restart<CR>", ":sampler.load %s<CR>" }
+  for i, restart in ipairs(rows) do
+    local path = T.scratch .. "/gone" .. i .. ".sfz"
+    T.write_file(path, "<region> sample=*sine\n")
+    sampler.load(device, path)
+    local project = T.scratch .. "/gone-project" .. i
+    paw.project.save(project)
+    assert(os.remove(path))
+    paw.project.new()
+    paw.open(project)
+    local again = sampler.device_of(paw.parts()[1].id)
+    T.until_(function() return api.device_get(again).status == "failed" end, "the device fails")
+    local why = tostring(api.device_get(again).why)
+    eq(why:find(path, 1, true) ~= nil, true, "the reason names the file: " .. why)
+    local plugins = paw.qf.fed("plugins")
+    eq(#plugins, 1, "the problems list has it")
+    T.write_file(path, "<region> sample=*sine\n")
+    paw.cursor.set_part(paw.parts()[1])
+    paw.ui.focus("arrange")
+    T.keys(restart:format(path))
+    running(again)
+    eq(sampler.describe(again).name, "gone" .. i, "it loads again with " .. restart)
+    eq(#paw.qf.fed("plugins"), 0, "the problems list is empty again")
+    device = again
+  end
+end)
+
 test("sampler: an instrument heard in a trial is taken back without a trace", function()
   local part, device = sampler_part("basic.sfz")
   if not part then return device end

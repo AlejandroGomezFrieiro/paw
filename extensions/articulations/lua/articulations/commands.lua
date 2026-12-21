@@ -539,15 +539,24 @@ command("art.generate", function(ctx)
   local spec, stats
   if what == "" or what == "device" then
     if not part then fail("no part here") end
+    local described
     for _, id in ipairs(api.part_get(part).devices or {}) do
       local ok, answer = pcall(api.device_call, id, "describe")
       local d = ok and type(answer) == "string" and paw.json.decode(answer)
       if type(d) == "table" then
+        if d.name and d.name ~= "" and not d.error then described = described or d end
         spec, stats = gen.describe(d)
         if spec then break end
       end
     end
-    if not spec then
+    if not spec and described then
+      fail(
+        string.format(
+          "%s has one articulation and no keyswitches, so it needs no map: `:art.check` checks its range without one",
+          described.name
+        )
+      )
+    elseif not spec then
       fail("no device of the part describes its instrument: name a library, `art.generate /libs/Violins.sfz`")
     end
   else

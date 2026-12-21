@@ -75,7 +75,7 @@ Run `paw-sampler describe file.sfz`, which prints the description as JSON.
 | --- | --- |
 | `:sampler.part [file or words]` | adds a sampler part. With a file, it loads that file, and with words or with nothing it opens the instrument picker |
 | `:sampler.load [file or words]` | chooses the instrument of the sampler part at the cursor |
-| `:sampler.info` | tells you what the instrument is, including its range, its articulations with their codes and keyswitches, and what in the file does not play |
+| `:sampler.info` | tells you what the instrument is, including its range, its articulations with their codes and keyswitches, the controllers that it follows, and what in the file does not play |
 
 - The picker lists every `.sfz` and `.dspreset` under the folders in
   `paw.opt.sampler_libraries` and under `~/.local/share/paw/instruments`.
@@ -87,8 +87,12 @@ Run `paw-sampler describe file.sfz`, which prints the description as JSON.
 - A load is an edit, as the load of a preset is, and undo removes it. The
   project keeps the state of the plugin, which names the file and the
   parameters.
-- When the file is not found, the project keeps its path, and
-  `:sampler.info` tells you.
+- When a project opens and the file of an instrument is not there, the
+  sampler of the part fails, and the message line and the problems list
+  (`:copen`) give the path. Put the file back and type `:device.restart`,
+  or type `:sampler.load` with another file. The project keeps the path.
+- An instrument that cannot make a sound says so when it loads, and the
+  problems list tells why.
 
 The plugin has these parameters:
 
@@ -134,7 +138,10 @@ tells nothing, the articulation gets a custom code (classifications 1A to 1F, in
 | `ccs`, `keys` | labels |
 | `regions`, `samples`, `memory` (bytes), `load_ms` | the size and the load time |
 | `round_robin`, `release_triggers` | what the instrument uses |
-| `warnings`, `error` | what the player does not play, and errors |
+| `controllers` | `{ number, moves }`: each controller that the file makes the sound follow, and what it moves (`amplitude`, `cutoff`, `crossfade`, `choice` and others) |
+| `warnings` | `{ text, file?, line? }`: what the player does not play, and where the file writes it |
+| `silent` | why no note of the instrument can sound, or null |
+| `error` | why the file could not be read |
 | `params` | the parameters |
 
 `delay_ms` is how late the attack comes in the samples. The player measures it once for each sample, at the load, from the start of
@@ -152,20 +159,36 @@ that paw can play such notes earlier.
 **SFZ.** Headers `<control> <global> <master> <group> <region> <curve>`,
 with opcodes inherited down the chain. `#define`, `#include`, comments.
 
-| Kind | Opcodes |
-| --- | --- |
-| Mapping | `sample` (files and `*sine *saw *square *triangle *noise *silence`), `default_path`, `key lokey hikey lovel hivel lochan hichan`, `note_offset octave_offset`, `loccN hiccN`, `lorand hirand`, `seq_length seq_position` |
-| Keyswitches | `sw_lokey sw_hikey sw_last sw_lolast sw_hilast sw_default sw_label sw_down sw_up sw_previous` (not `sw_vel`) |
-| Triggers | `trigger` (`attack`, `release`, `release_key`, `first`, `legato`), `rt_decay` |
-| Pitch | `pitch_keycenter` (a key or `sample`), `pitch_keytrack tune transpose pitch_veltrack bend_up bend_down`, `pitcheg_*` |
-| The sample | `offset offset_random end delay loop_mode loop_start loop_end loop_crossfade`, and the loop and key of a WAV (`smpl`) |
-| Level | `volume amplitude pan width position amp_veltrack amp_velcurve_N ampeg_*` (with `vel2*`) |
-| Filter | `fil_type` (lpf/hpf 1p, 2p, 4p, bpf_2p, brf_2p) `cutoff resonance fil_keytrack fil_keycenter fil_veltrack fileg_*` |
-| Crossfades | `xfin_* xfout_*` by key, velocity and controller, `xf_keycurve xf_velcurve xf_cccurve` |
-| Controllers | `amplitude volume gain pan pitch tune cutoff resonance` with `_onccN` (or `_ccN`) and `_curveccN`. `set_ccN set_hdccN label_ccN label_keyN` |
-| Voices | `group off_by off_mode off_time polyphony note_polyphony` |
+| Kind | Opcodes | Values and limits |
+| --- | --- | --- |
+| Mapping | `sample default_path key lokey hikey lovel hivel lochan hichan note_offset octave_offset loccN hiccN lorand hirand seq_length seq_position` | `sample` names a file or a generator: `*sine *saw *square *triangle *noise *silence` |
+| Keyswitches | `sw_lokey sw_hikey sw_last sw_lolast sw_hilast sw_default sw_label sw_down sw_up sw_previous` | not `sw_vel` |
+| Triggers | `trigger rt_decay` | `trigger` is `attack`, `release`, `release_key`, `first` or `legato` |
+| Pitch | `pitch_keycenter pitch_keytrack tune transpose pitch_veltrack bend_up bend_down pitcheg_delay pitcheg_start pitcheg_attack pitcheg_hold pitcheg_decay pitcheg_sustain pitcheg_release pitcheg_depth` | `pitch_keycenter` is a key or `sample` |
+| The sample | `offset offset_random end delay loop_mode loop_start loop_end loop_crossfade` | the loop and the key of a WAV (`smpl`) too |
+| Level | `volume gain amplitude pan width position amp_veltrack amp_velcurve_N ampeg_delay ampeg_start ampeg_attack ampeg_hold ampeg_decay ampeg_sustain ampeg_release ampeg_vel2attack ampeg_vel2decay ampeg_vel2sustain ampeg_vel2release ampeg_dynamic` | `amplitude=0` mutes a region for good, see below |
+| Filter | `fil_type cutoff resonance fil_keytrack fil_keycenter fil_veltrack fileg_delay fileg_start fileg_attack fileg_hold fileg_decay fileg_sustain fileg_release fileg_depth` | `fil_type` is `lpf_1p`, `hpf_1p`, `lpf_2p`, `hpf_2p`, `lpf_4p`, `hpf_4p`, `bpf_2p` or `brf_2p` |
+| Crossfades | `xfin_lokey xfin_hikey xfout_lokey xfout_hikey xfin_lovel xfin_hivel xfout_lovel xfout_hivel xfin_loccN xfin_hiccN xfout_loccN xfout_hiccN xf_keycurve xf_velcurve xf_cccurve` | |
+| Controllers | `amplitude_onccN volume_onccN gain_onccN pan_onccN pitch_onccN tune_onccN cutoff_onccN resonance_onccN amplitude_curveccN volume_curveccN pan_curveccN pitch_curveccN cutoff_curveccN resonance_curveccN set_ccN set_hdccN label_ccN label_keyN` | `_ccN` is the same as `_onccN`. `set_ccN`, `set_hdccN`, `label_ccN` and `label_keyN` belong in `<control>`, and paw reads them in any header |
+| Voices | `group off_by off_mode off_time polyphony note_polyphony` | |
 
-paw puts other opcodes into `warnings`, and they are never errors.
+In the table, `N` is a number: `amplitude_oncc11` follows controller 11.
+A test of the player reads this table and loads each opcode in it.
+
+paw puts other opcodes into `warnings`, with the file and the line, and
+they are never errors. The problems list (`:copen`) shows the warnings of
+each sampler part as `Tuba: Tuba.sfz:12: unknown opcode`, and Enter there
+goes to the sampler of the part.
+
+The controllers of `amplitude` scale the level of a region, as in sfizz:
+`amplitude_oncc11=100` plays a region from silence at CC 11 = 0 to its
+full level at 127. They cannot raise a region whose `amplitude` is 0, so
+paw warns at the line when `amplitude=0` mutes regions, with the fix, and when no note of the
+instrument can sound at all.
+
+Every instrument follows CC 7 (volume), CC 10 (pan), CC 11 (expression)
+and CC 64 (the sustain pedal). `:sampler.info` names the other controllers
+that the file follows.
 
 **Decent Sampler.**
 

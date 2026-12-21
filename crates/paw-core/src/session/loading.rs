@@ -602,4 +602,25 @@ mod tests {
         assert!(!session.loads.loading(id), "made when its answer came");
         opener.join().unwrap();
     }
+
+    #[test]
+    fn a_device_made_in_the_process_whose_state_is_refused_fails_with_the_words_of_the_plugin() {
+        use super::super::PresetLoad;
+        use super::super::fake_plugin::{REFUSED, REFUSED_WORDS, held, setup};
+        let mut setup = setup();
+        let id = setup.id;
+        let session = &mut setup.session;
+        session.device_load(id, PresetLoad { state: held(REFUSED), ..Default::default() }).unwrap();
+        let restarted = session.device_restart(id).map_err(|e| e.to_string());
+        let words = session.loads.failure(id).map(|f| f.words.clone());
+        let want = format!("could not restore its state: {REFUSED_WORDS}");
+        assert_eq!(words.as_deref(), Some(want.as_str()), "the device failed, with the words of the plugin");
+        assert!(!session.host.live.contains_key(&id), "and it does not run");
+        assert!(restarted.is_err_and(|e| e.contains(REFUSED_WORDS)), "the restart says why");
+        let kept = session.doc.project.device(id).and_then(|d| d.state.clone());
+        assert_eq!(kept, held(REFUSED), "the project keeps the state");
+        session.device_load(id, PresetLoad { state: held(7), ..Default::default() }).unwrap();
+        session.device_restart(id).unwrap();
+        assert!(session.host.live.contains_key(&id) && session.loads.failure(id).is_none(), "a state it takes starts it again");
+    }
 }

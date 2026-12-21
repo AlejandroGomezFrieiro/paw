@@ -5,9 +5,10 @@
 
 use crate::engine::Program;
 use crate::m2;
-use crate::model::{Instrument, Trigger};
+use crate::model::{Instrument, Trigger, Warning};
 use crate::params::{PARAMS, to_text};
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub fn instrument(inst: &Instrument) -> Value {
     let range = inst.range().map_or(Value::Null, |(lo, hi)| json!([lo, hi]));
@@ -48,8 +49,39 @@ pub fn instrument(inst: &Instrument) -> Value {
         "regions": inst.regions.len(),
         "round_robin": inst.regions.iter().map(|r| r.seq_length).max().unwrap_or(1),
         "release_triggers": inst.regions.iter().filter(|r| matches!(r.trigger, crate::model::Trigger::Release | crate::model::Trigger::ReleaseKey)).count(),
-        "warnings": inst.warnings,
+        "controllers": controllers(inst),
+        "warnings": inst.warnings.iter().map(warning).collect::<Vec<Value>>(),
+        "silent": inst.silence(),
     })
+}
+
+/// The controllers that the file makes the sound follow, as `{ number,
+/// moves }` by number: what each changes (`volume`, `cutoff`, ...),
+/// `crossfade` for a crossfade and `choice` for the regions that it chooses.
+fn controllers(inst: &Instrument) -> Vec<Value> {
+    let mut moves: BTreeMap<u8, BTreeSet<&'static str>> = BTreeMap::new();
+    for r in &inst.regions {
+        for m in &r.mods {
+            moves.entry(m.cc).or_default().insert(m.target.word());
+        }
+        for (cc, _) in &r.xf_cc {
+            moves.entry(*cc).or_default().insert("crossfade");
+        }
+        for range in &r.cc_ranges {
+            moves.entry(range.cc).or_default().insert("choice");
+        }
+    }
+    moves.into_iter().map(|(number, words)| json!({ "number": number, "moves": words })).collect()
+}
+
+/// A warning as `{ text, file?, line? }`.
+fn warning(w: &Warning) -> Value {
+    let mut v = json!({ "text": w.text });
+    if let Some(place) = &w.place {
+        v["file"] = json!(place.file.to_string_lossy());
+        v["line"] = json!(place.line);
+    }
+    v
 }
 
 /// The whole answer: the instrument as loaded (with its samples and how
@@ -103,5 +135,42 @@ fn delays(p: &Program, v: &mut Value) {
         };
         let d: Vec<f64> = (0..inst.regions.len()).filter(|&i| plays(&inst.regions[i])).map(|i| p.onset(i)).collect();
         v["articulations"][a]["delay_ms"] = json!(median(d));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{CcMod, CcRange, Fade, Place, Region, Target};
+
+    #[test]
+    fn the_description_tells_what_the_instrument_follows_and_cannot_play() {
+        let volume = CcMod { cc: 1, target: Target::Volume, depth: 12.0, curve: None };
+        let cutoff = CcMod { cc: 1, target: Target::Cutoff, depth: 4200.0, curve: None };
+        let fade = Fade { lo: 0.0, hi: 1.0, out: false };
+        let region = Region {
+            amplitude: 0.0,
+            mods: vec![volume, cutoff],
+            xf_cc: vec![(11, fade)],
+            cc_ranges: vec![CcRange { cc: 64, lo: 0.0, hi: 0.5 }],
+            ..Region::default()
+        };
+        let place = Some(Place { file: "/lib/Tuba.sfz".into(), line: 3 });
+        let inst = Instrument {
+            regions: vec![region],
+            warnings: vec![Warning { text: "`amplitude=0` mutes 1 of 1 regions".into(), place }],
+            ..Instrument::default()
+        };
+        let v = instrument(&inst);
+        assert_eq!(
+            v["controllers"],
+            json!([
+                { "number": 1, "moves": ["cutoff", "volume"] },
+                { "number": 11, "moves": ["crossfade"] },
+                { "number": 64, "moves": ["choice"] },
+            ])
+        );
+        assert_eq!(v["warnings"], json!([{ "text": "`amplitude=0` mutes 1 of 1 regions", "file": "/lib/Tuba.sfz", "line": 3 }]));
+        assert_eq!(v["silent"], "every region plays at amplitude 0, and no controller can raise it");
     }
 }

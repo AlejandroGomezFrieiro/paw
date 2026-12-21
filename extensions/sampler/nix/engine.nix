@@ -33,6 +33,11 @@ craneLib.buildPackage (withDeps // {
     });
     tests = craneLib.cargoTest (withDeps // {
       doInstallCargoArtifacts = false;
+      /**
+        A test reads the table of opcodes of the extension's README, which
+        is one folder above the crate.
+      */
+      preCheck = "cp ${../README.md} ../README.md";
     });
   };
   postInstall = ''

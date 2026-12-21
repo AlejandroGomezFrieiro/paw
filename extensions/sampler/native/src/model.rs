@@ -133,6 +133,20 @@ pub enum Target {
     Resonance,
 }
 
+impl Target {
+    /// The word for what it changes, as `describe` gives it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Target::Amplitude => "amplitude",
+            Target::Volume => "volume",
+            Target::Pan => "pan",
+            Target::Pitch => "pitch",
+            Target::Cutoff => "cutoff",
+            Target::Resonance => "resonance",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct CcMod {
     pub cc: u8,
@@ -298,6 +312,14 @@ pub struct Region {
     pub note_polyphony: Option<u32>,
 }
 
+impl Region {
+    /// Whether its gain is 0 before any controller: the controllers of
+    /// `amplitude` scale the gain, so they cannot raise it.
+    pub fn is_muted(&self) -> bool {
+        self.amplitude.abs() < f32::EPSILON
+    }
+}
+
 impl Default for Region {
     fn default() -> Self {
         Region {
@@ -446,7 +468,23 @@ pub struct Instrument {
     pub cc_labels: Vec<(u8, String)>,
     pub key_labels: Vec<(u8, String)>,
     /// What the reader did not understand (unknown opcodes, missing files).
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Warning>,
+}
+
+/// A line of an instrument's files.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Place {
+    pub file: PathBuf,
+    /// The first line is 1.
+    pub line: u32,
+}
+
+/// Something of the instrument that the player does not play as written,
+/// and where it is written when the reader knows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Warning {
+    pub text: String,
+    pub place: Option<Place>,
 }
 
 impl Instrument {
@@ -473,9 +511,26 @@ impl Instrument {
     }
 
     pub fn warn(&mut self, message: impl Into<String>) {
-        let message = message.into();
-        if self.warnings.len() < 200 && !self.warnings.contains(&message) {
-            self.warnings.push(message);
+        self.warn_at(message, None);
+    }
+
+    /// Keeps the first place of each text: a text that every region gives
+    /// is one warning.
+    pub fn warn_at(&mut self, message: impl Into<String>, place: Option<Place>) {
+        let text = message.into();
+        if self.warnings.len() < 200 && !self.warnings.iter().any(|w| w.text == text) {
+            self.warnings.push(Warning { text, place });
         }
+    }
+
+    /// Why no note of the instrument can sound, or None when one can.
+    pub fn silence(&self) -> Option<&'static str> {
+        if self.regions.is_empty() {
+            return Some("it has no region that plays");
+        }
+        self.regions
+            .iter()
+            .all(Region::is_muted)
+            .then_some("every region plays at amplitude 0, and no controller can raise it")
     }
 }
