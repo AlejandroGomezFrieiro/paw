@@ -16,7 +16,6 @@ require("articulations.linked")
 -- extension is loaded, before or after this one (its manifest: optional).
 require("articulations.notation")
 
--- `:checkhealth articulations`: the maps that do not read, and the user's maps that hide a bundled one.
 paw.health.register("articulations", function(h)
   local maps = require("articulations.maps")
   maps.forget()

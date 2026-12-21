@@ -48,30 +48,30 @@ local function loaded(d)
   if warning then paw.notify(warning, "warn") end
 end
 
---- Name another file in the saved state of a sampler that did not load,
---- and start it again: it has no plugin to load the file into.
-local function load_failed(device, path)
-  local ok, text = pcall(function() return paw.bytes.unbase64(api.device_state(device)) end)
-  local state = ok and paw.json.decode(text) or {}
-  local saved = { version = 1, instrument = path, params = type(state) == "table" and state.params or {} }
+--- Name the instrument file in the saved state of a sampler that has no
+--- plugin yet, because it still loads or did not load, and start it again.
+--- The state is part of the project: the plugin takes it when it loads, and
+--- the edit is part of the step of the command.
+local function name_instrument(device, path)
+  local saved = { version = 1, instrument = path, params = {} }
   local name = path:match("([^/]+)$"):gsub("%.[%w]+$", "")
-  api.device_load(device, { name = name, state = paw.bytes.base64(paw.json.encode(saved)) })
+  api.device_load(device, {
+    name = name,
+    state = paw.bytes.base64(paw.json.encode(saved)),
+    params = api.device_get(device).params,
+  })
   api.device_restart(device)
-  paw.notify("sampler: " .. name .. " loads in the background")
 end
-
---- The instrument file that each sampler which still loads takes when it is
---- ready: `{ path, step }`, `step` the undo step of the action that asked.
-local waiting = {}
 
 local function load(device, path)
   local status = api.device_get(device, "status")
-  if status == "failed" then return load_failed(device, path) end
-  if status == "loading" then
-    local asked = { path = path }
-    waiting[device] = asked
-    paw.defer(function() asked.step = api.undo_current() end, 0)
-    return paw.notify("sampler: " .. path:match("([^/]+)$") .. " loads when the sampler is ready")
+  if status == "loading" or status == "failed" then
+    name_instrument(device, path)
+    local file = path:match("([^/]+)$")
+    return paw.notify(
+      status == "loading" and ("sampler: " .. file .. " loads when the sampler is ready")
+        or ("sampler: the sampler starts again with " .. file)
+    )
   end
   local d, err = sampler.load(device, path)
   if not d then return paw.notify("sampler: " .. tostring(err), "error") end
@@ -233,27 +233,11 @@ paw.qf.source("sampler", function()
   return out
 end)
 
---- Give a sampler that has loaded, or failed to, the file that waits for
---- it, as a part of the step that asked when nothing else came after it.
-local function load_waiting(id)
-  local asked = waiting[id]
-  if not asked then return false end
-  waiting[id] = nil
-  if asked.step and asked.step == api.undo_current() then api.undo_join(asked.step) end
-  load(id, asked.path)
-  return true
-end
-
-paw.on("device.stopped", function(e)
-  if e and waiting[e.id] then load_waiting(e.id) end
-end)
-
 paw.on("device.ready", function(e)
   local id = e and e.id
   local ok, d = pcall(api.device_get, id)
   if not ok or d.kind ~= sampler.KIND then return end
   paw.qf.changed("sampler")
-  if load_waiting(id) then return end
   local described = sampler.describe(id)
   if described and described.silent then
     paw.notify(

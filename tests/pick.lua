@@ -456,3 +456,19 @@ T.test("the device picker names a plugin file that did not load, with the reason
   assert(paw.ui.message.text:find("Guitarcatcher did not load: ", 1, true) == 1, paw.ui.message.text)
   eq(#paw.parts()[#paw.parts()]:devices(), 0, "no device is added")
 end)
+
+T.test("a failed plugin that a rescan no longer finds leaves the device picker", function()
+  T.start()
+  local dir = T.scratch .. "/rescanned-plugins"
+  os.execute("mkdir -p '" .. dir .. "'")
+  local file = dir .. "/Stompbox.vst3"
+  T.write_file(file, "not a plugin")
+  paw.emit(paw.plugins.scanned, { notes = { file .. ": no class" } })
+  T.keys("<Space>daStompbox")
+  T.until_(function() return #paw.pick.state().matches == 1 end, "the failed file to be listed")
+  T.keys("<Esc><Esc>")
+  paw.emit(paw.plugins.scanned, { notes = {}, name = "Stompbox.vst3" })
+  T.keys("<Space>daStompbox")
+  eq(#paw.pick.state().matches, 0, "the old failure is gone")
+  T.keys("<Esc><Esc>")
+end)

@@ -852,7 +852,6 @@ function M.rank(info: DeviceInfo, query: string, line?: string, wanted?: string)
     end
   end
   local rest = table.concat(words, " ")
-  -- A plugin that did not load shows only to who asks for it, below each device.
   if info.failed then
     local matched = rest ~= "" and paw.pick.match(rest, info.name)
     return matched and matched - 1000000 or nil

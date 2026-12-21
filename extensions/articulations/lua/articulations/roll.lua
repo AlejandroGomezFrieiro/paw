@@ -154,11 +154,13 @@ roll.band("articulations", 10, {
 
 --- What the part sends for the articulation `a`: the line of its downgrade
 --- map (in paw's key names), and ", key N" for the keyswitches in that line.
+--- With no entry in the downgrade map, the map's own line and no key.
 local function sent_of(part, a)
   local sends = art.attr_map(part)
   local entry = sends and sends.arts and sends.arts[a.code]
   if type(entry) == "table" then entry = entry.out end
-  local out = entry or a.send or a.out
+  if not entry then return a.send or a.out, "" end
+  local out = entry
   local keys = {}
   for _, e in ipairs(art.maps.events(out) or {}) do
     if e.type == "note" or e.type == "hold" then keys[#keys + 1] = e.key end

@@ -207,11 +207,14 @@ The id of a map is its path there without `.art.toml`
 (`examples/violin-section`). `:art.map` takes an id, the end of an id, a
 name or a file.
 
-A map of your own in `~/.config/paw/articulations` can have the same file name
-as a map that an extension ships. paw then uses yours. `K` on a note,
-`:art.map`, `:art.maps` and `:checkhealth articulations` name both files, so
-you can tell which one plays. Delete or rename your copy to use the bundled
-map, and bind the part again with `:art.map`.
+A map of your own in `~/.config/paw/articulations` can name the same
+instrument as a map that an extension ships. paw looks in your folder first, so
+yours plays, also when you rename the file. `:art.map` says where the map of the
+part is from, and `:art.maps` marks that map with `>`. When the file names are
+the same, `K` on a note, `:art.map`, `:art.maps` and
+`:checkhealth articulations` also name both files. To use the bundled map
+again, move your copy out of the folder, and then type `:art.map` with the id of
+the bundled map.
 
 ### Delays
 

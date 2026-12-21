@@ -67,17 +67,15 @@ local function kept_state(): PawState
 end
 
 --- The plugin files that a scan could not use, by path: what the device
---- picker says of a name that no device has.
+--- picker says of a name that no device has. A scan with no directory names
+--- each failure there is, a scan of one directory only those under it.
 local failed: {string: DeviceInfo} = {}
 
 paw.on(
   paw.plugins.scanned,
   function(scan: PluginsModule.Scanned)
-    for path, info in pairs(failed) do
-      local again = scan.dir and path:sub(1, #scan.dir + 1) == scan.dir .. "/"
-        or scan.name and info.name:lower():find(scan.name:lower(), 1, true) ~= nil
-        or not scan.dir and not scan.name
-      if again then
+    for path in pairs(failed) do
+      if not scan.dir or path:sub(1, #scan.dir + 1) == scan.dir .. "/" then
         failed[path] = nil
       end
     end
@@ -877,7 +875,6 @@ local function make(pick: Pick): Sources
       wanted = paw.fx.preferred(paw.cursor.part_id())
       local out = paw.fx.device_list(wanted)
       for path, info in pairs(failed) do
-        -- A file that is gone, or whose folder an extension took away, fails no more.
         if api.fs_exists(path) then
           out[#out + 1] = info
         end
