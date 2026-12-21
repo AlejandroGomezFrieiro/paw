@@ -321,9 +321,10 @@ The limits page lists what paw does not do, and the known limits of what it does
     envelope times and offsets, and smoothing for each controller
     (`_smoothccN`). The problems list names each opcode that it does not
     play, with its file and line.
-  - `amplitude=0` mutes a region for good, as in sfizz: the controllers
-    of `amplitude` scale the level and cannot raise it from 0. paw warns
-    when it mutes regions.
+  - `amplitude=0` with no controller of the amplitude mutes a region for
+    good, and paw warns at its line. With a controller (`amplitude_onccN`),
+    the controller sets the level from silence instead: unlike sfizz, which
+    multiplies, paw gives the base of 0 way to the default.
   - It does not play these parts of Decent Sampler: effects, modulators,
     buses, glide, `legatoInterval` and oscillators.
   - It does not read SoundFont 2, folders of samples or `.dslibrary`
