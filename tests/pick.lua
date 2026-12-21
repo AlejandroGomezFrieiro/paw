@@ -449,8 +449,8 @@ T.test("the device picker names a plugin file that did not load, with the reason
   paw.plugins.add_dir(dir, "stubs")
   T.after(function() paw.plugins.remove_dir(dir) end)
   T.keys("<Space>daGuitarcatcher")
-  T.until_(function() return #paw.pick.state().lines == 1 end, "the failed file to be listed")
-  local line = paw.pick.state().lines[1]
+  T.until_(function() return #paw.pick.state().matches == 1 end, "the failed file to be listed")
+  local line = paw.pick.state().matches[1]
   assert(line:find("Guitarcatcher.*vst3 did not load: %S"), line)
   T.keys("<CR>")
   assert(paw.ui.message.text:find("Guitarcatcher did not load: ", 1, true) == 1, paw.ui.message.text)

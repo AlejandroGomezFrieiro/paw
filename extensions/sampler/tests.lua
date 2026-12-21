@@ -310,12 +310,27 @@ test("sampler: :sampler.part with a file loads it once the sampler is ready, as 
   fresh()
   local apart = api.load_apart(true)
   T.after(function() api.load_apart(apart) end)
+  local probe = paw.add_part({ name = "Probe" }):add_device(s.KIND)
+  if api.device_get(probe.id).status ~= "loading" then
+    return "plugins load in paw's own process in this run: use suite.sh plugins"
+  end
+  fresh()
   local parts = #paw.parts()
+  local from = T.message_mark()
   T.keys(":sampler.part " .. dir .. "/basic.sfz<CR>")
   local device = s.device_of(paw.parts()[#paw.parts()].id)
-  eq(api.device_get(device).status, "loading", "the sampler is not ready when the command runs")
   T.until_(function() return (s.describe(device) or {}).name == "basic" end, "the file to load")
-  eq(paw.ui.message.text:find("sampler: basic", 1, true), 1, "it says what loaded: " .. paw.ui.message.text)
+  local said = {}
+  for _, m in ipairs(T.messages_since(from)) do
+    said[#said + 1] = m.text
+  end
+  local text = table.concat(said, "\n")
+  eq(
+    text:find("basic.sfz loads when the sampler is ready", 1, true) ~= nil,
+    true,
+    "it was not ready at first: " .. text
+  )
+  eq(text:find("sampler: basic · SFZ", 1, true) ~= nil, true, "it says what loaded: " .. text)
   T.keys("u")
   eq(#paw.parts(), parts, "one undo takes back the part and its instrument")
 end)
