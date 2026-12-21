@@ -76,7 +76,7 @@
       # The fuzz crate and the harness of the Lua suite are workspace
       # members: their manifests and code. Of the fuzz crate, its targets,
       # not its seeds.
-      cargoFiles = lib.fileset.unions [./Cargo.toml ./clippy.toml ./Cargo.lock ./.cargo ./crates ./runtime ./fuzz/Cargo.toml ./fuzz/fuzz_targets ./tests/harness ./tests/render-gate/folders];
+      cargoFiles = lib.fileset.unions [./Cargo.toml ./clippy.toml ./Cargo.lock ./.cargo ./crates ./runtime ./extensions/doctor/lua ./extensions/doctor/shell.lua ./fuzz/Cargo.toml ./fuzz/fuzz_targets ./tests/harness ./tests/render-gate/folders];
       src = lib.fileset.toSource {
         root = ./.;
         fileset = cargoFiles;

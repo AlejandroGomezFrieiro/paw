@@ -361,7 +361,8 @@ pub(crate) struct Attach {
     pub listen_audio_to: Option<PathBuf>,
 }
 
-/// `paw doctor [options]`: the options of `paw` too.
+/// `paw doctor [options]`: the options of `paw` too. It opens a sound
+/// device only when an option asks for one ([`Doctor::devices`]).
 #[derive(Args, Debug)]
 pub(crate) struct Doctor {
     #[command(flatten)]
@@ -375,9 +376,35 @@ pub(crate) struct Doctor {
     /// Only these checks (comma separated)
     #[arg(long, value_name = "IDS")]
     pub only: Option<String>,
-    /// Let the recording check record from the input device with nobody there
+    /// Open the sound devices, the input too, and let the recording check
+    /// record from the input with nobody there (without it, and without
+    /// --audio, --output or --input, the doctor opens no sound device)
     #[arg(long)]
     pub record: bool,
+}
+
+/// The sound devices that `paw doctor` opens: only what its options ask
+/// for, so that a report never opens a device, and a microphone least of
+/// all, that the user did not name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DoctorDevices {
+    /// No option asks for a device: the null backend.
+    None,
+    /// `--audio` or `--output`: the output device, not the input.
+    Output,
+    /// `--record` or `--input`: the output and the input devices.
+    OutputAndInput,
+}
+
+impl DoctorDevices {
+    /// The word for the script of the doctor (`--devices=`).
+    fn word(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Output => "output",
+            Self::OutputAndInput => "all",
+        }
+    }
 }
 
 impl Doctor {
@@ -394,7 +421,19 @@ impl Doctor {
         if self.record {
             own.push("--record=yes".to_owned());
         }
+        own.push(format!("--devices={}", self.devices().word()));
         own
+    }
+
+    /// The sound devices that the options ask for.
+    pub(crate) fn devices(&self) -> DoctorDevices {
+        if self.record || self.run.input.is_some() {
+            DoctorDevices::OutputAndInput
+        } else if self.run.audio.is_some() || self.run.output.is_some() {
+            DoctorDevices::Output
+        } else {
+            DoctorDevices::None
+        }
     }
 }
 

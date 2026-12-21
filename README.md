@@ -42,8 +42,8 @@ builds paw from source, which takes several minutes.
 When you finish, you can [make your first song](docs/tutorials/make-music/README.md)
 in five lessons. To install paw, see
 [How to install paw](docs/how-to/install-paw.md). If you hear no sound, run
-`nix run . -- doctor`, which checks your sound devices, MIDI ports and
-plugins.
+`nix run . -- doctor --audio auto`, which checks your sound output, MIDI
+ports and plugins.
 
 > [!NOTE]
 > paw is a personal project that one person made for their own music, and

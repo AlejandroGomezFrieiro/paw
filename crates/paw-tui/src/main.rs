@@ -2,6 +2,7 @@
 //! a script, or to talk to an instance that is already running.
 
 mod args;
+mod doctor;
 mod graphics;
 mod host;
 mod lang;
@@ -16,14 +17,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Result, bail};
-use args::{Cli, ClipCommand, Command};
+use args::{Cli, ClipCommand, Command, DoctorDevices};
 use clap::Parser;
 use paw_core::{Kernel, KernelOpts, logging, rpc, startuptime};
 use paw_engine::backend::{BackendChoice, BackendOptions};
 // The terminal's keys; terminal.rs reads them as `crate::keys`.
 use paw_tui::keys;
 
-use host::{LogStart, bundle_dir, capture_output, config_dir, dirs, doctor_script, home_dir, say, start_log};
+use host::{LogStart, bundle_dir, capture_output, config_dir, dirs, home_dir, say, start_log};
 use panics::{give_back_on_panic, install_log_hook, install_safety_copy_hook};
 use remote::{attach, ctl, join_running};
 use tools::{ChainRequest, chain_tool, clip_cat};
@@ -73,11 +74,19 @@ enum Start {
 enum Purpose {
     /// A session, or a script (`-l`).
     Session,
-    /// `paw doctor`: its script, with the audio device of the machine.
-    Doctor,
+    /// `paw doctor`: its script, with the sound devices that its options
+    /// ask for.
+    Doctor(DoctorRun),
     /// A verb of `paw chain`: it runs as a script does, with no terminal,
     /// socket or sound, and the program ends after it.
     Chain(ChainJob),
+}
+
+/// What `paw doctor` runs, and the sound devices that it opens.
+#[derive(Clone, PartialEq, Eq)]
+struct DoctorRun {
+    script: doctor::Script,
+    devices: DoctorDevices,
 }
 
 /// What a verb of `paw chain` does after the start.
@@ -129,11 +138,11 @@ fn dispatch(cli: Cli) -> Result<Start> {
         Some(Command::PluginScan(raw)) => Start::Done(plugins::scan(&raw.args)),
         Some(Command::Doctor(doctor)) => {
             let own = doctor.script_args();
+            let devices = doctor.devices();
+            let script = doctor::Script::find();
             let mut run = doctor.run;
-            run.script = std::iter::once(doctor_script()?.to_string_lossy().into_owned())
-                .chain(own)
-                .collect();
-            Start::Kernel(Box::new(run), Purpose::Doctor)
+            run.script = std::iter::once(script.name()).chain(own).collect();
+            Start::Kernel(Box::new(run), Purpose::Doctor(DoctorRun { script, devices }))
         }
     })
 }
@@ -301,8 +310,7 @@ fn run() -> Result<i32> {
     }
     let script = args.script_path();
     let script_args = args.script_args();
-    // The schema needs no terminal, socket or sound: it starts as a script does.
-    let scripted = script.is_some() || matches!(purpose, Purpose::Chain(_));
+    let scripted = is_scripted(&args, &purpose);
     let terminal = !scripted && !args.headless;
     if join_running(&args, scripted)? {
         return Ok(0);
@@ -319,12 +327,6 @@ fn run() -> Result<i32> {
     // SAFETY: Still before any thread starts, as above.
     unsafe { give_socket_to_programs(socket.as_deref()) };
 
-    // A script only makes sound if it asks for a device.
-    let backend = match args.audio.as_deref() {
-        Some(word) => BackendChoice::from(word),
-        None if scripted && purpose != Purpose::Doctor => BackendChoice::Null,
-        None => BackendChoice::Auto,
-    };
     // What plugins print while the scan loads them goes to the log, as it
     // does once the terminal shows paw.
     let no_log = if terminal { capture_output(LogStart::Empty) } else { None };
@@ -332,15 +334,7 @@ fn run() -> Result<i32> {
     startuptime::event(if args.no_plugins { "devices" } else { "devices, the plugin scan" });
     let mut kernel = Kernel::new(KernelOpts {
         registry,
-        backend: BackendOptions {
-            backend,
-            sample_rate: args.rate,
-            buffer_size: args.buffer,
-            input: !args.no_input,
-            output_device: args.output.clone(),
-            input_device: args.input.clone(),
-            test_input: None,
-        },
+        backend: backend_options(&args, &purpose, scripted),
         config_dir: args.config.clone().unwrap_or_else(config_dir),
         runtime_dir: args.runtime.clone().or_else(|| std::env::var_os("PAW_RUNTIME").map(PathBuf::from)),
         home: home_dir(),
@@ -397,12 +391,48 @@ fn run() -> Result<i32> {
     let _server = serve_listeners(&args, scripted, &mut kernel)?;
     startuptime::event("plugin notes, control socket");
     open_and_feed(&args, &mut kernel)?;
+    if let Purpose::Doctor(doctor) = &purpose {
+        kernel.startup_done("the doctor starts");
+        doctor.script.run(&mut kernel, script_args)?;
+        return Ok(kernel.exit_code().unwrap_or(0));
+    }
     if let Some(script) = &script {
         kernel.startup_done("the script starts");
         kernel.run_file(script, script_args)?;
         return Ok(kernel.exit_code().unwrap_or(0));
     }
     kernel.run()
+}
+
+/// Whether the kernel runs a script with no terminal and no socket: `-l`,
+/// `paw doctor`, or a verb of `paw chain`.
+fn is_scripted(args: &args::Run, purpose: &Purpose) -> bool {
+    args.script_path().is_some() || matches!(purpose, Purpose::Chain(_))
+}
+
+/// The sound system and the devices to open. A session opens the
+/// devices of the machine. A script and a verb of `paw chain` open none
+/// unless `--audio` names a sound system. `paw doctor` opens only the
+/// devices that its options ask for ([`DoctorDevices`]).
+fn backend_options(args: &args::Run, purpose: &Purpose, scripted: bool) -> BackendOptions {
+    let asked = args.audio.as_deref().map(BackendChoice::from);
+    let (backend, input) = match purpose {
+        Purpose::Doctor(DoctorRun { devices: DoctorDevices::None, .. }) => (BackendChoice::Null, false),
+        Purpose::Doctor(DoctorRun { devices: DoctorDevices::Output, .. }) => (asked.unwrap_or_default(), false),
+        Purpose::Session | Purpose::Chain(_) if scripted => (asked.unwrap_or(BackendChoice::Null), true),
+        Purpose::Doctor(DoctorRun { devices: DoctorDevices::OutputAndInput, .. }) | Purpose::Session | Purpose::Chain(_) => {
+            (asked.unwrap_or_default(), true)
+        }
+    };
+    BackendOptions {
+        backend,
+        sample_rate: args.rate,
+        buffer_size: args.buffer,
+        input: input && !args.no_input,
+        output_device: args.output.clone(),
+        input_device: args.input.clone(),
+        test_input: None,
+    }
 }
 
 /// Run a verb of `paw chain` in the kernel, with the project of `args`
@@ -429,6 +459,38 @@ fn main() -> ExitCode {
                 say(&format!("the log has the whole error: {}", log.display()));
             }
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The sound system and whether the input opens, for a command line.
+    fn sound(line: &[&str]) -> (BackendChoice, bool) {
+        let cli = Cli::try_parse_from(line).expect("a command line of paw");
+        let Ok(Start::Kernel(args, purpose)) = dispatch(cli) else { panic!("{line:?} starts no kernel") };
+        let options = backend_options(&args, &purpose, is_scripted(&args, &purpose));
+        (options.backend, options.input)
+    }
+
+    #[test]
+    fn a_command_line_opens_only_the_sound_devices_that_it_asks_for() {
+        let host = |name: &str| BackendChoice::Host(name.to_owned());
+        let rows: [(&[&str], (BackendChoice, bool)); 9] = [
+            (&["paw"], (BackendChoice::Auto, true)),
+            (&["paw", "--no-input"], (BackendChoice::Auto, false)),
+            (&["paw", "-l", "script.lua"], (BackendChoice::Null, true)),
+            (&["paw", "doctor"], (BackendChoice::Null, false)),
+            (&["paw", "doctor", "--only", "system,midi"], (BackendChoice::Null, false)),
+            (&["paw", "doctor", "--audio", "pipewire"], (host("pipewire"), false)),
+            (&["paw", "doctor", "--output", "USB"], (BackendChoice::Auto, false)),
+            (&["paw", "doctor", "--input", "USB"], (BackendChoice::Auto, true)),
+            (&["paw", "doctor", "--record"], (BackendChoice::Auto, true)),
+        ];
+        for (line, want) in rows {
+            assert_eq!(sound(line), want, "{line:?}");
         }
     }
 }

@@ -34,6 +34,7 @@ local type FoldsModule = require("paw.folds")
 local type RolesModule = require("paw.roles")
 local type FrontendModule = require("paw.frontend")
 local type PartcolumnModule = require("paw.partcolumn")
+local type AutosaveModule = require("paw.autosave")
 local type NestModule = require("paw.nest")
 local type RulerModule = require("paw.ruler")
 local type Buf = contracts.Buf
@@ -1737,23 +1738,9 @@ local record WelcomeRow
   text: string
 end
 
---- What a new project shows in place of parts: how to begin.
-local function welcome(buf: Buf)
-  local lines: {{string, string}} = {
-    {"o", "add a part"},
-    {"a", "put an instrument on it"},
-    {"i<CR>", "enter notes: a clip opens to draw them (i alone: insert mode)"},
-    {"then I", "play them on a MIDI keyboard (step input)"},
-    {paw.keymap.hint_key("<leader><Space>"), "play, and stop"},
-    {paw.keymap.hint_key("<leader>f:"), "find any command"},
-    {"?", "every key that works where you are"},
-    {":", "run a command by name"},
-    {":help", "the manual, inside the program"},
-  }
-  if paw.commands.get("tutor") then
-    lines[#lines + 1] = {":tutor", "take the course, ten minutes a lesson"}
-  end
-  local intro = "Everything is driven from the keyboard. To begin:"
+--- A page in place of parts: a title, a text under it, and lines of a key
+--- and what it does.
+local function key_page(buf: Buf, title: string, title_style: string, intro: string, lines: {{string, string}})
   -- The key column is as wide as the widest key: a key comes from the
   -- user's mappings (the leader, for example), so it has no fixed width.
   local key_width, text_width = 0, 0
@@ -1763,7 +1750,7 @@ local function welcome(buf: Buf)
   end
   -- The block is in the middle when it fits, else at the left edge.
   local gap = 3
-  local block = math.max(api.str_width(intro), 2 + key_width + gap + text_width)
+  local block = math.max(api.str_width(intro), api.str_width(title), 2 + key_width + gap + text_width)
   local x = math.max(1, (buf.width - block) // 2)
   local text_x = x + 2 + key_width + gap
   -- Too little room right of the keys: each description goes under its key.
@@ -1785,17 +1772,21 @@ local function welcome(buf: Buf)
       rows[#rows + 1] = {key = beside and i == 1 and line[1] or nil, text = part}
     end
   end
+  local title_rows = util.wrap(title, math.max(1, buf.width - 1 - x))
   local intro_rows = util.wrap(intro, math.max(1, buf.width - 1 - x))
 
   -- One plain ground, so that the rule between the part headers and the
   -- lanes does not cut through the text.
   buf:fill(0, 0, buf.width, buf.height, " ", "Normal")
-  local y = math.max(1, (buf.height - #rows - #intro_rows - 2) // 2)
-  buf:text(x, y, "A new project", "WelcomeTitle")
-  for i, part in ipairs(intro_rows) do
-    buf:text(x, y + i, part, "Dim")
+  local y = math.max(1, (buf.height - #rows - #title_rows - #intro_rows - 1) // 2)
+  for i, part in ipairs(title_rows) do
+    buf:text(x, y + i - 1, part, title_style)
   end
-  y = y + #intro_rows + 2
+  y = y + #title_rows
+  for i, part in ipairs(intro_rows) do
+    buf:text(x, y + i - 1, part, "Dim")
+  end
+  y = y + #intro_rows + 1
   for i, row in ipairs(rows) do
     if row.key then
       buf:text(x + 2, y + i - 1, row.key, "HintKey")
@@ -1804,6 +1795,44 @@ local function welcome(buf: Buf)
       buf:text(text_x, y + i - 1, row.text, "Welcome")
     end
   end
+end
+
+--- What a new project shows in place of parts: how to begin.
+local function welcome(buf: Buf)
+  local lines: {{string, string}} = {
+    {"o", "add a part"},
+    {"a", "put an instrument on it"},
+    {"i<CR>", "enter notes: a clip opens to draw them (i alone: insert mode)"},
+    {"then I", "play them on a MIDI keyboard (step input)"},
+    {paw.keymap.hint_key("<leader><Space>"), "play, and stop"},
+    {paw.keymap.hint_key("<leader>f:"), "find any command"},
+    {"?", "every key that works where you are"},
+    {":", "run a command by name"},
+    {":help", "the manual, inside the program"},
+  }
+  if paw.commands.get("tutor") then
+    lines[#lines + 1] = {":tutor", "take the course, ten minutes a lesson"}
+  end
+  key_page(buf, "A new project", "WelcomeTitle", "Everything is driven from the keyboard. To begin:", lines)
+end
+
+--- What the empty project shows when the project that paw was asked to
+--- open did not open (`paw.autosave.offered`): its name, why, and how to
+--- open its backup or safety copy.
+local function not_opened(buf: Buf, offered: AutosaveModule.Offered)
+  local list = offered.list
+  local copy = #list == 1 and ("its " .. list[1].kind) or "its backup or safety copy"
+  key_page(
+    buf,
+    offered.name .. " did not open",
+    "Error",
+    offered.error,
+    {
+      {":recover", "open " .. copy .. " in its place"},
+      {":messages", "the error and what paw said at the start"},
+      {"o", "or begin a new project here: add a part"},
+    }
+  )
 end
 
 -- What windows ask of the view --------------------------------------------------------
@@ -2892,7 +2921,13 @@ local function draw_below(F: Frame)
   local L = F.L
   local mst = L.master
   if #L.parts == 0 then
-    welcome(F.buf:sub(0, L.ruler_rows, F.buf.width, mst.y - L.ruler_rows))
+    local page = F.buf:sub(0, L.ruler_rows, F.buf.width, mst.y - L.ruler_rows)
+    local offered = (require("paw.autosave") as AutosaveModule).offered
+    if offered then
+      not_opened(page, offered)
+    else
+      welcome(page)
+    end
   elseif mst.y - L.used >= 2 then
     local wide = F.headers.width + 1 >= 16
     F.headers:text(wide and 4 or 2, L.used, "o", "EmptyKey")

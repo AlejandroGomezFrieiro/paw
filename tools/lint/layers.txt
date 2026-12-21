@@ -265,3 +265,4 @@ paw.scene
 paw
 paw.defaults
 paw.defaults.*
+paw.userconfig

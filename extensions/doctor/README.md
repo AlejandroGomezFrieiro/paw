@@ -39,12 +39,15 @@ its clicks are loud through a microphone and speakers.
 
 ### How to run the checks from the shell
 
-1. Type `paw doctor` in a shell. It runs the checks that need no person and
-   prints the report.
-2. To run some checks only, add `--only system,plugins`.
+1. Type `paw doctor --audio auto` in a shell. It opens the output device,
+   runs the checks that need no person and prints the report.
+2. To check the input device too, add `--record`. The doctor records four
+   seconds from the input and tells if the take is silent.
+3. To run some checks only, add `--only system,plugins`.
 
-`paw doctor` does not need the extension loaded, because it finds the
-extension in the source tree beside the binary, or in `$PAW_HOME`.
+`paw doctor` does not need the extension loaded. It finds the extension
+in `$PAW_HOME`, in the `share/paw` folder beside the program or in the
+source tree, and else it runs the copy that is built into the program.
 
 ### How to keep the latency that the doctor measured
 
@@ -102,7 +105,7 @@ The doctor sets the offset only for the session.
 | `:doctor stop` | stops a run, removes what it made, writes the report |
 | `:doctor report` | the path of the last report |
 | `:doctor.close` | closes the page, and stops a run |
-| `paw doctor` | from the shell: the checks that need no person. The report goes to standard output |
+| `paw doctor` | from the shell: the checks that need no person. The report goes to standard output. It opens only the sound devices that its options ask for |
 
 <!-- tags: :doctor -->
 
@@ -131,7 +134,7 @@ answer.
 | 2. Output | listen to a soft tone (-18 dB), one second on the left, on the right and on both. Tell if and where you heard it, or play it again | does not run |
 | 3. Input levels | play or speak into each input. The page shows the level of each channel, and keeps the highest level. Press `d` at the end. The page names a channel that stayed silent | listens for three seconds |
 | 4. Round trip latency | connect an output to an input with a cable, or let a microphone hear the speakers. Answer yes. The doctor plays and records three clicks, measures the median delay, and offers the recording offset (`paw.transport.record_offset`) | does not run |
-| 5. Dropouts | nothing. A song of many synth voices plays for twenty seconds (`paw.opt.doctor_seconds`). Then it plays again while paw reads a long sound file from the disk. The report gives xruns, late plugin blocks, the CPU load and the time of a block for both | runs |
+| 5. Dropouts | nothing. A song of many synth voices plays for twenty seconds (`paw.opt.doctor_seconds`). Then it plays again while paw reads a long sound file from the disk. The report gives xruns, late plugin blocks, the CPU load and the time of a block for both. With no sound device open, the check says "not measured" | runs |
 | 6. MIDI input | press a key, then move a knob or a fader, within twenty seconds each. The doctor records the port, the channel, the note and the controller | lists the ports |
 | 7. Recording | answer yes when the doctor asks to record, then play or speak for four seconds while a part records from the first input (the first pair, if there are two). The doctor plays the take back and shows its peak. Tell if you heard it | skips the check and names `paw doctor --record`, which records and tells if the take is silent |
 | 8. Plugins | nothing, unless a plugin that you named is silent. Then the doctor offers to open its editor | runs |
@@ -236,11 +239,20 @@ the same data, for the next report.
 | `--seconds 20` | the length of the dropout runs |
 | `--plugin MT-PowerDrumKit` | a plugin to check. You can give it more than one time. Default: `paw.opt.doctor_plugins` |
 | `--only system,plugins` | the checks to run |
-| `--record` | lets the recording check record from the input device with no person there. Without it, the check asks first, and a run with no person skips it. A run of the tests never records from a device |
+| `--record` | opens the output and the input device, and lets the recording check record from the input with no person there. Without it, the check asks first, and a run with no person skips it. A run of the tests never records from a device |
 | `--audio`, `--output`, `--input`, `--buffer`, `--rate` | the audio options of paw |
 
-`paw doctor` opens the sound device, and makes sound while it runs. Other
-scripts get the null backend. The exit status is 1 if a check failed.
+`paw doctor` opens a sound device only when an option asks for one:
+
+- With no option of a device, it opens no sound device and no MIDI port.
+  The checks of the sound system, the input, dropouts and MIDI say so,
+  and the checks of the plugins and the environment run.
+- `--audio auto` (or another sound system), or `--output <name>`, opens
+  the output device and the MIDI ports, and makes sound while it runs.
+  It does not open the input.
+- `--record`, or `--input <name>`, opens the input device too.
+
+Other scripts get the null backend. The exit status is 1 if a check failed.
 
 ### The context of a check
 

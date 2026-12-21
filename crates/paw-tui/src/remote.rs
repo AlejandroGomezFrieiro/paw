@@ -2,6 +2,7 @@
 //! `paw ctl`, `paw attach`, and the join of a project that a running paw
 //! has open.
 
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -65,26 +66,36 @@ pub(crate) fn ctl(call: Ctl) -> Result<()> {
     if call.method == "list" && call.params.is_empty() && call.connect.socket.is_none() && call.connect.connect.is_none() {
         let live = dirs().live_sockets();
         let text = if live.is_empty() { "no paw runs".to_owned() } else { paw_proto::instances_text(&live) };
-        println!("{text}");
-        return Ok(());
+        return print_line(&mut std::io::stdout().lock(), &text);
     }
     let outcome = ctl_call(&call);
+    let mut out = std::io::stdout().lock();
     if !call.json {
         match outcome? {
             Value::Null => {}
-            Value::String(text) => println!("{text}"),
-            other => println!("{}", serde_json::to_string_pretty(&other)?),
+            Value::String(text) => print_line(&mut out, &text)?,
+            other => print_line(&mut out, &serde_json::to_string_pretty(&other)?)?,
         }
         return Ok(());
     }
     match outcome {
-        Ok(result) => println!("{}", serde_json::json!({ "ok": true, "result": result })),
+        Ok(result) => print_line(&mut out, &serde_json::json!({ "ok": true, "result": result }).to_string())?,
         Err(err) => {
-            println!("{}", serde_json::json!({ "ok": false, "error": format!("{err:#}") }));
+            print_line(&mut out, &serde_json::json!({ "ok": false, "error": format!("{err:#}") }).to_string())?;
             std::process::exit(1);
         }
     }
     Ok(())
+}
+
+/// Write `text` and a new line to `out`. A reader that closed the pipe
+/// (`paw ctl ... | head`) is not an error: the program ends quietly, as
+/// other Unix tools do.
+fn print_line(out: &mut impl Write, text: &str) -> Result<()> {
+    match writeln!(out, "{text}").and_then(|()| out.flush()) {
+        Err(err) if err.kind() == ErrorKind::BrokenPipe => Ok(()),
+        written => Ok(written?),
+    }
 }
 
 fn ctl_call(call: &Ctl) -> Result<Value> {
@@ -299,4 +310,30 @@ pub(crate) fn join_running(args: &args::Run, scripted: bool) -> Result<bool> {
         return Ok(true);
     }
     Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::print_line;
+
+    /// A reader of the standard output that closed the pipe.
+    struct Closed;
+
+    impl std::io::Write for Closed {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+    }
+
+    #[test]
+    fn an_answer_to_a_reader_that_closed_the_pipe_ends_quietly() {
+        assert!(print_line(&mut Closed, "2").is_ok(), "a closed pipe is not an error");
+        let mut kept = Vec::new();
+        print_line(&mut kept, "2").expect("an open pipe");
+        assert_eq!(kept, b"2\n", "the answer and a new line");
+    }
 }

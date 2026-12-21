@@ -33,7 +33,7 @@ libraries.
 - To open specific audio devices, give a part of their names:
   `cargo run -- --output UR22 --input UR22`.
 - To check the audio, the plugins and the environment, run
-  `cargo run -- doctor`, and the doctor prints a report.
+  `cargo run -- doctor --audio auto`, and the doctor prints a report.
 
 The first start looks at every installed plugin, and it can take several
 seconds, because each bridged Windows plugin starts Wine. The later starts

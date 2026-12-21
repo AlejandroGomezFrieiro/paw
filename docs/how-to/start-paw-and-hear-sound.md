@@ -9,8 +9,10 @@ plugged in. To install paw, see
 
 ## Check the computer before you start
 
-1. In a shell, type `paw doctor`. paw opens the audio device, runs the
-   checks that need no person, and prints a report.
+1. In a shell, type `paw doctor --audio auto`. paw opens the output
+   device, runs the checks that need no person, and prints a report. To
+   check the input device too, add `--record`, and the doctor records
+   four seconds from it.
 2. Read the table of checks at the top of the report, where each check is
    `ok`, `warn` or `fail`, with a sentence.
 3. If "The sound system" warns about a Bluetooth output or a large block,

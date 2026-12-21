@@ -41,5 +41,5 @@ you mix, a large block is fine.
 
 - Close the programs that use much CPU, for example a web browser that
   plays video.
-- In a shell, type `paw doctor`. It checks for dropouts and prints a
-  report.
+- In a shell, type `paw doctor --audio auto`. It checks the output
+  device for dropouts and prints a report.

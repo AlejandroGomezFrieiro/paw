@@ -45,3 +45,35 @@ fn a_paw_in_another_folder_loads_the_extensions_in_its_share_folder() {
     assert!(status.success(), "paw ends well");
     assert_eq!(std::fs::read_to_string(&out).expect("the script wrote its result"), "hello hello", "the bundled extensions and the one loaded");
 }
+
+#[test]
+fn a_paw_with_no_share_folder_runs_the_doctor_that_is_built_into_it() {
+    let dir = scratch_in(Path::new(env!("CARGO_TARGET_TMPDIR")), "install-doctor");
+    let program = install(&dir.join("prefix"));
+    let mut paw = sealed_command(program.to_str().expect("a path in UTF-8"), &dir);
+    paw.env_remove("PAW_HOME").current_dir(&dir);
+    paw.args(["doctor", "--clean", "--no-plugins", "--audio", "null", "--only", "system"]);
+    let out = paw.output().expect("paw runs");
+
+    let report = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "the doctor ends well: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(report.contains("The sound system"), "the report has the check that was asked for: {report}");
+}
+
+#[test]
+fn paw_doctor_with_no_option_of_a_device_says_that_it_opened_no_sound_device() {
+    let dir = scratch_in(Path::new(env!("CARGO_TARGET_TMPDIR")), "doctor-no-device");
+    let no_alsa = dir.join("alsa.conf");
+    std::fs::write(&no_alsa, "").expect("an empty ALSA configuration");
+    let mut paw = sealed_command(env!("CARGO_BIN_EXE_paw"), &dir);
+    paw.env("ALSA_CONFIG_PATH", &no_alsa).env("JACK_NO_START_SERVER", "1");
+    paw.args(["doctor", "--clean", "--no-plugins", "--only", "system"]);
+    let out = paw.output().expect("paw runs");
+
+    let report = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "the doctor ends well: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        report.contains("paw doctor opened no sound device, because no option asked for one"),
+        "the check of the sound system says why it opened no device: {report}"
+    );
+}

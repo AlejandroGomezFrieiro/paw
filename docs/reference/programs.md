@@ -123,9 +123,9 @@ in its shell or with `kill -CONT <pid>`.
 | `--seconds <n>` | The length of the dropout runs. |
 | `--plugin <name>` | A plugin to load and play. You can give it more than one time. |
 | `--only <ids>` | Only these checks, separated by commas. |
-| `--record` | Lets the recording check record from the input device. Without it, `paw doctor` skips that check. |
+| `--record` | Opens the output and the input device, and lets the recording check record from the input device. Without it, `paw doctor` skips that check. |
 
-`paw doctor` also takes the audio options of `paw` (`--audio`, `--output` and the others).
+`paw doctor` also takes the audio options of `paw` (`--audio`, `--output` and the others). It opens a sound device only when one of these options asks for one: `--audio auto` or `--output <name>` opens the output device, and `--record` or `--input <name>` opens the input device too. With none of them, it opens no sound device.
 
 ### Examples of `paw ctl`
 
