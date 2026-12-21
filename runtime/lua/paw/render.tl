@@ -1016,9 +1016,17 @@ events.on(
     for _, why in ipairs(told and info.left_out or {}) do
       paw.notify(name_of(info.path) .. ": " .. why, "warn")
     end
-    next_in_queue()
   end
 )
+--- Start the render that waits, when no render runs. The kernel says
+--- `render.free` at the end of each work of its render, a freeze or a
+--- glue of clips too, also one that stopped. A render that failed before
+--- the kernel started it says only `render.failed`.
+local function start_waiting()
+  if not busy() then
+    next_in_queue()
+  end
+end
 events.on(
   kernel.render_failed,
   function(e: kernel.RenderEnd)
@@ -1026,18 +1034,10 @@ events.on(
       paw.notify("render of " .. name_of(e.path) .. " failed: " .. tostring(e.error), "error")
     end
     quiet[e.path] = nil
-    next_in_queue()
+    start_waiting()
   end
 )
---- Start the render that waits, when no render runs: a freeze or a glue
---- of clips renders on the same thread and emits no `render.done`.
-local function start_waiting()
-  if not busy() then
-    next_in_queue()
-  end
-end
-events.on(kernel.bake_rendered, start_waiting)
-events.on(kernel.clip_job, start_waiting)
+events.on(kernel.render_free, start_waiting)
 events.on(
   kernel.render_cancelled,
   function(e: kernel.RenderEnd)

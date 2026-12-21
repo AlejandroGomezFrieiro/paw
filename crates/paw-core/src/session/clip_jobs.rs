@@ -625,6 +625,8 @@ mod tests {
                     assert!(files_in(&song.path().join("media")).is_empty(), "{stop:?}: no file of the glue in media/");
                 }
             }
+            let free = session.doc.events.iter().any(|e| matches!(e.event, crate::events::KernelEvent::RenderFree(_)));
+            assert_eq!(free, stop != Some("waits"), "{stop:?}: the render says that it is free after the glue that it rendered");
         }
     }
 }

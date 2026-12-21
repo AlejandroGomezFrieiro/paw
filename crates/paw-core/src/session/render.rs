@@ -19,7 +19,7 @@
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 #![expect(clippy::float_cmp, reason = "debt: pay down")]
 
-use crate::events::{KernelEvent as E, RenderEnd};
+use crate::events::{KernelEvent as E, Nothing, RenderEnd};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -909,6 +909,16 @@ impl Session {
             return asked;
         }
         let job = self.render_job.take().expect("checked above");
+        self.render_ended(job);
+        if self.render_job.is_none() {
+            self.doc.emit(E::RenderFree(Nothing {}));
+        }
+        true
+    }
+
+    /// Give the end of a render to its owner: a bake, a clip job, or the
+    /// events of a render of a file.
+    fn render_ended(&mut self, job: job::Job) {
         let Ended { result, unchanged: mut left_out, skipped, refusal, live, owner, cancelled, file } = job.end();
         left_out.extend(self.render_left_out(live));
         match owner {
@@ -919,13 +929,13 @@ impl Session {
                     Target::File(path) => Ok(Made::File(path)),
                 });
                 task.end(made);
-                return true;
+                return;
             }
             Some(Owner::ClipJob(id)) => {
                 self.doc.warnings.extend(left_out);
                 let result = if cancelled { Err(anyhow!("cancelled")) } else { result.map(drop) };
                 self.clip_job_rendered(id, result);
-                return true;
+                return;
             }
             None => {}
         }
@@ -940,7 +950,6 @@ impl Session {
             }),
         };
         self.doc.emit(event);
-        true
     }
 
     /// What the running render has left for the loop: its thread in
