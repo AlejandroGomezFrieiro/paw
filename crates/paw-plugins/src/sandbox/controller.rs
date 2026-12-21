@@ -151,18 +151,22 @@ impl RemoteController {
     }
 
     /// Read the values of the plugin again, and give the values that the
-    /// read replaced. The helper puts each change that the plugin made by
-    /// itself in the ring before it answers, and those changes are taken
-    /// first: each keeps the value before it.
-    fn refresh_values(&mut self) -> Vec<f64> {
+    /// read replaced. The helper reads the values, then puts each change
+    /// that the plugin made by itself in the ring, then answers. Those
+    /// changes are taken first: each keeps the value before it, and a value
+    /// that the ring told is newer than the answer.
+    pub(super) fn refresh_values(&mut self) -> Vec<f64> {
         let mut replaced = self.values.clone();
         if let Ok(answer) = self.ask(&Request::Values, QUICK_LIMIT)
             && let Some(values) = read_values(&answer)
         {
+            let from = self.pending.len();
             self.take_ring_changes();
             replaced.clone_from(&self.values);
-            for (slot, value) in self.values.iter_mut().zip(values) {
-                *slot = value.unwrap_or(*slot);
+            for (index, (slot, value)) in self.values.iter_mut().zip(values).enumerate() {
+                if !self.pending[from..].iter().any(|change| change.index == index) {
+                    *slot = value.unwrap_or(*slot);
+                }
             }
         }
         replaced

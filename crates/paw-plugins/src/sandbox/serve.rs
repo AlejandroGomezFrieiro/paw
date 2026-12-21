@@ -503,8 +503,9 @@ impl Helper {
             }
             Request::Call { method, data } => controller.call(&method, data),
             Request::Values => {
+                let values = self.values();
                 self.publish_changes();
-                Ok(self.values()?)
+                values
             }
         };
         self.reply(reply)?;
@@ -569,8 +570,9 @@ impl Helper {
     }
 
     /// Put the changes that the plugin made by itself in the ring of the
-    /// DAW. A values request does it before its answer, so the DAW reads
-    /// each change of a value before the value.
+    /// DAW. A values request reads the values first and then does it, so
+    /// each change in a value that the answer holds is in the ring before
+    /// the answer.
     fn publish_changes(&mut self) {
         let header = self.shm.header();
         self.controller.idle();
@@ -605,6 +607,8 @@ fn take_frame(pending: &mut Vec<u8>) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::controller::RemoteController;
+    use super::super::device::Link;
 
     /// The CLAP stub of the tests, which `cargo test` builds beside them,
     /// copied into a folder of its own.
@@ -640,5 +644,90 @@ mod tests {
         let args: Vec<String> = ["clap:x", "3", "4", "48000", "512", "-"].into_iter().map(String::from).collect();
         let error = source_of(&args).unwrap_err().to_string();
         assert_eq!(error, "the helper of a plugin was not told where the plugin is");
+    }
+
+    /// A plugin whose block moved its one parameter from 0 to 9 in a
+    /// gesture: its value is 9 at once, and the helper has the change to
+    /// tell.
+    struct Grabbed(Vec<paw_engine::device::Change>);
+
+    impl Controller for Grabbed {
+        fn params(&self) -> Vec<ParamInfo> {
+            Vec::new()
+        }
+        fn value(&self, _index: usize) -> Option<f64> {
+            Some(9.0)
+        }
+        fn save_state(&mut self) -> Result<Option<Vec<u8>>> {
+            Ok(None)
+        }
+        fn load_state(&mut self, _state: &[u8]) -> Result<()> {
+            Ok(())
+        }
+        fn take_changes(&mut self) -> Vec<paw_engine::device::Change> {
+            std::mem::take(&mut self.0)
+        }
+    }
+
+    #[test]
+    fn a_read_of_the_values_after_a_block_keeps_the_value_before_a_change_of_the_plugin() {
+        let shm = Shm::create(64).unwrap();
+        let theirs_shm = Arc::new(Shm::map(shm.fd.try_clone().unwrap(), 64).unwrap());
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let gone = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--list", "--exact", "no test has this name"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let link = Arc::new(Link {
+            shm,
+            dead: Default::default(),
+            late: Default::default(),
+            late_ns: Default::default(),
+            answered: Default::default(),
+            wake: Default::default(),
+        });
+        let mut host = RemoteController {
+            name: "Grabbed".into(),
+            kind: "clap:grabbed".into(),
+            link,
+            stream: ours,
+            child: gone,
+            params: Vec::new(),
+            values: vec![0.0],
+            has_editor: false,
+            follows_state: false,
+            ports: paw_engine::device::Ports::default(),
+            hidden: paw_engine::device::HiddenParams::default(),
+            pending: Vec::new(),
+            ended: None,
+            late_seen: 0,
+            answered_seen: 0,
+            stall: None,
+            reread: None,
+            engine: None,
+        };
+        let helper_side = std::thread::spawn(move || {
+            let change = paw_engine::device::Change { index: 0, value: 9.0, edit: true, gesture: true, before: None };
+            let controller = Box::new(Grabbed(vec![change]));
+            let mut helper = Helper { controller, waker: Waker::default(), shm: theirs_shm, stream: theirs, count: 1 };
+            let mut pending = Vec::new();
+            let frame = loop {
+                assert!(helper.read(&mut pending).is_continue(), "the host asks before it goes");
+                if let Some(frame) = take_frame(&mut pending) {
+                    break frame;
+                }
+            };
+            let (&op, payload) = frame.split_first().unwrap();
+            let request = Request::decode(Op::from_repr(op).unwrap(), payload).unwrap();
+            assert!(helper.handle(request).unwrap().is_continue());
+            assert!(helper.housekeeping().is_continue());
+        });
+        let _ = host.refresh_values();
+        helper_side.join().unwrap();
+        host.idle();
+        let told: Vec<_> = host.take_changes().iter().map(|c| (c.value, c.before)).collect();
+        assert_eq!(told, [(9.0, Some(0.0))], "the change keeps the value that the host knew before it");
+        assert_eq!(host.value(0), Some(9.0));
     }
 }
