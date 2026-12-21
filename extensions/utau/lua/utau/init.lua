@@ -1295,11 +1295,10 @@ function M.stalled(span)
   if engine.state ~= "ready" or #parts_to_sing(span) == 0 then return nil end
   local now = api.now()
   if restarted_at and now - restarted_at < M.RESTART_EVERY then
-    return string.format(
-      "utau: the singing engine makes no progress, and paw started it again %d s ago, so it does not start it again (%s)",
-      math.floor((now - restarted_at) / 1000),
-      M.REMEDY
-    ), false
+    local ago = math.floor((now - restarted_at) / 1000)
+    local words = "utau: the singing engine makes no progress, and paw started it again %d s ago,"
+      .. " so it does not start it again (%s)"
+    return words:format(ago, M.REMEDY), false
   end
   restarted_at = now
   engine.stop()
