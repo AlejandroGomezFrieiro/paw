@@ -1496,8 +1496,8 @@ test("roll bars: :3 and 2| move the cursor of the roll, and the status line show
 end)
 
 test("a bar outside the clip stops at the end of the clip and says so, typed with | or after :", function()
-  local parts = song()
-  parts.verse:edit()
+  song()
+  open()
   for _, keys in ipairs({ "30|", ":33<CR>" }) do
     T.keys("gg0")
     T.keys(keys)
