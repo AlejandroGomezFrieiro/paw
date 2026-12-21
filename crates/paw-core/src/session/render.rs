@@ -1149,6 +1149,7 @@ mod tests {
             looks += 1;
         }
         assert!(s.session.render_agenda().tick.is_none(), "the render still waits after {looks} looks");
+        assert_eq!(looks, 6, "the last plugin worked at the third look, and rested at the three looks after it");
         let info = s.session.render_wait().unwrap();
         assert!(dir.path().join("mix.wav").exists());
         assert!(info.get("left_out").is_none(), "no plugin was late: {info}");
