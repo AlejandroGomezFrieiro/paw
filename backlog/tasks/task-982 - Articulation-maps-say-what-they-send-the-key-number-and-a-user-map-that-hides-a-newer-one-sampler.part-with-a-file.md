@@ -3,9 +3,10 @@ id: TASK-982
 title: >-
   Articulation maps say what they send: the key number, and a user map that
   hides a newer one; :sampler.part with a file
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-21T21:59:00Z'
+updated_date: '2026-12-21T22:40:00Z'
 labels:
   - bug
   - agent:worker
