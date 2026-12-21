@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-21T22:07:00Z'
-updated_date: '2026-12-21T22:07:00Z'
+updated_date: '2026-12-21T22:40:00Z'
 labels:
   - agent:builder
   - design
@@ -49,3 +49,9 @@ The causes, from the code and the engine log of the song review (62 engine start
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-22: the design is done (backlog/docs/designs/utau-kept-audio.md, proposed ADRs 0261 to 0263). It waits for the owner: three questions at the top of the page. Then 985 is split into A1 to A5 and 986 into B1 and B2.
+<!-- SECTION:NOTES:END -->
