@@ -32,7 +32,7 @@ The tutor opens a practice project for the lesson, and it checks each step when 
    - ✓ paw keeps each change that you undo, and `g-` and `g+` move through the states in order of time, across branches.
 5. mixdiag measures the mix and shows problems. Type `:tutor.try mixdiag` and `<CR>`, and then press `<Space>ma` to measure the song.
    - ✓ mixdiag measures in the background, and the message line shows the loudness when the measurement is complete. `<Space>mx` shows the problems that it found.
-6. interop opens and writes REAPER projects and DAWproject files. Type `:tutor.try interop` and `<CR>`, and then type `:export tutor-song.rpp` and `<CR>`. A list of the items that REAPER cannot use opens, and `q` closes it.
+6. interop opens and writes REAPER projects and DAWproject files. Type `:tutor.try interop` and `<CR>`, and then type `:export tutor-song.rpp` and `<CR>`. The message counts the items that REAPER cannot use. Type `:copen` and `<CR>` to list them, and then press `q` to close the list.
    - ✓ tutor-song.rpp is in the folder where you started paw. As the list said, the file does not contain the built-in devices.
 7. utau sings notes with lyrics through the engines of OpenUtau. Type `:tutor.try utau` and `<CR>`, and press `o` to add a part. Then type `:utau.voice` and `<CR>` to make it a vocal part.
    - ✓ The part is a vocal part, and it sings when you install `paw-utau-engine` and a voicebank (see extensions/utau/README.md). After that, `\Vt` adds a vocal part and asks for its singer in one step.

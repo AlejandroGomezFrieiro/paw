@@ -90,9 +90,11 @@ the loaded extensions.]],
       done = "mixdiag measures in the background, and the message line shows the loudness when the measurement is complete. `<leader>mx` shows the problems that it found.",
     },
     {
-      say = "interop opens and writes REAPER projects and DAWproject files. Type `:tutor.try interop` and `<CR>`, and then type `:export tutor-song.rpp` and `<CR>`. A list of the items that REAPER cannot use opens, and `q` closes it.",
-      keys = { ":tutor.try interop", "<CR>", ":export tutor-song.rpp", "<CR>", "q" },
-      check = function(ctx, look) return loaded("interop") and look.ran(ctx, "export") and not look.float() end,
+      say = "interop opens and writes REAPER projects and DAWproject files. Type `:tutor.try interop` and `<CR>`, and then type `:export tutor-song.rpp` and `<CR>`. The message counts the items that REAPER cannot use. Type `:copen` and `<CR>` to list them, and then press `q` to close the list.",
+      keys = { ":tutor.try interop", "<CR>", ":export tutor-song.rpp", "<CR>", ":copen", "<CR>", "q" },
+      check = function(ctx, look)
+        return loaded("interop") and look.ran(ctx, "export") and look.ran(ctx, "copen") and not look.visible("qflist")
+      end,
       done = "tutor-song.rpp is in the folder where you started paw. As the list said, the file does not contain the built-in devices.",
     },
     {
