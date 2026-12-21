@@ -59,8 +59,13 @@ paw.formats.register({
 - `export` writes the project to the file.
 - Each one returns the message to show. To list what did not carry over,
   return `{ said = "...", losses = { ... } }`. Each loss is a
-  `paw.formats.Loss`, for example
-  `{ level = "warning", group = "Devices", what = "Bass: reverb", why = "not written", device = id }`.
+  `paw.formats.Loss`, for example:
+
+  ```lua
+  { level = "warning", group = "Devices", what = "Bass: reverb",
+    why = "not written", device = id }
+  ```
+
   The level is `error` when a part or a clip plays nothing or sounds
   different, `warning` when a device, a lane or a setting is not written,
   and `info` when it is written in another form. paw puts the losses in

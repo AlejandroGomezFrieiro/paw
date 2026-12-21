@@ -25,8 +25,8 @@ paw.ext.load("/path/to/paw/extensions/interop")   -- or link it into ~/.config/p
 2. Type `:e song.rpp` with the path of a REAPER project, or
    `:e song.dawproject` with a file that another DAW wrote. The parts of
    the song appear in the arrange view.
-3. Read the page that opens over them. It lists what paw could not bring
-   across, by kind. If paw brought all of it, there is no page.
+3. Read the message. It counts what paw could not bring across. Type
+   `:copen` to list it.
 4. Type `:w copy.rpp` or `:w copy.dawproject`. The message tells what paw
    wrote.
 5. Open the copy in REAPER or in the other DAW. The parts and the clips
@@ -85,8 +85,9 @@ extension or from your `init.lua`:
 
 `import` and `export` return what to say, as text or as `{ said, losses }`,
 where `losses` is a list of `paw.formats.Loss`, one for each thing that did
-not carry over. paw puts them in the quickfix list. paw says an error that they raise as the error. A format with no
-`export` only reads, and a format with no `import` only writes.
+not carry over. paw puts them in the quickfix list. paw says an error
+that they raise as the error. A format with no `export` only reads, and a
+format with no `import` only writes.
 
 The extension registers its two formats in `init.lua`, through
 `interop.register`, which makes the two functions from a module that has
@@ -222,7 +223,7 @@ tempo map of the project, and back.
 | Master | Volume, pan, mute, FX chain, volume and pan envelopes | The same |
 | Audio items | A clip with the file (relative to the project folder, as REAPER finds it, also in the recording folder), position, length, start in the source (`SOFFS`, also the start of a section), item volume times take volume as the clip gain, fade lengths, play rate and pitch shift, mute. A looped item becomes a looped clip. At a play rate other than 1, it becomes one clip for each pass | Items with a `WAVE`, `FLAC`, `MP3` or `VORBIS` source, with the same fields. A looped clip becomes a looped item that plays a section of the file. Paths under the folder of the project are relative to it |
 | MIDI items | Notes from inline events and from `.mid` files, with velocity and channel (in `meta.channel` of the note), through the ticks per quarter note of the source. Controllers, pitch bend, channel and key pressure, and program changes (with the bank before them) become the controller moves of the clip. A source that ignores the project tempo runs at its own. A looped item becomes a looped clip. Notes held over the item start begin at it, as REAPER plays them. Muted items stay muted | Inline events at 960 ticks per quarter note, channels from `meta.channel`, and the controller moves. The notes are what the clip plays through its modifiers, and the report counts each clip with modifiers that change it. A looped clip becomes a looped item |
-| Subprojects | Not read (see below) | A block of a subproject becomes an audio item that plays what the block plays into its part. paw renders each block into the folder `<name>-audio` beside the file, as a freeze of the block renders it. A frozen block plays its freeze file, which paw writes as the audio clip that it is. paw lists each block |
+| Subprojects | Not read | A block of a subproject becomes an audio item that plays what the block plays into its part. paw renders each block into the folder `<name>-audio` beside the file, as a freeze of the block renders it. A frozen block plays its freeze file, which paw writes as the audio clip that it is. paw lists each block |
 | Automation | Volume and pan envelopes of parts and the master, and the parameter envelopes (`PARMENV`) of plugins that came across, as lanes, on or off as in REAPER. Square points hold. Slow start and end points become smooth | The same |
 | CLAP plugins | When installed here: the same plugin with the state that REAPER saved, which is the own state of the plugin | With their state |
 | VST3 plugins | When installed here (found by the class id in the line of REAPER, else by name and vendor): the same plugin with its state, from the chunk of REAPER (paw checks the sizes first) | With their state. A plugin that came from a REAPER project keeps the header of REAPER, with the current state in it. For a plugin added in paw, paw writes the line and the header from the class id, the name, the vendor and the inputs and outputs of the plugin, and names the file of the plugin after it (`Name.vst3`) |

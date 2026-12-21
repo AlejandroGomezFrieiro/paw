@@ -295,8 +295,9 @@ The limits page lists what paw does not do, and the known limits of what it does
     blocks of subprojects and the devices that it leaves out. It writes a
     looped clip one time, a tempo ramp as steps a sixteenth apart, and
     every control on the channel of its part. A MIDI file has 16
-    channels: from the 16th part that is not drums, parts share a channel. It does not write the bend and controllers of a note
-    (MIDI 2.0).
+    channels: from the 16th part that is not drums, parts share a
+    channel. It does not write the bend and controllers of a note (MIDI
+    2.0).
 - Cues and the clip launcher:
   - No follow actions (a clip that launches the next clip, or a random
     clip, after some bars).
