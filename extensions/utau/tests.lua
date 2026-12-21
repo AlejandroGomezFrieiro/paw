@@ -676,6 +676,31 @@ test("utau: a note that does not render names its alias and the line of oto.ini,
   )
 end)
 
+test("utau: a phrase that the engine cannot render names the bar, lyric and alias of its note in ]q and in a render", function()
+  local part, clip = lead_in_roll()
+  local proto = require("utau.proto")
+  fake_engine()
+  utau.configure(part.id, { singer = "Milk" })
+  T.settle()
+  local key = tostring(part.id)
+  utau.engine.handlers.PhraseLayout({
+    part = key,
+    seq = 1000000,
+    phrases = { { state = proto.state.final, hash = "h1" }, { state = proto.state.error, hash = "h2" } },
+  })
+  utau.received[key] = { h1 = { quality = 1 } }
+  render_failed(part, clip, { note = 2, lyric = "love", alias = "l ah", start = 0.5 })
+  T.settle()
+  local words = "bar 1.2, `love`: the alias `l ah`, render failed: cutoff"
+  eq(paw.ui.message.text, "utau: Lead, " .. words, "the message names the note, its lyric and its alias")
+  eq(utau_problems("render"), { "render: `love`: the alias `l ah`, render failed: cutoff" }, "]q lists the note")
+  T.fails(
+    function() paw.render.ready({}) end,
+    "render not started: Lead is not ready %(1 phrase cannot be sung, the first at " .. words:gsub("%p", "%%%0") .. "%)",
+    "a render that needs the phrase names it"
+  )
+end)
+
 test("utau: a note whose own phonemizer the engine does not know is a problem that names both phonemizers", function()
   local _, clip = lead_in_roll()
   local engine = utau.engine
@@ -770,7 +795,7 @@ test("utau: the provider of a render lists a vocal part until its final phrases 
   engine.handlers.PhraseLayout({ part = key, seq = 1000000, phrases = { { state = proto.state.error, hash = "h2" } } })
   eq(
     provider.pending(),
-    { { part = part.id, what = "Lead", state = "failed", why = "the engine could not sing any of its phrases" } },
+    { { part = part.id, what = "Lead", state = "failed", why = "1 phrase cannot be sung" } },
     "a part whose phrases all failed fails at once"
   )
   engine.state, engine.reason = "missing", "no engine is installed"
