@@ -35,6 +35,14 @@ pub(super) struct EngineLink {
     pub watches: HashMap<String, Id>,
 }
 
+impl EngineLink {
+    /// Whether device `id` took events since the last look: a note, a
+    /// controller or a program change (see `Shared::took_events`).
+    pub(super) fn took_events(&self, id: Id) -> bool {
+        self.mirror.map().device_slots().get(&id).is_some_and(|&slot| self.handle.shared.took_events(slot))
+    }
+}
+
 /// The parts of the session that a sync of the live engine reads and
 /// writes, borrowed at once.
 struct Split<'s> {

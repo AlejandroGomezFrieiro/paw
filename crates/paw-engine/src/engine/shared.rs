@@ -163,7 +163,9 @@ impl Shared {
         self.device_events.get(slot.index()).is_some_and(|e| e.swap(false, Relaxed))
     }
 
-    pub(super) fn note_events(&self, slot: DeviceSlot) {
+    /// Say that the device in `slot` took events: the engine says it after
+    /// such a block.
+    pub fn note_events(&self, slot: DeviceSlot) {
         if let Some(events) = self.device_events.get(slot.index()) {
             events.store(true, Relaxed);
         }

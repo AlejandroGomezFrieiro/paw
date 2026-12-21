@@ -664,7 +664,8 @@ impl Session {
                 live.latency = latency;
                 scan.latency_changed = true;
             }
-            let changes = controller.take_changes();
+            let mut changes = std::mem::take(&mut live.watch.early);
+            changes.extend(controller.take_changes());
             // The echo of a state it was given only mirrors the state, which
             // the project already holds: nothing was edited.
             for change in changes.iter().filter(|c| c.edit) {
@@ -679,17 +680,15 @@ impl Session {
                     });
                 }
             }
-            if controller.take_dirty() {
+            if std::mem::take(&mut live.watch.early_dirty) | controller.take_dirty() {
                 scan.window.dirty.insert(*id);
             }
-            let events = self
-                .engine.mirror
-                .map()
-                .device_slots()
-                .get(id)
-                .is_some_and(|&slot| self.engine.handle.shared.took_events(slot));
-            let busy = !changes.is_empty() || controller.gesture_held() || events || playing;
-            let used = busy || scan.window.dirty.contains(id) || controller.editor_open();
+            let busy = !changes.is_empty()
+                || controller.gesture_held()
+                || self.engine.took_events(*id)
+                || playing
+                || scan.window.dirty.contains(id)
+                || controller.editor_open();
             if controller.gesture_held() {
                 scan.window.held.insert(*id);
             }
@@ -699,7 +698,7 @@ impl Session {
             if !changes.is_empty() || was_open != controller.editor_open() {
                 scan.changed.push(*id);
             }
-            live.watch.touched |= used;
+            live.watch.touched |= busy;
             live.watch.idle &= !busy;
         }
         scan

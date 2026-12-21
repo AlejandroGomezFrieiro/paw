@@ -5,13 +5,16 @@
 //! used since their state was kept. Some plugins give other bytes at each
 //! read with nothing done (MODO BASS 2 changes 30 bytes of 13 KB). A byte
 //! is noise only when it differed in two pairs of reads in a row, each
-//! taken while the plugin was idle: a read that differs from the kept
-//! state only there is the kept state, so a save writes no file and no
-//! undo step is made for it. A lost state costs more than a false
-//! "unsaved": when paw is not sure, it reads and keeps the state.
+//! taken while the plugin was idle: its window closed, no gesture, no
+//! change told, no mark, no events, and the song stopped, since the read
+//! before. A read that differs from the kept state only there is the kept
+//! state, so a save writes no file and no undo step is made for it. A lost
+//! state costs more than a false "unsaved": when paw is not sure, it reads
+//! and keeps the state.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use paw_engine::device::Change;
 
 use super::Session;
 use crate::model::Id;
@@ -22,15 +25,19 @@ const NOISE_PAIRS: u8 = 2;
 /// What the session knows of the state of one running plugin.
 #[derive(Debug, Default)]
 pub(crate) struct StateWatch {
-    /// The plugin can hold a state that the project does not keep: it
-    /// marked its state as changed, told a change of a parameter, showed
-    /// its window, took a call or events, or the song played, since the
-    /// session last read its state.
+    /// The plugin can hold a state that the project does not keep: it was
+    /// used since the session last read its state.
     pub(crate) touched: bool,
-    /// Since the session last read its state, the plugin was idle: no
-    /// gesture, no change of a parameter, no events, and the song stopped.
-    /// False until the first read.
+    /// Since the session last read its state, the plugin was idle: its
+    /// window closed, no gesture, no change told, no mark, no events, and
+    /// the song stopped. False until the first read.
     pub(crate) idle: bool,
+    /// What the plugin told while the session read its state twice: the
+    /// next look at the devices takes it.
+    pub(crate) early: Vec<Change>,
+    /// The plugin marked its state as changed while the session read it
+    /// twice.
+    pub(crate) early_dirty: bool,
     /// For each byte of a state of one length: in how many idle pairs of
     /// reads it differed.
     differed: Vec<u8>,
@@ -77,41 +84,54 @@ impl Session {
     /// Whether the session reads the state of device `id` for a save: it
     /// was used since its last read, or the project keeps no state for it.
     pub(super) fn state_owed(&mut self, id: Id) -> bool {
-        self.note_use(id);
+        self.used_now(id);
         let kept = self.doc.project.device(id).is_some_and(|d| d.state.is_some());
         !kept || self.host.live.get(&id).is_some_and(|live| live.watch.touched)
     }
 
-    /// Whether device `id` is used now: the song plays, a gesture is held,
-    /// or it took events since the last look. A use marks it as used.
-    fn note_use(&mut self, id: Id) -> bool {
-        let events = self
-            .engine.mirror
-            .map()
-            .device_slots()
-            .get(&id)
-            .is_some_and(|&slot| self.engine.handle.shared.took_events(slot));
+    /// Whether device `id` is used now, or was since the last look: the
+    /// song plays, its window is open, a gesture is held, it took events,
+    /// or it told a change or a mark. What it told waits for the next look
+    /// at the devices. A use marks it as used.
+    fn used_now(&mut self, id: Id) -> bool {
+        let events = self.engine.took_events(id);
         let playing = self.play.playing;
         let Some(live) = self.host.live.get_mut(&id) else {
             return false;
         };
-        let held = live.controller.as_ref().is_some_and(|c| c.gesture_held());
-        let in_use = events || held || playing;
-        if in_use {
+        let mut used = events || playing;
+        if let Some(controller) = live.controller.as_mut() {
+            controller.idle();
+            let changes = controller.take_changes();
+            let dirty = controller.take_dirty();
+            used |= controller.editor_open() || controller.gesture_held() || dirty || !changes.is_empty();
+            live.watch.early.extend(changes);
+            live.watch.early_dirty |= dirty;
+        }
+        if used {
             live.watch.touched = true;
             live.watch.idle = false;
         }
-        in_use
+        used
+    }
+
+    /// The state of device `id` read again, when it was not used since the
+    /// last look; nothing when it was used, or gives no state.
+    fn idle_read(&mut self, id: Id) -> Option<Vec<u8>> {
+        let controller = self.host.live.get_mut(&id)?.controller.as_mut()?;
+        let read = controller.save_state().ok().flatten()?;
+        (!self.used_now(id)).then_some(read)
     }
 
     /// `read`, base64 encoded, when it differs from the state that the
     /// project keeps for device `id` in more than its noise; nothing when
-    /// it is the kept state but for its noise. When the plugin was idle, a
-    /// read that differs is followed by a second read, which teaches the
-    /// noise. A plugin in use now stays owed: the next save reads it
-    /// again.
+    /// it is the kept state but for its noise. A read that differs is
+    /// followed by more reads, which teach the noise when the plugin stays
+    /// idle: the pair is `read` and the next read when the plugin was idle
+    /// before `read`, else the two next reads. A plugin in use now stays
+    /// owed: the next save reads it again.
     pub(super) fn state_that_matters(&mut self, id: Id, read: Vec<u8>) -> Option<String> {
-        let in_use = self.note_use(id);
+        let in_use = self.used_now(id);
         let live = self.host.live.get_mut(&id)?;
         let idle = live.watch.idle;
         live.watch.touched = in_use;
@@ -126,10 +146,13 @@ impl Session {
         if kept == read {
             return None;
         }
-        let live = self.host.live.get_mut(&id)?;
-        if idle && let Some(Ok(Some(again))) = live.controller.as_mut().map(|c| c.save_state()) {
-            live.watch.learn(&read, &again);
+        if !in_use && let Some(next) = self.idle_read(id) {
+            let pair = if idle { Some((read.clone(), next)) } else { self.idle_read(id).map(|again| (next, again)) };
+            if let Some((first, second)) = pair {
+                self.host.live.get_mut(&id)?.watch.learn(&first, &second);
+            }
         }
+        let live = self.host.live.get(&id)?;
         live.watch.differs(&kept, &read).then(|| BASE64.encode(read))
     }
 }
@@ -139,7 +162,8 @@ mod tests {
     use super::StateWatch;
     use crate::model::{Control, ControlKind};
     use crate::session::ClipOpts;
-    use crate::session::fake_plugin::{Setup, setup_with};
+    use crate::session::fake_plugin::{Setup, Then, setup_with};
+    use paw_engine::device::Change;
 
     /// A session with the fake `knobs`, its first state kept.
     fn kept(noisy: bool) -> Setup {
@@ -156,6 +180,11 @@ mod tests {
         s.play(1);
     }
 
+    /// Whether the session learned a byte of noise of the plugin.
+    fn learned(s: &Setup) -> bool {
+        s.session.host.live.get(&s.id).is_some_and(|live| live.watch.differed.iter().any(|&n| n > 0))
+    }
+
     #[test]
     fn a_save_reads_the_state_of_a_plugin_only_after_it_was_used() {
         let mut s = kept(false);
@@ -169,7 +198,7 @@ mod tests {
     }
 
     #[test]
-    fn a_noisy_plugin_marked_changed_makes_no_step_once_two_idle_pairs_of_reads_showed_its_noise() {
+    fn a_noisy_plugin_with_its_window_closed_makes_no_step_once_two_idle_pairs_of_reads_showed_its_noise() {
         let mut s = kept(true);
         let step = s.session.doc.undo.history.current();
         marked(&mut s);
@@ -190,11 +219,58 @@ mod tests {
         s.values.knobs.held().held = true;
         marked(&mut s);
         marked(&mut s);
+        assert!(!learned(&s));
         s.values.knobs.held().held = false;
-        marked(&mut s);
         let state = s.state();
         marked(&mut s);
         assert_ne!(s.state(), state, "the first idle pair shows no noise yet: the state is kept");
+    }
+
+    #[test]
+    fn marks_while_the_window_is_open_teach_no_noise() {
+        let mut s = kept(true);
+        s.values.knobs.held().open = true;
+        for _ in 0..3 {
+            let state = s.state();
+            marked(&mut s);
+            assert_ne!(s.state(), state, "no noise is known: the state is kept");
+        }
+        assert!(!learned(&s));
+    }
+
+    #[test]
+    fn a_note_a_gesture_or_a_told_change_between_two_reads_teaches_no_noise() {
+        type Use = (&'static str, fn(&Setup) -> Then);
+        let uses: [Use; 3] = [
+            ("a note", |s| {
+                let shared = s.session.engine.handle.shared.clone();
+                let slot = s.session.engine.mirror.map().device_slots().get(&s.id).copied().unwrap();
+                Box::new(move |_| shared.note_events(slot))
+            }),
+            ("a gesture", |_| Box::new(|held| held.held = true)),
+            ("a told change", |_| {
+                Box::new(|held| held.news.push(Change { index: 0, value: 0.7, edit: true, gesture: false, before: Some(0.5) }))
+            }),
+        ];
+        for (use_, then) in uses {
+            let mut s = kept(true);
+            let at = s.values.knobs.held().saves + 2;
+            let then = then(&s);
+            s.values.knobs.held().then = Some((at, then));
+            marked(&mut s);
+            assert!(s.values.knobs.held().then.is_none(), "{use_} came between two reads");
+            assert!(!learned(&s), "{use_} between the reads of a pair");
+        }
+    }
+
+    #[test]
+    fn a_note_played_while_the_song_is_stopped_makes_the_save_read_the_plugin() {
+        let mut s = kept(false);
+        let reads = s.values.knobs.held().saves;
+        s.session.live_note(s.part, 60, 0.8, Default::default()).unwrap();
+        s.play(1);
+        s.session.capture_states();
+        assert_eq!(s.values.knobs.held().saves, reads + 1, "the save read its state");
     }
 
     #[test]
