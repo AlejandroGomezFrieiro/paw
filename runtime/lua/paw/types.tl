@@ -572,6 +572,9 @@ local record types is base.Types, schema.Types
   --- `peak` in dBFS, `peak_at` and `over_at` in seconds from the start.
   --- `clips` counts the clips of the part that play in that time, and
   --- `heard` is false when a mute or a solo of other parts silences it.
+  --- `quiet` holds each stretch of 4 seconds or more where the sound of
+  --- the part before its fader stayed under -60 dBFS, from and to in
+  --- seconds from the start.
   record PartPeak
     id: integer
     peak: number

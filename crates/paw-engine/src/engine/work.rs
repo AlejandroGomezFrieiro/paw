@@ -377,6 +377,11 @@ pub(super) fn fader(t: &mut PartRt, slot: PartSlot, block: &Block, shared: &Shar
         t.open = open;
     }
     let [left, right] = &mut t.buf;
+    let pre = peak_of(&left[..n]).max(peak_of(&right[..n]));
+    t.pre_fader_peak = pre.max(crate::plan::fallen(t.pre_fader_peak, block.meter_fall));
+    if let Some(peak) = shared.pre_fader_peaks.get(slot.index()) {
+        peak.store(t.pre_fader_peak, Relaxed);
+    }
     let step = 1.0 / (MUTE_FADE_SECONDS * block.ctx.sample_rate).max(1.0);
     fade_mute(&mut left[..n], &mut right[..n], &mut t.open, open, step);
     for (ch, buf) in [&mut left[..n], &mut right[..n]].into_iter().enumerate() {

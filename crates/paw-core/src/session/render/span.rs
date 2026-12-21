@@ -267,9 +267,9 @@ pub(crate) struct PartPeak {
     pub(crate) over_at: Option<f64>,
     pub(crate) clips: usize,
     pub(crate) heard: bool,
-    /// Each stretch of [`QUIET_SECONDS`] or more where the part stayed
-    /// under [`QUIET_DB`]: from and to, in seconds from the start of the
-    /// span.
+    /// Each stretch of [`QUIET_SECONDS`] or more where the sound of the
+    /// part before its fader stayed under [`QUIET_DB`]: from and to, in
+    /// seconds from the start of the span.
     pub(crate) quiet: Vec<[f64; 2]>,
 }
 
@@ -280,6 +280,8 @@ const QUIET_SECONDS: f64 = 4.0;
 
 /// What the meter of one part read: its peak and where, where it first
 /// went over full scale, and its quiet stretches, in frames of the span.
+/// A quiet stretch reads the meter before the fader: whether the part
+/// makes sound, however loud the mix has it.
 #[derive(Clone, Default)]
 struct Reading {
     peak: f32,
@@ -322,7 +324,7 @@ impl Meters {
             if level > 1.0 && reading.over.is_none() {
                 reading.over = Some(at);
             }
-            if level <= quiet_level {
+            if engine.shared().pre_fader_peak(part.slot) <= quiet_level {
                 reading.quiet_from.get_or_insert(from);
             } else if let Some(start) = reading.quiet_from.take() {
                 Self::keep_quiet(reading, start, from, self.shortest);

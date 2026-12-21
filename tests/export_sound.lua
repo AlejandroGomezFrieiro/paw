@@ -523,17 +523,28 @@ end)
 
 test("a part with no sound for bars where its clips play notes is named when the export ends", function()
   local s = song()
-  s.bass:add_clip({ start = 8, length = 16, notes = { { pitch = 45, start = 0, length = 16 } } })
-  api.lane_add(s.bass.id, { target = "volume", points = { { 0, -150 }, { 15.99, -150 }, { 16, 0 } } })
+  local bars_1_to_4 = { { 0, -48 }, { 15.99, -48 }, { 16, 0 } }
+  for _, part in ipairs({ s.bass, s.snare }) do
+    part:add_clip({ start = 8, length = 16, notes = { { pitch = 45, start = 0, length = 16 } } })
+  end
+  for _ = 1, 2 do
+    s.bass:add_device("gain"):automate("gain"):set_points(bars_1_to_4)
+  end
+  s.snare:automate("volume"):set_points({ { 0, -150 }, { 15.99, -150 }, { 16, 0 } })
+  s.kick:add_device("gain", { gain = -40 })
   paw.flush()
   local before = paw.export.last()
   keys(":export! quiet.wav channels=stereo<CR>")
-  local done = exported(before)
+  exported(before)
   local texts = {}
   for _, e in ipairs(paw.qf.current().entries) do
     texts[#texts + 1] = e.text
   end
-  eq(texts, { "Bass: has no sound in bars 1-4, where its clips play notes" }, done.message)
+  eq(
+    texts,
+    { "Bass: has no sound in bars 1-4, where its clips play notes" },
+    "the devices of Bass silence it; the fader of Snare and the quiet Kick are not named"
+  )
 end)
 
 test(
