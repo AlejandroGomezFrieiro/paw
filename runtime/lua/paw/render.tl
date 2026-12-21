@@ -622,8 +622,6 @@ local queue: {Queued} = {}
 -- The files of renders in the background that say nothing when they end:
 -- the export that started them says what they came to.
 local quiet: {string: boolean} = {}
--- What the providers could not make for the render of each quiet file
--- that plays without it (`missing=skip`), until the export takes it.
 local provider_skips: {string: {Pending}} = {}
 
 --- What the providers could not make for the quiet render of `path`,

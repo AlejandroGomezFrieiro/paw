@@ -672,10 +672,6 @@ spec(
   }
 )
 
--- Work in the background, each what and how far: the data that paw
--- derives from the project (the chords of the song) when it takes more than
--- a second to make again after an edit, and the work of extensions
--- (`paw.status.work`), such as a measure of the mix.
 spec(
   "work",
   {

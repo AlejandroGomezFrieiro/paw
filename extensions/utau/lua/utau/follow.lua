@@ -368,10 +368,7 @@ function M.attach()
     M.follow()
   end
   -- A clip edit off the vocal parts moves no curves: most clips of a big
-  -- song are not vocal, and a follow reads every vocal clip. A vocal clip
-  -- that is where it was, with its mark, moves no curves either: an edit
-  -- of its notes, or one of the many clip events of an edit that the
-  -- first event of its turn followed already.
+  -- song are not vocal, and a follow reads every vocal clip.
   local function on_clip(event)
     if event and not event.restored and not M.known[event.id] and not vocal(event.part) then return end
     if event and not event.restored and M.stays(event.id, event.part) then return end

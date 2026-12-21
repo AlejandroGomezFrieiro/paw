@@ -21,9 +21,7 @@
 -- `import` and `export` return what to say: text, or `{ said, lost }`,
 -- where `lost` is a list of lines of what did not carry over, shown on a
 -- page. An error is said as the error. `paw.formats.list()` gives the
--- formats, `:help formats` lists them. A `paw.formats.Loss` names one
--- thing that a file leaves out: `report_losses` puts a list of them in the
--- quickfix list, as the `:export` of sound does.
+-- formats, `:help formats` lists them.
 --
 -- An extension in Teal gives its format the type `paw.formats.Format`, so
 -- the checker checks its fields.
