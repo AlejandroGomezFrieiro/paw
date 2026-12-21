@@ -185,7 +185,8 @@ functions! {
     /// articulation, on its channel), and the keys that the map strikes or
     /// holds and the controllers and programs that it sends, with their
     /// beats. These include the controllers that the map chases: their
-    /// last value in `controls`, again after each change of articulation.
+    /// last value in `controls`, again on the beat of each change of
+    /// articulation.
     /// The moves of `controls` themselves are not in the answer. A
     /// `start` is the beat of the song. A channel counts from 0, and 0 is
     /// the channel of the part. With no map, the notes as they are.

@@ -375,7 +375,8 @@ impl Plan {
 /// `controls` through `plan`, as [`downgrade`] sends them: each note as it
 /// is sent, in the order of `notes`, and the events of the map among them
 /// (keyswitches struck and held, controllers, programs, and the
-/// controllers that the map chases after a keyswitch), sorted, without
+/// controllers that the map chases on the beat of a keyswitch, which go
+/// before it), sorted, without
 /// the notes and without `controls`. A file that holds all of them plays
 /// the articulations on an instrument with no attributes.
 pub fn sent(notes: &[SentNote], controls: &[MidiEv], plan: &Plan, tempo: &TempoMap) -> (Vec<SentNote>, Vec<MidiEv>) {

@@ -1418,7 +1418,8 @@ end
 --- each note on the beat and the channel that its articulation gives.
 --- Then the file plays the articulations on an instrument that does not
 --- read the attribute of a note. The controllers that the map chases go
---- again after each keyswitch, at their last value in `controls`, as
+--- again at each change of articulation, at their last value in
+--- `controls`: on the tick of the keyswitch and before it in the file, as
 --- they do when the song plays. `channel` (from 0) is the channel of the
 --- part in the file. An event that a delay moves before the start
 --- of the file starts at its start. It moves the notes in place, adds the
