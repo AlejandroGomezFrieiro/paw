@@ -89,7 +89,7 @@ local record Provider
   ensure: function(span: Span)
   limit: function(): number
   remedy: string
-  stalled: function(span: Span): string
+  stalled: function(span: Span): string, boolean
 end
 local record Before
   path: string
