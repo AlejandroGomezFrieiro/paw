@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-19T14:14:00Z'
-updated_date: '2026-12-21T03:30:00Z'
+updated_date: '2026-12-21T04:16:00Z'
 labels:
   - agent:builder
   - project
@@ -49,4 +49,6 @@ From the symphonic review (the symphonic review (review.md of the eval folder sy
 Design done and accepted 2026-12-19: backlog/docs/designs/load-and-save.md. Build tickets come from part 5 of the page when the owner says go.
 
 After wave 3: items 4, 6 and 7 are done (TASK-965 stops a render with a failed device; TASK-969 writes VST3 instruments to the RPP and a subproject as audio). TASK-968 made a missing instrument file a failed device at open. Left: items 1, 2, 3, 5, 8. Risk from TASK-968: loading.tl keeps the devices of the last session as offline when they did not load, so a sampler that failed at open can stay offline at the next open; look at it with item 3.
+
+Wave 4: items 1, 2, 5, 8 already fixed by TASK-953 and TASK-954 (review-2 measured them on the real project). Item 3: the memory of failed loads keeps only hung and crashed loads (ADR 0255), and the problems-list line of a refused state has a test. F13 and the open profile are not built: the open goal is met without them.
 <!-- SECTION:NOTES:END -->
