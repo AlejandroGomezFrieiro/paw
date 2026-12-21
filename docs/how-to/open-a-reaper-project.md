@@ -15,8 +15,9 @@ Type `:ext.load interop`. If you want it to load at each start, see
 
 1. Type `:e song.rpp`, with the path of the REAPER project. The parts
    and the clips appear in the arrange view.
-2. If a page opens, read it. It lists what paw could not bring across, for
-   example plugins that paw does not have. Press `q` to close it.
+2. If the message counts things that paw leaves out, type `:copen` to list
+   them, for example plugins that paw does not have. Press `q` to close the
+   list.
 3. To keep the project, save it as a project of paw: `:w song`.
 
 If the MIDI parts are silent because their instrument stayed in REAPER,
@@ -29,8 +30,8 @@ To add the parts of a REAPER project to the open project, type
 ## Save a project for REAPER
 
 1. Type `:w song.rpp`, and paw writes the project as a REAPER project.
-2. A page lists what paw could not write, for example the built-in
-   devices of paw. Press `q` to close it.
+2. The message counts what paw could not write, for example the built-in
+   devices of paw. Type `:copen` to list it, and press `q` to close the list.
 3. Open `song.rpp` in REAPER. The parts, folders, colors, clips, notes,
    controllers, automation, marks and regions are there, as REAPER's
    markers and regions.

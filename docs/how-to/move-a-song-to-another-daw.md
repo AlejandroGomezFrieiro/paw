@@ -19,8 +19,9 @@ Type `:ext.load interop`. If you want it to load at each start, see
 2. In paw, type `:e song.dawproject`, with the path of the file. The
    parts and the clips appear in the arrange view, and paw puts the audio
    files in a folder beside the file, `song media`.
-3. If a page opens, read it. It lists what paw could not bring across, for
-   example plugins that paw does not have. Press `q` to close it.
+3. If the message counts things that paw leaves out, type `:copen` to list
+   them, for example plugins that paw does not have. Press `q` to close the
+   list.
 4. To keep the song, save it as a project of paw: `:w song`.
 
 To add the parts of the file to the open project, type
@@ -30,8 +31,8 @@ To add the parts of the file to the open project, type
 
 1. Type `:w song.dawproject`. paw writes the song, the states of its
    plugins and its audio files into the one file.
-2. A page lists what paw could not write, for example the built-in
-   devices of paw. Press `q` to close it.
+2. The message counts what paw could not write, for example the built-in
+   devices of paw. Type `:copen` to list it, and press `q` to close the list.
 3. In the other DAW, open `song.dawproject`.
 
 The file can be large, because it holds the audio. If you want the file to
