@@ -22,6 +22,7 @@ local record M
   --- parentheses, as a loss gives it after what it is.
   reasons: {string: string}
 
+  --- The short reason of a group by its name.
   reason: function(name: string): string
 
   --- One group of a report as plain data: its name, how many things it
@@ -94,9 +95,11 @@ M.reasons = {
 }
 
 --- The short reason of the group `name`: its text in parentheses, else
---- its entry in `M.reasons`, else the name in lower case.
+--- its entry in `M.reasons`, else the name, which starts in lower case
+--- unless its first word is an abbreviation (`MIDI`).
 function M.reason(name: string): string
-  return name:match("%(([^()]*)%)$") or M.reasons[name] or (name:sub(1, 1):lower() .. name:sub(2))
+  local word = name:match("^%u%l") and name:sub(1, 1):lower() .. name:sub(2) or name
+  return name:match("%(([^()]*)%)$") or M.reasons[name] or word
 end
 
 function M.new(title: string): Report

@@ -741,7 +741,11 @@ test("a render that waits behind a glue starts and says what it wrote when the g
   eq(paw.render.status().queued, 1, "the render waits for the glue")
   T.keys(":clip.glue<CR>")
   T.settle()
-  eq(paw.ui.message.text:match("^rendered behind%-the%-glue%.wav: "), "rendered behind-the-glue.wav: ", "the render ran")
+  eq(
+    paw.ui.message.text:match("^rendered behind%-the%-glue%.wav: "),
+    "rendered behind-the-glue.wav: ",
+    "the render ran"
+  )
 end)
 
 test(

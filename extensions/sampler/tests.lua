@@ -213,10 +213,7 @@ test("sampler: amplitude=0 with a controller lets the controller set the level",
   if not part then return device end
   local function load_level(cc)
     local path = T.scratch .. "/level.sfz"
-    T.write_file(
-      path,
-      "<control> set_cc11=" .. cc .. "\n<region> sample=*sine amplitude=0 amplitude_oncc11=100\n"
-    )
+    T.write_file(path, "<control> set_cc11=" .. cc .. "\n<region> sample=*sine amplitude=0 amplitude_oncc11=100\n")
     paw.cursor.set_part(part)
     paw.ui.focus("arrange")
     T.keys(":sampler.load " .. path .. "<CR>")
@@ -248,10 +245,7 @@ test("sampler: a load tells what the instrument does not play, with its file and
   local part, device = sampler_part("basic.sfz")
   if not part then return device end
   local path = T.scratch .. "/muted.sfz"
-  T.write_file(
-    path,
-    "<global> amplitude=0\n<region> sample=*sine\n<region> sample=*sine frobnicate=1\n"
-  )
+  T.write_file(path, "<global> amplitude=0\n<region> sample=*sine\n<region> sample=*sine frobnicate=1\n")
   paw.cursor.set_part(part)
   paw.ui.focus("arrange")
   local before = #paw.ui.messages()

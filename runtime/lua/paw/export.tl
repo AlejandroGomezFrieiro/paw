@@ -1016,8 +1016,7 @@ local function plugins_note(): string
     each[#each + 1] = name .. " (" .. table.concat(parts_of[name], ", ") .. ")"
   end
   local played = #random > 0
-    and (". These sounded different in two renders of the same time: " .. table.concat(random, ", "))
-    or ""
+    and (". These sounded different in two renders of the same time: " .. table.concat(random, ", ")) or ""
   return string.format(
     "plugins in the files: %s%s. A plugin can play at random: then two renders differ a little, and the files add up to the mix only nearly",
     table.concat(each, ", "),
