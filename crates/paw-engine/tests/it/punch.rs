@@ -1,7 +1,6 @@
 //! Counting in before a take, and punching in and out of one, to the frame.
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 
-use paw_test_support::assert_close;
 use std::sync::Arc;
 
 use paw_engine::record::{Take, TakeShared, WriterInput, audio_capture};
@@ -65,7 +64,7 @@ fn a_count_in_clicks_each_beat_and_starts_the_song_on_the_frame_after_the_last()
     for k in 0..4 {
         let at = k * BEAT;
         if at > 0 {
-            assert_close!(out[at - 1], 0.0, 1e-6, "silence before click {k}");
+            assert_eq!(out[at - 1], 0.0, "silence before click {k}");
         }
         assert!(out[at + 3].abs() > 0.01, "click {k} sounds on its frame");
     }
@@ -96,7 +95,7 @@ fn stopping_while_counting_calls_the_count_off() {
     let out = run(&mut engine, 4 * BEAT, 512);
     assert_eq!(handle.shared.counting(), 0, "no count");
     assert!(!handle.shared.playing(), "and no song");
-    assert_close!(handle.shared.position(), 0.0, 1e-6, "the playhead stays");
+    assert_eq!(handle.shared.position(), 0.0, "the playhead stays");
     assert!(out[BEAT..].iter().all(|s| *s == 0.0), "no more clicks");
 }
 

@@ -661,7 +661,6 @@ impl Controller for LuaController {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paw_test_support::assert_close;
     use paw_engine::EventBuf;
 
     /// A block that comes while a call holds the state returns at once:
@@ -698,9 +697,9 @@ mod tests {
 
         // The guard stands for a call that runs in the script now.
         let call = controller.running.lock().unwrap();
-        assert_close!(block(&mut device), 0.0, 1e-6, "an instrument is silent while a call runs");
+        assert_eq!(block(&mut device), 0.0, "an instrument is silent while a call runs");
         drop(call);
-        assert_close!(block(&mut device), 1.0, 1e-6, "the next block is the script's again");
+        assert_eq!(block(&mut device), 1.0, "the next block is the script's again");
         assert_eq!(controller.health(), None, "a missed block does not stop the device");
     }
 

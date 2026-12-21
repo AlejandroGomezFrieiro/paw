@@ -5,7 +5,6 @@
 #![expect(clippy::unwrap_used, reason = "test code: a failed unwrap is a failed test")]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 
-use paw_test_support::assert_close;
 use paw_engine::{Event, EventBuf, Instance, Io, ProcessCtx, Registry};
 use paw_plugins::PluginDirs;
 use paw_types::{Attr, EventKind};
@@ -84,12 +83,12 @@ fn a_plugin_in_an_added_directory_takes_the_attribute_and_names_its_keys() {
     // SAFETY: `words` is two words, as `stub_clap_last` needs.
     assert_eq!(unsafe { last(words.as_mut_ptr()) }, 1);
     assert_eq!(words, [0x4090_3c11, 0xffff_a000]);
-    assert_close!(
+    assert_eq!(
         left[100],
-        0x11 as f32 / 256.0, 1e-6,
+        0x11 as f32 / 256.0,
         "it plays the articulation it was given"
     );
-    assert_close!(right[100], 0xA as f32 / 16.0, 1e-6);
+    assert_eq!(right[100], 0xA as f32 / 16.0);
     assert!(!instance.device.resting(), "a plugin with a note sounding works");
 
     // Let go of the note: the plugin says it sleeps, and may be left to.

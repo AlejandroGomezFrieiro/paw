@@ -381,7 +381,6 @@ fn check_lane(t: &Part, l: &Lane) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paw_test_support::assert_close;
 
     #[test]
     fn a_loop_length_under_the_floor_is_refused_with_its_name() {
@@ -389,6 +388,6 @@ mod tests {
             let error = check_loop_length(bad).unwrap_err().to_string();
             assert!(error.starts_with("loop_length is"), "{bad}: {error}");
         }
-        assert_close!(check_loop_length(MIN_LOOP_LENGTH).unwrap(), MIN_LOOP_LENGTH, 1e-6);
+        assert_eq!(check_loop_length(MIN_LOOP_LENGTH).unwrap(), MIN_LOOP_LENGTH);
     }
 }

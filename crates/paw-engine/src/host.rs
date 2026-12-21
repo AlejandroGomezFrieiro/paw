@@ -300,7 +300,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "a host at unit gain copies each sample, so the output is exact")]
     fn nothing_wet_is_the_input_exactly() {
         let mut path = HostPath::new(0, 0, 128);
         path.set_param(0, 0.0);
@@ -315,7 +314,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "a host at unit gain copies each sample, so the output is exact")]
     fn all_wet_is_the_device_exactly() {
         let mut path = HostPath::new(0, 1, 128);
         let mut device = Invert {

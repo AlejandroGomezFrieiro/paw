@@ -1,4 +1,3 @@
-use paw_test_support::assert_close;
 use serde_json::json;
 
 use super::*;
@@ -209,10 +208,10 @@ fn a_change_of_a_linked_rack_reaches_each_instance_and_an_override_stays() {
     let key = |param: &str| format!("#{first_device}.{param}");
     doc.rack_set(rack, &key("gain"), json!(-3.0)).unwrap();
     doc.rack_set(rack, &format!("{first_device}.params.pan"), json!(-0.5)).unwrap();
-    assert_close!(param(&doc, 11, "gain"), -3.0, 1e-6, "the first instance follows");
-    assert_close!(param(&doc, 11, "pan"), -0.5, 1e-6);
-    assert_close!(param(&doc, copies[0], "gain"), -3.0, 1e-6, "the second instance follows");
-    assert_close!(param(&doc, copies[0], "pan"), 0.5, 1e-6, "its override stays");
+    assert_eq!(param(&doc, 11, "gain"), -3.0, "the first instance follows");
+    assert_eq!(param(&doc, 11, "pan"), -0.5);
+    assert_eq!(param(&doc, copies[0], "gain"), -3.0, "the second instance follows");
+    assert_eq!(param(&doc, copies[0], "pan"), 0.5, "its override stays");
     let overrides: Vec<String> = doc.project.rack_overrides(part(2), second).unwrap().iter().map(ToString::to_string).collect();
     assert_eq!(overrides, [key("pan")]);
 
@@ -221,11 +220,11 @@ fn a_change_of_a_linked_rack_reaches_each_instance_and_an_override_stays() {
     doc.chain_move(part(1), n(13), &Place { branch: Some(branch), ..Place::default() }).unwrap();
     assert_eq!(def(&doc).len(), 3, "the definition has the new device");
     assert_eq!(chain(&doc, 2).root.split(second).unwrap().devices().len(), 3, "so has the other instance");
-    assert_close!(param(&doc, copies[0], "pan"), 0.5, 1e-6, "and its override stays");
+    assert_eq!(param(&doc, copies[0], "pan"), 0.5, "and its override stays");
 
     // A reset gives the definition's value back.
     assert_eq!(doc.rack_reset(part(2), second).unwrap(), 1);
-    assert_close!(param(&doc, copies[0], "pan"), -0.5, 1e-6);
+    assert_eq!(param(&doc, copies[0], "pan"), -0.5);
     assert!(doc.project.rack_overrides(part(2), second).unwrap().is_empty());
 }
 
@@ -258,8 +257,8 @@ fn a_new_text_of_a_linked_rack_keeps_the_overrides_of_each_device_in_its_place()
     let now: Vec<Id> = chain(&doc, 2).root.split(second).unwrap().devices().into_iter().map(DeviceId::get).collect();
     assert_eq!(now.len(), 3, "the instance has the new device");
     assert_eq!(now[1..], copies[..], "and keeps its own devices in their places");
-    assert_close!(param(&doc, copies[0], "gain"), -6.0, 1e-6, "a value of the text reaches it");
-    assert_close!(param(&doc, copies[1], "pan"), 0.5, 1e-6, "and its override stays");
+    assert_eq!(param(&doc, copies[0], "gain"), -6.0, "a value of the text reaches it");
+    assert_eq!(param(&doc, copies[1], "pan"), 0.5, "and its override stays");
     assert_eq!(chain(&doc, 1).root.split(first).unwrap().devices()[1..], [DeviceId::from(11), DeviceId::from(12)]);
 }
 

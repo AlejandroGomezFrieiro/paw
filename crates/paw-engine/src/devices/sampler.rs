@@ -477,7 +477,6 @@ impl DeviceFactory for Factory {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paw_test_support::assert_close;
     use crate::event::{Event, EventBuf};
 
     fn wav(path: &Path, rate: u32, samples: &[f32]) {
@@ -578,13 +577,13 @@ mod tests {
 
         // 36: the file as it is, in the middle.
         let (l, r) = run(&mut *device, &[(10, 36)], 200);
-        assert_close!(l[9], 0.0, 1e-6);
+        assert_eq!(l[9], 0.0);
         assert!(
             (l[10] - 0.5).abs() < 1e-5 && (r[50] - 0.5).abs() < 1e-5,
             "{}",
             l[10]
         );
-        assert_close!(l[150], 0.0, 1e-6, "and silent once the file has played");
+        assert_eq!(l[150], 0.0, "and silent once the file has played");
 
         // 38: half as loud, all to the left. 40, of the same group, cuts it off.
         let (l, r) = run(&mut *device, &[(0, 38), (50, 40)], 200);

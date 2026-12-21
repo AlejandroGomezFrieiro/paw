@@ -87,7 +87,7 @@ fn blocks_are_processed_by_the_numbers_and_follow_parameters() {
     dev.device.set_param(0, -6.0206);
     let (l, r, _) = run(&mut dev, 1.0, 64, &[]);
     assert!((l[0] - 0.5).abs() < 1e-4);
-    assert_close!(r[0], 1.0, 1e-6, "the right side left alone");
+    assert_eq!(r[0], 1.0, "the right side left alone");
 }
 
 #[test]
@@ -185,9 +185,9 @@ fn a_script_that_fails_stops_and_says_why() {
     let mut dev = paw_luadev::make(&path, 48000.0, 512).unwrap();
     let controller = dev.controller.as_mut().unwrap();
     assert_eq!(controller.health(), None);
-    assert_close!(run(&mut dev, 0.0, 32, &[]).0[0], 1.0, 1e-6);
+    assert_eq!(run(&mut dev, 0.0, 32, &[]).0[0], 1.0);
     let (l, _, _) = run(&mut dev, 0.0, 32, &[]);
-    assert_close!(l[0], 0.0, 1e-6, "a stopped instrument is silent");
+    assert_eq!(l[0], 0.0, "a stopped instrument is silent");
     let why = dev.controller.as_mut().unwrap().health().unwrap();
     assert!(why.starts_with("fails.lua:7: attempt to index"), "{why}");
 }
@@ -227,7 +227,7 @@ fn calls_reach_the_script_between_blocks_and_files_are_mapped() {
         dev.controller.as_mut().unwrap().call(method, data)
     };
     assert_eq!(call(&mut dev, "level", b"0.5").unwrap(), b"1");
-    assert_close!(run(&mut dev, 0.0, 16, &[]).0[3], 0.5, 1e-6, "the block sees what the call set");
+    assert_eq!(run(&mut dev, 0.0, 16, &[]).0[3], 0.5, "the block sees what the call set");
     let floats = floats.to_string_lossy().into_owned();
     assert_eq!(call(&mut dev, "map", floats.as_bytes()).unwrap(), b"8");
     assert_close!(run(&mut dev, 0.0, 16, &[]).0[3], 0.5 + 3.0 / 8.0, 1e-6, "and reads the file");

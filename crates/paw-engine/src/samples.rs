@@ -657,7 +657,6 @@ impl Drop for Sink {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paw_test_support::assert_close;
 
     fn store(name: &str, limit: u64) -> DiskStore {
         let dir = std::env::temp_dir().join(format!("paw-samples-{name}-{}", std::process::id()));
@@ -690,7 +689,7 @@ mod tests {
         let mut copy = again.channels[0].clone();
         copy[0] = 9.0;
         assert!(!copy.on_disk());
-        assert_close!(store.open("a-src").unwrap().channels[0][0], 0.0, 1e-6);
+        assert_eq!(store.open("a-src").unwrap().channels[0][0], 0.0);
         let _ = std::fs::remove_dir_all(&store.dir);
     }
 
@@ -708,8 +707,8 @@ mod tests {
         assert_eq!(data.releases(), 0, "nothing is given back yet");
         data.release();
         assert_eq!(data.releases(), 1, "one release is counted");
-        assert_close!(data.channels.iter().map(|c| c.iter().sum::<f32>()).sum::<f32>(), sum, 1e-6, "and reads the same");
-        assert_close!(data.channels[1][frames - 1], right[frames - 1], 1e-6);
+        assert_eq!(data.channels.iter().map(|c| c.iter().sum::<f32>()).sum::<f32>(), sum, "and reads the same");
+        assert_eq!(data.channels[1][frames - 1], right[frames - 1]);
         let _ = std::fs::remove_dir_all(&store.dir);
     }
 
@@ -760,12 +759,12 @@ mod tests {
             let right: Vec<f32> = left.iter().map(|s| -s).collect();
             sink.push(&left, Some(&right)).unwrap();
             assert_eq!(playing.frames(), 600, "what is written is there");
-            assert_close!(playing.channels[1][599], -599.0, 1e-6);
+            assert_eq!(playing.channels[1][599], -599.0);
             // What goes past the length laid out is dropped; the rest is
             // silence once it is finished.
             sink.push(&left, Some(&right)).unwrap();
             assert_eq!(playing.frames(), 1000);
-            assert_close!(playing.channels[0][999], 399.0, 1e-6);
+            assert_eq!(playing.channels[0][999], 399.0);
             let mut short = Sink::growing(1000, 48_000, None).unwrap();
             let seen = short.playing().unwrap();
             short.push(&left, None).unwrap();
@@ -794,7 +793,7 @@ mod tests {
         let playing = sink.playing().unwrap();
         sink.push(&[0.5; 300], None).unwrap();
         drop(sink);
-        assert_close!(playing.channels[0][299], 0.5, 1e-6, "what was written is still played");
+        assert_eq!(playing.channels[0][299], 0.5, "what was written is still played");
         let left = std::fs::read_dir(&store.dir).map_or(0, |d| d.count());
         assert_eq!(left, 0, "no files left");
         let _ = std::fs::remove_dir_all(&store.dir);

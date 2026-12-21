@@ -400,7 +400,6 @@ impl Device for Drums {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paw_test_support::assert_close;
     use crate::event::{Event, EventBuf};
 
     /// Render notes `(frame, key, velocity)` for `frames` frames at 48 kHz,
@@ -572,14 +571,14 @@ mod tests {
         };
         let open = tail(&[(0, 46, 1.0)]);
         assert!(open > 0.001, "an open hat rings on: {open}");
-        assert_close!(
+        assert_eq!(
             tail(&[(0, 46, 1.0), (4800, 42, 1.0)]),
-            0.0, 1e-6,
+            0.0,
             "a closed hat stops it"
         );
-        assert_close!(
+        assert_eq!(
             tail(&[(0, 46, 1.0), (4800, 44, 1.0)]),
-            0.0, 1e-6,
+            0.0,
             "so does the pedal"
         );
         assert!(

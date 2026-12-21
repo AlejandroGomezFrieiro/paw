@@ -2,7 +2,6 @@
 //! subproject's part): its bars from 1 at the start of the block that
 //! plays, at the song's tempo there. A song part sees the song's bars.
 
-use paw_test_support::assert_close;
 use std::sync::{Arc, Mutex};
 
 use paw_engine::GraphPlan;
@@ -79,7 +78,7 @@ fn a_device_in_a_subproject_sees_its_bars_and_the_songs_tempo() {
     ];
     let (inside, song) = seen(LocalTime::new(blocks, &[]), 128.0);
     assert_eq!((inside.bar, inside.position, inside.bar_start), (0, 0.0, 0.0), "bar 1, beat 0");
-    assert_close!(inside.tempo, 66.0, 1e-6, "the song's tempo at bar 33");
+    assert_eq!(inside.tempo, 66.0, "the song's tempo at bar 33");
     assert!(inside.seconds.abs() < 1e-9, "its seconds from its start");
     assert_eq!((song.bar, song.position, song.tempo), (32, 128.0, 66.0), "the song part: bar 33");
     // Inside the block, two bars on; and a meter of its own, in 6/8.
@@ -99,7 +98,7 @@ fn a_device_in_a_subproject_with_its_own_tempo_sees_that_tempo() {
     let own = [TempoPoint { beat: 0.0, bpm: 132.0, ramp: false }];
     // 4 song beats at 66 bpm are 8 of its beats at 132.
     let (inside, _) = seen(block().with_tempo(&own), 132.0);
-    assert_close!(inside.tempo, 132.0, 1e-6, "its own tempo");
+    assert_eq!(inside.tempo, 132.0, "its own tempo");
     assert!((inside.position - 8.0).abs() < 1e-9, "its beat 8: {}", inside.position);
     assert_eq!(inside.bar, 2, "bar 3 of it");
 }

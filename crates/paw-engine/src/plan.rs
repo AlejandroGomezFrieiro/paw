@@ -594,6 +594,6 @@ mod tests {
         for _ in 0..300 {
             reading = w.add_silence(480, &spec);
         }
-        assert_close!(reading, LOUDNESS_FLOOR, 1e-6, "3 s of silence reads the floor");
+        assert_eq!(reading, LOUDNESS_FLOOR, "3 s of silence reads the floor");
     }
 }

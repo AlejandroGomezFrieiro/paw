@@ -129,7 +129,6 @@ pub fn envelope(path: &Path) -> Result<Envelope> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paw_test_support::assert_close;
 
     #[test]
     fn levels_onset_and_blocks_of_a_file() {
@@ -146,7 +145,7 @@ mod tests {
         w.finish().unwrap();
         let env = envelope(&path).unwrap();
         assert_eq!((env.sample_rate, env.channels, env.frames.len()), (1000, 2, 1000));
-        assert_close!(env.peaks[0], 0.0, 1e-6);
+        assert_eq!(env.peaks[0], 0.0);
         assert!((env.peaks[1] - 0.5).abs() < 1e-3);
         assert_eq!(env.onset(0.1, 0), Some(300));
         assert_eq!(env.onset(0.1, 301), None);

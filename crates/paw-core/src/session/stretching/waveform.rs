@@ -136,7 +136,6 @@ mod tests {
 
     use super::*;
 
-    use paw_test_support::assert_close;
 
     fn clip(fields: serde_json::Value) -> Clip {
         let mut clip = serde_json::json!({
@@ -172,7 +171,7 @@ mod tests {
         let pieces = played.pieces((0.6, 0.8), 1);
         assert_eq!(pieces.len(), 1, "one piece: {:?}", spans(&pieces));
         let p = &pieces[0].span;
-        assert_close!(p.from, lead, 1e-6, "from the start of the repeat");
+        assert_eq!(p.from, lead, "from the start of the repeat");
         assert!(p.to > p.from && p.to <= lead + 1.0, "inside the repeat: {p:?}");
     }
 

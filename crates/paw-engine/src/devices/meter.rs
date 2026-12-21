@@ -738,7 +738,7 @@ mod tests {
         }
         let mut fx = Fx::new("tuner", sr);
         fx.run(&vec![0.0; 9000], 256);
-        assert_close!(fx.field("pitch", "confidence"), 0.0, 1e-6, "silence has no pitch");
+        assert_eq!(fx.field("pitch", "confidence"), 0.0, "silence has no pitch");
     }
 
     #[test]

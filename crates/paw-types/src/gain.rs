@@ -72,15 +72,14 @@ pub fn power_to_db(power: f64, floor_db: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paw_test_support::assert_close;
 
     #[test]
     fn silence_has_a_floor_in_each_form() {
-        assert_close!(db_to_gain(SILENCE_DB), 0.0, 1e-6);
-        assert_close!(gain_to_db(0.0), SILENCE_DB, 1e-6);
-        assert_close!(lin_to_db(0.0), DEVICE_FLOOR_DB, 1e-6);
-        assert_close!(amplitude_to_db(0.0, -200.0), -200.0, 1e-6);
-        assert_close!(power_to_db(0.0, -150.0), -150.0, 1e-6);
+        assert_eq!(db_to_gain(SILENCE_DB), 0.0);
+        assert_eq!(gain_to_db(0.0), SILENCE_DB);
+        assert_eq!(lin_to_db(0.0), DEVICE_FLOOR_DB);
+        assert_eq!(amplitude_to_db(0.0, -200.0), -200.0);
+        assert_eq!(power_to_db(0.0, -150.0), -150.0);
     }
 
     #[test]

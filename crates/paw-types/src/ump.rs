@@ -388,7 +388,6 @@ mod props;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paw_test_support::assert_close;
 
     #[test]
     fn scaling_keeps_the_ends_and_the_centre() {
@@ -409,10 +408,10 @@ mod tests {
         for v in [0u16, 1, 8191, 8192, 8193, 16383] {
             assert_eq!(to_bend14(bend14(v)), v);
         }
-        assert_close!(bend14(8192), 0.0, 1e-6);
-        assert_close!(bend14(16383), 1.0, 1e-6);
-        assert_close!(bend14(0), -1.0, 1e-6);
-        assert_close!(unit7(127), 1.0, 1e-6);
+        assert_eq!(bend14(8192), 0.0);
+        assert_eq!(bend14(16383), 1.0);
+        assert_eq!(bend14(0), -1.0);
+        assert_eq!(unit7(127), 1.0);
         assert_eq!(to_velocity7(velocity7(100)), 100);
         assert_eq!(to_velocity7(0.0001), 1);
     }

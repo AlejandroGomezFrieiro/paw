@@ -3,7 +3,6 @@
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_sign_loss, reason = "debt: pay down"))]
 
-use paw_test_support::assert_close;
 use paw_engine::GraphPlan;
 use paw_engine::{
     ClipSet, DeviceSlot, Engine, EngineHandle, MAX_BLOCK, Msg, Registry, SchedEntry, Schedule,
@@ -105,8 +104,8 @@ fn replacing_one_parts_clips_leaves_the_others_playing() {
         .zip(&got)
         .map(|(a, b)| (a - b).abs())
         .fold(0f32, f32::max);
-    assert_close!(
-        worst, 0.0, 1e-6,
+    assert_eq!(
+        worst, 0.0,
         "part 1 changed when only part 2's clips were replaced"
     );
 }
@@ -279,7 +278,7 @@ fn a_sound_being_made_plays_as_far_as_it_is_there_without_clicks() {
         s.iter().fold(0.0f32, |m, x| m.max(x.abs()))
     };
     assert!(level(0.1, 0.99) > 0.45, "the first second plays");
-    assert_close!(level(1.01, 2.0), 0.0, 1e-6, "silent past what is there");
+    assert_eq!(level(1.01, 2.0), 0.0, "silent past what is there");
     assert!(level(2.01, 2.99) > 0.45, "and plays again once more is there");
     let largest = out
         .windows(2)
@@ -319,7 +318,7 @@ fn a_reversed_region_plays_its_stretch_of_the_source_from_the_end() {
         let want = ramp[35_999 - frame];
         assert!((out[frame] - want).abs() < 1e-6, "frame {frame}: {} against {want}", out[frame]);
     }
-    assert_close!(out[24_000], 0.0, 1e-6, "silent after the region");
+    assert_eq!(out[24_000], 0.0, "silent after the region");
     let mut sink = Sink::growing(1000, SR as u32, None).unwrap();
     sink.push(&ramp[..10], None).unwrap();
     let making = plain_region(Arc::new(sink.playing().unwrap()), 1.0);

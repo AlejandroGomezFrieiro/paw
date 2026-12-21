@@ -5,7 +5,6 @@
 #![expect(clippy::unwrap_used, reason = "test code: a failed unwrap is a failed test")]
 
 
-use paw_test_support::assert_close;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
@@ -492,7 +491,7 @@ fn a_frontend_is_pushed_each_windows_scene_and_then_only_what_changed() {
     assert_eq!((first.win.as_str(), first.full), ("view:probe", true), "the whole scene at first");
     let mut scene = paw_scene::Scene::default();
     scene.apply(&first);
-    assert_close!(scene.size, [20.0, 3.0], 1e-6);
+    assert_eq!(scene.size, [20.0, 3.0]);
     assert_eq!(&scene_lines(&scene)[..2], ["count 0", "second row"]);
     let (_, pushed) = pushed_by(&mut c, |_| {});
     assert!(pushed.is_empty(), "an idle kernel sends nothing: {pushed:?}");
@@ -542,7 +541,7 @@ fn a_big_drawing_is_fetched_once_by_its_key_and_live_values_are_pushed() {
     c.call("scene.area", json!(["view:many", 30, 10])).unwrap();
     let first = patch(&c);
     let paw_scene::Kind::Picture(picture) = &first.set[0].kind else { panic!("a picture: {:?}", first.set[0]) };
-    assert_close!(picture.px, [240.0, 160.0], 1e-6, "painted at the window's size in pixels");
+    assert_eq!(picture.px, [240.0, 160.0], "painted at the window's size in pixels");
     let key = picture.blob.clone().expect("too big to send each time: sent by its key");
     let ops = c.call("scene.blob", json!([key])).unwrap();
     assert_eq!(ops.as_array().map(Vec::len), Some(3000));

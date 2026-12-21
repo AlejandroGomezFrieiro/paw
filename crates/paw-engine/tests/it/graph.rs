@@ -323,7 +323,7 @@ fn the_engine_measures_each_device_and_branch() {
     rig.set(tree);
     rig.run(1024, steady);
     let shared = rig.engine.shared();
-    assert_close!(shared.device_peak(DeviceSlot(0)), 0.25, 1e-6, "the peak after the device");
+    assert_eq!(shared.device_peak(DeviceSlot(0)), 0.25, "the peak after the device");
     assert!(shared.device_time(DeviceSlot(0)) > 0, "the time the device ran is counted");
     assert_eq!(meters.peak(7), Some((0.25, 0.25)), "the branch with the device");
     assert_eq!(meters.peak(8), Some((1.0, 1.0)), "the empty branch");
@@ -373,7 +373,7 @@ fn the_engine_measures_loudness_only_while_someone_reads_it() {
     meters.measure_loudness(false);
     rig.run(1024, sine);
     assert_eq!(rig.engine.shared().loudness_frames(), 5 * 1024, "no more work after it stops");
-    assert_close!(meters.loudness_seconds(), 0.0, 1e-6, "and no seconds of sound behind a loudness that is not measured");
+    assert_eq!(meters.loudness_seconds(), 0.0, "and no seconds of sound behind a loudness that is not measured");
 }
 
 #[test]
@@ -381,11 +381,11 @@ fn a_device_put_in_a_slot_again_starts_with_a_silent_meter() {
     let mut rig = Rig::new(vec![Box::new(Scale(0.25))]);
     rig.set(plan(vec![device(0)]));
     rig.run(1024, steady);
-    assert_close!(rig.engine.shared().device_peak(DeviceSlot(0)), 0.25, 1e-6, "the old device sounded");
+    assert_eq!(rig.engine.shared().device_peak(DeviceSlot(0)), 0.25, "the old device sounded");
     send(&mut rig.handle, Msg::RemoveDevice { slot: DeviceSlot(0) });
     send(&mut rig.handle, Msg::insert_device(DeviceSlot(0), Box::new(Scale(0.25))));
     rig.engine.pump();
-    assert_close!(rig.engine.shared().device_peak(DeviceSlot(0)), 0.0, 1e-6, "the new device has not run");
+    assert_eq!(rig.engine.shared().device_peak(DeviceSlot(0)), 0.0, "the new device has not run");
 }
 
 /// Multiplies its input by its parameter 0, and keeps the offsets that it

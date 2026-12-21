@@ -335,7 +335,6 @@ fn split(frames: usize, rate: f64, segments: &Segments, max: usize) -> Vec<(Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paw_test_support::assert_close;
 
     fn sine(freq: f64, seconds: f64, amp: f32) -> Vec<f32> {
         let rate = 48000.0;
@@ -359,7 +358,7 @@ mod tests {
         );
         assert!(text.contains("correlation 1.00"), "{text}");
         assert!(text.contains("mono (left = right)"), "{text}");
-        assert_close!(band(&text, "1k"), 0.0, 1e-6, "{text}");
+        assert_eq!(band(&text, "1k"), 0.0, "{text}");
         assert!(band(&text, "250") < -30.0, "{text}");
         let centroid: f64 = after(&text, "spectral centroid ").parse().unwrap();
         assert!((centroid - 1000.0).abs() < 50.0, "{text}");

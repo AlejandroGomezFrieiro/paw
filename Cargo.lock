@@ -3510,7 +3510,6 @@ dependencies = [
 name = "paw-measure"
 version = "0.1.0"
 dependencies = [
- "paw-test-support",
  "paw-types",
  "realfft",
  "serde",
@@ -3554,7 +3553,6 @@ dependencies = [
  "libloading",
  "lilv-sys",
  "paw-engine",
- "paw-test-support",
  "paw-types",
  "rtrb",
  "rustix 1.1.6",

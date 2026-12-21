@@ -457,7 +457,6 @@ mod props;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paw_test_support::assert_close;
 
     #[test]
     fn points_in_seconds_land_where_the_map_plays_them() {
@@ -540,8 +539,8 @@ mod tests {
         );
         let points: Vec<_> = m.tempos().collect();
         assert_eq!(points.len(), 2);
-        assert_close!(points[0].beat, 0.0, 1e-6, "the first point is moved to the start");
-        assert_close!(points[1].bpm, 30.0, 1e-6, "the later of two at one beat wins");
+        assert_eq!(points[0].beat, 0.0, "the first point is moved to the start");
+        assert_eq!(points[1].bpm, 30.0, "the later of two at one beat wins");
         near(
             m.seconds(2.0),
             2.0 * 60.0 / 90.0,
@@ -604,7 +603,7 @@ mod tests {
         });
         assert_eq!(n, 100, "nothing out there, and the count stops it");
         assert_eq!(m.bar_of(1e300), i64::MAX, "a beat past every bar is in the last");
-        assert_close!(m.bar_length(1e300), 0.0, 1e-6, "the last bar has no next one to end it");
+        assert_eq!(m.bar_length(1e300), 0.0, "the last bar has no next one to end it");
     }
 
     #[test]

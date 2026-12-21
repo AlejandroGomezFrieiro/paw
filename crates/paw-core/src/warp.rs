@@ -365,7 +365,7 @@ mod tests {
         for x in [-1.0, 0.0, 1.0, 2.0, 3.0, 7.5] {
             assert!((w.inverse(w.forward(x)) - x).abs() < 1e-12, "{x}");
         }
-        assert_close!(w.forward(0.0), 0.0, 1e-6);
+        assert_eq!(w.forward(0.0), 0.0);
         assert_close!(w.forward(2.0), 2.5, 1e-6);
         assert_close!(w.forward(5.0), 4.0, 1e-6);
         assert_eq!(w.slopes().collect::<Vec<_>>(), [2.0, 0.5, 0.5]);

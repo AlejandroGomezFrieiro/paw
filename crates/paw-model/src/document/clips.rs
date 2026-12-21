@@ -847,7 +847,6 @@ pub fn check_warp(kind: ClipKind, warp: &[WarpMarker]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paw_test_support::assert_close;
     use super::super::PartOpts;
 
     /// A document with one part, and the part's id.
@@ -884,7 +883,7 @@ mod tests {
         let opts = ClipOpts { file: Some("/sounds/take.wav".into()), ..ClipOpts::default() };
         let id = doc.clip_add(part, opts, None, |_| Ok(4.0)).unwrap();
         // Four seconds at the default 120 BPM.
-        assert_close!(doc.project.clip(id).unwrap().length, 8.0, 1e-6);
+        assert_eq!(doc.project.clip(id).unwrap().length, 8.0);
     }
 
     #[test]
@@ -913,6 +912,6 @@ mod tests {
             let error = doc.clip_set(id, ClipChange::Start(start)).unwrap_err();
             assert!(error.to_string().contains("finite"), "{error}");
         }
-        assert_close!(doc.project.clip(id).unwrap().start, 0.0, 1e-6);
+        assert_eq!(doc.project.clip(id).unwrap().start, 0.0);
     }
 }

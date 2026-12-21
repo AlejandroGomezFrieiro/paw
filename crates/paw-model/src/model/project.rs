@@ -788,7 +788,6 @@ mod tests {
 #[cfg(test)]
 mod tempo_tests {
     use super::*;
-    use paw_test_support::assert_close;
 
     #[test]
     fn one_tempo_saves_as_before() {
@@ -811,7 +810,7 @@ mod tempo_tests {
         p.validate().unwrap();
         p.refresh_tempo();
         assert!(p.tempo_is_current());
-        assert_close!(p.tempo_changes[0].beat, 4.0, 1e-6, "kept in order");
+        assert_eq!(p.tempo_changes[0].beat, 4.0, "kept in order");
         let m = p.tempo_map();
         // 100 to 200 over four beats, linear in time: 4 * 60 / 150 s.
         assert!((m.seconds(4.0) - 1.6).abs() < 1e-12);

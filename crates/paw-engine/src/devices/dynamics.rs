@@ -713,7 +713,6 @@ fn dynamics_call(readings: &Readings<3>, method: &str, data: &[u8], change: impl
 #[cfg(test)]
 mod tests {
     use super::*;
-    use paw_test_support::assert_close;
     use crate::devices::testkit::*;
 
     fn steady(level_db: f32, n: usize) -> Vec<f32> {
@@ -726,7 +725,7 @@ mod tests {
 
     #[test]
     fn the_static_curve_is_the_textbook_one() {
-        assert_close!(compress_gain(-30.0, -20.0, 4.0, 0.0), 0.0, 1e-6);
+        assert_eq!(compress_gain(-30.0, -20.0, 4.0, 0.0), 0.0);
         assert!((compress_gain(-10.0, -20.0, 4.0, 0.0) + 7.5).abs() < 1e-6);
         // In the knee: a quarter of the way, at the threshold.
         assert!((compress_gain(-20.0, -20.0, 4.0, 10.0) + 0.75 * 25.0 / 20.0).abs() < 1e-5);
@@ -808,8 +807,8 @@ mod tests {
         let mut input = vec![0.0; 2000];
         input[100] = 0.5;
         let out = fx.run(&input, 64);
-        assert_close!(
-            out[340], 0.5, 1e-6,
+        assert_eq!(
+            out[340], 0.5,
             "the dry signal is late by exactly the latency"
         );
         fx.set("mix", 100.0);

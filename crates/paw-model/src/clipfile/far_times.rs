@@ -2,7 +2,6 @@
 //! the range writes and reads back, and a time past it is an error, not
 //! billions of clockstamps or an overflow of ticks.
 
-use paw_test_support::assert_close;
 use serde_json::{Map, json};
 
 use super::*;
@@ -47,7 +46,7 @@ fn notes_at_the_edges_of_the_range_write_and_read_back() {
 
     let starts: Vec<f64> = clip.notes.iter().map(|n| n.start).collect();
     assert_eq!(starts, [-1_000_000.0, 999_999.0]);
-    assert_close!(clip.length, 1_000_000.0, 1e-6);
+    assert_eq!(clip.length, 1_000_000.0);
     // Two million beats of gaps take about 117 000 clockstamps.
     assert!(bytes.len() < 1 << 20, "{} bytes", bytes.len());
 }

@@ -444,7 +444,7 @@ mod tests {
     fn a_follower_rises_with_a_loud_input_and_falls_in_silence() {
         let mut f = ModState::new(&Modulation { tag: 1, source: Source::Follower { attack: 0.0, release: 0.1 }, hears: None });
         f.hear(&[0.5; 64], &[-0.8; 64], 48000.0);
-        assert_close!(f.level, 0.8, 1e-6, "an attack of 0 s takes the peak of both channels at once");
+        assert_eq!(f.level, 0.8, "an attack of 0 s takes the peak of both channels at once");
         for _ in 0..100 {
             f.hear(&[0.0; 480], &[0.0; 480], 48000.0);
         }
@@ -463,9 +463,9 @@ mod tests {
         events.push(crate::event::Event { frame: 1, kind: EventKind::Control { ctl: Ctl::Cc(2), value: 0.9, ch: 0 } });
         let at = Moment { playing: false, beats: 0.0, seconds: 0.0, tempo: 120.0, frames: 64, rate: 48000.0 };
         m.advance(&at, &events);
-        assert_close!(m.value, 0.25, 1e-6, "CC 1, not CC 2");
+        assert_eq!(m.value, 0.25, "CC 1, not CC 2");
         m.advance(&at, &EventBuf::with_capacity(1));
-        assert_close!(m.value, 0.25, 1e-6, "a block with no CC 1 keeps the value");
+        assert_eq!(m.value, 0.25, "a block with no CC 1 keeps the value");
     }
 
     #[test]

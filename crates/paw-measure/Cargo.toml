@@ -14,9 +14,6 @@ serde.workspace = true
 # Decibels, shared with the engine.
 paw-types.workspace = true
 
-[dev-dependencies]
-paw-test-support.workspace = true
-
 [[bench]]
 name = "onsets"
 harness = false
