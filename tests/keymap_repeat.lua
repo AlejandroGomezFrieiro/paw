@@ -89,3 +89,18 @@ test("dot repeats the line that a float named, a change after u, and says when i
     end
   end
 end)
+
+test("dot after a project opens has nothing of the project before to repeat", function()
+  local dir = T.scratch .. "/dot-reopen"
+  local clip = two_notes()
+  api.project_save(dir)
+  T.input("x")
+  eq(melody(clip), "60@2+1", "x is the last change")
+  api.project_save()
+  api.project_load(dir)
+  paw.flush()
+  T.input(".")
+  eq(T.last_message(), "nothing to repeat yet", "dot says so")
+  local after = paw.project.get()
+  eq(after.modified, false, "dot changes nothing")
+end)
