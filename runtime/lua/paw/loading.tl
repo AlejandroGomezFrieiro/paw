@@ -15,8 +15,8 @@
 -- the count again, a restart while loads run joins their count, and the
 -- count ends with no message when the devices that load go.
 --
--- A plugin that could not be loaded when a project was opened (it hung,
--- crashed or refused) is remembered in the project's state directory, and
+-- A plugin that could not be loaded when a project was opened (it hung or
+-- crashed) is remembered in the project's state directory, and
 -- the next time the project is opened it is opened offline, with a message
 -- saying so, until it loads again.
 --
@@ -34,6 +34,8 @@ local record Stopped
   kind: string
   name: string
   reason: string
+  --- The kind of the cause of the failed load (`hung`, `crashed`).
+  cause: string
 end
 
 --- What is remembered of a project's plugins: `stopped` maps device ids
@@ -112,7 +114,7 @@ local function memory_file(path: string): string
 end
 
 --- What is remembered of a project's plugins: `stopped` maps device ids
---- (as strings) to `{ kind, name, reason }`.
+--- (as strings) to `{ kind, name, reason, cause }`.
 function M.memory(path?: string): Memory
   local file = path and io.open(memory_file(path), "rb")
   if not file then
@@ -136,21 +138,25 @@ local function remember(path: string, data: Memory)
   end
 end
 
+--- The causes of a failed load that cost the next open time or a process,
+--- with the same plugin: the memory keeps a device only for these. A plugin
+--- that refuses says why at once, and the cause is often a file or a
+--- license that the user can fix outside paw. A load that a fault of paw
+--- broke, or whose plugin is not installed, says nothing of the plugin.
+local REMEMBERED: {string: boolean} = {hung = true, crashed = true}
+
 --- The devices of the project at `path` that could not be loaded last time,
 --- as a list of `{ id, kind, name, reason }`.
 function M.suggested(path: string): {Suggested}
   local out: {Suggested} = {}
   for id, entry in pairs(M.memory(path).stopped) do
-    out[#out + 1] = {id = math.tointeger(tonumber(id)), kind = entry.kind, name = entry.name, reason = entry.reason}
+    if REMEMBERED[entry.cause] then
+      out[#out + 1] = {id = math.tointeger(tonumber(id)), kind = entry.kind, name = entry.name, reason = entry.reason}
+    end
   end
   table.sort(out, function(a: Suggested, b: Suggested): boolean return a.id < b.id end)
   return out
 end
-
---- The causes of a failed load that can come again with the same plugin:
---- the memory keeps a device only for these. A load that a fault of paw
---- broke, or whose plugin is not installed, says nothing of the plugin.
-local REMEMBERED: {string: boolean} = {hung = true, crashed = true, refused = true}
 
 events.on(
   kernel.device_stopped,
@@ -165,6 +171,7 @@ events.on(
       kind = ok and device.kind or nil,
       name = event.name,
       reason = event.reason,
+      cause = event.cause.kind as string,
     }
     remember(path, data)
   end

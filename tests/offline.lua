@@ -119,6 +119,7 @@ test("a plugin that hangs while it is made fails to load and keeps its saved sta
   if not kind then return "skipped: test plugins not found" end
   local path, gain, state = saved_limiter(kind, "hang")
   eq(type(state), "string", "the plugin has a saved state")
+  local with_plugin = render({ tail = 0.2 }).peak
   return apart(function()
     local stopped = {}
     local handler = paw.on("device.stopped", function(e) stopped[#stopped + 1] = e end)
@@ -140,15 +141,13 @@ test("a plugin that hangs while it is made fails to load and keeps its saved sta
     eq({ d.status, d.missing, d.why }, { "failed", false, stopped[1].reason }, "the device failed and says why")
     local after = paw.project.save(T.scratch .. "/hang-after")
     eq(saved_states(after)[2], state, "saved when stopped: the state is kept")
-    local stopped_peak = render({ tail = 0.2 }).peak
-    local said = table.concat(paw.api.warnings(), "\n")
-    eq(said:find("did not load", 1, true), nil, "the render loads its own copy of the plugin: " .. said)
+    fails(function() render({ tail = 0.2 }) end, "Limiter Stereo on tone did not load", "a render stops without it")
     -- Once the plugin behaves, a restart brings it in with its state.
     fx:restart()
     eq(fx:get().status ~= "failed", true, "restarting starts it again")
     T.until_(function() return fx:get().status == "running" end, "the plugin to be made again")
     eq(fx.params[gain.key], gain.min, "with what the project had of it")
-    eq(render({ tail = 0.2 }).peak, stopped_peak, "the render of the stopped plugin had the plugin in it")
+    eq(render({ tail = 0.2 }).peak, with_plugin, "a render has it in it again")
     eq(saved_states(paw.project.save(T.scratch .. "/hang-restarted"))[2] ~= nil, true, "it saves a state again")
   end)
 end)
@@ -438,6 +437,64 @@ test("a plugin whose file is gone fails to load as not found, apart or at once, 
       eq(#paw.loading.suggested(path), 0, way .. ": not remembered as a plugin that fails")
     end)
   end
+end)
+
+--- A saved project with the stub plugin on the part Strings, whose state
+--- file holds a state that the stub refuses: the path of the project, the
+--- state file, and the state that the stub took. Nil when the test plugins
+--- or the sandbox are not there.
+local function refusing_stub_project(name)
+  local built = os.getenv("PAW_TEST_STUB")
+  if not sandboxed_limiter() or not built or not io.open(built) then return nil end
+  fresh()
+  local dir = T.scratch .. "/" .. name .. "-plugin"
+  os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
+  paw.plugins.add_dir(dir, "stubs")
+  T.after(function() paw.plugins.remove_dir(dir) end)
+  paw.add_part({ name = "Strings" }):add_device("clap:dev.paw.stub")
+  local path = paw.project.save(T.scratch .. "/" .. name)
+  local folder = path:match("^(.*)/[^/]+$")
+  local state = folder
+    .. "/parts/Strings/"
+    .. T.read_file(folder .. "/parts/Strings/devices.chain"):match('state="([^"]+)"')
+  local kept = T.read_file(state)
+  T.write_file(state, "\255\255\255\255")
+  return path, state, kept
+end
+
+--- Open the project at `path` with plugins made apart, and wait for its
+--- first device to end its load with `status`: the device.
+local function opened_until(path, status)
+  fresh()
+  paw.open(path)
+  local fx = paw.parts()[1]:devices()[1]
+  T.until_(function() return fx:get().status == status end, "the stub to be " .. status)
+  return fx
+end
+
+test("a plugin that refuses its saved state at open is in the problems list with its words", function()
+  local path = refusing_stub_project("refused-words")
+  if not path then return "skipped: test plugins not found" end
+  apart(function()
+    opened_until(path, "failed")
+    eq(
+      paw.qf.fed("plugins")[1].text,
+      "Stub on Strings did not load: could not restore its state: stub: this state is refused; "
+        .. ":device.restart tries again",
+      "the words of the plugin and the fix"
+    )
+  end)
+end)
+
+test("a plugin that refused its saved state is not held offline: the next open tries it again", function()
+  local path, state, kept = refusing_stub_project("refused-again")
+  if not path then return "skipped: test plugins not found" end
+  apart(function()
+    eq(opened_until(path, "failed"):get().cause.kind, "refused", "the stub refuses")
+    eq(#paw.loading.suggested(path), 0, "not remembered")
+    T.write_file(state, kept)
+    opened_until(path, "running")
+  end)
 end)
 
 --- A saved project with a limiter on each of two parts: its path.

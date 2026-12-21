@@ -90,7 +90,8 @@ Run `paw-sampler describe file.sfz`, which prints the description as JSON.
 - When a project opens and the file of an instrument is not there, the
   sampler of the part fails, and the message line and the problems list
   (`:copen`) give the path. Put the file back and type `:device.restart`,
-  or type `:sampler.load` with another file. The project keeps the path.
+  or type `:sampler.load` with another file. The project keeps the path,
+  and the next open tries the file again.
 - An instrument that cannot make a sound says so when it loads, and the
   problems list tells why.
 
