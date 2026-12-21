@@ -121,12 +121,29 @@ dmap("<Down>", step(1), "Next row", lines)
 dmap("<Up>", step(-1), "Previous row", lines)
 dmap("gg", function(ctx: KeyContext) to(ctx.count or 1) end, "The first row, or row N", far_lines)
 dmap("G", function(ctx: KeyContext) to(ctx.count or #rows()) end, "The last row, or row N", far_lines)
+--- The last row of the `count`th thing from the row `index`: a device, a
+--- rack or a branch.
+local function end_of(index: integer, count: integer): integer
+  local _, last = span_of(index)
+  for _ = 2, count do
+    local _, after = span_of((last or index) + 1)
+    last = after or last
+  end
+  return last or index
+end
+
 --- Go `count` devices on (`dir` 1) or back (-1): to the heading of the
 --- next device of the rows, past their ends to the next node of the
 --- graph (a rack, a split, a branch), with its heading at the top of the
---- list. At the first or the last node it says so.
+--- list. At the first or the last node it says so. For an operator it
+--- stays in the rows, because a region of the rows of another node would
+--- not hold the row where the operator started. There `w` stops before the
+--- next device, so `gcw` takes what is under the cursor.
 local function by_device(dir: integer): contracts.KeyFn
   return function(ctx: KeyContext)
+    if keymap.motion_for and dir > 0 then
+      return to(end_of(here(), ctx.count or 1))
+    end
     for _ = 1, ctx.count or 1 do
       local first, last = span_of(here())
       local target: integer
@@ -137,11 +154,13 @@ local function by_device(dir: integer): contracts.KeyFn
       elseif dir < 0 and first and first > 1 then
         target = (span_of(first - 1))
       end
-      local stopped = not target and panel:step_node(dir)
       if target then
         panel:to_heading(target)
-      elseif stopped then
-        return paw.notify(stopped, "warn")
+      elseif not keymap.motion_for then
+        local stopped = panel:step_node(dir)
+        if stopped then
+          return paw.notify(stopped, "warn")
+        end
       end
     end
   end
@@ -467,12 +486,15 @@ op(
         end
       end
     end
-    if #ids == 0 then
+    if #ids == 0 or #nodes > 0 then
+      for _, id in ipairs(ids) do
+        nodes[#nodes + 1] = id
+      end
       local graph = paw.ui.views:get("devices") as DevicesModule.Devices
       graph:bypass_nodes(nodes)
       return
     end
-    local all = #ids > 0
+    local all = true
     for _, id in ipairs(ids) do
       all = all and api.device_get(id).bypass
     end

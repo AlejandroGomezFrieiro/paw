@@ -321,6 +321,10 @@ end
 --- The words of what `ids` are, for a message: one name, or a count.
 local function what(ids: {integer}): string
   if #ids == 1 then
+    local place = view:places()[ids[1]]
+    if is_branch(place) then
+      return "branch " .. place.node.name .. " of " .. name_of(place.split)
+    end
     return name_of(ids[1])
   end
   local branches = 0

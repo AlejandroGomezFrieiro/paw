@@ -43,7 +43,23 @@ local function inspector_rack()
   paw.ui.focus("inspector")
 end
 
+--- A delay of Bass in a layer, in the inspector with the cursor on its
+--- branch.
+local function inspector_branch()
+  local part = paw.part("Bass")
+  local delay = part:add_device("delay")
+  local chain = paw.chain.of({ part = part.id })
+  local layer = paw.chain.wrap(chain, { delay.id }, "layer")
+  paw.chain.set(chain, layer.id, { name = "Wide" })
+  api.undo_checkpoint()
+  paw.cursor.set_part(part.id)
+  paw.ui.show("devices")
+  paw.ui.views:get("devices"):go(paw.chain.find(api.chain_get({ part = part.id }), layer.id).split.branches[1].id)
+  paw.ui.focus("inspector")
+end
+
 local ROWS = {
+  { "gcc on a branch in the inspector", inspector_branch, "gcc", "bypassed branch 1 of Wide" },
   { "gcc on a device in the inspector", inspector_devices(false), "gcc", "bypassed Synth on Bass" },
   { "gcc on a rack in the inspector", inspector_rack, "gcc", "bypassed Duck" },
   { "gcG over the devices in the inspector", inspector_devices(false), "gcG", "bypassed Synth, Delay on Bass" },
