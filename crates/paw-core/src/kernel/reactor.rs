@@ -602,7 +602,7 @@ impl<'a> Reactor<'a> {
             }
             // A turn can start a timer that is due at once (`paw.defer`).
             turns_here += 1;
-            let timers_due = self.shared.timers.queue.borrow().iter().any(|t| t.due <= now);
+            let timers_due = !self.shared.timers.paused() && self.shared.timers.queue.borrow().iter().any(|t| t.due <= now);
             if turns_here < TURNS_AT_ONE_INSTANT && timers_due {
                 continue;
             }
