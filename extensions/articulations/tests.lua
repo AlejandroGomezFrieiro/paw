@@ -663,51 +663,62 @@ test("articulations: linked controllers are one lane, written through their curv
   paw.ui.hide("curve")
 end)
 
-test(
-  "articulations: K gives the key number that the part sends, and names a user map that hides a bundled one",
-  function()
-    local _, _, roll = strings()
-    paw.ui.focus("pianoroll")
-    local config = api.env().config_dir .. "/articulations"
-    local mine = config .. "/violin-section.art.toml"
-    os.execute("mkdir -p '" .. config .. "'")
-    T.after(function()
-      os.remove(mine)
-      art.maps.forget()
-    end)
-    local function said()
-      local text = {}
-      for i, l in ipairs(roll:describe()) do
-        text[i] = type(l) == "table" and l.text or l
-      end
-      return table.concat(text, "\n")
+--- Run `fn(bind)` on the string part with room for a user's own `violin-section`
+--- map, which hides the bundled one. `bind(middle_c)` writes the map, binds it
+--- and sets pizzicato, and gives what `:art.map` said and what `K` says.
+local function with_own_map(fn)
+  local _, _, roll = strings()
+  paw.ui.focus("pianoroll")
+  local config = api.env().config_dir .. "/articulations"
+  local mine = config .. "/violin-section.art.toml"
+  os.execute("mkdir -p '" .. config .. "'")
+  T.after(function()
+    os.remove(mine)
+    art.maps.forget()
+  end)
+  fn(function(middle_c)
+    T.write_file(
+      mine,
+      'format = 1\nmiddle_c = "'
+        .. middle_c
+        .. '"\n[art]\nsustain = { m2 = "10.0", out = "ks=C0" }\npizzicato = { m2 = "11.A", out = "ks=E0" }\n'
+    )
+    art.maps.forget()
+    keys(":art.map violin-section<CR>")
+    local told = paw.ui.message.text
+    keys(":art pizzicato<CR>")
+    local text = {}
+    for i, l in ipairs(roll:describe()) do
+      text[i] = type(l) == "table" and l.text or l
     end
+    return told, table.concat(text, "\n")
+  end)
+end
+
+test("articulations: K gives the key number of the keyswitch that the part sends", function()
+  with_own_map(function(bind)
     local rows = {
       { middle_c = "C3", sent = "sent as ks=E1 (ks=E0 in the map), key 28" },
       { middle_c = "C4", sent = "sent as ks=E0, key 16" },
     }
     for _, row in ipairs(rows) do
-      T.write_file(
-        mine,
-        'format = 1\nmiddle_c = "'
-          .. row.middle_c
-          .. '"\n[art]\nsustain = { m2 = "10.0", out = "ks=C0" }\npizzicato = { m2 = "11.A", out = "ks=E0" }\n'
-      )
-      art.maps.forget()
-      keys(":art.map violin-section<CR>")
-      local told = paw.ui.message.text
-      keys(":art pizzicato<CR>")
-      local text = said()
+      local _, text = bind(row.middle_c)
       eq(text:find(row.sent, 1, true) ~= nil, true, row.middle_c .. ": " .. text)
-      local hides = "violin-section.art.toml hides the bundled "
-      eq(told:find(hides, 1, true) ~= nil, true, ":art.map says it: " .. told)
-      eq(text:find(hides, 1, true) ~= nil, true, "K says it: " .. text)
     end
+  end)
+end)
+
+test("articulations: a user map that hides a bundled one is named where the map is looked at", function()
+  with_own_map(function(bind)
+    local told, text = bind("C4")
+    local hides = "violin-section.art.toml hides the bundled "
+    eq(told:find(hides, 1, true) ~= nil, true, ":art.map says it: " .. told)
+    eq(text:find(hides, 1, true) ~= nil, true, "K says it: " .. text)
     keys(":checkhealth articulations<CR>")
     local screen = T.screen(200, 40)
     eq(screen:find("hides the bundled", 1, true) ~= nil, true, "the health check says it:\n" .. screen)
-  end
-)
+  end)
+end)
 
 test("articulations: K on a note says its articulation and how it is sent", function()
   local _, _, roll = strings()
