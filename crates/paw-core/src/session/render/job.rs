@@ -179,6 +179,7 @@ impl Job {
     /// Serve the stops of the render, tell a bake that owns it how far it
     /// is, and give a report of progress when one is due at `now`. With
     /// `stepped` jobs the render runs out here.
+    #[expect(clippy::float_cmp, reason = "a progress fraction is sent again only when it changes at all")]
     pub(super) fn poll(&mut self, stepped: bool, now: ScheduleTime) -> Polled {
         let (asked, late) = if stepped { (false, self.waits.run_out()) } else { self.waits.serve() };
         let ended = self.waits.ran_out() || self.work.is_done();

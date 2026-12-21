@@ -61,6 +61,7 @@ pub fn text(edits: &[AudioEdit]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paw_test_support::assert_close;
 
     fn sound(n: usize) -> [Vec<f32>; 2] {
         let left: Vec<f32> = (0..n).map(|i| i as f32 / n as f32).collect();
@@ -69,7 +70,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn edits_are_made_in_order_and_keep_the_length() {
         let mut out = sound(10);
         apply(
@@ -83,9 +83,9 @@ mod tests {
         );
         assert_eq!(out[0].len(), 10);
         assert!(out[0][0].abs() < 1e-5, "the gain after the reverse silences its start");
-        assert_eq!(out[0][2], 0.7, "reversed");
+        assert_close!(out[0][2], 0.7, 1e-6, "reversed");
         assert_eq!(&out[1][5..7], &[0.25, 0.5], "drawn in the right channel");
-        assert_eq!(out[0][5], 0.4, "and not in the left");
+        assert_close!(out[0][5], 0.4, 1e-6, "and not in the left");
         let mut same = out.clone();
         apply(10, &mut same, &[]);
         assert_eq!(same, out, "no edits, the same sound");

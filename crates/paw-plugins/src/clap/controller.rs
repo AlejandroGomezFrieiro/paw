@@ -1,6 +1,5 @@
 //! The main-thread half of a CLAP plugin: its parameters, the changes it
 //! reports, the calls paw makes to it, and the attachments that took it.
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr;
@@ -153,6 +152,7 @@ impl Controller for ClapController {
         self.reread.is_some_and(|mark| !self.shared.flags.blocks.after(mark))
     }
 
+    #[expect(clippy::float_cmp, reason = "a value is sent to the plugin when it differs from the known one at all")]
     fn take_changes(&mut self) -> Vec<Change> {
         let mut out = Vec::new();
         let mut older: Vec<(usize, f64)> = Vec::new();

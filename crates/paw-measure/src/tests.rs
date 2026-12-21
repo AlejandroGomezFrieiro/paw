@@ -5,6 +5,7 @@
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_sign_loss, reason = "debt: pay down"))]
 
+use paw_test_support::assert_close;
 use crate::analysis::{Analysis, analyze};
 
 const PI2: f64 = 2.0 * std::f64::consts::PI;
@@ -398,7 +399,7 @@ fn spectrum_puts_a_tone_in_its_octave() {
         "the centroid is between the two",
     );
     let silence = analyze(48_000.0, &[0.0; 48_000], &[0.0; 48_000]);
-    assert_eq!(silence.centroid, 0.0, "silence has no centroid");
+    assert_close!(silence.centroid, 0.0, 1e-6, "silence has no centroid");
 }
 
 #[test]

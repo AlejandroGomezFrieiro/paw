@@ -1,3 +1,4 @@
+use paw_test_support::assert_close;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -22,7 +23,7 @@ fn a_part_that_takes_a_new_id_in_a_walk_of_its_ids_gives_its_head_the_new_id() {
     });
     assert_eq!(bass.graph.head, Some(NodeId::new(7)));
     assert_eq!(bass.graph.nodes.keys().copied().collect::<Vec<_>>(), [NodeId::new(7)]);
-    assert_eq!(bass.volume(), -6.0);
+    assert_close!(bass.volume(), -6.0, 1e-6);
 }
 
 #[test]

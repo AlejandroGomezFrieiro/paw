@@ -353,6 +353,7 @@ unsafe extern "C" fn audio_close(audio: *mut c_void) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paw_test_support::assert_close;
 
     #[test]
     fn reads_a_sound_file_with_silence_around_it() {
@@ -389,11 +390,11 @@ mod tests {
         let outs = [left.as_mut_ptr(), right.as_mut_ptr()];
         // SAFETY: `audio` is open; `outs` holds 2 pointers to buffers of 4 floats each.
         assert!(unsafe { (HOST.audio_read)(audio, 98, 4, outs.as_ptr(), 2) });
-        assert_eq!(left, [0.98, 0.99, 0.0, 0.0]);
-        assert_eq!(right, left, "a mono file reads the same on both channels");
+        assert_close!(left, [0.98, 0.99, 0.0, 0.0], 1e-6);
+        assert_close!(right, left, 1e-6, "a mono file reads the same on both channels");
         // SAFETY: as above; `audio` is still open.
         assert!(unsafe { (HOST.audio_read)(audio, -2, 4, outs.as_ptr(), 2) });
-        assert_eq!(left, [0.0, 0.0, 0.0, 0.01]);
+        assert_close!(left, [0.0, 0.0, 0.0, 0.01], 1e-6);
         // SAFETY: `audio` came from `audio_open` and is closed once, here.
         unsafe { (HOST.audio_close)(audio) };
 

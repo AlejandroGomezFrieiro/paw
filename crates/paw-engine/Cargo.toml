@@ -46,6 +46,7 @@ memmap2.workspace = true
 rustix = { version = "1", default-features = false, features = ["std", "event", "process"] }
 
 [dev-dependencies]
+paw-test-support.workspace = true
 proptest.workspace = true
 rtrb = "0.4"
 tempfile = "3"

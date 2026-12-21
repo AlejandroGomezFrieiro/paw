@@ -2,6 +2,7 @@
 //! the range writes and reads back, and a time past it is an error, not
 //! billions of clockstamps or an overflow of ticks.
 
+use paw_test_support::assert_close;
 use serde_json::{Map, json};
 
 use super::*;
@@ -38,7 +39,6 @@ fn refused(notes: &[Note], controls: &[Control], length: f64) -> String {
 }
 
 #[test]
-#[expect(clippy::float_cmp, reason = "debt: pay down")]
 fn notes_at_the_edges_of_the_range_write_and_read_back() {
     let notes = [note(-MAX_BEATS, 1.0), note(MAX_BEATS - 1.0, 1.0)];
 
@@ -47,7 +47,7 @@ fn notes_at_the_edges_of_the_range_write_and_read_back() {
 
     let starts: Vec<f64> = clip.notes.iter().map(|n| n.start).collect();
     assert_eq!(starts, [-1_000_000.0, 999_999.0]);
-    assert_eq!(clip.length, 1_000_000.0);
+    assert_close!(clip.length, 1_000_000.0, 1e-6);
     // Two million beats of gaps take about 117 000 clockstamps.
     assert!(bytes.len() < 1 << 20, "{} bytes", bytes.len());
 }

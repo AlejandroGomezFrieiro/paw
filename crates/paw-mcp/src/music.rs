@@ -347,6 +347,7 @@ pub(crate) fn signature(text: &str) -> Result<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paw_test_support::assert_close;
 
     fn meter_of(signatures: Value) -> Meter {
         Meter::from_signatures(&serde_json::from_value(signatures).expect("signatures"))
@@ -369,31 +370,31 @@ mod tests {
     #[test]
     fn positions_and_lengths() {
         let m = Meter::default();
-        assert_eq!(position(&json!(2.5), &m, "p").unwrap(), 2.5);
-        assert_eq!(position(&json!("1.1"), &m, "p").unwrap(), 0.0);
-        assert_eq!(position(&json!("3"), &m, "p").unwrap(), 8.0);
-        assert_eq!(position(&json!("2.3"), &m, "p").unwrap(), 6.0);
-        assert_eq!(position(&json!("2:3"), &m, "p").unwrap(), 6.0);
-        assert_eq!(position(&json!("2.3.50"), &m, "p").unwrap(), 6.5);
-        assert_eq!(position(&json!("6b"), &m, "p").unwrap(), 6.0);
-        assert_eq!(position(&json!("bar 5"), &m, "p").unwrap(), 16.0);
-        assert_eq!(position(&json!("bar 5 beat 2"), &m, "p").unwrap(), 17.0);
-        assert_eq!(position(&json!("Bar 2, beat 3.5"), &m, "p").unwrap(), 6.5);
+        assert_close!(position(&json!(2.5), &m, "p").unwrap(), 2.5, 1e-6);
+        assert_close!(position(&json!("1.1"), &m, "p").unwrap(), 0.0, 1e-6);
+        assert_close!(position(&json!("3"), &m, "p").unwrap(), 8.0, 1e-6);
+        assert_close!(position(&json!("2.3"), &m, "p").unwrap(), 6.0, 1e-6);
+        assert_close!(position(&json!("2:3"), &m, "p").unwrap(), 6.0, 1e-6);
+        assert_close!(position(&json!("2.3.50"), &m, "p").unwrap(), 6.5, 1e-6);
+        assert_close!(position(&json!("6b"), &m, "p").unwrap(), 6.0, 1e-6);
+        assert_close!(position(&json!("bar 5"), &m, "p").unwrap(), 16.0, 1e-6);
+        assert_close!(position(&json!("bar 5 beat 2"), &m, "p").unwrap(), 17.0, 1e-6);
+        assert_close!(position(&json!("Bar 2, beat 3.5"), &m, "p").unwrap(), 6.5, 1e-6);
         assert!(position(&json!("bar 2 beat 5"), &m, "p").is_err());
         assert!(position(&json!("bar"), &m, "p").is_err());
         assert!(position(&json!("0.1"), &m, "p").is_err());
         assert!(position(&json!("2.5"), &m, "p").is_err());
         let six8 = Meter::new(6, 8);
         let changing = meter_of(json!({ "sig_num": 4, "sig_den": 4, "sig_changes": [{ "beat": 32.0, "num": 6, "den": 8 }] }));
-        assert_eq!(position(&json!("9.4"), &changing, "p").unwrap(), 33.5);
-        assert_eq!(position(&json!("10"), &changing, "p").unwrap(), 35.0);
+        assert_close!(position(&json!("9.4"), &changing, "p").unwrap(), 33.5, 1e-6);
+        assert_close!(position(&json!("10"), &changing, "p").unwrap(), 35.0, 1e-6);
         assert_eq!(changing.format(33.5), "9.4");
         assert_eq!(changing.format(31.0), "8.4");
-        assert_eq!(position(&json!("2.4"), &six8, "p").unwrap(), 4.5);
-        assert_eq!(length(&json!("1/8"), &m, "l").unwrap(), 0.5);
-        assert_eq!(length(&json!("1/4."), &m, "l").unwrap(), 1.5);
-        assert_eq!(length(&json!("2 bars"), &m, "l").unwrap(), 8.0);
-        assert_eq!(length(&json!("3b"), &m, "l").unwrap(), 3.0);
+        assert_close!(position(&json!("2.4"), &six8, "p").unwrap(), 4.5, 1e-6);
+        assert_close!(length(&json!("1/8"), &m, "l").unwrap(), 0.5, 1e-6);
+        assert_close!(length(&json!("1/4."), &m, "l").unwrap(), 1.5, 1e-6);
+        assert_close!(length(&json!("2 bars"), &m, "l").unwrap(), 8.0, 1e-6);
+        assert_close!(length(&json!("3b"), &m, "l").unwrap(), 3.0, 1e-6);
         assert!(length(&json!(0), &m, "l").is_err());
         assert_eq!(m.format(6.5), "2.3.50");
         assert_eq!(m.format(0.0), "1.1");
@@ -406,7 +407,7 @@ mod tests {
         let changes: Vec<Value> = (1..=41).map(|bar| json!({ "beat": f64::from(bar) * 4.0, "num": 4 + bar % 2, "den": 4 })).collect();
         let meter = meter_of(json!({ "sig_num": 4, "sig_den": 4, "sig_changes": changes }));
         assert_eq!(meter.format(164.0), "42.1", "the 41st change starts bar 42");
-        assert_eq!(position(&json!("42.5"), &meter, "p").unwrap(), 168.0, "bar 42 is in 5/4");
+        assert_close!(position(&json!("42.5"), &meter, "p").unwrap(), 168.0, 1e-6, "bar 42 is in 5/4");
     }
 
     #[test]

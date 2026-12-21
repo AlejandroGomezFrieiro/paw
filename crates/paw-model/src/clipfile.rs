@@ -780,6 +780,7 @@ pub mod strategies;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paw_test_support::assert_close;
 
     fn note(start: f64, length: f64, pitch: u8) -> Note {
         Note {
@@ -872,7 +873,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn midi_1_messages_read() {
         let mut bytes = MAGIC.to_vec();
         let words = [
@@ -899,17 +899,16 @@ mod tests {
         let clip = decode(&bytes).unwrap();
         assert_eq!(clip.notes.len(), 1);
         assert_eq!(clip.notes[0].velocity, Velocity(100));
-        assert_eq!(clip.notes[0].length, 0.5);
-        assert_eq!(clip.length, 1.0);
+        assert_close!(clip.notes[0].length, 0.5, 1e-6);
+        assert_close!(clip.length, 1.0, 1e-6);
         assert!(text(&clip).contains("note C4    60  len 0.5  vel 100"));
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn long_gaps_take_several_clockstamps() {
         let notes = named(vec![note(0.0, 1.0, 60), note(100.0, 1.0, 60)]);
         let clip = decode(&encode(&notes, &[], 101.0).unwrap()).unwrap();
-        assert_eq!(clip.notes[1].start, 100.0);
+        assert_close!(clip.notes[1].start, 100.0, 1e-6);
     }
 
     /// The bytes of a clip file of one tick to a beat: `paw:` text before

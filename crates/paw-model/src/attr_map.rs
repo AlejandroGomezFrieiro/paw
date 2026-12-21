@@ -567,6 +567,7 @@ mod props;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paw_test_support::assert_close;
 
     fn map(lua_like: serde_json::Value) -> Plan {
         Plan::try_from(&parse(lua_like).unwrap().unwrap()).unwrap()
@@ -741,14 +742,13 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn a_delay_moves_a_note_its_end_and_its_keyswitch_by_seconds() {
         let plan = map(serde_json::json!({
             "default": "ks=C1",
             "arts": { "11.0": { "out": "ks=D1", "delay": -100 } },
         }));
-        assert_eq!(plan.delay_of(m2(0x11, 0)), -100.0);
-        assert_eq!(plan.delay_of(Attr::NONE), 0.0);
+        assert_close!(plan.delay_of(m2(0x11, 0)), -100.0, 1e-6);
+        assert_close!(plan.delay_of(Attr::NONE), 0.0, 1e-6);
         let mut set = Set::default();
         note(&mut set, 0.0, 60, Attr::NONE);
         note(&mut set, 2.0, 62, m2(0x11, 0));

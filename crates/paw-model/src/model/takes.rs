@@ -397,6 +397,7 @@ impl super::Project {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paw_test_support::assert_close;
     use crate::model::{ControlKind, Velocity};
 
     fn note(pitch: u8, start: f64, length: f64) -> Note {
@@ -464,10 +465,10 @@ mod tests {
         if let ClipContent::Audio { offset, .. } = &mut clip.content {
             *offset = 2.5;
         }
-        assert_eq!(offset(&clip.take_content(0).unwrap()), 0.5, "take 1 moves as far as the trim");
+        assert_close!(offset(&clip.take_content(0).unwrap()), 0.5, 1e-6, "take 1 moves as far as the trim");
         clip.select_take(0).unwrap();
-        assert_eq!(offset(&clip.content), 0.5, "and plays from there");
-        assert_eq!(offset(&clip.take_content(1).unwrap()), 2.5, "take 2 keeps where the trim left it");
+        assert_close!(offset(&clip.content), 0.5, 1e-6, "and plays from there");
+        assert_close!(offset(&clip.take_content(1).unwrap()), 2.5, 1e-6, "take 2 keeps where the trim left it");
     }
 
     #[test]

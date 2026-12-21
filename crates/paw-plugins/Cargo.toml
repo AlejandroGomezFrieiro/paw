@@ -45,6 +45,7 @@ x11rb = { version = "0.13", features = ["xinput"] }
 walkdir.workspace = true
 
 [dev-dependencies]
+paw-test-support.workspace = true
 hound = "3.5"
 insta.workspace = true
 tempfile = "3"

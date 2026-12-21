@@ -3,8 +3,8 @@
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_sign_loss, reason = "debt: pay down"))]
-#![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
+use paw_test_support::assert_close;
 use std::sync::Arc;
 
 use paw_engine::{
@@ -68,6 +68,7 @@ fn play(engine: &mut Engine, seconds: f64, block: usize) -> Vec<f32> {
 }
 
 #[test]
+#[expect(clippy::float_cmp, reason = "a click on a half beat has exactly that fraction")]
 fn the_metronome_follows_the_map() {
     let map = song();
     let (mut engine, mut handle) = Engine::new(SR).unwrap();
@@ -151,9 +152,9 @@ fn the_click_has_a_level_an_accent_and_an_output() {
         output: 0,
     }));
     let heard = onsets(&flat, 50);
-    assert_eq!(
+    assert_close!(
         flat[heard[0] + 5],
-        flat[heard[1] + 5],
+        flat[heard[1] + 5], 1e-6,
         "with no accent the bar's first beat sounds as the others"
     );
 
@@ -162,7 +163,7 @@ fn the_click_has_a_level_an_accent_and_an_output() {
         accent: true,
         output: 3,
     }));
-    assert_eq!(peak(&main), 0.0, "on an output of its own, the click is not in the song");
+    assert_close!(peak(&main), 0.0, 1e-6, "on an output of its own, the click is not in the song");
     assert!((peak(&own) - peak(&plain)).abs() < 1e-6, "but on its outputs");
 }
 

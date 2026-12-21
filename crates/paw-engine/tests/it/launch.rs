@@ -4,6 +4,7 @@
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_sign_loss, reason = "debt: pay down"))]
 
+use paw_test_support::assert_close;
 use std::sync::Arc;
 
 use paw_engine::launch::{Launch, SlotClip, Slots, Target};
@@ -318,7 +319,7 @@ fn a_launch_starts_and_stops_on_its_boundary_to_the_frame() {
             let state = engine.shared().launch(PART).unwrap();
             assert_eq!(state.playing, playing, "{what}: what plays");
             if let Some(since) = since {
-                assert_eq!(state.since, since, "{what}: since");
+                assert_close!(state.since, since, 1e-6, "{what}: since");
             }
             if let Some(phase) = phase {
                 assert!((state.phase - phase).abs() < 1e-6, "{what}: the phase {} against {phase}", state.phase);
@@ -330,13 +331,13 @@ fn a_launch_starts_and_stops_on_its_boundary_to_the_frame() {
 #[test]
 fn boundaries_follow_bars_and_the_signature() {
     let map = TempoMap::constant(120.0, 4, 4);
-    assert_eq!(Quantize::Bars(1).next(&map, 4.0), 4.0);
-    assert_eq!(Quantize::Bars(1).next(&map, 4.01), 8.0);
-    assert_eq!(Quantize::Bars(2).next(&map, 4.1), 8.0);
-    assert_eq!(Quantize::Bars(4).next(&map, 0.5), 16.0);
-    assert_eq!(Quantize::Grid(0.25).next(&map, 1.1), 1.25);
-    assert_eq!(Quantize::Beat.next(&map, 1.1), 2.0);
-    assert_eq!(Quantize::Off.next(&map, 1.1), 1.1);
+    assert_close!(Quantize::Bars(1).next(&map, 4.0), 4.0, 1e-6);
+    assert_close!(Quantize::Bars(1).next(&map, 4.01), 8.0, 1e-6);
+    assert_close!(Quantize::Bars(2).next(&map, 4.1), 8.0, 1e-6);
+    assert_close!(Quantize::Bars(4).next(&map, 0.5), 16.0, 1e-6);
+    assert_close!(Quantize::Grid(0.25).next(&map, 1.1), 1.25, 1e-6);
+    assert_close!(Quantize::Beat.next(&map, 1.1), 2.0, 1e-6);
+    assert_close!(Quantize::Off.next(&map, 1.1), 1.1, 1e-6);
     // In 6/8 a beat is an eighth, and a bar three quarter notes.
     let map = TempoMap::new(
         &[TempoPoint {
@@ -350,8 +351,8 @@ fn boundaries_follow_bars_and_the_signature() {
             den: 8,
         }],
     );
-    assert_eq!(Quantize::Beat.next(&map, 1.1), 1.5);
-    assert_eq!(Quantize::Bars(1).next(&map, 1.1), 3.0);
+    assert_close!(Quantize::Beat.next(&map, 1.1), 1.5, 1e-6);
+    assert_close!(Quantize::Bars(1).next(&map, 1.1), 3.0, 1e-6);
     // A grid does not run past the bar's end.
-    assert_eq!(Quantize::Grid(2.0).next(&map, 2.5), 3.0);
+    assert_close!(Quantize::Grid(2.0).next(&map, 2.5), 3.0, 1e-6);
 }

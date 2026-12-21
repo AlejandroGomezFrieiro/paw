@@ -356,6 +356,7 @@ impl Levels {
         [scale * angle.cos(), scale * angle.sin()]
     }
 
+    #[expect(clippy::float_cmp, reason = "a part at exactly unit gain and center pan needs no mix stage")]
     fn is_unity(&self) -> bool {
         self.gain == 1.0 && self.pan == 0.0 && !self.mute
     }
@@ -484,6 +485,7 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    #[expect(clippy::float_cmp, reason = "a layer at exactly unit mix and gain needs no mix stage")]
     fn split<L>(&mut self, split: &Split<L>, buf: Buf, events: Ev) {
         let tag = split.id.get();
         for &(_, source) in self.follows.iter().filter(|(hears, _)| *hears == tag) {

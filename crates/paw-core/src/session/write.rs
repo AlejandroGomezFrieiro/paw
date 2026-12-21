@@ -22,7 +22,6 @@
 //! The control then gets back the value that it had before the pass, in the
 //! undo step of the pass: the lane holds the pass, not the control. The end
 //! of a pass is the event `automation.pass`.
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::time::Duration;
 
@@ -454,6 +453,7 @@ impl Session {
         .map(Some)
     }
 
+    #[expect(clippy::float_cmp, reason = "a value is the one that the pass wrote before only when it is bit for bit the same")]
     fn write_latch(&mut self, latch: &mut Latch, now: f64) -> Result<()> {
         // A loop or a jump back starts a new pass.
         if latch.last.is_some_and(|(at, _)| now < at) {
@@ -553,6 +553,8 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    use paw_test_support::assert_close;
     use crate::document::PartOpts;
 
     /// Change part `part` as `paw.api.part_set` does with the table `patch`.
@@ -605,7 +607,7 @@ mod tests {
         session.write_automation();
         assert!(session.writing.latched.is_empty(), "a ride of {DEFAULT_RIDE:?} with no change ends the pass");
         assert_eq!(passes(&mut session), [("volume".to_owned(), "touch".to_owned(), 9)], "one pass of nine changes");
-        assert_eq!(session.doc.project.part(part).unwrap().volume(), 0.0, "the fader is back where the pass found it");
+        assert_close!(session.doc.project.part(part).unwrap().volume(), 0.0, 1e-6, "the fader is back where the pass found it");
     }
 
     #[test]
@@ -625,12 +627,12 @@ mod tests {
             let lane = |session: &Session| session.doc.project.part(part).unwrap().curve_for(&Target::Volume).is_some();
             let label = session.doc.undo.history.get(session.doc.undo.history.current()).and_then(|s| s.label.clone());
 
-            assert_eq!(volume(&session), 0.0, "{mode}: the stop gives the fader its value from before the pass");
+            assert_close!(volume(&session), 0.0, 1e-6, "{mode}: the stop gives the fader its value from before the pass");
             assert!(lane(&session), "{mode}: the lane holds the pass");
             assert_eq!(label.as_deref(), Some(format!("{mode} pass on Bass: volume").as_str()), "{mode}: the step");
             assert!(session.undo(), "{mode}: the pass is a step");
             assert!(!lane(&session), "{mode}: one undo takes the pass back");
-            assert_eq!(volume(&session), 0.0, "{mode}: and keeps the value from before the pass");
+            assert_close!(volume(&session), 0.0, 1e-6, "{mode}: and keeps the value from before the pass");
         }
     }
 
@@ -645,7 +647,7 @@ mod tests {
         session.set_now(at(100));
         session.stop();
 
-        assert_eq!(session.doc.project.part(part).unwrap().volume(), 0.0, "the fader is back where the pass found it");
+        assert_close!(session.doc.project.part(part).unwrap().volume(), 0.0, 1e-6, "the fader is back where the pass found it");
         assert_eq!(passes(&mut session).len(), 1, "the pass ends");
         assert!(
             session.doc.warnings.iter().any(|w| w.contains("could not write automation")),

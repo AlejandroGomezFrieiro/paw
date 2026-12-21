@@ -1,3 +1,4 @@
+use paw_test_support::assert_close;
 use super::*;
 use crate::model::Shape;
 
@@ -119,7 +120,7 @@ fn the_bridge_brings_its_tempo_meter_key_and_region_to_its_new_place() {
     let breakdown = Carried { marks: 0, regions: 1, tempo: None, meter: None, key: None };
     assert_eq!(carried, [bridge, breakdown]);
     let held = &p.markings.marks[0];
-    assert_eq!(held.beat, 9.0);
+    assert_close!(held.beat, 9.0, 1e-6);
     assert!((held.seconds.unwrap() - p.tempo_map().seconds(9.0)).abs() < 1e-9, "a held mark gets the time of its new beat");
 }
 

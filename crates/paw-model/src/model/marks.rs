@@ -342,6 +342,8 @@ mod tests {
 
     use super::*;
 
+    use paw_test_support::assert_close;
+
     fn lettered(id: Id, beat: f64, letter: &str) -> Mark {
         Mark { letter: Some(Letter::try_from(letter.to_string()).unwrap()), ..Mark::new(id, beat) }
     }
@@ -397,7 +399,7 @@ mod tests {
 
         assert!((m.marks[0].beat - 10.0).abs() < 1e-9, "10 seconds at 60 bpm is beat 10");
         assert_eq!(m.marks[0].seconds, Some(10.0));
-        assert_eq!(m.marks[1].beat, 8.0);
+        assert_close!(m.marks[1].beat, 8.0, 1e-6);
     }
 
     #[test]

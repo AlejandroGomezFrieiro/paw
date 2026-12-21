@@ -16,7 +16,6 @@
 //! would let an edit of the song's rack change the nest. The definitions
 //! of linked notes come the same way, and one whose name the song has
 //! takes the name `<name>-<nest>`.
-#![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
@@ -334,6 +333,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "the kept tempo is the value that the test gave")]
     fn a_project_becomes_a_nest_with_ids_from_its_own_and_its_routes_inside() {
         let mut p = song(50);
         let folder = PathBuf::from("/lib/bridge");

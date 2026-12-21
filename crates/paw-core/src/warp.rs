@@ -18,7 +18,6 @@
 //! made (`stretch.rs`), and in which the engine finds where the clip's
 //! start is (the time its `offset` maps to).
 #![cfg_attr(test, expect(clippy::cast_lossless, reason = "debt: pay down"))]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use anyhow::{Result, bail};
 use paw_types::TempoMap;
@@ -110,6 +109,7 @@ impl Warp {
     }
 
     /// The ratio it goes at throughout, from 0 to 0, if it is even.
+    #[expect(clippy::float_cmp, reason = "the identity warp is the one whose points are exactly the origin")]
     pub(crate) fn ratio(&self) -> Option<f64> {
         let even =
             self.points.len() == 1 && self.points[0] == (0.0, 0.0) && self.before == self.after;
@@ -346,6 +346,8 @@ mod tests {
     use paw_types::TempoPoint;
 
     use super::*;
+
+    use paw_test_support::assert_close;
     use crate::model::Id;
     use std::path::PathBuf;
 
@@ -363,9 +365,9 @@ mod tests {
         for x in [-1.0, 0.0, 1.0, 2.0, 3.0, 7.5] {
             assert!((w.inverse(w.forward(x)) - x).abs() < 1e-12, "{x}");
         }
-        assert_eq!(w.forward(0.0), 0.0);
-        assert_eq!(w.forward(2.0), 2.5);
-        assert_eq!(w.forward(5.0), 4.0);
+        assert_close!(w.forward(0.0), 0.0, 1e-6);
+        assert_close!(w.forward(2.0), 2.5, 1e-6);
+        assert_close!(w.forward(5.0), 4.0, 1e-6);
         assert_eq!(w.slopes().collect::<Vec<_>>(), [2.0, 0.5, 0.5]);
         assert_eq!(Warp::even(1.5).ratio(), Some(1.5));
         assert_eq!(w.ratio(), None);

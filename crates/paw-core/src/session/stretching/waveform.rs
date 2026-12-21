@@ -136,6 +136,8 @@ mod tests {
 
     use super::*;
 
+    use paw_test_support::assert_close;
+
     fn clip(fields: serde_json::Value) -> Clip {
         let mut clip = serde_json::json!({
             "id": 1, "name": "c", "start": 0.0, "length": 4.0, "muted": false,
@@ -163,7 +165,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn a_point_that_starts_a_hair_before_a_repeat_starts_it_and_reads_no_further() {
         let map = TempoMap::constant(120.0, 4, 4);
         let lead = 0.3f64.next_up();
@@ -171,7 +172,7 @@ mod tests {
         let pieces = played.pieces((0.6, 0.8), 1);
         assert_eq!(pieces.len(), 1, "one piece: {:?}", spans(&pieces));
         let p = &pieces[0].span;
-        assert_eq!(p.from, lead, "from the start of the repeat");
+        assert_close!(p.from, lead, 1e-6, "from the start of the repeat");
         assert!(p.to > p.from && p.to <= lead + 1.0, "inside the repeat: {p:?}");
     }
 

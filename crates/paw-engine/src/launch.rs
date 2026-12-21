@@ -13,7 +13,6 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
@@ -403,6 +402,7 @@ pub(crate) fn chase(events: &mut EventBuf, clips: &ClipSet, before: f64) {
 /// goes round to its start at its length. The block's beats are spread
 /// evenly over its frames, at the tempo it starts with.
 #[expect(clippy::too_many_arguments, reason = "the values of one block of a slot; a struct for them is open work")]
+#[expect(clippy::float_cmp, reason = "an event on the exact beat of the end is not part of the span")]
 pub(crate) fn play(
     slot: &SlotClip,
     phase: f64,

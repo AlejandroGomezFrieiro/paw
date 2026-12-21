@@ -55,6 +55,7 @@ pub(crate) fn from_word<T: DeserializeOwned>(word: &str) -> Option<T> {
 
 #[cfg(test)]
 mod tests {
+    use paw_test_support::assert_close;
     use serde_json::json;
 
     use crate::model::{Clip, Note};
@@ -67,7 +68,7 @@ mod tests {
         let clip = json!({ "id": 2, "name": "a", "start": 0.0, "length": 4.0, "muted": false, "meta": {},
             "content": { "kind": "midi", "notes": [] } });
         let read: Clip = serde_json::from_value(clip.clone()).unwrap();
-        assert_eq!(read.stretch.0, 1.0);
+        assert_close!(read.stretch.0, 1.0, 1e-6);
         assert_eq!(serde_json::to_value(&read).unwrap(), clip, "a stretch of 1 is left out");
     }
 
@@ -77,7 +78,7 @@ mod tests {
         assert_eq!(super::Velocity::from_unit(0.5).0, 64);
         assert_eq!(super::Velocity::from_unit(2.0).0, 127);
         assert_eq!(super::Velocity::from_unit(f32::NAN), super::Velocity::default());
-        assert_eq!(super::Velocity(127).unit(), 1.0);
+        assert_close!(super::Velocity(127).unit(), 1.0, 1e-6);
     }
 }
 

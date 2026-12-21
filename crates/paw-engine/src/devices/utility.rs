@@ -3,7 +3,6 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use strum::VariantArray;
 
@@ -143,6 +142,7 @@ impl Device for Utility {
         self.rest.resting
     }
 
+    #[expect(clippy::float_cmp, reason = "a width of exactly one leaves the sides as they are")]
     fn process(&mut self, _ctx: &ProcessCtx, io: &mut Io) {
         if self.rest.sleeps(io) {
             return;

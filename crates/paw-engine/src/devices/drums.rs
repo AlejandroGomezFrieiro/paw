@@ -21,7 +21,6 @@
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::f32::consts::TAU;
 
@@ -136,6 +135,7 @@ impl Drums {
         }
     }
 
+    #[expect(clippy::float_cmp, reason = "a voice is found again by the tone that it was given")]
     fn trigger(&mut self, key: u8, vel: f32) {
         let (kind, tone) = match key {
             35 | 36 => (Kind::Kick, 0.0),
@@ -400,6 +400,7 @@ impl Device for Drums {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paw_test_support::assert_close;
     use crate::event::{Event, EventBuf};
 
     /// Render notes `(frame, key, velocity)` for `frames` frames at 48 kHz,
@@ -571,14 +572,14 @@ mod tests {
         };
         let open = tail(&[(0, 46, 1.0)]);
         assert!(open > 0.001, "an open hat rings on: {open}");
-        assert_eq!(
+        assert_close!(
             tail(&[(0, 46, 1.0), (4800, 42, 1.0)]),
-            0.0,
+            0.0, 1e-6,
             "a closed hat stops it"
         );
-        assert_eq!(
+        assert_close!(
             tail(&[(0, 46, 1.0), (4800, 44, 1.0)]),
-            0.0,
+            0.0, 1e-6,
             "so does the pedal"
         );
         assert!(

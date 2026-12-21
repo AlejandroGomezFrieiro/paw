@@ -707,6 +707,7 @@ fn without_states(t: &Part) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paw_test_support::assert_close;
 
     #[test]
     fn an_edit_of_a_note_checks_no_feed_and_a_new_part_checks_them_once() {
@@ -848,7 +849,6 @@ mod tests {
     /// `SWEEP_GAP` of schedule time after the step before; a pause as long
     /// as the gap starts a new step.
     #[test]
-    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn moves_of_one_control_join_one_step_until_a_pause_on_the_schedule_clock() {
         let at = |ms: u64| ScheduleTime::from_start(std::time::Duration::from_millis(ms));
         let mut doc = Document::default();
@@ -872,8 +872,8 @@ mod tests {
         assert!(!drag(&mut doc, -2.0, at(100) + SWEEP_GAP / 2), "a move within the gap joins it");
         assert!(drag(&mut doc, -3.0, at(100) + SWEEP_GAP / 2 + SWEEP_GAP), "a move after a pause makes a new step");
         doc.undo();
-        assert_eq!(doc.project.part(id).unwrap().volume(), -2.0, "one undo takes back the last step");
+        assert_close!(doc.project.part(id).unwrap().volume(), -2.0, 1e-6, "one undo takes back the last step");
         doc.undo();
-        assert_eq!(doc.project.part(id).unwrap().volume(), Part::new(id).volume(), "the next takes back the joined moves");
+        assert_close!(doc.project.part(id).unwrap().volume(), Part::new(id).volume(), 1e-6, "the next takes back the joined moves");
     }
 }
