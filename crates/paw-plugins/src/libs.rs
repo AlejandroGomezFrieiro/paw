@@ -8,10 +8,11 @@
 //! looked for in the places a system keeps libraries for programs that were
 //! not built for it, loaded from there, and the plugin tried again.
 
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::Once;
+use std::sync::{Mutex, Once};
 
-use anyhow::{Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use libloading::os::unix::{Library, RTLD_LAZY, RTLD_LOCAL};
 
 /// What the loader says when a needed library is not found.
@@ -97,9 +98,77 @@ fn open_with(path: &Path, dirs: &[PathBuf], depth: usize) -> Result<Library> {
     }
 }
 
+/// What tells one version of a file on disk from the next. A new file in
+/// its place has another inode. A write into the file changes its size or
+/// its times, and a write always sets the time of the change (`ctime`),
+/// which no program can set back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FileStamp {
+    device: u64,
+    inode: u64,
+    size: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+impl FileStamp {
+    fn of(path: &Path) -> Result<Self> {
+        let meta = std::fs::metadata(path).with_context(|| format!("cannot read {}", path.display()))?;
+        Ok(Self {
+            device: meta.dev(),
+            inode: meta.ino(),
+            size: meta.size(),
+            modified: (meta.mtime(), meta.mtime_nsec()),
+            changed: (meta.ctime(), meta.ctime_nsec()),
+        })
+    }
+}
+
+/// The plugin libraries that this process opened, each with its stamp at
+/// the open. A library is never closed, and the loader gives the open
+/// library again for its path, whatever the file holds now. A file that is
+/// written over in place is worse: the kernel drops the pages that the
+/// loader relocated, so the next call into the library jumps to an offset
+/// of the file. So a library whose file changed is not used again.
+static OPENED: Mutex<Vec<(PathBuf, FileStamp)>> = Mutex::new(Vec::new());
+
+/// The stamp of `path` now, or why no new plugin can come from it: this
+/// process opened it, and the file changed on disk since then.
+fn stamp_if_unchanged(path: &Path) -> Result<FileStamp> {
+    let now = FileStamp::of(path)?;
+    let opened = OPENED.lock().expect("a thread panicked while it held the lock");
+    match opened.iter().find(|(opened, _)| opened == path) {
+        Some((_, then)) if *then != now => bail!(
+            "{} changed on disk after paw loaded it: restart paw to load the new file. \
+             A plugin that runs in paw's own process loads its file only once",
+            path.display()
+        ),
+        _ => Ok(now),
+    }
+}
+
+/// Fail when this process opened the library `path` and its file changed
+/// on disk since then. Call it before each use of a library that a format
+/// keeps open.
+pub(crate) fn check_unchanged(path: &Path) -> Result<()> {
+    stamp_if_unchanged(path).map(drop)
+}
+
 /// Open a plugin's shared library, finding the libraries it needs where the
 /// loader alone would not: in `dirs` ([`crate::PluginDirs`] gives them).
+/// It fails when this process opened `path` before and the file changed on
+/// disk since then.
 pub fn open_library(path: &Path, dirs: &[PathBuf]) -> Result<Library> {
+    let stamp = stamp_if_unchanged(path)?;
+    let library = open_plugin_library(path, dirs)?;
+    let mut opened = OPENED.lock().expect("a thread panicked while it held the lock");
+    if !opened.iter().any(|(opened, _)| opened == path) {
+        opened.push((path.to_path_buf(), stamp));
+    }
+    Ok(library)
+}
+
+fn open_plugin_library(path: &Path, dirs: &[PathBuf]) -> Result<Library> {
     // Have ready what a plugin will look for by name once it runs. Every
     // plugin, not only one whose own needs were missing: a plugin that names
     // nothing as needed still opens the display's libraries for its editor,

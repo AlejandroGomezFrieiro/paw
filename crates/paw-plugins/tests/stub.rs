@@ -8,24 +8,32 @@
 use paw_engine::{Event, EventBuf, Instance, Io, ProcessCtx, Registry};
 use paw_plugins::PluginDirs;
 use paw_types::{Attr, EventKind};
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 use tempfile::TempDir;
 
-/// A directory holding the stub, as `stub.clap`. `cargo test` builds the
-/// examples beside the tests.
-fn stub_dir() -> TempDir {
+/// The library of the example `name`. `cargo test` builds the examples
+/// beside the tests.
+fn built(name: &str) -> PathBuf {
     let exe = std::env::current_exe().unwrap();
     let built = exe
         .parent()
         .and_then(|deps| deps.parent())
         .unwrap()
-        .join("examples/libstub_clap.so");
+        .join(format!("examples/lib{name}.so"));
     assert!(
         built.exists(),
         "{} is built by `cargo test`",
         built.display()
     );
+    built
+}
+
+/// A directory holding the stub, as `stub.clap`.
+fn stub_dir() -> TempDir {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::copy(&built, dir.path().join("stub.clap")).unwrap();
+    std::fs::copy(built("stub_clap"), dir.path().join("stub.clap")).unwrap();
     dir
 }
 
@@ -211,4 +219,68 @@ fn a_parameter_that_the_plugin_says_it_takes_a_modulation_of_gets_the_amount_as_
     block(&mut device);
     let told: Vec<(usize, f64)> = controller.take_changes().iter().map(|c: &Change| (c.index, c.value)).collect();
     assert_eq!(told, [(0, 5.0)], "the plugin got the amount 5");
+}
+
+/// How a new build of a plugin takes the place of the file that paw loaded.
+#[derive(Clone, Copy, Debug)]
+enum Replace {
+    /// Written over the bytes of the same file, with a new time. The write
+    /// does not cut the file first, as `cp` does: a cut drops the pages
+    /// that the loader relocated, and the process of the test then crashes
+    /// at its end.
+    InPlace,
+    /// Written beside it and renamed over it, as an installer does.
+    ByRename,
+}
+
+fn replace(file: &Path, new_build: &Path, how: Replace) {
+    let bytes = std::fs::read(new_build).unwrap();
+    match how {
+        Replace::InPlace => {
+            let mut file = std::fs::File::options().write(true).open(file).unwrap();
+            file.write_all(&bytes).unwrap();
+            file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(86_400)).unwrap();
+        }
+        Replace::ByRename => {
+            let beside = file.with_extension("new");
+            std::fs::write(&beside, bytes).unwrap();
+            std::fs::rename(beside, file).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_plugin_file_replaced_while_it_is_loaded_makes_no_new_plugin_and_says_why() {
+    let arch = std::env::consts::ARCH;
+    let vst3_library = format!("stub.vst3/Contents/{arch}-linux/stub.so");
+    let rows = [
+        ("stub_clap", "stub.clap", "clap:dev.paw.stub", Replace::InPlace),
+        ("stub_clap", "stub.clap", "clap:dev.paw.stub", Replace::ByRename),
+        ("stub_vst3", vst3_library.as_str(), "vst3:Paw Stub", Replace::ByRename),
+    ];
+    for (example, file, kind, how) in rows {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::copy(built(example), &file).unwrap();
+        let mut registry = Registry::default();
+        let (kinds, notes) = paw_plugins::add_dir(&mut registry, None, &mut PluginDirs::default(), dir.path());
+        assert!(kinds.iter().any(|k| k == kind), "{kind} is found: {notes:?}");
+        let factory = registry.get(kind).unwrap();
+        drop(factory.create(48000.0, 64).unwrap());
+
+        replace(&file, &built(example), how);
+        let Err(error) = factory.create(48000.0, 64) else {
+            panic!("{kind}, replaced {how:?}: a plugin came from the library of the old file");
+        };
+        assert_eq!(
+            format!("{error:#}"),
+            format!(
+                "{} changed on disk after paw loaded it: restart paw to load the new file. \
+                 A plugin that runs in paw's own process loads its file only once",
+                file.display()
+            ),
+            "{kind}, replaced {how:?}"
+        );
+    }
 }

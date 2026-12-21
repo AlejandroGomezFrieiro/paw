@@ -59,18 +59,20 @@ pub(super) fn find_library(bundle: &Path) -> Result<PathBuf, String> {
     })
 }
 
-/// Load the module of `bundle`, or return it if it is loaded already. The
-/// libraries that it needs are looked for in `libraries`.
+/// Load the module of `bundle`, or return it if it is loaded already and
+/// its library did not change on disk since then. The libraries that it
+/// needs are looked for in `libraries`.
 pub(super) fn load(bundle: &Path, libraries: &[PathBuf]) -> Result<Arc<Module>> {
     crate::debug_assert_main_thread();
     static LOADED: Mutex<Vec<(PathBuf, Arc<Module>)>> = Mutex::new(Vec::new());
     let mut loaded = LOADED
         .lock()
         .expect("a thread panicked while it held the lock");
+    let path = library_path(bundle);
     if let Some((_, module)) = loaded.iter().find(|(p, _)| p == bundle) {
+        crate::libs::check_unchanged(&path)?;
         return Ok(module.clone());
     }
-    let path = library_path(bundle);
     // SAFETY: The module is opened by `open_library` and its handle is never closed; `ModuleEntry` and
     // `GetPluginFactory` are the symbols the VST3 ABI names and have the types given; the
     // entry gets the module's own handle. The factory pointer is checked for null before use, and
