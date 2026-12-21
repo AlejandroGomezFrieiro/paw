@@ -28,7 +28,24 @@ local function inspector_devices(bypass)
   end
 end
 
+--- A delay of Bass in the rack Duck, in the inspector with the cursor on
+--- the rack.
+local function inspector_rack()
+  local part = paw.part("Bass")
+  local delay = part:add_device("delay")
+  local chain = paw.chain.of({ part = part.id })
+  local rack = paw.chain.wrap(chain, { delay.id }, "chain").id
+  paw.chain.set(chain, rack, { name = "Duck" })
+  api.undo_checkpoint()
+  paw.cursor.set_part(part.id)
+  paw.ui.show("devices")
+  paw.ui.views:get("devices"):go(rack)
+  paw.ui.focus("inspector")
+end
+
 local ROWS = {
+  { "gcc on a device in the inspector", inspector_devices(false), "gcc", "bypassed Synth on Bass" },
+  { "gcc on a rack in the inspector", inspector_rack, "gcc", "bypassed Duck" },
   { "gcG over the devices in the inspector", inspector_devices(false), "gcG", "bypassed Synth, Delay on Bass" },
   { "gcG over bypassed devices", inspector_devices(true), "gcG", "Synth, Delay on Bass play again" },
   { "<A-j> on a part", nil, "<A-j>", "Bass moved down to row 2 of 3" },

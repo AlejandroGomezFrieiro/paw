@@ -1376,35 +1376,37 @@ local function devices_in(ids: {integer}): {integer}
   return out
 end
 
+view.bypass_nodes = function(_: devices.Devices, ids: {integer})
+  local all = devices_in(ids)
+  if #all == 0 and #ids == 0 then
+    paw.notify("nothing here to bypass", "warn")
+    return
+  end
+  local branches: {integer} = {}
+  for _, id in ipairs(ids) do
+    if is_branch(view:places()[id]) then
+      branches[#branches + 1] = id
+    end
+  end
+  local any_on = false
+  for _, id in ipairs(all) do
+    any_on = any_on or not api.device_get(id).bypass
+  end
+  for _, id in ipairs(branches) do
+    any_on = any_on or not paw.chain.find(api.chain_get(owner()), id).branch.mute
+  end
+  for _, id in ipairs(branches) do
+    api.chain_set(owner(), id, {mute = any_on})
+  end
+  for _, id in ipairs(all) do
+    api.device_set(id, {bypass = any_on})
+  end
+  paw.notify((any_on and "bypassed " or "playing again: ") .. what(ids))
+end
+
 operator(
   "gc",
-  function(reg: Region)
-    local ids = targets(reg)
-    local all = devices_in(ids)
-    if #all == 0 and #ids == 0 then
-      return paw.notify("nothing here to bypass", "warn")
-    end
-    local branches: {integer} = {}
-    for _, id in ipairs(ids) do
-      if is_branch(view:places()[id]) then
-        branches[#branches + 1] = id
-      end
-    end
-    local any_on = false
-    for _, id in ipairs(all) do
-      any_on = any_on or not api.device_get(id).bypass
-    end
-    for _, id in ipairs(branches) do
-      any_on = any_on or not paw.chain.find(api.chain_get(owner()), id).branch.mute
-    end
-    for _, id in ipairs(branches) do
-      api.chain_set(owner(), id, {mute = any_on})
-    end
-    for _, id in ipairs(all) do
-      api.device_set(id, {bypass = any_on})
-    end
-    paw.notify((any_on and "bypassed " or "playing again: ") .. what(ids))
-  end,
+  function(reg: Region) view:bypass_nodes(targets(reg)) end,
   "Bypass nodes, or mute branches; again lets them play",
   {role = "mute"}
 )

@@ -51,6 +51,7 @@ local record Devices is contracts.View
   series: function(self: Devices, place: Place): {integer}
   siblings: function(self: Devices, place: Place): {integer}
   targets: function(self: Devices, reg: contracts.Region, nodes?: {integer: boolean}): {integer}
+  bypass_nodes: function(self: Devices, ids: {integer})
   chosen: function(self: Devices, sel: contracts.Selection): {integer}
   items_of: function(self: Devices, branch: integer): {Node}
   places: function(self: Devices): {integer: Place}

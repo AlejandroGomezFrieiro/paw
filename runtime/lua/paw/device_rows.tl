@@ -452,13 +452,25 @@ op(
   function(region: Region)
     local list = rows()
     local ids: {integer} = {}
+    local nodes: {integer} = {}
     local seen: {integer: boolean} = {}
     for i = math.floor(region.r0), math.floor(region.r1) do
       local row = list[i]
       if row and row.device and not seen[row.device.id] then
         seen[row.device.id] = true
         ids[#ids + 1] = row.device.id
+      elseif row and not row.device and (row.container or row.branch) then
+        local node = (row.container or row.place).node.id
+        if not seen[node] then
+          seen[node] = true
+          nodes[#nodes + 1] = node
+        end
       end
+    end
+    if #ids == 0 then
+      local graph = paw.ui.views:get("devices") as DevicesModule.Devices
+      graph:bypass_nodes(nodes)
+      return
     end
     local all = #ids > 0
     for _, id in ipairs(ids) do
@@ -470,11 +482,9 @@ op(
       device.bypass = not all
       names[#names + 1] = device.name
     end
-    if #names > 0 then
-      local part = panel:part()
-      local listed = table.concat(names, ", ") .. (part and (" on " .. part.name) or "")
-      paw.notify(all and (listed .. " play again") or ("bypassed " .. listed))
-    end
+    local part = panel:part()
+    local listed = table.concat(names, ", ") .. (part and (" on " .. part.name) or "")
+    paw.notify(all and (listed .. " play again") or ("bypassed " .. listed))
   end,
   "Bypass the devices, or let them play again",
   {role = "mute"}
