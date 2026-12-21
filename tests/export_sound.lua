@@ -478,6 +478,30 @@ test("an export waits only for the parts and the time of its file", function()
   )
 end)
 
+test("a muted part that keys a side-chain is in the render: its plugin that is not installed stops the export", function()
+  local s = song_with_missing_things()
+  s.bass.mute = true
+  s.shaker.mute = true
+  paw.part("Kick"):add_device("compressor"):set_sidechain(paw.part("Keys"))
+  paw.flush()
+  local before = paw.export.last()
+  keys(":export! key.wav channels=stereo<CR>")
+  local done = exported(before)
+  eq(
+    done.message,
+    "key.wav: render not started: Ghost Synth on Keys did not load (it is not installed):"
+      .. " missing=skip renders without them; 0 files written",
+    "the muted Keys keys the compressor on Kick"
+  )
+  keys(":export! key.wav channels=stereo missing=skip<CR>")
+  done = exported(done)
+  eq(
+    done.message:match("; :copen lists what it leaves out: (.*)$"),
+    "1 error (Ghost Synth on Keys: it is not installed: the file plays without it)",
+    done.message
+  )
+end)
+
 test("a frozen part whose file is stale is named in the plan and when the export ends", function()
   local s = song()
   local clip = s.bass:clips()[1]

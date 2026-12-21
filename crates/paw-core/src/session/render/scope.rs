@@ -10,12 +10,14 @@ use paw_engine::device::LoadFailure;
 
 use super::span::SpanPart;
 use crate::model::freeze::{self, Played};
+use crate::model::graph::Routes;
 use crate::model::{DeviceInst, Id, Project};
 
 /// The parts and the time that an offline span hears.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Scope {
-    /// The parts that a solo of other parts or a mute leaves quiet.
+    /// The parts that a solo of other parts or a mute leaves quiet, and
+    /// that key no device that the span hears.
     quiet: HashSet<Id>,
     /// The parts that play a frozen file: their devices rest.
     frozen: HashSet<Id>,
@@ -30,7 +32,7 @@ impl Scope {
     /// The scope of a span of `project` from beat `start` to beat `end`,
     /// with `parts` as the sync of its engine found them.
     pub(crate) fn of(project: &Project, parts: &[SpanPart], (start, end): (f64, f64)) -> Self {
-        let quiet = parts.iter().filter(|part| !part.heard).map(|part| part.id).collect();
+        let quiet: HashSet<Id> = parts.iter().filter(|part| !part.heard).map(|part| part.id).collect();
         let mut frozen = HashSet::new();
         let mut held = HashSet::new();
         for (id, played) in freeze::played(project, &std::collections::HashMap::new()) {
@@ -40,7 +42,37 @@ impl Scope {
                 Played::Live => false,
             };
         }
-        Self { quiet, frozen, held, start, end }
+        let mut scope = Self { quiet, frozen, held, start, end };
+        scope.keep_keys(project);
+        scope
+    }
+
+    /// Take out of the quiet parts each part that keys a device that the
+    /// span hears, and each quiet part that feeds such a part: a muted part
+    /// still keys a side-chain, before its fader and its mute.
+    fn keep_keys(&mut self, project: &Project) {
+        let routes = Routes::of(project);
+        let mut keyers: HashSet<Id> = HashSet::new();
+        loop {
+            let keys = project
+                .all_parts()
+                .filter(|part| self.hears_devices_of(part.id()))
+                .flat_map(|part| part.devices())
+                .filter(|device| !device.offline && !device.bypass)
+                .filter_map(|device| device.sidechain);
+            let feeders = project.all_parts().filter(|part| {
+                let mut into = project.output_with(&routes, part.id()).into_iter().chain(routes.sends(part).into_iter().map(|send| send.target));
+                into.any(|to| keyers.contains(&to))
+            });
+            let woken: Vec<Id> = keys.chain(feeders.map(|part| part.id())).filter(|id| self.quiet.contains(id)).collect();
+            if woken.is_empty() {
+                return;
+            }
+            for id in woken {
+                self.quiet.remove(&id);
+                keyers.insert(id);
+            }
+        }
     }
 
     /// Whether the span hears the devices of part `part`.
@@ -75,7 +107,9 @@ impl Scope {
     }
 
     /// The devices of the parts that the span hears that cannot play:
-    /// each device that `failure` gives a failure, and why.
+    /// each device that `failure` gives a failure, and why. The devices of
+    /// a rack are devices of its part (`model/racks.rs`), and a lane strip
+    /// has no devices (`model/graph/lane_strips.rs`).
     pub(crate) fn failed_devices(
         &self,
         project: &Project,
