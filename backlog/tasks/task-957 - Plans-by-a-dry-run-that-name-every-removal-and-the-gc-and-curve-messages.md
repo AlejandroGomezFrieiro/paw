@@ -4,7 +4,7 @@ title: Plans by a dry run that name every removal, and the gc and curve messages
 status: To Do
 assignee: []
 created_date: '2026-12-20T11:04:00Z'
-updated_date: '2026-12-21T03:28:00Z'
+updated_date: '2026-12-21T23:08:00Z'
 labels:
   - agent:builder
   - ui
@@ -37,4 +37,6 @@ Rest of the feedback design (backlog/docs/designs/feedback-and-keys.md part 5): 
 
 <!-- SECTION:NOTES:BEGIN -->
 After wave 3: TASK-964 gave the region plan its start and end and made the :s plan table. The dry run of Document (R5), the gc bypass message and the typed-point message of the curve editor are not done. Wait for TASK-970 (undo names) before this one: both touch the messages of undo and plans.
+
+2026-12-22: the message of gc in the inspector is done in TASK-980. This ticket keeps the dry run of a plan and the typed-point message of the curve editor.
 <!-- SECTION:NOTES:END -->
