@@ -88,11 +88,14 @@ struct Stretch {
 }
 
 /// The clip of `part` under the beat `beat`: the later one in the order of
-/// the timeline where two overlap (`paw.cursor.clip`).
+/// the timeline where two overlap (`paw.cursor.clip`). A clip of the part's
+/// own lanes comes before the sound of a freeze over it, which is reached
+/// on its own lane.
 pub(crate) fn clip_under(project: &Project, part: Id, beat: f64) -> Option<&Clip> {
-    let mut clips: Vec<&Clip> = project.part(part)?.clips.iter().map(AsRef::as_ref).collect();
+    let mut clips: Vec<&Clip> = project.part(part)?.clips.iter().map(AsRef::as_ref).filter(|clip| beat >= clip.start && beat < clip.start + clip.length).collect();
     clips.sort_by(|a, b| a.start.total_cmp(&b.start));
-    clips.into_iter().rev().find(|clip| beat >= clip.start && beat < clip.start + clip.length)
+    let source = clips.iter().rev().find(|clip| crate::model::freeze::freeze_of(clip).is_none());
+    source.or(clips.last()).copied()
 }
 
 /// The clip of `part` that the window shows under its beat `beat`, with

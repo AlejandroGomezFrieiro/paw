@@ -147,8 +147,8 @@ end
 --- Make regions of the list `meta.sections` of a project of an older
 --- version of the extension, and remove the list. Each entry `{ name,
 --- start }` runs to the start of the next. No region is made where a
---- region of any level has that start and that end already, and the
---- regions of the project stay. After an open (`opened`), the project as
+--- region of any level has that start and that end, or that start and
+--- that name, already, and the regions of the project stay. After an open (`opened`), the project as
 --- converted is the start of its undo history: `u` does not bring the old
 --- list back, and each open converts the file again.
 local function convert(opened)
@@ -168,7 +168,9 @@ local function convert(opened)
     local finish = list[i + 1] and list[i + 1].start or last_finish(s.start)
     local taken = false
     for _, r in ipairs(regions) do
-      taken = taken or (math.abs(r.beat - s.start) < EPS and math.abs(r.beat + r.length - finish) < EPS)
+      local same_end = math.abs(r.beat + r.length - finish) < EPS
+      local same_name = s.name ~= "" and r.name == s.name
+      taken = taken or (math.abs(r.beat - s.start) < EPS and (same_end or same_name))
     end
     if not taken and finish > s.start + EPS then
       paw.regions.add(s.start, finish - s.start, s.name ~= "" and s.name or nil)

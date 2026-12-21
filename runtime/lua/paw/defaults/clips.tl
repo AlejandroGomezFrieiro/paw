@@ -725,11 +725,23 @@ command(
   function(ctx: Context)
     local clip = ctx.clip
     local length = ctx.args[1]
+    local unit = ctx.args[2]
     if length ~= nil then
       if not (length is number) or length <= 0 then
         return paw.notify(
-          "clip.resize takes a length in beats, as in :clip.resize 16, not " .. tostring(length), "warn"
+          "clip.resize takes a length in beats or bars, as in :clip.resize 16 or :clip.resize 4 bars, not "
+            .. tostring(length),
+          "warn"
         )
+      end
+      if unit == "bar" or unit == "bars" then
+        local finish = clip.start
+        for _ = 1, math.floor(length) do
+          finish = finish + paw.time.bar(finish)
+        end
+        length = finish + (length - math.floor(length)) * paw.time.bar(finish) - clip.start
+      elseif unit ~= nil and unit ~= "beat" and unit ~= "beats" then
+        return paw.notify("clip.resize counts beats or bars, not " .. tostring(unit), "warn")
       end
       clip.length = length
       if ctx.args.by ~= nil then
@@ -747,8 +759,8 @@ command(
   end,
   {
     needs = {clip = true},
-    args = "[length] [by=N]",
-    desc = "Make the clip `length` beats long (`clip.resize 16`), or move its end by grid lines: `clip.resize by=-1`",
+    args = "[length [bars]] [by=N]",
+    desc = "Make the clip `length` beats long (`clip.resize 16`) or bars long (`clip.resize 4 bars`), or move its end by grid lines: `clip.resize by=-1`",
   }
 )
 command(

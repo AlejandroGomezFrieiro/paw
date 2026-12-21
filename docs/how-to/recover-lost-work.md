@@ -15,7 +15,7 @@ paw keeps the safety copy until you save. If paw stops again before you
 save, start paw again and select the same copy. If the newest copy is
 damaged, paw opens the copy before it and tells you so.
 
-If a plugin caused the crash, select the entry with "(plugins offline)".
+If a plugin caused the crash, select the entry and press `Ctrl-o`, which opens it with the plugins offline.
 Then set the plugins online one at a time (see
 [How to open a project without its plugins](open-a-project-without-its-plugins.md)).
 

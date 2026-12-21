@@ -313,6 +313,7 @@ places in the song. In commands and in the files, a subproject is a
 | --- | --- |
 | `:w song` | Save the project as the folder `song`. |
 | `:w song.json` | Also save the project as the folder `song`, and say so. |
+| `:w! song` | Save the project as the folder `song`, also when `song` holds another project, which it replaces. |
 | `:w` | In the piano roll: write the file of the clip. In the devices view: write the files of the chain. Also the `part.json`, `lane.json`, `take.json` and `project.toml` of its part if they changed, each new file that one of them names, and the file that names each new file. It writes no file of another part, and its message names the parts that still have changes that aren't saved. Elsewhere: write all the files. |
 | `:wa`, `:wall` | Write all the files of the project. |
 | `:wq`, `:x`, `:wqa`, `:xa` | Write the project, then close the window or quit. |
@@ -326,6 +327,8 @@ places in the song. In commands and in the files, a subproject is a
   `project.toml` last. A file leaves its place only after that.
 - `:w` of a folder that has other files and no `project.toml` does not
   save, so name a folder inside it.
+- `:w song` does not save when `song` is the folder of another project,
+  and says `song is another project: :w! song replaces it`.
 - A name alone goes beside the folder of the project: `:w take2` makes the
   folder `take2` next to `song`.
 - paw keeps the `project.toml` before a save that changes it as
@@ -609,8 +612,8 @@ place of the open one, as one undo step, and the merge uses it.
   wrote.
 - A copy that a session left after a bad end shows at the next start: a
   message names the project and the time of the copy. When you start paw
-  in a terminal, a list also offers each copy, once as it is and once with
-  its plugins offline. `Esc` closes the list and keeps the copies. A
+  in a terminal, a list also offers each copy once. `Enter` opens it,
+  `Ctrl-o` opens it with its plugins offline, and `Esc` closes the list and keeps the copies. A
   script (`-l`) and `--headless` get only the message. If paw cannot read
   some copies, the message says how many and in which folder, and paw
   keeps them.

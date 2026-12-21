@@ -54,6 +54,17 @@ test(
   end
 )
 
+test("a search for a part in a folded group opens the fold and goes to the part", function()
+  start()
+  local b = band()
+  paw.cursor.set_part(b.strings)
+  keys("za")
+  keys("gg/Cellos<CR>")
+  eq(paw.folds.group_closed(b.strings.id), false, "the fold opens")
+  eq(paw.cursor.part_id(), b.cellos.id, "and the cursor is on the part")
+  eq(T.said("opened the fold of Strings to show what matches"), true, "and says so")
+end)
+
 test("a fold of a group comes back with the project, in its window; the group keeps no fold", function()
   start()
   local b = band()

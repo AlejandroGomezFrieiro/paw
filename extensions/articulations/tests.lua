@@ -279,6 +279,12 @@ test("articulations: notes out of range and on keyswitch rows are diagnosed, wit
   diags.check()
   local found = paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })
   eq(#found, 2, "published")
+  T.keys(":art.check<CR>")
+  eq(
+    paw.ui.message.text,
+    "art.check: 2 things in 1 of 1 part in the quickfix list: ]q goes to the next",
+    ":art.check says what it found"
+  )
   for _, d in ipairs(found) do
     if d.rule == "out-of-range" then paw.diagnostic.apply(d, d.fixes[1]) end
   end
@@ -346,7 +352,7 @@ test("articulations: :art.check reports a part with no map by what its instrumen
       answer = '{"name": "Tuba", "range": [40, 70]}',
       notes = { { pitch = 30, start = 0, length = 1 }, { pitch = 50, start = 1, length = 1 } },
       rules = "out-of-range",
-      said = "art.check: 1 thing in 1 of 1 part: the quickfix list has them",
+      said = "art.check: 1 thing in 1 of 1 part in the quickfix list: ]q goes to the next",
     },
     {
       answer = '{"name": "Tuba", "range": [40, 70]}',
@@ -358,13 +364,13 @@ test("articulations: :art.check reports a part with no map by what its instrumen
       answer = '{"name": "Tuba", "range": [40, 70], "keyswitches": [{"pitch": 24, "name": "staccato"}]}',
       notes = { { pitch = 24, start = 0, length = 1 }, { pitch = 26, start = 1, length = 1 } },
       rules = "out-of-range",
-      said = "art.check: 1 thing in 1 of 1 part: the quickfix list has them",
+      said = "art.check: 1 thing in 1 of 1 part in the quickfix list: ]q goes to the next",
     },
     {
       answer = '{"name": "Tuba", "range": [40, 70], "silent": "every region plays at amplitude 0"}',
       notes = { { pitch = 50, start = 0, length = 1 } },
       rules = "silent",
-      said = "art.check: 1 thing in 1 of 1 part: the quickfix list has them",
+      said = "art.check: 1 thing in 1 of 1 part in the quickfix list: ]q goes to the next",
     },
   }
   for _, row in ipairs(rows) do

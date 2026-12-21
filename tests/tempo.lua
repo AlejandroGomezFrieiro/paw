@@ -261,9 +261,9 @@ test("tempo: a command takes the change at the place it names, or says the neare
   for _, row in ipairs(rows) do
     local cursor, line, message, after = row[1], row[2], row[3], row[4]
     paw.cursor.set_beat(cursor)
-    if not after then T.expect_error(message:sub(1, 12)) end
     T.keys(line .. "<CR>")
     eq(paw.ui.message.text, message, line .. " with the cursor at beat " .. cursor)
+    eq(paw.ui.message.level ~= "error", true, line .. ": a place with no change is a warning, not an error")
     eq(changes(), after or before, line .. ": the changes after it")
     if after then
       T.keys("u")

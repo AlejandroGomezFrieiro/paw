@@ -902,7 +902,9 @@ end
 
 local function mark_text(f: MarkFields): string
   local name = f.name ~= "" and quote(f.name) or (f.letter and "'" .. f.letter) or nil
-  return (f.finish and "region " or "mark ") .. (name and name .. " " or "") .. "at " .. position_text(f.beat)
+  local where = f.finish and ("(" .. position_text(f.beat) .. " to " .. position_text(f.finish) .. ")")
+    or ("at " .. position_text(f.beat))
+  return (f.finish and "region " or "mark ") .. (name and name .. " " or "") .. where
 end
 
 local function mark_fields(f: MarkFields): MarksModule.Fields

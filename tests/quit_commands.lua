@@ -46,9 +46,9 @@ local function unsaved_project(name)
 end
 
 for _, view in ipairs(views) do
-  for _, command in ipairs(commands) do
+  for i, command in ipairs(commands) do
     test(command.keys .. " in the " .. view.name .. " as Vim does", function()
-      unsaved_project("quit-" .. view.name:gsub(" ", "-"))
+      unsaved_project("quit-" .. view.name:gsub(" ", "-") .. "-" .. i)
       keys(view.open)
       eq(#paw.layout.windows(), view.windows, "the windows before")
       local quits = watching_quit(function() keys(command.keys) end)

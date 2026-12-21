@@ -7,8 +7,7 @@ by opening it with its plugins offline. Each way and flag is in
 1. Open the project with its plugins offline:
    - From the shell: `paw --plugins-offline song`.
    - From paw: `:edit song offline`.
-   - After a crash: `:recover`, and then select an entry with
-     "(plugins offline)".
+   - After a crash: `:recover`, select an entry, and press `Ctrl-o`.
 
    paw opens the project, each plugin shows as offline, and the parts
    play without the plugins.

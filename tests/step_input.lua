@@ -88,8 +88,8 @@ test(
       "60@0+0.25 | 64@0.25+0.25 67@0.25+0.25",
       "keys held together are one chord"
     )
-    T.typed("=8")
-    eq(select(2, draw.text()), "64@0.25+0.5 67@0.25+0.5", "= sets the length of the chord")
+    T.typed("<A-=>8")
+    eq(select(2, draw.text()), "64@0.25+0.5 67@0.25+0.5", "<A-=> sets the length of the chord")
     play(72)
     eq(select(2, draw.text()), "72@0.75+0.5", "and of the notes that follow")
     T.typed("<Space>2")
@@ -170,6 +170,10 @@ local BY_NAME = {
   { keys = "I=4d<A-3><A-5>2.<Esc>", want = "38@0+1 41@0+1 45@0+1 38@1+1 41@1+1 45@1+1 38@2+1 41@2+1 45@2+1" },
   { keys = "I=4b<Esc>", want = "46@0+1", why = "b in D minor is B flat, three letters above F2" },
   { keys = "I=4d#e,<Esc>", want = "39@0+1 28@1+1" },
+  { keys = "I=4dFA#<Esc>", want = "38@0+1 41@0+1 46@0+1", why = "# raises the note added last, not the chord" },
+  { keys = "I=4dFA'<Esc>", want = "38@0+1 41@0+1 57@0+1", why = "' raises the note added last, not the chord" },
+  { keys = "I=4d=2f<Esc>", want = "38@0+1 41@1+2", why = "= sets the value of the next notes, as a score editor" },
+  { keys = "I=4d<A-=>2f<Esc>", want = "38@0+2 41@2+2", why = "<A-=> sets the value of the last note and the next" },
   { keys = "I=4D<Esc>", want = "", said = "a capital or Alt and a digit adds to the last note: type its letter first" },
   { keys = "I=4c'''''''C<Esc>", want = "120@0+1", said = "no C fits above C9: G9 is the highest note" },
   { keys = "I=4c'''''''<A-8><Esc>", want = "120@0+1", said = "no interval of 8 fits above C9: G9 is the highest note" },

@@ -438,6 +438,17 @@ test(
   end
 )
 
+test("sections: a delete counts the length of the section in bars of its own meter", function()
+  bridge_song()
+  paw.cursor.set_beat(17)
+  keys("<localleader>Sd")
+  eq(
+    paw.ui.message.text:match("the song after it moved (.*) earlier$"),
+    "4 bars",
+    "4 bars of 4/4, not counted in the 6/8 bars that come to its place: " .. paw.ui.message.text
+  )
+end)
+
 test("sections: a region that crosses an edge of a move stops it with a message that names the region", function()
   local S, a = bridge_song()
   paw.regions.add(40, 8, "Build")
@@ -495,6 +506,23 @@ test("sections: a project with the old list of sections gets regions for them on
   end
   table.sort(regions)
   eq(table.concat(regions, " "), "Intro@0+8 Song@0+32 Verse@8+24", "and the regions stay")
+end)
+
+test("sections: the old list makes no second region where a region of its name starts", function()
+  T.fresh()
+  load()
+  paw.add_part({ name = "A" }):add_clip({ start = 0, length = 34 })
+  paw.regions.add(16, 16, "Outro")
+  api.project_set("meta", { sections = { { name = "Outro", start = 16 } } })
+  local path = T.scratch .. "/old-outro"
+  paw.project.save(path)
+  paw.project.load(path)
+  paw.flush()
+  local outros = 0
+  for _, r in ipairs(paw.regions.list()) do
+    if r.name == "Outro" then outros = outros + 1 end
+  end
+  eq(outros, 1, "one Outro, though the old list ran it to the end of the song")
 end)
 
 test("sections: a move refuses to put bars with no key where a key is, and says how to go on", function()

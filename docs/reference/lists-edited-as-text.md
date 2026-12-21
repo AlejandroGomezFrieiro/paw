@@ -32,7 +32,7 @@ All keys of the text work as in Vim, and the list below names the main groups.
 - `x` `X` `s` `S` `C` `D` `Y` `r` `~` `J` `p` `P`.
 - insert mode with `i` `a` `I` `A` `o` `O`. `Tab` types the two spaces between fields.
 - `v`, `V` and `Ctrl-v` selections. `I` and `A` type on every line of a block.
-- `u` and `Ctrl-r` undo and redo the text, and `.` repeats the last change.
+- `u` and `Ctrl-r` undo and redo the text, and `.` repeats the last change. `:undo` and `:redo` undo and redo the project, as in every other window.
 
 | Keys or command | Effect |
 | --- | --- |
@@ -40,7 +40,7 @@ All keys of the text work as in Vim, and the list below names the main groups.
 | `if` | The value of the field under the cursor, so `cif` changes it. |
 | `af` | The whole field. |
 | `Ctrl-a` `Ctrl-x` | Add or subtract 1 (or the count) to the number under or after the cursor, and keep its decimals. On a volume it is a dB, on the position of a mark a bar. On a selection, the number of each line. |
-| `:s/vol -6/vol -9/g` | Changes text, over a range of lines. The pattern is Vim's: `.`, `*`, `[...]`, `^`, `$`, `\+`, `\?`, `\(...\)`, `\{-}`, `\<`, `\>`, `\d`, `\s` and `\w`. Any other sign, such as `-` or `+`, matches itself. |
+| `:s/vol -6/vol -9/g` | Changes text, over a range of lines. The pattern is Vim's: `.`, `*`, `[...]`, `^`, `$`, `\+`, `\?`, `\(...\)`, `\{-}`, `\<`, `\>`, `\d`, `\s` and `\w`. Any other sign, such as `-` or `+`, matches itself. The flags are `g`, every match of a line, and `c`, a question for each match (`y`, `n`, `a` all, `l` this one and stop, `q` stop). Another flag, such as Vim's `i`, is refused, and the text stays as it was. |
 | `:g/Pad/d`, `:v/Pad/d`, `:g/Pad/` | Runs a command on each line that matches, or with `:v` that does not, from the first line down, in one undo step. A line that the command removed before its turn is left out, so `:g/^/m0` turns the lines around. With no command, the lines go to the quickfix list. |
 | `:sort` | Sorts the lines. `!` reverses, `n` sorts by number, `i` ignores case. |
 | `:d`, `:y`, `:m 0`, `:normal` | Take ranges of lines, e.g., `:%s`, `:2,4d` and `:.,$sort`, and `:'<,'>` after `:` in a selection. |
@@ -67,7 +67,9 @@ Each line has the id of its thing, which does not show, so a renamed line is a r
 | Key or command | Effect |
 | --- | --- |
 | `y`, `Enter` | Applies the plan as one undo step. One `u` in any other window undoes all of it. |
-| `n`, `Esc` | Returns to the buffer. |
+| `n`, `q`, `Esc` | Returns to the buffer, and says that nothing changed. |
+| `j`, `k` | Scroll the plan. |
+| Another key | Closes the plan with no change, says so, and then does its own work. `:` opens the command line, so the `Enter` of a command that you type never applies the plan. |
 | `:w` without changes | Saves the project, as in other buffers. |
 | `:e!` | Discards the changes and reads the buffer again. |
 | `:q` | Does not close a window on a buffer with changes. `:q!` does. |

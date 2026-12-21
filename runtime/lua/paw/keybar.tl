@@ -280,11 +280,14 @@ set_all(
     i = function(): {Entry}
       if paw.roll_draw and paw.roll_draw.stepping() then
         return {
-          {"=", "value"},
+          {"c", "note", "c…b"},
+          {"C", "add to chord", "C…B"},
+          {"=", "next value"},
+          {"<A-=>", "value of the last"},
+          {"K", "whole chord", "K J"},
           {"<Space>", "rest"},
           {"<BS>", "back"},
-          {"c", "chord"},
-          {"I", "draw"},
+          {"<A-c>", "chord"},
           {"<Esc>", "write"},
         }
       end

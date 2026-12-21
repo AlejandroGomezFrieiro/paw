@@ -466,8 +466,8 @@ For example, `I` `=8` `4d` `2f` `2a` `Esc` in an empty clip of a part named Bass
 | `c` `d` `e` `f` `g` `a` `b` | Enter a note of that name at the caret, one step long, and the caret goes to its end. The pitch is the one of that name in the key at the caret, so `b` is B flat in D minor, in the octave where it is at most three letters from the note before. The first letter counts from the row of the cursor. A count first enters it that many times: `4d`. |
 | `C` `D` `E` `F` `G` `A` `B` | Add a note of that name above the top note of the last note or chord. `dFA` is the chord D F A. |
 | `Alt-2` to `Alt-8` | Add the second to the octave in the key above the lowest note of the last chord, so `d` `Alt-3` `Alt-5` is D F A too. |
-| `+` `#`, `-` | Move the last note a semitone up or down. In step input `b` is the note B, so a flat is the letter and then `-`, as in `b-` for B flat in C major. A key with flats does it for you: after `:key F major` (the musicops extension) or `mk` and F major, `b` is B flat. |
-| `K` `'`, `J` `,` | Move the last note an octave up or down. |
+| `+` `#`, `-` | Move the last note a semitone up or down. In a chord, the last note is the note that you added last, so `dFA#` gives D F A sharp. In step input `b` is the note B, so a flat is the letter and then `-`, as in `b-` for B flat in C major. A key with flats does it for you: after `:key F major` (the musicops extension) or `mk` and F major, `b` is B flat. |
+| `'` `,` | Move the last note an octave up or down. `K` `J` move the whole chord. |
 | `Alt-c`, `Alt-C`, `Alt-e` | A chord, a strummed chord and a controller point, which are `c`, `C` and `e` out of step input. A key that an extension adds to the pencil on a letter of a name moves to Alt too, as the `Alt-a` of the articulations extension. |
 
 | On the controller | Effect |
@@ -479,7 +479,8 @@ For example, `I` `=8` `4d` `2f` `2a` `Esc` in an empty clip of a part named Bass
 
 | More keys | Effect in step input |
 | --- | --- |
-| `=` and a value | Sets the step, which is the length of the pen and of the notes and rests that follow, e.g., `=8.` for dotted eighths and `=8t` for triplet eighths. The step is the note length of the roll. |
+| `=` and a value | Sets the step, which is the length of the notes and rests that follow, e.g., `=8.` for dotted eighths and `=8t` for triplet eighths, as in a score editor. The notes that you entered keep their length. The step is the note length of the roll. |
+| `Alt-=` and a value | Sets the step, and the length of the pen too: `d Alt-=2` makes the D that you just typed a half note, and the next notes too. |
 | `Space`, `3 Space` | Keeps the pen and rests one step, or three steps. |
 | `Backspace`, `Ctrl-w` | Takes back what you entered last. The pen goes, and the note or chord before it becomes the pen again. After a rest, the caret goes one step back. |
 | `+` `-`, `K` `J`, `r` and a name | Change the pitch of the pen, so you can fix a wrong key without playing it again. |

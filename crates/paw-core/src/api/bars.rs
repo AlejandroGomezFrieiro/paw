@@ -76,10 +76,12 @@ impl Shared {
     /// What the cursor of the seat whose turn it is is on: its part, and
     /// the clip that the arrange window of the seat shows under it
     /// (`paw.cursor.clip`), also while a float is open. On a part open in
-    /// place, only a block of its return row shows a clip.
+    /// place, only a block of its return row shows a clip. Its beat is the
+    /// beat of the cursor of the piano roll while the roll has the keys of
+    /// the seat, as the roll has a cursor of its own.
     fn cursor_shown(&self, project: &Project) -> CursorShown {
         let cursor = self.view_state.borrow().cursor();
-        let beat = beat_of(cursor.tick);
+        let beat = self.roll_cursor_tick().map_or(beat_of(cursor.tick), beat_of);
         let Some(part) = crate::keymap::part_of(cursor, project) else { return CursorShown { beat, ..CursorShown::default() } };
         let map = if self.view_state.borrow().open_rows().in_place.is_empty() {
             Rc::default()
@@ -94,6 +96,17 @@ impl Shared {
             clip: clip.map(|clip| clip.name.clone()).filter(|name| !name.is_empty()),
             beat,
         }
+    }
+
+    /// The tick of the cursor of the piano roll whose window has the keys
+    /// of the seat whose turn it is, or none in another view.
+    fn roll_cursor_tick(&self) -> Option<i64> {
+        let seat = self.view_state.borrow().seat();
+        let keymap = self.keymap.borrow();
+        let window = keymap.seats.window(seat).filter(|_| keymap.seats.in_roll(seat))?;
+        let states = self.view_state.borrow();
+        let roll = states.roll(window);
+        roll.clip.map(|_| roll.tick)
     }
 
     /// The keys that wait for the seat whose turn it is, as the rows along

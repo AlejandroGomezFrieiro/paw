@@ -88,6 +88,12 @@ local record AskChoice
   key: string
   does: string
 end
+local record PlanKeys
+  what: string
+  apply: function()
+  back: function()
+  scroll: function(rows: integer)
+end
 local record PageOptions
   bottom: boolean
   width: integer
@@ -153,6 +159,7 @@ local record M
   type InputOptions = InputOptions
   type AskOptions = AskOptions
   type AskChoice = AskChoice
+  type PlanKeys = PlanKeys
   type PageOptions = PageOptions
   type Keybar = Keybar
   type Buf = Buf
@@ -208,6 +215,7 @@ local record M
   popup_overlays: function(width: integer, height: integer): {Overlay}
   ask_value: function(opts: AskOptions, set: function(value: number))
   ask: function(text: string, choices: {AskChoice}, on_answer: function(key: string))
+  plan_key: function(key: string, plan: PlanKeys)
   page: function(title: string, lines: {string | contracts.PageLine}, opts?: PageOptions)
 
   redraw: function()

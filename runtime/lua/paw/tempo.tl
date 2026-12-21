@@ -527,7 +527,8 @@ function M.commands(command: Define)
       local ask: ChangeAsk = {what = "tempo change", command = ":tempo.remove", verb = "removes"}
       local c, why = M.change_at(M.tempo_changes(), place, ask)
       if not c then
-        error(why, 0)
+        paw.notify(why, "warn")
+        return nil
       end
       local before: types.TempoPoint
       for _, p in ipairs(paw.time.tempo_points()) do
@@ -619,7 +620,8 @@ function M.commands(command: Define)
       local ask: ChangeAsk = {what = "signature change", command = ":timesig.remove", verb = "removes"}
       local c, why = M.change_at(M.signature_changes(), place, ask)
       if not c then
-        error(why, 0)
+        paw.notify(why, "warn")
+        return nil
       end
       local before: types.SigPoint
       for _, s in ipairs(paw.time.signature_points()) do

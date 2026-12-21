@@ -63,6 +63,7 @@ local record M
   grow: function(steps: integer)
   edge_to: function(to: integer)
   nudge: function(steps: integer)
+  last_pitch: function(semitones: integer)
   pitch: function(semitones: integer, step?: function(pitch: integer, n: integer): integer)
   name: function(letter: string)
   accidental: function(semitones: integer): boolean
@@ -85,7 +86,7 @@ local record M
   erase: function()
   back: function()
   back_all: function()
-  length_key: function(char?: string): boolean
+  length_key: function(char?: string, pen?: boolean): boolean
   digit: function(d: integer)
   hidden: function(clip: integer): {integer: boolean}
   finish: function(): string

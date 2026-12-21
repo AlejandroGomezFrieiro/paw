@@ -191,7 +191,9 @@ test("the built-in commands do what their descriptions say", function()
   eq(right.length, 16, ":clip.resize 16 makes it 16 beats long")
   T.keys(":clip.resize 8 to=2<CR>")
   eq(right.length, 16, "a word that clip.resize does not read changes nothing")
-  eq(T.message(), "clip.resize does not read to=2: it takes [length] [by=N]; nothing changed", "and says so")
+  eq(T.message(), "clip.resize does not read to=2: it takes [length [bars]] [by=N]; nothing changed", "and says so")
+  T.keys(":clip.resize 2 bars<CR>")
+  eq(right.length, 8, ":clip.resize 2 bars counts bars of 4/4")
   T.keys(":clip.resize 12 by=2<CR>")
   eq(right.length, 12, "a length with by= sets the length")
   eq(T.message(), "clip.resize 12 sets the length: by= is not read with a length", "and says that by= is not read")
@@ -252,6 +254,23 @@ test("automation is edited at the cursor, drawn and reported", function()
   run("lane.add 0")
   run("lane.add by=-3")
   eq(paw.inspect(t:lane("volume"):points()), paw.inspect({ { 0, -60 }, { 8, -3 } }), "lane.add sets and nudges")
+  local pad = tone("Pad", 8)
+  paw.cursor.set_part(pad)
+  paw.cursor.set_beat(8)
+  T.keys("A<C-u>-8<CR>")
+  eq(
+    paw.ui.message.text,
+    "volume -8 at 3.1.00: the first point, -8 plays from the start of the song up to it",
+    "A names the value and the place, and that the first point plays from the start"
+  )
+  T.keys("K")
+  eq(
+    T.hover_text():find("automation  volume, 1 point, -8 plays from the start up to 3.1.00", 1, true) ~= nil,
+    true,
+    "K says it too"
+  )
+  T.keys("<Esc>")
+  paw.cursor.set_part(t)
   run("lane.add 0.5 target=pan")
   eq(t:lane("pan"):value_at(0), 0.5, "lane.add target=pan")
   run("lane.add 800 target=cutoff device=synth")

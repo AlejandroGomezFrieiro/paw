@@ -84,7 +84,7 @@ instrument](../../docs/how-to/use-articulations-with-a-plugin-instrument.md).
 
 Type `:art.check`. The problems of the notes go to the quickfix list, and
 the message line says how many it found in how many parts, or that it
-found nothing to fix.
+found nothing to fix. `]q` goes to the next problem.
 
 A part with no map is checked too when its instrument tells its range. A
 map with a `range` and a `match` that names a plugin

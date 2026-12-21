@@ -3441,6 +3441,22 @@ view.grid = {
   search = function(text: string): {contracts.GridHit}
     local wanted = text:lower()
     local hits: {contracts.GridHit} = {}
+    local opened: {string} = {}
+    for _, id in ipairs(api.part_list()) do
+      if part_name(id, "name"):lower():find(wanted, 1, true) then
+        local group = paw.groups.of(id)
+        while group do
+          if paw.groups.folded(group) then
+            paw.groups.fold(group, false)
+            opened[#opened + 1] = part_name(group, "name")
+          end
+          group = paw.groups.of(group)
+        end
+      end
+    end
+    if #opened > 0 then
+      paw.notify("opened the fold of " .. table.concat(opened, ", ") .. " to show what matches")
+    end
     local rows = paw.groups.rows()
     for _, hit in ipairs(api.name_find(rows, text)) do
       hits[#hits + 1] = {row = hit.row, col = hit.start or paw.cursor.beat}

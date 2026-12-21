@@ -346,8 +346,17 @@ local function under_cursor(full?: boolean): Description
     } as contracts.PageLine
   end
   for _, lane in ipairs(api.lane_list(part.id)) do
+    local start = paw.lane(lane.id):points()[1]
+    local held = start
+      and start[1] > 0
+      and string.format(", %g plays from the start up to %s", start[2], paw.time.format(start[1])) or ""
     lines[#lines + 1] = string.format(
-      "  automation  %s, %d points%s", lane.param or lane.target, lane.point_count, lane.enabled and "" or ", off"
+      "  automation  %s, %d point%s%s%s",
+      lane.param or lane.target,
+      lane.point_count,
+      lane.point_count == 1 and "" or "s",
+      held,
+      lane.enabled and "" or ", off"
     )
   end
   return lines

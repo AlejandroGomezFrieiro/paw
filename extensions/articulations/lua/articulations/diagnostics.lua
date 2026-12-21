@@ -346,7 +346,7 @@ function M.summary(checked, found)
   local of = #checked == 1 and "1 part" or (#checked .. " parts")
   if entries == 0 then return "art.check: nothing to fix in " .. of end
   return string.format(
-    "art.check: %d %s in %d of %s: the quickfix list has them",
+    "art.check: %d %s in %d of %s in the quickfix list: ]q goes to the next",
     entries,
     entries == 1 and "thing" or "things",
     parts,

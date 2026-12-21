@@ -194,7 +194,7 @@ To open a project with its plugins offline, use one of the ways in this table.
 | command line | `paw --plugins-offline song` |
 | Ex | `:edit song offline` |
 | Lua | `paw.open(path, { plugins_offline = true })` |
-| recovery | the "(plugins offline)" entries of `:recover`, or `:recover 1 offline` |
+| recovery | `Ctrl-o` on an entry of `:recover`, or `:recover 1 offline` |
 
 The ways above also set the devices written in Lua offline, because they run code in a process of their own, as a plugin does, while the devices that come with paw stay online. The project saves the offline flags that these ways set.
 

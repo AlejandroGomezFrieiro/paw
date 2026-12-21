@@ -7,12 +7,15 @@ local INF = math.huge
 --- The bars of a time, both counted whole: "bars 77 to 86".
 local function bars(from, to) return paw.time.span(from, to) end
 
---- A length in words, in bars of the meter at `from` and the beats left:
---- "10 bars", "9 bars and 2 beats".
+--- A length in words, in bars of the meter of each bar from `from` and
+--- the beats left: "10 bars", "9 bars and 2 beats".
 local function length_words(from, to)
-  local bar = paw.time.bar(from)
-  local whole = math.floor((to - from) / bar + 1e-6)
-  local rest = math.floor(((to - from) - whole * bar) * 1000 + 0.5) / 1000
+  local whole, at = 0, from
+  while at + paw.time.bar(at) <= to + 1e-6 do
+    at = at + paw.time.bar(at)
+    whole = whole + 1
+  end
+  local rest = math.floor((to - at) * 1000 + 0.5) / 1000
   local text = paw.util.amount(whole, "bar")
   if rest > 0 then text = text .. " and " .. paw.util.amount(rest, "beat") end
   return text
@@ -143,7 +146,7 @@ function M.move(which, opts)
       where,
       bars(moved.start, moved.finish),
       piece.words,
-      not_whole_bars(s)
+      not_whole_bars(moved)
     )
 end
 
@@ -312,6 +315,7 @@ function M.delete(which, register, parts)
   local value = M.yank(s)
   local span = bars(s.start, s.finish)
   local removed = parts and "" or removed_words(s)
+  local length = length_words(s.start, s.finish)
   rearrange({ from = s.start, to = s.finish, pieces = {} }, s, how_of("delete", "section.delete", s, parts))
   local text = string.format(
     "deleted %s, %s,%s into register %s: %s, and the song after it moved %s earlier",
@@ -320,7 +324,7 @@ function M.delete(which, register, parts)
     removed,
     register or '"',
     counted(value),
-    length_words(s.start, s.finish)
+    length
   )
   return value, text
 end

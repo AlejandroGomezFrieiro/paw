@@ -162,7 +162,7 @@ test("a save removes only the copies of this session and the copy that the proje
   eq(exists(older) and exists(running) and exists(unnamed), true, "and no other copy")
 end)
 
-test("the start offers the copies that sessions left, with the project, the time and a line without plugins", function()
+test("the start offers the copies that sessions left, with the project, the time and a key without plugins", function()
   local dir, path = changed_project("offer")
   local copy = left(dir, "song-offer.json", path, DEAD, 4102448400)
   left(dir, "untitled-1.json", nil, DEAD, 60)
@@ -190,13 +190,18 @@ test("the start offers the copies that sessions left, with the project, the time
   local screen = T.screen()
   eq(screen:find('a "quoted" song  song  (', 1, true) ~= nil, true, "with the name, the project folder and where it is")
   eq(screen:find("(never saved)", 1, true) ~= nil, true, "and the copy of a project never saved")
-  eq(screen:find("(plugins offline)", 1, true) ~= nil, true, "each with a line to open it with plugins offline")
+  eq(select(2, screen:gsub('a "quoted" song  song', "")), 1, "each copy once")
+  eq(
+    screen:find("<C-o> open with the plugins offline", 1, true) ~= nil,
+    true,
+    "and a key opens it with plugins offline"
+  )
   T.keys("<Esc>")
   eq(paw.ui.float, nil, "Esc closes it")
   eq(part_names() .. tostring(exists(copy)), "true", "and opens nothing and keeps the copies")
   paw.autosave.ask(true)
-  T.keys("<Down><CR>")
-  eq(part_names(), "Saved,Unsaved", "the line with plugins offline opens the copy")
+  T.keys("<C-o>")
+  eq(part_names(), "Saved,Unsaved", "Ctrl-o opens the copy")
   eq(paw.autosave.source(), copy, "and keeps it")
 end)
 

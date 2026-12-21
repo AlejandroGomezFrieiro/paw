@@ -1186,6 +1186,21 @@ test(
   end
 )
 
+test(":w with the folder of another project refuses, and :w! replaces it", function()
+  T.start()
+  local other = T.scratch .. "/w-other-project"
+  paw.add_part({ name = "Old" })
+  paw.project.save(other)
+  T.fresh()
+  paw.add_part({ name = "New" })
+  T.keys(":w " .. other .. "<CR>")
+  eq(paw.ui.message.text, other .. " is another project: `:w! " .. other .. "` replaces it", "the refusal")
+  T.keys(":w! " .. other .. "<CR>")
+  eq(paw.ui.message.text:find("saved " .. other .. "/project.toml", 1, true), 1, ":w! replaces it")
+  T.keys(":w " .. other .. "<CR>")
+  eq(paw.ui.message.text:find("another project", 1, true), nil, "and :w of its own folder saves")
+end)
+
 test("opening a project puts the cursor back at its start", function()
   T.start({ reset = T.restore_layout })
   paw.add_part({ name = "A" })
