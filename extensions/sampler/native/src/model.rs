@@ -314,7 +314,10 @@ pub struct Region {
 
 impl Region {
     /// Whether its gain is 0 before any controller: the controllers of
-    /// `amplitude` scale the gain, so they cannot raise it.
+    /// `amplitude` scale the gain, so they cannot raise it. The reader
+    /// gives a region at amplitude 0 with such a controller the default
+    /// base instead (formats/sfz.rs), so a parsed region is muted only
+    /// when no controller sets its level.
     pub fn is_muted(&self) -> bool {
         self.amplitude.abs() < f32::EPSILON
     }
