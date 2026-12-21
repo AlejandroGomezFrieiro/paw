@@ -189,9 +189,9 @@ names the plugins that play in the files, with their parts. The built-in
 devices play the same in each render, but a plugin can play at random,
 and then the files add up to the mix only nearly.
 
-When two renders of the
-same time, with no edit between them, sounded different in a part since
-paw started, the plan names the plugins of that part apart.
+When a part sounded different in two renders of the same time with no
+edit between them, the plan names the plugins of that part apart until
+you quit paw.
 
 | Key | Effect |
 | --- | --- |

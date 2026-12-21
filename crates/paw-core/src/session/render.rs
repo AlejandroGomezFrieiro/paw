@@ -511,7 +511,7 @@ impl Session {
 
     /// The words of each part of [`unrepeated`](Self::unrepeated).
     fn unrepeated_words(&self, unrepeated: &[(Id, Vec<String>)]) -> Vec<String> {
-        unrepeated[..0]
+        unrepeated
             .iter()
             .filter_map(|(id, names)| {
                 Some(format!(
@@ -601,7 +601,7 @@ impl Session {
         }
         let marks = opts.marks.unwrap_or(format != Format::Wav);
         self.render_snapshot(project, path, &opts, marks)?;
-        self.repeats.start(repeat::SpanKey::new(self.doc.changes(), &opts));
+        self.repeats.start(self.doc.changes(), repeat::SpanKey::from(&opts));
         Ok(())
     }
 
