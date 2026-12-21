@@ -7,7 +7,6 @@
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_sign_loss, reason = "debt: pay down"))]
-#![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use crate::device::{Controller, Device, Io, ParamInfo, ProcessCtx, Registry};
 use crate::event::EventBuf;
@@ -403,6 +402,7 @@ fn run_resting(
 }
 
 #[test]
+#[expect(clippy::float_cmp, reason = "two renders of the same input must match bit for bit")]
 fn an_effect_sounds_the_same_whether_it_sleeps_or_not() {
     let sr = 48000.0;
     for (kind, settings, tail) in effects() {

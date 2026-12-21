@@ -197,7 +197,8 @@ mod tests {
     #[test]
     fn a_quiet_part_is_heard_when_its_sound_reaches_a_device_that_the_span_hears() {
         let key = |from: Id, pre: bool| json!({ "kind": "compressor", "sidechain": from, "sidechain_pre": pre });
-        let rows: [(&str, Project, &[Id], &[Id], &[Id]); 5] = [
+        type Row<'a> = (&'a str, Project, &'a [Id], &'a [Id], &'a [Id]);
+        let rows: [Row; 5] = [
             (
                 "A keys B before its fader, B keys the heard C: both are heard",
                 project(vec![part(1, &[]), part(2, &[key(1, true)]), part(3, &[key(2, true)])]),

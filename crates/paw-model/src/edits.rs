@@ -69,7 +69,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn edits_are_made_in_order_and_keep_the_length() {
         let mut out = sound(10);
         apply(

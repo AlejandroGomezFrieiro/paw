@@ -456,6 +456,7 @@ impl Span {
     #[expect(clippy::disallowed_methods, reason = "the processor time of a render is a measure of work")]
     #[expect(clippy::cast_possible_truncation, reason = "a block is at most 512 frames")]
     #[expect(clippy::cast_precision_loss, reason = "a fraction of the frames")]
+    #[expect(clippy::float_cmp, reason = "two renders are the same only when each sample matches bit for bit")]
     pub(crate) fn play(&self, engine: &mut Engine, loudness: bool, span: (f64, f64), sink: &mut Sink<'_>) -> Result<Pass> {
         let frames = self.frames;
         let mut left = vec![0.0f32; 512];

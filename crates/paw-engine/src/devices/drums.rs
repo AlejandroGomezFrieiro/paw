@@ -21,7 +21,6 @@
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::f32::consts::TAU;
 
@@ -136,6 +135,7 @@ impl Drums {
         }
     }
 
+    #[expect(clippy::float_cmp, reason = "a voice is found again by the tone that it was given")]
     fn trigger(&mut self, key: u8, vel: f32) {
         let (kind, tone) = match key {
             35 | 36 => (Kind::Kick, 0.0),

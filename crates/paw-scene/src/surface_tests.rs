@@ -1,6 +1,7 @@
 //! The pure functions of a surface: the check, the motions over its boxes,
 //! the hit test and the change into cells.
 
+use paw_test_support::assert_close;
 use crate::cells::{BOLD, Cells, Color, Rect, Style};
 use crate::surface::{BoxIndex, Lowered, Motion, Only, Surface, SurfaceBox, SurfaceError, SurfaceLink, reveal};
 use crate::{Axis, Kind, Node, Plane};
@@ -435,6 +436,6 @@ fn a_reveal_scrolls_the_least_that_shows_a_box() {
         ([0.0, 0.0, 20.0, 1.0], [5.0, 0.0], [0.0, 0.0], "wider than the viewport: its left"),
     ];
     for (rect, scroll, want, what) in rows {
-        assert_eq!(reveal(*rect, [10.0, 3.0], *scroll), *want, "{what}");
+        assert_close!(reveal(*rect, [10.0, 3.0], *scroll), *want, 1e-6, "{what}");
     }
 }

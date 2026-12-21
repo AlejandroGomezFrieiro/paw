@@ -2,7 +2,6 @@
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::os::unix::net::UnixStream;
 use std::process::Child;
@@ -277,6 +276,7 @@ impl Controller for RemoteController {
         self.ports.clone()
     }
 
+    #[expect(clippy::float_cmp, reason = "a value is sent when it differs from the known one at all")]
     fn idle(&mut self) {
         if self.ended.is_none()
             && let Some(how) = self.exited()

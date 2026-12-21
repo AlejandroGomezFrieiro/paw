@@ -589,6 +589,7 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paw_test_support::assert_close;
     use cells::BOLD;
     use serde_json::json;
 
@@ -670,8 +671,8 @@ mod tests {
         assert_eq!((on_note.key.as_str(), on_note.hit["id"].as_i64()), ("note:1", Some(1)));
         // In the plane's domain: 2.5 units into it is beat 4 + 2.5 / 2,
         // 2.5 rows down is pitch 65 - 2.5.
-        assert_eq!(on_note.at, [5.25, 62.5]);
-        assert_eq!(on_note.rect, [4.0, 3.0, 3.0, 1.0], "the note's place in units");
+        assert_close!(on_note.at, [5.25, 62.5], 1e-6);
+        assert_close!(on_note.rect, [4.0, 3.0, 3.0, 1.0], 1e-6, "the note's place in units");
         let empty = scene.hit([10.0, 1.5]).unwrap();
         assert_eq!((empty.key.as_str(), empty.at), ("roll", [8.0, 64.5]));
         assert_eq!(scene.hit([0.5, 0.5]), None, "the background is no hit region");
@@ -714,7 +715,7 @@ mod tests {
         let on = scene.hit([4.5, 3.5]).unwrap();
         assert_eq!((on.key.as_str(), on.at), ("n", [1.5, 2.875]));
         let off = scene.hit([10.5, 6.0]).unwrap();
-        assert_eq!(off.at, [3.5, 3.5], "lane 3, beat three and a half");
+        assert_close!(off.at, [3.5, 3.5], 1e-6, "lane 3, beat three and a half");
     }
 
     #[test]
@@ -729,7 +730,7 @@ mod tests {
         scene.push(None, run("far", 12.0, 5.0, "y"));
         let over = scene.over_roles(&|role| role == "note");
         assert_eq!(over.iter().map(|(n, ..)| n.key.as_str()).collect::<Vec<_>>(), vec!["tag"]);
-        assert_eq!(over[0].1, [5.0, 3.0, 7.0, 4.0], "where it is in units");
+        assert_close!(over[0].1, [5.0, 3.0, 7.0, 4.0], 1e-6, "where it is in units");
         assert!(scene.over_roles(&|_| false).is_empty(), "nothing is over a role painted in cells");
     }
 

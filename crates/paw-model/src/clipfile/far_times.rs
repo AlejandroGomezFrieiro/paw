@@ -38,7 +38,6 @@ fn refused(notes: &[Note], controls: &[Control], length: f64) -> String {
 }
 
 #[test]
-#[expect(clippy::float_cmp, reason = "debt: pay down")]
 fn notes_at_the_edges_of_the_range_write_and_read_back() {
     let notes = [note(-MAX_BEATS, 1.0), note(MAX_BEATS - 1.0, 1.0)];
 

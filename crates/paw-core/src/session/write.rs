@@ -22,7 +22,6 @@
 //! The control then gets back the value that it had before the pass, in the
 //! undo step of the pass: the lane holds the pass, not the control. The end
 //! of a pass is the event `automation.pass`.
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::time::Duration;
 
@@ -454,6 +453,7 @@ impl Session {
         .map(Some)
     }
 
+    #[expect(clippy::float_cmp, reason = "a value is the one that the pass wrote before only when it is bit for bit the same")]
     fn write_latch(&mut self, latch: &mut Latch, now: f64) -> Result<()> {
         // A loop or a jump back starts a new pass.
         if latch.last.is_some_and(|(at, _)| now < at) {
@@ -553,6 +553,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
     use crate::document::PartOpts;
 
     /// Change part `part` as `paw.api.part_set` does with the table `patch`.

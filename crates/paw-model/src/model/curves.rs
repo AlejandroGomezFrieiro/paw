@@ -183,6 +183,7 @@ impl Lane {
         self.played_holding(self.base == LaneBase::State || target.is_some_and(Target::is_switch))
     }
 
+    #[expect(clippy::float_cmp, reason = "a shape belongs to the point that has its beat")]
     fn played_holding(&self, states: bool) -> std::borrow::Cow<'_, [(f64, f64)]> {
         if self.shapes.is_empty() && !states {
             return std::borrow::Cow::Borrowed(&self.points);

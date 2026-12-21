@@ -3,6 +3,7 @@
 #![expect(clippy::unwrap_used, reason = "test code: a failed unwrap is a failed test")]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 
+use paw_test_support::assert_close;
 use std::path::PathBuf;
 
 use paw_engine::device::{Instance, Io};
@@ -229,7 +230,7 @@ fn calls_reach_the_script_between_blocks_and_files_are_mapped() {
     assert_eq!(run(&mut dev, 0.0, 16, &[]).0[3], 0.5, "the block sees what the call set");
     let floats = floats.to_string_lossy().into_owned();
     assert_eq!(call(&mut dev, "map", floats.as_bytes()).unwrap(), b"8");
-    assert_eq!(run(&mut dev, 0.0, 16, &[]).0[3], 0.5 + 3.0 / 8.0, "and reads the file");
+    assert_close!(run(&mut dev, 0.0, 16, &[]).0[3], 0.5 + 3.0 / 8.0, 1e-6, "and reads the file");
     assert!(call(&mut dev, "nothing", b"").unwrap().is_empty(), "nothing answered");
     let err = call(&mut dev, "fail", b"").unwrap_err().to_string();
     assert!(err.ends_with("refused"), "{err}");

@@ -464,7 +464,6 @@ fn patch(c: &Connection) -> paw_scene::Patch {
 }
 
 #[test]
-#[expect(clippy::float_cmp, reason = "debt: pay down")]
 fn a_frontend_is_pushed_each_windows_scene_and_then_only_what_changed() {
     let instance = start("scenes");
     let mut c = Connection::unix(&instance.socket).unwrap();
@@ -524,7 +523,6 @@ fn a_frontend_is_pushed_each_windows_scene_and_then_only_what_changed() {
 }
 
 #[test]
-#[expect(clippy::float_cmp, reason = "debt: pay down")]
 fn a_big_drawing_is_fetched_once_by_its_key_and_live_values_are_pushed() {
     let instance = start("blobs");
     let mut c = Connection::unix(&instance.socket).unwrap();

@@ -9,7 +9,6 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
-#![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use super::dsp::{self, DelayLine, Lfo, NOTE_BEATS, Rest, Shape, Smooth, Svf, SvfCoefs};
 use super::panel::{Face, Pair};
@@ -740,6 +739,7 @@ mod tests {
     use crate::devices::testkit::*;
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "two renders of the same input must match bit for bit")]
     fn a_delay_in_silence_writes_nothing_and_sounds_the_same() {
         // A sound, silence for longer than the lines, a sound again, with
         // the filters on. Negative zeros are silence that the delay still
