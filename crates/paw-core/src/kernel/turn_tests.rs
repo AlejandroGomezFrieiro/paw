@@ -507,3 +507,82 @@ fn a_key_that_the_terminal_sent_waits_until_a_turn_takes_it() {
     let _ = kernel.reactor().turn(kernel.shared.clock.now());
     assert_eq!(keys.now(), crate::kernel::Keys { sent: 2, taken: 2 }, "the turn took both");
 }
+
+/// The lines of `log` that the Lua of a test noted itself, with no line
+/// of the hooks.
+fn noted(log: &Log) -> Vec<String> {
+    log.take().into_iter().filter(|line| !["timer", "close the turn", "draw", "frame"].contains(&line.as_str())).collect()
+}
+
+/// A wait in a timer makes its turns nested, a wait in one of them nests
+/// again, and the end of each wait gives back the mark of the turn
+/// around it.
+#[test]
+fn the_end_of_a_wait_gives_back_the_nested_mark_of_the_turn_around_it() {
+    let (_home, log, kernel) = fresh();
+    kernel
+        .lua
+        .load(
+            r#"
+            local function mark(what) note(what .. ": " .. tostring(paw.api.turn_nested())) end
+            paw.api.timer_start(0, false, function()
+              mark("outer")
+              paw.api.timer_start(5, false, function()
+                mark("inner")
+                paw.api.timer_start(2, false, function() mark("innermost") end)
+                paw.api.wait(5)
+                mark("inner after its wait")
+              end, false)
+              paw.api.wait(20)
+              mark("outer after its wait")
+            end, false)
+            "#,
+        )
+        .exec()
+        .unwrap();
+    let _ = kernel.reactor().turn(kernel.shared.clock.now());
+    assert_eq!(
+        noted(&log),
+        ["outer: false", "inner: true", "innermost: true", "inner after its wait: true", "outer after its wait: false"],
+        "a timer of the loop is not nested, the timers that fire in a wait are"
+    );
+}
+
+/// A held wait (`wait(ms, false)`) fires no timer and takes no turn
+/// for a timer that comes due in it. The holds nest, and each one ends
+/// when its guard goes, also when the code that held it fails.
+#[test]
+fn a_held_wait_fires_no_timer_until_it_ends_and_its_hold_ends_with_its_guard() {
+    let (_home, log, kernel) = fresh();
+    kernel
+        .lua
+        .load(
+            r#"
+            paw.api.timer_start(0, false, function()
+              paw.api.timer_start(0, false, function() note("due in the wait") end, false)
+              paw.api.wait(10, false)
+              note("the wait ends")
+            end, false)
+            "#,
+        )
+        .exec()
+        .unwrap();
+    let _ = kernel.reactor().turn(kernel.shared.clock.now());
+    let turns = log.borrow().iter().filter(|line| *line == "close the turn").count();
+    assert_eq!(turns, 3, "the turn of the timer, and the first and the last turn of the wait: the timer that is due in the wait makes no turns at one instant");
+    kernel.lua.load("paw.api.wait(1)").exec().unwrap();
+    assert_eq!(noted(&log), ["the wait ends", "due in the wait"], "the timer fires after the wait");
+
+    let timers = &kernel.shared.timers;
+    {
+        let _outer = timers.pause();
+        drop(timers.pause());
+        assert!(timers.paused(), "the end of an inner hold leaves the outer one");
+    }
+    assert!(!timers.paused(), "the end of the outer hold lets the timers go");
+    let failed: Result<(), &str> = (|| {
+        let _held = timers.pause();
+        Err("the wait fails")
+    })();
+    assert_eq!((failed, timers.paused()), (Err("the wait fails"), false), "a wait that fails lets the timers go");
+}
