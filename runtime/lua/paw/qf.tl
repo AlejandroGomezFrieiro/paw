@@ -1665,6 +1665,8 @@ function M.loss_items(losses: {formats.Loss}): {Item}
   return out
 end
 
+--- Put `losses` in the quickfix list with the title `title`, each at
+--- its address, in their order (`paw.formats.show_losses`).
 formats.show_losses = function(title: string, losses: {formats.Loss})
   M.set(M.loss_items(losses), {title = title, source = "export"})
 end
