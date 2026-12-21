@@ -249,6 +249,16 @@ fn replace(file: &Path, new_build: &Path, how: Replace) {
     }
 }
 
+/// Why paw takes nothing from the library `file`, which changed after paw
+/// loaded it.
+fn changed_on_disk(file: &Path) -> String {
+    format!(
+        "{} changed on disk after paw loaded it: restart paw to load the new file. \
+         A plugin that runs in paw's own process loads its file only once",
+        file.display()
+    )
+}
+
 #[test]
 fn a_plugin_file_replaced_while_it_is_loaded_makes_no_new_plugin_and_says_why() {
     let arch = std::env::consts::ARCH;
@@ -273,14 +283,42 @@ fn a_plugin_file_replaced_while_it_is_loaded_makes_no_new_plugin_and_says_why() 
         let Err(error) = factory.create(48000.0, 64) else {
             panic!("{kind}, replaced {how:?}: a plugin came from the library of the old file");
         };
-        assert_eq!(
-            format!("{error:#}"),
-            format!(
-                "{} changed on disk after paw loaded it: restart paw to load the new file. \
-                 A plugin that runs in paw's own process loads its file only once",
-                file.display()
-            ),
-            "{kind}, replaced {how:?}"
-        );
+        assert_eq!(format!("{error:#}"), changed_on_disk(&file), "{kind}, replaced {how:?}");
+    }
+}
+
+/// Look for plugins in `dir` alone: the notes of the scan.
+fn notes_of(dir: &Path) -> Vec<String> {
+    paw_plugins::add_dir(&mut Registry::default(), None, &mut PluginDirs::default(), dir).1
+}
+
+/// Load `file` as an attachment: the reason when it does not load.
+fn attach(file: &Path) -> Vec<String> {
+    paw_plugins::attach::add(file).err().iter().map(|err| format!("{:#}", err.root_cause())).collect()
+}
+
+#[test]
+fn a_link_to_a_library_that_changed_in_place_while_it_is_loaded_is_refused() {
+    type Load = fn(&Path) -> Vec<String>;
+    let in_bundle = format!("stub.vst3/Contents/{}-linux/stub.so", std::env::consts::ARCH);
+    let folder: Load = |file| notes_of(file.parent().unwrap());
+    let rows: [(&str, &str, &str, Load); 3] = [
+        ("stub_clap", "stub.clap", "stub.clap", folder),
+        ("stub_vst3", "stub.vst3", &in_bundle, folder),
+        ("stub_clap", "attachment.so", "attachment.so", attach),
+    ];
+    for (example, linked, library, load) in rows {
+        let (dir, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let file = dir.path().join(library);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::copy(built(example), &file).unwrap();
+        assert_eq!(load(&dir.path().join(linked)), [""; 0], "{linked} loads");
+
+        replace(&file, &built(example), Replace::InPlace);
+        let link = other.path().join(linked);
+        std::os::unix::fs::symlink(dir.path().join(linked), &link).unwrap();
+        let refused = load(&link);
+        let why = changed_on_disk(&other.path().join(library));
+        assert!(refused.len() == 1 && refused[0].ends_with(&why), "{linked}: {refused:?}, not {why}");
     }
 }

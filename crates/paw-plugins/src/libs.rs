@@ -12,7 +12,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, Once};
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow};
 use libloading::os::unix::{Library, RTLD_LAZY, RTLD_LOCAL};
 
 /// What the loader says when a needed library is not found.
@@ -103,7 +103,7 @@ fn open_with(path: &Path, dirs: &[PathBuf], depth: usize) -> Result<Library> {
 /// its times, and a write always sets the time of the change (`ctime`),
 /// which no program can set back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct FileStamp {
+struct LibraryStamp {
     device: u64,
     inode: u64,
     size: u64,
@@ -111,7 +111,7 @@ struct FileStamp {
     changed: (i64, i64),
 }
 
-impl FileStamp {
+impl LibraryStamp {
     fn of(path: &Path) -> Result<Self> {
         let meta = std::fs::metadata(path).with_context(|| format!("cannot read {}", path.display()))?;
         Ok(Self {
@@ -122,29 +122,46 @@ impl FileStamp {
             changed: (meta.ctime(), meta.ctime_nsec()),
         })
     }
+
+    /// Whether both are of one file on disk, under any path.
+    fn same_file(&self, other: &Self) -> bool {
+        (self.device, self.inode) == (other.device, other.inode)
+    }
+}
+
+/// Why no new plugin comes from a library that this process opened before
+/// its file changed. It is true of this process only: another process
+/// loads the new file, so the cache of plugin files does not keep it.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "{} changed on disk after paw loaded it: restart paw to load the new file. \
+     A plugin that runs in paw's own process loads its file only once",
+    path.display()
+)]
+pub(crate) struct ChangedOnDisk {
+    path: PathBuf,
 }
 
 /// The plugin libraries that this process opened, each with its stamp at
 /// the open. A library is never closed, and the loader gives the open
-/// library again for its path, whatever the file holds now. A file that is
-/// written over in place is worse: the kernel drops the pages that the
-/// loader relocated, so the next call into the library jumps to an offset
-/// of the file. So a library whose file changed is not used again.
-static OPENED: Mutex<Vec<(PathBuf, FileStamp)>> = Mutex::new(Vec::new());
+/// library again for its path and for its inode under another path (a
+/// link), whatever the file holds now. A file that is written over in
+/// place is worse: the kernel drops the pages that the loader relocated,
+/// so the next call into the library jumps to an offset of the file. So a
+/// library whose file changed is not used again.
+static OPENED: Mutex<Vec<(PathBuf, LibraryStamp)>> = Mutex::new(Vec::new());
 
 /// The stamp of `path` now, or why no new plugin can come from it: this
-/// process opened it, and the file changed on disk since then.
-fn stamp_if_unchanged(path: &Path) -> Result<FileStamp> {
-    let now = FileStamp::of(path)?;
+/// process opened it, or the same file under another path, and the file
+/// changed on disk since then ([`ChangedOnDisk`]).
+fn stamp_if_unchanged(path: &Path) -> Result<LibraryStamp> {
+    let now = LibraryStamp::of(path)?;
     let opened = OPENED.lock().expect("a thread panicked while it held the lock");
-    match opened.iter().find(|(opened, _)| opened == path) {
-        Some((_, then)) if *then != now => bail!(
-            "{} changed on disk after paw loaded it: restart paw to load the new file. \
-             A plugin that runs in paw's own process loads its file only once",
-            path.display()
-        ),
-        _ => Ok(now),
+    let changed = opened.iter().any(|(known, then)| (known == path || then.same_file(&now)) && *then != now);
+    if changed {
+        return Err(ChangedOnDisk { path: path.to_path_buf() }.into());
     }
+    Ok(now)
 }
 
 /// Fail when this process opened the library `path` and its file changed
@@ -156,11 +173,27 @@ pub(crate) fn check_unchanged(path: &Path) -> Result<()> {
 
 /// Open a plugin's shared library, finding the libraries it needs where the
 /// loader alone would not: in `dirs` ([`crate::PluginDirs`] gives them).
-/// It fails when this process opened `path` before and the file changed on
-/// disk since then.
+/// It fails when this process opened the file before, under any path, and
+/// the file changed on disk since then.
 pub fn open_library(path: &Path, dirs: &[PathBuf]) -> Result<Library> {
+    open_stamped(path, || open_plugin_library(path, dirs))
+}
+
+/// Open the library of an attachment, which names all that it needs. It
+/// fails for a changed file as [`open_library`] does.
+pub(crate) fn open_attachment(path: &Path) -> Result<Library> {
+    open_stamped(path, || {
+        // SAFETY: Loading a library runs its initializers; an extension of the user asked for this one,
+        // with the same trust as a plugin.
+        Ok(unsafe { Library::open(Some(path), RTLD_LAZY | RTLD_LOCAL) }?)
+    })
+}
+
+/// Open the library `path` with `open` and keep its stamp, or fail when
+/// its file changed since this process opened it.
+fn open_stamped(path: &Path, open: impl FnOnce() -> Result<Library>) -> Result<Library> {
     let stamp = stamp_if_unchanged(path)?;
-    let library = open_plugin_library(path, dirs)?;
+    let library = open()?;
     let mut opened = OPENED.lock().expect("a thread panicked while it held the lock");
     if !opened.iter().any(|(opened, _)| opened == path) {
         opened.push((path.to_path_buf(), stamp));

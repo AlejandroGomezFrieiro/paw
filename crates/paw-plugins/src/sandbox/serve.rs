@@ -609,18 +609,7 @@ mod tests {
     use super::*;
     use super::super::controller::RemoteController;
     use super::super::device::Link;
-
-    /// The CLAP stub of the tests, which `cargo test` builds beside them,
-    /// copied into a folder of its own.
-    fn stub() -> (tempfile::TempDir, std::path::PathBuf) {
-        let exe = std::env::current_exe().unwrap();
-        let built = exe.parent().and_then(|deps| deps.parent()).unwrap().join("examples/libstub_clap.so");
-        assert!(built.exists(), "{} is built by `cargo test`", built.display());
-        let dir = tempfile::tempdir().unwrap();
-        let library = dir.path().join("stub.clap");
-        std::fs::copy(&built, &library).unwrap();
-        (dir, library)
-    }
+    use crate::tests::stub;
 
     #[test]
     fn a_helper_makes_its_plugin_from_the_source_with_no_folder_to_scan() {

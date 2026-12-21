@@ -7,10 +7,10 @@
 //! is noise only when it differed in two pairs of reads in a row, each
 //! taken while the plugin was idle: its window closed, no gesture, no
 //! change told, no mark, no events, no sound, and the song stopped, since
-//! the read before. A read that differs from the kept state only there is the kept
-//! state, so a save writes no file and no undo step is made for it. A lost
-//! state costs more than a false "unsaved": when paw is not sure, it reads
-//! and keeps the state.
+//! the read before. A read that differs from the kept state only there is
+//! the kept state, so a save writes no file and no undo step is made for
+//! it. A lost state costs more than a false "unsaved": when paw is not
+//! sure, it reads and keeps the state.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -91,8 +91,8 @@ impl Session {
 
     /// Whether device `id` is used now, or was since the last look: the
     /// song plays, its window is open, a gesture is held, it took events or
-    /// put out sound, or it told a change or a mark. What it told waits for the next look
-    /// at the devices. A use marks it as used.
+    /// put out sound, or it told a change or a mark. What it told waits for
+    /// the next look at the devices. A use marks it as used.
     fn used_now(&mut self, id: Id) -> bool {
         let active = self.engine.was_active(id);
         let playing = self.play.playing;

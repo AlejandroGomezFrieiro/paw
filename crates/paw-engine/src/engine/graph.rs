@@ -16,7 +16,7 @@ use crate::slot::DeviceSlot;
 
 use super::MAX_BLOCK;
 use super::part::PartRt;
-use super::rest::METER_FLOOR;
+use super::rest::REST_FLOOR;
 use super::work::{Block, Programs, Work, peak_of};
 
 /// One stereo buffer of a plan, as long as the block.
@@ -337,7 +337,7 @@ impl Work<'_> {
         if let Some(peak) = self.shared.device_peaks.get(slot.index()) {
             peak.store(block_peak.max(crate::plan::fallen(peak.load(Relaxed), fall)), Relaxed);
         }
-        if took_events || block_peak > METER_FLOOR {
+        if took_events || block_peak > REST_FLOOR {
             self.shared.note_active(slot);
         }
         if let Some(loudness) = self.shared.device_loudness.get(slot.index()) {

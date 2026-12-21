@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::Found;
+use crate::libs::ChangedOnDisk;
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct CachedFile {
@@ -318,7 +319,9 @@ impl Cache {
     /// the file is new or has changed since it was last scanned. The cache
     /// keys a file by its real path, because plugin folders often hold
     /// links. It writes what it learnt at once: a look into a file can take
-    /// long, and the next file can crash the process.
+    /// long, and the next file can crash the process. A refusal that is
+    /// true only of this process ([`ChangedOnDisk`]) is not kept: the next
+    /// process looks into the file.
     pub(crate) fn plugins(
         &mut self,
         path: &Path,
@@ -343,9 +346,15 @@ impl Cache {
                 self.looking_into(&real);
                 self.scanning = Some(ScanMark::here(real.clone()));
                 self.write();
-                let plugins = scan().map_err(|err| format!("{err:#}"));
+                let scanned = scan();
                 self.scanning = None;
-                plugins
+                if let Err(err) = &scanned
+                    && err.is::<ChangedOnDisk>()
+                {
+                    self.write();
+                    return Err(format!("{err:#}"));
+                }
+                scanned.map_err(|err| format!("{err:#}"))
             }
         };
         self.changed = true;
