@@ -274,6 +274,9 @@ pub(crate) struct PartPeak {
     /// part before its fader stayed under [`QUIET_DB`]: from and to, in
     /// seconds from the start of the span.
     pub(crate) quiet: Vec<[f64; 2]>,
+    /// A hash of the levels of the part in each block, in hexadecimal:
+    /// two spans with the same sound of the part have the same hash.
+    pub(crate) sound: String,
 }
 
 /// The level under which a part is quiet, in dBFS.
@@ -292,6 +295,7 @@ struct Reading {
     over: Option<usize>,
     quiet_from: Option<usize>,
     quiet: Vec<(usize, usize)>,
+    sound: u64,
 }
 
 /// The readings of the meters of the parts of a span as it plays. Each
@@ -319,6 +323,8 @@ impl Meters {
         let from = self.last;
         for (part, reading) in parts.iter().zip(self.readings.iter_mut()) {
             let (left, right) = engine.shared().peak(part.slot);
+            reading.sound = (reading.sound.rotate_left(7) ^ (u64::from(left.to_bits()) << 32 | u64::from(right.to_bits())))
+                .wrapping_mul(0x9E37_79B9_7F4A_7C15);
             let level = left.max(right);
             if level > reading.peak {
                 reading.peak = level;
@@ -361,6 +367,7 @@ impl Meters {
                 clips: part.clips,
                 heard: part.heard,
                 quiet: reading.quiet.iter().map(|&(from, to)| [from as f64 / rate, to as f64 / rate]).collect(),
+                sound: format!("{:016x}", reading.sound),
             })
             .collect()
     }

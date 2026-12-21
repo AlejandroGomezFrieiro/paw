@@ -3,7 +3,9 @@
 //! tells whether a thread of its own works, as the sandbox does. It
 //! refuses the state `[REFUSED]`. `slow`
 //! is silent until a thread of its own prepared its sound, as a plugin
-//! that loads a model is. `knobs` has two parameters and a window, and the
+//! that loads a model is. `phased` has a thread that runs at one look in
+//! [`PHASES`], at a look of its own, as a host of many plugins has a thread
+//! that runs at most looks. `knobs` has two parameters and a window, and the
 //! test makes what a person does in the window.
 
 use std::rc::Rc;
@@ -26,7 +28,8 @@ use super::{LoadCall, PresetLoad};
 /// first to the second, as an LV2 plugin takes a property in its `run`.
 /// `busy` is what the plugin says of its own threads. `work` is the count
 /// of looks of the main thread that the thread of `slow` still works for,
-/// and `quieter` the percent that `slow` takes off its level.
+/// and `quieter` the percent that `slow` takes off its level. `made`
+/// counts the instances of `phased`: each takes the next phase.
 #[derive(Clone, Default)]
 pub(crate) struct Values {
     pub asked: Arc<AtomicU8>,
@@ -34,6 +37,7 @@ pub(crate) struct Values {
     pub busy: Arc<AtomicBool>,
     pub work: Arc<AtomicU32>,
     pub quieter: Arc<AtomicU8>,
+    pub made: Arc<AtomicU32>,
     pub knobs: Knobs,
 }
 
@@ -91,6 +95,50 @@ impl DeviceFactory for Late {
         Ok(Instance {
             device: Box::new(LateDevice(self.0.clone())),
             controller: Some(Box::new(LateController(self.0.clone()))),
+        })
+    }
+}
+
+/// The looks of one turn of the thread of `phased`.
+pub(crate) const PHASES: u32 = 4;
+
+/// The controller of `phased`: its thread runs at the look whose number,
+/// with its phase, is a turn of [`PHASES`].
+struct PhasedController {
+    phase: u32,
+    looks: AtomicU32,
+}
+
+impl Controller for PhasedController {
+    fn params(&self) -> Vec<ParamInfo> {
+        Vec::new()
+    }
+    fn value(&self, _index: usize) -> Option<f64> {
+        None
+    }
+    fn save_state(&mut self) -> anyhow::Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+    fn load_state(&mut self, _state: &[u8]) -> anyhow::Result<()> {
+        Ok(())
+    }
+    fn threads_working(&self) -> Option<bool> {
+        Some((self.looks.fetch_add(1, Ordering::Relaxed) + self.phase).is_multiple_of(PHASES))
+    }
+}
+
+/// A plugin whose thread runs at one look in [`PHASES`] (a fake).
+struct Phased(Values, DeviceInfo);
+
+impl DeviceFactory for Phased {
+    fn info(&self) -> &DeviceInfo {
+        &self.1
+    }
+    fn create(&self, _sample_rate: f32, _max_block: usize) -> anyhow::Result<Instance> {
+        let phase = self.0.made.fetch_add(1, Ordering::Relaxed) % PHASES;
+        Ok(Instance {
+            device: Box::new(LateDevice(self.0.clone())),
+            controller: Some(Box::new(PhasedController { phase, looks: AtomicU32::new(0) })),
         })
     }
 }
@@ -310,6 +358,8 @@ pub(super) fn registry(values: &Values) -> Registry {
     registry.register(Rc::new(Late(values.clone(), info)));
     let info = DeviceInfo { kind: "slow".into(), name: "Slow".into(), ..Default::default() };
     registry.register(Rc::new(Slow(values.clone(), info)));
+    let info = DeviceInfo { kind: "phased".into(), name: "Phased".into(), ..Default::default() };
+    registry.register(Rc::new(Phased(values.clone(), info)));
     let info = DeviceInfo { kind: "knobs".into(), name: "Knobs".into(), ..Default::default() };
     registry.register(Rc::new(KnobsFactory(values.knobs.clone(), info)));
     registry
