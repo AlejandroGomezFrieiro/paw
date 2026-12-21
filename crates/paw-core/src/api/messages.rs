@@ -149,10 +149,14 @@ functions! {
     /// The end of the turn starts (`paw/turn.tl`): in a turn with input of
     /// the user, a message that comes now is a side message. It goes to the
     /// list and the log, and the command row keeps the report of the action
-    /// with a count of the side messages.
+    /// with a count of the side messages. The end of a nested turn (a
+    /// handler that waits) leaves the messages of the action to the outer
+    /// turn.
     fn message_turn_ends(_, sh) -> () {
-        sh.report_silent_step();
-        sh.messages.borrow_mut().turn_ends();
+        if !sh.nested_turn.get() {
+            sh.report_silent_step();
+            sh.messages.borrow_mut().turn_ends();
+        }
         Ok(())
     }
     /// How long a message stays on the command row, in milliseconds

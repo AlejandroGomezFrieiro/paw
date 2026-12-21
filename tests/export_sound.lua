@@ -656,6 +656,19 @@ test("a command that edits, renders in the foreground and edits again is one und
   eq({ s.bass.volume, s.bass.pan }, { volume, pan }, "one u takes back both edits")
 end)
 
+test("a command that says a line, then exports in the foreground, shows the line of the export", function()
+  song()
+  slow_provider(5)
+  paw.command("test.say_export", function()
+    paw.notify("the mix is checked")
+    paw.export.run(paw.export.plan("said.wav tail=0 wait=true"))
+  end, { desc = "test" })
+  T.after(function() paw.commands.specs:remove("test.say_export") end)
+  T.input(":test.say_export<CR>")
+  local shown = api.message_shown().text
+  eq(shown:match("^wrote renders/said%.wav %(") ~= nil, true, "the command row: " .. shown)
+end)
+
 test("a timer changes the project only after a render in the foreground has played it", function()
   local s = song()
   slow_provider(50)
