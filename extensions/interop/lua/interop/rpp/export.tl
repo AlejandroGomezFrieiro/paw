@@ -39,6 +39,8 @@ local record Ctx
   --- A new GUID, from the seed of the export.
   guid: function(): string
   report: Report
+  --- The blocks of subprojects, written as audio.
+  blocks: interop.Blocks
   --- How far the write is (`paw.formats`): a share and the part.
   progress: function(share?: number, what?: string)
 end
@@ -231,7 +233,7 @@ local function add_device(chain: Chain, device: integer)
   local d = api.device_get(device)
   local info = chain.types[d.kind]
   if not info or info.format == "builtin" then
-    ctx.report:add("Built-in devices (no REAPER equivalent)", label .. ": " .. d.kind)
+    ctx.report:add("Built-in devices (no REAPER equivalent)", label .. ": " .. d.kind, {part = d.part, device = device})
     param_lanes(chain, device, false)
     return
   end
@@ -245,7 +247,11 @@ local function add_device(chain: Chain, device: integer)
   else
     -- A failed call gives its error in place of the block.
     local reason = ok and why or tostring(block)
-    ctx.report:add("Plugins not written", label .. ": " .. d.kind .. " (" .. reason .. ")")
+    ctx.report:add(
+      "Plugins not written",
+      label .. ": " .. d.kind .. " (" .. reason .. ")",
+      {part = d.part, device = device, level = info.category == "instrument" and "error" or nil}
+    )
     param_lanes(chain, device, false)
   end
 end
@@ -490,6 +496,28 @@ local function midi_item(clip: types.Clip, ctx: Ctx, label: string): Node
   source:add(fmt.line("GUID", ctx.guid()))
   source:add(fmt.line("IGNTEMPO", 0, 120, 4, 4))
   return item
+end
+
+--- The item of a clip, or nil when the clip gives none. A block of a
+--- subproject is written as audio. A clip of another kind is written as
+--- the notes that it plays; when it plays none, the report says so.
+local function clip_item(clip: types.Clip, ctx: Ctx, label: string): Node
+  if clip.kind == "audio" then
+    return audio_item(clip, ctx, label)
+  elseif clip.kind == "nest" then
+    local audio = ctx.blocks:audio(clip, ctx.report, label)
+    return audio and audio_item(audio, ctx, label)
+  end
+  local ok, item = pcall(midi_item, clip, ctx, label) as (boolean, Node)
+  if ok then
+    return item
+  end
+  ctx.report:add(
+    "Clips not written (they play nothing in the file)",
+    label .. ": " .. interop.first_line(tostring(item)),
+    {part = clip.part, clip = clip.id}
+  )
+  return nil
 end
 
 -- Parts and folders -----------------------------------------------------------------
@@ -830,11 +858,9 @@ local function parts(root: Node, ctx: Ctx)
       block:add(chain)
     end
     for _, clip in ipairs(api.clip_list(t.id)) do
-      local label = t.name .. ": " .. (clip.name or "clip")
-      if clip.kind == "audio" then
-        block:add(audio_item(clip, ctx, label))
-      else
-        block:add(midi_item(clip, ctx, label))
+      local item = clip_item(clip, ctx, t.name .. ": " .. (clip.name or "clip"))
+      if item then
+        block:add(item)
       end
     end
     local cues = #api.cue_list(t.id)
@@ -856,6 +882,7 @@ function M.doc(opts?: interop.Options): Node, Report
     iid = 0,
     guid = guid_maker(opts.seed or (os.time() + math.floor(api.now()))),
     report = reports.new("Not written to " .. (opts.name or "the REAPER project") .. ":"),
+    blocks = interop.blocks((opts.dir or ".") .. "/" .. (opts.name or "project.rpp")),
     progress = opts.progress or function() end,
   }
   local doc = fmt.document("\r\n")

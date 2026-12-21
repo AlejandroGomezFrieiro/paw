@@ -25,9 +25,9 @@ extensions/interop/lua/interop/rpp/format.tl 1 the TRACK block of a REAPER proje
 extensions/interop/lua/interop/rpp/import.tl 5 the TRACK block and its keys in a REAPER project
 extensions/interop/lua/interop/rpp/midi.tl 6 the tracks of a MIDI file
 extensions/interop/tests_dawproject.lua 4 the Track element of DAWproject
-extensions/interop/tests_rpp.lua 30 the TRACK block of REAPER and the words of REAPER's report
+extensions/interop/tests_rpp.lua 31 the TRACK block of REAPER and the words of REAPER's report
 extensions/interop/tools/reaper-build.lua 22 a script of REAPER, in its own API
-extensions/interop/tools/reaper-dump.lua 44 a script of REAPER, in its own API
+extensions/interop/tools/reaper-dump.lua 51 a script of REAPER, in its own API
 extensions/plugstate/tests_frameworks.lua 1 the GUITARTRACK path of a plugin's state
 extensions/sampler/native/src/audio.rs 9 the API of symphonia: a track of a sound file
 extensions/utau/lua/utau/export.lua 3 the tracks of an OpenUtau project
@@ -43,7 +43,7 @@ runtime/types/paw/types/schema.d.tl 2 the number of a track on an album in the t
 runtime/lua/paw/render.tl 3 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)
 tests/attr.lua 1 the tracks of a MIDI file
 tests/e2e/model.lua 4 the tracks of a MIDI file
-tests/midifile.lua 68 the tracks of a MIDI file
+tests/midifile.lua 71 the tracks of a MIDI file
 tests/lint.lua 10 the tests of the rule write the word that it looks for
 tests/takes_keys.lua 1 the tracks of a MIDI file
 tests/tags.lua 9 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)

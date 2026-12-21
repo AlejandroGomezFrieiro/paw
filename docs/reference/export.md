@@ -358,8 +358,14 @@ A `bitrate` is constant for MP3, and the target for Opus and Vorbis.
 
 A target that ends in `.mid` (or `.midi`, `.smf`, `.kar`) writes a
 Standard MIDI file of type 1. The file has the tempo map, the time
-signatures, the marks of the song as marker events (a mark of kind `cue`
-as a cue point, `FF 07`), and one part for each part with notes. A
+signatures, the key of the song from its start and each place where the
+key changes, as `paw.harmony.key` gives it (a key change, or a region
+with a key), the marks of the song and the start of each region as
+marker events (a mark of kind `cue` as a cue point, `FF 07`), and one
+part for each part with notes. Each part plays on a channel of its own,
+in the order of the parts, and a drum part plays on channel 10. The quickfix list names what
+the file leaves out: audio clips, blocks of subprojects, devices, and
+what MIDI 1.0 rounds, such as note times and controller values. A
 target that ends in `.midi2` writes one clip as the project keeps it (see
 [MIDI clip files](project-files.md#midi-clip-files)).
 
@@ -382,7 +388,7 @@ target that ends in `.midi2` writes one clip as the project keeps it (see
   `notes=played` is the default. A `.midi2` file takes `notes=` too.
 - When a modifier can't run, for example because no loaded extension
   defines it, its notes go into the file as they come to it, and the
-  message names the modifier: `riff: modifier 2: ... , exported without it`.
+  quickfix list names the modifier: `riff: modifier 2: ..., written without it`.
 - A MIDI file takes `each=part`, `each=clip`, `in=` and `notes=`. paw
   refuses the words of sound by name: `tap= is for sound; song.mid is MIDI`.
 - A `.midi2` file holds one clip, so it needs `clip` or `each=clip`.

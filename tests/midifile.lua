@@ -320,11 +320,11 @@ test("key changes are written as key signatures and read back, by the nearest si
     want[#want + 1] = c.want
   end
   eq(got, want, "the nearest signature that exists, flats for a flat name, at 960 ticks a beat")
-  eq(
-    smf.lost_text():find("1 key change", 1, true) ~= nil,
-    true,
-    "the dorian key is said to be left out: " .. tostring(smf.lost_text())
-  )
+  local keys_lost
+  for _, l in ipairs(smf.last_export.losses) do
+    if l.what == "1 key change" then keys_lost = l.level .. " " .. l.why end
+  end
+  eq(keys_lost, "warning a key signature is major or minor only", "the dorian key is said to be left out")
   smf.open(out)
   local list = paw.harmony.key_changes()
   eq({ #list, list[4].key, list[4].beat }, { 4, "F# minor", 5 }, "the round trip")
@@ -604,6 +604,102 @@ test(":export writes the project as a format 1 MIDI file with its tempo map, and
   f = assert(smf.read(T.scratch .. "/clip.mid"))
   eq(#f.tracks, 2, "a clip alone")
 end)
+
+test(
+  "the file has the key that paw gives at each beat, with regions that touch and a change inside a region",
+  function()
+    start()
+    paw
+      .add_part({ name = "Keys" })
+      :add_clip({ start = 0, length = 12, notes = { { pitch = 60, start = 0, length = 1 } } })
+    paw.harmony.set_key("D minor")
+    paw.harmony.set_key("E minor", 6)
+    paw.regions.add(0, 4, "Intro", { key = "G major" })
+    paw.regions.add(4, 4, "Verse", { key = "F major" })
+    local path = T.scratch .. "/touching-keys.mid"
+    smf.export(path)
+    local f = assert(smf.read(path))
+    local keys = {}
+    for _, k in ipairs(f.keys) do
+      keys[#keys + 1] = k.tick / f.ppq .. ":" .. k.sharps .. ":" .. tostring(k.minor)
+    end
+    eq(table.concat(keys, " "), "0:1:false 4:-1:false 6:1:true", "G major, F major, then the change inside Verse")
+    local signature =
+      { ["G major"] = "1:false", ["F major"] = "-1:false", ["E minor"] = "1:true", ["D minor"] = "-1:true" }
+    for beat = 0, 11.5, 0.5 do
+      local in_file
+      for _, k in ipairs(f.keys) do
+        if k.tick <= beat * f.ppq then in_file = k.sharps .. ":" .. tostring(k.minor) end
+      end
+      local name = paw.harmony.key(beat).name
+      eq(in_file, signature[name], "beat " .. beat .. ": the file and paw agree on " .. name)
+    end
+  end
+)
+
+test(
+  ":export of a song puts each part on a channel of its own and drums on 10, with the keys and sections of the song",
+  function()
+    start()
+    for _, name in ipairs({ "Strings", "Brass", "Drums" }) do
+      local part = paw.add_part({ name = name })
+      part:add_device("synth")
+      part:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+    end
+    T.sine_wav(T.scratch .. "/toll.wav", 1, 440)
+    paw.add_part({ name = "Toll" }):add_clip({ start = 4, file = T.scratch .. "/toll.wav" })
+    paw.harmony.set_key("D minor")
+    paw.harmony.set_key("E minor", 8)
+    paw.regions.add(4, 4, "Verse")
+    paw.regions.add(12, 4, "Bridge", { key = "G major" })
+    local path = T.scratch .. "/song-channels.mid"
+    T.keys(":export " .. path .. "<CR>")
+    local f = assert(smf.read(path))
+    local channels = {}
+    for i = 2, #f.tracks do
+      channels[#channels + 1] = f.tracks[i].name .. ":" .. f.tracks[i].notes[1].channel
+    end
+    eq(table.concat(channels, " "), "Strings:0 Brass:1 Drums:9", "a channel for each part, drums on 10")
+    local keys = {}
+    for _, k in ipairs(f.keys) do
+      keys[#keys + 1] = k.tick / f.ppq .. ":" .. k.sharps .. ":" .. tostring(k.minor)
+    end
+    eq(
+      table.concat(keys, " "),
+      "0:-1:true 8:1:true 12:1:false 16:1:true",
+      "the key of the song from the start, its changes, the key of a region"
+    )
+    local markers = {}
+    for _, m in ipairs(f.markers) do
+      markers[#markers + 1] = m.tick / f.ppq .. ":" .. m.text
+    end
+    eq(table.concat(markers, " "), "4:Verse 12:Bridge", "the sections as markers")
+    local lost = {}
+    for _, l in ipairs(smf.last_export.losses) do
+      lost[#lost + 1] = l.level .. " " .. l.what
+    end
+    table.sort(lost)
+    eq(
+      table.concat(lost, "; "),
+      "info Brass: Synth; info Drums: Synth; info Strings: Synth; warning Toll: 1 audio clip",
+      "what the file leaves out"
+    )
+    eq(
+      paw.ui.message.text,
+      "exported 3 notes to "
+        .. path
+        .. "; :copen lists what it leaves out: 1 warning, 3 notes (Toll: 1 audio clip: not written, a MIDI file holds notes only)",
+      "the message counts what the file leaves out"
+    )
+    local list = paw.qf.current()
+    eq(list.title, "what song-channels.mid leaves out", "the quickfix list")
+    eq(
+      { list.entries[1].level, list.entries[1].address },
+      { "warning", paw.address.part(paw.part("Toll").id) },
+      "the warning first, at the address of its part"
+    )
+  end
+)
 
 test(
   ":export of MIDI takes the range, each=part and each=clip, writes .midi2 as kept, and refuses words of sound",

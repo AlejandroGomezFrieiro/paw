@@ -870,9 +870,19 @@ test(":export to a MIDI 1.0 file says what it rounded and what it left out", fun
     paw.ui.message.text,
     "exported 1 note to "
       .. path
-      .. "; MIDI 1.0 rounded 1 note time to a tick, rounded 1 controller value to 7 bits, left out 1 move of a controller of one note or of an RPN/NRPN",
+      .. "; :copen lists what it leaves out: 1 warning, 2 notes "
+      .. "(1 move of a controller of one note or of an RPN/NRPN: MIDI 1.0 has no event for it)",
     "said"
   )
+  local texts = {}
+  for i, e in ipairs(paw.qf.current().entries) do
+    texts[i] = e.text
+  end
+  eq(texts, {
+    "1 move of a controller of one note or of an RPN/NRPN: MIDI 1.0 has no event for it",
+    "1 note time: rounded to a tick (960 to a beat)",
+    "1 controller value: rounded to 7 bits",
+  }, "each in the quickfix list, the warning first")
 end)
 
 test(":e of one JSON file says that a project opens as a folder, and opens nothing", function()

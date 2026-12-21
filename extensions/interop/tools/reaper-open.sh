@@ -9,6 +9,8 @@
 # with dummy audio. It never reads or writes the configuration of a REAPER
 # that the user has. The program is $PAW_REAPER (the `reaper` launcher of
 # an installed REAPER). Exit status 77 when it, Xvfb or bwrap is missing.
+# With RPP_VST3 (a folder of .vst3 bundles), REAPER finds those plugins in
+# its default VST3 folder of the fresh HOME.
 set -u
 rpp=$(realpath -m "$1") dump=$(realpath -m "$2") build=${3:+$(realpath "$3")}
 here=$(cd "$(dirname "$0")" && pwd)
@@ -21,6 +23,7 @@ bwrap --ro-bind / / true 2>/dev/null || { echo "reaper-open: bwrap cannot make a
 sb=$(mktemp -d "${TMPDIR:-/tmp}/reaper-open.XXXXXX")
 [ -n "${REAPER_KEEP:-}" ] || trap 'rm -rf "$sb"' EXIT
 mkdir -p "$sb/home" "$sb/cfg/REAPER/Scripts" "$sb/run"
+[ -n "${RPP_VST3:-}" ] && cp -rL "$RPP_VST3" "$sb/home/.vst3"
 chmod 700 "$sb/run"
 printf '[REAPER]\nlinux_audio_mode=2\nsplashscreen=0\n[verchk]\nlastt=%s\n' "$(date +%s)" > "$sb/cfg/REAPER/reaper.ini"
 cp "$here/reaper-dump.lua" "$sb/cfg/REAPER/Scripts/__startup.lua"

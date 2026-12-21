@@ -8,6 +8,8 @@
 --   marker seconds name color             region start end name color
 --   track index name volume pan mute solo depth color mainsend fx-count
 --   fx track index name
+--   fxmodule track index module parameter-count   (module: the file REAPER loaded, "" when none)
+--   fxparam track index name normalized-value     (the first 64 parameters)
 --   send track dest volume mute
 --   env track name point-count
 --   point track env-name seconds value shape
@@ -124,6 +126,12 @@ for t = 0, reaper.CountTracks(0) - 1 do
   for f = 0, reaper.TrackFX_GetCount(tr) - 1 do
     local _, fxname = reaper.TrackFX_GetFXName(tr, f, "")
     w("fx", index, f + 1, fxname)
+    local _, module = reaper.TrackFX_GetNamedConfigParm(tr, f, "fx_ident")
+    w("fxmodule", index, f + 1, module or "", reaper.TrackFX_GetNumParams(tr, f))
+    for p = 0, math.min(reaper.TrackFX_GetNumParams(tr, f), 64) - 1 do
+      local _, pname = reaper.TrackFX_GetParamName(tr, f, p, "")
+      w("fxparam", index, f + 1, pname, reaper.TrackFX_GetParamNormalized(tr, f, p))
+    end
   end
   for s = 0, reaper.GetTrackNumSends(tr, 0) - 1 do
     local dest = reaper.GetTrackSendInfo_Value(tr, 0, s, "P_DESTTRACK")

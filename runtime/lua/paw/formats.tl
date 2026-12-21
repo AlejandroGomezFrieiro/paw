@@ -18,10 +18,14 @@
 -- (`instrument=synth` is `args.instrument`). A side can be left out: a
 -- format that is read only, or written only.
 --
--- `import` and `export` return what to say: text, or `{ said, lost }`,
--- where `lost` is a list of lines of what did not carry over, shown on a
--- page. An error is said as the error. `paw.formats.list()` gives the
--- formats, `:help formats` lists them.
+-- `import` and `export` return what to say: text, or `{ said, losses }`,
+-- where `losses` is a list of `paw.formats.Loss`, each one thing that did
+-- not carry over. They go in the quickfix list ("what song.rpp leaves
+-- out", or "what paw leaves out of song.rpp" for an import), the errors
+-- first, and the message counts them. An error is said as the error.
+-- `paw.formats.list()` gives the formats, `:help formats` lists them.
+-- `report_losses` puts a list of losses in the quickfix list for a writer
+-- that is not a format, as the `:export` of sound does.
 --
 -- An extension in Teal gives its format the type `paw.formats.Format`, so
 -- the checker checks its fields.
@@ -50,11 +54,36 @@ local record M
     progress: function(share?: number, what?: string)
   end
 
+  --- How much a loss changes the file: `error` (a part or a clip plays
+  --- nothing or sounds different in the file), `warning` (a device, a
+  --- lane or a setting that changes the sound is not written) or `info`
+  --- (it is written in another form).
+  enum LossLevel
+    "error"
+    "warning"
+    "info"
+  end
+
+  --- One thing that a file leaves out: its `level`, the `group` of things
+  --- of its kind, `what` it is and `why`, and where it is in the project:
+  --- its `part`, `device`, `clip` or sound `file`.
+  record Loss
+    level: LossLevel
+    group: string
+    what: string
+    why: string
+    part: integer
+    device: integer
+    clip: integer
+    file: string
+  end
+
   --- What `import` and `export` return when they say more than text: what
-  --- they did, and the lines of what did not carry over (shown on a page).
+  --- they did, and each thing that did not carry over (put in the
+  --- quickfix list).
   record Said
     said: string
-    lost: {string}
+    losses: {Loss}
   end
 
   --- What `import` and `export` return: what to say (text, or a `Said`),
@@ -87,6 +116,10 @@ local record M
 
   --- The formats, by name, with the extension that registered each one.
   registry: registry.Registry<Format>
+
+  --- Put `losses` in a list that the user can go through, with the title
+  --- `title`: the quickfix list (`paw.qf` sets it).
+  show_losses: function(title: string, losses: {Loss})
 end
 
 local type Format = M.Format
@@ -214,17 +247,104 @@ function M.split_args(line: string): string, {string: M.Arg}
   return (path:gsub("^%s+", ""):gsub("%s+$", "")), args
 end
 
---- Say what a side of a format did: its text, and its lost lines on a page.
-local function say(f: Format, result: M.Result, default: string): M.Result
+local RANK: {M.LossLevel: integer} = {error = 1, warning = 2, info = 3}
+
+--- `losses` sorted by level, the errors first, each level in the order
+--- that they came.
+function M.sorted(losses: {M.Loss}): {M.Loss}
+  local order: {M.Loss: integer} = {}
+  local out: {M.Loss} = {}
+  for i, loss in ipairs(losses) do
+    order[loss], out[i] = i, loss
+  end
+  table.sort(
+    out,
+    function(a: M.Loss, b: M.Loss): boolean
+      local ra, rb = RANK[a.level] or 2, RANK[b.level] or 2
+      if ra ~= rb then
+        return ra < rb
+      end
+      return order[a] < order[b]
+    end
+  )
+  return out
+end
+
+--- A loss in words: `Drums: utau is not written (REAPER has no such plugin)`.
+function M.loss_text(loss: M.Loss): string
+  if loss.why and loss.why ~= "" then
+    return loss.what .. ": " .. loss.why
+  end
+  return loss.what
+end
+
+--- What a message adds for `losses`: the count of each level and the
+--- first of the most serious level, as `:copen lists what it leaves out:
+--- 1 error, 2 warnings (Drums: utau is not written)`. Nil when there are none.
+function M.loss_words(losses: {M.Loss}): string
+  if not losses or #losses == 0 then
+    return nil
+  end
+  local counts: {M.LossLevel: integer} = {}
+  for _, loss in ipairs(losses) do
+    counts[loss.level] = (counts[loss.level] or 0) + 1
+  end
+  local words: {string} = {}
+  for _, level in ipairs({"error", "warning", "info"} as {M.LossLevel}) do
+    local n = counts[level]
+    if n then
+      local noun = level == "info" and (n == 1 and "note" or "notes") or (n == 1 and level or level .. "s")
+      words[#words + 1] = n .. " " .. noun
+    end
+  end
+  local first = M.sorted(losses)[1]
+  return string.format(":copen lists what it leaves out: %s (%s)", table.concat(words, ", "), M.loss_text(first))
+end
+
+--- Put `losses` in the quickfix list of what `file` leaves out, and give
+--- the words that the message adds for them (nil when there are none).
+function M.report_losses(file: string, losses: {M.Loss}): string
+  if not losses or #losses == 0 then
+    return nil
+  end
+  if M.show_losses then
+    M.show_losses("what " .. file .. " leaves out", M.sorted(losses))
+  end
+  return M.loss_words(losses)
+end
+
+--- The level of a message that tells of `losses`: `warn` when one of
+--- them is an error or a warning, else nil.
+function M.loss_level(losses: {M.Loss}): string
+  for _, loss in ipairs(losses or {}) do
+    if loss.level ~= "info" then
+      return "warn"
+    end
+  end
+  return nil
+end
+
+--- Say what a side of a format did: its text, and its losses in the
+--- quickfix list.
+local function say(side: M.Side, path: string, result: M.Result, default: string): M.Result
   if result is string then
     paw.notify(result)
     return result
   end
   local said: M.Said = result is M.Said and result or {}
-  local lost = said.lost
-  if lost and #lost > 0 then
-    paw.notify((said.said or default) .. "; see the list of what was not carried over", "warn")
-    pcall(paw.ui.page, f.desc or f.name, lost)
+  local name = path:match("[^/]+$") or path
+  local losses = said.losses
+  local words: string
+  if side == "export" then
+    words = M.report_losses(name, losses)
+  elseif losses and #losses > 0 then
+    if M.show_losses then
+      M.show_losses("what paw leaves out of " .. name, M.sorted(losses))
+    end
+    words = M.loss_words(losses)
+  end
+  if words then
+    paw.notify((said.said or default) .. "; " .. words, M.loss_level(said.losses))
   else
     paw.notify(said.said or default)
   end
@@ -262,7 +382,7 @@ local function run(f: Format, side: M.Side, path: string, opts: Options): M.Resu
   if result == false then
     return nil
   end
-  return say(f, result, (side == "import" and "read " or "wrote ") .. path)
+  return say(side, path, result, (side == "import" and "read " or "wrote ") .. path)
 end
 
 --- Bring a file in with its format: `opts.merge` adds to the project,

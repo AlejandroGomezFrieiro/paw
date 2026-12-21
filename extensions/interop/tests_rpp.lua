@@ -476,6 +476,123 @@ test("interop: the writers of both formats tell their progress for each part", f
   end
 end)
 
+test("interop: both formats write a subproject as the audio of its block, and a frozen block as its freeze", function()
+  load()
+  local dir = project_dir("song.rpp")
+  T.start()
+  T.keys(":nest.new Toll 1<CR>")
+  local inner = paw.part(paw.scope.parts()[1])
+  inner:add_device("synth", { attack = 0.001, release = 0.01 })
+  inner:add_clip({ start = 0, length = 4, notes = { { pitch = 57, start = 0, length = 3 } } })
+  T.keys("zw")
+  local row = paw.part("Toll")
+  local block = row:clips()[1].id
+  paw.flush()
+  for _, ext in ipairs({ "rpp", "dawproject" }) do
+    for _, frozen in ipairs({ false, true }) do
+      local what = ext .. (frozen and ", frozen" or "")
+      if frozen then paw.freeze.freeze_block(block) end
+      T.until_(function() return (api.freeze_played(block) == "frozen") == frozen end, what .. ": the freeze")
+      local path = string.format("%s/toll-%s-%s.%s", dir, frozen and "frozen" or "live", ext, ext)
+      local format = require("interop." .. ext)
+      local report = format.export(path).report
+      local group = frozen and "Subprojects (written as the audio of their freeze)" or "Subprojects (written as audio)"
+      eq(T.report_has(report, group, "Toll"), true, what .. ": " .. report:text())
+      local back = format.import(path, { merge = true }).parts
+      local toll
+      for _, id in ipairs(back) do
+        if api.part_get(id).name == "Toll" then toll = id end
+      end
+      local clips = api.clip_list(toll)
+      eq(#clips, 1, what .. ": one clip on the part of the subproject")
+      eq(clips[1].kind, "audio", what .. ": an audio clip")
+      eq(api.sound_envelope(clips[1].file).peak > 0.05, true, what .. ": it sounds")
+      local beside = io.open(path:gsub("%.%w+$", "") .. "-audio/Toll.wav")
+      if beside then beside:close() end
+      eq(beside ~= nil, ext == "rpp" and not frozen, what .. ": a rendered file beside it only for REAPER")
+      for _, id in ipairs(back) do
+        api.part_remove(id)
+      end
+    end
+    paw.freeze.unfreeze_block(block)
+  end
+end)
+
+test("interop: a DAWproject export that stops halfway removes the audio of its blocks", function()
+  load()
+  T.start()
+  T.keys(":nest.new Toll 1<CR>")
+  local inner = paw.part(paw.scope.parts()[1])
+  inner:add_device("synth", { attack = 0.001, release = 0.01 })
+  inner:add_clip({ start = 0, length = 4, notes = { { pitch = 57, start = 0, length = 3 } } })
+  T.keys("zw")
+  paw.add_part({ name = "After" })
+  paw.flush()
+  local made = {}
+  local tmpname = api.fs_tmpname
+  api.fs_tmpname = function(...)
+    local name = tmpname(...)
+    made[#made + 1] = name
+    return name
+  end
+  local count = #paw.parts()
+  local ok, err = pcall(require("interop.dawproject").export, T.scratch .. "/halfway.dawproject", {
+    progress = function(_, what)
+      if what == string.format("part %d of %d", count, count) then error("stopped", 0) end
+    end,
+  })
+  api.fs_tmpname = tmpname
+  eq({ ok, err }, { false, "stopped" }, "the export stops at its last part")
+  eq(#made, 1, "the block was rendered into a folder first")
+  eq(api.fs_exists(made[1]), false, "and the folder is gone")
+end)
+
+test("rpp: :export puts what the file leaves out in the quickfix list, the errors first, and the list stays", function()
+  load()
+  local scripts = T.scratch .. "/losses-dev"
+  os.execute("mkdir -p '" .. scripts .. "'")
+  T.write_file(
+    scripts .. "/hum.lua",
+    "local dev = require('paw.dsp').device { name = 'Hum', category = 'instrument' }\n"
+      .. "function dev.process(b) end\nreturn dev\n"
+  )
+  paw.luadev.add_dir(scripts)
+  T.start()
+  local lead = paw.add_part({ name = "Lead" })
+  local hum = lead:add_device("lua:hum")
+  lead:add_clip({ start = 0, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+  local bass = paw.add_part({ name = "Bass" })
+  local verb = bass:add_device("reverb")
+  paw.flush()
+  local path = T.scratch .. "/losses.rpp"
+  T.keys(":export " .. path .. "<CR>")
+  local message = paw.ui.message.text
+  eq(
+    message:match("^wrote .-losses%.rpp; :copen lists what it leaves out: 1 error, 1 warning %(Lead: lua:hum") ~= nil,
+    true,
+    message
+  )
+  local list = paw.qf.current()
+  eq(list.title, "what losses.rpp leaves out", "the quickfix list")
+  local got = {}
+  for i, e in ipairs(list.entries) do
+    got[i] = { e.level, e.address }
+  end
+  eq(got, {
+    { "error", paw.address.device(hum.id) },
+    { "warning", paw.address.device(verb.id) },
+  }, "the instrument that is not written first, each at its device")
+  T.keys(":copen<CR>")
+  T.keys("<C-w>p")
+  T.keys(":messages<CR>")
+  T.keys("<Esc>")
+  eq(paw.qf.current().title, "what losses.rpp leaves out", "the list stays after :copen and :messages")
+  local dir = project_dir("song.rpp")
+  T.keys(":e! " .. dir .. "/song.rpp<CR>")
+  eq(paw.qf.current().title, "what paw leaves out of song.rpp", "an import has a list of its own")
+  eq(paw.ui.message.text:find("; :copen lists what it leaves out: ", 1, true) ~= nil, true, paw.ui.message.text)
+end)
+
 test(
   "interop: :import, :e, :export and :w take REAPER and DAWproject files, their ending choosing the format",
   function()
@@ -774,14 +891,15 @@ test("rpp: plugins go out and come back with their settings", function()
   t:add_device(vst3)
   T.next_block(3) -- plugins take new values with their next audio block
   local result = r.export(dir .. "/fx.rpp")
-  eq(T.report_has(result.report, "Plugins not written", "vst3:Gate Mono"), true, "a VST3 made here is not written")
+  eq(T.report_has(result.report, "Plugins not written", "vst3:Gate Mono"), false, result.report:text())
   local chain = r.read(dir .. "/fx.rpp").project:child("TRACK"):child("FXCHAIN")
   eq(chain:child("CLAP"):arg(2), "in.lsp-plug.gate_mono", "CLAP id")
   eq(chain:child("CLAP"):child("STATE") ~= nil, true, "CLAP state")
   eq(chain:child("LV2"):arg(2), "http://lsp-plug.in/plugins/lv2/gate_mono", "LV2 uri")
   r.import(dir .. "/fx.rpp")
   local devs = paw.part("FX"):devices()
-  eq(#devs, 2, "the CLAP and the LV2 plugin")
+  eq(#devs, 3, "the CLAP, the LV2 and the VST3 plugin")
+  eq(devs[3].kind, vst3, "the VST3 made here")
   eq(devs[1].kind, clap, "CLAP back")
   near(devs[1].params.output_gain, -6, 1e-3, "CLAP setting from its state")
   eq(chain:child("PARMENV") ~= nil, true, "the parameter's envelope is written")
@@ -842,6 +960,42 @@ test("rpp: plugins go out and come back with their settings", function()
   eq(b64.unbase64(out:data_groups()[1]):sub(1, 8), header:sub(1, 8), "with REAPER's header")
   r.import(dir .. "/vst3-out.rpp")
   near(paw.part("V"):devices()[1].params[key], want, 1e-6, "and back again")
+end)
+
+--- A fresh project with the part Drums that plays the stub VST3 of the
+--- tests, made in paw, and the folder of its bundle; or nil and why.
+local function stub_vst3_project(dir)
+  local built = (os.getenv("PAW_TEST_BIN") or "") .. "/examples/libstub_vst3.so"
+  if not io.open(built) then return nil, "skipped: `cargo test -p paw-plugins` builds the test plugin" end
+  local library = dir .. "/plugins/stub.vst3/Contents/x86_64-linux"
+  os.execute("mkdir -p '" .. library .. "' && cp '" .. built .. "' '" .. library .. "/stub.so'")
+  paw.plugins.add_dir(dir .. "/plugins", "stubs")
+  T.after(function() paw.plugins.remove_dir(dir .. "/plugins") end)
+  T.fresh()
+  local drums = paw.add_part({ name = "Drums" })
+  drums:add_device("vst3:Paw Stub")
+  T.until_(function() return drums:devices()[1]:get().status == "running" end, "the plugin to run")
+  return dir .. "/plugins"
+end
+
+test("rpp: a VST3 plugin made in paw is in the FX chain with the header of REAPER, and comes back", function()
+  local r = load()
+  local dir = project_dir("song.rpp")
+  local plugins, why = stub_vst3_project(dir)
+  if not plugins then return why end
+  local report = r.export(dir .. "/stub.rpp").report
+  eq(T.report_has(report, "Plugins not written", "Paw Stub"), false, report:text())
+  local vst = r.read(dir .. "/stub.rpp").project:child("TRACK"):child("FXCHAIN"):child("VST")
+  eq(vst:arg(1), "VST3i: Paw Stub (paw tests)", "the name that REAPER shows")
+  eq(vst:arg(5), "117901063{07070707070707070707070707070707}", "the number of REAPER and the class id")
+  local fx = require("interop.rpp.fx")
+  local parts = assert(fx.vst_parts(vst))
+  eq(paw.bytes.u32(parts.header, 1), 117901063, "the header starts with the number")
+  eq(paw.bytes.u32(parts.header, 9), 0, "an instrument has no audio input")
+  eq(paw.bytes.u32(parts.header, 13), 2, "two outputs")
+  T.fresh()
+  r.import(dir .. "/stub.rpp")
+  eq(paw.part("Drums"):devices()[1].kind, "vst3:Paw Stub", "the import finds the plugin by its class id")
 end)
 
 test("rpp: an imported project with audio and MIDI renders", function()
@@ -1032,7 +1186,7 @@ end)
 
 --- What REAPER read from a project (tools/reaper-dump.lua): tables of the
 --- dump's lines by kind, each line a list of its values.
-local function reaper_open(path, build)
+local function reaper_open(path, build, vst3)
   local reaper = os.getenv("PAW_REAPER")
   if not reaper or reaper == "" then
     return nil, "skipped: set PAW_REAPER to the reaper program to open the file in REAPER"
@@ -1040,11 +1194,13 @@ local function reaper_open(path, build)
   local dump = path .. ".dump"
   local code, _, exit = os.execute(
     string.format(
-      "'%s/tools/reaper-open.sh' '%s' '%s' %s 2>&1",
+      "%s'%s/tools/reaper-open.sh' '%s' '%s' %s > '%s.log' 2>&1",
+      vst3 and ("RPP_VST3='" .. vst3 .. "' ") or "",
       HERE,
       path,
       dump,
-      build and ("'" .. build .. "'") or ""
+      build and ("'" .. build .. "'") or "",
+      dump
     )
   )
   -- The script exits 77 when REAPER cannot start on this machine. LuaJIT
@@ -1052,7 +1208,9 @@ local function reaper_open(path, build)
   if code == 77 * 256 or exit == 77 then
     return nil, "skipped: reaper-open.sh cannot start REAPER here (no Xvfb or bwrap, or bwrap in a sandbox)"
   end
-  if code ~= 0 and code ~= true then error("reaper-open.sh failed: " .. tostring(code)) end
+  if code ~= 0 and code ~= true then
+    error("reaper-open.sh failed: " .. tostring(code) .. "\n" .. (T.read_file(dump .. ".log") or ""))
+  end
   local out = {}
   for line in T.read_file(dump):gmatch("[^\n]+") do
     local fields = {}
@@ -1312,3 +1470,51 @@ test("rpp: a CLAP plugin that refuses its state comes in with its defaults, and 
   eq(id ~= nil and api.device_get(id).kind, "clap:dev.paw.stub", "the plugin comes in: " .. tostring(why))
   eq(notes, { "state not carried over (the plugin did not accept the state), defaults used" }, "the import says so")
 end)
+
+test("rpp: REAPER loads a VST3 plugin made in paw from the FX chain of the file", function()
+  local r = load()
+  local bundle = os.getenv("PAW_REAPER_VST3")
+  if not bundle or bundle == "" then
+    return "skipped: set PAW_REAPER_VST3 to a .vst3 bundle that REAPER loads (the stub of the tests does not load in REAPER)"
+  end
+  local dir = project_dir("song.rpp")
+  local plugins = dir .. "/vst3"
+  os.execute("mkdir -p '" .. plugins .. "' && cp -rL '" .. bundle .. "' '" .. plugins .. "/'")
+  local found = paw.plugins.add_dir(plugins, "reaper-vst3")
+  T.after(function() paw.plugins.remove_dir(plugins) end)
+  local kind = found and found.kinds[1]
+  eq(kind ~= nil and kind:match("^vst3:") ~= nil, true, "paw finds the plugin: " .. tostring(kind))
+  T.fresh()
+  local part = paw.add_part({ name = "Keys" })
+  part:add_device(kind)
+  T.until_(function() return part:devices()[1]:get().status == "running" end, "the plugin to run")
+  local id = part:devices()[1].id
+  local setting
+  for _, info in ipairs(api.device_get(id).param_info or {}) do
+    if not setting and info.name ~= "" and not info.read_only and info.max > info.min and (info.steps or 0) == 0 then
+      setting = info
+    end
+  end
+  eq(setting ~= nil, true, "the plugin has a setting to change")
+  api.device_set_param(id, setting.key, setting.min + 0.3 * (setting.max - setting.min))
+  T.next_block(4)
+  T.settle()
+  local path = dir .. "/vst3.rpp"
+  local result = r.export(path)
+  eq(T.report_has(result.report, "Plugins not written", kind), false, result.report:text())
+  local got, skip = reaper_open(path, nil, plugins)
+  if not got then return skip end
+  local module = got.fxmodule and got.fxmodule[1] or {}
+  eq(tostring(module[3]) ~= "", true, "REAPER loaded the module of " .. tostring(got.fx and got.fx[1][3]))
+  eq((tonumber(module[4]) or 0) > 0, true, "the plugin has its parameters: " .. tostring(module[4]))
+  local value
+  for _, p in ipairs(got.fxparam or {}) do
+    if p[3] == setting.name then value = p[4] end
+  end
+  near(
+    tonumber(value) or -1,
+    0.3,
+    0.01,
+    "REAPER reads the setting " .. setting.name .. " from the state that paw wrote"
+  )
+end, { tier = "release" })

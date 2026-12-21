@@ -2,6 +2,7 @@
 
 local type types = require("paw.types")
 local type objects = require("paw.objects")
+local type formats = require("paw.formats")
 local type Attr = types.NoteAttr
 local record M
 
@@ -98,7 +99,7 @@ local record M
     values: integer
     dropped: integer
     keys: integer
-    waits: {string}
+    losses: {formats.Loss}
   end
 
   record ImportOptions
@@ -144,8 +145,6 @@ local record M
   open: function(path: string): M.Opened
   import: function(path: string, opts?: M.ImportOptions): M.Imported
   keyswitched: function(part: objects.Part, notes: {Note}, controls: {Control}, channel: integer): {Note}
-  waits_text: function(): string
-  lost_text: function(): string
   export: function(path: string, opts?: M.ExportOptions): integer
 end
 

@@ -10,9 +10,26 @@ local record M
     progress: function(share?: number, what?: string)
   end
 
+  enum LossLevel
+    "error"
+    "warning"
+    "info"
+  end
+
+  record Loss
+    level: LossLevel
+    group: string
+    what: string
+    why: string
+    part: integer
+    device: integer
+    clip: integer
+    file: string
+  end
+
   record Said
     said: string
-    lost: {string}
+    losses: {Loss}
   end
 
   type Result = string | Said | boolean
@@ -33,6 +50,8 @@ local record M
   end
 
   registry: registry.Registry<Format>
+
+  show_losses: function(title: string, losses: {Loss})
   register: function(spec: Format): string
   unregister: function(name: string)
   get: function(name: string): Format
@@ -40,6 +59,11 @@ local record M
   for_path: function(path: string, side: M.Side): Format
   extensions: function(side: M.Side): {string}
   split_args: function(line: string): string, {string: M.Arg}
+  sorted: function(losses: {M.Loss}): {M.Loss}
+  loss_text: function(loss: M.Loss): string
+  loss_words: function(losses: {M.Loss}): string
+  report_losses: function(file: string, losses: {M.Loss}): string
+  loss_level: function(losses: {M.Loss}): string
   import: function(path: string, opts?: Options): M.Result
   export: function(path: string, opts?: Options): M.Result
   help_text: function(): string

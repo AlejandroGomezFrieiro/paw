@@ -32,6 +32,7 @@ local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type DiagnosticModule = require("paw.diagnostic")
 local editor = require("paw.editor")
+local formats = require("paw.formats")
 
 local type Level = DiagnosticModule.Level
 local type Diagnostic = DiagnosticModule.Diagnostic
@@ -1636,5 +1637,39 @@ map("]Q", function() M.last() end, {desc = "Last entry of the quickfix list", ju
 map("[Q", function() M.first() end, {desc = "First entry of the quickfix list", jump = true})
 map("]l", "lnext", {desc = "Next entry of the window's location list", jump = true})
 map("[l", "lprevious", {desc = "Entry before in the window's location list", jump = true})
+
+--- The address of what a loss of a file is about: its device, clip, part
+--- or sound file, the first that is still there.
+local function loss_address(loss: formats.Loss): string
+  if loss.device then
+    local ok, at = pcall(A.device, loss.device) as (boolean, string)
+    if ok then
+      return at
+    end
+  end
+  if loss.clip then
+    return A.clip(loss.clip)
+  end
+  if loss.part then
+    return A.part(loss.part)
+  end
+  if loss.file then
+    return A.render(loss.file)
+  end
+  return "paw://project"
+end
+
+--- The entries of the quickfix list of `losses`, in their order.
+function M.loss_items(losses: {formats.Loss}): {Item}
+  local out: {Item} = {}
+  for i, loss in ipairs(losses) do
+    out[i] = {address = loss_address(loss), text = formats.loss_text(loss), level = loss.level as Level}
+  end
+  return out
+end
+
+formats.show_losses = function(title: string, losses: {formats.Loss})
+  M.set(M.loss_items(losses), {title = title, source = "export"})
+end
 
 return M

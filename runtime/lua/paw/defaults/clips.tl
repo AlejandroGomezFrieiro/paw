@@ -106,8 +106,10 @@ paw.formats.register(
     end,
     export = function(path: string): FormatsModule.Result
       local notes = paw.midifile.export(path)
-      local lost = paw.midifile.lost_text()
-      return string.format("exported %d notes to %s%s", notes, path, lost and "; MIDI 1.0 " .. lost or "")
+      local said: FormatsModule.Said = {
+        said = string.format("exported %d notes to %s", notes, path), losses = paw.midifile.last_export.losses
+      }
+      return said
     end,
   }
 )

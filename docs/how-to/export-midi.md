@@ -8,9 +8,11 @@ as a notation program or a different DAW. The rules are in
 ## Export the whole song
 
 Type `:export /home/ana/Music/song.mid`, and paw writes each MIDI part as
-a part of the file. The file also gets the tempo map, the time signatures
-and the marks of the song as markers (a mark of kind `cue` as a cue
-point), and the message says how many notes paw wrote.
+a part of the file, each on a channel of its own, with the drums on
+channel 10. The file also gets the tempo map, the time signatures, the
+key of the song, and the marks and the sections of the song as markers
+(a mark of kind `cue` as a cue point). The message says how many notes
+paw wrote, and the quickfix list names what the file leaves out.
 
 ## Export one clip
 

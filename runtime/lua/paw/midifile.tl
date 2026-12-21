@@ -31,6 +31,7 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local type types = require("paw.types")
 local type objects = require("paw.objects")
+local type formats = require("paw.formats")
 local type Attr = types.NoteAttr
 local api = require("paw.api")
 local kernel = require("paw.events.kernel")
@@ -153,14 +154,15 @@ local record M
     opening: boolean
   end
 
-  --- What the last export could not keep: note times and values rounded,
-  --- moves left out, and the modifiers that passed their notes through.
+  --- What the last export could not keep: the counts of note times and
+  --- values rounded, moves and keys left out, and each loss of the file
+  --- (`losses`, the counts among them).
   record Lost
     times: integer
     values: integer
     dropped: integer
     keys: integer
-    waits: {string}
+    losses: {formats.Loss}
   end
 
   --- What `import` takes: where (`start`, in beats; the cursor by
@@ -214,6 +216,7 @@ local type Part = M.Part
 
 local record Device
   kind: string
+  name: string
 end
 local type TempoPoint = types.TempoPoint
 local type SignaturePoint = types.SigPoint
@@ -1285,16 +1288,54 @@ local function drum_machines(): {string: boolean}
   return out
 end
 
---- The channel a part's notes go out on when they do not say: 10 for a
---- part whose instrument is a drum machine, else 1 (counting from 0 here).
-local function default_channel(part: objects.Part): integer
-  local drums = drum_machines()
+--- True when the notes of a part are drums: its instrument is a drum
+--- machine, or the part is a drum part by its drum map or its name
+--- (`paw.api.harmony_is_drums`).
+local function is_drum_part(part: objects.Part, drums: {string: boolean}): boolean
   for _, device in ipairs(part:devices() as {Device}) do
     if drums[device.kind] then
-      return 9
+      return true
     end
   end
-  return 0
+  return api.harmony_is_drums(part.id as integer)
+end
+
+--- The channels other than the channel of drums (10), from 0.
+local OTHER_CHANNELS: {integer} = {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15}
+
+--- True when part `part` gives the export MIDI clips (of `only`, when given).
+local function plays_midi(part: objects.Part, only: {integer: boolean}): boolean
+  for _, clip in ipairs(part:clips()) do
+    local c = clip:get() as types.Clip
+    if c.kind == "midi" and not c.muted and (not only or only[c.id]) then
+      return true
+    end
+  end
+  return false
+end
+
+--- The channel of each part that gives the export MIDI clips, from 0: 9
+--- (channel 10) for drums, and for each other part the next of the other
+--- channels, in the order of the parts. Gives the parts that share a
+--- channel, after the first 15 parts that are not drums.
+local function channel_plan(parts: {objects.Part}, only: {integer: boolean}): {integer: integer}, {objects.Part}
+  local drums = drum_machines()
+  local channels: {integer: integer} = {}
+  local shared: {objects.Part} = {}
+  local n = 0
+  for _, part in ipairs(parts) do
+    local id = part.id as integer
+    if is_drum_part(part, drums) then
+      channels[id] = 9
+    elseif plays_midi(part, only) then
+      n = n + 1
+      channels[id] = OTHER_CHANNELS[(n - 1) % #OTHER_CHANNELS + 1]
+      if n > #OTHER_CHANNELS then
+        shared[#shared + 1] = part
+      end
+    end
+  end
+  return channels, shared
 end
 
 --- The tempo map in ticks; a ramp is written as a step every sixteenth.
@@ -1331,7 +1372,7 @@ end
 
 --- The notes and moves that a MIDI clip gives an export: what it plays,
 --- through its modifier stacks, or with `source` its notes as kept. Each
---- modifier that passes its notes through goes into `lost.waits`.
+--- modifier that passes its notes through goes into `lost.losses`.
 local function clip_content(
   clip: objects.Clip, c: types.Clip, source: boolean, lost: M.Lost
 ): {types.Note}, {types.Control}
@@ -1340,7 +1381,14 @@ local function clip_content(
   end
   local played = clip:played() as types.Played
   for _, why in ipairs(played.waits) do
-    lost.waits[#lost.waits + 1] = c.name .. ": " .. why
+    lost.losses[#lost.losses + 1] = {
+      level = "warning",
+      group = "Modifiers written without their change",
+      what = c.name,
+      why = why .. ", written without it",
+      part = c.part,
+      clip = c.id,
+    }
   end
   return played.notes, played.controls
 end
@@ -1424,10 +1472,9 @@ function M.keyswitched(part: objects.Part, notes: {Note}, controls: {Control}, c
 end
 
 local function export_part(
-  part: objects.Part, opts: M.ExportOptions, only: {integer: boolean}, lost: M.Lost
+  part: objects.Part, channel: integer, opts: M.ExportOptions, only: {integer: boolean}, lost: M.Lost
 ): Track, number, integer
   local out: Track = {name = part.name as string, notes = {}, controls = {}}
-  local channel = default_channel(part)
   local last: number = 0
   for _, clip in ipairs(part:clips()) do
     local c = clip:get() as types.Clip
@@ -1475,57 +1522,161 @@ local function export_part(
   return out, last, played
 end
 
---- The modifiers that the last export played as if they were off, as one
---- line, or nil: ``riff: modifier 2: `arp` has not run yet, exported
---- without it``.
-function M.waits_text(): string
-  local lost = M.last_export
-  if not lost or #lost.waits == 0 then
-    return nil
+--- Add to `lost.losses` what MIDI 1.0 rounded or left out in the last
+--- export: MIDI 1.0 has 960 ticks to a beat here, values of 7 bits (14
+--- for the pitch bend), no controllers of one note but its pressure, and
+--- keys that are major or minor only.
+local function rounding_losses(lost: M.Lost)
+  local function add(level: formats.LossLevel, n: integer, one: string, many: string, why: string)
+    if n > 0 then
+      lost.losses[#lost.losses + 1] = {
+        level = level, group = "MIDI 1.0", what = string.format("%d %s", n, n == 1 and one or many), why = why
+      }
+    end
   end
-  local out: {string} = {}
-  for _, why in ipairs(lost.waits) do
-    out[#out + 1] = why .. ", exported without it"
-  end
-  return table.concat(out, "; ")
+  add("info", lost.times, "note time", "note times", "rounded to a tick (960 to a beat)")
+  add("info", lost.values, "controller value", "controller values", "rounded to 7 bits")
+  add(
+    "warning",
+    lost.dropped,
+    "move of a controller of one note or of an RPN/NRPN",
+    "moves of controllers of one note or of RPN/NRPN",
+    "MIDI 1.0 has no event for it"
+  )
+  add("warning", lost.keys, "key change", "key changes", "a key signature is major or minor only")
 end
 
---- What the last export could not keep, as one line, or nil: MIDI 1.0
---- has 960 ticks to a beat here, values of 7 bits (14 for the pitch
---- bend), and no controllers of one note but its pressure.
-function M.lost_text(): string
-  local lost = M.last_export
-  local out: {string} = {}
-  if not lost then
+--- The keys that the song writes, in order of time: at the start and at
+--- each beat where a written key starts or ends (the key of the project,
+--- a key change, the start or the end of a region with a key), the key
+--- that paw gives there (`paw.harmony.key`). Each key is spelled as it
+--- was written. A key that paw only reads from the notes is not written.
+local function written_keys(): {types.KeyChange}
+  local p = api.project_get()
+  local given = api.project_get as function(string): {types.KeyChange}
+  local changes = given("key_changes") or {}
+  local regions: {types.Region} = {}
+  local cut: {number: boolean} = {[0] = true}
+  for _, k in ipairs(changes) do
+    cut[k.beat] = true
+  end
+  for _, r in ipairs(p.regions or {}) do
+    if r.key then
+      regions[#regions + 1] = r
+      cut[r.beat], cut[r.beat + r.length] = true, true
+    end
+  end
+  local beats: {number} = {}
+  for beat in pairs(cut) do
+    beats[#beats + 1] = beat
+  end
+  table.sort(beats)
+  local harmony = paw.harmony
+  local function spelled(beat: number): string
+    local key = harmony.key(beat)
+    local written: {string} = {p.key}
+    for _, k in ipairs(changes) do
+      if k.beat <= beat + 1e-9 then
+        written[#written + 1] = k.key
+      end
+    end
+    for _, r in ipairs(regions) do
+      if r.beat <= beat + 1e-9 and beat < r.beat + r.length - 1e-9 then
+        written[#written + 1] = r.key
+      end
+    end
+    for i = #written, 1, -1 do
+      local ok, k = pcall(harmony.parse_key, written[i])
+      if ok and k.root == key.root and k.scale == key.scale then
+        return written[i]
+      end
+    end
     return nil
   end
-  if lost.times > 0 then
-    out[#out + 1] = string.format("rounded %d note time%s to a tick", lost.times, lost.times == 1 and "" or "s")
+  local keys: {types.KeyChange} = {}
+  for _, beat in ipairs(beats) do
+    local key = spelled(beat)
+    local last = keys[#keys]
+    if key and (not last or last.key ~= key) then
+      keys[#keys + 1] = {beat = beat, key = key}
+    end
   end
-  if lost.values > 0 then
-    out[#out + 1] = string.format(
-      "rounded %d controller value%s to 7 bits", lost.values, lost.values == 1 and "" or "s"
-    )
-  end
-  if lost.dropped > 0 then
-    out[#out + 1] = string.format(
-      "left out %d move%s of a controller of one note or of an RPN/NRPN", lost.dropped, lost.dropped == 1 and "" or "s"
-    )
-  end
-  if lost.keys > 0 then
-    out[#out + 1] = string.format(
-      "left out %d key change%s that is not major or minor", lost.keys, lost.keys == 1 and "" or "s"
-    )
-  end
-
-  return #out > 0 and table.concat(out, ", ") or nil
+  return keys
 end
 
---- Write a format 1 MIDI file with the tempo map, time signatures, key
---- changes and the marks of the song (a mark of `kind=cue` as a cue
---- point). It contains the whole project, `opts.parts` (parts or ids), or
---- only `opts.clips` (ids), with one track of the file for each part that
---- has notes or moves. `opts.from` and `opts.to` keep the notes and moves
+--- The marks of the song (a mark of `kind=cue` as a cue point), and the
+--- start of each region (a section of the song) with its name, in order
+--- of time.
+local function song_markers(): {M.Text}
+  local out: {M.Text} = {}
+  for _, m in ipairs(paw.marks.list({nest = 0}) as {types.Mark}) do
+    local text = m.name or m.letter
+    if text then
+      out[#out + 1] = {tick = m.beat * EXPORT_PPQ, text = text, cue = m.kind == "cue" or nil}
+    end
+  end
+  for _, r in ipairs(api.project_get().regions or {}) do
+    if r.name and r.name ~= "" then
+      out[#out + 1] = {tick = r.beat * EXPORT_PPQ, text = r.name}
+    end
+  end
+  table.sort(out, function(a: M.Text, b: M.Text): boolean return a.tick < b.tick end)
+  return out
+end
+
+--- Add to `losses` the devices of a part that the file has: a MIDI file
+--- holds notes, and no sound.
+local function left_out_devices(part: objects.Part, losses: {formats.Loss})
+  local names: {string} = {}
+  for _, device in ipairs(part:devices() as {Device}) do
+    names[#names + 1] = device.name or device.kind
+  end
+  if #names > 0 then
+    losses[#losses + 1] = {
+      level = "info",
+      group = "Devices (a MIDI file holds notes, and no sound)",
+      what = part.name as string .. ": " .. table.concat(names, ", "),
+      why = "not written, a MIDI file holds no sound",
+      part = part.id as integer,
+    }
+  end
+end
+
+--- Add to `losses` the audio clips and the blocks of subprojects of a
+--- part in the time of the export: a MIDI file has no place for them.
+local function left_out_clips(part: objects.Part, opts: M.ExportOptions, losses: {formats.Loss})
+  local audio, blocks = 0, 0
+  for _, clip in ipairs(part:clips()) do
+    local c = clip:get() as types.Clip
+    local inside = c.start < (opts.to or math.huge) and c.start + c.length > (opts.from or -math.huge)
+    if inside and not c.muted and c.kind == "audio" then
+      audio = audio + 1
+    elseif inside and not c.muted and c.kind == "nest" then
+      blocks = blocks + 1
+    end
+  end
+  local function add(count: integer, what: string)
+    if count > 0 then
+      losses[#losses + 1] = {
+        level = "warning",
+        group = "Audio and subprojects (a MIDI file holds notes only)",
+        what = string.format("%s: %d %s%s", part.name as string, count, what, count == 1 and "" or "s"),
+        why = "not written, a MIDI file holds notes only",
+        part = part.id as integer,
+      }
+    end
+  end
+  add(audio, "audio clip")
+  add(blocks, "block of a subproject")
+end
+
+--- Write a format 1 MIDI file with the tempo map, time signatures, the
+--- keys of the song (`written_keys`), and the marks and the starts of the
+--- regions of the song (a mark of `kind=cue` as a cue point). Each part
+--- plays on a channel of its own, and drums on channel 10. It contains
+--- the whole project, `opts.parts` (parts or ids), or only `opts.clips`
+--- (ids), with one track of the file for each part that has notes or
+--- moves. `opts.from` and `opts.to` keep the notes and moves
 --- that start in that time, at their place in the song. Each part with
 --- an attribute map gets the keyswitches, controllers and programs that
 --- the map sends its instrument, as `paw.midifile.keyswitched` writes
@@ -1559,21 +1710,35 @@ function M.export(path: string, opts?: M.ExportOptions): integer
   }
   local notes = 0
   local last: number = 0
-  local lost: M.Lost = {times = 0, values = 0, dropped = 0, keys = 0, waits = {}}
+  local lost: M.Lost = {times = 0, values = 0, dropped = 0, keys = 0, losses = {}}
   M.last_export = lost
+  local channels, shared = channel_plan(parts, only)
   for _, part in ipairs(parts) do
-    local t, ends, played = export_part(part, opts, only, lost)
+    local channel = channels[part.id as integer] or 0
+    local t, ends, played = export_part(part, channel, opts, only, lost)
     if #t.notes > 0 or #t.controls > 0 then
       file.tracks[#file.tracks + 1] = t
       notes, last = notes + played, math.max(last, ends)
+      left_out_devices(part, lost.losses)
     end
+    if not only then
+      left_out_clips(part, opts, lost.losses)
+    end
+  end
+  for _, part in ipairs(shared) do
+    lost.losses[#lost.losses + 1] = {
+      level = "info",
+      group = "Parts that share a channel (a MIDI file has 16)",
+      what = string.format("%s: channel %d", part.name as string, channels[part.id as integer] + 1),
+      why = "shared with another part, a MIDI file has 16 channels",
+      part = part.id as integer,
+    }
   end
   file.tempos = export_tempos(last)
   for _, s in ipairs(paw.tempo.signatures()) do
     file.signatures[#file.signatures + 1] = {tick = s.beat * EXPORT_PPQ, num = s.num, den = s.den}
   end
-  local given = api.project_get as function(string): {types.KeyChange}
-  for _, k in ipairs(given("key_changes") or {}) do
+  for _, k in ipairs(written_keys()) do
     local sharps, minor = key_signature_of(k.key)
     if sharps then
       file.keys[#file.keys + 1] = {tick = k.beat * EXPORT_PPQ, sharps = sharps, minor = minor}
@@ -1581,12 +1746,8 @@ function M.export(path: string, opts?: M.ExportOptions): integer
       lost.keys = lost.keys + 1
     end
   end
-  for _, m in ipairs(paw.marks.list({nest = 0}) as {types.Mark}) do
-    local text = m.name or m.letter
-    if text then
-      file.markers[#file.markers + 1] = {tick = m.beat * EXPORT_PPQ, text = text, cue = m.kind == "cue" or nil}
-    end
-  end
+  file.markers = song_markers()
+  rounding_losses(lost)
   local ok, err = util.write_file(path, M.encode(file))
   if not ok then
     error(err, 0)

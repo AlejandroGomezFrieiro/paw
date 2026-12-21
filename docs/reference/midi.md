@@ -224,7 +224,7 @@ paw opens `.mid`, `.midi`, `.smf` and `.kar` files in format 0, 1 and 2, with an
 | `:import song.mid` | Add the parts of the file to the open project, below the part at the cursor, with the start of the file at the edit cursor, as one undo step. The tempo map of the project does not change. |
 | `:import song.mid tempo=yes` | Do the same, and use the tempo map of the file from the cursor. |
 | `:clip.import riff.mid` | Put all the notes of the file in one clip on the part at the cursor. |
-| `:export song.mid` | Write the project as a format 1 file, with its tempo map, time signatures, key changes and marks. A mark is a marker event (`FF 06`), and a mark of kind `cue` is a cue point (`FF 07`). |
+| `:export song.mid` | Write the project as a format 1 file, with its tempo map, time signatures, the key of the song and its key changes, marks and regions. A mark and the start of a region are marker events (`FF 06`), and a mark of kind `cue` is a cue point (`FF 07`). Each part gets a channel of its own, and a drum part gets channel 10. |
 | `:export clip riff.mid` | Write the clip at the cursor. |
 | `:'<,'>export part.mid` | Write the selected parts. |
 | `:export clip riff.midi2` | Write the clip at the cursor as a MIDI 2 clip file. |

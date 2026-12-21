@@ -283,18 +283,23 @@ The limits page lists what paw does not do, and the known limits of what it does
 - MIDI files:
   - paw does not import sysex, text and copyright events, and SMPTE
     offsets. The message counts them. The project has no place for them.
-  - paw writes a key change as a key signature only when it is a major or
-    minor key. The message counts the other keys that it leaves out.
+  - paw writes a key as a key signature only when it is a major or minor
+    key. The quickfix list counts the other keys that it leaves out. paw
+    writes only the keys that you set, not the keys that it reads from
+    the notes.
   - Lyrics go only on notes of their own part, so a karaoke file with its words in a separate part keeps no words.
   - paw does not import controller moves on a channel or part with no
     notes.
   - A format 1 part that plays on several channels stays one part. Each
     note keeps its channel in `meta.channel`, and paw merges the controls.
   - A melodic part gets no instrument. Only channel 10 gets the drum kit.
-  - `:export` writes only MIDI clips. It writes a looped clip one time, a
-    tempo ramp as steps a sixteenth apart, and every control on the channel
-    of its part. It does not write the bend and controllers of a note
-    (MIDI 2.0).
+  - `:export` writes only MIDI clips, and lists the audio clips, the
+    blocks of subprojects and the devices that it leaves out. It writes a
+    looped clip one time, a tempo ramp as steps a sixteenth apart, and
+    every control on the channel of its part. A MIDI file has 16
+    channels: from the 16th part that is not drums, parts share a
+    channel. It does not write the bend and controllers of a note (MIDI
+    2.0).
 - Cues and the clip launcher:
   - No follow actions (a clip that launches the next clip, or a random
     clip, after some bars).
