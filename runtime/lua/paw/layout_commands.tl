@@ -117,16 +117,10 @@ function C.setup()
   alias("vs", "vsplit")
   command("vnew", split(true, true), {desc = "A new empty window beside this one"})
 
-  --- Close the window, or the float, that has the keyboard. A curve that
-  --- took the place of a view in its window gives the window back instead.
   local function close_window(): boolean
     if ui().float then
       ui().close()
       return true
-    end
-    local win = M.current()
-    if win and win.view == "curve" and win.alt and win.alt.view ~= "curve" then
-      return M.alternate(win) ~= nil
     end
     -- A view in a window of the graphical frontend closes with it.
     local u = ui()
