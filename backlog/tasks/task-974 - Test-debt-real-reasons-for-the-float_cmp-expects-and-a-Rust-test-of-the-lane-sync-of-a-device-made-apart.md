@@ -3,10 +3,10 @@ id: TASK-974
 title: >-
   Test debt: real reasons for the float_cmp expects, and a Rust test of the lane
   sync of a device made apart
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-21T03:27:00Z'
-updated_date: '2026-12-21T03:30:00Z'
+updated_date: '2026-12-21T17:26:00Z'
 labels:
   - agent:worker
   - tests
@@ -44,3 +44,9 @@ Do not turn a test into a weaker one: a tolerance must still fail when the value
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge 102106479b845b (2026-12-21), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
