@@ -1,10 +1,10 @@
 ---
 id: TASK-958
 title: Each writer lists what it leaves out in the quickfix list
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-20T11:29:00Z'
-updated_date: '2026-12-20T19:17:00Z'
+updated_date: '2026-12-21T03:28:00Z'
 labels:
   - agent:builder
   - render
@@ -37,4 +37,6 @@ Step 11 of backlog/docs/designs/silent-renders.md (ADR 0229), not done in the re
 
 <!-- SECTION:NOTES:BEGIN -->
 Built in TASK-969 (wave 3; moved from 965 when the symphonic review came).
+
+Merged inside TASK-969: commit a6c36a98899371 (Each writer lists what it leaves out in the quickfix list) and the merge of TASK-969 on main. Writers give paw.formats.Loss records, the quickfix list keeps them, step 12 (VST3 in the RPP) is in the same merge. Set Done by the product owner pass.
 <!-- SECTION:NOTES:END -->

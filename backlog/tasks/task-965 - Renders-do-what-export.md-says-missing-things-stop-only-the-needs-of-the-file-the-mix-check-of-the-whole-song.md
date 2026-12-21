@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-12-20T18:45:00Z'
-updated_date: '2026-12-21T03:21:00Z'
+updated_date: '2026-12-21T03:28:00Z'
 labels:
   - agent:builder
   - render
@@ -46,4 +46,6 @@ Area: render needs and export (session render code, export.tl), mixdiag, the fre
 
 <!-- SECTION:NOTES:BEGIN -->
 On main in merge 1528edfd6ca6f8 (2026-12-21), set Done by tools/board-sync.sh.
+
+Follow-ups: TASK-973 (repeatable renders, utau engine errors and stall). GIFs: TASK-975.
 <!-- SECTION:NOTES:END -->

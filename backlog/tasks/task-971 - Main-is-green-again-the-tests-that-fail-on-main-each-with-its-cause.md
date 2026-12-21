@@ -4,7 +4,7 @@ title: 'Main is green again: the tests that fail on main, each with its cause'
 status: Done
 assignee: []
 created_date: '2026-12-20T21:11:00Z'
-updated_date: '2026-12-21T03:22:00Z'
+updated_date: '2026-12-21T03:28:00Z'
 labels:
   - agent:worker
   - tests
@@ -49,4 +49,6 @@ Run the named tests only, and say for each: the cause, and the fix in the code o
 
 <!-- SECTION:NOTES:BEGIN -->
 Merged in the wave 3 integration tree (fast-forward, so no merge subject). Follow-up of the review: float_cmp expects in test code need real reasons later.
+
+Follow-ups: the float_cmp expects with the reason 'debt' and the Rust test of the lane sync are TASK-974. The inspector heading question is an owner question.
 <!-- SECTION:NOTES:END -->

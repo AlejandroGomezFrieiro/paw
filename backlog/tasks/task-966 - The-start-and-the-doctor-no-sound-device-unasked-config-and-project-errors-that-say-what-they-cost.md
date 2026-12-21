@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-12-20T18:45:00Z'
-updated_date: '2026-12-21T03:21:00Z'
+updated_date: '2026-12-21T03:28:00Z'
 labels:
   - agent:builder
   - ux
@@ -45,4 +45,6 @@ Area: crates/paw-tui (the CLI, the doctor command, paw ctl), extensions/doctor, 
 
 <!-- SECTION:NOTES:BEGIN -->
 On main in merge d969559909a2c1 (2026-12-21), set Done by tools/board-sync.sh.
+
+Follow-up: tui-doctor GIF in TASK-975. Owner question open: a plain paw start opens the default input.
 <!-- SECTION:NOTES:END -->

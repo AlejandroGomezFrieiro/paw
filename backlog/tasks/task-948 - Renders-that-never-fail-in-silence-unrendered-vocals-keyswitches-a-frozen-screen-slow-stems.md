@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-19T13:46:00Z'
-updated_date: '2026-12-19T15:15:00Z'
+updated_date: '2026-12-21T03:28:00Z'
 labels:
   - agent:builder
   - render
@@ -50,4 +50,6 @@ Symphonic review (second reviewer, the symphonic review (review.md of the eval f
 9. [B11] paw.api.measure band share is in dB while the README says a share: one of them is wrong.
 
 Design done and accepted 2026-12-19: backlog/docs/designs/silent-renders.md. Build tickets come from part 5 of the page when the owner says go.
+
+After wave 3: item 1 (an export waits for utau clips, warns for silent parts) and item 5 part 2 (render.before errors) are in TASK-965 (merge on main). Item 2 and 3 (keyswitches reach the plugin; the MODO map) are in TASK-967. Left: item 4 (the screen of an export never freezes, Esc asks) and the stems cost of item 5 (settle once per export): check them on main before work; TASK-973 holds repeatable renders and the utau engine.
 <!-- SECTION:NOTES:END -->

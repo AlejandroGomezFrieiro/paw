@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-19T13:46:00Z'
-updated_date: '2026-12-19T15:15:00Z'
+updated_date: '2026-12-21T03:28:00Z'
 labels:
   - agent:builder
   - sections
@@ -52,4 +52,6 @@ Symphonic review (second reviewer, the symphonic review (review.md of the eval f
 10. utau: the engine ships under the name the docs give; an English part gets an English phonemizer by default; the CUDA DETECTOR line is not an error.
 
 Design done and accepted 2026-12-19: backlog/docs/designs/sections-tempo-utau.md. Build tickets come from part 5 of the page when the owner says go.
+
+After wave 3: TASK-964 fixed the section length by its own meter and the second region of one name on conversion; TASK-965 fixed the language warning of item 4 (one warning per part with the command). Left: items 1, 2, 3 (a section moves with its tempo, meter and key; :tempo.move; remove a key change), 4 (the per-note phonemizer sings), 5, 6 and 7. TASK-946 (in progress) covers non-ASCII lyrics.
 <!-- SECTION:NOTES:END -->

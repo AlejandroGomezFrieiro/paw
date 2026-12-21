@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-19T13:46:00Z'
-updated_date: '2026-12-20T18:45:00Z'
+updated_date: '2026-12-21T03:28:00Z'
 labels:
   - agent:builder
   - ui
@@ -55,4 +55,6 @@ Symphonic review (second reviewer, the symphonic review (review.md of the eval f
 Design done and accepted 2026-12-19: backlog/docs/designs/feedback-and-keys.md. Build tickets come from part 5 of the page when the owner says go.
 
 Item 6 (MODO repaint) is built in TASK-967 (wave 3). Items 1-5 and 7 were built in waves 1 and 2 (955, 959); review-4 checks them.
+
+After wave 3: item 6 (the repaint of MODO BASS 2) was in TASK-967 step 4. Item 3 is partly done: TASK-964 made :volume, :pan, region plans and :s say what they did. Item 7 partly: TASK-941 (in progress) and TASK-964 (the status line shows the cursor of the view with focus). Left: items 1, 2, 4, 5 and the rest of 3 (gc over a motion, <A-j>, \SH, the message after u).
 <!-- SECTION:NOTES:END -->

@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-12-20T18:45:00Z'
-updated_date: '2026-12-21T03:21:00Z'
+updated_date: '2026-12-21T03:28:00Z'
 labels:
   - agent:builder
   - plugins
@@ -46,4 +46,6 @@ Safety: never touch ~/.wine or another Wine prefix of the owner; each plugin run
 
 <!-- SECTION:NOTES:BEGIN -->
 On main in merge 176e62802be21a (2026-12-21), set Done by tools/board-sync.sh.
+
+Follow-ups: TASK-972 (plugin file replaced while loaded, state with no sign, chased controllers of keyswitches). GIFs: TASK-975.
 <!-- SECTION:NOTES:END -->

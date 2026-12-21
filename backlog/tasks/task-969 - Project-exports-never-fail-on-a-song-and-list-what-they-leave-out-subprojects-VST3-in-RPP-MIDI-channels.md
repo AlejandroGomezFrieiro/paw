@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-12-20T19:17:00Z'
-updated_date: '2026-12-21T03:21:00Z'
+updated_date: '2026-12-21T03:28:00Z'
 labels:
   - agent:builder
   - interop
@@ -44,4 +44,6 @@ Area: extensions/interop (RPP, DAWproject, MIDI writers), paw.formats, the quick
 
 <!-- SECTION:NOTES:BEGIN -->
 On main in merge 3129bd713344f2 (2026-12-21), set Done by tools/board-sync.sh.
+
+Follow-ups: tui-rpp GIF in TASK-975; subproject blocks in the batch and shorter loss reasons in TASK-973.
 <!-- SECTION:NOTES:END -->
