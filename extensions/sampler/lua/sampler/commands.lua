@@ -60,8 +60,19 @@ local function load_failed(device, path)
   paw.notify("sampler: " .. name .. " loads in the background")
 end
 
+--- The instrument file that each sampler which still loads takes when it is
+--- ready: `{ path, step }`, `step` the undo step of the action that asked.
+local waiting = {}
+
 local function load(device, path)
-  if api.device_get(device, "status") == "failed" then return load_failed(device, path) end
+  local status = api.device_get(device, "status")
+  if status == "failed" then return load_failed(device, path) end
+  if status == "loading" then
+    local asked = { path = path }
+    waiting[device] = asked
+    paw.defer(function() asked.step = api.undo_current() end, 0)
+    return paw.notify("sampler: " .. path:match("([^/]+)$") .. " loads when the sampler is ready")
+  end
   local d, err = sampler.load(device, path)
   if not d then return paw.notify("sampler: " .. tostring(err), "error") end
   loaded(d)
@@ -104,6 +115,7 @@ function sampler.pick(part_id, query)
     -- Reading a library takes a moment: wait a little longer before trying one.
     audition_delay = function(_, ms) return ms * 2 end,
     audition = function(i)
+      if api.device_get(device, "status") == "loading" then return i.name .. " · the sampler is not ready yet" end
       local d, err = paw.audition.try(function() return sampler.load(device, i.path) end)
       if not d then return i.name .. " · " .. tostring(err) end
       paw.audition.phrase(part_id, sampler.phrase(d), { length = 4, label = d.name })
@@ -221,11 +233,27 @@ paw.qf.source("sampler", function()
   return out
 end)
 
+--- Give a sampler that has loaded, or failed to, the file that waits for
+--- it, as a part of the step that asked when nothing else came after it.
+local function load_waiting(id)
+  local asked = waiting[id]
+  if not asked then return false end
+  waiting[id] = nil
+  if asked.step and asked.step == api.undo_current() then api.undo_join(asked.step) end
+  load(id, asked.path)
+  return true
+end
+
+paw.on("device.stopped", function(e)
+  if e and waiting[e.id] then load_waiting(e.id) end
+end)
+
 paw.on("device.ready", function(e)
   local id = e and e.id
   local ok, d = pcall(api.device_get, id)
   if not ok or d.kind ~= sampler.KIND then return end
   paw.qf.changed("sampler")
+  if load_waiting(id) then return end
   local described = sampler.describe(id)
   if described and described.silent then
     paw.notify(

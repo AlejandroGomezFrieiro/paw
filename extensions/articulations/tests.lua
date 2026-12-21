@@ -663,6 +663,52 @@ test("articulations: linked controllers are one lane, written through their curv
   paw.ui.hide("curve")
 end)
 
+test(
+  "articulations: K gives the key number that the part sends, and names a user map that hides a bundled one",
+  function()
+    local _, _, roll = strings()
+    paw.ui.focus("pianoroll")
+    local config = api.env().config_dir .. "/articulations"
+    local mine = config .. "/violin-section.art.toml"
+    os.execute("mkdir -p '" .. config .. "'")
+    T.after(function()
+      os.remove(mine)
+      art.maps.forget()
+    end)
+    local function said()
+      local text = {}
+      for i, l in ipairs(roll:describe()) do
+        text[i] = type(l) == "table" and l.text or l
+      end
+      return table.concat(text, "\n")
+    end
+    local rows = {
+      { middle_c = "C3", sent = "sent as ks=E1 (ks=E0 in the map), key 28" },
+      { middle_c = "C4", sent = "sent as ks=E0, key 16" },
+    }
+    for _, row in ipairs(rows) do
+      T.write_file(
+        mine,
+        'format = 1\nmiddle_c = "'
+          .. row.middle_c
+          .. '"\n[art]\nsustain = { m2 = "10.0", out = "ks=C0" }\npizzicato = { m2 = "11.A", out = "ks=E0" }\n'
+      )
+      art.maps.forget()
+      keys(":art.map violin-section<CR>")
+      local told = paw.ui.message.text
+      keys(":art pizzicato<CR>")
+      local text = said()
+      eq(text:find(row.sent, 1, true) ~= nil, true, row.middle_c .. ": " .. text)
+      local hides = "violin-section.art.toml hides the bundled "
+      eq(told:find(hides, 1, true) ~= nil, true, ":art.map says it: " .. told)
+      eq(text:find(hides, 1, true) ~= nil, true, "K says it: " .. text)
+    end
+    keys(":checkhealth articulations<CR>")
+    local screen = T.screen(200, 40)
+    eq(screen:find("hides the bundled", 1, true) ~= nil, true, "the health check says it:\n" .. screen)
+  end
+)
+
 test("articulations: K on a note says its articulation and how it is sent", function()
   local _, _, roll = strings()
   paw.ui.focus("pianoroll")

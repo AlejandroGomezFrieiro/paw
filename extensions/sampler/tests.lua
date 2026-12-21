@@ -302,6 +302,24 @@ test("sampler: :sampler.info names the controllers that the instrument follows",
   end
 end)
 
+test("sampler: :sampler.part with a file loads it once the sampler is ready, as one step", function()
+  local s = load()
+  if not s.available() then return "the sampler plugin is not on the plugin path" end
+  local dir = fixture_dir()
+  if not dir then return "extensions/sampler/bin/paw-sampler is not built" end
+  fresh()
+  local apart = api.load_apart(true)
+  T.after(function() api.load_apart(apart) end)
+  local parts = #paw.parts()
+  T.keys(":sampler.part " .. dir .. "/basic.sfz<CR>")
+  local device = s.device_of(paw.parts()[#paw.parts()].id)
+  eq(api.device_get(device).status, "loading", "the sampler is not ready when the command runs")
+  T.until_(function() return (s.describe(device) or {}).name == "basic" end, "the file to load")
+  eq(paw.ui.message.text:find("sampler: basic", 1, true), 1, "it says what loaded: " .. paw.ui.message.text)
+  T.keys("u")
+  eq(#paw.parts(), parts, "one undo takes back the part and its instrument")
+end)
+
 test("sampler: an instrument file that is gone at open fails the device until it is back", function()
   local part, device = sampler_part("basic.sfz")
   if not part then return device end

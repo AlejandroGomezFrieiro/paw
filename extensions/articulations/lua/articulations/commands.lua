@@ -138,6 +138,8 @@ command("art.map", function(ctx)
   maps.forget()
   local map = art.bind(part, which ~= "" and which or nil)
   local said = string.format("%s: %d articulations, %s by default", map.name, #map.arts, map.by_id[map.default].name)
+  local hides = maps.hides(map.file)
+  if hides then said = said .. "; " .. hides end
   local unchecked = maps.unchecked(map)
   paw.notify(unchecked and (said .. "; the map is " .. unchecked) or said, unchecked and "warn" or nil)
 end, {
@@ -168,6 +170,8 @@ command("art.maps", function()
       f.kind,
       map and (map.name .. " · " .. #map.arts .. " articulations") or ("error: " .. tostring(err))
     )
+    local hides = maps.hides(f.file)
+    if hides then lines[#lines + 1] = "      " .. hides end
   end
   if #lines == 2 then
     lines[#lines + 1] = "  none yet: put .art.toml files in " .. api.env().config_dir .. "/articulations"

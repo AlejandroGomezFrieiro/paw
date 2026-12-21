@@ -152,13 +152,34 @@ roll.band("articulations", 10, {
   end,
 })
 
+--- What the part sends for the articulation `a`: the line of its downgrade
+--- map (in paw's key names), and ", key N" for the keyswitches in that line.
+local function sent_of(part, a)
+  local sends = art.attr_map(part)
+  local entry = sends and sends.arts and sends.arts[a.code]
+  if type(entry) == "table" then entry = entry.out end
+  local out = entry or a.send or a.out
+  local keys = {}
+  for _, e in ipairs(art.maps.events(out) or {}) do
+    if e.type == "note" or e.type == "hold" then keys[#keys + 1] = e.key end
+  end
+  if #keys == 0 then return out, "" end
+  return out, (#keys == 1 and ", key " or ", keys ") .. table.concat(keys, " ")
+end
+
 --- The lines of `K` that say the articulation a note plays on a part with
 --- `map`; nil to leave it to the roll's own line.
 local function articulation_lines(note, part, map)
   local attr = art.attr_of(note)
   if not attr then
     local d = art.default_of(part, map)
-    local lines = { "  articulation  none: the part's default plays, " .. (d and d.name or "?"), articulation = true }
+    local sent = ""
+    if d then
+      local send, numbers = sent_of(part, d)
+      if numbers ~= "" then sent = ", sent as " .. send .. numbers end
+    end
+    local lines =
+      { "  articulation  none: the part's default plays, " .. (d and d.name or "?") .. sent, articulation = true }
     local delay = d and d.delay or map.delay
     if delay then lines[2] = "  delay         " .. art.maps.delay_text(delay) end
     return lines
@@ -169,11 +190,12 @@ local function articulation_lines(note, part, map)
   end
   -- As the map writes it; in paw's key names too when they differ (a map
   -- whose `middle_c` is C3, a part whose keyswitches are shifted).
-  local send = a.send or a.out
+  local send, numbers = sent_of(part, a)
   local sent = a.out ~= "" and ", sent as " .. a.out or ""
   if send ~= "" and send ~= a.out then
     sent = a.out ~= "" and (", sent as " .. send .. " (" .. a.out .. " in the map)") or (", sent as " .. send)
   end
+  sent = sent .. numbers
   local how = exact and "" or ", played as " .. a.name .. " (" .. a.code .. ") by M2-123's fallback"
   local lines = {
     "  articulation  " .. (exact and a.name .. " (" .. a.code .. ")" or m2.describe(attr)) .. how .. sent,
@@ -194,6 +216,8 @@ roll.describer("articulations", function(note, portion)
   local lines = articulation_lines(note, part, map)
   local sounds = map.sounds and note.pitch + map.sounds
   if sounds and sounds >= 0 and sounds <= 127 then lines.heading = "(sounds " .. paw.music.name(sounds) .. ")" end
+  local hides = art.maps.hides(map.file)
+  if hides then lines[#lines + 1] = "  map           " .. hides end
   local unchecked = art.maps.unchecked(map)
   if unchecked then lines[#lines + 1] = "  map           " .. map.name .. ", " .. unchecked end
   return lines

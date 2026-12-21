@@ -439,3 +439,20 @@ test(
     paw.state["pick.audition.zz uifix"] = nil
   end
 )
+
+T.test("the device picker names a plugin file that did not load, with the reason", function()
+  T.start()
+  local dir = T.scratch .. "/broken-plugins"
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(dir .. "/Guitarcatcher.vst3", "not a plugin")
+  paw.add_part({ name = "Keys" })
+  paw.plugins.add_dir(dir, "stubs")
+  T.after(function() paw.plugins.remove_dir(dir) end)
+  T.keys("<Space>daGuitarcatcher")
+  T.until_(function() return #paw.pick.state().lines == 1 end, "the failed file to be listed")
+  local line = paw.pick.state().lines[1]
+  assert(line:find("Guitarcatcher.*vst3 did not load: %S"), line)
+  T.keys("<CR>")
+  assert(paw.ui.message.text:find("Guitarcatcher did not load: ", 1, true) == 1, paw.ui.message.text)
+  eq(#paw.parts()[#paw.parts()]:devices(), 0, "no device is added")
+end)
