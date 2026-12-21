@@ -583,6 +583,29 @@ test(":export writes the project as a format 1 MIDI file with its tempo map, and
   eq(#f.tracks, 2, "a clip alone")
 end)
 
+test("the keys of regions that touch, and of a region at the start, win over the key in force there", function()
+  start()
+  paw
+    .add_part({ name = "Keys" })
+    :add_clip({ start = 0, length = 12, notes = { { pitch = 60, start = 0, length = 1 } } })
+  paw.harmony.set_key("D minor")
+  paw.harmony.set_key("E minor", 6)
+  paw.regions.add(0, 4, "Intro", { key = "G major" })
+  paw.regions.add(4, 4, "Verse", { key = "F major" })
+  local path = T.scratch .. "/touching-keys.mid"
+  smf.export(path)
+  local f = assert(smf.read(path))
+  local keys = {}
+  for _, k in ipairs(f.keys) do
+    keys[#keys + 1] = k.tick / f.ppq .. ":" .. k.sharps .. ":" .. tostring(k.minor)
+  end
+  eq(
+    table.concat(keys, " "),
+    "0:1:false 4:-1:false 8:1:true",
+    "G major from the start, F major where Intro ends, then the key change that Verse held back"
+  )
+end)
+
 test(
   ":export of a song puts each part on a channel of its own and drums on 10, with the keys and sections of the song",
   function()

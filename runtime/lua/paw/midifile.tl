@@ -1544,45 +1544,78 @@ end
 --- The keys that the song writes, in order of time: the key of the
 --- project from the start, its key changes, and the key of each region
 --- that has one over its time. At the end of such a region, the key in
---- force there comes back.
+--- force there comes back: the key of a region that holds that beat,
+--- else the last key change, else the key of the project. At one beat a
+--- region that starts wins over a region that ends, which wins over a key
+--- change, which wins over the key of the project. A key change inside a
+--- region with a key does not sound there.
 local function written_keys(): {types.KeyChange}
   local p = api.project_get()
   local given = api.project_get as function(string): {types.KeyChange}
   local changes = given("key_changes") or {}
-  table.sort(changes, function(a: types.KeyChange, b: types.KeyChange): boolean return a.beat < b.beat end)
-  local function changed_at(beat: number): string
-    local key = p.key
+  local regions: {types.Region} = {}
+  for _, r in ipairs(p.regions or {}) do
+    if r.key then
+      regions[#regions + 1] = r
+    end
+  end
+  local function key_at(beat: number): string
+    for _, r in ipairs(regions) do
+      if r.beat <= beat + 1e-9 and beat < r.beat + r.length - 1e-9 then
+        return r.key
+      end
+    end
+    local key, at = p.key, -math.huge
     for _, k in ipairs(changes) do
-      if k.beat <= beat + 1e-9 then
-        key = k.key
+      if k.beat <= beat + 1e-9 and k.beat >= at then
+        key, at = k.key, k.beat
       end
     end
     return key
   end
-  local out: {types.KeyChange} = {}
-  if p.key then
-    out[1] = {beat = 0, key = p.key}
+  local record Ranked
+    beat: number
+    key: string
+    rank: integer
+    order: integer
   end
-  for _, k in ipairs(changes) do
-    out[#out + 1] = k
-  end
-  for _, r in ipairs(p.regions or {}) do
-    if r.key then
-      out[#out + 1] = {beat = r.beat, key = r.key}
-      local after = changed_at(r.beat + r.length)
-      if after then
-        out[#out + 1] = {beat = r.beat + r.length, key = after}
-      end
+  local out: {Ranked} = {}
+  local function add(beat: number, key: string, rank: integer)
+    if key then
+      out[#out + 1] = {beat = beat, key = key, rank = rank, order = #out + 1}
     end
   end
-  table.sort(out, function(a: types.KeyChange, b: types.KeyChange): boolean return a.beat < b.beat end)
+  add(0, p.key, 1)
+  for _, k in ipairs(changes) do
+    add(k.beat, key_at(k.beat), 2)
+  end
+  for _, r in ipairs(regions) do
+    add(r.beat + r.length, key_at(r.beat + r.length), 3)
+    add(r.beat, r.key, 4)
+  end
+  table.sort(
+    out,
+    function(x: Ranked, y: Ranked): boolean
+      if math.abs(x.beat - y.beat) >= 1e-9 then
+        return x.beat < y.beat
+      end
+      if x.rank ~= y.rank then
+        return x.rank < y.rank
+      end
+      return x.order < y.order
+    end
+  )
   local keys: {types.KeyChange} = {}
   for _, k in ipairs(out) do
     local last = keys[#keys]
     if last and math.abs(last.beat - k.beat) < 1e-9 then
-      keys[#keys] = k
+      keys[#keys] = {beat = k.beat, key = k.key}
+      local before = keys[#keys - 1]
+      if before and before.key == k.key then
+        keys[#keys] = nil
+      end
     elseif not last or last.key ~= k.key then
-      keys[#keys + 1] = k
+      keys[#keys + 1] = {beat = k.beat, key = k.key}
     end
   end
   return keys
