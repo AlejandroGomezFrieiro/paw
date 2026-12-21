@@ -518,6 +518,35 @@ test("interop: both formats write a subproject as the audio of its block, and a 
   end
 end)
 
+test("interop: a DAWproject export that stops halfway removes the audio of its blocks", function()
+  load()
+  T.start()
+  T.keys(":nest.new Toll 1<CR>")
+  local inner = paw.part(paw.scope.parts()[1])
+  inner:add_device("synth", { attack = 0.001, release = 0.01 })
+  inner:add_clip({ start = 0, length = 4, notes = { { pitch = 57, start = 0, length = 3 } } })
+  T.keys("zw")
+  paw.add_part({ name = "After" })
+  paw.flush()
+  local made = {}
+  local tmpname = api.fs_tmpname
+  api.fs_tmpname = function(...)
+    local name = tmpname(...)
+    made[#made + 1] = name
+    return name
+  end
+  local count = #paw.parts()
+  local ok, err = pcall(require("interop.dawproject").export, T.scratch .. "/halfway.dawproject", {
+    progress = function(_, what)
+      if what == string.format("part %d of %d", count, count) then error("stopped", 0) end
+    end,
+  })
+  api.fs_tmpname = tmpname
+  eq({ ok, err }, { false, "stopped" }, "the export stops at its last part")
+  eq(#made, 1, "the block was rendered into a folder first")
+  eq(api.fs_exists(made[1]), false, "and the folder is gone")
+end)
+
 test("rpp: :export puts what the file leaves out in the quickfix list, the errors first, and the list stays", function()
   load()
   local scripts = T.scratch .. "/losses-dev"

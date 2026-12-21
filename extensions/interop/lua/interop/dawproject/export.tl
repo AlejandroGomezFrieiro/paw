@@ -866,8 +866,8 @@ end
 
 --- Build the archive's files for the current project. Returns the list of
 --- { name, data }, the report, the project element and the audio of the
---- blocks of subprojects.
-function M.build(opts?: interop.Options): {zip.Entry}, Report, Element, interop.Blocks
+--- blocks of subprojects (in `blocks` when it is given).
+function M.build(opts?: interop.Options, blocks?: interop.Blocks): {zip.Entry}, Report, Element, interop.Blocks
   opts = opts or {}
   local n = 0
   local ctx: Ctx = {
@@ -883,7 +883,7 @@ function M.build(opts?: interop.Options): {zip.Entry}, Report, Element, interop.
     taken = {},
     plugins = 0,
     embed = opts.embed ~= false,
-    blocks = interop.blocks(opts.embed == false and (opts.path or opts.name) or nil),
+    blocks = blocks or interop.blocks(opts.embed == false and (opts.path or opts.name) or nil),
     progress = opts.progress or function() end,
   }
   local p = api.project_get()
@@ -934,9 +934,16 @@ function M.file(path: string, opts?: interop.Options): interop.Result
   opts = opts or {}
   opts.name = path:match("([^/]+)$") or path
   opts.path = path
-  local files, report, _, blocks = M.build(opts)
-  local written, why = paw.util.write_file(path, paw.zip.write(files))
+  local blocks = interop.blocks(opts.embed == false and path or nil)
+  local ok, files, report = pcall(M.build, opts, blocks) as (boolean, {zip.Entry}, Report)
+  local written, why: boolean, string
+  if ok then
+    written, why = paw.util.write_file(path, paw.zip.write(files))
+  end
   blocks:remove()
+  if not ok then
+    error(files as string, 0)
+  end
   assert(written, why)
   return {report = report, files = files}
 end
