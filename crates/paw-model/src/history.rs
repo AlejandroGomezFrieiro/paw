@@ -46,8 +46,12 @@ pub struct State<T> {
     pub redo: Option<StateId>,
     /// When the state was made, in seconds since the Unix epoch.
     pub time: f64,
-    /// The command that made it, if one did.
+    /// The name that the action gave its change, if it gave one: it names
+    /// the change better than the words of the step.
     pub label: Option<String>,
+    /// The description of the key or the command that made it, if it has
+    /// one: the words of the step name the change better.
+    pub described: Option<String>,
     /// The keys typed for it, if any were.
     pub keys: Option<String>,
     pub name: Option<String>,
@@ -72,6 +76,7 @@ impl<T> State<T> {
             redo: None,
             time,
             label: None,
+            described: None,
             keys: None,
             name: None,
             keep: false,
@@ -87,6 +92,7 @@ impl<T> State<T> {
 #[derive(Clone, Debug, Default)]
 pub struct OpenStep {
     label: Option<String>,
+    described: Option<String>,
     edited: bool,
     keys: Option<String>,
 }
@@ -102,6 +108,7 @@ pub struct History<T> {
     /// Saved while an edit was open: the next state made is the one saved.
     save_pending: bool,
     pending_label: Option<String>,
+    pending_described: Option<String>,
     /// The open step has an edit.
     step_edited: bool,
     pending_keys: Option<String>,
@@ -128,6 +135,7 @@ impl<T: Clone> History<T> {
             saved: None,
             save_pending: false,
             pending_label: None,
+            pending_described: None,
             step_edited: false,
             pending_keys: None,
             weigh: |_, _| 0,
@@ -345,25 +353,41 @@ impl<T: Clone> History<T> {
 
     /// Name the command making the next state. The first one named wins,
     /// so a command that runs others is the one remembered. `None` takes
-    /// back a name given while the step has changed nothing yet, for what
-    /// comes next to name it (`3G` moved the cursor, then `dd` deleted: the
-    /// step is the delete).
+    /// back a name and a description given while the step has changed
+    /// nothing yet, for what comes next to name it (`3G` moved the cursor,
+    /// then `dd` deleted: the step is the delete).
     pub fn label(&mut self, text: Option<String>) {
         match text {
             Some(text) => {
                 self.pending_label.get_or_insert(text);
             }
-            None if !self.step_edited => self.pending_label = None,
+            None if !self.step_edited => {
+                self.pending_label = None;
+                self.pending_described = None;
+            }
             None => {}
         }
     }
 
+    /// Describe the next state by the key or the command that makes it.
+    /// The first description given wins, as for [`History::label`].
+    pub fn describe(&mut self, text: String) {
+        self.pending_described.get_or_insert(text);
+    }
+
     /// Name the place the open step changed (a subproject) before its
-    /// label: `Ballad: add note`, or `Ballad: edit` when nothing named it.
+    /// label, or else its description: `Ballad: add note`, or
+    /// `Ballad: edit` when nothing named or described it.
     pub(crate) fn label_place(&mut self, place: &str) {
-        let label = self.pending_label.take().unwrap_or_else(|| "edit".into());
         let prefix = format!("{place}: ");
-        self.pending_label = Some(if label.starts_with(&prefix) { label } else { prefix + &label });
+        let placed = |text: String| if text.starts_with(&prefix) { text } else { format!("{prefix}{text}") };
+        match (self.pending_label.take(), self.pending_described.take()) {
+            (Some(label), described) => {
+                self.pending_label = Some(placed(label));
+                self.pending_described = described;
+            }
+            (None, described) => self.pending_described = Some(placed(described.unwrap_or_else(|| "edit".into()))),
+        }
     }
 
     /// The open step has made an edit: its name can no longer be taken back.
@@ -379,26 +403,32 @@ impl<T: Clone> History<T> {
     /// The open step has a name or keys: a command or a key of the user
     /// made it, not a change that no one asked for at that moment.
     pub fn step_named(&self) -> bool {
-        self.pending_label.is_some() || self.pending_keys.is_some()
+        self.pending_label.is_some() || self.pending_described.is_some() || self.pending_keys.is_some()
     }
 
     /// The keys and the label of the open step, as a line of the log
     /// names it: `<keys> (<label>)`.
     pub fn open_step_name(&self) -> String {
         let keys = self.pending_keys.as_deref().unwrap_or("no keys");
-        let label = self.pending_label.as_deref().unwrap_or("no label");
+        let label = self.pending_label.as_deref().or(self.pending_described.as_deref()).unwrap_or("no label");
         format!("{keys} ({label})")
     }
 
     /// The name and the keys of the open step, and whether it has an
     /// edit: a dry run keeps them and puts them back.
     pub fn open_step(&self) -> OpenStep {
-        OpenStep { label: self.pending_label.clone(), edited: self.step_edited, keys: self.pending_keys.clone() }
+        OpenStep {
+            label: self.pending_label.clone(),
+            described: self.pending_described.clone(),
+            edited: self.step_edited,
+            keys: self.pending_keys.clone(),
+        }
     }
 
     /// Put back the open step as [`History::open_step`] gave it.
     pub fn set_open_step(&mut self, step: OpenStep) {
         self.pending_label = step.label;
+        self.pending_described = step.described;
         self.step_edited = step.edited;
         self.pending_keys = step.keys;
     }
@@ -406,6 +436,7 @@ impl<T: Clone> History<T> {
     /// Forget the labels gathered for a step that changed nothing.
     pub fn clear_labels(&mut self) {
         self.pending_label = None;
+        self.pending_described = None;
         self.step_edited = false;
         self.pending_keys = None;
     }
@@ -419,6 +450,7 @@ impl<T: Clone> History<T> {
         let parent = self.current;
         let mut state = State::new(id, Some(parent), time, snapshot);
         state.label = self.pending_label.take();
+        state.described = self.pending_described.take();
         state.keys = self.pending_keys.take();
         self.clear_labels();
         self.states.insert(id, state);
@@ -468,9 +500,9 @@ impl<T: Clone> History<T> {
             // one before: only moves that nothing names (a fader dragged
             // in a window, a knob turned on a controller) run together.
             && state.label.is_none()
+            && state.described.is_none()
             && state.keys.is_none()
-            && self.pending_label.is_none()
-            && self.pending_keys.is_none()
+            && !self.step_named()
     }
 
     /// Whether the current state can take a later edit into itself when that

@@ -86,7 +86,7 @@ sessions are in the list of `<Space>fu` and in the undo tree of `extensions/undo
 
 | Path | Holds |
 | --- | --- |
-| `projects/<project>/undo/tree.json` | The states of the undo tree: the parent, the children, the time, the label, the keys, the name and `keep` of each, and which state the project's files are. |
+| `projects/<project>/undo/tree.json` | The states of the undo tree: the parent, the children, the time, the label, the description of the key or command, the keys, the name and `keep` of each, and which state the project's files are. |
 | `projects/<project>/undo/blobs/` | The files of each state, as a save of that state writes them, named by their BLAKE3 hash. States share the files that they did not change, so a state takes about the size of its change. |
 
 - paw writes the undo file after each `:w` of the whole project, on a

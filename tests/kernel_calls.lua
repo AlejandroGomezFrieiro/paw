@@ -3267,11 +3267,11 @@ end
 --- and what the message says. `added` makes a step with no key and no
 --- label first.
 for _, case in ipairs({
-  { "ggdd", "u", 3, "undid Delete" },
-  { "ggdddd", "2u", 3, "undid Delete, Delete" },
-  { "ggddu", "<C-r>", 2, "redid Delete" },
+  { "ggdd", "u", 3, "undid removed the part A" },
+  { "ggdddd", "2u", 3, "undid removed the part B, removed the part A" },
+  { "ggddu", "<C-r>", 2, "redid removed the part A" },
   { "999u", "u", 0, "nothing to undo" },
-  { "ggddu", "3<C-r>", 2, "redid Delete" },
+  { "ggddu", "3<C-r>", 2, "redid removed the part A" },
   { "", "u", 3, "undid added the part D", added = true },
 }) do
   test("u and Ctrl-r run in the kernel and say what they moved: " .. case[1] .. " then " .. case[2], function()

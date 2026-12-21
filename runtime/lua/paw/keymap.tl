@@ -1601,15 +1601,15 @@ end
 
 -- Running mappings --------------------------------------------------------------
 
---- Name the undo step a key makes by its description. A key typed (not
---- one a macro or a mapping plays) first takes back the name of a key
---- before it that changed nothing: `3G` then `dd` is the delete.
+--- Describe the undo step a key makes by its description. A key typed
+--- (not one a macro or a mapping plays) first takes back the name of a
+--- key before it that changed nothing: `3G` then `dd` is the delete.
 local function label(text: string)
   if depth == 0 then
     api.undo_label(nil)
   end
   if text then
-    api.undo_label(text)
+    api.undo_describe(text)
   end
 end
 
@@ -2102,7 +2102,7 @@ local function command_start(key: string): boolean
     local row, col = g.get()
     local reg = region(row, col, row + (n - 1) * (g.down or 1), col, "line")
     if o.map.desc then
-      api.undo_label(o.map.desc)
+      api.undo_describe(o.map.desc)
     end
     remember("[", "]", reg.c0, reg.c1)
     apply_operator(

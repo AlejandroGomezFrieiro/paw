@@ -7057,6 +7057,7 @@ local record schema
     id: integer
     keep: boolean
     keys: string
+    --- The label of the step, else the description of its key or command.
     label: string
     name: string
     parent: integer

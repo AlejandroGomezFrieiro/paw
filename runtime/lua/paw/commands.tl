@@ -223,9 +223,7 @@ function M.run<C is Context>(name: string, args?: Args, ctx?: C): Result
   end
   local c: Context = ctx or {}
   c.args, c.name = args or {}, name
-  -- Names the undo step this command makes, as its description says it;
-  -- the outermost command (or the key that ran it) wins.
-  api.undo_label(M.label(spec))
+  api.undo_describe(M.label(spec))
   -- `name` is what was typed, which may be an alias; `command` is the
   -- command it stands for, which is what a listener usually cares about.
   local command = spec.alias_of or name

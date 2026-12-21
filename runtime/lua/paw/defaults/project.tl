@@ -50,34 +50,20 @@ paw.status.component(
   }
 )
 
---- What made the state the project is in now, as the undo tree names it.
-local function step_name(): string
-  local ok, tree = pcall(api.undo_tree) as (boolean, types.UndoTree)
-  if not ok then
-    return nil
-  end
-  local current = api.undo_current()
-  for _, state in ipairs(tree.states or {}) do
-    if state.id == current then
-      return state.label or state.keys
-    end
-  end
-  return nil
-end
-
 command(
   "undo",
   function(ctx: Context)
     local undone: {string} = {}
     for _ = 1, ctx.count or 1 do
-      local name = step_name()
+      api.undo_checkpoint()
+      local name = api.step_title()
       if not paw.undo() then
         if #undone == 0 then
           return paw.notify("nothing to undo")
         end
         break
       end
-      undone[#undone + 1] = name or "a change"
+      undone[#undone + 1] = name
     end
     paw.notify("undid " .. table.concat(undone, ", "))
   end,
@@ -94,7 +80,7 @@ command(
         end
         break
       end
-      redone[#redone + 1] = step_name() or "a change"
+      redone[#redone + 1] = api.step_title()
     end
     paw.notify("redid " .. table.concat(redone, ", "))
   end,

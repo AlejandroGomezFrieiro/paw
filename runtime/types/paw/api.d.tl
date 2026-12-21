@@ -703,6 +703,7 @@ local record api
    status_line: function(row: types.StatusRowIn, width: integer): types.Line
    status_set: function(row: types.StatusRowIn)
    step: function()
+   step_title: function(id?: integer): string
    step_words: function(from?: integer, to?: integer): {string}
    str_width: function(text: string): integer
    stream_check: function(ty: types.StreamType)
@@ -826,6 +827,7 @@ local record api
    undo_adjust_cancel: function()
    undo_checkpoint: function()
    undo_current: function(): integer
+   undo_describe: function(text: string)
    undo_diff: function(a?: integer, b?: integer): types.UndoDiff
    undo_discard: function(): boolean
    undo_file_open: function(dir: string): types.UndoFileOpen

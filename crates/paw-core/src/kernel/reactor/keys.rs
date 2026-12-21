@@ -313,7 +313,7 @@ impl Reactor<'_> {
                 if source == Source::Typed {
                     session.doc.undo_label(None);
                 }
-                session.doc.undo_label(binding.desc.clone());
+                session.doc.undo_describe(binding.desc.clone());
             }
             if source == Source::Typed {
                 session.doc.undo_keys(typed.typed(key));

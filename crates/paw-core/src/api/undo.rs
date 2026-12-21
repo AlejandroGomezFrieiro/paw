@@ -139,6 +139,19 @@ functions! {
         sh.session.borrow_mut().doc.undo_label(text);
         Ok(())
     }
+    /// Describe the open step by the description of the key or the command
+    /// that makes it. The first description wins. The name that the action
+    /// gives with `undo_label`, else the words of the step, else the
+    /// description names the step to the user.
+    fn undo_describe(_, sh, text: String) -> () {
+        sh.session.borrow_mut().doc.undo_describe(Some(text));
+        Ok(())
+    }
+    /// The name of the step that made state `id` (the current state by
+    /// default), as `u` and `Ctrl-r` say it: the name that its action
+    /// gave, else the words of what it changed, else the description of
+    /// its key or command, else its keys.
+    fn step_title(_, sh, id: Option<StateId>) -> String { sh.session.borrow_mut().step_title(id).lua() }
     /// Put the project back as it was before the last step, so that a
     /// command runs again and its edits take the step's place:
     /// `paw.commands.adjust`. `before` is the state the command started
