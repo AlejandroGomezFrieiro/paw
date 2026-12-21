@@ -579,9 +579,7 @@ end
 
 local function choose(p: Picker)
   choose_item(p)
-  -- What the choice changed is an undo step named by the picker's title,
-  -- unless the choice named it itself.
-  if p.spec.title then api.undo_label(p.spec.title) end
+  if p.spec.title then api.undo_describe(p.spec.title) end
 end
 
 local function cancel(p: Picker)

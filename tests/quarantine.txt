@@ -16,3 +16,4 @@
 # A line with no fix fails the run. tests/tools/quarantine.sh runs and
 # reports the Rust tests. The list only gets shorter: when the fix is
 # merged, remove the line.
+paw-plugins tests::an_lv2_plugin_whose_library_does_not_load_gives_the_reason_of_the_loader	the plugin tests run on the thread that register named

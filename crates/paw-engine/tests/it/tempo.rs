@@ -3,7 +3,6 @@
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_sign_loss, reason = "debt: pay down"))]
-#![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use std::sync::Arc;
 
@@ -68,6 +67,7 @@ fn play(engine: &mut Engine, seconds: f64, block: usize) -> Vec<f32> {
 }
 
 #[test]
+#[expect(clippy::float_cmp, reason = "a click on a half beat has exactly that fraction")]
 fn the_metronome_follows_the_map() {
     let map = song();
     let (mut engine, mut handle) = Engine::new(SR).unwrap();

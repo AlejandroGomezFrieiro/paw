@@ -239,8 +239,6 @@ struct Ctx {
 /// A region at amplitude 0, and the line of the `amplitude` that set it.
 struct Muted {
     line: Option<usize>,
-    /// The controller that scales the amplitude of the region, if one does.
-    scaled_by: Option<u8>,
 }
 
 impl Ctx {
@@ -500,8 +498,14 @@ fn build_region(ctx: &mut Ctx, levels: [&Vec<Written>; 4]) {
         f.keycenter = 60;
     }
     if r.is_muted() {
-        let scaled_by = r.mods.iter().find(|m| m.target == Target::Amplitude).map(|m| m.cc);
-        ctx.muted.push(Muted { line: amplitude_line, scaled_by });
+        // A controller of the amplitude sets the level from silence, so
+        // the base of 0 gives way to the default one: with it the region
+        // would make no sound whatever the controller does.
+        if r.mods.iter().any(|m| m.target == Target::Amplitude) {
+            r.amplitude = 1.0;
+        } else {
+            ctx.muted.push(Muted { line: amplitude_line });
+        }
     }
     ctx.instrument.regions.push(r);
     ctx.switch_ops.push(sw);
@@ -509,21 +513,16 @@ fn build_region(ctx: &mut Ctx, levels: [&Vec<Written>; 4]) {
 }
 
 /// One warning for each `amplitude` opcode that mutes regions, at its line:
-/// with it, the regions make no sound whatever the controllers do.
+/// with no controller of the amplitude, the regions make no sound whatever
+/// the controllers do.
 fn warn_muted(ctx: &mut Ctx) {
     let total = ctx.instrument.regions.len();
     let mut lines: Vec<Option<usize>> = ctx.muted.iter().map(|m| m.line).collect();
     lines.sort_unstable();
     lines.dedup();
     for line in lines {
-        let of_line: Vec<&Muted> = ctx.muted.iter().filter(|m| m.line == line).collect();
-        let count = of_line.len();
-        let text = match of_line.iter().find_map(|m| m.scaled_by) {
-            Some(cc) => format!(
-                "`amplitude=0` mutes {count} of {total} regions at every CC {cc} value: remove `amplitude=0`, and `amplitude_oncc{cc}` alone goes from silence to full"
-            ),
-            None => format!("`amplitude=0` mutes {count} of {total} regions"),
-        };
+        let count = ctx.muted.iter().filter(|m| m.line == line).count();
+        let text = format!("`amplitude=0` mutes {count} of {total} regions");
         let place = line.and_then(|l| ctx.place(l));
         ctx.instrument.warn_at(text, place);
     }
@@ -1098,23 +1097,31 @@ mod tests {
     }
 
     #[test]
-    fn amplitude_zero_is_a_warning_at_its_line() {
+    fn amplitude_zero_with_a_controller_lets_the_controller_set_the_level() {
         let i = parse_text(
             "<global>\nset_cc11=127\namplitude=0\namplitude_oncc11=100\n\
              <region> sample=*sine\n<region> sample=*saw amplitude=50",
         );
+        assert_eq!(i.warnings, vec![], "the controller sets the level, so nothing is muted");
+        let r = &i.regions[0];
+        assert_eq!(r.amplitude, 1.0, "the base of 0 gives way to the default");
+        assert!(!r.is_muted());
         assert_eq!(
-            i.warnings,
-            vec![Warning {
-                text: "`amplitude=0` mutes 1 of 2 regions at every CC 11 value: remove `amplitude=0`, and \
-                       `amplitude_oncc11` alone goes from silence to full"
-                    .into(),
-                place: Some(Place { file: "/lib/test.sfz".into(), line: 3 }),
-            }]
+            r.mods.iter().find(|m| m.target == Target::Amplitude).map(|m| m.cc),
+            Some(11),
+            "CC 11 sets the level"
         );
-        assert_eq!(i.silence(), None, "the second region sounds");
-        let all = parse_text("<global> amplitude=0 <region> sample=*sine <region> sample=*saw");
+        assert_eq!(i.silence(), None, "the region sounds as the controller gives");
+    }
+
+    #[test]
+    fn amplitude_zero_with_no_controller_is_a_warning_at_its_line() {
+        let all = parse_text("<global>\namplitude=0\n<region> sample=*sine\n<region> sample=*saw");
         assert_eq!(all.warnings[0].text, "`amplitude=0` mutes 2 of 2 regions");
+        assert_eq!(
+            all.warnings[0].place,
+            Some(Place { file: "/lib/test.sfz".into(), line: 2 })
+        );
         assert_eq!(all.silence(), Some("every region plays at amplitude 0, and no controller can raise it"));
         assert_eq!(parse_text("<control> set_cc1=0").silence(), Some("it has no region that plays"));
     }

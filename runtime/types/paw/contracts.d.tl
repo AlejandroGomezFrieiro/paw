@@ -580,6 +580,7 @@ local record contracts
     help: string
     focusable: boolean
     modal: boolean
+    placeholder: boolean
     hide_below: integer
     fit_rows: function(self: View, width: integer): integer
     settle: function(self: View, width: integer, height: integer, ctx?: RenderContext)

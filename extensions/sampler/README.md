@@ -90,7 +90,8 @@ Run `paw-sampler describe file.sfz`, which prints the description as JSON.
 - When a project opens and the file of an instrument is not there, the
   sampler of the part fails, and the message line and the problems list
   (`:copen`) give the path. Put the file back and type `:device.restart`,
-  or type `:sampler.load` with another file. The project keeps the path.
+  or type `:sampler.load` with another file. The project keeps the path,
+  and the next open tries the file again.
 - An instrument that cannot make a sound says so when it loads, and the
   problems list tells why.
 
@@ -166,7 +167,7 @@ with opcodes inherited down the chain. `#define`, `#include`, comments.
 | Triggers | `trigger rt_decay` | `trigger` is `attack`, `release`, `release_key`, `first` or `legato` |
 | Pitch | `pitch_keycenter pitch_keytrack tune transpose pitch_veltrack bend_up bend_down pitcheg_delay pitcheg_start pitcheg_attack pitcheg_hold pitcheg_decay pitcheg_sustain pitcheg_release pitcheg_depth` | `pitch_keycenter` is a key or `sample` |
 | The sample | `offset offset_random end delay loop_mode loop_start loop_end loop_crossfade` | the loop and the key of a WAV (`smpl`) too |
-| Level | `volume gain amplitude pan width position amp_veltrack amp_velcurve_N ampeg_delay ampeg_start ampeg_attack ampeg_hold ampeg_decay ampeg_sustain ampeg_release ampeg_vel2attack ampeg_vel2decay ampeg_vel2sustain ampeg_vel2release ampeg_dynamic` | `amplitude=0` mutes a region for good, see below |
+| Level | `volume gain amplitude pan width position amp_veltrack amp_velcurve_N ampeg_delay ampeg_start ampeg_attack ampeg_hold ampeg_decay ampeg_sustain ampeg_release ampeg_vel2attack ampeg_vel2decay ampeg_vel2sustain ampeg_vel2release ampeg_dynamic` | `amplitude=0` mutes a region unless a controller sets its level, see below |
 | Filter | `fil_type cutoff resonance fil_keytrack fil_keycenter fil_veltrack fileg_delay fileg_start fileg_attack fileg_hold fileg_decay fileg_sustain fileg_release fileg_depth` | `fil_type` is `lpf_1p`, `hpf_1p`, `lpf_2p`, `hpf_2p`, `lpf_4p`, `hpf_4p`, `bpf_2p` or `brf_2p` |
 | Crossfades | `xfin_lokey xfin_hikey xfout_lokey xfout_hikey xfin_lovel xfin_hivel xfout_lovel xfout_hivel xfin_loccN xfin_hiccN xfout_loccN xfout_hiccN xf_keycurve xf_velcurve xf_cccurve` | |
 | Controllers | `amplitude_onccN volume_onccN gain_onccN pan_onccN pitch_onccN tune_onccN cutoff_onccN resonance_onccN amplitude_curveccN volume_curveccN pan_curveccN pitch_curveccN cutoff_curveccN resonance_curveccN set_ccN set_hdccN label_ccN label_keyN` | `_ccN` is the same as `_onccN`. `set_ccN`, `set_hdccN`, `label_ccN` and `label_keyN` belong in `<control>`, and paw reads them in any header |
@@ -180,11 +181,14 @@ they are never errors. The problems list (`:copen`) shows the warnings of
 each sampler part as `Tuba: Tuba.sfz:12: unknown opcode`, and Enter there
 goes to the sampler of the part.
 
-The controllers of `amplitude` scale the level of a region, as in sfizz:
+The controllers of `amplitude` set the level of a region:
 `amplitude_oncc11=100` plays a region from silence at CC 11 = 0 to its
-full level at 127. They cannot raise a region whose `amplitude` is 0, so
-paw warns at the line when `amplitude=0` mutes regions, with the fix, and when no note of the
-instrument can sound at all.
+full level at 127. Unlike sfizz, which multiplies, paw lets the controller
+set the level when the file says `amplitude=0`: the base of 0 gives way to
+the default, and the controller sweeps from silence to full. With no
+controller of the amplitude, `amplitude=0` mutes the region for good, paw
+warns at the line, and when no note of the instrument can sound at all the
+load says so.
 
 Every instrument follows CC 7 (volume), CC 10 (pan), CC 11 (expression)
 and CC 64 (the sustain pedal). `:sampler.info` names the other controllers

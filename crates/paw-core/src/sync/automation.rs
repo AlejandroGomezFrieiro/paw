@@ -3,7 +3,6 @@
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::sync::Arc;
 
@@ -156,6 +155,7 @@ pub(super) fn fader_points(part: &Part) -> Option<&[(f64, f64)]> {
 /// value. Lanes are straight lines between points, so the sum is too, with
 /// a point wherever one of them has one: the engine plays it as any lane,
 /// sample by sample, and a render hears the same.
+#[expect(clippy::float_cmp, reason = "a lane that changed at all is sent to the engine again")]
 pub(super) fn vca_volume_lane(part: &Part, graph: &ProjectGraph) -> Option<Vec<(f64, f64)>> {
     let head = graph.slot_head(part.id())?;
     let vcas: Vec<&Part> =

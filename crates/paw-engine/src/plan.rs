@@ -18,7 +18,6 @@
 //! a kind that the engine does not play plays its first branch in series.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 mod compile;
 mod crossover;
@@ -545,6 +544,7 @@ impl GraphPlan {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paw_test_support::assert_close;
 
     /// A block of `n` frames of a sine of `hz` with the peak `peak`, from the frame `from`.
     fn sine(hz: f64, peak: f64, from: usize, n: usize) -> Vec<f32> {
@@ -575,7 +575,7 @@ mod tests {
             let loud = sine(997.0, 1.0, block * 480, 480);
             reading = w.add(&loud, &loud, &spec);
         }
-        assert_eq!(w.seconds(&spec), 1.5, "after 1.5 s the window holds 1.5 s");
+        assert_close!(w.seconds(&spec), 1.5, 1e-6, "after 1.5 s the window holds 1.5 s");
         for block in 150..300 {
             let loud = sine(997.0, 1.0, block * 480, 480);
             reading = w.add(&loud, &loud, &spec);
@@ -585,7 +585,7 @@ mod tests {
             let loud = sine(997.0, 1.0, block * 480, 480);
             reading = w.add(&loud, &loud, &spec);
         }
-        assert_eq!(w.seconds(&spec), 3.0, "a window that went round holds its whole time, whatever its last part holds");
+        assert_close!(w.seconds(&spec), 3.0, 1e-6, "a window that went round holds its whole time, whatever its last part holds");
         for block in 300..600 {
             let quiet = sine(997.0, 0.1, block * 480, 480);
             reading = w.add(&quiet, &quiet, &spec);

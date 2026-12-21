@@ -218,6 +218,7 @@ impl Part {
     /// VCAs over the part, the wires into the part, the wires that name no
     /// node, and the nodes other than the head, its sends and its ports. A test of the fixture of each saved field
     /// (`model/record/full.rs`) fails when a saved field is not here.
+    #[expect(clippy::float_cmp, reason = "a value that did not change makes no undo step")]
     pub fn changed_fields(&self, before: &Part) -> Vec<&'static str> {
         fn same_arcs<T>(a: &[Arc<T>], b: &[Arc<T>]) -> bool {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Arc::ptr_eq(x, y))

@@ -268,6 +268,7 @@ local function install(w: Waiting)
       {
         name = view,
         title = view,
+        placeholder = true,
         render = function(_: contracts.View, buf?: contracts.Buf)
           if buf then
             buf:text(1, 0, name .. " loads", "Dim")

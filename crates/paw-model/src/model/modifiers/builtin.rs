@@ -226,6 +226,7 @@ pub enum Lines<'a> {
 impl Lines<'_> {
     /// Call `f` with lines in order that hold the lines on each side of
     /// `x`: all the given lines, or the five steps around `x`.
+    #[expect(clippy::float_cmp, reason = "an odd line is found by its remainder of exactly one")]
     fn around<R>(self, x: f64, f: impl FnOnce(&[f64]) -> R) -> R {
         match self {
             Self::Steps { grid, swing } => {
@@ -281,6 +282,7 @@ impl Quantize {
     /// least. With `lengths`, the end goes to the nearest line, one line
     /// after the start at least.
     /// `paw.notes.quantize` and the kind both call it.
+    #[expect(clippy::float_cmp, reason = "a strength of exactly one moves a note onto its target")]
     pub fn place(&self, lines: Lines<'_>, start: f64, length: f64, offset: f64, within: Option<f64>) -> (f64, f64) {
         let Self { strength, lengths, .. } = *self;
         let target = lines.nearest(start + offset) - offset;
@@ -315,6 +317,7 @@ impl Quantize {
 }
 
 impl Dynamics {
+    #[expect(clippy::float_cmp, reason = "a scale of exactly one hundred leaves the value as it is")]
     fn velocity(&self, velocity: u8) -> Velocity {
         if self.fixed > 0 {
             return velocity_of(self.fixed);
@@ -331,6 +334,7 @@ impl Dynamics {
 
     /// True when only `add` changes the velocities, which Lua can take
     /// back (the piano roll shows the notes through it).
+    #[expect(clippy::float_cmp, reason = "a modifier is the identity only when its values are exactly the neutral ones")]
     pub fn only_adds(&self) -> bool {
         self.scale == 100.0 && self.curve == 0.0 && self.fixed == 0
     }
@@ -449,6 +453,7 @@ impl Builtin {
 
     /// The entry in words, for `K` and `:clip.stack`: `transpose +3`,
     /// `quantize 1/16 60%`.
+    #[expect(clippy::float_cmp, reason = "a scale of exactly one hundred leaves the value as it is")]
     pub fn long(&self) -> String {
         match *self {
             Self::Transpose { semitones } => format!("transpose {semitones:+}"),

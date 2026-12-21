@@ -9,7 +9,7 @@ then changed.
 ## Undo and redo
 
 - Press `u` to undo the last change. The message says what it undid, for
-  example `undid Move clips later`.
+  example `undid moved the clip bassline to beat 4`.
 - Press `<C-r>` to redo it.
 - A count undoes more, so `3u` undoes three changes.
 

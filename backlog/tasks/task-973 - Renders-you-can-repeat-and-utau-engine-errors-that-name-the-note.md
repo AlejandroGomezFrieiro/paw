@@ -1,10 +1,10 @@
 ---
 id: TASK-973
 title: Renders you can repeat, and utau engine errors that name the note
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-21T03:27:00Z'
-updated_date: '2026-12-21T03:28:00Z'
+updated_date: '2026-12-21T03:30:00Z'
 labels:
   - agent:builder
   - render

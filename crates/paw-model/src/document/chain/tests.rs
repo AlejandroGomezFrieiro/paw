@@ -187,7 +187,6 @@ fn a_refused_edit_says_why_and_changes_nothing() {
 }
 
 #[test]
-#[expect(clippy::float_cmp, reason = "debt: pay down")]
 fn a_change_of_a_linked_rack_reaches_each_instance_and_an_override_stays() {
     let mut doc = document();
     let first = wrap(&mut doc, 1, &[11, 12], "chain").unwrap();
@@ -230,7 +229,6 @@ fn a_change_of_a_linked_rack_reaches_each_instance_and_an_override_stays() {
 }
 
 #[test]
-#[expect(clippy::float_cmp, reason = "debt: pay down")]
 fn a_new_text_of_a_linked_rack_keeps_the_overrides_of_each_device_in_its_place() {
     let mut doc = document();
     let first = wrap(&mut doc, 1, &[11, 12], "chain").unwrap();

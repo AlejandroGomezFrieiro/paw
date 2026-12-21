@@ -847,7 +847,7 @@ amap(
     paw.keymap.escape_hint()
   end,
   "Let go of what the hand holds, as one undo step",
-  {repeatable = false}
+  {cannot_repeat = true}
 )
 amap(
   "<C-u>",

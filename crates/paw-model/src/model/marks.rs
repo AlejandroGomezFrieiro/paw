@@ -342,6 +342,7 @@ mod tests {
 
     use super::*;
 
+
     fn lettered(id: Id, beat: f64, letter: &str) -> Mark {
         Mark { letter: Some(Letter::try_from(letter.to_string()).unwrap()), ..Mark::new(id, beat) }
     }

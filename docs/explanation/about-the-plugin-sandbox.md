@@ -85,9 +85,11 @@ Wine server of a Windows plugin runs apart from the helper, so its work
 does not count.
 
 When a plugin fails, paw says why: it hung, its helper crashed, the
-plugin refused, or its file is gone. Only the first three are about the
-plugin, so only they make paw open the project with that plugin offline
-the next time.
+plugin refused, or its file is gone. Only a plugin that hung or crashed
+is offline the next time that the project opens, because both can cost
+the next open a long wait. A plugin that refuses answers at once and says
+why, and the cause is often a file or a license that you can fix outside
+paw, so the next open tries it again.
 
 ## Why paw remembers failures
 

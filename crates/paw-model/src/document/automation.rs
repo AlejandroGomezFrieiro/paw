@@ -3,7 +3,6 @@
 //! gives it ([`ParamRange`]). Adding a lane asks the plugin, so it is the
 //! session's, in `session/automation.rs`.
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::sync::Arc;
 
@@ -164,6 +163,7 @@ impl Document {
     }
 
     /// Replace a lane's points, or add one, replacing any already at its beat.
+    #[expect(clippy::float_cmp, reason = "a shape belongs to the point that has its beat")]
     pub fn lane_set_points(
         &mut self,
         id: Id,
@@ -200,6 +200,7 @@ impl Document {
 
     /// Replace the shapes of a lane's stretches: each by the beat of a point
     /// of the lane; a straight one need not be listed.
+    #[expect(clippy::float_cmp, reason = "a shape belongs to the point that has its beat")]
     pub fn lane_set_shapes(&mut self, id: Id, shapes: Vec<Segment>) -> Result<()> {
         let lane = self.project.lane(id).with_context(|| format!("no lane {id}"))?;
         let mut kept: Vec<Segment> = Vec::new();

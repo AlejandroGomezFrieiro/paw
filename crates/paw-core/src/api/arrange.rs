@@ -591,7 +591,10 @@ pub(super) fn on_time(sh: &Shared, acting: &Acting, region: Region, shape: &Shap
         if builtin.removes() {
             let clip = names_clip.then(|| result.as_ref().ok().and_then(|taken| taken.first.clone())).flatten().filter(|name| !name.is_empty());
             session.doc.undo_label(None);
-            session.doc.undo_label(clip.map(|name| format!("delete the clip {name}")).or_else(|| binding.desc.clone()));
+            match clip {
+                Some(name) => session.doc.undo_label(Some(format!("delete the clip {name}"))),
+                None => session.doc.undo_describe(binding.desc.clone()),
+            }
         }
         result.map(|taken| (taken, plan.skipped(&session.doc.project).collect::<Vec<_>>()))
     };
@@ -690,7 +693,7 @@ fn paste(sh: &Shared, before: bool, binding: &Binding, typing: &Typing, keys: Ve
             last,
         };
         session.doc.undo_label(None);
-        session.doc.undo_label(binding.desc.clone());
+        session.doc.undo_describe(binding.desc.clone());
         session.arrange_paste(value.as_ref(), before, typing.count.unwrap_or(1), &place)
     };
     let Pasted { said: notices, moved, last } = match pasted {

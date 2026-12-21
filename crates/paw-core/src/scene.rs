@@ -556,6 +556,7 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paw_test_support::assert_close;
     use paw_scene::cells::Color;
     use paw_scene::Patch;
 
@@ -608,7 +609,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn writes_while_a_role_is_open_are_its_cells_and_a_frontend_that_draws_it_gets_none() {
         let draw = |s: &mut Scenes| {
             let scene = Scene::new([10.0, 4.0]);
@@ -630,7 +630,7 @@ mod tests {
         let patch: Patch = serde_json::from_str(&s.end(1, "w").unwrap()).unwrap();
         let keys: Vec<&str> = patch.set.iter().map(|n| n.key.as_str()).collect();
         assert_eq!(keys, vec!["t0,0", "fader@4,1", "fader@4,1/f1,0,1,3", "fader@4,1/t0,1"]);
-        assert_eq!(patch.set[3].rect, [0.0, 1.0, 3.0, 1.0], "placed from the role's corner");
+        assert_close!(patch.set[3].rect, [0.0, 1.0, 3.0, 1.0], 1e-6, "placed from the role's corner");
         let mut kept = Scene::default();
         kept.apply(&patch);
         assert_eq!(kept.to_cells().cells[2 * 10 + 4].ch, '━', "its cells where it drew them");
@@ -650,7 +650,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "debt: pay down")]
     fn nodes_put_into_a_plane_are_in_its_domain_with_their_cells_and_keep_the_order_drawn() {
         let mut s = building(20.0, 6.0);
         // A roll: beats along x from beat 4, two units a beat; pitches up,
@@ -677,7 +676,7 @@ mod tests {
         let root = patch.root.clone().unwrap();
         assert_eq!(root, vec!["roll".to_string(), "f0,3,20,1".into(), "roll#2".into()], "the plane goes on after what covered it");
         let n1 = patch.set.iter().find(|n| n.key == "roll/n1").expect("the note in the plane");
-        assert_eq!(n1.rect, [5.25, 62.0, 1.0, 1.0], "in the plane's domain");
+        assert_close!(n1.rect, [5.25, 62.0, 1.0, 1.0], 1e-6, "in the plane's domain");
         // Its cells in its own space: a quarter beat in (column 5 is unit
         // 5, the note starts at 4.5), a beat wide, named by their cell.
         let cells = patch.set.iter().find(|n| n.key.starts_with("roll/n1/")).expect("its cells");
@@ -688,7 +687,7 @@ mod tests {
         assert_eq!(row, "     ██    ██       ", "each note's cells where the terminal wrote them");
         let on = kept.hit([5.0, 3.5]).expect("the note under the pointer");
         assert_eq!((on.key.as_str(), on.at), ("roll/n1", [5.5, 62.5]), "where in the plane's domain");
-        assert_eq!(on.rect, [4.5, 3.0, 2.0, 1.0], "the note as it is, not as a terminal snaps it");
+        assert_close!(on.rect, [4.5, 3.0, 2.0, 1.0], 1e-6, "the note as it is, not as a terminal snaps it");
         let grid = kept.hit([15.0, 1.5]).expect("the empty grid");
         assert_eq!(grid.hit["kind"], "grid");
         assert_eq!(s.open([0.0, 0.0, 1.0, 1.0], opts(serde_json::json!({ "into": "none" }))), Ok(false), "no such plane");

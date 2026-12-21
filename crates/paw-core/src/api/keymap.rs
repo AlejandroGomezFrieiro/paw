@@ -465,7 +465,7 @@ fn take_parts(sh: &Shared, builtin: Operator, binding: &Binding, parts: &[Id]) -
     let snapshots = parts.iter().map(|&part| session.part_snapshot(part)).collect::<anyhow::Result<Vec<_>>>()?;
     if builtin == Operator::Delete {
         session.doc.undo_label(None);
-        session.doc.undo_label(binding.desc.clone());
+        session.doc.undo_describe(binding.desc.clone());
         for &part in parts {
             session.doc.part_remove(part)?;
         }

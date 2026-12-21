@@ -2,7 +2,6 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::ffi::{CStr, CString};
 use std::path::PathBuf;
@@ -169,6 +168,7 @@ pub(super) unsafe fn take_text(node: *mut LilvNode) -> String {
 /// What the plugin says of a control port besides its name and range:
 /// whole steps, named options, its unit, its group, and whether the host
 /// may automate it.
+#[expect(clippy::float_cmp, reason = "a port is an enumeration when its values are the whole numbers from its minimum")]
 pub(super) unsafe fn describe_port(
     plugin: *const LilvPlugin,
     port: *const LilvPort,

@@ -1,7 +1,6 @@
 //! Making one part's block, on whichever thread takes it.
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
@@ -270,6 +269,7 @@ impl Work<'_> {
     /// mute and its devices' parameters, as they are at the block's start.
     /// A switch takes the point on the block's first frame (`slack` beats
     /// from it), as blocks end on the points of switches.
+    #[expect(clippy::float_cmp, reason = "a lane value is sent again when it changes at all")]
     fn automate(&self, t: &mut PartRt, slack: f64) {
         let start = self.block.start;
         for lane in t.automation.lanes.iter_mut() {
@@ -422,6 +422,7 @@ const MUTE_FADE_SECONDS: f32 = 0.005;
 /// Fade a block from the mute's gain `now` toward `to` (0 or 1), by `step`
 /// each frame. An open part that is not fading is left as it is. A sum of
 /// steps in f32 is not exact, so the last step lands on `to`.
+#[expect(clippy::float_cmp, reason = "a value is at its end only when it equals the end exactly")]
 fn fade_mute(left: &mut [f32], right: &mut [f32], now: &mut f32, to: f32, step: f32) {
     if *now == to {
         if to == 0.0 {

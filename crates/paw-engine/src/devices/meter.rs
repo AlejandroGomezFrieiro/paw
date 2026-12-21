@@ -561,6 +561,7 @@ impl Face for TunerFace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use paw_test_support::assert_close;
     use crate::devices::testkit::*;
     use crate::plan::{LoudnessSpec, LoudnessWindow};
 
@@ -749,6 +750,6 @@ mod tests {
         let out = fx.run(&sine(432.0, sr, 8192, 0.3), 128);
         assert!(out.iter().all(|v| *v == 0.0));
         assert!(fx.field("pitch", "cents").abs() < 0.5);
-        assert_eq!(fx.field("pitch", "midi"), 69.0);
+        assert_close!(fx.field("pitch", "midi"), 69.0, 1e-6);
     }
 }

@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use crate::model::{Clip, ClipContent, DeviceInst, Id, Lane, Part, Project, Target};
+use crate::model::{Clip, ClipContent, DeviceInst, Id, Lane, Note, Notes, Part, Project, Target};
 
 /// The most phrases that the words of a step show. The rest is a count.
 const SHOWN: usize = 3;
@@ -19,6 +19,10 @@ const SHOWN: usize = 3;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct StepWords {
     phrases: Vec<String>,
+    /// A phrase gives only a count of changed notes (`changed 12 notes of
+    /// riff`), not what changed: the description of the key names the
+    /// step better.
+    vague: bool,
 }
 
 impl StepWords {
@@ -80,6 +84,11 @@ impl StepWords {
         (!text.is_empty()).then_some(text)
     }
 
+    /// True when a phrase gives only a count of changed notes.
+    pub(crate) fn vague(&self) -> bool {
+        self.vague
+    }
+
     /// Every phrase, with no limit.
     pub(crate) fn phrases(&self) -> &[String] {
         &self.phrases
@@ -87,6 +96,11 @@ impl StepWords {
 
     fn say(&mut self, phrase: String) {
         self.phrases.push(phrase);
+    }
+
+    fn say_vague(&mut self, phrase: String) {
+        self.vague = true;
+        self.say(phrase);
     }
 
     /// The fields of the project itself.
@@ -278,7 +292,11 @@ impl StepWords {
                 (0, 0, 0) => {}
                 (0, removed, 0) => self.say(format!("removed {} of {name}", notes(removed))),
                 (added, 0, 0) => self.say(format!("added {} to {name}", notes(added))),
-                (added, removed, changed) => self.say(format!("changed {} of {name}", notes(added + removed + changed))),
+                (0, 0, changed) => match NoteShift::shared(was, now, changed) {
+                    Some(shift) => self.say(shift.words(&notes(changed), &name)),
+                    None => self.say_vague(format!("changed {} of {name}", notes(changed))),
+                },
+                (added, removed, changed) => self.say_vague(format!("changed {} of {name}", notes(added + removed + changed))),
             }
         }
     }
@@ -307,6 +325,81 @@ impl StepWords {
             if let Some(thing) = thing {
                 self.say(format!("moved {thing} to {}", part_name(part)));
             }
+        }
+    }
+}
+
+/// The one value that each changed note of a clip changed by the same
+/// amount: a move of the notes by a key or a command.
+#[derive(Clone, Copy, Debug)]
+enum NoteShift {
+    /// Semitones.
+    Pitch(i32),
+    /// Beats.
+    Start(f64),
+    /// Beats.
+    Length(f64),
+    Velocity(i32),
+}
+
+impl NoteShift {
+    /// The shift that every one of the `changed` notes that differ from
+    /// `was` to `now` shares, paired by their id. `None` when a note
+    /// changed two values or another amount, or has no id.
+    fn shared(was: &Notes, now: &Notes, changed: usize) -> Option<Self> {
+        let before: HashMap<u64, &Note> = was.iter().filter(|note| note.id != 0).map(|note| (note.id, note)).collect();
+        let mut pairs = now.iter().filter_map(|note| before.get(&note.id).filter(|old| **old != note).map(|old| (*old, note)));
+        let mut seen = 1;
+        let first = pairs.next().and_then(|(old, note)| Self::of(old, note))?;
+        for (old, note) in pairs {
+            seen += 1;
+            if !Self::of(old, note).is_some_and(|shift| shift.same(first)) {
+                return None;
+            }
+        }
+        (seen == changed).then_some(first)
+    }
+
+    /// The shift from `was` to `now`, when they differ in one value only.
+    fn of(was: &Note, now: &Note) -> Option<Self> {
+        if was.meta != now.meta || was.lyric != now.lyric || was.attr != now.attr {
+            return None;
+        }
+        let shifts = [
+            (was.pitch != now.pitch).then(|| Self::Pitch(i32::from(now.pitch) - i32::from(was.pitch))),
+            differs(was.start, now.start).then_some(Self::Start(now.start - was.start)),
+            differs(was.length, now.length).then_some(Self::Length(now.length - was.length)),
+            (was.velocity != now.velocity).then(|| Self::Velocity(i32::from(now.velocity.0) - i32::from(was.velocity.0))),
+        ];
+        let mut found = shifts.into_iter().flatten();
+        match (found.next(), found.next()) {
+            (Some(shift), None) => Some(shift),
+            _ => None,
+        }
+    }
+
+    /// The same value and amount, to a millionth of a beat.
+    fn same(self, other: Self) -> bool {
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        match (self, other) {
+            (Self::Pitch(a), Self::Pitch(b)) | (Self::Velocity(a), Self::Velocity(b)) => a == b,
+            (Self::Start(a), Self::Start(b)) | (Self::Length(a), Self::Length(b)) => near(a, b),
+            _ => false,
+        }
+    }
+
+    /// The phrase of the shift of `notes` (`8 notes`) of the clip `clip`.
+    fn words(self, notes: &str, clip: &str) -> String {
+        let beats = |amount: f64| format!("{} beat{}", number(amount.abs()), if (amount.abs() - 1.0).abs() < 1e-9 { "" } else { "s" });
+        match self {
+            Self::Pitch(semitones) => {
+                let way = if semitones > 0 { "up" } else { "down" };
+                let unit = if semitones.abs() == 1 { "semitone" } else { "semitones" };
+                format!("moved {notes} of {clip} {way} {} {unit}", semitones.abs())
+            }
+            Self::Start(amount) => format!("moved {notes} of {clip} {} by {}", if amount > 0.0 { "later" } else { "earlier" }, beats(amount)),
+            Self::Length(amount) => format!("made {notes} of {clip} {} by {}", if amount > 0.0 { "longer" } else { "shorter" }, beats(amount)),
+            Self::Velocity(amount) => format!("velocity of {notes} of {clip} {amount:+}"),
         }
     }
 }
@@ -386,7 +479,7 @@ fn note_count(clip: &Clip) -> String {
 
 /// A number as a message gives it: no decimals for a whole number, else two.
 fn number(value: f64) -> String {
-    if value.fract() == 0.0 { format!("{value:.0}") } else { format!("{value:.2}") }
+    if value.fract() == 0.0 { format!("{value:.0}") } else { format!("{value:.2}").trim_end_matches('0').to_owned() }
 }
 
 fn decibels(value: f64) -> String {
@@ -517,6 +610,31 @@ mod tests {
         for (what, edit, want) in rows {
             let words = step(&["Bass", "Drums", "Keys"], edit);
             assert_eq!(words.text().unwrap_or_default(), want, "{what}");
+        }
+    }
+
+    /// A note of the id `id`, a C4 a beat long at `start`, velocity 100.
+    fn note(id: u64, start: f64) -> Note {
+        Note { start, length: 1.0, pitch: 60, velocity: crate::model::Velocity(100), meta: Default::default(), lyric: None, id, attr: None }
+    }
+
+    #[test]
+    fn notes_that_change_one_value_by_one_amount_are_named_by_that_amount() {
+        type Edit = fn(usize, &mut Note);
+        let rows: [(&str, Edit, Option<&str>); 7] = [
+            ("up an octave", |_, n| n.pitch += 12, Some("moved 3 notes of riff up 12 semitones")),
+            ("down a semitone", |_, n| n.pitch -= 1, Some("moved 3 notes of riff down 1 semitone")),
+            ("a beat later", |_, n| n.start += 1.0, Some("moved 3 notes of riff later by 1 beat")),
+            ("half a beat shorter", |_, n| n.length -= 0.5, Some("made 3 notes of riff shorter by 0.5 beats")),
+            ("softer", |_, n| n.velocity.0 -= 10, Some("velocity of 3 notes of riff -10")),
+            ("each by its own amount", |at, n| n.pitch += u8::try_from(at).unwrap_or(0) + 1, None),
+            ("two values of one note", |at, n| if at == 0 { n.pitch += 1; n.start += 1.0 } else { n.pitch += 1 }, None),
+        ];
+        let was: Notes = (1..=3).map(|id| note(id, f64::from(u32::try_from(id).unwrap_or(0)))).collect();
+        for (what, edit, want) in rows {
+            let now: Notes = was.iter().cloned().enumerate().map(|(at, mut n)| { edit(at, &mut n); n }).collect();
+            let words = NoteShift::shared(&was, &now, 3).map(|shift| shift.words("3 notes", "riff"));
+            assert_eq!(words.as_deref(), want, "{what}");
         }
     }
 }

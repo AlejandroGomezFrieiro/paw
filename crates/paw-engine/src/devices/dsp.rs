@@ -8,7 +8,6 @@
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 use std::f64::consts::PI as PI64;
 use std::sync::Arc;
@@ -64,6 +63,7 @@ impl Smooth {
         self.value = self.target;
     }
 
+    #[expect(clippy::float_cmp, reason = "a smoother is at rest only when it holds its target exactly")]
     pub fn moving(&self) -> bool {
         self.value != self.target
     }

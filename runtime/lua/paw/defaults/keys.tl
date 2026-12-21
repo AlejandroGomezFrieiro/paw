@@ -2704,7 +2704,7 @@ map(
 )
 local function cmap(lhs: string, fn: Rhs, desc: string, modes?: {Mode})
   local mode: {Mode} = modes or ni
-  map(lhs, fn, {view = "pianoroll.complete", mode = mode, desc = desc, repeatable = false})
+  map(lhs, fn, {view = "pianoroll.complete", mode = mode, desc = desc, cannot_repeat = true})
 end
 cmap("<Tab>", function() paw.complete.accept() end, "Accept the suggestion")
 cmap("<C-l>", function() paw.complete.accept(true) end, "Accept the suggestion's next note or chord")

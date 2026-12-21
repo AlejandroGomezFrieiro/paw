@@ -126,6 +126,7 @@ pub(crate) struct UndoStateView<'a> {
     /// The child that redo goes to.
     redo: Option<StateId>,
     time: f64,
+    /// The label of the step, else the description of its key or command.
     label: Option<&'a str>,
     keys: Option<&'a str>,
     name: Option<&'a str>,
@@ -151,17 +152,11 @@ pub struct UndoTreeView<'a> {
 
 impl Document {
     /// What made the current state, as the undo tree names it: the label
-    /// of its step, else the keys typed for it.
+    /// of its step, else its description, else the keys typed for it.
     pub fn step_name(&self) -> Option<String> {
         let history = &self.undo.history;
         let state = history.get(history.current())?;
-        state.label.clone().or_else(|| state.keys.clone())
-    }
-
-    /// The label of the step of the current state, when a command named it.
-    pub fn step_label(&self) -> Option<String> {
-        let history = &self.undo.history;
-        history.get(history.current())?.label.clone()
+        state.label.clone().or_else(|| state.described.clone()).or_else(|| state.keys.clone())
     }
 
     /// The whole tree, as plain data.
@@ -175,7 +170,7 @@ impl Document {
                 children: &s.children,
                 redo: s.redo,
                 time: s.time,
-                label: s.label.as_deref(),
+                label: s.label.as_deref().or(s.described.as_deref()),
                 keys: s.keys.as_deref(),
                 name: s.name.as_deref(),
                 keep: s.keep,
@@ -231,6 +226,14 @@ impl Document {
     /// The command making the open step: see [`History::label`].
     pub fn undo_label(&mut self, text: Option<String>) {
         self.undo.history.label(text);
+    }
+
+    /// The description of the key or the command that makes the open step,
+    /// if it has one: see [`History::describe`].
+    pub fn undo_describe(&mut self, text: Option<String>) {
+        if let Some(text) = text {
+            self.undo.history.describe(text);
+        }
     }
 
     /// Make the edits of the open step part of state `id` instead of a step

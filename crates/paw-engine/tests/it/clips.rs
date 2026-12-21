@@ -2,7 +2,6 @@
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_sign_loss, reason = "debt: pay down"))]
-#![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use paw_engine::GraphPlan;
 use paw_engine::{
@@ -333,6 +332,7 @@ fn a_reversed_region_plays_its_stretch_of_the_source_from_the_end() {
 /// fade in, so that a swap of the two ends fails. The region is one beat at
 /// 120 BPM, 24 000 frames, and each fade is half of it.
 #[test]
+#[expect(clippy::float_cmp, reason = "a row of the table is found by the curve value that the test gave")]
 fn a_fade_has_the_gain_of_its_curve() {
     use std::sync::Arc;
     let ones = vec![1.0f32; SR as usize];

@@ -6,7 +6,6 @@
 //! stub.rs reads.
 
 #![expect(clippy::unwrap_used, reason = "test code: a failed unwrap is a failed test")]
-#![cfg_attr(test, expect(clippy::float_cmp, reason = "debt: pay down"))]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -78,6 +77,7 @@ fn stub_dir() -> tempfile::TempDir {
 }
 
 #[test]
+#[expect(clippy::float_cmp, reason = "the change that the test sent has exactly the value that it gave")]
 fn a_clap_plugin_runs_without_allocating_on_the_audio_thread() {
     let mut registry = Registry::default();
     let stub = stub_dir();

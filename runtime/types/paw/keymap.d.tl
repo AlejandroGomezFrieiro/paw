@@ -29,6 +29,7 @@ local record MapOptions
   inclusive: boolean
   jump: boolean
   repeatable: boolean
+  cannot_repeat: boolean
   nowait: boolean
   role: string
   char: boolean
@@ -58,6 +59,7 @@ local record Map
   jump: boolean
   repeatable: boolean
   norepeat: boolean
+  cannot_repeat: boolean
   nowait: boolean
   role: string
   char: boolean

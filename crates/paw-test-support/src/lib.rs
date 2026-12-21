@@ -3,6 +3,7 @@
 //! the helpers of a test that reads a terminal, and a model of a terminal
 //! that shows images. Only a dev-dependency of other crates.
 
+pub mod close;
 pub mod kitty;
 #[cfg(unix)]
 pub mod pty;

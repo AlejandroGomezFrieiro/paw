@@ -844,6 +844,10 @@ local record contracts
     help: string
     focusable: boolean
     modal: boolean
+    --- The view stands in for the view of an extension that waits for its
+    --- first use. Each window that shows it calls its `render`, also a
+    --- window too small to draw it, so that the extension loads.
+    placeholder: boolean
     --- On a screen with fewer rows than this, a window of the view takes
     --- no rows, and the other windows of its stack get them. The view
     --- floats over them when it gets the keys.

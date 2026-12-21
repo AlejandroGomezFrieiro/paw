@@ -1,7 +1,6 @@
 //! Clips: their fields, kinds, notes and controls, as the model holds
 //! them. What reads a file (a clip file, a sound file) is the session's,
 //! in `session/clips.rs`.
-#![expect(clippy::float_cmp, reason = "debt: pay down")]
 
 
 use std::path::{Path, PathBuf};
@@ -704,6 +703,7 @@ impl ClipChange {
 
     /// Clip `clip`, on part `part`, already holds what the change gives:
     /// setting it would change nothing, and makes no undo step.
+    #[expect(clippy::float_cmp, reason = "an edit that gives the value that a clip has makes no change")]
     pub fn holds(&self, clip: &Clip, part: Option<Id>) -> bool {
         // A field that does not apply to the kind of the clip is never
         // held: setting it gives the error of its kind.
@@ -784,6 +784,7 @@ fn move_cue(p: &mut Project, id: Id, to: Id) -> Result<bool> {
 }
 
 /// Check how a new clip of `kind` is to play.
+#[expect(clippy::float_cmp, reason = "a stretch of one and a pitch of zero are the values of a clip that is not changed")]
 pub(crate) fn check_playing(
     kind: ClipKind,
     stretch: f64,

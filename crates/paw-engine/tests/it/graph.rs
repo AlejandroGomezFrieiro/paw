@@ -4,6 +4,7 @@
 #![cfg_attr(test, expect(clippy::cast_possible_truncation, reason = "debt: pay down"))]
 #![cfg_attr(test, expect(clippy::cast_precision_loss, reason = "debt: pay down"))]
 
+use paw_test_support::assert_close;
 use std::sync::Arc;
 
 use paw_engine::plan::{Devices, INPUT_TAG, Layout, OUTPUT_TAG, compile};
@@ -368,7 +369,7 @@ fn the_engine_measures_loudness_only_while_someone_reads_it() {
     meters.measure_loudness(true);
     rig.run(1024, sine);
     assert_eq!(rig.engine.shared().loudness_frames(), 5 * 1024, "the input, the split, the branch, the output and the device: 1024 frames each");
-    assert_eq!(meters.loudness_seconds(), 1024.0 / 48_000.0, "the window holds the frames since it started");
+    assert_close!(meters.loudness_seconds(), 1024.0 / 48_000.0, 1e-6, "the window holds the frames since it started");
     meters.measure_loudness(false);
     rig.run(1024, sine);
     assert_eq!(rig.engine.shared().loudness_frames(), 5 * 1024, "no more work after it stops");
