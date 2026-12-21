@@ -691,10 +691,15 @@ more: missing=skip renders without them`, and the quickfix list holds
 each of them. A render waits only for the parts that it plays and the
 time of its file: a plugin of a muted part, or a sound file of a clip
 outside the time, doesn't stop it. But a muted part that is the
-side-chain of a compressor still plays into the compressor, so a plugin
-of that part can stop the render. A sound waits at most 120 seconds and
-a plugin at most 60 seconds when paw waits for the render, as `wait=true` does. In the background, a
-plugin has the time that its helper process gives it.
+side-chain of a compressor from before its fader (`pre`) still plays
+into the compressor, so a plugin of that part can stop the render. A
+side-chain from after the fader hears nothing of a muted part.
+
+A sound waits at most 120 seconds and a plugin at most 60 seconds when
+paw waits for the render, as `wait=true` does. While paw waits for a
+render in the foreground, no timer runs, so the render plays the song as
+it was when you gave the command. In the background, a plugin has the
+time that its helper process gives it.
 
 With `missing=skip`, the render plays without them, and the message at the
 end names each of them.

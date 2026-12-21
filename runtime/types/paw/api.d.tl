@@ -782,6 +782,7 @@ local record api
    trial_begin: function()
    trial_end: function(keep?: boolean): boolean
    turn_heap: function(low: integer, high: integer)
+   turn_nested: function(): boolean
    turn_on_redraw: function(name: string, on: boolean)
    typed_ahead: function(): boolean
    ui_active: function(): boolean
@@ -866,7 +867,7 @@ local record api
    view_unload: function(owner: string): integer
    view_zoom: function(window: integer): types.VZoom
    view_zoom_set: function(window: integer, zoom: types.VZoom): integer, integer
-   wait: function(ms: number)
+   wait: function(ms: number, timers?: boolean)
    wait_blocks: function(blocks: integer): integer
    warnings: function(): {string}
    wave_paint: function(window: types.WavePaint): types.WavePainted

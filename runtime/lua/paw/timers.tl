@@ -109,7 +109,7 @@ end
 --- which neither happens unless it waits like this. The wait does not count
 --- against the budget of the callback that waits (`paw.opt.budget_ms`).
 function M.wait(ms: number)
-  limit.unhurried(api.wait, ms)
+  limit.unhurried(function(wait: number) api.wait(wait) end, ms)
 end
 
 return M

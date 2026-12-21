@@ -60,6 +60,10 @@ pub(crate) struct Shared {
     /// A turn runs: a turn that starts now is nested in it (a handler that
     /// waits).
     pub turning: Cell<bool>,
+    /// The turn that runs now is nested in another: its end leaves the
+    /// undo step, the action of the user and the messages of the action to
+    /// the outer turn.
+    pub(crate) nested_turn: Cell<bool>,
     /// The terminals that show the screen, and what the connections
     /// upload and listen to.
     pub(crate) desk: RefCell<crate::kernel::Desk>,

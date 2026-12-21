@@ -603,6 +603,49 @@ test("a render in the foreground measures a stall by the clock of the test", fun
   )
 end)
 
+--- A provider of sound that is ready after `looks` looks.
+local function slow_provider(looks)
+  local asked = 0
+  paw.render.provide("test", {
+    pending = function()
+      asked = asked + 1
+      if asked > looks then return {} end
+      return { { what = "Pad: 1 phrase", state = "working" } }
+    end,
+  })
+  T.after(function() paw.render.provide("test", nil) end)
+end
+
+test("a command that edits, renders in the foreground and edits again is one undo step", function()
+  local s = song()
+  slow_provider(5)
+  local volume, pan = s.bass.volume, s.bass.pan
+  paw.command("test.edit_render", function()
+    s.bass.volume = volume - 6
+    paw.render(T.scratch .. "/one-step.wav", { start = 0, ["end"] = 4 })
+    s.bass.pan = 0.5
+  end, { desc = "test" })
+  T.after(function() paw.commands.specs:remove("test.edit_render") end)
+  T.input(":test.edit_render<CR>")
+  eq({ s.bass.volume, s.bass.pan }, { volume - 6, 0.5 }, "the command edits")
+  T.input("u")
+  eq({ s.bass.volume, s.bass.pan }, { volume, pan }, "one u takes back both edits")
+end)
+
+test("a timer changes the project only after a render in the foreground has played it", function()
+  local s = song()
+  slow_provider(50)
+  paw.defer(function() s.bass.mute = true end, 100)
+  local info = paw.render(T.scratch .. "/held.wav", { start = 0, ["end"] = 4 })
+  local heard
+  for _, p in ipairs(info.parts) do
+    if p.id == s.bass.id then heard = p.heard end
+  end
+  eq({ heard, s.bass.mute }, { true, false }, "the render plays Bass as it was when it was asked for")
+  T.advance(10)
+  eq(s.bass.mute, true, "the timer runs after the render")
+end)
+
 test("an export plays only when each provider of sound is ready", function()
   local s = song()
   local rows = {

@@ -473,9 +473,11 @@ end
 
 --- Wait on this thread until the providers have the sound of a render
 --- with the options `opts`, for a render in the foreground and a
---- measurement that waits. The timers run while it waits, and the keys
---- wait. An error says what is not ready. `paw.render.when_ready` waits
---- on a timer.
+--- measurement that waits. The time passes by the schedule clock, and
+--- no timer and no key runs while it waits: the render plays the project
+--- of the command that asked for it, and the undo step of the command
+--- stays one step. An error says what is not ready.
+--- `paw.render.when_ready` waits on a timer.
 function M.ready(opts: types.RenderOptions)
   if #provider_names() == 0 then
     return
@@ -491,7 +493,7 @@ function M.ready(opts: types.RenderOptions)
     elseif state == "refused" then
       error((refusal(failed)), 0)
     end
-    api.wait(10)
+    api.wait(10, false)
   end
 end
 

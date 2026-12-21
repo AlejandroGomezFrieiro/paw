@@ -51,6 +51,31 @@ pub(crate) struct Timers {
     /// One-shot timers that the cap of the Lua heap refused: they wait,
     /// with their ids, until the heap is under its cap ([`hold_timer`]).
     pub held: RefCell<Vec<Timer>>,
+    /// The waits that hold every timer until they end (`paw.api.wait`
+    /// with `timers` false): none fires, and the time passes.
+    paused: Cell<u32>,
+}
+
+impl Timers {
+    /// Hold every timer until the guard drops.
+    pub(crate) fn pause(&self) -> Paused<'_> {
+        self.paused.set(self.paused.get() + 1);
+        Paused(self)
+    }
+
+    /// Whether a wait holds the timers.
+    pub(crate) fn paused(&self) -> bool {
+        self.paused.get() > 0
+    }
+}
+
+/// The timers wait while it lives ([`Timers::pause`]).
+pub(crate) struct Paused<'a>(&'a Timers);
+
+impl Drop for Paused<'_> {
+    fn drop(&mut self) {
+        self.0.paused.set(self.0.paused.get() - 1);
+    }
 }
 
 /// Start a timer that runs `func` after `ms` milliseconds, and again each
@@ -78,6 +103,9 @@ const MOST_BLOCKS_TIME: Duration = Duration::from_secs(60);
 /// The timers due at `now`, with one-shot timers removed and repeating
 /// ones moved on.
 pub(crate) fn due_timers(shared: &Shared, now: ScheduleTime) -> Vec<Timer> {
+    if shared.timers.paused() {
+        return Vec::new();
+    }
     let mut timers = shared.timers.queue.borrow_mut();
     let mut due = Vec::new();
     timers.retain_mut(|timer| {
@@ -271,8 +299,20 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         /// key presses of a person. `sleep` stops all of that. A script that waits
         /// for the result of a timer uses `wait`. With `paw --clock manual`, the
         /// time passes at once: each timer fires in its order, at its own time.
+        /// With `timers` false, no timer fires until the wait ends, so that
+        /// nothing changes the project while a render in the foreground waits.
+        /// Inside a key or a command, the wait leaves its undo step open.
+        /// @param timers? boolean
         /// @return nil
-        fn wait(lua, sh, ms => f64) { Reactor::new(&sh, lua).wait_for(super::millis(ms)).lua() }
+        fn wait(lua, sh, (ms, timers) => (f64, Option<bool>)) {
+            let _paused = (timers == Some(false)).then(|| sh.timers.pause());
+            Reactor::new(&sh, lua).wait_for(super::millis(ms)).lua()
+        }
+        /// Whether the turn that runs now is nested in another: a key, a
+        /// command or a timer that waits (`wait`). The end of a nested turn
+        /// leaves the undo step to the outer turn.
+        /// @return boolean
+        fn turn_nested(_, sh, () => ()) { Ok(sh.nested_turn.get()) }
         /// Do one turn of the loop and return at once: fire the timers that are
         /// due, look after the plugins, take in MIDI and the output of helper
         /// processes, and close the undo step. No time passes.

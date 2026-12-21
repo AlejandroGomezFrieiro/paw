@@ -194,6 +194,7 @@ impl<'a> Reactor<'a> {
         // A turn inside a turn (a handler that waits) keeps the input and
         // the requests for the turn around it.
         let nested = self.shared.turning.replace(true);
+        let outer_nested = self.shared.nested_turn.replace(nested);
         self.begin(now);
         self.run_stepped_jobs();
         let woken = self.shared.waiter.doorbell().take();
@@ -213,6 +214,7 @@ impl<'a> Reactor<'a> {
         let mut session = self.shared.session.borrow_mut();
         self.shared.desk.borrow_mut().monitor.keep_fed(&mut session);
         drop(session);
+        self.shared.nested_turn.set(outer_nested);
         self.shared.turning.set(nested);
         self.agenda(now)
     }
@@ -323,15 +325,20 @@ impl<'a> Reactor<'a> {
     /// give the kernel the keys of each seat in which Lua ran. Then close
     /// the undo step. A dry run left open is closed first, and the edits of
     /// the action of an input end with the sync: the rest of the turn is
-    /// not the user.
+    /// not the user. A nested turn (a handler that waits) only syncs and
+    /// delivers: the undo step, the action and its dry run stay open for
+    /// the outer turn, so one action stays one undo step.
     pub(crate) fn end_turn(&self) {
+        let nested = self.shared.nested_turn.get();
         // a. The sync: the engine gets the edits, automation is written,
         // files are read ahead, the media is looked after.
         let left_open = {
             let mut session = self.shared.session.borrow_mut();
-            let left_open = session.dry_run_close_left();
+            let left_open = !nested && session.dry_run_close_left();
             session.push_edits();
-            session.user_action(false);
+            if !nested {
+                session.user_action(false);
+            }
             left_open
         };
         if left_open {
@@ -356,8 +363,10 @@ impl<'a> Reactor<'a> {
             crate::kernel::Work::None => {}
         }
         // f. The undo step.
-        self.shared.session.borrow_mut().checkpoint();
-        self.shared.messages.borrow_mut().turn_closed();
+        if !nested {
+            self.shared.session.borrow_mut().checkpoint();
+            self.shared.messages.borrow_mut().turn_closed();
+        }
     }
 
     /// The end of a frame: a frame that scrolled a window, or made
@@ -460,7 +469,9 @@ impl<'a> Reactor<'a> {
     /// `now`, so the loop turns again at once, and a wait of a test does
     /// not wait for it.
     pub(crate) fn agenda(&self, now: ScheduleTime) -> Agenda {
-        let timers = {
+        let timers = if self.shared.timers.paused() {
+            Agenda::default()
+        } else {
             let timers = self.shared.timers.queue.borrow();
             let next_due = timers
                 .iter()
