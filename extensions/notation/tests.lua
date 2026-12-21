@@ -547,6 +547,25 @@ test("notation: :notation opens the clip under the cursor, with the keyboard", f
   eq(mapped, "notation", "and the arrange view has a key for it")
 end)
 
+--- Each row: the keys typed after `i` on an empty bar from C4, the notes,
+--- and what the row shows. The grammar is the piano roll's step input.
+for _, case in ipairs({
+  { "=8cd<Esc>", "C4@0+0.5 D4@0.5+0.5", "=8: the value of the next notes" },
+  { "=8c<Esc>i=2d<Esc>", "C4@0+0.5 D4@0.5+2", "the value stays over a new insert, and = changes only the next notes" },
+  { "=4.c<Esc>", "C4@0+1.5", "a dot after the number" },
+  { "=84d<Esc>", "D4@0+0.5 D4@0.5+0.5 D4@1+0.5 D4@1.5+0.5", "the digits after a value are the count of the next key" },
+  { "3e<Esc>", "E4@0+1 E4@1+1 E4@2+1", "a count before a letter enters that many" },
+  { "c2.<Esc>", "C4@0+1 C4@1+1 C4@2+1", ". enters the last chord again, as many as the count" },
+  { "=64c<Esc>", "", "a value that the notation does not write takes the next key and says so" },
+}) do
+  test("notation entry: = sets the value, digits count: " .. case[3], function()
+    local view, clip = song()
+    view:set(35, 0)
+    keys("i" .. case[1])
+    eq(notes_of(clip), case[2], case[3])
+  end)
+end
+
 test("notation: insert mode enters notes by letter, nearest the note before", function()
   local view, clip = song()
   keys("icdeb")
@@ -557,7 +576,7 @@ test("notation: insert mode enters notes by letter, nearest the note before", fu
   )
   keys("<Esc>")
   view:set(39, 0)
-  keys("i4ga'")
+  keys("i=8ga'")
   eq(
     notes_of(clip),
     "G4@0+0.5 A5@0.5+0.5 D4@1+1 E4@2+1 B3@3+1",
@@ -595,7 +614,7 @@ test("notation: chords with capitals, rests, dots and the value keys", function(
   local view, clip = song(nil, 8)
   keys("iCEg")
   eq(notes_of(clip), "C4@0+1 E4@0+1 G4@0+1", "C and E stay, g steps on")
-  keys("6.c")
+  keys("=2.c")
   eq(notes_of(clip), "C4@0+1 E4@0+1 G4@0+1 C5@1+3", "a dotted half")
   keys("r")
   eq(view.beat, 7, "a rest steps on by the value")
@@ -1687,7 +1706,7 @@ test("notation insert: an interval above, a tie, triplets and the last chord aga
   eq(view.beat, 4, "and steps on")
   keys("<Esc>")
   local view2, clip2 = song(nil, 4)
-  keys("i4tcde<Esc>")
+  keys("i=8tcde<Esc>")
   local _ = view2
   eq(notes_of(clip2), "C4@0+0.333333 D4@0.333333+0.333333 E4@0.666667+0.333333", "t: eighth triplets")
 end)
@@ -2076,7 +2095,7 @@ test("notation entry: a bass note entered under a melody leaves the melody alone
   local view, clip = song({ N(67, 0, 1), N(69, 1, 1), N(71, 2, 1), N(74, 3, 1) })
   eq(#view:layout().staves, 1, "one staff before the bass")
   view:set(25, 0)
-  keys("i7g<Esc>")
+  keys("i=1g<Esc>")
   eq(
     sorted_notes(clip),
     "A4@1+1 B4@2+1 D5@3+1 G2@0+4 G4@0+1",
@@ -2084,7 +2103,7 @@ test("notation entry: a bass note entered under a melody leaves the melody alone
   )
   eq(#view:layout().staves, 2, "now a grand staff")
   view:set(25, 0)
-  keys("i5d<Esc>")
+  keys("i=4d<Esc>")
   eq(sorted_notes(clip), "A4@1+1 B4@2+1 D2@0+1 D5@3+1 G4@0+1", "on the bass staff, entry still replaces what is there")
   view:set(25, 1)
   keys("ir<Esc>")
@@ -2102,14 +2121,14 @@ test("notation entry: a second voice under a first is left alone, and entered in
     { pitch = 72, start = 2, length = 2, meta = { notation = held } },
   })
   view:set(44, 0) -- E5, voice 1
-  keys("i4ga<Esc>")
+  keys("i=8ga<Esc>")
   eq(
     sorted_notes(clip),
     "A5@0.5+0.5 C5@0+2 C5@2+2 F5@1+1 F5@3+1 G5@0+0.5 G5@2+1",
     "eighths in voice 1 replace its E; the held C of voice 2 stays"
   )
   view:set(42, 2) -- C5 on beat three, voice 2
-  keys("i6b<Esc>")
+  keys("i=2b<Esc>")
   eq(
     sorted_notes(clip),
     "A5@0.5+0.5 B4@2+2 C5@0+2 F5@1+1 F5@3+1 G5@0+0.5 G5@2+1",

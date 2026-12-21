@@ -78,6 +78,10 @@ local record MapOptions
   inclusive: boolean
   jump: boolean
   repeatable: boolean
+  --- The key changes the project in a way that `.` cannot do again (a tap
+  --- of the tempo, a suggestion taken): after it, `.` changes nothing and
+  --- says so.
+  cannot_repeat: boolean
   nowait: boolean
   role: string
   --- The mapping waits for one more key, which its function gets as `ctx.char`.
@@ -127,6 +131,7 @@ local record Map
   jump: boolean
   repeatable: boolean
   norepeat: boolean
+  cannot_repeat: boolean
   nowait: boolean
   role: string
   char: boolean
@@ -223,6 +228,7 @@ local record Command
   edits: integer
   texts: integer
   norepeat: boolean
+  cannot_repeat: boolean
   offered: boolean
   --- The picker that was open when the command began: its keys belong to
   --- that picker.
@@ -889,6 +895,7 @@ local function define(lhs: string, rhs: Rhs, opts: MapOptions, modes: {Mode}, op
       jump = opts.jump,
       repeatable = opts.repeatable,
       norepeat = opts.repeatable == false,
+      cannot_repeat = opts.cannot_repeat,
       nowait = opts.nowait,
       role = opts.role,
       char = opts.char,
@@ -930,7 +937,10 @@ end
 --- takes that cell in. The motion can tell where the thing ends exactly
 --- with `paw.keymap.reach = { at = beat, to = beat }`. `jump = true` keeps the
 --- position of the cursor for `<C-o>`. With `repeatable = false`, `.` does
---- not repeat the mapping. `nowait = true` makes a key that also starts
+--- not repeat the mapping and repeats the change before it, as Vim's `.`
+--- after `u`: it is for the keys of the undo history. With
+--- `cannot_repeat = true`, the key changes the project in a way that `.`
+--- cannot do again, so `.` after it changes nothing and says so. `nowait = true` makes a key that also starts
 --- longer mappings run at once, without the wait for more keys: the longer
 --- mappings cannot be typed where it is mapped, as with Vim's `<nowait>`.
 ---
@@ -1818,6 +1828,9 @@ local function run(map: Map, char?: string)
   if map.norepeat then
     command.norepeat = true
   end
+  if map.cannot_repeat then
+    command.cannot_repeat = true
+  end
   -- Only an operator in normal mode waits (for its motion).
   if not map.operator or M.mode == "o" or M.mode == "x" then
     acted()
@@ -2003,6 +2016,8 @@ local function keep_command()
     keep_change({keys = line_keys(command.line)})
   elseif command.offered then
     api.change_keep_offer()
+  elseif command.cannot_repeat then
+    clear_change()
   elseif command.norepeat then
     return
   elseif command.held or command.float then

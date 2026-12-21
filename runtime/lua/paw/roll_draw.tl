@@ -1955,46 +1955,9 @@ function M.back_all()
   place()
 end
 
--- The length in LilyPond's words, typed after `=`: 4 a beat, 8 half of
--- one, 2. a dotted half, 8t a triplet eighth.
-local function length_of(text: string): number
-  local n, dots, triplet = text:match("^(%d+)(%.*)(t?)$")
-  local whole = tonumber(n)
-  if
-    not whole
-    or whole < 1
-    or whole > 128
-    or math.floor(math.log(whole) / math.log(2) + 0.5) ~= math.log(whole) / math.log(2)
-  then
-    return nil
-  end
-  local beats = 4 / whole * (2 - 0.5 ^ (#dots))
-  if triplet ~= "" then
-    beats = beats * 2 / 3
-  end
-  return beats
-end
-
-local VALUES = {"1", "2", "4", "8", "16", "32", "64", "128"}
-local MOST_DOTS = 2
+local length_of = music.note_value
+local can_grow = music.note_value_grows
 local VALUE_HELP = "= takes a note value: 1 2 4 8 16 32 64 128, then . for a dot or t for a triplet"
-
---- True when more keys can make `text` a note value, or make it a longer one.
-local function can_grow(text: string): boolean
-  local digits, dots, triplet = text:match("^(%d*)(%.*)(t?)$")
-  if not digits then
-    return false
-  end
-  if dots == "" and triplet == "" then
-    for _, value in ipairs(VALUES) do
-      if value:sub(1, #digits) == digits then
-        return true
-      end
-    end
-    return false
-  end
-  return length_of(digits) ~= nil and #dots <= MOST_DOTS
-end
 
 --- The notes being drawn `beats` long, and the note value of the roll:
 --- the next notes, rests and inserts are that long.
