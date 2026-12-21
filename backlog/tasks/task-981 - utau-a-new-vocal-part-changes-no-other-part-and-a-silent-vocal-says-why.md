@@ -4,12 +4,12 @@ title: 'utau: a new vocal part changes no other part, and a silent vocal says wh
 status: To Do
 assignee: []
 created_date: '2026-12-21T21:59:00Z'
-updated_date: '2026-12-21T22:05:00Z'
+updated_date: '2026-12-21T22:07:00Z'
 labels:
   - bug
   - agent:builder
   - utau
-milestone: m-25
+milestone: m-28
 dependencies:
   - TASK-973
 priority: high
@@ -31,6 +31,8 @@ From the fifth song review, section 4 (the problem number in brackets).
 - [ ] #2 A phrase that the phonemizer refuses is in :copen with its note, bar, lyric and reason, and the part is not 'ready'; a test with a fake engine answer shows it
 - [ ] #3 gR sings a phrase that failed again, not from the cache
 - [ ] #4 An English word in a mostly Spanish clip gets no warning
+- [ ] #5 Each error of a phonemizer has a message of the protocol with the clip, the note and the reason: no phonemizer error is only a line of the log
+- [ ] #6 A phrase whose sound is all silence is not 'sung': it is marked with a reason
 <!-- AC:END -->
 
 ## Definition of Done
