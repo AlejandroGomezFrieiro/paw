@@ -150,7 +150,7 @@ function M.open_command(path)
   return argv
 end
 
---- Export the vocal parts to a `.ustx` beside the project and start
+--- Export the vocal parts to a `.ustx` in the project folder and start
 --- OpenUtau on it, unless `opts.dry`. Returns the file and the command.
 function M.open(opts)
   opts = opts or {}

@@ -2212,7 +2212,7 @@ test("utau: a clip exports to UTAU's .ust and to MIDI with lyrics", function()
   eq(T.exists(T.scratch .. "/out/cmd.ustx"), true, "utau.export writes the file")
 end, { tier = "release" })
 
-test("utau: opening in OpenUtau writes a .ustx beside the project and says what it would run", function()
+test("utau: opening in OpenUtau writes a .ustx in the project folder and says what it would run", function()
   local part = rich()
   if not utau.engine.find() then return "skipped: paw-utau-engine not found (set PAW_UTAU_ENGINE)" end
   local export = require("utau.export")

@@ -406,7 +406,7 @@ command("utau.openutau", function()
   local ok, path, argv = pcall(require("utau.export").open)
   if not ok then return paw.notify("utau.openutau: " .. tostring(path), "error") end
   paw.notify("opening " .. path .. " in OpenUtau (" .. argv[1] .. ")")
-end, { desc = "Write the vocal parts to a .ustx beside the project and open it in OpenUtau" })
+end, { desc = "Write the vocal parts to a .ustx in the project folder and open it in OpenUtau" })
 
 -- Freezing ---------------------------------------------------------------------------------
 
