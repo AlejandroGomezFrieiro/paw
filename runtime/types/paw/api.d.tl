@@ -208,6 +208,7 @@ local record api
    device_set_param: function(id: integer, name: string, value: number | string)
    device_short: function(name?: string): string
    device_snapshot: function(id: integer): types.DeviceSnapshot
+   device_sound_changed: function(id: integer)
    device_state: function(id: integer): string
    device_types: function(): {types.DeviceType}
    dry_run_begin: function()

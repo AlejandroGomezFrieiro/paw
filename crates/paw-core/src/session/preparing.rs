@@ -329,7 +329,7 @@ mod tests {
         session.render_start(&dir.path().join("mix.wav"), &opts).unwrap();
         session.doc.events.clear();
         while session.rendering() {
-            if !session.render_poll() {
+            if !session.render_poll() && session.render_agenda().tick.is_none() {
                 waiter.wait(None).unwrap();
                 waiter.doorbell().take();
             }
