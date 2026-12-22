@@ -3,7 +3,9 @@
 //! tells whether a thread of its own works, as the sandbox does. It
 //! refuses the state `[REFUSED]`. `slow`
 //! is silent until a thread of its own prepared its sound, as a plugin
-//! that loads a model is. `knobs` has two parameters and a window, and the
+//! that loads a model is. `phased` has a thread that runs at one look in
+//! [`PHASES`], at a look of its own, as a host of many plugins has a thread
+//! that runs at most looks. `knobs` has two parameters and a window, and the
 //! test makes what a person does in the window.
 
 use std::rc::Rc;
@@ -26,7 +28,8 @@ use super::{LoadCall, PresetLoad};
 /// first to the second, as an LV2 plugin takes a property in its `run`.
 /// `busy` is what the plugin says of its own threads. `work` is the count
 /// of looks of the main thread that the thread of `slow` still works for,
-/// and `quieter` the percent that `slow` takes off its level.
+/// and `quieter` the percent that `slow` takes off its level. `made`
+/// counts the instances of `phased`: each takes the next phase.
 #[derive(Clone, Default)]
 pub(crate) struct Values {
     pub asked: Arc<AtomicU8>,
@@ -34,6 +37,7 @@ pub(crate) struct Values {
     pub busy: Arc<AtomicBool>,
     pub work: Arc<AtomicU32>,
     pub quieter: Arc<AtomicU8>,
+    pub made: Arc<AtomicU32>,
     pub knobs: Knobs,
 }
 
@@ -91,6 +95,50 @@ impl DeviceFactory for Late {
         Ok(Instance {
             device: Box::new(LateDevice(self.0.clone())),
             controller: Some(Box::new(LateController(self.0.clone()))),
+        })
+    }
+}
+
+/// The looks of one turn of the thread of `phased`.
+pub(crate) const PHASES: u32 = 4;
+
+/// The controller of `phased`: its thread runs at the look whose number,
+/// with its phase, is a turn of [`PHASES`].
+struct PhasedController {
+    phase: u32,
+    looks: AtomicU32,
+}
+
+impl Controller for PhasedController {
+    fn params(&self) -> Vec<ParamInfo> {
+        Vec::new()
+    }
+    fn value(&self, _index: usize) -> Option<f64> {
+        None
+    }
+    fn save_state(&mut self) -> anyhow::Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+    fn load_state(&mut self, _state: &[u8]) -> anyhow::Result<()> {
+        Ok(())
+    }
+    fn threads_working(&self) -> Option<bool> {
+        Some((self.looks.fetch_add(1, Ordering::Relaxed) + self.phase).is_multiple_of(PHASES))
+    }
+}
+
+/// A plugin whose thread runs at one look in [`PHASES`] (a fake).
+struct Phased(Values, DeviceInfo);
+
+impl DeviceFactory for Phased {
+    fn info(&self) -> &DeviceInfo {
+        &self.1
+    }
+    fn create(&self, _sample_rate: f32, _max_block: usize) -> anyhow::Result<Instance> {
+        let phase = self.0.made.fetch_add(1, Ordering::Relaxed) % PHASES;
+        Ok(Instance {
+            device: Box::new(LateDevice(self.0.clone())),
+            controller: Some(Box::new(PhasedController { phase, looks: AtomicU32::new(0) })),
         })
     }
 }
@@ -163,6 +211,11 @@ impl DeviceFactory for Slow {
 pub(crate) struct KnobsHeld {
     pub values: [f64; 2],
     pub secret: u8,
+    /// The level of its sound, silence at first: a part
+    /// of its state that no parameter tells.
+    pub level: u8,
+    /// What the file that it plays takes off its level: not in its state.
+    pub file: u8,
     /// The changes it tells at the next look.
     pub news: Vec<Change>,
     /// A person holds a control of its window.
@@ -210,9 +263,13 @@ struct KnobsDevice(Knobs);
 
 impl Device for KnobsDevice {
     fn process(&mut self, _ctx: &ProcessCtx, io: &mut Io) {
-        if self.0.held().hum {
-            io.left.fill(0.1);
-            io.right.fill(0.1);
+        let level = {
+            let held = self.0.held();
+            if held.hum { 0.1 } else { f32::from(held.level.saturating_sub(held.file)) / 510.0 }
+        };
+        if level > 0.0 {
+            io.left.fill(level);
+            io.right.fill(level);
         }
     }
     fn set_param(&mut self, index: u32, value: f32) {
@@ -243,7 +300,7 @@ impl Controller for KnobsController {
         let mut held = self.0.held();
         held.saves += 1;
         let mut bytes: Vec<u8> = held.values.iter().flat_map(|v| v.to_le_bytes()).collect();
-        bytes.push(held.secret);
+        bytes.extend([held.secret, held.level]);
         if held.noisy {
             bytes.push(held.saves.to_le_bytes()[0]);
         }
@@ -260,7 +317,13 @@ impl Controller for KnobsController {
             *slot = f64::from_le_bytes(*bytes);
         }
         held.secret = state.get(16).copied().unwrap_or(0);
+        held.level = state.get(17).copied().unwrap_or(0);
         Ok(())
+    }
+    fn call(&mut self, method: &str, data: &[u8]) -> anyhow::Result<Vec<u8>> {
+        anyhow::ensure!(method == "file", "knobs takes no call `{method}`");
+        self.0.held().file = data.first().copied().unwrap_or(0);
+        Ok(Vec::new())
     }
     fn take_changes(&mut self) -> Vec<Change> {
         std::mem::take(&mut self.0.held().news)
@@ -294,7 +357,9 @@ impl DeviceFactory for KnobsFactory {
         &self.1
     }
     fn create(&self, _sample_rate: f32, _max_block: usize) -> anyhow::Result<Instance> {
-        *self.0.held() = KnobsHeld { values: [0.5, 0.5], ..KnobsHeld::default() };
+        let mut held = self.0.held();
+        *held = KnobsHeld { values: [0.5, 0.5], file: held.file, ..KnobsHeld::default() };
+        drop(held);
         Ok(Instance {
             device: Box::new(KnobsDevice(self.0.clone())),
             controller: Some(Box::new(KnobsController(self.0.clone()))),
@@ -317,6 +382,8 @@ pub(super) fn registry(values: &Values) -> Registry {
     registry.register(Rc::new(Late(values.clone(), info)));
     let info = DeviceInfo { kind: "slow".into(), name: "Slow".into(), ..Default::default() };
     registry.register(Rc::new(Slow(values.clone(), info)));
+    let info = DeviceInfo { kind: "phased".into(), name: "Phased".into(), ..Default::default() };
+    registry.register(Rc::new(Phased(values.clone(), info)));
     let info = DeviceInfo { kind: "knobs".into(), name: "Knobs".into(), ..Default::default() };
     registry.register(Rc::new(KnobsFactory(values.knobs.clone(), info)));
     registry

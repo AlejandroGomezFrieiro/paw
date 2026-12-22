@@ -260,42 +260,62 @@ pub(crate) fn render_stops(
     (first, stops)
 }
 
+/// The looks in a row at which a plugin must not work to be ready: a
+/// thread of a plugin that runs for a moment at one look (a timer, a
+/// message of the host) does not hold the render, and a plugin that
+/// prepares its sound works at most looks.
+const IDLE_LOOKS: u32 = 3;
+
 /// Waiting for plugins to be ready after a new state, and before the
-/// first frame of a render: until no plugin works on what it shows in a
-/// later block (a thread of its own that runs, or `paw.busy`, see
-/// [`works`]), at most `limit` of wall time. The work is in other
-/// processes, which tell no event when it ends: the session looks again
-/// on the frame tick of the loop.
+/// first frame of a render: until each plugin did not work (a thread of
+/// its own that runs, or `paw.busy`, see [`works`]) at [`IDLE_LOOKS`]
+/// looks in a row, at most `limit` of wall time. Each plugin is ready on
+/// its own: the plugins need not rest at the same look. The work is in
+/// other processes, which tell no event when it ends: the session looks
+/// again on the frame tick of the loop.
 pub(crate) struct Settle {
     deadline: Deadline,
     /// The devices that do not know the call `paw.busy`.
     no_busy: HashSet<Id>,
+    /// The looks in a row at which each device did not work. A device
+    /// with [`IDLE_LOOKS`] is ready, and is not looked at again.
+    idle: HashMap<Id, u32>,
 }
 
 /// What one look at the plugins of a render found.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Settling {
-    /// A plugin still works, and the time is not over.
+    /// A plugin is not ready yet, and the time is not over.
     Working,
     Ready,
-    /// The time is over, and these devices still work: the render goes on
-    /// without them ready, and says so.
+    /// The time is over, and these devices worked at the last look: the
+    /// render goes on without them ready, and says so.
     Late(Vec<Id>),
 }
 
 impl Settle {
     pub(super) fn new(limit: Duration) -> Self {
-        Self { deadline: Deadline::after(limit), no_busy: HashSet::new() }
+        Self { deadline: Deadline::after(limit), no_busy: HashSet::new(), idle: HashMap::new() }
     }
 
     /// Look at the devices `ids` (all of `live` when None) once.
     pub(super) fn look(&mut self, live: &mut LiveDevices, ids: Option<&[Id]>) -> Settling {
-        let working: Vec<Id> = live
-            .iter_mut()
-            .filter(|(id, _)| ids.is_none_or(|ids| ids.contains(id)))
-            .filter_map(|(id, device)| works(*id, device, &mut self.no_busy).then_some(*id))
-            .collect();
-        if working.is_empty() {
+        let mut working = Vec::new();
+        let mut resting = false;
+        for (id, device) in live.iter_mut().filter(|(id, _)| ids.is_none_or(|ids| ids.contains(id))) {
+            let idle = self.idle.entry(*id).or_default();
+            if *idle >= IDLE_LOOKS {
+                continue;
+            }
+            if works(*id, device, &mut self.no_busy) {
+                *idle = 0;
+                working.push(*id);
+            } else {
+                *idle += 1;
+                resting |= *idle < IDLE_LOOKS;
+            }
+        }
+        if working.is_empty() && !resting {
             Settling::Ready
         } else if self.deadline.left().is_none() {
             Settling::Late(working)

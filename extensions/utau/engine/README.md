@@ -23,5 +23,9 @@ a .NET 10 SDK and OpenUtau checked out at the commit above in
 dotnet publish PawUtau.Engine -c Release -o out
 ```
 
+The Nix build also runs `PawUtau.Engine.Checks`, a small program that checks the
+engine's own logic without OpenUtau, and the build fails when a check fails. To run
+it by hand, use `dotnet run --project PawUtau.Engine.Checks`.
+
 Then point the extension at the engine with `paw.opt.utau_engine = "/path/to/out/paw-utau-engine"`
 or `PAW_UTAU_ENGINE=/path/to/out/paw-utau-engine`.

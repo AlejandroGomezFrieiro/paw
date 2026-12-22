@@ -19,6 +19,7 @@ impl Session {
         data: Option<&[u8]>,
     ) -> Vec<(u64, String)> {
         self.flush();
+        self.repeats.forget();
         let data: Option<Arc<[u8]>> = data.map(Arc::from);
         let kind = self.host.registry.resolve(kind).to_string();
         let kind = kind.as_str();

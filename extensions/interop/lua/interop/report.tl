@@ -18,6 +18,13 @@ local record M
   --- The level of each group whose things are not warnings.
   levels: {string: formats.LossLevel}
 
+  --- The short reason of each group whose name has no reason in
+  --- parentheses, as a loss gives it after what it is.
+  reasons: {string: string}
+
+  --- The short reason of a group by its name.
+  reason: function(name: string): string
+
   --- One group of a report as plain data: its name, how many things it
   --- holds, and the text of each (with its total when it was counted).
   record GroupData
@@ -76,6 +83,24 @@ M.levels = {
   ["Devices of paw (written as built-in devices that only paw reads)"] = "info",
   ["Missing audio files (written as a reference to where they were)"] = "info",
 }
+
+M.reasons = {
+  ["Plugins not installed here"] = "not installed here",
+  ["Plugins not written"] = "not written",
+  ["Plugins left as placeholders"] = "left as a placeholder",
+  ["Plugins and devices left as placeholders"] = "left as a placeholder",
+  ["Missing media"] = "its file is missing",
+  ["Unreadable media"] = "its file cannot be read",
+  ["Media REAPER may not read"] = "REAPER may not read its file",
+}
+
+--- The short reason of the group `name`: its text in parentheses, else
+--- its entry in `M.reasons`, else the name, which starts in lower case
+--- unless its first word is an abbreviation (`MIDI`).
+function M.reason(name: string): string
+  local word = name:match("^%u%l") and name:sub(1, 1):lower() .. name:sub(2) or name
+  return name:match("%(([^()]*)%)$") or M.reasons[name] or word
+end
 
 function M.new(title: string): Report
   return setmetatable({title = title, groups = {}, order = {}} as Report, Report_meta)
@@ -140,8 +165,9 @@ function M.Report:data(): {M.GroupData}
 end
 
 --- Each thing that did not carry over as a `paw.formats.Loss`, in the
---- order of its group: what it is, the group as why, its level (the level
---- of its place, else of its group, else `warning`) and its place.
+--- order of its group: what it is, the short reason of the group as why
+--- (`M.reason`), its level (the level of its place, else of its group,
+--- else `warning`) and its place.
 function M.Report:losses(): {formats.Loss}
   local out: {formats.Loss} = {}
   for _, g in ipairs(self:data()) do
@@ -152,7 +178,7 @@ function M.Report:losses(): {formats.Loss}
         level = at.level or M.levels[g.name] or "warning",
         group = g.name,
         what = text,
-        why = g.name,
+        why = M.reason(g.name),
         part = at.part,
         device = at.device,
         clip = at.clip,

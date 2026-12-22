@@ -982,10 +982,13 @@ end
 --- A note that names the plugins that play in the files of a plan of
 --- stems, with their parts: a built-in device plays the same in each
 --- render, but a plugin can play at random, and then the files differ a
---- little from the mix. Nil with no plugin.
+--- little from the mix. The plugins of a part that sounded different in
+--- two renders of the same time (`paw.render.sounded_different`) are named apart.
+--- Nil with no plugin.
 local function plugins_note(): string
   local parts_of: {string: {string}} = {}
   local order: {string} = {}
+  local random: {string} = {}
   for _, id in ipairs(api.part_list()) do
     local part = api.part_get(id)
     if not part.mute then
@@ -998,6 +1001,9 @@ local function plugins_note(): string
             order[#order + 1] = name
           end
           table.insert(parts_of[name], part.name)
+          if render.sounded_different(id, d, device.kind) then
+            random[#random + 1] = name .. " (" .. part.name .. ")"
+          end
         end
       end
     end
@@ -1009,9 +1015,12 @@ local function plugins_note(): string
   for _, name in ipairs(order) do
     each[#each + 1] = name .. " (" .. table.concat(parts_of[name], ", ") .. ")"
   end
+  local played = #random > 0
+    and (". These sounded different in two renders of the same time: " .. table.concat(random, ", ")) or ""
   return string.format(
-    "plugins in the files: %s. A plugin can play at random: then two renders differ a little, and the files add up to the mix only nearly",
-    table.concat(each, ", ")
+    "plugins in the files: %s%s. A plugin can play at random: then two renders differ a little, and the files add up to the mix only nearly",
+    table.concat(each, ", "),
+    played
   )
 end
 
@@ -1746,7 +1755,7 @@ local function losses_of(results: {types.RenderResult}): {formats.Loss}
   local out: {formats.Loss} = {}
   local seen: {string: boolean} = {}
   local without: {integer: boolean} = {}
-  local function skipped(need: types.SkippedNeed)
+  local function skipped(need: types.SkippedNeed, lost: string)
     local key = need.what .. "\0" .. need.why
     if need.part then
       without[need.part] = true
@@ -1757,7 +1766,7 @@ local function losses_of(results: {types.RenderResult}): {formats.Loss}
         level = "error",
         group = "needs",
         what = need.what,
-        why = need.why .. ": the file plays without it",
+        why = need.why .. ": the file plays without " .. lost,
         part = need.part,
         device = need.device,
         file = need.file,
@@ -1766,10 +1775,10 @@ local function losses_of(results: {types.RenderResult}): {formats.Loss}
   end
   for _, r in ipairs(results) do
     for _, p in ipairs(render.skipped_by_providers(r.path)) do
-      skipped({what = p.what, why = p.why or "it failed", part = p.part})
+      skipped({what = p.what, why = p.why or "it failed", part = p.part}, "that sound")
     end
     for _, need in ipairs(r.skipped or {}) do
-      skipped(need)
+      skipped(need, "it")
     end
   end
   for _, r in ipairs(results) do

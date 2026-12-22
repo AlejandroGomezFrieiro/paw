@@ -18,7 +18,8 @@
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
-use crate::events::{KernelEvent as E, RenderEnd};
+use crate::events::{KernelEvent as E, Nothing, RenderEnd};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -28,6 +29,7 @@ use crate::doorbell::Woken;
 use crate::jobs::Mode;
 
 use anyhow::{Context, Result, anyhow, bail};
+use paw_engine::device::DeviceFormat;
 use paw_engine::{Engine, Msg};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -47,6 +49,7 @@ use crate::sync::{LiveDevices, Mapper, Mirror, SyncTarget};
 mod format;
 mod job;
 mod needs;
+mod repeat;
 mod returns;
 mod scope;
 mod span;
@@ -56,6 +59,8 @@ pub(crate) use format::{Format, RenderFormat, format_of, formats};
 pub(crate) use returns::Returns;
 pub(super) use job::Job;
 pub(crate) use needs::{Failed, Kind, Load, Look, Missing, Need, Preparation, Refusal, State};
+pub(crate) use repeat::Repeats;
+use repeat::{Played, SpanKey};
 pub(crate) use span::{PartPeak, Progress, Ready, Span, Spans, Waits};
 use needs::PreparationStart;
 use scope::Scope;
@@ -435,13 +440,19 @@ impl Session {
             let failed = job.run_out();
             self.warn_late(&failed, Work::Render);
             drop(job.end());
+            self.repeats.end(None, 0);
+            self.doc.emit(E::RenderFree(Nothing {}));
             bail!("a device of the render is still loading");
         }
         let late = job.run_out();
         job.left_out(self.late_words(&late, Work::Render));
         let Ended { result, unchanged: mut left_out, skipped, live, .. } = job.end();
         left_out.extend(self.render_left_out(live));
-        result.map(|info| with_left_out(info, left_out, &skipped))
+        let unrepeated = self.repeat_ended(result.as_ref().ok(), &skipped);
+        left_out.extend(self.unrepeated_words(&unrepeated));
+        let changed: Vec<Id> = unrepeated.iter().map(|(id, _)| *id).collect();
+        self.doc.emit(E::RenderFree(Nothing {}));
+        result.map(|info| with_left_out(info, left_out, &skipped, &changed))
     }
 
     /// Serve the running render until it ends, and leave its end for
@@ -473,6 +484,44 @@ impl Session {
         if let Some(job) = self.render_job.as_mut() {
             job.left_out(words);
         }
+    }
+
+    /// The parts of `changed` that a render names as not repeated, with
+    /// the names of their devices to blame. The sound of a part differs
+    /// from the render before of the same time with no edit between them:
+    /// a plugin of it plays at random, or was not ready. A part that only
+    /// hears a part that changed (the master, a bus) changes too, so a part
+    /// with a plugin is named before a part with built-in devices only, and
+    /// a part with no device is not named.
+    fn unrepeated(&self, changed: &[Id]) -> Vec<(Id, Vec<String>)> {
+        let project = &self.doc.project;
+        let plugin = |kind: &str| self.host.registry.get(kind).is_none_or(|f| f.info().format != DeviceFormat::Builtin);
+        let with_devices: Vec<(Id, Vec<&str>)> = changed
+            .iter()
+            .filter_map(|id| Some((*id, project.part(*id)?.devices().iter().map(|d| d.kind.as_str()).collect::<Vec<_>>())))
+            .filter(|(_, kinds)| !kinds.is_empty())
+            .collect();
+        let with_plugins: Vec<(Id, Vec<&str>)> = with_devices
+            .iter()
+            .map(|(id, kinds)| (*id, kinds.iter().copied().filter(|kind| plugin(kind)).collect::<Vec<_>>()))
+            .filter(|(_, kinds)| !kinds.is_empty())
+            .collect();
+        let named = if with_plugins.is_empty() { with_devices } else { with_plugins };
+        named.into_iter().map(|(id, kinds)| (id, kinds.iter().map(|kind| self.device_name(kind)).collect())).collect()
+    }
+
+    /// The words of each part of [`unrepeated`](Self::unrepeated).
+    fn unrepeated_words(&self, unrepeated: &[(Id, Vec<String>)]) -> Vec<String> {
+        unrepeated
+            .iter()
+            .filter_map(|(id, names)| {
+                Some(format!(
+                    "{} sounds different from the render before of the same time with no edit between them: {} plays at random, was not ready, or read a file that changed",
+                    self.doc.project.part(*id)?.name,
+                    names.join(", ")
+                ))
+            })
+            .collect()
     }
 
     /// The words of each device of `late` that the `work` went on without.
@@ -546,13 +595,40 @@ impl Session {
         // given; a WAV or FLAC is only tagged with what was asked for, so
         // that a plain render stays a plain file.
         let mut opts = opts.clone();
+        opts.sample_rate.get_or_insert(self.engine.stream.info.sample_rate);
+        opts.sleep.get_or_insert(self.sleep());
+        let played = self.played();
         opts.tags = Tags::of_project(&project)?.over(&opts.tags);
         let format = format_of(path, opts.ffmpeg.as_deref())?;
         if format.lossy().is_some() && opts.tags.title.is_empty() {
             opts.tags.title.clone_from(&project.name);
         }
         let marks = opts.marks.unwrap_or(format != Format::Wav);
-        self.render_snapshot(project, path, &opts, marks)
+        self.render_snapshot(project, path, &opts, marks)?;
+        self.repeats.start(played, SpanKey::from(&opts));
+        Ok(())
+    }
+
+    /// What a render plays now, beside its options, after
+    /// [`capture_states`](Self::capture_states).
+    fn played(&self) -> Played {
+        let mut ids: Vec<Id> = self.host.live.keys().copied().collect();
+        ids.sort_unstable();
+        let mut states = DefaultHasher::new();
+        for device in ids.iter().filter_map(|id| self.doc.project.device(*id)) {
+            (device.id, &device.state, &device.files).hash(&mut states);
+        }
+        Played { changes: self.doc.changes(), states: states.finish() }
+    }
+
+    /// The parts whose sound differs from the render before of the same
+    /// sound, once a render ended with `result`, with the names of their
+    /// devices to blame. None when the render played without a need or the
+    /// project changed since its start: its sound, or the names, are then
+    /// not those of the render before.
+    fn repeat_ended(&mut self, result: Option<&Value>, skipped: &[Failed]) -> Vec<(Id, Vec<String>)> {
+        let changed = self.repeats.end(result.filter(|_| skipped.is_empty()), self.doc.changes());
+        self.unrepeated(&changed)
     }
 
     /// Start rendering `project`, which need not be the session's: a glue
@@ -908,6 +984,16 @@ impl Session {
             return asked;
         }
         let job = self.render_job.take().expect("checked above");
+        self.render_ended(job);
+        if self.render_job.is_none() {
+            self.doc.emit(E::RenderFree(Nothing {}));
+        }
+        true
+    }
+
+    /// Give the end of a render to its owner: a bake, a clip job, or the
+    /// events of a render of a file.
+    fn render_ended(&mut self, job: job::Job) {
         let Ended { result, unchanged: mut left_out, skipped, refusal, live, owner, cancelled, file } = job.end();
         left_out.extend(self.render_left_out(live));
         match owner {
@@ -918,19 +1004,22 @@ impl Session {
                     Target::File(path) => Ok(Made::File(path)),
                 });
                 task.end(made);
-                return true;
+                return;
             }
             Some(Owner::ClipJob(id)) => {
                 self.doc.warnings.extend(left_out);
                 let result = if cancelled { Err(anyhow!("cancelled")) } else { result.map(drop) };
                 self.clip_job_rendered(id, result);
-                return true;
+                return;
             }
             None => {}
         }
         let path = file.path().to_path_buf();
+        let unrepeated = self.repeat_ended(result.as_ref().ok(), &skipped);
+        left_out.extend(self.unrepeated_words(&unrepeated));
+        let changed: Vec<Id> = unrepeated.iter().map(|(id, _)| *id).collect();
         let event = match result {
-            Ok(info) => E::RenderDone(with_left_out(info, left_out, &skipped)),
+            Ok(info) => E::RenderDone(with_left_out(info, left_out, &skipped, &changed)),
             Err(_) if cancelled => E::RenderCancelled(RenderEnd { path, error: None, needs: Vec::new() }),
             Err(err) => E::RenderFailed(RenderEnd {
                 path,
@@ -939,7 +1028,6 @@ impl Session {
             }),
         };
         self.doc.emit(event);
-        true
     }
 
     /// What the running render has left for the loop: its thread in
@@ -968,10 +1056,14 @@ fn start_stops(project: &Project, map: &Mapper, opts: &RenderOpts, sample_rate: 
 }
 
 /// A render's answer with what it had to leave out, if anything: the
-/// messages in `left_out`, and each need that it played without in
-/// `skipped`, with its address.
-fn with_left_out(mut info: Value, left_out: Vec<String>, skipped: &[Failed]) -> Value {
+/// messages in `left_out`, each need that it played without in
+/// `skipped`, with its address, and the parts that sounded different from
+/// the render before of the same time in `unrepeated`.
+fn with_left_out(mut info: Value, left_out: Vec<String>, skipped: &[Failed], unrepeated: &[Id]) -> Value {
     if let Value::Object(map) = &mut info {
+        if !unrepeated.is_empty() {
+            map.insert("unrepeated".into(), json!(unrepeated));
+        }
         if !left_out.is_empty() {
             map.insert("left_out".into(), json!(left_out));
         }
@@ -1014,7 +1106,8 @@ mod tests {
 
     use super::*;
     use crate::doorbell::Waiter;
-    use crate::session::fake_plugin::{Setup, setup};
+    use crate::document::PartOpts;
+    use crate::session::fake_plugin::{PHASES, Setup, setup, setup_with};
 
     /// Start a render of one beat of the fake plugin's project, and turn
     /// until the render's thread asks for its plugins to be ready.
@@ -1062,6 +1155,91 @@ mod tests {
             "the render names it in what it left out"
         );
         assert!(s.session.doc.warnings.is_empty(), "and not later, in a warning of no render: {:?}", s.session.doc.warnings);
+    }
+
+    #[test]
+    fn a_render_starts_when_each_plugin_rested_three_looks_in_a_row_though_one_works_at_each_look() {
+        let mut s = setup_with("phased");
+        for _ in 1..PHASES {
+            let part = s.session.doc.part_add(PartOpts::default()).unwrap();
+            s.session.device_add(part, "phased", Default::default()).unwrap();
+        }
+        s.session.flush();
+        let waiter = Waiter::new().unwrap();
+        s.session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
+        let dir = render_until_it_asks(&mut s, &waiter, 600.0);
+        let mut looks = 1;
+        while s.session.render_agenda().tick.is_some() && looks < 2 * PHASES {
+            s.session.render_poll();
+            looks += 1;
+        }
+        assert!(s.session.render_agenda().tick.is_none(), "the render still waits after {looks} looks");
+        assert_eq!(looks, 6, "the last plugin worked at the third look, and rested at the three looks after it");
+        let info = s.session.render_wait().unwrap();
+        assert!(dir.path().join("mix.wav").exists());
+        assert!(info.get("left_out").is_none(), "no plugin was late: {info}");
+    }
+
+    #[test]
+    fn a_second_render_of_the_same_time_that_sounds_different_names_the_part_and_its_plugin() {
+        let mut s = setup_with("slow");
+        let waiter = Waiter::new().unwrap();
+        s.session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
+        s.values.work.store(1000, Ordering::Relaxed);
+        let _first = render_until_it_asks(&mut s, &waiter, 0.0);
+        let first = s.session.render_wait().unwrap();
+        s.values.work.store(0, Ordering::Relaxed);
+        let _second = render_until_it_asks(&mut s, &waiter, 0.0);
+        let second = s.session.render_wait().unwrap();
+        let part = s.session.doc.project.part(s.part).unwrap().name.clone();
+        assert_ne!(first["parts"][0]["sound"], second["parts"][0]["sound"], "the plugin was silent in the first render only");
+        assert_eq!(
+            second["left_out"],
+            json!([format!("{part} sounds different from the render before of the same time with no edit between them: Slow plays at random, was not ready, or read a file that changed")]),
+            "the second render names the part and its plugin"
+        );
+        assert_eq!(second["unrepeated"], json!([s.part]), "and gives its id");
+    }
+
+    #[test]
+    fn a_render_that_sounds_different_after_a_change_outside_the_project_blames_no_plugin() {
+        type Change = fn(&mut Setup);
+        let rows: [(&str, Change); 5] = [
+            ("a new sound in the window of the plugin, which marks nothing", |s| {
+                let mut held = s.values.knobs.held();
+                held.level = 200;
+                held.open = true;
+            }),
+            ("the engine at another rate", |s| s.session.engine.stream.info.sample_rate = 44_100),
+            ("new data for each device of the kind", |s| {
+                assert_eq!(s.session.device_post("knobs", "file", Some(&[30])), []);
+            }),
+            ("a start again of the plugin, whose file is another one", |s| {
+                s.values.knobs.held().file = 30;
+                s.session.device_restart(s.id).unwrap();
+            }),
+            ("a file read again", |s| {
+                s.values.knobs.held().file = 30;
+                s.session.play_new_files(&[]);
+            }),
+        ];
+        for (what, change) in rows {
+            let mut s = setup_with("knobs");
+            let waiter = Waiter::new().unwrap();
+            s.session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
+            {
+                let mut held = s.values.knobs.held();
+                held.level = 100;
+                held.open = true;
+            }
+            let _first = render_until_it_asks(&mut s, &waiter, 0.0);
+            let first = s.session.render_wait().unwrap();
+            change(&mut s);
+            let _second = render_until_it_asks(&mut s, &waiter, 0.0);
+            let second = s.session.render_wait().unwrap();
+            assert_ne!(first["parts"][0]["sound"], second["parts"][0]["sound"], "{what}: the sound differs");
+            assert_eq!(second.get("left_out"), None, "{what}: no plugin is blamed");
+        }
     }
 
     #[test]

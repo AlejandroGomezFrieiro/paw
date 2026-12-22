@@ -376,6 +376,7 @@ local record kernel
    render_done: events.Event<types.RenderResult>
    render_failed: events.Event<RenderEnd>
    render_cancelled: events.Event<RenderEnd>
+   render_free: events.Event<Nothing>
    project_pack_progress: events.Event<PackProgress>
    project_packed: events.Event<PackEnded>
    plugins_rescan_progress: events.Event<RescanProgress>

@@ -451,7 +451,10 @@ local record types is base.Types, schema.Types
   --- `skipped` holds each need that it played without (`missing=skip`).
   --- `parts` gives the peak of each part before the gain of the file, and
   --- `soloed` the parts that are soloed in what it played. `start` is the
-  --- beat of the song where it starts.
+  --- beat of the song where it starts. `unrepeated` holds the parts that
+  --- sounded different from the render before of the same time, with no
+  --- edit between them: a plugin of each plays at random, was not ready,
+  --- or read a file that changed.
   record RenderResult
     path: string
     frames: integer
@@ -476,6 +479,7 @@ local record types is base.Types, schema.Types
     silenced: {RenderSilenced}
     parts: {PartPeak}
     soloed: {integer}
+    unrepeated: {integer}
   end
 
   --- A need that a render played without: a device that did not load, or
@@ -574,7 +578,8 @@ local record types is base.Types, schema.Types
   --- `heard` is false when a mute or a solo of other parts silences it.
   --- `quiet` holds each stretch of 4 seconds or more where the sound of
   --- the part before its fader stayed under -60 dBFS, from and to in
-  --- seconds from the start.
+  --- seconds from the start. `sound` is a hash of the levels of the part:
+  --- two renders with the same sound of the part give the same hash.
   record PartPeak
     id: integer
     peak: number
@@ -583,6 +588,7 @@ local record types is base.Types, schema.Types
     clips: integer
     heard: boolean
     quiet: {{number}}
+    sound: string
   end
 
   --- What a measurement gives (`analysis::Analysis` with the parts' peaks,

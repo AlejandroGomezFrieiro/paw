@@ -607,6 +607,7 @@ impl Session {
             bail!("the device is offline: set it online to start it");
         }
         self.flush();
+        self.repeats.forget();
         // Take it out of the engine and put it back, behind the project's back.
         let mut without = self.doc.project.clone();
         if let Some(part) = without.part_mut(part) {
@@ -849,6 +850,14 @@ impl Session {
             .collect()
     }
 
+    /// A call reached device `id`. A plugin shows what the call changed in
+    /// its state, which a render reads; a device with no state does not.
+    fn forget_repeats_of_stateless(&mut self, id: Id) {
+        if self.doc.project.device(id).is_some_and(|device| device.state.is_none()) {
+            self.repeats.forget();
+        }
+    }
+
     pub(crate) fn device_call(&mut self, id: Id, method: &str, data: &[u8]) -> Result<Vec<u8>> {
         self.flush();
         // A test's command for a device that loads does not wait for it.
@@ -857,6 +866,7 @@ impl Session {
         }
         self.await_device(id);
         self.touch_state(id);
+        self.forget_repeats_of_stateless(id);
         let kind = &self
             .doc.project
             .device(id)

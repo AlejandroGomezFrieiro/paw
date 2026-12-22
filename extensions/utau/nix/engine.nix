@@ -43,6 +43,13 @@ buildDotnetModule {
   # OpenUtau's projects race on *.deps.json when built in parallel.
   enableParallelBuilding = false;
 
+  doCheck = true;
+  checkPhase = ''
+    runHook preCheck
+    dotnet run --project PawUtau.Engine.Checks -c Release
+    runHook postCheck
+  '';
+
   executables = [ "paw-utau-engine" ];
   dotnetInstallFlags = [ "-p:PublishReadyToRun=false" ];
 

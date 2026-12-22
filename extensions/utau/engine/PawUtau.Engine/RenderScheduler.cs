@@ -63,14 +63,13 @@ public sealed class RenderScheduler : IDisposable
         public readonly Dictionary<string, PartRuntime> Parts = new();
         public readonly Dictionary<ulong, CachedAudio> Cache = new();
         public readonly Dictionary<ulong, byte> States = new();   // hash -> PhraseStateKind
-        public readonly HashSet<(ulong Hash, byte Quality)> Active = new();
         public ulong Seq;
         /// <summary>No PhraseLayout has been sent for this track yet (new connection / new track). Keeps old clips alive
         /// across an engine restart until the first real phrase list is known (protocol section 7.2, rule 4).</summary>
         public bool Quiet = true;
     }
 
-    sealed class RenderJob
+    sealed class RenderJob : IQueuedRender
     {
         public string TrackId = "";
         public string PartId = "";
@@ -85,8 +84,20 @@ public sealed class RenderScheduler : IDisposable
         public readonly CancellationTokenSource Cts = new();
         public readonly DateTime Created = DateTime.UtcNow;
         public volatile bool Cancelled;
-        /// <summary>Replaced by a newer job for the same hash (a retake): its Active slot belongs to the new job.</summary>
+        /// <summary>Replaced by a newer job for the same hash (a retake): its place in the queue belongs to the new job.</summary>
         public bool Superseded;
+
+        string IQueuedRender.TrackId => TrackId;
+        ulong IQueuedRender.Hash => Hash;
+        byte IQueuedRender.Quality => Quality;
+        bool IQueuedRender.Cancelled => Cancelled;
+        bool IQueuedRender.Superseded => Superseded;
+
+        public void Cancel()
+        {
+            Cancelled = true;
+            try { Cts.Cancel(); } catch (ObjectDisposedException) { }
+        }
 
         public double Distance(double playheadSec)
         {
@@ -98,8 +109,7 @@ public sealed class RenderScheduler : IDisposable
     readonly IEngineConnection conn;
     readonly object gate = new();
     readonly Dictionary<string, TrackRuntime> tracks = new();
-    readonly List<RenderJob> queue = new();
-    readonly HashSet<RenderJob> running = new(ReferenceEqualityComparer.Instance);
+    readonly RenderQueue<RenderJob> renders = new();
     readonly List<Thread> workers = new();
     /// <summary>DiffSinger jobs being rendered (0 or 1). Only one is let through: OpenUtau's DiffSinger renderer holds a static
     /// lock anyway, a second one would just park a worker that classic phrases or other tracks could use, and the
@@ -164,8 +174,7 @@ public sealed class RenderScheduler : IDisposable
     {
         lock (gate)
         {
-            foreach (var job in queue) Cancel(job);
-            queue.Clear();
+            renders.Cancel(_ => true);
             tracks.Clear();
             waitingParts.Clear();
             Monitor.PulseAll(gate);
@@ -203,9 +212,7 @@ public sealed class RenderScheduler : IDisposable
             pr.Waiting = false;
             tr.Seq = seq;
             waitingParts.Remove(part);
-            foreach (var job in queue)
-                if (job.TrackId == trackId && job.PartId == partId && !JobStillWanted(tr, job)) Cancel(job);
-            queue.RemoveAll(j => j.Cancelled);
+            renders.CancelWaiting(job => job.TrackId == trackId && job.PartId == partId && !JobStillWanted(tr, job));
             Monitor.PulseAll(gate);
         }
         Task.Run(() =>
@@ -224,8 +231,7 @@ public sealed class RenderScheduler : IDisposable
             foreach (var tr in tracks.Values)
             {
                 if (!tr.Parts.Remove(partId)) continue;
-                foreach (var job in queue) if (job.PartId == partId) Cancel(job);
-                queue.RemoveAll(j => j.Cancelled);
+                renders.CancelWaiting(job => job.PartId == partId && !JobStillWanted(tr, job));
                 PublishLayout(tr);
             }
         }
@@ -236,8 +242,7 @@ public sealed class RenderScheduler : IDisposable
         lock (gate)
         {
             if (!tracks.Remove(trackId, out var tr)) return;
-            foreach (var job in queue) if (job.TrackId == trackId) Cancel(job);
-            queue.RemoveAll(j => j.Cancelled);
+            renders.Cancel(job => job.TrackId == trackId);
             _ = tr;
         }
     }
@@ -254,8 +259,7 @@ public sealed class RenderScheduler : IDisposable
             if (!tracks.TryGetValue(trackId, out var tr)) return;
             tr.Cache.Clear();
             tr.States.Clear();
-            foreach (var job in queue) if (job.TrackId == trackId) Cancel(job);
-            queue.RemoveAll(j => j.Cancelled);
+            renders.Cancel(job => job.TrackId == trackId);
             foreach (var pr in tr.Parts.Values) { pr.Waiting = true; pr.Token++; }
             PublishLayout(tr);
         }
@@ -282,14 +286,15 @@ public sealed class RenderScheduler : IDisposable
         {
             if (!tracks.TryGetValue(trackId, out var tr)) return;
             var set = new HashSet<ulong>(hashes);
-            foreach (var job in queue.Concat(running))
-                if (job.TrackId == trackId && set.Contains(job.Hash)) { Cancel(job); job.Superseded = true; }
-            queue.RemoveAll(j => j.Cancelled);
+            foreach (var job in renders.All.Where(job => job.TrackId == trackId && set.Contains(job.Hash)))
+            {
+                job.Cancel();
+                job.Superseded = true;
+            }
+            renders.DropCancelled();
             foreach (var h in set)
             {
                 tr.Cache.Remove(h);
-                tr.Active.Remove((h, Quality.Draft));
-                tr.Active.Remove((h, Quality.Final));
                 tr.States[h] = PhraseStateKind.Pending;
             }
             foreach (var e in tr.Parts.Values.SelectMany(p => p.Entries).Where(e => set.Contains(e.Hash)).GroupBy(e => e.Hash).Select(g => g.First()))
@@ -307,8 +312,7 @@ public sealed class RenderScheduler : IDisposable
             pr.Entries.Clear();
             pr.Waiting = true;
             pr.Token++;
-            foreach (var job in queue) if (job.TrackId == trackId && job.PartId == partId) Cancel(job);
-            queue.RemoveAll(j => j.Cancelled);
+            renders.Cancel(job => job.TrackId == trackId && job.PartId == partId);
             PublishLayout(tr);
         }
     }
@@ -322,11 +326,10 @@ public sealed class RenderScheduler : IDisposable
             {
                 tr.Cache.Clear();
                 tr.States.Clear();
-                foreach (var job in queue) if (job.TrackId == tr.Id) Cancel(job);
+                renders.Cancel(job => job.TrackId == tr.Id);
                 foreach (var pr in tr.Parts.Values) { pr.Waiting = true; pr.Token++; }
                 PublishLayout(tr);
             }
-            queue.RemoveAll(j => j.Cancelled);
         }
     }
 
@@ -350,9 +353,7 @@ public sealed class RenderScheduler : IDisposable
             pr.Part = part;
             tr.Seq = seq;
             waitingParts.Remove(part);
-            foreach (var job in queue)
-                if (job.TrackId == trackId && job.PartId == partId && !now.Any(e => e.Hash == job.Hash)) Cancel(job);
-            queue.RemoveAll(j => j.Cancelled);
+            renders.CancelWaiting(job => job.TrackId == trackId && job.PartId == partId && !JobStillWanted(tr, job));
             foreach (var e in now) EnsureAudio(tr, e);
             PublishLayout(tr, hasPhrases: true);
             Monitor.PulseAll(gate);
@@ -387,7 +388,7 @@ public sealed class RenderScheduler : IDisposable
             SendAudio(tr, e, cached.Samples, Quality.Final, tr.Seq, cached.Channels);
             return;
         }
-        if (tr.Active.Contains((e.Hash, Quality.Final)) || tr.Active.Contains((e.Hash, Quality.Draft))) return;
+        if (renders.Holds(tr.Id, e.Hash, Quality.Final) || renders.Holds(tr.Id, e.Hash, Quality.Draft)) return;
         // Fast draft for DiffSinger: every phrase without audio is "the first render after an edit" (or is needed while playing),
         // so draft first whenever the policy enables it; the final pass follows after finalDelayMs of idle time.
         bool draft = policy.DraftWhilePlaying && policy.DsDraftSteps > 0
@@ -398,8 +399,7 @@ public sealed class RenderScheduler : IDisposable
     void Enqueue(TrackRuntime tr, PhraseEntry e, byte quality, bool force = false)
     {
         if (stopping) return;
-        if (!force && tr.Active.Contains((e.Hash, quality))) return;
-        tr.Active.Add((e.Hash, quality));
+        if (!force && renders.Holds(tr.Id, e.Hash, quality)) return;
         var job = new RenderJob
         {
             TrackId = tr.Id, PartId = e.PartId, Hash = e.Hash, Part = e.Part, Phrase = e.Phrase,
@@ -408,19 +408,13 @@ public sealed class RenderScheduler : IDisposable
         };
         bool hadDraft = tr.States.TryGetValue(e.Hash, out var st) && st == PhraseStateKind.Draft;
         if (!(quality == Quality.Final && hadDraft)) tr.States[e.Hash] = PhraseStateKind.Pending;
-        queue.Add(job);
+        renders.Add(job);
         PublishLayout(tr);
         Monitor.PulseAll(gate);
     }
 
     static bool JobStillWanted(TrackRuntime tr, RenderJob job) =>
         tr.Parts.Values.Any(p => p.Entries.Any(e => e.Hash == job.Hash));
-
-    static void Cancel(RenderJob job)
-    {
-        job.Cancelled = true;
-        try { job.Cts.Cancel(); } catch (ObjectDisposedException) { }
-    }
 
     // ---- worker ------------------------------------------------------------------------------------------------------------
     void WorkerLoop()
@@ -431,7 +425,8 @@ public sealed class RenderScheduler : IDisposable
             lock (gate)
             {
                 if (stopping) return;
-                queue.RemoveAll(j => j.Cancelled);
+                renders.DropCancelled();
+                var queue = renders.Waiting;
                 if (queue.Count == 0) { Monitor.Wait(gate, 100); continue; }
                 double head = playing ? playheadSec : editCursorSec;
                 double best = double.MaxValue;
@@ -445,9 +440,7 @@ public sealed class RenderScheduler : IDisposable
                     if (d < best) { best = d; bestAt = i; }
                 }
                 if (bestAt < 0) { Monitor.Wait(gate, 100); continue; }
-                job = queue[bestAt];
-                queue.RemoveAt(bestAt);
-                running.Add(job);
+                job = renders.Start(bestAt);
                 if (job.IsDs) dsInFlight++;
                 if (tracks.TryGetValue(job.TrackId, out var tr) &&
                     (!tr.States.TryGetValue(job.Hash, out var st) || st != PhraseStateKind.Draft))
@@ -460,105 +453,110 @@ public sealed class RenderScheduler : IDisposable
         }
     }
 
+    /// <summary>What a render made: the samples and their channels, and the phrase as it was sung (with its pitch).</summary>
+    sealed record Sung(float[] Samples, byte Channels, RenderPhrase Phrase);
+
     void RenderOne(RenderJob job)
     {
-        var cts = job.Cts;
-        try
+        Sung? sung = null;
+        Exception? failure = null;
+        try { sung = Render(job); }
+        catch (Exception e) { failure = e; }
+
+        RenderEnd end;
+        lock (gate)
         {
-            var renderer = OuInternals.RendererOf(job.Phrase);
-            bool isDs = renderer.SingerType == USingerType.DiffSinger;
-            byte quality = job.Quality;
-            int steps;
-            lock (gate) steps = quality == Quality.Draft ? policy.DsDraftSteps : policy.DsFinalSteps;
-
-            var progress = new RenderProgress(Math.Max(1, job.Phrase.phones.Length));
-            // SynthV-style automatic pitch (track option pitchmode, on by default for renderers with a pitch model)
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            bool ai = AiPitchFor?.Invoke(job.TrackId) ?? false;
-            int shift = PitchShiftFor?.Invoke(job.TrackId) ?? 0;
-            var phrase = AiPitch.Shifted(AiPitch.WithTimbre(job.Phrase, ai ? AiPitch.Apply(renderer, job.Phrase) : job.Phrase), shift);
-            long aiMs = sw.ElapsedMilliseconds;
-            var res = RenderWith(renderer, phrase, job, progress, isDs && steps > 0 ? steps : 0, cts);
-            Log.Information("timing phrase {Hash:x16} q={Quality} phones={Phones} ai={Ai}ms render={Render}ms queued={Queued}ms",
-                job.Hash, quality, job.Phrase.phones.Length, aiMs, sw.ElapsedMilliseconds - aiMs,
-                (long)(DateTime.UtcNow - job.Created).TotalMilliseconds - sw.ElapsedMilliseconds);
-            if (job.Cancelled || cts.IsCancellationRequested || res?.samples == null || res.samples.Length == 0) return;
-
-            var samples = res.samples;
-            byte channels = 1;
-            // unison: the final pass adds the doubles (drafts stay the lead alone, so edits answer quickly)
-            var uni = UnisonFor?.Invoke(job.TrackId);
-            if (uni != null && quality == Quality.Final)
-            {
-                var swU = System.Diagnostics.Stopwatch.StartNew();
-                var mixed = Unison.Mix(uni, samples, (int)SampleRate,
-                    v => AiPitch.Detuned(AiPitch.Shifted(AiPitch.WithTimbre(job.Phrase, ai ? AiPitch.Apply(renderer, job.Phrase, v) : job.Phrase), shift), Unison.Voice(uni, v).Cents, v),
-                    p => RenderWith(renderer, p, job, progress, isDs && steps > 0 ? steps : 0, cts)?.samples,
-                    () => job.Cancelled || cts.IsCancellationRequested);
-                if (mixed == null) return;
-                samples = mixed;
-                channels = 2;
-                Log.Information("unison phrase {Hash:x16}: {Voices} voices in {Ms} ms", job.Hash, uni.Voices, swU.ElapsedMilliseconds);
-            }
-
-            lock (gate)
-            {
-                if (job.Cancelled || !tracks.TryGetValue(job.TrackId, out var tr)) return;
-                // The part may have moved while this phrase rendered; the hash says the content is unchanged, so take
-                // the current placement (startSec = project time of sample 0, from the phrase's Layout).
-                var entry = tr.Parts.Values.SelectMany(p => p.Entries).FirstOrDefault(x => x.Hash == job.Hash);
-                if (entry == null) return;
-                if (quality == Quality.Final)
-                {
-                    tr.Cache[job.Hash] = new CachedAudio { Samples = samples, Channels = channels, Sent = true, SentStartSec = entry.StartSec };
-                    tr.States[job.Hash] = PhraseStateKind.Final;
-                    TrimCache(tr);
-                }
-                else tr.States[job.Hash] = PhraseStateKind.Draft;
-                SendAudio(tr, entry, samples, quality, tr.Seq, channels);
-                PublishLayout(tr);
-
-                // DiffSinger draft-then-final: the draft frame is already audible, queue the final pass now.
-                if (quality == Quality.Draft && !job.Cancelled)
-                {
-                    tr.Active.Remove((job.Hash, Quality.Draft));
-                    Enqueue(tr, entry, Quality.Final, force: true);
-                }
-            }
-
-            if (quality == Quality.Final) SendSungPitch(job, phrase);
+            end = renders.Finish(job, hasSound: sung != null);
+            if (job.IsDs) dsInFlight--;
+            Monitor.PulseAll(gate);
+            if (end != RenderEnd.Dropped && !Land(job, sung)) end = RenderEnd.Dropped;
         }
-        catch (Exception e)
-        {
-            Log.Error(e, "render failed for phrase {Hash:x16}", job.Hash);
-            lock (gate)
-            {
-                if (tracks.TryGetValue(job.TrackId, out var tr))
-                {
-                    tr.States[job.Hash] = PhraseStateKind.Error;
-                    PublishLayout(tr);
-                }
-            }
-            // the classic renderers without libworldline and without a resampler: say what to do, not "cannot load worldline"
-            string why = !Bootstrap.WorldlineAvailable && MissesWorldline(e) && OuInternals.RendererOf(job.Phrase).SingerType == USingerType.Classic
-                ? Bootstrap.NoResamplerMessage : e.Message;
-            conn.Send(RenderFailure(job, e, why));
-            conn.Send(new PawUtau.Protocol.Log { Level = LogLevel.Error, Source = "render", Message = $"phrase {job.Hash:x16}: {why}" });
-        }
-        finally
-        {
-            lock (gate)
-            {
-                if (tracks.TryGetValue(job.TrackId, out var tr) && !job.Superseded) tr.Active.Remove((job.Hash, job.Quality));
-                running.Remove(job);
-                if (job.IsDs) { dsInFlight--; Monitor.PulseAll(gate); }
-            }
-            job.Cts.Dispose();
-        }
+        job.Cts.Dispose();
+
+        if (end == RenderEnd.Failed) TellFailure(job, failure ?? new InvalidOperationException("the renderer gave no sound"));
+        else if (end == RenderEnd.Sung && job.Quality == Quality.Final) SendSungPitch(job, sung!.Phrase);
     }
 
-    /// <summary>The error of a phrase that did not render: where the phrase is, and for a failed request of a phone (a
-    /// <see cref="SynthRequestError"/>) its note, its alias and the line of oto.ini that gives the alias.</summary>
+    /// <summary>Render a phrase on this worker. Null when the renderer gave no samples, or the job was stopped.</summary>
+    Sung? Render(RenderJob job)
+    {
+        var cts = job.Cts;
+        var renderer = OuInternals.RendererOf(job.Phrase);
+        bool isDs = renderer.SingerType == USingerType.DiffSinger;
+        int steps;
+        lock (gate) steps = job.Quality == Quality.Draft ? policy.DsDraftSteps : policy.DsFinalSteps;
+
+        var progress = new RenderProgress(Math.Max(1, job.Phrase.phones.Length));
+        // SynthV-style automatic pitch (track option pitchmode, on by default for renderers with a pitch model)
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        bool ai = AiPitchFor?.Invoke(job.TrackId) ?? false;
+        int shift = PitchShiftFor?.Invoke(job.TrackId) ?? 0;
+        var phrase = AiPitch.Shifted(AiPitch.WithTimbre(job.Phrase, ai ? AiPitch.Apply(renderer, job.Phrase) : job.Phrase), shift);
+        long aiMs = sw.ElapsedMilliseconds;
+        var res = RenderWith(renderer, phrase, job, progress, isDs && steps > 0 ? steps : 0, cts);
+        Log.Information("timing phrase {Hash:x16} q={Quality} phones={Phones} ai={Ai}ms render={Render}ms queued={Queued}ms",
+            job.Hash, job.Quality, job.Phrase.phones.Length, aiMs, sw.ElapsedMilliseconds - aiMs,
+            (long)(DateTime.UtcNow - job.Created).TotalMilliseconds - sw.ElapsedMilliseconds);
+        if (job.Cancelled || res?.samples == null || res.samples.Length == 0) return null;
+
+        // unison: the final pass adds the doubles (drafts stay the lead alone, so edits answer quickly)
+        var uni = UnisonFor?.Invoke(job.TrackId);
+        if (uni == null || job.Quality != Quality.Final) return new Sung(res.samples, 1, phrase);
+        var swU = System.Diagnostics.Stopwatch.StartNew();
+        var mixed = Unison.Mix(uni, res.samples, (int)SampleRate,
+            v => AiPitch.Detuned(AiPitch.Shifted(AiPitch.WithTimbre(job.Phrase, ai ? AiPitch.Apply(renderer, job.Phrase, v) : job.Phrase), shift), Unison.Voice(uni, v).Cents, v),
+            p => RenderWith(renderer, p, job, progress, isDs && steps > 0 ? steps : 0, cts)?.samples,
+            () => job.Cancelled || cts.IsCancellationRequested);
+        if (mixed == null) return null;
+        Log.Information("unison phrase {Hash:x16}: {Voices} voices in {Ms} ms", job.Hash, uni.Voices, swU.ElapsedMilliseconds);
+        return new Sung(mixed, 2, phrase);
+    }
+
+    /// <summary>Put the end of a render in its track: its sound, or the error of its phrase when <paramref name="sung"/> is
+    /// null. False when the phrase is not in the song any more. The caller holds the lock.</summary>
+    bool Land(RenderJob job, Sung? sung)
+    {
+        if (!tracks.TryGetValue(job.TrackId, out var tr)) return false;
+        // The part may have moved while this phrase rendered; the hash says the content is unchanged, so take
+        // the current placement (startSec = project time of sample 0, from the phrase's Layout).
+        var entry = tr.Parts.Values.SelectMany(p => p.Entries).Where(x => x.Hash == job.Hash).MinBy(x => x.StartSec);
+        if (entry == null) return false;
+        if (sung == null)
+        {
+            (job.StartSec, job.EndSec) = (entry.StartSec, entry.EndSec);
+            tr.States[job.Hash] = PhraseStateKind.Error;
+            PublishLayout(tr);
+            return true;
+        }
+        if (job.Quality == Quality.Final)
+        {
+            tr.Cache[job.Hash] = new CachedAudio { Samples = sung.Samples, Channels = sung.Channels, Sent = true, SentStartSec = entry.StartSec };
+            tr.States[job.Hash] = PhraseStateKind.Final;
+            TrimCache(tr);
+        }
+        else tr.States[job.Hash] = PhraseStateKind.Draft;
+        SendAudio(tr, entry, sung.Samples, job.Quality, tr.Seq, sung.Channels);
+        PublishLayout(tr);
+        // DiffSinger draft-then-final: the draft frame is already audible, queue the final pass now.
+        if (job.Quality == Quality.Draft) Enqueue(tr, entry, Quality.Final, force: true);
+        return true;
+    }
+
+    /// <summary>Tell the extension and the log of a phrase that did not render.</summary>
+    void TellFailure(RenderJob job, Exception e)
+    {
+        Log.Error(e, "render failed for phrase {Hash:x16}", job.Hash);
+        // the classic renderers without libworldline and without a resampler: say what to do, not "cannot load worldline"
+        string why = !Bootstrap.WorldlineAvailable && MissesWorldline(e) && OuInternals.RendererOf(job.Phrase).SingerType == USingerType.Classic
+            ? Bootstrap.NoResamplerMessage : e.Message;
+        conn.Send(RenderFailure(job, e, why));
+        conn.Send(new PawUtau.Protocol.Log { Level = LogLevel.Error, Source = "render", Message = $"phrase {job.Hash:x16}: {why}" });
+    }
+
+    /// <summary>The error of a phrase that did not render: where the phrase is, and the note, the lyric and the alias of a
+    /// phone. For a failed request of a phone (a <see cref="SynthRequestError"/>) the phone is that one, with the kind of
+    /// the request and the line of oto.ini that gives the alias. For another failure it is the first phone of the phrase,
+    /// and the kind stays empty.</summary>
     Error RenderFailure(RenderJob job, Exception e, string why)
     {
         var error = new Error
@@ -567,12 +565,16 @@ public sealed class RenderScheduler : IDisposable
             TrackId = job.TrackId, PartId = job.PartId, StartSec = job.StartSec, EndSec = job.EndSec,
         };
         var failed = RequestError(e);
-        var phone = failed?.Item?.phone;
-        if (failed == null || phone == null) return error;
-        error.Kind = failed.GetType().Name;
+        var phone = failed != null ? failed.Item?.phone : job.Phrase.phones.FirstOrDefault();
+        if (phone == null) return error;
+        if (failed != null)
+        {
+            error.Kind = failed.GetType().Name;
+            error.OtoSet = phone.oto?.Set ?? "";
+            error.OtoLine = OuInternals.OtoLineOf(phone.oto);
+        }
         error.Alias = phone.oto?.Alias ?? phone.phoneme ?? "";
-        error.OtoSet = phone.oto?.Set ?? "";
-        error.OtoLine = OuInternals.OtoLineOf(phone.oto);
+        error.Lyric = job.Phrase.notes.FirstOrDefault(n => phone.position < n.end)?.lyric ?? "";
         try { error.NoteId = NoteIdFor?.Invoke(job.PartId, job.Part, phone.noteIndex) ?? 0; }
         catch (Exception lookup) { Log.Debug("the note of a failed phone is not known: {Message}", lookup.Message); }
         return error;
@@ -766,8 +768,7 @@ public sealed class RenderScheduler : IDisposable
         stopping = true;
         lock (gate)
         {
-            foreach (var job in queue) Cancel(job);
-            queue.Clear();
+            renders.CancelWaiting(_ => true);
             Monitor.PulseAll(gate);
         }
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);

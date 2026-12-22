@@ -189,6 +189,10 @@ names the plugins that play in the files, with their parts. The built-in
 devices play the same in each render, but a plugin can play at random,
 and then the files add up to the mix only nearly.
 
+When a part sounded different in two renders of the same time with no
+edit between them, the plan names the plugins that the part had then
+apart, until you open another project or quit paw.
+
 | Key | Effect |
 | --- | --- |
 | `y`, `Enter` | write the files |
@@ -230,6 +234,12 @@ file)`. The list holds these:
   `missing=skip`.
 - A plugin that was still busy when the render went on without it, with
   its part and the file.
+- A part that sounds different from the render before of the same time,
+  with no edit between them, with its plugins: one of them plays at
+  random, wasn't ready, or read a file that changed. paw doesn't compare
+  the two renders when you changed the sound in the window of a plugin,
+  started a plugin again, or changed the sample rate of the engine
+  between them, or when paw read a sound file again.
 - A frozen part whose freeze is stale: its clips changed after the
   freeze, so its file plays the old sound. The line says `Str Pad is
   frozen and its file is stale: :freeze renders it again, :unfreeze plays
@@ -299,7 +309,7 @@ them.
 | Word | Values |
 | --- | --- |
 | `tail=2` | seconds after the end, for reverbs (default: 2) |
-| `settle=30` | seconds to wait for a plugin that is still busy at the start and after each saved state (default: 5). A plugin that is still busy then is named in a warning, and the file may miss some of its sound. |
+| `settle=30` | seconds to wait for a plugin that is still busy at the start and after each saved state (default: 5). A plugin is ready when it rests at three looks in a row, about 50 ms. A plugin that is still busy then is named in a warning, and the file may miss some of its sound. |
 | `missing=` | `stop` (default) or `skip`: what the export does when a plugin does not load or a sound file is not ready. See [Before a file plays](#before-a-file-plays). |
 | `rate=44100` | the sample rate |
 | `bits=` | `16`, `24` (default) or `32` (float, WAV only) |
@@ -719,8 +729,8 @@ it to the render as a provider (`paw.render.provide`). The render gets
 ready until each provider has made its sound, and the status line counts
 the parts that it still waits for. A provider waits only for the parts
 and the time of the file. A provider that can't make the sound stops the
-render, and the message names the part. With `missing=skip`, the render
-plays without that sound, and the message at the end names the part.
+render, and the message names the part and `missing=skip`. With
+`missing=skip`, the render plays without that sound, and the message at the end names the part.
 
 When a provider makes no progress for a minute, it can start its work again
 once by itself and say so, or a message names what you can do about it,
