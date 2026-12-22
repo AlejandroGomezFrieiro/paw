@@ -319,8 +319,8 @@ impl Controller for KnobsController {
         Ok(())
     }
     fn call(&mut self, method: &str, data: &[u8]) -> anyhow::Result<Vec<u8>> {
-        anyhow::ensure!(method == "level", "knobs takes no call `{method}`");
-        self.0.held().level = data.first().copied().unwrap_or(0);
+        anyhow::ensure!(method == "file", "knobs takes no call `{method}`");
+        self.0.held().file = data.first().copied().unwrap_or(0);
         Ok(Vec::new())
     }
     fn take_changes(&mut self) -> Vec<Change> {

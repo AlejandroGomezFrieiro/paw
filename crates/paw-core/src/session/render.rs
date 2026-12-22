@@ -1212,7 +1212,7 @@ mod tests {
             }),
             ("the engine at another rate", |s| s.session.engine.stream.info.sample_rate = 44_100),
             ("new data for each device of the kind", |s| {
-                assert_eq!(s.session.device_post("knobs", "level", Some(&[200])), []);
+                assert_eq!(s.session.device_post("knobs", "file", Some(&[30])), []);
             }),
             ("a start again of the plugin, whose file is another one", |s| {
                 s.values.knobs.held().file = 30;
