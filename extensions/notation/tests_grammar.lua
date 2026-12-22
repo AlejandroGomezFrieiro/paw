@@ -159,14 +159,18 @@ test("grammar: a mark set in an insert does not take the name of the insert: u n
     "icd<C-o>\\b ||<CR>e<Esc>",
     "icd<C-o>:notation.dyn f<CR>e<Esc>",
   }
+  local lost = {}
   for _, typed in ipairs(rows) do
     song()
     paw.api.undo_checkpoint()
     T.input(typed)
     T.input("u")
     local said = T.last_message()
-    eq(said:find("added 3 notes to tune", 1, true) ~= nil, true, typed .. ": " .. said)
+    if not said:find("added 3 notes to tune", 1, true) then
+      lost[#lost + 1] = typed .. " gives " .. said
+    end
   end
+  eq(table.concat(lost, "; "), "", "the notes are named")
 end)
 
 -- Operators ---------------------------------------------------------------------------------------
