@@ -263,7 +263,8 @@ file. A sound can start up to a second after its note. The mix check of
 the extension `mixdiag` names the same parts with the same rule.
 
 paw judges a frozen part by its MIDI notes, so a frozen part that has only
-audio clips is not named. The keys that the articulation map of a part uses
+audio clips is not named. A frozen group and a frozen subproject are not
+named either: listen to them before you export. The keys that the articulation map of a part uses
 as keyswitches don't count as notes. paw also doesn't judge the audio
 clips that sound only through [a lane strip](routing.md#lane-strips).
 
