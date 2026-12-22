@@ -3,10 +3,10 @@ id: TASK-982
 title: >-
   Articulation maps say what they send: the key number, and a user map that
   hides a newer one; :sampler.part with a file
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-21T21:59:00Z'
-updated_date: '2026-12-21T22:40:00Z'
+updated_date: '2026-12-22T10:27:00Z'
 labels:
   - bug
   - agent:worker
@@ -45,3 +45,9 @@ From the fifth song review, section 4 (the problem number in brackets).
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-22: on main with waves 6 and 7 (merge checks, the Nix check and the sampler plugin tests passed).
+<!-- SECTION:NOTES:END -->

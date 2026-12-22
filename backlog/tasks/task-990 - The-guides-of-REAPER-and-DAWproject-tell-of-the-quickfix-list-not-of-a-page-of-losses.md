@@ -3,10 +3,10 @@ id: TASK-990
 title: >-
   The guides of REAPER and DAWproject tell of the quickfix list, not of a page
   of losses
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-21T23:34:00Z'
-updated_date: '2026-12-21T23:34:00Z'
+updated_date: '2026-12-22T10:27:00Z'
 labels:
   - bug
   - agent:worker
@@ -41,3 +41,9 @@ Main fails tests/guides_render.lua in two guides (lines 126 and 164): move a son
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-22: on main with waves 6 and 7 (merge checks, the Nix check and the sampler plugin tests passed).
+<!-- SECTION:NOTES:END -->

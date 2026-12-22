@@ -519,7 +519,7 @@ functions! {
         let send = |typed: Typed| {
             let msg = KernelMsg::Input(typed.into());
             sh.inbox.tx.count(&msg);
-            sh.inbox.waiting.borrow_mut().push_back(msg);
+            sh.inbox.push(msg);
         };
         if one_turn.unwrap_or(false) {
             keys.0.into_iter().for_each(send);
@@ -541,10 +541,24 @@ functions! {
         Ok(())
     }
     /// Whether the user of the seat typed keys, clicks or a paste that no
-    /// turn took yet, while Lua runs for no input: a timer or the end of a
-    /// turn. Such input came before what Lua shows now, so a question that
-    /// Lua asks now waits for it (`paw.ui.input`).
+    /// turn took yet, while Lua runs for no input: an event handler, a timer
+    /// or the end of a turn. Such input came before what Lua shows now, so a
+    /// question that Lua asks now waits for it (`paw.ui.input`). False while
+    /// the code of a key runs: what a key opens takes the keys after it.
     fn typed_ahead(_, sh) -> bool {
         Ok(sh.inbox.typed_ahead(sh.view_state.borrow().seat()))
     }
+    /// Whether the code that runs now is the code of a key, a click, a paste
+    /// or a request, so that what it opens takes the keys after it. False in
+    /// an event handler, a timer and the end of a turn, also when a key makes
+    /// them run.
+    fn asked_by_input(_, sh) -> bool { Ok(sh.inbox.asked_by_input()) }
+    /// How many frames went out to the terminal of the seat. A window
+    /// keeps the number when it opens, for `typed_unseen`.
+    fn frames_shown(_, sh) -> u64 { Ok(sh.inbox.frames_shown(sh.view_state.borrow().seat())) }
+    /// Whether the user typed the key that runs now before the terminal
+    /// showed a window that opened when `frames_shown` gave `opened`. Such a
+    /// key does not confirm what the window asks. False for the keys of a
+    /// macro, of a mapping and of a script.
+    fn typed_unseen(_, sh, opened: u64) -> bool { Ok(sh.inbox.typed_unseen(opened)) }
 }

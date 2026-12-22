@@ -26,6 +26,7 @@
 -- export.
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
+local api = require("paw.api")
 local registry = require("paw.registry")
 
 --- What an event carries: a table that this module passes on and never reads.
@@ -450,17 +451,24 @@ local function run(list: {Handler}, name: string, payload: Payload)
       copy[#copy + 1] = list[i]
     end
   end
-  for _, h in ipairs(copy) do
-    if h.once then
-      M.off(h.id)
-    end
-    local ok, answer, why = (paw.try as Try)(
-      paw.limit.named as Named, "a handler of `" .. name .. "`", h.fn as Listener, payload, name
-    )
-    if ok and answer == false and not refused then
-      refused, reason = true, why
-    end
+  if #copy == 0 then
+    return
   end
+  api.events_handle(
+    function()
+      for _, h in ipairs(copy) do
+        if h.once then
+          M.off(h.id)
+        end
+        local ok, answer, why = (paw.try as Try)(
+          paw.limit.named as Named, "a handler of `" .. name .. "`", h.fn as Listener, payload, name
+        )
+        if ok and answer == false and not refused then
+          refused, reason = true, why
+        end
+      end
+    end
+  )
 end
 
 --- The handle that the next `paw.on` gives. A handler made later has this

@@ -138,6 +138,8 @@ local record Picker
   note: string
   history_at: integer
   history_query: string
+  --- The query that the picker opened with.
+  given_query: string
   --- What was typed when the last action ran. An action runs after the
   --- picker closes, and then the kernel has no picker to ask.
   query_at_action: string
@@ -389,6 +391,10 @@ seats.keep("pick",
   function(): SeatState return {} end)
 
 local view: contracts.View = { modal = true }
+
+view.named = function(_: contracts.View): boolean
+  return active ~= nil and api.pick_state().query ~= active.given_query
+end
 
 --- What the kernel keeps of the open picker.
 local function state_of(): types.PickState
@@ -1079,15 +1085,8 @@ local function with_field(spec: Source, key: string, value: string): Source
   return out as Source
 end
 
---- Open a picker. See the top of this file for the fields of `spec`, or pass
---- the name of a source. Returns the picker's state. A picker that an event
---- handler or a timer opens while typed keys wait opens after them
---- (`paw.ui.after_typed_ahead`), and gives nil.
-function M.open<T>(given: string | contracts.PickSource<T>, extra?: contracts.PickExtra): Picker
-  if api.typed_ahead() then
-    paw.ui.after_typed_ahead(function() M.open(given, extra) end)
-    return nil
-  end
+-- Open a picker now from its spec or the name of its source.
+local function open_given(given: string | Source, extra: contracts.PickExtra): Picker
   local source_name: string
   local spec: Source
   if given is string then
@@ -1102,9 +1101,19 @@ function M.open<T>(given: string | contracts.PickSource<T>, extra?: contracts.Pi
     if extra and extra.query then spec = with_field(spec, "query", extra.query) end
     if not spec.title then spec = with_field(spec, "title", name) end
   else
-    spec = given as Source
+    spec = given
   end
   return open_spec(spec, source_name)
+end
+
+--- Open a picker. See the top of this file for the fields of `spec`, or pass
+--- the name of a source. Returns the picker's state. A picker that an event
+--- handler or a timer opens while typed keys wait opens after them
+--- (`paw.ui.after_typed_ahead`), and gives nil.
+function M.open<T>(given: string | contracts.PickSource<T>, extra?: contracts.PickExtra): Picker
+  local picker: Picker
+  paw.ui.after_typed_ahead(function() picker = open_given(given as string | Source, extra) end)
+  return picker
 end
 
 -- Open a picker from its spec; `source_name` is the name it was opened by.
@@ -1125,6 +1134,7 @@ open_spec = function(spec: Source, source_name: string): Picker
   p.footer = footer_of(p)
   local mode = not spec.rank and (kept_state()["pick.mode." .. source_key(p)] or spec.mode) as Mode or "fuzzy"
   send(p, spec.query or "", mode)
+  p.given_query = spec.query or ""
   active, last_spec = p, { spec = spec, query = spec.query, source = source_name }
   local width, height = api.ui_size()
   paw.ui.open("pick", {

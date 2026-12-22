@@ -2691,7 +2691,7 @@ smap("<Esc>", function() paw.snippet.finish() end, "End the snippet, keeping its
 map(
   "<C-s>",
   function(ctx: KeyContext) paw.snippet.pick({count = ctx.count}) end,
-  {view = "pianoroll", mode = {"n", "i", "x"}, desc = "Choose a snippet to expand here"}
+  {view = "pianoroll", mode = {"n", "i", "x"}, desc = "Choose a snippet to expand here", opens = true}
 )
 
 -- Piano roll: suggestions (`paw.complete`). Ctrl-Space asks the sources;

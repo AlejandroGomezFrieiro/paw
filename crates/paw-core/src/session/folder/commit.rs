@@ -15,6 +15,28 @@ pub(crate) struct Committed {
     /// more, and those that the session did not know and the save wrote
     /// over.
     pub unused: Vec<PathBuf>,
+    /// Files written over that had changed outside paw since it last read
+    /// or wrote them ([`ChangedOutside::WriteOver`]).
+    pub over: Vec<PathBuf>,
+}
+
+/// What a commit does with a file that it would write over and that
+/// changed outside paw since paw last read or wrote it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ChangedOutside {
+    /// Write no file at all, and say why.
+    #[default]
+    Refuse,
+    WriteOver,
+}
+
+/// Why a save that would write over `files` writes nothing, and the ways
+/// out: `:w!` for a save of the files of one buffer, else `:wa!`.
+fn refusal(files: &[PathBuf], scope: CommitScope<'_>) -> String {
+    let over = if scope.only.is_some() { ":w!" } else { ":wa!" };
+    let it = if files.len() == 1 { "it" } else { "them" };
+    let names = crate::session::media::listed(files.iter().map(|rel| rel.display().to_string()));
+    format!("nothing is saved: {names} changed outside paw. `{over}` writes over {it}, `:e!` reads {it} (your changes go)")
 }
 
 /// Which files of a folder a commit writes and moves.
@@ -26,7 +48,8 @@ pub(crate) struct CommitScope<'a> {
     /// The files of the folder that the session knows: the files that its
     /// open read and the files that its saves wrote. `None` for each file
     /// that paw manages in the folder.
-    pub known: Option<&'a BTreeSet<PathBuf>>,
+    pub known: Option<&'a KnownFiles>,
+    pub outside: ChangedOutside,
 }
 
 impl CommitScope<'_> {
@@ -35,7 +58,14 @@ impl CommitScope<'_> {
     }
 
     fn knows(&self, rel: &Path) -> bool {
-        self.known.is_none_or(|known| known.contains(rel))
+        self.known.is_none_or(|known| known.contains_key(rel))
+    }
+
+    /// Whether the file `rel`, which holds `bytes` now, changed since the
+    /// session last read or wrote it. A file that it does not know did not:
+    /// a save keeps that one in `unused/`.
+    fn changed_outside(&self, rel: &Path, bytes: &[u8]) -> bool {
+        self.known.and_then(|known| known.get(rel)).is_some_and(|held| *held != Contents::of(bytes))
     }
 }
 
@@ -199,6 +229,8 @@ pub(crate) struct Plan<'a> {
     pub steps: Vec<Step>,
     moved: Vec<(PathBuf, PathBuf)>,
     leaving: Vec<PathBuf>,
+    /// Files that a step writes over and that changed outside paw.
+    outside: Vec<PathBuf>,
 }
 
 impl<'a> Plan<'a> {
@@ -217,13 +249,16 @@ impl<'a> Plan<'a> {
                 by_bytes.entry(bytes).or_default().push(rel.clone());
             }
         }
-        let mut plan = Self { dir, beside: Vec::new(), steps: Vec::new(), moved: Vec::new(), leaving };
+        let mut plan = Self { dir, beside: Vec::new(), steps: Vec::new(), moved: Vec::new(), leaving, outside: Vec::new() };
         let mut puts = Vec::new();
         for (rel, bytes) in layout.files.iter().filter(|(rel, _)| scope.writes(rel)) {
             let path = dir.join(rel);
             let old = std::fs::read(&path).ok();
             if old.as_deref() == Some(bytes.as_slice()) {
                 continue;
+            }
+            if old.as_deref().is_some_and(|old| scope.changed_outside(rel, old)) {
+                plan.outside.push(rel.clone());
             }
             if old.is_some() && !scope.knows(rel) {
                 plan.steps.push(Step::Aside(rel.clone()));
@@ -288,7 +323,7 @@ impl<'a> Plan<'a> {
 
     /// What the commit did before its steps.
     pub(crate) fn committed(&self) -> Committed {
-        Committed { moved: self.moved.clone(), ..Committed::default() }
+        Committed { moved: self.moved.clone(), over: self.outside.clone(), ..Committed::default() }
     }
 
     /// Do `step`, and note it in `done`.
@@ -349,9 +384,18 @@ impl<'a> Plan<'a> {
 /// and the files that the session knows and that the project does not use
 /// any more go to `unused/`. A file that it does not know stays where it
 /// is. A folder that the moves leave empty is removed.
+///
+/// # Errors
+///
+/// A write that fails, and a file that changed outside paw unless
+/// `scope.outside` writes over it: then no file is written.
 pub(crate) fn commit(dir: &Path, layout: &Layout, scope: CommitScope<'_>, own: &OwnWrites) -> Result<Committed> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-    let plan = Plan::new(dir, layout, scope);
+    let mut plan = Plan::new(dir, layout, scope);
+    plan.outside.retain(|rel| !own.is_own(&dir.join(rel)));
+    if scope.outside == ChangedOutside::Refuse && !plan.outside.is_empty() {
+        bail!(refusal(&plan.outside, scope));
+    }
     plan.write_beside(own)?;
     let mut done = plan.committed();
     for step in &plan.steps {

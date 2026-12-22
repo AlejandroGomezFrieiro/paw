@@ -38,7 +38,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `project.changed` | `{}` | a field of the project changed: tempo, signature, name, meta, marks, regions, key changes |
 | `project.loaded` | `{ path }` | a project opened, or a new project started |
 | `project.saving` | `{ path }` | paw will write a project. A handler can refuse |
-| `project.saved` | `{ path, written, unused, moved }` | paw wrote the project; for a project folder, the files written, moved to `unused/` and moved |
+| `project.saved` | `{ path, written, unused, moved, over }` | paw wrote the project; for a project folder, the files written, moved to `unused/`, moved, and written over after a change outside paw |
 | `files.changed` | `{ paths }` | files of the project changed outside paw (see [Project files](project-files.md#changes-from-outside-paw)) |
 | `part.added`, `part.removed` | `{ id }` | a part, by its id |
 | `part.changed` | `{ id, fields }` | a part, by its id, and the names of the fields that changed, as `part_get` names them, e.g., `{ "mute" }` or `{ "clips" }` |

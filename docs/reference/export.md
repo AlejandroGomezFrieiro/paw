@@ -195,7 +195,7 @@ apart, until you open another project or quit paw.
 
 | Key | Effect |
 | --- | --- |
-| `y`, `Enter` | write the files |
+| `y`, `Enter` | write the files; one that you typed before the plan showed does nothing |
 | `j`, `k` | scroll |
 | `:` | close the plan, write nothing, say so and open the command line, so the `Enter` of a typed command never writes the plan |
 | another key, such as `n`, `q` or `Esc` | close the plan, write nothing and say so: the key does nothing more |

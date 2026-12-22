@@ -3,9 +3,10 @@ id: TASK-983
 title: >-
   Quiet saves and true words after a failure: plugin state, a cut-off save,
   init.lua, settle advice
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-21T21:59:00Z'
+updated_date: '2026-12-22T10:29:00Z'
 labels:
   - bug
   - agent:builder

@@ -76,7 +76,7 @@ local record M
   changed: function(find: boolean)
   open: function(opts: UiModule.InputOptions, on_submit: function(text: string))
   ask_key: function(prompt: string, on_key: function(key: string))
-  ask: function(text: string, choices: {UiModule.AskChoice}, on_answer: function(key: string))
+  ask: function(question: string | function(): string, choices: {UiModule.AskChoice}, on_answer: function(key: string))
   plan_key: function(key: string, plan: UiModule.PlanKeys)
   state: function(): Shown
   detach: function(): Prompt, string
@@ -392,15 +392,36 @@ end
 --- `Esc` cancels, and any other key closes the question with a message:
 --- `on_answer` gets nil, and then the key does what it does, so that a
 --- command typed while the question showed runs, and `.` can repeat it.
---- A question that an event handler or a timer asks while typed keys
---- wait shows after them.
+--- A question that an event handler or a timer asks shows after the typed
+--- keys and when no prompt is open. A key typed before it showed is no
+--- answer: a key of a choice is dropped, and another key does what it
+--- does, and then the question shows again. `question` can be a function
+--- that gives the question each time it shows, or nil when it has no
+--- reason any more.
 ---   paw.ui.ask("Replace it?", { { key = "y", does = "replaces it" }, { key = "n", does = "keeps it" } }, function(key) ... end)
-function M.ask(question: string, choices: {UiModule.AskChoice}, on_answer: function(key: string))
+function M.ask(question: string | function(): string, choices: {UiModule.AskChoice}, on_answer: function(key: string))
   local words: {string} = {}
   for i, choice in ipairs(choices) do
     words[i] = choice.key .. " " .. choice.does
   end
-  local function answer(key: string)
+  local choices_text = table.concat(words, ", ")
+  local asked: string
+  local opened: integer
+  local answer, show: function(key: string), function()
+  local function answer_unseen(key: string)
+    for _, choice in ipairs(choices) do
+      if key == "<CR>" or choice.key:lower() == key:lower() then
+        paw.ui.say_unseen(key)
+        return M.ask_key(asked .. " " .. choices_text, answer)
+      end
+    end
+    paw.ui.ask_later(show)
+    paw.keymap.normal(key)
+  end
+  answer = function(key: string)
+    if opened and api.typed_unseen(opened) then
+      return answer_unseen(key)
+    end
     for _, choice in ipairs(choices) do
       if choice.key:lower() == key:lower() then
         return on_answer(choice.key)
@@ -409,11 +430,23 @@ function M.ask(question: string, choices: {UiModule.AskChoice}, on_answer: funct
     if key == "<Esc>" or key == "<C-c>" then
       return on_answer(nil)
     end
-    paw.notify("the question is closed: " .. question)
+    paw.notify("the question is closed: " .. asked)
     on_answer(nil)
     paw.keymap.normal(key)
   end
-  paw.ui.after_typed_ahead(function() M.ask_key(question .. " " .. table.concat(words, ", "), answer) end)
+  show = function()
+    if question is string then
+      asked = question
+    else
+      asked = question()
+    end
+    if not asked then
+      return
+    end
+    opened = not api.asked_by_input() and api.frames_shown() or nil
+    M.ask_key(asked .. " " .. choices_text, answer)
+  end
+  paw.ui.after_typed_ahead(show)
 end
 --- Ask a question that one key answers: `paw.ui.ask(text, choices, on_answer)`
 --- as `paw.cmdline.ask` asks it.
@@ -424,10 +457,15 @@ paw.ui.ask = M.ask
 --- says so, and does nothing more, because a key that also acted on the
 --- song would change what the message says did not change. `:` alone
 --- opens the command line too, so the `<CR>` of a typed command never
---- does the plan.
+--- does the plan. A `y` or a `<CR>` that was typed before the plan showed
+--- does nothing.
 function M.plan_key(key: string, plan: UiModule.PlanKeys)
   if key == "y" or key == "Y" or key == "<CR>" then
-    plan.apply()
+    if paw.ui.float_unseen() then
+      paw.ui.say_unseen(key)
+    else
+      plan.apply()
+    end
   elseif key == "j" or key == "<Down>" then
     plan.scroll(1)
   elseif key == "k" or key == "<Up>" then

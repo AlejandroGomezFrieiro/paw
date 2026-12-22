@@ -24,7 +24,7 @@ mod shared;
 
 use lua_types::{cell, changes, field_to_lua, options, patch};
 pub(crate) use lua_types::{LiveAttr, LuaResult, LuaText, as_ms, from_lua, lua_integer, millis, to_lua, wide_integer};
-pub(crate) use shared::{Env, Inbox, Seats, Shared};
+pub(crate) use shared::{Arrived, Cause, Env, Inbox, Seats, Shared};
 
 // --- The guard of each function -----------------------------------------------
 //

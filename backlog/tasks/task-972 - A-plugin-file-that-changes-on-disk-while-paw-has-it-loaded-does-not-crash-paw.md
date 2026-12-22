@@ -3,10 +3,10 @@ id: TASK-972
 title: >-
   Plugins stay safe: a file replaced while loaded, and a state that changes with
   no sign
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-21T01:59:00Z'
-updated_date: '2026-12-21T03:30:00Z'
+updated_date: '2026-12-22T10:27:00Z'
 labels:
   - bug
   - agent:builder
@@ -45,3 +45,9 @@ Area: crates/paw-plugins (the loaded libraries, the host) and the save of plugin
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-22: on main with waves 6 and 7 (merge checks, the Nix check and the sampler plugin tests passed).
+<!-- SECTION:NOTES:END -->

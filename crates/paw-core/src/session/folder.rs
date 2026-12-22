@@ -55,7 +55,7 @@ use base64::Engine as _;
 use serde_json::{Map, Value, json};
 
 use super::BASE64;
-use super::project_files::{DiskFiles, ProjectFiles, Recorded};
+use super::project_files::{Contents, DiskFiles, KnownFiles, ProjectFiles, Recorded};
 use super::files_watch::OwnWrites;
 use crate::clipfile;
 use crate::model::sections::{RelPath, SECTION_ROOTS, Sections};
@@ -85,7 +85,7 @@ mod tests;
 /// that a save and an open run the same way on each machine.
 pub(crate) const FILE_THREADS: usize = 8;
 
-pub(crate) use commit::{CommitScope, Committed, commit, files_to_save, is_on_disk, unused_place};
+pub(crate) use commit::{ChangedOutside, CommitScope, Committed, commit, files_to_save, is_on_disk, unused_place};
 #[cfg(test)]
 pub(crate) use commit::{Plan, Step};
 use commit::is_paws;

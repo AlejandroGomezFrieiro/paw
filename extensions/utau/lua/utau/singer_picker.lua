@@ -39,6 +39,10 @@ function picker:render(buf)
   buf:text(0, buf.height - 1, "type to filter  ↑↓ choose  Enter sets the singer  Esc closes", "Dim")
 end
 
+--- Text in the filter names the singer that Enter chooses, also when it was
+--- typed before the picker showed.
+function picker:named() return self.filter ~= "" end
+
 function picker:on_key(key)
   local list = self:matches()
   if key == "<Esc>" then return paw.ui.close() end

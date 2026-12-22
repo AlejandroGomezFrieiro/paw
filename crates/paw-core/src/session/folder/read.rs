@@ -15,7 +15,7 @@ pub struct Read {
     /// What could not be read, said once each.
     pub problems: Vec<String>,
     /// The files of the folder that the read read, by their path in it.
-    pub known: BTreeSet<PathBuf>,
+    pub known: KnownFiles,
     /// The files in the folders of the parts, the nests and the links that
     /// no file of the project names, so that the read did not read them.
     pub orphans: Vec<Orphan>,
@@ -447,7 +447,11 @@ pub(crate) fn read_with(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_pat
     let recorded = Recorded::new(fs);
     let mut read = read_at(&recorded, home, dir, head_path, 0)?;
     read.known = recorded.read_in(&tidy(dir));
-    read.known.extend(top_managed_files().filter(|name| fs.exists(&dir.join(name))).map(PathBuf::from));
+    for name in top_managed_files().map(PathBuf::from) {
+        if !read.known.contains_key(&name) && let Ok(bytes) = fs.read(&dir.join(&name)) {
+            read.known.insert(name, Contents::of(&bytes));
+        }
+    }
     read.orphans = orphans(fs, dir, &read.known);
     Ok(read)
 }
@@ -456,13 +460,13 @@ pub(crate) fn read_with(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_pat
 /// are not in `known` (the files that a read read), by their place: the
 /// highest folder of a part, a lane, a take or a nest that holds no known
 /// file, or the file itself.
-fn orphans(fs: &dyn ProjectFiles, dir: &Path, known: &BTreeSet<PathBuf>) -> Vec<Orphan> {
-    let known_dirs: BTreeSet<&Path> = known.iter().flat_map(|rel| rel.ancestors().skip(1)).collect();
+fn orphans(fs: &dyn ProjectFiles, dir: &Path, known: &KnownFiles) -> Vec<Orphan> {
+    let known_dirs: BTreeSet<&Path> = known.keys().flat_map(|rel| rel.ancestors().skip(1)).collect();
     let mut places: BTreeMap<PathBuf, usize> = BTreeMap::new();
     for top in [PARTS_DIR, MASTER_DIR, NESTS_DIR, LINKED_DIR] {
         for file in fs.files_under(&dir.join(top)) {
             let Ok(rel) = file.strip_prefix(dir) else { continue };
-            if known.contains(rel) || !is_paws(rel) {
+            if known.contains_key(rel) || !is_paws(rel) {
                 continue;
             }
             *places.entry(orphan_place(rel, &known_dirs)).or_default() += 1;
@@ -474,10 +478,10 @@ fn orphans(fs: &dyn ProjectFiles, dir: &Path, known: &BTreeSet<PathBuf>) -> Vec<
 /// The id of the part whose folder holds the lane folder `path`, when
 /// the folder has its `lane.json` and the read read the `part.json` of
 /// the part.
-fn lane_part(fs: &dyn ProjectFiles, dir: &Path, path: &Path, known: &BTreeSet<PathBuf>) -> Option<u64> {
+fn lane_part(fs: &dyn ProjectFiles, dir: &Path, path: &Path, known: &KnownFiles) -> Option<u64> {
     let lanes = path.parent().filter(|lanes| lanes.file_name().is_some_and(|name| name == LANES_DIR))?;
     let part_file = lanes.parent()?.join(PART_FILE);
-    if !known.contains(&part_file) || !fs.exists(&dir.join(path).join(LANE_FILE)) {
+    if !known.contains_key(&part_file) || !fs.exists(&dir.join(path).join(LANE_FILE)) {
         return None;
     }
     read_json(fs, &dir.join(part_file)).ok()?.get("id")?.as_u64()
@@ -554,7 +558,7 @@ pub(super) fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path:
         screen,
         clip_files,
         problems,
-        known: BTreeSet::new(),
+        known: KnownFiles::new(),
         orphans: Vec::new(),
     })
 }
@@ -908,7 +912,7 @@ pub(crate) struct LaneFolder {
     /// The clips of its takes, each the project's own (no `source`).
     pub clips: Vec<Arc<Clip>>,
     /// The files that the read read, by their path in the project folder.
-    pub read: BTreeSet<PathBuf>,
+    pub read: KnownFiles,
     /// What could not be read, said once each.
     pub problems: Vec<String>,
 }
