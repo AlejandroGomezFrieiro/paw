@@ -130,7 +130,7 @@ T.last("guide: move a song between paw and REAPER, many times", function()
   keys(":ext.load interop<CR>")
   keys(":w " .. d .. "/song.rpp<CR>")
   local listed = left_out("what song.rpp leaves out")
-  eq(listed:find("Lead: synth: Built-in devices", 1, true) ~= nil, true, "the list names what REAPER cannot take")
+  eq(listed:find("Lead: synth: no REAPER equivalent", 1, true) ~= nil, true, "the list names what REAPER cannot take")
   eq(paw.project.path, d .. "/song/project.toml", "the project stays where it was")
   keys(":e " .. d .. "/song.rpp<CR>")
   eq(
