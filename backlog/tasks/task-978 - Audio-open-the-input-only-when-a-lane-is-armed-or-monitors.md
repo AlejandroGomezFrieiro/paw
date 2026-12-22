@@ -4,9 +4,10 @@ title: 'Audio: open the input only when a lane is armed or monitors'
 status: In Progress
 assignee: []
 created_date: '2026-12-21T17:35:00Z'
-updated_date: '2026-12-21T19:55:00Z'
+updated_date: '2026-12-22T07:18:00Z'
 labels:
   - agent:builder
+milestone: m-25
 dependencies: []
 priority: high
 ordinal: 1250000

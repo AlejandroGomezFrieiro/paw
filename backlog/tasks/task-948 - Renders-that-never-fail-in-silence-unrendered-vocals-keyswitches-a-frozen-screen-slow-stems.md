@@ -1,12 +1,10 @@
 ---
 id: TASK-948
-title: >-
-  Renders that never fail in silence: unrendered vocals, keyswitches, a frozen
-  screen, slow stems
+title: An export never freezes the screen, and stems settle once for each export
 status: To Do
 assignee: []
 created_date: '2026-12-19T13:46:00Z'
-updated_date: '2026-12-21T03:28:00Z'
+updated_date: '2026-12-22T07:19:00Z'
 labels:
   - agent:builder
   - render
@@ -52,4 +50,6 @@ Symphonic review (second reviewer, the symphonic review (review.md of the eval f
 Design done and accepted 2026-12-19: backlog/docs/designs/silent-renders.md. Build tickets come from part 5 of the page when the owner says go.
 
 After wave 3: item 1 (an export waits for utau clips, warns for silent parts) and item 5 part 2 (render.before errors) are in TASK-965 (merge on main). Item 2 and 3 (keyswitches reach the plugin; the MODO map) are in TASK-967. Left: item 4 (the screen of an export never freezes, Esc asks) and the stems cost of item 5 (settle once per export): check them on main before work; TASK-973 holds repeatable renders and the utau engine.
+
+2026-12-22 board clean-up: only items 4 and 5 (the stems cost) are left here. Items 1 and 5 part 2 are in TASK-965, 2 and 3 in TASK-967 and 982, 7 and 8 in TASK-973, 991 and 992. A scout checks items 4 and 5 on the newest build.
 <!-- SECTION:NOTES:END -->
