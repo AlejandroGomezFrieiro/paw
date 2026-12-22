@@ -360,7 +360,7 @@ impl<'a> Reactor<'a> {
             crate::kernel::Work::Lua => {
                 let seats = turn_end.take_seats();
                 turn_end.calling();
-                if let Err(err) = self.shared.inbox.handling(false, || self.call::<()>(Entry::CloseTurn, seats)) {
+                if let Err(err) = self.call::<()>(Entry::CloseTurn, seats) {
                     self.report("close_turn", err);
                 }
                 turn_end.called(screen.redraws.get(), screen.move_redraws.get());

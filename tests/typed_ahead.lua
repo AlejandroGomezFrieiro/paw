@@ -272,7 +272,7 @@ for _, case in ipairs({
   { opens = "the command line", keys = ":t1 1,1d<CR>", want = "[A] Bass Lead, 1 notes" },
   { opens = "the prompt of a search", keys = "/Lead<CR>", want = "A Bass [Lead], 2 notes" },
   { opens = "a picker", keys = "<leader>ftLead<CR>", want = "A Bass [Lead], 2 notes" },
-  { opens = "an operator", keys = "djG", want = "[Lead], 0 notes" },
+  { opens = "a float", keys = "?jj<Esc>", want = "[A] Bass Lead, 2 notes" },
 }) do
   test("keys that come in two pieces act in the order typed: a key that opens " .. case.opens, function()
     local keys = paw.keymap.parse(case.keys)
