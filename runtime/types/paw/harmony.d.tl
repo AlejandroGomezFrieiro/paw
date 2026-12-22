@@ -99,6 +99,8 @@ local record M
   parse_chord: function(text: string): Chord
   tones: function(root: integer, quality: string): {integer}
   range: function(part: integer | types.Part): Range
+  provide_compass: function(name: string, fn?: CompassFn)
+  compass: function(part: integer): {integer}
   is_drums: function(part: integer | types.Part): boolean
   notes: function(range?: types.HarmonyNoteRange): {SongNote}
   builtin: function(from: number, to: number): {ProvidedChord}, {ProvidedKey}
@@ -114,5 +116,6 @@ local record M
   label: function(chord: Chord, how?: LabelHow): string
   draw: function(buf: Buf, ax: axis.Axis, span: number, origin: number, how?: LabelHow)
 end
+local type CompassFn = function(part: integer): {integer}
 
 return M

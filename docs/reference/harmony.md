@@ -116,6 +116,10 @@ paw.harmony.provide("my-analysis", nil)   -- removed
 - paw adds the names and numerals that a provider does not give.
 - paw accepts other names of qualities, such as `major`, `min7`, `dom7` and `half-dim`.
 
+### The keys of an instrument
+
+`paw.harmony.compass(part)` gives the keys that the instrument of a part plays, `{ low, high }` in the keys that you write, or nil when no source knows them. It is not `paw.harmony.range`, which guesses from the name of the part. A source is added with `paw.harmony.provide_compass(name, fn)`, where `fn(part)` returns `{ low, high }` or nil. The articulations extension adds one.
+
 ### Theory
 
 | Function | Result |

@@ -650,6 +650,32 @@ function M.range(part: integer | types.Part): Range
   return M.default_range
 end
 
+--- What a source says an instrument plays: `{ low, high }` in the keys
+--- that a user writes, or nil for a part that it does not know.
+local type CompassFn = function(part: integer): {integer}
+
+local compasses: {string: CompassFn} = {}
+
+--- Add a source of the keys that the instrument of a part plays, under
+--- `name`: a map of the instrument, or its samples. `fn(part)` gives
+--- `{ low, high }` or nil. A new source of the same name replaces the old
+--- one; nil takes it away.
+function M.provide_compass(name: string, fn?: CompassFn)
+  compasses[name] = fn
+end
+
+--- The keys that the instrument of a part plays, `{ low, high }`, or nil
+--- when no source knows them. It is not `range`, which guesses from names.
+function M.compass(part: integer): {integer}
+  for _, fn in pairs(compasses) do
+    local ok, found = pcall(fn, part)
+    if ok and found then
+      return found
+    end
+  end
+  return nil
+end
+
 --- True if the harmony does not use a part: a drum part (a drum map in
 --- its meta, as the drums extension keeps it, or a drum device or name).
 function M.is_drums(part: integer | types.Part): boolean

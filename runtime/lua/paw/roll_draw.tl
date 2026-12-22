@@ -2227,7 +2227,6 @@ local function write(): string
     end
   end
   join()
-  api.undo_label("Draw notes")
   for _, e in pairs(edits) do
     if e.finish > e.portion.length + EPS then
       e.clip.length = paw.time.bar_ceil(e.portion.start + e.finish - EPS) - e.portion.start
@@ -2279,7 +2278,12 @@ local function write(): string
   say(added, "wrote")
   say(changed_n, "changed")
   say(removed, "removed")
-  return #said > 0 and table.concat(said, ", ") or nil
+  if #said == 0 then
+    return nil
+  end
+  local words = table.concat(said, ", ")
+  api.undo_label(words)
+  return words
 end
 
 --- A change of grab mode in steps of the grid: "+2 steps".
@@ -2584,7 +2588,8 @@ local function step_label(): string
   local from = source and (source .. " and the keys") or "the keys"
   local key = paw.harmony.key(session.pen[1].start, true)
   local key_text = key and (paw.harmony.key_name(key) .. " · ") or ""
-  local pen = session.pen[1].length > EPS and (pitches_text_of(session.pen) .. " · ") or ""
+  local first = session.pen[1]
+  local pen = (first.length > EPS and pitches_text_of(session.pen) or "at " .. music.name(first.pitch)) .. " · "
   local count = session.count and (session.count .. " ") or session.reading and ("=" .. session.reading .. " ") or ""
   -- What a control of the controller did a moment ago: "rest", "back".
   local said = stepin.said()

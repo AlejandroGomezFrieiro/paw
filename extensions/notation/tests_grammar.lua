@@ -130,6 +130,14 @@ test("grammar: it is the tuplet's notes, at the tuplet", function()
   eq(written(view), "3{e C4 e D4 e E4} qr 3{e C4 e D4 e E4} qr | R", "yat P: the tuplet copied, still a tuplet")
 end)
 
+test("grammar: the end of an insert says what it wrote", function()
+  song()
+  keys("i=8cd<Esc>")
+  eq(T.last_message(), "wrote 2 notes", "the count of the insert")
+  keys("u")
+  eq(T.last_message():find("2 notes", 1, true) ~= nil, true, "u says what it took back: " .. T.last_message())
+end)
+
 -- Operators ---------------------------------------------------------------------------------------
 
 test("grammar: gU and gu move by steps of the key, a count is the steps", function()

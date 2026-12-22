@@ -14,11 +14,71 @@ use crate::model::{Clip, ClipContent, DeviceInst, Id, Lane, Note, Notes, Part, P
 /// The most phrases that the words of a step show. The rest is a count.
 const SHOWN: usize = 3;
 
+/// One phrase of changed notes, and what it counts.
+#[derive(Debug, PartialEq)]
+struct NotesSaid {
+    /// Where the phrase is in the list.
+    at: usize,
+    change: NotesChange,
+    notes: usize,
+    clips: usize,
+}
+
+/// What happened to the notes of a clip.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum NotesChange {
+    Added { removed: usize },
+    Removed,
+    Shifted(NoteShift),
+    Changed,
+}
+
+impl NotesChange {
+    /// The same change, which one phrase can tell for more clips.
+    fn same(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Added { .. }, Self::Added { .. }) => true,
+            (Self::Shifted(a), Self::Shifted(b)) => a.same(b),
+            (a, b) => a == b,
+        }
+    }
+
+    /// The phrase of the change of `count` notes of the clips that `place`
+    /// names: the one clip, or how many clips.
+    fn words(self, count: usize, place: Place) -> String {
+        let many = format!("{count} note{}", if count == 1 { "" } else { "s" });
+        let (of, to) = match place {
+            Place::Clip(name) => (format!(" of {name}"), name.to_owned()),
+            Place::Clips(clips) => (format!(" in {clips} clips"), format!("{clips} clips")),
+        };
+        match self {
+            Self::Added { removed: 0 } => format!("added {many} to {to}"),
+            Self::Added { removed } => format!("added {many} to {to} and removed {removed}"),
+            Self::Removed => format!("removed {many}{of}"),
+            Self::Changed => format!("changed {many}{of}"),
+            Self::Shifted(shift) => match place {
+                Place::Clip(_) => shift.words(&format!("{many}{of}")),
+                Place::Clips(_) => format!("{}{of}", shift.words(&many)),
+            },
+        }
+    }
+}
+
+/// Where the notes of a phrase are.
+#[derive(Clone, Copy)]
+enum Place<'a> {
+    Clip(&'a str),
+    Clips(usize),
+}
+
 /// What a step changed, in phrases, in the order of the project: the
 /// project, then each part, its devices, its lanes and its clips.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq)]
 pub(crate) struct StepWords {
     phrases: Vec<String>,
+    /// The phrases of changed notes, so that the same change in more clips
+    /// is one phrase with its total.
+    notes: Vec<NotesSaid>,
     /// A phrase gives only a count of changed notes (`changed 12 notes of
     /// riff`), not what changed: the description of the key names the
     /// step better.
@@ -98,9 +158,21 @@ impl StepWords {
         self.phrases.push(phrase);
     }
 
-    fn say_vague(&mut self, phrase: String) {
-        self.vague = true;
-        self.say(phrase);
+    /// Say what happened to `count` notes of the clip `clip`. A change that
+    /// a phrase already tells goes into it, with the count of the clips.
+    fn say_notes(&mut self, change: NotesChange, count: usize, clip: &str) {
+        self.vague |= change == NotesChange::Changed;
+        let Some(said) = self.notes.iter_mut().find(|said| said.change.same(change)) else {
+            self.notes.push(NotesSaid { at: self.phrases.len(), change, notes: count, clips: 1 });
+            self.say(change.words(count, Place::Clip(clip)));
+            return;
+        };
+        if let (NotesChange::Added { removed }, NotesChange::Added { removed: more }) = (&mut said.change, change) {
+            *removed += more;
+        }
+        said.notes += count;
+        said.clips += 1;
+        self.phrases[said.at] = said.change.words(said.notes, Place::Clips(said.clips));
     }
 
     /// The fields of the project itself.
@@ -285,18 +357,18 @@ impl StepWords {
         if prev.muted != clip.muted {
             self.say(format!("the clip {name} is {}", if clip.muted { "muted" } else { "not muted" }));
         }
-        if let (ClipContent::Midi { notes: was, .. }, ClipContent::Midi { notes: now, .. }) = (&prev.content, &clip.content) {
+        if let (ClipContent::Midi { notes: was, controls: moves_were }, ClipContent::Midi { notes: now, controls: moves }) = (&prev.content, &clip.content) {
             let count = super::diff::note_changes(was, now);
-            let notes = |n: usize| format!("{n} note{}", if n == 1 { "" } else { "s" });
             match (count.added, count.removed, count.changed) {
-                (0, 0, 0) => {}
-                (0, removed, 0) => self.say(format!("removed {} of {name}", notes(removed))),
-                (added, 0, 0) => self.say(format!("added {} to {name}", notes(added))),
+                (0, 0, 0) if moves_were == moves => {}
+                (0, 0, 0) => self.say(format!("changed the controller points of {name}")),
+                (0, removed, 0) => self.say_notes(NotesChange::Removed, removed, &name),
                 (0, 0, changed) => match NoteShift::shared(was, now, changed) {
-                    Some(shift) => self.say(shift.words(&notes(changed), &name)),
-                    None => self.say_vague(format!("changed {} of {name}", notes(changed))),
+                    Some(shift) => self.say_notes(NotesChange::Shifted(shift), changed, &name),
+                    None => self.say_notes(NotesChange::Changed, changed, &name),
                 },
-                (added, removed, changed) => self.say_vague(format!("changed {} of {name}", notes(added + removed + changed))),
+                (0, removed, changed) => self.say_notes(NotesChange::Changed, removed + changed, &name),
+                (added, removed, _) => self.say_notes(NotesChange::Added { removed }, added, &name),
             }
         }
     }
@@ -331,7 +403,7 @@ impl StepWords {
 
 /// The one value that each changed note of a clip changed by the same
 /// amount: a move of the notes by a key or a command.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum NoteShift {
     /// Semitones.
     Pitch(i32),
@@ -388,18 +460,18 @@ impl NoteShift {
         }
     }
 
-    /// The phrase of the shift of `notes` (`8 notes`) of the clip `clip`.
-    fn words(self, notes: &str, clip: &str) -> String {
+    /// The phrase of the shift of `notes` (`8 notes of riff`).
+    fn words(self, notes: &str) -> String {
         let beats = |amount: f64| format!("{} beat{}", number(amount.abs()), if (amount.abs() - 1.0).abs() < 1e-9 { "" } else { "s" });
         match self {
             Self::Pitch(semitones) => {
                 let way = if semitones > 0 { "up" } else { "down" };
                 let unit = if semitones.abs() == 1 { "semitone" } else { "semitones" };
-                format!("moved {notes} of {clip} {way} {} {unit}", semitones.abs())
+                format!("moved {notes} {way} {} {unit}", semitones.abs())
             }
-            Self::Start(amount) => format!("moved {notes} of {clip} {} by {}", if amount > 0.0 { "later" } else { "earlier" }, beats(amount)),
-            Self::Length(amount) => format!("made {notes} of {clip} {} by {}", if amount > 0.0 { "longer" } else { "shorter" }, beats(amount)),
-            Self::Velocity(amount) => format!("velocity of {notes} of {clip} {amount:+}"),
+            Self::Start(amount) => format!("moved {notes} {} by {}", if amount > 0.0 { "later" } else { "earlier" }, beats(amount)),
+            Self::Length(amount) => format!("made {notes} {} by {}", if amount > 0.0 { "longer" } else { "shorter" }, beats(amount)),
+            Self::Velocity(amount) => format!("velocity of {notes} {amount:+}"),
         }
     }
 }
@@ -545,6 +617,29 @@ mod tests {
         let mut after = before.clone();
         edit(&mut after);
         (before, after)
+    }
+
+    #[test]
+    fn the_same_change_of_notes_in_more_clips_is_one_phrase_with_its_total() {
+        type Edit = fn(&mut Note);
+        let rows: [(&str, Edit, &str); 3] = [
+            ("a move", |note| note.pitch += 12, "moved 6 notes up 12 semitones in 3 clips"),
+            ("no one amount", |note| note.pitch += u8::from(note.start > 0.0), "changed 3 notes in 3 clips"),
+            ("new notes for old", |note| note.id += 100, "added 6 notes to 3 clips and removed 6"),
+        ];
+        for (what, edit, want) in rows {
+            let clips = |edit: Edit| {
+                let mut before = project(&["Bass"]);
+                Arc::make_mut(&mut before.parts[0]).clips.extend((1..=3).map(|id| {
+                    let mut notes = vec![note(2 * id, 0.0), note(2 * id + 1, 1.0)];
+                    notes.iter_mut().for_each(edit);
+                    Arc::new(Clip::new(20 + id as Id, ClipContent::Midi { notes: notes.into(), controls: Vec::new() }))
+                }));
+                before
+            };
+            let words = StepWords::of(&clips(|_| {}), &clips(edit)).text();
+            assert_eq!(words.as_deref(), Some(want), "{what}");
+        }
     }
 
     #[test]

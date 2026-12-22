@@ -581,13 +581,19 @@ local function first_pitch(clip: objects.Clip, info: types.Clip): integer
   return notes[1] and notes[1].pitch or nil
 end
 
---- The row that `clip` opens on: its first note, else C4, or the middle
---- of the range of its part (`paw.harmony.range`) when C4 is outside it.
+--- The row that `clip` opens on: its first note. An empty clip opens on
+--- the middle of the keys its instrument plays (`paw.harmony.compass`).
+--- With none known it opens on C4, or the middle of the range of its part
+--- (`paw.harmony.range`) when C4 is outside it.
 local function first_row(clip: objects.Clip): integer
   local info = clip:get()
   local pitch = first_pitch(clip, info)
   if pitch then
     return pitch
+  end
+  local compass = paw.harmony.compass(info.part)
+  if compass then
+    return math.floor((compass[1] + compass[2]) / 2)
   end
   local range = paw.harmony.range(info.part)
   if range.low <= 60 and 60 <= range.high then

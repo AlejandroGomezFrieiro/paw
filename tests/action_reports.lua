@@ -63,3 +63,12 @@ test("an edit that an edit.before handler refuses says so in place of what the k
     "the row: " .. row
   )
 end)
+
+test("u after one action on many clips names the action and its total once", function()
+  local riff = { { pitch = 60, start = 0, length = 1 }, { pitch = 64, start = 1, length = 1 } }
+  local clip = { start = 0, length = 4, notes = riff }
+  T.start({ parts = { { name = "Bass", clips = { clip } }, { name = "Lead", clips = { clip } } } })
+  T.keys("ggVG12<C-a>")
+  T.keys("u")
+  eq(T.last_message(), "undid moved 4 notes up 12 semitones in 2 clips", "one phrase with the total")
+end)
