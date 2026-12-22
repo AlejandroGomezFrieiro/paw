@@ -541,7 +541,7 @@ public sealed class Session : IDisposable
             }
             var renderer = OuInternals.RendererOf(phrases[0]);
             var progress = new RenderProgress(Math.Max(1, phrases[0].phones.Length));
-            var res = renderer.Render(phrases[0], progress, 0, cts).GetAwaiter().GetResult();
+            var res = FreshRender.Shared(() => renderer.Render(phrases[0], progress, 0, cts).GetAwaiter().GetResult());
             if (cts.IsCancellationRequested || res?.samples == null || res.samples.Length == 0) return;
 
             conn.SendPhraseAudio(new PhraseAudio

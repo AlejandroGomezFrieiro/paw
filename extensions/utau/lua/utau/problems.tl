@@ -61,6 +61,7 @@ local record Utau
   note_phonemizer: function(config: Config, props: {string: string}): string
   phonemizer_of: function(part: integer): string
   silent_notes: function(clip: integer): {integer}
+  SILENT: string
 end
 
 local record Payload
@@ -252,20 +253,21 @@ local function refused_problem(place: integer, lyric: string, reason: string): P
   }
 end
 
---- The diagnostics of the phrases of `clip` that came as silence, each at
---- its first note.
+--- The diagnostics of the phrases of `clip` that the user made silent, each
+--- at its first note. They tell a fact, not a problem.
 local function silent_problems(clip: integer, notes: {types.Note}, out: {Published})
   for _, place in ipairs(utau.silent_notes(clip)) do
     local note = notes[place]
     if note then
       out[#out + 1] = {
         notes = {place},
-        severity = "warning",
+        severity = "info",
         rule = "silent",
         source = "utau",
         message = string.format(
-          "the phrase from %s on is silent: look at its `dyn` curve and the volume of its notes, and `gR` sings it again",
-          quoted(note.lyric ~= nil and note.lyric ~= "" and note.lyric or "a")
+          "the phrase from %s on is %s",
+          quoted(note.lyric ~= nil and note.lyric ~= "" and note.lyric or "a"),
+          utau.SILENT
         ),
       }
     end
@@ -533,8 +535,12 @@ function M.refresh()
             paw.diagnostic.set(M.namespace, clip.id, list)
           end
           busy = busy or inputs.phonemizing
-          count = count + #list
-          first = first or list[1]
+          for _, problem in ipairs(list) do
+            if problem.severity ~= "info" then
+              count = count + 1
+              first = first or problem
+            end
+          end
         end
       end
       tell(vocal.part, count, first, busy)

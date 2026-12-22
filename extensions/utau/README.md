@@ -152,12 +152,12 @@ vocal clip, the roll has these rows and keys:
 | --- | --- |
 | `\w`, `\L` | type the lyrics of the notes, or open the lyric sheet of the clip |
 | the header | the singer of the part (`no singer yet` before you choose one) |
-| ruler row `sung` | the state of each phrase: `waiting`, `rendering`, `draft`, `sung` or `failed`. A phrase that came as silence is `failed` too |
+| ruler row `sung` | the state of each phrase: `waiting`, `rendering`, `draft`, `sung` or `failed`. `K` on a phrase that you made silent, with the `dyn` curve or the volume of its notes, says so |
 | phoneme row, `]p` `[p` | the phonemes that the engine sang for each note. `+` `-` move the chosen phoneme 5 ticks of 480 to a beat later or earlier, `c` types it, and `x` gives back the phoneme of the phonemizer |
 | `~` | switches the vibrato of the note on or off |
 | `\S` | chooses the singer of the part from a list |
 | `gh` | sings the note under the cursor |
-| `gR` | sings the part of the clip again from the start. A phrase that failed or came as silence is rendered again, and not read from the cache of the engine |
+| `gR` | sings the part of the clip again from the start. A phrase that failed is rendered again, and not read from the cache of the engine |
 | the note line, `:note.set` | `tu` the tuning in cents, `vb` the vibrato, `on` or `off` or one of its numbers by name (`depth=40`), `po` the phonemizer of the note (a part of its name, as for `:utau.phonemizer`: `po=Spanish`), `ph` its phonemes, and `pitd` `dyn` the values of the pitch and dynamics curves at the note |
 | `\l` | adds the lane of a curve of the voice under the notes, such as `pitd` or `dyn`, which the curve keys edit |
 
@@ -198,13 +198,14 @@ part, the message waits for them. A note is marked in these cases:
 | --- | --- |
 | `lyric-language` | The phonemizer of the note can't read its lyric: Latin letters that aren't romaji, or hangul, for a Japanese phonemizer, and kana or hangul for an English one. Words in Latin letters are marked too when the words of the clip are in Spanish and the phonemizer reads English, or the other way round. paw tells the two languages apart by accents, `ñ`, common short words, Spanish word ends such as `-mos` and `-ción`, and letters such as `th` and `w`. Each word gives a language one point, and a word with an accent or `ñ` gives Spanish two. The words of a clip are in a language when it has two points or more and the other has none. paw then marks only the words that have a point of their own, so `fade` in a Spanish line gets no mark. The message names the command that gives the notes such a phonemizer, `:note.set po=DiffSingerSpanishPhonemizer` for example, and a message names each part once. The fix (`<Space>la`) gives the part a phonemizer of the same family that reads the lyric, when the engine has one. |
 | `phonemes` | The engine sang a phoneme that the voicebank doesn't have, or gave the note no phonemes, so it sings nothing. When the phonemizer refuses the lyric, the note is an error, and the message gives the reason, for example ``  `tide` is silent, the phonemizer refuses it (Unrecognized phoneme "tide")  ``. A render or an export that hears a refused note stops, and names its bar, its lyric and the reason. |
-| `silent` | The engine sang the phrase, but nobody can hear it. The mark is on the first note of the phrase. Look at the `dyn` curve and the volume of the notes there. |
+| `silent` | You made the phrase silent, with its `dyn` curve at the minimum or with the volume of its notes at 0. The mark is on the first note of the phrase, and it isn't a problem, so the Problems list leaves it out, the part is `ready`, and a render or an export doesn't stop. When a phrase comes as silence and neither of them is the cause, the engine sings it once more, and then it fails with the rule `render`. |
 | `phonemizer` | The note asks for a phonemizer of its own (`po`) that the engine doesn't have, so the note sings with the phonemizer of the part. The message names the phonemizer that the note asked for. |
 | `render` | The engine couldn't sing the phrase. The message names the part, the bar, the lyric, the alias and the reason. When the voicebank is at fault, it also names the line of `oto.ini` and the voicebank, for example `the alias "l ah" ends before it starts (cutoff before offset), oto.ini line 212 of Milk/B4`. When the whole phrase failed, the note is its first note. When many phrases of a part fail at once, one message gives their count and the first, and `]q` goes through them. A render or an export stops when such a phrase is in its time or its tail, and its message gives the same words for the first phrase that it hears. With `missing=skip`, it plays the part without the phrases that failed. A change of the lyric, or a fix of the line in the voicebank, sings the phrase again, and the mark goes when the phrase is sung. |
 
-`:utau.status` says `ready` for a part only when each of its notes has sound.
-Otherwise it says `failed`, counts the phrases by their state, and names the
-first note that has none with its bar and the reason.
+`:utau.status` says `ready` for a part when the engine sang each of its phrases,
+and it counts the phrases that you made silent apart. When a note or a phrase
+can't be sung, it says `failed`, counts the phrases by their state, and names the
+first such note with its bar and the reason.
 
 The other errors that the engine writes in its log, such as a sound file that
 a voicebank lacks, come in one message for each turn, with the first line of

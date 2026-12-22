@@ -30,7 +30,6 @@ public static class ErrorCode { public const uint VersionMismatch = 1, BadFrame 
 public static class LogLevel { public const byte Trace = 0, Debug = 1, Info = 2, Warn = 3, Error = 4; }
 public static class Quality { public const byte Draft = 0, Final = 1; }
 public static class Purpose { public const byte Phrase = 0, Audition = 1; }
-public static class PhraseStateKind { public const byte Pending = 0, Rendering = 1, Draft = 2, Final = 3, Error = 4; }
 public static class PhonemeFlags { public const byte Error = 1, Overridden = 2; }
 public static class ExprKind { public const byte Numerical = 0, Curve = 1, Options = 2, Flag = 3; }
 

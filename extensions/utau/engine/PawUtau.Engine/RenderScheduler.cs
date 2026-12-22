@@ -34,20 +34,13 @@ public sealed class RenderScheduler : IDisposable
     const int TickStep = Proto.CurveGridTicks;
     const long MaxCachedSamples = 40L * 1024 * 1024;   // ~15 min of mono f32; LRU beyond that
 
-    sealed class CachedAudio
-    {
-        public float[] Samples = Array.Empty<float>();
-        public byte Channels = 1;               // 2 = interleaved stereo (unison)
-    }
-
-    sealed class PhraseEntry
+    sealed class PhraseEntry : IPhrasePlace
     {
         public string PartId = "";
-        /// <summary>The hash of the content: phrases with the same hash sound the same.</summary>
-        public ulong Hash;
-        /// <summary>The key of this place of the content on the wire, unique in the track.</summary>
-        public ulong Key;
-        public double StartSec, EndSec;
+        public ulong Hash { get; init; }
+        public ulong Key { get; set; }
+        public double StartSec { get; init; }
+        public double EndSec;
         public RenderPhrase Phrase = null!;
         public UVoicePart Part = null!;
     }
@@ -65,10 +58,7 @@ public sealed class RenderScheduler : IDisposable
     {
         public string Id = "";
         public readonly Dictionary<string, PartRuntime> Parts = new();
-        public readonly Dictionary<ulong, CachedAudio> Cache = new();
-        public readonly Dictionary<ulong, byte> States = new();   // hash -> PhraseStateKind
-        /// <summary>Where the extension has the final audio of each phrase: the start in seconds by the key of the phrase.</summary>
-        public readonly Dictionary<ulong, double> Sent = new();
+        public readonly TrackSounds Sounds = new(MaxCachedSamples);
         /// <summary>Every phrase of the track in the order of the song.</summary>
         public IEnumerable<PhraseEntry> Entries => Parts.Values.SelectMany(p => p.Entries).OrderBy(e => e.StartSec);
         public ulong Seq;
@@ -217,7 +207,6 @@ public sealed class RenderScheduler : IDisposable
             var pr = Part(tr, partId);
             token = ++pr.Token;
             pr.Part = part;
-            pr.Waiting = false;
             tr.Seq = seq;
             waitingParts.Remove(part);
             renders.CancelWaiting(job => job.TrackId == trackId && job.PartId == partId && !JobStillWanted(tr, job));
@@ -266,9 +255,7 @@ public sealed class RenderScheduler : IDisposable
         lock (gate)
         {
             if (!tracks.TryGetValue(trackId, out var tr)) return;
-            tr.Cache.Clear();
-            tr.States.Clear();
-            tr.Sent.Clear();
+            tr.Sounds.Clear();
             renders.Cancel(job => job.TrackId == trackId);
             foreach (var pr in tr.Parts.Values) { pr.Waiting = true; pr.Token++; }
             PublishLayout(tr);
@@ -304,12 +291,12 @@ public sealed class RenderScheduler : IDisposable
             renders.DropCancelled();
             foreach (var h in set)
             {
-                tr.Cache.Remove(h);
-                tr.States[h] = PhraseStateKind.Pending;
+                tr.Sounds.Forget(h);
+                tr.Sounds[h] = PhraseStateKind.Pending;
             }
             foreach (var e in tr.Entries.Where(e => set.Contains(e.Hash)).ToArray())
             {
-                tr.Sent.Remove(e.Key);
+                tr.Sounds.Lost(e.Key);
                 EnsureAudio(tr, e);
             }
             PublishLayout(tr);
@@ -321,12 +308,12 @@ public sealed class RenderScheduler : IDisposable
         lock (gate)
         {
             if (!tracks.TryGetValue(trackId, out var tr) || !tr.Parts.TryGetValue(partId, out var pr)) return;
-            foreach (var e in pr.Entries) tr.Cache.Remove(e.Hash);
+            foreach (var e in pr.Entries) tr.Sounds.Forget(e.Hash);
             pr.Entries.Clear();
-            PlacePhrases(tr);
             pr.Waiting = true;
             pr.Token++;
             renders.Cancel(job => job.TrackId == trackId && job.PartId == partId);
+            PlacePhrases(tr);
             PublishLayout(tr);
         }
     }
@@ -338,9 +325,7 @@ public sealed class RenderScheduler : IDisposable
         {
             foreach (var tr in tracks.Values)
             {
-                tr.Cache.Clear();
-                tr.States.Clear();
-                tr.Sent.Clear();
+                tr.Sounds.Clear();
                 renders.Cancel(job => job.TrackId == tr.Id);
                 foreach (var pr in tr.Parts.Values) { pr.Waiting = true; pr.Token++; }
                 PublishLayout(tr);
@@ -377,14 +362,16 @@ public sealed class RenderScheduler : IDisposable
     }
 
     /// <summary>Give each phrase of a track its key, after its phrases changed. A phrase that comes again can take the key of
-    /// a place that went, so the audio that the cache holds goes to each place that the extension does not have.</summary>
+    /// a place that went, so each place that the extension does not have gets its audio: from the cache, or by a new
+    /// render. A part that waits for its new phrases, and a phrase that failed, render nothing here.</summary>
     void PlacePhrases(TrackRuntime tr)
     {
         var entries = tr.Entries.ToArray();
         var keys = PhraseKeys.Of(entries.Select(e => e.Hash).ToArray());
         for (int i = 0; i < entries.Length; i++) entries[i].Key = keys[i];
         foreach (var e in entries)
-            if (tr.Cache.ContainsKey(e.Hash)) EnsureAudio(tr, e);
+            if (tr.Sounds.Of(e.Hash) != null || (!tr.Parts[e.PartId].Waiting && tr.Sounds[e.Hash] != PhraseStateKind.Error))
+                EnsureAudio(tr, e);
     }
 
     /// <summary>Send again the audio of the phrases of a track with these keys, which the extension does not have: from the
@@ -397,7 +384,7 @@ public sealed class RenderScheduler : IDisposable
             var set = new HashSet<ulong>(keys);
             foreach (var e in tr.Entries.Where(e => set.Contains(e.Key)).ToArray())
             {
-                tr.Sent.Remove(e.Key);
+                tr.Sounds.Lost(e.Key);
                 EnsureAudio(tr, e);
             }
             Monitor.PulseAll(gate);
@@ -407,12 +394,12 @@ public sealed class RenderScheduler : IDisposable
     /// <summary>Sends the cached audio of an entry (a phrase that only moved), otherwise queues a render.</summary>
     void EnsureAudio(TrackRuntime tr, PhraseEntry e)
     {
-        if (tr.Cache.TryGetValue(e.Hash, out var cached) && cached.Samples.Length > 0)
+        var need = tr.Sounds.Needs(e);
+        if (need == Supply.Nothing) return;
+        if (need == Supply.Send && tr.Sounds.Of(e.Hash) is { } sound)
         {
-            if (tr.Sent.TryGetValue(e.Key, out var at) && Math.Abs(at - e.StartSec) < 1e-6) return;
-            tr.Sent[e.Key] = e.StartSec;
-            tr.States[e.Hash] = PhraseStateKind.Final;
-            SendAudio(tr, e, cached.Samples, Quality.Final, tr.Seq, cached.Channels);
+            tr.Sounds.Sent(e);
+            SendAudio(tr, e, sound.Samples, Quality.Final, tr.Seq, sound.Channels);
             return;
         }
         if (renders.Holds(tr.Id, e.Hash, Quality.Final) || renders.Holds(tr.Id, e.Hash, Quality.Draft)) return;
@@ -433,8 +420,8 @@ public sealed class RenderScheduler : IDisposable
             StartSec = e.StartSec, EndSec = e.EndSec, Quality = quality, Seq = tr.Seq,
             IsDs = OuInternals.RendererOf(e.Phrase).SingerType == USingerType.DiffSinger,
         };
-        bool hadDraft = tr.States.TryGetValue(e.Hash, out var st) && st == PhraseStateKind.Draft;
-        if (!(quality == Quality.Final && hadDraft)) tr.States[e.Hash] = PhraseStateKind.Pending;
+        bool hadDraft = tr.Sounds[e.Hash] == PhraseStateKind.Draft;
+        if (!(quality == Quality.Final && hadDraft)) tr.Sounds[e.Hash] = PhraseStateKind.Pending;
         renders.Add(job);
         PublishLayout(tr);
         Monitor.PulseAll(gate);
@@ -470,9 +457,9 @@ public sealed class RenderScheduler : IDisposable
                 job = renders.Start(bestAt);
                 if (job.IsDs) dsInFlight++;
                 if (tracks.TryGetValue(job.TrackId, out var tr) &&
-                    (!tr.States.TryGetValue(job.Hash, out var st) || st != PhraseStateKind.Draft))
+                    tr.Sounds[job.Hash] != PhraseStateKind.Draft)
                 {
-                    tr.States[job.Hash] = PhraseStateKind.Rendering;
+                    tr.Sounds[job.Hash] = PhraseStateKind.Rendering;
                     PublishLayout(tr);
                 }
             }
@@ -522,14 +509,16 @@ public sealed class RenderScheduler : IDisposable
         int shift = PitchShiftFor?.Invoke(job.TrackId) ?? 0;
         var phrase = AiPitch.Shifted(AiPitch.WithTimbre(job.Phrase, ai ? AiPitch.Apply(renderer, job.Phrase) : job.Phrase), shift);
         long aiMs = sw.ElapsedMilliseconds;
-        bool audible = phrase.dynamics == null || !FreshRender.IsSilent(phrase.dynamics);
+        bool audible = PhraseVolume.AsksForSound(
+            phrase.phones.Select(p => new PhoneVolume(p.position - p.leading + phrase.leading, p.end + phrase.leading, p.volume)),
+            phrase.dynamics);
         var samples = FreshRender.Samples(
             () =>
             {
                 var made = RenderWith(renderer, phrase, job, progress, isDs && steps > 0 ? steps : 0, cts)?.samples;
                 return job.Cancelled || made == null || made.Length == 0 ? null : made;
             },
-            audible, phrase.DeleteCacheFiles);
+            audible, () => OuInternals.DeleteCacheFiles(phrase));
         Log.Information("timing phrase {Hash:x16} q={Quality} phones={Phones} ai={Ai}ms render={Render}ms queued={Queued}ms",
             job.Hash, job.Quality, job.Phrase.phones.Length, aiMs, sw.ElapsedMilliseconds - aiMs,
             (long)(DateTime.UtcNow - job.Created).TotalMilliseconds - sw.ElapsedMilliseconds);
@@ -541,7 +530,7 @@ public sealed class RenderScheduler : IDisposable
         var swU = System.Diagnostics.Stopwatch.StartNew();
         var mixed = Unison.Mix(uni, samples, (int)SampleRate,
             v => AiPitch.Detuned(AiPitch.Shifted(AiPitch.WithTimbre(job.Phrase, ai ? AiPitch.Apply(renderer, job.Phrase, v) : job.Phrase), shift), Unison.Voice(uni, v).Cents, v),
-            p => RenderWith(renderer, p, job, progress, isDs && steps > 0 ? steps : 0, cts)?.samples,
+            p => FreshRender.Shared(() => RenderWith(renderer, p, job, progress, isDs && steps > 0 ? steps : 0, cts))?.samples,
             () => job.Cancelled || cts.IsCancellationRequested);
         if (mixed == null) return null;
         Log.Information("unison phrase {Hash:x16}: {Voices} voices in {Ms} ms", job.Hash, uni.Voices, swU.ElapsedMilliseconds);
@@ -560,18 +549,16 @@ public sealed class RenderScheduler : IDisposable
         if (places.Length == 0) return places;
         if (sung == null)
         {
-            tr.States[job.Hash] = PhraseStateKind.Error;
+            tr.Sounds[job.Hash] = PhraseStateKind.Error;
             PublishLayout(tr);
             return places;
         }
         if (job.Quality == Quality.Final)
         {
-            tr.Cache[job.Hash] = new CachedAudio { Samples = sung.Samples, Channels = sung.Channels };
-            foreach (var place in places) tr.Sent[place.Key] = place.StartSec;
-            tr.States[job.Hash] = PhraseStateKind.Final;
-            TrimCache(tr);
+            tr.Sounds.Keep(job.Hash, new PhraseSound(sung.Samples, sung.Channels));
+            foreach (var place in places) tr.Sounds.Sent(place);
         }
-        else tr.States[job.Hash] = PhraseStateKind.Draft;
+        else tr.Sounds[job.Hash] = PhraseStateKind.Draft;
         foreach (var place in places) SendAudio(tr, place, sung.Samples, job.Quality, tr.Seq, sung.Channels);
         PublishLayout(tr);
         // DiffSinger draft-then-final: the draft frame is already audible, queue the final pass now.
@@ -663,20 +650,6 @@ public sealed class RenderScheduler : IDisposable
         }
     }
 
-    void TrimCache(TrackRuntime tr)
-    {
-        long total = tr.Cache.Values.Sum(c => (long)c.Samples.Length);
-        if (total <= MaxCachedSamples) return;
-        foreach (var key in tr.Cache.Keys.ToArray())
-        {
-            if (total <= MaxCachedSamples) break;
-            if (tr.States.TryGetValue(key, out var st) && st == PhraseStateKind.Rendering) continue;
-            if (!tr.Cache.TryGetValue(key, out var c)) continue;
-            total -= c.Samples.Length;
-            tr.Cache.Remove(key);
-        }
-    }
-
     // ---- outbound ----------------------------------------------------------------------------------------------------------
     void SendAudio(TrackRuntime tr, PhraseEntry e, float[] samples, byte quality, ulong seq, byte channels = 1) =>
         conn.SendPhraseAudio(new PhraseAudio
@@ -691,10 +664,7 @@ public sealed class RenderScheduler : IDisposable
         if (hasPhrases) tr.Quiet = false;
         if (tr.Quiet) return;   // nothing known yet on this connection: keep the extension's clips alive
         var entries = tr.Entries.ToArray();
-        // The extension drops the clip of every key that leaves the layout (protocol 7.2). Forget that its audio was sent,
-        // so it is pushed again if the key comes back (a muted/removed part that returns, an undo, a moved item).
-        var live = new HashSet<ulong>(entries.Select(e => e.Key));
-        foreach (var key in tr.Sent.Keys.Where(k => !live.Contains(k)).ToArray()) tr.Sent.Remove(key);
+        tr.Sounds.Lay(entries.Select(e => e.Key));
         conn.Send(new ProtoPhraseLayout
         {
             TrackId = tr.Id,
@@ -702,7 +672,7 @@ public sealed class RenderScheduler : IDisposable
             Phrases = entries.Select(e => new PhraseState
             {
                 Hash = e.Key, StartSec = e.StartSec, EndSec = e.EndSec,
-                State = tr.States.TryGetValue(e.Hash, out var st) ? st : PhraseStateKind.Pending,
+                State = tr.Sounds.StateOf(e),
             }).ToArray(),
         });
     }

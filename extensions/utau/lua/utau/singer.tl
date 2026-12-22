@@ -68,6 +68,7 @@ local record Utau
   engine: Engine
   layouts: {string: Layout}
   received: {string: {string: Received}}
+  SILENT: string
   sing_again: function(part: integer)
   phonemes: {integer: ClipPhonemes}
   pitch: {integer: SungPitch}
@@ -114,7 +115,7 @@ local function name(part: integer): string
 end
 
 --- The phrases of the part of `clip` that touch the clip, in beats of the
---- clip. A phrase whose audio is only silence is not sung: it failed.
+--- clip. A phrase that the user made silent says so.
 local function phrases(clip: types.Clip): {SungPhrase}
   local layout = utau.layouts[tostring(clip.part)]
   local received = utau.received[tostring(clip.part)] or {}
@@ -123,9 +124,10 @@ local function phrases(clip: types.Clip): {SungPhrase}
     local from = paw.tempo.seconds_to_beats(p.start) - clip.start
     local to = paw.tempo.seconds_to_beats(p.stop) - clip.start
     if to > 0 and from < clip.length then
-      local state, message = STATES[p.state] or "waiting", nil as string
+      local state = STATES[p.state] or "waiting"
+      local message: string
       if state == "sung" and received[p.hash] and received[p.hash].silent then
-        state, message = "failed", "it is silent"
+        message = utau.SILENT
       end
       out[#out + 1] = {from = from, to = to, state = state, message = message}
     end

@@ -2731,30 +2731,61 @@ test("utau: the log line of a refused note has no message of its own when the no
   end
 end)
 
-test(
-  "utau: a phrase that comes as silence is not sung: the note, the row and the status say so until it sounds",
-  function()
-    local part, clip = sung_words()
-    engine_phonemes(clip, { true, true, true })
-    engine_sings(part, { { "h1", 0, 0.9 }, { "h2", 1, 1.5, silent = true } })
-    T.settle()
-    eq(utau_problems("silent"), {
-      "silent: the phrase from `tide` on is silent: look at its `dyn` curve and the volume of its notes, and `gR` sings it again",
-    }, "the phrase is in the Problems list at its first note")
-    local phrases = require("utau.singer").phrases(clip:get())
-    eq(phrases[1].state, "sung", "the phrase with sound is sung")
-    eq({ phrases[2].state, phrases[2].message }, { "failed", "it is silent" }, "the row gives the other as failed")
-    eq(
-      status_line("Lead"),
-      "Lead: failed 1 final, 1 silent (]q goes to each silent phrase)",
-      "the status counts it apart"
-    )
-    engine_sings(part, { { "h1", 0, 0.9 }, { "h2", 1, 1.5 } })
-    T.settle()
-    eq(utau_problems("silent"), {}, "the phrase has sound now")
-    eq(status_line("Lead"), "Lead: ready 2 final", "and the part is ready")
+--- The informations of the notes of `clip`: the places and the words.
+local function informations(clip)
+  local out = {}
+  for _, d in ipairs(paw.diagnostic.get({ clip = clip.id }, { severity = "info" })) do
+    out[#out + 1] = { paw.diagnostic.places(d)[1], d.message }
   end
-)
+  return out
+end
+
+test("utau: a phrase that the user made silent says so, and the part is ready and renders", function()
+  local part, clip = sung_words()
+  engine_phonemes(clip, { true, true, true })
+  local quiet = "silent by the `dyn` curve or the volume of the notes"
+  paw.notify("before")
+  engine_sings(part, { { "h1", 0, 0.9 }, { "h2", 1, 1.5, silent = true } })
+  T.settle()
+  eq(informations(clip), { { 3, "the phrase from `tide` on is " .. quiet } }, "its first note has a mark")
+  eq(utau_problems("silent"), {}, "which is no problem")
+  eq(paw.ui.message.text, "before", "no message says that a note cannot be sung")
+  local phrases = require("utau.singer").phrases(clip:get())
+  eq({ phrases[1].state, phrases[1].message }, { "sung" }, "the phrase with sound says nothing more")
+  eq({ phrases[2].state, phrases[2].message }, { "sung", quiet }, "the row says why the other is not heard")
+  eq(status_line("Lead"), "Lead: ready 1 final, 1 silent (" .. quiet .. ")", "the status counts it apart")
+  eq(paw.render.providers:get("utau").pending({ start = 0 }), {}, "a render does not stop for it")
+  engine_sings(part, { { "h1", 0, 0.9 }, { "h2", 1, 1.5 } })
+  T.settle()
+  eq(informations(clip), {}, "the phrase has sound now")
+  eq(status_line("Lead"), "Lead: ready 2 final", "and the status says nothing more")
+end)
+
+--- Where a silent phrase starts and stops in seconds, and the place and the
+--- lyric of the note that has its mark. The notes `we the tide` are half a second each.
+local SILENT_PHRASES = {
+  { 0.02, 0.5, 1, "we" },
+  { 0.52, 1, 2, "the" },
+  { 0.52, 1.5, 2, "the" },
+  { 0.4, 1, 2, "the" },
+  { 0.4, 1.5, 2, "the" },
+}
+
+test("utau: a silent phrase marks its first note, also when it starts a little after or before it", function()
+  local part, clip = sung_words()
+  engine_phonemes(clip, { true, true, true })
+  for i, row in ipairs(SILENT_PHRASES) do
+    local phrases = { { "s" .. i, row[1], row[2], silent = true } }
+    if row[1] > 0.1 then table.insert(phrases, 1, { "h" .. i, 0, 0.55 }) end
+    engine_sings(part, phrases)
+    T.settle()
+    eq(
+      informations(clip),
+      { { row[3], "the phrase from `" .. row[4] .. "` on is silent by the `dyn` curve or the volume of the notes" } },
+      "a phrase from " .. row[1] .. " to " .. row[2]
+    )
+  end
+end)
 
 test("utau: gR asks the engine for a failed phrase again, and its problem goes when it is sung", function()
   local part, clip, frames = sung_words()

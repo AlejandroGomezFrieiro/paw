@@ -839,18 +839,35 @@ local function note_seconds(vpart, note)
   return paw.tempo.beats_to_seconds(from), paw.tempo.beats_to_seconds(from + note.dur / TICKS)
 end
 
+--- The phrase of `phrases` that sings a note from `start` to `stop`
+--- seconds: the one that holds most of it. A phrase can start before its
+--- first note (a consonant), over the end of the note before, and also a
+--- little after its first note.
+local function phrase_of(phrases, start, stop)
+  local best, most = nil, 0
+  for _, p in ipairs(phrases) do
+    local held = math.min(p.stop, stop) - math.max(p.start, start)
+    if held > most then
+      best, most = p, held
+    end
+  end
+  return best
+end
+
 --- The places of the first note of each phrase of `clip` whose audio is
 --- only silence.
 function M.silent_notes(clip)
   local vpart = M.sent_vpart(clip)
-  local out = {}
+  local silent, out = {}, {}
   for _, p in ipairs(vpart and silent_phrases(vpart.part) or {}) do
-    for _, n in ipairs(vpart.notes) do
-      local start = note_seconds(vpart, n)
-      if start >= p.start and start < p.stop then
-        out[#out + 1] = n.id
-        break
-      end
+    silent[p] = true
+  end
+  if not next(silent) then return out end
+  for _, n in ipairs(vpart.notes) do
+    local phrase = phrase_of(M.layouts[vpart.part].phrases, note_seconds(vpart, n))
+    if phrase and silent[phrase] then
+      out[#out + 1] = n.id
+      silent[phrase] = nil
     end
   end
   return out
@@ -1540,10 +1557,15 @@ function M.ensure(span)
   end
 end
 
+--- Why a phrase that the engine sang is silent. The engine fails a phrase
+--- that comes as silence and asks for sound.
+M.SILENT = "silent by the `dyn` curve or the volume of the notes"
+
 --- The render state of a vocal part: "off", "missing", "starting",
---- "rendering", "ready", or "failed" when a phrase or a note of it has no
---- sound; a count of phrases by state, with those that are only silence
---- as `silent` and not as `final`; and why it failed, or nil.
+--- "rendering", "ready", or "failed" when a phrase or a note of it cannot
+--- be sung; a count of phrases by state, with those that the user made
+--- silent as `silent` and not as `final`; and what the user must know
+--- about that state, or nil.
 function M.status(part_id)
   if M.frozen(part_id) then return "frozen", {} end
   if engine.state ~= "ready" then return engine.state, {} end
@@ -1559,7 +1581,7 @@ function M.status(part_id)
   local refused = refused_in(part_id)
   if #refused > 0 then return "failed", counts, why_refused(refused) end
   if counts.error then return "failed", counts, why_failed(part_id, (failed_in(part_id, layout))) end
-  if counts.silent then return "failed", counts, "]q goes to each silent phrase" end
+  if counts.silent then return "ready", counts, M.SILENT end
   return "ready", counts
 end
 
