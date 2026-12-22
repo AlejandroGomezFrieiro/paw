@@ -212,6 +212,23 @@ fn a_full_lua_heap_takes_a_paste_only_into_the_command_line_and_refuses_a_reques
     assert_eq!(answer.blocking_recv().unwrap(), Err(api::REFUSED_REQUEST.to_string()), "and its answer says why");
 }
 
+#[test]
+fn the_end_of_the_turn_that_a_request_ends_is_not_the_code_of_the_request() {
+    let (_home, log, kernel) = fresh();
+    let hooks = r#"
+        local function noted(what) return function() note(what .. ": " .. tostring(paw.api.asked_by_input())) end end
+        paw._kernel.rpc = noted("the request")
+        paw._kernel.close_turn = noted("the end of the turn")
+    "#;
+    kernel.lua.load(hooks).exec().unwrap();
+    let (reply, _answer) = tokio::sync::oneshot::channel();
+    let params = serde_json::Value::Null;
+    kernel.sender().send(KernelMsg::Rpc { client: 0, method: "eval".into(), params, reply }).unwrap();
+    kernel.lua.load("paw.api.step()").exec().unwrap();
+    let end = "the end of the turn: false";
+    assert_eq!(log.take(), ["the request: true", end, end], "the turn that the request ends, and the turn of the step");
+}
+
 fn counted(kernel: &Kernel) -> u64 {
     kernel.lua.load("return paw.api.pending().missed_wakes").eval().unwrap()
 }
@@ -264,7 +281,7 @@ fn a_folder_change_that_the_turn_reads_before_a_wait_is_no_missed_wake() {
         let _ = reactor.turn(kernel.shared.clock.now());
     };
     let dir = home.path().join("song");
-    kernel.shared.session.borrow_mut().project_save_folder(&dir, None).unwrap();
+    kernel.shared.session.borrow_mut().project_save_folder(&dir, None, Default::default()).unwrap();
     turn();
 
     kernel.shared.waiter.missed.waited(true);

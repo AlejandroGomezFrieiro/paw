@@ -213,7 +213,7 @@ proptest! {
         let ids: Vec<u64> = after.parts.iter().chain([&after.master]).map(|part| part.id()).collect();
         let parts: Vec<u64> = ids.iter().zip(&windows).filter(|(_, window)| **window).map(|(id, _)| *id).collect();
         let only = files_to_save(dir, &later, &window_files(&later, &parts, head));
-        let done = commit(dir, &later, CommitScope { only: Some(&only), known: None }, &OwnWrites::default()).expect("the save of some files");
+        let done = commit(dir, &later, CommitScope { only: Some(&only), known: None, ..CommitScope::default() }, &OwnWrites::default()).expect("the save of some files");
         let read = read(&Home::default(), dir).expect("the folder reads");
         prop_assert!(read.problems.is_empty(), "{:?}", read.problems);
         let (old, new) = (parts_by_id(&before), parts_by_id(&after));
@@ -266,7 +266,7 @@ proptest! {
             let bytes = std::fs::read(dir.join(&rel)).expect("the file of the first save");
             (rel, bytes)
         });
-        let plan = Plan::new(dir, &later, CommitScope { only: only.as_ref(), known: Some(&known) });
+        let plan = Plan::new(dir, &later, CommitScope { only: only.as_ref(), known: Some(&known), ..CommitScope::default() });
         let at: HashMap<&PathBuf, usize> = plan.steps.iter().enumerate().filter_map(|(at, step)| match step {
             Step::Put(rel) => Some((rel, at)),
             _ => None,
@@ -298,12 +298,12 @@ proptest! {
         let read = read(&Home::default(), dir).expect("the folder reads after the cut");
         prop_assert!(read.problems.is_empty(), "{:?}", read.problems);
         let new: BTreeSet<&PathBuf> = steps.iter().filter_map(|step| match step {
-            Step::Put(rel) if !known.contains(rel) => Some(rel),
+            Step::Put(rel) if !known.contains_key(rel) => Some(rel),
             _ => None,
         }).collect();
         for rel in new {
             prop_assert!(
-                read.known.contains(rel) || read.orphans.iter().any(|orphan| rel.starts_with(&orphan.path)),
+                read.known.contains_key(rel) || read.orphans.iter().any(|orphan| rel.starts_with(&orphan.path)),
                 "{} is in place, but no file names it and the read does not list it", rel.display()
             );
         }

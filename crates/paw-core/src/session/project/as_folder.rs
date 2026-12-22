@@ -2,7 +2,7 @@
 //! files, and save some of them. The files are in `session/folder.rs`.
 
 use super::*;
-use crate::session::folder::{self, CommitScope, Committed, Layout, PROJECT_FILE, SaveFolder};
+use crate::session::folder::{self, ChangedOutside, CommitScope, Committed, Layout, PROJECT_FILE, SaveFolder};
 use crate::model::PartLane;
 use crate::session::opened::Known;
 use crate::session::project_files::{DiskFiles, MemoryFiles};
@@ -87,7 +87,7 @@ impl Session {
     /// Save some of the files of a project kept in a folder, by their path
     /// in it. The project counts as saved when no file differs any more.
     /// Returns the paths written.
-    pub(crate) fn project_save_files(&mut self, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    pub(crate) fn project_save_files(&mut self, paths: &[PathBuf], outside: ChangedOutside) -> Result<Vec<PathBuf>> {
         let Some(file) = self
             .opened.path
             .clone()
@@ -99,7 +99,7 @@ impl Session {
             Some((dir, layout)) => folder::files_to_save(&dir, &layout, paths),
             None => paths.iter().cloned().collect(),
         };
-        let (_, done) = self.project_save_folder(&file, Some(&only))?;
+        let (_, done) = self.project_save_folder(&file, Some(&only), outside)?;
         if let Some((dir, layout)) = self.folder_layout()?
             && folder::is_on_disk(&dir, &layout)
         {
@@ -235,11 +235,14 @@ impl Session {
     /// holds the edits up to the call and none after. A project that has
     /// no name takes the name of its folder, which is not an edit to undo.
     /// The writes are not changes made outside paw, and the undo file keeps
-    /// the files as the state saved.
+    /// the files as the state saved. A file that changed outside paw since
+    /// the session last read or wrote it is written over only as `outside`
+    /// says: else the save fails, and no file is written.
     pub(crate) fn project_save_folder(
         &mut self,
         path: &Path,
         only: Option<&BTreeSet<PathBuf>>,
+        outside: ChangedOutside,
     ) -> Result<(PathBuf, Committed)> {
         let file = std::path::absolute(folder::project_file(path))?;
         let dir = crate::session::folder::dir_of(&file);
@@ -260,9 +263,9 @@ impl Session {
         let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home))?;
         self.add_media_file(&mut layout, &dir);
         let known = self.opened.known.of(&dir, &self.doc.project);
-        let scope = CommitScope { only, known: Some(&known) };
+        let scope = CommitScope { only, known: Some(&known), outside };
         let done = folder::commit(&dir, &layout, scope, self.files_watch.own())?;
-        let kept = layout.files.keys().filter(|rel| only.is_none_or(|only| only.contains(*rel)));
+        let kept = layout.files.iter().filter(|(rel, _)| only.is_none_or(|only| only.contains(*rel)));
         let gone = done.unused.iter().chain(done.moved.iter().map(|(from, _)| from));
         self.opened.known.saved(&dir, &self.doc.project, kept, gone);
         self.files_there.forget();
@@ -301,6 +304,7 @@ impl Session {
             written: Some(done.written.clone()),
             unused: Some(done.unused.clone()),
             moved: Some(done.moved.clone()),
+            over: Some(done.over.clone()),
         };
         self.doc.emit(E::ProjectSaved(saved));
         Ok((file, done))

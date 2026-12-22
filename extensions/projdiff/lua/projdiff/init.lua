@@ -354,7 +354,7 @@ function M.merge_git(path)
     local ok, why = pcall(paw.api.project_replace, merged.project)
     if not ok then return nil, "the merge is not a project that opens: " .. first_line(why) end
     -- The merge holds what git changed in the files: a save writes it over them.
-    paw.api.project_keep_changes()
+    paw.api.project_keep_changes(true)
     paw.api.undo_label("merge")
     paw.api.undo_checkpoint()
   else

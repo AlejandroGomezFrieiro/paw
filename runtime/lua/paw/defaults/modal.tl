@@ -57,6 +57,7 @@ command(
     key = "/",
     mode = {"n", "x"},
     hint = "Find by name",
+    opens = true,
   }
 )
 

@@ -316,7 +316,9 @@ places in the song. In commands and in the files, a subproject is a
 | `:w! song` | Save the project as the folder `song`, also when `song` holds another project, which it replaces. |
 | `:w` | In the piano roll: write the file of the clip. In the devices view: write the files of the chain. Also the `part.json`, `lane.json`, `take.json` and `project.toml` of its part if they changed, each new file that one of them names, and the file that names each new file. It writes no file of another part, and its message names the parts that still have changes that aren't saved. Elsewhere: write all the files. |
 | `:wa`, `:wall` | Write all the files of the project. |
-| `:wq`, `:x`, `:wqa`, `:xa` | Write the project, then close the window or quit. |
+| `:w!`, `:wa!` | Write as `:w` and `:wa` do, also over files that [changed outside paw](#changes-from-outside-paw). |
+| `:wq`, `:x`, `:wqa`, `:xa` | Write the project, then close the window or quit. When paw writes nothing, it doesn't close or quit. |
+| `:wq!`, `:x!`, `:wqa!`, `:xa!` | Write the project as `:wa!` does, then close the window or quit. |
 | `:ls` | Also list the files of the project. `+` marks a file that is different from the file on the disk. |
 
 - paw writes only the files that are different from the files on the
@@ -539,14 +541,33 @@ plugin states), you choose the version that stays. While the
 song plays or a take is still being written, paw holds a change, and asks
 about it once, after the transport stops. paw acts when you come back to it,
 which is when its terminal or its window gets the focus of the desktop, or
-on the next key in a terminal that does not report the focus (mode 1004).
+after the next key in a terminal that does not report the focus (mode
+1004).
+
+The next key does its own work first. The question waits until no prompt is
+open and the keys that you typed have run, so it never takes the keys of a
+command. A `y` that you typed before the question showed does not answer it.
+
+A save never writes over a file that changed outside paw since paw last read or
+wrote it. It writes no file at all, and names the ways out: `nothing is saved:
+parts/Bass/devices.chain changed outside paw. :wa! writes over it, :e! reads it
+(your changes go)`. paw compares the files themselves when it saves, so the rule
+also holds before the question shows and in a terminal that does not report the
+focus. An autosave writes only a safety copy, and leaves the files of the project alone.
+After you answer the question to keep the version of paw, the next save writes
+over those files. If one of them changes again, the save stops again.
+
+- A file that another program wrote again with the same content did not change.
+- A save writes a file again that another program removed.
+- After `:w!` or `:wa!`, paw says which of these files the save wrote over.
+
 paw acts as `paw.opt.on_external_change` says:
 
 | Value | Effect |
 | --- | --- |
 | `"ask"` (default) | Ask: `y` reads the files again, another key keeps the version of paw. |
 | `"reload"` | Read the files again when the project has no changes that are not saved. Else ask. |
-| `"keep"` | Keep the version of paw, and say so. The next save writes over the files. |
+| `"keep"` | Keep the version of paw, and say so. Each save writes over the files. |
 
 - To read the files again is one undo step. The parts that did not change
   keep their plugins.
@@ -555,9 +576,10 @@ paw acts as `paw.opt.on_external_change` says:
 | --- | --- |
 | `paw.api.project_changed_files()` | The files that changed outside paw, not acted on yet. |
 | `paw.api.project_reload()` | Read the project folder again, as one undo step. |
-| `paw.api.project_keep_changes()` | Keep the version of paw. |
+| `paw.api.project_keep_changes(all)` | Keep the version of paw: the next save writes over the files that `paw.api.project_changed_files` gives. With `all` true, over each file of the project as it is now, for a merge that took those files into the project. |
 | `paw.api.project_files()` | Each file of a project folder: `{ path, modified, what, part, clip }`. |
-| `paw.api.project_save_files(paths)` | Write these files, and the files that they name that are not on the disk. |
+| `paw.api.project_save_files(paths, over)` | Write these files, and the files that they name that are not on the disk. Fails and writes nothing when one changed outside paw, unless `over` is true. |
+| `paw.api.project_save(path, over)` | Save the project, with the same rule. |
 
 ## A second paw on the same project
 

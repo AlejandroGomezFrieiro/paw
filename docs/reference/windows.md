@@ -91,6 +91,7 @@ A name that is not a clip or a part shows a message, and the window shows the vi
 | `:q!`, `ZQ` | Closes the window without a check for unsaved work. In the last window, quits and discards the work that is not saved. |
 | `:wq`, `:x`, `ZZ` | Saves the project, then closes the window as `:q` does. In the last window, quits. A project with no file asks for a name first, and the window closes after the save. |
 | `:wa`, `:wall` | Saves the project and leaves the windows as they are. |
+| `:wa!`, `:wq!`, `:x!`, `:wqa!`, `:xa!` | As without the `!`, and the save also writes over files that [changed outside paw](project-files.md#changes-from-outside-paw). |
 | `:qa`, `:qall` | Quits paw, and asks about unsaved changes. |
 | `:qa!`, `:qall!` | Quits paw and discards the work that is not saved. |
 | `:wqa`, `:wqall`, `:xa`, `:xall` | Saves the project, then quits paw. |

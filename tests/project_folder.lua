@@ -486,7 +486,7 @@ local function wait_for_change()
   paw.flush()
 end
 
-test("a file changed outside paw is asked about at the next key, read again as one undo step", function()
+test("a file changed outside paw is asked about after the next key, read again as one undo step", function()
   local _, bass = song()
   local dir = folder("watch")
   paw.project.save(dir)
@@ -497,11 +497,11 @@ test("a file changed outside paw is asked about at the next key, read again as o
   save_outside(path, with_gain(text, -12))
   wait_for_change()
   eq(api.project_changed_files()[1], "parts/Bass/devices.chain", "the change is seen")
-  T.keys("j")
+  T.input("j")
   eq(
     require("paw.views.cmdline").state().prompt:match("^1 file changed outside paw") ~= nil,
     true,
-    "asked at the next key"
+    "asked after the next key"
   )
   T.keys("y")
   eq(api.part_get(bass).volume, -12, "read again")
@@ -521,7 +521,7 @@ test("on_external_change keep says so once and the next save writes over the fil
   local text = T.read_file(path)
   save_outside(path, with_gain(text, -12))
   wait_for_change()
-  T.keys("j")
+  T.input("j")
   eq(
     paw.ui.message.text:match("^kept paw.s version: 1 file changed outside paw") ~= nil,
     true,
@@ -558,6 +558,240 @@ test("coming back to paw (the terminal's or the window's focus) asks at once abo
   eq(api.part_get(bass).volume, -6, "the window's focus asks too")
 end)
 
+--- The question that the command line asks now, or "".
+local function prompt()
+  local state = require("paw.views.cmdline").state()
+  return state and state.prompt or ""
+end
+
+local REFUSED = "nothing is saved: parts/Bass/devices.chain changed outside paw. `:wa!` writes over it, `:e!` reads it"
+
+--- How often a message since `mark` starts with `text`.
+local function said(mark, text)
+  local count = 0
+  for _, message in ipairs(T.messages_since(mark)) do
+    if message.text:sub(1, #text) == text then count = count + 1 end
+  end
+  return count
+end
+
+--- Every file of a folder but the safety files of an open project, by its
+--- path in it.
+local function files_in(dir)
+  local out = {}
+  local function walk(at)
+    for _, entry in ipairs(api.read_dir(dir .. at)) do
+      local path = at .. "/" .. entry.name
+      if entry.is_dir then
+        walk(path)
+      else
+        out[path] = T.read_file(dir .. path)
+      end
+    end
+  end
+  walk("")
+  return out
+end
+
+--- A saved song with a change of each part that is not saved, and
+--- `devices.chain` of the Bass written outside paw just now: no clock moved,
+--- so paw's watch of the files has not seen it. Gives the folder, the file
+--- and its text from outside.
+local function changed_unseen(name)
+  local keys, bass = song()
+  local dir = folder(name)
+  paw.project.save(dir)
+  api.part_set(keys, "pan", -0.5)
+  api.part_set(bass, "pan", 0.5)
+  api.undo_checkpoint()
+  paw.flush()
+  local path = dir .. "/parts/Bass/devices.chain"
+  local outside = with_gain(T.read_file(path), -12)
+  save_outside(path, outside)
+  eq(#api.project_changed_files(), 0, "the watch has not seen the change")
+  return dir, path, outside
+end
+
+local function count_quits(run)
+  local quits, real = 0, api.quit
+  api.quit = function() quits = quits + 1 end
+  local ok, err = pcall(run)
+  api.quit = real
+  if not ok then error(err, 0) end
+  return quits
+end
+
+test(
+  "no save writes over a file that changed outside paw unseen: it writes nothing, says so, and does not quit",
+  function()
+    for _, keys in ipairs({ ":w<CR>", ":wa<CR>", ":wq<CR>", ":x<CR>", "ZZ", ":wqa<CR>" }) do
+      local dir = changed_unseen("refused")
+      local before = files_in(dir)
+      local mark = T.message_mark()
+      T.expect_error("nothing is saved")
+      eq(count_quits(function() T.input(keys, { one_turn = true }) end), 0, keys .. ": paw stays")
+      eq(files_in(dir), before, keys .. ": no file of the project is written")
+      eq(said(mark, REFUSED), 1, keys .. ": it says why and the ways out")
+      eq(api.project_get().modified, true, keys .. ": the changes wait to be saved")
+    end
+  end
+)
+
+test("the ! of a save writes over a file that changed outside paw, and says so", function()
+  for keys, quits in pairs({ [":w!<CR>"] = 0, [":wa!<CR>"] = 0, [":wq!<CR>"] = 1, [":wqa!<CR>"] = 1 }) do
+    local _, path, outside = changed_unseen("forced")
+    local mark = T.message_mark()
+    eq(count_quits(function() T.input(keys, { one_turn = true }) end), quits, keys .. ": the quits")
+    eq(T.read_file(path) ~= outside, true, keys .. ": the file is written over")
+    eq(
+      said(mark, "the save wrote over 1 file changed outside paw (parts/Bass/devices.chain)"),
+      1,
+      keys .. ": it names the file"
+    )
+    eq(api.project_get().modified, false, keys .. ": the project is saved")
+  end
+end)
+
+test(":e! after a refused save reads the version from outside", function()
+  changed_unseen("read")
+  T.expect_error("nothing is saved")
+  T.input(":w<CR>")
+  T.input(":e!<CR>")
+  eq(paw.parts()[2].volume, -12, "the volume from outside")
+  T.input(":w<CR>")
+  eq(api.project_get().modified, false, "and the next save writes")
+end)
+
+test("a :w in the devices view writes no file of the part when one changed outside paw, and :w! writes them", function()
+  local dir, path, outside = changed_unseen("buffer")
+  paw.cursor.set_part(paw.parts()[2].id)
+  T.input(":e devices<CR>")
+  local before = files_in(dir)
+  local mark = T.message_mark()
+  T.input(":w<CR>")
+  eq(files_in(dir), before, "nothing is written")
+  eq(said(mark, (REFUSED:gsub(":wa!", ":w!"))), 1, "the way out is the same command with !")
+  T.input(":w!<CR>")
+  eq(T.read_file(path) ~= outside, true, "written over")
+end)
+
+test("a file kept as paw has it is written over by the next save, and a later change is not", function()
+  local _, path, outside = changed_unseen("kept")
+  wait_for_change()
+  T.input("j")
+  T.input("n")
+  T.input(":w<CR>")
+  local saved = T.read_file(path)
+  eq(saved ~= outside, true, "the save writes with no second question")
+  api.part_set(paw.parts()[2].id, "pan", 0.25)
+  save_outside(path, outside)
+  local mark = T.message_mark()
+  T.expect_error("nothing is saved")
+  T.input(":w<CR>")
+  eq(said(mark, REFUSED), 1, "the next change from outside is refused again")
+  eq(T.read_file(path), outside, "and stays")
+end)
+
+test("with on_external_change keep a save writes over a change that paw has not seen, and says so", function()
+  local _, path, outside = changed_unseen("option")
+  paw.opt.on_external_change = "keep"
+  T.after(function() paw.opt.on_external_change = "ask" end)
+  local mark = T.message_mark()
+  T.input(":w<CR>")
+  eq(T.read_file(path) ~= outside, true, "written over")
+  eq(said(mark, "the save wrote over 1 file changed outside paw"), 1, "said once")
+end)
+
+test("an autosave writes its safety copy and leaves a file that changed outside paw as it is", function()
+  local dir = changed_unseen("autosave")
+  local before = files_in(dir)
+  local place, every = paw.autosave.dir, paw.opt.autosave
+  T.after(function()
+    paw.autosave.dir, paw.opt.autosave = place, every
+  end)
+  paw.autosave.dir = T.scratch .. "/recovery-outside"
+  paw.opt.autosave = 1
+  api.part_set(paw.parts()[1].id, "pan", 0.25)
+  api.undo_checkpoint()
+  local copy = paw.autosave.file()
+  T.advance_until(function() return os.rename(copy, copy) ~= nil end, "the safety copy", 5000)
+  eq(files_in(dir), before, "no file of the project is written")
+  eq(api.project_get().modified, true, "the changes wait to be saved")
+end)
+
+test("a file written again outside paw with the same bytes, or removed, stops no save", function()
+  for _, how in ipairs({ "same", "removed" }) do
+    local _, path = changed_unseen(how)
+    paw.project.write(nil, true)
+    api.part_set(paw.parts()[2].id, "pan", 0.25)
+    if how == "same" then
+      save_outside(path, T.read_file(path))
+    else
+      os.remove(path)
+    end
+    T.input(":w<CR>")
+    eq(api.project_get().modified, false, how .. ": saved")
+    eq(T.read_file(path) ~= nil, true, how .. ": the file is there")
+  end
+end)
+
+test("the question about files changed outside paw takes no key that was typed before it showed", function()
+  local question = "^1 file changed outside paw"
+  local focus = { kind = "focus_gained" }
+  for _, case in ipairs({
+    { typed = { focus, "y", "y" } },
+    { typed = { focus }, late = { "y", "y" } },
+    { typed = { focus }, late = { "<CR>" } },
+    { typed = { focus }, late = { ":", "w", "<CR>" }, refused = true },
+    { typed = { "y", "y" } },
+    { typed = { ":", "w", "<CR>" }, refused = true },
+    { typed = { ":", "w", "<CR>" }, refused = true, slow = true },
+    { typed = { ":", "w" }, late = { "<CR>" }, refused = true },
+    { typed = { ":", "log dump", "<CR>" } },
+    { typed = { "j" }, cursor = "Bass" },
+  }) do
+    local _, bass = song()
+    local dir = folder("unseen")
+    paw.project.save(dir)
+    api.part_set(bass, "pan", 0.5)
+    paw.flush()
+    local path = dir .. "/parts/Bass/devices.chain"
+    local outside = with_gain(T.read_file(path), -12)
+    save_outside(path, outside)
+    wait_for_change()
+    local words = {}
+    for _, keys in ipairs({ case.typed, case.late or {} }) do
+      for _, key in ipairs(keys) do
+        words[#words + 1] = key.kind or key
+      end
+    end
+    local what = table.concat(words, " ")
+      .. (case.late and ", the last " .. #case.late .. " late" or "")
+      .. (case.slow and ", one in each turn" or "")
+    local listener
+    if case.late then
+      listener = paw.on(case.typed[1] == focus and "ui.focus" or "key.pre", function(event)
+        if event.key and event.key ~= "w" then return end
+        paw.off(listener)
+        api.input_send(case.late)
+      end)
+    end
+    local mark = T.message_mark()
+    if case.refused then T.expect_error("nothing is saved") end
+    T.input(case.typed, { one_turn = not case.slow })
+    T.input({}, { one_turn = true })
+    eq(prompt():match(question) ~= nil, true, what .. ": the question shows")
+    eq(said(mark, REFUSED) == 1, case.refused == true, what .. ": only a save is refused")
+    eq(T.read_file(path), outside, what .. ": the version from outside stays")
+    eq(api.part_get(bass).volume, 0, what .. ": nothing is read again")
+    eq(api.part_get(bass).pan, 0.5, what .. ": the change that is not saved stays")
+    eq(api.project_get().modified, true, what .. ": nothing is saved")
+    eq(paw.cursor.part().name, case.cursor or "Keys", what .. ": the cursor")
+    T.input("n")
+    eq(prompt(), "", what .. ": a key typed after the question showed answers it")
+  end
+end)
+
 --- A project saved as a folder, with an armed part on the test input's
 --- channel 1 and an armed synth on the MIDI port `Keys A`, at 240 bpm: a
 --- beat is a quarter of a second.
@@ -583,12 +817,6 @@ local function studio_folder(name)
   local dir = folder(name)
   paw.project.save(dir)
   return dir
-end
-
---- The question that the command line asks now, or "".
-local function prompt()
-  local state = require("paw.views.cmdline").state()
-  return state and state.prompt or ""
 end
 
 --- Record from the cursor until the playhead is at `beat`, `rounds` times
@@ -648,7 +876,7 @@ test("a file changed outside paw while a take records is asked about once, after
   T.keys("<leader><Space>")
   T.until_recorded()
   wait_for_change()
-  T.keys("j")
+  T.input("j")
   eq(prompt():match("^1 file changed outside paw") ~= nil, true, "asked after the stop: " .. prompt())
   T.keys("n")
   advance(1000)

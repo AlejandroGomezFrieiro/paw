@@ -1172,6 +1172,7 @@ command(
     key = "I",
     view = {"arrange", "mixer"},
     hint = "Choose the input",
+    opens = true,
     complete = function(): {string}
       local words: {string} = {}
       local first = paw.parts()[1]

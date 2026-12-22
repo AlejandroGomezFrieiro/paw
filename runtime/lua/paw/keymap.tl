@@ -88,6 +88,11 @@ local record MapOptions
   char: boolean
   --- The key answers a question on the screen: the key rule leaves it out.
   prompt: boolean
+  --- What the key opens takes the keys after it: a prompt, a menu, a
+  --- picker or a float. After an operator, such a key drops the operator
+  --- and does its own work. A key that runs a command with `opens` and
+  --- gives it no argument has it too.
+  opens: boolean
   --- False to leave the key out of the insert mode list (`insert_hints`).
   hint: boolean
   --- Where the key goes in the insert mode list: lower first.
@@ -136,6 +141,7 @@ local record Map
   role: string
   char: boolean
   prompt: boolean
+  opens: boolean
   hint: boolean
   order: number
   count: string
@@ -900,6 +906,7 @@ local function define(lhs: string, rhs: Rhs, opts: MapOptions, modes: {Mode}, op
       role = opts.role,
       char = opts.char,
       prompt = opts.prompt,
+      opens = opts.opens,
       hint = opts.hint,
       order = opts.order,
       count = opts.count,
@@ -945,6 +952,12 @@ end
 --- says so. `nowait = true` makes a key that also starts longer mappings
 --- run at once, without the wait for more keys: the longer mappings cannot
 --- be typed where it is mapped, as with Vim's `<nowait>`.
+---
+--- After an operator, a key that is no motion and no text object drops the
+--- operator and does nothing, as in Vim. With `opens = true`, for a key
+--- that opens a prompt, a menu, a picker or a float, it drops the operator
+--- and then opens it, so that the keys typed after it go there. A key that
+--- runs a command with `opens = true` does so too.
 ---
 --- Each key with `role` "second+" or "second-" (the `{` and `}` of a view)
 --- does so, so `{` and `}` never wait, and `}}` is two steps. The lists go
@@ -2132,6 +2145,31 @@ local function command_start(key: string): boolean
   return false
 end
 
+--- Whether the keys `seq` take the keys typed after them in normal mode:
+--- they start longer mappings, wait for one more key, or open a prompt, a
+--- menu, a picker or a float.
+local function takes_next_keys(seq: string): boolean
+  local map, longer = lookup(seq)
+  if longer or not map then
+    return longer
+  end
+  local rhs = map.rhs
+  local spec = rhs is string and paw.command.get(rhs)
+  return map.char or map.opens or (spec and spec.opens) or false
+end
+
+--- Drop the operator that waits, with the keys `keys` that are no motion
+--- and no text object. Keys that take the keys after them do their own
+--- work then, so that those never run on the song.
+local function drop_operator(keys: {string})
+  reset()
+  if takes_next_keys(table.concat(keys)) then
+    for _, key in ipairs(keys) do
+      handle(key)
+    end
+  end
+end
+
 -- The keys led nowhere. Run the longest mapping they began with, if there
 -- is one, and take what was typed after it as new keys.
 local function dead_end()
@@ -2147,7 +2185,7 @@ local function dead_end()
     pending = {}
     take(found)
   elseif M.mode == "o" then
-    return reset()
+    return drop_operator(keys)
   else
     -- Nothing is mapped, not even the start of it: say so and drop the
     -- rest, rather than run the last key as if it were typed alone.
@@ -2165,6 +2203,9 @@ end
 -- normal mode gets a word too.
 local function unmapped(key: string)
   local mode = M.mode
+  if mode == "o" then
+    return drop_operator({key})
+  end
   reset()
   local view = paw.ui.views:get(paw.ui.focused)
   if mode == "i" and view and view.insert_hints and key ~= "<Esc>" then
@@ -2200,7 +2241,7 @@ handle = function(key: string)
   local focused = paw.ui.views:get(paw.ui.focused)
   if focused and focused.modal then
     acted()
-    if focused:on_key(key) == false and key == ":" then
+    if paw.ui.modal_key(focused, key) == false and key == ":" then
       return command_line_over(focused)
     end
     return
@@ -2361,7 +2402,7 @@ function M.operate(spec: types.Operate)
   end
 end
 
---- Run `fn` once, before the next key is handled: for what waits until the
+--- Run `fn` once, after the next key did its work: for what waits until the
 --- person is back at the keyboard (a file changed outside paw).
 function M.on_next_key(fn: function())
   for _, f in ipairs(next_key) do
@@ -2419,17 +2460,10 @@ function M.dispatch(key: string)
     only_waits = nil
   end
   if #next_key > 0 and outer then
-    local due = next_key
+    for _, fn in ipairs(next_key) do
+      paw.defer(fn)
+    end
     next_key = {}
-    local grab = paw.ui.grabbed()
-    for _, fn in ipairs(due) do
-      paw.try(fn)
-    end
-    -- What they asked takes the next key; this one only brought it up.
-    local now = paw.ui.grabbed()
-    if now and now ~= grab then
-      return
-    end
   end
   key_serial = key_serial + 1
   local recording = outer and registers.recording() ~= nil
@@ -2488,6 +2522,23 @@ function M.dispatch(key: string)
   finish_command()
 end
 
+--- Handle `keys`, which a mapping or a macro holds, up to the first one
+--- that fails: false when one did.
+local function type_written(keys: {string}): boolean
+  local ok = true
+  api.keys_written(
+    function()
+      for _, key in ipairs(keys) do
+        ok = paw.try(M.dispatch, key)
+        if not ok then
+          break
+        end
+      end
+    end
+  )
+  return ok
+end
+
 --- Run keys inside the command that is running now, as a macro does.
 local function replay(keys: {string}): boolean
   if depth > 40 then
@@ -2496,13 +2547,7 @@ local function replay(keys: {string}): boolean
   depth = depth + 1
   local outer = command
   command = {}
-  local ok = true
-  for _, key in ipairs(keys) do
-    ok = paw.try(M.dispatch, key)
-    if not ok then
-      break
-    end
-  end
+  local ok = type_written(keys)
   command, depth = outer, depth - 1
   return ok
 end
@@ -2514,20 +2559,20 @@ function M.replay_kernel(keys: {string})
   M.take_done()
   adopt_typing()
   depth = depth + 1
-  for _, key in ipairs(keys) do
-    if not paw.try(M.dispatch, key) then
-      break
-    end
-  end
+  type_written(keys)
   depth = depth - 1
 end
 
 --- Type keys as if from the keyboard: `paw.keymap.feed("jj<Space>")`.
 function M.feed(keys: string)
-  for _, key in ipairs(M.parse(keys)) do
-    api.message_key()
-    paw.try(M.dispatch, key)
-  end
+  api.keys_written(
+    function()
+      for _, key in ipairs(M.parse(keys)) do
+        api.message_key()
+        paw.try(M.dispatch, key)
+      end
+    end
+  )
 end
 
 --- Type keys from inside a mapping, as `:normal` does. The keys run as a
