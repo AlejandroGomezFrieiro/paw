@@ -13,6 +13,17 @@ public interface IQueuedRender
     void Cancel();
 }
 
+/// <summary>What the end of a render means for its phrase.</summary>
+public enum RenderEnd
+{
+    /// <summary>The render was stopped or replaced: its result and its failure count for nothing.</summary>
+    Dropped,
+    /// <summary>The render ended with no sound: the phrase has an error.</summary>
+    Failed,
+    /// <summary>The render made the sound of the phrase.</summary>
+    Sung,
+}
+
 /// <summary>
 /// The renders that wait and the renders that run. A phrase of a track has at most one render of each quality that is
 /// not stopped, and these two lists are the only record of it: a render that is stopped while it waits gives its place
@@ -43,6 +54,14 @@ public sealed class RenderQueue<TJob> where TJob : class, IQueuedRender
         DropCancelled();
     }
 
+    /// <summary>Stop each render that <paramref name="which"/> chooses, also one that runs: what it renders is old, and it
+    /// must not hold its phrase from a new render.</summary>
+    public void Cancel(Func<TJob, bool> which)
+    {
+        foreach (var job in All.Where(which)) job.Cancel();
+        DropCancelled();
+    }
+
     /// <summary>Take out each render that waits and was stopped.</summary>
     public void DropCancelled() => waiting.RemoveAll(j => j.Cancelled);
 
@@ -55,6 +74,12 @@ public sealed class RenderQueue<TJob> where TJob : class, IQueuedRender
         return job;
     }
 
-    /// <summary>The render ended, with its result or without.</summary>
-    public void Finish(TJob job) => running.Remove(job);
+    /// <summary>The render ended and gives its phrase back. <paramref name="hasSound"/> is false when it failed, and also
+    /// when the renderer gave no samples and no error. The caller acts on the answer under the same lock.</summary>
+    public RenderEnd Finish(TJob job, bool hasSound)
+    {
+        running.Remove(job);
+        if (job.Cancelled || job.Superseded) return RenderEnd.Dropped;
+        return hasSound ? RenderEnd.Sung : RenderEnd.Failed;
+    }
 }
