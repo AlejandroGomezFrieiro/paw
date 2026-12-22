@@ -5,7 +5,8 @@
 //! loop, level, envelopes, filter). The player knows nothing of SFZ or
 //! Decent Sampler; a new format is a reader that fills these structures.
 
-use std::path::PathBuf;
+use crate::files::{Missing, Seen};
+use std::path::{Path, PathBuf};
 
 /// What a region plays.
 #[derive(Clone, Debug, PartialEq)]
@@ -472,6 +473,10 @@ pub struct Instrument {
     pub key_labels: Vec<(u8, String)>,
     /// What the reader did not understand (unknown opcodes, missing files).
     pub warnings: Vec<Warning>,
+    /// The text files that it was read from.
+    pub files: Vec<Seen>,
+    /// The files that it names and plays without.
+    pub missing: Vec<Missing>,
 }
 
 /// A line of an instrument's files.
@@ -523,6 +528,14 @@ impl Instrument {
         let text = message.into();
         if self.warnings.len() < 200 && !self.warnings.iter().any(|w| w.text == text) {
             self.warnings.push(Warning { text, place });
+        }
+    }
+
+    /// Reports a file that the instrument plays without.
+    pub fn lacks(&mut self, path: &Path, text: String) {
+        self.warn(text.clone());
+        if !self.missing.iter().any(|m| m.path == path) {
+            self.missing.push(Missing { path: path.to_path_buf(), text });
         }
     }
 

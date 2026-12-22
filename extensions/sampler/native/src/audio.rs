@@ -8,6 +8,7 @@
 //! without the voice changing.
 
 use crate::error::{DecodeError, SampleError};
+use crate::files::Stamp;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -157,14 +158,30 @@ impl Sample {
 /// it again (a preset after the project's state) reads nothing twice.
 #[derive(Default)]
 pub struct Store {
-    files: HashMap<PathBuf, Arc<Sample>>,
+    files: HashMap<PathBuf, (Stamp, Arc<Sample>)>,
+}
+
+/// What a store has of a file: its stamp, and the sample or why there is
+/// none.
+pub struct Read {
+    pub stamp: Stamp,
+    pub result: Result<Arc<Sample>, SampleError>,
 }
 
 impl Store {
     /// Every one of `paths`, read on several threads at once: a library is
     /// thousands of files, and the disk and the decoding both go faster so.
-    pub fn load_all(&mut self, paths: &[PathBuf]) -> Vec<Result<Arc<Sample>, SampleError>> {
-        let missing: Vec<&PathBuf> = paths.iter().filter(|p| !self.files.contains_key(*p)).collect();
+    /// A file that changed since the store read it is read again.
+    pub fn load_all(&mut self, paths: &[PathBuf]) -> Vec<Read> {
+        let stamps: Vec<Stamp> = paths.iter().map(|p| Stamp::of(p)).collect();
+        let missing: Vec<(&PathBuf, Stamp)> = paths
+            .iter()
+            .zip(stamps.iter().copied())
+            .filter(|(p, stamp)| self.files.get(*p).is_none_or(|(kept, _)| kept != stamp))
+            .collect();
+        for (path, _) in &missing {
+            self.files.remove(*path);
+        }
         let next = std::sync::atomic::AtomicUsize::new(0);
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 8);
         let read: Vec<(usize, Result<Sample, SampleError>)> = std::thread::scope(|scope| {
@@ -174,7 +191,7 @@ impl Store {
                         let mut done = Vec::new();
                         loop {
                             let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            let Some(path) = missing.get(i) else { break };
+                            let Some((path, _)) = missing.get(i) else { break };
                             done.push((i, read_file(path)));
                         }
                         done
@@ -185,27 +202,32 @@ impl Store {
         });
         let mut failed: HashMap<&Path, SampleError> = HashMap::new();
         for (i, result) in read {
+            let (path, stamp) = missing[i];
             match result {
                 Ok(sample) => {
-                    self.files.insert(missing[i].clone(), Arc::new(sample));
+                    self.files.insert(path.clone(), (stamp, Arc::new(sample)));
                 }
                 Err(e) => {
-                    failed.insert(missing[i].as_path(), e);
+                    failed.insert(path.as_path(), e);
                 }
             }
         }
         paths
             .iter()
-            .map(|p| match self.files.get(p) {
-                Some(s) => Ok(s.clone()),
-                None => Err(failed.get(p.as_path()).cloned().unwrap_or_else(|| SampleError::NotRead(p.clone()))),
+            .zip(stamps)
+            .map(|(p, stamp)| {
+                let result = match self.files.get(p) {
+                    Some((_, sample)) => Ok(sample.clone()),
+                    None => Err(failed.get(p.as_path()).cloned().unwrap_or_else(|| SampleError::NotRead(p.clone()))),
+                };
+                Read { stamp, result }
             })
             .collect()
     }
 
     /// Forgets samples nothing else holds.
     pub fn trim(&mut self) {
-        self.files.retain(|_, s| Arc::strong_count(s) > 1);
+        self.files.retain(|_, (_, sample)| Arc::strong_count(sample) > 1);
     }
 }
 

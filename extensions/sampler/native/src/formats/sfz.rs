@@ -4,6 +4,7 @@
 
 use super::{FormatReader, extension_is, parse_key};
 use crate::error::FormatError;
+use crate::files::{Missing, Seen};
 use crate::model::*;
 use std::path::{Path, PathBuf};
 
@@ -21,13 +22,13 @@ impl FormatReader for Sfz {
     fn read(&self, path: &Path) -> Result<Instrument, FormatError> {
         let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let mut text = Text::default();
-        let mut warnings = Vec::new();
         let mut defines = Vec::new();
-        include(path, &dir, &mut defines, 0, &mut text, &mut warnings)?;
+        include(path, &dir, &mut defines, 0, &mut text)?;
         let mut instrument = parse(&text, &dir);
-        for w in warnings {
-            instrument.warn(w);
+        for missing in &text.missing {
+            instrument.lacks(&missing.path, missing.text.clone());
         }
+        instrument.files = text.included;
         Ok(instrument)
     }
 }
@@ -38,6 +39,10 @@ impl FormatReader for Sfz {
 struct Text {
     text: String,
     places: Vec<Place>,
+    /// The `#include`d files, also those that could not be read.
+    included: Vec<Seen>,
+    /// The `#include`d files that could not be read.
+    missing: Vec<Missing>,
 }
 
 impl Text {
@@ -56,7 +61,6 @@ fn include(
     defines: &mut Vec<(String, String)>,
     depth: usize,
     out: &mut Text,
-    warnings: &mut Vec<String>,
 ) -> Result<(), FormatError> {
     if depth > 16 {
         return Err(FormatError::IncludeTooDeep(path.to_path_buf()));
@@ -81,8 +85,9 @@ fn include(
         if let Some(rest) = trimmed.strip_prefix("#include") {
             let name = substitute(rest.trim().trim_matches('"'), defines);
             let file = dir.join(name.replace('\\', "/"));
-            if let Err(e) = include(&file, dir, defines, depth + 1, out, warnings) {
-                warnings.push(format!("#include: {e}"));
+            out.included.push(Seen::now(&file));
+            if let Err(e) = include(&file, dir, defines, depth + 1, out) {
+                out.missing.push(Missing { path: file, text: format!("#include: {e}") });
             }
             continue;
         }
@@ -333,6 +338,34 @@ fn parse(text: &Text, dir: &Path) -> Instrument {
     ctx.instrument
 }
 
+/// The least and the most value of an opcode that the player keeps inside
+/// limits, or none for an opcode that plays each value as it is written.
+fn limits(name: &str) -> Option<(f32, f32)> {
+    const NO_END: f32 = f32::INFINITY;
+    Some(match name {
+        "pan" | "amp_veltrack" => (-100.0, 100.0),
+        "lovel" | "hivel" => (0.0, 127.0),
+        "delay" | "off_time" | "offset" | "offset_random" | "loop_start" | "loopstart" | "loop_end" | "loopend"
+        | "loop_crossfade" => (0.0, NO_END),
+        "seq_length" | "seq_position" | "polyphony" | "note_polyphony" => (1.0, NO_END),
+        _ if cc_suffix(name, "set_cc").is_some() => (0.0, 127.0),
+        _ if cc_suffix(name, "set_hdcc").is_some() => (0.0, 1.0),
+        _ => match name.split_once('_')? {
+            ("ampeg" | "pitcheg" | "fileg", "start" | "sustain") => (0.0, 100.0),
+            ("ampeg" | "pitcheg" | "fileg", "delay" | "attack" | "hold" | "decay" | "release") => (0.0, NO_END),
+            _ => return None,
+        },
+    })
+}
+
+/// What the user reads of a value outside the limits of its opcode.
+fn beyond_limits(name: &str, value: &str) -> Option<String> {
+    let (least, most) = limits(name)?;
+    let written = value.trim().parse::<f32>().ok()?;
+    let played = written.clamp(least, most);
+    (played != written).then(|| format!("`{name}={}` plays as {played}, its limit", value.trim()))
+}
+
 fn cc_suffix(name: &str, prefix: &str) -> Option<u8> {
     name.strip_prefix(prefix)?.parse::<u8>().ok().filter(|&n| n < 128)
 }
@@ -345,6 +378,9 @@ fn is_instrument_wide(name: &str) -> bool {
 
 fn control(ctx: &mut Ctx, op: &Written) {
     let (name, value) = (op.name.as_str(), op.value.as_str());
+    if let Some(text) = beyond_limits(name, value) {
+        ctx.warn_at(text, op.line);
+    }
     if let Some(cc) = cc_suffix(name, "set_cc") {
         let v = value.parse::<f32>().unwrap_or(0.0) / 127.0;
         set_cc(&mut ctx.instrument, cc, v);
@@ -421,6 +457,9 @@ fn build_region(ctx: &mut Ctx, levels: [&Vec<Written>; 4]) {
     for Written { name, value, line } in levels.iter().flat_map(|ops| ops.iter()) {
         if name == "amplitude" {
             amplitude_line = Some(*line);
+        }
+        if let Some(text) = beyond_limits(name, value) {
+            ctx.warn_at(text, *line);
         }
         if !opcode(ctx, &mut r, &mut sw, &mut b, name, value) {
             match name.as_str() {
@@ -1126,6 +1165,26 @@ mod tests {
         assert_eq!(parse_text("<control> set_cc1=0").silence(), Some("it has no region that plays"));
     }
 
+    #[test]
+    fn a_value_beyond_its_limits_is_a_warning_at_its_line_with_what_plays() {
+        let rows = [
+            ("pan=150", Some("`pan=150` plays as 100, its limit")),
+            ("ampeg_sustain=140", Some("`ampeg_sustain=140` plays as 100, its limit")),
+            ("ampeg_attack=-1", Some("`ampeg_attack=-1` plays as 0, its limit")),
+            ("set_cc1=200", Some("`set_cc1=200` plays as 127, its limit")),
+            ("polyphony=0", Some("`polyphony=0` plays as 1, its limit")),
+            ("pan=-100", None),
+            ("volume=14", None),
+        ];
+        for (written, text) in rows {
+            let i = parse_text(&format!("<global>\n<region> sample=*sine {written}"));
+            let place = Some(Place { file: "/lib/test.sfz".into(), line: 2 });
+            let expected: Vec<Warning> = text.map(|text| Warning { text: text.into(), place }).into_iter().collect();
+            assert_eq!(i.warnings, expected, "{written}");
+        }
+        assert_eq!(parse_text("<region> sample=*sine volume=14").regions[0].volume, 14.0, "a volume over 6 dB plays as written");
+    }
+
     /// A value that each opcode of the README takes.
     fn value_for(opcode: &str) -> &'static str {
         match opcode {
@@ -1136,6 +1195,7 @@ mod tests {
             "default_path" => "samples/",
             "sample" => "*saw",
             "xf_keycurve" | "xf_velcurve" | "xf_cccurve" => "gain",
+            "set_hdcc1" => "1",
             name if name.starts_with("sw_label") || name.starts_with("label_") => "Sustain",
             _ => "60",
         }

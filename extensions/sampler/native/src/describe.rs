@@ -52,7 +52,15 @@ pub fn instrument(inst: &Instrument) -> Value {
         "controllers": controllers(inst),
         "warnings": inst.warnings.iter().map(warning).collect::<Vec<Value>>(),
         "silent": inst.silence(),
+        "missing": missing(inst),
     })
+}
+
+/// The files that the instrument plays without, as `paw.missing` answers:
+/// `{ count, file, why }` with the first of them, or null.
+pub fn missing(inst: &Instrument) -> Value {
+    let Some(first) = inst.missing.first() else { return Value::Null };
+    json!({ "count": inst.missing.len(), "file": first.path.to_string_lossy(), "why": first.text })
 }
 
 /// The controllers that the file makes the sound follow, as `{ number,

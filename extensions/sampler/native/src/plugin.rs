@@ -10,6 +10,7 @@
 use crate::audio::Store;
 use crate::engine::{Attr, Engine, Program};
 use crate::error::FormatError;
+use crate::files::Seen;
 use crate::{describe, formats, params};
 use clap_sys::events::*;
 use clap_sys::ext::audio_ports::*;
@@ -42,6 +43,10 @@ pub const PLUGIN_ID: &CStr = c"dev.paw.sampler";
 /// answer is written through `write`, in as many pieces as wanted;
 /// false means the method failed, and what was written says why.
 pub const PAW_EXT_CALL: &CStr = c"dev.paw.call/1";
+
+/// The method that paw asks each plugin of a render: the files that it
+/// plays without, as `{ count, file, why }`, or null.
+pub const PAW_MISSING: &str = "paw.missing";
 
 #[repr(C)]
 pub struct paw_plugin_call {
@@ -89,7 +94,18 @@ struct Main {
     error: Option<String>,
     /// Key names for `note-name`: keyswitches and labelled keys.
     names: Vec<(u8, String)>,
+    /// The files whose change on the disk makes the instrument another one.
+    files: Vec<Seen>,
     active: bool,
+}
+
+/// What a look at the files of the instrument found.
+struct Refreshed {
+    /// How many of them changed, and the first.
+    changed: usize,
+    first: String,
+    /// Why the changed instrument is not played: the one before it plays on.
+    error: Option<String>,
 }
 
 type Slot = AtomicPtr<Option<Arc<Program>>>;
@@ -181,15 +197,47 @@ impl Plugin {
     fn load(&self, path: &str) -> Result<(), FormatError> {
         let main = self.main();
         main.path = path.to_string();
-        let instrument = match formats::read(Path::new(path)) {
-            Ok(i) => i,
+        let seen = Seen::now(Path::new(path));
+        match formats::read(Path::new(path)) {
+            Ok(instrument) => {
+                self.play(Arc::new(Program::new(instrument, &mut main.store)));
+                Ok(())
+            }
             Err(e) => {
                 main.error = Some(e.to_string());
-                return Err(e);
+                main.files = vec![seen];
+                Err(e)
+            }
+        }
+    }
+
+    /// Reads the instrument again when one of its files is not the one that
+    /// was read. When the new file cannot be read, the program that plays
+    /// stays, until a file changes again. None when nothing changed.
+    fn refresh(&self) -> Option<Refreshed> {
+        let main = self.main();
+        let mut changed = main.files.iter().filter(|file| file.is_changed());
+        let first = changed.next()?.path.to_string_lossy().into_owned();
+        let changed = 1 + changed.count();
+        let files: Vec<Seen> = main.files.iter().map(|file| Seen::now(&file.path)).collect();
+        let error = match formats::read(Path::new(&main.path)) {
+            Ok(instrument) => {
+                self.play(Arc::new(Program::new(instrument, &mut main.store)));
+                None
+            }
+            Err(e) => {
+                main.files = files;
+                Some(e.to_string())
             }
         };
-        let program = Arc::new(Program::new(instrument, &mut main.store));
+        Some(Refreshed { changed, first, error })
+    }
+
+    /// Makes a program the one played, and tells the host its key names.
+    fn play(&self, program: Arc<Program>) {
+        let main = self.main();
         main.error = None;
+        main.files = program.files.clone();
         let inst = &program.instrument;
         let mut names: Vec<(u8, String)> =
             inst.articulations.iter().filter_map(|a| a.keyswitch.map(|k| (k, a.name.clone()))).collect();
@@ -210,7 +258,6 @@ impl Plugin {
                 changed(self.host);
             }
         }
-        Ok(())
     }
 
     fn hand_over(&self, program: Option<Arc<Program>>) {
@@ -680,6 +727,7 @@ unsafe extern "C" fn state_load(plugin: *const clap_plugin, stream: *const clap_
     let path = state["instrument"].as_str().unwrap_or("");
     if path.is_empty() {
         p.main().path.clear();
+        p.main().files.clear();
         p.main().program = None;
         p.hand_over(None);
         return true;
@@ -781,6 +829,14 @@ unsafe extern "C" fn call(
             let main = p.main();
             (true, describe::describe(main.program.as_deref(), &main.path, main.error.as_deref(), &p.values()).to_string())
         }
+        "refresh" => {
+            let found = p.refresh().map(|r| serde_json::json!({ "changed": r.changed, "file": r.first, "error": r.error }));
+            (true, serde_json::Value::from(found).to_string())
+        }
+        PAW_MISSING => {
+            let program = p.main().program.as_deref();
+            (true, program.map_or(serde_json::Value::Null, |program| describe::missing(&program.instrument)).to_string())
+        }
         _ => (false, format!("the sampler has no method `{method}`")),
     };
     if let Some(write) = write {
@@ -834,6 +890,7 @@ unsafe extern "C" fn factory_create(_: *const clap_plugin_factory, host: *const 
             path: String::new(),
             error: None,
             names: Vec::new(),
+            files: Vec::new(),
             active: false,
         }),
         engine: UnsafeCell::new(None),

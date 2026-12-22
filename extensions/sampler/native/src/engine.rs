@@ -2,7 +2,8 @@
 //! audio thread), and the voices that play it (`Engine`, on the audio
 //! thread, which allocates, locks and reads files never).
 
-use crate::audio::{PAD, Pcm, Sample, Store, Value};
+use crate::audio::{PAD, Pcm, Read, Sample, Store, Value};
+use crate::files::Seen;
 use crate::interp::{self, BEFORE, Quality, TAPS};
 use crate::model::*;
 use std::collections::HashMap;
@@ -37,6 +38,8 @@ pub struct Program {
     counters: Box<[AtomicU32]>,
     /// Each articulation's M2-123 code, for notes' attributes.
     codes: Vec<u32>,
+    /// Every file that the instrument was read from, or looks for.
+    pub files: Vec<Seen>,
     pub load_ms: f64,
 }
 
@@ -59,14 +62,16 @@ impl Program {
         }
         let mut samples: Vec<Arc<Sample>> = Vec::new();
         let mut sample_of_path: Vec<Option<usize>> = Vec::with_capacity(paths.len());
-        for result in store.load_all(&paths) {
+        let mut files = instrument.files.clone();
+        for (path, Read { stamp, result }) in paths.iter().zip(store.load_all(&paths)) {
+            files.push(Seen::with(path, stamp));
             match result {
                 Ok(s) => {
                     samples.push(s);
                     sample_of_path.push(Some(samples.len() - 1));
                 }
                 Err(e) => {
-                    instrument.warn(e.to_string());
+                    instrument.lacks(path, e.to_string());
                     sample_of_path.push(None);
                 }
             }
@@ -121,6 +126,7 @@ impl Program {
             off_key,
             switch_on_key,
             counters,
+            files,
             load_ms: started.elapsed().as_secs_f64() * 1000.0,
         }
     }

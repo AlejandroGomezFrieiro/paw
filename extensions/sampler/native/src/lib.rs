@@ -7,6 +7,7 @@ pub mod audio;
 pub mod describe;
 pub mod engine;
 pub mod error;
+pub mod files;
 pub mod fixtures;
 pub mod formats;
 pub mod interp;

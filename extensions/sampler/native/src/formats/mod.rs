@@ -2,6 +2,7 @@
 //! model in `model.rs`; adding a format is adding a reader here and a test.
 
 use crate::error::FormatError;
+use crate::files::Seen;
 use crate::model::Instrument;
 use std::io::Read;
 use std::path::Path;
@@ -25,6 +26,7 @@ const HEAD: u64 = 512;
 
 /// Reads an instrument file of any known format.
 pub fn read(path: &Path) -> Result<Instrument, FormatError> {
+    let seen = Seen::now(path);
     let mut head = Vec::new();
     std::fs::File::open(path)
         .and_then(|file| file.take(HEAD).read_to_end(&mut head))
@@ -34,6 +36,7 @@ pub fn read(path: &Path) -> Result<Instrument, FormatError> {
         .find(|r| r.detect(path, &head))
         .ok_or_else(|| FormatError::UnknownFormat(path.to_path_buf()))?;
     let mut instrument = reader.read(path)?;
+    instrument.files.push(seen);
     instrument.format = reader.name().to_string();
     instrument.path = path.to_path_buf();
     if instrument.name.is_empty() {

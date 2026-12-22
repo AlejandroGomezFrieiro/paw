@@ -261,6 +261,84 @@ fn the_state_keeps_the_instrument_and_the_parameters() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+fn answer(p: &Plugin, method: &CStr) -> serde_json::Value {
+    let (ok, json) = p.call(method);
+    assert!(ok, "{json}");
+    serde_json::from_str(&json).unwrap()
+}
+
+/// An instrument of two regions, each with a sample, and one of them in an
+/// `#include`.
+fn two_samples(dir: &std::path::Path) -> std::path::PathBuf {
+    std::fs::write(dir.join("low.sfzh"), "<region> sample=a440.wav lokey=0 hikey=59\n").unwrap();
+    let main = dir.join("two.sfz");
+    std::fs::write(&main, "#include \"low.sfzh\"\n<region> sample=e660.wav lokey=60 hikey=127\n").unwrap();
+    main
+}
+
+#[test]
+fn an_instrument_plays_without_the_files_that_are_gone_and_tells_which() {
+    let dir = fixtures("gone");
+    let main = two_samples(&dir);
+    std::fs::remove_file(dir.join("e660.wav")).unwrap();
+    let p = Plugin::new();
+    assert!(p.load(&main), "one missing sample does not stop the rest");
+    let told = answer(&p, c"paw.missing");
+    assert_eq!((told["count"].as_u64(), told["file"].as_str()), (Some(1), dir.join("e660.wav").to_str()));
+    assert!(told["why"].as_str().unwrap().contains("e660.wav: No such file"), "{told}");
+    assert_eq!(answer(&p, c"describe")["range"], serde_json::json!([0, 59]), "the other region plays");
+
+    std::fs::remove_file(dir.join("low.sfzh")).unwrap();
+    assert!(p.load(&main));
+    assert_eq!(answer(&p, c"paw.missing")["count"], 2, "an #include that is gone counts");
+
+    assert!(p.load(&dir.join("rr.sfz")));
+    assert_eq!(answer(&p, c"paw.missing"), serde_json::Value::Null, "an instrument with all its files");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn refresh_reads_the_instrument_again_only_when_one_of_its_files_changed() {
+    let dir = fixtures("refresh");
+    let main = two_samples(&dir);
+    let e660 = dir.join("e660.wav");
+    let away = dir.join("away.wav");
+    let p = Plugin::new();
+    assert!(p.load(&main));
+    let range = || answer(&p, c"describe")["range"].clone();
+    let refreshed = || {
+        let told = answer(&p, c"refresh");
+        (told["changed"].as_u64(), told["file"].as_str().map(str::to_string), told["error"].is_string())
+    };
+    let named = |file: &std::path::Path| file.to_str().map(str::to_string);
+    assert_eq!(answer(&p, c"refresh"), serde_json::Value::Null, "nothing changed");
+
+    std::fs::rename(&e660, &away).unwrap();
+    assert_eq!(refreshed(), (Some(1), named(&e660), false), "a sample went away");
+    assert_eq!(range(), serde_json::json!([0, 59]));
+    std::fs::rename(&away, &e660).unwrap();
+    assert_eq!(refreshed(), (Some(1), named(&e660), false), "and came back");
+    assert_eq!(range(), serde_json::json!([0, 127]));
+
+    let samples = answer(&p, c"describe")["memory"].as_u64();
+    std::fs::copy(dir.join("late.wav"), &e660).unwrap();
+    assert_eq!(refreshed(), (Some(1), named(&e660), false), "another sound under the same name");
+    assert_ne!(answer(&p, c"describe")["memory"].as_u64(), samples, "the new sound is in memory");
+
+    std::fs::write(dir.join("low.sfzh"), "<region> sample=a440.wav lokey=40 hikey=59\n").unwrap();
+    assert_eq!(refreshed(), (Some(1), named(&dir.join("low.sfzh")), false), "an #include");
+    assert_eq!(range(), serde_json::json!([40, 127]));
+
+    std::fs::remove_file(&main).unwrap();
+    assert_eq!(refreshed(), (Some(1), named(&main), true), "the instrument itself is gone");
+    assert_eq!(range(), serde_json::json!([40, 127]), "what played plays on");
+    assert_eq!(answer(&p, c"refresh"), serde_json::Value::Null, "told once");
+    two_samples(&dir);
+    assert!(!refreshed().2, "back again");
+    assert_eq!(range(), serde_json::json!([0, 127]));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn a_missing_instrument_is_reported_and_kept() {
     let p = Plugin::new();
