@@ -214,7 +214,7 @@ local record M
   menu_open: function(): boolean
   popup_overlays: function(width: integer, height: integer): {Overlay}
   ask_value: function(opts: AskOptions, set: function(value: number))
-  ask: function(text: string, choices: {AskChoice}, on_answer: function(key: string))
+  ask: function(question: string | function(): string, choices: {AskChoice}, on_answer: function(key: string))
   plan_key: function(key: string, plan: PlanKeys)
   page: function(title: string, lines: {string | contracts.PageLine}, opts?: PageOptions)
 
@@ -226,6 +226,11 @@ local record M
   edit: function(name: string)
   close: function()
   after_typed_ahead: function(open: function())
+  ask_later: function(open: function())
+  asks_now: function(): boolean
+  float_unseen: function(): boolean
+  say_unseen: function(key: string)
+  modal_key: function(view: View, key: string): boolean
   view: function<V is contracts.View>(name: string, def: V): V
   visible: function(name: string): boolean
   show: function(name: string)

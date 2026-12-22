@@ -580,6 +580,7 @@ local record contracts
     help: string
     focusable: boolean
     modal: boolean
+    named: function(self: View): boolean
     placeholder: boolean
     hide_below: integer
     fit_rows: function(self: View, width: integer): integer
@@ -714,6 +715,8 @@ local record contracts
     top: boolean
     near_cursor: boolean
     back: string
+    opened: integer
+    named: boolean
   end
 
 

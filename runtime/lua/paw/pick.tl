@@ -138,6 +138,8 @@ local record Picker
   note: string
   history_at: integer
   history_query: string
+  --- The query that the picker opened with.
+  given_query: string
   --- What was typed when the last action ran. An action runs after the
   --- picker closes, and then the kernel has no picker to ask.
   query_at_action: string
@@ -389,6 +391,10 @@ seats.keep("pick",
   function(): SeatState return {} end)
 
 local view: contracts.View = { modal = true }
+
+view.named = function(_: contracts.View): boolean
+  return active ~= nil and api.pick_state().query ~= active.given_query
+end
 
 --- What the kernel keeps of the open picker.
 local function state_of(): types.PickState
@@ -1084,8 +1090,8 @@ end
 --- handler or a timer opens while typed keys wait opens after them
 --- (`paw.ui.after_typed_ahead`), and gives nil.
 function M.open<T>(given: string | contracts.PickSource<T>, extra?: contracts.PickExtra): Picker
-  if api.typed_ahead() then
-    paw.ui.after_typed_ahead(function() M.open(given, extra) end)
+  if not paw.ui.asks_now() then
+    paw.ui.ask_later(function() M.open(given, extra) end)
     return nil
   end
   local source_name: string
@@ -1125,6 +1131,7 @@ open_spec = function(spec: Source, source_name: string): Picker
   p.footer = footer_of(p)
   local mode = not spec.rank and (kept_state()["pick.mode." .. source_key(p)] or spec.mode) as Mode or "fuzzy"
   send(p, spec.query or "", mode)
+  p.given_query = spec.query or ""
   active, last_spec = p, { spec = spec, query = spec.query, source = source_name }
   local width, height = api.ui_size()
   paw.ui.open("pick", {

@@ -150,6 +150,40 @@ impl Seats {
     }
 }
 
+/// What the code that runs now runs for: it decides who answers a window
+/// that the code opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Cause {
+    /// No input: a timer, an event handler, the end of a turn, the focus or
+    /// a new size of a terminal, also when a key makes them run inside it.
+    #[default]
+    Kernel,
+    /// A key, a click or a paste that a user typed when their terminal had
+    /// shown `frames` frames.
+    Typed { frames: u64 },
+    /// Keys that a mapping, a macro or a script holds, or a request: they
+    /// are written on purpose, for a window that no one saw.
+    Written,
+}
+
+/// A message, and how many frames the terminal of the user that
+/// typed it had shown when it came (0 for a message that no one typed).
+pub(crate) struct Arrived {
+    pub msg: crate::kernel::KernelMsg,
+    pub frames: u64,
+}
+
+impl Arrived {
+    /// What the code that handles the message runs for.
+    pub(crate) fn cause(&self) -> Cause {
+        match &self.msg {
+            msg if msg.typed_in().is_some() => Cause::Typed { frames: self.frames },
+            crate::kernel::KernelMsg::Rpc { method, .. } if !method.starts_with("ui.") => Cause::Written,
+            _ => Cause::Kernel,
+        }
+    }
+}
+
 /// What came in for the kernel and is not handled yet.
 pub(crate) struct Inbox {
     /// The kernel's messages: input, requests, MIDI and helper output.
@@ -158,57 +192,102 @@ pub(crate) struct Inbox {
     /// came: the one wait of the loop puts the message that woke it here,
     /// and a nested turn leaves the input and the requests here for the
     /// turn around it.
-    pub waiting: RefCell<VecDeque<crate::kernel::KernelMsg>>,
-    /// True while the code of a key, of other input or of a request runs.
-    /// False in the other work of a turn: the timers, the event handlers
-    /// and the end of the turn, also when a key makes them run inside it
-    /// ([`Inbox::handling`]).
-    pub handles_message: Cell<bool>,
+    waiting: RefCell<VecDeque<Arrived>>,
+    /// How many frames went out to the terminal of each seat.
+    frames: RefCell<HashMap<crate::view_state::SeatId, u64>>,
+    /// What the code that runs now runs for ([`Inbox::runs_for`]).
+    cause: Cell<Cause>,
     /// A sender on the channel of `rx`, for `paw.api.input_send`.
     pub tx: crate::kernel::KernelSender,
 }
 
 impl Inbox {
     pub(crate) fn new(rx: std::sync::mpsc::Receiver<crate::kernel::KernelMsg>, tx: crate::kernel::KernelSender) -> Self {
-        Self { rx, waiting: RefCell::default(), handles_message: Cell::new(false), tx }
+        Self { rx, waiting: RefCell::default(), frames: RefCell::default(), cause: Cell::default(), tx }
     }
 
-    /// Take what came on the channel into `waiting`, in its order.
+    /// Take what came on the channel into the messages that wait, in its
+    /// order.
     pub(crate) fn take(&self) {
-        self.waiting.borrow_mut().extend(self.rx.try_iter());
+        self.rx.try_iter().for_each(|msg| self.push(msg));
+    }
+
+    /// Put `msg` after the messages that wait.
+    pub(crate) fn push(&self, msg: crate::kernel::KernelMsg) {
+        let frames = msg.typed_in().map_or(0, |seat| self.frames_shown(seat));
+        self.waiting.borrow_mut().push_back(Arrived { msg, frames });
+    }
+
+    /// The first of the messages that wait.
+    pub(crate) fn next(&self) -> Option<Arrived> {
+        self.waiting.borrow_mut().pop_front()
+    }
+
+    /// Whether no message waits that was taken from the channel.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.waiting.borrow().is_empty()
+    }
+
+    /// Leave out the messages that only wake the loop.
+    pub(crate) fn drop_output(&self) {
+        self.waiting.borrow_mut().retain(|arrived| !matches!(arrived.msg, crate::kernel::KernelMsg::Output));
     }
 
     /// Whether a user typed input that no turn took yet, in any seat.
     pub(crate) fn input_waits(&self) -> bool {
-        self.waiting.borrow().iter().any(|msg| msg.typed_in().is_some())
+        self.waiting.borrow().iter().any(|arrived| arrived.msg.typed_in().is_some())
     }
 
-    /// Run `work`, the code of an input or a request when `message`, else
-    /// the other work of a turn.
-    pub(crate) fn handling<R>(&self, message: bool, work: impl FnOnce() -> R) -> R {
-        let outer = self.handles_message.replace(message);
+    /// A frame went out to the terminal of `seat`. The input that came
+    /// until now was typed before it.
+    pub(crate) fn frame_shown(&self, seat: crate::view_state::SeatId) {
+        self.take();
+        *self.frames.borrow_mut().entry(seat).or_default() += 1;
+    }
+
+    /// How many frames went out to the terminal of `seat`.
+    pub(crate) fn frames_shown(&self, seat: crate::view_state::SeatId) -> u64 {
+        self.frames.borrow().get(&seat).copied().unwrap_or_default()
+    }
+
+    /// Run `work`, which runs for `cause`.
+    pub(crate) fn runs_for<R>(&self, cause: Cause, work: impl FnOnce() -> R) -> R {
+        let outer = self.cause.replace(cause);
         let result = work();
-        self.handles_message.set(outer);
+        self.cause.set(outer);
         result
+    }
+
+    /// Whether the code that runs now is the code of an input or of a
+    /// request: what it opens takes the input after it, also the input that
+    /// came while it ran. The order of the input decides who gets a key,
+    /// never the time when it came.
+    pub(crate) fn asked_by_input(&self) -> bool {
+        self.cause.get() != Cause::Kernel
+    }
+
+    /// Whether the user typed the input that runs now before the first
+    /// frame after the frame `opened`, so before they saw a window that
+    /// opened when their terminal had shown `opened` frames.
+    pub(crate) fn typed_unseen(&self, opened: u64) -> bool {
+        matches!(self.cause.get(), Cause::Typed { frames } if frames <= opened)
     }
 
     /// Whether the user of `seat` typed input that no turn took yet, and
     /// that is no answer to what Lua asks now, as no input or request asks
-    /// it. What a key opens takes the input after that key, also the input
-    /// that came while the key ran: the order of the input decides, never
-    /// the time when it came.
+    /// it.
     pub(crate) fn typed_ahead(&self, seat: crate::view_state::SeatId) -> bool {
-        if self.handles_message.get() {
+        if self.asked_by_input() {
             return false;
         }
         self.take();
-        self.waiting.borrow().iter().any(|msg| msg.typed_in() == Some(seat))
+        self.waiting.borrow().iter().any(|arrived| arrived.msg.typed_in() == Some(seat))
     }
 
     /// How many MIDI messages wait to be made into `midi.in` events.
     pub(crate) fn midi_waiting(&self) -> usize {
         self.take();
-        self.waiting.borrow().iter().filter(|msg| matches!(msg, crate::kernel::KernelMsg::Midi(..))).count()
+        self.waiting.borrow().iter().filter(|arrived| matches!(arrived.msg, crate::kernel::KernelMsg::Midi(..))).count()
     }
 }
 
@@ -220,7 +299,7 @@ impl Shared {
         let midi: Vec<(u32, EventKind)> = {
             let mut waiting = self.inbox.waiting.borrow_mut();
             let mut midi = Vec::new();
-            waiting.retain(|msg| match msg {
+            waiting.retain(|arrived| match &arrived.msg {
                 crate::kernel::KernelMsg::Midi(port, kind) => {
                     midi.push((*port, *kind));
                     false
@@ -270,7 +349,7 @@ impl Shared {
 
 #[cfg(all(test, feature = "native"))]
 mod tests {
-    use super::Inbox;
+    use super::{Cause, Inbox};
     use crate::kernel::{InputEvent, KernelMsg, KernelSender};
 
     fn request(client: u64, method: &str) -> KernelMsg {
@@ -287,7 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_input_that_a_user_of_the_seat_typed_is_typed_ahead_and_never_while_a_message_is_handled() {
+    fn only_the_input_that_a_user_of_the_seat_typed_is_typed_ahead_and_never_in_the_code_of_an_input() {
         let key = || KernelMsg::Input(InputEvent::Key(":".into()));
         let rows = [
             Row { what: "a key of the terminal, for seat 0", msg: key, seat: 0, typed: true },
@@ -304,12 +383,53 @@ mod tests {
             let inbox = Inbox::new(rx, KernelSender::to_nowhere());
             tx.send(msg()).unwrap();
             assert_eq!(inbox.typed_ahead(seat), typed, "{what}");
-            inbox.handling(true, || {
+            inbox.runs_for(Cause::Written, || {
                 tx.send(msg()).unwrap();
-                assert!(!inbox.typed_ahead(seat), "{what}, while the kernel handles a message");
-                inbox.handling(false, || assert_eq!(inbox.typed_ahead(seat), typed, "{what}, in a timer inside the message"));
+                assert!(!inbox.typed_ahead(seat), "{what}, in the code of an input");
+                inbox.runs_for(Cause::Kernel, || assert_eq!(inbox.typed_ahead(seat), typed, "{what}, in a timer inside it"));
                 assert!(!inbox.typed_ahead(seat), "{what}, after the timer");
             });
         }
+    }
+
+    #[test]
+    fn what_a_message_runs_for_is_a_key_only_when_a_user_typed_it() {
+        let rows: [(&str, KernelMsg, Cause); 6] = [
+            ("a key", KernelMsg::Input(InputEvent::Key("y".into())), Cause::Typed { frames: 0 }),
+            ("a key of an attached terminal", request(7, "ui.input"), Cause::Typed { frames: 0 }),
+            ("a request", request(7, "eval"), Cause::Written),
+            ("the focus", KernelMsg::Input(InputEvent::Focus(true)), Cause::Kernel),
+            ("a new size", KernelMsg::Input(InputEvent::Resize(80, 24)), Cause::Kernel),
+            ("a terminal that attaches", request(7, "ui.attach"), Cause::Kernel),
+        ];
+        for (what, msg, cause) in rows {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let inbox = Inbox::new(rx, KernelSender::to_nowhere());
+            tx.send(msg).unwrap();
+            inbox.take();
+            assert_eq!(inbox.next().unwrap().cause(), cause, "{what}");
+        }
+    }
+
+    #[test]
+    fn a_key_that_came_before_the_first_frame_with_a_window_is_typed_unseen_in_its_seat() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let inbox = Inbox::new(rx, KernelSender::to_nowhere());
+        let key = || tx.send(KernelMsg::Input(InputEvent::Key("y".into()))).unwrap();
+        let next_is_unseen = |opened| {
+            inbox.take();
+            inbox.runs_for(inbox.next().unwrap().cause(), || inbox.typed_unseen(opened))
+        };
+        inbox.frame_shown(0);
+        let opened = inbox.frames_shown(0);
+        key();
+        inbox.frame_shown(7);
+        key();
+        inbox.frame_shown(0);
+        key();
+        assert!(next_is_unseen(opened), "it came right after the window opened");
+        assert!(next_is_unseen(opened), "only another terminal showed a frame, and the key waited while this one drew");
+        assert!(!next_is_unseen(opened), "it came after the frame");
+        inbox.runs_for(Cause::Written, || assert!(!inbox.typed_unseen(opened), "a macro"));
     }
 }

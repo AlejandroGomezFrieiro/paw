@@ -84,7 +84,7 @@ To see the counts, `:set relativenumber` shows how many `j` or `k` go to each pa
 
 ## Operators
 
-An operator acts on what a motion moves over, on a text object, or on a selection. An operator typed two times acts on whole lines, so `dd` deletes a part and `3dd` deletes three parts.
+An operator acts on what a motion moves over, on a text object, or on a selection. An operator typed two times acts on whole lines, so `dd` deletes a part and `3dd` deletes three parts. `Esc` drops an operator that waits, and `:` drops it and opens the command line.
 
 | Keys | Arrange view | Piano roll |
 | --- | --- | --- |

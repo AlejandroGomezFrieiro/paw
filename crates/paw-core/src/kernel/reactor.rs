@@ -43,7 +43,7 @@ use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaSerdeExt, Value as LuaV
 use serde_json::Value;
 
 use super::{Frontend, InputEvent, KernelMsg, told};
-use crate::api::{self, Entry, Shared};
+use crate::api::{self, Arrived, Cause, Entry, Shared};
 use crate::bars::{Bar, Bars, Progress, paint_progress};
 use crate::clock::{Agenda, ScheduleTime};
 use crate::doorbell::Woken;
@@ -190,9 +190,9 @@ impl<'a> Reactor<'a> {
 
     /// One turn of the loop at `now` (see the order at the top of this
     /// module). Gives what is left to do after it. A turn inside a key is
-    /// not the code of the key (`Inbox::handling`).
+    /// not the code of the key (`Inbox::runs_for`).
     pub(crate) fn turn(&self, now: ScheduleTime) -> Agenda {
-        self.shared.inbox.handling(false, || self.steps(now))
+        self.shared.inbox.runs_for(Cause::Kernel, || self.steps(now))
     }
 
     /// The steps of one turn.
@@ -262,16 +262,15 @@ impl<'a> Reactor<'a> {
         self.shared.inbox.take();
         if nested {
             self.shared.hear_midi();
-            self.shared.inbox.waiting.borrow_mut().retain(|msg| !matches!(msg, KernelMsg::Output));
+            self.shared.inbox.drop_output();
         } else {
             // Not held while a message is handled: a handler may turn the
             // loop again.
             loop {
-                let next = self.shared.inbox.waiting.borrow_mut().pop_front();
-                let Some(msg) = next else { break };
-                let typed = msg.typed_in().is_some();
+                let Some(arrived) = self.shared.inbox.next() else { break };
+                let typed = arrived.msg.typed_in().is_some();
                 let said_before = self.shared.messages.borrow().last_serial();
-                self.handle(msg);
+                self.handle(arrived);
                 if typed && self.said_since(said_before) && self.shared.inbox.input_waits() {
                     break;
                 }
@@ -334,7 +333,13 @@ impl<'a> Reactor<'a> {
     /// not the user. A nested turn (a handler that waits) only syncs and
     /// delivers: the undo step, the action and its dry run stay open for
     /// the outer turn, so one action stays one undo step.
+    ///
+    /// It is not the code of the request that it ends (`Inbox::runs_for`).
     pub(crate) fn end_turn(&self) {
+        self.shared.inbox.runs_for(Cause::Kernel, || self.end_steps());
+    }
+
+    fn end_steps(&self) {
         let nested = self.shared.nested_turn.get();
         // a. The sync: the engine gets the edits, automation is written,
         // files are read ahead, the media is looked after.
@@ -487,7 +492,7 @@ impl<'a> Reactor<'a> {
             Agenda { ready, next_due, ..Agenda::default() }
         };
         let messages = Agenda {
-            ready: !self.shared.inbox.waiting.borrow().is_empty(),
+            ready: !self.shared.inbox.is_empty(),
             ..Agenda::default()
         };
         let frames = Agenda {
@@ -872,12 +877,11 @@ impl<'a> Reactor<'a> {
         result
     }
 
-    fn handle(&self, msg: KernelMsg) {
-        if msg.is_key() {
+    fn handle(&self, arrived: Arrived) {
+        if arrived.msg.is_key() {
             self.shared.inbox.tx.key_count().taken();
         }
-        let asks = matches!(msg, KernelMsg::Input(_) | KernelMsg::Rpc { .. });
-        self.shared.inbox.handling(asks, || self.handle_message(msg));
+        self.shared.inbox.runs_for(arrived.cause(), || self.handle_message(arrived.msg));
     }
 
     fn handle_message(&self, msg: KernelMsg) {
@@ -1155,6 +1159,7 @@ impl<'a> Reactor<'a> {
                 drop(grid);
                 self.shared.screen.grid.borrow_mut().clear_written();
             }
+            self.shared.inbox.frame_shown(client);
             kept.cursor = self.shared.screen.cursor.get();
             std::mem::swap(&mut *self.shared.screen.grid.borrow_mut(), &mut kept.grid);
             self.shared.screen.bars.swap(&kept.bars);

@@ -432,7 +432,7 @@ local record M
   --- Ask for a value on the command line (paw/views/cmdline.tl).
   ask_value: function(opts: AskOptions, set: function(value: number))
   --- Ask a question that one key answers (paw/views/cmdline.tl).
-  ask: function(text: string, choices: {AskChoice}, on_answer: function(key: string))
+  ask: function(question: string | function(): string, choices: {AskChoice}, on_answer: function(key: string))
   --- The key of a plan float, by the rule of each question (paw/views/cmdline.tl).
   plan_key: function(key: string, plan: PlanKeys)
   --- Show lines of text in a float (paw/views/help.tl).
@@ -446,6 +446,11 @@ local record M
   edit: function(name: string)
   close: function()
   after_typed_ahead: function(open: function())
+  ask_later: function(open: function())
+  asks_now: function(): boolean
+  float_unseen: function(): boolean
+  say_unseen: function(key: string)
+  modal_key: function(view: View, key: string): boolean
 end
 
 -- A change of a view draws the screen again. The view of a buffer type is
@@ -1921,6 +1926,7 @@ function M.open(name: string, opts?: FloatOptions)
     M.float = {
       name = name, title = opts.title, width = opts.width, height = opts.height, top = opts.top,
       near_cursor = opts.near_cursor, back = M.float and M.float.back or M.focused,
+      opened = api.frames_shown(),
     }
     M.focused = name
     api.ui_redraw()
@@ -2171,7 +2177,7 @@ end
 --- question showed is not its answer.
 local questions: {Question} = {}
 
---- True when the current seat can show a question now.
+--- True when the current seat can show a question now that no key asked.
 local function free_for_question(): boolean
   return not api.typed_ahead() and not grab.top() and keymap().pending() == ""
 end
@@ -2218,22 +2224,60 @@ turn.on_input(function()
   end
 end)
 
---- Ask with `open` after the input that waits, in the current seat.
-local function ask_later(open: function())
+--- Ask with `open` after the key that runs and the input that waits, when
+--- no prompt or menu is open, in the current seat.
+function M.ask_later(open: function())
   questions[#questions + 1] = {seat = seats.current, open = open}
   check_questions()
 end
 
---- Call `open` now, or, while keys that you typed wait (an event handler or
---- a timer of a busy turn), after those keys ran and no prompt or menu is
---- open. A prompt, a menu, a picker or a float that `open` shows then
---- takes only the keys typed after it showed. `paw.ui.input`,
+--- Whether what is asked now shows now: a key or a request asks it, or no
+--- key that you typed waits and no prompt or menu is open.
+function M.asks_now(): boolean
+  return api.asked_by_input() or free_for_question()
+end
+
+--- Call `open` now when a key or a request asks for it. For an event
+--- handler or a timer, call it when the keys that you typed ran and no
+--- prompt or menu is open, so that a question which no key asked never
+--- takes a key that you typed for something else. `paw.ui.input`,
 --- `paw.ui.menu`, `paw.pick` and `paw.ui.open` use it.
 function M.after_typed_ahead(open: function())
-  if api.typed_ahead() then
-    return ask_later(open)
+  if M.asks_now() then
+    return open()
   end
-  open()
+  M.ask_later(open)
+end
+
+--- Whether the key that runs now was typed before the float that is open
+--- showed. Such a key confirms nothing there.
+function M.float_unseen(): boolean
+  return M.float ~= nil and api.typed_unseen(M.float.opened)
+end
+
+--- Say that `key` confirmed nothing, as it was typed before the window
+--- that it reached showed.
+function M.say_unseen(key: string)
+  paw.notify(keymap().human({key}) .. " came before this showed, and did nothing: type it again")
+end
+
+--- Give a key to the modal view that has the keyboard, and what its
+--- `on_key` gives. A `<CR>` that was typed before the float showed is
+--- dropped, unless the user named what it chooses with text (`view.named`).
+function M.modal_key(view: View, key: string): boolean
+  local float = M.float
+  if float and float.name == view.name and M.float_unseen() then
+    local named = float.named
+    if view.named then
+      named = view:named()
+    end
+    if key == "<CR>" and not named then
+      M.say_unseen(key)
+      return true
+    end
+    float.named = float.named or key == "<Space>" or not key:match("^<.+>$")
+  end
+  return view:on_key(key)
 end
 
 --- Ask for a line of text on the command line.

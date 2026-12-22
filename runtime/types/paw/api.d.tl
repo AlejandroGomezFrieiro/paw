@@ -25,6 +25,7 @@ local record api
    arrange_ripple: function(part: integer, from: number, by: number)
    arrange_ripple_timeline: function(window: integer, parts: {integer}, from: number, by: number, mode: types.RippleMode): boolean
    arrange_rows: function(parts: {integer}, from: number, to: number): {types.ArrangeRow}
+   asked_by_input: function(): boolean
    attr_describe: function(attr?: types.NoteAttr): types.AttrDescription
    attr_tag: function(attr?: types.NoteAttr): string
    audio_devices: function(): types.AudioDevices
@@ -229,6 +230,7 @@ local record api
    env: function(): types.Env
    events_as_user: function(func: function())
    events_deliver: function(func: function())
+   events_handle: function(func: function())
    events_listen: function(pattern: string, on: boolean)
    events_listen_name: function(pattern: string, name: string, on: boolean)
    events_take: function(): kernel_events.Changes
@@ -244,6 +246,7 @@ local record api
    fold_view: function(jumps: {{number}}, beat: number): number
    folds_get: function(window: integer): types.WindowFolds
    folds_set: function(window: integer, folds: types.WindowFolds): integer, integer
+   frames_shown: function(): integer
    free_pages: function()
    freeze_apply: function(key: string): string
    freeze_played: function(id: integer): string
@@ -338,6 +341,7 @@ local record api
    keys_held: function(keys: string)
    keys_reader_set: function(view?: string)
    keys_to_cmdline: function(on: boolean)
+   keys_written: function(func: function())
    kinds_list: function(family?: string): {types.KindInfo}
    kinds_put: function(family: string, name: string, spec: types.KindSpec, owner?: string)
    lane_add: function(part: integer, opts: types.LaneOptions): integer
@@ -787,6 +791,7 @@ local record api
    turn_nested: function(): boolean
    turn_on_redraw: function(name: string, on: boolean)
    typed_ahead: function(): boolean
+   typed_unseen: function(opened: integer): boolean
    ui_active: function(): boolean
    ui_arrange: function(screen: types.ScreenLayout, width: integer, height: integer, fit: types.FitRows): types.Placement
    ui_ascii: function(on: boolean)

@@ -486,7 +486,7 @@ local function wait_for_change()
   paw.flush()
 end
 
-test("a file changed outside paw is asked about at the next key, read again as one undo step", function()
+test("a file changed outside paw is asked about after the next key, read again as one undo step", function()
   local _, bass = song()
   local dir = folder("watch")
   paw.project.save(dir)
@@ -497,11 +497,11 @@ test("a file changed outside paw is asked about at the next key, read again as o
   save_outside(path, with_gain(text, -12))
   wait_for_change()
   eq(api.project_changed_files()[1], "parts/Bass/devices.chain", "the change is seen")
-  T.keys("j")
+  T.input("j")
   eq(
     require("paw.views.cmdline").state().prompt:match("^1 file changed outside paw") ~= nil,
     true,
-    "asked at the next key"
+    "asked after the next key"
   )
   T.keys("y")
   eq(api.part_get(bass).volume, -12, "read again")
@@ -558,6 +558,74 @@ test("coming back to paw (the terminal's or the window's focus) asks at once abo
   eq(api.part_get(bass).volume, -6, "the window's focus asks too")
 end)
 
+--- The question that the command line asks now, or "".
+local function prompt()
+  local state = require("paw.views.cmdline").state()
+  return state and state.prompt or ""
+end
+
+test("the question about files changed outside paw takes no key that was typed before it showed", function()
+  local question = "^1 file changed outside paw"
+  local focus = { kind = "focus_gained" }
+  for _, case in ipairs({
+    { typed = { focus, "y", "y" } },
+    { typed = { focus }, late = { "y", "y" } },
+    { typed = { focus }, late = { "<CR>" } },
+    { typed = { focus }, late = { ":", "w", "<CR>" }, saved = true },
+    { typed = { "y", "y" } },
+    { typed = { ":", "w", "<CR>" }, saved = true },
+    { typed = { ":", "w", "<CR>" }, saved = true, slow = true },
+    { typed = { ":", "w" }, late = { "<CR>" }, saved = true },
+    { typed = { ":", "log dump", "<CR>" } },
+    { typed = { "j" }, cursor = "Bass" },
+  }) do
+    local _, bass = song()
+    local dir = folder("unseen")
+    paw.project.save(dir)
+    api.part_set(bass, "pan", 0.5)
+    paw.flush()
+    local path = dir .. "/parts/Bass/devices.chain"
+    save_outside(path, with_gain(T.read_file(path), -12))
+    wait_for_change()
+    local words = {}
+    for _, keys in ipairs({ case.typed, case.late or {} }) do
+      for _, key in ipairs(keys) do
+        words[#words + 1] = key.kind or key
+      end
+    end
+    local what = table.concat(words, " ")
+      .. (case.late and ", the last " .. #case.late .. " late" or "")
+      .. (case.slow and ", one in each turn" or "")
+    local listener
+    if case.late then
+      listener = paw.on(case.typed[1] == focus and "ui.focus" or "key.pre", function(event)
+        if event.key and event.key ~= "w" then return end
+        paw.off(listener)
+        api.input_send(case.late)
+      end)
+    end
+    local mark = T.message_mark()
+    T.input(case.typed, { one_turn = not case.slow })
+    T.input({}, { one_turn = true })
+    eq(
+      prompt():match(question) ~= nil,
+      not case.saved,
+      what .. ": the question shows, unless a save wrote over the file"
+    )
+    local warned = false
+    for _, message in ipairs(T.messages_since(mark)) do
+      warned = warned or message.text == "the save wrote over 1 file changed outside paw (parts/Bass/devices.chain)"
+    end
+    eq(warned, case.saved == true, what .. ": a save says so")
+    eq(api.part_get(bass).volume, 0, what .. ": nothing is read again")
+    eq(api.part_get(bass).pan, 0.5, what .. ": the change that is not saved stays")
+    eq(api.project_get().modified, not case.saved, what .. ": the project is saved only by :w")
+    eq(paw.cursor.part().name, case.cursor or "Keys", what .. ": the cursor")
+    T.input(case.saved and {} or "n")
+    eq(prompt(), "", what .. ": a key typed after the question showed answers it")
+  end
+end)
+
 --- A project saved as a folder, with an armed part on the test input's
 --- channel 1 and an armed synth on the MIDI port `Keys A`, at 240 bpm: a
 --- beat is a quarter of a second.
@@ -583,12 +651,6 @@ local function studio_folder(name)
   local dir = folder(name)
   paw.project.save(dir)
   return dir
-end
-
---- The question that the command line asks now, or "".
-local function prompt()
-  local state = require("paw.views.cmdline").state()
-  return state and state.prompt or ""
 end
 
 --- Record from the cursor until the playhead is at `beat`, `rounds` times
@@ -648,7 +710,7 @@ test("a file changed outside paw while a take records is asked about once, after
   T.keys("<leader><Space>")
   T.until_recorded()
   wait_for_change()
-  T.keys("j")
+  T.input("j")
   eq(prompt():match("^1 file changed outside paw") ~= nil, true, "asked after the stop: " .. prompt())
   T.keys("n")
   advance(1000)

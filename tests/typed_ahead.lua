@@ -330,6 +330,14 @@ test("a question of an event handler or a timer inside a key waits for the keys 
       end,
     },
     {
+      what = "a handler of an event that the key sends",
+      run = function()
+        local handler = paw.on("probe.asked", ask)
+        paw.emit("probe.asked", {})
+        paw.off(handler)
+      end,
+    },
+    {
       what = "a timer that fires in a turn inside the key",
       run = function()
         paw.defer(ask)
@@ -346,5 +354,91 @@ test("a question of an event handler or a timer inside a key waits for the keys 
     eq(notes_of(paw.parts()[1]), 1, case.what .. ": the command typed ahead ran")
     eq((paw.ui.prompt() or {}).prompt, question, case.what .. ": the question shows after it")
     T.input("<Esc>")
+  end
+end)
+
+test("a key typed before a plan showed never confirms it: the plan waits for a key typed after it", function()
+  for _, case in ipairs({
+    { key = "<CR>", late = true, when = "Enter, typed while the command runs" },
+    { key = "y", late = false, when = "y, typed before the command runs" },
+  }) do
+    T.start({ parts = { { name = "A", clips = { { start = 0, length = 8, notes = two_notes } } } } })
+    local out = T.scratch .. "/plan-unseen.mid"
+    T.write_file(out, "old")
+    local keys = paw.keymap.parse(":export " .. out .. "<CR>" .. case.key)
+    type_in_two(keys, case.late and #keys - 1 or #keys, case.late)
+    eq(paw.ui.focused, "export.plan", case.when .. ": the plan stays open")
+    eq(T.read_file(out), "old", case.when .. ": nothing is written")
+    T.input(case.key)
+    eq(paw.ui.focused, "arrange", case.when .. ": the same key typed after the plan showed closes it")
+    eq(T.read_file(out):sub(1, 4), "MThd", case.when .. ": and does the plan")
+  end
+end)
+
+--- A modal view of an extension with a filter, which `<F6>` opens and
+--- `<CR>` closes with a choice: as the picker of singers.
+local function chooser(chosen)
+  local view = { modal = true, filter = "" }
+  function view:on_key(key)
+    if key == "<CR>" then
+      chosen[#chosen + 1] = "[" .. self.filter .. "]"
+      paw.ui.close()
+    else
+      self.filter = self.filter .. key
+    end
+  end
+  function view:render() end
+  paw.ui.view("probe_chooser", view)
+  return function()
+    view.filter = ""
+    paw.ui.open("probe_chooser")
+  end
+end
+
+test("Enter typed before a picker showed chooses only what typed text names", function()
+  local chosen = {}
+  local opens = {
+    ["paw.pick"] = {
+      open = function()
+        paw.pick({
+          title = "Singer",
+          items = { "Alto", "Tenor" },
+          on_choose = function(item) chosen[#chosen + 1] = item end,
+        })
+      end,
+      first = "Alto",
+      named = "Tenor",
+    },
+    ["a view of an extension"] = { open = chooser(chosen), first = "[]", named = "[ten]" },
+  }
+  for name, case in pairs(opens) do
+    T.start()
+    paw.keymap.set("<F6>", case.open, { mode = "n" })
+    paw.keymap.set("<F7>", function() paw.keymap.normal("<F6><CR>") end, { mode = "n" })
+    T.after(function()
+      paw.keymap.del("<F6>", { mode = "n" })
+      paw.keymap.del("<F7>", { mode = "n" })
+    end)
+    T.input("<F6><CR>", { one_turn = true })
+    eq({ chosen, paw.ui.float ~= nil }, { {}, true }, name .. ": an unseen Enter chooses nothing, and it stays open")
+    T.input("<CR>")
+    eq(chosen, { case.first }, name .. ": Enter after it showed chooses")
+    T.input("<F6>ten<CR>", { one_turn = true })
+    eq(chosen, { case.first, case.named }, name .. ": Enter after a filter typed at once chooses what the filter names")
+    T.input("<F7>")
+    eq(chosen, { case.first, case.named, case.first }, name .. ": the Enter of a mapping chooses")
+    paw.keymap.feed("<F6><CR>")
+    eq(#chosen, 4, name .. ": the Enter of a script chooses")
+    chosen[1], chosen[2], chosen[3], chosen[4] = nil, nil, nil, nil
+  end
+end)
+
+test("`:` after an operator drops the operator and opens the command line", function()
+  for _, keys in ipairs({ "d:t1 1,1d<CR>", "2d:t1 1,1d<CR>" }) do
+    T.start({
+      parts = { { name = "A", clips = { { start = 0, length = 8, notes = two_notes } } }, { name = "B" } },
+    })
+    T.input(keys)
+    eq(parts_and_cursor(), "[A] B, 1 notes", keys .. ": only the command acts")
   end
 end)

@@ -2160,10 +2160,14 @@ end
 
 -- A key that no mapping starts with: the view's own `on_key` in normal
 -- mode, or a word on what went wrong. An Alt key that nothing takes in
--- normal mode gets a word too.
+-- normal mode gets a word too. `:` after an operator drops the operator
+-- and opens the command line, so that a command never runs as keys.
 local function unmapped(key: string)
   local mode = M.mode
   reset()
+  if mode == "o" and key == ":" then
+    return handle(key)
+  end
   local view = paw.ui.views:get(paw.ui.focused)
   if mode == "i" and view and view.insert_hints and key ~= "<Esc>" then
     return paw.notify(M.human({key}) .. " inserts nothing here: K lists the keys, <Esc> ends insert mode", "warn")
@@ -2198,7 +2202,7 @@ handle = function(key: string)
   local focused = paw.ui.views:get(paw.ui.focused)
   if focused and focused.modal then
     acted()
-    if focused:on_key(key) == false and key == ":" then
+    if paw.ui.modal_key(focused, key) == false and key == ":" then
       return command_line_over(focused)
     end
     return
@@ -2359,7 +2363,7 @@ function M.operate(spec: types.Operate)
   end
 end
 
---- Run `fn` once, before the next key is handled: for what waits until the
+--- Run `fn` once, after the next key did its work: for what waits until the
 --- person is back at the keyboard (a file changed outside paw).
 function M.on_next_key(fn: function())
   for _, f in ipairs(next_key) do
@@ -2417,17 +2421,10 @@ function M.dispatch(key: string)
     only_waits = nil
   end
   if #next_key > 0 and outer then
-    local due = next_key
+    for _, fn in ipairs(next_key) do
+      paw.defer(fn)
+    end
     next_key = {}
-    local grab = paw.ui.grabbed()
-    for _, fn in ipairs(due) do
-      paw.try(fn)
-    end
-    -- What they asked takes the next key; this one only brought it up.
-    local now = paw.ui.grabbed()
-    if now and now ~= grab then
-      return
-    end
   end
   key_serial = key_serial + 1
   local recording = outer and registers.recording() ~= nil
@@ -2486,6 +2483,23 @@ function M.dispatch(key: string)
   finish_command()
 end
 
+--- Handle `keys`, which a mapping or a macro holds, up to the first one
+--- that fails: false when one did.
+local function type_written(keys: {string}): boolean
+  local ok = true
+  api.keys_written(
+    function()
+      for _, key in ipairs(keys) do
+        ok = paw.try(M.dispatch, key)
+        if not ok then
+          break
+        end
+      end
+    end
+  )
+  return ok
+end
+
 --- Run keys inside the command that is running now, as a macro does.
 local function replay(keys: {string}): boolean
   if depth > 40 then
@@ -2494,13 +2508,7 @@ local function replay(keys: {string}): boolean
   depth = depth + 1
   local outer = command
   command = {}
-  local ok = true
-  for _, key in ipairs(keys) do
-    ok = paw.try(M.dispatch, key)
-    if not ok then
-      break
-    end
-  end
+  local ok = type_written(keys)
   command, depth = outer, depth - 1
   return ok
 end
@@ -2512,20 +2520,20 @@ function M.replay_kernel(keys: {string})
   M.take_done()
   adopt_typing()
   depth = depth + 1
-  for _, key in ipairs(keys) do
-    if not paw.try(M.dispatch, key) then
-      break
-    end
-  end
+  type_written(keys)
   depth = depth - 1
 end
 
 --- Type keys as if from the keyboard: `paw.keymap.feed("jj<Space>")`.
 function M.feed(keys: string)
-  for _, key in ipairs(M.parse(keys)) do
-    api.message_key()
-    paw.try(M.dispatch, key)
-  end
+  api.keys_written(
+    function()
+      for _, key in ipairs(M.parse(keys)) do
+        api.message_key()
+        paw.try(M.dispatch, key)
+      end
+    end
+  )
 end
 
 --- Type keys from inside a mapping, as `:normal` does. The keys run as a

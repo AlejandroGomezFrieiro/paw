@@ -66,7 +66,7 @@ Each line has the id of its thing, which does not show, so a renamed line is a r
 
 | Key or command | Effect |
 | --- | --- |
-| `y`, `Enter` | Applies the plan as one undo step. One `u` in any other window undoes all of it. |
+| `y`, `Enter` | Applies the plan as one undo step. One `u` in any other window undoes all of it. One that you typed before the plan showed does nothing. |
 | `j`, `k` | Scroll the plan. |
 | `:` | Closes the plan with no change, says so, and opens the command line, so the `Enter` of a command that you type never applies the plan. |
 | Another key, such as `n`, `q` or `Esc` | Returns to the buffer and says that nothing changed. The key does nothing more. |

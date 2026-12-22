@@ -539,7 +539,14 @@ plugin states), you choose the version that stays. While the
 song plays or a take is still being written, paw holds a change, and asks
 about it once, after the transport stops. paw acts when you come back to it,
 which is when its terminal or its window gets the focus of the desktop, or
-on the next key in a terminal that does not report the focus (mode 1004).
+after the next key in a terminal that does not report the focus (mode
+1004).
+
+The next key does its own work first. The question waits until no prompt is
+open and the keys that you typed have run, so it never takes the keys of a
+command. A `y` that you typed before the question showed does not answer it.
+When you save before the question shows, the version of paw stays, and paw says
+which files the save wrote over.
 paw acts as `paw.opt.on_external_change` says:
 
 | Value | Effect |

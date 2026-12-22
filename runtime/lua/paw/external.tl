@@ -3,8 +3,8 @@
 -- checkout`, another editor, a second program. The kernel watches the
 -- folders and reports a burst of changes as one `files.changed`. paw acts
 -- on them when you come back to it (the focus of the terminal or the
--- window, or the next key where the terminal does not report it), as
--- `opt.on_external_change` says:
+-- window, or after the next key where the terminal does not report it),
+-- as `opt.on_external_change` says:
 --
 --   "ask"     (the default) ask on the command line: reload them, or keep
 --             paw's version, which the next save writes over them
@@ -83,7 +83,7 @@ function M.asking(): boolean
 end
 
 --- Act on the changes as the option says: called when paw gets the focus,
---- or at the next key after them.
+--- or after the next key.
 function M.act()
   local paths = api.project_changed_files()
   if #paths == 0 or asking then
@@ -100,7 +100,12 @@ function M.act()
   end
   asking = true
   paw.ui.ask(
-    string.format("%s changed outside paw (%s): read again?", count(paths), names(paths)),
+    function(): string
+      paw.flush()
+      local left = api.project_changed_files()
+      asking = #left > 0
+      return asking and string.format("%s changed outside paw (%s): read again?", count(left), names(left)) or nil
+    end,
     {{key = "y", does = "reads it"}, {key = "n", does = "keeps paw's"}},
     function(key: string)
       asking = false
@@ -113,9 +118,32 @@ function M.act()
   )
 end
 
+--- Say which changed files a save wrote over before paw asked about them.
+local function written_over(saved: kernel.Saved)
+  local written: {string: boolean} = {}
+  for _, path in ipairs(saved.written or {}) do
+    written[path] = true
+  end
+  local changed = api.project_changed_files()
+  local over: {string} = {}
+  for _, path in ipairs(changed) do
+    if written[path] then
+      over[#over + 1] = path
+    end
+  end
+  if #over == 0 then
+    return
+  end
+  if #over == #changed then
+    api.project_keep_changes()
+  end
+  paw.notify(string.format("the save wrote over %s changed outside paw (%s)", count(over), names(over)), "warn")
+end
+
 -- Coming back to paw is the focus that the terminal (mode 1004) or the
 -- window reports. A terminal that does not report it has the next key.
 events.on(kernel.files_changed, function() paw.keymap.on_next_key(M.act) end)
+events.on(kernel.project_saved, written_over)
 events.on(
   paw.ui.desktop_focus,
   function(event: UiModule.DesktopFocus)

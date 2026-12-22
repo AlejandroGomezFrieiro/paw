@@ -29,6 +29,7 @@ local record Picker
   note: string
   history_at: integer
   history_query: string
+  given_query: string
   query_at_action: string
   typed: string
   hear_timer: integer
