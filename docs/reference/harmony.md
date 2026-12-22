@@ -118,7 +118,7 @@ paw.harmony.provide("my-analysis", nil)   -- removed
 
 ### The keys of an instrument
 
-`paw.harmony.compass(part)` gives the keys that the instrument of a part plays, `{ low, high }` in the keys that you write, or nil when no source knows them. It is not `paw.harmony.range`, which guesses from the name of the part. A source is added with `paw.harmony.provide_compass(name, fn)`, where `fn(part)` returns `{ low, high }` or nil. The articulations extension adds one.
+`paw.harmony.compass(part)` gives the keys that the instrument of a part plays, `{ low, high }` in the keys that you write, or nil when no source knows them. It is not `paw.harmony.range`, which guesses from the name of the part. A source is added with `paw.harmony.compasses:put(name, fn)`, where `fn(part)` returns `{ low, high }` or nil. `paw.harmony.compasses` is a [registry](extensions.md), so `:ext.unload` takes the source of an extension away. The articulations extension adds one.
 
 ### Theory
 

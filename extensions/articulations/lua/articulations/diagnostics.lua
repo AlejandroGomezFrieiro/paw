@@ -81,7 +81,7 @@ function M.instrument(part)
   end
 end
 
-paw.harmony.provide_compass("articulations", function(part)
+paw.harmony.compasses:put("articulations", function(part)
   local map = art.map_of(part)
   if map and map.range then return map.range end
   local instrument = M.instrument(part)

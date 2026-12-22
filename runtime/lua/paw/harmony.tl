@@ -24,6 +24,7 @@ local options = require("paw.options")
 local slices = require("paw.slices")
 local util = require("paw.util")
 local read = require("paw.harmony.read")
+local registry = require("paw.registry")
 local voice = require("paw.harmony.voice")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
@@ -143,7 +144,14 @@ local type LabelHow = string | boolean
 --- A row of cells to draw on (`paw.buf`).
 local type Buf = contracts.Buf
 
+--- A source of the keys that the instrument of a part plays: a map of the
+--- instrument, or its samples. It gives `{ low, high }` in the keys that a
+--- user writes, or nil for a part that it does not know.
+local type CompassFn = function(part: integer): {integer}
+
 local record M
+  --- The sources of the keys of instruments (`compass`), by name.
+  compasses: registry.Registry<CompassFn>
   type Key = Key
   type KeyArg = KeyArg
   type Span = Span
@@ -650,24 +658,14 @@ function M.range(part: integer | types.Part): Range
   return M.default_range
 end
 
---- What a source says an instrument plays: `{ low, high }` in the keys
---- that a user writes, or nil for a part that it does not know.
-local type CompassFn = function(part: integer): {integer}
-
-local compasses: {string: CompassFn} = {}
-
---- Add a source of the keys that the instrument of a part plays, under
---- `name`: a map of the instrument, or its samples. `fn(part)` gives
---- `{ low, high }` or nil. A new source of the same name replaces the old
---- one; nil takes it away.
-function M.provide_compass(name: string, fn?: CompassFn)
-  compasses[name] = fn
-end
+--- The sources of the keys of instruments, by name: an extension puts one
+--- in, and `compass` asks them.
+M.compasses = registry.new("compasses", "sources of the keys of instruments")
 
 --- The keys that the instrument of a part plays, `{ low, high }`, or nil
 --- when no source knows them. It is not `range`, which guesses from names.
 function M.compass(part: integer): {integer}
-  for _, fn in pairs(compasses) do
+  for _, fn in pairs(M.compasses:entries()) do
     local ok, found = pcall(fn, part)
     if ok and found then
       return found
