@@ -302,10 +302,10 @@ functions! {
     /// acted on yet: paths in its folder, or full paths outside it.
     fn project_changed_files(_, sh) -> Vec<PathBuf> { Ok(sh.session.borrow().changed_files()) }
     /// Keep the project as paw has it: forget the changes made outside, so
-    /// that the next save writes over those files. These are the files of
-    /// `project_changed_files`. With `all`, they are all the files of the
-    /// project folder as they are now, for a caller that took what is on
-    /// the disk into the project (a merge).
+    /// that the next save writes over the files of `project_changed_files`.
+    /// With `all`, the next save writes over all the files of the project
+    /// folder as they are now, for a caller that took what is on the disk
+    /// into the project (a merge).
     fn project_keep_changes(_, sh, all: Option<bool>) -> () {
         sh.session.borrow_mut().keep_changed_files(all == Some(true));
         Ok(())
