@@ -576,7 +576,7 @@ paw acts as `paw.opt.on_external_change` says:
 | --- | --- |
 | `paw.api.project_changed_files()` | The files that changed outside paw, not acted on yet. |
 | `paw.api.project_reload()` | Read the project folder again, as one undo step. |
-| `paw.api.project_keep_changes()` | Keep the version of paw. |
+| `paw.api.project_keep_changes(all)` | Keep the version of paw: the next save writes over the files that `paw.api.project_changed_files` gives. With `all` true, over each file of the project as it is now, for a merge that took those files into the project. |
 | `paw.api.project_files()` | Each file of a project folder: `{ path, modified, what, part, clip }`. |
 | `paw.api.project_save_files(paths, over)` | Write these files, and the files that they name that are not on the disk. Fails and writes nothing when one changed outside paw, unless `over` is true. |
 | `paw.api.project_save(path, over)` | Save the project, with the same rule. |

@@ -217,10 +217,12 @@ impl super::Session {
     }
 
     /// Keep the project as paw has it, whatever changed on the disk: the
-    /// next save writes it over those files.
-    pub(crate) fn keep_changed_files(&mut self) {
+    /// next save writes it over those files, or over every file of the
+    /// folder as it is now with `all`.
+    pub(crate) fn keep_changed_files(&mut self, all: bool) {
         if let Some(dir) = self.project_folder() {
-            self.opened.known.accept(&dir, &self.files_watch.changed_names());
+            let changed = self.files_watch.changed_names();
+            self.opened.known.accept(&dir, |rel| all || changed.iter().any(|path| path == rel));
         }
         self.files_watch.keep_changed();
     }

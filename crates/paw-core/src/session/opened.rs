@@ -143,14 +143,15 @@ impl Known {
         }
     }
 
-    /// Take the files `paths` of the folder `dir` as they are on the disk
-    /// now for what the session read: the next save writes over them.
-    pub(crate) fn accept(&mut self, dir: &Path, paths: &[PathBuf]) {
+    /// Take the files of the folder `dir` that `takes` names as they are on
+    /// the disk now for what the session read: the next save writes over
+    /// them.
+    pub(crate) fn accept(&mut self, dir: &Path, takes: impl Fn(&Path) -> bool) {
         if self.dir != same_folder(dir) {
             return;
         }
         for (rel, held) in &mut self.files {
-            if paths.contains(rel) && let Ok(bytes) = std::fs::read(dir.join(rel)) {
+            if takes(rel) && let Ok(bytes) = std::fs::read(dir.join(rel)) {
                 *held = Contents::of(&bytes);
             }
         }

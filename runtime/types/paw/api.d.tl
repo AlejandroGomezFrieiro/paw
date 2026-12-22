@@ -576,7 +576,7 @@ local record api
    project_file_text: function(value: types.ProjectData): string
    project_files: function(): {types.ProjectFile}
    project_get: function(): types.Project
-   project_keep_changes: function()
+   project_keep_changes: function(all?: boolean)
    project_load: function(path: string, opts?: types.OpenOptions)
    project_mark_changed: function()
    project_mark_saved: function()
