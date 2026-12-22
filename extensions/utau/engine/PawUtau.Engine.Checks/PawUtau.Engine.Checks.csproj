@@ -9,6 +9,8 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../PawUtau.Engine/FreshRender.cs" Link="FreshRender.cs" />
+    <Compile Include="../PawUtau.Engine/PhraseKeys.cs" Link="PhraseKeys.cs" />
     <Compile Include="../PawUtau.Engine/RenderQueue.cs" Link="RenderQueue.cs" />
   </ItemGroup>
 </Project>

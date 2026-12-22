@@ -76,8 +76,48 @@ foreach (var (how, stop) in new (string, Action<Job>)[]
     Check(!renders.Holds(Lead, Phrase, 2), $"a render that runs and is {how} gives its phrase back");
 }
 
+{
+    ulong[] Keys(params ulong[] hashes) => PhraseKeys.Of(hashes);
+    Check(Keys(0xA1, 0xB2).SequenceEqual(new ulong[] { 0xA1, 0xB2 }), "a phrase that comes once has its hash as its key");
+    var song = Keys(0xA1, 0xB2, 0xA1, 0xA1, 0xB2);
+    Check(song[0] == 0xA1 && song[1] == 0xB2 && song.Distinct().Count() == 5, "each place of a phrase that comes again has a key of its own");
+    Check(Keys(0xA1, 0xA1, 0xB2)[1] == song[2], "the key of a place does not change with the other phrases");
+}
+
+foreach (var (what, cached, fresh, expected, renders, end) in new (string, float[]?, float[]?, bool, int, string)[]
+{
+    ("with sound in the cache", new[] { 0f, 0.5f }, new[] { 0.1f }, true, 1, "0.5"),
+    ("with silence in the cache", new[] { 0f, 0f }, new[] { 0.1f }, true, 2, "0.1"),
+    ("with noise that nobody hears in the cache", new[] { 0.00005f }, new[] { 0.1f }, true, 2, "0.1"),
+    ("that is silent each time", new[] { 0f }, new[] { 0f }, true, 2, "SilentPhraseException"),
+    ("that its curves make silent", new[] { 0f }, new[] { 0.1f }, false, 1, "0"),
+    ("that was stopped", null, new[] { 0.1f }, true, 1, "nothing"),
+    ("that throws after silence", new[] { 0f }, null, true, 2, "TimeoutException"),
+})
+{
+    var cache = cached;
+    int count = 0;
+    bool empty = false;
+    float[]? Render()
+    {
+        count++;
+        return !empty ? cache : fresh ?? throw new TimeoutException();
+    }
+    string got;
+    try { got = FreshRender.Samples(Render, expected, () => empty = true) is { } samples ? $"{samples.Max()}" : "nothing"; }
+    catch (Exception e) { got = e.GetType().Name; }
+    Check(got == end && count == renders, $"a phrase {what} gives {end} after {renders} renders, not {got} after {count}");
+    Check(empty || got == "0.5" || got == "0" || got == "nothing", $"a phrase {what} empties its cache");
+}
+
+{
+    bool empty = false;
+    try { FreshRender.Samples(() => throw new TimeoutException(), true, () => empty = true); } catch (TimeoutException) { }
+    Check(empty, "a phrase that fails empties its cache, so the next request renders it again");
+}
+
 foreach (var failure in failures) Console.Error.WriteLine($"FAIL: {failure}");
-Console.WriteLine(failures.Count == 0 ? "render queue: all checks pass" : $"render queue: {failures.Count} checks fail");
+Console.WriteLine(failures.Count == 0 ? "engine: all checks pass" : $"engine: {failures.Count} checks fail");
 return failures.Count == 0 ? 0 : 1;
 
 sealed class Job(string trackId, ulong hash, byte quality) : IQueuedRender
