@@ -1,10 +1,10 @@
 ---
 id: TASK-981
 title: 'utau: a new vocal part changes no other part, and a silent vocal says why'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-21T21:59:00Z'
-updated_date: '2026-12-21T22:07:00Z'
+updated_date: '2026-12-22T07:25:00Z'
 labels:
   - bug
   - agent:builder
@@ -51,4 +51,8 @@ From the fifth song review, section 4 (the problem number in brackets).
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-22, from the code and the engine log of the review: item 1 is not a new render. assign_voices clears M.received for the part, so paw drops the audio that it has, and the status says 'rendering 23 final': the engine is done and paw waits for the audio again. The engine then answers from its cache on disk. The renumbering is still the cause to fix. Item 2: the log has 10396 phonemizer errors from MachineLearningPhonemizer, and the protocol has no message for them (only RenderFailed has a note).
+
+2026-12-22, third symph review, item 10: :utau.phonemizer DE VCCV on an English voice says 'each note can be sung now', then '202 notes cannot be sung', and never names the language. The first line must wait for the answer of the engine, and a phonemizer of another language than the voice must warn. The errors of the engine ('Sound file missing. .../F#4 275.wav', 'Failed to parse') still have no note and no bar.
+
+2026-12-22, from TASK-949: (a) the per-note phonemizer is sung: :note.set po=Spanish on an English part, then gR, sings es/ phonemes (check with the real engine, TASK-945 is the same check). (b) No false 'N notes cannot be sung' after a transpose.
 <!-- SECTION:NOTES:END -->

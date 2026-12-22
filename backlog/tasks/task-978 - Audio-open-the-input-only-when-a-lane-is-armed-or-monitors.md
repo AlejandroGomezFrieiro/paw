@@ -4,9 +4,10 @@ title: 'Audio: open the input only when a lane is armed or monitors'
 status: In Progress
 assignee: []
 created_date: '2026-12-21T17:35:00Z'
-updated_date: '2026-12-21T19:55:00Z'
+updated_date: '2026-12-22T07:25:00Z'
 labels:
   - agent:builder
+milestone: m-25
 dependencies: []
 priority: high
 ordinal: 1250000
@@ -29,3 +30,9 @@ Owner decision 2026-12-21 (was an open question of TASK-966): a plain paw sessio
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-22, decided: the input closes when the last lane is disarmed. The merge still waits for the owner's check on the real microphone.
+<!-- SECTION:NOTES:END -->

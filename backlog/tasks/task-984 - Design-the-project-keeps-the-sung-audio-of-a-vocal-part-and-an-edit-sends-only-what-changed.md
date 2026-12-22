@@ -3,10 +3,10 @@ id: TASK-984
 title: >-
   Design: the project keeps the sung audio of a vocal part, and an edit sends
   only what changed
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-21T22:07:00Z'
-updated_date: '2026-12-21T22:40:00Z'
+updated_date: '2026-12-22T07:25:00Z'
 labels:
   - agent:builder
   - design
@@ -54,4 +54,6 @@ The causes, from the code and the engine log of the song review (62 engine start
 
 <!-- SECTION:NOTES:BEGIN -->
 2026-12-22: the design is done (backlog/docs/designs/utau-kept-audio.md, proposed ADRs 0261 to 0263). It waits for the owner: three questions at the top of the page. Then 985 is split into A1 to A5 and 986 into B1 and B2.
+
+2026-12-22: the owner left the open choices to the orchestrator, who took the recommended ones: a save removes the old sound of a phrase from the project (not into unused/); an old song is not sung again by itself after an update of a voice or the engine (gR does it); an export stops when a phrase is out of date and no engine is installed, and missing=skip exports. ADRs 0261 to 0263 are accepted with this. TASK-985 and 986 can start after TASK-981.
 <!-- SECTION:NOTES:END -->

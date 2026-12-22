@@ -4,11 +4,11 @@ title: Enter on a clip opens the piano roll in under 20 M instructions (the rest
 status: To Do
 assignee: []
 created_date: '2026-12-15T22:54:00Z'
-updated_date: '2026-12-16T01:45:00Z'
+updated_date: '2026-12-22T07:25:00Z'
 labels:
   - agent:builder
   - performance
-milestone: m-25
+milestone: m-18
 dependencies:
   - TASK-843
   - TASK-844
@@ -44,4 +44,6 @@ The first pass cut Enter on a clip from 31.2 M to 25.2 M instructions (release k
 
 <!-- SECTION:NOTES:BEGIN -->
 PO 2026-12-16: stays after the API lock (m-25 speed). Its deps 843, 844 and 845 are in m-18: move them to m-25 when this starts.
+
+2026-12-22: after the first release. The reviews point to faults and not to speed.
 <!-- SECTION:NOTES:END -->

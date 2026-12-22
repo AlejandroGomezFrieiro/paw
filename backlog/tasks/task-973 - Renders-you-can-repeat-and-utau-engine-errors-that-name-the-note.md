@@ -4,7 +4,7 @@ title: Renders you can repeat, and utau engine errors that name the note
 status: In Progress
 assignee: []
 created_date: '2026-12-21T03:27:00Z'
-updated_date: '2026-12-21T03:30:00Z'
+updated_date: '2026-12-22T07:25:00Z'
 labels:
   - agent:builder
   - render
@@ -48,3 +48,9 @@ What TASK-965 left. Area: the render settle and the utau engine (extensions/utau
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-22, decided: an export that needs a phrase that failed to sing stops, and missing=skip goes on.
+<!-- SECTION:NOTES:END -->
