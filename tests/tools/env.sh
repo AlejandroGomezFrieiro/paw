@@ -49,14 +49,26 @@ fi
 # (fd 9, which each child inherits). A small watcher waits for the end of
 # the pipe, which comes when the last holder has ended, and then removes the
 # folder. So the clean-up survives an `exec`, a script that sets its own
-# trap, and a kill that the trap of this script does not see. The trap
-# removes the folder at once when this script ends. A script that this run starts
-# finds the folder in PAW_TEST_RUNTIME and uses it.
+# trap, and a kill that the trap of this script does not see. The watcher
+# closes the handles of its caller first, because the harness takes an open
+# one for a process that the test left behind. The trap removes the folder at
+# once when this script ends. A script that this run starts finds the folder
+# in PAW_TEST_RUNTIME and uses it.
 if [ -z "${PAW_TEST_RUNTIME:-}" ] || [ ! -d "$PAW_TEST_RUNTIME" ]; then
   PAW_TEST_RUNTIME=$(mktemp -d "${TMPDIR:-/tmp}/paw-run.XXXXXX") || exit 1
   chmod 700 "$PAW_TEST_RUNTIME"
   mkfifo "$PAW_TEST_RUNTIME/.holders"
-  (read -r _ < "$PAW_TEST_RUNTIME/.holders"; rm -rf "$PAW_TEST_RUNTIME") > /dev/null 2>&1 &
+  (
+    for held in /proc/self/fd/*; do
+      held=${held##*/}
+      case $held in
+        0 | 1 | 2 | *[!0-9]*) ;;
+        *) eval "exec $held>&-" ;;
+      esac
+    done
+    read -r _ < "$PAW_TEST_RUNTIME/.holders"
+    rm -rf "$PAW_TEST_RUNTIME"
+  ) > /dev/null 2>&1 &
   exec 9> "$PAW_TEST_RUNTIME/.holders"
   trap 'rm -rf "$PAW_TEST_RUNTIME"' EXIT
   trap 'exit 129' HUP
