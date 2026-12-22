@@ -32,6 +32,8 @@ workflow**. It runs these jobs:
   shuffled run fails, read `shuffle-seed.txt` in the artifact for that
   job, check out the run's commit and run
   `PAW_SUITE_CPUS=0-3 sh tools/ci-lua.sh release --tier all -j 2 --shuffle <seed>`.
+  The job that runs one part at a time also builds the singing engine of
+  `utau`, so it runs the tests that need the engine.
 - The same suite in the order of a seed, with the small parts in groups
   (`PAW_TEST_GROUPS=1`). A failure there names a test file that depends on
   the part before it. The job fails like the others.
@@ -88,6 +90,18 @@ tests/tools/suite.sh --tier all
 `--tier` sets `PAW_TEST_TIERS`, which a run of nextest also reads. A tier
 that paw doesn't know is an error. To run the ignored Rust tests of a
 crate, run `cargo nextest run -p <crate> --run-ignored all`.
+
+Some tests of `utau` need the singing engine. When they don't find it,
+they skip themselves, and the output of the suite names each one with the
+reason. To run them, build the engine and name it:
+
+```sh
+nix build .#utau-engine -o target/utau-engine
+PAW_UTAU_ENGINE=$PWD/target/utau-engine/bin/paw-utau-engine tests/tools/suite.sh --tier release only utau
+```
+
+The tests that sing also need a voicebank, and without one they still skip
+themselves.
 
 ## Run the Lua suite
 
