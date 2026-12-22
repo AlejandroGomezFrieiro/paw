@@ -1508,3 +1508,60 @@ test("a bar outside the clip stops at the end of the clip and says so, typed wit
   T.keys("2|")
   eq(#T.messages_since(mark), 0, "a bar inside the clip says nothing")
 end)
+
+--- An empty clip on a part with no name to guess a range from, with the
+--- compass `sources`, taken away when the test ends.
+local function empty_clip(sources)
+  T.start()
+  local part = paw.add_part({ name = "Lead" })
+  local clip = part:add_clip({ start = 0, length = 4, notes = {} })
+  for name, source in pairs(sources) do
+    paw.harmony.compasses:put(name, source)
+    T.after(function() paw.harmony.compasses:remove(name) end)
+  end
+  return part, clip
+end
+
+local function opened(clip)
+  paw.ui.show("pianoroll")
+  paw.ui.focus("pianoroll")
+  roll:edit(clip)
+  T.screen(80, 24)
+  return roll.pitch
+end
+
+test("an empty clip passes over a compass source that gives no range, and the range set on the part wins", function()
+  local rows = {
+    {
+      "a source that gives {} and one that fails",
+      { a = function() return {} end, b = function() error("no map") end, c = function() return { 72, 96 } end },
+      nil,
+      84,
+    },
+    { "two sources", { b = function() return { 72, 96 } end, a = function() return { 24, 48 } end }, nil, 36 },
+    { "a range on the part", { a = function() return { 21, 108 } end }, { low = 36, high = 48 }, 42 },
+  }
+  for _, row in ipairs(rows) do
+    local what, sources, range, want = row[1], row[2], row[3], row[4]
+    local part, clip = empty_clip(sources)
+    part.meta = { range = range }
+    eq(opened(clip), want, what)
+  end
+end)
+
+test("a range that comes after an empty clip opened moves only a roll that is where it opened", function()
+  local wheel = { { kind = "scroll_down", x = 40, y = 10 } }
+  for _, row in ipairs({ { "", 84 }, { "l", 60 }, { "5l", 60 }, { "k", 61 }, { wheel, 60, "the wheel" } }) do
+    local typed, want, name = row[1], row[2], row[3] or row[1]
+    local range
+    local _, clip = empty_clip({ late = function() return range end })
+    eq(opened(clip), 60, "nothing knows the instrument yet")
+    if typed ~= "" then T.input(typed) end
+    range = { 72, 96 }
+    T.screen(80, 24)
+    eq(roll.pitch == 84, false, "no frame asks the sources again")
+    paw.emit("harmony.compass_changed", {})
+    T.screen(80, 24)
+    eq(roll.pitch, want, "after " .. (name == "" and "no key" or name))
+  end
+end)

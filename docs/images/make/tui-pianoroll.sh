@@ -15,10 +15,10 @@ keys 0.25 W W W
 expect 'E5 8\.1\.00'
 cap "i draws a note with the cursor: a count is its steps, so 8i is eight steps long"
 keys 0.2 8 i; pause 0.5; key Escape; pause 0.9
-expect 'wrote 1 note'
+expect 'added 1 note'
 cap "<CR> keeps a note and draws the next; K takes a note up an octave"
 key i; pause 0.3; keys 0.3 3 l Return 4 l K Return 2 l; pause 0.5; key Escape; pause 1.0
-expect 'wrote 3 notes'
+expect 'added 3 notes'
 cap "a on a note grabs its end: l makes it longer, k takes it up a semitone"
 key a; pause 0.6; keys 0.35 l l k; pause 0.6; key Escape; pause 1.2
 expect 'changed 1 note: end \+2 steps, pitch \+1'

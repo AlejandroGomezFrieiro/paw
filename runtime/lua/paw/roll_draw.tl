@@ -2125,15 +2125,40 @@ local record Edit
   finish: number
 end
 
+--- The notes of the clip of `portion` that a note drawn at `start` on
+--- `pitch` replaces, and their places in the clip.
+local function replaced(portion: Portion, pitch: integer, start: number): {types.Note}, {integer}
+  local found, spots = portion.clip:notes({from = start - EPS, to = start + 2 * EPS, low = pitch, high = pitch})
+  local notes, places: {types.Note}, {integer} = {}, {}
+  for k, old in ipairs(found) do
+    if math.abs(old.start - start) < EPS and not taken()[key_of(portion.id, old.id)] then
+      notes[#notes + 1], places[#places + 1] = old as types.Note, spots[k]
+    end
+  end
+  return notes, places
+end
+
+--- True when `notes` is one note that sounds as `note` and keeps no data
+--- that `note` would take away.
+local function same_note(notes: {types.Note}, note: types.Note): boolean
+  local old = notes[1]
+  return #notes == 1
+    and math.abs(old.length - note.length) < EPS
+    and old.velocity == note.velocity
+    and old.attr == note.attr
+    and old.meta == nil
+    and note.meta == nil
+end
+
 --- Write what was drawn into the clips, all at once: one undo step. A new
 --- note of the same pitch that starts where one is drawn is replaced, a
 --- note taken up is changed in its place (with its own controllers), and
 --- a clip grows by whole bars to hold what runs past its end. Returns
---- what it did, in words.
-local function write(): string
+--- whether it wrote anything, and whether notes came or went.
+local function write(): boolean, boolean
   local at = origin()
   if not at then
-    return nil
+    return false
   end
   local list: {Drawn} = {}
   for _, d in ipairs(drawn()) do
@@ -2142,7 +2167,7 @@ local function write(): string
     end
   end
   if #list == 0 and #session.removed == 0 then
-    return nil
+    return false
   end
   local portions = clips().portions()
   local by_id: {integer: Portion} = {}
@@ -2186,8 +2211,8 @@ local function write(): string
     local start = n.start - portion.start
     local i = n.source and place_of(n.source.clip, n.source.id)
     if portion and start > -EPS then
-      local e = edit_of(portion)
       if i then
+        local e = edit_of(portion)
         local change: types.NoteChange = {
           index = i, pitch = n.pitch, start = start, length = n.length, velocity = n.velocity
         }
@@ -2196,6 +2221,10 @@ local function write(): string
         end
         e.set[#e.set + 1] = change
         changed_n = changed_n + 1
+        if n.bent or n.source then
+          e.moves[#e.moves + 1] = n
+        end
+        e.finish = math.max(e.finish, start + n.length)
       else
         -- The roll's modules change the note (`entering`); the kernel takes it.
         local note = roll().new_note(
@@ -2209,25 +2238,24 @@ local function write(): string
             note.meta = n.fields.meta
           end
         end
-        e.add[#e.add + 1] = note
-        added = added + 1
-        local found, spots = portion.clip:notes(
-          {from = start - EPS, to = start + 2 * EPS, low = n.pitch, high = n.pitch}
-        )
-        for k, old in ipairs(found) do
-          if math.abs(old.start - start) < EPS and not taken()[key_of(portion.id, old.id)] then
-            e.remove[#e.remove + 1] = spots[k]
+        local under, spots = replaced(portion, n.pitch, start)
+        -- A note drawn as the one it replaces changes nothing.
+        if n.bent or n.source or not same_note(under, note) then
+          local e = edit_of(portion)
+          e.add[#e.add + 1] = note
+          added = added + 1
+          for _, spot in ipairs(spots) do
+            e.remove[#e.remove + 1] = spot
           end
+          if n.bent or n.source then
+            e.moves[#e.moves + 1] = n
+          end
+          e.finish = math.max(e.finish, start + n.length)
         end
       end
-      if n.bent or n.source then
-        e.moves[#e.moves + 1] = n
-      end
-      e.finish = math.max(e.finish, start + n.length)
     end
   end
   join()
-  api.undo_label("Draw notes")
   for _, e in pairs(edits) do
     if e.finish > e.portion.length + EPS then
       e.clip.length = paw.time.bar_ceil(e.portion.start + e.finish - EPS) - e.portion.start
@@ -2270,16 +2298,7 @@ local function write(): string
     end
   end
   paw.ui.poke()
-  local said: {string} = {}
-  local function say(n: integer, verb: string)
-    if n > 0 then
-      said[#said + 1] = string.format("%s %d note%s", verb, n, n == 1 and "" or "s")
-    end
-  end
-  say(added, "wrote")
-  say(changed_n, "changed")
-  say(removed, "removed")
-  return #said > 0 and table.concat(said, ", ") or nil
+  return added + changed_n + removed > 0, added + removed > 0
 end
 
 --- A change of grab mode in steps of the grid: "+2 steps".
@@ -2327,7 +2346,23 @@ local function grab_said(): string
   return string.format("changed %d note%s%s", count, count == 1 and "" or "s", words)
 end
 
---- End the drawing: write it, and forget it. Returns what it did, in words.
+--- What the whole step changes, as `u` will say it.
+local function step_said(): string
+  return table.concat(api.step_words(), ", ")
+end
+
+--- Name the step `words`, unless they are empty: a step that changed
+--- nothing that has words keeps the name it has.
+local function name_step(words: string): string
+  if words == "" then
+    return nil
+  end
+  api.undo_name_step(words)
+  return words
+end
+
+--- End the drawing: write it, and forget it. Returns what it did, in words,
+--- which also name the undo step.
 function M.finish(): string
   if not session then
     return nil
@@ -2336,9 +2371,12 @@ function M.finish(): string
   local said: string
   if session.grab then
     said = grab_said()
-    write()
-  else
-    said = write()
+    local wrote, recounted = write()
+    if wrote then
+      said = name_step(recounted and step_said() or said)
+    end
+  elseif write() then
+    said = name_step(step_said())
   end
   session = nil
   stepin.refresh()
@@ -2584,7 +2622,8 @@ local function step_label(): string
   local from = source and (source .. " and the keys") or "the keys"
   local key = paw.harmony.key(session.pen[1].start, true)
   local key_text = key and (paw.harmony.key_name(key) .. " · ") or ""
-  local pen = session.pen[1].length > EPS and (pitches_text_of(session.pen) .. " · ") or ""
+  local first = session.pen[1]
+  local pen = (first.length > EPS and pitches_text_of(session.pen) or "at " .. music.name(first.pitch)) .. " · "
   local count = session.count and (session.count .. " ") or session.reading and ("=" .. session.reading .. " ") or ""
   -- What a control of the controller did a moment ago: "rest", "back".
   local said = stepin.said()

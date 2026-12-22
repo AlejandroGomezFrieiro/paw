@@ -102,7 +102,7 @@ test(
     T.typed("<BS>")
     eq(select(2, draw.text()), "74@1.75+0.5", "Backspace takes back the note entered last")
     T.typed("<Esc>")
-    eq(paw.ui.message.text, "wrote 5 notes", "Escape writes them")
+    eq(paw.ui.message.text, "added 5 notes to tune", "Escape writes them")
     eq(melody(clip), "60@0+0.25 64@0.25+0.5 67@0.25+0.5 72@0.75+0.5 74@1.75+0.5", "all the notes")
     eq(velocities(clip):match("^60:90 64:80 67:70"), "60:90 64:80 67:70", "with the velocity of each key")
     T.typed("u")

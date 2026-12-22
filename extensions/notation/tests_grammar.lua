@@ -130,6 +130,47 @@ test("grammar: it is the tuplet's notes, at the tuplet", function()
   eq(written(view), "3{e C4 e D4 e E4} qr 3{e C4 e D4 e E4} qr | R", "yat P: the tuplet copied, still a tuplet")
 end)
 
+test("grammar: the end of an insert says what it changed, in the words of u, with each key in a turn", function()
+  local whole = { { pitch = 60, start = 0, length = 4 } }
+  local two = { { pitch = 60, start = 0, length = 1 }, { pitch = 64, start = 1, length = 1 } }
+  local rows = {
+    { keys = "i=8cd<Esc>", words = "added 2 notes to tune" },
+    { notes = whole, keys = "li=4e<Esc>", words = "added 1 note and changed 1 in tune" },
+    { notes = two, keys = "Red<Esc>", words = "changed 2 notes of tune" },
+  }
+  for _, row in ipairs(rows) do
+    local _, clip = song()
+    if row.notes then
+      clip:set_notes(row.notes)
+      paw.flush()
+    end
+    paw.api.undo_checkpoint()
+    T.input(row.keys)
+    eq(T.last_message(), row.words, row.keys)
+    T.input("u")
+    eq(T.last_message(), "undid " .. row.words, row.keys .. " u")
+  end
+end)
+
+test("grammar: a mark set in an insert does not take the name of the insert: u names the notes too", function()
+  local rows = {
+    "icd<C-o>\\t120<CR>e<Esc>",
+    "icd<C-o>\\d f<CR>e<Esc>",
+    "icd<C-o>\\b ||<CR>e<Esc>",
+    "icd<C-o>:notation.dyn f<CR>e<Esc>",
+  }
+  local lost = {}
+  for _, typed in ipairs(rows) do
+    song()
+    paw.api.undo_checkpoint()
+    T.input(typed)
+    T.input("u")
+    local said = T.last_message()
+    if not said:find("added 3 notes to tune", 1, true) then lost[#lost + 1] = typed .. " gives " .. said end
+  end
+  eq(table.concat(lost, "; "), "", "the notes are named")
+end)
+
 -- Operators ---------------------------------------------------------------------------------------
 
 test("grammar: gU and gu move by steps of the key, a count is the steps", function()

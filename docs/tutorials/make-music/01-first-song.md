@@ -52,7 +52,7 @@ names.
 5. Press `i`. Then press `<Space>` seven times, and press `<Esc>`.
    - In insert mode, `i` draws a note one step long, and `<Space>` keeps
      the note, leaves a rest of one step, and starts the next note one
-     step long. paw says `wrote 8 notes`,
+     step long. paw says that it added 8 notes,
      which is a hi-hat on each eighth note.
 6. Press `<C-w>p` to return to the arrange view.
    - `<C-w>p` returns to the window that had the keys before. The clip

@@ -81,6 +81,13 @@ function M.instrument(part)
   end
 end
 
+paw.harmony.compasses:put("articulations", function(part)
+  local map = art.map_of(part)
+  if map and map.range then return map.range end
+  local instrument = M.instrument(part)
+  return instrument and instrument.range
+end)
+
 for _, pattern in ipairs({
   "device.added",
   "device.removed",
@@ -90,7 +97,10 @@ for _, pattern in ipairs({
   "sampler.loaded",
   "project.loaded",
 }) do
-  paw.on(pattern, function() instruments = {} end)
+  paw.on(pattern, function()
+    instruments = {}
+    paw.emit("harmony.compass_changed", {})
+  end)
 end
 
 --- A note outside `range`, with the fix that moves it into it by octaves.

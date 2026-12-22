@@ -1620,7 +1620,9 @@ local function label(text: string)
   if depth == 0 then
     api.undo_label(nil)
   end
-  if text then
+  -- A key of insert mode is one of many that make the step, so its
+  -- description does not name the step: the words of the step do.
+  if text and not M.inserting() then
     api.undo_describe(text)
   end
 end

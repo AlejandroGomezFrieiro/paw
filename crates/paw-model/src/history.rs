@@ -406,6 +406,16 @@ impl<T: Clone> History<T> {
         self.pending_label.is_some() || self.pending_described.is_some() || self.pending_keys.is_some()
     }
 
+    /// Name the open step `text`, over a name already given to it.
+    pub(crate) fn rename_open(&mut self, text: String) {
+        self.pending_label = Some(text);
+    }
+
+    /// The name and the description gathered for the open step.
+    pub fn open_names(&self) -> (Option<&str>, Option<&str>) {
+        (self.pending_label.as_deref(), self.pending_described.as_deref())
+    }
+
     /// The keys and the label of the open step, as a line of the log
     /// names it: `<keys> (<label>)`.
     pub fn open_step_name(&self) -> String {

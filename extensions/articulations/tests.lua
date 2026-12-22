@@ -397,6 +397,33 @@ test("articulations: :art.check reports a part with no map by what its instrumen
   end
 end)
 
+test("articulations: step input on an empty clip starts in the middle of what the instrument plays", function()
+  local rows = {
+    { view = "roll", answer = '{"name": "Flute", "range": [72, 96]}', keys = "I=4c<Esc>", want = 84 },
+    { view = "notation", answer = '{"name": "Flute", "range": [72, 96]}', keys = "i=4c<Esc>", want = 84 },
+    { view = "roll", answer = '{"name": "Unknown"}', keys = "I=4c<Esc>", want = 60, part = "Lead" },
+  }
+  for _, row in ipairs(rows) do
+    local part, clip = described_part(row.answer, {})
+    if row.part then part.name = row.part end
+    if row.view == "roll" then
+      local roll = paw.ui.views:get("pianoroll")
+      paw.ui.show("pianoroll")
+      paw.ui.focus("pianoroll")
+      roll:edit(clip)
+      eq(roll.pitch, row.want, "the roll opens on the row for " .. row.answer)
+      keys("I")
+      eq(paw.roll_draw.label():match("^STEP at (%S+)"), paw.music.name(row.want), "the title says where")
+      keys("<Esc>")
+      keys(row.keys)
+    else
+      T.extension("notation"):edit(clip)
+      keys(row.keys)
+    end
+    eq(clip:notes()[1].pitch, row.want, row.view .. " writes near there for " .. row.answer)
+  end
+end)
+
 test("articulations: :art.generate on an instrument of one articulation says once that it needs no map", function()
   described_part('{"name": "Glock", "range": [60, 96], "articulations": [], "keyswitches": []}', {})
   T.expect_error("needs no map")

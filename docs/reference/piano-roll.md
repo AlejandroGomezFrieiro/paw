@@ -70,7 +70,7 @@ The first row is the header. It names the part and the clip (`Keys › verse`), 
 
 Under the header is the ruler, with the bar numbers and the edges of the clips (`[` at a start, `]` at an end). In a window of 30 rows or more, the ruler has a second row with the key of the song at the left (`key C`) and the chords that sound, read over every pitched part. In a smaller window the chord names go on the row of the bars, where there is room. The chords show when `paw.opt.chords` asks for them. `:roll.rulerrows` sets the rows of the ruler of one window, from the top, for example `:roll.rulerrows bars chords tempo`, and the window keeps them until you give `:roll.rulerrows` with no names.
 
-A small window shows the part of the grid that fits, down to one row of pitch. A window too small for one row of pitch or one column of the grid shows a message in place of the grid with the size that the roll needs, and the keys still work. A clip without notes shows the rows around the cursor, on C4 or in the middle of the range of its part, and how to add notes.
+A small window shows the part of the grid that fits, down to one row of pitch. A window too small for one row of pitch or one column of the grid shows a message in place of the grid with the size that the roll needs, and the keys still work. A clip without notes shows the rows around the cursor and how to add notes. The cursor is in the middle of the keys that the instrument plays, when paw [knows them](#the-row-where-an-empty-clip-opens).
 
 A note can have an articulation (its MIDI 2.0 attribute), and such a note shows a short tag of it (`pz` for pizzicato) in place of its pitch, and `K` names the articulation. The instrument of the part can name a key (a drum of a kit, a keyswitch of a sampler), and such a key shows its name on the keyboard, and `K` gives it.
 
@@ -356,7 +356,7 @@ The edge of the pencil is the start or the end of its note, and the cursor is on
 | `Ctrl-o` | Does one command of normal mode (for example `w`, to the next note), and draws again. The notes are written when insert mode stops, and one `u` takes back the whole insert. |
 | `Esc` | Writes the notes and returns to normal mode. |
 
-At `Esc`, paw tells what it did: `wrote 3 notes, changed 1 note`.
+At `Esc`, paw tells what the insert did, in the words that `u` says later: `added 3 notes and changed 1 in riff`. A note that you draw as the note that is there changes nothing and makes no undo step.
 
 - Notes of one pitch do not overlap, so a note stops at the next note of its pitch, and paw tells you.
 - A note does not go before the start of its clip.
@@ -368,6 +368,18 @@ At `Esc`, paw tells what it did: `wrote 3 notes, changed 1 note`.
 - `.` in normal mode draws the same shape again from the cursor, moved to its pitch, as Vim repeats an insert.
 - Where the roll edits several clips, the notes go into the active clip (or, outside it, into the clip where the note starts).
 - When a suggestion shows, its keys come first, so `Esc` dismisses it and the next `Esc` leaves insert mode.
+
+### The row where an empty clip opens
+
+A clip with no notes opens with the cursor on the first of these rows that paw can find:
+
+1. The middle of the keys that the instrument plays. A range that you set on the part (`part.meta.range`) comes first. Then the [articulations extension](../../extensions/articulations/README.md) gives them, from the `range` of the articulation map of the part or from what a sampler says of its samples. The keys are the keys that you write.
+2. C4.
+3. The middle of the range of the part (`paw.harmony.range`), when C4 is outside that range. So a part named Bass opens on F2.
+
+A sampler can load after the roll opened. The cursor then moves to the row of the instrument, if the cursor and the view are still where the roll opened them.
+
+A clip with notes opens on its first note.
 
 ### Grab mode: hold the notes that are there
 
@@ -488,7 +500,7 @@ For example, `I` `=8` `4d` `2f` `2a` `Esc` in an empty clip of a part named Bass
 | `x` | Erases the pen and leaves the caret at its start, so you can play again there. |
 | `I` | Stops step input, and you stay in the pencil. |
 
-The mode pill of the status line shows `STEP` while step input is on, or `STP` on a screen under 80 columns. The title shows what step input does, e.g., `STEP C4 E4 · 1 beat (=4) · D minor · vel key · from Keystation 49 and the keys`, and while keys are held it shows `STEP holding C4 E4`. With no MIDI input, the end of the title is `from the keys`. The key bar shows the keys of step input.
+The mode pill of the status line shows `STEP` while step input is on, or `STP` on a screen under 80 columns. The title shows what step input does, e.g., `STEP C4 E4 · 1 beat (=4) · D minor · vel key · from Keystation 49 and the keys`. Before the first note, it names the pitch where the letters start, as in `STEP at F#5 · 1 beat (=4)`, and while keys are held it shows `STEP holding C4 E4`. With no MIDI input, the end of the title is `from the keys`. The key bar shows the keys of step input.
 
 - The step is the note length of the roll, or a grid step when the roll has no note length. The Note tool of the roll shows it.
 - `paw.opt.step_velocity` is `"key"` to use the velocity of each key, or a number from 1 to 127 to use for all notes.
@@ -496,7 +508,7 @@ The mode pill of the status line shows `STEP` while step input is on, or `STP` o
 - Step input records nothing. While the song plays or records, the keys only sound, and the title shows `STEP (paused: playing)`.
 - With no MIDI input, `I` starts step input all the same and says `step input: type c d e f g a b, or play a MIDI key. Esc writes the notes`. Keys of a controller that arrive later enter. Step input has no MIDI input when no MIDI port is listed, when no port is open (the engine runs without an audio device), or when the port of the part is missing.
 - `:step.input` says what step input listens to, and opens the MIDI section of the list of inputs of the part.
-- An empty clip opens in the roll on C4, or at the middle of the range of its part (`paw.harmony.range`) when C4 is outside that range, so the first letter in a bass part lands in the bass: a part named Bass opens on F2.
+- Step input starts on the row of the cursor, and [an empty clip opens](#the-row-where-an-empty-clip-opens) on a row that fits its instrument.
 - When a port goes away, step input releases the keys held on it.
 - A key that an input filter maps (`paw.api.engine_midi_filter`) doesn't enter.
 - A view of an extension takes step input with `paw.step.target(name, spec)`. See `paw.step` in the [Lua API](api.md).

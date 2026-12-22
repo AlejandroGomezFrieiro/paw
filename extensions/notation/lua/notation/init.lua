@@ -2117,7 +2117,12 @@ local function open(self, clip)
       break
     end
   end
-  if first and first.notes then self.step = first.notes[#first.notes].step end
+  if first and first.notes then
+    self.step = first.notes[#first.notes].step
+  else
+    local compass = paw.harmony.compass(clip:get().part)
+    if compass then self.step = model.spell(math.floor((compass[1] + compass[2]) / 2), (view.key())).step end
+  end
   if first then self.beat = math.max(0, first.notes and first.start or 0) end
 end
 

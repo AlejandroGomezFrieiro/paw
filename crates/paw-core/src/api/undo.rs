@@ -95,8 +95,9 @@ functions! {
     fn undo_diff(_, sh, a: Option<StateId>, b: Option<StateId>) -> UndoDiff { sh.session.borrow_mut().undo_diff(a, b).lua() }
     /// What changed from state `from` to state `to`, in words: one phrase
     /// for each part, device, lane or clip that came, went or changed, as
-    /// "Bass moved down to row 3 of 5". With no states, what changed since
-    /// the last undo step, which the next step keeps. With `to` only, what
+    /// "Bass moved down to row 3 of 5". With no states, what the open step
+    /// changes, which the next step keeps: what changed since the last
+    /// undo step, or with that step too when the edits join it (`undo_join`). With `to` only, what
     /// the step of `to` changed.
     fn step_words(_, sh, from: Option<StateId>, to: Option<StateId>) -> Vec<String> { sh.session.borrow_mut().step_words(from, to).lua() }
     /// A state's project as a project file holds it (the current state's
@@ -133,6 +134,14 @@ functions! {
     /// the edits changed, in words, and the lanes and clips that they
     /// deleted.
     fn dry_run_end(_, sh) -> DryRunWords { Ok(sh.session.borrow_mut().dry_run_end()) }
+    /// Name the whole of the open step, over a name that it already has, also
+    /// when its edits join the current state (`undo_join`). Only for a caller
+    /// whose words tell all that the step changes, such as the pencil of the
+    /// piano roll; use `undo_label` to name one action.
+    fn undo_name_step(_, sh, text: String) -> () {
+        sh.session.borrow_mut().doc.undo_name_step(text);
+        Ok(())
+    }
     /// Give a name to the open step. The first name wins. nil removes a name
     /// given while the step changed nothing.
     fn undo_label(_, sh, text: Option<String>) -> () {

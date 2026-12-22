@@ -54,7 +54,7 @@ expect 'added Synth to Part 6'
 cap "Piano roll: <CR> opens the clip; 8i draws a note of eight steps"
 TYPE_DELAY=150 typ "4G5|"; pause 0.3; key Return; pause 1.1
 keys 0.25 W W W; keys 0.25 8 i; pause 0.4; key Escape; pause 0.8
-expect 'wrote 1 note'
+expect 'added 1 note'
 cap "Grab: b i holds the note, > moves it later, k up, <Esc> drops it"
 keys 0.4 b i; pause 0.9; keys 0.4 greater greater greater greater; pause 0.5; keys 0.5 k k; pause 0.7; key Escape; pause 1.3
 expect 'moved \+4 steps, pitch \+2'

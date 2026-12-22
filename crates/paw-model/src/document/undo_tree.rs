@@ -228,6 +228,18 @@ impl Document {
         self.undo.history.label(text);
     }
 
+    /// Name the whole of the open step, over a name that it has, also the
+    /// state that its edits join: for a caller whose words tell all of it.
+    pub fn undo_name_step(&mut self, text: String) {
+        let history = &mut self.undo.history;
+        match self.undo.join.filter(|id| *id == history.current()) {
+            Some(id) => {
+                history.set_label(id, Some(text));
+            }
+            None => history.rename_open(text),
+        }
+    }
+
     /// The description of the key or the command that makes the open step,
     /// if it has one: see [`History::describe`].
     pub fn undo_describe(&mut self, text: Option<String>) {

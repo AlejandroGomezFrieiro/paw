@@ -181,6 +181,7 @@ A registry holds entries by name and records which extension put each entry ther
 | `paw.complete.sources` | completion sources |
 | `paw.address.schemes` | address schemes |
 | `paw.learn.triggers` | kinds of controller button for `:learn` |
+| `paw.harmony.compasses` | sources of the keys that an instrument plays (`paw.harmony.compass`) |
 | `paw.ui.layer_registry` | layers of views, by view, part and name (`"arrange header mine"`) |
 | `paw.editor.editors` | editors of clips, by name (`paw.editor.define`) |
 | `paw.editor.layers` | layers of the note editors, by name (`paw.editor.layer`) |

@@ -337,6 +337,11 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   pitch: integer
   top: integer
   seen_jump: integer
+  --- Where the opening put the cursor and the view (`stands`): empty until
+  --- the first draw, nil once the window has moved from there.
+  opened: string
+  --- The count of `compass_news` that the window has heard.
+  heard: integer
   geometry: Geometry
   length: number
   --- Fit the time and the rows to the clips at the next draw: at open and
@@ -497,6 +502,8 @@ local view: PianoRoll = {
     "top",
     "scroll",
     "seen_jump",
+    "opened",
+    "heard",
     "geometry",
     "frame",
     "length",
@@ -581,19 +588,68 @@ local function first_pitch(clip: objects.Clip, info: types.Clip): integer
   return notes[1] and notes[1].pitch or nil
 end
 
---- The row that `clip` opens on: its first note, else C4, or the middle
---- of the range of its part (`paw.harmony.range`) when C4 is outside it.
+--- The row that `clip` opens on: its first note. An empty clip opens on
+--- the middle of the keys its instrument plays (`paw.harmony.compass`).
+--- With none known it opens on C4, or the middle of the range of its part
+--- (`paw.harmony.range`) when C4 is outside it.
 local function first_row(clip: objects.Clip): integer
   local info = clip:get()
   local pitch = first_pitch(clip, info)
   if pitch then
     return pitch
   end
+  local compass = paw.harmony.compass(info.part)
+  if compass then
+    return math.floor((compass[1] + compass[2]) / 2)
+  end
   local range = paw.harmony.range(info.part)
   if range.low <= 60 and 60 <= range.high then
     return 60
   end
   return math.floor((range.low + range.high) / 2)
+end
+
+--- Counts the times a source of `paw.harmony.compass` learned something:
+--- a sampler or a map that loads after a roll opened.
+local compass_news = 0
+
+events.on(events.event("harmony.compass_changed"), function() compass_news = compass_news + 1 end)
+
+--- Where the cursor and the view of the window are, to tell whether they
+--- are still where the opening put them.
+local function stands(self: PianoRoll): string
+  local g = self.geometry
+  return string.format("%s %s %s %s %s %s", self.pitch, self.tick, self.top, self.scroll, self:note_zoom(), g and g.per)
+end
+
+--- Put the cursor on the row that `clip` opens on. The first draw then
+--- notes where the opening put the cursor and the view (`opened`).
+local function take_row(self: PianoRoll, clip: objects.Clip)
+  self.pitch = first_row(clip)
+  self.top = nil
+  self.opened = ""
+  self.heard = compass_news
+end
+
+--- An empty clip that opened before its instrument told its keys moves to
+--- their row when they come, if the cursor and the view are still where the
+--- opening put them. A window that moved stays.
+local function follow_compass(self: PianoRoll)
+  if self.heard == compass_news then
+    return
+  end
+  self.heard = compass_news
+  local clip = self:clip()
+  if not (clip and self.opened and (self.opened == "" or self.opened == stands(self))) then
+    self.opened = nil
+    return
+  end
+  if not first_pitch(clip, clip:get()) then
+    local row = first_row(clip)
+    if row ~= self.pitch then
+      self.pitch, self.top, self.opened = row, nil, ""
+    end
+  end
 end
 
 --- Open `clip` in this window: the cursor at the tick of the arrange
@@ -605,8 +661,7 @@ local function open(self: PianoRoll, clip: objects.Clip)
   self.want = self.tick
   self.fit_next = true
   clips.only()
-  self.pitch = first_row(clip)
-  self.top = nil
+  take_row(self, clip)
 end
 
 --- Open a MIDI clip in the piano roll, alone: in the current window or
@@ -657,10 +712,10 @@ function view:on_show()
   if not clip or clip.kind ~= "midi" or clip.id == self.clip_id then
     return
   end
-  self.clip_id, self.scroll, self.top = clip.id, 0, nil
+  self.clip_id, self.scroll = clip.id, 0
   self.tick = timegrid.tick(clip.start)
   self.want = self.tick
-  self.pitch = first_row(clip)
+  take_row(self, clip)
   clips.only()
 end
 
@@ -1569,10 +1624,14 @@ function view:settle(w: integer, h: integer, ctx: contracts.RenderContext)
   if too_small(f) then
     return
   end
+  follow_compass(self)
   fit(self, f)
   lay_rows(self, f)
   keep_cursor(self, f, ctx or {})
   self.geometry = f.geometry
+  if self.opened == "" then
+    self.opened = stands(self)
+  end
 end
 
 --- The layout that the window's settle made for a draw in `buf`, else

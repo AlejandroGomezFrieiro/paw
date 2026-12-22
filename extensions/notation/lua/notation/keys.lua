@@ -1678,4 +1678,20 @@ if paw.ui.keybar then
   })
 end
 
+-- What an insert changed, said when it ends in the words that `u` says: the
+-- words from the undo state that the insert began at.
+local began
+
+paw.on(keymap.mode_changed, function(e)
+  if e.insert == "begin" then
+    began = paw.ui.focused == "notation" and view:editable() and paw.api.undo_current()
+  elseif e.insert == "end" and began then
+    -- The edits of the last keys are still open when they came in one turn.
+    local words, now = paw.api.step_words(), paw.api.undo_current()
+    if #words == 0 and now ~= began then words = paw.api.step_words(began, now) end
+    if #words > 0 then paw.notify(table.concat(words, ", ")) end
+    began = nil
+  end
+end)
+
 return {}

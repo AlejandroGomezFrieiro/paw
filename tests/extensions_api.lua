@@ -614,6 +614,7 @@ local registries = {
     put = "paw.formats.register({ name = %q, extensions = { 'mine' }, import = function() end })",
   },
   { reg = paw.health.checks, core = "extensions", put = "paw.health.register(%q, function() end)" },
+  { reg = paw.harmony.compasses, put = "paw.harmony.compasses:put(%q, function() end)" },
   { reg = paw.lang.compilers, put = "paw.lang.add(%q, { command = 'mine %%s' })" },
   {
     reg = paw.complete.sources,

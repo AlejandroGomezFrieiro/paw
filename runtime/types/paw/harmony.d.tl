@@ -2,6 +2,7 @@
 
 local type axis = require("paw.axis")
 local type events = require("paw.events")
+local type registry = require("paw.registry")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type ReadModule = require("paw.harmony.read")
@@ -56,7 +57,9 @@ local record Changed
 end
 local type LabelHow = string | boolean
 local type Buf = contracts.Buf
+local type CompassFn = function(part: integer): {integer}
 local record M
+  compasses: registry.Registry<CompassFn>
   type Key = Key
   type KeyArg = KeyArg
   type Span = Span
@@ -99,6 +102,7 @@ local record M
   parse_chord: function(text: string): Chord
   tones: function(root: integer, quality: string): {integer}
   range: function(part: integer | types.Part): Range
+  compass: function(part: integer): {integer}
   is_drums: function(part: integer | types.Part): boolean
   notes: function(range?: types.HarmonyNoteRange): {SongNote}
   builtin: function(from: number, to: number): {ProvidedChord}, {ProvidedKey}
