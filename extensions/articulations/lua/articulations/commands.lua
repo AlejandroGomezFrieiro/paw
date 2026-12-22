@@ -137,7 +137,15 @@ command("art.map", function(ctx)
   if which == "" and #maps.matching(part) == 0 then return M.pick_map(part) end
   maps.forget()
   local map = art.bind(part, which ~= "" and which or nil)
-  local said = string.format("%s: %d articulations, %s by default", map.name, #map.arts, map.by_id[map.default].name)
+  local said = string.format(
+    "%s (%s): %d articulations, %s by default",
+    map.name,
+    maps.origin(map.file),
+    #map.arts,
+    map.by_id[map.default].name
+  )
+  local hides = maps.hides(map.file)
+  if hides then said = said .. "; " .. hides end
   local unchecked = maps.unchecked(map)
   paw.notify(unchecked and (said .. "; the map is " .. unchecked) or said, unchecked and "warn" or nil)
 end, {
@@ -160,16 +168,28 @@ end, { desc = "Take the part's articulation map away (the notes keep their artic
 
 command("art.maps", function()
   local lines = { { text = "Articulation maps", style = "Title" }, "" }
+  local part = current_part()
+  local used = part and (art.info(part) or {}).file
+  if used then
+    lines[#lines + 1] = "> the part uses a map (" .. maps.origin(used) .. "): " .. paw.util.tilde(used)
+    local hides = maps.hides(used)
+    if hides then lines[#lines + 1] = "  " .. hides end
+    lines[#lines + 1] = ""
+  end
+  local head = #lines
   for _, f in ipairs(maps.list()) do
     local map, err = maps.load(f.file, f.id)
     lines[#lines + 1] = string.format(
-      "  %-32s %-9s %s",
+      "%s %-32s %-11s %s",
+      f.file == used and ">" or " ",
       f.id,
-      f.kind,
+      maps.origin_of(f.kind),
       map and (map.name .. " · " .. #map.arts .. " articulations") or ("error: " .. tostring(err))
     )
+    local hides = maps.hides(f.file)
+    if hides then lines[#lines + 1] = "      " .. hides end
   end
-  if #lines == 2 then
+  if #lines == head then
     lines[#lines + 1] = "  none yet: put .art.toml files in " .. api.env().config_dir .. "/articulations"
   end
   paw.ui.page("Articulation maps", lines)

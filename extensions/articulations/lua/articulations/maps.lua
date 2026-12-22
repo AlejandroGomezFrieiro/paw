@@ -529,6 +529,43 @@ function M.list()
   return out
 end
 
+--- The bundled map that a map file of the user's own folder hides: the map
+--- of an extension with the same file name. Nil for any other file.
+function M.hidden(file)
+  local own = api.env().config_dir .. "/articulations/"
+  if not file or file:sub(1, #own) ~= own then return nil end
+  local name = file:match("[^/]+$")
+  for _, d in ipairs(M.dirs()) do
+    if d.kind == "extension" then
+      local found = {}
+      walk(d.dir, "", found)
+      for _, f in ipairs(found) do
+        if f.file:match("[^/]+$") == name then return f.file end
+      end
+    end
+  end
+end
+
+--- One line that says that `file` hides a bundled map, naming both; nil when it hides none.
+function M.hides(file)
+  local bundled = M.hidden(file)
+  if bundled then return "your " .. paw.util.tilde(file) .. " hides the bundled " .. paw.util.tilde(bundled) end
+end
+
+local ORIGINS = { user = "your folder", extension = "bundled", generated = "generated" }
+
+--- Where a kind of map folder of `M.dirs` is, in the words of the messages.
+function M.origin_of(kind) return ORIGINS[kind] end
+
+--- Where the map file `file` is: "your folder", "bundled", "generated", or
+--- "beside its library" for a file in none of the map folders.
+function M.origin(file)
+  for _, d in ipairs(M.dirs()) do
+    if file and file:sub(1, #d.dir + 1) == d.dir .. "/" then return M.origin_of(d.kind) end
+  end
+  return "beside its library"
+end
+
 --- The map file beside a library (`Violins.sfz` -> `Violins.art.toml`), if there is one.
 function M.beside(library)
   local base = tostring(library or ""):gsub("%.[^./]*$", "")

@@ -26,6 +26,7 @@ local record M
     favourite: boolean
     recent: integer
     from: string
+    failed: string
   end
   record Touched
     device: integer

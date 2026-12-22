@@ -47,6 +47,9 @@ local record M
     favourite: boolean
     recent: integer
     from: string
+    --- Why the plugin file of this name did not load, for a line of the
+    --- device picker that no device can be made from. Nil for a device.
+    failed: string
   end
   --- The parameter last moved, in a plugin's own window or here.
   record Touched
@@ -740,6 +743,9 @@ end
 --- vendor. Then the extension that it came with, if any, its format, and
 --- if it is an instrument or an effect.
 function M.device_line(info: DeviceInfo): string
+  if info.failed then
+    return string.format("✗ %-28s %s did not load: %s", info.name, info.format, info.failed)
+  end
   return string.format(
     "%s %-28s %-14s %s%s %s",
     info.favourite and "★" or " ",
@@ -846,6 +852,10 @@ function M.rank(info: DeviceInfo, query: string, line?: string, wanted?: string)
     end
   end
   local rest = table.concat(words, " ")
+  if info.failed then
+    local matched = rest ~= "" and paw.pick.match(rest, info.name)
+    return matched and matched - 1000000 or nil
+  end
   local score: number = 0
   if rest ~= "" then
     local matched = paw.pick.match(rest, line or M.device_line(info))

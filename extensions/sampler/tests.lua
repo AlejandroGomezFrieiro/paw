@@ -302,6 +302,126 @@ test("sampler: :sampler.info names the controllers that the instrument follows",
   end
 end)
 
+--- Run `fn(dir, add)` with samplers that load apart, or give the reason to
+--- skip. `add(file)` runs `:sampler.part` with a fixture, in a step of its
+--- own, and holds the sampler before it starts to load: its device. `asked`
+--- runs then, for what a load takes only before it starts.
+local function held(fn)
+  local s = load()
+  if not s.available() then return "the sampler plugin is not on the plugin path" end
+  local dir = fixture_dir()
+  if not dir then return "extensions/sampler/bin/paw-sampler is not built" end
+  fresh()
+  local apart = api.load_apart(true)
+  T.after(function() api.load_apart(apart) end)
+  local probe = paw.add_part({ name = "Probe" }):add_device(s.KIND)
+  if api.device_get(probe.id).status ~= "loading" then
+    return "plugins load in paw's own process in this run: use suite.sh plugins"
+  end
+  fresh()
+  return fn(dir, function(file, asked)
+    api.undo_checkpoint()
+    paw.commands.exec("sampler.part " .. dir .. "/" .. file)
+    api.undo_checkpoint()
+    local device = s.device_of(paw.parts()[#paw.parts()].id)
+    api.device_call(device, "sandbox.hold")
+    if asked then asked(device) end
+    T.settle()
+    return device
+  end)
+end
+
+--- Let a held sampler load, and give the name of its instrument.
+local function released(device)
+  api.device_call(device, "sandbox.release")
+  running(device)
+  return require("sampler").describe(device).name
+end
+
+test("sampler: :sampler.part with a file loads it once the sampler is ready, as one step", function()
+  return held(function(_, add)
+    local parts = #paw.parts()
+    local device = add("basic.sfz")
+    eq(api.device_get(device).status, "loading", "not ready when the command ends")
+    eq(released(device), "basic", "it loads the file")
+    T.keys("u")
+    eq(#paw.parts(), parts, "one undo takes back the part and its instrument")
+  end)
+end)
+
+test("sampler: a sampler that fails to load keeps the file it was given", function()
+  return held(function(_, add)
+    local device = add("basic.sfz", function(device)
+      api.device_call(device, "sandbox.hang")
+      api.device_call(device, "sandbox.deadline", "1")
+    end)
+    api.device_call(device, "sandbox.release")
+    T.until_(function() return api.device_get(device).status == "failed" end, "the load fails")
+    local project = T.scratch .. "/failed-sampler"
+    paw.project.save(project)
+    local devices = api.project_read(project).parts[#paw.parts()].devices
+    local saved = paw.json.decode(paw.bytes.unbase64(devices[1].state or "e30="))
+    eq((saved.instrument or ""):match("[^/]*$"), "basic.sfz", "the saved project names the file")
+  end)
+end)
+
+test("sampler: a file that waits for a sampler stays out of the next project", function()
+  return held(function(dir)
+    local device = paw.add_part({ name = "Keys" }):add_device(require("sampler").KIND).id
+    api.device_call(device, "sandbox.hold")
+    local path = T.scratch .. "/no-instrument"
+    paw.project.save(path)
+    paw.cursor.set_part(paw.parts()[#paw.parts()])
+    paw.commands.exec("sampler.load " .. dir .. "/basic.sfz")
+    paw.project.new()
+    paw.open(path)
+    local again = require("sampler").device_of(paw.parts()[#paw.parts()].id)
+    eq(again, device, "the project that opens has the same device id")
+    running(again)
+    eq(require("sampler").describe(again).name, "", "it has no instrument")
+  end)
+end)
+
+test("sampler: a part removed before its sampler is ready comes back with its file, and redo stays", function()
+  return held(function(_, add)
+    local parts = #paw.parts()
+    local device = add("basic.sfz")
+    paw.parts()[#paw.parts()]:remove()
+    api.undo_checkpoint()
+    T.keys("u")
+    eq(released(device), "basic", "the file is there")
+    T.keys("<C-r>")
+    eq(#paw.parts(), parts, "redo removes the part again")
+  end)
+end)
+
+test("sampler: each of two :sampler.part commands before either is ready is one undo step", function()
+  return held(function(_, add)
+    local parts = #paw.parts()
+    local first, second = add("basic.sfz"), add("vel.sfz")
+    eq(released(first), "basic", "the first")
+    eq(released(second), "vel", "the second")
+    T.keys("u")
+    eq(#paw.parts(), parts + 1, "one undo removes the second part")
+    eq(require("sampler").describe(running(first)).name, "basic", "and the first keeps its file")
+    T.keys("u")
+    eq(#paw.parts(), parts, "and one the first")
+  end)
+end)
+
+test("sampler: a sampler that is ready after an undo leaves the redo", function()
+  return held(function(_, add)
+    local device = add("basic.sfz")
+    paw.add_part({ name = "Later" })
+    api.undo_checkpoint()
+    local parts = #paw.parts()
+    T.keys("u")
+    eq(released(device), "basic", "it loads the file")
+    T.keys("<C-r>")
+    eq(#paw.parts(), parts, "redo brings the later part back")
+  end)
+end)
+
 test("sampler: an instrument file that is gone at open fails the device until it is back", function()
   local part, device = sampler_part("basic.sfz")
   if not part then return device end

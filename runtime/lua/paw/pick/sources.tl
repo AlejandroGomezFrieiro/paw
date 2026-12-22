@@ -18,6 +18,7 @@ local type CommandsModule = require("paw.commands")
 local type AuditionModule = require("paw.audition")
 local type MarksModule = require("paw.marks")
 local type FxModule = require("paw.fx")
+local type PluginsModule = require("paw.plugins")
 
 local opt = options.opt
 
@@ -64,6 +65,32 @@ end
 local function kept_state(): PawState
   return paw.state as PawState
 end
+
+--- The plugin files that a scan could not use, by path: what the device
+--- picker says of a name that no device has. A scan with no directory names
+--- each failure there is, a scan of one directory only those under it.
+local failed: {string: DeviceInfo} = {}
+
+paw.on(
+  paw.plugins.scanned,
+  function(scan: PluginsModule.Scanned)
+    for path in pairs(failed) do
+      if not scan.dir or path:sub(1, #scan.dir + 1) == scan.dir .. "/" then
+        failed[path] = nil
+      end
+    end
+    for _, note in ipairs(scan.notes or {}) do
+      for _, format in ipairs({"clap", "vst3"}) do
+        local path, why = note:match("^(.-%." .. format .. "): (.*)$")
+        local name = path and path:match("([^/]+)%.[^./]+$")
+        if name then
+          local reason = why:gsub("^skipped: ", ""):match("^[^\n]*")
+          failed[path] = {name = name, format = format, failed = reason, kind = "", category = "", vendor = ""}
+        end
+      end
+    end
+  end
+)
 
 --- The inspector (paw/views/inspector.tl): what this module calls of it.
 local record DevicesView
@@ -846,7 +873,13 @@ local function make(pick: Pick): Sources
     -- `@fav` or `@<vendor>` typed filter (see `paw.fx.rank`).
     items = function(): {DeviceInfo}
       wanted = paw.fx.preferred(paw.cursor.part_id())
-      return paw.fx.device_list(wanted)
+      local out = paw.fx.device_list(wanted)
+      for path, info in pairs(failed) do
+        if api.fs_exists(path) then
+          out[#out + 1] = info
+        end
+      end
+      return out
     end,
     format = function(info: DeviceInfo): string return paw.fx.device_line(info) end,
     rank = function(info: DeviceInfo, query: string, line: string): number
@@ -854,6 +887,10 @@ local function make(pick: Pick): Sources
       return paw.fx.rank(info, query, line, wanted)
     end,
     on_choose = function(info: DeviceInfo)
+      if info.failed then
+        paw.notify(info.name .. " did not load: " .. info.failed .. ". `:plugins.rescan` tries again", "warn")
+        return
+      end
       local part = need_part()
       if not part then
         return
@@ -866,6 +903,9 @@ local function make(pick: Pick): Sources
     -- trial, taken away again unless chosen. A plugin is made apart, so
     -- the selection rests on it longer first.
     audition = function(info: DeviceInfo): string | contracts.Hearing<DeviceInfo>
+      if info.failed then
+        return info.name .. " did not load"
+      end
       local part = paw.cursor.part()
       if not part then
         return "no part to try it on"
@@ -892,7 +932,7 @@ local function make(pick: Pick): Sources
       ["<C-f>"] = {
         desc = "favourite",
         fn = function(info: DeviceInfo, query: string)
-          if info then
+          if info and not info.failed then
             paw.fx.toggle_favourite(info.kind)
           end
           pick.again(query)
@@ -911,6 +951,9 @@ local function make(pick: Pick): Sources
       },
     },
     preview = function(info: DeviceInfo): {string | contracts.PageLine}
+      if info.failed then
+        return {{text = info.name, style = "Title"}, "", info.format .. " plugin, did not load:", info.failed}
+      end
       local lines: {string | contracts.PageLine} = {
         {text = info.name, style = "Title"},
         "",

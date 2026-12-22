@@ -207,6 +207,15 @@ The id of a map is its path there without `.art.toml`
 (`examples/violin-section`). `:art.map` takes an id, the end of an id, a
 name or a file.
 
+A map of your own in `~/.config/paw/articulations` can name the same
+instrument as a map that an extension ships. paw looks in your folder first, so
+yours plays, also when you rename the file. `:art.map` says where the map of the
+part is from, and `:art.maps` marks that map with `>`. When the file names are
+the same, `K` on a note, `:art.map`, `:art.maps` and
+`:checkhealth articulations` also name both files. To use the bundled map
+again, move your copy out of the folder, and then type `:art.map` with the id of
+the bundled map.
+
 ### Delays
 
 Many libraries start the sound of an articulation late (the attack of a
@@ -259,8 +268,10 @@ With a map bound, the piano roll changes as follows:
   place of its pitch.
 - A band above the ruler, `art`, shows the articulation of the top line of
   the clip in time, with the pen at its right.
-- `K` on a note tells "Pizzicato (11.A), sent as ks=E1", or which
-  articulation the fallback of the profile plays.
+- `K` on a note tells "Pizzicato (11.A), sent as ks=E1, key 28", or which
+  articulation the fallback of the profile plays. The key number is the MIDI
+  key that the part sends, so you can compare it with the instrument's own
+  list when its keyboard names the keys another way.
 
 | Keys | Effect |
 | --- | --- |
