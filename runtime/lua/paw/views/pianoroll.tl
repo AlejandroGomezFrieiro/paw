@@ -337,7 +337,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   pitch: integer
   top: integer
   seen_jump: integer
-  --- Where the opening put the cursor and the view (`placed`): empty until
+  --- Where the opening put the cursor and the view (`stands`): empty until
   --- the first draw, nil once the window has moved from there.
   opened: string
   --- The count of `compass_news` that the window has heard.
@@ -617,7 +617,7 @@ events.on(events.event("harmony.compass_changed"), function() compass_news = com
 
 --- Where the cursor and the view of the window are, to tell whether they
 --- are still where the opening put them.
-local function placed(self: PianoRoll): string
+local function stands(self: PianoRoll): string
   local g = self.geometry
   return string.format("%s %s %s %s %s %s", self.pitch, self.tick, self.top, self.scroll, self:note_zoom(), g and g.per)
 end
@@ -640,7 +640,7 @@ local function follow_compass(self: PianoRoll)
   end
   self.heard = compass_news
   local clip = self:clip()
-  if not (clip and self.opened and (self.opened == "" or self.opened == placed(self))) then
+  if not (clip and self.opened and (self.opened == "" or self.opened == stands(self))) then
     self.opened = nil
     return
   end
@@ -1630,7 +1630,7 @@ function view:settle(w: integer, h: integer, ctx: contracts.RenderContext)
   keep_cursor(self, f, ctx or {})
   self.geometry = f.geometry
   if self.opened == "" then
-    self.opened = placed(self)
+    self.opened = stands(self)
   end
 end
 
