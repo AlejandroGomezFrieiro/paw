@@ -299,6 +299,7 @@ function M.parts(ids: {integer}, opts?: Options): objects.Part
   local outside: {integer} = {}
   local whole_notes: {integer} = {}
   local start, finish = from, to
+  local clean = not api.undo_pending()
   if not whole then
     local list = sounding(heard, from, to)
     inside, outside = cut_at(heard, from, to)
@@ -332,6 +333,9 @@ function M.parts(ids: {integer}, opts?: Options): objects.Part
   end
   set_muted(outside, false)
   if not ok then
+    if clean and api.undo_pending() then
+      api.undo_discard()
+    end
     error(err, 0)
   end
 
@@ -367,9 +371,12 @@ end
 --- the whole part. With them, it cuts the clips at those beats and mutes
 --- only the parts between them, and `K` on such a part names the new
 --- part. `opts.missing = "skip"` renders without a plugin that does not load
---- and without the files that a plugin lacks. `opts.tail` is the seconds after the end (2). `opts.name` names the new part ("<name>
---- (bounced)" by default). It uses `paw.render`, so `render.before` runs.
---- Returns the new part, or nil when there is nothing to render.
+--- and without the files that a plugin lacks. `opts.tail` is the seconds
+--- after the end (2). `opts.name` names the new part ("<name> (bounced)" by
+--- default). It uses `paw.render`, so `render.before` runs. Returns the new
+--- part, or nil when there is nothing to render. A render that fails is an
+--- error. It puts the cut clips back, unless the same turn had edits before
+--- the bounce: then the clips stay cut, and one undo puts all of it back.
 function M.part(part: integer | objects.Part, opts?: Options): objects.Part
   if part is integer then
     return M.parts({part}, opts)

@@ -589,7 +589,7 @@ to the new clip, which then starts where that note starts.
 | `:5,8bounce`, `:'<,'>bounce` | Bounce bars 5 to 8, or the time of the selection, and mute only those bars of the old part. |
 | `:bounce tap=pre` | Bounce before the fader (see below). |
 | `:bounce tail=4` | Render 4 seconds after the end (default: 2). |
-| `:bounce missing=skip` | Bounce without a plugin that does not load, a sound that is not ready, or the files that a plugin lacks, and name them. Without it, the bounce stops (see [Before a file plays](#before-a-file-plays)). |
+| `:bounce missing=skip` | Bounce without a plugin that does not load, a sound that is not ready, or the files that a plugin lacks, and name them. Without it, the bounce stops and leaves the clips as they were (see [Before a file plays](#before-a-file-plays)). |
 
 `tap=` is where the render listens (see [Lua](#lua)):
 

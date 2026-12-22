@@ -394,7 +394,7 @@ test("sampler: a project whose instrument lacks a sample says so at open, and an
   if not part then return device end
   local files = two_samples("lacks")
   sampler.load(device, files.sfz)
-  part:add_clip({ start = 0, length = 1, notes = { { pitch = 48, start = 0, length = 1, velocity = 127 } } })
+  part:add_clip({ start = 0, length = 8, notes = { { pitch = 48, start = 0, length = 1, velocity = 127 } } })
   local project = T.scratch .. "/lacks-project"
   paw.project.save(project)
   paw.project.new()
@@ -437,6 +437,16 @@ test("sampler: a project whose instrument lacks a sample says so at open, and an
   local said = said_since(from)
   eq(said:find("not started: " .. sentence .. ": missing=skip", 1, true) ~= nil, true, said)
   eq(#paw.parts(), parts, "no bounce, and no new part")
+  local function clips()
+    local list = {}
+    for _, clip in ipairs(paw.parts()[1]:clips()) do
+      list[#list + 1] = string.format("%g+%g with %d notes", clip.start, clip.length, #paw.api.clip_notes(clip.id))
+    end
+    return list
+  end
+  T.expect_error("not started: paw sampler on Strings plays without 1 of its files")
+  T.keys(":1,1bounce<CR>")
+  eq(clips(), { "0+8 with 1 notes" }, "a bounce of a bar that stops leaves no clip cut")
   from = T.message_mark()
   T.keys(":freeze<CR>")
   T.until_(function() return said_since(from):find("not started", 1, true) end, "the freeze to stop")

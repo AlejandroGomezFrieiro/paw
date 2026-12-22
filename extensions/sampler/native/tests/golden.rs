@@ -288,11 +288,14 @@ fn a_flac_sample_plays_like_a_wav() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// The instrument `ks.sfz` with its keyswitches written the other way
-/// round, so that each has another switch layer.
-fn keyswitches_turned() -> Arc<Program> {
-    let path = dir().join("ks-turned.sfz");
-    let text = "<global> sw_lokey=24 sw_hikey=26 sw_default=24 lokey=48 hikey=96 pitch_keycenter=69 ampeg_release=0.02\n\
+/// The instrument `ks.sfz` with one more keyswitch below the others, so
+/// that each has another switch layer, and with a first value for the
+/// volume.
+fn one_more_keyswitch() -> Arc<Program> {
+    let path = dir().join("ks-more.sfz");
+    let text = "<control> set_cc7=127\n\
+                <global> sw_lokey=23 sw_hikey=26 sw_default=24 lokey=48 hikey=96 pitch_keycenter=69 ampeg_release=0.02\n\
+                <group> sw_last=23 sw_label=Tremolo <region> sample=a440.wav\n\
                 <group> sw_last=25 sw_label=Staccato <region> sample=e660.wav\n\
                 <group> sw_last=24 sw_label=Sustain <region> sample=a440.wav\n";
     std::fs::write(&path, text).unwrap();
@@ -315,7 +318,7 @@ fn an_instrument_read_again_under_a_held_note_changes_nothing_that_was_set() {
     };
     let whole = sounds(None);
     near(frequency(window(&whole, 0.0, 0.2)), 660.0, 3.0, "the keyswitch chose the staccato");
-    assert!(whole == sounds(Some(keyswitches_turned())), "the same sound, frame for frame");
+    assert!(whole == sounds(Some(one_more_keyswitch())), "the same sound, frame for frame");
 }
 
 #[test]
