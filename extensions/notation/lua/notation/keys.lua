@@ -1706,7 +1706,9 @@ local function wrote(clip, was)
   end
   local said = {}
   for _, count in ipairs({ { added, "wrote" }, { changed, "changed" }, { removed, "removed" } }) do
-    if count[1] > 0 then said[#said + 1] = string.format("%s %d note%s", count[2], count[1], count[1] == 1 and "" or "s") end
+    if count[1] > 0 then
+      said[#said + 1] = string.format("%s %d note%s", count[2], count[1], count[1] == 1 and "" or "s")
+    end
   end
   if #said > 0 then paw.notify(table.concat(said, ", ")) end
 end

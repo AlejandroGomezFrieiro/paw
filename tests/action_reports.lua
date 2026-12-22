@@ -64,11 +64,23 @@ test("an edit that an edit.before handler refuses says so in place of what the k
   )
 end)
 
-test("u after one action on many clips names the action and its total once", function()
+test("u says once what one action did to the notes, with the total over the clips", function()
   local riff = { { pitch = 60, start = 0, length = 1 }, { pitch = 64, start = 1, length = 1 } }
-  local clip = { start = 0, length = 4, notes = riff }
-  T.start({ parts = { { name = "Bass", clips = { clip } }, { name = "Lead", clips = { clip } } } })
-  T.keys("ggVG12<C-a>")
-  T.keys("u")
-  eq(T.last_message(), "undid moved 4 notes up 12 semitones in 2 clips", "one phrase with the total")
+  local rows = {
+    { "ggVG12<C-a>", "undid moved 4 notes up 12 semitones in 2 clips" },
+    { "xp", "undid added 1 note to a and removed 1" },
+  }
+  for _, row in ipairs(rows) do
+    local clips =
+      { { name = "a", start = 0, length = 4, notes = riff }, { name = "b", start = 8, length = 4, notes = riff } }
+    T.start({ parts = { { name = "A", clips = clips } } })
+    local made = paw.part("A"):clips()
+    paw.ui.show("pianoroll")
+    paw.ui.focus("pianoroll")
+    paw.roll_clips.open({ made[1].id, made[2].id })
+    api.undo_checkpoint()
+    T.keys(row[1])
+    T.keys("u")
+    eq(T.last_message(), row[2], row[1])
+  end
 end)

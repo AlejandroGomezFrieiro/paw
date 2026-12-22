@@ -132,10 +132,11 @@ end)
 
 test("grammar: the end of an insert says what it wrote", function()
   song()
+  paw.api.undo_checkpoint()
   keys("i=8cd<Esc>")
   eq(T.last_message(), "wrote 2 notes", "the count of the insert")
   keys("u")
-  eq(T.last_message():find("2 notes", 1, true) ~= nil, true, "u says what it took back: " .. T.last_message())
+  eq(T.last_message(), "undid added 2 notes to tune", "u says what it took back")
 end)
 
 -- Operators ---------------------------------------------------------------------------------------

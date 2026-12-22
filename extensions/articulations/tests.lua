@@ -396,10 +396,11 @@ test("articulations: step input on an empty clip starts in the middle of what th
   local rows = {
     { view = "roll", answer = '{"name": "Flute", "range": [72, 96]}', keys = "I=4c<Esc>", want = 84 },
     { view = "notation", answer = '{"name": "Flute", "range": [72, 96]}', keys = "i=4c<Esc>", want = 84 },
-    { view = "roll", answer = '{"name": "Unknown"}', keys = "I=4c<Esc>", want = 60 },
+    { view = "roll", answer = '{"name": "Unknown"}', keys = "I=4c<Esc>", want = 60, part = "Lead" },
   }
   for _, row in ipairs(rows) do
-    local _, clip = described_part(row.answer, {})
+    local part, clip = described_part(row.answer, {})
+    if row.part then part.name = row.part end
     if row.view == "roll" then
       local roll = paw.ui.views:get("pianoroll")
       paw.ui.show("pianoroll")
