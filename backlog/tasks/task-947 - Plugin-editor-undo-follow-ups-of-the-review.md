@@ -4,6 +4,7 @@ title: 'Plugin editor undo: follow-ups of the review'
 status: To Do
 assignee: []
 created_date: '2026-12-19T10:00:00Z'
+updated_date: '2026-12-22T00:01:00Z'
 labels:
   - agent:builder
 milestone: m-18
@@ -28,3 +29,9 @@ Review of the plugin-window bundle (922, 893, 938), soft findings: (1) a used vi
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-22, third symph review, item 14: MODO BASS 2 gives one undo step at window close with no parameter and no value. Surge XT gives no step and no changed mark, so the next u took back an older step.
+<!-- SECTION:NOTES:END -->

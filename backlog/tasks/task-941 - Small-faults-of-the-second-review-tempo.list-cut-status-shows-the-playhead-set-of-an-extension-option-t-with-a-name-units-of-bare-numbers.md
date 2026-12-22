@@ -3,10 +3,10 @@ id: TASK-941
 title: >-
   Small faults of the second review: :tempo.list cut, status shows the playhead,
   :set of an extension option, :t with a name, units of bare numbers
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-18T23:09:00Z'
-updated_date: '2026-12-19T09:16:00Z'
+updated_date: '2026-12-22T07:24:00Z'
 labels:
   - agent:worker
   - ux
@@ -39,4 +39,6 @@ review-2: (1) :tempo.list is one line cut at the screen edge: list on several li
 
 <!-- SECTION:NOTES:BEGIN -->
 Bundle J did items 1 3 4 5 9. Left: (2) the status line shows the playhead: drawn in Rust bars/status.rs; show the cursor when stopped and the playhead while playing, each labelled; (6) MT-PowerDrumKit in Problems (bundle I has it); (7) Surge XT Effects from the arrange picker: needs the real plugin; (8) the one-row mixdiag strip 'too small': not reproduced without the eval project.
+
+2026-12-22: items 1, 3, 4, 5, 9 are merged; 6 is TASK-967. What is left (2, 7, 8) is in TASK-996.
 <!-- SECTION:NOTES:END -->

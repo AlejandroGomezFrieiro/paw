@@ -3,10 +3,10 @@ id: TASK-908
 title: >-
   Buffers: :bd closes the arrange view, :b1 says no buffer nil, <C-^> and <C-w>o
   pick the wrong window
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-18T14:16:00Z'
-updated_date: '2026-12-18T19:35:00Z'
+updated_date: '2026-12-22T07:24:00Z'
 labels:
   - agent:worker
   - buffers
@@ -25,7 +25,7 @@ Found by the user evaluation of 2026-12-18 (a 51-part song). :bd on a text buffe
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Tests with real keys: :bd on a text buffer returns to the arrange view; :b1 goes to buffer 1 or says it does not exist
+- [x] #1 Tests with real keys: :bd on a text buffer returns to the arrange view; :b1 goes to buffer 1 or says it does not exist
 <!-- AC:END -->
 
 ## Definition of Done
@@ -44,4 +44,6 @@ Found by the user evaluation of 2026-12-18 (a 51-part song). :bd on a text buffe
 
 <!-- SECTION:NOTES:BEGIN -->
 Partly merged 2026-12-18; the rest was not reproduced (see the bundle report). The second evaluation decides.
+
+2026-12-22: fixed. tests/windows.lua 'on a text buffer shows again what the window showed, and :b1 shows buffer 1' guards it; <C-^> and <C-w>o replayed with real keys on the newest build.
 <!-- SECTION:NOTES:END -->

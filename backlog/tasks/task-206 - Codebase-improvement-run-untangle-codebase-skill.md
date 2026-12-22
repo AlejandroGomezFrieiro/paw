@@ -1,30 +1,16 @@
 ---
 id: TASK-206
 title: Codebase improvement run (untangle-codebase skill)
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-11-23T06:04:00Z'
-updated_date: '2026-12-18T11:10:00Z'
+updated_date: '2026-12-22T07:18:00Z'
 labels:
   - agent:worker
   - needs-owner
 milestone: m-22
 dependencies:
-  - TASK-6
-  - TASK-7
-  - TASK-95
-  - TASK-96
-  - TASK-97
-  - TASK-98
-  - TASK-99
-  - TASK-132
-  - TASK-149
-  - TASK-177
-  - TASK-208
-  - TASK-215
-  - TASK-218
-  - TASK-260
-  - TASK-164
+  - TASK-670
 priority: low
 ordinal: 638000
 ---
@@ -75,4 +61,6 @@ Milestone moved from m-10 to m-22: the run removes duplicate code and large file
 Owner 2026-12-16: start the run. Step 1 answers: Tests yes (last, after the structure fixes), Comments no (the no-comments rule and its hook already cover it). The orchestrator follows the skill's steps on the owner's word.
 
 12-18: every part U1-U16 is merged (U11 last). Open: AC3 (the 91 Rust duplicate findings of groma lint) needs a recount after a groma rescan; then Done.
+
+2026-12-22 board clean-up: nobody works on it. Every part U1 to U16 is merged. Only criterion 3 is open: count the Rust duplicate findings again after the rescan of TASK-670, then Done.
 <!-- SECTION:NOTES:END -->

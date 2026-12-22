@@ -3,10 +3,10 @@ id: TASK-952
 title: >-
   Design: bulk note entry by keys (step input, chord and rhythm patterns over
   bars, . for every change)
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-19T14:14:00Z'
-updated_date: '2026-12-19T15:15:00Z'
+updated_date: '2026-12-22T07:18:00Z'
 labels:
   - agent:builder
   - design
@@ -39,4 +39,6 @@ From the symphonic review (top change 1): the reviewer typed one bar of bass by 
 
 <!-- SECTION:NOTES:BEGIN -->
 Design done and accepted 2026-12-19: backlog/docs/designs/note-entry.md. Build tickets come from part 5 of the page when the owner says go.
+
+2026-12-22 board clean-up: the design is done and accepted. Bundle A of its part 5 (steps 1 to 5) is built: TASK-960 and TASK-970, and TASK-994 for the range. Bundle B (steps 6 to 12, written chords and fills) has its own ticket now.
 <!-- SECTION:NOTES:END -->

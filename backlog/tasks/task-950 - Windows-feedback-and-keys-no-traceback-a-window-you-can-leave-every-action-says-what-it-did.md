@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-19T13:46:00Z'
-updated_date: '2026-12-21T03:28:00Z'
+updated_date: '2026-12-22T07:24:00Z'
 labels:
   - agent:builder
   - ui
@@ -57,4 +57,6 @@ Design done and accepted 2026-12-19: backlog/docs/designs/feedback-and-keys.md. 
 Item 6 (MODO repaint) is built in TASK-967 (wave 3). Items 1-5 and 7 were built in waves 1 and 2 (955, 959); review-4 checks them.
 
 After wave 3: item 6 (the repaint of MODO BASS 2) was in TASK-967 step 4. Item 3 is partly done: TASK-964 made :volume, :pan, region plans and :s say what they did. Item 7 partly: TASK-941 (in progress) and TASK-964 (the status line shows the cursor of the view with focus). Left: items 1, 2, 4, 5 and the rest of 3 (gc over a motion, <A-j>, \SH, the message after u).
+
+2026-12-22, replay on the newest build. Fixed: 7 (:enew), 10 (each paw has its own socket), and of 12 :help clip.resize and :clip.resize 16. Item 1: no traceback with the keys that were tried. Still open or not checked: 2 (restart with paw://marks), 3 (<A-j>, SH), 4 (TASK-957), 5 (first command lost; TASK-997 can be its cause: keys typed early), 8 (doctor and the microphone), 9 (a project folder that does not exist: the replay had no terminal, so it proves nothing), 11 and the rest of 12.
 <!-- SECTION:NOTES:END -->
