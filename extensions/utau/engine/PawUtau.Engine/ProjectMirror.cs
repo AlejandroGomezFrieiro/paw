@@ -687,6 +687,7 @@ public sealed class ProjectMirror
     {
         if (!parts.TryGetValue(partId, out var pe)) return null;
         var byNote = new Dictionary<uint, List<PhonemeInfo>>();
+        var refused = new SortedDictionary<uint, string>();
         foreach (var ph in pe.Part.phonemes.ToArray())
         {
             if (ph.Parent == null || !pe.Ids.TryGetValue(ph.Parent, out var nid)) continue;
@@ -699,6 +700,7 @@ public sealed class ProjectMirror
             };
             if (!byNote.TryGetValue(nid, out var l)) byNote[nid] = l = new();
             l.Add(info);
+            if (RefusalOf(ph) is { } reason) refused.TryAdd(nid, reason);
         }
         return new Phonemes
         {
@@ -706,9 +708,19 @@ public sealed class ProjectMirror
             Fallback = pe.Notes
                 .Where(kv => !string.IsNullOrEmpty(kv.Value.PhonemizerOverride) && !NoteMapper.KnowsName(kv.Value.PhonemizerOverride))
                 .Select(kv => kv.Key).OrderBy(k => k).ToArray(),
+            Refused = refused.Select(kv => new RefusedNote { NoteId = kv.Key, Reason = kv.Value }).ToArray(),
             Notes = pe.Notes.Keys.OrderBy(k => pe.Notes[k].position).Select(id => new NotePhonemes
             { NoteId = id, Phonemes = byNote.TryGetValue(id, out var l) ? l.ToArray() : Array.Empty<PhonemeInfo>() }).ToArray(),
         };
+    }
+
+    /// <summary>Why the phonemizer refused the note of a phoneme, or null. OpenUtau gives a refused note one phoneme with the
+    /// name <c>error</c>. The cause is the innermost error, as a phonemizer that runs a model wraps it.</summary>
+    static string? RefusalOf(UPhoneme ph)
+    {
+        if (ph.rawPhoneme != "error" || ph.ErrorException is not { } error) return null;
+        var cause = error.GetBaseException();
+        return cause.Message.Length > 0 ? cause.Message : cause.GetType().Name;
     }
 
     /// <summary>The id of the note at <paramref name="index"/> of the notes of a part in their order (the note index of a

@@ -152,12 +152,12 @@ vocal clip, the roll has these rows and keys:
 | --- | --- |
 | `\w`, `\L` | type the lyrics of the notes, or open the lyric sheet of the clip |
 | the header | the singer of the part (`no singer yet` before you choose one) |
-| ruler row `sung` | the state of each phrase: `waiting`, `rendering`, `draft`, `sung` or `failed` |
+| ruler row `sung` | the state of each phrase: `waiting`, `rendering`, `draft`, `sung` or `failed`. `K` on a phrase that you made silent, with the `dyn` curve or the volume of its notes, says so |
 | phoneme row, `]p` `[p` | the phonemes that the engine sang for each note. `+` `-` move the chosen phoneme 5 ticks of 480 to a beat later or earlier, `c` types it, and `x` gives back the phoneme of the phonemizer |
 | `~` | switches the vibrato of the note on or off |
 | `\S` | chooses the singer of the part from a list |
 | `gh` | sings the note under the cursor |
-| `gR` | sings the clip again from the start |
+| `gR` | sings the part of the clip again from the start. A phrase that failed is rendered again, and not read from the cache of the engine |
 | the note line, `:note.set` | `tu` the tuning in cents, `vb` the vibrato, `on` or `off` or one of its numbers by name (`depth=40`), `po` the phonemizer of the note (a part of its name, as for `:utau.phonemizer`: `po=Spanish`), `ph` its phonemes, and `pitd` `dyn` the values of the pitch and dynamics curves at the note |
 | `\l` | adds the lane of a curve of the voice under the notes, such as `pitd` or `dyn`, which the curve keys edit |
 
@@ -191,18 +191,25 @@ extension gives each its own:
 
 The extension marks each note that the singer can't sing, in the piano roll
 and in the Problems list (`]q`, `:copen`), and a message names the part when
-it gets more such notes. A note is marked in these cases:
+it gets more such notes. While the engine still works on the phonemes of the
+part, the message waits for them. A note is marked in these cases:
 
 | Rule | When |
 | --- | --- |
-| `lyric-language` | The phonemizer of the note can't read its lyric: Latin letters that aren't romaji, or hangul, for a Japanese phonemizer, and kana or hangul for an English one. Words in Latin letters are marked too when the words of the clip are in Spanish and the phonemizer reads English, or the other way round. paw tells the two languages apart by accents, `ñ`, common short words, Spanish word ends such as `-mos` and `-ción`, and letters such as `th` and `w`. Each word gives a language one point, and a word with an accent or `ñ` gives Spanish two. paw marks the words only when one language has two points or more and the other has none, so one accented word is enough. The message names the command that gives the notes such a phonemizer, `:note.set po=DiffSingerSpanishPhonemizer` for example, and a message names each part once. The fix (`<Space>la`) gives the part a phonemizer of the same family that reads the lyric, when the engine has one. |
-| `phonemes` | The engine sang a phoneme that the voicebank doesn't have, or gave the note no phonemes, so it sings nothing. |
+| `lyric-language` | The phonemizer of the note can't read its lyric: Latin letters that aren't romaji, or hangul, for a Japanese phonemizer, and kana or hangul for an English one. Words in Latin letters are marked too when the words of the clip are in Spanish and the phonemizer reads English, or the other way round. paw tells the two languages apart by accents, `ñ`, common short words, Spanish word ends such as `-mos` and `-ción`, and letters such as `th` and `w`. Each word gives a language one point, and a word with an accent or `ñ` gives Spanish two. The words of a clip are in a language when it has two points or more and the other has none. paw then marks only the words that have a point of their own, so `fade` in a Spanish line gets no mark. The message names the command that gives the notes such a phonemizer, `:note.set po=DiffSingerSpanishPhonemizer` for example, and a message names each part once. The fix (`<Space>la`) gives the part a phonemizer of the same family that reads the lyric, when the engine has one. |
+| `phonemes` | The engine sang a phoneme that the voicebank doesn't have, or gave the note no phonemes, so it sings nothing. When the phonemizer refuses the lyric, the note is an error, and the message gives the reason, for example ``  `tide` is silent, the phonemizer refuses it (Unrecognized phoneme "tide")  ``. A render or an export that hears a refused note stops, and names its bar, its lyric and the reason. |
+| `silent` | You made the phrase silent, with its `dyn` curve at the minimum or with the volume of its notes at 0. The mark is on the first note of the phrase, and it isn't a problem, so the Problems list leaves it out, the part is `ready`, and a render or an export doesn't stop. When a phrase comes as silence and neither of them is the cause, the engine sings it once more, and then it fails with the rule `render`. |
 | `phonemizer` | The note asks for a phonemizer of its own (`po`) that the engine doesn't have, so the note sings with the phonemizer of the part. The message names the phonemizer that the note asked for. |
-| `render` | The engine couldn't sing the phrase. The message names the part, the bar, the lyric, the alias and the reason. When the voicebank is at fault, it also names the line of `oto.ini` and the voicebank, for example `the alias "l ah" ends before it starts (cutoff before offset), oto.ini line 212 of Milk/B4`. When the whole phrase failed, the note is its first note. When many phrases of a part fail at once, one message gives their count and the first, and `]q` goes through them. A render or an export stops when such a phrase is in its time or its tail, and its message gives the same words for the first phrase that it hears. With `missing=skip`, it plays the part without the phrases that failed. A change of the lyric, or a fix of the line in the voicebank, sings the phrase again. |
+| `render` | The engine couldn't sing the phrase. The message names the part, the bar, the lyric, the alias and the reason. When the voicebank is at fault, it also names the line of `oto.ini` and the voicebank, for example `the alias "l ah" ends before it starts (cutoff before offset), oto.ini line 212 of Milk/B4`. When the whole phrase failed, the note is its first note. When many phrases of a part fail at once, one message gives their count and the first, and `]q` goes through them. A render or an export stops when such a phrase is in its time or its tail, and its message gives the same words for the first phrase that it hears. With `missing=skip`, it plays the part without the phrases that failed. A change of the lyric, or a fix of the line in the voicebank, sings the phrase again, and the mark goes when the phrase is sung. |
 
-The errors that the engine writes in its log come in one message for each
-turn, with the first line of each error, and `:utau.status` shows the last
-ten. A phrase that the engine sang, but whose audio didn't reach paw,
+`:utau.status` says `ready` for a part when the engine sang each of its phrases,
+and it counts the phrases that you made silent apart. When a note or a phrase
+can't be sung, it says `failed`, counts the phrases by their state, and names the
+first such note with its bar and the reason.
+
+The other errors that the engine writes in its log, such as a sound file that
+a voicebank lacks, come in one message for each turn, with the first line of
+each error, and `:utau.status` shows the last ten. A phrase that the engine sang, but whose audio didn't reach paw,
 stays silent until paw asks the engine for it again.
 
 ### A part with no phonemizer
@@ -227,7 +234,7 @@ phonemizer of your choice, which the engine then uses.
 | --- | --- |
 | `utau.part [singer]`, `utau.voice` | adds a vocal part, or makes the cursor part a vocal part |
 | `utau.singer [name]`, `utau.renderer`, `utau.resampler`, `utau.color` | the voice of the part |
-| `utau.phonemizer [name]` | the phonemizer of the part. With no name, it shows the phonemizers of the engine in a pager, with their tags, their names and their languages, and a dot at the one that sings the part. A name can be a part of the name: `Spanish` gives the Spanish phonemizer of the family of the one that sings the part now, so a part with a DiffSinger phonemizer gets DiffSinger's. Tab completes the short names, such as `DiffSingerSpanishPhonemizer`, and `default` gives back the singer's own |
+| `utau.phonemizer [name]` | the phonemizer of the part. With no name, it shows the phonemizers of the engine in a pager, with their tags, their names and their languages, and a dot at the one that sings the part. A name can be a part of the name: `Spanish` gives the Spanish phonemizer of the family of the one that sings the part now, so a part with a DiffSinger phonemizer gets DiffSinger's. Tab completes the short names, such as `DiffSingerSpanishPhonemizer`, and `default` gives back the singer's own. When the phonemizer reads another language than the phonemizer of the singer, a warning names both languages |
 | `utau.batch [name]` | batch edits: `romaji_to_hiragana`, `kana_to_romaji`, `vcv_to_cv`, `remove_tone_suffix`, `remove_hint`, `dash_to_plus`, `lowercase`, `replace find=a replace=b`, `reset_pitch`, `clear_vibrato`, `vibrato_long`, `reset_exp`, `reset_phonemes`, `reset_po`, `reset_all`, `fix_overlap`, `fill_gaps`. See the note under the table for the notes that it changes |
 | `utau.preset [name]` | tuning presets: breath at phrase starts, soft endings, swells, tension on high notes, overshoot and preparation on leaps, crisp consonants, vibrato styles, raspy, scream, growl, vocal fry, reset. An unknown name gives a warning |
 | `utau.import <file>` | an OpenUtau `.ustx`, UTAU `.ust`, VOCALOID `.vsqx`, Synthesizer V `.svp`, MIDI or MusicXML file as vocal parts, read by the code of OpenUtau |
@@ -303,7 +310,7 @@ applies to it.
 | The kind | `part.kind = "vocal"`. A part with the device and no kind (made before kinds of part) is a vocal part too, and a project saved when the device was a piece of the program (kind `utau`) gets the device in Lua |
 | The voice (singer, phonemizer, renderer, resampler, wavtool, voice color, other options of the engine) | `device.meta.utau`, which also holds the curve of the renderer that each slot `x1` to `x8` draws (`curves`) and, for a frozen part, its audio part (`frozen`) |
 | The id of a vocal clip | `clip.meta.utau_clip`, which lets a copy know its original |
-| The voice that a device plays | the `voice` parameter of the device, and the extension numbers the voices |
+| The voice that a device plays | the `voice` parameter of the device, and the extension numbers the voices. A part keeps its number when you add, copy or remove other parts |
 
 - Curves follow their clip. When you move a vocal clip, on its part or
   to another vocal part, its curves go with it, and a copy, a duplicate or a
@@ -355,9 +362,13 @@ each side speaks.
   `engine/PawUtau.Protocol` on the other side). After each edit, the
   extension compares the vocal parts with what it sent last and sends
   the difference.
-- The two sides speak version 1.1 of the protocol. An engine of version 1.0
-  works, but a note with its own phonemizer then sings with the phonemizer
-  of the part, and a phrase whose audio didn't arrive stays silent.
+- The two sides speak version 1.2 of the protocol, and an engine of an older
+  version 1 works. With version 1.1, a phrase that comes twice in a part sounds
+  only at its first place, and a note that the phonemizer refuses gives no
+  reason. With version 1.0, a note with its own phonemizer also sings with the
+  phonemizer of the part, and a phrase whose audio didn't arrive stays silent.
+- A phrase that comes again in a part, as in a repeated chorus, is rendered once
+  and plays at each of its places.
 - Rendered phrases return as audio, with their place in seconds. The
   extension writes each phrase to a file of 32-bit floats and posts the list of
   files of a voice to every `utau` device (`paw.api.device_post(kind,
@@ -375,7 +386,7 @@ each side speaks.
   (`paw.render.provide`). A render gets ready until every phrase of every
   vocal part is final, so offline renders are deterministic. An export
   gets ready in the background, so the keys work while it waits. After each layout of phrases, the
-  extension asks an engine of protocol 1.1 for the audio that it didn't get,
+  extension asks an engine of protocol 1.1 or later for the audio that it didn't get,
   which sings nothing again. A part whose final phrases still have no audio
   is sung again, as `gR` does. When the engine is not there or fails, the render
   stops and names the part.

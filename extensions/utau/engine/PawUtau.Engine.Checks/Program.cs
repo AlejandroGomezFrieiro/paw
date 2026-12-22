@@ -1,4 +1,5 @@
 using PawUtau.Engine;
+using PawUtau.Protocol;
 
 var failures = new List<string>();
 void Check(bool ok, string what)
@@ -76,9 +77,113 @@ foreach (var (how, stop) in new (string, Action<Job>)[]
     Check(!renders.Holds(Lead, Phrase, 2), $"a render that runs and is {how} gives its phrase back");
 }
 
+{
+    ulong[] Keys(params ulong[] hashes) => PhraseKeys.Of(hashes);
+    Check(Keys(0xA1, 0xB2).SequenceEqual(new ulong[] { 0xA1, 0xB2 }), "a phrase that comes once has its hash as its key");
+    var song = Keys(0xA1, 0xB2, 0xA1, 0xA1, 0xB2);
+    Check(song[0] == 0xA1 && song[1] == 0xB2 && song.Distinct().Count() == 5, "each place of a phrase that comes again has a key of its own");
+    Check(Keys(0xA1, 0xA1, 0xB2)[1] == song[2], "the key of a place does not change with the other phrases");
+}
+
+foreach (var (what, cached, fresh, expected, renders, end) in new (string, float[]?, float[]?, bool, int, string)[]
+{
+    ("with sound in the cache", new[] { 0f, 0.5f }, new[] { 0.1f }, true, 1, "0.5"),
+    ("with silence in the cache", new[] { 0f, 0f }, new[] { 0.1f }, true, 2, "0.1"),
+    ("with noise that nobody hears in the cache", new[] { 0.00005f }, new[] { 0.1f }, true, 2, "0.1"),
+    ("that is silent each time", new[] { 0f }, new[] { 0f }, true, 2, "SilentPhraseException"),
+    ("that its curves make silent", new[] { 0f }, new[] { 0.1f }, false, 1, "0"),
+    ("that was stopped", null, new[] { 0.1f }, true, 1, "nothing"),
+    ("that throws after silence", new[] { 0f }, null, true, 2, "TimeoutException"),
+})
+{
+    var cache = cached;
+    int count = 0;
+    bool empty = false;
+    float[]? Render()
+    {
+        count++;
+        return !empty ? cache : fresh ?? throw new TimeoutException();
+    }
+    string got;
+    try { got = FreshRender.Samples(Render, expected, () => empty = true) is { } samples ? $"{samples.Max()}" : "nothing"; }
+    catch (Exception e) { got = e.GetType().Name; }
+    Check(got == end && count == renders, $"a phrase {what} gives {end} after {renders} renders, not {got} after {count}");
+    Check(empty || got == "0.5" || got == "0" || got == "nothing", $"a phrase {what} empties its cache");
+}
+
+{
+    bool empty = false;
+    try { FreshRender.Samples(() => throw new TimeoutException(), true, () => empty = true); } catch (TimeoutException) { }
+    Check(empty, "a phrase that fails empties its cache, so the next request renders it again");
+}
+
+foreach (var (what, volumes, dynamics, asks) in new (string, float[], float[]?, bool)[]
+{
+    ("with its normal volume and no dyn curve", new[] { 1f, 1f }, null, true),
+    ("with its normal volume and dyn curve", new[] { 1f, 1f }, new[] { 1f, 1f, 1f, 1f, 1f }, true),
+    ("with volume 0 on each phone", new[] { 0f, 0f }, null, false),
+    ("with volume 0 on one phone", new[] { 0f, 1f }, null, true),
+    ("with a dyn curve at its minimum", new[] { 1f, 1f }, new[] { 0f, 0f, 0f, 0f, 0f }, false),
+    ("with a dyn curve at its minimum on one phone", new[] { 1f, 1f }, new[] { 1f, 0f, 0f, 0f, 0f }, true),
+    ("with volume 0 on one phone and the dyn curve at its minimum on the other", new[] { 0f, 1f }, new[] { 1f, 0f, 0f, 0f, 0f }, false),
+})
+{
+    var phones = volumes.Select((volume, i) => new PhoneVolume(i * 10, i * 10 + 10, volume));
+    Check(PhraseVolume.AsksForSound(phones, dynamics) == asks, $"a phrase {what} asks for {(asks ? "sound" : "silence")}");
+}
+
+{
+    using var renders = new ManualResetEventSlim();
+    bool forgotten = false, underRender = false, ended = false;
+    var other = new Thread(() => FreshRender.Shared(() =>
+    {
+        renders.Set();
+        SpinWait.SpinUntil(() => Volatile.Read(ref forgotten) || Volatile.Read(ref ended) || FreshRender.Waiting > 0);
+        underRender = forgotten;
+        return 0;
+    }));
+    other.Start();
+    renders.Wait();
+    try { FreshRender.Samples(() => throw new TimeoutException(), true, () => Volatile.Write(ref forgotten, true)); } catch (TimeoutException) { }
+    Volatile.Write(ref ended, true);
+    other.Join();
+    Check(forgotten && !underRender, "the cache of a phrase that fails is emptied only when no other phrase renders");
+}
+
+{
+    const ulong Chorus = 0xC1, Verse = 0xD2;
+    var sounds = new TrackSounds(maxSamples: 10);
+    var chorus = new PhraseSound(new float[8], 1);
+    var first = new Place(Chorus, Chorus, 4);
+    var again = new Place(Chorus, 0xC2, 12);
+    var verse = new Place(Verse, Verse, 20);
+    sounds.Keep(Chorus, chorus);
+    sounds.Sent(first);
+    sounds.Sent(again);
+    Check(sounds.Needs(first) == Supply.Nothing, "a place whose sound was sent needs nothing");
+    Check(sounds.Needs(first with { StartSec = 5 }) == Supply.Send, "a place that moved gets its sound from the cache");
+    sounds.Keep(Verse, new PhraseSound(new float[8], 1));
+    sounds.Sent(verse);
+    Check(sounds.Of(Chorus) == null && sounds.Of(Verse) != null, "the oldest sound goes when the cache is full");
+    Check(sounds.Needs(again) == Supply.Nothing && sounds.StateOf(again) == PhraseStateKind.Final,
+        "a place that the extension has does not render again when its sound goes from the cache");
+
+    var alone = again with { Key = PhraseKeys.Of(new[] { Chorus, Verse })[0] };
+    Check(sounds.Needs(alone) == Supply.Render, "a place that takes the key of a place that went renders again when its sound is not in the cache");
+    Check(sounds.StateOf(alone) != PhraseStateKind.Final, "a place is not final before its sound is sent");
+    sounds.Keep(Chorus, chorus);
+    Check(sounds.Needs(alone) == Supply.Send && sounds.StateOf(alone) != PhraseStateKind.Final, "nor when its sound is only in the cache");
+    sounds.Sent(alone);
+    Check(sounds.Needs(alone) == Supply.Nothing && sounds.StateOf(alone) == PhraseStateKind.Final, "a place whose sound was sent is final");
+    sounds.Lay(new[] { Verse });
+    Check(sounds.Needs(alone) == Supply.Send, "a place that left the layout and came back gets its sound again");
+}
+
 foreach (var failure in failures) Console.Error.WriteLine($"FAIL: {failure}");
-Console.WriteLine(failures.Count == 0 ? "render queue: all checks pass" : $"render queue: {failures.Count} checks fail");
+Console.WriteLine(failures.Count == 0 ? "engine: all checks pass" : $"engine: {failures.Count} checks fail");
 return failures.Count == 0 ? 0 : 1;
+
+sealed record Place(ulong Hash, ulong Key, double StartSec) : IPhrasePlace;
 
 sealed class Job(string trackId, ulong hash, byte quality) : IQueuedRender
 {

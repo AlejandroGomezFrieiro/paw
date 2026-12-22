@@ -9,6 +9,11 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../PawUtau.Engine/FreshRender.cs" Link="FreshRender.cs" />
+    <Compile Include="../PawUtau.Engine/PhraseKeys.cs" Link="PhraseKeys.cs" />
+    <Compile Include="../PawUtau.Engine/PhraseVolume.cs" Link="PhraseVolume.cs" />
     <Compile Include="../PawUtau.Engine/RenderQueue.cs" Link="RenderQueue.cs" />
+    <Compile Include="../PawUtau.Engine/TrackSounds.cs" Link="TrackSounds.cs" />
+    <Compile Include="../PawUtau.Protocol/PhraseStateKind.cs" Link="PhraseStateKind.cs" />
   </ItemGroup>
 </Project>

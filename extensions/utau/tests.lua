@@ -366,18 +366,72 @@ local function lead_in_roll()
   return part, clip
 end
 
---- Make the engine look connected, with its frames sent nowhere and no
---- Hello of it yet, until the test ends.
+--- Make the engine look connected, with no Hello of it yet, until the test
+--- ends. A real engine that an earlier test started is not heard. Gives the
+--- list that takes the frames sent to the engine.
 local function fake_engine()
   local engine = utau.engine
-  local was = { connected = engine.connected, send = engine.send, state = engine.state, info = engine.info }
-  engine.connected, engine.send, engine.state = function() return true end, function() return true end, "ready"
+  local was = {
+    connected = engine.connected,
+    send = engine.send,
+    pump = engine.pump,
+    state = engine.state,
+    info = engine.info,
+  }
+  local frames = {}
+  engine.connected, engine.state = function() return true end, "ready"
+  engine.send = function(frame)
+    frames[#frames + 1] = frame
+    return true
+  end
+  engine.pump = function() end
   engine.info = nil
   T.after(function()
-    engine.connected, engine.send, engine.state, engine.info = was.connected, was.send, was.state, was.info
+    for name in pairs({ connected = true, send = true, pump = true, state = true, info = true }) do
+      engine[name] = was[name]
+    end
     engine.on_connect()
   end)
   engine.on_connect()
+  return frames
+end
+
+--- Let the fake engine say that part `part` has the phrases `list`, each
+--- `{ hash, start, stop, state }`, with half a second of sound for each
+--- final one: a tone, or silence with `silent`.
+local function engine_sings(part, list)
+  local proto = require("utau.proto")
+  local handlers = utau.engine.handlers
+  local phrases = {}
+  for i, p in ipairs(list) do
+    phrases[i] = { hash = p[1], start = p[2], stop = p[3], state = proto.state[p[4] or "final"] }
+  end
+  handlers.PhraseLayout({ part = tostring(part.id), seq = 1000000, phrases = phrases })
+  for _, p in ipairs(list) do
+    if (p[4] or "final") == "final" then
+      local raw = p.silent and ("\0"):rep(22050 * 4) or sine(330, 0.5, 44100)
+      handlers.PhraseAudio({
+        part = tostring(part.id),
+        hash = p[1],
+        start = p[2],
+        rate = 44100,
+        channels = 1,
+        quality = 1,
+        frames = 22050,
+        seq = 1000000,
+        purpose = 0,
+      }, { raw = raw })
+    end
+  end
+end
+
+--- The count of frames of the message `name` in `frames`.
+local function frames_of(frames, name)
+  local kind, count = require("utau.proto").type[name], 0
+  for _, frame in ipairs(frames) do
+    if frame:byte(5) == kind then count = count + 1 end
+  end
+  return count
 end
 
 test(
@@ -1044,6 +1098,7 @@ local WORD_GROUPS = {
   { "niño", nil, { "niño" } },
   { "the café is", nil, {} },
   { "yes amor corazón", "0wv$", {} },
+  { "fade amor corazón", nil, { "amor", "corazón" } },
 }
 
 test("utau: the words that one phonemizer sings tell their language apart from the words of another", function()
@@ -1471,19 +1526,21 @@ local HELLOS = {
   {
     0x00010000,
     "ready",
-    "utau: the engine at /old/paw-utau-engine speaks protocol 1.0, and this extension needs 1.1. "
+    "utau: the engine at /old/paw-utau-engine speaks protocol 1.0, and this extension needs 1.2. "
       .. "Notes with their own phonemizer sing with the part's, and a phrase whose audio did not arrive stays silent. "
+      .. "A phrase that comes twice in a part sounds only at its first place, "
+      .. "and a note that the phonemizer refuses gives no reason. "
       .. "Build the engine again (nix build .#utau-engine) "
       .. "or set utau_engine to a new one.",
   },
   {
     0x00020000,
     "failed",
-    "utau: the engine at /old/paw-utau-engine speaks protocol 2.0, and this extension speaks 1.1. "
+    "utau: the engine at /old/paw-utau-engine speaks protocol 2.0, and this extension speaks 1.2. "
       .. "Build the engine again (nix build .#utau-engine) or set utau_engine to a new one.",
   },
-  { 0x00010001, "ready", "before" },
   { 0x00010002, "ready", "before" },
+  { 0x00010003, "ready", "before" },
 }
 
 test("utau: an engine of an older protocol runs with a warning, and one of another major is refused", function()
@@ -2541,4 +2598,291 @@ test("Enter typed before the picker of singers showed chooses only a singer that
   T.input("<Esc>")
   T.input("<F6>ten<CR>", { one_turn = true })
   eq(chosen, { "t" }, "Enter after a name chooses that singer")
+end)
+
+--- The voice of each vocal part, by the name of the part.
+local function voice_numbers()
+  local out = {}
+  for _, vocal in ipairs(utau.vocal_parts()) do
+    out[api.part_get(vocal.part, "name")] = utau.voices.voice_of(vocal.device)
+  end
+  return out
+end
+
+--- What gives a song of three sung parts one more vocal part above the
+--- last two, and the voices of the parts then.
+local NEW_PARTS = {
+  { ":utau.harmony 3up<CR>", { Lead = 1, Choir = 2, Low = 3, ["Lead (third above)"] = 4 } },
+  { ":utau.double<CR>", { Lead = 1, Choir = 2, Low = 3, ["Lead (double)"] = 4 } },
+  { ":part.duplicate<CR>", { Lead = 1, Choir = 2, Low = 3, ["Lead copy"] = 4 } },
+}
+
+test("utau: a new vocal part between others leaves the voice and the sound of each other part", function()
+  for _, row in ipairs(NEW_PARTS) do
+    T.start()
+    load()
+    local parts = {}
+    for i, name in ipairs({ "Lead", "Choir", "Low" }) do
+      parts[i] = vocal(name, { 60, 62 }, 0)
+    end
+    local frames = fake_engine()
+    utau.engine.info = { version = require("utau.proto").VERSION }
+    T.settle()
+    for i, part in ipairs(parts) do
+      engine_sings(part, { { "h" .. i, 0, 0.5 } })
+    end
+    paw.cursor.set_part(parts[1])
+    T.keys(row[1])
+    T.settle()
+    eq(voice_numbers(), row[2], row[1])
+    local asked = frames_of(frames, "AudioWanted")
+    for i, part in ipairs(parts) do
+      eq(utau.missing_audio(tostring(part.id)), {}, "the sound of " .. part.name .. " is still there")
+      eq(#utau.voices.list(utau.device_of(part.id)), 1, "and its device has it")
+      utau.engine.handlers.PhraseLayout(utau.layouts[tostring(part.id)])
+      eq(frames_of(frames, "AudioWanted"), asked, "nothing of phrase " .. i .. " is asked for again")
+    end
+  end
+end)
+
+--- Let the fake engine answer with the phonemes of `clip`, as a frame of the
+--- protocol. Each of `list` is a note: true sings, false is a phoneme that
+--- the voicebank does not have, and a text is the reason of a refusal. Each
+--- note is one beat. `old` leaves out the reasons, as an engine before 1.2.
+local function engine_phonemes(clip, list, old)
+  local proto, mp = require("utau.proto"), require("utau.msgpack")
+  local refused = {}
+  local function note(id)
+    local answer = list[id]
+    if type(answer) == "string" then refused[#refused + 1] = { id, answer } end
+    local name = type(answer) == "string" and "error" or "l"
+    return mp.array(2)
+      .. mp.uint(id)
+      .. mp.array(1)
+      .. mp.array(7)
+      .. mp.str(name)
+      .. mp.str("")
+      .. mp.int((id - 1) * 480)
+      .. mp.int(id * 480)
+      .. mp.float(0)
+      .. mp.float(0)
+      .. mp.uint(answer == true and 0 or 1)
+  end
+  local ids = {}
+  for id in ipairs(list) do
+    ids[id] = id
+  end
+  local body = mp.str(tostring(clip.id)) .. mp.uint(1000000) .. mp.list(ids, note) .. mp.list({}, mp.uint)
+  if not old then
+    body = body .. mp.list(refused, function(x) return mp.array(2) .. mp.uint(x[1]) .. mp.str(x[2]) end)
+  end
+  T.after(function() utau.phonemes[clip.id] = nil end)
+  utau.engine.receive({ { type = proto.type.Phonemes, body = mp.array(old and 4 or 5) .. body } })
+  utau.engine.dispatch(60000)
+end
+
+--- The line of `:utau.status` about the part `name`.
+local function status_line(name)
+  T.keys(":utau.status<CR>")
+  for line in paw.ui.message.text:gmatch("[^\n]+") do
+    if line:find(name .. ": ", 1, true) == 1 then return line end
+  end
+end
+
+--- A part Lead of the singer Milk with the words `we the tide` on three
+--- notes, open in the piano roll, on a fake engine. Gives the part, its
+--- clip and the frames that the engine gets.
+local function sung_words()
+  local part, clip = lead_in_roll()
+  local frames = fake_engine()
+  utau.configure(part.id, { singer = "Milk", phonemizer = ENGLISH })
+  T.keys("\\wwe the tide<CR>")
+  T.settle()
+  return part, clip, frames
+end
+
+--- The reason of a refused note as each engine gives it: with its words,
+--- and before protocol 1.2 with none.
+local REFUSALS = {
+  { false, 'Unrecognized phoneme "tide"' },
+  { true, "it gives no reason" },
+}
+
+test("utau: a note that the phonemizer refuses is an error with its bar, lyric and reason, not a ready part", function()
+  for _, row in ipairs(REFUSALS) do
+    local part, clip = sung_words()
+    engine_phonemes(clip, { true, true, 'Unrecognized phoneme "tide"\n  at OpenUtau' }, row[1])
+    engine_sings(part, { { "h1", 0, 1 } })
+    T.settle()
+    eq(utau_problems("phonemes"), {
+      "phonemes: `tide` is silent, the phonemizer refuses it ("
+        .. row[2]
+        .. "): change the lyric, or choose another phonemizer with `:utau.phonemizer`",
+    }, "the note is in the Problems list")
+    local why = "1 note cannot be sung, bar 1.3, `tide`: the phonemizer refuses it (" .. row[2] .. ")"
+    eq(status_line("Lead"), "Lead: failed 1 final (" .. why .. ")", "the part is not ready, and says why")
+    local provider = paw.render.providers:get("utau")
+    eq(
+      provider.pending({ start = 0 }),
+      { { part = part.id, what = "Lead", state = "failed", why = why } },
+      "a render that hears the note names it"
+    )
+    eq(provider.pending({ start = 0, ["end"] = 2 }), {}, "a render that ends before it does not")
+    T.keys(":copen<CR>")
+    local screen = T.screen(160, 40)
+    eq(screen:find("1.3[^\n]*`tide` is silent") ~= nil, true, "`:copen` gives its bar and its lyric:\n" .. screen)
+    engine_phonemes(clip, { true, true, true }, row[1])
+    T.settle()
+    eq(status_line("Lead"), "Lead: ready 1 final", "a lyric that it reads makes the part ready")
+  end
+end)
+
+test("utau: the log line of a refused note has no message of its own when the note has one", function()
+  sung_words()
+  local log = utau.log
+  T.after(function() utau.log = log end)
+  local line = { level = 4, source = "openutau", message = "phonemizer error tide System.Exception: Unrecognized" }
+  for _, row in ipairs({ { 0x00010002, "before" }, { 0x00010001, "utau: the engine logged 1 error" } }) do
+    utau.engine.info = { version = row[1] }
+    paw.notify("before")
+    utau.engine.handlers.Log(line)
+    T.settle()
+    eq(paw.ui.message.text:find(row[2], 1, true), 1, paw.ui.message.text)
+  end
+end)
+
+--- The informations of the notes of `clip`: the places and the words.
+local function informations(clip)
+  local out = {}
+  for _, d in ipairs(paw.diagnostic.get({ clip = clip.id }, { severity = "info" })) do
+    out[#out + 1] = { paw.diagnostic.places(d)[1], d.message }
+  end
+  return out
+end
+
+test("utau: a phrase that the user made silent says so, and the part is ready and renders", function()
+  local part, clip = sung_words()
+  engine_phonemes(clip, { true, true, true })
+  local quiet = "silent by the `dyn` curve or the volume of the notes"
+  paw.notify("before")
+  engine_sings(part, { { "h1", 0, 0.9 }, { "h2", 1, 1.5, silent = true } })
+  T.settle()
+  eq(informations(clip), { { 3, "the phrase from `tide` on is " .. quiet } }, "its first note has a mark")
+  eq(utau_problems("silent"), {}, "which is no problem")
+  eq(paw.ui.message.text, "before", "no message says that a note cannot be sung")
+  local phrases = require("utau.singer").phrases(clip:get())
+  eq({ phrases[1].state, phrases[1].message }, { "sung" }, "the phrase with sound says nothing more")
+  eq({ phrases[2].state, phrases[2].message }, { "sung", quiet }, "the row says why the other is not heard")
+  eq(status_line("Lead"), "Lead: ready 1 final, 1 silent (" .. quiet .. ")", "the status counts it apart")
+  eq(paw.render.providers:get("utau").pending({ start = 0 }), {}, "a render does not stop for it")
+  engine_sings(part, { { "h1", 0, 0.9 }, { "h2", 1, 1.5 } })
+  T.settle()
+  eq(informations(clip), {}, "the phrase has sound now")
+  eq(status_line("Lead"), "Lead: ready 2 final", "and the status says nothing more")
+end)
+
+--- Where a silent phrase starts and stops in seconds, and the place and the
+--- lyric of the note that has its mark. The notes `we the tide` are half a second each.
+local SILENT_PHRASES = {
+  { 0.02, 0.5, 1, "we" },
+  { 0.52, 1, 2, "the" },
+  { 0.52, 1.5, 2, "the" },
+  { 0.4, 1, 2, "the" },
+  { 0.4, 1.5, 2, "the" },
+}
+
+test("utau: a silent phrase marks its first note, also when it starts a little after or before it", function()
+  local part, clip = sung_words()
+  engine_phonemes(clip, { true, true, true })
+  for i, row in ipairs(SILENT_PHRASES) do
+    local phrases = { { "s" .. i, row[1], row[2], silent = true } }
+    if row[1] > 0.1 then table.insert(phrases, 1, { "h" .. i, 0, 0.55 }) end
+    engine_sings(part, phrases)
+    T.settle()
+    eq(
+      informations(clip),
+      { { row[3], "the phrase from `" .. row[4] .. "` on is silent by the `dyn` curve or the volume of the notes" } },
+      "a phrase from " .. row[1] .. " to " .. row[2]
+    )
+  end
+end)
+
+test("utau: gR asks the engine for a failed phrase again, and its problem goes when it is sung", function()
+  local part, clip, frames = sung_words()
+  engine_phonemes(clip, { true, true, true })
+  engine_sings(part, { { "h1", 0, 0.9 }, { "h2", 1, 1.5, "error" } })
+  render_failed(part, clip, { note = 3, lyric = "tide", alias = "t ay", start = 1, stop = 1.5 })
+  T.settle()
+  eq(#utau_problems("render"), 1, "the phrase failed")
+  T.keys("gR")
+  eq(frames[#frames], require("utau.proto").encode.invalidate(tostring(part.id), ""), "gR asks for the part again")
+  engine_sings(part, { { "h1", 0, 0.9, "rendering" }, { "h2", 1, 1.5, "rendering" } })
+  eq(#utau_problems("render"), 1, "the problem stays while the phrase renders")
+  engine_sings(part, { { "h1", 0, 0.9 }, { "h2", 1, 1.5 } })
+  T.settle()
+  eq(utau_problems("render"), {}, "the phrase is sung, and its problem is gone")
+end)
+
+test("utau: a transpose says nothing of the notes until the engine has their new phonemes", function()
+  local _, clip = sung_words()
+  engine_phonemes(clip, { true, true, false })
+  T.settle()
+  eq(paw.ui.message.text:find("^utau: Lead: 1 note cannot be sung") ~= nil, true, paw.ui.message.text)
+  local notify, told = paw.notify, {}
+  T.after(function() paw.notify = notify end)
+  paw.notify = function(text, ...)
+    if text:find("^utau: ") then told[#told + 1] = text end
+    return notify(text, ...)
+  end
+  T.keys("0v$2+<Esc>")
+  T.settle()
+  eq(clip:notes()[3].pitch, 66, "the notes are two semitones higher")
+  eq(told, {}, "the engine still works on the phonemes")
+  engine_phonemes(clip, { true, true, false })
+  T.settle()
+  eq(told, {}, "and the same note has the same problem")
+  engine_phonemes(clip, { true, true, true })
+  T.settle()
+  eq(told, { "utau: Lead: each note can be sung now" }, "the news comes with the phonemes")
+end)
+
+--- What `:utau.phonemizer` says on a part of an English singer.
+local VOICE_LANGUAGES = {
+  { "ARPA", "phonemizer: EN ARPA" },
+  {
+    "DE VCCV",
+    "phonemizer: DE VCCV reads German, and Milk is a voice of English: it can lack the sounds. "
+      .. "`:utau.phonemizer default` gives back its own",
+  },
+}
+
+test("utau: :utau.phonemizer warns when the phonemizer reads another language than the voice", function()
+  local part = sung_words()
+  local listed, singers = utau.phonemizers, utau.singers
+  T.after(function()
+    utau.phonemizers, utau.singers = listed, singers
+  end)
+  utau.phonemizers = {
+    { id = ENGLISH, name = "EN ARPA", tag = "EN ARPA", language = "EN" },
+    { id = "OpenUtau.Plugin.Builtin.GermanVCCVPhonemizer", name = "DE VCCV", tag = "DE VCCV", language = "DE" },
+  }
+  utau.singers = { { id = "Milk", name = "Milk", phonemizer = ENGLISH } }
+  for _, row in ipairs(VOICE_LANGUAGES) do
+    T.keys(":utau.phonemizer " .. row[1] .. "<CR>")
+    eq(paw.ui.message.text, row[2], row[1])
+  end
+  eq(utau.config(part.id).phonemizer, utau.phonemizers[2].id, "the part has the phonemizer that was asked for")
+end)
+
+test("utau: of two parts with one voice, the copy gets a new voice also when it stands first", function()
+  T.start()
+  load()
+  vocal("Source", { 60 }, 0)
+  local copy = vocal("Copy", { 60 }, 0)
+  T.settle()
+  api.device_set_param(utau.device_of(copy.id), "voice", 1)
+  api.part_move(copy.id, 1)
+  eq(api.part_list()[1], copy.id, "the copy stands above its source")
+  utau.assign_voices()
+  eq(voice_numbers(), { Source = 1, Copy = 2 }, "the source keeps its voice")
 end)

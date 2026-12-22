@@ -6,7 +6,7 @@ namespace PawUtau.Protocol;
 
 public static class Proto
 {
-    public const uint Major = 1, Minor = 1;
+    public const uint Major = 1, Minor = 2;
     public const uint Version = (Major << 16) | Minor;
     public const uint MaxFrameBytes = 256u * 1024u * 1024u;
     public const int TicksPerQuarter = 480;
@@ -30,7 +30,6 @@ public static class ErrorCode { public const uint VersionMismatch = 1, BadFrame 
 public static class LogLevel { public const byte Trace = 0, Debug = 1, Info = 2, Warn = 3, Error = 4; }
 public static class Quality { public const byte Draft = 0, Final = 1; }
 public static class Purpose { public const byte Phrase = 0, Audition = 1; }
-public static class PhraseStateKind { public const byte Pending = 0, Rendering = 1, Draft = 2, Final = 3, Error = 4; }
 public static class PhonemeFlags { public const byte Error = 1, Overridden = 2; }
 public static class ExprKind { public const byte Numerical = 0, Curve = 1, Options = 2, Flag = 3; }
 
@@ -237,6 +236,13 @@ public interface IMessage { byte Type { get; } }
     [Key(0)] public string PartId = ""; [Key(1)] public ulong Seq; [Key(2)] public NotePhonemes[] Notes = Array.Empty<NotePhonemes>();
     /// <summary>1.1: the notes whose own phonemizer OpenUtau does not know, so the phonemizer of the part sang them.</summary>
     [Key(3)] public uint[] Fallback = Array.Empty<uint>();
+    /// <summary>1.2: the notes that a phonemizer refused, each with the reason. They are in no phrase, so they are silent.</summary>
+    [Key(4)] public RefusedNote[] Refused = Array.Empty<RefusedNote>();
+}
+/// <summary>1.2: a note that is silent because its phonemizer failed on it: on its lyric, on its singer or at its start.</summary>
+[MessagePackObject] public sealed class RefusedNote
+{
+    [Key(0)] public uint NoteId; [Key(1)] public string Reason = "";
 }
 [MessagePackObject] public sealed class RenderedPitch : IMessage
 {

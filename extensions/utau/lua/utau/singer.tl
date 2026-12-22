@@ -15,9 +15,15 @@ local type Phoneme = paw.contracts.Phoneme
 --- A phrase of a part as the engine lays it out: from and to seconds of
 --- the song, and its state (see utau.proto).
 local record EnginePhrase
+  hash: string
   start: number
   stop: number
   state: integer
+end
+
+--- What came of the audio of a phrase: `silent` when it is only silence.
+local record Received
+  silent: boolean
 end
 
 local record Layout
@@ -55,20 +61,15 @@ end
 
 local record Engine
   state: string
-  send: function(frame: string)
-end
-
-local record Proto
-  record Encode
-    invalidate: function(part: string, hash: string): string
-  end
-  encode: Encode
 end
 
 --- The part of the module `utau` that the singer reads.
 local record Utau
   engine: Engine
   layouts: {string: Layout}
+  received: {string: {string: Received}}
+  SILENT: string
+  sing_again: function(part: integer)
   phonemes: {integer: ClipPhonemes}
   pitch: {integer: SungPitch}
   phonemizers: {sung.Phonemizer}
@@ -89,7 +90,6 @@ local record Picker
 end
 
 local utau = package.loaded["utau"] as Utau
-local proto = package.loaded["utau.proto"] as Proto
 
 --- The ticks of OpenUtau in a beat.
 local TICKS = 480
@@ -115,15 +115,21 @@ local function name(part: integer): string
 end
 
 --- The phrases of the part of `clip` that touch the clip, in beats of the
---- clip.
+--- clip. A phrase that the user made silent says so.
 local function phrases(clip: types.Clip): {SungPhrase}
   local layout = utau.layouts[tostring(clip.part)]
+  local received = utau.received[tostring(clip.part)] or {}
   local out: {SungPhrase} = {}
   for _, p in ipairs(layout and layout.phrases or {}) do
     local from = paw.tempo.seconds_to_beats(p.start) - clip.start
     local to = paw.tempo.seconds_to_beats(p.stop) - clip.start
     if to > 0 and from < clip.length then
-      out[#out + 1] = {from = from, to = to, state = STATES[p.state] or "waiting"}
+      local state = STATES[p.state] or "waiting"
+      local message: string
+      if state == "sung" and received[p.hash] and received[p.hash].silent then
+        message = utau.SILENT
+      end
+      out[#out + 1] = {from = from, to = to, state = state, message = message}
     end
   end
   return out
@@ -155,8 +161,7 @@ local function sing_again(clip: integer): boolean, string
   if state ~= "ready" then
     return false, "the engine is " .. tostring(state)
   end
-  local part = paw.api.clip_get(clip).part
-  utau.engine.send(proto.encode.invalidate(tostring(part), ""))
+  utau.sing_again(paw.api.clip_get(clip).part)
   return true
 end
 

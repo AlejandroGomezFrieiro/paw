@@ -439,7 +439,7 @@ end
 
 local function touch(part) expected[part] = seq end
 
-local forget_render_errors
+local forget_render_errors, forget_sung_errors
 
 local function await_phonemes(vpart)
   resent[vpart.clip] = #vpart.notes > 0 and { seq = seq, at = api.now(), part = vpart.part } or nil
@@ -561,22 +561,28 @@ local function send_delta(snap)
   return true
 end
 
---- Give every vocal device a voice of its own. Voices outlive parts and
---- projects, so one that is handed out again starts empty.
+--- Give every vocal device a voice of its own. A device keeps its voice,
+--- and of two with one voice (a part and its copy) the older device keeps
+--- it: only the others get a number that no device has. Voices outlive
+--- parts and projects, so one that is handed out again starts empty.
 function M.assign_voices()
-  local used = {}
-  for _, vocal in ipairs(M.vocal_parts()) do
-    local voice = math.floor(api.device_get(vocal.device, "params").voice or 0)
-    if voice < 1 or used[voice] then
-      voice = 1
-      while used[voice] do
-        voice = voice + 1
+  local vocals, owner = M.vocal_parts(), {}
+  local function voice_of(vocal) return voices.voice_of(vocal.device) end
+  for _, vocal in ipairs(vocals) do
+    local voice = voice_of(vocal)
+    if voice and (not owner[voice] or vocal.device < owner[voice]) then owner[voice] = vocal.device end
+  end
+  local free = 1
+  for _, vocal in ipairs(vocals) do
+    if owner[voice_of(vocal)] ~= vocal.device then
+      while owner[free] do
+        free = free + 1
       end
-      api.device_set_param(vocal.device, "voice", voice)
+      owner[free] = vocal.device
+      api.device_set_param(vocal.device, "voice", free)
       voices.clear(vocal.device)
       M.received[tostring(vocal.part)] = nil
     end
-    used[voice] = vocal
   end
 end
 
@@ -672,6 +678,10 @@ local function put(device, message, raw)
   voices.put(device, message.hash, message.start, message.rate, message.channels, message.quality, raw)
 end
 
+--- The first line of a message of the engine: the rest (a trace, the
+--- paths of a library) goes to the log of paw only.
+local function first_line(text) return (tostring(text):match("^[^\n]*")) end
+
 --- Which clips a layout keeps: those still in it, and
 --- old ones under a phrase that is being rendered, until it arrives.
 local function retained(layout, have)
@@ -709,7 +719,9 @@ local function receive(device, part_key, m, raw)
   local old = have[m.hash]
   if old and old.quality > m.quality then return end
   put(device, m, raw)
-  have[m.hash] = { quality = m.quality, start = m.start, stop = m.start + m.frames / m.rate }
+  local silent = m.quality >= 1 and voices.is_silent(raw)
+  have[m.hash] = { quality = m.quality, start = m.start, stop = m.start + m.frames / m.rate, silent = silent }
+  if silent or old and old.silent then M.refresh_problems() end
 end
 
 --- The hashes of the phrases of the last layout of the part `part_key`,
@@ -779,6 +791,7 @@ engine.handlers.PhraseLayout = function(m)
   M.layouts[m.part] = m
   local part_id = tonumber(m.part)
   if part_id then paw.editor.controls.changed(part_id) end
+  forget_sung_errors(m)
   local device = vocal_device(m.part)
   local have = M.received[m.part] or {}
   local keep = retained(m, have)
@@ -807,6 +820,57 @@ engine.handlers.PhraseAudio = function(m, frame)
   end
   receive(device, m.part, m, frame.raw)
   api.ui_redraw()
+end
+
+--- The phrases of the last layout of the part `part_key` whose final audio
+--- is only silence.
+local function silent_phrases(part_key)
+  local layout, have, out = M.layouts[part_key], M.received[part_key] or {}, {}
+  for _, p in ipairs(layout and layout.phrases or {}) do
+    if have[p.hash] and have[p.hash].silent then out[#out + 1] = p end
+  end
+  return out
+end
+
+--- The seconds of the song where the note `note` of the vpart `vpart`
+--- starts and ends.
+local function note_seconds(vpart, note)
+  local from = (vpart.pos + note.pos) / TICKS
+  return paw.tempo.beats_to_seconds(from), paw.tempo.beats_to_seconds(from + note.dur / TICKS)
+end
+
+--- The phrase of `phrases` that sings a note from `start` to `stop`
+--- seconds: the one that holds most of it. A phrase can start before its
+--- first note (a consonant), over the end of the note before, and also a
+--- little after its first note.
+local function phrase_of(phrases, start, stop)
+  local best, most = nil, 0
+  for _, p in ipairs(phrases) do
+    local held = math.min(p.stop, stop) - math.max(p.start, start)
+    if held > most then
+      best, most = p, held
+    end
+  end
+  return best
+end
+
+--- The places of the first note of each phrase of `clip` whose audio is
+--- only silence.
+function M.silent_notes(clip)
+  local vpart = M.sent_vpart(clip)
+  local silent, out = {}, {}
+  for _, p in ipairs(vpart and silent_phrases(vpart.part) or {}) do
+    silent[p] = true
+  end
+  if not next(silent) then return out end
+  for _, n in ipairs(vpart.notes) do
+    local phrase = phrase_of(M.layouts[vpart.part].phrases, note_seconds(vpart, n))
+    if phrase and silent[phrase] then
+      out[#out + 1] = n.id
+      silent[phrase] = nil
+    end
+  end
+  return out
 end
 
 --- Whether the engine works on the phonemes of `clip`: it received notes
@@ -856,18 +920,26 @@ local function keep_own(clip, notes)
   return learned
 end
 
+--- Whether `list` is how OpenUtau says that a phonemizer refused a note:
+--- one phoneme with this name, in error.
+local function is_refusal(list) return #list == 1 and list[1].phoneme == "error" and (list[1].flags or 0) % 2 == 1 end
+
 engine.handlers.Phonemes = function(m)
   local clip = tonumber(m.vpart)
   if not clip then return end
-  local notes = {}
+  local notes, refused = {}, {}
   for _, n in ipairs(m.notes) do
     notes[n.id] = n.phonemes
+    if is_refusal(n.phonemes) then refused[n.id] = "it gives no reason" end
+  end
+  for _, r in ipairs(m.refused or {}) do
+    refused[r.id] = first_line(r.reason)
   end
   local fallback = {}
   for _, id in ipairs(m.fallback or {}) do
     fallback[id] = true
   end
-  M.phonemes[clip] = { seq = m.seq, notes = notes, fallback = fallback }
+  M.phonemes[clip] = { seq = m.seq, notes = notes, fallback = fallback, refused = refused }
   local waiting = resent[clip]
   if not (waiting and m.seq < waiting.seq) and keep_own(clip, notes) then M.schedule() end
   if waiting and m.seq >= waiting.seq then
@@ -947,12 +1019,9 @@ engine.handlers.PhonemizerList = function(m) M.phonemizers = m end
 engine.handlers.Progress = function(m) M.progress = m end
 
 -- The errors that the engine logged since the last message told them. A
--- failed render has a message of its own (handlers.Error).
+-- failed render has a message of its own (handlers.Error), and since
+-- protocol 1.2 a refused note has one too (handlers.Phonemes).
 local logged_errors = { count = 0 }
-
---- The first line of a message of the engine: the rest (a trace, the
---- paths of a library) goes to the log of paw only.
-local function first_line(text) return (tostring(text):match("^[^\n]*")) end
 
 --- Whether a line of the engine's log is an error. The line of the CUDA
 --- detector on a machine with no CUDA GPU is not: DiffSinger then sings on
@@ -967,6 +1036,7 @@ engine.handlers.Log = function(m)
   if #M.log > 500 then table.remove(M.log, 1) end
   if not is_error(m) or m.source == "render" then return end
   api.log("utau engine: " .. tostring(m.message), "error")
+  if engine_has(2) and tostring(m.message):find("^phonemizer error ") then return end
   logged_errors.count, logged_errors.last = logged_errors.count + 1, first_line(m.message)
   if logged_errors.count > 1 then return end
   paw.defer(function()
@@ -1048,6 +1118,30 @@ function forget_render_errors(clip)
   if not render_errors[clip] then return end
   render_errors[clip] = nil
   paw.diagnostic.reset(M.RENDER, clip)
+end
+
+--- Forget the notes that did not render of the phrases that `layout` gives
+--- as sung now (after `gR`), and of the phrases that it has not any more.
+function forget_sung_errors(layout)
+  local failed = {}
+  for _, p in ipairs(layout.phrases) do
+    if p.state ~= proto.state.final then failed[p.start or 0] = true end
+  end
+  for clip, list in pairs(render_errors) do
+    local ok, info = pcall(api.clip_get, clip)
+    if ok and tostring(info.part) == layout.part then
+      local kept = {}
+      for _, entry in ipairs(list) do
+        if failed[entry.phrase] then kept[#kept + 1] = entry end
+      end
+      if #kept == 0 then
+        forget_render_errors(clip)
+      elseif #kept < #list then
+        render_errors[clip] = kept
+        paw.diagnostic.set(M.RENDER, clip, kept)
+      end
+    end
+  end
 end
 
 --- The words of a failed render of a note: the alias, what is wrong with
@@ -1140,7 +1234,8 @@ local function render_failed(m)
   keep_failure(part_id, m.start, where)
   local list = render_errors[clip] or {}
   render_errors[clip] = list
-  local entry = { notes = { m.note }, severity = "error", rule = "render", source = "utau", message = words }
+  local entry =
+    { notes = { m.note }, severity = "error", rule = "render", source = "utau", message = words, phrase = m.start or 0 }
   for i, old in ipairs(list) do
     if old.notes[1] == m.note then
       if old.message == words then return end
@@ -1356,6 +1451,36 @@ local function failed_in(part, layout, span)
   return heard, count > 0 and count == #phrases
 end
 
+--- The notes of part `part` that the phonemizer refused and that `span`
+--- hears, in the order of the song: the second where each starts, and its
+--- bar, its lyric and the reason as words.
+local function refused_in(part, span)
+  local from, to = seconds_of(span)
+  local key, out = tostring(part), {}
+  for _, vpart in ipairs(sent and sent.vparts or {}) do
+    local got = vpart.part == key and not vpart.muted and not resent[vpart.clip] and M.phonemes[vpart.clip]
+    for _, n in ipairs(got and next(got.refused or {}) and vpart.notes or {}) do
+      local reason = got.refused[n.id]
+      local start, stop = note_seconds(vpart, n)
+      if reason and start < to and stop > from then
+        local note = (api.clip_notes(vpart.clip) or {})[n.id]
+        local lyric = note and note.lyric ~= nil and note.lyric ~= "" and note.lyric or "a"
+        local bar = bar_text((vpart.pos + n.pos) / TICKS)
+        out[#out + 1] =
+          { at = start, words = string.format("bar %s, `%s`: the phonemizer refuses it (%s)", bar, lyric, reason) }
+      end
+    end
+  end
+  table.sort(out, function(a, b) return a.at < b.at end)
+  return out
+end
+
+--- Why a render cannot sing the notes `refused` (`refused_in`).
+local function why_refused(refused)
+  local which = #refused == 1 and "1 note cannot be sung, " or (#refused .. " notes cannot be sung, the first at ")
+  return which .. refused[1].words
+end
+
 --- Why a render cannot sing part `part`, of whose phrases it hears the
 --- `heard` that failed: the first failure that the engine told, with its
 --- bar, its lyric and its alias.
@@ -1371,9 +1496,9 @@ end
 --- What a render still waits for, as a provider of `paw.render.provide`
 --- gives it: each vocal part that is not sung at final quality, with the
 --- count of its phrases that are not ready. Each part fails when the
---- engine is not there or failed, and when the engine failed a phrase of
---- it that the render hears: once the other phrases are sung, or at once
---- when it failed them all. It does not wait: it lets the engine answer, and asks again.
+--- engine is not there or failed, and when the engine failed a phrase or
+--- the phonemizer refused a note of it that the render hears: once the
+--- other phrases are sung, or at once when all failed. It does not wait: it lets the engine answer, and asks again.
 function M.pending(span)
   local parts = parts_to_sing(span)
   if #parts == 0 then return {} end
@@ -1389,7 +1514,12 @@ function M.pending(span)
         { part = part, what = name, state = "failed", why = engine.reason or ("the engine is " .. engine.state) }
     elseif #heard > 0 and (all_failed or M.rendered(part)) then
       out[#out + 1] = { part = part, what = name, state = "failed", why = why_failed(part, heard) }
-    elseif not M.rendered(part) then
+    elseif M.rendered(part) then
+      local refused = refused_in(part, span)
+      if #refused > 0 then
+        out[#out + 1] = { part = part, what = name, state = "failed", why = why_refused(refused) }
+      end
+    else
       local have = M.received[tostring(part)] or {}
       local left = 0
       for _, p in ipairs(layout and layout.phrases or {}) do
@@ -1427,19 +1557,35 @@ function M.ensure(span)
   end
 end
 
+--- Why a phrase that the engine sang is silent. The engine fails a phrase
+--- that comes as silence and asks for sound.
+M.SILENT = "silent by the `dyn` curve or the volume of the notes"
+
 --- The render state of a vocal part: "off", "missing", "starting",
---- "rendering", "ready" or "failed", and a count of phrases by state.
+--- "rendering", "ready", or "failed" when a phrase or a note of it cannot
+--- be sung; a count of phrases by state, with those that the user made
+--- silent as `silent` and not as `final`; and what the user must know
+--- about that state, or nil.
 function M.status(part_id)
   if M.frozen(part_id) then return "frozen", {} end
   if engine.state ~= "ready" then return engine.state, {} end
-  local counts = {}
-  local layout = M.layouts[tostring(part_id)]
+  local key = tostring(part_id)
+  local counts, have = {}, M.received[key] or {}
+  local layout = M.layouts[key]
   for _, p in ipairs(layout and layout.phrases or {}) do
-    local name = proto.state_name[p.state] or "?"
+    local silent = p.state == proto.state.final and have[p.hash] and have[p.hash].silent
+    local name = silent and "silent" or proto.state_name[p.state] or "?"
     counts[name] = (counts[name] or 0) + 1
   end
-  if M.rendered(part_id) then return "ready", counts end
-  return "rendering", counts
+  if not M.rendered(part_id) then return "rendering", counts end
+  local refused = refused_in(part_id)
+  if #refused > 0 then return "failed", counts, why_refused(refused) end
+  if counts.error then return "failed", counts, why_failed(part_id, (failed_in(part_id, layout))) end
+  if counts.silent then return "ready", counts, M.SILENT end
+  return "ready", counts
 end
+
+--- Sing the part `part_id` again from the start, with no audio of before.
+function M.sing_again(part_id) return engine.send(proto.encode.invalidate(tostring(part_id), "")) end
 
 return M

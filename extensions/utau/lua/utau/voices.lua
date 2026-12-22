@@ -11,6 +11,7 @@
 -- under the cache, in a directory of this process's own, which goes when
 -- it ends (or, if it ended without saying, when the next one starts).
 local api = paw.api
+local ffi = require("ffi")
 
 local M = {
   DEVICE = "lua:utau",
@@ -80,6 +81,18 @@ local function post(n, old)
     os.remove(path)
   end
   if refused[1] then error("a vocal device did not take voice " .. n .. ": " .. refused[1].error, 0) end
+end
+
+--- The highest sample that nobody hears: 80 dB under full scale.
+local SILENCE = 1e-4
+
+--- Whether no sample of `raw`, 32-bit floats, can be heard.
+function M.is_silent(raw)
+  local samples = ffi.cast("const float *", raw)
+  for i = 0, #raw / 4 - 1 do
+    if math.abs(samples[i]) > SILENCE then return false end
+  end
+  return true
 end
 
 --- Give the voice of `device` a phrase: `raw` is its samples as 32-bit

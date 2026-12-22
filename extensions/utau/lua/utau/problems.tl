@@ -16,9 +16,12 @@ local record EnginePhoneme
   flags: integer
 end
 
+--- The phonemes of a clip as the engine sang them. `refused` gives the
+--- reason of each note that the phonemizer refused.
 local record ClipPhonemes
   notes: {integer: {EnginePhoneme}}
   fallback: {integer: boolean}
+  refused: {integer: string}
 end
 
 local record SentNote
@@ -57,6 +60,8 @@ local record Utau
   vocal_parts: function(): {Vocal}
   note_phonemizer: function(config: Config, props: {string: string}): string
   phonemizer_of: function(part: integer): string
+  silent_notes: function(clip: integer): {integer}
+  SILENT: string
 end
 
 local record Payload
@@ -86,16 +91,8 @@ M.namespace = "utau"
 --- not have (`PhonemeFlags.Error` of the protocol).
 local PHONEME_ERROR = 1
 
---- The name of each language of a lyric or a phonemizer.
-local LANGUAGE_NAMES: {string: string} = {
-  JA = "Japanese",
-  ZH = "Chinese",
-  KO = "Korean",
-  EN = "English",
-  ES = "Spanish",
-  LATIN = "in Latin letters",
-  CJK = "in Chinese characters",
-}
+--- The words for a lyric whose letters tell no one language.
+local LETTERS: {string: string} = {LATIN = "in Latin letters", CJK = "in Chinese characters"}
 
 --- For each language of a phonemizer, the lyrics that it cannot read.
 --- A lyric in romaji reads in Japanese and in the languages of Latin
@@ -176,7 +173,7 @@ local function wrong_language(
 ): Published
   local fixes: {DiagnosticModule.Fix} = {}
   local other = phonemizer_for(id, is)
-  local po = other and sung.short_name(other.id) or (is == "LATIN" and "English") or LANGUAGE_NAMES[is] or is
+  local po = other and sung.short_name(other.id) or sung.language_name(is == "LATIN" and "EN" or is)
   if other then
     fixes[1] = {
       title = "Sing the part with the phonemizer " .. (other.name ~= "" and other.name or other.id),
@@ -191,8 +188,8 @@ local function wrong_language(
     message = string.format(
       "%s is %s, and the phonemizer reads %s: select its notes and type `:note.set po=%s`, or `:utau.phonemizer` for the part",
       quoted(lyric),
-      LANGUAGE_NAMES[is] or is,
-      LANGUAGE_NAMES[reads] or reads,
+      LETTERS[is] or sung.language_name(is),
+      sung.language_name(reads),
       po
     ),
     fixes = fixes,
@@ -240,8 +237,46 @@ local function fallback_problem(part: integer, place: integer, lyric: string, as
   }
 end
 
---- The diagnostics of the phonemes that the engine sang for `clip`, for
---- the notes that are not in `flagged` yet.
+--- The diagnostic of the note at `place`, whose lyric the phonemizer refused
+--- for `reason`: the note is silent, and a render that hears it stops.
+local function refused_problem(place: integer, lyric: string, reason: string): Published
+  return {
+    notes = {place},
+    severity = "error",
+    rule = "phonemes",
+    source = "utau",
+    message = string.format(
+      "%s is silent, the phonemizer refuses it (%s): change the lyric, or choose another phonemizer with `:utau.phonemizer`",
+      lyric,
+      reason
+    ),
+  }
+end
+
+--- The diagnostics of the phrases of `clip` that the user made silent, each
+--- at its first note. They tell a fact, not a problem.
+local function silent_problems(clip: integer, notes: {types.Note}, out: {Published})
+  for _, place in ipairs(utau.silent_notes(clip)) do
+    local note = notes[place]
+    if note then
+      out[#out + 1] = {
+        notes = {place},
+        severity = "info",
+        rule = "silent",
+        source = "utau",
+        message = string.format(
+          "the phrase from %s on is %s",
+          quoted(note.lyric ~= nil and note.lyric ~= "" and note.lyric or "a"),
+          utau.SILENT
+        ),
+      }
+    end
+  end
+end
+
+--- The diagnostics of the phonemes that the engine sang for `clip`. A
+--- note in `flagged` has a problem already, and gets one more only when
+--- the phonemizer refused it.
 local function phoneme_problems(
   part: integer, clip: integer, notes: {types.Note}, flagged: {integer: boolean}, singer: string, out: {Published}
 )
@@ -253,8 +288,11 @@ local function phoneme_problems(
   for _, sent in ipairs(vpart.notes) do
     local list = got.notes[sent.id]
     local note = notes[sent.id]
-    if list and note and not flagged[sent.id] then
-      local lyric = quoted(note.lyric ~= nil and note.lyric ~= "" and note.lyric or "a")
+    local lyric = quoted(note and note.lyric ~= nil and note.lyric ~= "" and note.lyric or "a")
+    local refused = got.refused and got.refused[sent.id]
+    if note and refused then
+      out[#out + 1] = refused_problem(sent.id, lyric, refused)
+    elseif list and note and not flagged[sent.id] then
       local meta = note.meta as NoteMeta
       local message: string
       if got.fallback and got.fallback[sent.id] then
@@ -314,9 +352,10 @@ local READS_LATIN: {string: boolean} = {EN = true, ES = true}
 
 --- The diagnostics of the words of a clip whose language (`sung.latin_language`)
 --- is not the language of the phonemizer of their notes, for the notes that
---- are not in `flagged` yet. The words that one phonemizer sings tell their
---- language apart from the words of another: the phonemizer of the first
---- note of a word sings it.
+--- are not in `flagged` yet: only the words that are of that language by
+--- themselves, as a clip mixes languages. The words that one phonemizer
+--- sings tell their language apart from the words of another: the
+--- phonemizer of the first note of a word sings it.
 local function word_problems(
   part: integer, config: Config, notes: {types.Note}, flagged: {integer: boolean}, out: {Published}
 )
@@ -340,7 +379,7 @@ local function word_problems(
     local reads = sung.language(id, utau.phonemizers)
     if is and READS_LATIN[reads] and reads ~= is then
       for _, w in ipairs(groups[id]) do
-        if not flagged[w.place] then
+        if not flagged[w.place] and sung.word_language(w.text) == is then
           out[#out + 1] = wrong_language(part, w.place, w.text, id, reads, is)
           flagged[w.place] = true
         end
@@ -368,6 +407,7 @@ local function clip_problems(part: integer, config: Config, clip: integer): {Pub
   word_problems(part, config, notes, flagged, out)
   local singer = config.singer and utau.find_singer(config.singer)
   phoneme_problems(part, clip, notes, flagged, singer and singer.name or "the voicebank", out)
+  silent_problems(clip, notes, out)
   return out
 end
 
@@ -393,6 +433,7 @@ local record Inputs
   phonemes: ClipPhonemes
   sent: boolean
   phonemizing: boolean
+  silent: string
 end
 
 local function inputs_of(config: Config, clip: types.Clip): Inputs
@@ -406,6 +447,7 @@ local function inputs_of(config: Config, clip: types.Clip): Inputs
     phonemes = utau.phonemes[id],
     sent = utau.sent_vpart(id) ~= nil,
     phonemizing = utau.phonemizing(id),
+    silent = table.concat(utau.silent_notes(id), " "),
   }
 end
 
@@ -418,6 +460,7 @@ local function same_inputs(a: Inputs, b: Inputs): boolean
     and a.phonemes == b.phonemes
     and a.sent == b.sent
     and a.phonemizing == b.phonemizing
+    and a.silent == b.silent
 end
 
 --- The problems of a clip at the last refresh, and what they were made from.
@@ -434,9 +477,13 @@ local published: {integer: string} = {}
 local told: {integer: integer} = {}
 
 --- Say when a part has more problems than a message told, and when the
---- last of them is gone.
-local function tell(part: integer, count: integer, first: Published)
+--- last of them is gone. While `busy`, the engine still works on the
+--- phonemes of the part, so that fewer problems tell nothing yet.
+local function tell(part: integer, count: integer, first: Published, busy: boolean)
   local before = told[part] or 0
+  if busy and count <= before then
+    return
+  end
   told[part] = count
   if count == 0 and before > 0 then
     paw.notify(string.format("utau: %s: each note can be sung now", paw.api.part_get(part).name))
@@ -468,6 +515,7 @@ function M.refresh()
     local config = utau.config(vocal.part)
     local count = 0
     local first: Published
+    local busy = false
     if utau.frozen(vocal.part) then
       told[vocal.part] = nil
     else
@@ -486,11 +534,16 @@ function M.refresh()
             published[clip.id] = key
             paw.diagnostic.set(M.namespace, clip.id, list)
           end
-          count = count + #list
-          first = first or list[1]
+          busy = busy or inputs.phonemizing
+          for _, problem in ipairs(list) do
+            if problem.severity ~= "info" then
+              count = count + 1
+              first = first or problem
+            end
+          end
         end
       end
-      tell(vocal.part, count, first)
+      tell(vocal.part, count, first, busy)
     end
   end
   for clip in pairs(published) do
