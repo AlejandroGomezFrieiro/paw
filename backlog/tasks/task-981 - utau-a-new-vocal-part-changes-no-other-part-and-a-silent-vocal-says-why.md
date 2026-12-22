@@ -4,7 +4,7 @@ title: 'utau: a new vocal part changes no other part, and a silent vocal says wh
 status: In Progress
 assignee: []
 created_date: '2026-12-21T21:59:00Z'
-updated_date: '2026-12-22T07:25:00Z'
+updated_date: '2026-12-22T09:31:00Z'
 labels:
   - bug
   - agent:builder
@@ -55,4 +55,6 @@ From the fifth song review, section 4 (the problem number in brackets).
 2026-12-22, third symph review, item 10: :utau.phonemizer DE VCCV on an English voice says 'each note can be sung now', then '202 notes cannot be sung', and never names the language. The first line must wait for the answer of the engine, and a phonemizer of another language than the voice must warn. The errors of the engine ('Sound file missing. .../F#4 275.wav', 'Failed to parse') still have no note and no bar.
 
 2026-12-22, from TASK-949: (a) the per-note phonemizer is sung: :note.set po=Spanish on an English part, then gR, sings es/ phonemes (check with the real engine, TASK-945 is the same check). (b) No false 'N notes cannot be sung' after a transpose.
+
+2026-12-22: second review MERGE at 011dc9b8. Before the release the owner hears one song with a repeated line, a breath alone and a note of volume 0. The per-note phonemizer needs a real voicebank (TASK-945).
 <!-- SECTION:NOTES:END -->

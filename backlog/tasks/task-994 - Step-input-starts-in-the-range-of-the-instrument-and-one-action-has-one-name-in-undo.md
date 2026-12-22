@@ -3,10 +3,10 @@ id: TASK-994
 title: >-
   Step input starts in the range of the instrument, and one action has one name
   in undo
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-22T00:01:00Z'
-updated_date: '2026-12-22T02:33:00Z'
+updated_date: '2026-12-22T10:24:00Z'
 labels:
   - bug
   - agent:worker
@@ -46,4 +46,6 @@ The steps are in the third symph review (2026-12-22), section 4, items 11 and 15
 
 <!-- SECTION:NOTES:BEGIN -->
 Decided at the review: with no map and no samples, step input keeps the guess by the name of the part (a Bass opens on F2), and C4 is for a part that says nothing. docs/images/cast-basics.cast shows the old words of undo; it goes with the pictures of TASK-975.
+
+On main in merge ec11f9fc6eb436 (2026-12-22), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
