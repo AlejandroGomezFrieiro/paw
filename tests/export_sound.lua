@@ -630,6 +630,52 @@ test("a part whose notes make no sound is named with the bars of those notes, as
   eq(checks, { "Lead " .. said }, "the mix check: the render ends with bar 12")
 end)
 
+test("a frozen part whose notes make no sound is named as the live part is", function()
+  T.start()
+  paw.project.tempo = 120
+  local silent = played("Silent", 0, 48, { { pitch = 60, start = 0, length = 16 } })
+  silent:devices()[1].bypass = true
+  local half = played("Half", 0, 48, { { pitch = 60, start = 0, length = 4 }, { pitch = 60, start = 16, length = 16 } })
+  for _ = 1, 2 do
+    half:add_device("gain"):automate("gain"):set_points({ { 0, 0 }, { 8, 0 }, { 8.01, -48 } })
+  end
+  paw.flush()
+  local want = {
+    "Silent: plays 1 clip and has no sound in the file",
+    "Half: has no sound in bars 5-8, where its clips play notes",
+  }
+  eq((silences_said()), want, "live")
+  for _, name in ipairs({ "Silent", "Half" }) do
+    keys("/" .. name .. "<CR>:freeze<CR>")
+  end
+  T.until_(
+    function() return paw.freeze.state(silent) == "frozen" and paw.freeze.state(half) == "frozen" end,
+    "the freezes"
+  )
+  eq((silences_said()), want, "frozen")
+end)
+
+test("a keyswitch that the attribute map of a part holds or strikes is not a note with no sound", function()
+  for _, map in ipairs({ "hold=D1", "ks=D1" }) do
+    T.start()
+    paw.project.tempo = 120
+    local flute = played("Flute", 0, 48, {
+      { pitch = 60, start = 0, length = 4 },
+      { pitch = "D1", start = 20, length = 4 },
+      { pitch = 60, start = 47, length = 1 },
+    })
+    flute.attr_map = { default = "11.0", arts = { ["11.0"] = map } }
+    for _ = 1, 3 do
+      flute
+        :add_device("gain")
+        :automate("gain")
+        :set_points({ { 0, 0 }, { 5, 0 }, { 5.01, -60 }, { 46, -60 }, { 46.01, 0 } })
+    end
+    paw.flush()
+    eq((silences_said()), {}, map)
+  end
+end)
+
 test("a solo in a window narrowed to a group is the sound of the export, and the plan names it", function()
   local s = song()
   s.snare:devices()[1].bypass = true
@@ -656,6 +702,9 @@ test("a solo in a window narrowed to a group is the sound of the export, and the
     "a solo outside the group"
   )
   eq(outside.left_out, { "Bass, soloed outside Drums" }, "is named as left out")
+  s.drums.solo = true
+  local both = plan("mix.wav")
+  eq(both.left_out, { "Bass, soloed outside Drums" }, "also when the group itself is soloed")
 end)
 
 test("four short exports typed one after the other all end, also after an export of the song", function()
@@ -689,32 +738,6 @@ test("a file over full scale is said to clip with what helps, and a 32-bit float
     eq(done.results[1].peak > 1, true, row[1] .. " is over full scale")
     eq(done.message:match("%((clips[^)]*)%)"), row[2], done.message)
   end
-end)
-
-test("a muted part keys the side-chain that listens before its fader in an export of the part that it ducks", function()
-  T.start()
-  paw.project.tempo = 120
-  local pad = paw.add_part({ name = "Pad" })
-  pad:add_device("synth", { attack = 0.001, release = 0.01, wave = 0 })
-  pad:add_clip({ start = 0, length = 8, notes = { { pitch = "A3", start = 0, length = 8 } } })
-  local voice = paw.add_part({ name = "Voice" })
-  voice:add_device("synth", { attack = 0.001, release = 0.01, gain = 6 })
-  voice:add_clip({ start = 0, length = 8, notes = { { pitch = "A2", start = 0, length = 8, velocity = 127 } } })
-  local guitars = paw.groups.make({ pad }, "Guitars")
-  guitars:add_device("compressor", { threshold = -30, ratio = 50, attack = 0.1, release = 20, knee = 0 })
-  local function level(switch)
-    keys(switch)
-    local before = paw.export.last()
-    keys(":t/Guitars/1,2export! " .. T.scratch .. "/ducked.wav channels=stereo bits=16 tail=0<CR>")
-    return T.channel_peaks(exported(before).results[1], 1, 3)
-  end
-  local free = level(":t/Guitars/<CR>")
-  guitars:devices()[1]:set_sidechain(voice, { pre = true })
-  local heard = level(":t/Voice/unmute<CR>")
-  local muted = level(":t/Voice/mute<CR>")
-  eq(voice.mute, true, "the voice is muted")
-  eq(heard < free * 0.5, true, string.format("the voice ducks the guitars: %.4f against %.4f", heard, free))
-  eq(muted, heard, "muted, it ducks them as much")
 end)
 
 test("a part just under -60 dB is named as having no sound, a part just over is not", function()

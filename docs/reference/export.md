@@ -262,6 +262,11 @@ out, a very soft note, or a clip that plays only outside the time of the
 file. A sound can start up to a second after its note. The mix check of
 the extension `mixdiag` names the same parts with the same rule.
 
+paw judges a frozen part by its MIDI notes, so a frozen part that has only
+audio clips is not named. The keys that the articulation map of a part uses
+as keyswitches don't count as notes. paw also doesn't judge the audio
+clips that sound only through [a lane strip](routing.md#lane-strips).
+
 When the peak is over 0 dB, the message says that the file clips and what
 helps, for example `(clips: bits=32 keeps the peaks, or lower the
 master)`. A 32-bit float file keeps such peaks, so its message only gives

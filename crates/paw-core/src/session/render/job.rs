@@ -18,6 +18,7 @@ use crate::session::freezing::Target;
 use super::Work;
 use super::needs::{Failed, Refusal};
 use super::span::{Progress, Waits};
+use super::words::Makes;
 use crate::sync::LiveDevices;
 
 /// A render that is running.
@@ -89,6 +90,7 @@ pub(super) struct Polled {
 
 /// What a render that ended leaves.
 pub(super) struct Ended {
+    pub(super) makes: Makes,
     pub(super) result: Result<Value>,
     /// The modifiers that it played unchanged and the needs that it played
     /// without, as messages.
@@ -134,11 +136,27 @@ impl Job {
         &mut self.waits
     }
 
-    /// End the preparation of a render that was cancelled: it does not wait
-    /// for the devices that still load.
-    pub(super) fn stop_preparing(&mut self) {
-        if self.progress.cancelled() {
+    /// Whether the render is to stop: the user, a glue or a script stopped
+    /// it, or nothing wants the bake that owns it any more.
+    fn cancelled(&self) -> bool {
+        self.progress.cancelled() || matches!(&self.owner, Some(Owner::Bake(task, _)) if task.cancelled())
+    }
+
+    /// Stop the thread of a render that was cancelled, and its preparation:
+    /// it does not wait for the devices that still load.
+    pub(super) fn heed_cancel(&mut self) {
+        if self.cancelled() {
+            self.progress.cancel();
             self.waits.stop_preparing();
+        }
+    }
+
+    /// What the render makes, for the words of what it left out.
+    pub(super) fn makes(&self) -> Makes {
+        match self.owner {
+            None => Makes::File,
+            Some(Owner::Bake(..)) => Makes::Freeze,
+            Some(Owner::ClipJob(_)) => Makes::Glue,
         }
     }
 
@@ -150,6 +168,11 @@ impl Job {
     /// Whether the render makes the file of a bake.
     pub(super) fn is_bake(&self) -> bool {
         matches!(self.owner, Some(Owner::Bake(..)))
+    }
+
+    /// Whether only a test holds a device that the render waits for.
+    pub(super) fn is_held(&self) -> bool {
+        self.waits.preparation().is_some_and(super::needs::Preparation::held)
     }
 
     /// Whether the render makes the file of the glue of clip job `id`.
@@ -174,7 +197,7 @@ impl Job {
             "path": self.file.path(),
             "fraction": self.progress.get(),
             "seconds": self.started.elapsed().as_secs_f64(),
-            "cancelling": self.progress.cancelled(),
+            "cancelling": self.cancelled(),
             "stage": self.progress.stage(),
         });
         if let Some(preparation) = self.waits.preparation() {
@@ -193,9 +216,6 @@ impl Job {
         let ended = self.waits.ran_out() || self.work.is_done();
         if let Some(Owner::Bake(task, _)) = &self.owner {
             task.progress(self.progress.get());
-            if task.cancelled() {
-                self.progress.cancel();
-            }
         }
         let mut polled = Polled { asked, progress: None, ended, late };
         if ended || self.owner.is_some() {
@@ -214,26 +234,27 @@ impl Job {
         polled
     }
 
-    /// What the render leaves once its job ended: [`Self::poll`] said so,
-    /// or [`Self::run_out`] waited for it.
     /// Add what the render plays without to what it tells at its end.
     pub(super) fn left_out(&mut self, words: impl IntoIterator<Item = String>) {
         self.unchanged.extend(words);
     }
 
+    /// What the render leaves once its job ended: [`Self::poll`] said so,
+    /// or [`Self::run_out`] waited for it.
     pub(super) fn end(mut self) -> Ended {
         let result = job_result(&self);
         let mut unchanged = std::mem::take(&mut self.unchanged);
         let skipped = self.waits.take_skipped();
         unchanged.extend(skipped.iter().map(|need| need.left_out(Work::Render)));
         Ended {
+            makes: self.makes(),
+            cancelled: self.cancelled(),
             result,
             unchanged,
             skipped,
             refusal: self.waits.take_refusal(),
             live: self.waits.take_live(),
             owner: self.owner.take(),
-            cancelled: self.progress.cancelled(),
             file: self.file,
         }
     }
@@ -243,7 +264,7 @@ impl Job {
     /// stop's state. With `stepped` jobs it is ready at once. A render
     /// whose preparation only a test holds has no work in flight.
     pub(super) fn agenda(&self, stepped: bool) -> Agenda {
-        if self.waits.preparation().is_some_and(|preparation| preparation.held()) {
+        if self.is_held() {
             return Agenda::default();
         }
         if stepped {

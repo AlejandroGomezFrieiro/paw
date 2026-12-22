@@ -246,7 +246,7 @@ pub(crate) struct Pass {
 }
 
 /// A part of a span, as the span knows it before it plays.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) struct SpanPart {
     pub(crate) id: Id,
     pub(crate) slot: PartSlot,
@@ -257,6 +257,8 @@ pub(crate) struct SpanPart {
     /// Whether the fader of the part is muted: a side-chain from after
     /// its fader then hears nothing of it.
     pub(crate) muted: bool,
+    /// The notes of a frozen part, of which the engine plays only the file.
+    pub(crate) frozen: Option<Arc<ClipSet>>,
 }
 
 /// The peak of one part's output after its fader, from the engine's
@@ -365,7 +367,9 @@ impl Meters {
             .map(|(part, reading)| {
                 let peak = level_db(reading.peak);
                 let quiet: Vec<[f64; 2]> = reading.quiet.iter().map(|&(from, to)| [from as f64 / rate, to as f64 / rate]).collect();
-                let score = Score::of(engine.clips(part.slot).unwrap_or(&ClipSet::default()), timing, part.heard && peak <= SILENT_DB);
+                let none = ClipSet::default();
+                let clips = part.frozen.as_deref().or_else(|| engine.clips(part.slot)).unwrap_or(&none);
+                let score = Score::of(clips, timing, part.heard && peak <= SILENT_DB);
                 PartPeak {
                     id: part.id,
                     peak,

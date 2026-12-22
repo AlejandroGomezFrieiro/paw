@@ -22,7 +22,8 @@ use super::mapper::{CueEvents, Ledger};
 use super::stacks::Results;
 use crate::attr_map::Plan;
 use crate::model::ids::NodeId;
-use crate::model::{Clip, ClipContent, Control, Id, Note, Notes, Part, Stack, comps, repeats};
+use crate::model::freeze::Played;
+use crate::model::{Clip, ClipContent, Control, Id, Note, Notes, Part, Project, Stack, comps, repeats};
 
 /// What a piece of a MIDI clip's events is compiled from, and all that
 /// they depend on: runs of the notes that it plays, its controllers, its
@@ -740,6 +741,20 @@ pub(super) fn frozen_clips(file: &Path, tempo: &paw_types::TempoMap, ctx: &mut S
     }
     set.finish();
     set
+}
+
+/// The notes of each part that plays a frozen file, as the part would play
+/// them live.
+pub(super) fn frozen_notes(project: &Project, map: &mut Ledger, ctx: &mut SyncCtx) -> HashMap<Id, ClipSet> {
+    let is_frozen = |part: &&Arc<Part>| matches!(map.played.get(&part.id()), Some(Played::Frozen(_)));
+    let frozen: Vec<Part> = project.parts.iter().filter(is_frozen).map(|part| Part::clone(part)).collect();
+    let mut out = HashMap::new();
+    for mut part in frozen {
+        part.clips.retain(|clip| matches!(clip.playable(), Some(ClipContent::Midi { .. })));
+        out.insert(part.id(), build_clips(&part, None, project.tempo_map(), map, ctx));
+        map.pieces.remove(&part.id());
+    }
+    out
 }
 
 /// The engine's rows for a part's clips off the timeline: a clip keeps

@@ -69,6 +69,7 @@ use scope::Scope;
 use job::{Ended, JobStart, Owner, Polled};
 use span::{SpanPart, SpanParts};
 use thread::{Encode, Plan, run};
+use words::Makes;
 
 /// Seconds a render goes on after its end at most: ten minutes is more
 /// than any reverb or delay rings for.
@@ -441,7 +442,7 @@ impl Session {
             job.cancel();
             let failed = job.run_out();
             let settle = job.waits_mut().settle();
-            let words = self.late_words(&failed, settle);
+            let words = self.late_words(&failed, job.makes(), settle);
             self.doc.warnings.extend(words);
             drop(job.end());
             self.repeats.end(None, 0);
@@ -450,9 +451,9 @@ impl Session {
         }
         let late = job.run_out();
         let settle = job.waits_mut().settle();
-        job.left_out(self.late_words(&late, settle));
-        let Ended { result, unchanged: mut left_out, skipped, live, .. } = job.end();
-        left_out.extend(self.render_left_out(live));
+        job.left_out(self.late_words(&late, job.makes(), settle));
+        let Ended { makes, result, unchanged: mut left_out, skipped, live, .. } = job.end();
+        left_out.extend(self.render_left_out(live, makes));
         let unrepeated = self.repeat_ended(result.as_ref().ok(), &skipped);
         left_out.extend(self.unrepeated_words(&unrepeated));
         let changed: Vec<Id> = unrepeated.iter().map(|(id, _)| *id).collect();
@@ -470,23 +471,23 @@ impl Session {
         if job.waits_mut().preparation().is_none() {
             let late = job.run_out();
             let settle = job.waits_mut().settle();
-            job.left_out(self.late_words(&late, settle));
+            job.left_out(self.late_words(&late, job.makes(), settle));
         }
         self.render_job = Some(job);
     }
 
     /// Tell of each plugin that still worked when the measurement went on.
     pub(crate) fn warn_late(&mut self, late: &[Id]) {
-        let words: Vec<String> = late.iter().map(|id| words::late(&self.device_on_part(*id), Work::Measure, None)).collect();
+        let words: Vec<String> = late.iter().map(|id| words::late_measured(&self.device_on_part(*id))).collect();
         self.doc.warnings.extend(words);
     }
 
     /// The words of each plugin of `late` that still worked when the render
     /// went on after `settle` seconds: the message at its end names it. The
     /// session keeps that a long wait did not help.
-    fn late_words(&mut self, late: &[Id], settle: Duration) -> Vec<String> {
+    fn late_words(&mut self, late: &[Id], makes: Makes, settle: Duration) -> Vec<String> {
         let waited: Vec<_> = late.iter().map(|id| (*id, self.repeats.waited(*id, settle.as_secs_f64()))).collect();
-        waited.into_iter().map(|(id, in_vain)| words::late(&self.device_on_part(id), Work::Render, in_vain)).collect()
+        waited.into_iter().map(|(id, in_vain)| words::late(&self.device_on_part(id), makes, in_vain)).collect()
     }
 
     /// The name of device `id` and of its part: `Surge XT on Synth Arp`.
@@ -553,11 +554,11 @@ impl Session {
     /// Plugins of a render that stopped answering and were left out of the
     /// rest of it (see the sandbox), as messages; the render's devices are
     /// let go of here, once its engine is gone.
-    fn render_left_out(&mut self, live: Option<LiveDevices>) -> Vec<String> {
+    fn render_left_out(&mut self, live: Option<LiveDevices>, makes: Makes) -> Vec<String> {
         let mut out = Vec::new();
         for (id, mut device) in live.into_iter().flatten() {
             if let Some(why) = device.controller.as_mut().and_then(|c| c.health()) {
-                out.push(words::stopped(&self.device_on_part(id), &why));
+                out.push(words::stopped(&self.device_on_part(id), &why, makes));
             }
         }
         out
@@ -899,6 +900,7 @@ impl Session {
         let target = SyncTarget { sample_rate: sample_rate as f32, offline: true, waker, bell: paw_engine::Bell::none() };
         let mut ctx = self.sync_ctx(Some(&mut live), target.clone());
         mirror.bring(project.clone(), &mut ctx, &mut send, &mut Vec::new());
+        let mut frozen = mirror.frozen_notes(&mut ctx);
         let deferred = mirror.take_deferred();
         let unmade = mirror.take_failed();
         let mapper = mirror.map();
@@ -911,6 +913,7 @@ impl Session {
                 slot: *slot,
                 heard: !mapper.silent(*id),
                 muted: mapper.muted(*id),
+                frozen: frozen.remove(id).map(Arc::new),
             })
             .collect();
         parts.sort_unstable_by_key(|part| part.id);
@@ -945,6 +948,12 @@ impl Session {
         }
     }
 
+    /// Whether the render of a bake runs, and only a test holds a device
+    /// that it waits for.
+    pub(super) fn render_bake_held(&self) -> bool {
+        self.render_job.as_ref().is_some_and(|job| job.is_bake() && job.is_held())
+    }
+
     /// Whether a render is running.
     pub(crate) fn rendering(&self) -> bool {
         self.render_job.is_some()
@@ -960,7 +969,7 @@ impl Session {
         let Some(mut job) = self.render_job.take() else {
             return false;
         };
-        job.stop_preparing();
+        job.heed_cancel();
         let prepared = self.prepare(job.waits_mut(), stepped);
         let preparing = job.waits_mut().preparation().is_some();
         if preparing {
@@ -969,7 +978,7 @@ impl Session {
         }
         let Polled { asked, progress, ended, late } = job.poll(stepped, self.clock.now);
         let settle = job.waits_mut().settle();
-        job.left_out(self.late_words(&late, settle));
+        job.left_out(self.late_words(&late, job.makes(), settle));
         self.render_job = Some(job);
         if let Some(progress) = progress {
             self.doc.emit(E::RenderProgress(progress));
@@ -988,8 +997,8 @@ impl Session {
     /// Give the end of a render to its owner: a bake, a clip job, or the
     /// events of a render of a file.
     fn render_ended(&mut self, job: job::Job) {
-        let Ended { result, unchanged: mut left_out, skipped, refusal, live, owner, cancelled, file } = job.end();
-        left_out.extend(self.render_left_out(live));
+        let Ended { makes, result, unchanged: mut left_out, skipped, refusal, live, owner, cancelled, file } = job.end();
+        left_out.extend(self.render_left_out(live, makes));
         match owner {
             Some(Owner::Bake(task, target)) => {
                 self.doc.warnings.extend(left_out);
@@ -1150,12 +1159,12 @@ mod tests {
         s.session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
         s.values.busy.store(true, Ordering::Relaxed);
         for (settle, advised) in [(5.0, true), (30.0, false), (5.0, false)] {
-            let words = s.session.late_words(&[s.id], Duration::from_secs_f64(settle)).remove(0);
+            let words = s.session.late_words(&[s.id], Makes::File, Duration::from_secs_f64(settle)).remove(0);
             assert_eq!(words.contains("settle=30"), advised, "after a wait of {settle} s: {words}");
             assert_eq!(words.contains("a wait of 30 s did not help"), !advised, "after a wait of {settle} s: {words}");
         }
         s.session.repeats.forget();
-        let words = s.session.late_words(&[s.id], Duration::from_secs(5)).remove(0);
+        let words = s.session.late_words(&[s.id], Makes::File, Duration::from_secs(5)).remove(0);
         assert!(words.contains("settle=30"), "the plugin changed since: {words}");
     }
 

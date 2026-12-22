@@ -6,12 +6,13 @@
 //! a [`SyncCtx`] that [`SyncCtx::new`] builds from the session's
 //! [`World`] and the [`SyncTarget`] engine.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use paw_engine::{Msg, Registry};
+use paw_engine::{ClipSet, Msg, Registry};
 
-use super::{AudioCache, LiveDevices, Mapper, ModelEvent, Results, Settings, SyncCtx, sync};
+use super::{AudioCache, LiveDevices, Mapper, ModelEvent, Results, Settings, SyncCtx, clips, sync};
 use crate::model::{Clip, ClipContent, DeviceInst, Id, Part, Project};
 
 /// The project as one engine plays it, and the slots of its things. The
@@ -44,6 +45,13 @@ impl Mirror {
     /// The slots, the caches and the settings of the last sync.
     pub(crate) fn map(&self) -> &Mapper {
         &self.map
+    }
+
+    /// The notes that each part played from a frozen file has in the
+    /// project, as the part would play them live: the engine gets only the
+    /// file.
+    pub(crate) fn frozen_notes(&mut self, ctx: &mut SyncCtx) -> HashMap<Id, ClipSet> {
+        clips::frozen_notes(&self.project, &mut self.map.ledger, ctx)
     }
 
     /// What the session sets beside the project. The next sync sends a

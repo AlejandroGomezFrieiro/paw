@@ -349,7 +349,7 @@ test("make music 5: the song is mixed, rendered to WAV, and the file plays", fun
       if m.text:find("^wrote renders/my%-song%.wav") then return m.text end
     end
   end, "the message of the render")
-  eq(said:find("(clips)", 1, true), nil, "the render does not clip: " .. said)
+  eq(said:find("(clips", 1, true), nil, "the render does not clip: " .. said)
 
   step(":e renders<CR>", "/my-song.wav<CR>", "gh")
   T.until_(function()

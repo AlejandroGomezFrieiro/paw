@@ -181,6 +181,7 @@ mod tests {
                 slot: PartSlot(slot),
                 heard: !muted.contains(&part.id()) && !quiet.contains(&part.id()),
                 muted: muted.contains(&part.id()),
+                frozen: None,
             })
             .collect();
         let scope = Scope::of(project, &parts, (0.0, 4.0));

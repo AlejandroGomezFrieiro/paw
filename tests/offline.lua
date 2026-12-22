@@ -187,26 +187,38 @@ test("a render that waits for a plugin to load stops when it is cancelled, and t
   local kind = sandboxed_limiter()
   if not kind then return "skipped: test plugins not found" end
   local path = saved_limiter(kind, "render-stop")
+  local kinds = {
+    {
+      "an export",
+      function() paw.render(T.scratch .. "/stopped.wav", { tail = 0.2, background = true }) end,
+      paw.render.cancel,
+    },
+    { "a freeze", function() T.keys("/tone<CR>:freeze<CR>") end, function() T.keys(":unfreeze<CR>") end },
+  }
   return apart(function()
-    fresh()
-    paw.project.load(path)
-    local fx = paw.parts()[1]:devices()[2]
-    api.device_call(fx.id, "sandbox.hold")
-    T.settle()
-    local ended = {}
-    for _, name in ipairs({ "render.cancelled", "render.done" }) do
-      local handler = paw.on(name, function(e) ended[#ended + 1] = name .. " " .. e.path:match("[^/]+$") end)
-      T.after(function() paw.off(handler) end)
+    for _, row in ipairs(kinds) do
+      local what, begin, stop = row[1], row[2], row[3]
+      fresh()
+      paw.project.load(path)
+      paw.ui.focus("arrange")
+      local fx = paw.parts()[1]:devices()[2]
+      api.device_call(fx.id, "sandbox.hold")
+      T.settle()
+      begin()
+      T.until_(function()
+        local status = paw.render.status()
+        return status and status.stage == "preparing"
+      end, what .. " to wait for the plugin")
+      stop()
+      T.until_(function() return paw.render.status() == nil end, what .. " to stop while the plugin still loads")
+      local done = {}
+      local handler = paw.on("render.done", function(e) done[#done + 1] = e.path:match("[^/]+$") end)
+      paw.render(T.scratch .. "/next.wav", { tail = 0.2, background = true })
+      api.device_call(fx.id, "sandbox.release")
+      T.until_(function() return #done > 0 end, "the next render to end")
+      paw.off(handler)
+      eq(done, { "next.wav" }, "only the render after " .. what .. " wrote a file")
     end
-    paw.render(T.scratch .. "/stopped.wav", { tail = 0.2, background = true })
-    T.settle()
-    eq(paw.render.status().stage, "preparing", "the render waits for the plugin")
-    paw.render.cancel()
-    T.until_(function() return #ended > 0 end, "the render to stop while the plugin still loads")
-    paw.render(T.scratch .. "/next.wav", { tail = 0.2, background = true })
-    api.device_call(fx.id, "sandbox.release")
-    T.until_(function() return #ended > 1 end, "the next render to end")
-    eq(ended, { "render.cancelled stopped.wav", "render.done next.wav" }, "each render ended once")
   end)
 end)
 

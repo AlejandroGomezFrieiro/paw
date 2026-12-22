@@ -167,8 +167,12 @@ impl Session {
 
     /// What the bakes of freezes leave for the loop: those that run, and
     /// the renders that wait for the render of the session, which a poll
-    /// starts at once when it is free.
+    /// starts at once when it is free. A bake whose render only a test
+    /// holds has no work in flight, as the render has none.
     pub(super) fn freezes_agenda(&self) -> crate::clock::Agenda {
+        if self.render_bake_held() {
+            return crate::clock::Agenda::default();
+        }
         self.freezes.agenda(self.rendering(), self.clock.now)
     }
 

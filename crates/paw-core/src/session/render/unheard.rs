@@ -3,9 +3,11 @@
 //! A musician calls it a fault when notes play and give no sound. A rest,
 //! a release that rang out, a note too soft to tell and a clip of another
 //! time are no fault. The kernel judges each note that the engine of the
-//! span got, so loops, takes, nests and modifiers are as they play.
+//! span got, so loops, takes, nests and modifiers are as they play. The
+//! engine gets only the file of a frozen part: such a part is judged by the
+//! notes that it has in the project ([`crate::sync::Mirror::frozen_notes`]).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use paw_engine::{AudioRegion, ClipSet, MidiEv};
 use paw_types::{EventKind, TempoMap};
@@ -97,12 +99,13 @@ impl Score {
     /// What `clips` play in the time of `timing`. The recordings are read
     /// only with `listen`.
     pub(super) fn of(clips: &ClipSet, timing: &Timing<'_>, listen: bool) -> Self {
-        let mut notes = notes_of(clips.midi.iter().copied(), timing);
+        let switches = switch_keys(clips);
+        let mut notes = notes_of(clips.midi.iter().copied(), &switches, timing);
         let mut regions: Vec<&AudioRegion> = clips.audio.iter().filter(|region| in_span(region, timing)).collect();
         let mut playing = BTreeSet::new();
         let listed = !notes.is_empty() || !regions.is_empty();
         for piece in clips.all_pieces() {
-            let of_piece = notes_of(piece.events(), timing);
+            let of_piece = notes_of(piece.events(), &switches, timing);
             let before = regions.len();
             regions.extend(piece.audio().iter().filter(|region| in_span(region, timing)));
             if !of_piece.is_empty() || regions.len() > before {
@@ -151,10 +154,24 @@ impl Score {
     }
 }
 
-/// The notes of `events` that sound in the beats of `timing`, cut to them.
-fn notes_of(events: impl Iterator<Item = MidiEv>, timing: &Timing<'_>) -> Vec<Note> {
+/// A key on a channel.
+type Key = (u8, u8);
+
+/// The keys that the attribute map of the part strikes or holds as
+/// keyswitches: they make no sound, also when a note of the part has one.
+fn switch_keys(clips: &ClipSet) -> HashSet<Key> {
+    let key_of = |kind: &EventKind| match *kind {
+        EventKind::NoteOn { key, ch, .. } => Some((key, ch)),
+        _ => None,
+    };
+    clips.switches.events.iter().filter_map(key_of).collect()
+}
+
+/// The notes of `events` that sound in the beats of `timing`, cut to them,
+/// without those on the keys of `switches`.
+fn notes_of(events: impl Iterator<Item = MidiEv>, switches: &HashSet<Key>, timing: &Timing<'_>) -> Vec<Note> {
     let (start, end) = timing.beats;
-    let mut open: HashMap<u8, (f64, f32)> = HashMap::new();
+    let mut open: HashMap<Key, (f64, f32)> = HashMap::new();
     let mut out = Vec::new();
     let mut keep = |(from, velocity): (f64, f32), to: f64| {
         if from < end && to > start {
@@ -164,13 +181,13 @@ fn notes_of(events: impl Iterator<Item = MidiEv>, timing: &Timing<'_>) -> Vec<No
     };
     for ev in events {
         match ev.kind {
-            EventKind::NoteOn { key, vel, .. } => {
-                if let Some(cut) = open.insert(key, (ev.beat, vel)) {
+            EventKind::NoteOn { key, vel, ch, .. } if !switches.contains(&(key, ch)) => {
+                if let Some(cut) = open.insert((key, ch), (ev.beat, vel)) {
                     keep(cut, ev.beat);
                 }
             }
-            EventKind::NoteOff { key, .. } => {
-                if let Some(note) = open.remove(&key) {
+            EventKind::NoteOff { key, ch } => {
+                if let Some(note) = open.remove(&(key, ch)) {
                     keep(note, ev.beat);
                 }
             }

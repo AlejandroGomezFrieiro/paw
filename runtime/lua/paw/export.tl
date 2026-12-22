@@ -1242,10 +1242,11 @@ end
 --- not play it.
 local function heard_in(scope: integer, left_out: {string}): {integer}
   local soloed: {integer} = {}
+  local whole = false
   for _, id in ipairs(api.part_list()) do
     if api.part_get(id).solo then
       if id == scope then
-        return {scope}
+        whole = true
       elseif paw.scope.contains(id, scope) then
         soloed[#soloed + 1] = id
       elseif not inside(scope, {[id] = true}) then
@@ -1253,7 +1254,7 @@ local function heard_in(scope: integer, left_out: {string}): {integer}
       end
     end
   end
-  if #soloed == 0 then
+  if whole or #soloed == 0 then
     return {scope}
   end
   return heard({parts = soloed, text = "the solo in " .. name_of(scope)}, left_out)
