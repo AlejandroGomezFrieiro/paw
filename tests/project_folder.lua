@@ -521,7 +521,7 @@ test("on_external_change keep says so once and the next save writes over the fil
   local text = T.read_file(path)
   save_outside(path, with_gain(text, -12))
   wait_for_change()
-  T.keys("j")
+  T.input("j")
   eq(
     paw.ui.message.text:match("^kept paw.s version: 1 file changed outside paw") ~= nil,
     true,
