@@ -82,6 +82,7 @@ end
 local record Span
   start: number
   ["end"]: number
+  tail: number
   parts: {integer}
 end
 local record Provider
@@ -138,8 +139,9 @@ local record M
   finished: events.Event<types.RenderResult>
   renders_dir: function(): string
   batch: Batch
-  unrepeated: {integer: boolean}
+  unrepeated: {integer: {integer: string}}
   metamethod __call: function(self: M, what: string | Source, opts?: Options): types.RenderResult, Made
+  sounded_different: function(part: integer, device: integer, kind: string): boolean
   provide: function(name: string, provider: Provider)
   silences: function(parts: {types.PartPeak}, start: number): {Silence}
   ready: function(opts: types.RenderOptions)

@@ -1105,7 +1105,8 @@ function tell_failure(part_id, words, note)
 end
 
 --- The failures of the phrases of each part, by part id, as a render
---- names them: the words of each, with its bar, by the start of its phrase.
+--- names them: the words of each, with its bar, by the start of its phrase
+--- in seconds, as the layout of the part gives it.
 local phrase_failures = {}
 
 --- Keep `words`, the failure of the phrase of part `part_id` that starts at
@@ -1113,18 +1114,7 @@ local phrase_failures = {}
 local function keep_failure(part_id, start, words)
   local list = phrase_failures[part_id] or {}
   phrase_failures[part_id] = list
-  list[tostring(start or 0)] = words
-end
-
---- The words of the first failure kept for part `part_id`, by time.
-local function first_failure(part_id)
-  local first, words
-  for start, said in pairs(phrase_failures[part_id] or {}) do
-    if not first or tonumber(start) < first then
-      first, words = tonumber(start), said
-    end
-  end
-  return words
+  list[start or 0] = words
 end
 
 --- Say where a phrase did not render. A failure that names a note gives
@@ -1337,31 +1327,53 @@ function M.stalled(span)
   return "utau: the singing engine made no progress for a minute, so paw started it again (" .. M.REMEDY .. ")", true
 end
 
---- The count of the phrases of a layout that the engine failed, and
---- whether it failed each of them.
-local function in_error(layout)
-  local count = 0
-  for _, p in ipairs(layout and layout.phrases or {}) do
-    if p.state == proto.state.error then count = count + 1 end
-  end
-  return count, count > 0 and count == #layout.phrases
+--- The time of `span` in seconds of the song, with its tail: the song
+--- plays on in the tail. No end is the end of the song.
+local function seconds_of(span)
+  if not span then return 0, math.huge end
+  local from = paw.tempo.beats_to_seconds(span.start or 0)
+  local to = span["end"] and paw.tempo.beats_to_seconds(span["end"]) + math.max(0, span.tail or 0)
+  return from, to or math.huge
 end
 
---- Why a render cannot sing part `part`, of whose phrases `count` failed:
---- the first failure that the engine told, with its bar, its lyric and its
---- alias.
-local function why_failed(part, count)
-  local first = first_failure(part)
-  local which = count == 1 and "1 phrase cannot be sung" or (count .. " phrases cannot be sung")
-  return first and (which .. ", the first at " .. first) or which
+--- The phrases of part `part` that the engine failed and that `span` hears,
+--- and whether the engine failed every phrase of the part. Forgets the kept
+--- failures of the phrases that are not in error any more.
+local function failed_in(part, layout, span)
+  local from, to = seconds_of(span)
+  local heard, count, kept = {}, 0, {}
+  local words = phrase_failures[part] or {}
+  local phrases = layout and layout.phrases or {}
+  for _, p in ipairs(phrases) do
+    if p.state == proto.state.error then
+      count = count + 1
+      kept[p.start] = words[p.start]
+      if p.start < to and p.stop > from then heard[#heard + 1] = p end
+    end
+  end
+  phrase_failures[part] = next(kept) and kept or nil
+  table.sort(heard, function(a, b) return a.start < b.start end)
+  return heard, count > 0 and count == #phrases
+end
+
+--- Why a render cannot sing part `part`, of whose phrases it hears the
+--- `heard` that failed: the first failure that the engine told, with its
+--- bar, its lyric and its alias.
+local function why_failed(part, heard)
+  local which = #heard == 1 and "1 phrase cannot be sung" or (#heard .. " phrases cannot be sung")
+  for _, p in ipairs(heard) do
+    local words = (phrase_failures[part] or {})[p.start]
+    if words then return which .. ", the first at " .. words end
+  end
+  return which
 end
 
 --- What a render still waits for, as a provider of `paw.render.provide`
 --- gives it: each vocal part that is not sung at final quality, with the
 --- count of its phrases that are not ready. Each part fails when the
 --- engine is not there or failed, and when the engine failed a phrase of
---- it: once the other phrases are sung, or at once when it failed them
---- all. It does not wait: it lets the engine answer, and asks again.
+--- it that the render hears: once the other phrases are sung, or at once
+--- when it failed them all. It does not wait: it lets the engine answer, and asks again.
 function M.pending(span)
   local parts = parts_to_sing(span)
   if #parts == 0 then return {} end
@@ -1371,13 +1383,12 @@ function M.pending(span)
   for _, part in ipairs(parts) do
     local name = api.part_get(part).name
     local layout = M.layouts[tostring(part)]
-    local failed, all_failed = in_error(layout)
-    if failed == 0 then phrase_failures[part] = nil end
+    local heard, all_failed = failed_in(part, layout, span)
     if engine.state == "missing" or engine.state == "failed" then
       out[#out + 1] =
         { part = part, what = name, state = "failed", why = engine.reason or ("the engine is " .. engine.state) }
-    elseif all_failed or (failed > 0 and M.rendered(part)) then
-      out[#out + 1] = { part = part, what = name, state = "failed", why = why_failed(part, failed) }
+    elseif #heard > 0 and (all_failed or M.rendered(part)) then
+      out[#out + 1] = { part = part, what = name, state = "failed", why = why_failed(part, heard) }
     elseif not M.rendered(part) then
       local have = M.received[tostring(part)] or {}
       local left = 0

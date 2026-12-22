@@ -453,7 +453,8 @@ local record types is base.Types, schema.Types
   --- `soloed` the parts that are soloed in what it played. `start` is the
   --- beat of the song where it starts. `unrepeated` holds the parts that
   --- sounded different from the render before of the same time, with no
-  --- edit between them: a plugin of each plays at random, or was not ready.
+  --- edit between them: a plugin of each plays at random, was not ready,
+  --- or read a file that changed.
   record RenderResult
     path: string
     frames: integer

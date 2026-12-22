@@ -190,8 +190,8 @@ devices play the same in each render, but a plugin can play at random,
 and then the files add up to the mix only nearly.
 
 When a part sounded different in two renders of the same time with no
-edit between them, the plan names the plugins of that part apart until
-you quit paw.
+edit between them, the plan names the plugins that the part had then
+apart, until you open another project or quit paw.
 
 | Key | Effect |
 | --- | --- |
@@ -236,7 +236,10 @@ file)`. The list holds these:
   its part and the file.
 - A part that sounds different from the render before of the same time,
   with no edit between them, with its plugins: one of them plays at
-  random, or wasn't ready.
+  random, wasn't ready, or read a file that changed. paw doesn't compare
+  the two renders when you changed the sound in the window of a plugin,
+  started a plugin again, or changed the sample rate of the engine
+  between them, or when paw read a sound file again.
 - A frozen part whose freeze is stale: its clips changed after the
   freeze, so its file plays the old sound. The line says `Str Pad is
   frozen and its file is stale: :freeze renders it again, :unfreeze plays
@@ -726,8 +729,8 @@ it to the render as a provider (`paw.render.provide`). The render gets
 ready until each provider has made its sound, and the status line counts
 the parts that it still waits for. A provider waits only for the parts
 and the time of the file. A provider that can't make the sound stops the
-render, and the message names the part. With `missing=skip`, the render
-plays without that sound, and the message at the end names the part.
+render, and the message names the part and `missing=skip`. With
+`missing=skip`, the render plays without that sound, and the message at the end names the part.
 
 When a provider makes no progress for a minute, it can start its work again
 once by itself and say so, or a message names what you can do about it,
