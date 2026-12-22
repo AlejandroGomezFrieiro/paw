@@ -127,7 +127,7 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         /// @return nil
         fn events_deliver(_, sh, func => Function) {
             let _delivery = Delivery::begin(&sh.session);
-            super::lua_code(|| func.call::<()>(()))
+            sh.inbox.handling(false, || super::lua_code(|| func.call::<()>(())))
         }
         /// Call `func`, a handler of an input that the user played, such as a
         /// key of a MIDI controller (`midi.in`): what it changes is the

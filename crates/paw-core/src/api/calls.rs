@@ -541,9 +541,10 @@ functions! {
         Ok(())
     }
     /// Whether the user of the seat typed keys, clicks or a paste that no
-    /// turn took yet, while Lua runs for no input: a timer or the end of a
-    /// turn. Such input came before what Lua shows now, so a question that
-    /// Lua asks now waits for it (`paw.ui.input`).
+    /// turn took yet, while Lua runs for no input: an event handler, a timer
+    /// or the end of a turn. Such input came before what Lua shows now, so a
+    /// question that Lua asks now waits for it (`paw.ui.input`). False while
+    /// the code of a key runs: what a key opens takes the keys after it.
     fn typed_ahead(_, sh) -> bool {
         Ok(sh.inbox.typed_ahead(sh.view_state.borrow().seat()))
     }

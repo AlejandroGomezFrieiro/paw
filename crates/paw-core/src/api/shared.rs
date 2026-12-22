@@ -150,19 +150,6 @@ impl Seats {
     }
 }
 
-/// What the kernel handles now, as [`Inbox::typed_ahead`] reads it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Handled {
-    /// No input and no request: the timers and the end of a turn.
-    #[default]
-    Other,
-    /// An input or a request. `typed_before` typed inputs waited when it
-    /// began: they came before it, and the typed inputs after them came
-    /// while it ran. Only typed inputs count, as a nested turn removes
-    /// other messages from the front of the queue while it runs.
-    Input { typed_before: usize },
-}
-
 /// What came in for the kernel and is not handled yet.
 pub(crate) struct Inbox {
     /// The kernel's messages: input, requests, MIDI and helper output.
@@ -172,17 +159,18 @@ pub(crate) struct Inbox {
     /// and a nested turn leaves the input and the requests here for the
     /// turn around it.
     pub waiting: RefCell<VecDeque<crate::kernel::KernelMsg>>,
-    /// What the kernel handles now: an input or a request of a
-    /// connection, or the other work of a turn (the timers and the end of
-    /// the turn).
-    pub handled: Cell<Handled>,
+    /// True while the code of a key, of other input or of a request runs.
+    /// False in the other work of a turn: the timers, the event handlers
+    /// and the end of the turn, also when a key makes them run inside it
+    /// ([`Inbox::handling`]).
+    pub handles_message: Cell<bool>,
     /// A sender on the channel of `rx`, for `paw.api.input_send`.
     pub tx: crate::kernel::KernelSender,
 }
 
 impl Inbox {
     pub(crate) fn new(rx: std::sync::mpsc::Receiver<crate::kernel::KernelMsg>, tx: crate::kernel::KernelSender) -> Self {
-        Self { rx, waiting: RefCell::default(), handled: Cell::new(Handled::Other), tx }
+        Self { rx, waiting: RefCell::default(), handles_message: Cell::new(false), tx }
     }
 
     /// Take what came on the channel into `waiting`, in its order.
@@ -195,36 +183,26 @@ impl Inbox {
         self.waiting.borrow().iter().any(|msg| msg.typed_in().is_some())
     }
 
-    /// Start to handle a message: an input or a request when `input`.
-    /// Gives what the kernel handled before, for [`Inbox::end`].
-    pub(crate) fn begin(&self, input: bool) -> Handled {
-        let now = if input {
-            self.take();
-            Handled::Input { typed_before: self.waiting.borrow().iter().filter(|msg| msg.typed_in().is_some()).count() }
-        } else {
-            Handled::Other
-        };
-        self.handled.replace(now)
-    }
-
-    /// The message that [`Inbox::begin`] started is handled.
-    pub(crate) fn end(&self, outer: Handled) {
-        self.handled.set(outer);
+    /// Run `work`, the code of an input or a request when `message`, else
+    /// the other work of a turn.
+    pub(crate) fn handling<R>(&self, message: bool, work: impl FnOnce() -> R) -> R {
+        let outer = self.handles_message.replace(message);
+        let result = work();
+        self.handles_message.set(outer);
+        result
     }
 
     /// Whether the user of `seat` typed input that no turn took yet, and
-    /// that came before Lua asks a question now, so that it is no answer to
-    /// it. While the kernel handles an input, only the input that came
-    /// while it ran counts: the user did not see the question then. The
-    /// input that waited before it (typed in one burst, as a paste or a
-    /// remote `ui.input`) is the answer of the question that it asks.
+    /// that is no answer to what Lua asks now, as no input or request asks
+    /// it. What a key opens takes the input after that key, also the input
+    /// that came while the key ran: the order of the input decides, never
+    /// the time when it came.
     pub(crate) fn typed_ahead(&self, seat: crate::view_state::SeatId) -> bool {
-        let before = match self.handled.get() {
-            Handled::Other => 0,
-            Handled::Input { typed_before } => typed_before,
-        };
+        if self.handles_message.get() {
+            return false;
+        }
         self.take();
-        self.waiting.borrow().iter().filter_map(crate::kernel::KernelMsg::typed_in).skip(before).any(|typed| typed == seat)
+        self.waiting.borrow().iter().any(|msg| msg.typed_in() == Some(seat))
     }
 
     /// How many MIDI messages wait to be made into `midi.in` events.
@@ -309,7 +287,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_input_that_a_user_of_the_seat_typed_is_typed_ahead_and_in_an_input_only_what_came_while_it_ran() {
+    fn only_the_input_that_a_user_of_the_seat_typed_is_typed_ahead_and_never_while_a_message_is_handled() {
         let key = || KernelMsg::Input(InputEvent::Key(":".into()));
         let rows = [
             Row { what: "a key of the terminal, for seat 0", msg: key, seat: 0, typed: true },
@@ -326,26 +304,12 @@ mod tests {
             let inbox = Inbox::new(rx, KernelSender::to_nowhere());
             tx.send(msg()).unwrap();
             assert_eq!(inbox.typed_ahead(seat), typed, "{what}");
-            let outer = inbox.begin(true);
-            assert!(!inbox.typed_ahead(seat), "{what}, which waited before the input that the kernel handles");
-            tx.send(msg()).unwrap();
-            assert_eq!(inbox.typed_ahead(seat), typed, "{what}, which came while the kernel handles an input");
-            inbox.end(outer);
+            inbox.handling(true, || {
+                tx.send(msg()).unwrap();
+                assert!(!inbox.typed_ahead(seat), "{what}, while the kernel handles a message");
+                inbox.handling(false, || assert_eq!(inbox.typed_ahead(seat), typed, "{what}, in a timer inside the message"));
+                assert!(!inbox.typed_ahead(seat), "{what}, after the timer");
+            });
         }
-    }
-
-    #[test]
-    fn a_nested_turn_that_drops_the_output_before_an_input_keeps_the_input_that_came_while_it_ran() {
-        let key = || KernelMsg::Input(InputEvent::Key(":".into()));
-        let (tx, rx) = std::sync::mpsc::channel();
-        let inbox = Inbox::new(rx, KernelSender::to_nowhere());
-        tx.send(KernelMsg::Output).unwrap();
-        tx.send(key()).unwrap();
-        let outer = inbox.begin(true);
-        inbox.waiting.borrow_mut().retain(|msg| !matches!(msg, KernelMsg::Output));
-        assert!(!inbox.typed_ahead(0), "the key that waited before the input is no key typed ahead");
-        tx.send(key()).unwrap();
-        assert!(inbox.typed_ahead(0), "the key that came while the input ran is typed ahead");
-        inbox.end(outer);
     }
 }

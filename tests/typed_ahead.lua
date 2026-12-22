@@ -232,13 +232,72 @@ test(
   end
 )
 
-test("a picker that its own key opens late takes no key typed while that key ran", function()
+--- Type `keys` in two pieces: a turn takes the first `count` of them. The
+--- others come while the last of those runs (`late`), as the terminal sends
+--- them to a busy paw, else after that turn. A listener of `key.pre` sends
+--- them, and then it is gone, so the kernel can take them.
+local function type_in_two(keys, count, late)
+  local first, rest = {}, {}
+  for i, key in ipairs(keys) do
+    local piece = i <= count and first or rest
+    piece[#piece + 1] = key
+  end
+  if late then
+    local taken, listener = 0, nil
+    listener = paw.on("key.pre", function()
+      taken = taken + 1
+      if taken == count then
+        paw.off(listener)
+        api.input_send(rest)
+      end
+    end)
+  end
+  T.input(first, { one_turn = true })
+  T.input(late and {} or rest, { one_turn = true })
+end
+
+--- The names of the parts, with the cursor on the part in brackets, and
+--- the count of the notes of the first part.
+local function parts_and_cursor()
+  local words = {}
+  for i, part in ipairs(paw.parts()) do
+    local name = part.name
+    words[i] = part.id == paw.cursor.part().id and "[" .. name .. "]" or name
+  end
+  return table.concat(words, " ") .. ", " .. notes_of(paw.parts()[1]) .. " notes"
+end
+
+local two_notes = { { pitch = 60, start = 0, length = 1 }, { pitch = 62, start = 4, length = 1 } }
+for _, case in ipairs({
+  { opens = "the command line", keys = ":t1 1,1d<CR>", want = "[A] Bass Lead, 1 notes" },
+  { opens = "the prompt of a search", keys = "/Lead<CR>", want = "A Bass [Lead], 2 notes" },
+  { opens = "a picker", keys = "<leader>ftLead<CR>", want = "A Bass [Lead], 2 notes" },
+  { opens = "an operator", keys = "djG", want = "[Lead], 0 notes" },
+}) do
+  test("keys that come in two pieces act in the order typed: a key that opens " .. case.opens, function()
+    local keys = paw.keymap.parse(case.keys)
+    for count = 1, #keys - 1 do
+      for _, late in ipairs({ true, false }) do
+        T.start({
+          parts = {
+            { name = "A", clips = { { start = 0, length = 8, notes = two_notes } } },
+            { name = "Bass" },
+            { name = "Lead" },
+          },
+        })
+        type_in_two(keys, count, late)
+        local when = late and "while it runs" or "after its turn"
+        eq(parts_and_cursor(), case.want, case.keys .. ", the keys after key " .. count .. " come " .. when)
+      end
+    end
+  end)
+end
+
+test("a picker that a slow key opens takes the keys typed while that key ran", function()
   T.start()
-  rawset(_G, "typed_while_it_ran", nil)
-  T.after(function() rawset(_G, "typed_while_it_ran", nil) end)
   local chosen = {}
   paw.keymap.set("<F6>", function()
-    api.input_send(paw.keymap.parse(":lua typed_while_it_ran = true<CR>"))
+    api.input_send(paw.keymap.parse("ten<CR>"))
     paw.pick({
       title = "Singer",
       items = { "Alto", "Tenor" },
@@ -247,8 +306,47 @@ test("a picker that its own key opens late takes no key typed while that key ran
   end, { mode = "n" })
   T.after(function() paw.keymap.del("<F6>", { mode = "n" }) end)
   T.input("<F6>")
-  eq(rawget(_G, "typed_while_it_ran"), true, "the keys typed while the key ran run as themselves")
-  eq(paw.ui.float and paw.ui.float.name, "pick", "the picker shows after them")
-  T.input("<CR>")
-  eq(chosen, { "Alto" }, "the key typed after it shows chooses, with no filter from the keys before")
+  T.input({}, { one_turn = true })
+  eq(chosen, { "Tenor" }, "the keys filter the picker and choose, and none acts on the song")
+end)
+
+test("a question of an event handler or a timer inside a key waits for the keys typed ahead", function()
+  local question = "B changed: keep it? (y/n) "
+  local function ask()
+    paw.ui.input({ prompt = question }, function() end)
+  end
+  local run
+  paw.keymap.set("<F6>", function()
+    api.input_send(paw.keymap.parse(":t1 1,1d<CR>"))
+    run()
+  end, { mode = "n" })
+  T.after(function() paw.keymap.del("<F6>", { mode = "n" }) end)
+  for _, case in ipairs({
+    {
+      what = "a handler that the key calls with paw.flush",
+      run = function()
+        local handler = paw.on("clip.added", ask)
+        paw.parts()[2]:add_clip({ start = 0, length = 4 })
+        paw.flush()
+        paw.off(handler)
+      end,
+    },
+    {
+      what = "a timer that fires in a turn inside the key",
+      run = function()
+        paw.defer(ask)
+        api.step()
+      end,
+    },
+  }) do
+    T.start({
+      parts = { { name = "A", clips = { { start = 0, length = 8, notes = two_notes } } }, { name = "B" } },
+    })
+    run = case.run
+    T.input("<F6>")
+    T.input({}, { one_turn = true })
+    eq(notes_of(paw.parts()[1]), 1, case.what .. ": the command typed ahead ran")
+    eq((paw.ui.prompt() or {}).prompt, question, case.what .. ": the question shows after it")
+    T.input("<Esc>")
+  end
 end)

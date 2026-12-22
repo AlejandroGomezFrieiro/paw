@@ -189,8 +189,14 @@ impl<'a> Reactor<'a> {
     }
 
     /// One turn of the loop at `now` (see the order at the top of this
-    /// module). Gives what is left to do after it.
+    /// module). Gives what is left to do after it. A turn inside a key is
+    /// not the code of the key (`Inbox::handling`).
     pub(crate) fn turn(&self, now: ScheduleTime) -> Agenda {
+        self.shared.inbox.handling(false, || self.steps(now))
+    }
+
+    /// The steps of one turn.
+    fn steps(&self, now: ScheduleTime) -> Agenda {
         // A turn inside a turn (a handler that waits) keeps the input and
         // the requests for the turn around it.
         let nested = self.shared.turning.replace(true);
@@ -354,7 +360,7 @@ impl<'a> Reactor<'a> {
             crate::kernel::Work::Lua => {
                 let seats = turn_end.take_seats();
                 turn_end.calling();
-                if let Err(err) = self.call::<()>(Entry::CloseTurn, seats) {
+                if let Err(err) = self.shared.inbox.handling(false, || self.call::<()>(Entry::CloseTurn, seats)) {
                     self.report("close_turn", err);
                 }
                 turn_end.called(screen.redraws.get(), screen.move_redraws.get());
@@ -870,10 +876,8 @@ impl<'a> Reactor<'a> {
         if msg.is_key() {
             self.shared.inbox.tx.key_count().taken();
         }
-        let handles_input = matches!(msg, KernelMsg::Input(_) | KernelMsg::Rpc { .. });
-        let outer = self.shared.inbox.begin(handles_input);
-        self.handle_message(msg);
-        self.shared.inbox.end(outer);
+        let asks = matches!(msg, KernelMsg::Input(_) | KernelMsg::Rpc { .. });
+        self.shared.inbox.handling(asks, || self.handle_message(msg));
     }
 
     fn handle_message(&self, msg: KernelMsg) {
