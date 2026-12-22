@@ -152,6 +152,23 @@ test("grammar: the end of an insert says what it changed, in the words of u, wit
   end
 end)
 
+test("grammar: a mark set in an insert does not take the name of the insert: u names the notes too", function()
+  local rows = {
+    "icd<C-o>\\t120<CR>e<Esc>",
+    "icd<C-o>\\d f<CR>e<Esc>",
+    "icd<C-o>\\b ||<CR>e<Esc>",
+    "icd<C-o>:notation.dyn f<CR>e<Esc>",
+  }
+  for _, typed in ipairs(rows) do
+    song()
+    paw.api.undo_checkpoint()
+    T.input(typed)
+    T.input("u")
+    local said = T.last_message()
+    eq(said:find("added 3 notes to tune", 1, true) ~= nil, true, typed .. ": " .. said)
+  end
+end)
+
 -- Operators ---------------------------------------------------------------------------------------
 
 test("grammar: gU and gu move by steps of the key, a count is the steps", function()

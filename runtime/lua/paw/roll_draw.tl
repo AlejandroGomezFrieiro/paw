@@ -2357,7 +2357,7 @@ local function name_step(words: string): string
   if words == "" then
     return nil
   end
-  api.undo_label(words)
+  api.undo_name_step(words)
   return words
 end
 

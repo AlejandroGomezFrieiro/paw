@@ -845,6 +845,7 @@ local record api
    undo_label: function(text?: string)
    undo_limits: function(steps?: integer, bytes?: integer)
    undo_name: function(name?: string, id?: integer): integer
+   undo_name_step: function(text: string)
    undo_pending: function(): boolean
    undo_project: function(id?: integer): types.ProjectData
    undo_reset: function()

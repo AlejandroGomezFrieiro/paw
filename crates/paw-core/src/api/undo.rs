@@ -134,6 +134,14 @@ functions! {
     /// the edits changed, in words, and the lanes and clips that they
     /// deleted.
     fn dry_run_end(_, sh) -> DryRunWords { Ok(sh.session.borrow_mut().dry_run_end()) }
+    /// Name the whole of the open step, over a name that it already has, also
+    /// when its edits join the current state (`undo_join`). Only for a caller
+    /// whose words tell all that the step changes, such as the pencil of the
+    /// piano roll; use `undo_label` to name one action.
+    fn undo_name_step(_, sh, text: String) -> () {
+        sh.session.borrow_mut().doc.undo_name_step(text);
+        Ok(())
+    }
     /// Give a name to the open step. The first name wins. nil removes a name
     /// given while the step changed nothing.
     fn undo_label(_, sh, text: Option<String>) -> () {

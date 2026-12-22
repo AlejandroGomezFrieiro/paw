@@ -155,3 +155,12 @@ test("a note drawn as the one that is there makes no undo step", function()
     eq(api.undo_current(), before, keys .. ": " .. T.last_message())
   end
 end)
+
+test("an insert that sets a mark of the song names the mark and the notes", function()
+  roll_of({ clip_of("a", 0, {}) })
+  T.input("i=4c<CR>mt100<CR><Esc>")
+  local said = T.last_message()
+  eq(said:find("tempo", 1, true) ~= nil and said:find("added 3 notes", 1, true) ~= nil, true, said)
+  T.input("u")
+  eq(T.last_message(), "undid " .. said, "u says the same")
+end)

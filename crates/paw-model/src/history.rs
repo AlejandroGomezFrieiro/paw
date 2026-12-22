@@ -406,6 +406,11 @@ impl<T: Clone> History<T> {
         self.pending_label.is_some() || self.pending_described.is_some() || self.pending_keys.is_some()
     }
 
+    /// Name the open step `text`, over a name already given to it.
+    pub(crate) fn rename_open(&mut self, text: String) {
+        self.pending_label = Some(text);
+    }
+
     /// The name and the description gathered for the open step.
     pub fn open_names(&self) -> (Option<&str>, Option<&str>) {
         (self.pending_label.as_deref(), self.pending_described.as_deref())
@@ -526,12 +531,9 @@ impl<T: Clone> History<T> {
     /// Replace what the current state holds with a later version of the
     /// same edit: a control still being moved.
     pub(crate) fn amend(&mut self, snapshot: T, time: f64) {
-        let label = self.pending_label.take();
         let state = self.state_mut(self.current);
         state.snapshot = snapshot;
         state.time = time;
-        // A name that the action gave in a later turn of the step names it.
-        state.label = label.or_else(|| state.label.take());
         self.reweigh(self.current);
         self.clear_labels();
     }
