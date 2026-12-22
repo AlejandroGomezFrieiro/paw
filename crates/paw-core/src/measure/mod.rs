@@ -43,7 +43,7 @@ use crate::doorbell::Woken;
 use crate::jobs::Handle;
 use crate::model::Id;
 use crate::session::offline::Offline;
-use crate::session::render::{PartPeak, Progress, Span, Waits, Work};
+use crate::session::render::{PartPeak, Progress, Span, Waits};
 use crate::session::{Missing, RenderOpts, Session};
 
 mod rhythm;
@@ -124,7 +124,7 @@ impl Job {
                 bail!("a device of the measurement is still loading");
             }
             let late = waits.run_out();
-            session.borrow_mut().warn_late(&late, Work::Measure);
+            session.borrow_mut().warn_late(&late);
         }
         let outcome = self
             .work

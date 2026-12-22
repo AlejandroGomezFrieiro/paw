@@ -211,7 +211,7 @@ fn write(mut engine: Engine, plan: &Plan, part: &OwnFile, raw: &OwnFile) -> Resu
     plan.span.progress.set(1.0);
     let seconds = plan.span.frames as f64 / plan.span.sample_rate as f64;
     Ok(json!({
-        "path": plan.path, "frames": plan.span.frames, "seconds": seconds, "start": plan.span.start,
+        "path": plan.path, "frames": plan.span.frames, "seconds": seconds, "start": plan.span.beats.0,
         "sample_rate": plan.span.sample_rate, "peak": pass.peak * gain,
         "format": plan.format.name(), "bits": plan.bits, "channels": channels,
         // What normalizing raised or lowered the level by, in dB.

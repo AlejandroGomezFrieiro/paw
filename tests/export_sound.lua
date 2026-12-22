@@ -554,6 +554,165 @@ test("a part with no sound for bars where its clips play notes is named when the
   )
 end)
 
+--- A part named `name` with an instrument that rings for `release`
+--- seconds and rises for `attack` seconds, and a clip of `length` beats at beat `start` with `notes`.
+local function played(name, start, length, notes, release, attack)
+  local part = paw.add_part({ name = name })
+  part:add_device("synth", { attack = attack or 0.002, release = release or 0.05 })
+  part:add_clip({ start = start, length = length, notes = notes })
+  return part
+end
+
+--- The texts of the quickfix list after `:export!` of bars 1 to 12, and the
+--- messages of the mix check of the same bars about parts with no sound.
+local function silences_said()
+  local before = paw.export.last()
+  keys(":1,12export! " .. T.scratch .. "/rests.wav channels=stereo<CR>")
+  local done = exported(before)
+  local exports, checks = {}, {}
+  for _, e in ipairs(done.message:find(":copen", 1, true) and paw.qf.current().entries or {}) do
+    exports[#exports + 1] = e.text
+  end
+  paw.ext.load("extensions/mixdiag")
+  T.after(function() paw.ext.unload("mixdiag") end)
+  paw.transport.loop_start, paw.transport.loop_end = 0, 48
+  for _, finding in ipairs(require("mixdiag").analyze("loop", { wait = true, quiet = true })) do
+    if finding.rule == "no_sound" or finding.rule == "quiet_stretch" then checks[#checks + 1] = finding.message end
+  end
+  return exports, checks
+end
+
+test("a rest, a release, a soft note, a clip of rests or a clip of another time is not a part with no sound", function()
+  T.start()
+  paw.project.tempo = 120
+  played("One hit", 0, 48, { { pitch = 40, start = 16, length = 16 } }, 0.05, 8)
+  played("Rests", 0, 48, {
+    { pitch = 60, start = 16, length = 2 },
+    { pitch = 60, start = 44, length = 4 },
+  })
+  played("Long release", 0, 48, { { pitch = 60, start = 0, length = 1 } }, 4)
+  played("Soft", 0, 48, { { pitch = 60, start = 0, length = 4 }, { pitch = 60, start = 30, length = 4, velocity = 1 } })
+  played("Before", 0, 48, { { pitch = 60, start = 0, length = 4 } })
+  played("Muted", 0, 48, { { pitch = 60, start = 0, length = 4 } }).mute = true
+  paw.add_part({ name = "Audio" }):add_clip({ file = "tests/fixtures/shape.wav", start = 24 })
+  local nest = api.nest_add({ name = "Toll", length = 8 })
+  local bells = api.part_add({ name = "Bells", nest = nest })
+  api.device_add(bells, "synth")
+  api.clip_set_notes(api.clip_add(bells, { start = 0, length = 4 }), { { pitch = 60, start = 0, length = 4 } })
+  api.clip_add(api.part_add({ name = "Row" }), { nest = nest, start = 64 })
+  paw.flush()
+  local exports, checks = silences_said()
+  eq(exports, {}, "the export")
+  eq(checks, {}, "the mix check")
+end)
+
+test("a part whose notes make no sound is named with the bars of those notes, as in the mix check", function()
+  T.start()
+  paw.project.tempo = 120
+  local lead = played("Lead", 0, 64, {
+    { pitch = 60, start = 0, length = 4 },
+    { pitch = 60, start = 12, length = 4 },
+    { pitch = 62, start = 16, length = 4 },
+    { pitch = 60, start = 32, length = 2 },
+    { pitch = 60, start = 40, length = 24 },
+  })
+  for _ = 1, 2 do
+    lead:add_device("gain"):automate("gain"):set_points({ { 0, 0 }, { 8, 0 }, { 8.01, -48 } })
+  end
+  paw.flush()
+  local exports, checks = silences_said()
+  local said = "has no sound in bars 4-5, 9 and 11-12, where its clips play notes"
+  eq(exports, { "Lead: " .. said }, "the export")
+  eq(checks, { "Lead " .. said }, "the mix check: the render ends with bar 12")
+end)
+
+test("a solo in a window narrowed to a group is the sound of the export, and the plan names it", function()
+  local s = song()
+  s.snare:devices()[1].bypass = true
+  paw.flush()
+  keys(":narrow Drums<CR>")
+  T.after(function() paw.scope.widen(true) end)
+  eq(shown(plan("mix.wav"), s), { "renders/mix.wav | Kick, Snare | song | nil-nil | master | stereo" }, "with no solo")
+  keys("/Snare<CR>s")
+  eq({ s.kick.solo, s.snare.solo }, { false, true }, "s solos the part at the cursor")
+  eq(
+    shown(plan("mix.wav"), s),
+    { "renders/mix.wav | Snare | song | nil-nil | master | stereo" },
+    "the soloed part alone"
+  )
+  local before = paw.export.last()
+  keys(":export! solo.wav channels=stereo<CR>")
+  local done = exported(before)
+  eq(done.results[1].peak < 1e-4, true, "the Kick is not in the file: " .. done.results[1].peak)
+  s.snare.solo, s.bass.solo = false, true
+  local outside = plan("mix.wav")
+  eq(
+    shown(outside, s),
+    { "renders/mix.wav | Kick, Snare | song | nil-nil | master | stereo" },
+    "a solo outside the group"
+  )
+  eq(outside.left_out, { "Bass, soloed outside Drums" }, "is named as left out")
+end)
+
+test("four short exports typed one after the other all end, also after an export of the song", function()
+  song()
+  local before = paw.export.last()
+  keys(":export! full.wav channels=stereo<CR>")
+  before = exported(before)
+  local typed = {}
+  for i = 1, 4 do
+    typed[i] = string.format(":2,2export! short-%d.wav channels=stereo<CR>", i)
+  end
+  keys(table.concat(typed))
+  local done = exported(before)
+  eq({ #done.results, #done.failed, done.cancelled or false }, { 4, 0, false }, done.message)
+  eq(paw.render.status(), nil, "no render is left")
+end)
+
+test("a file over full scale is said to clip with what helps, and a 32-bit float file is not", function()
+  local s = song()
+  s.bass:devices()[1]:set("gain", 24)
+  s.bass.volume = 12
+  paw.flush()
+  for _, row in ipairs({
+    { "loud.wav", "clips: bits=32 keeps the peaks, or lower the master" },
+    { "loud.flac", "clips: normalize=-1 or a lower master stops it" },
+    { "float.wav bits=32", nil },
+  }) do
+    local before = paw.export.last()
+    keys(":export! " .. row[1] .. " channels=stereo<CR>")
+    local done = exported(before)
+    eq(done.results[1].peak > 1, true, row[1] .. " is over full scale")
+    eq(done.message:match("%((clips[^)]*)%)"), row[2], done.message)
+  end
+end)
+
+test("a muted part keys the side-chain that listens before its fader in an export of the part that it ducks", function()
+  T.start()
+  paw.project.tempo = 120
+  local pad = paw.add_part({ name = "Pad" })
+  pad:add_device("synth", { attack = 0.001, release = 0.01, wave = 0 })
+  pad:add_clip({ start = 0, length = 8, notes = { { pitch = "A3", start = 0, length = 8 } } })
+  local voice = paw.add_part({ name = "Voice" })
+  voice:add_device("synth", { attack = 0.001, release = 0.01, gain = 6 })
+  voice:add_clip({ start = 0, length = 8, notes = { { pitch = "A2", start = 0, length = 8, velocity = 127 } } })
+  local guitars = paw.groups.make({ pad }, "Guitars")
+  guitars:add_device("compressor", { threshold = -30, ratio = 50, attack = 0.1, release = 20, knee = 0 })
+  local function level(switch)
+    keys(switch)
+    local before = paw.export.last()
+    keys(":t/Guitars/1,2export! " .. T.scratch .. "/ducked.wav channels=stereo bits=16 tail=0<CR>")
+    return T.channel_peaks(exported(before).results[1], 1, 3)
+  end
+  local free = level(":t/Guitars/<CR>")
+  guitars:devices()[1]:set_sidechain(voice, { pre = true })
+  local heard = level(":t/Voice/unmute<CR>")
+  local muted = level(":t/Voice/mute<CR>")
+  eq(voice.mute, true, "the voice is muted")
+  eq(heard < free * 0.5, true, string.format("the voice ducks the guitars: %.4f against %.4f", heard, free))
+  eq(muted, heard, "muted, it ducks them as much")
+end)
+
 test("a part just under -60 dB is named as having no sound, a part just over is not", function()
   local s = song()
   local info = paw.render(T.scratch .. "/level.wav", { start = 0, ["end"] = 8 })
@@ -575,7 +734,7 @@ test("a part just under -60 dB is named as having no sound, a part just over is 
   for _, e in ipairs(paw.qf.current().entries) do
     texts[#texts + 1] = e.text
   end
-  eq(texts, { "Kick: has no sound in bars 1-5, where its clips play notes" }, "Kick at -63 dB, Snare at -57 dB")
+  eq(texts, { "Kick: has no sound in bars 1-4, where its clips play notes" }, "Kick at -63 dB, Snare at -57 dB")
 end)
 
 test(
@@ -1164,6 +1323,14 @@ test("the plan of stems names the plugins, which can play differently in each re
   local notes = plan("stems").notes
   eq(#notes, 1, "one note")
   eq(notes[1]:match("^plugins in the files: .+ %(Bass%)%. A plugin can play at random") ~= nil, true, notes[1])
+  keys(":narrow Drums<CR>")
+  eq(plan("stems each=part").notes, {}, "the Bass is in no file of a window narrowed to Drums")
+  s.kick:add_device("clap:dev.paw.stub")
+  T.settle()
+  local narrowed = plan("stems each=part").notes[1]
+  eq(narrowed:match("^plugins in the files: .+ %(Kick%)%. A plugin") ~= nil, true, narrowed)
+  s.kick:devices()[2]:remove()
+  paw.scope.widen(true)
   local kernel = require("paw.events.kernel")
   paw.events.emit(
     kernel.render_done,

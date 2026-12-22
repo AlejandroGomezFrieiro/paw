@@ -20,13 +20,15 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
-use paw_engine::{AudioData, Engine, EngineHandle, Msg, PartSlot, backend};
+use paw_engine::{AudioData, ClipSet, Engine, EngineHandle, Msg, PartSlot, backend};
 use paw_measure::{Analyzer, FLOOR_DB};
+use paw_types::TempoMap;
 use serde::Serialize;
 use serde_json::Value;
 
 use super::Channels;
 use super::needs::{Failed, Preparation, Refusal};
+use super::unheard::{QUIET_DB, QUIET_SECONDS, SILENT_DB, Score, Timing};
 use crate::clock::Agenda;
 use crate::model::Id;
 use crate::session::statelanes::{self, Settle, Settling, Stop};
@@ -131,8 +133,9 @@ pub(crate) struct Span {
     /// Frames the engine's output is late by, played and thrown away.
     pub(super) latency: usize,
     pub(super) channels: Channels,
-    /// The beat the span starts at.
-    pub(super) start: f64,
+    /// The beats the span starts and ends at, without its tail.
+    pub(super) beats: (f64, f64),
+    tempo: Arc<TempoMap>,
     /// Whether a device of the span has a controller: a plugin that can
     /// prepare in the background. The span then plays silent blocks and
     /// asks the main thread for its plugins to be ready before it starts.
@@ -169,7 +172,8 @@ pub(super) struct SpanParts {
     pub(super) sample_rate: u32,
     pub(super) frames: usize,
     pub(super) channels: Channels,
-    pub(super) start: f64,
+    pub(super) beats: (f64, f64),
+    pub(super) tempo: Arc<TempoMap>,
     pub(super) stops: Vec<Stop>,
     pub(super) devices: Vec<(Id, paw_engine::DeviceSlot)>,
     pub(super) parts: Vec<SpanPart>,
@@ -183,7 +187,7 @@ pub(super) struct SpanParts {
 /// The two sides of a new span: the thread side, and the main side with
 /// the devices and the preparation of the span.
 pub(super) fn sides(parts: SpanParts) -> (Span, Waits) {
-    let SpanParts { sample_rate, frames, channels, start, stops, devices, parts, soloed, live, settle, bell, preparation } = parts;
+    let SpanParts { sample_rate, frames, channels, beats, tempo, stops, devices, parts, soloed, live, settle, bell, preparation } = parts;
     let (ask, asks) = std::sync::mpsc::channel();
     let (answers, answered) = std::sync::mpsc::channel();
     let span = Span {
@@ -191,7 +195,8 @@ pub(super) fn sides(parts: SpanParts) -> (Span, Waits) {
         frames,
         latency: 0,
         channels,
-        start,
+        beats,
+        tempo,
         plugins: false,
         stops: stops.iter().map(|stop| stop.frame).collect(),
         ask,
@@ -245,8 +250,6 @@ pub(crate) struct Pass {
 pub(crate) struct SpanPart {
     pub(crate) id: Id,
     pub(crate) slot: PartSlot,
-    /// The clips of the part in the span that play: not muted.
-    pub(crate) clips: usize,
     /// Whether the mix hears the part: a mute does not silence it, and a
     /// solo of other parts does not leave it quiet (see
     /// [`crate::sync::Mapper::silent`]).
@@ -268,21 +271,19 @@ pub(crate) struct PartPeak {
     pub(crate) peak_at: f64,
     /// Where the part first went over full scale, if it did.
     pub(crate) over_at: Option<f64>,
+    /// The clips of the part that play a note or a recording in the span.
     pub(crate) clips: usize,
     pub(crate) heard: bool,
-    /// Each stretch of [`QUIET_SECONDS`] or more where the sound of the
-    /// part before its fader stayed under [`QUIET_DB`]: from and to, in
-    /// seconds from the start of the span.
-    pub(crate) quiet: Vec<[f64; 2]>,
+    /// The part gave no sound at all, and its clips play notes or a
+    /// recording that should ([`Score::is_silent`]).
+    pub(crate) silent: bool,
+    /// Each stretch of the song, in beats, where notes of the part play
+    /// and its sound before the fader stayed quiet ([`Score::unheard`]).
+    pub(crate) unheard: Vec<[f64; 2]>,
     /// A hash of the levels of the part in each block, in hexadecimal:
     /// two spans with the same sound of the part have the same hash.
     pub(crate) sound: String,
 }
-
-/// The level under which a part is quiet, in dBFS.
-const QUIET_DB: f32 = -60.0;
-/// The shortest stretch under [`QUIET_DB`] that a part tells of.
-const QUIET_SECONDS: f64 = 4.0;
 
 /// What the meter of one part read: its peak and where, where it first
 /// went over full scale, and its quiet stretches, in frames of the span.
@@ -348,8 +349,10 @@ impl Meters {
         }
     }
 
+    /// What the meters read, with what the clips that `engine` played ask
+    /// of each part in the time of `timing`.
     #[expect(clippy::cast_precision_loss, reason = "a frame of a span")]
-    fn finish(mut self, parts: &[SpanPart], rate: u32) -> Vec<PartPeak> {
+    fn finish(mut self, engine: &mut Engine, parts: &[SpanPart], rate: u32, timing: &Timing<'_>) -> Vec<PartPeak> {
         let rate = f64::from(rate);
         for reading in &mut self.readings {
             if let Some(start) = reading.quiet_from.take() {
@@ -359,15 +362,21 @@ impl Meters {
         parts
             .iter()
             .zip(self.readings)
-            .map(|(part, reading)| PartPeak {
-                id: part.id,
-                peak: level_db(reading.peak),
-                peak_at: reading.peak_at as f64 / rate,
-                over_at: reading.over.map(|frame| frame as f64 / rate),
-                clips: part.clips,
-                heard: part.heard,
-                quiet: reading.quiet.iter().map(|&(from, to)| [from as f64 / rate, to as f64 / rate]).collect(),
-                sound: format!("{:016x}", reading.sound),
+            .map(|(part, reading)| {
+                let peak = level_db(reading.peak);
+                let quiet: Vec<[f64; 2]> = reading.quiet.iter().map(|&(from, to)| [from as f64 / rate, to as f64 / rate]).collect();
+                let score = Score::of(engine.clips(part.slot).unwrap_or(&ClipSet::default()), timing, part.heard && peak <= SILENT_DB);
+                PartPeak {
+                    id: part.id,
+                    peak,
+                    peak_at: reading.peak_at as f64 / rate,
+                    over_at: reading.over.map(|frame| frame as f64 / rate),
+                    clips: score.clips,
+                    heard: part.heard,
+                    silent: part.heard && score.is_silent(peak, timing),
+                    unheard: if part.heard { score.unheard(&quiet, timing) } else { Vec::new() },
+                    sound: format!("{:016x}", reading.sound),
+                }
             })
             .collect()
     }
@@ -397,7 +406,7 @@ impl Span {
             self.wait_for(Ask::Start)?;
             play_silence(engine, (self.sample_rate as usize / 2).div_ceil(paw_engine::MAX_BLOCK));
         }
-        handle.send_while(Msg::Seek(self.start), engine);
+        handle.send_while(Msg::Seek(self.beats.0), engine);
         handle.send_while(Msg::StatesHeld, engine);
         handle.send_while(Msg::Play, engine);
         Ok(())
@@ -527,6 +536,9 @@ impl Span {
             self.progress.set(span.0 + (span.1 - span.0) * done as f64 / frames.max(1) as f64);
         }
         drop(denormals);
+        let rate = f64::from(self.sample_rate);
+        let timing = Timing { tempo: &self.tempo, beats: self.beats, seconds: frames as f64 / rate, early: self.latency as f64 / rate };
+        let parts = meters.finish(engine, &self.parts, self.sample_rate, &timing);
         self.release_sounds();
         Ok(Pass {
             peak,
@@ -539,7 +551,7 @@ impl Span {
             device_blocks: engine.shared().device_blocks(),
             loudness: analyzer.and_then(|a| a.finish().integrated),
             silenced: silenced(engine, &self.devices),
-            parts: meters.finish(&self.parts, self.sample_rate),
+            parts,
         })
     }
 }
@@ -622,6 +634,11 @@ impl Waits {
         Some((self.preparation.as_deref_mut()?, self.live.as_mut()?))
     }
 
+    /// The longest time that the span waits for its plugins to be ready.
+    pub(super) fn settle(&self) -> Duration {
+        self.settle
+    }
+
     /// The preparation of the span, while it prepares.
     pub(crate) fn preparation(&self) -> Option<&Preparation> {
         self.preparation.as_deref()
@@ -643,6 +660,14 @@ impl Waits {
             }
         };
         let _ = self.answers.send(answer);
+    }
+
+    /// End the preparation, if the span prepares: its needs are not waited
+    /// for, and the thread stops.
+    pub(super) fn stop_preparing(&mut self) {
+        if self.preparation.take().is_some() {
+            let _ = self.answers.send(Answer::Refuse("the render was cancelled".into()));
+        }
     }
 
     /// The needs that the span played without.

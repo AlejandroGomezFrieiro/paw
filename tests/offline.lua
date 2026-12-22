@@ -183,6 +183,33 @@ test("rendering waits for plugins that are still loading", function()
   end)
 end)
 
+test("a render that waits for a plugin to load stops when it is cancelled, and the next one starts", function()
+  local kind = sandboxed_limiter()
+  if not kind then return "skipped: test plugins not found" end
+  local path = saved_limiter(kind, "render-stop")
+  return apart(function()
+    fresh()
+    paw.project.load(path)
+    local fx = paw.parts()[1]:devices()[2]
+    api.device_call(fx.id, "sandbox.hold")
+    T.settle()
+    local ended = {}
+    for _, name in ipairs({ "render.cancelled", "render.done" }) do
+      local handler = paw.on(name, function(e) ended[#ended + 1] = name .. " " .. e.path:match("[^/]+$") end)
+      T.after(function() paw.off(handler) end)
+    end
+    paw.render(T.scratch .. "/stopped.wav", { tail = 0.2, background = true })
+    T.settle()
+    eq(paw.render.status().stage, "preparing", "the render waits for the plugin")
+    paw.render.cancel()
+    T.until_(function() return #ended > 0 end, "the render to stop while the plugin still loads")
+    paw.render(T.scratch .. "/next.wav", { tail = 0.2, background = true })
+    api.device_call(fx.id, "sandbox.release")
+    T.until_(function() return #ended > 1 end, "the next render to end")
+    eq(ended, { "render.cancelled stopped.wav", "render.done next.wav" }, "each render ended once")
+  end)
+end)
+
 -- Plugins that are not installed ----------------------------------------------
 
 --- Write a JSON copy of a project holding one part with `devices`, and

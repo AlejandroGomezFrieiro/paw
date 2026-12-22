@@ -445,7 +445,8 @@ local record types is base.Types, schema.Types
     over_at: number
     clips: integer
     heard: boolean
-    quiet: {{number}}
+    silent: boolean
+    unheard: {{number}}
     sound: string
   end
 

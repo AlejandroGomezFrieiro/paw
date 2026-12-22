@@ -141,6 +141,7 @@ paw.chords
 paw.curves
 paw.nest
 paw.render
+paw.silences
 paw.freeze_block
 paw.freeze
 paw.onset_markers

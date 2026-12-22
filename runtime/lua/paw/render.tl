@@ -136,6 +136,13 @@ local record Span
   parts: {integer}
 end
 
+--- What waits for the providers: a render of a file, or a measurement of
+--- the sound.
+local enum Work
+  "render"
+  "measurement"
+end
+
 --- An extension that makes sound that a render needs, such as the singing
 --- of a vocal part (`paw.render.provide`). `ensure(span)` starts the work
 --- once, when the render gets ready. `pending(span)` is asked on each turn
@@ -182,6 +189,7 @@ end
 local record Wait
   span: Span
   skip: boolean
+  work: Work
   broken: {string: string}
   watch: Watch
   waiting: {Pending}
@@ -192,16 +200,8 @@ local record Wait
   cancel: function(self: Wait)
 end
 
---- A stretch where a heard part of a render stayed quiet while its clips
---- play notes: `from` and `to` in beats of the song.
-local record Silence
-  part: integer
-  from: number
-  to: number
-end
-
 local record M
-  type Silence = Silence
+  type Work = Work
   type Range = Range
   type Options = Options
   type Status = Status
@@ -411,22 +411,19 @@ local function failures(all: {string: {Pending}}, watch: Watch, span: Span): {Pe
   return out
 end
 
---- The message of a render that its providers stopped, and the needs that
---- failed as `render.failed` names them.
-local function refusal(failed: {Pending}): string, {kernel.NeedFailed}
+--- The message of the `work` that its providers stopped, and the needs that
+--- failed as `render.failed` names them. A measurement takes no
+--- `missing=skip`, so its message does not offer it.
+local function refusal(failed: {Pending}, work: Work): string, {kernel.NeedFailed}
   local first = failed[1]
   local more = #failed > 1 and string.format(", and %d more", #failed - 1) or ""
   local needs: {kernel.NeedFailed} = {}
   for i, p in ipairs(failed) do
     needs[i] = {what = p.what, why = p.why or "it failed", part = p.part}
   end
-  local without = #failed > 1 and "them" or "it"
+  local skip = work == "render" and ": missing=skip renders without " .. (#failed > 1 and "them" or "it") or ""
   local words = string.format(
-    "render not started: %s is not ready (%s)%s: missing=skip renders without %s",
-    first.what,
-    first.why or "it failed",
-    more,
-    without
+    "%s not started: %s is not ready (%s)%s%s", work, first.what, first.why or "it failed", more, skip
   )
   return words, needs
 end
@@ -475,48 +472,15 @@ local function name_of(path: string): string
   return tostring(path):match("([^/]+)$") or tostring(path)
 end
 
---- Whether a clip of part `part` that plays starts a note from beat
---- `from` up to `to`.
-local function starts_notes(part: integer, from: number, to: number): boolean
-  for _, clip in ipairs(api.clip_list(part, from, to)) do
-    if not clip.muted and clip.kind == "midi" then
-      local notes = api.clip_notes(clip.id, {from = from - clip.start, to = to - clip.start})
-      for _, note in ipairs(notes) do
-        local at = clip.start + note.start
-        if at >= from and at < to then
-          return true
-        end
-      end
-    end
-  end
-  return false
-end
-
---- Each stretch of a render or a measurement that started at beat `start`
---- where a heard part of `parts` stayed quiet for seconds, and a clip of
---- the part starts notes in it.
-function M.silences(parts: {types.PartPeak}, start: number): {Silence}
-  local out: {Silence} = {}
-  local zero = api.tempo_seconds(start or 0)
-  for _, p in ipairs(parts or {}) do
-    for _, quiet in ipairs(p.heard and p.clips > 0 and p.quiet or {}) do
-      local from, to = api.tempo_beat(zero + quiet[1]), api.tempo_beat(zero + quiet[2])
-      if starts_notes(p.id, from, to) then
-        out[#out + 1] = {part = p.id, from = from, to = to}
-      end
-    end
-  end
-  return out
-end
-
 --- Wait on this thread until the providers have the sound of a render
 --- with the options `opts`, for a render in the foreground and a
 --- measurement that waits. The time passes by the schedule clock, and
 --- no timer and no key runs while it waits: the render plays the project
 --- of the command that asked for it, and the undo step of the command
 --- stays one step. An error says what is not ready.
---- `paw.render.when_ready` waits on a timer.
-function M.ready(opts: types.RenderOptions)
+--- `paw.render.when_ready` waits on a timer. `work` is what waits, for the
+--- words of the error: a render when not given.
+function M.ready(opts: types.RenderOptions, work?: Work)
   if #provider_names() == 0 then
     return
   end
@@ -529,7 +493,7 @@ function M.ready(opts: types.RenderOptions)
       warn_left_out(failed)
       return
     elseif state == "refused" then
-      error((refusal(failed)), 0)
+      error((refusal(failed, work or "render")), 0)
     end
     api.wait(10, false)
   end
@@ -556,7 +520,7 @@ local function look_at(w: Wait)
   if state == "ready" then
     w.done(nil, nil, failed)
   else
-    w.done(refusal(failed))
+    w.done(refusal(failed, w.work))
   end
 end
 
@@ -567,12 +531,15 @@ end
 --- `render.failed` does. With no provider, `done` runs at once. Gives the
 --- wait: `wait:cancel()` stops it.
 function M.when_ready(
-  opts: types.RenderOptions, done: function(message: string, needs?: {kernel.NeedFailed}, skipped?: {Pending})
+  opts: types.RenderOptions,
+  done: function(message: string, needs?: {kernel.NeedFailed}, skipped?: {Pending}),
+  work?: Work
 ): Wait
   local span = span_of(opts)
   local w: Wait = {
     span = span,
     skip = opts.missing == "skip",
+    work = work or "render",
     broken = ensure_all(span),
     watch = {keys = {}, since = {}, now = api.now, told = {}},
     waiting = {},
@@ -1031,15 +998,26 @@ local function next_in_queue()
   end
 end
 
+--- What to do about a file of the render `info` whose peak is over full
+--- scale, in parentheses: a program that plays the file clips it. Empty
+--- for a file under full scale, and for a file of 32-bit float, which
+--- keeps such peaks.
+function M.clip_words(info: types.RenderResult): string
+  if (info.peak or 0) <= 1 or info.bits == 32 then
+    return ""
+  end
+  return info.format == "WAV" and " (clips: bits=32 keeps the peaks, or lower the master)"
+    or " (clips: normalize=-1 or a lower master stops it)"
+end
+
 --- Say what a render came to. The peak has its sign (`+6.2 dB` is over
---- full scale) and a peak over it is a warning, as it clips.
+--- full scale) and a peak that the file clips is a warning.
 local function notify_rendered(path: string, info: types.RenderResult, more: string)
   local peak = 20 * math.log10(math.max(info.peak, 1e-6))
+  local clips = M.clip_words(info)
   paw.notify(
-    string.format(
-      "rendered %s: %.1f s, peak %+.1f dB%s%s", name_of(path), info.seconds, peak, more, peak > 0 and " (clips)" or ""
-    ),
-    peak > 0 and "warn" or "info"
+    string.format("rendered %s: %.1f s, peak %+.1f dB%s%s", name_of(path), info.seconds, peak, more, clips),
+    clips ~= "" and "warn" or "info"
   )
 end
 

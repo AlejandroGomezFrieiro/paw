@@ -544,13 +544,15 @@ test(
     paw.flush()
     -- The messages after the last one before the render: the list holds
     -- 500 messages at most, so a count would not do.
-    local said = false
+    local said
     for i = #paw.ui.messages(), 1, -1 do
       local m = paw.ui.messages()[i]
       if m == last then break end
-      if m.text:find("stopped during the render", 1, true) then said = true end
+      if m.text:find("stopped during the render", 1, true) then said = m.text end
     end
-    eq(said, true, "the render says what it left out")
+    local named = api.device_get(fx.id).name .. " on " .. paw.parts()[1].name .. " stopped during the render"
+    eq(said and said:find(named, 1, true) ~= nil, true, "the render names the plugin and its part: " .. tostring(said))
+    eq(said:find("so the file lacks it from there on: export again", 1, true) ~= nil, true, said)
 
     api.device_call(helper.id, "sandbox.hang", "0")
     api.device_call(helper.id, "sandbox.deadline", "0")

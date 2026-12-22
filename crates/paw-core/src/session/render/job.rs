@@ -134,6 +134,14 @@ impl Job {
         &mut self.waits
     }
 
+    /// End the preparation of a render that was cancelled: it does not wait
+    /// for the devices that still load.
+    pub(super) fn stop_preparing(&mut self) {
+        if self.progress.cancelled() {
+            self.waits.stop_preparing();
+        }
+    }
+
     /// Give the end of the render to `owner` in place of the user.
     pub(super) fn set_owner(&mut self, owner: Owner) {
         self.owner = Some(owner);

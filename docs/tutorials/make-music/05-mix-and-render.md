@@ -81,7 +81,7 @@ render the song to a WAV file and an MP3 file, and listen to the file.
      `my-song/renders`.
    - The status line shows the progress. Then paw says
      `wrote renders/my-song.wav`, with the length and the peak level.
-   - If the message ends with `(clips)`, the mix is too loud. Lower the
+   - If the message says `(clips: ...)`, the mix is too loud. Lower the
      faders and export again.
 3. Type `:export my-song.mp3` and press Enter.
    - paw writes the MP3 file with `ffmpeg`, which the package of paw

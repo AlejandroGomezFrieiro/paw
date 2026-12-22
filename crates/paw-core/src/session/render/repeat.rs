@@ -3,8 +3,11 @@
 //! plays at random or was not ready: the session names the parts whose
 //! sound changed, so that the user knows which file to trust.
 
+use std::collections::{BTreeMap, HashMap};
+
 use serde_json::Value;
 
+use super::words::LONG_SETTLE;
 use super::{RenderOpts, Returns, Tap};
 use crate::model::Id;
 
@@ -47,13 +50,31 @@ impl From<&RenderOpts> for SpanKey {
 }
 
 /// What of the project a render plays, beside its options: the count of
-/// changes of the project, and a hash of the states that its plugins gave
+/// changes of the project, and a hash of the state that each plugin gave
 /// last. A state that a person set in the window of a plugin is no change
-/// of the project.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+/// of the project. A restless plugin, which gives another state at each
+/// read, has no hash: its state tells of no change.
+#[derive(Clone, Default)]
 pub(crate) struct Played {
     pub(crate) changes: u64,
-    pub(crate) states: u64,
+    pub(crate) states: BTreeMap<Id, Option<u64>>,
+}
+
+impl Played {
+    /// Take out the hash of each device whose state differs in `again`,
+    /// the same states read again with no edit between.
+    pub(crate) fn drop_restless(&mut self, again: &Played) {
+        for (id, state) in &mut self.states {
+            if again.states.get(id) != Some(&*state) {
+                *state = None;
+            }
+        }
+    }
+
+    fn same_states(&self, other: &Played) -> bool {
+        let same = |(a, b): (&Option<u64>, &Option<u64>)| a.is_none() || b.is_none() || a == b;
+        self.states.keys().eq(other.states.keys()) && self.states.values().zip(other.states.values()).all(same)
+    }
 }
 
 /// The sound of each part, by its id.
@@ -68,16 +89,35 @@ pub(crate) struct Repeats {
     /// What the renders of `last` played.
     played: Played,
     last: Vec<(SpanKey, Sounds)>,
+    /// The longest wait in seconds, of [`LONG_SETTLE`] or more, that did
+    /// not make a device ready.
+    in_vain: HashMap<Id, f64>,
 }
 
 impl Repeats {
     /// A render of a file with the key `key` starts, and plays `played`.
     pub(crate) fn start(&mut self, played: Played, key: SpanKey) {
-        if self.played != played {
+        if self.played.changes != played.changes || !self.played.same_states(&played) {
             self.last.clear();
-            self.played = played;
         }
+        self.played = played;
         self.running = Some(key);
+    }
+
+    /// Whether `played` differs from what the renders before played only
+    /// in the states of the plugins.
+    pub(crate) fn only_states_differ(&self, played: &Played) -> bool {
+        !self.last.is_empty() && self.played.changes == played.changes && !self.played.same_states(played)
+    }
+
+    /// Device `id` was still busy after a wait of `seconds`. Gives the
+    /// longest wait that did not help, when it was long enough to say so.
+    pub(crate) fn waited(&mut self, id: Id, seconds: f64) -> Option<f64> {
+        if seconds >= LONG_SETTLE {
+            let longest = self.in_vain.entry(id).or_default();
+            *longest = longest.max(seconds);
+        }
+        self.in_vain.get(&id).copied()
     }
 
     /// What a render plays changed, and the project does not tell it: a
@@ -87,6 +127,7 @@ impl Repeats {
     pub(crate) fn forget(&mut self) {
         self.running = None;
         self.last.clear();
+        self.in_vain.clear();
     }
 
     /// The render that ran ended with the result `info`, or failed (None).
@@ -133,7 +174,7 @@ mod tests {
     fn a_part_did_not_repeat_only_against_a_render_of_the_same_sound_with_no_change_between() {
         let mix = || RenderOpts { end: Some(4.0), ..Default::default() };
         let stem = |part| RenderOpts { parts: vec![part], ..mix() };
-        let played = |changes, states| Played { changes, states };
+        let played = |changes, state| Played { changes, states: [(1, Some(state))].into() };
         let rows: [(&str, Played, RenderOpts, &str, &[Id]); 13] = [
             ("the first mix", played(1, 0), mix(), "a", &[]),
             ("the first stem", played(1, 0), stem(7), "b", &[]),
@@ -151,9 +192,30 @@ mod tests {
         ];
         let mut repeats = Repeats::default();
         for (what, played, opts, sound, changed) in rows {
+            let changes = played.changes;
             repeats.start(played, SpanKey::from(&opts));
             let info = json!({ "parts": [{ "id": 7, "sound": sound }] });
-            assert_eq!(repeats.end(Some(&info), played.changes), changed, "{what}");
+            assert_eq!(repeats.end(Some(&info), changes), changed, "{what}");
+        }
+    }
+
+    #[test]
+    fn a_change_during_a_render_or_of_what_it_plays_compares_nothing() {
+        type Change = fn(&mut Repeats) -> u64;
+        let rows: [(&str, Change, &[Id]); 3] = [
+            ("nothing changed", |_| 1, &[7]),
+            ("an edit during the render", |_| 2, &[]),
+            ("another project opened", |repeats| { repeats.forget(); 1 }, &[]),
+        ];
+        for (what, change, changed) in rows {
+            let mut repeats = Repeats::default();
+            let sounds = |sound| json!({ "parts": [{ "id": 7, "sound": sound }] });
+            let played = || Played { changes: 1, ..Default::default() };
+            repeats.start(played(), SpanKey::from(&RenderOpts::default()));
+            repeats.end(Some(&sounds("a")), 1);
+            repeats.start(played(), SpanKey::from(&RenderOpts::default()));
+            let changes = change(&mut repeats);
+            assert_eq!(repeats.end(Some(&sounds("b")), changes), changed, "{what}");
         }
     }
 }
