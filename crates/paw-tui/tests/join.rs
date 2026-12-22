@@ -119,7 +119,9 @@ fn a_second_paw_on_an_open_project_joins_it_as_a_seat_and_acts_on_changes_when_i
     // Coming back to the terminal asks at once: `y` answers, it does not
     // only bring the question up.
     master.write_all(b"\x1b[I").unwrap();
-    wait_for(&mut c, "the question", "return paw.external.asking()", |v| *v == json!(true));
+    wait_for(&mut c, "the question on the screen", "return paw.external.asking()", |v| {
+        *v == json!(true) && String::from_utf8_lossy(&shown.lock().unwrap()).contains("read again?")
+    });
     master.write_all(b"y").unwrap();
     wait_for(&mut c, "the file read again", read, |v| *v == json!(true));
     assert_eq!(
