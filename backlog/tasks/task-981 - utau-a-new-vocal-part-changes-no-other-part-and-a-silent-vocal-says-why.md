@@ -1,10 +1,10 @@
 ---
 id: TASK-981
 title: 'utau: a new vocal part changes no other part, and a silent vocal says why'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-21T21:59:00Z'
-updated_date: '2026-12-22T07:18:00Z'
+updated_date: '2026-12-22T07:25:00Z'
 labels:
   - bug
   - agent:builder

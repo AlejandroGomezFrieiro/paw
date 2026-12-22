@@ -1,10 +1,10 @@
 ---
 id: TASK-991
 title: Renders do what the window shows, and name only true silences
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22T00:01:00Z'
-updated_date: '2026-12-22T02:09:00Z'
+updated_date: '2026-12-22T07:25:00Z'
 labels:
   - bug
   - agent:builder
