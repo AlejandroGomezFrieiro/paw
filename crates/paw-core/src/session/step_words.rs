@@ -624,7 +624,7 @@ mod tests {
         type Edit = fn(&mut Note);
         let rows: [(&str, Edit, &str); 3] = [
             ("a move", |note| note.pitch += 12, "moved 6 notes up 12 semitones in 3 clips"),
-            ("no one amount", |note| note.pitch += u8::from(note.start > 0.0), "changed 3 notes in 3 clips"),
+            ("no one amount", |note| note.pitch += 1 + u8::from(note.start > 0.0), "changed 6 notes in 3 clips"),
             ("new notes for old", |note| note.id += 100, "added 6 notes to 3 clips and removed 6"),
         ];
         for (what, edit, want) in rows {
@@ -728,7 +728,7 @@ mod tests {
         let was: Notes = (1..=3).map(|id| note(id, f64::from(u32::try_from(id).unwrap_or(0)))).collect();
         for (what, edit, want) in rows {
             let now: Notes = was.iter().cloned().enumerate().map(|(at, mut n)| { edit(at, &mut n); n }).collect();
-            let words = NoteShift::shared(&was, &now, 3).map(|shift| shift.words("3 notes", "riff"));
+            let words = NoteShift::shared(&was, &now, 3).map(|shift| shift.words("3 notes of riff"));
             assert_eq!(words.as_deref(), want, "{what}");
         }
     }
