@@ -65,6 +65,14 @@ static class Export
         return new() { path };
     }
 
+    /// <summary>A singer that is not installed here. It keeps its id, so the saved project still names it:
+    /// OpenUtau's own missing singer has none, and its writers save the id.</summary>
+    sealed class MissingSinger(string id) : USinger
+    {
+        public override string Id => id;
+        public override string Name => id;
+    }
+
     static string Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
     static int Int(JsonElement e, string name, int def = 0) =>
@@ -88,7 +96,7 @@ static class Export
             var track = new UTrack(project) { TrackName = Str(jt, "name"), TrackNo = project.tracks.Count };
             string singerId = Str(jt, "singer");
             if (singerId.Length > 0)
-                track.Singer = SingerManager.Inst.Singers.TryGetValue(singerId, out var s) ? s : USinger.CreateMissing(singerId);
+                track.Singer = SingerManager.Inst.Singers.TryGetValue(singerId, out var s) ? s : new MissingSinger(singerId);
             var factory = Str(jt, "phonemizer") is { Length: > 0 } ph ? PhonemizerFactory.Get(ph) : null;
             factory ??= ProjectMirror.DefaultPhonemizerFor(track.Singer);
             if (factory != null) track.Phonemizer = factory.Create();

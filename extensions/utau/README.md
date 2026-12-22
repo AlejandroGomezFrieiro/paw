@@ -253,7 +253,7 @@ notes`, and one `u` takes all of it back.
 | Command | Effect |
 | --- | --- |
 | `utau.export <file> [all=1] [clip=1]` | writes the vocal part (with `all=1` every vocal part, with `clip=1` the clip under the cursor) to the `.ustx` of OpenUtau, the `.ust` of UTAU, or MIDI with lyrics (`.mid`), by the extension of the file. A `.ust` holds one part, and more parts go to `name-2.ust` and on |
-| `utau.openutau` | writes the vocal parts to `<project>.ustx` beside the project file (`~/.local/share/paw/utau/openutau/` for a project that is not saved), and starts OpenUtau on it, using `paw.opt.utau_openutau`, else `$PAW_UTAU_OPENUTAU`, else `OpenUtau` |
+| `utau.openutau` | writes the vocal parts to a `.ustx` file in the project folder, with the name of the folder (`song/song.ustx` for the project `song`), and starts OpenUtau on it. For a project that is not saved, the file goes to `~/.local/share/paw/utau/openutau/`. paw takes the program from `paw.opt.utau_openutau`, else `$PAW_UTAU_OPENUTAU`, else `OpenUtau` |
 | `utau.freeze`, `utau.unfreeze` | renders the vocal part to audio on a part below it, "Vocal (frozen)", mutes the vocal part and stops its voice. `utau.unfreeze` sings it again and removes the audio |
 | `utau.singer_save <name>`, `utau.singer_preset [name]`, `utau.singer_delete <name>` | saves the voice of the part as a singer preset, gives a part a preset (with no name, from a list), or deletes a preset |
 | `utau.install <archive or folder>`, `utau.singers` | installs a voicebank (zip, rar, 7z, uar, a folder), a Vogen singer (`.vogeon`) or a dependency package (`.oudep`). `utau.singers` lists the installed singers, so that you can choose one for the part |

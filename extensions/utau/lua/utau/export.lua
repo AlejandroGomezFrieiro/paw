@@ -92,7 +92,7 @@ function M.write(path, opts)
   local ext = (path:match("%.(%w+)$") or ""):lower()
   if not M.FORMATS[ext] then error("export to .ustx, .ust or .mid, not `" .. path .. "`", 0) end
   local desc = M.describe(opts)
-  if #desc.parts == 0 then error("no vocal part to export", 0) end
+  if #desc.tracks == 0 then error("no vocal part to export", 0) end
   local made, why = paw.fs.ensure_dir(paw.util.dirname(path))
   if not made then error(why, 0) end
   local input = engine.tmp(".json")
@@ -119,13 +119,15 @@ end
 
 -- Opening in OpenUtau -------------------------------------------------------------
 
---- Where `open` writes: beside the project file, named after it; in the
---- program's data directory for a project that is not saved yet.
+--- Where `open` writes: in the project folder, beside `project.toml` and
+--- named after the folder; in the program's data directory for a project
+--- that is not saved yet.
 function M.open_path()
   local project = api.project_get()
   local dir, stem
   if project.path and project.path ~= "" then
-    dir, stem = project.path:match("^(.*)/([^/]-)%.?[^./]*$")
+    dir = paw.fs.project_folder(project.path)
+    stem = dir:match("[^/]+$")
   end
   if not dir or dir == "" then
     dir = api.env().data_dir .. "/utau/openutau"
@@ -148,7 +150,7 @@ function M.open_command(path)
   return argv
 end
 
---- Export the vocal parts to a `.ustx` beside the project and start
+--- Export the vocal parts to a `.ustx` in the project folder and start
 --- OpenUtau on it, unless `opts.dry`. Returns the file and the command.
 function M.open(opts)
   opts = opts or {}

@@ -68,7 +68,7 @@ static class Convert
         for (int ti = 0; ti < p.tracks.Count; ti++)
         {
             var tr = p.tracks[ti];
-            sb.Append("    { name = ").Append(S(tr.TrackName)).Append(", singer = ").Append(S(tr.Singer?.Id ?? ""))
+            sb.Append("    { name = ").Append(S(tr.TrackName)).Append(", singer = ").Append(S(tr.Singer?.Id ?? tr.Singer?.Name ?? ""))
               .Append(", phonemizer = ").Append(S(tr.Phonemizer?.GetType().FullName ?? ""))
               .Append(", renderer = ").Append(S(tr.RendererSettings?.renderer ?? ""))
               .Append(", mute = ").Append(tr.Mute ? "true" : "false").Append(",\n      parts = {\n");

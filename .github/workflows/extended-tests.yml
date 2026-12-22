@@ -20,7 +20,9 @@ jobs:
   # `serial` runs one part at a time, and the pass `shuffle` runs 2 parts at
   # a time in a new order. The pass `grouped` also shuffles, and puts the
   # small parts in groups that share a paw (PAW_TEST_GROUPS=1): it guards
-  # that no test file depends on the part before it.
+  # that no test file depends on the part before it. `serial` also has the
+  # singing engine, so it runs the tests of utau that need it; the other
+  # passes report them as skipped.
   lua:
     name: Lua suite (release, ${{ matrix.order }})
     runs-on: ubuntu-24.04
@@ -56,6 +58,10 @@ jobs:
           fi
           if [[ "$ORDER" == grouped ]]; then
             export PAW_TEST_GROUPS=1
+          fi
+          if [[ "$ORDER" == serial ]]; then
+            nix build .#utau-engine -o target/utau-engine
+            export PAW_UTAU_ENGINE="$PWD/target/utau-engine/bin/paw-utau-engine"
           fi
           nix develop -c sh tools/ci-lua.sh release "${args[@]}"
       # upload-artifact v6
