@@ -86,10 +86,11 @@ function M.refresh(device)
 end
 
 --- What the last look of the device found, once: `{ changed, file, error,
---- kept }`. These are how many files changed, the first, why the new
---- instrument is not played (then the one before it plays on), and the
+--- kept, waits }`. These are how many files changed, the first, why the new
+--- instrument is not played (then the one before it plays on), the
 --- samples `{ count, file, why }` that keep their sound from before, because
---- the changed file cannot play. `{ looks = true }` while the look runs, and nil
+--- the changed file cannot play, and whether the new instrument plays only
+--- after a held note ends. `{ looks = true }` while the look runs, and nil
 --- when no file changed.
 function M.refreshed(device)
   local ok, text = pcall(api.device_call, device, "refreshed")

@@ -388,6 +388,37 @@ fn a_look_waits_for_the_disk_beside_the_notes_and_cuts_none() {
 }
 
 #[test]
+fn an_instrument_that_changed_often_under_held_notes_says_that_it_waits_for_one_to_end() {
+    let dir = fixtures("often");
+    let main = dir.join("loop.sfz");
+    let text = std::fs::read_to_string(&main).unwrap();
+    let p = Plugin::new();
+    assert!(p.load(&main));
+    unsafe { assert!((*p.0).activate.unwrap()(p.0, 48000.0, 1, 4800)) };
+    let mut size = text.len();
+    let mut waits = || {
+        size += 1;
+        std::fs::write(&main, format!("{text:<size$}")).unwrap();
+        let told = look(&p);
+        assert_eq!((told["changed"].as_u64(), told["error"].is_null()), (Some(1), true), "{told}");
+        told["waits"] == true
+    };
+    let held: Vec<bool> = (0..4)
+        .map(|_| {
+            let (w0, w1) = note_on(69, 0xC000, 0, 0);
+            p.process(480, &[(0, w0, w1)]);
+            waits()
+        })
+        .collect();
+    assert_eq!(held, [false, false, false, true], "the fifth program has no room");
+    let (w0, w1) = note_off(69);
+    p.process(48000, &[(0, w0, w1)]);
+    p.process(480, &[]);
+    assert!(!waits(), "the notes ended");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn a_sample_that_is_half_written_leaves_the_sound_from_before() {
     let dir = fixtures("half");
     let main = two_samples(&dir);

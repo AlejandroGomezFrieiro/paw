@@ -858,6 +858,13 @@ impl Session {
         }
     }
 
+    /// Device `id` plays something else, and the project does not tell it.
+    pub(crate) fn device_sound_changed(&mut self, id: Id) -> Result<()> {
+        self.doc.project.device(id).with_context(|| format!("no device {id}"))?;
+        self.repeats.forget();
+        Ok(())
+    }
+
     pub(crate) fn device_call(&mut self, id: Id, method: &str, data: &[u8]) -> Result<Vec<u8>> {
         self.flush();
         // A test's command for a device that loads does not wait for it.

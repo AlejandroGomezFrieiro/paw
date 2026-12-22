@@ -422,6 +422,57 @@ test("sampler: a sampler that is ready after an undo leaves the redo", function(
   end)
 end)
 
+test("sampler: a generated map follows a file that was given before the sampler ran, in the same undo step", function()
+  return held(function(_, add)
+    paw.ext.load("extensions/articulations")
+    local art = require("articulations")
+    local dir = T.scratch_dir("follow")
+    local function instrument(name, second)
+      T.write_file(
+        dir .. "/" .. name .. ".sfz",
+        "<global> sw_lokey=24 sw_hikey=25 sw_default=24 lokey=48 hikey=96\n"
+          .. "<group> sw_last=24 sw_label=Sustain <region> sample=*sine\n"
+          .. ("<group> sw_last=25 sw_label=%s <region> sample=*sine\n"):format(second)
+      )
+      return dir .. "/" .. name .. ".sfz"
+    end
+    local first, second = instrument("Aone", "Staccato"), instrument("Btwo", "Tremolo")
+    local device = add("basic.sfz")
+    released(device)
+    local part = paw.parts()[#paw.parts()]
+    paw.cursor.set_part(part)
+    paw.ui.focus("arrange")
+    T.keys(":sampler.load " .. first .. "<CR>:art.generate device<CR>")
+    local function map() return (art.map_of(part.id) or {}).name end
+    eq(map(), "Aone", "the map of the first instrument")
+    local function give()
+      api.undo_checkpoint()
+      api.device_restart(device)
+      eq(api.device_get(device).status, "loading", "the sampler starts again")
+      T.keys(":sampler.load " .. second .. "<CR>")
+      api.device_call(device, "sandbox.hold")
+      T.settle()
+      eq(map(), "Aone", "the sampler does not run yet")
+    end
+
+    give()
+    eq(released(device), "Btwo", "it loads the file")
+    T.settle()
+    eq(map(), "Btwo", "the map follows")
+    T.keys("u")
+    T.settle()
+    eq({ map(), sampler.describe(running(device)).name }, { "Aone", "Aone" }, "one u takes both back")
+
+    give()
+    T.keys("u")
+    released(device)
+    T.settle()
+    eq(map(), "Aone", "a step that was undone gets no map")
+    T.keys("<C-r>")
+    eq(sampler.describe(running(device)).name, "Btwo", "and its redo stays")
+  end)
+end)
+
 test("sampler: an instrument file that is gone at open fails the device until it is back", function()
   local part, device = sampler_part("basic.sfz")
   if not part then return device end
@@ -577,6 +628,30 @@ test("sampler: a project whose instrument lacks a sample says so at open, and an
   said = said_since(from)
   eq(#paw.parts(), parts + 1, said)
   eq(said:find(sentence .. ": the render plays the rest", 1, true) ~= nil, true, said)
+end)
+
+test("sampler: a changed sample does not make the part one that plays at random in the next export", function()
+  local part, device = sampler_part("basic.sfz")
+  if not part then return device end
+  local dir = T.scratch_dir("louder")
+  local function write(volume) T.write_file(dir .. "/tone.sfz", "<region> sample=*sine volume=" .. volume .. "\n") end
+  write("-6")
+  sampler.load(device, dir .. "/tone.sfz")
+  part:add_clip({ start = 0, length = 2, notes = { { pitch = 60, start = 0, length = 1, velocity = 127 } } })
+  local function export()
+    local before = paw.export.last()
+    T.keys(":export! " .. dir .. "/tone.wav channels=stereo<CR>")
+    T.until_(function() return paw.export.last() ~= before end, "the export to end")
+    return paw.export.last()
+  end
+  local first = export()
+  write("-18")
+  local from = T.message_mark()
+  paw.emit(paw.ui.desktop_focus, { focused = true })
+  T.advance_until(function() return said_since(from):find("read again", 1, true) end, "the look to end", 10000)
+  local second = export()
+  eq(second.results[1].peak < first.results[1].peak / 2, true, "the export has the new sound")
+  eq(second.message:find("sounds different", 1, true), nil, second.message)
 end)
 
 test("sampler: an instrument whose files changed is read again at the focus, at play and at :sampler.info", function()

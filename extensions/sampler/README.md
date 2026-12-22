@@ -109,7 +109,10 @@ Run `paw-sampler describe file.sfz`, which prints the description as JSON.
 - The look runs beside your work: the keys, the start of the song and the
   sound do not wait for it, also when the disk is slow. A note that sounds ends
   with the sound that it began with, and the notes after the read play the new
-  files. The controllers, the pedal and the keyswitch stay as they are.
+  files. The controllers, the pedal and the keyswitch stay as they are. If you
+  hold notes through several changes, the message can say `read again, and plays
+  when a held note ends`: the sampler plays at most four versions of an
+  instrument at once.
 - A changed sample that does not decode, or that is shorter than its header
   says, does not replace the one before. Another program may still write it.
   The message names the file, and the next look tries it again when it changed.
@@ -176,9 +179,12 @@ look also reads the instrument again.
 
 `paw.api.device_call(device, "refreshed")` returns `{ looks: true }` until the
 look ends, and then, once, what it found: null when no file changed, else
-`{ changed, file, error, kept }`. `changed` is how many files changed and `file`
+`{ changed, file, error, kept, waits }`. `changed` is how many files changed and `file`
 the first of them. `error` is why the changed instrument is not played. `kept` is
 `{ count, file, why }` for the samples that keep their sound from before.
+`waits` is true when the new instrument plays only after a held note ends. After
+a change, call `paw.api.device_sound_changed(device)`, or the next export can
+name the part as one that plays at random.
 
 The plugin also answers `missing-files` with the field `missing`.
 

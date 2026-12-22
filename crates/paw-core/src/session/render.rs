@@ -1204,7 +1204,7 @@ mod tests {
     #[test]
     fn a_render_that_sounds_different_after_a_change_outside_the_project_blames_no_plugin() {
         type Change = fn(&mut Setup);
-        let rows: [(&str, Change); 5] = [
+        let rows: [(&str, Change); 6] = [
             ("a new sound in the window of the plugin, which marks nothing", |s| {
                 let mut held = s.values.knobs.held();
                 held.level = 200;
@@ -1221,6 +1221,10 @@ mod tests {
             ("a file read again", |s| {
                 s.values.knobs.held().file = 30;
                 s.session.play_new_files(&[]);
+            }),
+            ("a device whose extension says that it plays something else", |s| {
+                s.values.knobs.held().file = 30;
+                s.session.device_sound_changed(s.id).unwrap();
             }),
         ];
         for (what, change) in rows {

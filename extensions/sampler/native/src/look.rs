@@ -10,7 +10,8 @@ use crate::formats;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::thread::JoinHandle;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::task::Poll;
 
 /// What a look found: files that changed, and the instrument read again.
 pub struct Found {
@@ -22,10 +23,13 @@ pub struct Found {
     pub outcome: Result<(Program, Store), (FormatError, Vec<Seen>)>,
 }
 
-/// A look that runs, or that ended and was not taken yet.
+/// A look that runs, or that ended and was not taken yet. A look that is
+/// dropped ends by itself, soon: nobody waits for it, because one call to a
+/// disk can take many seconds. It uses only what it owns, and the library
+/// of the plugin stays in memory for its code (`build.rs`).
 pub struct Look {
     stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<Option<Found>>>,
+    found: Receiver<Option<Found>>,
 }
 
 impl Look {
@@ -33,35 +37,29 @@ impl Look {
     /// one of them changed. `store` has the samples of the last read.
     pub fn start(path: PathBuf, files: Arc<Vec<Seen>>, store: Arc<Store>) -> std::io::Result<Look> {
         let stop = Arc::new(AtomicBool::new(false));
-        let thread = std::thread::Builder::new().name("paw-sampler-look".into()).spawn({
+        let (tell, found) = channel();
+        std::thread::Builder::new().name("paw-sampler-look".into()).spawn({
             let stop = stop.clone();
-            move || look(&path, &files, store, &stop)
+            move || {
+                _ = tell.send(look(&path, &files, store, &stop));
+            }
         })?;
-        Ok(Look { stop, thread: Some(thread) })
+        Ok(Look { stop, found })
     }
 
-    pub fn has_ended(&self) -> bool {
-        self.thread.as_ref().is_none_or(JoinHandle::is_finished)
-    }
-
-    /// Lets the look end soon: nobody takes what it finds.
-    pub fn abandon(&self) {
-        self.stop.store(true, Relaxed);
-    }
-
-    /// What an ended look found, or none when no file changed.
-    pub fn take(mut self) -> Option<Found> {
-        self.thread.take()?.join().ok()?
+    /// What the look found, once: none when no file changed. Never waits.
+    pub fn poll(&self) -> Poll<Option<Found>> {
+        match self.found.try_recv() {
+            Ok(found) => Poll::Ready(found),
+            Err(TryRecvError::Empty) => Poll::Pending,
+            Err(TryRecvError::Disconnected) => Poll::Ready(None),
+        }
     }
 }
 
-/// The library of the plugin can go after the plugin: no thread outlives it.
 impl Drop for Look {
     fn drop(&mut self) {
-        self.abandon();
-        if let Some(thread) = self.thread.take() {
-            _ = thread.join();
-        }
+        self.stop.store(true, Relaxed);
     }
 }
 

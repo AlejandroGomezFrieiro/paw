@@ -52,6 +52,7 @@ local function part_name(device) return api.part_get(api.device_get(device).part
 
 --- Say what a look at the files of a sampler found.
 local function tell_refreshed(device, told)
+  api.device_sound_changed(device)
   paw.qf.changed("sampler")
   local more = told.changed > 1 and string.format(" and %d more files", told.changed - 1) or ""
   local said = string.format("%s: %s%s changed on the disk", part_name(device), paw.util.tilde(told.file), more)
@@ -64,8 +65,9 @@ local function tell_refreshed(device, told)
     wrong[1] = string.format("the sound from before plays for %s%s", paw.util.tilde(told.kept.why), others)
   end
   wrong[#wrong + 1] = sampler.trouble(sampler.known(device) or {})
-  if #wrong == 0 then return paw.notify(said .. ": read again") end
-  paw.notify(said .. ": read again; " .. table.concat(wrong, "; "), "warn")
+  said = said .. (told.waits and ": read again, and plays when a held note ends" or ": read again")
+  if #wrong == 0 then return paw.notify(said) end
+  paw.notify(said .. "; " .. table.concat(wrong, "; "), "warn")
 end
 
 --- How often paw asks a sampler whether its look ended, in milliseconds.

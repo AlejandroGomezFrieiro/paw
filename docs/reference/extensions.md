@@ -390,6 +390,9 @@ The core has parts that let an extension own a full feature, and the utau extens
 
 - `paw.api.device_call(device, method, data)` sends data to the `dev.call` of one device.
 - `paw.api.device_post(kind, topic, data)` sends data to every device of a kind, which means the devices that exist and each device made later. The devices of an offline render get it before their first block.
+- `paw.api.device_sound_changed(device)` tells paw that a device plays something
+  else with no edit of the project, for example because it read a file again.
+  Without it, the next render can name the part as one that plays at random.
 - Large data goes in files. A device maps a file with `dsp.map(path)`, and all the devices that map a file share it.
 
 ### Kinds of part

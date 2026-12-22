@@ -38,6 +38,7 @@ use std::path::Path;
 use std::ptr::{self, null, null_mut};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering::*};
+use std::task::Poll;
 
 pub const PLUGIN_ID: &CStr = c"dev.paw.sampler";
 
@@ -101,8 +102,6 @@ struct Main {
     files: Arc<Vec<Seen>>,
     /// The look for changed files that runs, or ended and was not taken.
     look: Option<Look>,
-    /// Looks at an instrument that another one replaced, until they end.
-    abandoned: Vec<Look>,
     active: bool,
 }
 
@@ -132,6 +131,9 @@ struct Plugin {
     /// Whether the program that waits is another instrument: the voices
     /// stop. Set after `incoming`.
     starts_fresh: AtomicBool,
+    /// Whether notes sound on each program that the engine has room for: a
+    /// program that comes now waits until those of one end.
+    is_full: AtomicBool,
     /// Programs the audio thread let go of, for the main thread to drop.
     retired: [Slot; 8],
 }
@@ -209,8 +211,8 @@ impl Plugin {
 
     /// Reads an instrument and makes it the one played.
     fn load(&self, path: &str) -> Result<(), FormatError> {
-        self.abandon_look();
         let main = self.main();
+        main.look = None;
         main.path = path.to_string();
         let seen = Seen::now(Path::new(path));
         match formats::read(Path::new(path)) {
@@ -229,8 +231,8 @@ impl Plugin {
 
     /// Plays no instrument, as a plugin that was just made.
     fn unload(&self) {
-        self.abandon_look();
         let main = self.main();
+        main.look = None;
         main.path.clear();
         main.files = Arc::default();
         main.program = None;
@@ -238,20 +240,10 @@ impl Plugin {
         self.starts_fresh.store(true, Release);
     }
 
-    /// Lets the look of the instrument that goes away end by itself.
-    fn abandon_look(&self) {
-        let main = self.main();
-        if let Some(look) = main.look.take() {
-            look.abandon();
-            main.abandoned.push(look);
-        }
-    }
-
     /// Starts a look for files of the instrument that changed, when none
     /// runs. Returns at once, with whether there is one to wait for.
     fn refresh(&self) -> bool {
         let main = self.main();
-        main.abandoned.retain(|look| !look.has_ended());
         if main.look.is_none() && !main.files.is_empty() {
             main.look = Look::start(main.path.clone().into(), main.files.clone(), main.store.clone())
                 .inspect_err(|e| self.log_error(&format!("cannot look for changed files: {e}")))
@@ -263,15 +255,20 @@ impl Plugin {
     /// Takes what the last look found, and plays the instrument that it
     /// read. When the changed file cannot be read, the program that plays
     /// stays, until a file changes again. `{ "looks": true }` while the
-    /// look runs, and null when no file changed.
+    /// look runs, and null when no file changed. `waits` is true when the
+    /// new program plays only after notes that sound end.
     fn refreshed(&self) -> serde_json::Value {
         let main = self.main();
-        if main.look.as_ref().is_some_and(|look| !look.has_ended()) {
-            return serde_json::json!({ "looks": true });
-        }
-        let Some(Found { changed, first, outcome }) = main.look.take().and_then(Look::take) else {
+        let found = match main.look.as_ref().map(Look::poll) {
+            Some(Poll::Pending) => return serde_json::json!({ "looks": true }),
+            Some(Poll::Ready(found)) => found,
+            None => None,
+        };
+        main.look = None;
+        let Some(Found { changed, first, outcome }) = found else {
             return serde_json::Value::Null;
         };
+        let waits = outcome.is_ok() && self.is_full.load(Acquire);
         let (error, kept) = match outcome {
             Ok((program, store)) => {
                 let kept = describe::first_of(&program.refused);
@@ -284,7 +281,13 @@ impl Plugin {
                 (Some(e.to_string()), serde_json::Value::Null)
             }
         };
-        serde_json::json!({ "changed": changed, "file": first.to_string_lossy(), "error": error, "kept": kept })
+        serde_json::json!({
+            "changed": changed,
+            "file": first.to_string_lossy(),
+            "error": error,
+            "kept": kept,
+            "waits": waits,
+        })
     }
 
     /// Makes a program the one played, and tells the host its key names.
@@ -400,6 +403,7 @@ unsafe extern "C" fn deactivate(plugin: *const clap_plugin) {
     // `plugin_data` points at the boxed `Plugin` until `destroy`.
     let p = unsafe { this(plugin) };
     p.main().active = false;
+    p.is_full.store(false, Release);
     *p.engine() = None;
     drop(take_slot(&p.incoming));
     p.collect();
@@ -429,6 +433,7 @@ unsafe extern "C" fn process(plugin: *const clap_plugin, process: *const clap_pr
 
         p.take_incoming(engine);
         p.retire(engine);
+        p.is_full.store(!engine.has_room(), Release);
         engine.settings = params::settings_from(&p.values);
 
         let frames = process.frames_count as usize;
@@ -942,13 +947,13 @@ unsafe extern "C" fn factory_create(_: *const clap_plugin_factory, host: *const 
             names: Vec::new(),
             files: Arc::default(),
             look: None,
-            abandoned: Vec::new(),
             active: false,
         }),
         engine: UnsafeCell::new(None),
         values: params::PARAMS.iter().map(|p| AtomicU64::new(p.default.to_bits())).collect(),
         incoming: AtomicPtr::new(null_mut()),
         starts_fresh: AtomicBool::new(false),
+        is_full: AtomicBool::new(false),
         retired: Default::default(),
     });
     let plugin = Box::into_raw(plugin);

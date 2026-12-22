@@ -270,6 +270,11 @@ functions! {
         let data = data.map(|d| d.0).unwrap_or_default();
         sh.session.borrow_mut().device_call(id, &method, &data).lua().map(Bytes)
     }
+    /// Say that a device plays something else with no edit of the project,
+    /// for example because it read a file again. The next render of a part
+    /// is not compared with the one before, which it would else name as a
+    /// part that plays at random.
+    fn device_sound_changed(_, sh, id: Id) -> () { sh.session.borrow_mut().device_sound_changed(id).lua() }
     /// Data for all devices of a kind, now and in the future (also the devices
     /// of a render). nil removes the topic. Returns `{ { device, error } }` for
     /// the devices that refused it.
