@@ -132,6 +132,7 @@ impl Session {
             tail: 0.0,
             bits: 32,
             tap: Some(super::render::Tap::Groups),
+            missing: super::Missing::Tell,
             ..RenderOpts::default()
         };
         self.clip_jobs.glue(part, picked, &self.doc.project, Glue { project, opts, file });

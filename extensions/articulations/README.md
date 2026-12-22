@@ -48,6 +48,13 @@ paw.ext.load("/path/to/paw/extensions/articulations")
 4. To change names or controllers, edit the `.art.toml` file. paw reads it
    again.
 
+When you load another instrument into the sampler of the part
+(`:sampler.load`), a map that was made in this way changes with it, in the
+same undo step. The part gets the map that names the new instrument, or a new
+one, and an instrument that needs no map takes the map away. paw doesn't
+change a map that you wrote yourself, and it doesn't write over a map that is
+there.
+
 ### How to use Reaticulate banks
 
 - To import, type `:art.import file.reabank`. Each bank becomes a map in

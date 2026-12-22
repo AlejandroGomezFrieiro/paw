@@ -534,9 +534,7 @@ impl Instrument {
     /// Reports a file that the instrument plays without.
     pub fn lacks(&mut self, path: &Path, text: String) {
         self.warn(text.clone());
-        if !self.missing.iter().any(|m| m.path == path) {
-            self.missing.push(Missing { path: path.to_path_buf(), text });
-        }
+        self.missing.push(Missing { path: path.to_path_buf(), text });
     }
 
     /// Why no note of the instrument can sound, or None when one can.

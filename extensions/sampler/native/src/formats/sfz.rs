@@ -86,7 +86,9 @@ fn include(
             let name = substitute(rest.trim().trim_matches('"'), defines);
             let file = dir.join(name.replace('\\', "/"));
             out.included.push(Seen::now(&file));
-            if let Err(e) = include(&file, dir, defines, depth + 1, out) {
+            if let Err(e) = include(&file, dir, defines, depth + 1, out)
+                && out.missing.iter().all(|missing| missing.path != file)
+            {
                 out.missing.push(Missing { path: file, text: format!("#include: {e}") });
             }
             continue;
@@ -360,10 +362,7 @@ fn limits(name: &str) -> Option<(f32, f32)> {
 
 /// What the user reads of a value outside the limits of its opcode.
 fn beyond_limits(name: &str, value: &str) -> Option<String> {
-    let (least, most) = limits(name)?;
-    let written = value.trim().parse::<f32>().ok()?;
-    let played = written.clamp(least, most);
-    (played != written).then(|| format!("`{name}={}` plays as {played}, its limit", value.trim()))
+    super::beyond(name, value, limits(name)?)
 }
 
 fn cc_suffix(name: &str, prefix: &str) -> Option<u8> {

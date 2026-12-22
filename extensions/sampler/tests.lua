@@ -368,3 +368,94 @@ test(
     eq(sampler.describe(running(device)).name, "basic", "Escape puts the old one back")
   end
 )
+
+--- The text of each message since `from`, one to a line.
+local function said_since(from)
+  local texts = {}
+  for i, m in ipairs(T.messages_since(from)) do
+    texts[i] = m.text
+  end
+  return table.concat(texts, "\n")
+end
+
+--- An instrument of two samples in a folder of its own, with its files.
+local function two_samples(name)
+  local dir = T.scratch .. "/" .. name
+  assert(os.execute("mkdir -p '" .. dir .. "' && cp '" .. fixture_dir() .. "/a440.wav' '" .. dir .. "/low.wav'"))
+  T.write_file(
+    dir .. "/two.sfz",
+    "<region> sample=low.wav lokey=0 hikey=59\n<region> sample=high.wav lokey=60 hikey=127\n"
+  )
+  return { sfz = dir .. "/two.sfz", low = dir .. "/low.wav", high = dir .. "/high.wav" }
+end
+
+test("sampler: a project whose instrument lacks a sample says so at open, and an export stops for it", function()
+  local part, device = sampler_part("basic.sfz")
+  if not part then return device end
+  local files = two_samples("lacks")
+  sampler.load(device, files.sfz)
+  part:add_clip({ start = 0, length = 1, notes = { { pitch = 48, start = 0, length = 1, velocity = 127 } } })
+  local project = T.scratch .. "/lacks-project"
+  paw.project.save(project)
+  paw.project.new()
+  local from = T.message_mark()
+  local apart = api.load_apart(true)
+  T.after(function() api.load_apart(apart) end)
+  paw.open(project)
+  running(sampler.device_of(paw.parts()[1].id))
+  T.settle()
+  local why = files.high .. ": No such file or directory (os error 2)"
+  local line = "Strings: two plays without 1 of its files (" .. why .. "): :copen lists them"
+  eq(said_since(from):find(line, 1, true) ~= nil, true, "one line at open:\n" .. said_since(from))
+  T.keys(":copen<CR>")
+  local entries = {}
+  for i, e in ipairs(paw.qf.current().entries) do
+    entries[i] = e.text
+  end
+  eq(entries, { "Strings: " .. why }, ":copen lists the file")
+  T.keys("<Esc>:cclose<CR>")
+
+  local function export(words)
+    local before = paw.export.last()
+    T.keys(":export! " .. T.scratch .. "/lacks.wav channels=stereo" .. words .. "<CR>")
+    T.until_(function() return paw.export.last() ~= before end, "the export to end")
+    return paw.export.last()
+  end
+  local sentence = "paw sampler on Strings plays without 1 of its files (" .. why .. ")"
+  local stopped = export("").message
+  eq(stopped:find("not started: " .. sentence .. ": missing=skip", 1, true) ~= nil, true, stopped)
+  eq(io.open(T.scratch .. "/lacks.wav"), nil, "no file")
+  local skipped = export(" missing=skip")
+  eq(#skipped.results, 1, "missing=skip writes the file")
+  eq(skipped.results[1].peak > 0.1, true, "the region whose sample is there plays")
+  eq(skipped.message:find("the file plays the rest", 1, true) ~= nil, true, skipped.message)
+end)
+
+test("sampler: an instrument whose files changed is read again at the focus, at play and at :sampler.info", function()
+  local part, device = sampler_part("basic.sfz")
+  if not part then return device end
+  local files = two_samples("changes")
+  sampler.load(device, files.sfz)
+  paw.cursor.set_part(part)
+  paw.ui.focus("arrange")
+  local rows = {
+    { by = "the focus", act = function() paw.emit(paw.ui.desktop_focus, { focused = true }) end },
+    { by = "play", act = function() T.keys("<Space>") end },
+    { by = ":sampler.info", act = function() T.keys(":sampler.info<CR>") end },
+  }
+  T.after(function() paw.transport.stop() end)
+  for i, row in ipairs(rows) do
+    local lo = 10 * i
+    T.write_file(files.sfz, "<region> sample=low.wav lokey=" .. lo .. " hikey=127" .. string.rep(" ", i) .. "\n")
+    local from = T.message_mark()
+    row.act()
+    T.settle()
+    eq(sampler.known(device).range[1], lo, "read again by " .. row.by)
+    local line = "Strings: " .. files.sfz .. " changed on the disk: read again"
+    eq(said_since(from):find(line, 1, true) ~= nil, true, row.by .. " says so:\n" .. said_since(from))
+  end
+  local from = T.message_mark()
+  paw.emit(paw.ui.desktop_focus, { focused = true })
+  T.settle()
+  eq(said_since(from), "", "no word when nothing changed")
+end)

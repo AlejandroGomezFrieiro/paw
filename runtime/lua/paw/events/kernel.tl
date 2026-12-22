@@ -307,6 +307,8 @@ local record kernel
       part: integer
       device: integer
       file: string
+      --- The device plays, without some of its files.
+      plays: boolean
    end
 
    --- A project that was opened, from `path` (none for a new one).

@@ -1362,6 +1362,25 @@ pub const CLIPS: &str = "paw.clips";
 /// that it shows later (an ARA analysis): `1` when it does. A device that
 /// does not know the method works on nothing that paw can see.
 pub const BUSY: &str = "paw.busy";
+/// The call that asks a plugin made for a render which of its files it
+/// plays without: JSON as [`MissingFiles`], or `null` when it has them all.
+/// A plugin that does not know the method lacks nothing that paw can see.
+pub const MISSING: &str = "paw.missing";
+
+/// The files that a device plays without: the rest of it sounds.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct MissingFiles {
+    pub count: usize,
+    /// The first of them, and why it could not be read, in words.
+    pub why: String,
+}
+
+/// Ask a device for the files that it plays without, by [`MISSING`].
+pub fn missing_files(controller: &mut dyn Controller) -> Option<MissingFiles> {
+    let answer = controller.call(MISSING, &[]).ok()?;
+    let files: Option<MissingFiles> = serde_json::from_slice(&answer).ok()?;
+    files.filter(|files| files.count > 0)
+}
 
 #[cfg(test)]
 mod tests {

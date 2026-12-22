@@ -226,8 +226,8 @@ file)`. The list holds these:
   notes, for example `Bass: has no sound in bars 1-4, where its clips
   play notes`. paw listens to the part after its devices and before its
   fader, so a fade or a low fader is not named.
-- A plugin or a sound file that the files play without, with
-  `missing=skip`.
+- A plugin or a sound file that the files play without, and a plugin that
+  plays without some of its own files, with `missing=skip`.
 - A plugin that was still busy when the render went on without it, with
   its part and the file.
 - A frozen part whose freeze is stale: its clips changed after the
@@ -694,8 +694,14 @@ when all of it is ready.
 
 A plugin that does not load, a plugin that isn't installed on this
 machine, a sound file that isn't there or can't be read, or a sound that
-isn't ready in time, stops the render before it writes anything. The
-message names the first one and counts the others, for example `render
+isn't ready in time, stops the render before it writes anything. A plugin
+that plays without some of its files stops it too, for example a
+[sampler](../../extensions/sampler/README.md) whose instrument names a
+sample that isn't there. paw learns it only from a plugin that answers
+[`paw.missing`](attachments.md#the-calls-of-paw), and it doesn't ask a
+bypassed device.
+
+The message names the first one and counts the others, for example `render
 not started: Limiter on Bass did not load (it took more than 60 s), and 2
 more: missing=skip renders without them`, and the quickfix list holds
 each of them. A render waits only for the parts that it plays and the
@@ -712,7 +718,9 @@ it was when you gave the command. In the background, a plugin has the
 time that its helper process gives it.
 
 With `missing=skip`, the render plays without them, and the message at the
-end names each of them.
+end names each of them. A plugin that lacks some of its files plays the rest,
+and the message says so. A freeze stops for such a plugin, and a glue and a
+measurement go on and name it.
 
 An extension that makes sound, such as the singing of a vocal part, gives
 it to the render as a provider (`paw.render.provide`). The render gets

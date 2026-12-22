@@ -10,6 +10,9 @@ M.KIND = "clap:dev.paw.sampler"
 --- The files it reads.
 M.FORMATS = { sfz = "SFZ", dspreset = "Decent Sampler" }
 
+--- The event `sampler.loaded`: a sampler got another instrument file, `{ device, path }`.
+M.loaded = paw.events.event("sampler.loaded")
+
 local exists = paw.api.fs_exists
 
 --- Where `paw-sampler.clap` is: the `sampler_plugin_dir` option, else
@@ -41,7 +44,8 @@ local described = {}
 --- name, format, path, range `{ lo, hi }`, keyswitches `{ pitch, name }`,
 --- articulations `{ name, m2, keyswitch, default, custom }`, controllers
 --- `{ number, moves }`, warnings `{ text, file?, line? }`, `silent` (why no
---- note can sound), params, and `error` when the file could not be read.
+--- note can sound), `missing` `{ count, file, why }` (the files that it
+--- plays without: how many, the first and why), params, and `error` when the file could not be read.
 --- Nil while the device is not running.
 function M.describe(device)
   local ok, text = pcall(api.device_call, device, "describe")
@@ -68,8 +72,38 @@ function M.load(device, path)
   described[device] = nil
   if not ok then return nil, (tostring(err):gsub("^.-: ", "")) end
   local d = M.describe(device)
-  paw.emit("sampler.loaded", { device = device, path = path })
+  paw.emit(M.loaded, { device = device, path = path })
   return d
+end
+
+--- Read the device's instrument again when one of its files is another file
+--- on the disk than the one that was read. Returns `{ changed, file, error }`
+--- (how many files changed, the first, and why the new instrument is not
+--- played: then the one before it plays on), or nil when none changed.
+function M.refresh(device)
+  local ok, text = pcall(api.device_call, device, "refresh")
+  local told = ok and paw.json.decode(text)
+  if type(told) ~= "table" then return nil end
+  described[device] = nil
+  return told
+end
+
+--- What stops an instrument, or a part of it, from sounding, and what to do
+--- to see it all: "ks plays without 2 of its files (~/sfz/a.wav: No such
+--- file or directory (os error 2)): :copen lists them". Nil when it plays as
+--- it is.
+function M.trouble(d)
+  local missing = d.missing
+  if missing then
+    return string.format(
+      "%s %s without %d of its files (%s): :copen lists them",
+      d.name,
+      d.silent and "makes no sound" or "plays",
+      missing.count,
+      paw.util.tilde(missing.why)
+    )
+  end
+  if d.silent then return string.format("%s makes no sound: %s (:copen shows where)", d.name, d.silent) end
 end
 
 --- The lines of the picker's preview for an instrument of the list: its
@@ -86,7 +120,10 @@ function M.preview(device, i)
       local ks = a.keyswitch and ("  keyswitch " .. paw.music.name(a.keyswitch)) or ""
       lines[#lines + 1] = string.format("  %-24s %-6s%s", a.name, a.m2 or "", ks)
     end
-    if #(d.warnings or {}) > 0 then lines[#lines + 1] = #d.warnings .. " things in the file are not played" end
+    local count = #(d.warnings or {})
+    if count > 0 then
+      lines[#lines + 1] = count .. (count == 1 and " thing" or " things") .. " in the file not played as written"
+    end
   end
   return lines
 end

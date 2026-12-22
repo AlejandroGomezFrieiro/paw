@@ -431,6 +431,9 @@ pub struct NeedFailed {
     pub device: Option<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<PathBuf>,
+    /// The device plays, without some of its files.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plays: bool,
 }
 
 /// A project that was opened, from `path` (none for a new one).

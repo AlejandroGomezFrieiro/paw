@@ -22,6 +22,9 @@ local maps = require("articulations.maps")
 local M = { m2 = m2, maps = maps, toml = require("articulations.toml") }
 --- The event `articulations.bound`: a part got an articulation map, or lost it.
 M.bound = paw.events.event("articulations.bound")
+--- The event `sampler.loaded` of the sampler extension: a sampler got another
+--- instrument file, `{ device, path }`. It does not come without that extension.
+M.sampler_loaded = paw.events.event("sampler.loaded")
 
 -- Notes' attributes ----------------------------------------------------------------
 --

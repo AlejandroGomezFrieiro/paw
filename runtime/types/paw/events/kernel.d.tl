@@ -213,6 +213,7 @@ local record kernel
       part: integer
       device: integer
       file: string
+      plays: boolean
    end
 
    record Loaded is Payload

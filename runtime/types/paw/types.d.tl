@@ -370,6 +370,7 @@ local record types is base.Types, schema.Types
     part: integer
     device: integer
     file: string
+    plays: boolean
   end
 
   enum SilenceReason

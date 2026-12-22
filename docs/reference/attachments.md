@@ -45,11 +45,13 @@ All three run on the main thread of the process that hosts the plugin.
 | `paw.clips` | The audio clips of the part, as JSON (below). | Nothing. |
 | `paw.file.save` | Nothing. | The file to keep, or nothing. |
 | `paw.busy` | Nothing. | `1` while the plugin works on something that it shows later, such as an analysis, else `0`. |
+| `paw.missing` | Nothing. | `{ "count": 2, "file": "/lib/a.wav", "why": "/lib/a.wav: no such file" }` while the plugin plays without some of its files, with how many, the first and why it could not be read, else `null`. |
 
 - paw sends `paw.file.load` when it makes the device, after the state of the plugin. A device that does not know the method keeps no files and gets no clips.
 - paw sends `paw.clips` after `paw.file.load`, and again each time the clips of the part or the tempo change, for example after an edit, an undo, or a project that opens. A device that does not know the method is not asked again.
 - paw sends `paw.file.save` when it keeps the states of the plugins, which happens when it saves the project, renders, or starts the engine again.
 - paw sends `paw.busy` each time a script asks what work is left (`paw.api.pending`, which the tests call before each wait), and while a render waits for its plugins to be ready. The tests' stepped clock and the render wait while the answer is `1`. A device that does not know the method is not asked again.
+- paw sends `paw.missing` to each plugin of a render that is ready and not bypassed, before the render plays. A count above 0 is a need of the render that is not met (see [Before a file plays](export.md#before-a-file-plays)). A CLAP plugin can answer it through its extension `dev.paw.call/1` too.
 - A render makes its own devices, which get the same calls.
 
 ### The clips

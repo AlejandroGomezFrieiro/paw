@@ -528,15 +528,84 @@ end
 
 -- Making maps ---------------------------------------------------------------------------
 
+--- Where the generated map of a spec is.
+local function generated_path(spec, number)
+  return maps.generated_dir() .. "/" .. gen.slug(spec.name) .. (number and "-" .. number or "") .. maps.SUFFIX
+end
+
+--- A path for the generated map of a spec that has no file yet: the user
+--- can have edited the map that is there.
+local function free_path(spec)
+  local path, number = generated_path(spec), 1
+  while api.fs_exists(path) do
+    number = number + 1
+    path = generated_path(spec, number)
+  end
+  return path
+end
+
 --- Write a spec as a generated map, and bind it to a part when given one.
-local function save_generated(spec, part)
-  local name = gen.slug(spec.name)
-  local path = maps.generated_dir() .. "/" .. name .. maps.SUFFIX
+local function save_generated(spec, part, path)
+  path = path or generated_path(spec)
   maps.write(path, gen.text(spec))
   maps.forget()
   if part then art.bind(part, path) end
   return path
 end
+
+--- A spec from the first device of the part that describes more than one
+--- articulation, with its counts; else nil, nil and what the first device
+--- that describes an instrument said.
+local function spec_of_devices(part)
+  local described
+  for _, id in ipairs(api.part_get(part, "devices")) do
+    local ok, answer = pcall(api.device_call, id, "describe")
+    local d = ok and type(answer) == "string" and paw.json.decode(answer)
+    if type(d) == "table" and d.name and d.name ~= "" and not d.error then
+      described = described or d
+      local spec, stats = gen.describe(d)
+      if spec then return spec, stats end
+    end
+  end
+  return nil, nil, described
+end
+
+--- The first map that names the instrument of a file exactly, by the name of
+--- the instrument or of the file, and has as many articulations as `spec`:
+--- two libraries can have an instrument of one name.
+local function map_naming(part, spec, path)
+  local file = path:match("[^/]+$")
+  local names = { [spec.match[1]] = true, ["sfz:" .. file] = true, ["dspreset:" .. file] = true }
+  for _, map in ipairs(maps.matching(part)) do
+    for _, entry in ipairs(map.match) do
+      if names[entry] and #map.arts == #spec.arts then return map end
+    end
+  end
+end
+
+--- Give a part whose map was made from its last instrument the map of the
+--- instrument that it has now, or none when that one needs none. A map that
+--- the user wrote or chose stays. In a trial nothing changes: the instrument
+--- that is only heard gets no map.
+local function follow_instrument(part, path)
+  if api.trial_active() then return end
+  local map = art.map_of(part)
+  if not map or not map.generated or map.generated:match("^%w+:(.*)$") == path then return end
+  local spec = spec_of_devices(part)
+  if not spec then
+    art.unbind(part)
+    return paw.notify("the map " .. map.name .. " was of the instrument before: the part has no map now")
+  end
+  local found = map_naming(part, spec, path)
+  if found then
+    art.bind(part, found.file)
+  else
+    save_generated(spec, part, free_path(spec))
+  end
+  paw.notify(string.format("the part uses the articulations of %s now (%d)", spec.name, #spec.arts))
+end
+
+paw.on(art.sampler_loaded, function(e) follow_instrument(api.device_get(e.device).part, e.path) end)
 
 command("art.generate", function(ctx)
   local what = words(ctx)
@@ -545,15 +614,7 @@ command("art.generate", function(ctx)
   if what == "" or what == "device" then
     if not part then fail("no part here") end
     local described
-    for _, id in ipairs(api.part_get(part).devices or {}) do
-      local ok, answer = pcall(api.device_call, id, "describe")
-      local d = ok and type(answer) == "string" and paw.json.decode(answer)
-      if type(d) == "table" then
-        if d.name and d.name ~= "" and not d.error then described = described or d end
-        spec, stats = gen.describe(d)
-        if spec then break end
-      end
-    end
+    spec, stats, described = spec_of_devices(part)
     if not spec and described then
       fail(
         string.format(

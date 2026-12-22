@@ -321,12 +321,8 @@ end)
 
 local described = 0
 
---- A part with a Lua device whose `describe` answers `answer` (JSON), and
---- a clip of `notes`, with no map.
-local function described_part(answer, notes)
-  load()
-  fresh()
-  paw.keymap.feed("<Esc><Esc>")
+--- The name of a new Lua device whose `describe` answers `answer` (JSON).
+local function described_device(answer)
   described = described + 1
   local dir = T.scratch .. "/art-described" .. described
   os.execute("mkdir -p '" .. dir .. "'")
@@ -344,8 +340,17 @@ return dev
     )
   )
   paw.luadev.add_dir(dir)
+  return "lua:" .. name
+end
+
+--- A part with a Lua device whose `describe` answers `answer` (JSON), and
+--- a clip of `notes`, with no map.
+local function described_part(answer, notes)
+  load()
+  fresh()
+  paw.keymap.feed("<Esc><Esc>")
   local part = paw.add_part({ name = "Tuba" })
-  part:add_device("lua:" .. name)
+  part:add_device(described_device(answer))
   local clip = part:add_clip({ start = 0, length = 4, notes = notes })
   T.settle()
   api.undo_checkpoint()
@@ -406,6 +411,54 @@ test("articulations: :art.generate on an instrument of one articulation says onc
     "Glock has one articulation and no keyswitches, so it needs no map: `:art.check` checks its range without one",
     "one message"
   )
+end)
+
+test("articulations: \\a offers the articulations of the instrument that the sampler has now", function()
+  local rows = {
+    {
+      what = "another instrument with articulations",
+      now = '{"name": "Tuba B", "format": "sfz", "articulations": [{"name": "Flutter"}, {"name": "Pizz"}, {"name": "Marcato"}]}',
+      map = "Tuba B: Flutter, Pizz, Marcato",
+    },
+    {
+      what = "an instrument of one articulation",
+      now = '{"name": "Glock", "format": "sfz", "articulations": []}',
+      map = "none",
+    },
+    {
+      what = "another instrument, and the user chose the map",
+      now = '{"name": "Tuba B", "format": "sfz", "articulations": [{"name": "Flutter"}, {"name": "Pizz"}]}',
+      chosen = "violin-section",
+    },
+  }
+  local first = '{"name": "Tuba A", "format": "sfz", "articulations": [{"name": "Sustain"}, {"name": "Staccato"}]}'
+  local function map_text(part)
+    local map = art.map_of(part.id)
+    if not map then return "none" end
+    local names = {}
+    for i, a in ipairs(map.arts) do
+      names[i] = a.name
+    end
+    return map.name .. ": " .. table.concat(names, ", ")
+  end
+  for i, row in ipairs(rows) do
+    local part = described_part(first, {})
+    keys(row.chosen and ":art.map " .. row.chosen .. "<CR>" or ":art.generate<CR>")
+    T.settle()
+    local before = map_text(part)
+    paw.command("test.load" .. i, function()
+      part:devices()[1]:remove()
+      part:add_device(described_device(row.now))
+      paw.emit(art.sampler_loaded, { device = part:devices()[1].id, path = "/lib/new.sfz" })
+    end, { desc = "Load another instrument" })
+    T.after(function() paw.commands.specs:remove("test.load" .. i) end)
+    keys(":test.load" .. i .. "<CR>")
+    T.settle()
+    eq(map_text(part), row.map or before, row.what)
+    keys("u")
+    T.settle()
+    eq(map_text(part), before, "one u takes the instrument and its map back: " .. row.what)
+  end
 end)
 
 test("articulations: a map that names a plugin flags the notes that the plugin does not sound", function()

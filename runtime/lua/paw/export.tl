@@ -1748,7 +1748,7 @@ local function losses_of(results: {types.RenderResult}): {formats.Loss}
   local without: {integer: boolean} = {}
   local function skipped(need: types.SkippedNeed)
     local key = need.what .. "\0" .. need.why
-    if need.part then
+    if need.part and not need.plays then
       without[need.part] = true
     end
     if not seen[key] then
@@ -1757,7 +1757,7 @@ local function losses_of(results: {types.RenderResult}): {formats.Loss}
         level = "error",
         group = "needs",
         what = need.what,
-        why = need.why .. ": the file plays without it",
+        why = need.why .. (need.plays and ": the file plays the rest" or ": the file plays without it"),
         part = need.part,
         device = need.device,
         file = need.file,

@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::Result;
-use paw_engine::device::{Instance, LoadCause, LoadFailure, LoadStep, Starting};
+use paw_engine::device::{Instance, LoadCause, LoadFailure, LoadStep, MissingFiles, Starting};
 use paw_engine::Msg;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -45,6 +45,13 @@ pub(crate) enum Missing {
     /// It plays without them, and its result names them in `left_out` and
     /// `skipped`.
     Skip,
+    /// It stops for a need that failed, and plays with a device that lacks
+    /// files, and says so: for a glue and a measurement, which have no
+    /// option to choose. A freeze stops ([`Self::Stop`]): its file stays in
+    /// the bake cache under a key that knows nothing of the missing files.
+    #[serde(skip)]
+    #[schemars(skip)]
+    Tell,
 }
 
 /// One thing that a span must have before it plays.
@@ -65,6 +72,8 @@ pub(crate) enum State {
     Waiting,
     Working,
     Met,
+    /// The device plays, without some of its files.
+    Partial(String),
     Failed(String),
 }
 
@@ -95,12 +104,15 @@ pub(crate) struct Failed {
     pub(crate) part: Option<Id>,
     pub(crate) device: Option<Id>,
     pub(crate) file: Option<PathBuf>,
+    /// The device plays, without some of its files.
+    pub(crate) plays: bool,
 }
 
 impl Failed {
     /// What a span of `work` that plays without the need says of it.
     pub(crate) fn left_out(&self, work: Work) -> String {
-        format!("{}: the {} leaves it out", self.sentence, work.noun())
+        let how = if self.plays { "plays the rest" } else { "leaves it out" };
+        format!("{}: the {} {how}", self.sentence, work.noun())
     }
 
     /// The need as the event `render.failed` names it.
@@ -111,6 +123,7 @@ impl Failed {
             part: self.part,
             device: self.device,
             file: self.file.clone(),
+            plays: self.plays,
         }
     }
 }
@@ -317,6 +330,21 @@ impl Preparation {
         }
     }
 
+    /// The devices of the span that were made and are not bypassed.
+    pub(crate) fn playing(&self) -> Vec<Id> {
+        let plays = |id: &Id| self.project.device(*id).is_some_and(|device| !device.bypass);
+        self.loads.iter().filter(|(id, load)| matches!(load, Load::Made) && plays(id)).map(|(id, _)| *id).collect()
+    }
+
+    /// Set that device `id` plays without `files`.
+    pub(crate) fn lacks(&mut self, id: Id, files: &MissingFiles) {
+        let count = files.count;
+        let state = State::Partial(format!("plays without {count} of its files ({})", files.why));
+        if let Some(entry) = self.needs.iter_mut().find(|entry| entry.need == Need::Device(id)) {
+            entry.state = state;
+        }
+    }
+
     /// Set the states of the needs of the sounds to `sounds`, in place of
     /// what they were, and look at the needs: `held` are the devices that a
     /// test holds.
@@ -388,29 +416,29 @@ impl Preparation {
         }
     }
 
-    /// Stop the span for the needs that failed, or, with `missing=skip`,
-    /// give each of them: the span plays without them.
+    /// Stop the span for the needs that are not met, or give each of them
+    /// that the span plays without, as `missing` says ([`Missing`]).
     pub(crate) fn refuse_or_skip(&self) -> std::result::Result<Vec<Failed>, Refusal> {
-        let failed: Vec<(&Entry, &str)> = self
-            .needs
-            .iter()
-            .filter_map(|entry| match &entry.state {
-                State::Failed(why) => Some((entry, why.as_str())),
-                _ => None,
-            })
-            .collect();
-        let Some((first, why)) = failed.first() else { return Ok(Vec::new()) };
-        let work = self.work;
-        if self.opts.missing == Missing::Skip {
-            return Ok(failed.iter().map(|(entry, why)| entry.failed(why)).collect());
+        let failed: Vec<Failed> = self.needs.iter().filter_map(Entry::failed).collect();
+        let goes_on = match self.opts.missing {
+            Missing::Stop => failed.is_empty(),
+            Missing::Skip => true,
+            Missing::Tell => failed.iter().all(|need| need.plays),
+        };
+        if goes_on {
+            return Ok(failed);
         }
+        let work = self.work;
+        let first = failed.first().map_or("", |need| need.sentence.as_str());
         let more = match failed.len() {
             1 => String::new(),
             n => format!(", and {} more", n - 1),
         };
+        let has_option = self.opts.missing == Missing::Stop && self.opts.freeze.is_none() && self.opts.block.is_none();
+        let skip = if has_option { ": missing=skip renders without them" } else { "" };
         Err(Refusal {
-            message: format!("{} not started: {}{more}: missing=skip {}s without them", work.noun(), first.sentence(why), work.verb()),
-            failed: failed.iter().map(|(entry, why)| entry.failed(why)).collect(),
+            message: format!("{} not started: {first}{more}{skip}", work.noun()),
+            failed,
         })
     }
 }
@@ -439,12 +467,19 @@ impl Entry {
         }
     }
 
-    fn failed(&self, why: &str) -> Failed {
+    /// What the end of a span tells of the need, when it is not met.
+    fn failed(&self) -> Option<Failed> {
+        let (why, plays) = match &self.state {
+            State::Failed(why) => (why, false),
+            State::Partial(why) => (why, true),
+            State::Waiting | State::Working | State::Met => return None,
+        };
         let (device, file) = match &self.need {
             Need::Device(id) => (Some(*id), None),
             Need::Sound(file) | Need::Stretch(file) => (None, Some(file.clone())),
         };
-        Failed { sentence: self.sentence(why), what: self.what.clone(), why: why.to_owned(), part: self.part, device, file }
+        let sentence = if plays { format!("{} {why}", self.what) } else { self.sentence(why) };
+        Some(Failed { sentence, what: self.what.clone(), why: why.clone(), part: self.part, device, file, plays })
     }
 
     /// The need and why it failed, in words: `paw sampler on Vln II did not

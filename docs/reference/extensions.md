@@ -651,7 +651,8 @@ offers each CLAP plugin, loaded with `paw.plugins.attach(path)`. [Attachments](a
 Scripts call such a plugin by name, in the same way as they call a device in Lua.
 
 - `paw.api.device_call(device, method, data)` reaches a method that paw
-  does not know through the extension `dev.paw.call/1` of the plugin, and the sampler answers `describe`.
+  does not know through the extension `dev.paw.call/1` of the plugin, and the sampler answers `describe`. paw itself asks a plugin of a
+  render for the files that it lacks with [`paw.missing`](attachments.md#the-calls-of-paw).
 - `device_call(device, "preset.load", "file:<path>")` loads a file through
   the preset-load extension of the plugin.
 

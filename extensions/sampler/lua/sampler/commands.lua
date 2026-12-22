@@ -40,12 +40,47 @@ end
 
 local function loaded(d)
   paw.qf.changed("sampler")
-  if d.silent then
-    return paw.notify(string.format("sampler: %s makes no sound: %s (:copen shows where)", d.name, d.silent), "error")
-  end
+  local trouble = sampler.trouble(d)
+  if trouble then return paw.notify("sampler: " .. trouble, d.silent and "error" or "warn") end
   paw.notify("sampler: " .. sampler.summary(d))
   local warning = warned(d)
   if warning then paw.notify(warning, "warn") end
+end
+
+--- The name of the part that holds a device.
+local function part_name(device) return api.part_get(api.device_get(device).part).name end
+
+--- Read the instrument of a sampler again when its files changed on the
+--- disk, and say so. Not an edit: the project names the same file.
+local function refresh(device)
+  local told = sampler.refresh(device)
+  if not told then return end
+  paw.qf.changed("sampler")
+  local more = told.changed > 1 and string.format(" and %d more files", told.changed - 1) or ""
+  local said = string.format("%s: %s%s changed on the disk", part_name(device), paw.util.tilde(told.file), more)
+  if told.error then
+    return paw.notify(said .. ", and the instrument from before plays on: " .. paw.util.tilde(told.error), "error")
+  end
+  local trouble = sampler.trouble(sampler.known(device) or {})
+  paw.notify(said .. ": read again" .. (trouble and ("; " .. trouble) or ""), trouble and "warn" or nil)
+end
+
+--- Each sampler of the project that runs.
+local function running()
+  local out = {}
+  for _, part in ipairs(api.part_list()) do
+    for _, id in ipairs(api.part_get(part, "devices")) do
+      local d = api.device_get(id)
+      if d.kind == sampler.KIND and d.status == "running" then out[#out + 1] = id end
+    end
+  end
+  return out
+end
+
+local function refresh_all()
+  for _, device in ipairs(running()) do
+    refresh(device)
+  end
 end
 
 --- Name another file in the saved state of a sampler that did not load,
@@ -107,7 +142,13 @@ function sampler.pick(part_id, query)
       local d, err = paw.audition.try(function() return sampler.load(device, i.path) end)
       if not d then return i.name .. " · " .. tostring(err) end
       paw.audition.phrase(part_id, sampler.phrase(d), { length = 4, label = d.name })
-      return { label = sampler.summary(d), keep = function() loaded(d) end }
+      return {
+        label = sampler.summary(d),
+        keep = function()
+          paw.emit(sampler.loaded, { device = device, path = i.path })
+          loaded(d)
+        end,
+      }
     end,
     preview = function(i) return sampler.preview(device, i) end,
   })
@@ -175,6 +216,7 @@ command("sampler.info", function()
   if not device then return end
   local why = failure(device)
   if why then return paw.notify("sampler: it did not load: " .. why .. ": `:device.restart` tries again", "error") end
+  refresh(device)
   local d = sampler.describe(device)
   if not d then return paw.notify("sampler: not running", "warn") end
   local lines = { sampler.summary(d) }
@@ -194,7 +236,7 @@ command("sampler.info", function()
       or ("follows only " .. sampler.EVERY_CONTROLLER .. ": the file sets no controller of its own")
   end
   for _, w in ipairs(d.warnings or {}) do
-    lines[#lines + 1] = "not played: " .. sampler.warning_text(w)
+    lines[#lines + 1] = "not played as written: " .. sampler.warning_text(w)
   end
   paw.notify(table.concat(lines, "\n"))
 end, { desc = "What the sampler's instrument is: range, articulations, what it does not play" })
@@ -221,21 +263,46 @@ paw.qf.source("sampler", function()
   return out
 end)
 
-paw.on("device.ready", function(e)
-  local id = e and e.id
-  local ok, d = pcall(api.device_get, id)
-  if not ok or d.kind ~= sampler.KIND then return end
-  paw.qf.changed("sampler")
-  local described = sampler.describe(id)
-  if described and described.silent then
-    paw.notify(
-      string.format(
-        "%s: %s makes no sound: %s (:copen shows where)",
-        api.part_get(d.part).name,
-        described.name,
-        described.silent
-      ),
-      "warn"
-    )
+-- The samplers that came up with something missing since the last load ended.
+local troubled = {}
+
+--- One message for the samplers that came up with something missing, when
+--- no plugin loads any more.
+local function tell_troubled()
+  local first, more = nil, 0
+  for _, id in ipairs(troubled) do
+    local there = pcall(api.device_get, id)
+    local d = there and sampler.known(id)
+    local trouble = d and sampler.trouble(d)
+    if trouble and first then
+      more = more + 1
+    elseif trouble then
+      first = part_name(id) .. ": " .. trouble
+    end
   end
+  troubled = {}
+  if not first then return end
+  local others = more > 0 and string.format("; %d more of the samplers lack%s something", more, more == 1 and "s" or "")
+  paw.notify(first .. (others or ""), "warn")
+end
+
+paw.on("device.ready", function(e)
+  local ok, d = pcall(api.device_get, e.id)
+  if ok and d.kind == sampler.KIND then
+    paw.qf.changed("sampler")
+    local described = sampler.describe(e.id)
+    if described and sampler.trouble(described) then troubled[#troubled + 1] = e.id end
+  end
+  if (e.left or 0) == 0 then tell_troubled() end
 end)
+
+paw.on("device.stopped", function(e)
+  if (e.left or 0) == 0 then tell_troubled() end
+end)
+
+-- A file that changed on the disk is read again when the user comes back to
+-- paw, and when the song starts.
+paw.on("ui.focus", function(e)
+  if e.focused then refresh_all() end
+end)
+paw.on("transport.play", refresh_all)

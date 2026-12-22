@@ -44,7 +44,7 @@ use crate::jobs::Handle;
 use crate::model::Id;
 use crate::session::offline::Offline;
 use crate::session::render::{PartPeak, Progress, Span, Waits, Work};
-use crate::session::{RenderOpts, Session};
+use crate::session::{Missing, RenderOpts, Session};
 
 mod rhythm;
 
@@ -257,6 +257,7 @@ fn start_project(session: &RefCell<Session>, running: &Running, opts: &MeasureOp
         sample_rate: opts.sample_rate,
         bits: 32,
         parts: solo.into_iter().collect(),
+        missing: Missing::Tell,
         ..RenderOpts::default()
     };
     start_span(session, running, &render, solo)

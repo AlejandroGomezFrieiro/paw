@@ -75,7 +75,7 @@ Run `paw-sampler describe file.sfz`, which prints the description as JSON.
 | --- | --- |
 | `:sampler.part [file or words]` | adds a sampler part. With a file, it loads that file, and with words or with nothing it opens the instrument picker |
 | `:sampler.load [file or words]` | chooses the instrument of the sampler part at the cursor |
-| `:sampler.info` | tells you what the instrument is, including its range, its articulations with their codes and keyswitches, the controllers that it follows, and what in the file does not play |
+| `:sampler.info` | tells you what the instrument is, including its range, its articulations with their codes and keyswitches, the controllers that it follows, and what in the file does not play as written. It reads the instrument again first when a file of it changed |
 
 - The picker lists every `.sfz` and `.dspreset` under the folders in
   `paw.opt.sampler_libraries` and under `~/.local/share/paw/instruments`.
@@ -92,6 +92,20 @@ Run `paw-sampler describe file.sfz`, which prints the description as JSON.
   (`:copen`) give the path. Put the file back and type `:device.restart`,
   or type `:sampler.load` with another file. The project keeps the path,
   and the next open tries the file again.
+- An instrument that names a sample or an `#include` that is not there
+  plays the rest of its regions. The load says so, and so does one message
+  when a project opens, for example `Vln II: Violins plays without 2 of its
+  files (~/sfz/a4.wav: No such file or directory (os error 2)): :copen lists
+  them`. An export of the part stops before it writes anything, unless you
+  give it `missing=skip` (see
+  [Before a file plays](../../docs/reference/export.md#before-a-file-plays)).
+- When a file of the instrument changed on the disk, the sampler reads the
+  instrument again and says which file changed. The files are the instrument
+  file, its `#include`s and its samples, and a sample that was not there and
+  came back counts too. paw looks at them when its terminal or window gets
+  the focus, when you start to play, and at `:sampler.info`. A read is not
+  an undo step. If the changed file can't be read, the instrument from before
+  plays on.
 - An instrument that cannot make a sound says so when it loads, and the
   problems list tells why.
 
@@ -141,9 +155,15 @@ tells nothing, the articulation gets a custom code (classifications 1A to 1F, in
 | `round_robin`, `release_triggers` | what the instrument uses |
 | `controllers` | `{ number, moves }`: each controller that the file makes the sound follow, and what it moves (`amplitude`, `cutoff`, `crossfade`, `choice` and others) |
 | `warnings` | `{ text, file?, line? }`: what the player does not play, and where the file writes it |
+| `missing` | `{ count, file, why }`: how many files the instrument plays without, the first of them and why it could not be read, or null |
 | `silent` | why no note of the instrument can sound, or null |
 | `error` | why the file could not be read |
 | `params` | the parameters |
+
+`paw.api.device_call(device, "refresh")` reads the instrument again when one
+of its files changed on the disk. It returns null when none changed, else
+`{ changed, file, error }`, where `error` is why the changed instrument is not
+played. The plugin also answers `paw.missing` with the field `missing`.
 
 `delay_ms` is how late the attack comes in the samples. The player measures it once for each sample, at the load, from the start of
 the region (after its `offset`) to the first frame at a tenth
@@ -180,6 +200,26 @@ paw puts other opcodes into `warnings`, with the file and the line, and
 they are never errors. The problems list (`:copen`) shows the warnings of
 each sampler part as `Tuba: Tuba.sfz:12: unknown opcode`, and Enter there
 goes to the sampler of the part.
+
+A value outside the limits of its opcode plays as the limit, and paw warns
+with the file and the line, for example `Tuba.sfz:12: pan=150 plays as 100,
+its limit`. The limits of SFZ are in this table.
+
+| Opcodes | Limits |
+| --- | --- |
+| `pan`, `amp_veltrack` | -100 to 100 |
+| `lovel`, `hivel`, `set_ccN` | 0 to 127 |
+| `set_hdccN` | 0 to 1 |
+| the `start` and `sustain` of an envelope | 0 to 100 |
+| the times of an envelope, `delay`, `off_time`, `offset`, `offset_random` and the loop points | 0 or more |
+| `seq_length`, `seq_position`, `polyphony`, `note_polyphony` | 1 or more |
+
+The attributes of Decent Sampler have the same limits, but `ampVelTrack` goes
+from -1 to 1 and `sustain` from 0 to 1.
+
+`volume` has no limit: `volume=14` plays 14 dB louder than the sample. An
+opcode of a region replaces the same opcode of its group or of `<global>`, so
+a region with `volume=-6` does not follow a `volume` in `<global>`.
 
 The controllers of `amplitude` set the level of a region:
 `amplitude_oncc11=100` plays a region from silence at CC 11 = 0 to its

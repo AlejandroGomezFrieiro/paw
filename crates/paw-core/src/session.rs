@@ -154,7 +154,7 @@ pub mod panic;
 mod ports;
 mod posts;
 pub(crate) mod render;
-pub(crate) use render::RenderOpts;
+pub(crate) use render::{Missing, RenderOpts};
 pub(crate) mod tags;
 mod undo;
 mod diff;

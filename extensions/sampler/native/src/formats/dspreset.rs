@@ -24,16 +24,15 @@ impl FormatReader for DecentSampler {
 
     fn read(&self, path: &Path) -> Result<Instrument, FormatError> {
         let text = std::fs::read_to_string(path).map_err(|e| FormatError::io(path, e))?;
-        let dir = path.parent().unwrap_or(Path::new("."));
         let xml = |source| FormatError::Xml { path: path.to_path_buf(), source };
         match Document::parse(&text) {
-            Ok(doc) => read_document(&doc, dir),
+            Ok(doc) => read_document(&doc, path),
             // Decent Sampler reads presets that are not quite XML: an
             // attribute given twice keeps its first value there.
             Err(roxmltree::Error::DuplicatedAttribute(..)) => {
                 let text = first_attributes(&text);
                 let doc = Document::parse(&text).map_err(xml)?;
-                read_document(&doc, dir)
+                read_document(&doc, path)
             }
             Err(e) => Err(xml(e)),
         }
@@ -312,7 +311,8 @@ fn add_articulations(inst: &mut Instrument, layers: &Layers, groups: &[Node], ta
     inst.default_articulation = inst.articulations.iter().position(|a| inst.default_switch & a.mask == a.values);
 }
 
-fn read_document(doc: &Document, dir: &Path) -> Result<Instrument, FormatError> {
+fn read_document(doc: &Document, path: &Path) -> Result<Instrument, FormatError> {
+    let dir = path.parent().unwrap_or(Path::new("."));
     let root = doc.root_element();
     if root.tag_name().name() != "DecentSampler" {
         return Err(FormatError::NotDecentSampler);
@@ -333,12 +333,39 @@ fn read_document(doc: &Document, dir: &Path) -> Result<Instrument, FormatError> 
     for (gi, group) in groups.iter().enumerate() {
         read_group(&mut inst, &preset, &mut tags, gi, *group);
     }
+    warn_of_limits(&mut inst, doc, groups_node, path);
     for name in ["effects", "modulators", "buses"] {
         if child(root, name).is_some_and(|n| n.children().any(|c| c.is_element())) {
             inst.warn(format!("<{name}> is not played"));
         }
     }
     Ok(inst)
+}
+
+/// The least and the most value of an attribute that the player keeps
+/// inside limits.
+fn limits(name: &str) -> Option<(f32, f32)> {
+    Some(match name {
+        "loVel" | "hiVel" => (0.0, 127.0),
+        "pan" => (-100.0, 100.0),
+        "ampVelTrack" => (-1.0, 1.0),
+        "sustain" => (0.0, 1.0),
+        "attack" | "decay" | "release" | "delay" | "start" | "end" | "loopStart" | "loopEnd" | "loopCrossfade" => (0.0, f32::INFINITY),
+        "seqLength" | "seqPosition" => (1.0, f32::INFINITY),
+        _ => return None,
+    })
+}
+
+/// Warns of each value of `<groups>` and what is in it that plays as its
+/// limit, with its line.
+fn warn_of_limits(inst: &mut Instrument, doc: &Document, groups: Node, path: &Path) {
+    for attribute in groups.descendants().flat_map(|node| node.attributes()) {
+        let (name, value) = (attribute.name(), attribute.value());
+        if let Some(text) = limits(name).and_then(|limits| super::beyond(name, value, limits)) {
+            let line = doc.text_pos_at(attribute.range().start).row;
+            inst.warn_at(text, Some(Place { file: path.to_path_buf(), line }));
+        }
+    }
 }
 
 /// What every region of a preset is read against.
@@ -607,7 +634,16 @@ mod tests {
 
     fn read_text(text: &str) -> Instrument {
         let doc = Document::parse(text).unwrap();
-        read_document(&doc, Path::new("/lib")).unwrap()
+        read_document(&doc, Path::new("/lib/test.dspreset")).unwrap()
+    }
+
+    #[test]
+    fn a_value_beyond_its_limits_is_a_warning_at_its_line_with_what_plays() {
+        let i = read_text(
+            "<DecentSampler><groups sustain=\"2\">\n<group>\n<sample path=\"a.wav\" loVel=\"0\" pan=\"100\"\n ampVelTrack=\"3\"/></group></groups></DecentSampler>",
+        );
+        let told: Vec<(&str, Option<u32>)> = i.warnings.iter().map(|w| (w.text.as_str(), w.place.as_ref().map(|p| p.line))).collect();
+        assert_eq!(told, [("`sustain=2` plays as 1, its limit", Some(1)), ("`ampVelTrack=3` plays as 1, its limit", Some(4))]);
     }
 
     #[test]

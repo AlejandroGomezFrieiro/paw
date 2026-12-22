@@ -18,6 +18,15 @@ pub trait FormatReader: Sync {
     fn read(&self, path: &Path) -> Result<Instrument, FormatError>;
 }
 
+/// What the user reads of a value that plays as one of its limits, the
+/// least and the most, or none for a value inside them.
+fn beyond(name: &str, value: &str, (least, most): (f32, f32)) -> Option<String> {
+    let value = value.trim();
+    let written = value.parse::<f32>().ok()?;
+    let played = written.clamp(least, most);
+    (played != written).then(|| format!("`{name}={value}` plays as {played}, its limit"))
+}
+
 /// Every format the player reads, tried in order.
 pub static READERS: &[&dyn FormatReader] = &[&sfz::Sfz, &dspreset::DecentSampler];
 

@@ -480,13 +480,15 @@ local record types is base.Types, schema.Types
 
   --- A need that a render played without: a device that did not load, or
   --- a sound that is not ready. `what` names it in words, `why` says why,
-  --- and `part`, `device` or `file` is where it is.
+  --- and `part`, `device` or `file` is where it is. With `plays`, the
+  --- device plays, without some of its files.
   record SkippedNeed
     what: string
     why: string
     part: integer
     device: integer
     file: string
+    plays: boolean
   end
 
   --- Why the engine silenced a device in a render: it panicked, or it put
