@@ -270,7 +270,7 @@ fn a_save_leaves_a_lane_folder_that_no_part_json_names_in_its_place() {
     let read = read(&Home::default(), &dir).unwrap();
     assert_eq!(read.orphans, [Orphan { path: "parts/T0/lanes/Old".into(), files: 3, part: Some(1) }]);
     let again = layout(&read.project, &read.transport, None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
-    let done = commit(&dir, &again, CommitScope { only: None, known: Some(&read.known) }, &OwnWrites::default()).unwrap();
+    let done = commit(&dir, &again, CommitScope { only: None, known: Some(&read.known), ..CommitScope::default() }, &OwnWrites::default()).unwrap();
     assert_eq!(done.unused, Vec::<PathBuf>::new());
     assert!(old.join("takes/1/c0.midi2").is_file(), "the lane folder stays");
 }
@@ -284,13 +284,57 @@ fn a_save_moves_a_file_that_it_does_not_know_to_unused_before_it_writes_over_it(
         let dir = scratch("unknown-file");
         let mut p = project(1, 1);
         commit(&dir, &layout(&p, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap(), CommitScope::default(), &OwnWrites::default()).unwrap();
-        let known = if knows_the_read { read(&Home::default(), &dir).unwrap().known } else { BTreeSet::new() };
+        let known = if knows_the_read { read(&Home::default(), &dir).unwrap().known } else { KnownFiles::new() };
         let ClipContent::Midi { notes, .. } = &mut first_clip(&mut p, 0).content else { panic!("a MIDI clip") };
         notes.assign(Vec::new());
         let changed = layout(&p, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
-        let done = commit(&dir, &changed, CommitScope { only: None, known: Some(&known) }, &OwnWrites::default()).unwrap();
+        let done = commit(&dir, &changed, CommitScope { only: None, known: Some(&known), ..CommitScope::default() }, &OwnWrites::default()).unwrap();
         assert_eq!(done.unused, unused, "the session knows the files of the read: {knows_the_read}");
         assert_eq!(dir.join(UNUSED_DIR).join(&clip_file).is_file(), !knows_the_read);
+    }
+}
+
+/// A save that would write over a file that changed outside paw writes no
+/// file at all, and names the way out for its scope. It writes over the
+/// file when it is told to, and when paw itself wrote the file.
+#[test]
+fn a_save_over_a_file_that_changed_outside_paw_writes_nothing_until_it_is_told_to() {
+    let clip_file = PathBuf::from("parts/T0/lanes/Notes/takes/1/c0.midi2");
+    let one = BTreeSet::from([clip_file.clone()]);
+    for (only, outside, paw_wrote_it, refusal) in [
+        (None, ChangedOutside::Refuse, false, Some("`:wa!` writes over it")),
+        (Some(&one), ChangedOutside::Refuse, false, Some("`:w!` writes over it")),
+        (None, ChangedOutside::WriteOver, false, None),
+        (None, ChangedOutside::Refuse, true, None),
+    ] {
+        let dir = scratch("changed-outside");
+        let mut p = project(2, 1);
+        commit(&dir, &layout(&p, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap(), CommitScope::default(), &OwnWrites::default()).unwrap();
+        let known = read(&Home::default(), &dir).unwrap().known;
+        for part in 0..2 {
+            let ClipContent::Midi { notes, .. } = &mut first_clip(&mut p, part).content else { panic!("a MIDI clip") };
+            notes.assign(Vec::new());
+        }
+        let own = OwnWrites::default();
+        let bytes = b"written in another program";
+        if paw_wrote_it {
+            own.write_file(&dir.join(&clip_file), bytes, false).unwrap();
+        } else {
+            std::fs::write(dir.join(&clip_file), bytes).unwrap();
+        }
+        let held = || managed_files(&dir).into_iter().map(|rel| (std::fs::read(dir.join(&rel)).unwrap(), rel)).collect::<Vec<_>>();
+        let before = held();
+        let changed = layout(&p, &json!({}), None, &SaveFolder::on_disk(&dir, &Home::default())).unwrap();
+        let done = commit(&dir, &changed, CommitScope { only, known: Some(&known), outside }, &own);
+        let Some(way_out) = refusal else {
+            let over = if paw_wrote_it { vec![] } else { vec![clip_file.clone()] };
+            assert_eq!(done.unwrap().over, over);
+            assert_ne!(std::fs::read(dir.join(&clip_file)).unwrap(), bytes);
+            continue;
+        };
+        let said = done.unwrap_err().to_string();
+        assert!(said.contains("c0.midi2 changed outside paw") && said.contains(way_out), "{said}");
+        assert!(held() == before, "no file of the folder is written");
     }
 }
 

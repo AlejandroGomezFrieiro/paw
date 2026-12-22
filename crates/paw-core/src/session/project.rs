@@ -3,6 +3,7 @@
 
 use crate::events::{KernelEvent as E, Loaded, Saved};
 use super::*;
+use super::folder::ChangedOutside;
 use super::opened::Shelf;
 
 mod as_folder;
@@ -390,7 +391,7 @@ impl Session {
         }
     }
 
-    pub(crate) fn project_save(&mut self, path: Option<&Path>) -> Result<PathBuf> {
+    pub(crate) fn project_save(&mut self, path: Option<&Path>, outside: ChangedOutside) -> Result<PathBuf> {
         // An empty path would save into the current folder.
         if path.is_some_and(|path| path.as_os_str().is_empty()) {
             bail!("a project needs a path to save to, not an empty one");
@@ -403,7 +404,7 @@ impl Session {
             bail!("{}", not_a_folder(&path, "saves"));
         }
         self.close_editor_steps();
-        self.project_save_folder(&path, None).map(|(path, _)| path)
+        self.project_save_folder(&path, None, outside).map(|(path, _)| path)
     }
 }
 
@@ -585,7 +586,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let song = dir.path().join("song");
         let mut session = null_session();
-        session.project_save(Some(&song)).unwrap();
+        session.project_save(Some(&song), Default::default()).unwrap();
         let text = std::fs::read_to_string(song.join("project.toml")).unwrap();
         let broken = text.replace("loop_end = ", "loop_end = \"late\"\nloop_beat = ");
         assert_ne!(broken, text, "the project file has a transport");
@@ -608,7 +609,7 @@ mod tests {
         let file = dir.path().join("song.json");
         let mut session = null_session();
 
-        let saved = session.project_save(Some(&file)).unwrap_err().to_string();
+        let saved = session.project_save(Some(&file), Default::default()).unwrap_err().to_string();
         std::fs::write(&file, "{}").unwrap();
         let opened = session.project_load(&file).unwrap_err().to_string();
 

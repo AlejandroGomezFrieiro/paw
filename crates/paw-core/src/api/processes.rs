@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::events::{KernelEvent, ModelEvent, NO_ITEM};
 use crate::session::{Delivery, UserInput};
 
-use super::{LuaResult, Shared, from_lua, options, to_lua};
+use super::{Cause, LuaResult, Shared, from_lua, options, to_lua};
 
 /// The records that the doc lines of this area name (`types.ProcStatus`).
 pub(super) fn named_types(generator: &mut schemars::SchemaGenerator) {
@@ -127,7 +127,23 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         /// @return nil
         fn events_deliver(_, sh, func => Function) {
             let _delivery = Delivery::begin(&sh.session);
-            super::lua_code(|| func.call::<()>(()))
+            sh.inbox.runs_for(Cause::Kernel, || super::lua_code(|| func.call::<()>(())))
+        }
+        /// Call `func`, which runs the handlers of an event that Lua sends
+        /// (`paw.emit`): no key asks what a handler asks, also when a key
+        /// sends the event. Only the runtime calls it.
+        /// @param func function()
+        /// @return nil
+        fn events_handle(_, sh, func => Function) {
+            sh.inbox.runs_for(Cause::Kernel, || super::lua_code(|| func.call::<()>(())))
+        }
+        /// Call `func`, which types keys that a mapping, a macro or a script
+        /// holds (`paw.keymap.feed`): no user typed them before they saw a
+        /// window (`typed_unseen`). Only the runtime calls it.
+        /// @param func function()
+        /// @return nil
+        fn keys_written(_, sh, func => Function) {
+            sh.inbox.runs_for(Cause::Written, || super::lua_code(|| func.call::<()>(())))
         }
         /// Call `func`, a handler of an input that the user played, such as a
         /// key of a MIDI controller (`midi.in`): what it changes is the

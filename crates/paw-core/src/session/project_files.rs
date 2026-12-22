@@ -9,6 +9,7 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::hash::Hasher;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -129,10 +130,28 @@ impl ProjectFiles for MemoryFiles {
     }
 }
 
+/// What a file held: a hash of its bytes, fast enough to take of each file
+/// that a save looks at. It lives as long as the process, and no file
+/// keeps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Contents(u64);
+
+impl Contents {
+    pub(crate) fn of(bytes: &[u8]) -> Self {
+        let mut hasher = rustc_hash::FxHasher::default();
+        hasher.write(bytes);
+        Self(hasher.finish())
+    }
+}
+
+/// Files of a project folder by their path in it, each with what it held
+/// when paw last read or wrote it.
+pub type KnownFiles = BTreeMap<PathBuf, Contents>;
+
 /// The files of `fs` that a read reads, kept as it reads them.
 pub(crate) struct Recorded<'a> {
     fs: &'a dyn ProjectFiles,
-    read: std::sync::Mutex<std::collections::BTreeSet<PathBuf>>,
+    read: std::sync::Mutex<KnownFiles>,
 }
 
 impl<'a> Recorded<'a> {
@@ -141,16 +160,16 @@ impl<'a> Recorded<'a> {
     }
 
     /// The files read so far in the folder `dir`, by their path in it.
-    pub(crate) fn read_in(&self, dir: &Path) -> std::collections::BTreeSet<PathBuf> {
+    pub(crate) fn read_in(&self, dir: &Path) -> KnownFiles {
         let read = self.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        read.iter().filter_map(|path| path.strip_prefix(dir).ok()).map(Path::to_path_buf).collect()
+        read.iter().filter_map(|(path, held)| Some((path.strip_prefix(dir).ok()?.to_path_buf(), *held))).collect()
     }
 }
 
 impl ProjectFiles for Recorded<'_> {
     fn read(&self, path: &Path) -> io::Result<Cow<'_, [u8]>> {
         let bytes = self.fs.read(path)?;
-        self.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(folder::tidy(path));
+        self.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(folder::tidy(path), Contents::of(&bytes));
         Ok(bytes)
     }
 

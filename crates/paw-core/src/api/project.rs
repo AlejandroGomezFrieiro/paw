@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::events::{PackEnded, PackProgress};
 use crate::model::{Id, Project};
-use crate::session::folder::Orphan;
+use crate::session::folder::{ChangedOutside, Orphan};
 use crate::session::{BackupQueued, PackPlan, Generations, OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, SafetyCopyListing, list_safety_copies, recovery_note};
 
 use super::typed::{Bytes, Data, Many, Raw, hand_value};
@@ -30,6 +30,12 @@ hand_value!(
 /// when they are left out.
 fn open_options(opts: Option<Data<OpenOpts>>) -> OpenOpts {
     opts.map(|o| o.0).unwrap_or_default()
+}
+
+/// What a save does with a file that changed outside paw, by the argument
+/// `over` of the save.
+fn changed_outside(over: Option<bool>) -> ChangedOutside {
+    if over == Some(true) { ChangedOutside::WriteOver } else { ChangedOutside::Refuse }
 }
 
 functions! {
@@ -227,10 +233,11 @@ functions! {
         sh.session.borrow_mut().doc.section_set(path, bytes.map(|b| b.0)).lua()
     }
     /// Save only these files of a project kept in a folder, by their path
-    /// in it. Returns the paths written.
-    fn project_save_files(_, sh, paths: Vec<String>) -> Vec<PathBuf> {
+    /// in it. Returns the paths written. As `project_save`, it fails when a
+    /// file changed outside paw, unless `over` is true.
+    fn project_save_files(_, sh, paths: Vec<String>, over: Option<bool>) -> Vec<PathBuf> {
         let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-        sh.session.borrow_mut().project_save_files(&paths).lua()
+        sh.session.borrow_mut().project_save_files(&paths, changed_outside(over)).lua()
     }
     /// Make every clip that refers to a MIDI clip file outside the
     /// project the project's own. Returns how many.
@@ -294,9 +301,13 @@ functions! {
     /// The files of the open project that changed outside paw and are not
     /// acted on yet: paths in its folder, or full paths outside it.
     fn project_changed_files(_, sh) -> Vec<PathBuf> { Ok(sh.session.borrow().changed_files()) }
-    /// Keep the project as paw has it: forget the changes made outside.
-    fn project_keep_changes(_, sh) -> () {
-        sh.session.borrow_mut().keep_changed_files();
+    /// Keep the project as paw has it: forget the changes made outside, so
+    /// that the next save writes over those files. These are the files of
+    /// `project_changed_files`. With `all`, they are all the files of the
+    /// project folder as they are now, for a caller that took what is on
+    /// the disk into the project (a merge).
+    fn project_keep_changes(_, sh, all: Option<bool>) -> () {
+        sh.session.borrow_mut().keep_changed_files(all == Some(true));
         Ok(())
     }
     /// Read a project kept in a folder again, as one undo step.
@@ -309,10 +320,12 @@ functions! {
         sh.session.borrow_mut().project_replace(project.0.0).lua()
     }
     /// Save the project, to `path` when one is given. Returns the file
-    /// that it was saved to.
-    fn project_save(_, sh, path: Option<String>) -> String {
+    /// that it was saved to. When the save would write over a file that
+    /// changed outside paw since paw last read or wrote it, it fails and
+    /// writes nothing. With `over`, it writes over the file.
+    fn project_save(_, sh, path: Option<String>, over: Option<bool>) -> String {
         let _outside = crate::watchdog::outside();
-        let saved = sh.session.borrow_mut().project_save(path.as_deref().map(AsRef::as_ref)).lua()?;
+        let saved = sh.session.borrow_mut().project_save(path.as_deref().map(AsRef::as_ref), changed_outside(over)).lua()?;
         Ok(saved.to_string_lossy().into_owned())
     }
     /// The tabs and windows that the project file keeps, as plain data,

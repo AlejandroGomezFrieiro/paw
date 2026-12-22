@@ -85,7 +85,7 @@ for _, entry in ipairs(pick_keys) do
       end
       paw.pick(entry.name, {query = ctx.args[1] and table.concat(words, " ") or nil})
     end,
-    {desc = entry.desc .. ", in a picker", key = entry.key, hint = entry.desc}
+    {desc = entry.desc .. ", in a picker", key = entry.key, hint = entry.desc, opens = true}
   )
 end
 do
@@ -103,6 +103,7 @@ do
       desc = add_by_name.desc .. "; with no name, choose in a picker",
       complete = add_by_name.complete,
       needs = add_by_name.needs,
+      opens = true,
     }
   )
 end

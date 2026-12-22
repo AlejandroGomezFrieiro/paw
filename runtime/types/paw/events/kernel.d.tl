@@ -225,6 +225,7 @@ local record kernel
       written: {string}
       unused: {string}
       moved: {{string, string}}
+      over: {string}
    end
 
    record MediaMissing is Payload

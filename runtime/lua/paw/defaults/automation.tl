@@ -101,6 +101,7 @@ command(
   end,
   {
     desc = "Add an automation point at the cursor: `lane.add -6`, `lane.add by=1 target=pan`, `lane.add 800 target=cutoff device=synth`",
+    opens = true,
   }
 )
 command(

@@ -52,7 +52,7 @@ fn song(home: &Path) -> Session {
         let opts = ClipOpts { file: Some(file.clone()), start: at as f64 * 4.0, ..ClipOpts::default() };
         session.clip_add(part, opts).unwrap();
     }
-    session.project_save(Some(&home.join("song"))).unwrap();
+    session.project_save(Some(&home.join("song")), Default::default()).unwrap();
     session
 }
 

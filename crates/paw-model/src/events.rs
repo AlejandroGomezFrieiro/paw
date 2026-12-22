@@ -444,7 +444,8 @@ pub struct Loaded {
 }
 
 /// A project that was saved to `path`; saved as a folder, the files
-/// written, the files put in `unused/`, and the files moved (`{ from, to }`).
+/// written, the files put in `unused/`, the files moved (`{ from, to }`), and
+/// the files written over that had changed outside paw.
 #[derive(Debug, Clone, Serialize)]
 pub struct Saved {
     pub path: PathBuf,
@@ -454,6 +455,8 @@ pub struct Saved {
     pub unused: Option<Vec<PathBuf>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub moved: Option<Vec<(PathBuf, PathBuf)>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub over: Option<Vec<PathBuf>>,
 }
 
 /// The sound files a project names that are not where it says, and how

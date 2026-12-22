@@ -2522,3 +2522,23 @@ test("utau: a timing take moves note onsets, and take 0 puts them back", functio
   end
   eq(part ~= nil, true, "")
 end)
+
+test("Enter typed before the picker of singers showed chooses only a singer that typed text names", function()
+  load()
+  T.start({ parts = { { name = "Vocal" } } })
+  local part = paw.parts()[1].id
+  local picker = require("utau.singer_picker")
+  local singers, configure, chosen = utau.singers, utau.configure, {}
+  utau.singers = { { name = "Alto", id = "a", type = "x" }, { name = "Tenor", id = "t", type = "x" } }
+  utau.configure = function(_, how) chosen[#chosen + 1] = how.singer end
+  paw.keymap.set("<F6>", function() picker:open(part) end, { mode = "n" })
+  T.after(function()
+    utau.singers, utau.configure = singers, configure
+    paw.keymap.del("<F6>", { mode = "n" })
+  end)
+  T.input("<F6><CR>", { one_turn = true })
+  eq(chosen, {}, "an unseen Enter chooses no singer")
+  T.input("<Esc>")
+  T.input("<F6>ten<CR>", { one_turn = true })
+  eq(chosen, { "t" }, "Enter after a name chooses that singer")
+end)

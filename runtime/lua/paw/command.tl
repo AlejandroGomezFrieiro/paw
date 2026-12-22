@@ -65,6 +65,8 @@ local record Spec
   items: boolean
   previews: boolean
   adjust: {contracts.AdjustParam}
+  --- It opens what takes the next keys (`opts.opens`).
+  opens: boolean
   --- What the command reads after its name (`opts.args`).
   args: string
   --- What `opts.key` maps, for paw/keymap.tl when it loads after the
@@ -169,6 +171,8 @@ end
 --- key or the keys in `opts.mode` run the command, and `opts.hint` is
 --- their text in the hints when it is shorter than `opts.desc`:
 ---   paw.command("part.mute", mute, { desc = "Mute the part", key = "M" })
+--- `opts.opens` says that the command opens a prompt, a menu, a picker or a
+--- float: its key then works after an operator too (`paw.keymap.set`).
 function M.define<C is Context>(name: string, run: function(C): (Result), opts?: M.Options)
   assert(name is string and run is function, "usage: paw.command(name, function, opts)")
   opts = opts or {}
@@ -200,6 +204,7 @@ function M.define<C is Context>(name: string, run: function(C): (Result), opts?:
       ext = opts.ext or M.owner(),
       keyed = keyed,
       needs = opts.needs,
+      opens = opts.opens,
     }
   )
   if keyed then
@@ -222,6 +227,7 @@ function M.alias(alias: string, target: string)
       label = spec.label,
       range = spec.range,
       adjust = spec.adjust,
+      opens = spec.opens,
       alias_of = target,
       ext = spec.ext,
     }

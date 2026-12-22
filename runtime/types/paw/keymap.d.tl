@@ -34,6 +34,7 @@ local record MapOptions
   role: string
   char: boolean
   prompt: boolean
+  opens: boolean
   hint: boolean
   order: number
   count: string
@@ -64,6 +65,7 @@ local record Map
   role: string
   char: boolean
   prompt: boolean
+  opens: boolean
   hint: boolean
   order: number
   count: string

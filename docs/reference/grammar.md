@@ -84,7 +84,7 @@ To see the counts, `:set relativenumber` shows how many `j` or `k` go to each pa
 
 ## Operators
 
-An operator acts on what a motion moves over, on a text object, or on a selection. An operator typed two times acts on whole lines, so `dd` deletes a part and `3dd` deletes three parts.
+An operator acts on what a motion moves over, on a text object, or on a selection. An operator typed two times acts on whole lines, so `dd` deletes a part and `3dd` deletes three parts. `Esc` drops an operator that waits. So does each other key that is no motion and no text object: `dx` does nothing. A key that opens something for the next keys (`:`, `/`, `?`, `<leader>`, a picker) drops the operator and then opens it.
 
 | Keys | Arrange view | Piano roll |
 | --- | --- | --- |
