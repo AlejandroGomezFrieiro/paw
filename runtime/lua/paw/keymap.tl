@@ -936,13 +936,15 @@ end
 --- a motion that lands on the last cell of a thing (`e`): an operator then
 --- takes that cell in. The motion can tell where the thing ends exactly
 --- with `paw.keymap.reach = { at = beat, to = beat }`. `jump = true` keeps the
---- position of the cursor for `<C-o>`. With `repeatable = false`, `.` does
---- not repeat the mapping and repeats the change before it, as Vim's `.`
---- after `u`: it is for the keys of the undo history. With
---- `cannot_repeat = true`, the key changes the project in a way that `.`
---- cannot do again, so `.` after it changes nothing and says so. `nowait = true` makes a key that also starts
---- longer mappings run at once, without the wait for more keys: the longer
---- mappings cannot be typed where it is mapped, as with Vim's `<nowait>`.
+--- position of the cursor for `<C-o>`.
+---
+--- With `repeatable = false`, `.` does not repeat the mapping and repeats
+--- the change before it, as Vim's `.` after `u`: it is for the keys of the
+--- undo history. With `cannot_repeat = true`, the key changes the project
+--- in a way that `.` cannot do again, so `.` after it changes nothing and
+--- says so. `nowait = true` makes a key that also starts longer mappings
+--- run at once, without the wait for more keys: the longer mappings cannot
+--- be typed where it is mapped, as with Vim's `<nowait>`.
 ---
 --- Each key with `role` "second+" or "second-" (the `{` and `}` of a view)
 --- does so, so `{` and `}` never wait, and `}}` is two steps. The lists go

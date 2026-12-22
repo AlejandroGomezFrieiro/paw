@@ -313,8 +313,8 @@ function M.signature_changes(): {Change}
   return out
 end
 
---- The change that a command of the time axis takes: the one at the
---- place, never one far from it. `place` is nil for the cursor (the change
+--- The change that a command of the time axis takes: only the one at
+--- the place. `place` is nil for the cursor (the change
 --- at the cursor's beat, else the one change in its bar), a bar (`17`,
 --- `@19`: the one change in that bar) or a bar and beat (`17.3`: the
 --- change at that beat). `changes` are in order of beat. Gives the change,

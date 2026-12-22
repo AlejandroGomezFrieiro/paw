@@ -184,7 +184,7 @@ functions! {
     /// plays them: each note as it is sent (moved by the delay of its
     /// articulation, on its channel), and the keys that the map strikes or
     /// holds and the controllers and programs that it sends, with their
-    /// beats. These include the controllers that the map chases: their
+    /// beats. The controllers that the map chases are there too: their
     /// last value in `controls`, again on the beat of each change of
     /// articulation.
     /// The moves of `controls` themselves are not in the answer. A
