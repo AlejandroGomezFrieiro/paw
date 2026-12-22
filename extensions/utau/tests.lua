@@ -366,14 +366,15 @@ local function lead_in_roll()
   return part, clip
 end
 
---- Make the engine look connected, with its frames sent nowhere, until
---- the test ends.
+--- Make the engine look connected, with its frames sent nowhere and no
+--- Hello of it yet, until the test ends.
 local function fake_engine()
   local engine = utau.engine
-  local was = { connected = engine.connected, send = engine.send, state = engine.state }
+  local was = { connected = engine.connected, send = engine.send, state = engine.state, info = engine.info }
   engine.connected, engine.send, engine.state = function() return true end, function() return true end, "ready"
+  engine.info = nil
   T.after(function()
-    engine.connected, engine.send, engine.state = was.connected, was.send, was.state
+    engine.connected, engine.send, engine.state, engine.info = was.connected, was.send, was.state, was.info
     engine.on_connect()
   end)
   engine.on_connect()
