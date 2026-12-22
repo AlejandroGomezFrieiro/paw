@@ -72,7 +72,31 @@ local LANGUAGE_NAMES: {{string}} = {
   {"Spanish", "ES"},
 }
 
+--- The English name of each language that OpenUtau has a phonemizer for.
+local LANGUAGE_WORDS: {string: string} = {
+  DE = "German",
+  EN = "English",
+  ES = "Spanish",
+  FIL = "Filipino",
+  FR = "French",
+  IT = "Italian",
+  JA = "Japanese",
+  KO = "Korean",
+  PL = "Polish",
+  PT = "Portuguese",
+  RU = "Russian",
+  TH = "Thai",
+  TR = "Turkish",
+  VI = "Vietnamese",
+  ZH = "Chinese",
+}
+
 local EPS = 1e-9
+
+--- The English name of the language `code` (`M.language`), or the code.
+function M.language_name(code: string): string
+  return LANGUAGE_WORDS[code] or code
+end
 
 --- The language of the phonemizer `id` (its id or its name) in capitals:
 --- the language that the engine lists for it in `list`, else the language
@@ -220,6 +244,22 @@ local function word_points(word: string): number, number
   return en, es
 end
 
+--- A word as the lists of this module hold it: lowercase, with no
+--- punctuation.
+local function bare_word(word: string): string
+  return (word:lower():gsub("[%p]", ""))
+end
+
+--- The language that one word tells by itself, `EN` or `ES`, or nil when
+--- the word tells none (`fade`) or both.
+function M.word_language(word: string): string
+  local en, es = word_points(bare_word(word))
+  if (en > 0) == (es > 0) then
+    return nil
+  end
+  return en > 0 and "EN" or "ES"
+end
+
 --- The language of a lyric of Latin letters from its words (each a whole
 --- word, its syllables joined): `EN` or `ES`, or nil when the words do not
 --- tell for sure. Each word counts once, and gives a language a point for a
@@ -230,7 +270,7 @@ function M.latin_language(words: {string}): string
   local points: {string: number} = {EN = 0, ES = 0}
   local seen: {string: boolean} = {}
   for _, word in ipairs(words) do
-    local lower = word:lower():gsub("[%p]", "")
+    local lower = bare_word(word)
     if not seen[lower] then
       seen[lower] = true
       local en, es = word_points(lower)

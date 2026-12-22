@@ -217,6 +217,37 @@ local function page_phonemizers(part)
   paw.ui.page(title, lines)
 end
 
+--- The language that the voice of `part` sings when no phonemizer is set
+--- (its singer's own phonemizer, or the one that a test of the voicebank
+--- chose), and the name of the singer; nil when nothing tells.
+local function voice_language(part)
+  local name = utau.config(part).singer
+  local singer = name and utau.find_singer(name)
+  if not singer then return nil end
+  local own = singer.phonemizer
+  if (own or "") == "" then own = utau.chosen[part] end
+  return own and sung.language(own, utau.phonemizers), singer.name
+end
+
+--- Say that `part` has the phonemizer `chosen` now, and warn when it reads
+--- another language than the voice sings.
+local function tell_phonemizer(part, chosen)
+  local name = chosen.name ~= "" and chosen.name or chosen.id
+  local reads = sung.language(chosen.id, utau.phonemizers)
+  local sings, singer = voice_language(part)
+  if not (reads and sings) or reads == sings then return paw.notify("phonemizer: " .. name) end
+  paw.notify(
+    string.format(
+      "phonemizer: %s reads %s, and %s is a voice of %s: it can lack the sounds. `:utau.phonemizer default` gives back its own",
+      name,
+      sung.language_name(reads),
+      singer,
+      sung.language_name(sings)
+    ),
+    "warn"
+  )
+end
+
 command("utau.phonemizer", function(ctx)
   local part = vocal_part()
   if not part then return end
@@ -253,7 +284,7 @@ command("utau.phonemizer", function(ctx)
     )
   end
   utau.configure(part, { phonemizer = found[1].id })
-  paw.notify("phonemizer: " .. (found[1].name ~= "" and found[1].name or found[1].id))
+  tell_phonemizer(part, found[1])
 end, {
   desc = "Set the vocal part's phonemizer by its tag or a part of its name (`default` for the singer's own); with no name, list them in a pager",
   complete = function()
@@ -331,8 +362,7 @@ end, {
 
 command("utau.render", function()
   local part = vocal_part()
-  if not part then return end
-  utau.engine.send(require("utau.proto").encode.invalidate(tostring(part), ""))
+  if part then utau.sing_again(part) end
 end, { desc = "Render the vocal part again from scratch" })
 
 command("utau.import", function(ctx)
@@ -721,12 +751,14 @@ command("utau.status", function()
   if utau.no_cuda() then lines[#lines + 1] = "no CUDA GPU: DiffSinger renders on the processor" end
   lines[#lines + 1] = string.format("%d singers; log: %s", #utau.singers, e.log_path())
   for _, vocal in ipairs(utau.vocal_parts()) do
-    local state, counts = utau.status(vocal.part)
+    local state, counts, why = utau.status(vocal.part)
     local parts = {}
     for name, n in pairs(counts) do
       parts[#parts + 1] = n .. " " .. name
     end
-    lines[#lines + 1] = string.format("%s: %s %s", api.part_get(vocal.part, "name"), state, table.concat(parts, ", "))
+    table.sort(parts)
+    local line = string.format("%s: %s %s", api.part_get(vocal.part, "name"), state, table.concat(parts, ", "))
+    lines[#lines + 1] = line .. (why and " (" .. why .. ")" or "")
   end
   local errors = utau.log_errors(10)
   if #errors > 0 then lines[#lines + 1] = "the last errors of the engine:" end

@@ -1,4 +1,4 @@
--- The paw-utau-engine wire protocol, version 1.1, written down by engine/PawUtau.Protocol/Messages.cs.
+-- The paw-utau-engine wire protocol, version 1.2, written down by engine/PawUtau.Protocol/Messages.cs.
 --
 -- A frame is a little-endian u32 length, a type byte and a msgpack array
 -- whose fields are positional. Frames of type 0x80 and up carry a binary
@@ -8,13 +8,15 @@ local mp = require("utau.msgpack")
 
 local M = {}
 
-M.VERSION = 0x00010001
+M.VERSION = 0x00010002
 M.TICKS = 480
 
 --- What each minor version adds, as the words of what an engine of an
 --- older minor does not do.
 M.ADDED = {
   [1] = "Notes with their own phonemizer sing with the part's, and a phrase whose audio did not arrive stays silent.",
+  [2] = "A phrase that comes twice in a part sounds only at its first place, "
+    .. "and a note that the phonemizer refuses gives no reason.",
 }
 
 --- The major and the minor version of a protocol version number.
@@ -293,8 +295,9 @@ decode[T.PhraseLayout] = function(a)
 end
 
 decode[T.Phonemes] = function(a)
-  local m = named({ "vpart", "seq", "notes", "fallback" }, a)
+  local m = named({ "vpart", "seq", "notes", "fallback", "refused" }, a)
   m.fallback = m.fallback or {}
+  m.refused = each(m.refused, function(r) return named({ "id", "reason" }, r) end)
   m.notes = each(m.notes, function(n)
     local note = named({ "id", "phonemes" }, n)
     note.phonemes = each(
