@@ -7,10 +7,11 @@
 -- as `opt.on_external_change` says:
 --
 --   "ask"     (the default) ask on the command line: reload them, or keep
---             paw's version, which the next save writes over them
+--             paw's version, which the next save writes over them. A save
+--             before the answer writes nothing (`folder::commit`)
 --   "reload"  read them again, as one undo step, when the project has no
 --             change that is not saved; else ask
---   "keep"    keep paw's version, and say so once
+--   "keep"    keep paw's version, and say so once: a save writes over them
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
@@ -118,23 +119,21 @@ function M.act()
   )
 end
 
---- Say which changed files a save wrote over before paw asked about them.
+--- Say which changed files a save wrote over, and ask no more about them.
 local function written_over(saved: kernel.Saved)
-  local written: {string: boolean} = {}
-  for _, path in ipairs(saved.written or {}) do
-    written[path] = true
-  end
-  local changed = api.project_changed_files()
-  local over: {string} = {}
-  for _, path in ipairs(changed) do
-    if written[path] then
-      over[#over + 1] = path
-    end
-  end
+  local over = saved.over or {}
   if #over == 0 then
     return
   end
-  if #over == #changed then
+  local gone: {string: boolean} = {}
+  for _, path in ipairs(over) do
+    gone[path] = true
+  end
+  local left = false
+  for _, path in ipairs(api.project_changed_files()) do
+    left = left or not gone[path]
+  end
+  if not left then
     api.project_keep_changes()
   end
   paw.notify(string.format("the save wrote over %s changed outside paw (%s)", count(over), names(over)), "warn")

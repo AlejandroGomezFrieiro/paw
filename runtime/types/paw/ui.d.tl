@@ -227,7 +227,6 @@ local record M
   close: function()
   after_typed_ahead: function(open: function())
   ask_later: function(open: function())
-  asks_now: function(): boolean
   float_unseen: function(): boolean
   say_unseen: function(key: string)
   modal_key: function(view: View, key: string): boolean

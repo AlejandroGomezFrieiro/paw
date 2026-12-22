@@ -281,7 +281,7 @@ fn a_folder_change_that_the_turn_reads_before_a_wait_is_no_missed_wake() {
         let _ = reactor.turn(kernel.shared.clock.now());
     };
     let dir = home.path().join("song");
-    kernel.shared.session.borrow_mut().project_save_folder(&dir, None).unwrap();
+    kernel.shared.session.borrow_mut().project_save_folder(&dir, None, Default::default()).unwrap();
     turn();
 
     kernel.shared.waiter.missed.waited(true);

@@ -375,10 +375,14 @@ test("a key typed before a plan showed never confirms it: the plan waits for a k
   end
 end)
 
---- A modal view of an extension with a filter, which `<F6>` opens and
---- `<CR>` closes with a choice: as the picker of singers.
-local function chooser(chosen)
+--- A modal view of an extension that `<F6>` opens and `<CR>` closes with
+--- what was typed in it. With `named`, that text is a filter, as in the
+--- picker of singers; without it, each letter is a command.
+local function chooser(chosen, named)
   local view = { modal = true, filter = "" }
+  if named then
+    function view:named() return self.filter ~= "" end
+  end
   function view:on_key(key)
     if key == "<CR>" then
       chosen[#chosen + 1] = "[" .. self.filter .. "]"
@@ -409,7 +413,7 @@ test("Enter typed before a picker showed chooses only what typed text names", fu
       first = "Alto",
       named = "Tenor",
     },
-    ["a view of an extension"] = { open = chooser(chosen), first = "[]", named = "[ten]" },
+    ["a view of an extension"] = { open = chooser(chosen, true), first = "[]", named = "[ten]" },
   }
   for name, case in pairs(opens) do
     T.start()
@@ -433,12 +437,74 @@ test("Enter typed before a picker showed chooses only what typed text names", fu
   end
 end)
 
-test("`:` after an operator drops the operator and opens the command line", function()
-  for _, keys in ipairs({ "d:t1 1,1d<CR>", "2d:t1 1,1d<CR>" }) do
-    T.start({
-      parts = { { name = "A", clips = { { start = 0, length = 8, notes = two_notes } } }, { name = "B" } },
-    })
-    T.input(keys)
-    eq(parts_and_cursor(), "[A] B, 1 notes", keys .. ": only the command acts")
+test("letters typed before a float showed name no choice where each letter is a command", function()
+  T.start()
+  local chosen = {}
+  paw.keymap.set("<F6>", chooser(chosen, false), { mode = "n" })
+  T.after(function() paw.keymap.del("<F6>", { mode = "n" }) end)
+  T.input("<F6>jj<CR>", { one_turn = true })
+  eq({ chosen, paw.ui.float ~= nil }, { {}, true }, "Enter chooses nothing, and the float stays open")
+  T.input("<CR>")
+  eq(chosen, { "[jj]" }, "Enter after it showed chooses what the letters moved to")
+end)
+
+test("a key that is no motion after an operator drops it, and the keys after it never run on the song", function()
+  for _, case in ipairs({
+    { keys = "d:t1 1,1d<CR>", want = "[A] B, 1 notes" },
+    { keys = "2d:t1 1,1d<CR>", want = "[A] B, 1 notes" },
+    { keys = "d/xC<CR>" },
+    { keys = "2y/xC<CR>" },
+    { keys = "d/B<CR>", want = "A [B], 2 notes" },
+    { keys = "d?xx<Esc><Esc>" },
+    { keys = "d<leader>ftB<CR>", want = "A [B], 2 notes" },
+    { keys = "dq/x<Esc><Esc>" },
+    { keys = "dx" },
+    { keys = "dp" },
+    { keys = "du" },
+    { keys = "do" },
+  }) do
+    for _, one_turn in ipairs({ true, false }) do
+      T.start({
+        parts = { { name = "A", clips = { { start = 0, length = 8, notes = two_notes } } }, { name = "B" } },
+      })
+      T.input(case.keys, { one_turn = one_turn })
+      T.input({}, { one_turn = true })
+      eq(parts_and_cursor(), case.want or "[A] B, 2 notes", case.keys .. (one_turn and " in one turn" or ", slowly"))
+      eq(paw.keymap.mode, "n", case.keys .. ": no operator waits")
+    end
   end
+end)
+
+--- The float or the prompt that has the keys, in words.
+local function keys_go_to()
+  local float, prompt = paw.ui.float, paw.ui.prompt()
+  return float and "the float " .. float.name or prompt and "the prompt " .. prompt.prompt or "the view"
+end
+
+test("each key that opens a prompt or a float opens it after an operator too", function()
+  local after_operator, keys = {}, {}
+  paw.keymap.each(function(map, mode, scope)
+    if mode == "o" then after_operator[map.keys[1]] = true end
+    if mode == "n" and #map.keys == 1 and not map.operator and not map.motion then
+      if scope == "global" or scope == "arrange" or scope == "pianoroll" then keys[#keys + 1] = map end
+    end
+  end)
+  table.sort(keys, function(a, b) return a.scope .. a.lhs < b.scope .. b.lhs end)
+  local function press(map, before)
+    T.start({ parts = { { name = "A", clips = { { start = 0, length = 8, notes = two_notes } } }, { name = "B" } } })
+    if map.scope == "pianoroll" then T.keys(":e roll<CR>") end
+    paw.keymap.normal(before .. map.lhs)
+    local where = keys_go_to()
+    T.keys("<Esc><Esc>")
+    return where
+  end
+  local opened = 0
+  for _, map in ipairs(keys) do
+    local alone = press(map, "")
+    if alone ~= "the view" and not after_operator[map.keys[1]] then
+      opened = opened + 1
+      eq(press(map, "d"), alone, map.scope .. ": d" .. map.lhs)
+    end
+  end
+  eq(opened >= 5, true, "keys that open something: " .. opened)
 end)

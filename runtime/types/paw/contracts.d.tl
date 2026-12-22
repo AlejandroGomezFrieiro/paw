@@ -463,6 +463,7 @@ local record contracts
     jump: boolean
     repeatable: boolean
     nowait: boolean
+    opens: boolean
     role: string
   end
   type KeyRhs = KeyFn | string | KeyEntry
@@ -716,7 +717,6 @@ local record contracts
     near_cursor: boolean
     back: string
     opened: integer
-    named: boolean
   end
 
 
@@ -1980,6 +1980,7 @@ local record contracts
     view: string | {string}
     hint: string
     needs: CommandNeeds
+    opens: boolean
   end
 
   record CommandNeeds

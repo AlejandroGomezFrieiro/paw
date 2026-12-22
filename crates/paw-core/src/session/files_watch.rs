@@ -219,6 +219,9 @@ impl super::Session {
     /// Keep the project as paw has it, whatever changed on the disk: the
     /// next save writes it over those files.
     pub(crate) fn keep_changed_files(&mut self) {
+        if let Some(dir) = self.project_folder() {
+            self.opened.known.accept(&dir, &self.files_watch.changed_names());
+        }
         self.files_watch.keep_changed();
     }
 
@@ -235,7 +238,6 @@ impl super::Session {
         };
         let dir = crate::session::folder::dir_of(&file);
         let read = folder::read(&self.places.home, &dir)?;
-        self.opened.known.read_more(&dir, read.known);
         let project = self
             .in_place(read.project)
             .with_context(|| format!("{} cannot be loaded", dir.display()))?;
@@ -257,6 +259,7 @@ impl super::Session {
             *p = project;
             Ok(())
         })?;
+        self.opened.known.read_more(&dir, read.known);
         self.files_watch.forget_changes();
         self.checkpoint();
         // What is on the disk now is what paw has: saved.
@@ -339,7 +342,7 @@ mod tests {
         session.clip_add(part, ClipOpts { file: Some(file.to_path_buf()), ..ClipOpts::default() }).unwrap();
         let folder = home.join("song");
         std::fs::create_dir_all(folder.join("media")).unwrap();
-        session.project_save(Some(&folder)).unwrap();
+        session.project_save(Some(&folder), Default::default()).unwrap();
         assert_eq!(settled(&mut session), Vec::<PathBuf>::new(), "the save is paw's");
         (session, folder)
     }
@@ -438,7 +441,7 @@ mod tests {
         tone(&recording);
         let part = session.doc.part_add(PartOpts::default()).unwrap();
         session.clip_add(part, ClipOpts { file: Some(recording), ..ClipOpts::default() }).unwrap();
-        session.project_save(Some(&home.path().join("song"))).unwrap();
+        session.project_save(Some(&home.path().join("song")), Default::default()).unwrap();
         let moved = home.path().join("song/media/Mic-take1.wav");
         assert!(moved.is_file(), "the recording is in the folder");
         assert!(session.files_watch.own().is_own(&moved), "and is paw's");
@@ -460,7 +463,7 @@ mod tests {
         std::fs::write(first.join(PROJECT_FILE), "name = 'changed outside'").unwrap();
         session.poll_file_changes();
         assert_eq!(session.files_watch.waiting(), 1, "a change waits for the settle");
-        session.project_save(Some(&home.path().join("next"))).unwrap();
+        session.project_save(Some(&home.path().join("next")), Default::default()).unwrap();
         assert_eq!(session.files_watch.waiting(), 0, "the change of the last project is dropped");
         assert_eq!(settled(&mut session), Vec::<PathBuf>::new());
         assert!(!session.files_watch.own().is_own(&first.join(PROJECT_FILE)), "the notes of the last project are gone");
@@ -472,7 +475,7 @@ mod tests {
         let (mut session, _) = saved_with(home.path(), &home.path().join("elsewhere/drums.wav"));
         let first = session.media_new_path("bounce.wav").unwrap();
         assert_eq!(first, home.path().join("song/media/bounce.wav"));
-        session.project_save(Some(&home.path().join("other"))).unwrap();
+        session.project_save(Some(&home.path().join("other")), Default::default()).unwrap();
         assert_eq!(session.media_new_path("bounce.wav").unwrap(), home.path().join("other/media/bounce.wav"), "a project in another folder keeps none");
     }
 

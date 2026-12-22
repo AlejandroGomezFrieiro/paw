@@ -1085,15 +1085,8 @@ local function with_field(spec: Source, key: string, value: string): Source
   return out as Source
 end
 
---- Open a picker. See the top of this file for the fields of `spec`, or pass
---- the name of a source. Returns the picker's state. A picker that an event
---- handler or a timer opens while typed keys wait opens after them
---- (`paw.ui.after_typed_ahead`), and gives nil.
-function M.open<T>(given: string | contracts.PickSource<T>, extra?: contracts.PickExtra): Picker
-  if not paw.ui.asks_now() then
-    paw.ui.ask_later(function() M.open(given, extra) end)
-    return nil
-  end
+-- Open a picker now from its spec or the name of its source.
+local function open_given(given: string | Source, extra: contracts.PickExtra): Picker
   local source_name: string
   local spec: Source
   if given is string then
@@ -1108,9 +1101,19 @@ function M.open<T>(given: string | contracts.PickSource<T>, extra?: contracts.Pi
     if extra and extra.query then spec = with_field(spec, "query", extra.query) end
     if not spec.title then spec = with_field(spec, "title", name) end
   else
-    spec = given as Source
+    spec = given
   end
   return open_spec(spec, source_name)
+end
+
+--- Open a picker. See the top of this file for the fields of `spec`, or pass
+--- the name of a source. Returns the picker's state. A picker that an event
+--- handler or a timer opens while typed keys wait opens after them
+--- (`paw.ui.after_typed_ahead`), and gives nil.
+function M.open<T>(given: string | contracts.PickSource<T>, extra?: contracts.PickExtra): Picker
+  local picker: Picker
+  paw.ui.after_typed_ahead(function() picker = open_given(given as string | Source, extra) end)
+  return picker
 end
 
 -- Open a picker from its spec; `source_name` is the name it was opened by.

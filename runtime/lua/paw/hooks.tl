@@ -18,6 +18,7 @@ local events = require("paw.events")
 local changes = require("paw.changes")
 local type kernel = require("paw.events.kernel")
 local turn_steps = require("paw.turn")
+local options = require("paw.options")
 
 --- The payload of a change event, as far as this module reads it.
 local interface Change
@@ -295,15 +296,26 @@ for name, how in pairs(
   calls[name] = moving(calls[name], how)
 end
 
+--- Whether a save writes over the files that changed outside paw: when its
+--- caller says so, or when the user keeps paw's version of each file.
+local function writes_over(over: boolean): boolean
+  return over or options.opt.on_external_change == "keep"
+end
+
 local save = api.project_save
 --- `project.saving` before a project is written, which may refuse it;
 --- `project.saved` comes after, as a change event.
-api.project_save = function(path?: string): string
+api.project_save = function(path?: string, over?: boolean): string
   local ok, why = events.emit("project.saving", {path = path or api.project_get().path})
   if ok == false then
     error("not saved: " .. tostring(why or "an extension refused"), 2)
   end
-  return save(path)
+  return save(path, writes_over(over))
+end
+
+local save_files = api.project_save_files
+api.project_save_files = function(paths: {string}, over?: boolean): {string}
+  return save_files(paths, writes_over(over))
 end
 
 turn_steps.on_changes(M.note)

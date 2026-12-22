@@ -296,41 +296,53 @@ paw.on(
   end
 )
 
+--- Say why nothing was written. Gives false.
+local function not_written(why: string, level: string): boolean
+  paw.notify(why, level)
+  return false
+end
+
 --- Save the project, or write the file `ctx.args[1]`. With `bang`, a file
---- of another program that is there is replaced with no plan first.
-local function write(ctx: Context, bang: boolean): Result
+--- of another program that is there is replaced with no plan first, and
+--- files of the project that changed outside paw are written over. Gives
+--- false when it wrote nothing; a save that fails raises.
+local function write(ctx: Context, bang: boolean): boolean
   local path = ctx.args[1] and tostring(ctx.args[1]) or nil
   -- In a project kept in a folder, `:w` writes the files of this window's
   -- buffer (and those that it needs to be found); `:wa` writes them all.
   if not path and not project_text("path") and paw.midifile.document then
     local ok, written = pcall(paw.midifile.write_clip) as (boolean, string)
     if not ok then
-      return paw.notify(messages.reason(written), "error")
+      return not_written(messages.reason(written), "error")
     end
-    return paw.notify("wrote " .. written)
+    paw.notify("wrote " .. written)
+    return true
   end
   local doc = opening.chain_document
   if not path and not project_text("path") and doc then
     local ok, err = pcall(api.chain_write, doc.part, doc.path) as (boolean, string)
     if not ok then
-      return paw.notify(messages.reason(err), "error")
+      return not_written(messages.reason(err), "error")
     end
     api.project_mark_saved()
-    return paw.notify("wrote " .. doc.path)
+    paw.notify("wrote " .. doc.path)
+    return true
   end
   local files, all: {string}, {types.ProjectFile} = nil, nil
   if not path then
     files, all = buffer_files()
   end
   if files then
-    local ok, written = pcall(api.project_save_files, files) as (boolean, {string})
+    local ok, written = pcall(api.project_save_files, files, bang) as (boolean, {string})
     if not ok then
-      return paw.notify(messages.reason(written as string), "error")
+      return not_written(messages.reason(written as string), "error")
     end
     if #written == 0 then
-      return paw.notify(after_write("nothing to write: " .. file_names(files) .. " are as on the disk", all, written))
+      paw.notify(after_write("nothing to write: " .. file_names(files) .. " are as on the disk", all, written))
+      return true
     end
-    return paw.notify(after_write("wrote " .. file_names(written), all, written))
+    paw.notify(after_write("wrote " .. file_names(written), all, written))
+    return true
   end
   -- A relative name goes beside the project, or to the folder `:cd` set.
   if path then
@@ -339,7 +351,8 @@ local function write(ctx: Context, bang: boolean): Result
   -- A project that has no file yet is asked where it goes, when there is
   -- somebody to ask.
   if not path and not project_text("path") and paw.fx.interactive() then
-    return paw.frontend.save_as()
+    paw.frontend.save_as()
+    return true
   end
   local format = path and paw.formats.for_path(path, "export")
   if format and format.project then
@@ -349,11 +362,13 @@ local function write(ctx: Context, bang: boolean): Result
       for k, v in pairs(args) do
         words[#words + 1] = tostring(k) .. "=" .. tostring(v)
       end
-      return paw.commands.exec("export " .. table.concat(words, " "))
+      paw.commands.exec("export " .. table.concat(words, " "))
+      return true
     end
-    return paw.formats.export(path, {args = args}) as Result
+    paw.formats.export(path, {args = args})
+    return true
   elseif format then
-    return paw.notify(
+    return not_written(
       "a project is not saved as " .. (format.desc or format.name) .. ": `:export " .. path .. "` writes one", "warn"
     )
   end
@@ -361,7 +376,7 @@ local function write(ctx: Context, bang: boolean): Result
   -- not taken over.
   local folder = (path or project_text("path") or ""):gsub("%.[jJ][sS][oO][nN]$", "")
   if folder ~= "" and paw.files.is_dir(folder) and not paw.project.is_folder(folder) and #api.read_dir(folder) > 0 then
-    return paw.notify(
+    return not_written(
       folder
         .. " has files and is not a project: `:w "
         .. folder:gsub("/+$", "")
@@ -372,39 +387,44 @@ local function write(ctx: Context, bang: boolean): Result
   local own = (project_text("path") or ""):gsub("/project%.toml$", ""):gsub("%.[jJ][sS][oO][nN]$", ""):gsub("/+$", "")
   local there = folder:gsub("/+$", "")
   if path and not bang and there ~= own and paw.files.is_dir(there) and paw.project.is_folder(there) then
-    return paw.notify(there .. " is another project: `:w! " .. there .. "` replaces it", "warn")
+    return not_written(there .. " is another project: `:w! " .. there .. "` replaces it", "warn")
   end
-  saved_message(paw.project.write(path))
+  saved_message(paw.project.write(path, bang))
+  return true
 end
-command.define(
+command(
   "write",
-  function(ctx: Context): Result return write(ctx, false) end,
+  function(ctx: Context) write(ctx, false) end,
   {
     desc = "Save the project as a folder: `write song`. A file of another program by its ending (`write song.rpp`); over a file that is there, the plan of `:export` first",
     hint = "Save the project",
     complete = {"projects"},
   }
 )
-command.define(
+command(
   "write!",
-  function(ctx: Context): Result return write(ctx, true) end,
+  function(ctx: Context) write(ctx, true) end,
   {
-    desc = "Save as `write` does, and replace another project, or a file of another program with no plan: `write! song.rpp`",
+    desc = "Save as `write` does, and replace files that changed outside paw, another project, or a file of another program with no plan: `write! song.rpp`",
     complete = {"projects"},
   }
 )
-command(
-  "wall",
-  function()
-    local path = project_text("path")
-    if not path and paw.fx.interactive() then
-      return paw.frontend.save_as()
-    end
-    saved_message(paw.project.write())
-  end,
-  {desc = "Save every file of the project"}
-)
+--- Save every file of the project; with `over`, also over the files that
+--- changed outside paw.
+local function write_all(over: boolean)
+  if not project_text("path") and paw.fx.interactive() then
+    return paw.frontend.save_as()
+  end
+  saved_message(paw.project.write(nil, over))
+end
+command("wall", function() write_all(false) end, {desc = "Save every file of the project"})
 command.alias("wa", "wall")
+command(
+  "wall!",
+  function() write_all(true) end,
+  {desc = "Save every file of the project, also over files that changed outside paw"}
+)
+command.alias("wa!", "wall!")
 command(
   "saveas",
   function() paw.frontend.save_as() end,
@@ -876,28 +896,43 @@ command(
 )
 command("quit!", function() paw.autosave.discard = true; api.quit(0) end, {desc = "Quit without saving"})
 --- A command that saves the project, then runs `leave`. A project with no
---- file asks for a name first and leaves only after it is saved. A failed
---- save raises, so paw does not leave.
-local function save_then(leave: string): function(ctx: Context)
+--- file asks for a name first and leaves only after it is saved. When
+--- nothing is saved, paw does not leave. With `over`, the save writes over
+--- files that changed outside paw.
+local function save_then(leave: string, over: boolean): function(ctx: Context)
   return function(ctx: Context)
-    local path = ctx.args[1]
-    if not path and not project_text("path") and paw.fx.interactive() then
+    if ctx.args[1] then
+      if not write(ctx, over) then
+        return
+      end
+    elseif not project_text("path") and paw.fx.interactive() then
       return paw.frontend.save_as(function() paw.commands.run(leave) end)
+    else
+      write_all(over)
     end
-    paw.commands.run(path and "write" or "wall", ctx.args)
     paw.commands.run(leave)
   end
 end
 command(
   "wq",
-  paw.limit.reserve(save_then("q")),
+  paw.limit.reserve(save_then("q", false)),
   {desc = "Save the project and close the window; in the last one, quit", key = "ZZ", hint = "Save and quit"}
 )
 command.alias("x", "wq")
-command("wqa", paw.limit.reserve(save_then("quit")), {desc = "Save the project and quit"})
+command(
+  "wq!",
+  paw.limit.reserve(save_then("q", true)),
+  {desc = "Save as `:wa!` does and close the window; in the last one, quit"}
+)
+command.alias("x!", "wq!")
+command("wqa", paw.limit.reserve(save_then("quit", false)), {desc = "Save the project and quit"})
+command("wqa!", paw.limit.reserve(save_then("quit", true)), {desc = "Save as `:wa!` does and quit"})
 command.alias("wqall", "wqa")
 command.alias("xa", "wqa")
 command.alias("xall", "wqa")
+command.alias("wqall!", "wqa!")
+command.alias("xa!", "wqa!")
+command.alias("xall!", "wqa!")
 command.alias("qa", "quit")
 command.alias("qall", "quit")
 command.alias("qa!", "quit!")
@@ -1226,11 +1261,11 @@ command(
       end
     )
   end,
-  {desc = "Type a command", key = ":", mode = {"n", "x"}}
+  {desc = "Type a command", key = ":", mode = {"n", "x"}, opens = true}
 )
 
 --- The command line, a save and a quit run while the Lua heap is over its
 --- cap, in its reserve (`paw.limit.reserve`).
-for _, name in ipairs({"cmdline", "write", "wall", "quit", "quit!"}) do
+for _, name in ipairs({"cmdline", "write", "write!", "wall", "wall!", "quit", "quit!"}) do
   paw.limit.reserve(paw.commands.get(name).run)
 end

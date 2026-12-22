@@ -447,7 +447,6 @@ local record M
   close: function()
   after_typed_ahead: function(open: function())
   ask_later: function(open: function())
-  asks_now: function(): boolean
   float_unseen: function(): boolean
   say_unseen: function(key: string)
   modal_key: function(view: View, key: string): boolean
@@ -2224,17 +2223,12 @@ turn.on_input(function()
   end
 end)
 
+--- @internal
 --- Ask with `open` after the key that runs and the input that waits, when
 --- no prompt or menu is open, in the current seat.
 function M.ask_later(open: function())
   questions[#questions + 1] = {seat = seats.current, open = open}
   check_questions()
-end
-
---- Whether what is asked now shows now: a key or a request asks it, or no
---- key that you typed waits and no prompt or menu is open.
-function M.asks_now(): boolean
-  return api.asked_by_input() or free_for_question()
 end
 
 --- Call `open` now when a key or a request asks for it. For an event
@@ -2243,39 +2237,37 @@ end
 --- takes a key that you typed for something else. `paw.ui.input`,
 --- `paw.ui.menu`, `paw.pick` and `paw.ui.open` use it.
 function M.after_typed_ahead(open: function())
-  if M.asks_now() then
+  if api.asked_by_input() or free_for_question() then
     return open()
   end
   M.ask_later(open)
 end
 
+--- @internal
 --- Whether the key that runs now was typed before the float that is open
 --- showed. Such a key confirms nothing there.
 function M.float_unseen(): boolean
   return M.float ~= nil and api.typed_unseen(M.float.opened)
 end
 
+--- @internal
 --- Say that `key` confirmed nothing, as it was typed before the window
 --- that it reached showed.
 function M.say_unseen(key: string)
   paw.notify(keymap().human({key}) .. " came before this showed, and did nothing: type it again")
 end
 
+--- @internal
 --- Give a key to the modal view that has the keyboard, and what its
 --- `on_key` gives. A `<CR>` that was typed before the float showed is
---- dropped, unless the user named what it chooses with text (`view.named`).
+--- dropped, unless the view says that the user named what it chooses with
+--- text (`view.named`).
 function M.modal_key(view: View, key: string): boolean
   local float = M.float
-  if float and float.name == view.name and M.float_unseen() then
-    local named = float.named
-    if view.named then
-      named = view:named()
-    end
-    if key == "<CR>" and not named then
-      M.say_unseen(key)
-      return true
-    end
-    float.named = float.named or key == "<Space>" or not key:match("^<.+>$")
+  local unseen = float and float.name == view.name and M.float_unseen()
+  if unseen and key == "<CR>" and not (view.named and view:named()) then
+    M.say_unseen(key)
+    return true
   end
   return view:on_key(key)
 end

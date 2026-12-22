@@ -1,12 +1,12 @@
 //! The project that is open: where its file is, the screen that it keeps,
 //! how the next project opens, and the project put aside.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use super::folder::Orphan;
+use super::project_files::{Contents, KnownFiles};
 use super::{Transport, loading, undo_file};
 use crate::history::History;
 use crate::model::{Id, PartLane, Project};
@@ -31,14 +31,15 @@ pub(crate) struct Opened {
 
 /// The files of a project folder that the session knows: the files that
 /// its open read and the files that its saves wrote, by their path in the
-/// folder. A full save moves to `unused/` only a file that the session
-/// knows (`folder::CommitScope`).
+/// folder, each with what it held then. A full save moves to `unused/`
+/// only a file that the session knows, and a save writes over a known file
+/// only when it still holds that (`folder::CommitScope`).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Known {
     /// The folder as [`same_folder`] gives it, or an empty path before an
     /// open or a save of one.
     dir: PathBuf,
-    files: BTreeSet<PathBuf>,
+    files: KnownFiles,
     /// The files that the open found in the folders that paw manages and
     /// did not read, because no file of the project names them.
     orphans: Vec<Orphan>,
@@ -52,7 +53,7 @@ pub(crate) struct Known {
 struct Adopted {
     /// Its place, as [`Orphan::path`] gives it.
     path: PathBuf,
-    files: BTreeSet<PathBuf>,
+    files: KnownFiles,
     part: Id,
     /// The ids of the lanes that the read gave the part.
     lanes: Vec<Id>,
@@ -77,7 +78,7 @@ pub(crate) fn same_folder(dir: &Path) -> PathBuf {
 impl Known {
     /// The files that the open of the folder `dir` read, and the files
     /// that it did not read.
-    pub(crate) fn read(dir: &Path, files: BTreeSet<PathBuf>, orphans: Vec<Orphan>) -> Self {
+    pub(crate) fn read(dir: &Path, files: KnownFiles, orphans: Vec<Orphan>) -> Self {
         Self { dir: same_folder(dir), files, orphans, adopted: Vec::new() }
     }
 
@@ -91,27 +92,28 @@ impl Known {
 
     /// The files known in the folder `dir` for a save of `project`: none
     /// for a folder that the session did not open or save.
-    pub(crate) fn of(&self, dir: &Path, project: &Project) -> BTreeSet<PathBuf> {
+    pub(crate) fn of(&self, dir: &Path, project: &Project) -> KnownFiles {
         if self.dir != same_folder(dir) {
-            return BTreeSet::new();
+            return KnownFiles::new();
         }
         let live = self.adopted.iter().filter(|adopted| adopted.is_live(project));
-        self.files.iter().chain(live.flat_map(|adopted| &adopted.files)).cloned().collect()
+        self.files.iter().chain(live.flat_map(|adopted| &adopted.files)).map(|(rel, held)| (rel.clone(), *held)).collect()
     }
 
     /// Take in a save of `project` in the folder `dir`: `kept` are the
-    /// files of the project that are now on the disk as it has them, and
-    /// `gone` the files that left their place. A lane folder that a part
-    /// holds is known from now on, and is not an orphan any more.
+    /// files of the project that are now on the disk as it has them, with
+    /// their bytes, and `gone` the files that left their place. A lane
+    /// folder that a part holds is known from now on, and is not an orphan
+    /// any more.
     pub(crate) fn saved<'a>(
         &mut self,
         dir: &Path,
         project: &Project,
-        kept: impl IntoIterator<Item = &'a PathBuf>,
+        kept: impl IntoIterator<Item = (&'a PathBuf, &'a Vec<u8>)>,
         gone: impl IntoIterator<Item = &'a PathBuf>,
     ) {
         if self.dir != same_folder(dir) {
-            *self = Self::read(dir, BTreeSet::new(), Vec::new());
+            *self = Self::read(dir, KnownFiles::new(), Vec::new());
         }
         let (live, waiting): (Vec<Adopted>, Vec<Adopted>) = std::mem::take(&mut self.adopted).into_iter().partition(|adopted| adopted.is_live(project));
         self.adopted = waiting;
@@ -122,12 +124,12 @@ impl Known {
         for rel in gone {
             self.files.remove(rel);
         }
-        self.files.extend(kept.into_iter().cloned());
+        self.files.extend(kept.into_iter().map(|(rel, bytes)| (rel.clone(), Contents::of(bytes))));
     }
 
     /// Take in the files of the lane folder at `path` in the folder `dir`
     /// that the session read into the part `part` as the lanes `lanes`.
-    pub(crate) fn adopted(&mut self, dir: &Path, path: &Path, files: BTreeSet<PathBuf>, part: Id, lanes: Vec<Id>) {
+    pub(crate) fn adopted(&mut self, dir: &Path, path: &Path, files: KnownFiles, part: Id, lanes: Vec<Id>) {
         if self.dir == same_folder(dir) {
             self.adopted.push(Adopted { path: path.to_path_buf(), files, part, lanes });
         }
@@ -135,9 +137,22 @@ impl Known {
 
     /// Take in the files that the session read in the folder `dir` after
     /// the open.
-    pub(crate) fn read_more(&mut self, dir: &Path, files: impl IntoIterator<Item = PathBuf>) {
+    pub(crate) fn read_more(&mut self, dir: &Path, files: KnownFiles) {
         if self.dir == same_folder(dir) {
             self.files.extend(files);
+        }
+    }
+
+    /// Take the files `paths` of the folder `dir` as they are on the disk
+    /// now for what the session read: the next save writes over them.
+    pub(crate) fn accept(&mut self, dir: &Path, paths: &[PathBuf]) {
+        if self.dir != same_folder(dir) {
+            return;
+        }
+        for (rel, held) in &mut self.files {
+            if paths.contains(rel) && let Ok(bytes) = std::fs::read(dir.join(rel)) {
+                *held = Contents::of(&bytes);
+            }
         }
     }
 }

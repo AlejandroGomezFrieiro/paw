@@ -332,11 +332,11 @@ local record M
     edits: integer
     new: function()
     load: function(path: string, opts?: types.OpenOptions)
-    save: function(path?: string): string
+    save: function(path?: string, over?: boolean): string
     get: function(): types.Project
     unsaved: function(): boolean
     is_folder: function(path: string): boolean
-    write: function(path?: string): string, string
+    write: function(path?: string, over?: boolean): string, string
     guard: function(what: string, force?: boolean): boolean
     discarding: function(): boolean
     allow_discard: function(name: string)

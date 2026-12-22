@@ -662,6 +662,7 @@ local record contracts
     jump: boolean
     repeatable: boolean
     nowait: boolean
+    opens: boolean
     role: string
   end
   type KeyRhs = KeyFn | string | KeyEntry
@@ -846,8 +847,8 @@ local record contracts
     modal: boolean
     --- Whether the user typed text in the modal view that names what Enter
     --- chooses there, as the filter of a picker does. Such an Enter counts
-    --- also when it was typed before the view showed. With no `named`, any
-    --- text typed in the view counts.
+    --- also when it was typed before the view showed. With no `named`, no
+    --- such Enter counts, as a letter can be a command there.
     named: function(self: View): boolean
     --- The view stands in for the view of an extension that waits for its
     --- first use. Each window that shows it calls its `render`, also a
@@ -1104,8 +1105,6 @@ local record contracts
     --- How many frames the terminal of the seat had shown when the float
     --- opened (`paw.api.frames_shown`).
     opened: integer
-    --- The user typed text in it.
-    named: boolean
   end
 
   -- Buffer types -----------------------------------------------------------------
@@ -3145,6 +3144,10 @@ local record contracts
     --- What the command needs before it runs. paw gives it in the context,
     --- or says what is missing and does not run the command.
     needs: CommandNeeds
+    --- With no argument, the command opens what takes the keys after it: a
+    --- prompt, a menu, a picker or a float. After an operator, its key drops the operator
+    --- and opens it, so that those keys go there and not to the song.
+    opens: boolean
   end
 
   --- What a command needs (`opts.needs`). `part = true` needs the part at

@@ -405,11 +405,11 @@ local record M
     edits: integer
     new: function()
     load: function(path: string, opts?: types.OpenOptions)
-    save: function(path?: string): string
+    save: function(path?: string, over?: boolean): string
     get: function(): types.Project
     unsaved: function(): boolean
     is_folder: function(path: string): boolean
-    write: function(path?: string): string, string
+    write: function(path?: string, over?: boolean): string, string
     guard: function(what: string, force?: boolean): boolean
     discarding: function(): boolean
     allow_discard: function(name: string)
@@ -1565,7 +1565,7 @@ local discarding = false
 local project: M.Project = {
   new = api.project_new,
   load = function(path: string, opts?: types.OpenOptions) api.project_load(path, opts) end,
-  save = function(path?: string): string return api.project_save(path) end,
+  save = function(path?: string, over?: boolean): string return api.project_save(path, over) end,
   get = api.project_get,
 }
 M.project = project
@@ -1652,18 +1652,19 @@ rawset(
 --- Save the project as `:w` does, always as a folder: `path`, or its
 --- file when nil. A path that ends in `.json` names the folder of the
 --- same name without `.json`, because one JSON file is only the form of
---- paw's safety copies and undo states. Returns the path saved, and a
+--- paw's safety copies and undo states. With `over`, it writes over files
+--- that changed outside paw, as `:w!` does. Returns the path saved, and a
 --- note that tells where the project went when that is not `path`.
 rawset(
   project as {string: Value},
   "write",
-  function(path?: string): string, string
+  function(path?: string, over?: boolean): string, string
     local target = path or api.project_get().path
     local stem = target is string and target:match("^(.+)%.[jJ][sS][oO][nN]$")
     if not stem then
-      return M.project.save(path)
+      return M.project.save(path, over)
     end
-    local saved = M.project.save(stem)
+    local saved = M.project.save(stem, over)
     local name = target:match("([^/]+)$") or target
     local folder = stem:match("([^/]+)$") or stem
     local note = path and string.format("a project is a folder: saved it in %s/, not in %s", folder, name)

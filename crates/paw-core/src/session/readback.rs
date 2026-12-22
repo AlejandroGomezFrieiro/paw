@@ -249,7 +249,7 @@ mod tests {
         first.play(1);
         first.load(9);
         first.play(1);
-        first.session.project_save(Some(&folder)).unwrap();
+        first.session.project_save(Some(&folder), Default::default()).unwrap();
         first.session.undo_file_write(&undo_dir, u64::MAX);
         first.session.undo_file_wait();
         let id = first.id;

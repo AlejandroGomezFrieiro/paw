@@ -315,12 +315,14 @@ local record kernel
    end
 
    --- A project that was saved to `path`; saved as a folder, the files
-   --- written, the files put in `unused/`, and the files moved (`{ from, to }`).
+   --- written, the files put in `unused/`, the files moved (`{ from, to }`), and
+   --- the files written over that had changed outside paw.
    record Saved is Payload
       path: string
       written: {string}
       unused: {string}
       moved: {{string, string}}
+      over: {string}
    end
 
    --- The sound files a project names that are not where it says, and how

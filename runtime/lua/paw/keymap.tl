@@ -88,6 +88,11 @@ local record MapOptions
   char: boolean
   --- The key answers a question on the screen: the key rule leaves it out.
   prompt: boolean
+  --- What the key opens takes the keys after it: a prompt, a menu, a
+  --- picker or a float. After an operator, such a key drops the operator
+  --- and does its own work. A key that runs a command with `opens` and
+  --- gives it no argument has it too.
+  opens: boolean
   --- False to leave the key out of the insert mode list (`insert_hints`).
   hint: boolean
   --- Where the key goes in the insert mode list: lower first.
@@ -136,6 +141,7 @@ local record Map
   role: string
   char: boolean
   prompt: boolean
+  opens: boolean
   hint: boolean
   order: number
   count: string
@@ -900,6 +906,7 @@ local function define(lhs: string, rhs: Rhs, opts: MapOptions, modes: {Mode}, op
       role = opts.role,
       char = opts.char,
       prompt = opts.prompt,
+      opens = opts.opens,
       hint = opts.hint,
       order = opts.order,
       count = opts.count,
@@ -945,6 +952,12 @@ end
 --- says so. `nowait = true` makes a key that also starts longer mappings
 --- run at once, without the wait for more keys: the longer mappings cannot
 --- be typed where it is mapped, as with Vim's `<nowait>`.
+---
+--- After an operator, a key that is no motion and no text object drops the
+--- operator and does nothing, as in Vim. With `opens = true`, for a key
+--- that opens a prompt, a menu, a picker or a float, it drops the operator
+--- and then opens it, so that the keys typed after it go there. A key that
+--- runs a command with `opens = true` does so too.
 ---
 --- Each key with `role` "second+" or "second-" (the `{` and `}` of a view)
 --- does so, so `{` and `}` never wait, and `}}` is two steps. The lists go
@@ -2130,6 +2143,31 @@ local function command_start(key: string): boolean
   return false
 end
 
+--- Whether the keys `seq` take the keys typed after them in normal mode:
+--- they start longer mappings, wait for one more key, or open a prompt, a
+--- menu, a picker or a float.
+local function takes_next_keys(seq: string): boolean
+  local map, longer = lookup(seq)
+  if longer or not map then
+    return longer
+  end
+  local rhs = map.rhs
+  local spec = rhs is string and paw.command.get(rhs)
+  return map.char or map.opens or (spec and spec.opens) or false
+end
+
+--- Drop the operator that waits, with the keys `keys` that are no motion
+--- and no text object. Keys that take the keys after them do their own
+--- work then, so that those never run on the song.
+local function drop_operator(keys: {string})
+  reset()
+  if takes_next_keys(table.concat(keys)) then
+    for _, key in ipairs(keys) do
+      handle(key)
+    end
+  end
+end
+
 -- The keys led nowhere. Run the longest mapping they began with, if there
 -- is one, and take what was typed after it as new keys.
 local function dead_end()
@@ -2145,7 +2183,7 @@ local function dead_end()
     pending = {}
     take(found)
   elseif M.mode == "o" then
-    return reset()
+    return drop_operator(keys)
   else
     -- Nothing is mapped, not even the start of it: say so and drop the
     -- rest, rather than run the last key as if it were typed alone.
@@ -2160,14 +2198,13 @@ end
 
 -- A key that no mapping starts with: the view's own `on_key` in normal
 -- mode, or a word on what went wrong. An Alt key that nothing takes in
--- normal mode gets a word too. `:` after an operator drops the operator
--- and opens the command line, so that a command never runs as keys.
+-- normal mode gets a word too.
 local function unmapped(key: string)
   local mode = M.mode
-  reset()
-  if mode == "o" and key == ":" then
-    return handle(key)
+  if mode == "o" then
+    return drop_operator({key})
   end
+  reset()
   local view = paw.ui.views:get(paw.ui.focused)
   if mode == "i" and view and view.insert_hints and key ~= "<Esc>" then
     return paw.notify(M.human({key}) .. " inserts nothing here: K lists the keys, <Esc> ends insert mode", "warn")
