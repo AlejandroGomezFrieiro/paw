@@ -185,7 +185,7 @@ A selection is a set of members. Each member is a range of `v`, `V` or `Ctrl-v`,
 
 The lines of a split come from the grid of the window, so they follow the time signature, the swing and the scope. A pattern of steps uses the grid of the window, starts again at each bar line, keeps the cells under an `x` and drops the cells under a `.`: on a grid of 1/8, `.x` keeps the off-beats. On a selection of things, a pattern keeps the members by their order (`x.` keeps every other note), and the other splits refuse.
 
-An operator acts on every member, from the last to the first, and the change is one undo step. `u` names the change with its count, as in `undid removed 3 notes of riff`. The same change in more clips is one name with the total, as in `undid moved 729 notes up 12 semitones in 12 clips`. In the arrange view, `Ctrl` and a click, `Shift` and a click, and a box drawn with the pointer choose clips in the same set. Each window has its own selection, and the windows of one clip in an editor share one selection while `paw.opt.editor_follow` is on.
+An operator acts on every member, from the last to the first, and the change is one undo step. `u` names the change with its count, as in `undid removed 3 notes of riff`. The same change in more clips is one name with the total, as in `undid moved 729 notes up 12 semitones in 12 clips`. A step that adds, changes and removes notes names each kind with its total, as in `added 1 note and removed 2 in 2 clips`. In the arrange view, `Ctrl` and a click, `Shift` and a click, and a box drawn with the pointer choose clips in the same set. Each window has its own selection, and the windows of one clip in an editor share one selection while `paw.opt.editor_follow` is on.
 
 ### Sets in each view
 

@@ -195,7 +195,7 @@ interval above, `t` enters triplets, `~` ties, and `R` repeats the chord.
 The note to enter shows where it would go.
 
 When you leave insert mode, paw says
-what you wrote, as in `wrote 4 notes`. In an empty clip, the cursor starts in
+what the insert changed, as in `added 4 notes to tune`. In an empty clip, the cursor starts in
 the middle of the keys that the instrument plays, when the articulations
 extension knows them.
 

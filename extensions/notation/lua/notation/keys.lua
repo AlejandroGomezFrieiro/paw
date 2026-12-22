@@ -1678,48 +1678,19 @@ if paw.ui.keybar then
   })
 end
 
--- What an insert wrote, said when it ends, as the step input of the roll
--- does: the notes of the clip then, compared by id with the notes now.
-local entered
-
-local function by_id(clip)
-  local notes = {}
-  for _, n in ipairs(clip:notes()) do
-    notes[n.id] = n
-  end
-  return notes
-end
-
-local function wrote(clip, was)
-  local added, changed, now = 0, 0, by_id(clip)
-  for id, n in pairs(now) do
-    local old = was[id]
-    if not old then
-      added = added + 1
-    elseif old.pitch ~= n.pitch or old.start ~= n.start or old.length ~= n.length then
-      changed = changed + 1
-    end
-  end
-  local removed = 0
-  for id in pairs(was) do
-    if not now[id] then removed = removed + 1 end
-  end
-  local said = {}
-  for _, count in ipairs({ { added, "wrote" }, { changed, "changed" }, { removed, "removed" } }) do
-    if count[1] > 0 then
-      said[#said + 1] = string.format("%s %d note%s", count[2], count[1], count[1] == 1 and "" or "s")
-    end
-  end
-  if #said > 0 then paw.notify(table.concat(said, ", ")) end
-end
+-- What an insert changed, said when it ends in the words that `u` says: the
+-- words from the undo state that the insert began at.
+local began
 
 paw.on(keymap.mode_changed, function(e)
   if e.insert == "begin" then
-    local clip = paw.ui.focused == "notation" and view:editable()
-    entered = clip and { clip = clip, notes = by_id(clip) }
-  elseif e.insert == "end" and entered then
-    wrote(entered.clip, entered.notes)
-    entered = nil
+    began = paw.ui.focused == "notation" and view:editable() and paw.api.undo_current()
+  elseif e.insert == "end" and began then
+    -- The edits of the last keys are still open when they came in one turn.
+    local words, now = paw.api.step_words(), paw.api.undo_current()
+    if #words == 0 and now ~= began then words = paw.api.step_words(began, now) end
+    if #words > 0 then paw.notify(table.concat(words, ", ")) end
+    began = nil
   end
 end)
 

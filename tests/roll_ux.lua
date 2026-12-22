@@ -1494,3 +1494,56 @@ test("roll bars: :3 and 2| move the cursor of the roll, and the status line show
     eq(T.screen(120, 40):find(case.shown, 1, true) ~= nil, true, case.keys .. ": the status line shows " .. case.shown)
   end
 end)
+
+--- An empty clip on a part with no name to guess a range from, with the
+--- compass `sources`, taken away when the test ends.
+local function empty_clip(sources)
+  T.start()
+  local part = paw.add_part({ name = "Lead" })
+  local clip = part:add_clip({ start = 0, length = 4, notes = {} })
+  for name, source in pairs(sources) do
+    paw.harmony.compasses:put(name, source)
+    T.after(function() paw.harmony.compasses:remove(name) end)
+  end
+  return part, clip
+end
+
+local function opened(clip)
+  paw.ui.show("pianoroll")
+  paw.ui.focus("pianoroll")
+  roll:edit(clip)
+  T.screen(80, 24)
+  return roll.pitch
+end
+
+test("an empty clip passes over a compass source that gives no range, and the range set on the part wins", function()
+  local rows = {
+    {
+      "a source that gives {} and one that fails",
+      { a = function() return {} end, b = function() error("no map") end, c = function() return { 72, 96 } end },
+      nil,
+      84,
+    },
+    { "two sources", { b = function() return { 72, 96 } end, a = function() return { 24, 48 } end }, nil, 36 },
+    { "a range on the part", { a = function() return { 21, 108 } end }, { low = 36, high = 48 }, 42 },
+  }
+  for _, row in ipairs(rows) do
+    local what, sources, range, want = row[1], row[2], row[3], row[4]
+    local part, clip = empty_clip(sources)
+    part.meta = { range = range }
+    eq(opened(clip), want, what)
+  end
+end)
+
+test("a range that comes after an empty clip opened moves the roll only if no key was typed", function()
+  for _, row in ipairs({ { "", 84 }, { "l", 60 } }) do
+    local typed, want = row[1], row[2]
+    local range
+    local _, clip = empty_clip({ late = function() return range end })
+    eq(opened(clip), 60, "nothing knows the instrument yet")
+    T.keys(typed)
+    range = { 72, 96 }
+    T.screen(80, 24)
+    eq(roll.pitch, want, "after " .. (typed == "" and "no key" or typed))
+  end
+end)

@@ -337,6 +337,10 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   pitch: integer
   top: integer
   seen_jump: integer
+  --- The count of keys when the roll took its row (`paw.keymap.key_count`).
+  opened_at: integer
+  --- The row the roll took then.
+  opened_row: integer
   geometry: Geometry
   length: number
   --- Fit the time and the rows to the clips at the next draw: at open and
@@ -497,6 +501,8 @@ local view: PianoRoll = {
     "top",
     "scroll",
     "seen_jump",
+    "opened_at",
+    "opened_row",
     "geometry",
     "frame",
     "length",
@@ -602,6 +608,28 @@ local function first_row(clip: objects.Clip): integer
   return math.floor((range.low + range.high) / 2)
 end
 
+--- Put the cursor on the row that `clip` opens on.
+local function take_row(self: PianoRoll, clip: objects.Clip)
+  self.pitch = first_row(clip)
+  self.top = nil
+  self.opened_at = paw.keymap.key_count()
+  self.opened_row = self.pitch
+end
+
+--- An empty clip that no key has been typed in yet, with the cursor still on
+--- the row it opened on, follows its instrument: a sampler that loads later
+--- tells its keys after the roll opened.
+local function follow_compass(self: PianoRoll)
+  local untouched = self.opened_at == paw.keymap.key_count() and self.opened_row == self.pitch
+  local clip = untouched and self:clip()
+  if clip and not first_pitch(clip, clip:get()) then
+    local row = first_row(clip)
+    if row ~= self.pitch then
+      self.pitch, self.top, self.opened_row = row, nil, row
+    end
+  end
+end
+
 --- Open `clip` in this window: the cursor at the tick of the arrange
 --- cursor when it is in the clip, else at its start
 --- (`paw.editor.start_tick`), on the row of `first_row`.
@@ -611,8 +639,7 @@ local function open(self: PianoRoll, clip: objects.Clip)
   self.want = self.tick
   self.fit_next = true
   clips.only()
-  self.pitch = first_row(clip)
-  self.top = nil
+  take_row(self, clip)
 end
 
 --- Open a MIDI clip in the piano roll, alone: in the current window or
@@ -663,10 +690,10 @@ function view:on_show()
   if not clip or clip.kind ~= "midi" or clip.id == self.clip_id then
     return
   end
-  self.clip_id, self.scroll, self.top = clip.id, 0, nil
+  self.clip_id, self.scroll = clip.id, 0
   self.tick = timegrid.tick(clip.start)
   self.want = self.tick
-  self.pitch = first_row(clip)
+  take_row(self, clip)
   clips.only()
 end
 
@@ -1526,6 +1553,7 @@ end
 --- is: the map at the window's top row with the cursor's row on screen,
 --- the beats shown and the time axis at the scroll. It writes only `f`.
 local function lay_rows(self: PianoRoll, f: Frame)
+  follow_compass(self)
   local g = f.geometry
   g.map = map_of(g.rows, self.top, self.pitch)
   g.span = axis.new(self.scroll, g.zoom):beats(f.tw)

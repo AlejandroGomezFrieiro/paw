@@ -626,6 +626,14 @@ local function part_of(part: integer | types.Part): types.Part
   return api.part_get(part)
 end
 
+--- The range that the user set on the part (`part.meta.range`), if any.
+local function set_range(t: types.Part): OwnRange
+  local own = type(t.meta) == "table" and (t.meta as PartMarks).range
+  if type(own) == "table" and own.low and own.high then
+    return own
+  end
+end
+
 --- The range of the music for a part, `{ low, high, name }`. It is the
 --- range of the part (`part.meta.range = { low, high }`). If not, paw
 --- guesses it from the words of its name and the names of its devices. If
@@ -635,8 +643,8 @@ function M.range(part: integer | types.Part): Range
   if not t then
     return M.default_range
   end
-  local own = type(t.meta) == "table" and (t.meta as PartMarks).range
-  if type(own) == "table" and own.low and own.high then
+  local own = set_range(t)
+  if own then
     return {low = own.low, high = own.high, name = "set"}
   end
   local texts = {(t.name or ""):lower()}
@@ -662,13 +670,39 @@ end
 --- in, and `compass` asks them.
 M.compasses = registry.new("compasses", "sources of the keys of instruments")
 
---- The keys that the instrument of a part plays, `{ low, high }`, or nil
---- when no source knows them. It is not `range`, which guesses from names.
+--- The sources that gave something other than a compass, each said once.
+local wrong_sources: {string: boolean} = {}
+
+--- The keys that the instrument of a part plays, `{ low, high }`: the range
+--- set on the part (`part.meta.range`), else what the first source in the
+--- order of their names gives, or nil. It is not `range`, which guesses from
+--- names. A source that fails or gives another shape is passed over, and the
+--- log says which one.
 function M.compass(part: integer): {integer}
-  for _, fn in pairs(M.compasses:entries()) do
-    local ok, found = pcall(fn, part)
-    if ok and found then
+  local t = part_of(part)
+  local own = t and set_range(t)
+  if own then
+    return {own.low, own.high}
+  end
+  local sources = M.compasses:entries()
+  local names: {string} = {}
+  for name in pairs(sources) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    local ok, found = pcall(sources[name], part)
+    if ok and found == nil then
+      -- This source does not know the part.
+    elseif
+      ok and type(found) == "table" and type(found[1]) == "number" and type(found[2]) == "number"
+      and found[1] <= found[2]
+    then
       return found
+    elseif not wrong_sources[name] then
+      wrong_sources[name] = true
+      local why = ok and "it gave no { low, high }" or tostring(found)
+      api.log(string.format("the compass source `%s` is passed over: %s", name, why), "warn")
     end
   end
   return nil

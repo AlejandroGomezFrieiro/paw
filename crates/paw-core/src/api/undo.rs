@@ -95,8 +95,9 @@ functions! {
     fn undo_diff(_, sh, a: Option<StateId>, b: Option<StateId>) -> UndoDiff { sh.session.borrow_mut().undo_diff(a, b).lua() }
     /// What changed from state `from` to state `to`, in words: one phrase
     /// for each part, device, lane or clip that came, went or changed, as
-    /// "Bass moved down to row 3 of 5". With no states, what changed since
-    /// the last undo step, which the next step keeps. With `to` only, what
+    /// "Bass moved down to row 3 of 5". With no states, what the open step
+    /// changes, which the next step keeps: what changed since the last
+    /// undo step, or with that step too when the edits join it (`undo_join`). With `to` only, what
     /// the step of `to` changed.
     fn step_words(_, sh, from: Option<StateId>, to: Option<StateId>) -> Vec<String> { sh.session.borrow_mut().step_words(from, to).lua() }
     /// A state's project as a project file holds it (the current state's

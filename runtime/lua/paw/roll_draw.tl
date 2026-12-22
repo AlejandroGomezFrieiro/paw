@@ -128,6 +128,8 @@ local record Session
   edge: Edge
   count: integer
   removed: {Source}
+  --- Whether a change (`c`) removed notes before this drawing.
+  change: boolean
   reading: string
   --- The value typed after `<A-=>` in step input: it sets the length of
   --- the note or chord just entered too, not only of the notes to come.
@@ -216,6 +218,7 @@ local RAMP_STEP, RAMP_STEPS = 1 / 32, 32
 
 local session: Session
 local count_next: integer
+local change_next = false
 local how_next: string -- how the next insert mode takes up a note: "a" at its end
 --- The notes that the next insert mode holds, at the edge `held_edge`
 --- (visual `I` `A`): nil for the note under the cursor.
@@ -561,7 +564,8 @@ function M.start(how?: string, count?: integer)
   end
   local r = roll()
   local at = timegrid.beat(r.tick)
-  session = {notes = {}, pen = {}, edge = "end", removed = {}, undo = api.undo_current()}
+  session = {notes = {}, pen = {}, edge = "end", removed = {}, undo = api.undo_current(), change = change_next}
+  change_next = false
   local held = held_next
   held_next = nil
   if how == "step" then
@@ -603,6 +607,11 @@ end
 --- The next insert mode draws a new note of `count` steps (`i` is 1, `4i` is 4).
 function M.length_next(count?: integer)
   count_next = count
+end
+
+--- The next insert mode writes what a change removed: its words say so.
+function M.change_next()
+  change_next = true
 end
 
 --- The next insert mode is grab mode on `notes` (as `paw.roll_clips.notes`
@@ -2129,11 +2138,11 @@ end
 --- note of the same pitch that starts where one is drawn is replaced, a
 --- note taken up is changed in its place (with its own controllers), and
 --- a clip grows by whole bars to hold what runs past its end. Returns
---- what it did, in words.
-local function write(): string
+--- whether it wrote anything, and whether notes came or went.
+local function write(): boolean, boolean
   local at = origin()
   if not at then
-    return nil
+    return false
   end
   local list: {Drawn} = {}
   for _, d in ipairs(drawn()) do
@@ -2142,7 +2151,7 @@ local function write(): string
     end
   end
   if #list == 0 and #session.removed == 0 then
-    return nil
+    return false
   end
   local portions = clips().portions()
   local by_id: {integer: Portion} = {}
@@ -2269,21 +2278,7 @@ local function write(): string
     end
   end
   paw.ui.poke()
-  local said: {string} = {}
-  local function say(n: integer, verb: string)
-    if n > 0 then
-      said[#said + 1] = string.format("%s %d note%s", verb, n, n == 1 and "" or "s")
-    end
-  end
-  say(added, "wrote")
-  say(changed_n, "changed")
-  say(removed, "removed")
-  if #said == 0 then
-    return nil
-  end
-  local words = table.concat(said, ", ")
-  api.undo_label(words)
-  return words
+  return added + changed_n + removed > 0, added + removed > 0
 end
 
 --- A change of grab mode in steps of the grid: "+2 steps".
@@ -2331,7 +2326,13 @@ local function grab_said(): string
   return string.format("changed %d note%s%s", count, count == 1 and "" or "s", words)
 end
 
---- End the drawing: write it, and forget it. Returns what it did, in words.
+--- What the whole step changes, as `u` will say it.
+local function step_said(): string
+  return table.concat(api.step_words(), ", ")
+end
+
+--- End the drawing: write it, and forget it. Returns what it did, in words,
+--- which also name the undo step.
 function M.finish(): string
   if not session then
     return nil
@@ -2340,9 +2341,14 @@ function M.finish(): string
   local said: string
   if session.grab then
     said = grab_said()
-    write()
-  else
-    said = write()
+    local wrote, recounted = write()
+    if wrote then
+      said = recounted and step_said() or said
+      api.undo_label(said)
+    end
+  elseif write() then
+    said = (session.change and "change: " or "") .. step_said()
+    api.undo_label(said)
   end
   session = nil
   stepin.refresh()

@@ -58,6 +58,7 @@ local record M
   start: function(how?: string, count?: integer)
   append: function()
   length_next: function(count?: integer)
+  change_next: function()
   grab_next: function(notes: {RollNote}, edge: Edge)
   grabbing: function(): boolean
   grow: function(steps: integer)

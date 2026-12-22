@@ -111,11 +111,23 @@ impl Session {
         super::step_words::StepWords::of(&self.doc.undo.checkpoint, &self.doc.project).text()
     }
 
+    /// The project that the step of the edits now open started from: what the
+    /// last checkpoint left, or, when those edits join the current state, what
+    /// came before that state.
+    fn open_step_base(&mut self) -> Result<Project> {
+        let history = &self.doc.undo.history;
+        let joined = self.doc.undo.join.filter(|id| *id == history.current());
+        match joined.and_then(|id| history.get(id)).and_then(|state| state.parent) {
+            Some(parent) => self.undo_project(Some(parent)),
+            None => Ok(self.doc.undo.checkpoint.clone()),
+        }
+    }
+
     /// The words of the change from state `from` to state `to` of the undo
     /// tree: `to` is the current state and `from` its parent by default.
     pub(crate) fn step_words(&mut self, from: Option<crate::history::StateId>, to: Option<crate::history::StateId>) -> Result<Vec<String>> {
         let projects = if from.is_none() && to.is_none() {
-            (self.doc.undo.checkpoint.clone(), self.doc.project.clone())
+            (self.open_step_base()?, self.doc.project.clone())
         } else {
             let to_id = to.unwrap_or(self.doc.undo.history.current());
             let from_id = match from {

@@ -1754,6 +1754,7 @@ pop_register(
     if region.kind ~= "line" then
       roll:set(nil, region.c0)
     end
+    paw.roll_draw.change_next()
     keymap.set_mode("i")
     return removed
   end,

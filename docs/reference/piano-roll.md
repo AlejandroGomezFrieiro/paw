@@ -356,7 +356,7 @@ The edge of the pencil is the start or the end of its note, and the cursor is on
 | `Ctrl-o` | Does one command of normal mode (for example `w`, to the next note), and draws again. The notes are written when insert mode stops, and one `u` takes back the whole insert. |
 | `Esc` | Writes the notes and returns to normal mode. |
 
-At `Esc`, paw tells what it did: `wrote 3 notes, changed 1 note`.
+At `Esc`, paw tells what the insert did, in the words that `u` says later: `added 3 notes and changed 1 in riff`. After `c`, the words start with the name of the command: `change: added 1 note and removed 2 in riff`.
 
 - Notes of one pitch do not overlap, so a note stops at the next note of its pitch, and paw tells you.
 - A note does not go before the start of its clip.
@@ -373,9 +373,11 @@ At `Esc`, paw tells what it did: `wrote 3 notes, changed 1 note`.
 
 A clip with no notes opens with the cursor on the first of these rows that paw can find:
 
-1. The middle of the keys that the instrument plays. The [articulations extension](../../extensions/articulations/README.md) gives them, from the `range` of the articulation map of the part or from what a sampler says of its samples. The keys are the keys that you write.
+1. The middle of the keys that the instrument plays. A range that you set on the part (`part.meta.range`) comes first. Then the [articulations extension](../../extensions/articulations/README.md) gives them, from the `range` of the articulation map of the part or from what a sampler says of its samples. The keys are the keys that you write.
 2. C4.
 3. The middle of the range of the part (`paw.harmony.range`), when C4 is outside that range. So a part named Bass opens on F2.
+
+A sampler can load after the roll opened. The cursor then moves to the row of the instrument, unless you typed a key in the meantime.
 
 A clip with notes opens on its first note.
 
