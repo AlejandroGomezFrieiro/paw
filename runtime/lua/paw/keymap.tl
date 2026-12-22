@@ -67,8 +67,6 @@ local type TextObject = function(ctx?: Context): Region, {contracts.ObjectRef}..
 local type Rhs = string | contracts.KeyFn
 
 --- What `set` takes besides the keys and what they run. See `set`.
-local key_serial = 0 -- counts the keys handled: what one key did together
-
 local record MapOptions
   mode: Mode | {Mode}
   view: string
@@ -329,7 +327,6 @@ local record M
   --- seat), so that a view can tell a jump of the cursor from a step: the
   --- view scrolls to the target of a jump.
   jump_serial: function(): integer
-  key_count: function(): integer
   --- The operator that a motion runs for, while it runs (`paw.cursor`
   --- then keeps to the parts).
   motion_for: Map
@@ -383,12 +380,6 @@ M.macro = registers.macro
 M.push_jump, M.jump, M.change, M.changes = marks.push_jump, marks.jump, marks.change, marks.changes
 M.jumps, M.grid = marks.jumps, marks.grid
 M.jump_serial = api.jump_serial
-
---- How many keys paw has handled. A view compares two counts to know that
---- the user typed no key between them.
-function M.key_count(): integer
-  return key_serial
-end
 M.goto_mark, M.set_auto, M.auto = marks.goto_mark, marks.set_auto, marks.auto
 M.shada_project, M.shada_set_project = marks.shada_project, marks.shada_set_project
 
@@ -1376,6 +1367,8 @@ local function lines_show_waiting(mode_before: Mode, hint_up: boolean): boolean
   return true
 end
 
+local key_serial = 0 -- counts the keys handled: what one key did together
+
 --- Set the automatic marks `first` and `last` (`[` and `]`, `<` and `>`)
 --- to beats `c0` and `c1`, in a view whose columns are beats of the
 --- timeline. The project does not keep them.
@@ -1625,7 +1618,9 @@ local function label(text: string)
   if depth == 0 then
     api.undo_label(nil)
   end
-  if text then
+  -- A key of insert mode is one of many that make the step, so its
+  -- description does not name the step: the words of the step do.
+  if text and not M.inserting() then
     api.undo_describe(text)
   end
 end

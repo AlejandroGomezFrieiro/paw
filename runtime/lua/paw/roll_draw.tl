@@ -128,8 +128,6 @@ local record Session
   edge: Edge
   count: integer
   removed: {Source}
-  --- Whether a change (`c`) removed notes before this drawing.
-  change: boolean
   reading: string
   --- The value typed after `<A-=>` in step input: it sets the length of
   --- the note or chord just entered too, not only of the notes to come.
@@ -218,7 +216,6 @@ local RAMP_STEP, RAMP_STEPS = 1 / 32, 32
 
 local session: Session
 local count_next: integer
-local change_next = false
 local how_next: string -- how the next insert mode takes up a note: "a" at its end
 --- The notes that the next insert mode holds, at the edge `held_edge`
 --- (visual `I` `A`): nil for the note under the cursor.
@@ -564,8 +561,7 @@ function M.start(how?: string, count?: integer)
   end
   local r = roll()
   local at = timegrid.beat(r.tick)
-  session = {notes = {}, pen = {}, edge = "end", removed = {}, undo = api.undo_current(), change = change_next}
-  change_next = false
+  session = {notes = {}, pen = {}, edge = "end", removed = {}, undo = api.undo_current()}
   local held = held_next
   held_next = nil
   if how == "step" then
@@ -607,11 +603,6 @@ end
 --- The next insert mode draws a new note of `count` steps (`i` is 1, `4i` is 4).
 function M.length_next(count?: integer)
   count_next = count
-end
-
---- The next insert mode writes what a change removed: its words say so.
-function M.change_next()
-  change_next = true
 end
 
 --- The next insert mode is grab mode on `notes` (as `paw.roll_clips.notes`
@@ -2134,6 +2125,31 @@ local record Edit
   finish: number
 end
 
+--- The notes of the clip of `portion` that a note drawn at `start` on
+--- `pitch` replaces, and their places in the clip.
+local function replaced(portion: Portion, pitch: integer, start: number): {types.Note}, {integer}
+  local found, spots = portion.clip:notes({from = start - EPS, to = start + 2 * EPS, low = pitch, high = pitch})
+  local notes, places: {types.Note}, {integer} = {}, {}
+  for k, old in ipairs(found) do
+    if math.abs(old.start - start) < EPS and not taken()[key_of(portion.id, old.id)] then
+      notes[#notes + 1], places[#places + 1] = old as types.Note, spots[k]
+    end
+  end
+  return notes, places
+end
+
+--- True when `notes` is one note that sounds as `note` and keeps no data
+--- that `note` would take away.
+local function same_note(notes: {types.Note}, note: types.Note): boolean
+  local old = notes[1]
+  return #notes == 1
+    and math.abs(old.length - note.length) < EPS
+    and old.velocity == note.velocity
+    and old.attr == note.attr
+    and old.meta == nil
+    and note.meta == nil
+end
+
 --- Write what was drawn into the clips, all at once: one undo step. A new
 --- note of the same pitch that starts where one is drawn is replaced, a
 --- note taken up is changed in its place (with its own controllers), and
@@ -2195,8 +2211,8 @@ local function write(): boolean, boolean
     local start = n.start - portion.start
     local i = n.source and place_of(n.source.clip, n.source.id)
     if portion and start > -EPS then
-      local e = edit_of(portion)
       if i then
+        local e = edit_of(portion)
         local change: types.NoteChange = {
           index = i, pitch = n.pitch, start = start, length = n.length, velocity = n.velocity
         }
@@ -2205,6 +2221,10 @@ local function write(): boolean, boolean
         end
         e.set[#e.set + 1] = change
         changed_n = changed_n + 1
+        if n.bent or n.source then
+          e.moves[#e.moves + 1] = n
+        end
+        e.finish = math.max(e.finish, start + n.length)
       else
         -- The roll's modules change the note (`entering`); the kernel takes it.
         local note = roll().new_note(
@@ -2218,21 +2238,21 @@ local function write(): boolean, boolean
             note.meta = n.fields.meta
           end
         end
-        e.add[#e.add + 1] = note
-        added = added + 1
-        local found, spots = portion.clip:notes(
-          {from = start - EPS, to = start + 2 * EPS, low = n.pitch, high = n.pitch}
-        )
-        for k, old in ipairs(found) do
-          if math.abs(old.start - start) < EPS and not taken()[key_of(portion.id, old.id)] then
-            e.remove[#e.remove + 1] = spots[k]
+        local under, spots = replaced(portion, n.pitch, start)
+        -- A note drawn as the one it replaces changes nothing.
+        if n.bent or n.source or not same_note(under, note) then
+          local e = edit_of(portion)
+          e.add[#e.add + 1] = note
+          added = added + 1
+          for _, spot in ipairs(spots) do
+            e.remove[#e.remove + 1] = spot
           end
+          if n.bent or n.source then
+            e.moves[#e.moves + 1] = n
+          end
+          e.finish = math.max(e.finish, start + n.length)
         end
       end
-      if n.bent or n.source then
-        e.moves[#e.moves + 1] = n
-      end
-      e.finish = math.max(e.finish, start + n.length)
     end
   end
   join()
@@ -2331,6 +2351,16 @@ local function step_said(): string
   return table.concat(api.step_words(), ", ")
 end
 
+--- Name the step `words`, unless they are empty: a step that changed
+--- nothing that has words keeps the name it has.
+local function name_step(words: string): string
+  if words == "" then
+    return nil
+  end
+  api.undo_label(words)
+  return words
+end
+
 --- End the drawing: write it, and forget it. Returns what it did, in words,
 --- which also name the undo step.
 function M.finish(): string
@@ -2343,12 +2373,10 @@ function M.finish(): string
     said = grab_said()
     local wrote, recounted = write()
     if wrote then
-      said = recounted and step_said() or said
-      api.undo_label(said)
+      said = name_step(recounted and step_said() or said)
     end
   elseif write() then
-    said = (session.change and "change: " or "") .. step_said()
-    api.undo_label(said)
+    said = name_step(step_said())
   end
   session = nil
   stepin.refresh()

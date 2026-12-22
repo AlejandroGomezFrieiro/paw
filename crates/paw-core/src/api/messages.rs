@@ -61,11 +61,11 @@ impl Shared {
             return;
         }
         let (words, label) = {
-            let session = self.session.borrow();
+            let mut session = self.session.borrow_mut();
             if !session.undo_pending() {
                 return;
             }
-            (session.open_step_words(), session.doc.undo.history.open_step_name())
+            (session.open_step_title(), session.doc.undo.history.open_step_name())
         };
         let Some(words) = words else { return };
         tracing::debug!(target: "lua", "an action gave no message: {label}");

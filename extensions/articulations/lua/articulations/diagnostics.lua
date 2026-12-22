@@ -97,7 +97,10 @@ for _, pattern in ipairs({
   "sampler.loaded",
   "project.loaded",
 }) do
-  paw.on(pattern, function() instruments = {} end)
+  paw.on(pattern, function()
+    instruments = {}
+    paw.emit("harmony.compass_changed", {})
+  end)
 end
 
 --- A note outside `range`, with the fix that moves it into it by octaves.

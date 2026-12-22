@@ -89,7 +89,7 @@ impl Session {
             let step = if redo { Some(here) } else { history.get(here).and_then(|state| state.redo) };
             let Some(state) = step.and_then(|step| history.get(step)) else { break };
             let (before, after) = if redo { (&project, &self.doc.project) } else { (&self.doc.project, &project) };
-            moved.push(step_title(state, || Some(super::step_words::StepWords::of(before, after))));
+            moved.push(state_title(state, || Some(super::step_words::StepWords::of(before, after))));
         }
         moved
     }
@@ -102,13 +102,25 @@ impl Session {
         let after = self.undo_project(Some(id))?;
         let before = parent.map(|parent| self.undo_project(Some(parent))).transpose()?;
         let state = self.doc.undo.history.get(id).with_context(|| format!("no state {id} in the undo tree"))?;
-        Ok(step_title(state, || before.map(|before| super::step_words::StepWords::of(&before, &after))))
+        Ok(state_title(state, || before.map(|before| super::step_words::StepWords::of(&before, &after))))
     }
 
-    /// The words of the open step: what the project now holds that the
-    /// last checkpoint did not. `None` when nothing changed.
-    pub(crate) fn open_step_words(&self) -> Option<String> {
-        super::step_words::StepWords::of(&self.doc.undo.checkpoint, &self.doc.project).text()
+    /// The name that `u` will give the open step, by [`step_title`], with
+    /// the names that the state it joins already has. `None` when nothing
+    /// changed.
+    pub(crate) fn open_step_title(&mut self) -> Option<String> {
+        let base = self.open_step_base().ok()?;
+        let words = super::step_words::StepWords::of(&base, &self.doc.project);
+        words.text()?;
+        let history = &self.doc.undo.history;
+        let joined = self.doc.undo.join.filter(|id| *id == history.current()).and_then(|id| history.get(id));
+        let (label, described) = history.open_names();
+        Some(step_title(
+            label.or_else(|| joined?.label.as_deref()),
+            joined.and_then(|state| state.described.as_deref()).or(described),
+            None,
+            || Some(words),
+        ))
     }
 
     /// The project that the step of the edits now open started from: what the
@@ -140,19 +152,30 @@ impl Session {
     }
 }
 
-/// The name of the step that made `state`, as `u` and `Ctrl-r` say it: the
-/// name that its action gave, else `words`, the words of what it changed,
-/// else the description of its key or command, else its keys. Words that
-/// give only a count of changed notes come after the description.
-fn step_title(state: &crate::history::State<Project>, words: impl FnOnce() -> Option<super::step_words::StepWords>) -> String {
-    if let Some(label) = &state.label {
-        return label.clone();
+/// The name of the step that made `state`, by [`step_title`].
+fn state_title(state: &crate::history::State<Project>, words: impl FnOnce() -> Option<super::step_words::StepWords>) -> String {
+    step_title(state.label.as_deref(), state.described.as_deref(), state.keys.as_deref(), words)
+}
+
+/// The name of a step, as `u`, `Ctrl-r` and the report of its action say it:
+/// the name that its action gave (`label`), else `words`, the words of what
+/// it changed, else the description of its key or command, else its keys.
+/// Words that give only a count of changed notes come after the
+/// description.
+fn step_title(
+    label: Option<&str>,
+    described: Option<&str>,
+    keys: Option<&str>,
+    words: impl FnOnce() -> Option<super::step_words::StepWords>,
+) -> String {
+    if let Some(label) = label {
+        return label.to_owned();
     }
     let words = words();
     let exact = words.as_ref().filter(|words| !words.vague()).and_then(super::step_words::StepWords::text);
     exact
-        .or_else(|| state.described.clone())
+        .or_else(|| described.map(str::to_owned))
         .or_else(|| words.and_then(|words| words.text()))
-        .or_else(|| state.keys.clone())
+        .or_else(|| keys.map(str::to_owned))
         .unwrap_or_else(|| "a change".to_owned())
 }

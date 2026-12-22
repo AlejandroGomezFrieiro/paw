@@ -168,8 +168,8 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   pitch: integer
   top: integer
   seen_jump: integer
-  opened_at: integer
-  opened_row: integer
+  opened: string
+  heard: integer
   geometry: Geometry
   length: number
   fit_next: boolean

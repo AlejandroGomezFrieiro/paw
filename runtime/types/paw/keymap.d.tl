@@ -127,7 +127,6 @@ local record M
   insert_once: function(?function(boolean))
   inserting: function(): boolean
   jump_serial: function(): integer
-  key_count: function(): integer
   motion_for: Map
   reach: Reach
   registers: {string: registers.Register}

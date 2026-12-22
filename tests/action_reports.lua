@@ -85,30 +85,73 @@ test("u says once what one action did to the notes, with the total over the clip
   end
 end)
 
-test("an insert and its u name the notes it added, changed and removed, as one total over the clips", function()
-  local riff = { { pitch = 60, start = 0, length = 3 }, { pitch = 60, start = 4, length = 1 } }
-  local two =
-    { { name = "a", start = 0, length = 8, notes = riff }, { name = "b", start = 8, length = 8, notes = riff } }
-  local alone = { { name = "a", start = 0, length = 8, notes = riff } }
+--- A clip from `start` of the notes `{ pitch, start, length }`.
+local function clip_of(name, start, list)
+  local out = {}
+  for i, n in ipairs(list) do
+    out[i] = { pitch = n[1], start = n[2], length = n[3] }
+  end
+  return { name = name, start = start, length = 8, notes = out }
+end
+
+--- The clips of a new part, open in the piano roll.
+local function roll_of(clips)
+  T.start({ parts = { { name = "A", clips = clips } } })
+  local ids = {}
+  for _, clip in ipairs(paw.part("A"):clips()) do
+    ids[#ids + 1] = clip.id
+  end
+  paw.ui.show("pianoroll")
+  paw.ui.focus("pianoroll")
+  paw.roll_clips.open(ids)
+  api.undo_checkpoint()
+end
+
+local RIFF = { { 60, 0, 3 }, { 60, 4, 1 } }
+local alone = { clip_of("a", 0, RIFF) }
+local one = { clip_of("a", 0, { { 60, 0, 4 } }) }
+
+--- A key of the test that moves the notes of `clip` by unlike amounts and
+--- says nothing.
+local function silent_notes()
+  paw.keymap.set("<F9>", function()
+    local clip = paw.part("A"):clips()[1]
+    clip:edit_notes({ set = { { index = 1, pitch = 62 }, { index = 2, pitch = 65 } } })
+  end, { desc = "test" })
+  T.after(function() paw.keymap.del("<F9>") end)
+end
+
+test("the report of an action and u say the same words, with each key in a turn of its own", function()
   local rows = {
-    { alone, "cc=4c<Esc><Esc>", "change: changed 1 note and removed 1 in a" },
-    { alone, "cc<CR><Esc>", "change: changed 1 note and removed 1 in a" },
-    { two, "cc=4c<Esc><Esc>", "change: changed 1 note and removed 3 in 2 clips" },
+    { alone, "cc=4c<Esc><Esc>" },
+    { { clip_of("a", 0, RIFF), clip_of("b", 8, RIFF) }, "cc=4c<Esc><Esc>" },
+    { alone, "cc<CR><Esc>" },
+    { alone, "cw=4c<Esc><Esc>" },
+    { alone, "cl=4c<Esc><Esc>" },
+    { one, "cc=2c<Esc><Esc>" },
+    { one, "i=4c<Esc><Esc>" },
+    { one, "il<Esc>" },
+    { alone, "<F9>", silent_notes },
   }
   for _, row in ipairs(rows) do
-    local clips, keys, words = row[1], row[2], row[3]
-    T.start({ parts = { { name = "A", clips = clips } } })
-    local ids = {}
-    for _, clip in ipairs(paw.part("A"):clips()) do
-      ids[#ids + 1] = clip.id
-    end
-    paw.ui.show("pianoroll")
-    paw.ui.focus("pianoroll")
-    paw.roll_clips.open(ids)
-    api.undo_checkpoint()
-    T.keys(keys)
-    eq(T.last_message(), words, keys)
-    T.keys("u")
-    eq(T.last_message(), "undid " .. words, keys .. " u")
+    local clips, keys, setup = row[1], row[2], row[3]
+    roll_of(clips)
+    if setup then setup() end
+    T.input(keys)
+    local said = T.last_message()
+    T.input("u")
+    eq(T.last_message(), "undid " .. said, keys)
+  end
+end)
+
+test("a note drawn as the one that is there makes no undo step", function()
+  local beat = { clip_of("a", 0, { { 60, 0, 0.25 } }) }
+  local later = { clip_of("a", 0, { { 60, 4, 1 } }) }
+  for _, row in ipairs({ { beat, "I=16c<Esc><Esc>" }, { later, "16lI=4c<Esc><Esc>" } }) do
+    local clips, keys = row[1], row[2]
+    roll_of(clips)
+    local before = api.undo_current()
+    T.input(keys)
+    eq(api.undo_current(), before, keys .. ": " .. T.last_message())
   end
 end)

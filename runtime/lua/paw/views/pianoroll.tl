@@ -337,10 +337,11 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   pitch: integer
   top: integer
   seen_jump: integer
-  --- The count of keys when the roll took its row (`paw.keymap.key_count`).
-  opened_at: integer
-  --- The row the roll took then.
-  opened_row: integer
+  --- Where the opening put the cursor and the view (`placed`): empty until
+  --- the first draw, nil once the window has moved from there.
+  opened: string
+  --- The count of `compass_news` that the window has heard.
+  heard: integer
   geometry: Geometry
   length: number
   --- Fit the time and the rows to the clips at the next draw: at open and
@@ -501,8 +502,8 @@ local view: PianoRoll = {
     "top",
     "scroll",
     "seen_jump",
-    "opened_at",
-    "opened_row",
+    "opened",
+    "heard",
     "geometry",
     "frame",
     "length",
@@ -608,24 +609,45 @@ local function first_row(clip: objects.Clip): integer
   return math.floor((range.low + range.high) / 2)
 end
 
---- Put the cursor on the row that `clip` opens on.
+--- Counts the times a source of `paw.harmony.compass` learned something:
+--- a sampler or a map that loads after a roll opened.
+local compass_news = 0
+
+events.on(events.event("harmony.compass_changed"), function() compass_news = compass_news + 1 end)
+
+--- Where the cursor and the view of the window are, to tell whether they
+--- are still where the opening put them.
+local function placed(self: PianoRoll): string
+  local g = self.geometry
+  return string.format("%s %s %s %s %s %s", self.pitch, self.tick, self.top, self.scroll, self:note_zoom(), g and g.per)
+end
+
+--- Put the cursor on the row that `clip` opens on. The first draw then
+--- notes where the opening put the cursor and the view (`opened`).
 local function take_row(self: PianoRoll, clip: objects.Clip)
   self.pitch = first_row(clip)
   self.top = nil
-  self.opened_at = paw.keymap.key_count()
-  self.opened_row = self.pitch
+  self.opened = ""
+  self.heard = compass_news
 end
 
---- An empty clip that no key has been typed in yet, with the cursor still on
---- the row it opened on, follows its instrument: a sampler that loads later
---- tells its keys after the roll opened.
+--- An empty clip that opened before its instrument told its keys moves to
+--- their row when they come, if the cursor and the view are still where the
+--- opening put them. A window that moved stays.
 local function follow_compass(self: PianoRoll)
-  local untouched = self.opened_at == paw.keymap.key_count() and self.opened_row == self.pitch
-  local clip = untouched and self:clip()
-  if clip and not first_pitch(clip, clip:get()) then
+  if self.heard == compass_news then
+    return
+  end
+  self.heard = compass_news
+  local clip = self:clip()
+  if not (clip and self.opened and (self.opened == "" or self.opened == placed(self))) then
+    self.opened = nil
+    return
+  end
+  if not first_pitch(clip, clip:get()) then
     local row = first_row(clip)
     if row ~= self.pitch then
-      self.pitch, self.top, self.opened_row = row, nil, row
+      self.pitch, self.top, self.opened = row, nil, ""
     end
   end
 end
@@ -1553,7 +1575,6 @@ end
 --- is: the map at the window's top row with the cursor's row on screen,
 --- the beats shown and the time axis at the scroll. It writes only `f`.
 local function lay_rows(self: PianoRoll, f: Frame)
-  follow_compass(self)
   local g = f.geometry
   g.map = map_of(g.rows, self.top, self.pitch)
   g.span = axis.new(self.scroll, g.zoom):beats(f.tw)
@@ -1603,10 +1624,14 @@ function view:settle(w: integer, h: integer, ctx: contracts.RenderContext)
   if too_small(f) then
     return
   end
+  follow_compass(self)
   fit(self, f)
   lay_rows(self, f)
   keep_cursor(self, f, ctx or {})
   self.geometry = f.geometry
+  if self.opened == "" then
+    self.opened = placed(self)
+  end
 end
 
 --- The layout that the window's settle made for a draw in `buf`, else

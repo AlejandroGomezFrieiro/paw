@@ -130,14 +130,13 @@ test("grammar: it is the tuplet's notes, at the tuplet", function()
   eq(written(view), "3{e C4 e D4 e E4} qr 3{e C4 e D4 e E4} qr | R", "yat P: the tuplet copied, still a tuplet")
 end)
 
-test("grammar: the end of an insert says what it changed, in the words of u", function()
+test("grammar: the end of an insert says what it changed, in the words of u, with each key in a turn", function()
+  local whole = { { pitch = 60, start = 0, length = 4 } }
+  local two = { { pitch = 60, start = 0, length = 1 }, { pitch = 64, start = 1, length = 1 } }
   local rows = {
     { keys = "i=8cd<Esc>", words = "added 2 notes to tune" },
-    {
-      notes = { { pitch = 60, start = 0, length = 4 } },
-      keys = "li=4e<Esc>",
-      words = "added 1 note and changed 1 in tune",
-    },
+    { notes = whole, keys = "li=4e<Esc>", words = "added 1 note and changed 1 in tune" },
+    { notes = two, keys = "Red<Esc>", words = "changed 2 notes of tune" },
   }
   for _, row in ipairs(rows) do
     local _, clip = song()
@@ -146,9 +145,9 @@ test("grammar: the end of an insert says what it changed, in the words of u", fu
       paw.flush()
     end
     paw.api.undo_checkpoint()
-    keys(row.keys)
+    T.input(row.keys)
     eq(T.last_message(), row.words, row.keys)
-    keys("u")
+    T.input("u")
     eq(T.last_message(), "undid " .. row.words, row.keys .. " u")
   end
 end)

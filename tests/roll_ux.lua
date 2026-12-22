@@ -1535,15 +1535,19 @@ test("an empty clip passes over a compass source that gives no range, and the ra
   end
 end)
 
-test("a range that comes after an empty clip opened moves the roll only if no key was typed", function()
-  for _, row in ipairs({ { "", 84 }, { "l", 60 } }) do
-    local typed, want = row[1], row[2]
+test("a range that comes after an empty clip opened moves only a roll that is where it opened", function()
+  local wheel = { { kind = "scroll_down", x = 40, y = 10 } }
+  for _, row in ipairs({ { "", 84 }, { "l", 60 }, { "5l", 60 }, { "k", 61 }, { wheel, 60, "the wheel" } }) do
+    local typed, want, name = row[1], row[2], row[3] or row[1]
     local range
     local _, clip = empty_clip({ late = function() return range end })
     eq(opened(clip), 60, "nothing knows the instrument yet")
-    T.keys(typed)
+    if typed ~= "" then T.input(typed) end
     range = { 72, 96 }
     T.screen(80, 24)
-    eq(roll.pitch, want, "after " .. (typed == "" and "no key" or typed))
+    eq(roll.pitch == 84, false, "no frame asks the sources again")
+    paw.emit("harmony.compass_changed", {})
+    T.screen(80, 24)
+    eq(roll.pitch, want, "after " .. (name == "" and "no key" or name))
   end
 end)
