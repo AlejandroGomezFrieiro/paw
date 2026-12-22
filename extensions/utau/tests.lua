@@ -2048,13 +2048,114 @@ local function describe(clip)
   return table.concat(out, " ")
 end
 
+--- Stand in for `paw-utau-engine --export`: it writes the files that `made`
+--- names beside the one asked for. Gives the descriptions that it read.
+local function fake_export(made)
+  local engine = require("utau.engine")
+  local tool = engine.tool
+  T.after(function() engine.tool = tool end)
+  local read = {}
+  engine.tool = function(args)
+    read[#read + 1] = require("utau.json").decode(T.read_file(args[2]))
+    local out = {}
+    for i, name in ipairs(made) do
+      out[i] = args[4]:match("^.*/") .. name
+      T.write_file(out[i], name)
+    end
+    return 0, table.concat(out, "\n") .. "\n"
+  end
+  return read
+end
+
+test("utau: :utau.export writes the two vocal parts and names the files in one line", function()
+  rich()
+  vocal("Alto", { 60, 62 }, 2)
+  local dir = T.scratch .. "/out/"
+  for _, row in ipairs({
+    { "song.ustx", { "song.ustx" } },
+    { "song.ust", { "song.ust", "song-2.ust" } },
+    { "song.mid", { "song.mid" } },
+  }) do
+    local read = fake_export(row[2])
+    T.keys(":utau.export " .. dir .. row[1] .. " all=1<CR>")
+    eq(paw.ui.message.text, "exported " .. dir .. table.concat(row[2], ", " .. dir), row[1])
+    eq(#read[1].tracks, 2, row[1] .. ": the engine reads both parts")
+  end
+end)
+
+test("utau: :utau.openutau writes into the project folder, and a later save keeps the file", function()
+  rich()
+  fake_export({ "song.ustx" })
+  local folder = T.scratch .. "/proj/song"
+  paw.project.save(folder)
+  paw.opt.utau_openutau = "true"
+  T.keys(":utau.openutau<CR>")
+  eq(paw.ui.message.text, "opening " .. folder .. "/song.ustx in OpenUtau (true)")
+  paw.project.save()
+  eq(T.exists(folder .. "/song.ustx"), true, "still there")
+end)
+
+test("utau: :utau.export with no vocal part says so", function()
+  T.fresh()
+  load()
+  T.expect_error("no vocal part to export")
+  T.keys(":utau.export " .. T.scratch .. "/none.ustx all=1<CR>")
+  eq(paw.ui.message.text, "utau.export: no vocal part to export")
+end)
+
+--- The names that the engine's `--export` reads, by the level of the
+--- description that holds them, from its source.
+local function export_reads()
+  local source = T.read_file("extensions/utau/engine/PawUtau.Engine/Export.cs")
+  local build = source:sub((source:find("static UProject Build", 1, true)))
+  local levels = { root = "root", jt = "tracks", jp = "parts", jn = "notes", jc = "curves" }
+  local reads = {}
+  for line in build:gmatch("[^\n]+") do
+    levels.t = line:match('Arr%(root, "(%a+)"') or levels.t
+    for _, pattern in ipairs({ '%((%a+), "(%a+)"', '(%a+)%.TryGetProperty%("(%a+)"' }) do
+      for var, name in line:gmatch(pattern) do
+        local level = levels[var]
+        if level then
+          reads[level] = reads[level] or {}
+          reads[level][name] = true
+        end
+      end
+    end
+  end
+  return reads
+end
+
+test("utau: the export description has each name that the engine reads, and no other", function()
+  local part = rich()
+  local desc = require("utau.export").describe({ parts = { part.id } })
+  local track = desc.tracks[1]
+  local vpart = track.parts[1]
+  local written = {}
+  for level, record in pairs({
+    root = desc,
+    tempos = desc.tempos[1],
+    timesigs = desc.timesigs[1],
+    tracks = track,
+    parts = vpart,
+    notes = vpart.notes[1],
+    curves = vpart.curves[1],
+  }) do
+    written[level] = {}
+    for name in pairs(record) do
+      written[level][name] = true
+    end
+  end
+  eq(written, export_reads(), "export.lua writes what Export.cs reads")
+  eq(#vpart.curves[1].knots[1], 4, "a knot is tick, value, shape and tension")
+end)
+
 test("utau: a vocal part exported to .ustx imports back the same", function()
   local part, clip = rich()
   if not utau.engine.find() then return "skipped: paw-utau-engine not found (set PAW_UTAU_ENGINE)" end
   local export = require("utau.export")
   local desc = export.describe({ parts = { part.id } })
-  eq(#desc.parts, 1, "one part described")
-  eq(desc.parts[1].singer, SINGER, "with its singer")
+  eq(#desc.tracks, 1, "one part described")
+  eq(desc.tracks[1].singer, SINGER, "with its singer")
   eq(#desc.tracks[1].parts[1].notes, 4, "and its notes")
   local path = T.scratch .. "/out/song.ustx"
   local files = export.write(path, { parts = { part.id } })
@@ -2118,7 +2219,7 @@ test("utau: opening in OpenUtau writes a .ustx beside the project and says what 
   local export = require("utau.export")
   os.execute("mkdir -p '" .. T.scratch .. "/proj'")
   paw.project.save(T.scratch .. "/proj/song")
-  eq(export.open_path(), T.scratch .. "/proj/song.ustx", "beside the project, named after it")
+  eq(export.open_path(), T.scratch .. "/proj/song/song.ustx", "in the project folder, named after it")
   paw.opt.utau_openutau = ""
   local path, argv = export.open({ dry = true })
   eq(T.exists(path), true, "the file is written")
