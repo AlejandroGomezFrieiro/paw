@@ -1050,9 +1050,11 @@ function forget_render_errors(clip)
   paw.diagnostic.reset(M.RENDER, clip)
 end
 
---- The words of a failed request of a note: the alias, what is wrong with
---- it and the line of `oto.ini` that gives it.
+--- The words of a failed render of a note: the alias, what is wrong with
+--- it and the line of `oto.ini` that gives it. A failure that is not of
+--- one request (no `kind`) gives the alias and the engine's message.
 local function failure_words(m, part_id)
+  if (m.kind or "") == "" then return string.format("the alias `%s`, %s", tostring(m.alias), tostring(m.message)) end
   local singer = M.config(part_id).singer
   local found = singer and M.find_singer(singer)
   local bank = (found and found.name or singer or "the voicebank")
@@ -1093,7 +1095,8 @@ local function tell_failures()
 end
 
 --- Keep the words of a failure of the part `part_id` to tell at the end
---- of this turn. `note` is true when a note failed.
+--- of this turn. `note` is true when a request of a note failed, which a
+--- change of the lyric or of the voicebank fixes.
 function tell_failure(part_id, words, note)
   if next(untold) == nil then paw.defer(tell_failures, 0) end
   local list = untold[part_id] or {}
@@ -1101,9 +1104,23 @@ function tell_failure(part_id, words, note)
   list[#list + 1] = { words = words, note = note }
 end
 
---- Say where a phrase did not render. A failed request of a note names
---- the note, its alias and the line of `oto.ini`, and puts the note in the
---- quickfix list; another failure names the bars of the phrase.
+--- The failures of the phrases of each part, by part id, as a render
+--- names them: the words of each, with its bar, by the start of its phrase
+--- in seconds, as the layout of the part gives it.
+local phrase_failures = {}
+
+--- Keep `words`, the failure of the phrase of part `part_id` that starts at
+--- `start` seconds, for the next render.
+local function keep_failure(part_id, start, words)
+  local list = phrase_failures[part_id] or {}
+  phrase_failures[part_id] = list
+  list[start or 0] = words
+end
+
+--- Say where a phrase did not render. A failure that names a note gives
+--- its bar, its lyric and its alias (and for a failed request, the line of
+--- `oto.ini`), and puts the note in the quickfix list; another failure
+--- names the bars of the phrase.
 local function render_failed(m)
   local part_id, clip = tonumber(m.part), tonumber(m.vpart)
   if not (part_id and pcall(api.part_get, part_id, "id")) then
@@ -1113,10 +1130,14 @@ local function render_failed(m)
   local note = ok and (m.note or 0) > 0 and api.clip_notes(clip)[m.note]
   if not note then
     local from, to = paw.time.to_beat(m.start or 0), paw.time.to_beat(m.stop or 0)
-    return tell_failure(part_id, string.format("bars %s to %s: %s", bar_text(from), bar_text(to), tostring(m.message)))
+    local words = string.format("bars %s to %s: %s", bar_text(from), bar_text(to), tostring(m.message))
+    keep_failure(part_id, m.start, words)
+    return tell_failure(part_id, words)
   end
   local lyric = "`" .. (note.lyric ~= nil and note.lyric ~= "" and note.lyric or tostring(m.lyric)) .. "`"
   local words = lyric .. ": " .. failure_words(m, part_id)
+  local where = string.format("bar %s, %s", bar_text(info.start + note.start), words)
+  keep_failure(part_id, m.start, where)
   local list = render_errors[clip] or {}
   render_errors[clip] = list
   local entry = { notes = { m.note }, severity = "error", rule = "render", source = "utau", message = words }
@@ -1129,7 +1150,7 @@ local function render_failed(m)
   end
   list[#list + 1] = entry
   paw.diagnostic.set(M.RENDER, clip, list)
-  tell_failure(part_id, string.format("bar %s, %s", bar_text(info.start + note.start), words), true)
+  tell_failure(part_id, where, (m.kind or "") ~= "")
 end
 
 engine.handlers.Error = function(m)
@@ -1306,20 +1327,53 @@ function M.stalled(span)
   return "utau: the singing engine made no progress for a minute, so paw started it again (" .. M.REMEDY .. ")", true
 end
 
---- Whether the engine failed each phrase of a layout that has phrases.
-local function all_in_error(layout)
-  if not layout or #layout.phrases == 0 then return false end
-  for _, p in ipairs(layout.phrases) do
-    if p.state ~= proto.state.error then return false end
+--- The time of `span` in seconds of the song, with its tail: the song
+--- plays on in the tail. No end is the end of the song.
+local function seconds_of(span)
+  if not span then return 0, math.huge end
+  local from = paw.tempo.beats_to_seconds(span.start or 0)
+  local to = span["end"] and paw.tempo.beats_to_seconds(span["end"]) + math.max(0, span.tail or 0)
+  return from, to or math.huge
+end
+
+--- The phrases of part `part` that the engine failed and that `span` hears,
+--- and whether the engine failed every phrase of the part. Forgets the kept
+--- failures of the phrases that are not in error any more.
+local function failed_in(part, layout, span)
+  local from, to = seconds_of(span)
+  local heard, count, kept = {}, 0, {}
+  local words = phrase_failures[part] or {}
+  local phrases = layout and layout.phrases or {}
+  for _, p in ipairs(phrases) do
+    if p.state == proto.state.error then
+      count = count + 1
+      kept[p.start] = words[p.start]
+      if p.start < to and p.stop > from then heard[#heard + 1] = p end
+    end
   end
-  return true
+  phrase_failures[part] = next(kept) and kept or nil
+  table.sort(heard, function(a, b) return a.start < b.start end)
+  return heard, count > 0 and count == #phrases
+end
+
+--- Why a render cannot sing part `part`, of whose phrases it hears the
+--- `heard` that failed: the first failure that the engine told, with its
+--- bar, its lyric and its alias.
+local function why_failed(part, heard)
+  local which = #heard == 1 and "1 phrase cannot be sung" or (#heard .. " phrases cannot be sung")
+  for _, p in ipairs(heard) do
+    local words = (phrase_failures[part] or {})[p.start]
+    if words then return which .. ", the first at " .. words end
+  end
+  return which
 end
 
 --- What a render still waits for, as a provider of `paw.render.provide`
 --- gives it: each vocal part that is not sung at final quality, with the
 --- count of its phrases that are not ready. Each part fails when the
---- engine is not there or failed. It does not wait: it lets the engine
---- answer, and asks again.
+--- engine is not there or failed, and when the engine failed a phrase of
+--- it that the render hears: once the other phrases are sung, or at once
+--- when it failed them all. It does not wait: it lets the engine answer, and asks again.
 function M.pending(span)
   local parts = parts_to_sing(span)
   if #parts == 0 then return {} end
@@ -1328,14 +1382,14 @@ function M.pending(span)
   local out = {}
   for _, part in ipairs(parts) do
     local name = api.part_get(part).name
+    local layout = M.layouts[tostring(part)]
+    local heard, all_failed = failed_in(part, layout, span)
     if engine.state == "missing" or engine.state == "failed" then
       out[#out + 1] =
         { part = part, what = name, state = "failed", why = engine.reason or ("the engine is " .. engine.state) }
-    elseif all_in_error(M.layouts[tostring(part)]) then
-      out[#out + 1] =
-        { part = part, what = name, state = "failed", why = "the engine could not sing any of its phrases" }
+    elseif #heard > 0 and (all_failed or M.rendered(part)) then
+      out[#out + 1] = { part = part, what = name, state = "failed", why = why_failed(part, heard) }
     elseif not M.rendered(part) then
-      local layout = M.layouts[tostring(part)]
       local have = M.received[tostring(part)] or {}
       local left = 0
       for _, p in ipairs(layout and layout.phrases or {}) do

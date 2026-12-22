@@ -572,3 +572,39 @@ test("a plugin played by MIDI only tells why it shows no parameters", function()
   eq(said:find("hidden   by the plugin: Bypass", 1, true) ~= nil, true, "and names what the plugin hides: " .. said)
   eq(said:find("Send CC from a lane, or use its window (ge).", 1, true) ~= nil, true, "and what to do: " .. said)
 end)
+
+--- Keys of an operator in the inspector: the devices of Bass, the one in a
+--- rack or in a branch of a layer, the node under the cursor and what is
+--- off after the keys.
+local OPERATED = {
+  { "gcw on a device before a rack", { wrap = 2, kind = "chain" }, 1, "gcw", "d1" },
+  { "gcw on a device before a device", { wrap = 3, kind = "chain" }, 1, "gcw", "d1" },
+  { "2gcw on two devices", { wrap = 3, kind = "chain" }, 1, "2gcw", "d1 d2" },
+  { "gcw on a rack before a device", { wrap = 1, kind = "chain" }, "made", "gcw", "d1" },
+  { "gcc on a rack", { wrap = 2, kind = "chain" }, "made", "gcc", "d2" },
+  { "gcw on a branch row", { wrap = 1, kind = "layer" }, "branch", "gcw", "branch" },
+  { "gcG on a branch row", { wrap = 1, kind = "layer" }, "branch", "gcG", "d1 branch" },
+}
+
+test("an operator in the inspector acts on the thing at the cursor, a rack and a branch too", function()
+  for _, case in ipairs(OPERATED) do
+    T.start()
+    local part = paw.add_part({ name = "Bass" })
+    local devices = { part:add_device("delay"), part:add_device("reverb"), part:add_device("eq") }
+    local chain = paw.chain.of({ part = part.id })
+    local made = paw.chain.wrap(chain, { devices[case[2].wrap].id }, case[2].kind)
+    local branch = paw.chain.find(api.chain_get({ part = part.id }), made.id).split.branches[1].id
+    local at = case[3] == "made" and made.id or case[3] == "branch" and branch or devices[case[3]].id
+    paw.cursor.set_part(part.id)
+    paw.ui.show("devices")
+    paw.ui.views:get("devices"):go(at)
+    paw.ui.focus("inspector")
+    T.input(case[4])
+    local off = {}
+    for i, d in ipairs(devices) do
+      if api.device_get(d.id).bypass then off[#off + 1] = "d" .. i end
+    end
+    if paw.chain.find(api.chain_get({ part = part.id }), branch).branch.mute then off[#off + 1] = "branch" end
+    eq(table.concat(off, " "), case[5], case[1])
+  end
+end)

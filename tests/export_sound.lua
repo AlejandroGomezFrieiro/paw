@@ -604,7 +604,7 @@ test(
     T.advance(50100)
     eq(
       message,
-      "render not started: Pad: 1 phrase is not ready (no progress for 120 s: :test.restart starts it again)",
+      "render not started: Pad: 1 phrase is not ready (no progress for 120 s: :test.restart starts it again): missing=skip renders without it",
       "its limit after the start"
     )
     eq(asked, 1, "once in a wait")
@@ -624,11 +624,11 @@ test("a render in the foreground measures a stall by the clock of the test", fun
   })
   T.after(function() paw.render.provide("test", nil) end)
   local ok, err = pcall(paw.render, T.scratch .. "/foreground.wav", { start = 0, ["end"] = 4 })
-  eq(
-    { ok, err, asked },
-    { false, "render not started: Pad: 1 phrase is not ready (no progress for 120 s)", 1 },
-    "the stop comes in the time of the test, not of the wall"
-  )
+  eq({ ok, err, asked }, {
+    false,
+    "render not started: Pad: 1 phrase is not ready (no progress for 120 s): missing=skip renders without it",
+    1,
+  }, "the stop comes in the time of the test, not of the wall")
 end)
 
 --- A provider of sound that is ready after `looks` looks.
@@ -725,7 +725,7 @@ test("an export plays only when each provider of sound is ready", function()
       eq(#done.results, 1, row.what)
       eq(
         done.message:match(
-          "; :copen lists what it leaves out: 1 error %(Bass: the engine is missing: the file plays without it%)$"
+          "; :copen lists what it leaves out: 1 error %(Bass: the engine is missing: the file plays without that sound%)$"
         ) ~= nil,
         true,
         row.what .. ": " .. done.message
@@ -735,7 +735,8 @@ test("an export plays only when each provider of sound is ready", function()
       eq(io.open(s.dir .. "/renders/" .. file), nil, row.what .. ": no file")
       eq(
         done.message,
-        file .. ": render not started: Bass is not ready (the engine is missing); 0 files written",
+        file
+          .. ": render not started: Bass is not ready (the engine is missing): missing=skip renders without it; 0 files written",
         row.what
       )
       local list = paw.qf.current()
@@ -1149,7 +1150,7 @@ test("the status line counts the files of an export only while one of them rende
   end
 end)
 
-test("the plan of stems names the plugins, which can play differently in each render", function()
+test("the plan of stems names the plugins, which can play differently in each render, and those that did", function()
   local built = os.getenv("PAW_TEST_STUB")
   if not (built and io.open(built)) then return "skipped: `cargo test -p paw-plugins` builds the test plugin" end
   local s = song()
@@ -1163,7 +1164,45 @@ test("the plan of stems names the plugins, which can play differently in each re
   local notes = plan("stems").notes
   eq(#notes, 1, "one note")
   eq(notes[1]:match("^plugins in the files: .+ %(Bass%)%. A plugin can play at random") ~= nil, true, notes[1])
+  local kernel = require("paw.events.kernel")
+  paw.events.emit(
+    kernel.render_done,
+    { path = "mix.wav", seconds = 1, peak = 0.5, parts = {}, unrepeated = { s.bass.id } }
+  )
+  notes = plan("stems").notes
+  eq(
+    notes[1]:match("%. These sounded different in two renders of the same time: .+ %(Bass%)%. A plugin") ~= nil,
+    true,
+    "a part that sounded different in two renders names its plugin: " .. notes[1]
+  )
+  s.bass:devices()[2]:remove()
+  s.bass:add_device("clap:dev.paw.stub")
+  T.settle()
+  notes = plan("stems").notes
+  eq(notes[1]:find("sounded different", 1, true), nil, "a plugin put in its place did not play then: " .. notes[1])
 end)
+
+test(
+  "a part that sounded different in two renders is named with the devices it had then, and not in another project",
+  function()
+    local kernel = require("paw.events.kernel")
+    T.start()
+    local bass = T.tone("Bass", 8, "A2")
+    local device = bass:devices()[1]
+    local kind = api.device_get(device.id).kind
+    paw.events.emit(
+      kernel.render_done,
+      { path = "mix.wav", seconds = 1, peak = 0.5, parts = {}, unrepeated = { bass.id } }
+    )
+    eq(paw.render.sounded_different(bass.id, device.id, kind), true, "in the project of the render")
+    device:remove()
+    local new = bass:add_device(kind)
+    eq(paw.render.sounded_different(bass.id, new.id, kind), false, "a device put in its place did not play then")
+    api.project_new()
+    T.settle()
+    eq(paw.render.sounded_different(bass.id, device.id, kind), false, "in another project")
+  end
+)
 
 test("<Space>tf freezes the part at the cursor and <Space>tF unfreezes it, one undo step each", function()
   local s = song()

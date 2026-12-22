@@ -419,14 +419,12 @@ end
 --- as `paw.cmdline.ask` asks it.
 paw.ui.ask = M.ask
 
---- The keys that close a plan and do nothing more.
-local BACK: {string: boolean} = {n = true, N = true, q = true, Q = true, ["<Esc>"] = true, ["<C-c>"] = true}
-
---- The key of a float that shows a plan, by the rule of `ask`: `y` or
---- `<CR>` does the plan, and `j` `k` scroll it. Each other key closes the
---- plan with no change and says so: `n`, `q`, `<Esc>` and `<C-c>` do no
---- more, and any other key then does what it does. So `:` opens the
---- command line, and the `<CR>` of a typed command never does the plan.
+--- The key of a float that shows a plan: `y` or `<CR>` does the plan, and
+--- `j` `k` scroll it. Each other key closes the plan with no change and
+--- says so, and does nothing more, because a key that also acted on the
+--- song would change what the message says did not change. `:` alone
+--- opens the command line too, so the `<CR>` of a typed command never
+--- does the plan.
 function M.plan_key(key: string, plan: UiModule.PlanKeys)
   if key == "y" or key == "Y" or key == "<CR>" then
     plan.apply()
@@ -437,7 +435,7 @@ function M.plan_key(key: string, plan: UiModule.PlanKeys)
   else
     plan.back()
     paw.notify("the plan is closed, and nothing changed" .. (plan.what and ": " .. plan.what or ""))
-    if not BACK[key] then
+    if key == ":" then
       paw.keymap.normal(key)
     end
   end

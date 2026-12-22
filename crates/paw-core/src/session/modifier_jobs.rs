@@ -92,6 +92,7 @@ impl Session {
         }
         self.engine.mirror.stacks_mut().mark_stale();
         if ran > 0 {
+            self.repeats.forget();
             self.doc.dirty = true;
         }
         ran
@@ -144,6 +145,7 @@ impl Session {
             .map(|clip| clip.id)
             .collect();
         self.engine.mirror.stacks_mut().restack(kind, clips);
+        self.repeats.forget();
         self.doc.dirty = true;
     }
 }

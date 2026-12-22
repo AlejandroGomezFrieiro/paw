@@ -176,11 +176,21 @@ command(
 command(
   "cursor.bar",
   function(ctx: Context)
-    local beat = paw.time.bar_start(paw.scope.song_bar(ctx.count or math.tointeger(tonumber(ctx.args[1])) or 1))
-    if paw.ui.focused == "pianoroll" and paw.editor.focused() then
-      return paw.ex.go({from = beat})
+    local bar = ctx.count or math.tointeger(tonumber(ctx.args[1])) or 1
+    local beat = paw.time.bar_start(paw.scope.song_bar(bar))
+    local note = paw.ui.focused == "pianoroll" and paw.editor.focused()
+    if not note then
+      return cursor.set_beat(beat)
     end
-    cursor.set_beat(beat)
+    paw.ex.go({from = beat})
+    local past = timegrid.tick(beat) - note.tick
+    if past ~= 0 then
+      local side, edge = "past the end", "end"
+      if past < 0 then
+        side, edge = "before the start", "start"
+      end
+      paw.notify(string.format("bar %d is %s of the clip: the cursor stops at its %s", bar, side, edge))
+    end
   end,
   {desc = "Start of a bar: `cursor.bar 9` (in a scope with time, its bar 9). In the piano roll, its cursor goes there"}
 )

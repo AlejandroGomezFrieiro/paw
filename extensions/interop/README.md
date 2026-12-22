@@ -150,7 +150,8 @@ After an import or an export, the quickfix list holds each thing that paw
 could not bring across, in the list "what paw leaves out of song.rpp" or
 "what song.rpp leaves out". The errors come first, then the warnings, then
 the things written in another form. An entry goes to its part, device or
-clip. The message counts the entries and names the first one, for example
+clip. An entry names the thing and a short reason, for example
+`Guitar: VST3: Archetype: not installed here`. The message counts the entries and names the first one, for example
 `wrote song.rpp; :copen lists what it leaves out: 1 error, 2 warnings (...)`.
 
 ```lua

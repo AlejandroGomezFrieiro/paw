@@ -733,6 +733,21 @@ test(
   end
 )
 
+test("a render that waits behind a glue starts and says what it wrote when the glue is stopped", function()
+  two_clips()
+  T.keys(":clip.glue<CR>")
+  local path = T.scratch .. "/behind-the-glue.wav"
+  paw.render(path, { background = true, tail = 0, ["end"] = 4 })
+  eq(paw.render.status().queued, 1, "the render waits for the glue")
+  T.keys(":clip.glue<CR>")
+  T.settle()
+  eq(
+    paw.ui.message.text:match("^rendered behind%-the%-glue%.wav: "),
+    "rendered behind-the-glue.wav: ",
+    "the render ran"
+  )
+end)
+
 test(
   "a rename while a normalize runs keeps it, and a script can start a job again after one that landed nothing",
   function()

@@ -127,11 +127,12 @@ local record Pending
 end
 
 --- The time of a render, as a provider sees it: from `start` to `end` in
---- beats (no `end`: to the end of the song), and the parts that it renders
---- (no `parts`: all of them).
+--- beats (no `end`: to the end of the song), the seconds that it plays on
+--- after `end`, and the parts that it renders (no `parts`: all of them).
 local record Span
   start: number
   ["end"]: number
+  tail: number
   parts: {integer}
 end
 
@@ -231,6 +232,11 @@ local record M
   renders_dir: function(): string
   --- The export that runs, while it runs (paw/export.tl sets it).
   batch: Batch
+  --- The parts of this project, by id, that sounded different in two
+  --- renders of the same time with no edit between them, and the devices
+  --- that each had then: the kind of each device, by its id. One of them
+  --- plays at random, was not ready, or read a file that changed.
+  unrepeated: {integer: {integer: string}}
   --- `paw.render(path, opts)` is `paw.render.render(path, opts)`, and
   --- `paw.render(source)` is `paw.render.source(source)` (its result is the
   --- second value).
@@ -238,6 +244,28 @@ local record M
 end
 
 M.providers = registry.new("render_providers", "providers of sound for renders")
+M.unrepeated = {}
+
+events.on(kernel.project_loaded, function() M.unrepeated = {} end)
+
+--- Keep the parts of `info` that did not repeat in `M.unrepeated`.
+local function keep_unrepeated(info: types.RenderResult)
+  for _, id in ipairs(info.unrepeated or {}) do
+    local kinds: {integer: string} = {}
+    for _, device in ipairs(api.part_get(id).devices or {}) do
+      kinds[device] = api.device_get(device).kind
+    end
+    M.unrepeated[id] = kinds
+  end
+end
+
+--- Whether the device `device`, of the kind `kind`, was on part `part` when
+--- the part sounded different in two renders of the same time
+--- (`paw.render.unrepeated`). A device put on the part later was not.
+function M.sounded_different(part: integer, device: integer, kind: string): boolean
+  local kinds = M.unrepeated[part]
+  return kinds ~= nil and kinds[device] == kind
+end
 
 --- Add the provider `name` of sound that a render needs, or take it away
 --- with nil. Each render first asks the providers what they still make in
@@ -261,7 +289,7 @@ end
 
 --- The span of a render with the options `opts`, as the providers see it.
 local function span_of(opts: types.RenderOptions): Span
-  return {start = opts.start or 0, ["end"] = opts["end"], parts = opts.parts}
+  return {start = opts.start or 0, ["end"] = opts["end"], tail = opts.tail or 1, parts = opts.parts}
 end
 
 --- The names of the providers, in order.
@@ -392,7 +420,15 @@ local function refusal(failed: {Pending}): string, {kernel.NeedFailed}
   for i, p in ipairs(failed) do
     needs[i] = {what = p.what, why = p.why or "it failed", part = p.part}
   end
-  return string.format("render not started: %s is not ready (%s)%s", first.what, first.why or "it failed", more), needs
+  local without = #failed > 1 and "them" or "it"
+  local words = string.format(
+    "render not started: %s is not ready (%s)%s: missing=skip renders without %s",
+    first.what,
+    first.why or "it failed",
+    more,
+    without
+  )
+  return words, needs
 end
 
 --- Every item that the providers still make, in the order of the providers.
@@ -406,11 +442,13 @@ local function flat(all: {string: {Pending}}): {Pending}
   return out
 end
 
---- What the render `left` names in a warning: each failed item that it
---- leaves out with `missing=skip`.
+--- A warning for each failed item of `left`, whose sound the render plays
+--- without with `missing=skip`.
 local function warn_left_out(left: {Pending})
   for _, p in ipairs(left) do
-    paw.notify(string.format("%s is not ready (%s): the render leaves it out", p.what, p.why or "it failed"), "warn")
+    paw.notify(
+      string.format("%s is not ready (%s): the render plays without that sound", p.what, p.why or "it failed"), "warn"
+    )
   end
 end
 
@@ -794,6 +832,7 @@ function M.render(path: string, opts?: Options): types.RenderResult
   events.emit(M.before, {path = path, opts = kopts})
   M.ready(kopts)
   local info = api.render(path, kopts)
+  keep_unrepeated(info)
   for _, why in ipairs(info.left_out or {}) do
     paw.notify(name_of(path) .. ": " .. why, "warn")
   end
@@ -1008,6 +1047,7 @@ events.on(kernel.render_progress, function() api.ui_redraw() end)
 events.on(
   kernel.render_done,
   function(info: types.RenderResult)
+    keep_unrepeated(info)
     local told = not quiet[info.path]
     if told then
       notify_rendered(info.path, info, info.loudness and string.format(", %.1f LUFS", info.loudness) or "")
@@ -1016,9 +1056,17 @@ events.on(
     for _, why in ipairs(told and info.left_out or {}) do
       paw.notify(name_of(info.path) .. ": " .. why, "warn")
     end
-    next_in_queue()
   end
 )
+--- Start the render that waits, when no render runs. The kernel says
+--- `render.free` at the end of each work of its render, a freeze or a
+--- glue of clips too, also one that stopped. A render that failed before
+--- the kernel started it says only `render.failed`.
+local function start_waiting()
+  if not busy() then
+    next_in_queue()
+  end
+end
 events.on(
   kernel.render_failed,
   function(e: kernel.RenderEnd)
@@ -1026,18 +1074,10 @@ events.on(
       paw.notify("render of " .. name_of(e.path) .. " failed: " .. tostring(e.error), "error")
     end
     quiet[e.path] = nil
-    next_in_queue()
+    start_waiting()
   end
 )
---- Start the render that waits, when no render runs: a freeze or a glue
---- of clips renders on the same thread and emits no `render.done`.
-local function start_waiting()
-  if not busy() then
-    next_in_queue()
-  end
-end
-events.on(kernel.bake_rendered, start_waiting)
-events.on(kernel.clip_job, start_waiting)
+events.on(kernel.render_free, start_waiting)
 events.on(
   kernel.render_cancelled,
   function(e: kernel.RenderEnd)

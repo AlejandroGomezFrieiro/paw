@@ -15,7 +15,7 @@ The interface is C, in `crates/paw-plugins/include/paw_attach.h`.
 
 - The library exports `paw_attachment_entry`, which returns a `paw_attachment` with its version (`PAW_ATTACH_ABI`, now 1), its name and three functions.
 - paw loads the attachment into each process that hosts plugins, which means the program and each helper that starts after the call.
-- paw never unloads an attachment.
+- paw never unloads an attachment. When its file changes on disk, each helper that starts after the change loads the new file, and paw's own process keeps the old one until you restart paw.
 - Load the attachment before the project opens, so that the plugins of the project get it. An extension does this in its `init.lua`.
 
 ## The functions of an attachment

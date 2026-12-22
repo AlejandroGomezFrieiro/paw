@@ -1494,3 +1494,17 @@ test("roll bars: :3 and 2| move the cursor of the roll, and the status line show
     eq(T.screen(120, 40):find(case.shown, 1, true) ~= nil, true, case.keys .. ": the status line shows " .. case.shown)
   end
 end)
+
+test("a bar outside the clip stops at the end of the clip and says so, typed with | or after :", function()
+  song()
+  open()
+  for _, keys in ipairs({ "30|", ":33<CR>" }) do
+    T.keys("gg0")
+    T.keys(keys)
+    local bar = keys:match("%d+")
+    eq(T.message(), "bar " .. bar .. " is past the end of the clip: the cursor stops at its end", keys)
+  end
+  local mark = T.message_mark()
+  T.keys("2|")
+  eq(#T.messages_since(mark), 0, "a bar inside the clip says nothing")
+end)

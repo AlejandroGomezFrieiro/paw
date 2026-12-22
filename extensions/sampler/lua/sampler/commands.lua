@@ -110,20 +110,54 @@ local function refresh_all()
   end
 end
 
---- Name another file in the saved state of a sampler that did not load,
---- and start it again: it has no plugin to load the file into.
-local function load_failed(device, path)
-  local ok, text = pcall(function() return paw.bytes.unbase64(api.device_state(device)) end)
-  local state = ok and paw.json.decode(text) or {}
-  local saved = { version = 1, instrument = path, params = type(state) == "table" and state.params or {} }
+--- The last file that a sampler was given before its plugin ran: `{ device,
+--- path, group }`, with the undo group of the command.
+local given
+
+--- Tell `sampler.loaded` when the plugin is ready, in the undo step of this
+--- command.
+local function tell_when_ready(device, path)
+  if given then api.undo_group_close(given.group) end
+  local ok, group = pcall(api.undo_group_open)
+  given = ok and { device = device, path = path, group = group } or nil
+end
+
+--- The plugin of `device` is ready. An undo or another edit since the command
+--- closed the group: then nothing is told, and the redo stays.
+local function tell_given(device)
+  if not given or given.device ~= device then return end
+  local now = given
+  given = nil
+  if api.undo_group_join(now.group) then paw.emit(sampler.loaded, { device = device, path = now.path }) end
+  api.undo_group_close(now.group)
+end
+
+--- Name the instrument file in the saved state of a sampler that has no
+--- plugin yet, because it still loads or did not load, and start it again.
+--- The state is part of the project: the plugin takes it when it loads, and
+--- the edit is part of the step of the command.
+local function name_instrument(device, path)
+  local saved = { version = 1, instrument = path, params = {} }
   local name = path:match("([^/]+)$"):gsub("%.[%w]+$", "")
-  api.device_load(device, { name = name, state = paw.bytes.base64(paw.json.encode(saved)) })
+  api.device_load(device, {
+    name = name,
+    state = paw.bytes.base64(paw.json.encode(saved)),
+    params = api.device_get(device).params,
+  })
+  tell_when_ready(device, path)
   api.device_restart(device)
-  paw.notify("sampler: " .. name .. " loads in the background")
 end
 
 local function load(device, path)
-  if api.device_get(device, "status") == "failed" then return load_failed(device, path) end
+  local status = api.device_get(device, "status")
+  if status == "loading" or status == "failed" then
+    name_instrument(device, path)
+    local file = path:match("([^/]+)$")
+    return paw.notify(
+      status == "loading" and ("sampler: " .. file .. " loads when the sampler is ready")
+        or ("sampler: the sampler starts again with " .. file)
+    )
+  end
   local d, err = sampler.load(device, path)
   if not d then return paw.notify("sampler: " .. tostring(err), "error") end
   loaded(d)
@@ -166,6 +200,7 @@ function sampler.pick(part_id, query)
     -- Reading a library takes a moment: wait a little longer before trying one.
     audition_delay = function(_, ms) return ms * 2 end,
     audition = function(i)
+      if api.device_get(device, "status") == "loading" then return i.name .. " · the sampler is not ready yet" end
       local d, err = paw.audition.try(function() return sampler.load(device, i.path) end)
       if not d then return i.name .. " · " .. tostring(err) end
       paw.audition.phrase(part_id, sampler.phrase(d), { length = 4, label = d.name })
@@ -321,7 +356,10 @@ end
 
 paw.on("device.ready", function(e)
   local ok, d = pcall(api.device_get, e.id)
-  if ok and d.kind == sampler.KIND then came_up(e.id) end
+  if ok and d.kind == sampler.KIND then
+    came_up(e.id)
+    tell_given(e.id)
+  end
   if (e.left or 0) == 0 then tell_troubled() end
 end)
 
@@ -330,7 +368,7 @@ paw.on("device.stopped", function(e)
 end)
 
 paw.on("project.loaded", function()
-  troubled = {}
+  troubled, given = {}, nil
   for _, id in ipairs(with_status("running")) do
     came_up(id)
   end

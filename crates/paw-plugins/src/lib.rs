@@ -578,6 +578,18 @@ pub(crate) fn write_output(left: &mut [f32], right: &mut [f32], out: &[&[f32]], 
 mod tests {
     use super::*;
 
+    /// The CLAP stub of the tests, which `cargo test` builds beside them,
+    /// copied into a folder of its own.
+    pub(crate) fn stub() -> (tempfile::TempDir, PathBuf) {
+        let exe = std::env::current_exe().unwrap();
+        let built = exe.parent().and_then(|deps| deps.parent()).unwrap().join("examples/libstub_clap.so");
+        assert!(built.exists(), "{} is built by `cargo test`", built.display());
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path().join("stub.clap");
+        std::fs::copy(&built, &library).unwrap();
+        (dir, library)
+    }
+
     /// A file in `dir` that ends in `.clap` and is no plugin: the scan
     /// notes each one that it finds, and loads nothing.
     fn broken_plugin(dir: &Path, name: &str) -> PathBuf {

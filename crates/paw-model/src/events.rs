@@ -814,6 +814,10 @@ pub enum KernelEvent {
     RenderFailed(RenderEnd),
     #[serde(rename = "render.cancelled")]
     RenderCancelled(RenderEnd),
+    /// The render of the session ended its work, of any kind (a file, a
+    /// freeze, a glue of clips, also one that stopped), and takes the next.
+    #[serde(rename = "render.free")]
+    RenderFree(Nothing),
     #[serde(rename = "project.pack_progress")]
     PackProgress(PackProgress),
     #[serde(rename = "project.packed")]
@@ -891,7 +895,7 @@ impl KernelEvent {
             E::TransportPlay(_) | E::TransportStop(_) | E::TransportSeek(_) | E::TransportRecord(_) |
             E::TransportRecorded(_) | E::TransportLost(_) | E::AutomationPass(_) | E::MidiIn(_) | E::MidiLost(_) | E::MidiReturned(_) | E::EngineStarted(_) |
             E::AudioLost(_) | E::AudioRestored(_) | E::RenderProgress(_) | E::RenderDone(_) | E::RenderFailed(_) |
-            E::RenderCancelled(_) | E::PackProgress(_) | E::PackEnded(_) | E::RescanProgress(_) | E::Rescanned(_) | E::SafetyCopyFailed(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
+            E::RenderCancelled(_) | E::RenderFree(_) | E::PackProgress(_) | E::PackEnded(_) | E::RescanProgress(_) | E::Rescanned(_) | E::SafetyCopyFailed(_) | E::BakeProgress(_) | E::BakeRendered(_) | E::ClipJobEnded(_) | E::MediaMissing(_) |
             E::ProcOutput(_) | E::FilesChanged(_) | E::CursorMoved(_) | E::ViewScrolled(_) | E::ScopeChanged(_) | E::SelectionChanged(_) |
             E::OptionChanged(_) | E::ModeChanged(_) | E::Mouse(_) | E::SurfaceCursor(_) | E::TextbufChanged(_) => return None,
         })

@@ -676,6 +676,103 @@ test("utau: a note that does not render names its alias and the line of oto.ini,
   )
 end)
 
+test(
+  "utau: a phrase that the engine cannot render names the bar, lyric and alias of its note in ]q and in a render",
+  function()
+    local part, clip = lead_in_roll()
+    local proto = require("utau.proto")
+    fake_engine()
+    utau.configure(part.id, { singer = "Milk" })
+    T.settle()
+    local key = tostring(part.id)
+    utau.engine.handlers.PhraseLayout({
+      part = key,
+      seq = 1000000,
+      phrases = {
+        { state = proto.state.final, hash = "h1", start = 0, stop = 0.5 },
+        { state = proto.state.error, hash = "h2", start = 0.5, stop = 1 },
+      },
+    })
+    utau.received[key] = { h1 = { quality = 1 } }
+    render_failed(part, clip, { note = 2, lyric = "love", alias = "l ah", start = 0.5 })
+    T.settle()
+    local words = "bar 1.2, `love`: the alias `l ah`, render failed: cutoff"
+    eq(paw.ui.message.text, "utau: Lead, " .. words, "the message names the note, its lyric and its alias")
+    eq(utau_problems("render"), { "render: `love`: the alias `l ah`, render failed: cutoff" }, "]q lists the note")
+    T.fails(
+      function() paw.render.ready({}) end,
+      "render not started: Lead is not ready %(1 phrase cannot be sung, the first at "
+        .. words:gsub("%p", "%%%0")
+        .. "%): missing=skip renders without it$",
+      "a render that needs the phrase names it"
+    )
+    paw.render.ready({ missing = "skip" })
+    eq(
+      paw.ui.message.text,
+      "Lead is not ready (1 phrase cannot be sung, the first at " .. words .. "): the render plays without that sound",
+      "with missing=skip the part plays without the phrase"
+    )
+  end
+)
+
+test("utau: a failed phrase stops only a render that hears it, and a repaired phrase is not named", function()
+  local part, clip = lead_in_roll()
+  local proto = require("utau.proto")
+  local error_state, final = proto.state.error, proto.state.final
+  local late =
+    part:add_clip({ name = "Late", start = 80, length = 4, notes = { { pitch = 60, start = 0, length = 1 } } })
+  fake_engine()
+  utau.configure(part.id, { singer = "Milk" })
+  utau.sync()
+  for _, sung in ipairs({ clip, late }) do
+    T.after(function() utau.phonemes[sung.id] = nil end)
+    utau.engine.handlers.Phonemes({ vpart = tostring(sung.id), seq = 1000000, notes = {} })
+  end
+  local key = tostring(part.id)
+  local function bars(first, second, third)
+    utau.engine.handlers.PhraseLayout({
+      part = key,
+      seq = 1000000,
+      phrases = {
+        { state = first, hash = "h1", start = 0, stop = 0.5 },
+        { state = second, hash = "h2", start = 1, stop = 1.5 },
+        { state = third, hash = "h3", start = 40, stop = 40.5 },
+      },
+    })
+    utau.received[key] = { h1 = { quality = 1 }, h2 = { quality = 1 }, h3 = { quality = 1 } }
+  end
+  local we = "1 phrase cannot be sung, the first at bar 1.1, `we`: the alias `w e`, render failed: cutoff"
+  local now = "1 phrase cannot be sung, the first at bar 1.3, `now`: the alias `n ow`, render failed: cutoff"
+  local rows = {
+    { "the phrase at 40 s failed: a render of the first bar", { final, final, error_state }, { 0, 4 }, nil },
+    { "and a render of its bar", { final, final, error_state }, { 80, 84 }, "1 phrase cannot be sung" },
+    { "the first phrase failed: a render from the middle of it", { error_state, final, final }, { 0.5, 1 }, we },
+    { "a render from its end", { error_state, final, final }, { 1, 1.5 }, nil },
+    { "a phrase in the tail of the render", { final, error_state, final }, { 0, 1, 0.6 }, now },
+    { "a phrase past the tail", { final, error_state, final }, { 0, 1, 0.5 }, nil },
+    { "`we` failed again, and is sung now: only `now` is named", { final, error_state, final }, { 0, 4 }, now },
+    {
+      "each phrase failed: the render hears one",
+      { error_state, error_state, error_state },
+      { 80, 84 },
+      "1 phrase cannot be sung",
+    },
+  }
+  local provider = paw.render.providers:get("utau")
+  for _, row in ipairs(rows) do
+    local what, states, span, why = row[1], row[2], row[3], row[4]
+    render_failed(part, clip, { note = 1, lyric = "we", alias = "w e", start = 0 })
+    render_failed(part, clip, { note = 3, lyric = "now", alias = "n ow", start = 1 })
+    bars(states[1], states[2], states[3])
+    local got = provider.pending({ start = span[1], ["end"] = span[2], tail = span[3] })
+    eq(got, why and { { part = part.id, what = "Lead", state = "failed", why = why } } or {}, what)
+  end
+  bars(final, final, final)
+  provider.pending()
+  bars(error_state, final, final)
+  eq(provider.pending()[1].why, "1 phrase cannot be sung", "a failure of a phrase that was sung since is forgotten")
+end)
+
 test("utau: a note whose own phonemizer the engine does not know is a problem that names both phonemizers", function()
   local _, clip = lead_in_roll()
   local engine = utau.engine
@@ -767,10 +864,14 @@ test("utau: the provider of a render lists a vocal part until its final phrases 
   engine.info = info
   utau.received[key] = { h1 = { quality = 1 } }
   eq(provider.pending(), {}, "the audio came: the render waits for nothing")
-  engine.handlers.PhraseLayout({ part = key, seq = 1000000, phrases = { { state = proto.state.error, hash = "h2" } } })
+  engine.handlers.PhraseLayout({
+    part = key,
+    seq = 1000000,
+    phrases = { { state = proto.state.error, hash = "h2", start = 0, stop = 1 } },
+  })
   eq(
     provider.pending(),
-    { { part = part.id, what = "Lead", state = "failed", why = "the engine could not sing any of its phrases" } },
+    { { part = part.id, what = "Lead", state = "failed", why = "1 phrase cannot be sung" } },
     "a part whose phrases all failed fails at once"
   )
   engine.state, engine.reason = "missing", "no engine is installed"

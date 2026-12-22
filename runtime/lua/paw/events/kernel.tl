@@ -540,6 +540,9 @@ local record kernel
    render_done: events.Event<types.RenderResult>
    render_failed: events.Event<RenderEnd>
    render_cancelled: events.Event<RenderEnd>
+   --- The render of the session ended its work, of any kind (a file, a
+   --- freeze, a glue of clips, also one that stopped), and takes the next.
+   render_free: events.Event<Nothing>
    project_pack_progress: events.Event<PackProgress>
    project_packed: events.Event<PackEnded>
    plugins_rescan_progress: events.Event<RescanProgress>
@@ -612,6 +615,7 @@ kernel.render_progress = events.event("render.progress")
 kernel.render_done = events.event("render.done")
 kernel.render_failed = events.event("render.failed")
 kernel.render_cancelled = events.event("render.cancelled")
+kernel.render_free = events.event("render.free")
 kernel.project_pack_progress = events.event("project.pack_progress")
 kernel.project_packed = events.event("project.packed")
 kernel.plugins_rescan_progress = events.event("plugins.rescan_progress")

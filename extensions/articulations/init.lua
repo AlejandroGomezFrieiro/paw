@@ -15,3 +15,16 @@ require("articulations.linked")
 -- The score shows the articulations and sets them, when the notation
 -- extension is loaded, before or after this one (its manifest: optional).
 require("articulations.notation")
+
+paw.health.register("articulations", function(h)
+  local maps = require("articulations.maps")
+  maps.forget()
+  local list = maps.list()
+  h.ok(#list .. " articulation maps: `:art.maps` lists them")
+  for _, f in ipairs(list) do
+    local _, err = maps.load(f.file, f.id)
+    if err then h.warn(paw.util.tilde(f.file) .. " does not read: " .. err) end
+    local hides = maps.hides(f.file)
+    if hides then h.info(hides) end
+  end
+end, { desc = "the articulation maps" })

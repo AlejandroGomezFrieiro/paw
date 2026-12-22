@@ -326,6 +326,9 @@ pub(crate) struct Session {
 
     /// The render running on a thread of its own: session/render.rs.
     render_job: Option<render::Job>,
+    /// The sound of the parts of the last render of a file, to name the
+    /// parts that do not repeat: session/render/repeat.rs.
+    repeats: render::Repeats,
     /// The measurements of the mix, whose threads ask the turn for their
     /// plugins: session/render/span.rs.
     spans: render::Spans,
@@ -404,6 +407,7 @@ impl Session {
             files_there: Default::default(),
             row_hashes: Default::default(),
             render_job: None,
+            repeats: Default::default(),
             spans: Default::default(),
             freezes: Default::default(),
             clip_jobs: Default::default(),

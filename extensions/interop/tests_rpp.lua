@@ -547,6 +547,23 @@ test("interop: a DAWproject export that stops halfway removes the audio of its b
   eq(api.fs_exists(made[1]), false, "and the folder is gone")
 end)
 
+test("interop: a loss gives the short reason of its group", function()
+  load()
+  local report = require("interop.report").new("Not written:")
+  local rows = {
+    { "Plugins not installed here", "not installed here" },
+    { "Subprojects (written as audio)", "written as audio" },
+    { "Warp markers", "warp markers" },
+    { "MIDI-only sends", "MIDI-only sends" },
+  }
+  for _, row in ipairs(rows) do
+    report:add(row[1], "Guitar")
+  end
+  for i, loss in ipairs(report:losses()) do
+    eq({ loss.what, loss.why }, { "Guitar", rows[i][2] }, rows[i][1])
+  end
+end)
+
 test("rpp: :export puts what the file leaves out in the quickfix list, the errors first, and the list stays", function()
   load()
   local scripts = T.scratch .. "/losses-dev"
@@ -582,6 +599,11 @@ test("rpp: :export puts what the file leaves out in the quickfix list, the error
     { "error", paw.address.device(hum.id) },
     { "warning", paw.address.device(verb.id) },
   }, "the instrument that is not written first, each at its device")
+  eq(
+    list.entries[1].text:match(": not written$") ~= nil,
+    true,
+    "an entry gives the short reason of its group: " .. list.entries[1].text
+  )
   T.keys(":copen<CR>")
   T.keys("<C-w>p")
   T.keys(":messages<CR>")

@@ -108,13 +108,19 @@ test("guide: export MIDI for another program", function()
   eq(T.exists(d .. "/part.mid"), true, ":'<,'>export writes the selected parts")
 end)
 
---- `q` closes the page of what did not come across, when there is one.
-local function close_page()
-  if paw.ui.float then keys("q") end
+--- The list that `:copen` shows after a message that counts what a file
+--- leaves out. `q` closes it and gives the keys back.
+local function left_out(title)
+  local message = paw.ui.message.text
+  eq(message:find(":copen lists what it leaves out: ", 1, true) ~= nil, true, message)
+  local from = paw.ui.focused
+  keys(":copen<CR>")
+  local shown = T.screen(120, 40)
+  eq(paw.qf.current().title, title, ":copen shows the list of the file")
+  keys("q")
+  eq(paw.ui.focused, from, "q closes the list")
+  return shown
 end
-
---- The text of the page that lists what did not come across.
-local function page() return table.concat(api.ui_snapshot(100, 30), "\n") end
 
 T.last("guide: move a song between paw and REAPER, many times", function()
   start()
@@ -123,9 +129,9 @@ T.last("guide: move a song between paw and REAPER, many times", function()
   paw.project.save(d .. "/song")
   keys(":ext.load interop<CR>")
   keys(":w " .. d .. "/song.rpp<CR>")
-  eq(page():find("Not written to song.rpp", 1, true) ~= nil, true, ":w song.rpp lists what REAPER cannot take")
-  keys("q")
-  eq(paw.project.path, d .. "/song/project.toml", "q closes the page, and the project stays where it was")
+  local listed = left_out("what song.rpp leaves out")
+  eq(listed:find("Lead: synth: Built-in devices", 1, true) ~= nil, true, "the list names what REAPER cannot take")
+  eq(paw.project.path, d .. "/song/project.toml", "the project stays where it was")
   keys(":e " .. d .. "/song.rpp<CR>")
   eq(
     tostring(paw.project.path) .. " " .. #paw.parts(),
@@ -141,9 +147,8 @@ T.last("guide: move a song between paw and REAPER, many times", function()
   eq(paw.parts()[1]:devices()[1].kind, "synth", "instrument=synth gives the MIDI part an instrument")
   T.write_file(d .. "/placeholders.rpp", T.read_file("extensions/interop/fixtures/rpp/render.rpp"))
   keys(":e! " .. d .. "/placeholders.rpp<CR>")
-  close_page()
+  left_out("what paw leaves out of placeholders.rpp")
   keys(":w " .. d .. "/again.rpp<CR>")
-  close_page()
   local text = T.read_file(d .. "/again.rpp")
   eq(text:find("VSTi: ReaSynth (Cockos)", 1, true) ~= nil, true, "the plugin paw could not use returns for REAPER")
 end)
@@ -161,22 +166,21 @@ T.last("guide: move a song between paw and other DAWs", function()
     true,
     ":e opens the song, and the audio goes into a folder beside it"
   )
-  eq(page():find("Not carried over from from-bitwig.dawproject", 1, true) ~= nil, true, "a page lists what was left")
-  keys("q")
+  local listed = left_out("what paw leaves out of from-bitwig.dawproject")
+  eq(listed:find("Nowhere Synth (not installed here)", 1, true) ~= nil, true, "the list names the missing plugin")
   keys(":w " .. d .. "/from-bitwig<CR>")
   eq(T.exists(d .. "/from-bitwig/project.toml"), true, ":w song keeps it as a project of paw")
   keys(":import " .. d .. "/from-bitwig.dawproject<CR>")
-  close_page()
   eq(#paw.parts(), 8, ":import adds the parts to the project")
   keys(":e! " .. d .. "/song<CR>")
   keys(":w " .. d .. "/song.dawproject<CR>")
   eq(T.read_file(d .. "/song.dawproject"):sub(1, 2), "PK", ":w song.dawproject writes one file")
-  keys("q")
+  listed = left_out("what song.dawproject leaves out")
+  eq(listed:find("Lead: synth", 1, true) ~= nil, true, "the list names the built-in device")
   eq(paw.project.path, d .. "/song/project.toml", "the project stays the folder song")
   local wav = d .. "/take.wav"
   T.write_file(wav, T.read_file("extensions/interop/fixtures/dawproject/studio/audio/loop.wav"))
   paw.parts()[1]:add_clip({ start = 8, file = wav })
   keys(":export " .. d .. "/small.dawproject embed=false<CR>")
-  close_page()
   eq(paw.zip.read(T.read_file(d .. "/small.dawproject"))["audio/take.wav"], nil, "embed=false keeps the audio outside")
 end)

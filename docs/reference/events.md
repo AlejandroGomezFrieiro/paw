@@ -79,6 +79,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `proc.output` | `{ id }` | a helper process wrote output (see [Timers, programs and other modules](lua-other.md#helper-programs)) |
 | `render.progress` | `{ path, fraction, ... }` | a render in the background moved forward |
 | `render.done`, `render.failed`, `render.cancelled` | `{ path, ... }` | a render in the background stopped |
+| `render.free` | `{}` | the render thread of the session finished its work and can take the next render. It comes after a render of a file, a freeze or a glue of clips, also one that was stopped |
 | `project.pack_progress` | `{ path, stage, files, of_files, bytes, of_bytes }` | a pack (`:pack`) moved forward: `stage` is `copying`, `writing` or `checking` |
 | `project.packed` | `{ path, state, error, files, bytes, missing }` | a pack stopped: `state` is `done`, `failed` or `cancelled`. `missing` lists the files that the copy names and doesn't hold |
 | `safety_copy.failed` | `{ file, error }` | a safety copy could not be written, and the copies before it stay. It comes once, and again only after a copy is written |
@@ -140,7 +141,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `plugins.scanned` | `{ notes, dir, kinds, name }` | a scan for plugins ended | `paw.plugins.scanned` |
 | `qf.changed` | `{ title, win }` | the quickfix list or a location list changed | `paw.qf.event` |
 | `render.before` | `{ path, opts, measure }` | a render will start. A handler must return at once: an extension that makes sound for a render waits for it as a provider (`paw.render.provide`), not in a handler | `paw.render.before` |
-| `render.finished` | `{ path, frames, seconds, start, sample_rate, peak, format, bits, channels, gain, loudness, nonfinite, elapsed, processing, blocks, threads, device_runs, device_sleeps, left_out, skipped, silenced, parts, soloed }` | what a render in the foreground wrote | `paw.render.finished` |
+| `render.finished` | `{ path, frames, seconds, start, sample_rate, peak, format, bits, channels, gain, loudness, nonfinite, elapsed, processing, blocks, threads, device_runs, device_sleeps, left_out, skipped, silenced, parts, soloed, unrepeated }` | what a render in the foreground wrote | `paw.render.finished` |
 | `roll_clips.changed` | `{ active, count }` | the clips that the piano roll edits changed | `paw.roll_clips.changed` |
 | `scope.changed` | `{ seat, window, group, levels }` | a window shows a different scope (`paw.scope`), or the whole song. `levels` is the scope stack of the window, outermost first, and empty for the song. `group` is the innermost group of the scope, if any. The kernel gives it at the end of the turn, and only to a listener of `scope.changed` or `scope.*` | `paw.scope.changed` |
 | `selection.kind` | `{ name, view }` | a kind of object was declared (`name`, and `view` its view) | `paw.selection.declared` |

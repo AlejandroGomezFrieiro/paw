@@ -195,6 +195,7 @@ impl Session {
         // part of the new project.
         self.audition.end_trial();
         self.engine.mirror.settings_mut().held_files.clear();
+        self.repeats.forget();
         self.stop();
         // A take that closes belongs to this project, not the next one.
         self.finish_takes_now();

@@ -27,6 +27,7 @@
 //! `stub.render` answers the mode of its first block and the mode it has
 //! now, each `none` (never set), `realtime` or `offline`, or `no-block`.
 //! It refuses the state `u32::MAX`, and logs why to the host first.
+//! It is an attachment too (`paw_attachment_entry`), which takes no plugin.
 
 #![expect(clippy::unwrap_used, reason = "the stub plugin of the tests: a failed unwrap is a failed test")]
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
@@ -774,3 +775,19 @@ pub static clap_entry: clap_plugin_entry = clap_plugin_entry {
     deinit: Some(entry_deinit),
     get_factory: Some(get_factory),
 };
+
+struct TakesNoPlugin(paw_plugins::attach::Attachment);
+// SAFETY: the name is a static C string, and nothing changes the value.
+unsafe impl Sync for TakesNoPlugin {}
+static ATTACHMENT: TakesNoPlugin = TakesNoPlugin(paw_plugins::attach::Attachment {
+    abi: paw_plugins::attach::ABI,
+    name: c"stub".as_ptr(),
+    attach: None,
+    call: None,
+    detach: None,
+});
+
+#[unsafe(no_mangle)]
+extern "C" fn paw_attachment_entry() -> *const paw_plugins::attach::Attachment {
+    &raw const ATTACHMENT.0
+}

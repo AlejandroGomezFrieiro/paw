@@ -229,9 +229,9 @@ end
 --- The pitch of the note name `letter` (c to b) nearest the pitch `from`:
 --- the letter as the key signature of `fifths` alters it (sharps above
 --- zero, flats below: -1 is F major and D minor), in the octave where it
---- is at most three letters from the letter of `from`. This is the rule
---- of LilyPond's relative mode: in D minor after D2, `f` is F2, `a` is A1
---- and `b` is B flat 1. At the ends of 0 to 127, the octave inside them.
+--- is at most three letters from the letter of `from`. The relative
+--- mode of LilyPond has the same rule: in D minor after D2, `f` is F2, `a`
+--- is A1 and `b` is B flat 1. At the ends of 0 to 127, the octave inside them.
 ---   paw.music.nearest("b", 38, -1) --> 34
 function M.nearest(letter: string, from: integer, fifths?: integer): integer
   fifths = fifths or 0
