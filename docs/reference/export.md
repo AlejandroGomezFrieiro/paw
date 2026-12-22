@@ -79,6 +79,12 @@ replaces it with no plan.
   each part outside a group. A part outside a group that plays into a
   group is in the file of that group. In a window narrowed to a group,
   the top level is the inside of the group.
+- Without `each=` and without a range of parts, a window narrowed to a
+  group exports the mix of the group. When parts of the group are soloed,
+  the file holds only them, as the window plays them. A soloed part
+  outside the group is not in the file, and the message at the start of
+  the export and its plan name it, for example `Bass, soloed outside
+  Drums`.
 - `each=part` makes one file for each part that has clips. With a range,
   a group of the range gives the parts inside it.
 - `tap=pre` and `tap=post` need parts: a range of parts, or
@@ -225,18 +231,24 @@ it leaves out: 1 error (Bass: plays 2 clips and has no sound in the
 file)`. The list holds these:
 
 - A part that plays clips and has no sound in the files, for example
-  because its instrument is muted.
-- A part that has no sound for 4 seconds or more where its clips start
-  notes, for example `Bass: has no sound in bars 1-4, where its clips
-  play notes`. paw listens to the part after its devices and before its
-  fader, so a fade or a low fader is not named.
+  because its instrument is bypassed.
+- A part whose notes play for some bars and give no sound there, for
+  example `Bass: has no sound in bars 1-4 and 9, where its clips play
+  notes`. paw listens to the part after its devices and before its fader,
+  so a fade or a low fader is not named. The bars end where the file ends.
 - A plugin or a sound file that the files play without, and a plugin that
   plays without some of its own files, with `missing=skip`.
 - A plugin that was still busy when the render went on without it, with
-  its part and the file.
+  its part and the file. The message advises `settle=30`, and it stops
+  advising it when a wait of 30 seconds did not help.
+- A plugin that stopped during the render, with its name and its part, for
+  example `Surge XT on Synth Arp stopped during the render`. The file
+  lacks its sound from there on. When you export again, paw starts the
+  plugin again for the new file.
 - A part that sounds different from the render before of the same time,
   with no edit between them, with its plugins: one of them plays at
-  random, wasn't ready, or read a file that changed. paw doesn't compare
+  random, wasn't ready, or read a file that changed. A plugin that gives
+  another state each time that paw reads it is named too. paw doesn't compare
   the two renders when you changed the sound in the window of a plugin,
   started a plugin again, or changed the sample rate of the engine
   between them, or when paw read a sound file again.
@@ -244,6 +256,21 @@ file)`. The list holds these:
   freeze, so its file plays the old sound. The line says `Str Pad is
   frozen and its file is stale: :freeze renders it again, :unfreeze plays
   the clips`. The plan names such a part too, before the export starts.
+
+A rest is not a part with no sound, and neither is a release that rang
+out, a very soft note, or a clip that plays only outside the time of the
+file. A sound can start up to a second after its note. The mix check of
+the extension `mixdiag` names the same parts with the same rule.
+
+paw judges a frozen part by its MIDI notes, so a frozen part that has only
+audio clips is not named. The keys that the articulation map of a part uses
+as keyswitches don't count as notes. paw also doesn't judge the audio
+clips that sound only through [a lane strip](routing.md#lane-strips).
+
+When the peak is over 0 dB, the message says that the file clips and what
+helps, for example `(clips: bits=32 keeps the peaks, or lower the
+master)`. A 32-bit float file keeps such peaks, so its message only gives
+the peak.
 
 A freeze that was started renders between two files, and the export goes on
 after it. At the end, one message names the
@@ -702,6 +729,9 @@ stretched clip. A plugin that did not load in your session is loaded
 again for the render. The status line counts what is ready, for example
 `exporting 3/12 Bass.wav getting ready 12/30`, and the file plays only
 when all of it is ready.
+
+You can stop the export while it gets ready, and
+it doesn't wait for the plugins that still load.
 
 A plugin that does not load, a plugin that isn't installed on this
 machine, a sound file that isn't there or can't be read, or a sound that

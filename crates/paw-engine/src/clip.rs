@@ -628,6 +628,12 @@ impl ClipSet {
         (self.pieces.len(), self.pieces.capacity())
     }
 
+    /// The pieces, sorted by where they start: with [`ClipSet::midi`] and
+    /// [`ClipSet::audio`], all that the part plays.
+    pub fn all_pieces(&self) -> &[Piece] {
+        &self.pieces
+    }
+
     /// Take out and put in the pieces `edit` names. Allocates nothing as long
     /// as there is room for the pieces put in and for those taken out, which
     /// whoever sends the edit sees to: an edit for which there is no room

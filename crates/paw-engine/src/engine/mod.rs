@@ -276,6 +276,12 @@ impl Engine {
         &self.shared
     }
 
+    /// The clips that the part in `slot` plays, for the owner of an engine
+    /// that no audio thread runs.
+    pub fn clips(&mut self, slot: PartSlot) -> Option<&crate::ClipSet> {
+        self.parts.get_mut(slot.index())?.get_mut().as_deref().map(|part| &*part.clips)
+    }
+
     /// Process parts on the threads of a pool as well as on the calling
     /// thread, or with `None` on the calling thread alone. For an engine not
     /// yet handed to an audio thread; one that has been takes [`Msg::SetPool`].

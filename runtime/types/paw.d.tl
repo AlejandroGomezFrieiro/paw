@@ -117,6 +117,7 @@ local type ScopeModule = require("paw.scope")
 local type SeatsModule = require("paw.seats")
 local type SelectionModule = require("paw.selection")
 local type ShadaModule = require("paw.shada")
+local type SilencesModule = require("paw.silences")
 local type SlicesModule = require("paw.slices")
 local type SnippetModule = require("paw.snippet")
 local type StatuslineModule = require("paw.statusline")
@@ -291,6 +292,7 @@ global record paw
    seats: SeatsModule
    selection: SelectionModule
    shada: ShadaModule
+   silences: SilencesModule
    slices: SlicesModule
    snippet: SnippetModule
    state: Untyped

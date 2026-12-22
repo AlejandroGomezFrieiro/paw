@@ -115,6 +115,24 @@ test("sampler: a sampler part plays an SFZ instrument at the keys' pitches", fun
   near(T.frequency(info, 1.05, 1.45), 440, 8, "A4")
 end)
 
+test("sampler: a muted sampler part keys a side-chain before its fader, in an export of the ducked part", function()
+  local part, why = sampler_part("basic.sfz")
+  if not part then return why end
+  part:add_clip({ start = 0, length = 8, notes = { { pitch = 69, start = 0, length = 8, velocity = 127 } } })
+  local pad = T.tone("Pad", 8, "A3")
+  local comp = pad:add_device("compressor", { threshold = -50, ratio = 50, attack = 0.1, release = 20, knee = 0 })
+  local function level()
+    local info = T.render({ parts = { pad.id }, bits = 16, tail = 0, ["end"] = 4 })
+    return T.channel_peaks(info, 0.5, 1)
+  end
+  local free = level()
+  comp:set_sidechain(part, { pre = true })
+  local heard = level()
+  part.mute = true
+  eq(heard < free * 0.5, true, string.format("the sampler ducks the pad: %.4f against %.4f", heard, free))
+  near(level() / heard, 1, 0.01, "muted, it ducks it as much")
+end)
+
 test("sampler: describe gives keyswitches and articulations with their M2-123 codes, and K says so", function()
   local part, device = sampler_part("ks.sfz")
   if not part then return device end

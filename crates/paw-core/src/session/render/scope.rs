@@ -179,9 +179,9 @@ mod tests {
             .map(|(part, slot)| SpanPart {
                 id: part.id(),
                 slot: PartSlot(slot),
-                clips: 0,
                 heard: !muted.contains(&part.id()) && !quiet.contains(&part.id()),
                 muted: muted.contains(&part.id()),
+                frozen: None,
             })
             .collect();
         let scope = Scope::of(project, &parts, (0.0, 4.0));

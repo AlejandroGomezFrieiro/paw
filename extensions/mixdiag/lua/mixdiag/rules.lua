@@ -536,49 +536,35 @@ rules.forgotten = {
   end,
 }
 
-rules.no_sound = {
-  desc = "A part with clips that made no sound",
-  -- dBFS; quieter than this counts as no sound.
-  floor = -100,
-  check = function(ctx, add, rule)
-    if ctx.kind ~= "mix" then return end
-    for _, peak in ipairs(ctx.result.parts or {}) do
-      if peak.id ~= paw.master.id and peak.heard and peak.clips > 0 and peak.peak <= rule.floor then
-        add({
-          severity = "hint",
-          message = string.format(
-            "%s has %d clip%s here but made no sound",
-            api.part_get(peak.id).name,
-            peak.clips,
-            peak.clips == 1 and "" or "s"
-          ),
-          fix = "it may have no instrument, a bypassed one, or its fader all the way down",
-          beat = ctx.range.start,
-          part = peak.id,
-        })
-      end
+--- Add a finding for each part with no sound in the whole range
+--- (`whole`) or in some bars of it, by the rule of the export.
+local function add_silences(ctx, add, whole, severity, fix)
+  if ctx.kind ~= "mix" then return end
+  for _, silence in ipairs(paw.silences.of(ctx.result.parts)) do
+    if silence.whole == whole then
+      add({
+        severity = severity,
+        message = api.part_get(silence.part).name .. " " .. silence.words,
+        fix = fix,
+        beat = silence.from or ctx.range.start,
+        part = silence.part,
+      })
     end
+  end
+end
+
+rules.no_sound = {
+  desc = "A part whose clips play and that made no sound",
+  check = function(ctx, add)
+    local fix = "it may have no instrument, a bypassed one, or its fader all the way down"
+    add_silences(ctx, add, true, "hint", fix)
   end,
 }
 
 rules.quiet_stretch = {
   desc = "A part with no sound for a stretch where its clips play notes",
   check = function(ctx, add)
-    if ctx.kind ~= "mix" then return end
-    for _, quiet in ipairs(paw.render.silences(ctx.result.parts, ctx.result.start)) do
-      local first, last = paw.time.bar_of(quiet.from + 1e-9), paw.time.bar_of(quiet.to - 1e-6)
-      add({
-        severity = "warn",
-        message = string.format(
-          "%s has no sound in %s, where its clips play notes",
-          api.part_get(quiet.part).name,
-          first == last and ("bar " .. first) or string.format("bars %d-%d", first, last)
-        ),
-        fix = "its instrument may be busy, bypassed or missing there",
-        beat = quiet.from,
-        part = quiet.part,
-      })
-    end
+    add_silences(ctx, add, false, "warn", "its instrument may be busy, bypassed or missing there")
   end,
 }
 

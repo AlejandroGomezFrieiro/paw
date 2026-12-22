@@ -241,8 +241,7 @@ test("mixdiag: DC offset, infrasonic energy and silence at the ends", function()
   eq(#silence, 2, "silence at both ends:\n" .. describe(findings))
   eq(silence[1].message:find("starts with 4.0 s") ~= nil, true, silence[1].message)
   eq(silence[2].message:find("before the end") ~= nil, true, silence[2].message)
-  local late = one(findings, "no_sound", "made no sound")
-  eq(late.part, tail.id, "the part with an empty clip")
+  none(findings, "no_sound")
 end)
 
 test("mixdiag: things that look forgotten", function()
@@ -409,6 +408,21 @@ test("mixdiag: a measurement waits on a timer for a provider of sound, while the
   end, "the measurement after the provider is ready", 5000)
   eq(looks, 4, "it measured after the fourth look")
   mixdiag.clear()
+end)
+
+test("mixdiag: a measurement that a provider of sound stops does not offer a word of a render", function()
+  load()
+  T.start()
+  synth("Pad", 0, 8, { volume = -6 })
+  paw.render.provide("test", {
+    pending = function() return { { what = "Pad: 1 phrase", state = "failed", why = "no voice" } } end,
+  })
+  T.after(function() paw.render.provide("test", nil) end)
+  local said = "measurement not started: Pad: 1 phrase is not ready (no voice)"
+  mixdiag.analyze("song")
+  eq(paw.ui.messages()[#paw.ui.messages()].text, "mix: " .. said, "while the keys work")
+  local ok, why = pcall(mixdiag.analyze, "song", { wait = true })
+  eq({ ok, why }, { false, said }, "and with a wait")
 end)
 
 --- A project with findings at known places: clipping from beat 8 (bar 3) on

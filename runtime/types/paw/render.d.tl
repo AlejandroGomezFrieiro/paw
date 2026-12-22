@@ -85,6 +85,10 @@ local record Span
   tail: number
   parts: {integer}
 end
+local enum Work
+  "render"
+  "measurement"
+end
 local record Provider
   pending: function(span: Span): {Pending}
   ensure: function(span: Span)
@@ -106,6 +110,7 @@ end
 local record Wait
   span: Span
   skip: boolean
+  work: Work
   broken: {string: string}
   watch: Watch
   waiting: {Pending}
@@ -114,13 +119,8 @@ local record Wait
   done: function(message: string, needs?: {kernel.NeedFailed}, skipped?: {Pending})
   cancel: function(self: Wait)
 end
-local record Silence
-  part: integer
-  from: number
-  to: number
-end
 local record M
-  type Silence = Silence
+  type Work = Work
   type Range = Range
   type Options = Options
   type Status = Status
@@ -143,15 +143,15 @@ local record M
   metamethod __call: function(self: M, what: string | Source, opts?: Options): types.RenderResult, Made
   sounded_different: function(part: integer, device: integer, kind: string): boolean
   provide: function(name: string, provider: Provider)
-  silences: function(parts: {types.PartPeak}, start: number): {Silence}
-  ready: function(opts: types.RenderOptions)
-  when_ready: function( opts: types.RenderOptions, done: function(message: string, needs?: {kernel.NeedFailed}, skipped?: {Pending}) ): Wait
+  ready: function(opts: types.RenderOptions, work?: Work)
+  when_ready: function( opts: types.RenderOptions, done: function(message: string, needs?: {kernel.NeedFailed}, skipped?: {Pending}), work?: Work ): Wait
   skipped_by_providers: function(path: string): {Pending}
   render: function(path: string, opts?: Options): types.RenderResult
   source: function(what: Source): Made
   tags: function(set?: types.RenderTags): types.RenderTags
   status: function(): Status
   cancel: function(): boolean
+  clip_words: function(info: types.RenderResult): string
   default_path: function(): string
 end
 

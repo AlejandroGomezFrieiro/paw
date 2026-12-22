@@ -43,7 +43,7 @@ use super::engine::check_sample_rate;
 use super::freezing::Target;
 use crate::bake::scheduler::{Made, Task};
 use crate::model::freeze::Fader;
-use crate::model::{Id, Project};
+use crate::model::{DeviceInst, Id, Project};
 use crate::sync::{LiveDevices, Mapper, Mirror, SyncTarget};
 
 mod format;
@@ -54,6 +54,8 @@ mod returns;
 mod scope;
 mod span;
 mod thread;
+mod unheard;
+mod words;
 
 pub(crate) use format::{Format, RenderFormat, format_of, formats};
 pub(crate) use returns::Returns;
@@ -67,6 +69,7 @@ use scope::Scope;
 use job::{Ended, JobStart, Owner, Polled};
 use span::{SpanPart, SpanParts};
 use thread::{Encode, Plan, run};
+use words::Makes;
 
 /// Seconds a render goes on after its end at most: ten minutes is more
 /// than any reverb or delay rings for.
@@ -438,16 +441,19 @@ impl Session {
         if job.waits_mut().preparation().is_some() {
             job.cancel();
             let failed = job.run_out();
-            self.warn_late(&failed, Work::Render);
+            let settle = job.waits_mut().settle();
+            let words = self.late_words(&failed, job.makes(), settle);
+            self.doc.warnings.extend(words);
             drop(job.end());
             self.repeats.end(None, 0);
             self.doc.emit(E::RenderFree(Nothing {}));
             bail!("a device of the render is still loading");
         }
         let late = job.run_out();
-        job.left_out(self.late_words(&late, Work::Render));
-        let Ended { result, unchanged: mut left_out, skipped, live, .. } = job.end();
-        left_out.extend(self.render_left_out(live));
+        let settle = job.waits_mut().settle();
+        job.left_out(self.late_words(&late, job.makes(), settle));
+        let Ended { makes, result, unchanged: mut left_out, skipped, live, .. } = job.end();
+        left_out.extend(self.render_left_out(live, makes));
         let unrepeated = self.repeat_ended(result.as_ref().ok(), &skipped);
         left_out.extend(self.unrepeated_words(&unrepeated));
         let changed: Vec<Id> = unrepeated.iter().map(|(id, _)| *id).collect();
@@ -464,25 +470,33 @@ impl Session {
         self.prepare(job.waits_mut(), true);
         if job.waits_mut().preparation().is_none() {
             let late = job.run_out();
-            job.left_out(self.late_words(&late, Work::Render));
+            let settle = job.waits_mut().settle();
+            job.left_out(self.late_words(&late, job.makes(), settle));
         }
         self.render_job = Some(job);
     }
 
-    /// Tell of each plugin that still worked when the time to get ready
-    /// was over: the `work` went on with it as it was.
-    pub(crate) fn warn_late(&mut self, late: &[Id], work: Work) {
-        let words = self.late_words(late, work);
+    /// Tell of each plugin that still worked when the measurement went on.
+    pub(crate) fn warn_late(&mut self, late: &[Id]) {
+        let words: Vec<String> = late.iter().map(|id| words::late_measured(&self.device_on_part(*id))).collect();
         self.doc.warnings.extend(words);
     }
 
-    /// Tell of each plugin that still worked when the time of the render
-    /// to get ready was over, with what the render left out: the message
-    /// at its end names it, with its file.
-    fn render_late(&mut self, late: &[Id]) {
-        let words = self.late_words(late, Work::Render);
-        if let Some(job) = self.render_job.as_mut() {
-            job.left_out(words);
+    /// The words of each plugin of `late` that still worked when the render
+    /// went on after `settle` seconds: the message at its end names it. The
+    /// session keeps that a long wait did not help.
+    fn late_words(&mut self, late: &[Id], makes: Makes, settle: Duration) -> Vec<String> {
+        let waited: Vec<_> = late.iter().map(|id| (*id, self.repeats.waited(*id, settle.as_secs_f64()))).collect();
+        waited.into_iter().map(|(id, in_vain)| words::late(&self.device_on_part(id), makes, in_vain)).collect()
+    }
+
+    /// The name of device `id` and of its part: `Surge XT on Synth Arp`.
+    fn device_on_part(&self, id: Id) -> String {
+        let project = &self.doc.project;
+        let name = project.device(id).map_or_else(|| "a device".to_owned(), |device| self.device_shown_name(device).to_string());
+        match project.find_device(id).and_then(|(part, _)| project.part(part)) {
+            Some(part) => format!("{name} on {}", part.name),
+            None => name,
         }
     }
 
@@ -514,34 +528,7 @@ impl Session {
     fn unrepeated_words(&self, unrepeated: &[(Id, Vec<String>)]) -> Vec<String> {
         unrepeated
             .iter()
-            .filter_map(|(id, names)| {
-                Some(format!(
-                    "{} sounds different from the render before of the same time with no edit between them: {} plays at random, was not ready, or read a file that changed",
-                    self.doc.project.part(*id)?.name,
-                    names.join(", ")
-                ))
-            })
-            .collect()
-    }
-
-    /// The words of each device of `late` that the `work` went on without.
-    fn late_words(&self, late: &[Id], work: Work) -> Vec<String> {
-        late.iter()
-            .map(|id| {
-                let project = &self.doc.project;
-                let kind = project.device(*id).map_or("", |d| d.kind.as_str());
-                let part = project.find_device(*id).and_then(|(part, _)| project.part(part)).map(|p| p.name.clone());
-                let name = match part {
-                    Some(part) => format!("{} on {part}", self.device_name(kind)),
-                    None => self.device_name(kind),
-                };
-                match work {
-                    Work::Render => format!(
-                        "{name} was still busy when the render went on without it, so the file may miss some of its sound: export again with settle=30 to wait longer for it"
-                    ),
-                    Work::Measure => format!("{name} was still busy when the measurement went on"),
-                }
-            })
+            .filter_map(|(id, names)| Some(words::unrepeated(&self.doc.project.part(*id)?.name, names)))
             .collect()
     }
 
@@ -555,7 +542,7 @@ impl Session {
             prepared |= self.prepare(&mut waits.borrow_mut(), stepped);
         }
         let (news, late) = self.spans.poll(stepped);
-        self.warn_late(&late, Work::Measure);
+        self.warn_late(&late);
         news || prepared
     }
 
@@ -567,17 +554,11 @@ impl Session {
     /// Plugins of a render that stopped answering and were left out of the
     /// rest of it (see the sandbox), as messages; the render's devices are
     /// let go of here, once its engine is gone.
-    fn render_left_out(&mut self, live: Option<LiveDevices>) -> Vec<String> {
+    fn render_left_out(&mut self, live: Option<LiveDevices>, makes: Makes) -> Vec<String> {
         let mut out = Vec::new();
         for (id, mut device) in live.into_iter().flatten() {
             if let Some(why) = device.controller.as_mut().and_then(|c| c.health()) {
-                let name = self
-                    .doc.project
-                    .device(id)
-                    .map_or("a device", |d| d.kind.as_str());
-                out.push(format!(
-                    "{name} stopped during the render ({why}); the rest was rendered without it"
-                ));
+                out.push(words::stopped(&self.device_on_part(id), &why, makes));
             }
         }
         out
@@ -597,7 +578,7 @@ impl Session {
         let mut opts = opts.clone();
         opts.sample_rate.get_or_insert(self.engine.stream.info.sample_rate);
         opts.sleep.get_or_insert(self.sleep());
-        let played = self.played();
+        let played = self.played_now();
         opts.tags = Tags::of_project(&project)?.over(&opts.tags);
         let format = format_of(path, opts.ffmpeg.as_deref())?;
         if format.lossy().is_some() && opts.tags.title.is_empty() {
@@ -612,13 +593,25 @@ impl Session {
     /// What a render plays now, beside its options, after
     /// [`capture_states`](Self::capture_states).
     fn played(&self) -> Played {
-        let mut ids: Vec<Id> = self.host.live.keys().copied().collect();
-        ids.sort_unstable();
-        let mut states = DefaultHasher::new();
-        for device in ids.iter().filter_map(|id| self.doc.project.device(*id)) {
-            (device.id, &device.state, &device.files).hash(&mut states);
+        let state_of = |device: &DeviceInst| {
+            let mut state = DefaultHasher::new();
+            (&device.state, &device.files).hash(&mut state);
+            state.finish()
+        };
+        let devices = self.host.live.keys().filter_map(|id| self.doc.project.device(*id));
+        Played { changes: self.doc.changes(), states: devices.map(|device| (device.id, Some(state_of(device)))).collect() }
+    }
+
+    /// [`played`](Self::played), with the states read a second time when
+    /// only they differ from the render before: a plugin with an open
+    /// window can give another state at each read, with no edit.
+    fn played_now(&mut self) -> Played {
+        let mut played = self.played();
+        if self.repeats.only_states_differ(&played) {
+            self.capture_states();
+            played.drop_restless(&self.played());
         }
-        Played { changes: self.doc.changes(), states: states.finish() }
+        played
     }
 
     /// The parts whose sound differs from the render before of the same
@@ -768,7 +761,8 @@ impl Session {
             sample_rate,
             frames,
             channels: opts.channels,
-            start: opts.start,
+            beats: (opts.start, opts.end.unwrap_or_else(|| project.end())),
+            tempo: project.tempo_map().clone(),
             stops,
             devices,
             parts,
@@ -906,20 +900,20 @@ impl Session {
         let target = SyncTarget { sample_rate: sample_rate as f32, offline: true, waker, bell: paw_engine::Bell::none() };
         let mut ctx = self.sync_ctx(Some(&mut live), target.clone());
         mirror.bring(project.clone(), &mut ctx, &mut send, &mut Vec::new());
+        let mut frozen = mirror.frozen_notes(&mut ctx);
         let deferred = mirror.take_deferred();
         let unmade = mirror.take_failed();
         let mapper = mirror.map();
         let unchanged = self.unchanged(project, mapper);
-        let beats = (opts.start, opts.end.unwrap_or_else(|| project.end()));
         let mut parts: Vec<SpanPart> = mapper
             .part_slots()
             .iter()
             .map(|(id, slot)| SpanPart {
                 id: *id,
                 slot: *slot,
-                clips: playing_clips(project, *id, beats),
                 heard: !mapper.silent(*id),
                 muted: mapper.muted(*id),
+                frozen: frozen.remove(id).map(Arc::new),
             })
             .collect();
         parts.sort_unstable_by_key(|part| part.id);
@@ -954,6 +948,12 @@ impl Session {
         }
     }
 
+    /// Whether the render of a bake runs, and only a test holds a device
+    /// that it waits for.
+    pub(super) fn render_bake_held(&self) -> bool {
+        self.render_job.as_ref().is_some_and(|job| job.is_bake() && job.is_held())
+    }
+
     /// Whether a render is running.
     pub(crate) fn rendering(&self) -> bool {
         self.render_job.is_some()
@@ -969,14 +969,17 @@ impl Session {
         let Some(mut job) = self.render_job.take() else {
             return false;
         };
+        job.heed_cancel();
         let prepared = self.prepare(job.waits_mut(), stepped);
         let preparing = job.waits_mut().preparation().is_some();
-        let job = self.render_job.insert(job);
         if preparing {
+            self.render_job = Some(job);
             return prepared;
         }
         let Polled { asked, progress, ended, late } = job.poll(stepped, self.clock.now);
-        self.render_late(&late);
+        let settle = job.waits_mut().settle();
+        job.left_out(self.late_words(&late, job.makes(), settle));
+        self.render_job = Some(job);
         if let Some(progress) = progress {
             self.doc.emit(E::RenderProgress(progress));
         }
@@ -994,8 +997,8 @@ impl Session {
     /// Give the end of a render to its owner: a bake, a clip job, or the
     /// events of a render of a file.
     fn render_ended(&mut self, job: job::Job) {
-        let Ended { result, unchanged: mut left_out, skipped, refusal, live, owner, cancelled, file } = job.end();
-        left_out.extend(self.render_left_out(live));
+        let Ended { makes, result, unchanged: mut left_out, skipped, refusal, live, owner, cancelled, file } = job.end();
+        left_out.extend(self.render_left_out(live, makes));
         match owner {
             Some(Owner::Bake(task, target)) => {
                 self.doc.warnings.extend(left_out);
@@ -1075,14 +1078,6 @@ fn with_left_out(mut info: Value, left_out: Vec<String>, skipped: &[Failed], unr
     info
 }
 
-/// The clips of part `id` that play between the beats `start` and `end`:
-/// not muted, and in that time.
-fn playing_clips(project: &Project, id: Id, (start, end): (f64, f64)) -> usize {
-    project
-        .part(id)
-        .map_or(0, |part| part.clips.iter().filter(|clip| !clip.muted && clip.start < end && clip.start + clip.length > start).count())
-}
-
 /// The parts that are soloed in `project`, by id.
 fn soloed(project: &Project) -> Vec<Id> {
     project.parts.iter().filter(|part| part.solo()).map(|part| part.id()).collect()
@@ -1155,6 +1150,22 @@ mod tests {
             "the render names it in what it left out"
         );
         assert!(s.session.doc.warnings.is_empty(), "and not later, in a warning of no render: {:?}", s.session.doc.warnings);
+    }
+
+    #[test]
+    fn a_longer_wait_is_not_advised_again_once_it_did_not_help() {
+        let mut s = setup();
+        let waiter = Waiter::new().unwrap();
+        s.session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
+        s.values.busy.store(true, Ordering::Relaxed);
+        for (settle, advised) in [(5.0, true), (30.0, false), (5.0, false)] {
+            let words = s.session.late_words(&[s.id], Makes::File, Duration::from_secs_f64(settle)).remove(0);
+            assert_eq!(words.contains("settle=30"), advised, "after a wait of {settle} s: {words}");
+            assert_eq!(words.contains("a wait of 30 s did not help"), !advised, "after a wait of {settle} s: {words}");
+        }
+        s.session.repeats.forget();
+        let words = s.session.late_words(&[s.id], Makes::File, Duration::from_secs(5)).remove(0);
+        assert!(words.contains("settle=30"), "the plugin changed since: {words}");
     }
 
     #[test]
@@ -1244,6 +1255,24 @@ mod tests {
             assert_ne!(first["parts"][0]["sound"], second["parts"][0]["sound"], "{what}: the sound differs");
             assert_eq!(second.get("left_out"), None, "{what}: no plugin is blamed");
         }
+    }
+
+    #[test]
+    fn a_plugin_that_gives_another_state_at_each_read_is_still_named_as_one_that_sounds_different() {
+        let mut s = setup_with("knobs");
+        let waiter = Waiter::new().unwrap();
+        s.session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
+        let mut render = |file| {
+            {
+                let mut held = s.values.knobs.held();
+                (held.level, held.open, held.noisy, held.file, held.saves) = (100, true, true, file, usize::from(file));
+            }
+            let _dir = render_until_it_asks(&mut s, &waiter, 0.0);
+            s.session.render_wait().unwrap()
+        };
+        assert_eq!(render(0).get("unrepeated"), None, "the first render");
+        let second = render(30);
+        assert_eq!(second["unrepeated"], json!([s.part]), "{second}");
     }
 
     #[test]

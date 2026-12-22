@@ -55,5 +55,5 @@ happens.
 
 A plugin can play at random, as some synths do with the start of each
 note. Then two renders differ a little, and the stems add up to the mix
-only nearly. The plan names the plugins in the files. The built-in
+only nearly. The plan names the plugins that play in its files. The built-in
 devices play the same in each render.

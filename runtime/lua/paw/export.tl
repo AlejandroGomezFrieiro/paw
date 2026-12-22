@@ -27,9 +27,8 @@ local options = require("paw.options")
 local address = require("paw.address")
 local qf = require("paw.qf")
 local formats = require("paw.formats")
-local graph = require("paw.graph")
-local lanes = require("paw.lanes")
 local render = require("paw.render")
+local silences = require("paw.silences")
 local store = require("paw.store")
 local templates = require("paw.templates")
 local families = require("paw.kinds")
@@ -979,19 +978,57 @@ local function dynamics_notes(renders: {Render}): {string}
   return notes
 end
 
+--- The parts that play in the files of `renders`: the parts of each, all
+--- that is in their groups, and what the tap lets them pass, such as a
+--- group, a return or the master.
+local function played_in(renders: {Render}): {integer: boolean}
+  local plays: {integer: boolean} = {}
+  local function pass(id: integer, tap: types.RenderTap)
+    if not id or plays[id] then
+      return
+    end
+    plays[id] = true
+    if tap == "pre" or tap == "post" then
+      return
+    end
+    local part = api.part_get(id)
+    pass(paw.groups.of(id), tap)
+    pass(part.output, tap)
+    for _, send in ipairs(part.sends or {}) do
+      pass(send.target, tap)
+    end
+  end
+  for _, r in ipairs(renders) do
+    for _, id in ipairs(api.part_list()) do
+      local given = not r.parts
+      for _, part in ipairs(r.parts or {}) do
+        given = given or part == id or paw.groups.is_group(part) and paw.scope.contains(id, part)
+      end
+      if given then
+        pass(id, r.tap)
+      end
+    end
+    if r.tap == "master" then
+      plays[songmaster.id()] = true
+    end
+  end
+  return plays
+end
+
 --- A note that names the plugins that play in the files of a plan of
 --- stems, with their parts: a built-in device plays the same in each
 --- render, but a plugin can play at random, and then the files differ a
 --- little from the mix. The plugins of a part that sounded different in
 --- two renders of the same time (`paw.render.sounded_different`) are named apart.
 --- Nil with no plugin.
-local function plugins_note(): string
+local function plugins_note(renders: {Render}): string
+  local plays = played_in(renders)
   local parts_of: {string: {string}} = {}
   local order: {string} = {}
   local random: {string} = {}
   for _, id in ipairs(api.part_list()) do
     local part = api.part_get(id)
-    if not part.mute then
+    if plays[id] and not part.mute then
       for _, d in ipairs(part.devices or {}) do
         local device = api.device_get(d)
         if device and device.plugin and not device.bypass then
@@ -1199,6 +1236,30 @@ local function heard(range: Range, left_out: {string}): {integer}
   return given
 end
 
+--- The parts of the mix of a window narrowed to the group `scope`, as the
+--- window plays it: the soloed parts of the group, or the group. A soloed
+--- part outside the group goes into `left_out`: the mix of the group does
+--- not play it.
+local function heard_in(scope: integer, left_out: {string}): {integer}
+  local soloed: {integer} = {}
+  local whole = false
+  for _, id in ipairs(api.part_list()) do
+    if api.part_get(id).solo then
+      if id == scope then
+        whole = true
+      elseif paw.scope.contains(id, scope) then
+        soloed[#soloed + 1] = id
+      elseif not inside(scope, {[id] = true}) then
+        left_out[#left_out + 1] = string.format("%s, soloed outside %s", name_of(id), name_of(scope))
+      end
+    end
+  end
+  if whole or #soloed == 0 then
+    return {scope}
+  end
+  return heard({parts = soloed, text = "the solo in " .. name_of(scope)}, left_out)
+end
+
 --- True when `each=` makes renders of single parts or groups.
 local function per_part(kinds: {Each}): boolean
   for _, kind in ipairs(kinds) do
@@ -1378,10 +1439,9 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
     error("tap=" .. tostring(tap) .. ": use pre, post, groups or master", 0)
   end
   local kinds = each_list(words.each)
-  -- The mix of a window narrowed to a group is the mix of the group.
   local scope = paw.scope.group()
   if not given and scope and not per_part(kinds) then
-    given = {scope}
+    given = heard_in(scope, left_out)
   end
   if (tap == "pre" or tap == "post") and not given and not per_part(kinds) then
     error("tap=" .. tap .. " is the sound of parts: give them, as in :t2export tap=" .. tap .. ", or each=part", 0)
@@ -1456,7 +1516,7 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
     confirm = confirm or r.replaces
   end
   local notes = #renders > 1 and dynamics_notes(renders) or {}
-  local plugins = #renders > 1 and plugins_note()
+  local plugins = #renders > 1 and plugins_note(renders)
   if plugins then
     notes[#notes + 1] = plugins
   end
@@ -1668,75 +1728,6 @@ local function shown(path: string): string
   return path
 end
 
---- The level in dB under which a part that plays clips is silent in a file.
-local SILENT_DB = -100.0
-
---- Whether the notes of `part` play the instrument of another part: a
---- wire of notes from one of its lanes to a node or a device of another
---- part. Its sound is in that part.
-local function plays_elsewhere(part: integer): boolean
-  local own: {integer: boolean} = {}
-  for _, lane in ipairs(lanes.clip_lanes(part)) do
-    own[lane.id] = true
-  end
-  for _, wire in ipairs(graph.project().wires) do
-    if wire.kind == "notes" and wire.from.lane and own[wire.from.lane] then
-      local to = wire.to.device and graph.device_part(wire.to.device) or wire.to.node and graph.part_of(wire.to.node)
-      if to and to ~= part then
-        return true
-      end
-    end
-  end
-  return false
-end
-
---- Whether a clip of `part` makes sound: a clip that is not MIDI, or a
---- MIDI clip with notes. Rests and controllers alone make none.
-local function has_sounding_clips(part: integer): boolean
-  for _, clip in ipairs(api.clip_list(part)) do
-    if not clip.muted and (clip.kind ~= "midi" or (clip.note_count or 0) > 0) then
-      return true
-    end
-  end
-  return false
-end
-
---- The parts that play clips with sound and are heard, but have no sound
---- in the files of `results`: a muted instrument, a device that does not
---- pass the sound. Each part once, in the order of the files, and none of
---- `without`: the parts whose needs the files play without.
-local function silent_parts(results: {types.RenderResult}, without: {integer: boolean}): {types.PartPeak}
-  local out: {types.PartPeak} = {}
-  local seen: {integer: boolean} = {}
-  for id in pairs(without) do
-    seen[id] = true
-  end
-  for _, r in ipairs(results) do
-    for _, p in ipairs(r.parts or {}) do
-      local quiet = p.heard and p.clips > 0 and p.peak <= SILENT_DB and not seen[p.id]
-      if quiet and has_sounding_clips(p.id) and not plays_elsewhere(p.id) then
-        seen[p.id] = true
-        out[#out + 1] = p
-      end
-    end
-  end
-  return out
-end
-
---- What a file leaves out where a part is quiet and its clips start notes.
-local function silence_loss(quiet: render.Silence): formats.Loss
-  local first = api.tempo_bar_of(quiet.from) + 1
-  local final = math.max(first, api.tempo_bar_of(quiet.to - 1e-6) + 1)
-  local bars = first == final and ("bar " .. first) or string.format("bars %d-%d", first, final)
-  return {
-    level = "warning",
-    group = "silent parts",
-    what = name_of(quiet.part),
-    why = "has no sound in " .. bars .. ", where its clips play notes",
-    part = quiet.part,
-  }
-end
-
 --- Whether `why`, a line of what a render left out, tells of one of the
 --- needs of `skipped`: the losses name those already.
 local function said_of_skipped(why: string, skipped: {types.SkippedNeed}): boolean
@@ -1747,6 +1738,9 @@ local function said_of_skipped(why: string, skipped: {types.SkippedNeed}): boole
   end
   return false
 end
+
+--- The level in dB under which a part has no sound in a file.
+local SILENT_DB = -100.0
 
 --- What the files of `results` leave out: each need that a render played
 --- without (`missing=skip`), each part that plays clips and has no sound,
@@ -1790,34 +1784,28 @@ local function losses_of(results: {types.RenderResult}): {formats.Loss}
     end
   end
   local stale: {integer: boolean} = {}
-  local silent: {integer: boolean} = {}
-  for _, p in ipairs(silent_parts(results, without)) do
-    silent[p.id] = true
-    if stale_freeze(p.id) then
-      stale[p.id] = true
-      out[#out + 1] = stale_loss(p.id, "error")
-    else
-      out[#out + 1] = {
-        level = "error",
-        group = "silent parts",
-        what = name_of(p.id),
-        why = string.format("plays %d clip%s and has no sound in the file", p.clips, p.clips == 1 and "" or "s"),
-        part = p.id,
-      }
-    end
-  end
-  for _, r in ipairs(results) do
-    for _, quiet in ipairs(render.silences(r.parts, r.start)) do
-      if not without[quiet.part] and not silent[quiet.part] then
-        out[#out + 1] = silence_loss(quiet)
-      end
-    end
-  end
   for _, r in ipairs(results) do
     for _, p in ipairs(r.parts or {}) do
       if p.heard and not stale[p.id] and stale_freeze(p.id) then
         stale[p.id] = true
-        out[#out + 1] = stale_loss(p.id, "warning")
+        out[#out + 1] = stale_loss(p.id, p.peak <= SILENT_DB and "error" or "warning")
+      end
+    end
+  end
+  local silent: {string: boolean} = {}
+  for _, r in ipairs(results) do
+    for _, silence in ipairs(silences.of(r.parts)) do
+      local id = silence.part
+      local key = id .. silence.words
+      if not without[id] and not stale[id] and not silent[key] then
+        silent[key] = true
+        out[#out + 1] = {
+          level = silence.whole and "error" or "warning",
+          group = "silent parts",
+          what = name_of(id),
+          why = silence.words .. (silence.whole and " in the file" or ""),
+          part = id,
+        }
       end
     end
   end
@@ -1838,10 +1826,11 @@ end
 --- loud, and the words of what its files leave out (`lost`).
 local function summary(done: Last, lost: string): string, string
   local results, n = done.results, #done.results
-  local peak = 0.0
+  local peak, clips = 0.0, ""
   local shortest, longest = math.huge, 0.0
   for _, r in ipairs(results) do
     peak = math.max(peak, r.peak or 0)
+    clips = clips ~= "" and clips or render.clip_words(r)
     shortest, longest = math.min(shortest, r.seconds), math.max(longest, r.seconds)
   end
   local db = 20 * math.log10(math.max(peak, 1e-6))
@@ -1863,8 +1852,8 @@ local function summary(done: Last, lost: string): string, string
     how = string.format("wrote %d files%s (%s, peak %+.1f dB)", n, dir and (" to " .. dir) or "", each, db)
   end
   local level = "info"
-  if how and db > 0 then
-    how, level = how .. " (clips)", "warn"
+  if how and clips ~= "" then
+    how, level = how .. clips, "warn"
   end
   if how and lost then
     how, level = how .. "; " .. lost, "warn"
@@ -2055,7 +2044,8 @@ function M.run(plan: Plan)
   job = {plan = plan, queue = steps, index = 0, results = {}, failed = {}, started = api.now()}
   if not plan.wait then
     if #plan.renders == 1 then
-      paw.notify("exporting " .. shown(plan.renders[1].file) .. " · <Esc> cancels")
+      local without = #plan.left_out > 0 and " without " .. table.concat(plan.left_out, "; ") or ""
+      paw.notify("exporting " .. shown(plan.renders[1].file) .. without .. " · <Esc> cancels")
     end
     return start_next()
   end

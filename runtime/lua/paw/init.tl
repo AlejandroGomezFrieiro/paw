@@ -419,6 +419,7 @@ local STARTUP: {string | Entry} = {
   {"paw.qf", as = "qf"},
   "paw.views.qflist",
   {"paw.ex", as = "ex"},
+  {"paw.silences", as = "silences"},
   {"paw.export", as = "export"},
   {"paw.query", as = "query"},
   {"paw.grep", as = "grep"},

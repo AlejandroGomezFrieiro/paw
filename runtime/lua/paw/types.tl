@@ -576,11 +576,13 @@ local record types is base.Types, schema.Types
 
   --- The peak of a part in a render or a measurement, after its fader:
   --- `peak` in dBFS, `peak_at` and `over_at` in seconds from the start.
-  --- `clips` counts the clips of the part that play in that time, and
-  --- `heard` is false when a mute or a solo of other parts silences it.
-  --- `quiet` holds each stretch of 4 seconds or more where the sound of
-  --- the part before its fader stayed under -60 dBFS, from and to in
-  --- seconds from the start. `sound` is a hash of the levels of the part:
+  --- `clips` counts the clips of the part that play a note or a recording
+  --- in that time, and `heard` is false when a mute or a solo of other
+  --- parts silences it. `silent` is true when the part gave no sound at
+  --- all, and its clips play notes or a recording. `unheard` holds each
+  --- stretch, from and to in beats of the song, where its notes play and
+  --- its sound before the fader stayed under -60 dBFS for seconds: a rest
+  --- is not in it. `sound` is a hash of the levels of the part:
   --- two renders with the same sound of the part give the same hash.
   record PartPeak
     id: integer
@@ -589,7 +591,8 @@ local record types is base.Types, schema.Types
     over_at: number
     clips: integer
     heard: boolean
-    quiet: {{number}}
+    silent: boolean
+    unheard: {{number}}
     sound: string
   end
 

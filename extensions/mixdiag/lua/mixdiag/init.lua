@@ -99,7 +99,7 @@ function M.analyze(scope, opts)
   opts = opts or {}
   local range = M.range(scope)
   if opts.wait then
-    if not range.file then paw.render.ready(measure_args(range)) end
+    if not range.file then paw.render.ready(measure_args(range), "measurement") end
     paw.flush()
     local result = api.measure(measure_args(range))
     return M.finish(result, range, opts.quiet)
@@ -122,9 +122,9 @@ function M.analyze(scope, opts)
   if range.file then
     measure()
   else
-    job.wait = paw.render.when_ready(measure_args(range), measure)
+    job.wait = paw.render.when_ready(measure_args(range), measure, "measurement")
   end
-  if not opts.quiet then paw.notify("mix: measuring the " .. range.label .. "…") end
+  if M.job == job and not opts.quiet then paw.notify("mix: measuring the " .. range.label .. "…") end
   M.show_strip()
   return job.id
 end

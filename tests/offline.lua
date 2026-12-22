@@ -183,6 +183,45 @@ test("rendering waits for plugins that are still loading", function()
   end)
 end)
 
+test("a render that waits for a plugin to load stops when it is cancelled, and the next one starts", function()
+  local kind = sandboxed_limiter()
+  if not kind then return "skipped: test plugins not found" end
+  local path = saved_limiter(kind, "render-stop")
+  local kinds = {
+    {
+      "an export",
+      function() paw.render(T.scratch .. "/stopped.wav", { tail = 0.2, background = true }) end,
+      paw.render.cancel,
+    },
+    { "a freeze", function() T.keys("/tone<CR>:freeze<CR>") end, function() T.keys(":unfreeze<CR>") end },
+  }
+  return apart(function()
+    for _, row in ipairs(kinds) do
+      local what, begin, stop = row[1], row[2], row[3]
+      fresh()
+      paw.project.load(path)
+      paw.ui.focus("arrange")
+      local fx = paw.parts()[1]:devices()[2]
+      api.device_call(fx.id, "sandbox.hold")
+      T.settle()
+      begin()
+      T.until_(function()
+        local status = paw.render.status()
+        return status and status.stage == "preparing"
+      end, what .. " to wait for the plugin")
+      stop()
+      T.until_(function() return paw.render.status() == nil end, what .. " to stop while the plugin still loads")
+      local done = {}
+      local handler = paw.on("render.done", function(e) done[#done + 1] = e.path:match("[^/]+$") end)
+      paw.render(T.scratch .. "/next.wav", { tail = 0.2, background = true })
+      api.device_call(fx.id, "sandbox.release")
+      T.until_(function() return #done > 0 end, "the next render to end")
+      paw.off(handler)
+      eq(done, { "next.wav" }, "only the render after " .. what .. " wrote a file")
+    end
+  end)
+end)
+
 -- Plugins that are not installed ----------------------------------------------
 
 --- Write a JSON copy of a project holding one part with `devices`, and
