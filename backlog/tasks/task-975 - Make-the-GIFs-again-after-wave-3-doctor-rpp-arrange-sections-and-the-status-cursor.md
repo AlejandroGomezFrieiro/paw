@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-21T03:27:00Z'
+updated_date: '2026-12-22T10:27:00Z'
 labels:
   - agent:worker
   - gifs
@@ -46,3 +47,9 @@ tui-pianoroll waits for the work in progress of undo names and notation step key
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-22, waves 6 and 7 are on main. Add tui-rpp, tui-tour, tui-pianoroll and docs cast-basics.cast to the list: plans, undo names, the sampler rows and the save messages changed. The work can start.
+<!-- SECTION:NOTES:END -->

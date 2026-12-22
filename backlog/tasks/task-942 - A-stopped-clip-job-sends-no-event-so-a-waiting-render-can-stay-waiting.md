@@ -1,10 +1,10 @@
 ---
 id: TASK-942
 title: A stopped clip job sends no event, so a waiting render can stay waiting
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-19T00:05:00Z'
-updated_date: '2026-12-21T03:28:00Z'
+updated_date: '2026-12-22T10:27:00Z'
 labels:
   - agent:builder
   - render
@@ -35,4 +35,6 @@ Follow-up of the stems fix: Rendered::Nothing and Rendered::Unused in crates/paw
 
 <!-- SECTION:NOTES:BEGIN -->
 Moved into TASK-973 item 4 (repeatable renders and the utau engine bundle). Take it there.
+
+2026-12-22: done with TASK-973.
 <!-- SECTION:NOTES:END -->
