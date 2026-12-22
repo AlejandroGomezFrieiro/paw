@@ -3,14 +3,17 @@
 //! Notes come in as MIDI 2.0 (preferred, so that each note's attribute
 //! arrives with it) or MIDI 1.0; sound goes out on one stereo port. An
 //! instrument is loaded from its file on the main thread (preset-load,
-//! state) and handed to the audio thread through an atomic slot; the
-//! program it replaces comes back the same way to be dropped on the main
-//! thread, so the audio thread never frees memory.
+//! state) and handed to the audio thread through an atomic slot. The
+//! program before it comes back the same way when no voice plays it any
+//! more, to be dropped on the main thread, so the audio thread never frees
+//! memory. A thread of its own looks for changed files (`look`).
 
 use crate::audio::Store;
 use crate::engine::{Attr, Engine, Program};
 use crate::error::FormatError;
 use crate::files::Seen;
+use crate::look::{Found, Look};
+use crate::model::Instrument;
 use crate::{describe, formats, params};
 use clap_sys::events::*;
 use clap_sys::ext::audio_ports::*;
@@ -34,7 +37,7 @@ use std::ffi::{CStr, c_char, c_void};
 use std::path::Path;
 use std::ptr::{self, null, null_mut};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicPtr, AtomicU64, Ordering::*};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering::*};
 
 pub const PLUGIN_ID: &CStr = c"dev.paw.sampler";
 
@@ -88,27 +91,35 @@ static DESCRIPTOR: clap_plugin_descriptor = clap_plugin_descriptor {
 
 /// What only the main thread touches.
 struct Main {
-    store: Store,
+    store: Arc<Store>,
     program: Option<Arc<Program>>,
     path: String,
     error: Option<String>,
     /// Key names for `note-name`: keyswitches and labelled keys.
     names: Vec<(u8, String)>,
     /// The files whose change on the disk makes the instrument another one.
-    files: Vec<Seen>,
+    files: Arc<Vec<Seen>>,
+    /// The look for changed files that runs, or ended and was not taken.
+    look: Option<Look>,
+    /// Looks at an instrument that another one replaced, until they end.
+    abandoned: Vec<Look>,
     active: bool,
 }
 
-/// What a look at the files of the instrument found.
-struct Refreshed {
-    /// How many of them changed, and the first.
-    changed: usize,
-    first: String,
-    /// Why the changed instrument is not played: the one before it plays on.
-    error: Option<String>,
+/// An `Arc<Program>` as a raw pointer, or null. The one that takes the
+/// pointer out owns it.
+type Slot = AtomicPtr<Program>;
+
+fn into_slot(program: Arc<Program>) -> *mut Program {
+    Arc::into_raw(program).cast_mut()
 }
 
-type Slot = AtomicPtr<Option<Arc<Program>>>;
+fn take_slot(slot: &Slot) -> Option<Arc<Program>> {
+    let p = slot.swap(null_mut(), AcqRel);
+    // SAFETY: each pointer in a slot came from `Arc::into_raw`, and the swap took it out of the
+    // slot, so nothing else owns that reference.
+    (!p.is_null()).then(|| unsafe { Arc::from_raw(p) })
+}
 
 struct Plugin {
     clap: clap_plugin,
@@ -118,6 +129,9 @@ struct Plugin {
     values: Vec<AtomicU64>,
     /// A program waiting for the audio thread.
     incoming: Slot,
+    /// Whether the program that waits is another instrument: the voices
+    /// stop. Set after `incoming`.
+    starts_fresh: AtomicBool,
     /// Programs the audio thread let go of, for the main thread to drop.
     retired: [Slot; 8],
 }
@@ -195,42 +209,82 @@ impl Plugin {
 
     /// Reads an instrument and makes it the one played.
     fn load(&self, path: &str) -> Result<(), FormatError> {
+        self.abandon_look();
         let main = self.main();
         main.path = path.to_string();
         let seen = Seen::now(Path::new(path));
         match formats::read(Path::new(path)) {
             Ok(instrument) => {
-                self.play(Arc::new(Program::new(instrument, &mut main.store)));
+                self.play(Arc::new(Program::new(instrument, Arc::make_mut(&mut main.store))));
+                self.starts_fresh.store(true, Release);
                 Ok(())
             }
             Err(e) => {
                 main.error = Some(e.to_string());
-                main.files = vec![seen];
+                main.files = Arc::new(vec![seen]);
                 Err(e)
             }
         }
     }
 
-    /// Reads the instrument again when one of its files is not the one that
-    /// was read. When the new file cannot be read, the program that plays
-    /// stays, until a file changes again. None when nothing changed.
-    fn refresh(&self) -> Option<Refreshed> {
+    /// Plays no instrument, as a plugin that was just made.
+    fn unload(&self) {
+        self.abandon_look();
         let main = self.main();
-        let mut changed = main.files.iter().filter(|file| file.is_changed());
-        let first = changed.next()?.path.to_string_lossy().into_owned();
-        let changed = 1 + changed.count();
-        let files: Vec<Seen> = main.files.iter().map(|file| Seen::now(&file.path)).collect();
-        let error = match formats::read(Path::new(&main.path)) {
-            Ok(instrument) => {
-                self.play(Arc::new(Program::new(instrument, &mut main.store)));
-                None
+        main.path.clear();
+        main.files = Arc::default();
+        main.program = None;
+        self.hand_over(Arc::new(Program::new(Instrument::default(), &mut Store::default())));
+        self.starts_fresh.store(true, Release);
+    }
+
+    /// Lets the look of the instrument that goes away end by itself.
+    fn abandon_look(&self) {
+        let main = self.main();
+        if let Some(look) = main.look.take() {
+            look.abandon();
+            main.abandoned.push(look);
+        }
+    }
+
+    /// Starts a look for files of the instrument that changed, when none
+    /// runs. Returns at once, with whether there is one to wait for.
+    fn refresh(&self) -> bool {
+        let main = self.main();
+        main.abandoned.retain(|look| !look.has_ended());
+        if main.look.is_none() && !main.files.is_empty() {
+            main.look = Look::start(main.path.clone().into(), main.files.clone(), main.store.clone())
+                .inspect_err(|e| self.log_error(&format!("cannot look for changed files: {e}")))
+                .ok();
+        }
+        main.look.is_some()
+    }
+
+    /// Takes what the last look found, and plays the instrument that it
+    /// read. When the changed file cannot be read, the program that plays
+    /// stays, until a file changes again. `{ "looks": true }` while the
+    /// look runs, and null when no file changed.
+    fn refreshed(&self) -> serde_json::Value {
+        let main = self.main();
+        if main.look.as_ref().is_some_and(|look| !look.has_ended()) {
+            return serde_json::json!({ "looks": true });
+        }
+        let Some(Found { changed, first, outcome }) = main.look.take().and_then(Look::take) else {
+            return serde_json::Value::Null;
+        };
+        let (error, kept) = match outcome {
+            Ok((program, store)) => {
+                let kept = describe::first_of(&program.refused);
+                main.store = Arc::new(store);
+                self.play(Arc::new(program));
+                (None, kept)
             }
-            Err(e) => {
-                main.files = files;
-                Some(e.to_string())
+            Err((e, files)) => {
+                main.files = Arc::new(files);
+                (Some(e.to_string()), serde_json::Value::Null)
             }
         };
-        Some(Refreshed { changed, first, error })
+        serde_json::json!({ "changed": changed, "file": first.to_string_lossy(), "error": error, "kept": kept })
     }
 
     /// Makes a program the one played, and tells the host its key names.
@@ -249,7 +303,7 @@ impl Plugin {
         names.sort_by_key(|n| n.0);
         main.names = names;
         main.program = Some(program.clone());
-        self.hand_over(Some(program));
+        self.hand_over(program);
         // SAFETY: called on the main thread, where the host's `changed` callback is allowed.
         unsafe {
             if let Some(h) = self.host_extension::<clap_host_note_name>(CLAP_EXT_NOTE_NAME)
@@ -260,31 +314,55 @@ impl Plugin {
         }
     }
 
-    fn hand_over(&self, program: Option<Arc<Program>>) {
+    fn hand_over(&self, program: Arc<Program>) {
         self.collect();
         if !self.main().active {
             return;
         }
-        let new = Box::into_raw(Box::new(program));
-        let old = self.incoming.swap(new, AcqRel);
-        if !old.is_null() {
-            // Never taken: the audio thread has not seen it.
-            // SAFETY: `old` came from `Box::into_raw` and the swap took it out of its slot, so
-            // nothing else owns it. The audio thread has never seen it.
-            drop(unsafe { Box::from_raw(old) });
-        }
+        let waiting = self.incoming.swap(into_slot(program), AcqRel);
+        // SAFETY: as in `take_slot`: the swap took the pointer out of its slot.
+        drop((!waiting.is_null()).then(|| unsafe { Arc::from_raw(waiting) }));
     }
 
     /// Drops what the audio thread gave back.
     fn collect(&self) {
         for slot in &self.retired {
-            let p = slot.swap(null_mut(), AcqRel);
-            if !p.is_null() {
-                // SAFETY: the audio thread put the pointer there from `Box::into_raw`, and the swap
-                // took it out of the slot, so nothing else owns it.
-                drop(unsafe { Box::from_raw(p) });
+            drop(take_slot(slot));
+        }
+    }
+
+    /// Gives the programs that no voice plays any more to the main thread,
+    /// while there is a slot for them. On the audio thread.
+    fn retire(&self, engine: &mut Engine) {
+        for slot in &self.retired {
+            if !slot.load(Acquire).is_null() {
+                continue;
+            }
+            let Some(idle) = engine.take_idle() else { return };
+            slot.store(into_slot(idle), Release);
+            // SAFETY: the host outlives the plugin, and `request_callback` may be called from any
+            // thread.
+            if let Some(callback) = unsafe { (*self.host).request_callback } {
+                // SAFETY: as above.
+                unsafe { callback(self.host) };
             }
         }
+    }
+
+    /// Takes the program that waits, when the engine has room for it. On
+    /// the audio thread.
+    fn take_incoming(&self, engine: &mut Engine) {
+        let fresh = self.starts_fresh.swap(false, AcqRel);
+        if fresh {
+            engine.reset();
+            self.retire(engine);
+        }
+        if !engine.has_room() {
+            self.starts_fresh.fetch_or(fresh, AcqRel);
+            return;
+        }
+        let Some(program) = take_slot(&self.incoming) else { return };
+        _ = if fresh { engine.play(program) } else { engine.renew(program) };
     }
 }
 
@@ -297,15 +375,9 @@ unsafe extern "C" fn init(_: *const clap_plugin) -> bool {
 unsafe extern "C" fn destroy(plugin: *const clap_plugin) {
     // SAFETY: `plugin_data` is the `Box::into_raw` of `factory_create`, and CLAP calls `destroy`
     // once, with no other call running.
-    unsafe {
-        let p = (*plugin).plugin_data as *mut Plugin;
-        let p = Box::from_raw(p);
-        let incoming = p.incoming.swap(null_mut(), AcqRel);
-        if !incoming.is_null() {
-            drop(Box::from_raw(incoming));
-        }
-        p.collect();
-    }
+    let p = unsafe { Box::from_raw((*plugin).plugin_data as *mut Plugin) };
+    drop(take_slot(&p.incoming));
+    p.collect();
 }
 
 unsafe extern "C" fn activate(plugin: *const clap_plugin, sample_rate: f64, _: u32, _: u32) -> bool {
@@ -314,14 +386,11 @@ unsafe extern "C" fn activate(plugin: *const clap_plugin, sample_rate: f64, _: u
     let p = unsafe { this(plugin) };
     let mut engine = Engine::new(sample_rate);
     engine.settings = params::settings(&p.values());
-    engine.swap(p.main().program.clone());
-    *p.engine() = Some(engine);
-    let incoming = p.incoming.swap(null_mut(), AcqRel);
-    if !incoming.is_null() {
-        // SAFETY: the pointer came from `Box::into_raw` and the swap took it out of its slot, so
-        // nothing else owns it.
-        drop(unsafe { Box::from_raw(incoming) });
+    if let Some(program) = p.main().program.clone() {
+        _ = engine.play(program);
     }
+    *p.engine() = Some(engine);
+    drop(take_slot(&p.incoming));
     p.main().active = true;
     true
 }
@@ -332,12 +401,7 @@ unsafe extern "C" fn deactivate(plugin: *const clap_plugin) {
     let p = unsafe { this(plugin) };
     p.main().active = false;
     *p.engine() = None;
-    let incoming = p.incoming.swap(null_mut(), AcqRel);
-    if !incoming.is_null() {
-        // SAFETY: the pointer came from `Box::into_raw` and the swap took it out of its slot, so
-        // nothing else owns it.
-        drop(unsafe { Box::from_raw(incoming) });
-    }
+    drop(take_slot(&p.incoming));
     p.collect();
 }
 
@@ -357,25 +421,14 @@ unsafe extern "C" fn reset(plugin: *const clap_plugin) {
 
 unsafe extern "C" fn process(plugin: *const clap_plugin, process: *const clap_process) -> clap_process_status {
     // SAFETY: every pointer is the host's for this call: `process`, its events and its buffers.
-    // `data32` holds `channel_count` channels of `frames_count` floats, and `incoming` is a pointer
-    // that the swap made ours.
+    // `data32` holds `channel_count` channels of `frames_count` floats.
     unsafe {
         let p = this(plugin);
         let Some(engine) = p.engine() else { return CLAP_PROCESS_ERROR };
         let process = &*process;
 
-        // A new instrument: play it, give the old one back.
-        let incoming = p.incoming.swap(null_mut(), AcqRel);
-        if !incoming.is_null() {
-            let new = (*incoming).take();
-            *incoming = engine.swap(new);
-            // With every slot full the old program is kept for good rather
-            // than freed here.
-            let _ = p.retired.iter().any(|s| s.compare_exchange(null_mut(), incoming, AcqRel, Relaxed).is_ok());
-            if let Some(callback) = (*p.host).request_callback {
-                callback(p.host);
-            }
-        }
+        p.take_incoming(engine);
+        p.retire(engine);
         engine.settings = params::settings_from(&p.values);
 
         let frames = process.frames_count as usize;
@@ -726,10 +779,7 @@ unsafe extern "C" fn state_load(plugin: *const clap_plugin, stream: *const clap_
     }
     let path = state["instrument"].as_str().unwrap_or("");
     if path.is_empty() {
-        p.main().path.clear();
-        p.main().files.clear();
-        p.main().program = None;
-        p.hand_over(None);
+        p.unload();
         return true;
     }
     match p.load(path) {
@@ -830,9 +880,9 @@ unsafe extern "C" fn call(
             (true, describe::describe(main.program.as_deref(), &main.path, main.error.as_deref(), &p.values()).to_string())
         }
         "refresh" => {
-            let found = p.refresh().map(|r| serde_json::json!({ "changed": r.changed, "file": r.first, "error": r.error }));
-            (true, serde_json::Value::from(found).to_string())
+            (true, p.refresh().to_string())
         }
+        "refreshed" => (true, p.refreshed().to_string()),
         MISSING_FILES => {
             let program = p.main().program.as_deref();
             (true, program.map_or(serde_json::Value::Null, |program| describe::missing(&program.instrument)).to_string())
@@ -885,17 +935,20 @@ unsafe extern "C" fn factory_create(_: *const clap_plugin_factory, host: *const 
         },
         host,
         main: UnsafeCell::new(Main {
-            store: Store::default(),
+            store: Arc::default(),
             program: None,
             path: String::new(),
             error: None,
             names: Vec::new(),
-            files: Vec::new(),
+            files: Arc::default(),
+            look: None,
+            abandoned: Vec::new(),
             active: false,
         }),
         engine: UnsafeCell::new(None),
         values: params::PARAMS.iter().map(|p| AtomicU64::new(p.default.to_bits())).collect(),
         incoming: AtomicPtr::new(null_mut()),
+        starts_fresh: AtomicBool::new(false),
         retired: Default::default(),
     });
     let plugin = Box::into_raw(plugin);

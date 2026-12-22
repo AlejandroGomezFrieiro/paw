@@ -601,6 +601,7 @@ command(
       {
         tap = ctx.args.tap as types.RenderTap,
         tail = tonumber(ctx.args.tail),
+        missing = ctx.args.missing as types.RenderMissing,
         start = range.from,
         ["end"] = range.to,
       }
@@ -628,8 +629,9 @@ command(
     range = true,
     label = "Bounce to audio",
     desc = "Render the part, or the parts of a range or the selection, to a new audio part below, and mute them: "
-      .. "`:bounce`, `:t2,t4bounce`, `:5,8bounce` (mutes only bars 5 to 8), `:bounce tap=pre` (the fader stays live)",
-    complete = function(): Candidates return {"tap=post", "tap=pre", "tail="} end,
+      .. "`:bounce`, `:t2,t4bounce`, `:5,8bounce` (mutes only bars 5 to 8), `:bounce tap=pre` (the fader stays live), "
+      .. "`:bounce missing=skip` (without a plugin or a file that is missing)",
+    complete = function(): Candidates return {"tap=post", "tap=pre", "tail=", "missing=stop", "missing=skip"} end,
   }
 )
 command(

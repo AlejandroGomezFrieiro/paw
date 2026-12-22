@@ -249,6 +249,11 @@ struct Muted {
 }
 
 impl Ctx {
+    /// What `note_offset` and `octave_offset` add to a key.
+    fn key_offset(&self) -> i32 {
+        self.note_offset + 12 * self.octave_offset
+    }
+
     fn place(&self, line: usize) -> Option<Place> {
         self.places.get(line).cloned()
     }
@@ -350,6 +355,8 @@ fn limits(name: &str) -> Option<(f32, f32)> {
         "delay" | "off_time" | "offset" | "offset_random" | "loop_start" | "loopstart" | "loop_end" | "loopend"
         | "loop_crossfade" => (0.0, NO_END),
         "seq_length" | "seq_position" | "polyphony" | "note_polyphony" => (1.0, NO_END),
+        "cutoff" => (10.0, NO_END),
+        "resonance" => (-3.0, NO_END),
         _ if cc_suffix(name, "set_cc").is_some() => (0.0, 127.0),
         _ if cc_suffix(name, "set_hdcc").is_some() => (0.0, 1.0),
         _ => match name.split_once('_')? {
@@ -360,8 +367,34 @@ fn limits(name: &str) -> Option<(f32, f32)> {
     })
 }
 
+/// The opcodes whose value is a key.
+const KEYS: &[&str] = &[
+    "key",
+    "lokey",
+    "hikey",
+    "pitch_keycenter",
+    "fil_keycenter",
+    "sw_lokey",
+    "sw_hikey",
+    "sw_last",
+    "sw_lolast",
+    "sw_hilast",
+    "sw_default",
+    "sw_down",
+    "sw_up",
+    "sw_previous",
+    "xfin_lokey",
+    "xfin_hikey",
+    "xfout_lokey",
+    "xfout_hikey",
+];
+
 /// What the user reads of a value outside the limits of its opcode.
-fn beyond_limits(name: &str, value: &str) -> Option<String> {
+/// `key_offset` is what `note_offset` and `octave_offset` add to a key.
+fn beyond_limits(name: &str, value: &str, key_offset: i32) -> Option<String> {
+    if KEYS.contains(&name) {
+        return super::beyond_keyboard(name, value, parse_key(value)? + key_offset);
+    }
     super::beyond(name, value, limits(name)?)
 }
 
@@ -377,7 +410,7 @@ fn is_instrument_wide(name: &str) -> bool {
 
 fn control(ctx: &mut Ctx, op: &Written) {
     let (name, value) = (op.name.as_str(), op.value.as_str());
-    if let Some(text) = beyond_limits(name, value) {
+    if let Some(text) = beyond_limits(name, value, 0) {
         ctx.warn_at(text, op.line);
     }
     if let Some(cc) = cc_suffix(name, "set_cc") {
@@ -457,7 +490,7 @@ fn build_region(ctx: &mut Ctx, levels: [&Vec<Written>; 4]) {
         if name == "amplitude" {
             amplitude_line = Some(*line);
         }
-        if let Some(text) = beyond_limits(name, value) {
+        if let Some(text) = beyond_limits(name, value, ctx.key_offset()) {
             ctx.warn_at(text, *line);
         }
         if !opcode(ctx, &mut r, &mut sw, &mut b, name, value) {
@@ -657,7 +690,7 @@ impl Op<'_> {
 
 /// Applies one opcode to the region; false when it is not one of these.
 fn opcode(ctx: &mut Ctx, r: &mut Region, sw: &mut SwitchOps, b: &mut Build, name: &str, value: &str) -> bool {
-    let op = Op { name, value, key_offset: ctx.note_offset + 12 * ctx.octave_offset };
+    let op = Op { name, value, key_offset: ctx.key_offset() };
     controller_opcode(r, b, &op)
         || envelope_opcode(ctx, r, b, &op)
         || mapping_opcode(ctx, r, sw, &op)
@@ -690,8 +723,8 @@ fn controller_opcode(r: &mut Region, b: &mut Build, op: &Op) -> bool {
             return true;
         }
     }
-    if let Some(n) = name.strip_prefix("amp_velcurve_").and_then(|n| n.parse::<u8>().ok()) {
-        b.velcurve.get_or_insert_with(Vec::new).push((n.min(127), f));
+    if let Some(n) = name.strip_prefix("amp_velcurve_").and_then(|n| n.parse::<u8>().ok()).filter(|n| *n < 128) {
+        b.velcurve.get_or_insert_with(Vec::new).push((n, f));
         return true;
     }
     if let Some((target, rest)) = mod_target(name) {
@@ -1172,6 +1205,13 @@ mod tests {
             ("ampeg_attack=-1", Some("`ampeg_attack=-1` plays as 0, its limit")),
             ("set_cc1=200", Some("`set_cc1=200` plays as 127, its limit")),
             ("polyphony=0", Some("`polyphony=0` plays as 1, its limit")),
+            ("lokey=200", Some("`lokey=200` plays as key 127, its limit")),
+            ("key=-1", Some("`key=-1` plays as key 0, its limit")),
+            ("hikey=c10", Some("`hikey=c10` plays as key 127, its limit")),
+            ("cutoff=2", Some("`cutoff=2` plays as 10, its limit")),
+            ("resonance=-9", Some("`resonance=-9` plays as -3, its limit")),
+            ("amp_velcurve_200=1", Some("unknown opcode `amp_velcurve_200`")),
+            ("lokey=g9", None),
             ("pan=-100", None),
             ("volume=14", None),
         ];

@@ -4,6 +4,7 @@
 //! an `.art.toml` from this.
 
 use crate::engine::Program;
+use crate::files::Missing;
 use crate::m2;
 use crate::model::{Instrument, Trigger, Warning};
 use crate::params::{PARAMS, to_text};
@@ -59,8 +60,13 @@ pub fn instrument(inst: &Instrument) -> Value {
 /// The files that the instrument plays without, as `missing-files` answers:
 /// `{ count, file, why }` with the first of them, or null.
 pub fn missing(inst: &Instrument) -> Value {
-    let Some(first) = inst.missing.first() else { return Value::Null };
-    json!({ "count": inst.missing.len(), "file": first.path.to_string_lossy(), "why": first.text })
+    first_of(&inst.missing)
+}
+
+/// How many `files` there are, with the first of them and why, or null.
+pub fn first_of(files: &[Missing]) -> Value {
+    let Some(first) = files.first() else { return Value::Null };
+    json!({ "count": files.len(), "file": first.path.to_string_lossy(), "why": first.text })
 }
 
 /// The controllers that the file makes the sound follow, as `{ number,

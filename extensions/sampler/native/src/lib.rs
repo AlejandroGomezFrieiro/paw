@@ -11,6 +11,7 @@ pub mod files;
 pub mod fixtures;
 pub mod formats;
 pub mod interp;
+pub mod look;
 pub mod m2;
 pub mod model;
 pub mod params;

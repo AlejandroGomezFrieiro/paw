@@ -381,6 +381,12 @@ pub trait Controller {
     fn call(&mut self, method: &str, _data: &[u8]) -> Result<Vec<u8>> {
         anyhow::bail!("this device has no method `{method}`")
     }
+    /// The files that it plays without ([`method::MISSING_FILES`]). None
+    /// when it has them all or does not know the method. Fails when it did
+    /// not answer.
+    fn missing_files(&mut self) -> Result<Option<MissingFiles>> {
+        Ok(self.call(method::MISSING_FILES, &[]).ok().and_then(|answer| MissingFiles::of_answer(&answer)))
+    }
     /// The same request as [`call`](Self::call), made into a message for
     /// the device's audio side ([`Device::message`]), so that it can act
     /// on an exact frame of the song: an LV2 property set with a
@@ -1375,11 +1381,12 @@ pub struct MissingFiles {
     pub why: String,
 }
 
-/// Ask a device for the files that it plays without, by [`method::MISSING_FILES`].
-pub fn missing_files(controller: &mut dyn Controller) -> Option<MissingFiles> {
-    let answer = controller.call(method::MISSING_FILES, &[]).ok()?;
-    let files: Option<MissingFiles> = serde_json::from_slice(&answer).ok()?;
-    files.filter(|files| files.count > 0)
+impl MissingFiles {
+    /// The answer to [`method::MISSING_FILES`]: `None` when the device
+    /// lacks nothing.
+    pub fn of_answer(answer: &[u8]) -> Option<Self> {
+        serde_json::from_slice::<Option<Self>>(answer).ok()?.filter(|files| files.count > 0)
+    }
 }
 
 #[cfg(test)]

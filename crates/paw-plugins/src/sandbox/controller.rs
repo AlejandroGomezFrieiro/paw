@@ -413,6 +413,15 @@ impl Controller for RemoteController {
         Ok(answer)
     }
 
+    fn missing_files(&mut self) -> Result<Option<paw_engine::device::MissingFiles>> {
+        let method = paw_engine::device::method::MISSING_FILES.into();
+        match self.ask(&Request::Call { method, data: &[] }, QUICK_LIMIT) {
+            Ok(answer) => Ok(paw_engine::device::MissingFiles::of_answer(&answer)),
+            Err(err) if self.ended.is_some() => Err(err),
+            Err(_) => Ok(None),
+        }
+    }
+
     fn late_blocks(&self) -> u64 {
         self.link.late.load(Ordering::Relaxed) as u64
     }

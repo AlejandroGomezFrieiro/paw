@@ -589,6 +589,7 @@ to the new clip, which then starts where that note starts.
 | `:5,8bounce`, `:'<,'>bounce` | Bounce bars 5 to 8, or the time of the selection, and mute only those bars of the old part. |
 | `:bounce tap=pre` | Bounce before the fader (see below). |
 | `:bounce tail=4` | Render 4 seconds after the end (default: 2). |
+| `:bounce missing=skip` | Bounce without a plugin that does not load, a sound that is not ready, or the files that a plugin lacks, and name them. Without it, the bounce stops (see [Before a file plays](#before-a-file-plays)). |
 
 `tap=` is where the render listens (see [Lua](#lua)):
 
@@ -699,7 +700,8 @@ that plays without some of its files stops it too, for example a
 [sampler](../../extensions/sampler/README.md) whose instrument names a
 sample that isn't there. paw learns it only from a plugin that answers
 [`missing-files`](attachments.md#the-calls-of-paw), and it doesn't ask a
-bypassed device.
+bypassed device. A plugin that gives no answer at all for 10 seconds stops the
+render as a plugin that does not load.
 
 The message names the first one and counts the others, for example `render
 not started: Limiter on Bass did not load (it took more than 60 s), and 2
@@ -719,8 +721,10 @@ time that its helper process gives it.
 
 With `missing=skip`, the render plays without them, and the message at the
 end names each of them. A plugin that lacks some of its files plays the rest,
-and the message says so. A freeze stops for such a plugin, and a glue and a
-measurement go on and name it.
+and the message says so. `:bounce` takes `missing=skip` too. A freeze always
+stops, and its message names `:bounce missing=skip`, which renders the part
+as it plays now. A glue and a measurement stop for a plugin that does not
+load. For a plugin that lacks some of its files, they go on and name it.
 
 An extension that makes sound, such as the singing of a vocal part, gives
 it to the render as a provider (`paw.render.provide`). The render gets

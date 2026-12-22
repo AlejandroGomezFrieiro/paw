@@ -50,19 +50,46 @@ end
 --- The name of the part that holds a device.
 local function part_name(device) return api.part_get(api.device_get(device).part).name end
 
---- Read the instrument of a sampler again when its files changed on the
---- disk, and say so. Not an edit: the project names the same file.
-local function refresh(device)
-  local told = sampler.refresh(device)
-  if not told then return end
+--- Say what a look at the files of a sampler found.
+local function tell_refreshed(device, told)
   paw.qf.changed("sampler")
   local more = told.changed > 1 and string.format(" and %d more files", told.changed - 1) or ""
   local said = string.format("%s: %s%s changed on the disk", part_name(device), paw.util.tilde(told.file), more)
   if told.error then
     return paw.notify(said .. ", and the instrument from before plays on: " .. paw.util.tilde(told.error), "error")
   end
-  local trouble = sampler.trouble(sampler.known(device) or {})
-  paw.notify(said .. ": read again" .. (trouble and ("; " .. trouble) or ""), trouble and "warn" or nil)
+  local wrong = {}
+  if told.kept then
+    local others = told.kept.count > 1 and string.format(", and %d more", told.kept.count - 1) or ""
+    wrong[1] = string.format("the sound from before plays for %s%s", paw.util.tilde(told.kept.why), others)
+  end
+  wrong[#wrong + 1] = sampler.trouble(sampler.known(device) or {})
+  if #wrong == 0 then return paw.notify(said .. ": read again") end
+  paw.notify(said .. ": read again; " .. table.concat(wrong, "; "), "warn")
+end
+
+--- How often paw asks a sampler whether its look ended, in milliseconds.
+local ASK_EVERY = 100
+local looking, asker = {}, nil
+
+local function ask()
+  for device in pairs(looking) do
+    local told = sampler.refreshed(device)
+    if not (told and told.looks) then looking[device] = nil end
+    if told and not told.looks then tell_refreshed(device, told) end
+  end
+  if next(looking) then return end
+  paw.cancel(asker)
+  asker = nil
+end
+
+--- Read the instrument of a sampler again, apart from the keys and the
+--- sound, when its files changed on the disk, and say so. Not an edit: the
+--- project names the same file.
+local function refresh(device)
+  if not sampler.refresh(device) then return end
+  looking[device] = true
+  asker = asker or paw.every(ASK_EVERY, ask)
 end
 
 --- Each sampler of the project with a status.
@@ -263,7 +290,6 @@ paw.qf.source("sampler", function()
   return out
 end)
 
--- The samplers that came up with something missing since the last load ended.
 local troubled = {}
 
 --- One message for the samplers that came up with something missing, when
@@ -303,8 +329,6 @@ paw.on("device.stopped", function(e)
   if (e.left or 0) == 0 then tell_troubled() end
 end)
 
--- Plugins in the process of paw (`--plugins-in-process`) are there with the
--- project, and `device.ready` does not come for them.
 paw.on("project.loaded", function()
   troubled = {}
   for _, id in ipairs(with_status("running")) do
@@ -313,8 +337,6 @@ paw.on("project.loaded", function()
   if #with_status("loading") == 0 then tell_troubled() end
 end)
 
--- A file that changed on the disk is read again when the user comes back to
--- paw, and when the song starts.
 paw.on("ui.focus", function(e)
   if e.focused then refresh_all() end
 end)

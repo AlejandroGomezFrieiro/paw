@@ -75,7 +75,7 @@ Run `paw-sampler describe file.sfz`, which prints the description as JSON.
 | --- | --- |
 | `:sampler.part [file or words]` | adds a sampler part. With a file, it loads that file, and with words or with nothing it opens the instrument picker |
 | `:sampler.load [file or words]` | chooses the instrument of the sampler part at the cursor |
-| `:sampler.info` | tells you what the instrument is, including its range, its articulations with their codes and keyswitches, the controllers that it follows, and what in the file does not play as written. It reads the instrument again first when a file of it changed |
+| `:sampler.info` | tells you what the instrument is, including its range, its articulations with their codes and keyswitches, the controllers that it follows, and what in the file does not play as written. It also looks for changed files, and says so when it finds one |
 
 - The picker lists every `.sfz` and `.dspreset` under the folders in
   `paw.opt.sampler_libraries` and under `~/.local/share/paw/instruments`.
@@ -106,6 +106,15 @@ Run `paw-sampler describe file.sfz`, which prints the description as JSON.
   the focus, when you start to play, and at `:sampler.info`. A read is not
   an undo step. If the changed file can't be read, the instrument from before
   plays on.
+- The look runs beside your work: the keys, the start of the song and the
+  sound do not wait for it, also when the disk is slow. A note that sounds ends
+  with the sound that it began with, and the notes after the read play the new
+  files. The controllers, the pedal and the keyswitch stay as they are.
+- A changed sample that does not decode, or that is shorter than its header
+  says, does not replace the one before. Another program may still write it.
+  The message names the file, and the next look tries it again when it changed.
+  For FLAC the header has the length only when the encoder wrote it, and Ogg
+  Vorbis has none.
 - An instrument that cannot make a sound says so when it loads, and the
   problems list tells why.
 
@@ -160,10 +169,18 @@ tells nothing, the articulation gets a custom code (classifications 1A to 1F, in
 | `error` | why the file could not be read |
 | `params` | the parameters |
 
-`paw.api.device_call(device, "refresh")` reads the instrument again when one
-of its files changed on the disk. It returns null when none changed, else
-`{ changed, file, error }`, where `error` is why the changed instrument is not
-played. The plugin also answers `missing-files` with the field `missing`.
+`paw.api.device_call(device, "refresh")` starts a look for files that changed
+on the disk, on a thread of the plugin, and returns at once. It returns true
+while a look runs, and a second call starts no other. When a file changed, the
+look also reads the instrument again.
+
+`paw.api.device_call(device, "refreshed")` returns `{ looks: true }` until the
+look ends, and then, once, what it found: null when no file changed, else
+`{ changed, file, error, kept }`. `changed` is how many files changed and `file`
+the first of them. `error` is why the changed instrument is not played. `kept` is
+`{ count, file, why }` for the samples that keep their sound from before.
+
+The plugin also answers `missing-files` with the field `missing`.
 
 `delay_ms` is how late the attack comes in the samples. The player measures it once for each sample, at the load, from the start of
 the region (after its `offset`) to the first frame at a tenth
@@ -208,11 +225,16 @@ its limit`. The limits of SFZ are in this table.
 | Opcodes | Limits |
 | --- | --- |
 | `pan`, `amp_veltrack` | -100 to 100 |
-| `lovel`, `hivel`, `set_ccN` | 0 to 127 |
+| each opcode whose value is a key, `lovel`, `hivel`, `set_ccN` | 0 to 127 |
 | `set_hdccN` | 0 to 1 |
 | the `start` and `sustain` of an envelope | 0 to 100 |
 | the times of an envelope, `delay`, `off_time`, `offset`, `offset_random` and the loop points | 0 or more |
 | `seq_length`, `seq_position`, `polyphony`, `note_polyphony` | 1 or more |
+| `cutoff` | 10 or more. Above half of the sample rate, the filter is open |
+| `resonance` | -3 or more |
+
+The end of a sample and of its loop also stop at the length of the file, with
+no warning.
 
 The attributes of Decent Sampler have the same limits, but `ampVelTrack` goes
 from -1 to 1 and `sustain` from 0 to 1.

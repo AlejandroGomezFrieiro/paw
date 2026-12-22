@@ -84,4 +84,6 @@ pub enum DecodeError {
     NoAudio,
     #[error("no audio decoded")]
     NothingDecoded,
+    #[error("shorter than its header says")]
+    Cut,
 }

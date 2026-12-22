@@ -5,7 +5,7 @@
 //! devices, the jobs and the context of a sync.
 
 use paw_engine::Msg;
-use paw_engine::device::{LoadFailure, StartTest, missing_files};
+use paw_engine::device::{LoadFailure, StartTest};
 
 use super::Session;
 use super::deadline::{Deadline, LOAD_WAIT, SOUND_WAIT};
@@ -120,14 +120,10 @@ impl Session {
     /// the thread takes and the needs that it plays without, or why it
     /// does not play.
     fn end_preparation(&mut self, preparation: &mut Preparation, live: &mut LiveDevices) -> Result<(Ready, Vec<Failed>), Refusal> {
-        let mut lacking = Vec::new();
-        for (id, device) in live.iter_mut().filter(|(id, _)| preparation.plays_device(**id)) {
-            if let Some(files) = device.controller.as_mut().and_then(|controller| missing_files(controller.as_mut())) {
-                lacking.push((*id, files));
+        for (id, device) in live.iter_mut() {
+            if let Some(controller) = device.controller.as_mut().filter(|_| preparation.plays_device(*id)) {
+                preparation.set_files(*id, &controller.missing_files());
             }
-        }
-        for (id, files) in &lacking {
-            preparation.lacks(*id, files);
         }
         self.name_needs(preparation);
         let skipped = preparation.refuse_or_skip()?;
@@ -189,7 +185,10 @@ mod tests {
 
     use anyhow::Result;
     use paw_engine::backend::BackendChoice;
-    use paw_engine::device::{Controller, Device, DeviceFactory, DeviceInfo, Instance, Io, ParamInfo, Spawner, StartTest, Starting};
+    use paw_engine::device::method::MISSING_FILES;
+    use paw_engine::device::{
+        Controller, Device, DeviceFactory, DeviceInfo, Instance, Io, MissingFiles, ParamInfo, Spawner, StartTest, Starting,
+    };
     use paw_engine::{ProcessCtx, Registry};
     use serde_json::Value;
 
@@ -220,8 +219,9 @@ mod tests {
         }
     }
 
-    /// The main side of a plugin that plays without some of its files.
-    struct Lacking;
+    /// The main side of a plugin that plays without some of its files, or
+    /// with `false` does not answer when it is asked for them.
+    struct Lacking(bool);
 
     impl Controller for Lacking {
         fn params(&self) -> Vec<ParamInfo> {
@@ -240,13 +240,17 @@ mod tests {
             anyhow::ensure!(method == "missing-files", "no method {method}");
             Ok(br#"{ "count": 2, "file": "/lib/x.wav", "why": "/lib/x.wav: No such file" }"#.to_vec())
         }
+        fn missing_files(&mut self) -> Result<Option<MissingFiles>> {
+            anyhow::ensure!(self.0, "it did not answer");
+            Ok(MissingFiles::of_answer(&self.call(MISSING_FILES, &[])?))
+        }
     }
 
     /// A plugin that the live engine makes at once and a span makes
     /// apart: the start gives `why` as its failure, or the device. With
-    /// a count, only that many starts fail. With `true`, the device plays
-    /// without some of its files.
-    struct Apart(DeviceInfo, Option<&'static str>, std::cell::Cell<Option<usize>>, bool);
+    /// a count, only that many starts fail. With a bool, the device has a
+    /// main side, [`Lacking`].
+    struct Apart(DeviceInfo, Option<&'static str>, std::cell::Cell<Option<usize>>, Option<bool>);
 
     impl DeviceFactory for Apart {
         fn info(&self) -> &DeviceInfo {
@@ -269,7 +273,7 @@ mod tests {
             };
             let outcome = match self.1.filter(|_| fails) {
                 Some(why) => Err(LoadFailure::broken(why)),
-                None => Ok(Instance { device: Box::new(Silent), controller: self.3.then(|| Box::new(Lacking) as Box<dyn Controller>) }),
+                None => Ok(Instance { device: Box::new(Silent), controller: self.3.map(|answers| Box::new(Lacking(answers)) as Box<dyn Controller>) }),
             };
             jobs.wake();
             Some(Box::new(Answered(Some(outcome))))
@@ -285,6 +289,8 @@ mod tests {
         InTheSession(&'static str),
         /// It loads, and lacks two of its files.
         ItsFiles,
+        /// It loads, and does not answer the question for its files.
+        ToAnswer,
     }
 
     /// Render one beat of a part with a plugin on it, turn by turn as the
@@ -292,13 +298,18 @@ mod tests {
     fn render_with(fails: Fails, missing: Missing) -> E {
         let mut registry = Registry::with_builtins();
         let (why, count) = match fails {
-            Fails::No | Fails::ItsFiles => (None, None),
+            Fails::No | Fails::ItsFiles | Fails::ToAnswer => (None, None),
             Fails::Always(why) => (Some(why), None),
             Fails::InTheSession(why) => (Some(why), Some(1)),
         };
         let name = if why.is_some() { "Broken" } else { "Sound" };
         let info = DeviceInfo { kind: "apart".into(), name: name.into(), ..Default::default() };
-        registry.register(Rc::new(Apart(info, why, std::cell::Cell::new(count), matches!(fails, Fails::ItsFiles))));
+        let answers = match fails {
+            Fails::ItsFiles => Some(true),
+            Fails::ToAnswer => Some(false),
+            _ => None,
+        };
+        registry.register(Rc::new(Apart(info, why, std::cell::Cell::new(count), answers)));
         let mut session = Session::for_test(BackendChoice::Step, registry);
         let waiter = Waiter::new().unwrap();
         session.set_doorbell(waiter.doorbell().clone(), Mode::Threads);
@@ -332,7 +343,7 @@ mod tests {
         let stopped = "render not started: Broken on Vln did not load (it crashed): missing=skip renders without them";
         let lacks = "render not started: Sound on Vln plays without 2 of its files (/lib/x.wav: No such file): missing=skip renders without them";
         let plays = "Sound on Vln plays without 2 of its files (/lib/x.wav: No such file): the render plays the rest";
-        let rows: [(&str, Fails, Missing, LeftOutOrError); 8] = [
+        let rows: [(&str, Fails, Missing, LeftOutOrError); 9] = [
             ("made", Fails::No, Missing::Stop, Ok(vec![])),
             ("failed and stop", Fails::Always("it crashed"), Missing::Stop, Err(stopped)),
             (
@@ -350,6 +361,12 @@ mod tests {
             ),
             ("lacks files and stop", Fails::ItsFiles, Missing::Stop, Err(lacks)),
             ("lacks files and skip", Fails::ItsFiles, Missing::Skip, Ok(vec![plays])),
+            (
+                "does not answer",
+                Fails::ToAnswer,
+                Missing::Stop,
+                Err("render not started: Sound on Vln did not load (it did not answer): missing=skip renders without them"),
+            ),
             ("lacks files and tell", Fails::ItsFiles, Missing::Tell, Ok(vec![plays])),
         ];
         for (row, fails, missing, expected) in rows {
@@ -363,6 +380,7 @@ mod tests {
                     let needs: Vec<(&str, &str, bool)> = end.needs.iter().map(|need| (need.what.as_str(), need.why.as_str(), need.plays)).collect();
                     let named = match fails {
                         Fails::ItsFiles => ("Sound on Vln", "plays without 2 of its files (/lib/x.wav: No such file)", true),
+                        Fails::ToAnswer => ("Sound on Vln", "it did not answer", false),
                         _ => ("Broken on Vln", "it crashed", false),
                     };
                     assert_eq!(needs, [named], "{row}: the event names the need");

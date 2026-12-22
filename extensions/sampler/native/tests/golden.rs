@@ -25,7 +25,7 @@ fn engine(name: &str) -> Engine {
     assert!(instrument.warnings.is_empty(), "{name}: {:?}", instrument.warnings);
     let program = Arc::new(Program::new(instrument, &mut Store::default()));
     let mut e = Engine::new(RATE);
-    e.swap(Some(program));
+    assert!(e.play(program).is_ok());
     e
 }
 
@@ -281,11 +281,57 @@ fn a_flac_sample_plays_like_a_wav() {
     let program = Arc::new(Program::new(instrument, &mut Store::default()));
     assert!(program.instrument.warnings.is_empty(), "{:?}", program.instrument.warnings);
     let mut e = Engine::new(RATE);
-    e.swap(Some(program));
+    assert!(e.play(program).is_ok());
     let x = play(&mut e, &[(0.0, Ev::On(81, 127)), (0.5, Ev::Off(81))], 0.5);
     near(frequency(window(&x, 0.05, 0.45)), 880.0, 1.0, "an octave up");
     near(rms(window(&x, 0.05, 0.45)), 16000.0 / 32768.0 / 2f64.sqrt(), 0.01, "its level");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The instrument `ks.sfz` with its keyswitches written the other way
+/// round, so that each has another switch layer.
+fn keyswitches_turned() -> Arc<Program> {
+    let path = dir().join("ks-turned.sfz");
+    let text = "<global> sw_lokey=24 sw_hikey=26 sw_default=24 lokey=48 hikey=96 pitch_keycenter=69 ampeg_release=0.02\n\
+                <group> sw_last=25 sw_label=Staccato <region> sample=e660.wav\n\
+                <group> sw_last=24 sw_label=Sustain <region> sample=a440.wav\n";
+    std::fs::write(&path, text).unwrap();
+    Arc::new(Program::new(formats::read(&path).unwrap(), &mut Store::default()))
+}
+
+#[test]
+fn an_instrument_read_again_under_a_held_note_changes_nothing_that_was_set() {
+    let sounds = |renewed: Option<Arc<Program>>| {
+        let mut e = engine("ks.sfz");
+        let was_renewed = renewed.is_some();
+        let mut x = play(&mut e, &[(0.0, Ev::On(25, 100)), (0.0, Ev::Cc(7, 90)), (0.0, Ev::Cc(64, 127)), (0.0, Ev::On(69, 100)), (0.1, Ev::Off(69))], 0.2);
+        if let Some(program) = renewed {
+            assert!(e.renew(program).is_ok());
+        }
+        assert!(e.take_idle().is_none(), "the pedal holds a note of the program from before");
+        x.extend(play(&mut e, &[(0.0, Ev::On(72, 100)), (0.2, Ev::Cc(64, 0)), (0.2, Ev::Off(72))], 0.4));
+        assert_eq!(e.take_idle().is_some(), was_renewed, "the notes ended, and the program before goes back");
+        x
+    };
+    let whole = sounds(None);
+    near(frequency(window(&whole, 0.0, 0.2)), 660.0, 3.0, "the keyswitch chose the staccato");
+    assert!(whole == sounds(Some(keyswitches_turned())), "the same sound, frame for frame");
+}
+
+#[test]
+fn an_engine_keeps_a_few_programs_and_has_room_again_when_their_notes_end() {
+    let mut e = engine("loop.sfz");
+    let program = e.program().unwrap().clone();
+    let mut renewed = 0;
+    while e.has_room() {
+        play(&mut e, &[(0.0, Ev::On(69, 100))], 0.01);
+        assert!(e.renew(program.clone()).is_ok());
+        renewed += 1;
+    }
+    assert_eq!(renewed, 3);
+    assert!(e.renew(program).is_err(), "each program has a note that sounds");
+    play(&mut e, &[(0.0, Ev::Off(69))], 0.5);
+    assert!(e.take_idle().is_some() && e.has_room());
 }
 
 #[test]

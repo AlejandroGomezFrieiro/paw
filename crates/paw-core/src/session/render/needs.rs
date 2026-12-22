@@ -339,11 +339,15 @@ impl Preparation {
         self.scope.hears_device(&self.project, id) && self.project.device(id).is_some_and(|device| !device.bypass)
     }
 
-    /// Set that device `id` plays without `files`. A device that was not
-    /// made apart has no need until here.
-    pub(crate) fn lacks(&mut self, id: Id, files: &MissingFiles) {
-        let count = files.count;
-        let state = State::Partial(format!("plays without {count} of its files ({})", files.why));
+    /// Set what device `id` answered of the files that it plays without. A
+    /// device that did not answer cannot play, and its need fails. A device
+    /// that was not made apart has no need until here.
+    pub(crate) fn set_files(&mut self, id: Id, files: &anyhow::Result<Option<MissingFiles>>) {
+        let state = match files {
+            Ok(None) => return,
+            Ok(Some(MissingFiles { count, why })) => State::Partial(format!("plays without {count} of its files ({why})")),
+            Err(err) => State::Failed(format!("{err:#}")),
+        };
         match self.needs.iter_mut().find(|entry| entry.need == Need::Device(id)) {
             Some(entry) => entry.state = state,
             None => self.needs.push(Entry { need: Need::Device(id), state, what: String::new(), part: None }),
@@ -439,8 +443,11 @@ impl Preparation {
             1 => String::new(),
             n => format!(", and {} more", n - 1),
         };
-        let has_option = self.opts.missing == Missing::Stop && self.opts.freeze.is_none() && self.opts.block.is_none();
-        let skip = if has_option { ": missing=skip renders without them" } else { "" };
+        let skip = match self.opts.missing {
+            Missing::Stop if self.opts.freeze.is_some() => ": `:bounce missing=skip` renders the part without them",
+            Missing::Stop if self.opts.block.is_none() => ": missing=skip renders without them",
+            _ => "",
+        };
         Err(Refusal {
             message: format!("{} not started: {first}{more}{skip}", work.noun()),
             failed,

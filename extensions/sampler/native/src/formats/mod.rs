@@ -18,6 +18,13 @@ pub trait FormatReader: Sync {
     fn read(&self, path: &Path) -> Result<Instrument, FormatError>;
 }
 
+/// What the user reads of a key beyond the keyboard, which plays as its
+/// first or its last key, or none for a key on it.
+fn beyond_keyboard(name: &str, value: &str, key: i32) -> Option<String> {
+    let played = key.clamp(0, 127);
+    (played != key).then(|| format!("`{name}={}` plays as key {played}, its limit", value.trim()))
+}
+
 /// What the user reads of a value that plays as one of its limits, the
 /// least and the most, or none for a value inside them.
 fn beyond(name: &str, value: &str, (least, most): (f32, f32)) -> Option<String> {

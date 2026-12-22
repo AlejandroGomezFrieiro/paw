@@ -3,13 +3,13 @@
 //! thread, which allocates, locks and reads files never).
 
 use crate::audio::{PAD, Pcm, Read, Sample, Store, Value};
-use crate::files::Seen;
+use crate::files::{Missing, Seen};
 use crate::interp::{self, BEFORE, Quality, TAPS};
 use crate::model::*;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::time::Instant;
 
 /// Voices the pool holds: the most the polyphony parameter allows, and
@@ -19,6 +19,9 @@ const POOL: usize = MAX_POLYPHONY + 32;
 /// Modulation (envelopes on pitch and filter, controllers, crossfades) is
 /// worked out every this many frames; gain moves in a line between.
 const CHUNK: usize = 16;
+/// The programs that an engine keeps at once: the one that new notes play,
+/// and those before it that a voice still plays.
+const PROGRAMS: usize = 4;
 /// Seconds a stolen or choked voice takes to fade.
 const FAST_FADE: f32 = 0.006;
 
@@ -39,7 +42,10 @@ pub struct Program {
     /// Each articulation's M2-123 code, for notes' attributes.
     codes: Vec<u32>,
     /// Every file that the instrument was read from, or looks for.
-    pub files: Vec<Seen>,
+    pub files: Arc<Vec<Seen>>,
+    /// The samples whose file changed to one that cannot play: the sound
+    /// from before plays.
+    pub refused: Vec<Missing>,
     pub load_ms: f64,
 }
 
@@ -47,7 +53,13 @@ impl Program {
     /// Loads every sample the instrument names (through `store`, which
     /// keeps them for the next load). Regions whose file cannot be read
     /// are left out and reported in the instrument's warnings.
-    pub fn new(mut instrument: Instrument, store: &mut Store) -> Program {
+    pub fn new(instrument: Instrument, store: &mut Store) -> Program {
+        Program::read(instrument, store, &AtomicBool::new(false))
+    }
+
+    /// As [`new`](Self::new). Once `stop` is true it reads no more files,
+    /// and the program is for no one to play.
+    pub fn read(mut instrument: Instrument, store: &mut Store, stop: &AtomicBool) -> Program {
         let started = Instant::now();
         // Each file once, all read together.
         let mut paths: Vec<PathBuf> = Vec::new();
@@ -63,8 +75,13 @@ impl Program {
         let mut samples: Vec<Arc<Sample>> = Vec::new();
         let mut sample_of_path: Vec<Option<usize>> = Vec::with_capacity(paths.len());
         let mut files = instrument.files.clone();
-        for (path, Read { stamp, result }) in paths.iter().zip(store.load_all(&paths)) {
+        let mut refused = Vec::new();
+        for (path, Read { stamp, result, refused: why }) in paths.iter().zip(store.load_all(&paths, stop)) {
             files.push(Seen::with(path, stamp));
+            if let Some(why) = why {
+                instrument.warn(format!("{why}: its sound from before plays"));
+                refused.push(Missing { path: path.clone(), text: why.to_string() });
+            }
             match result {
                 Ok(s) => {
                     samples.push(s);
@@ -126,7 +143,8 @@ impl Program {
             off_key,
             switch_on_key,
             counters,
-            files,
+            files: Arc::new(files),
+            refused,
             load_ms: started.elapsed().as_secs_f64() * 1000.0,
         }
     }
@@ -135,12 +153,40 @@ impl Program {
         self.samples.iter().map(|s| s.bytes()).sum()
     }
 
+    /// The value of a controller before anyone moves it.
+    fn first_value(&self, cc: u8) -> f32 {
+        self.instrument.cc_init.iter().find(|(c, _)| *c == cc).map_or(at_rest(cc), |(_, value)| *value)
+    }
+
+    /// The switch layers of this program for the keyswitches that `state`
+    /// has on in `old`, matched by their keys.
+    fn switches_as(&self, old: &Program, state: u128) -> u128 {
+        let (from, to) = (&old.instrument, &self.instrument);
+        if from.switches == to.switches {
+            return state;
+        }
+        let on = from.switches.iter().filter(|s| state & s.mask == s.values);
+        on.filter_map(|s| self.switch_on_key[s.key as usize & 127]).fold(to.default_switch, |layers, i| {
+            let s = &to.switches[i as usize];
+            (layers & !s.mask) | s.values
+        })
+    }
+
     /// Seconds from where a region starts playing (its `offset`) to the
     /// attack of its sample.
     pub fn onset(&self, region: usize) -> f64 {
         let sample = &self.samples[self.region_sample[region]];
         let offset = self.instrument.regions[region].offset;
         sample.onset.saturating_sub(offset) as f64 / sample.rate
+    }
+}
+
+/// The value of a controller before any event and any file sets it.
+fn at_rest(cc: u8) -> f32 {
+    match cc {
+        7 | 11 => 1.0,
+        10 => 0.5,
+        _ => 0.0,
     }
 }
 
@@ -397,9 +443,35 @@ impl Svf {
     }
 }
 
+/// The programs that sound: the one that new notes play, and those before
+/// it, each until its last voice ends. A clone counts references and
+/// allocates nothing.
+#[derive(Clone, Default)]
+struct Programs {
+    slots: [Option<Arc<Program>>; PROGRAMS],
+    current: u8,
+}
+
+impl Programs {
+    fn current(&self) -> Option<&Arc<Program>> {
+        self.slots[self.current as usize].as_ref()
+    }
+
+    /// The program that a voice plays: it stays while the voice sounds.
+    fn of(&self, v: &Voice) -> Option<&Program> {
+        self.slots[v.program as usize].as_deref()
+    }
+
+    fn region(&self, v: &Voice) -> Option<&Region> {
+        self.of(v).map(|program| &program.instrument.regions[v.region as usize])
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Voice {
     active: bool,
+    /// The slot of its program in [`Programs`].
+    program: u8,
     region: u32,
     sample: u32,
     key: u8,
@@ -436,6 +508,7 @@ struct Voice {
 impl Voice {
     const IDLE: Voice = Voice {
         active: false,
+        program: 0,
         region: 0,
         sample: 0,
         key: 0,
@@ -463,7 +536,7 @@ impl Voice {
 }
 
 pub struct Engine {
-    program: Option<Arc<Program>>,
+    programs: Programs,
     pub settings: Settings,
     sr: f32,
     voices: Box<[Voice]>,
@@ -486,7 +559,7 @@ pub struct Engine {
 impl Engine {
     pub fn new(sample_rate: f64) -> Engine {
         let mut e = Engine {
-            program: None,
+            programs: Programs::default(),
             settings: Settings::default(),
             sr: sample_rate as f32,
             voices: vec![Voice::IDLE; POOL].into_boxed_slice(),
@@ -509,15 +582,65 @@ impl Engine {
     }
 
     pub fn program(&self) -> Option<&Arc<Program>> {
-        self.program.as_ref()
+        self.programs.current()
     }
 
-    /// Plays another program from now on; the voices of the old one stop.
-    /// Returns the old one, which the caller drops off the audio thread.
-    pub fn swap(&mut self, program: Option<Arc<Program>>) -> Option<Arc<Program>> {
-        let old = std::mem::replace(&mut self.program, program);
+    /// Plays another instrument from now on, with the state of a fresh
+    /// start: the voices of the one before it stop. Gives the program back
+    /// when there is no room for it ([`has_room`](Self::has_room)).
+    pub fn play(&mut self, program: Arc<Program>) -> Result<(), Arc<Program>> {
+        self.put(program)?;
         self.reset();
-        old
+        Ok(())
+    }
+
+    /// Plays `program` for the notes from now on: the same instrument, read
+    /// again. Each voice that sounds ends on the program that it began on.
+    /// The controllers, the pedal, the held keys and the keyswitches stay
+    /// as they are. A controller that nobody moved takes the first value of
+    /// the new file.
+    pub fn renew(&mut self, program: Arc<Program>) -> Result<(), Arc<Program>> {
+        let old = self.programs.current().cloned();
+        self.put(program.clone())?;
+        let Some(old) = old else {
+            self.reset();
+            return Ok(());
+        };
+        for &(cc, first) in &program.instrument.cc_init {
+            let value = &mut self.cc[cc as usize & 127];
+            if *value == old.first_value(cc) {
+                *value = first;
+            }
+        }
+        self.switch_state = program.switches_as(&old, self.switch_state);
+        for state in self.note_switch.iter_mut() {
+            *state = program.switches_as(&old, *state);
+        }
+        Ok(())
+    }
+
+    fn put(&mut self, program: Arc<Program>) -> Result<(), Arc<Program>> {
+        let Some(free) = self.programs.slots.iter().position(Option::is_none) else { return Err(program) };
+        self.programs.slots[free] = Some(program);
+        self.programs.current = free as u8;
+        Ok(())
+    }
+
+    /// Whether another program can come: not while voices still play as
+    /// many programs as the engine keeps.
+    pub fn has_room(&self) -> bool {
+        self.programs.slots.iter().any(Option::is_none)
+    }
+
+    /// Gives up a program before the current one that no voice plays any
+    /// more, for the caller to drop off the audio thread.
+    pub fn take_idle(&mut self) -> Option<Arc<Program>> {
+        let (voices, current) = (&self.voices, self.programs.current);
+        let (_, slot) = self.programs.slots.iter_mut().enumerate().find(|(i, slot)| {
+            let i = *i as u8;
+            slot.is_some() && i != current && !voices.iter().any(|v| v.active && v.program == i)
+        })?;
+        slot.take()
     }
 
     /// Silence and the state of a fresh start: controllers, keyswitches,
@@ -526,10 +649,7 @@ impl Engine {
         for v in self.voices.iter_mut() {
             v.active = false;
         }
-        self.cc = [0.0; 128];
-        self.cc[7] = 1.0;
-        self.cc[10] = 0.5;
-        self.cc[11] = 1.0;
+        self.cc = std::array::from_fn(|cc| at_rest(cc as u8));
         self.bend = 0.0;
         self.pedal = false;
         self.held = [false; 128];
@@ -537,7 +657,7 @@ impl Engine {
         self.previous = None;
         self.rng = 0x2545_F491_4F6C_DD1D;
         self.switch_state = 0;
-        if let Some(p) = &self.program {
+        if let Some(p) = self.programs.current() {
             for &(cc, v) in &p.instrument.cc_init {
                 self.cc[cc as usize & 127] = v;
             }
@@ -607,7 +727,8 @@ impl Engine {
     /// note's MIDI 2.0 attribute, which chooses the articulation of this
     /// note alone.
     pub fn note_on(&mut self, key: u8, vel: f32, ch: u8, attr: Attr) {
-        let Some(program) = self.program.clone() else { return };
+        let programs = self.programs.clone();
+        let Some(program) = programs.current() else { return };
         let key = key & 127;
         let inst = &program.instrument;
         // A keyswitch changes what the notes after it play.
@@ -656,7 +777,7 @@ impl Engine {
                     continue;
                 }
             }
-            self.start(&program, ri, key, vel, 1.0);
+            self.start(&programs, ri, key, vel, 1.0);
         }
         self.held[key as usize] = true;
         self.sustained[key as usize] = false;
@@ -682,10 +803,10 @@ impl Engine {
 
     /// Releases the voices of a key and starts its release triggers.
     fn release_key(&mut self, key: u8, ch: u8, quiet: bool) {
-        let Some(program) = self.program.clone() else { return };
+        let programs = self.programs.clone();
         for v in self.voices.iter_mut() {
             if v.active && v.key == key && !v.released {
-                let mode = program.instrument.regions[v.region as usize].loop_mode;
+                let mode = programs.region(v).and_then(|r| r.loop_mode);
                 if mode == Some(LoopMode::OneShot) && !quiet {
                     continue;
                 }
@@ -706,7 +827,8 @@ impl Engine {
     }
 
     fn release_triggers(&mut self, key: u8, ch: u8, kind: Trigger) {
-        let Some(program) = self.program.clone() else { return };
+        let programs = self.programs.clone();
+        let Some(program) = programs.current() else { return };
         let inst = &program.instrument;
         let vel = self.note_vel[key as usize];
         let vel7 = (vel * 127.0).round().clamp(1.0, 127.0) as u8;
@@ -725,7 +847,7 @@ impl Engine {
                 }
             }
             let gain = 10f32.powf(-r.rt_decay * held / 20.0) * self.settings.release_level;
-            self.start(&program, ri, key, vel, gain);
+            self.start(&programs, ri, key, vel, gain);
         }
     }
 
@@ -755,8 +877,9 @@ impl Engine {
         })
     }
 
-    /// Starts a voice of region `ri`.
-    fn start(&mut self, program: &Program, ri: u32, key: u8, vel: f32, extra_gain: f32) {
+    /// Starts a voice of region `ri` of the current program.
+    fn start(&mut self, programs: &Programs, ri: u32, key: u8, vel: f32, extra_gain: f32) {
+        let Some(program) = programs.current() else { return };
         let r = &program.instrument.regions[ri as usize];
         let sample = &program.samples[program.region_sample[ri as usize]];
         let sr = self.sr;
@@ -769,7 +892,7 @@ impl Engine {
             if !v.active || v.stolen {
                 continue;
             }
-            let other = &program.instrument.regions[v.region as usize];
+            let Some(other) = programs.region(v) else { continue };
             if !other.off_by.is_empty() && r.groups.iter().any(|g| other.off_by.contains(g)) {
                 choke(v, other, sr);
                 continue;
@@ -784,16 +907,16 @@ impl Engine {
         if let (Some(limit), Some(g)) = (r.polyphony, first_group)
             && group_count >= limit
         {
-            self.steal_where(|v, reg| reg.groups.first() == Some(&g) && !v.released, program);
+            self.steal_where(|v, reg| reg.groups.first() == Some(&g) && !v.released, programs);
         }
         if let (Some(limit), Some(g)) = (r.note_polyphony, first_group)
             && key_count >= limit
         {
-            self.steal_where(|v, reg| reg.groups.first() == Some(&g) && v.key == key && !v.released, program);
+            self.steal_where(|v, reg| reg.groups.first() == Some(&g) && v.key == key && !v.released, programs);
         }
         let sounding = self.voices.iter().filter(|v| v.active && !v.stolen).count();
         if sounding >= self.settings.polyphony.clamp(1, MAX_POLYPHONY) {
-            self.steal(program);
+            self.steal_where(|_, _| true, programs);
         }
         let slot = match self.voices.iter().position(|v| !v.active) {
             Some(i) => i,
@@ -862,6 +985,7 @@ impl Engine {
         let v = &mut self.voices[slot];
         *v = Voice {
             active: true,
+            program: programs.current,
             region: ri,
             sample: program.region_sample[ri as usize] as u32,
             key,
@@ -891,16 +1015,12 @@ impl Engine {
         self.voices[slot].last_gain = first;
     }
 
-    /// Fades the voice that matters least: released ones first (the
-    /// quietest), then the oldest.
-    fn steal(&mut self, program: &Program) {
-        self.steal_where(|_, _| true, program);
-    }
-
-    fn steal_where(&mut self, pick: impl Fn(&Voice, &Region) -> bool, program: &Program) {
+    /// Fades the voice of those that `pick` chooses that matters least:
+    /// released ones first (the quietest), then the oldest.
+    fn steal_where(&mut self, pick: impl Fn(&Voice, &Region) -> bool, programs: &Programs) {
         let mut best: Option<usize> = None;
         for (i, v) in self.voices.iter().enumerate() {
-            if !v.active || v.stolen || !pick(v, &program.instrument.regions[v.region as usize]) {
+            if !v.active || v.stolen || !programs.region(v).is_some_and(|region| pick(v, region)) {
                 continue;
             }
             best = Some(match best {
@@ -969,19 +1089,17 @@ impl Engine {
     /// Adds `frames` frames of every voice to `left` and `right`.
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         let frames = left.len().min(right.len());
-        let Some(program) = self.program.clone() else {
-            self.time += frames as u64;
-            return;
-        };
+        let programs = self.programs.clone();
         let tables = interp::tables();
         for i in 0..self.voices.len() {
             if !self.voices[i].active {
                 continue;
             }
+            let Some(program) = programs.of(&self.voices[i]) else { continue };
             let mut done = 0;
             while done < frames && self.voices[i].active {
                 let n = CHUNK.min(frames - done);
-                self.render_chunk(&program, tables, i, &mut left[done..done + n], &mut right[done..done + n]);
+                self.render_chunk(program, tables, i, &mut left[done..done + n], &mut right[done..done + n]);
                 done += n;
             }
         }

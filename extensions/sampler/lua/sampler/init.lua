@@ -76,15 +76,26 @@ function M.load(device, path)
   return d
 end
 
---- Read the device's instrument again when one of its files is another file
---- on the disk than the one that was read. Returns `{ changed, file, error }`
---- (how many files changed, the first, and why the new instrument is not
---- played: then the one before it plays on), or nil when none changed.
+--- Look for files of the device's instrument that changed on the disk, and
+--- read it again when one did. The plugin does it on a thread of its own, so
+--- this returns at once: `M.refreshed` tells what it found. Returns whether
+--- a look runs. While one runs, no other starts.
 function M.refresh(device)
   local ok, text = pcall(api.device_call, device, "refresh")
+  return ok and paw.json.decode(text) == true
+end
+
+--- What the last look of the device found, once: `{ changed, file, error,
+--- kept }`. These are how many files changed, the first, why the new
+--- instrument is not played (then the one before it plays on), and the
+--- samples `{ count, file, why }` that keep their sound from before, because
+--- the changed file cannot play. `{ looks = true }` while the look runs, and nil
+--- when no file changed.
+function M.refreshed(device)
+  local ok, text = pcall(api.device_call, device, "refreshed")
   local told = ok and paw.json.decode(text)
   if type(told) ~= "table" then return nil end
-  described[device] = nil
+  if not told.looks then described[device] = nil end
   return told
 end
 

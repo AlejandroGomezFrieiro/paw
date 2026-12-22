@@ -99,7 +99,7 @@ fn render(path: &Path, out: &Path, notes: &[String]) -> Result<()> {
     let parsed = notes.iter().map(|n| parse_note(n)).collect::<Result<Vec<_>>>()?;
     let rate = 48000.0;
     let mut engine = Engine::new(rate);
-    engine.swap(Some(program));
+    _ = engine.play(program);
     let last = parsed.iter().map(|n| n.end).fold(0.0, f64::max) + 2.0;
     let frames = (last * rate) as usize;
     let (mut left, mut right) = (vec![0.0f32; frames], vec![0.0f32; frames]);
@@ -145,7 +145,7 @@ fn bench(path: &Path, voices: usize) -> Result<()> {
         let mut sounding = 0;
         for _ in 0..5 {
             let mut engine = Engine::new(rate);
-            engine.swap(Some(program.clone()));
+            _ = engine.play(program.clone());
             let mut values: Vec<f64> = params::PARAMS.iter().map(|p| p.default).collect();
             values[1] = 256.0;
             values[9] = quality;

@@ -34,6 +34,10 @@ local record Options
   ["end"]: number
   --- Seconds rendered after the end, for reverbs and delays (2).
   tail: number
+  --- What to do when a plugin does not load or lacks some of its files, or
+  --- a sound is not ready: `"stop"` (the default), or `"skip"` to render
+  --- without it and name it.
+  missing: types.RenderMissing
 end
 
 local record M
@@ -311,7 +315,17 @@ function M.parts(ids: {integer}, opts?: Options): objects.Part
     end
   end
   local ok, err = pcall(
-    render.render, path, {parts = ids, tap = tap, start = start, ["end"] = finish, tail = opts.tail or 2, bits = 32}
+    render.render,
+    path,
+    {
+      parts = ids,
+      tap = tap,
+      start = start,
+      ["end"] = finish,
+      tail = opts.tail or 2,
+      bits = 32,
+      missing = opts.missing,
+    }
   ) as (boolean, string)
   for _, clip in ipairs(whole_notes) do
     api.clip_remove(clip)
@@ -352,7 +366,8 @@ end
 --- them, it renders from the first clip to the end of the last, and mutes
 --- the whole part. With them, it cuts the clips at those beats and mutes
 --- only the parts between them, and `K` on such a part names the new
---- part. `opts.tail` is the seconds after the end (2). `opts.name` names the new part ("<name>
+--- part. `opts.missing = "skip"` renders without a plugin that does not load
+--- and without the files that a plugin lacks. `opts.tail` is the seconds after the end (2). `opts.name` names the new part ("<name>
 --- (bounced)" by default). It uses `paw.render`, so `render.before` runs.
 --- Returns the new part, or nil when there is nothing to render.
 function M.part(part: integer | objects.Part, opts?: Options): objects.Part

@@ -8,10 +8,11 @@
 //! without the voice changing.
 
 use crate::error::{DecodeError, SampleError};
-use crate::files::Stamp;
+use crate::files::{Stamp, on_threads};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 /// Frames of silence kept before and after every sample, so that the
 /// interpolator's taps never fall outside it.
@@ -67,6 +68,8 @@ pub struct Sample {
     /// Frames before the attack: the first frame that reaches a tenth
     /// (-20 dB) of the sample's peak. What `describe` reports as a delay.
     pub onset: u64,
+    /// Whether the file ends before the sound that its header tells of.
+    pub is_cut: bool,
 }
 
 /// The fraction of a sample's peak that counts as its attack.
@@ -104,6 +107,7 @@ impl Sample {
             loop_points: None,
             keycenter: None,
             fine_tune: 0.0,
+            is_cut: false,
         }
     }
 
@@ -156,9 +160,19 @@ impl Sample {
 
 /// Samples by path, kept while an instrument uses them, so that loading
 /// it again (a preset after the project's state) reads nothing twice.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Store {
-    files: HashMap<PathBuf, (Stamp, Arc<Sample>)>,
+    files: HashMap<PathBuf, Kept>,
+}
+
+/// A sample in memory, and the stamp of its file when it was read last.
+#[derive(Clone)]
+struct Kept {
+    stamp: Stamp,
+    sample: Arc<Sample>,
+    /// Why the file with this stamp does not play: the sample is the one
+    /// from before it changed.
+    refused: Option<SampleError>,
 }
 
 /// What a store has of a file: its stamp, and the sample or why there is
@@ -166,68 +180,68 @@ pub struct Store {
 pub struct Read {
     pub stamp: Stamp,
     pub result: Result<Arc<Sample>, SampleError>,
+    /// Why the file does not play as it is now, when the sample is the one
+    /// from before.
+    pub refused: Option<SampleError>,
 }
 
 impl Store {
-    /// Every one of `paths`, read on several threads at once: a library is
-    /// thousands of files, and the disk and the decoding both go faster so.
-    /// A file that changed since the store read it is read again.
-    pub fn load_all(&mut self, paths: &[PathBuf]) -> Vec<Read> {
-        let stamps: Vec<Stamp> = paths.iter().map(|p| Stamp::of(p)).collect();
-        let missing: Vec<(&PathBuf, Stamp)> = paths
-            .iter()
-            .zip(stamps.iter().copied())
-            .filter(|(p, stamp)| self.files.get(*p).is_none_or(|(kept, _)| kept != stamp))
-            .collect();
-        for (path, _) in &missing {
-            self.files.remove(*path);
-        }
-        let next = std::sync::atomic::AtomicUsize::new(0);
-        let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 8);
-        let read: Vec<(usize, Result<Sample, SampleError>)> = std::thread::scope(|scope| {
-            let workers: Vec<_> = (0..threads.min(missing.len()))
-                .map(|_| {
-                    scope.spawn(|| {
-                        let mut done = Vec::new();
-                        loop {
-                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            let Some((path, _)) = missing.get(i) else { break };
-                            done.push((i, read_file(path)));
-                        }
-                        done
-                    })
-                })
-                .collect();
-            workers.into_iter().flat_map(|w| w.join().unwrap_or_default()).collect()
+    /// Every one of `paths`, looked at and read on several threads at once:
+    /// a library is thousands of files, and the disk and the decoding both
+    /// go faster so. A file that changed since the store read it is read
+    /// again. When it cannot be decoded or was cut short (another program
+    /// writes it now), the sample from before stays. Once `stop` is true,
+    /// the files that are left are not read.
+    pub fn load_all(&mut self, paths: &[PathBuf], stop: &AtomicBool) -> Vec<Read> {
+        let looked = on_threads(paths.len(), stop, |i| {
+            let path = &paths[i];
+            let stamp = Stamp::of(path);
+            let is_new = self.files.get(path).is_none_or(|kept| kept.stamp != stamp);
+            (stamp, is_new.then(|| read_file(path)))
         });
-        let mut failed: HashMap<&Path, SampleError> = HashMap::new();
-        for (i, result) in read {
-            let (path, stamp) = missing[i];
-            match result {
-                Ok(sample) => {
-                    self.files.insert(path.clone(), (stamp, Arc::new(sample)));
-                }
-                Err(e) => {
-                    failed.insert(path.as_path(), e);
-                }
-            }
-        }
-        paths
+        let mut out: Vec<Read> = paths
             .iter()
-            .zip(stamps)
-            .map(|(p, stamp)| {
-                let result = match self.files.get(p) {
-                    Some((_, sample)) => Ok(sample.clone()),
-                    None => Err(failed.get(p.as_path()).cloned().unwrap_or_else(|| SampleError::NotRead(p.clone()))),
-                };
-                Read { stamp, result }
-            })
-            .collect()
+            .map(|p| Read { stamp: Stamp::default(), result: Err(SampleError::NotRead(p.clone())), refused: None })
+            .collect();
+        for (i, (stamp, read)) in looked {
+            if let Some(read) = read {
+                self.take_in(&paths[i], stamp, read, &mut out[i]);
+            }
+            if let Some(kept) = self.files.get(&paths[i]) {
+                out[i].result = Ok(kept.sample.clone());
+                out[i].refused = kept.refused.clone();
+            }
+            out[i].stamp = stamp;
+        }
+        out
+    }
+
+    /// Keeps what was read of a changed file, or why it was not read.
+    fn take_in(&mut self, path: &Path, stamp: Stamp, read: Result<Sample, SampleError>, out: &mut Read) {
+        let cut = |sample: &Sample| sample.is_cut.then(|| SampleError::Decode { path: path.to_path_buf(), reason: DecodeError::Cut });
+        let why = match &read {
+            Ok(sample) => cut(sample),
+            Err(e) => Some(e.clone()),
+        };
+        if let Some(why @ SampleError::Decode { .. }) = why
+            && let Some(kept) = self.files.get_mut(path)
+        {
+            kept.stamp = stamp;
+            kept.refused = Some(why);
+            return;
+        }
+        self.files.remove(path);
+        match read {
+            Ok(sample) => {
+                self.files.insert(path.to_path_buf(), Kept { stamp, sample: Arc::new(sample), refused: None });
+            }
+            Err(e) => out.result = Err(e),
+        }
     }
 
     /// Forgets samples nothing else holds.
     pub fn trim(&mut self) {
-        self.files.retain(|_, (_, sample)| Arc::strong_count(sample) > 1);
+        self.files.retain(|_, kept| Arc::strong_count(&kept.sample) > 1);
     }
 }
 
@@ -237,7 +251,7 @@ pub fn read_file(path: &Path) -> Result<Sample, SampleError> {
     if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WAVE") {
         read_wav(path, &bytes)
     } else if bytes.starts_with(b"FORM") && matches!(bytes.get(8..12), Some(b"AIFF") | Some(b"AIFC")) {
-        read_aiff(&bytes)
+        read_aiff(&bytes).map(|sample| Sample { is_cut: is_cut(&bytes, b"SSND", u32::from_be_bytes), ..sample })
     } else if bytes.starts_with(b"fLaC") || bytes.starts_with(b"OggS") {
         decode(path, bytes)
     } else {
@@ -265,6 +279,7 @@ fn decode(path: &Path, bytes: Vec<u8>) -> Result<Sample, DecodeError> {
     let track = format.default_track(TrackType::Audio).ok_or(DecodeError::NoAudio)?;
     let params = track.codec_params.as_ref().and_then(|p| p.audio()).ok_or(DecodeError::NoAudio)?;
     let track_id = track.id;
+    let frames_told = track.num_frames;
     let mut decoder = symphonia::default::get_codecs()
         .make_audio_decoder(params, &AudioDecoderOptions::default())
         .map_err(codec)?;
@@ -291,16 +306,33 @@ fn decode(path: &Path, bytes: Vec<u8>) -> Result<Sample, DecodeError> {
     if left.is_empty() || rate == 0 {
         return Err(DecodeError::NothingDecoded);
     }
+    let is_cut = frames_told.is_some_and(|told| told > left.len() as u64);
     let data = if stereo {
         left.iter().zip(&right).flat_map(|(l, r)| [*l, *r]).collect()
     } else {
         left
     };
-    Ok(Sample::padded(rate as f64, if stereo { 2 } else { 1 }, data))
+    Ok(Sample { is_cut, ..Sample::padded(rate as f64, if stereo { 2 } else { 1 }, data) })
 }
 
 fn u32le(b: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
+}
+
+/// Whether the chunk `id` of a RIFF or an IFF file is longer than what the
+/// file has of it. A program that writes a stream gives a size near the
+/// most that there is, which tells nothing.
+fn is_cut(bytes: &[u8], id: &[u8; 4], word: fn([u8; 4]) -> u32) -> bool {
+    const UNKNOWN: usize = 0x7FFF_0000;
+    let mut at = 12;
+    while let Some(&[a, b, c, d, s0, s1, s2, s3]) = bytes.get(at..).and_then(|rest| rest.first_chunk::<8>()) {
+        let size = word([s0, s1, s2, s3]) as usize;
+        if [a, b, c, d] == *id {
+            return size < UNKNOWN && at + 8 + size > bytes.len();
+        }
+        at += 8 + size + (size & 1);
+    }
+    false
 }
 
 /// The body of the first RIFF chunk called `id`. `hound` reads the
@@ -392,6 +424,7 @@ fn read_wav(path: &Path, bytes: &[u8]) -> Result<Sample, DecodeError> {
         },
     };
     apply_smpl(&mut sample, bytes);
+    sample.is_cut = is_cut(bytes, b"data", u32::from_le_bytes);
     Ok(sample)
 }
 

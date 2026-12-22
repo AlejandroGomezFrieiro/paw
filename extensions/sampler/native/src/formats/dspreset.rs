@@ -361,7 +361,11 @@ fn limits(name: &str) -> Option<(f32, f32)> {
 fn warn_of_limits(inst: &mut Instrument, doc: &Document, groups: Node, path: &Path) {
     for attribute in groups.descendants().flat_map(|node| node.attributes()) {
         let (name, value) = (attribute.name(), attribute.value());
-        if let Some(text) = limits(name).and_then(|limits| super::beyond(name, value, limits)) {
+        let text = match name {
+            "rootNote" | "loNote" | "hiNote" => parse_key(value).and_then(|key| super::beyond_keyboard(name, value, key)),
+            _ => limits(name).and_then(|limits| super::beyond(name, value, limits)),
+        };
+        if let Some(text) = text {
             let line = doc.text_pos_at(attribute.range().start).row;
             inst.warn_at(text, Some(Place { file: path.to_path_buf(), line }));
         }
@@ -640,10 +644,10 @@ mod tests {
     #[test]
     fn a_value_beyond_its_limits_is_a_warning_at_its_line_with_what_plays() {
         let i = read_text(
-            "<DecentSampler><groups sustain=\"2\">\n<group>\n<sample path=\"a.wav\" loVel=\"0\" pan=\"100\"\n ampVelTrack=\"3\"/></group></groups></DecentSampler>",
+            "<DecentSampler><groups sustain=\"2\">\n<group>\n<sample path=\"a.wav\" loVel=\"0\" hiNote=\"200\" pan=\"100\"\n ampVelTrack=\"3\"/></group></groups></DecentSampler>",
         );
         let told: Vec<(&str, Option<u32>)> = i.warnings.iter().map(|w| (w.text.as_str(), w.place.as_ref().map(|p| p.line))).collect();
-        assert_eq!(told, [("`sustain=2` plays as 1, its limit", Some(1)), ("`ampVelTrack=3` plays as 1, its limit", Some(4))]);
+        assert_eq!(told, [("`sustain=2` plays as 1, its limit", Some(1)), ("`hiNote=200` plays as key 127, its limit", Some(3)), ("`ampVelTrack=3` plays as 1, its limit", Some(4))]);
     }
 
     #[test]

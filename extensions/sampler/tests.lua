@@ -429,6 +429,24 @@ test("sampler: a project whose instrument lacks a sample says so at open, and an
   eq(#skipped.results, 1, "missing=skip writes the file")
   eq(skipped.results[1].peak > 0.1, true, "the region whose sample is there plays")
   eq(skipped.message:find("the file plays the rest", 1, true) ~= nil, true, skipped.message)
+
+  local parts = #paw.parts()
+  from = T.message_mark()
+  T.expect_error("not started: paw sampler on Strings plays without 1 of its files")
+  T.keys(":bounce<CR>")
+  local said = said_since(from)
+  eq(said:find("not started: " .. sentence .. ": missing=skip", 1, true) ~= nil, true, said)
+  eq(#paw.parts(), parts, "no bounce, and no new part")
+  from = T.message_mark()
+  T.keys(":freeze<CR>")
+  T.until_(function() return said_since(from):find("not started", 1, true) end, "the freeze to stop")
+  said = said_since(from)
+  eq(said:find("`:bounce missing=skip` renders the part without them", 1, true) ~= nil, true, said)
+  from = T.message_mark()
+  T.keys(":bounce missing=skip<CR>")
+  said = said_since(from)
+  eq(#paw.parts(), parts + 1, said)
+  eq(said:find(sentence .. ": the render plays the rest", 1, true) ~= nil, true, said)
 end)
 
 test("sampler: an instrument whose files changed is read again at the focus, at play and at :sampler.info", function()
@@ -449,13 +467,28 @@ test("sampler: an instrument whose files changed is read again at the focus, at 
     T.write_file(files.sfz, "<region> sample=low.wav lokey=" .. lo .. " hikey=127" .. string.rep(" ", i) .. "\n")
     local from = T.message_mark()
     row.act()
-    T.settle()
-    eq(sampler.known(device).range[1], lo, "read again by " .. row.by)
+    eq(sampler.known(device).range[1] == lo, false, row.by .. " does not wait for the disk")
+    T.advance_until(function() return sampler.known(device).range[1] == lo end, "read again by " .. row.by, 10000)
     local line = "Strings: " .. files.sfz .. " changed on the disk: read again"
     eq(said_since(from):find(line, 1, true) ~= nil, true, row.by .. " says so:\n" .. said_since(from))
   end
   local from = T.message_mark()
   paw.emit(paw.ui.desktop_focus, { focused = true })
-  T.settle()
+  T.advance(100)
+  T.advance_until(function() return sampler.refreshed(device) == nil end, "the look to end", 10000)
   eq(said_since(from), "", "no word when nothing changed")
+
+  assert(
+    os.execute(
+      "head -c 20000 '" .. files.low .. "' > '" .. files.high .. "' && mv '" .. files.high .. "' '" .. files.low .. "'"
+    )
+  )
+  paw.emit(paw.ui.desktop_focus, { focused = true })
+  T.advance_until(function() return said_since(from) ~= "" end, "word of the file that is cut short", 10000)
+  local said = said_since(from)
+  eq(
+    said:find("the sound from before plays for " .. files.low .. ": shorter than its header says", 1, true) ~= nil,
+    true,
+    said
+  )
 end)

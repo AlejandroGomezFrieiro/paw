@@ -8,6 +8,7 @@ local record Options
   start: number
   ["end"]: number
   tail: number
+  missing: types.RenderMissing
 end
 local record M
   Options: Options

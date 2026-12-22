@@ -297,6 +297,23 @@ fn an_instrument_plays_without_the_files_that_are_gone_and_tells_which() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Starts a look for changed files, and waits for what it finds.
+fn look(p: &Plugin) -> serde_json::Value {
+    assert_eq!(answer(p, c"refresh"), true);
+    ended(p)
+}
+
+/// What the look that runs finds.
+fn ended(p: &Plugin) -> serde_json::Value {
+    loop {
+        let told = answer(p, c"refreshed");
+        if told["looks"] != true {
+            return told;
+        }
+        std::thread::yield_now();
+    }
+}
+
 #[test]
 fn refresh_reads_the_instrument_again_only_when_one_of_its_files_changed() {
     let dir = fixtures("refresh");
@@ -307,11 +324,11 @@ fn refresh_reads_the_instrument_again_only_when_one_of_its_files_changed() {
     assert!(p.load(&main));
     let range = || answer(&p, c"describe")["range"].clone();
     let refreshed = || {
-        let told = answer(&p, c"refresh");
+        let told = look(&p);
         (told["changed"].as_u64(), told["file"].as_str().map(str::to_string), told["error"].is_string())
     };
     let named = |file: &std::path::Path| file.to_str().map(str::to_string);
-    assert_eq!(answer(&p, c"refresh"), serde_json::Value::Null, "nothing changed");
+    assert_eq!(look(&p), serde_json::Value::Null, "nothing changed");
 
     std::fs::rename(&e660, &away).unwrap();
     assert_eq!(refreshed(), (Some(1), named(&e660), false), "a sample went away");
@@ -332,10 +349,67 @@ fn refresh_reads_the_instrument_again_only_when_one_of_its_files_changed() {
     std::fs::remove_file(&main).unwrap();
     assert_eq!(refreshed(), (Some(1), named(&main), true), "the instrument itself is gone");
     assert_eq!(range(), serde_json::json!([40, 127]), "what played plays on");
-    assert_eq!(answer(&p, c"refresh"), serde_json::Value::Null, "told once");
+    assert_eq!(look(&p), serde_json::Value::Null, "told once");
     two_samples(&dir);
     assert!(!refreshed().2, "back again");
     assert_eq!(range(), serde_json::json!([0, 127]));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_look_waits_for_the_disk_beside_the_notes_and_cuts_none() {
+    let dir = fixtures("slow");
+    let main = dir.join("loop.sfz");
+    let sample = dir.join("loop.wav");
+    let sound = std::fs::read(&sample).unwrap();
+    let p = Plugin::new();
+    assert!(p.load(&main));
+    unsafe { assert!((*p.0).activate.unwrap()(p.0, 48000.0, 1, 4800)) };
+    let (w0, w1) = note_on(69, 0xC000, 0, 0);
+    let loud = |x: Vec<f32>| x[480..].iter().fold(0.0f32, |m, v| m.max(v.abs())) > 0.1;
+    assert!(loud(p.process(4800, &[(0, w0, w1)])));
+
+    // A read of a pipe waits until someone writes into it.
+    std::fs::remove_file(&sample).unwrap();
+    assert!(std::process::Command::new("mkfifo").arg(&sample).status().unwrap().success());
+    assert_eq!(answer(&p, c"refresh"), true);
+    assert_eq!(answer(&p, c"refreshed")["looks"], true, "the look waits for the disk");
+    assert_eq!(answer(&p, c"refresh"), true, "a second call starts no other look");
+    assert!(loud(p.process(4800, &[])), "the note sounds beside the look");
+    std::fs::write(&sample, &sound).unwrap();
+    assert_eq!(ended(&p)["changed"], 1);
+    assert_eq!(answer(&p, c"refreshed"), serde_json::Value::Null, "told once");
+    assert!(loud(p.process(4800, &[])), "the note goes on after the read");
+    let (w0, w1) = note_off(69);
+    p.process(4800, &[(0, w0, w1)]);
+    let (w0, w1) = note_on(69, 0xC000, 0, 0);
+    assert!(loud(p.process(4800, &[(0, w0, w1)])), "a new note plays the new program");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_sample_that_is_half_written_leaves_the_sound_from_before() {
+    let dir = fixtures("half");
+    let main = two_samples(&dir);
+    let sample = dir.join("e660.wav");
+    let whole = std::fs::read(&sample).unwrap();
+    let p = Plugin::new();
+    assert!(p.load(&main));
+    let memory = || answer(&p, c"describe")["memory"].as_u64();
+    let before = memory();
+    let why = |size: usize| {
+        std::fs::write(&sample, &whole[..size]).unwrap();
+        let told = look(&p);
+        assert_eq!(told["changed"], 1, "{size} bytes: {told}");
+        told["kept"]["why"].as_str().map(str::to_string)
+    };
+    assert!(why(20).is_some_and(|why| why.contains("e660.wav: ")), "it does not decode");
+    assert_eq!(why(30000), Some(format!("{}: shorter than its header says", sample.display())));
+    assert_eq!((memory(), answer(&p, c"missing-files")), (before, serde_json::Value::Null));
+    let warnings = answer(&p, c"describe")["warnings"].to_string();
+    assert!(warnings.contains("its sound from before plays"), "{warnings}");
+    assert_eq!(why(whole.len()), None, "the whole file plays");
+    assert_eq!(answer(&p, c"describe")["warnings"], serde_json::json!([]));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

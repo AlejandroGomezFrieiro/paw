@@ -31,7 +31,7 @@ fn playing_allocates_nothing() {
             values[1] = 6.0;
             values[9] = quality;
             e.settings = params::settings(&values);
-            e.swap(Some(program.clone()));
+            assert!(e.play(program.clone()).is_ok());
             e.render(&mut left, &mut right);
             assert_no_alloc(|| {
                 e.control(64, 1.0);
@@ -54,6 +54,22 @@ fn playing_allocates_nothing() {
             });
         }
     }
+    let mut e = Engine::new(48000.0);
+    assert!(e.play(programs[3].clone()).is_ok());
+    let again = [programs[3].clone(), programs[0].clone()];
+    assert_no_alloc(|| {
+        e.note_on(69, 0.8, 0, None);
+        e.render(&mut left, &mut right);
+        for program in again {
+            _ = e.renew(program);
+            e.note_on(60, 0.8, 0, None);
+            e.render(&mut left, &mut right);
+        }
+        e.control(120, 0.0);
+        while let Some(idle) = e.take_idle() {
+            std::mem::forget(idle);
+        }
+    });
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(violation_count(), 0, "allocations or frees while playing");
 }
