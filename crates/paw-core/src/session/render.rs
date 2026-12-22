@@ -1256,7 +1256,7 @@ mod tests {
         let mut render = |file| {
             {
                 let mut held = s.values.knobs.held();
-                (held.level, held.open, held.noisy, held.file) = (100, true, true, file);
+                (held.level, held.open, held.noisy, held.file, held.saves) = (100, true, true, file, usize::from(file));
             }
             let _dir = render_until_it_asks(&mut s, &waiter, 0.0);
             s.session.render_wait().unwrap()

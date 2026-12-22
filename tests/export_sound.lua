@@ -591,7 +591,11 @@ test("a rest, a release, a soft note, a clip of rests or a clip of another time 
     { pitch = 60, start = 44, length = 4 },
   })
   played("Long release", 0, 48, { { pitch = 60, start = 0, length = 1 } }, 4)
-  played("Soft", 0, 48, { { pitch = 60, start = 0, length = 4 }, { pitch = 60, start = 30, length = 4, velocity = 1 } })
+  local soft = played("Soft", 0, 48, {
+    { pitch = 60, start = 0, length = 4 },
+    { pitch = 60, start = 30, length = 4, velocity = 1 },
+  })
+  soft:add_device("gain", { gain = -24 })
   played("Before", 0, 48, { { pitch = 60, start = 0, length = 4 } })
   played("Muted", 0, 48, { { pitch = 60, start = 0, length = 4 } }).mute = true
   paw.add_part({ name = "Audio" }):add_clip({ file = "tests/fixtures/shape.wav", start = 24 })
