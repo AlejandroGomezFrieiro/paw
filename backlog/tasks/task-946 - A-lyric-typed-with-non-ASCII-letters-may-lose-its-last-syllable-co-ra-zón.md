@@ -1,10 +1,10 @@
 ---
 id: TASK-946
 title: A lyric typed with non-ASCII letters may lose its last syllable (co-ra-zón)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-19T07:58:00Z'
-updated_date: '2026-12-19T09:16:00Z'
+updated_date: '2026-12-22T07:18:00Z'
 labels:
   - agent:worker
   - utau
@@ -37,4 +37,6 @@ Seen by the utau builder: \w with the lyric 'co-ra-zón' on three notes lost the
 
 <!-- SECTION:NOTES:BEGIN -->
 Not reproduced with real keys (typed or pasted); a regression table was added. A nearby fault was fixed: the language check counted accented Latin letters as non-Latin. If it comes back, look at the terminal's UTF-8 input.
+
+2026-12-22 board clean-up: Done. Not reproduced with real keys, typed or pasted; the table of accented syllables guards it, and the language check that counted accented letters as non-Latin is fixed. The last DoD line stays open on purpose: no change was needed for the fault itself.
 <!-- SECTION:NOTES:END -->

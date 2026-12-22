@@ -4,8 +4,10 @@ title: 'Groma: rescan the architecture map and curate the new components'
 status: To Do
 assignee: []
 created_date: '2026-12-06T15:28:00Z'
+updated_date: '2026-12-22T07:18:00Z'
 labels:
   - agent:worker
+milestone: m-22
 dependencies: []
 priority: low
 ordinal: 938000

@@ -3,10 +3,10 @@ id: TASK-674
 title: >-
   paw-core tests part 2: a project generator, a sync property, short stretch
   signals and fixed thread counts
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-06T17:08:00Z'
-updated_date: '2026-12-15T04:26:00Z'
+updated_date: '2026-12-22T07:25:00Z'
 labels:
   - agent:builder
   - needs-owner
@@ -45,4 +45,6 @@ Follow-up of TASK-666. R1: arb_project() for the folder round trip, which replac
 
 <!-- SECTION:NOTES:BEGIN -->
 12-15 merged after a review round. AC2 met: Threads through KernelOpts and Session::new, tests give fixed counts, FILE_THREADS 8, Scheduler has no Default (fixed a decode-bake regression of round 1). New: sync property, folder round-trip property, nest folder layout property, a piece-edit cost test, a bake progress ring test. AC1 NOT met: test lines -0.2 % (30186 to 30124); the builder found only about 200 honest lines more. Owner question: accept the shortfall, or judge this work by time and rules covered. ADR 0175 accepted. The 2 rows for the rust-testing skill property table are for the owner (skills are write-denied to agents).
+
+2026-12-22: closed with criterion 1 NOT met: test lines fell by 0.2 %, not 15 %. The work is merged, and no further cut without a loss of a guarded rule was found.
 <!-- SECTION:NOTES:END -->

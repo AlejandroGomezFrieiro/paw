@@ -4,11 +4,11 @@ title: Edits paint only the rows that the model change touched
 status: To Do
 assignee: []
 created_date: '2026-12-16T00:24:00Z'
-updated_date: '2026-12-16T01:46:00Z'
+updated_date: '2026-12-22T07:25:00Z'
 labels:
   - agent:builder
   - performance
-milestone: m-25
+milestone: m-18
 dependencies:
   - TASK-847
 priority: medium
@@ -37,3 +37,9 @@ Paste costs 72 M instructions (p95 17 to 110 ms under load) and undo 54 M (p95 1
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-22: after the first release. The reviews point to faults and not to speed.
+<!-- SECTION:NOTES:END -->
