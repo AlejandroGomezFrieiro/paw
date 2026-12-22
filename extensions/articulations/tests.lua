@@ -413,6 +413,12 @@ test("articulations: :art.generate on an instrument of one articulation says onc
   )
 end)
 
+test("articulations: without the sampler, paw knows each event that the extension listens to", function()
+  load()
+  eq(paw.ext.loaded.sampler, nil, "the sampler is not loaded")
+  eq(paw.events.undeclared(), {}, "no event without a declaration")
+end)
+
 test("articulations: \\a offers the articulations of the instrument that the sampler has now", function()
   local rows = {
     {

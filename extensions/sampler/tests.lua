@@ -440,7 +440,7 @@ test("sampler: an instrument whose files changed is read again at the focus, at 
   paw.ui.focus("arrange")
   local rows = {
     { by = "the focus", act = function() paw.emit(paw.ui.desktop_focus, { focused = true }) end },
-    { by = "play", act = function() T.keys("<Space>") end },
+    { by = "play", act = function() T.keys("<Space><Space>") end },
     { by = ":sampler.info", act = function() T.keys(":sampler.info<CR>") end },
   }
   T.after(function() paw.transport.stop() end)

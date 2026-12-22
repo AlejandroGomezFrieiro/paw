@@ -120,13 +120,16 @@ impl Session {
     /// the thread takes and the needs that it plays without, or why it
     /// does not play.
     fn end_preparation(&mut self, preparation: &mut Preparation, live: &mut LiveDevices) -> Result<(Ready, Vec<Failed>), Refusal> {
-        for id in preparation.playing() {
-            if let Some(controller) = live.get_mut(&id).and_then(|device| device.controller.as_mut())
-                && let Some(files) = missing_files(controller.as_mut())
-            {
-                preparation.lacks(id, &files);
+        let mut lacking = Vec::new();
+        for (id, device) in live.iter_mut().filter(|(id, _)| preparation.plays_device(**id)) {
+            if let Some(files) = device.controller.as_mut().and_then(|controller| missing_files(controller.as_mut())) {
+                lacking.push((*id, files));
             }
         }
+        for (id, files) in &lacking {
+            preparation.lacks(*id, files);
+        }
+        self.name_needs(preparation);
         let skipped = preparation.refuse_or_skip()?;
         if preparation.work == Work::Measure {
             self.doc.warnings.extend(skipped.iter().map(|need| need.left_out(Work::Measure)));
@@ -234,7 +237,7 @@ mod tests {
             Ok(())
         }
         fn call(&mut self, method: &str, _data: &[u8]) -> Result<Vec<u8>> {
-            assert_eq!(method, "paw.missing");
+            anyhow::ensure!(method == "paw.missing", "no method {method}");
             Ok(br#"{ "count": 2, "file": "/lib/x.wav", "why": "/lib/x.wav: No such file" }"#.to_vec())
         }
     }

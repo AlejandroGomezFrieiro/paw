@@ -186,6 +186,8 @@ pub(crate) struct Preparation {
     pub(crate) sample_rate: u32,
     pub(crate) target: SyncTarget,
     pub(crate) bell: Woken,
+    /// What the span hears.
+    scope: Scope,
     loads: BTreeMap<Id, Load>,
     needs: Vec<Entry>,
     /// The span waited for a sound: the clips that play sound files are
@@ -237,6 +239,7 @@ impl Preparation {
             sample_rate,
             target,
             bell,
+            scope,
             loads,
             needs,
             sounds_waited: false,
@@ -330,18 +333,20 @@ impl Preparation {
         }
     }
 
-    /// The devices of the span that were made and are not bypassed.
-    pub(crate) fn playing(&self) -> Vec<Id> {
-        let plays = |id: &Id| self.project.device(*id).is_some_and(|device| !device.bypass);
-        self.loads.iter().filter(|(id, load)| matches!(load, Load::Made) && plays(id)).map(|(id, _)| *id).collect()
+    /// Whether the span plays the sound of device `id`: it hears the device,
+    /// which is not bypassed.
+    pub(crate) fn plays_device(&self, id: Id) -> bool {
+        self.scope.hears_device(&self.project, id) && self.project.device(id).is_some_and(|device| !device.bypass)
     }
 
-    /// Set that device `id` plays without `files`.
+    /// Set that device `id` plays without `files`. A device that was not
+    /// made apart has no need until here.
     pub(crate) fn lacks(&mut self, id: Id, files: &MissingFiles) {
         let count = files.count;
         let state = State::Partial(format!("plays without {count} of its files ({})", files.why));
-        if let Some(entry) = self.needs.iter_mut().find(|entry| entry.need == Need::Device(id)) {
-            entry.state = state;
+        match self.needs.iter_mut().find(|entry| entry.need == Need::Device(id)) {
+            Some(entry) => entry.state = state,
+            None => self.needs.push(Entry { need: Need::Device(id), state, what: String::new(), part: None }),
         }
     }
 

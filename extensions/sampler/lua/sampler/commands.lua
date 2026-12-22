@@ -65,20 +65,20 @@ local function refresh(device)
   paw.notify(said .. ": read again" .. (trouble and ("; " .. trouble) or ""), trouble and "warn" or nil)
 end
 
---- Each sampler of the project that runs.
-local function running()
+--- Each sampler of the project with a status.
+local function with_status(status)
   local out = {}
   for _, part in ipairs(api.part_list()) do
     for _, id in ipairs(api.part_get(part, "devices")) do
       local d = api.device_get(id)
-      if d.kind == sampler.KIND and d.status == "running" then out[#out + 1] = id end
+      if d.kind == sampler.KIND and d.status == status then out[#out + 1] = id end
     end
   end
   return out
 end
 
 local function refresh_all()
-  for _, device in ipairs(running()) do
+  for _, device in ipairs(with_status("running")) do
     refresh(device)
   end
 end
@@ -286,18 +286,31 @@ local function tell_troubled()
   paw.notify(first .. (others or ""), "warn")
 end
 
+--- Look at a sampler that came up.
+local function came_up(id)
+  paw.qf.changed("sampler")
+  local described = sampler.describe(id)
+  if described and sampler.trouble(described) then troubled[#troubled + 1] = id end
+end
+
 paw.on("device.ready", function(e)
   local ok, d = pcall(api.device_get, e.id)
-  if ok and d.kind == sampler.KIND then
-    paw.qf.changed("sampler")
-    local described = sampler.describe(e.id)
-    if described and sampler.trouble(described) then troubled[#troubled + 1] = e.id end
-  end
+  if ok and d.kind == sampler.KIND then came_up(e.id) end
   if (e.left or 0) == 0 then tell_troubled() end
 end)
 
 paw.on("device.stopped", function(e)
   if (e.left or 0) == 0 then tell_troubled() end
+end)
+
+-- Plugins in the process of paw (`--plugins-in-process`) are there with the
+-- project, and `device.ready` does not come for them.
+paw.on("project.loaded", function()
+  troubled = {}
+  for _, id in ipairs(with_status("running")) do
+    came_up(id)
+  end
+  if #with_status("loading") == 0 then tell_troubled() end
 end)
 
 -- A file that changed on the disk is read again when the user comes back to
