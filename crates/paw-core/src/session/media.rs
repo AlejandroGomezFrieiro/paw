@@ -296,6 +296,7 @@ impl Session {
     /// (the decoded sound, its waveform, the versions of its stretched
     /// clips) is made again, and the next flush builds them again.
     pub(super) fn play_new_files(&mut self, files: &[PathBuf]) {
+        self.repeats.forget();
         for path in files {
             self.sounds.audio.forget(path);
         }

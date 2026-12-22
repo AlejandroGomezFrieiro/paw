@@ -17,6 +17,7 @@ pub(crate) struct SpanKey {
     end: Option<u64>,
     tail: u64,
     sample_rate: Option<u32>,
+    sleep: Option<bool>,
     parts: Vec<Id>,
     tap: Option<Tap>,
     master: bool,
@@ -33,6 +34,7 @@ impl From<&RenderOpts> for SpanKey {
             end: opts.end.map(f64::to_bits),
             tail: opts.tail.to_bits(),
             sample_rate: opts.sample_rate,
+            sleep: opts.sleep,
             parts: opts.parts.clone(),
             tap: opts.tap,
             master: opts.master,
@@ -44,35 +46,56 @@ impl From<&RenderOpts> for SpanKey {
     }
 }
 
+/// What of the project a render plays, beside its options: the count of
+/// changes of the project, and a hash of the states that its plugins gave
+/// last. A state that a person set in the window of a plugin is no change
+/// of the project.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Played {
+    pub(crate) changes: u64,
+    pub(crate) states: u64,
+}
+
 /// The sound of each part, by its id.
 type Sounds = Vec<(Id, String)>;
 
 /// The sound of the parts in the last render of each key since the last
-/// change of the project: an export of stems renders many keys in a row.
+/// change of what the renders play: an export of stems renders many keys
+/// in a row.
 #[derive(Default)]
 pub(crate) struct Repeats {
     running: Option<SpanKey>,
-    /// The count of changes of the project that `last` is of.
-    changes: u64,
+    /// What the renders of `last` played.
+    played: Played,
     last: Vec<(SpanKey, Sounds)>,
 }
 
 impl Repeats {
-    /// A render of a file with the key `key` starts, of the project at the
-    /// count `changes` of its changes.
-    pub(crate) fn start(&mut self, changes: u64, key: SpanKey) {
-        if self.changes != changes {
+    /// A render of a file with the key `key` starts, and plays `played`.
+    pub(crate) fn start(&mut self, played: Played, key: SpanKey) {
+        if self.played != played {
             self.last.clear();
-            self.changes = changes;
+            self.played = played;
         }
         self.running = Some(key);
     }
 
+    /// What a render plays changed, and the project does not tell it: a
+    /// file was read again, a device got data or started again, another
+    /// project opened. The renders before, and one that runs, are not
+    /// compared with the next one.
+    pub(crate) fn forget(&mut self) {
+        self.running = None;
+        self.last.clear();
+    }
+
     /// The render that ran ended with the result `info`, or failed (None).
     /// Gives the parts whose sound differs from the render before of the
-    /// same key, and keeps the sound of this one.
-    pub(crate) fn end(&mut self, info: Option<&Value>) -> Vec<Id> {
-        let (Some(key), Some(info)) = (self.running.take(), info) else {
+    /// same key, and keeps the sound of this one. When the project, now at
+    /// the count `changes`, changed since the start of the render, it gives
+    /// none.
+    pub(crate) fn end(&mut self, info: Option<&Value>, changes: u64) -> Vec<Id> {
+        let (Some(key), Some(info)) = (self.running.take(), info.filter(|_| changes == self.played.changes)) else {
             return Vec::new();
         };
         let sounds = sounds_of(info);
@@ -110,23 +133,27 @@ mod tests {
     fn a_part_did_not_repeat_only_against_a_render_of_the_same_sound_with_no_change_between() {
         let mix = || RenderOpts { end: Some(4.0), ..Default::default() };
         let stem = |part| RenderOpts { parts: vec![part], ..mix() };
-        let rows: [(&str, u64, RenderOpts, &str, &[Id]); 10] = [
-            ("the first mix", 1, mix(), "a", &[]),
-            ("the first stem", 1, stem(7), "b", &[]),
-            ("a stem of another part", 1, stem(8), "c", &[]),
-            ("the mix after the stems, the same", 1, mix(), "a", &[]),
-            ("the stem again, which differs", 1, stem(7), "d", &[7]),
-            ("the stem before its fader", 1, RenderOpts { tap: Some(Tap::Pre), ..stem(7) }, "e", &[]),
-            ("the stem without its returns", 1, RenderOpts { returns: Returns::Own, ..stem(7) }, "f", &[]),
-            ("the mix without the master", 1, RenderOpts { master: false, ..mix() }, "g", &[]),
-            ("the mix with a longer tail", 1, RenderOpts { tail: 9.0, ..mix() }, "h", &[]),
-            ("the mix after a change of the project", 2, mix(), "i", &[]),
+        let played = |changes, states| Played { changes, states };
+        let rows: [(&str, Played, RenderOpts, &str, &[Id]); 13] = [
+            ("the first mix", played(1, 0), mix(), "a", &[]),
+            ("the first stem", played(1, 0), stem(7), "b", &[]),
+            ("a stem of another part", played(1, 0), stem(8), "c", &[]),
+            ("the mix after the stems, the same", played(1, 0), mix(), "a", &[]),
+            ("the stem again, which differs", played(1, 0), stem(7), "d", &[7]),
+            ("the stem before its fader", played(1, 0), RenderOpts { tap: Some(Tap::Pre), ..stem(7) }, "e", &[]),
+            ("the stem without its returns", played(1, 0), RenderOpts { returns: Returns::Own, ..stem(7) }, "f", &[]),
+            ("the mix without the master", played(1, 0), RenderOpts { master: false, ..mix() }, "g", &[]),
+            ("the mix with a longer tail", played(1, 0), RenderOpts { tail: 9.0, ..mix() }, "h", &[]),
+            ("the mix at another rate", played(1, 0), RenderOpts { sample_rate: Some(44_100), ..mix() }, "i", &[]),
+            ("the mix with no sleep", played(1, 0), RenderOpts { sleep: Some(false), ..mix() }, "j", &[]),
+            ("the mix after a change of the project", played(2, 0), mix(), "k", &[]),
+            ("the mix after a new state of a plugin", played(2, 1), mix(), "l", &[]),
         ];
         let mut repeats = Repeats::default();
-        for (what, changes, opts, sound, changed) in rows {
-            repeats.start(changes, SpanKey::from(&opts));
+        for (what, played, opts, sound, changed) in rows {
+            repeats.start(played, SpanKey::from(&opts));
             let info = json!({ "parts": [{ "id": 7, "sound": sound }] });
-            assert_eq!(repeats.end(Some(&info)), changed, "{what}");
+            assert_eq!(repeats.end(Some(&info), played.changes), changed, "{what}");
         }
     }
 }
