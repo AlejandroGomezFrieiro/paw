@@ -698,7 +698,7 @@ isn't ready in time, stops the render before it writes anything. A plugin
 that plays without some of its files stops it too, for example a
 [sampler](../../extensions/sampler/README.md) whose instrument names a
 sample that isn't there. paw learns it only from a plugin that answers
-[`paw.missing`](attachments.md#the-calls-of-paw), and it doesn't ask a
+[`missing-files`](attachments.md#the-calls-of-paw), and it doesn't ask a
 bypassed device.
 
 The message names the first one and counts the others, for example `render

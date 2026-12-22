@@ -1346,6 +1346,11 @@ pub mod method {
     pub const PROPERTIES: &str = "properties";
     /// Set an LV2 property: `{ "property": uri, "value": value }`.
     pub const PROPERTY_SET: &str = "property.set";
+    /// The files that the plugin plays without, as JSON
+    /// ([`MissingFiles`](super::MissingFiles)), or `null` when it has them
+    /// all. A render asks each plugin that it plays: one that does not know
+    /// the method lacks nothing that paw can see.
+    pub const MISSING_FILES: &str = "missing-files";
 }
 
 /// The call that asks a device for the files it keeps beside its state in
@@ -1362,11 +1367,6 @@ pub const CLIPS: &str = "paw.clips";
 /// that it shows later (an ARA analysis): `1` when it does. A device that
 /// does not know the method works on nothing that paw can see.
 pub const BUSY: &str = "paw.busy";
-/// The call that asks a plugin made for a render which of its files it
-/// plays without: JSON as [`MissingFiles`], or `null` when it has them all.
-/// A plugin that does not know the method lacks nothing that paw can see.
-pub const MISSING: &str = "paw.missing";
-
 /// The files that a device plays without: the rest of it sounds.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct MissingFiles {
@@ -1375,9 +1375,9 @@ pub struct MissingFiles {
     pub why: String,
 }
 
-/// Ask a device for the files that it plays without, by [`MISSING`].
+/// Ask a device for the files that it plays without, by [`method::MISSING_FILES`].
 pub fn missing_files(controller: &mut dyn Controller) -> Option<MissingFiles> {
-    let answer = controller.call(MISSING, &[]).ok()?;
+    let answer = controller.call(method::MISSING_FILES, &[]).ok()?;
     let files: Option<MissingFiles> = serde_json::from_slice(&answer).ok()?;
     files.filter(|files| files.count > 0)
 }

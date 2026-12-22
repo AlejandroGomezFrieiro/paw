@@ -237,7 +237,7 @@ mod tests {
             Ok(())
         }
         fn call(&mut self, method: &str, _data: &[u8]) -> Result<Vec<u8>> {
-            anyhow::ensure!(method == "paw.missing", "no method {method}");
+            anyhow::ensure!(method == "missing-files", "no method {method}");
             Ok(br#"{ "count": 2, "file": "/lib/x.wav", "why": "/lib/x.wav: No such file" }"#.to_vec())
         }
     }

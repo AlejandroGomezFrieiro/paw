@@ -283,17 +283,17 @@ fn an_instrument_plays_without_the_files_that_are_gone_and_tells_which() {
     std::fs::remove_file(dir.join("e660.wav")).unwrap();
     let p = Plugin::new();
     assert!(p.load(&main), "one missing sample does not stop the rest");
-    let told = answer(&p, c"paw.missing");
+    let told = answer(&p, c"missing-files");
     assert_eq!((told["count"].as_u64(), told["file"].as_str()), (Some(1), dir.join("e660.wav").to_str()));
     assert!(told["why"].as_str().unwrap().contains("e660.wav: No such file"), "{told}");
     assert_eq!(answer(&p, c"describe")["range"], serde_json::json!([0, 59]), "the other region plays");
 
     std::fs::remove_file(dir.join("low.sfzh")).unwrap();
     assert!(p.load(&main));
-    assert_eq!(answer(&p, c"paw.missing")["count"], 2, "an #include that is gone counts");
+    assert_eq!(answer(&p, c"missing-files")["count"], 2, "an #include that is gone counts");
 
     assert!(p.load(&dir.join("rr.sfz")));
-    assert_eq!(answer(&p, c"paw.missing"), serde_json::Value::Null, "an instrument with all its files");
+    assert_eq!(answer(&p, c"missing-files"), serde_json::Value::Null, "an instrument with all its files");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

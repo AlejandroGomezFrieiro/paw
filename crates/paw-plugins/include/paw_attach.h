@@ -76,6 +76,8 @@ enum {
  *   paw.busy        "1" while the plugin works on something that it shows
  *                   later (an analysis), else "0". The stepped engine of the
  *                   tests waits for it.
+ *   missing-files   The files that the plugin plays without, as JSON, or
+ *                   `null`. A render asks. A CLAP plugin can answer it too.
  */
 
 typedef struct paw_attachment {

@@ -56,7 +56,7 @@ pub fn instrument(inst: &Instrument) -> Value {
     })
 }
 
-/// The files that the instrument plays without, as `paw.missing` answers:
+/// The files that the instrument plays without, as `missing-files` answers:
 /// `{ count, file, why }` with the first of them, or null.
 pub fn missing(inst: &Instrument) -> Value {
     let Some(first) = inst.missing.first() else { return Value::Null };

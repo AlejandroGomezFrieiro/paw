@@ -46,7 +46,7 @@ pub const PAW_EXT_CALL: &CStr = c"dev.paw.call/1";
 
 /// The method that paw asks each plugin of a render: the files that it
 /// plays without, as `{ count, file, why }`, or null.
-pub const PAW_MISSING: &str = "paw.missing";
+pub const MISSING_FILES: &str = "missing-files";
 
 #[repr(C)]
 pub struct paw_plugin_call {
@@ -833,7 +833,7 @@ unsafe extern "C" fn call(
             let found = p.refresh().map(|r| serde_json::json!({ "changed": r.changed, "file": r.first, "error": r.error }));
             (true, serde_json::Value::from(found).to_string())
         }
-        PAW_MISSING => {
+        MISSING_FILES => {
             let program = p.main().program.as_deref();
             (true, program.map_or(serde_json::Value::Null, |program| describe::missing(&program.instrument)).to_string())
         }

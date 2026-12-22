@@ -163,7 +163,7 @@ tells nothing, the articulation gets a custom code (classifications 1A to 1F, in
 `paw.api.device_call(device, "refresh")` reads the instrument again when one
 of its files changed on the disk. It returns null when none changed, else
 `{ changed, file, error }`, where `error` is why the changed instrument is not
-played. The plugin also answers `paw.missing` with the field `missing`.
+played. The plugin also answers `missing-files` with the field `missing`.
 
 `delay_ms` is how late the attack comes in the samples. The player measures it once for each sample, at the load, from the start of
 the region (after its `offset`) to the first frame at a tenth
