@@ -166,9 +166,7 @@ test("grammar: a mark set in an insert does not take the name of the insert: u n
     T.input(typed)
     T.input("u")
     local said = T.last_message()
-    if not said:find("added 3 notes to tune", 1, true) then
-      lost[#lost + 1] = typed .. " gives " .. said
-    end
+    if not said:find("added 3 notes to tune", 1, true) then lost[#lost + 1] = typed .. " gives " .. said end
   end
   eq(table.concat(lost, "; "), "", "the notes are named")
 end)
