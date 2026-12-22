@@ -695,7 +695,10 @@ function M.compass(part: integer): {integer}
     if ok and found == nil then
       -- This source does not know the part.
     elseif
-      ok and type(found) == "table" and type(found[1]) == "number" and type(found[2]) == "number"
+      ok
+      and type(found) == "table"
+      and type(found[1]) == "number"
+      and type(found[2]) == "number"
       and found[1] <= found[2]
     then
       return found

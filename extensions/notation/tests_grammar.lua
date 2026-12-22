@@ -133,7 +133,11 @@ end)
 test("grammar: the end of an insert says what it changed, in the words of u", function()
   local rows = {
     { keys = "i=8cd<Esc>", words = "added 2 notes to tune" },
-    { notes = { { pitch = 60, start = 0, length = 4 } }, keys = "li=4e<Esc>", words = "added 1 note and changed 1 in tune" },
+    {
+      notes = { { pitch = 60, start = 0, length = 4 } },
+      keys = "li=4e<Esc>",
+      words = "added 1 note and changed 1 in tune",
+    },
   }
   for _, row in ipairs(rows) do
     local _, clip = song()

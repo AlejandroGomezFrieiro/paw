@@ -1376,7 +1376,6 @@ local function lines_show_waiting(mode_before: Mode, hint_up: boolean): boolean
   return true
 end
 
-
 --- Set the automatic marks `first` and `last` (`[` and `]`, `<` and `>`)
 --- to beats `c0` and `c1`, in a view whose columns are beats of the
 --- timeline. The project does not keep them.

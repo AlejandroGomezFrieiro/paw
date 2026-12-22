@@ -87,7 +87,8 @@ end)
 
 test("an insert and its u name the notes it added, changed and removed, as one total over the clips", function()
   local riff = { { pitch = 60, start = 0, length = 3 }, { pitch = 60, start = 4, length = 1 } }
-  local two = { { name = "a", start = 0, length = 8, notes = riff }, { name = "b", start = 8, length = 8, notes = riff } }
+  local two =
+    { { name = "a", start = 0, length = 8, notes = riff }, { name = "b", start = 8, length = 8, notes = riff } }
   local alone = { { name = "a", start = 0, length = 8, notes = riff } }
   local rows = {
     { alone, "cc=4c<Esc><Esc>", "change: changed 1 note and removed 1 in a" },
