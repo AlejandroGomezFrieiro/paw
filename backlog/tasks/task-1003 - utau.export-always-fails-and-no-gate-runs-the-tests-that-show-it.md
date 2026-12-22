@@ -1,9 +1,10 @@
 ---
 id: TASK-1003
 title: ':utau.export always fails, and no gate runs the tests that show it'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22T08:33:00Z'
+updated_date: '2026-12-22T10:29:00Z'
 labels:
   - agent:worker
 milestone: m-28
