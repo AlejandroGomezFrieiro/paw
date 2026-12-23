@@ -242,6 +242,7 @@ pub(super) fn receive(stream: &mut UnixStream) -> std::io::Result<Result<Vec<u8>
 /// as null, and the DAW reads that as 0.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "each is a field of the wire, and they do not depend on each other")]
 pub(super) struct Hello {
     #[serde(deserialize_with = "params_null_as_zero")]
     pub(super) params: Vec<ParamInfo>,
