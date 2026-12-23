@@ -62,7 +62,8 @@ The text that you type filters the list. The best match is at the top and select
 | `PageUp` `PageDown` | Move a page. |
 | `Enter` | Chooses. |
 | `Esc` | Cancels. |
-| `Backspace`, `Ctrl-w` | Delete a character, a word. |
+| `Backspace` | Deletes a character. |
+| `Ctrl-w`, `Alt-Backspace` | Deletes a word. |
 | `Ctrl-u` | Clears the text. |
 
 The bottom of a picker lists its own keys. If the picker has a preview, a pane on the right shows more about the selected line, e.g., the notes of a clip as a small piano roll with the chosen note drawn `▓`, the waveform of an audio clip, a help page, or the comment of a function.

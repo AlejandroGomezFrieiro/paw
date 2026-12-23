@@ -591,6 +591,7 @@ local record contracts
     moved: function(self: View, buf: Buf, ctx: RenderContext): boolean
     operator_shown: function(self: View): boolean
     on_key: function(self: View, key: string): boolean
+    takes_alt: function(self: View, key: string): boolean
     on_mouse: function(self: View, e: MouseEvent): boolean
     on_box: function(self: View, id: integer, e: MouseEvent)
     animate: function(self: View, ctx: SurfaceContext): {types.SceneNode}
@@ -785,6 +786,7 @@ local record contracts
     create: function(target: string, buf: LayoutBuffer): {string: string | number | boolean}, string
     render: function(win: Window, buf: Buf, ctx?: RenderContext)
     on_key: function(win: Window, key: string): boolean
+    takes_alt: function(win: Window, key: string): boolean
     on_mouse: function(win: Window, e: MouseEvent): boolean
     title: function(buf: LayoutBuffer): string
     bufname: function(target: string, buf: LayoutBuffer): string

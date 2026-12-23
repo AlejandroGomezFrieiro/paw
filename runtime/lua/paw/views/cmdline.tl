@@ -360,6 +360,7 @@ function M.open(opts: UiModule.InputOptions, on_submit: function(text: string))
     preview(start)
   end
   active.grab = paw.ui.grab(on_key, function() finish(false) end)
+  active.grab.takes_alt = function(key: string): boolean return key == "<A-BS>" end
   paw.keymap.set_mode("c")
 end
 

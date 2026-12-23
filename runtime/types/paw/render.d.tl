@@ -38,6 +38,7 @@ local record Options
   background: boolean
   format: string | boolean
   quiet: boolean
+  internal: boolean
 end
 local record Batch
   index: integer
@@ -150,7 +151,9 @@ local record M
   source: function(what: Source): Made
   tags: function(set?: types.RenderTags): types.RenderTags
   status: function(): Status
+  asked_for: function(): {string}
   cancel: function(): boolean
+  cancel_asked_for: function(): boolean
   clip_words: function(info: types.RenderResult): string
   default_path: function(): string
 end

@@ -692,6 +692,115 @@ test("a file kept as paw has it is written over by the next save, and a later ch
   eq(T.read_file(path), outside, "and stays")
 end)
 
+for _, key in ipairs({ "<Esc>", "<C-c>", "j", "<A-:>w<CR>", ":w<CR>" }) do
+  test("a key that is no answer to the question about changed files decides nothing: " .. key, function()
+    local _, path, outside = changed_unseen("undecided")
+    wait_for_change()
+    T.input("j")
+    eq(prompt():match("^1 file changed outside paw") ~= nil, true, "the question shows")
+    local mark = T.message_mark()
+    T.expect_error("nothing is saved")
+    T.input(key, { one_turn = true })
+    eq(
+      said(mark, "nothing is decided: 1 file changed outside paw (parts/Bass/devices.chain). No save writes over them"),
+      1,
+      "it says that nothing is decided"
+    )
+    T.input("j")
+    T.input("k")
+    eq(prompt(), "", "the question does not come back with each key")
+    mark = T.message_mark()
+    T.input(":w<CR>")
+    eq(said(mark, REFUSED), 1, "the next save is refused, with the ways out")
+    eq(T.read_file(path), outside, "the version from outside stays")
+  end)
+end
+
+test(
+  "the question about changed files that got no answer shows again at the focus and when another file changes",
+  function()
+    local dir = changed_unseen("again")
+    local asks = "^1 file changed outside paw"
+    local focus = { { kind = "focus_gained" } }
+    wait_for_change()
+    T.input(focus)
+    eq(prompt():match(asks) ~= nil, true, "asked at the focus")
+    T.input("<Esc>")
+    eq(prompt(), "", "closed, also for the change that waited for the next key to ask")
+    T.input(focus)
+    eq(prompt():match(asks) ~= nil, true, "asked again at the next focus")
+    T.input("<Esc>")
+    local other = dir .. "/parts/Keys/devices.chain"
+    save_outside(other, with_gain(T.read_file(other), -12))
+    T.advance(1000)
+    T.input("j")
+    eq(prompt():match("^2 files changed outside paw") ~= nil, true, "asked about the files when another one changes")
+  end
+)
+
+test("n to the question says that a save leaves the files of a part that is left out", function()
+  song()
+  local dir = folder("left-out")
+  paw.project.save(dir)
+  local broken, line = dir .. "/parts/Bass/part.json", dir .. "/parts/Keys/devices.chain"
+  local whole = T.read_file(broken)
+  T.write_file(broken, whole:sub(1, #whole / 2))
+  paw.project.load(dir, { without_broken = true })
+  eq(#paw.parts(), 1, "Bass is left out")
+  T.advance(1000)
+  for _, case in ipairs({
+    { files = { broken }, want = "leaves them alone" },
+    {
+      files = { broken, line },
+      want = "writes over parts/Keys/devices.chain, leaves parts/Bass/part.json alone",
+    },
+  }) do
+    for _, file in ipairs(case.files) do
+      save_outside(file, file == broken and whole or with_gain(T.read_file(file), -12))
+    end
+    T.advance(1000)
+    eq(#api.project_changed_files(), #case.files, "the changes are seen")
+    T.input("j")
+    local mark = T.message_mark()
+    T.input("<Esc>")
+    local undecided = T.messages_since(mark)[1].text
+    local writes = #case.files > 1 and ", `:wa!` writes paw's version over parts/Keys/devices.chain" or ""
+    eq(undecided:match("No save writes over them: (.*)%. paw asks"), "`:e!` reads them" .. writes, undecided)
+    T.input({ { kind = "focus_gained" } })
+    mark = T.message_mark()
+    T.input("n")
+    local last = T.messages_since(mark)[1].text
+    eq(last:match("the next save (.*), `:e!` reads them$"), case.want, last)
+    T.input(":wa<CR>")
+    eq(T.read_file(broken), whole, "the save leaves the file of Bass")
+  end
+end)
+
+test("n to the question says that a save moves the file of a removed clip to unused/", function()
+  local _, bass = song()
+  local dir = folder("removed-clip")
+  paw.project.save(dir)
+  local clip = paw.part(bass):clips()[1]
+  local rel
+  for _, file in ipairs(api.project_files()) do
+    if file.clip == clip.id then rel = file.path end
+  end
+  api.clip_remove(clip.id)
+  api.undo_checkpoint()
+  local outside = T.read_file(dir .. "/" .. rel) .. "\0"
+  T.advance(1000)
+  save_outside(dir .. "/" .. rel, outside)
+  T.advance(1000)
+  T.input("j")
+  local mark = T.message_mark()
+  T.input("n")
+  local last = T.messages_since(mark)[1].text
+  eq(last:match("the next save (.*), `:e!` reads them$"), "moves them to unused/", last)
+  T.input(":w<CR>")
+  eq(T.exists(dir .. "/" .. rel), false, "the file left its place")
+  eq(T.read_file(dir .. "/unused/" .. rel), outside, "and is in unused/ as the other program left it")
+end)
+
 test("with on_external_change keep a save writes over a change that paw has not seen, and says so", function()
   local _, path, outside = changed_unseen("option")
   paw.opt.on_external_change = "keep"

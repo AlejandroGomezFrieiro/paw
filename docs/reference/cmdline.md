@@ -21,6 +21,7 @@ While you type a command, a list above the command line shows what the line can 
 | `Shift-Tab`, `Ctrl-p` | Puts the previous item in the line. |
 | `Enter` | Runs the line. On a directory, it opens the directory in the list. |
 | `Up`, `Down` | The lines typed before. |
+| `Ctrl-w`, `Alt-Backspace` | Deletes the word before the cursor. |
 | `Ctrl-f` | Opens the [command-line window](#the-command-line-window), with the text typed so far on its last line. |
 | `Esc` | Closes the command line. |
 

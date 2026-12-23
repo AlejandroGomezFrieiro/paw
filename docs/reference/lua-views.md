@@ -33,6 +33,7 @@ A view has the same fields in both frontends, and the graphical window shows a v
 | `operator_shown(self)` | true when the view draws something else while an operator such as `d` waits for its motion. Without it, paw draws only the status line and the command line after the operator key. |
 | `mode_name(self)` | in insert mode, the name of the kind of insert mode that the view is in, such as `"STEP"`, and a short name for a screen under 80 columns, such as `"STP"`. The mode pill of the status line shows it in place of `INSERT`. Give nil for plain insert mode. Each seat has its own, so read the state of the seat that has the keys. When the variant changes, also draw again (`paw.frontend.refresh()` or `paw.api.ui_redraw()`), because the state that the graphical window gets is made again only after a redraw, a key or an edit. If the function fails, the pill shows `INSERT` and paw gives a warning once |
 | `on_key(self, key)` | gets the keys that have no mapping |
+| `takes_alt(self, key)` | true when `on_key` takes the Alt key `key`, such as `<A-d>`. Without it, the view gets `<Esc>` and then the key without Alt (see [The key rule](key-rule.md#an-alt-key-with-no-mapping)) |
 | `on_mouse(self, event)` | gets the pointer (see [The pointer](#the-pointer)) |
 | `gestures` | functions for the hit regions of roles (see [Roles](#roles)) |
 | `grid` | the cursor of the view (see [Commands, keys and options](lua-commands.md#a-grid-for-a-view)) |
@@ -332,6 +333,7 @@ paw.buftype("notes", {
     canvas:text(0, 0, ctx.buf.state.text, ctx.focused and "Title" or "Normal")
   end,
   on_key = function(win, key) end,           -- keys with no mapping
+  takes_alt = function(win, key) end,        -- true for an Alt key that on_key takes
   on_mouse = function(win, event) end,
   title = function(buf) return "Notes" end,
   -- For `timebind`: the beat at the left edge, columns per beat, beats shown.

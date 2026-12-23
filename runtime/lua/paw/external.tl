@@ -8,7 +8,9 @@
 --
 --   "ask"     (the default) ask on the command line: reload them, or keep
 --             paw's version, which the next save writes over them. A save
---             before the answer writes nothing (`folder::commit`)
+--             before the answer writes nothing (`folder::commit`). A key
+--             that is no answer decides nothing: paw asks again when it
+--             gets the focus, or when another file changes
 --   "reload"  read them again, as one undo step, when the project has no
 --             change that is not saved; else ask
 --   "keep"    keep paw's version, and say so once: a save writes over them
@@ -63,20 +65,87 @@ function M.reload()
   paw.notify(string.format("read again: %s changed outside paw (%s); `u` goes back", count(paths), names(paths)))
 end
 
+--- The changed files by what the next save of the whole project does with
+--- them once paw's version is kept.
+local record Fates
+  write: {string}
+  unused: {string}
+  leave: {string}
+end
+
+local function fates(): Fates
+  local out: Fates = {write = {}, unused = {}, leave = {}}
+  for _, file in ipairs(api.project_changes()) do
+    local list = file.save == "write" and out.write or file.save == "unused" and out.unused or out.leave
+    list[#list + 1] = file.path
+  end
+  return out
+end
+
+--- What the next save does, in words. The files have their names only when
+--- it does not do the same with all of them.
+local function fate_words(of: Fates): string
+  local groups: {{string, {string}, string}} = {
+    {"writes over ", of.write, ""},
+    {"moves ", of.unused, " to unused/"},
+    {"leaves ", of.leave, " alone"},
+  }
+  local all = #of.write + #of.unused + #of.leave
+  local said: {string} = {}
+  for _, group in ipairs(groups) do
+    local paths = group[2]
+    if #paths > 0 then
+      said[#said + 1] = group[1] .. (#paths == all and "them" or names(paths)) .. group[3]
+    end
+  end
+  return table.concat(said, ", ")
+end
+
 --- Keep paw's version of the project.
 function M.keep()
   local paths = api.project_changed_files()
+  local next_save = fate_words(fates())
   api.project_keep_changes()
   paw.notify(
     string.format(
-      "kept paw's version: %s changed outside paw (%s); the next save writes over them, `:e!` reads them",
+      "kept paw's version: %s changed outside paw (%s); the next save %s, `:e!` reads them",
       count(paths),
-      names(paths)
+      names(paths),
+      next_save
     )
   )
 end
 
 local asking = false
+
+--- The changed files that the last question named and that did not change
+--- since: paw does not ask about them again until it gets the focus.
+local asked: {string: boolean} = {}
+
+--- Say that the question got no answer, and what that means.
+local function undecided()
+  local paths = api.project_changed_files()
+  if #paths == 0 then
+    return
+  end
+  local of = fates()
+  local ways = "`:e!` reads them"
+  if #of.write > 0 then
+    ways = ways .. ", `:wa!` writes paw's version" .. (#of.write < #paths and " over " .. names(of.write) or "")
+  end
+  if #of.unused > 0 then
+    ways = ways .. ", a save moves " .. (#of.unused < #paths and names(of.unused) or "them") .. " to unused/"
+  end
+  paw.notify(
+    string.format(
+      "nothing is decided: %s changed outside paw (%s). No save writes over them: %s. paw asks again when you come back to it",
+      count(paths),
+      names(paths),
+      ways
+    ),
+    "warn"
+  )
+end
 
 --- True if paw asks now what to do with the changes.
 function M.asking(): boolean
@@ -86,8 +155,11 @@ end
 --- Act on the changes as the option says: called when paw gets the focus,
 --- or after the next key.
 function M.act()
-  local paths = api.project_changed_files()
-  if #paths == 0 or asking then
+  local news = false
+  for _, path in ipairs(api.project_changed_files()) do
+    news = news or not asked[path]
+  end
+  if not news or asking then
     return
   end
   local how = opt.on_external_change
@@ -104,6 +176,10 @@ function M.act()
     function(): string
       paw.flush()
       local left = api.project_changed_files()
+      asked = {}
+      for _, path in ipairs(left) do
+        asked[path] = true
+      end
       asking = #left > 0
       return asking and string.format("%s changed outside paw (%s): read again?", count(left), names(left)) or nil
     end,
@@ -112,8 +188,10 @@ function M.act()
       asking = false
       if key == "y" then
         M.reload()
-      else
+      elseif key == "n" then
         M.keep()
+      else
+        undecided()
       end
     end
   )
@@ -141,12 +219,23 @@ end
 
 -- Coming back to paw is the focus that the terminal (mode 1004) or the
 -- window reports. A terminal that does not report it has the next key.
-events.on(kernel.files_changed, function() paw.keymap.on_next_key(M.act) end)
+events.on(
+  kernel.files_changed,
+  function(changed: kernel.FilesChanged)
+    for _, path in ipairs(changed.paths) do
+      asked[path] = nil
+    end
+    paw.keymap.on_next_key(M.act)
+  end
+)
 events.on(kernel.project_saved, written_over)
 events.on(
   paw.ui.desktop_focus,
   function(event: UiModule.DesktopFocus)
     if event.focused then
+      if not asking then
+        asked = {}
+      end
       M.act()
     end
   end

@@ -1798,6 +1798,10 @@ function M.buftype<B is contracts.Buftype>(name: string, def: B): B
         return def.on_key(win, key)
       end
     end,
+    takes_alt = function(_: View, key: string): boolean
+      local win = win_of()
+      return win ~= nil and def.takes_alt ~= nil and def.takes_alt(win, key)
+    end,
     on_mouse = function(_: View, event: contracts.MouseEvent): boolean
       local win = event.win and M.get(event.win) or win_of()
       if win and def.on_mouse then

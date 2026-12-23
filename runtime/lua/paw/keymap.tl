@@ -2199,8 +2199,7 @@ local function dead_end()
 end
 
 -- A key that no mapping starts with: the view's own `on_key` in normal
--- mode, or a word on what went wrong. An Alt key that nothing takes in
--- normal mode gets a word too.
+-- mode, or a word on what went wrong.
 local function unmapped(key: string)
   local mode = M.mode
   if mode == "o" then
@@ -2216,8 +2215,8 @@ local function unmapped(key: string)
   end
   if key == "<Esc>" then
     M.escape_hint()
-  elseif not (view and view.on_key and view:on_key(key)) and vim_key(key):match("^<[^>]*A%-") then
-    paw.notify(M.human({key}) .. " is not mapped in normal mode", "warn")
+  elseif view and view.on_key then
+    view:on_key(key)
   end
 end
 
@@ -2445,13 +2444,54 @@ local function ask_unasked_frame(only_waits_now: boolean)
   end
 end
 
---- Handle one key as if the user typed it. The kernel calls this. Scripts use `feed`.
-function M.dispatch(key: string)
-  local outer = depth == 0
-  if outer then
-    M.take_done()
-    adopt_typing()
+--- The key of an Alt key without its Alt: `:` for `<A-:>`, `<C-x>` for
+--- `<C-A-x>`. Nil for a key with no Alt.
+local function without_alt(key: string): string
+  local inner = vim_key(key):match("^<(.+)>$")
+  local mods, alt = "", false
+  while inner and inner:match("^%u%-.") do
+    if inner:sub(1, 1) == "A" then
+      alt = true
+    else
+      mods = mods .. inner:sub(1, 2)
+    end
+    inner = inner:sub(3)
   end
+  if not alt then
+    return nil
+  end
+  local named = mods ~= "" or inner:match("^%w%w+$") ~= nil
+  return named and "<" .. mods .. inner .. ">" or inner
+end
+
+--- Whether the reader of the next key takes the Alt key `key` as it is: a
+--- mapping of the mode, alone or after the keys that wait, or a view that
+--- says so (`view.takes_alt`). A prompt takes `<A-BS>`. A question, a menu
+--- and a command that waits for one more key take none.
+local function takes_alt(key: string): boolean
+  local grab = paw.ui.grabbed()
+  if grab then
+    return grab.takes_alt ~= nil and grab.takes_alt(key)
+  end
+  local view = paw.ui.views:get(paw.ui.focused)
+  if view and view.takes_alt and (view.modal or M.mode == "n") and view:takes_alt(key) then
+    return true
+  end
+  if view and view.modal or awaiting then
+    return false
+  end
+  for _, seq in ipairs({table.concat(pending) .. key, key}) do
+    local map, longer = lookup(seq)
+    if map or longer then
+      return true
+    end
+  end
+  return false
+end
+
+--- Handle one key that is as the user means it (see `dispatch`).
+local function press(key: string)
+  local outer = depth == 0
   -- What the frame after a key that only waits must draw: what the screen
   -- showed and was asked for before it (`lines_show_waiting`).
   local redraws, mode_before = api.ui_redraws(), M.mode
@@ -2520,6 +2560,23 @@ function M.dispatch(key: string)
     selection.follow()
   end
   finish_command()
+end
+
+--- Handle one key as if the user typed it. The kernel calls this. Scripts use `feed`.
+--- A terminal sends Escape and a key typed fast after it as one Alt key.
+--- So an Alt key that nothing takes is those two keys, in each mode and in
+--- each frontend: `<Esc>:w` runs `:w` however fast it is typed.
+function M.dispatch(key: string)
+  if depth == 0 then
+    M.take_done()
+    adopt_typing()
+  end
+  local plain = without_alt(key)
+  if plain and not takes_alt(key) then
+    press("<Esc>")
+    return press(plain)
+  end
+  press(key)
 end
 
 --- Handle `keys`, which a mapping or a macro holds, up to the first one

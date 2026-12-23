@@ -19,6 +19,9 @@ local record M
     --- Runs when paw ends the grab from outside (`cancel_over`), after the
     --- grab left the stack. Nil: the grab only goes.
     cancel: function()
+    --- Whether the grab takes the Alt key `key` as it is. Another Alt key
+    --- comes as `<Esc>` and the key. Nil: it takes none.
+    takes_alt: function(key: string): boolean
     --- The seat whose keys the grab takes.
     seat: integer
     --- Take the grab off the stack of its seat. It does nothing when the
