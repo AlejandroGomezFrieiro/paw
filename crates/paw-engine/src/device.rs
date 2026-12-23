@@ -1492,9 +1492,10 @@ impl Described {
         serde_json::from_slice(answer).unwrap_or_default()
     }
 
-    /// The controllers that move the level of the sound.
+    /// The controllers that scale the level of the sound. One that only
+    /// chooses or crossfades the samples can leave it as it is.
     fn volume_controllers(&self) -> Vec<u8> {
-        let is_level = |word: &String| matches!(word.as_str(), "amplitude" | "volume" | "crossfade" | "choice");
+        let is_level = |word: &String| matches!(word.as_str(), "amplitude" | "volume");
         self.controllers.iter().filter(|controller| controller.moves.iter().any(is_level)).map(|controller| controller.number).collect()
     }
 }
@@ -1525,7 +1526,8 @@ mod tests {
     #[test]
     fn the_volume_controllers_of_a_description_are_those_that_move_the_level() {
         let rows = [
-            (r#"{"controllers":[{"number":1,"moves":["crossfade","cutoff"]},{"number":4,"moves":["pan"]},{"number":20,"moves":["amplitude"]}]}"#, &[1, 20][..]),
+            (r#"{"controllers":[{"number":1,"moves":["crossfade","cutoff"]},{"number":4,"moves":["pan"]},{"number":20,"moves":["amplitude"]},{"number":21,"moves":["volume"]}]}"#, &[20, 21][..]),
+            (r#"{"controllers":[{"number":32,"moves":["choice"]},{"number":64,"moves":["choice","crossfade"]}]}"#, &[]),
             (r#"{"name":"Tuba"}"#, &[]),
             (r#"{"controllers":"all"}"#, &[]),
             ("", &[]),

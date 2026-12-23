@@ -537,6 +537,45 @@ test("articulations: an edit asks the instrument one time, and only for a kind o
   end
 end)
 
+--- The first beat of what `:art.check` puts in the quickfix list.
+local function listed_beats()
+  keys(":art.check<CR>")
+  local beats = {}
+  for i, entry in ipairs(paw.qf.current().entries) do
+    beats[i] = entry.location.selector.time[1]
+  end
+  return beats
+end
+
+test("articulations: :art.check follows a faulty note that moves to another bar", function()
+  local _, clip = described_part('{"name": "Tuba", "range": [40, 70]}', { { pitch = 30, start = 4, length = 1 } })
+  clip.length = 16
+  eq(listed_beats(), { 4 }, "in bar 2")
+  paw.ui.show("pianoroll")
+  paw.ui.focus("pianoroll")
+  local roll = paw.ui.views:get("pianoroll")
+  roll:edit(clip)
+  roll:set(30, 4)
+  paw.opt.note_grid = 0.25
+  keys("i" .. (">"):rep(16) .. "<Esc>")
+  eq(clip:notes()[1].start, 8, "the keys moved the note to bar 3")
+  eq(listed_beats(), { 8 }, "in bar 3")
+end)
+
+test("articulations: the fix of :art.check is for the note that is there now", function()
+  local _, clip = described_part('{"name": "Tuba", "range": [40, 70]}', {
+    { pitch = 30, start = 1, length = 1 },
+    { pitch = 50, start = 2, length = 1 },
+  })
+  eq(listed_beats(), { 1 })
+  clip:set_notes({ clip:notes()[2] })
+  clip:add_note({ pitch = 30, start = 1, length = 1 })
+  eq(listed_beats(), { 1 })
+  local found = paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })[1]
+  paw.diagnostic.apply(found, found.fixes[1])
+  eq(clip:notes()[1].pitch, 42, "the fix moves the new note into the range")
+end)
+
 test("articulations: an instrument in Lua is asked about a new note when the song stops", function()
   local part, clip = described_part("{}", { { pitch = 60, start = 0, length = 1 } }, SILENT_KEYS)
   keys(":art.check<CR>")

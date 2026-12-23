@@ -299,9 +299,11 @@ paw listens:
   each controller that the instrument
   [tells as a level](attachments.md#the-description).
 - The modulation wheel (CC 1) and the breath (CC 2) turn some instruments
-  down and give others vibrato. For an instrument that tells nothing, paw
-  counts them only when the notes that sounded all had a higher value, or
-  when a held note starts to sound as the controller rises.
+  down and give others vibrato. Unless the instrument tells that they are
+  a level, paw counts them only in two cases. The first is a value lower
+  than at each note that sounded, when at least one of those notes had a
+  value. The second is a held note that starts to sound as the controller
+  rises.
 - A key outside the keys that sounded can be a keyswitch, so paw names it
   only after a silence of 4 seconds. The last notes of a part are named
   sooner when they are long and at most an octave away.

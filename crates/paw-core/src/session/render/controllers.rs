@@ -73,7 +73,7 @@ pub(super) struct Volumes<'a> {
     /// The controllers that turn the sound down.
     levels: Vec<u8>,
     /// The controllers that can do so, each with the least value at which a
-    /// note sounded.
+    /// note sounded: infinite when no such note has a value.
     doubtful: Vec<(u8, f64)>,
 }
 
@@ -103,10 +103,10 @@ impl<'a> Volumes<'a> {
 
     /// How far the doubtful controllers can put a note under a full one at
     /// the most, in dB: only a value under each one at which a note sounded
-    /// can do it.
+    /// can do it, and none can when no such note has a value.
     pub(super) fn doubt_db(&self, reach: Reach) -> f64 {
         let most = |&(number, least): &(u8, f64)| self.controllers.values(number, reach.channel, reach.from, reach.to).filter(|values| values.1 < least);
-        self.doubtful.iter().filter_map(most).map(|values| value_db(values.1)).sum()
+        self.doubtful.iter().filter(|(_, least)| least.is_finite()).filter_map(most).map(|values| value_db(values.1)).sum()
     }
 
     /// How far a doubtful controller that rises in `reach` puts a note under

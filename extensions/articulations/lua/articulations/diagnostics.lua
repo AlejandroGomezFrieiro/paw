@@ -210,7 +210,7 @@ function M.of_instrument(notes, instrument)
   return out
 end
 
---- The diagnostics of one clip.
+--- The diagnostics of one clip, and its notes.
 function M.of_clip(clip_id)
   local c = api.clip_get(clip_id)
   if c.kind ~= "midi" then return {} end
@@ -219,7 +219,7 @@ function M.of_clip(clip_id)
   if not map then
     local notes = api.clip_notes(clip_id)
     local out = instrument and M.of_instrument(notes, instrument) or {}
-    return instrument and instrument.silent and out or add_silent(out, c.part, notes)
+    return instrument and instrument.silent and out or add_silent(out, c.part, notes), notes
   end
   local keys = require("articulations.roll").keyswitch_keys(map)
   local out = {}
@@ -312,7 +312,7 @@ function M.of_clip(clip_id)
       end
     end
   end
-  return out
+  return out, notes
 end
 
 local untold = {}
@@ -370,11 +370,16 @@ end
 local published = {}
 paw.on("project.loaded", function() published = {} end)
 
---- The diagnostics of a clip as one text.
-local function text_of(list)
+--- The diagnostics of a clip as one text, with the id and the time of each
+--- of the `notes` that they name: a diagnostic keeps both.
+local function text_of(list, notes)
   local each = {}
-  for i, d in ipairs(list) do
-    each[i] = table.concat({ d.rule, table.concat(d.notes or {}, ","), d.message }, " ")
+  for _, d in ipairs(list) do
+    each[#each + 1] = d.rule .. " " .. d.message
+    for _, place in ipairs(d.notes or {}) do
+      local note = notes[place]
+      each[#each + 1] = table.concat({ place, note.id, note.start, note.length }, " ")
+    end
   end
   return table.concat(each, "\n")
 end
@@ -391,9 +396,9 @@ function M.check()
       checked[#checked + 1] = part
       for _, c in ipairs(api.clip_list(part)) do
         if c.kind == "midi" then
-          local ok, list = pcall(M.of_clip, c.id)
+          local ok, list, notes = pcall(M.of_clip, c.id)
           if ok and #list > 0 then
-            now[c.id] = text_of(list)
+            now[c.id] = text_of(list, notes)
             found[part] = found[part] or {}
             for _, d in ipairs(list) do
               found[part][d.rule] = (found[part][d.rule] or 0) + 1

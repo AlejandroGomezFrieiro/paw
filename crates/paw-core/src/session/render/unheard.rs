@@ -503,6 +503,18 @@ mod tests {
     }
 
     #[test]
+    fn a_low_wheel_that_starts_after_the_notes_that_sound_does_not_excuse_a_silent_one() {
+        let tempo = TempoMap::constant(120.0, 4, 4);
+        let timing = timing(&tempo, 0.0, 1.5);
+        let sounds = levels(&[(0.0, 0.8, -12.0), (1.0, 1.8, -12.0)], 4.0);
+        for number in [1, 2] {
+            let set = moved(keyed(&[(0.0, 2.0, 60, 0.8), (2.0, 4.0, 64, 0.8), (4.0, 6.0, 62, 0.8)]), number, &[(4.0, 0.1)]);
+            let unheard = Score::of(&set, &timing, false).judge(-12.0, &sounds, &Told::default(), &timing).unheard;
+            assert_eq!(unheard, [[4.0, 6.0]], "CC {number}");
+        }
+    }
+
+    #[test]
     fn a_long_silence_is_no_fault_while_a_controller_swells_the_note() {
         let tempo = TempoMap::constant(120.0, 4, 4);
         let timing = timing(&tempo, 0.0, 8.0);

@@ -609,6 +609,7 @@ fn take_frame(pending: &mut Vec<u8>) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write;
     use super::*;
     use super::super::controller::RemoteController;
     use super::super::device::Link;
@@ -825,5 +826,14 @@ mod tests {
         answer(&mut theirs, Ok(b"saved")).unwrap();
         assert_eq!(host.call("save", b"").unwrap(), b"saved", "a call that is no question skips it too");
         assert!(host.ended.is_none(), "the plugin runs on");
+    }
+
+    #[test]
+    fn an_answer_that_breaks_in_the_middle_ends_the_helper() {
+        let (mut host, HelperEnd { stream: mut theirs, .. }) = joined();
+        theirs.write_all(&[9, 0]).unwrap();
+        theirs.shutdown(std::net::Shutdown::Write).unwrap();
+        assert!(host.question_within("first", b"", QUICK_LIMIT).is_err());
+        assert!(host.ended.is_some(), "what comes after a part of an answer cannot be read");
     }
 }

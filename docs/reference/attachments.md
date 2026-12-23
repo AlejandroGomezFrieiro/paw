@@ -91,10 +91,10 @@ Answer as if the notes play from a fresh start, because a render makes a new dev
 The answer to `describe` is a JSON object. A render reads one field of it, which tells the MIDI controllers that the instrument follows:
 
 ```json
-{ "controllers": [ { "number": 1, "moves": ["crossfade", "cutoff"] } ] }
+{ "controllers": [ { "number": 1, "moves": ["amplitude", "cutoff"] } ] }
 ```
 
-A controller with `amplitude`, `volume`, `crossfade` or `choice` (of the samples that play) in `moves` changes the level, and a note that it keeps soft is not a fault. The sampler answers with more fields, which its [README](../../extensions/sampler/README.md) lists.
+A controller with `amplitude` or `volume` in `moves` scales the level, and a note that it keeps soft is not a fault. Other words, such as `crossfade` or `choice` (of the samples that play), do not excuse a silent note. The sampler answers with more fields, which its [README](../../extensions/sampler/README.md) lists.
 
 ### The clips
 

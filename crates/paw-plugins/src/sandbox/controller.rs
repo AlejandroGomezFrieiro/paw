@@ -151,12 +151,16 @@ impl RemoteController {
         match outcome {
             Ok(Ok(answer)) => Ok(answer),
             Ok(Err(reason)) => bail!("{reason}"),
-            Err(err) => {
-                let why = self.why_after(HelperError::of_io(&err, HelperError::Silent(limit)));
-                self.end(why.clone());
-                bail!("{} stopped: {why}", self.name)
-            }
+            Err(err) => Err(self.broken(&err, limit)),
         }
+    }
+
+    /// End the helper after `err` on its socket: a part of a frame can be
+    /// lost, so nothing after it can be read.
+    fn broken(&mut self, err: &std::io::Error, limit: Duration) -> anyhow::Error {
+        let why = self.why_after(HelperError::of_io(err, HelperError::Silent(limit)));
+        self.end(why.clone());
+        anyhow::anyhow!("{} stopped: {why}", self.name)
     }
 
     /// Whether an answer of the helper can be read within `limit`.
@@ -176,11 +180,11 @@ impl RemoteController {
             bail!("{} has not answered an earlier question yet", self.name);
         }
         self.stream.set_read_timeout(Some(QUICK_LIMIT))?;
-        send(&mut self.stream, &Request::Call { method: method.into(), data })?;
+        send(&mut self.stream, &Request::Call { method: method.into(), data }).map_err(|err| self.broken(&err, QUICK_LIMIT))?;
         self.owed += 1;
         let until = Instant::now() + limit;
         while self.has_answer_within(until.saturating_duration_since(Instant::now())) {
-            let answer = receive(&mut self.stream)?;
+            let answer = receive(&mut self.stream).map_err(|err| self.broken(&err, QUICK_LIMIT))?;
             self.owed -= 1;
             if self.owed == 0 {
                 return answer.map_err(anyhow::Error::msg);
