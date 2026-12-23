@@ -283,5 +283,5 @@ function A.render(o: RenderRequest)
     return paw.notify(string.format("exporting %d files into %s · Esc asks to stop", #plan.renders, stem .. " stems"))
   end
   render.render(stem .. "." .. format, opts)
-  paw.notify("rendering " .. (stem:match("([^/]+)$") or stem) .. "." .. format .. " · Esc cancels")
+  paw.notify("rendering " .. (stem:match("([^/]+)$") or stem) .. "." .. format .. " · Esc asks to stop")
 end

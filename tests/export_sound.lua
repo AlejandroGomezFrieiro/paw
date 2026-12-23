@@ -332,6 +332,67 @@ test(
   end
 )
 
+--- Hold each render that starts until the test ends: its sound is never
+--- ready.
+local function hold_renders()
+  paw.render.provide("test", {
+    pending = function() return { { what = "Pad: 1 phrase", state = "working" } } end,
+  })
+  T.after(function()
+    paw.render.cancel()
+    paw.render.provide("test", nil)
+  end)
+end
+
+for _, case in ipairs({
+  {
+    what = "an export of one file",
+    start = function() keys(":export! mix.wav<CR>") end,
+    question = "Stop the export of renders/mix.wav? y stops it with no file written, n lets it go on",
+    goes_on = "the export goes on",
+    status = "exporting mix.wav getting ready 0/1 · <Esc> asks to stop",
+  },
+  {
+    what = "a render that a script started",
+    start = function(dir) paw.render(dir .. "/renders/mix.wav", { background = true }) end,
+    question = "Stop the render of mix.wav? y stops it with no file written, n lets it go on",
+    goes_on = "the render goes on",
+    status = "rendering mix.wav getting ready 0/1 · <Esc> asks to stop",
+  },
+}) do
+  test("<Esc> asks before it stops " .. case.what, function()
+    local s = song()
+    hold_renders()
+    case.start(s.dir)
+    eq(T.screen(140, 10):find(case.status, 1, true) ~= nil, true, "the status line says so")
+    T.input("<Esc>")
+    eq(T.screen(140, 10):find(case.question, 1, true) ~= nil, true, "it asks: " .. T.screen(140, 10))
+    T.input("n")
+    eq(T.said(case.goes_on), true, "n says so")
+    T.input("<A-:>lua typed_in_export = true<CR>", { one_turn = true })
+    T.after(function() rawset(_G, "typed_in_export", nil) end)
+    eq(rawget(_G, "typed_in_export"), true, "<Esc> and a command run the command")
+    eq(paw.render.status() ~= nil, true, "and what runs goes on")
+    eq(paw.ui.prompt(), nil, "with no question after it")
+    T.input("<Esc>yy", { one_turn = true })
+    eq(paw.render.status() ~= nil, true, "a y typed before the question showed stops nothing")
+    T.input("<A-y>")
+    eq(paw.render.status() ~= nil, true, "nor a y in one Alt key with Escape")
+    T.input("y")
+    eq(paw.render.status(), nil, "y stops it")
+    eq(io.open(s.dir .. "/renders/mix.wav"), nil, "and no file is written")
+  end)
+end
+
+test(":export.cancel stops an export of one file at once", function()
+  song()
+  hold_renders()
+  local before = paw.export.last()
+  keys(":export! mix.wav<CR>")
+  keys(":export.cancel<CR>")
+  eq(exported(before).cancelled, true, "stopped with no question")
+end)
+
 test("<Esc> asks again after its question closes, and the answer after the export ended stops nothing", function()
   song()
   local function asks()

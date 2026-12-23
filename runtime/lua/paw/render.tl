@@ -1066,16 +1066,6 @@ events.on(
     quiet = {}
   end
 )
--- `Esc` in normal mode, with nothing else to cancel, stops a render.
-local escape: events.Event<events.Payload> = events.event("escape")
-events.on(
-  escape,
-  function()
-    if busy() and not M.batch then
-      M.cancel()
-    end
-  end
-)
 
 --- The folder that renders go to when no place is named: `renders/` in
 --- the project's folder, apart from the files of the project; the folder
