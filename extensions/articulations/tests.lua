@@ -492,6 +492,31 @@ test("articulations: an instrument with a wrong answer to silent-notes tells not
   end
 end)
 
+test("articulations: a part is asked by the device that a render asks", function()
+  local rows = {
+    { "one instrument", function() end, 1 },
+    { "an effect before it", function(part) part:add_device("gain", {}, { index = 1 }) end, nil },
+    { "an effect after it", function(part) part:add_device("gain") end, 1 },
+    { "two instruments", function(part) part:add_device("synth") end, nil },
+    { "a second instrument that is off", function(part) part:add_device("synth").bypass = true end, 1 },
+    {
+      "a first instrument that is off",
+      function(part)
+        part:add_device("synth")
+        part:devices()[1].bypass = true
+      end,
+      2,
+    },
+    { "a frozen part", function(part) paw.freeze.freeze(part, { wait = true }) end, nil },
+  }
+  for _, row in ipairs(rows) do
+    local part = described_part("{}", { { pitch = 57, start = 0, length = 1 } }, SILENT_KEYS)
+    row[2](part)
+    T.settle()
+    eq(api.part_instrument(part.id), row[3] and part:devices()[row[3]].id, row[1])
+  end
+end)
+
 --- How many times the device of `part` got `silent-notes`.
 local function asks_of(part) return tonumber(api.device_call(part:devices()[1].id, "asks")) end
 
