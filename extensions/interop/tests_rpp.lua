@@ -67,7 +67,7 @@ test("rpp: the messages name a file in the home folder with a tilde", function()
   paw.formats.import(home .. "/tilde-song.rpp")
   eq(said():match("^opened (%S+):"), "~/tilde-song.rpp", "the import message")
   paw.formats.export(home .. "/tilde-out.rpp")
-  eq(said(), "wrote ~/tilde-out.rpp", "the export message")
+  eq(said():match("^wrote ([^;]+)"), "~/tilde-out.rpp", "the export message")
 end)
 
 test("rpp: tokens, quotes and numbers", function()

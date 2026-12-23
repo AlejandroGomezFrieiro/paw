@@ -144,6 +144,24 @@ return function(T)
     end
   end
 
+  --- The folder of the amp models that `PAW_TEST_NAM_MODELS` names, or nil
+  --- if it names none. A folder without the models is an error.
+  function T.nam_models()
+    local dir = os.getenv("PAW_TEST_NAM_MODELS")
+    if not dir or dir == "" then return nil end
+    local file = io.open(dir .. "/BossLSTM-1x16.nam", "rb")
+    if not file then
+      error(
+        "PAW_TEST_NAM_MODELS has no BossLSTM-1x16.nam: "
+          .. dir
+          .. ". Neural Amp Modeler moved its test models: change the path in flake.nix",
+        0
+      )
+    end
+    file:close()
+    return dir
+  end
+
   --- Run `fn` with the engine's test input on: a sine of 440 Hz at -12 dB,
   --- two channels. The engine starts again after `fn`, also after a failure.
   function T.with_test_input(fn)

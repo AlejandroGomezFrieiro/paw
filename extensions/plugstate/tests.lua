@@ -78,9 +78,15 @@ end)
 
 test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and in the project", function()
   local kind = T.plugin_kind("lv2", "^Neural Amp Modeler$")
-  local models = os.getenv("PAW_TEST_NAM_MODELS")
-  if not kind or not models then return "skipped: Neural Amp Modeler and its models not found" end
+  local source = T.nam_models()
+  if not kind or not source then return "skipped: Neural Amp Modeler and its models not found" end
   load()
+  -- A folder of the test: the folder of the plugin's source gets new files.
+  local models = T.scratch .. "/amp-models"
+  os.execute("mkdir -p '" .. models .. "'")
+  for _, name in ipairs({ "BossLSTM-1x16", "BossLSTM-2x8", "BossWN-feather" }) do
+    T.write_file(models .. "/" .. name .. ".nam", T.read_file(source .. "/" .. name .. ".nam"))
+  end
   local folders = paw.opt.plugstate_folders
   paw.opt.plugstate_folders = models
   T.after(function() paw.opt.plugstate_folders = folders end)
@@ -93,8 +99,8 @@ test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and
   eq(plugstate.adapter_of(amp.id).name, "nam", "the NAM adapter knows the plugin")
   local slot = plugstate.slot(amp.id)
   eq(slot.what, "model", "it holds a model")
-  eq(#plugstate.files(slot), 6, "the six models of the folder")
-  eq(#plugstate.search(slot, "lstm 2x"), 2, "found by words")
+  eq(#plugstate.files(slot), 3, "the models of the folder")
+  eq(#plugstate.search(slot, "lstm 2x"), 1, "found by words")
   local words = require("plugstate.adapters").nam_words(models .. "/BossWN-feather.nam")
   eq(words:find("WaveNet", 1, true) ~= nil, true, "a .nam file says what it is: " .. words)
 
@@ -107,7 +113,7 @@ test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and
   local first = render()
   eq(first.samples ~= dry.samples, true, "the model changes the sound")
   keys("]m")
-  eq(plugstate.slot(amp.id).value, models .. "/BossLSTM-1x24.nam", "]m again, the next one")
+  eq(plugstate.slot(amp.id).value, models .. "/BossLSTM-2x8.nam", "]m again, the next one")
   local second = render()
   eq(second.samples ~= first.samples, true, "another model, another sound")
 
@@ -118,7 +124,7 @@ test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and
 
   keys("\\s")
   keys("]m")
-  settle(amp.id, models .. "/BossLSTM-1x24.nam")
+  settle(amp.id, models .. "/BossLSTM-2x8.nam")
   keys("\\s")
   eq(#plugstate.snapshots(amp.id), 2, "two snapshots kept")
   eq(plugstate.current(amp.id), "B", "named A and B")
@@ -128,7 +134,7 @@ test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and
   eq(plugstate.slot(amp.id).value, models .. "/BossLSTM-1x16.nam", "with its model")
   eq(render().samples, first.samples, "and its sound")
   keys("u")
-  settle(amp.id, models .. "/BossLSTM-1x24.nam")
+  settle(amp.id, models .. "/BossLSTM-2x8.nam")
   eq(plugstate.current(amp.id), "B", "u after a recall: one undo step")
   eq(render().samples, second.samples, "the sound of B again")
 
@@ -144,7 +150,7 @@ test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and
   -- A second edit closes its step before the plugin took the model on:
   -- its undo gives the step of )m, with the model.
   keys("u")
-  settle(amp.id, models .. "/BossLSTM-1x24.nam")
+  settle(amp.id, models .. "/BossLSTM-2x8.nam")
   keys("]m")
   api.undo_checkpoint()
   api.part_set(part.id, { mute = true })
@@ -153,7 +159,7 @@ test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and
   settle(amp.id, third)
   eq(render().samples, fast.samples, "the undo of the next edit keeps the model of ]m")
   keys("u")
-  settle(amp.id, models .. "/BossLSTM-1x24.nam")
+  settle(amp.id, models .. "/BossLSTM-2x8.nam")
 
   -- An undo of ]m before the plugin took its model on, then a file that
   -- sets the state at once: the model of ]m does not come back after it,
@@ -166,20 +172,20 @@ test("plugstate: an amp model is chosen with keys, undone, kept in snapshots and
   local plays = render()
   eq(plays.samples ~= second.samples, true, "the file plays")
   keys("u")
-  settle(amp.id, models .. "/BossLSTM-1x24.nam")
+  settle(amp.id, models .. "/BossLSTM-2x8.nam")
   keys("<C-r>")
   settle(amp.id, feather)
   eq(render().samples, plays.samples, "a redo gives the file back")
   keys("u")
-  settle(amp.id, models .. "/BossLSTM-1x24.nam")
+  settle(amp.id, models .. "/BossLSTM-2x8.nam")
 
   local path = paw.project.save(T.scratch .. "/plugstate")
   fresh()
   paw.project.load(path)
   local loaded = paw.parts()[1]:devices()[2]
-  settle(loaded.id, models .. "/BossLSTM-1x24.nam")
+  settle(loaded.id, models .. "/BossLSTM-2x8.nam")
   eq(#plugstate.snapshots(loaded.id), 2, "the snapshots are in the project")
-  eq(plugstate.slot(loaded.id).value, models .. "/BossLSTM-1x24.nam", "the model comes back")
+  eq(plugstate.slot(loaded.id).value, models .. "/BossLSTM-2x8.nam", "the model comes back")
   eq(render().samples, second.samples, "and sounds the same")
 
   -- The same model set in a new device sounds the same: the change is the
@@ -764,7 +770,7 @@ local function render16() return T.render({ tail = 0, bits = 16 }) end
 
 test("plugstate: a state lane switches the NAM model on the frame of a bar, in every render", function()
   local kind = T.plugin_kind("lv2", "^Neural Amp Modeler$")
-  local models = os.getenv("PAW_TEST_NAM_MODELS")
+  local models = T.nam_models()
   if not kind or not models then return "skipped: Neural Amp Modeler and its models not found" end
   load()
   local one, two = models .. "/BossLSTM-1x16.nam", models .. "/BossWN-feather.nam"
@@ -935,7 +941,7 @@ test(
   "plugstate: as the song plays, a state lane switches the NAM model and TONE3000's preset at their points",
   function()
     local kind = T.plugin_kind("lv2", "^Neural Amp Modeler$")
-    local models = os.getenv("PAW_TEST_NAM_MODELS")
+    local models = T.nam_models()
     if not kind or not models then return "skipped: Neural Amp Modeler and its models not found" end
     load()
     local one, two = models .. "/BossLSTM-1x16.nam", models .. "/BossWN-feather.nam"
