@@ -492,7 +492,9 @@ impl Controller for Lv2Controller {
     }
 }
 
-/// The properties a plugin lists as `patch:writable` or `patch:readable`.
+/// The properties a plugin lists as `patch:writable` or `patch:readable`, by
+/// label and then by URI. lilv gives its nodes by memory address, which is
+/// another order on another system.
 pub(super) unsafe fn find_properties(plugin: *const LilvPlugin, w: &World) -> Vec<Property> {
     let mut properties: Vec<Property> = Vec::new();
     // SAFETY: `plugin` and `w` are live lilv objects of the world; each node list lilv returns is
@@ -536,6 +538,7 @@ pub(super) unsafe fn find_properties(plugin: *const LilvPlugin, w: &World) -> Ve
             lilv_nodes_free(nodes);
         }
     }
+    properties.sort_by(|a, b| (&a.label, &a.uri).cmp(&(&b.label, &b.uri)));
     properties
 }
 
