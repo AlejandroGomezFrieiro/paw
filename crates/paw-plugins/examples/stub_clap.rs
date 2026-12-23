@@ -21,6 +21,11 @@
 //! block end the gesture: a person who holds the control between turns.
 //! `stub.dirty` changes its state and tells the host only that the state
 //! changed (`mark_dirty`), and `stub.silent` changes it and tells nothing.
+//! `stub.move` and `stub.grab` do nothing when the host says that their
+//! thread is the audio thread (`clap.thread-check`): Surge XT, like each
+//! plugin with the CLAP wrapper of JUCE, drops a change of its window then.
+//! `stub.thread` answers what the host says of the calling thread, `main`
+//! or `audio`.
 //! A value that the host sets is its state. `stub.move` and `stub.tell` ask the
 //! host for a block (`request_process`), as a plugin that changes by
 //! itself does. It takes the render mode (`clap.render`), and
@@ -54,6 +59,7 @@ use clap_sys::ext::render::{
 };
 use clap_sys::ext::log::{CLAP_EXT_LOG, CLAP_LOG_ERROR, clap_host_log};
 use clap_sys::ext::state::{CLAP_EXT_STATE, clap_host_state, clap_plugin_state};
+use clap_sys::ext::thread_check::{CLAP_EXT_THREAD_CHECK, clap_host_thread_check};
 use clap_sys::stream::{clap_istream, clap_ostream};
 
 use clap_sys::entry::clap_plugin_entry;
@@ -163,6 +169,17 @@ unsafe fn log_error(plugin: *const clap_plugin, message: &CStr) {
         if let Some(log) = log.as_ref().and_then(|log| log.log) {
             log(host, CLAP_LOG_ERROR, message.as_ptr());
         }
+    }
+}
+
+/// Whether the host says that this thread is the audio thread.
+unsafe fn on_audio_thread(plugin: *const clap_plugin) -> bool {
+    // SAFETY: the host that `create_plugin` was given lives as long as the plugin (CLAP), and its
+    // thread check extension, when it gives one, is a `clap_host_thread_check`.
+    unsafe {
+        let host = instance(plugin).host;
+        let check = (*host).get_extension.unwrap()(host, CLAP_EXT_THREAD_CHECK.as_ptr()).cast::<clap_host_thread_check>();
+        check.as_ref().and_then(|check| check.is_audio_thread).is_some_and(|is_audio| is_audio(host))
     }
 }
 
@@ -319,6 +336,13 @@ unsafe extern "C" fn paw_call(
         unsafe { write.unwrap()(out, count.as_ptr(), count.len()) };
         return true;
     }
+    if method == c"stub.thread" {
+        // SAFETY: the host calls with the plugin that `create_plugin` made.
+        let word = if unsafe { on_audio_thread(plugin) } { "audio" } else { "main" };
+        // SAFETY: the host gives a `write` that takes `out` and the bytes of a live string.
+        unsafe { write.unwrap()(out, word.as_ptr(), word.len()) };
+        return true;
+    }
     if method == c"stub.render" {
         // SAFETY: the host calls with the plugin that `create_plugin` made, whose `plugin_data`
         // is an `Instance`.
@@ -336,6 +360,10 @@ unsafe extern "C" fn paw_call(
         .ok()
         .and_then(|t| t.trim().parse().ok());
     let Some(value) = value else { return false };
+    // SAFETY: the host calls with the plugin that `create_plugin` made.
+    if (method == c"stub.grab" || method == c"stub.move") && unsafe { on_audio_thread(plugin) } {
+        return true;
+    }
     if method == c"stub.grab" {
         GRAB.store(value, Relaxed);
         // SAFETY: the host calls with the plugin that `create_plugin` made, whose `plugin_data`

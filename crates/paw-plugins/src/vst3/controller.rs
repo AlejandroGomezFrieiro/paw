@@ -20,6 +20,7 @@ use super::shared::Shared;
 use super::state::{Stream, stream_ptr};
 use super::{OFFLINE, OK, REALTIME, SAMPLE_32, wide};
 use crate::echo::Echo;
+use crate::window::Visit;
 
 /// The main-thread half of a VST3 plugin, which the engine's controller
 /// calls are made on.
@@ -50,24 +51,6 @@ pub(super) struct Vst3Controller {
     /// The frames by which its output is behind its input, as the processor
     /// said when it was last set up.
     pub(super) latency: u32,
-}
-
-/// What a person did in the editor in one visit of the pointer.
-#[derive(Default)]
-pub(super) struct Visit {
-    /// A button was pressed in the editor, and the pointer left it.
-    pub(super) used: bool,
-    /// The plugin told an edit of a parameter.
-    pub(super) edited: bool,
-}
-
-impl Visit {
-    /// Whether the visit changed what no edit tells: it was used, and the
-    /// plugin told no edit. The use is taken once; the next visit starts
-    /// clean.
-    fn take_use(&mut self) -> bool {
-        std::mem::take(&mut self.used) && !std::mem::take(&mut self.edited)
-    }
 }
 
 impl Vst3Controller {
@@ -254,7 +237,9 @@ impl Controller for Vst3Controller {
             if change.edit {
                 let _ = self.edits.push((index as u32, value as f32));
             }
-            self.visit.edited |= change.edit;
+            if change.edit {
+                self.visit.mark_edited();
+            }
             let before = Some(self.known[index]).filter(|known| !known.is_nan());
             self.known[index] = value;
             out.push(Change { before, ..change });
@@ -374,15 +359,6 @@ mod tests {
     use vst3::{Class, ComWrapper};
 
     use super::*;
-
-    #[test]
-    fn only_a_used_visit_with_no_edit_marks_the_state_and_only_once() {
-        let rows = [(false, false, false), (false, true, false), (true, true, false), (true, false, true)];
-        for (used, edited, marks) in rows {
-            let mut visit = Visit { used, edited };
-            assert_eq!([visit.take_use(), visit.take_use()], [marks, false], "used {used}, edited {edited}");
-        }
-    }
 
     /// A call of the host to the fake plugin.
     #[derive(Clone, Copy, Debug, PartialEq)]

@@ -46,15 +46,22 @@ use serde::{Deserialize, Serialize};
 
 static MAIN_THREAD: OnceLock<ThreadId> = OnceLock::new();
 
-/// Whether the caller is on the thread that called [`register`].
+/// Name the caller's thread as the main thread of this process, once. Each
+/// process that makes a plugin does so first: a plugin asks the host which
+/// thread it is on, and Surge XT drops each change of its window when the
+/// answer is not the main thread.
+pub(crate) fn name_main_thread() {
+    MAIN_THREAD.get_or_init(|| std::thread::current().id());
+}
+
+/// Whether the caller is on the thread that [`name_main_thread`] named.
 pub(crate) fn is_main_thread() -> bool {
     MAIN_THREAD.get() == Some(&std::thread::current().id())
 }
 
 /// In a debug build, panic when a call that only the main thread may make
 /// (lilv's world, a VST3 module's objects) comes from another thread. Before
-/// [`register`] has named the main thread (a sandboxed plugin's process, a
-/// test), any thread passes.
+/// [`name_main_thread`] (a test), any thread passes.
 #[inline]
 pub(crate) fn debug_assert_main_thread() {
     debug_assert!(
@@ -93,7 +100,7 @@ fn register_with(
     dirs: &PluginDirs,
     progress: impl FnMut(&Path) + 'static,
 ) -> Vec<String> {
-    MAIN_THREAD.get_or_init(|| std::thread::current().id());
+    name_main_thread();
     let cache_file = cache.file.clone();
     let cache_file = cache_file.as_deref();
     cache.progress = Some(Box::new(progress));
@@ -142,7 +149,7 @@ pub fn add_dir(
     dirs: &mut PluginDirs,
     dir: &Path,
 ) -> (Vec<String>, Vec<String>) {
-    MAIN_THREAD.get_or_init(|| std::thread::current().id());
+    name_main_thread();
     dirs.add(dir);
     // Only the new directory is looked into; the cache keeps what it knew
     // of the rest, which is why it is not saved (and pruned) here.
@@ -346,7 +353,7 @@ pub(crate) fn list_apart(
 /// format and the file, and `dirs` says where the libraries that it needs
 /// are. The answer is the last line it prints.
 pub fn scan_main(args: &[String], dirs: &PluginDirs) -> i32 {
-    MAIN_THREAD.get_or_init(|| std::thread::current().id());
+    name_main_thread();
     let libraries = &dirs.libraries;
     let found: Result<Vec<Found>, String> = match args {
         [format, path] if format == "vst3" => vst3::list_file(Path::new(path), libraries),

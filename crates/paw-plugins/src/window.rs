@@ -10,7 +10,7 @@
 #![expect(clippy::cast_possible_wrap, reason = "debt: pay down")]
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, c_char, c_void};
 use std::os::fd::RawFd;
 use std::ptr;
@@ -31,17 +31,114 @@ use x11rb::protocol::xinput::{self, ConnectionExt as _};
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
+#[derive(Debug, PartialEq)]
 pub(crate) enum WindowEvent {
     /// The user closed the window.
     Closed,
     Resized(u32, u32),
     /// The pointer came into the window: a visit starts.
     Entered,
-    /// The pointer left the window, and a button was pressed while it was
-    /// in it: the person used the editor. A plugin that tells the host
-    /// nothing of a change in its window (MODO BASS 2) has a new state
-    /// only so.
+    /// The pointer or the keyboard focus left the window, and a button was
+    /// pressed while the pointer was in it: the person used the editor. A
+    /// plugin that tells the host nothing of a change in its window (MODO
+    /// BASS 2) has a new state only so.
     Used,
+}
+
+/// The events of each window that waits for its owner to ask.
+type Waiting = HashMap<u32, Vec<WindowEvent>>;
+
+/// What a person did in an editor in one visit of the pointer.
+#[derive(Default)]
+pub(crate) struct Visit {
+    used: bool,
+    /// The plugin told an edit of a parameter.
+    edited: bool,
+}
+
+impl Visit {
+    /// The pointer came into the window. A use that nobody took yet stays,
+    /// with its edit: both can come before the host looks once.
+    pub(crate) fn enter(&mut self) {
+        if !self.used {
+            self.edited = false;
+        }
+    }
+
+    pub(crate) fn mark_used(&mut self) {
+        self.used = true;
+    }
+
+    pub(crate) fn mark_edited(&mut self) {
+        self.edited = true;
+    }
+
+    /// Whether the visit can have changed what no edit tells: it was used,
+    /// and the plugin told no edit. The use is taken once, and the next
+    /// visit starts clean.
+    pub(crate) fn take_use(&mut self) -> bool {
+        std::mem::take(&mut self.used) && !std::mem::take(&mut self.edited)
+    }
+}
+
+/// The window of ours that the pointer is in, with its editor, and whether
+/// a button was pressed since it came in.
+#[derive(Default)]
+struct Pointer {
+    inside: Option<u32>,
+    pressed: bool,
+}
+
+impl Pointer {
+    /// The pointer came into `window`. The end of a grab that began in the
+    /// window (a menu of the editor closed) continues the visit.
+    fn enter(&mut self, window: u32, mode: NotifyMode, detail: NotifyDetail, waiting: &mut Waiting) {
+        if !crosses(mode, detail) || mode == NotifyMode::UNGRAB && self.inside == Some(window) {
+            return;
+        }
+        self.end_use(waiting);
+        self.inside = Some(window);
+        waiting.entry(window).or_default().push(WindowEvent::Entered);
+    }
+
+    fn leave(&mut self, window: u32, mode: NotifyMode, detail: NotifyDetail, waiting: &mut Waiting) {
+        if crosses(mode, detail) && self.inside == Some(window) {
+            self.end_use(waiting);
+            self.inside = None;
+        }
+    }
+
+    /// The keyboard focus left `window` for another window: the person can
+    /// type in the terminal now, with the pointer still over the editor.
+    fn lose_focus(&mut self, window: u32, mode: NotifyMode, detail: NotifyDetail, waiting: &mut Waiting) {
+        let left = matches!(mode, NotifyMode::NORMAL | NotifyMode::WHILE_GRABBED)
+            && !matches!(detail, NotifyDetail::INFERIOR | NotifyDetail::POINTER);
+        if left && self.inside == Some(window) {
+            self.end_use(waiting);
+        }
+    }
+
+    fn press(&mut self) {
+        self.pressed = self.inside.is_some();
+    }
+
+    fn end_use(&mut self, waiting: &mut Waiting) {
+        if std::mem::take(&mut self.pressed)
+            && let Some(window) = self.inside
+        {
+            waiting.entry(window).or_default().push(WindowEvent::Used);
+        }
+    }
+
+    fn uses(&self, window: u32) -> bool {
+        self.pressed && self.inside == Some(window)
+    }
+
+    fn forget(&mut self, window: u32) {
+        if self.inside == Some(window) {
+            *self = Self::default();
+        }
+    }
 }
 
 /// The connection to the X server, shared by every editor window.
@@ -55,11 +152,10 @@ struct Display {
     net_active_window: u32,
     utf8_string: u32,
     /// Events read off the connection, waiting for their window to ask.
-    events: RefCell<HashMap<u32, Vec<WindowEvent>>>,
-    /// The window of ours that the pointer is in, with its editor.
-    inside: Cell<Option<u32>>,
-    /// A button was pressed since the pointer came into `inside`.
-    pressed: Cell<bool>,
+    events: RefCell<Waiting>,
+    pointer: RefCell<Pointer>,
+    /// The windows that did not show yet since they were made.
+    opening: RefCell<HashSet<u32>>,
 }
 
 thread_local! {
@@ -169,8 +265,8 @@ fn display() -> Result<Rc<Display>> {
             net_active_window: atom(b"_NET_ACTIVE_WINDOW")?,
             utf8_string: atom(b"UTF8_STRING")?,
             events: RefCell::new(HashMap::new()),
-            inside: Cell::new(None),
-            pressed: Cell::new(false),
+            pointer: RefCell::default(),
+            opening: RefCell::default(),
             conn,
         });
         display.select_presses();
@@ -183,6 +279,7 @@ impl Display {
     /// Read whatever the server has sent and file it under its window.
     fn pump(&self) {
         let mut events = self.events.borrow_mut();
+        let mut pointer = self.pointer.borrow_mut();
         while let Ok(Some(event)) = self.conn.poll_for_event() {
             match event {
                 Event::ClientMessage(e) if e.data.as_data32()[0] == self.wm_delete => {
@@ -195,19 +292,11 @@ impl Display {
                     let size = WindowEvent::Resized(e.width as u32, e.height as u32);
                     events.entry(e.window).or_default().push(size);
                 }
-                Event::MapNotify(e) => self.activate(e.window),
-                Event::EnterNotify(e) if crosses(e.mode, e.detail) => {
-                    self.inside.set(Some(e.event));
-                    self.pressed.set(false);
-                    events.entry(e.event).or_default().push(WindowEvent::Entered);
-                }
-                Event::LeaveNotify(e) if crosses(e.mode, e.detail) => {
-                    let (left, pressed) = (self.inside.take(), self.pressed.take());
-                    if pressed && left == Some(e.event) {
-                        events.entry(e.event).or_default().push(WindowEvent::Used);
-                    }
-                }
-                Event::XinputRawButtonPress(_) if self.inside.get().is_some() => self.pressed.set(true),
+                Event::MapNotify(e) if self.opening.borrow_mut().remove(&e.window) => self.activate(e.window),
+                Event::EnterNotify(e) => pointer.enter(e.event, e.mode, e.detail, &mut events),
+                Event::LeaveNotify(e) => pointer.leave(e.event, e.mode, e.detail, &mut events),
+                Event::FocusOut(e) => pointer.lose_focus(e.event, e.mode, e.detail, &mut events),
+                Event::XinputRawButtonPress(_) => pointer.press(),
                 _ => {}
             }
         }
@@ -231,7 +320,8 @@ impl Display {
     /// focus stealing can then put the editor below the terminal, where
     /// the person does not see it. The request says that it comes from
     /// the user (source 2), as a pager says, because a key opened the
-    /// window.
+    /// window. A window that shows again (another workspace, a window that
+    /// was minimized) asks for nothing.
     fn activate(&self, window: u32) {
         let event = ClientMessageEvent::new(32, window, self.net_active_window, [2, x11rb::CURRENT_TIME, 0, 0, 0]);
         let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
@@ -245,9 +335,10 @@ const ALL_MASTER_DEVICES: u16 = 1;
 
 /// Whether a crossing event tells that the pointer came into or left the
 /// whole window, its editor too. A move between the window and the editor
-/// inside it (detail `Inferior`) and a crossing for a grab are not.
+/// inside it (detail `Inferior`) is not, and nor is the start of a grab. The
+/// end of a grab is: a drag that ends outside the window leaves it so.
 fn crosses(mode: NotifyMode, detail: NotifyDetail) -> bool {
-    mode == NotifyMode::NORMAL && detail != NotifyDetail::INFERIOR
+    mode != NotifyMode::GRAB && detail != NotifyDetail::INFERIOR
 }
 
 /// Keep a plugin's X11 mistakes from ending the program. Call it before the
@@ -531,6 +622,9 @@ pub(crate) struct HostWindow {
 }
 
 impl HostWindow {
+    /// Make the window and show it. The X server has it at the return: the
+    /// plugin puts its editor in it through a connection of its own, and the
+    /// server can read that one first.
     pub(crate) fn new(title: &str, width: u32, height: u32) -> Result<Self> {
         tolerate_x_errors();
         let display = display()?;
@@ -552,7 +646,7 @@ impl HostWindow {
             // on screen before.
             &CreateWindowAux::new()
                 .background_pixel(display.black)
-                .event_mask(EventMask::STRUCTURE_NOTIFY | EventMask::ENTER_WINDOW | EventMask::LEAVE_WINDOW),
+                .event_mask(EventMask::STRUCTURE_NOTIFY | EventMask::ENTER_WINDOW | EventMask::LEAVE_WINDOW | EventMask::FOCUS_CHANGE),
         )?;
         conn.change_property8(
             PropMode::REPLACE,
@@ -583,8 +677,9 @@ impl HostWindow {
             AtomEnum::ATOM,
             &[display.wm_delete],
         )?;
+        display.opening.borrow_mut().insert(id);
         conn.map_window(id)?;
-        conn.flush()?;
+        conn.sync()?;
         Ok(Self {
             display,
             id,
@@ -596,7 +691,7 @@ impl HostWindow {
     /// Whether the pointer is in the window now, and a button was pressed
     /// since it came in: the editor is in use as it closes.
     pub(crate) fn in_use(&self) -> bool {
-        self.display.inside.get() == Some(self.id) && self.display.pressed.get()
+        self.display.pointer.borrow().uses(self.id)
     }
 
     /// The X11 window id, which is what plugins take as their parent.
@@ -666,10 +761,8 @@ impl Drop for HostWindow {
         let _ = self.display.conn.destroy_window(self.id);
         let _ = self.display.conn.flush();
         self.display.events.borrow_mut().remove(&self.id);
-        if self.display.inside.get() == Some(self.id) {
-            self.display.inside.set(None);
-            self.display.pressed.set(false);
-        }
+        self.display.opening.borrow_mut().remove(&self.id);
+        self.display.pointer.borrow_mut().forget(self.id);
     }
 }
 
@@ -758,17 +851,69 @@ impl PendingSize {
 mod tests {
     use super::*;
 
+    /// What the X server tells of the pointer and the focus at window 1.
+    #[derive(Debug)]
+    enum Told {
+        Enter(NotifyMode, NotifyDetail),
+        Leave(NotifyMode, NotifyDetail),
+        FocusOut(NotifyMode, NotifyDetail),
+        Press,
+    }
+
     #[test]
-    fn only_a_crossing_of_the_whole_window_starts_or_ends_a_visit() {
-        let rows = [
-            (NotifyMode::NORMAL, NotifyDetail::VIRTUAL, true),
-            (NotifyMode::NORMAL, NotifyDetail::NONLINEAR_VIRTUAL, true),
-            (NotifyMode::NORMAL, NotifyDetail::INFERIOR, false),
-            (NotifyMode::GRAB, NotifyDetail::VIRTUAL, false),
-            (NotifyMode::UNGRAB, NotifyDetail::INFERIOR, false),
+    fn a_press_is_a_use_once_the_pointer_or_the_focus_leaves_the_whole_window() {
+        use Told::*;
+        const OUT: NotifyDetail = NotifyDetail::NONLINEAR_VIRTUAL;
+        const CHILD: NotifyDetail = NotifyDetail::INFERIOR;
+        const MOVE: NotifyMode = NotifyMode::NORMAL;
+        let rows: [(&str, &[Told], usize); 10] = [
+            ("the pointer leaves after a press", &[Press, Leave(MOVE, OUT)], 1),
+            ("the pointer leaves with no press", &[Leave(MOVE, OUT)], 0),
+            ("the pointer goes to the editor in the window", &[Press, Leave(MOVE, CHILD)], 0),
+            ("a menu takes the pointer", &[Press, Leave(NotifyMode::GRAB, OUT)], 0),
+            ("a drag ends outside the window", &[Press, Leave(NotifyMode::UNGRAB, OUT)], 1),
+            ("a menu closes over the window, then the pointer leaves", &[Press, Enter(NotifyMode::UNGRAB, OUT), Leave(MOVE, OUT)], 1),
+            ("the focus leaves with the pointer inside", &[Press, FocusOut(MOVE, OUT)], 1),
+            ("the focus leaves, then the pointer", &[Press, FocusOut(NotifyMode::WHILE_GRABBED, OUT), Leave(MOVE, OUT)], 1),
+            ("the focus goes to the editor in the window", &[Press, FocusOut(MOVE, CHILD)], 0),
+            ("the pointer comes in again with its exit not told", &[Press, Enter(MOVE, OUT)], 1),
         ];
-        for (mode, detail, visit) in rows {
-            assert_eq!(crosses(mode, detail), visit, "{mode:?} {detail:?}");
+        for (row, told, uses) in rows {
+            let (mut pointer, mut waiting) = (Pointer::default(), Waiting::new());
+            pointer.enter(1, MOVE, OUT, &mut waiting);
+            for event in told {
+                match *event {
+                    Enter(mode, detail) => pointer.enter(1, mode, detail, &mut waiting),
+                    Leave(mode, detail) => pointer.leave(1, mode, detail, &mut waiting),
+                    FocusOut(mode, detail) => pointer.lose_focus(1, mode, detail, &mut waiting),
+                    Press => pointer.press(),
+                }
+            }
+            let found = waiting.remove(&1).unwrap_or_default().into_iter().filter(|e| *e == WindowEvent::Used).count();
+            assert_eq!(found, uses, "{row}");
+        }
+    }
+
+    #[test]
+    fn a_visit_marks_the_state_once_when_it_was_used_and_told_no_edit() {
+        type Act = fn(&mut Visit);
+        const ENTER: Act = Visit::enter;
+        const USE: Act = Visit::mark_used;
+        const EDIT: Act = Visit::mark_edited;
+        let rows: [(&str, &[Act], bool); 6] = [
+            ("no use", &[ENTER], false),
+            ("an edit with no use", &[ENTER, EDIT], false),
+            ("a use that the plugin told", &[ENTER, EDIT, USE], false),
+            ("a use that the plugin did not tell", &[ENTER, USE], true),
+            ("an edit of the visit before", &[ENTER, EDIT, ENTER, USE], true),
+            ("a use, and the next visit before the host looks", &[ENTER, USE, ENTER], true),
+        ];
+        for (row, acts, marks) in rows {
+            let mut visit = Visit::default();
+            for act in acts {
+                act(&mut visit);
+            }
+            assert_eq!([visit.take_use(), visit.take_use()], [marks, false], "{row}");
         }
     }
 

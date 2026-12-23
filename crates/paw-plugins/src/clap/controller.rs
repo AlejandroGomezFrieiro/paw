@@ -19,7 +19,7 @@ use super::factory::{note_names, value_text};
 use super::shared::Shared;
 use super::state::load_preset;
 use crate::echo::Echo;
-use crate::window::HostWindow;
+use crate::window::{HostWindow, Visit};
 
 /// The main-thread half of a CLAP plugin, which the engine's controller
 /// calls are made on.
@@ -39,6 +39,8 @@ pub(super) struct ClapController {
     /// The open editor: in one of our windows, or (`None` inside) floating in
     /// a window the plugin made itself.
     pub(super) editor: Option<Option<HostWindow>>,
+    /// What the person did in the editor since the pointer came into it.
+    pub(super) visit: Visit,
     pub(super) ports: Ports,
     /// The attachments that took the plugin (`attach.rs`).
     pub(super) attached: Vec<crate::attach::Attached>,
@@ -217,6 +219,9 @@ impl Controller for ClapController {
                 }
             }
         }
+        if out.iter().any(|change| change.edit) {
+            self.visit.mark_edited();
+        }
         out
     }
 
@@ -231,8 +236,12 @@ impl Controller for ClapController {
         self.shared.flags.held.load(Relaxed) > 0
     }
 
+    /// The plugin marked its state as changed, or a person used its editor
+    /// and the plugin told no edit of a parameter: the session then reads
+    /// the state, and keeps it as one step when it differs.
     fn take_dirty(&mut self) -> bool {
-        self.shared.flags.dirty.swap(false, Relaxed)
+        let used = self.visit.take_use();
+        self.shared.flags.dirty.swap(false, Relaxed) || used
     }
 
     fn has_editor(&self) -> bool {

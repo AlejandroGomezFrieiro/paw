@@ -59,7 +59,8 @@ impl ClapController {
         for event in events {
             match event {
                 WindowEvent::Closed => close = true,
-                WindowEvent::Entered | WindowEvent::Used => {}
+                WindowEvent::Entered => self.visit.enter(),
+                WindowEvent::Used => self.visit.mark_used(),
                 WindowEvent::Resized(width, height) => {
                     // Let the plugin round the size to one it can draw, then
                     // make the window agree with what it settled on.
@@ -163,8 +164,11 @@ impl ClapController {
 
     /// Close the editor: the plugin's window first, then ours.
     pub(super) fn close_window(&mut self) {
-        if self.editor.is_none() {
+        let Some(editor) = self.editor.as_ref() else {
             return;
+        };
+        if editor.as_ref().is_some_and(HostWindow::in_use) {
+            self.visit.mark_used();
         }
         if let Some(gui) = self.shared.ext.gui {
             self.shared.on_main(|plugin| {

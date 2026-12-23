@@ -34,6 +34,7 @@ use super::library::load;
 use super::shared::{PluginExtensions, Shared};
 use crate::HeldNotes;
 use crate::echo::Echo;
+use crate::window::Visit;
 
 /// A CLAP plugin of a file, which makes instances of it.
 pub(super) struct ClapFactory {
@@ -159,6 +160,7 @@ impl DeviceFactory for ClapFactory {
             echo: Echo::default(),
             reread: None,
             editor: None,
+            visit: Visit::default(),
             ports,
             attached,
             failed: None,
