@@ -431,6 +431,13 @@ impl Controller for RemoteController {
         }
     }
 
+    fn silent_notes(&mut self, notes: &[paw_engine::device::AskedNote]) -> Vec<paw_engine::device::SilentNote> {
+        let method = paw_engine::device::method::SILENT_NOTES.into();
+        let Ok(data) = serde_json::to_vec(notes) else { return Vec::new() };
+        self.ask(&Request::Call { method, data: &data }, QUICK_LIMIT)
+            .map_or_else(|_| Vec::new(), |answer| paw_engine::device::SilentNote::of_answer(&answer, notes.len()))
+    }
+
     fn late_blocks(&self) -> u64 {
         self.link.late.load(Ordering::Relaxed) as u64
     }

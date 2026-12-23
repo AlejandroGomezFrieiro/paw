@@ -387,6 +387,14 @@ pub trait Controller {
     fn missing_files(&mut self) -> Result<Option<MissingFiles>> {
         Ok(self.call(method::MISSING_FILES, &[]).ok().and_then(|answer| MissingFiles::of_answer(&answer)))
     }
+    /// The notes of `notes`, in the order that they play from a fresh
+    /// start, that the device is not sure to sound
+    /// ([`method::SILENT_NOTES`]). Empty when it is sure of each one, does
+    /// not know the method or did not answer.
+    fn silent_notes(&mut self, notes: &[AskedNote]) -> Vec<SilentNote> {
+        let answer = serde_json::to_vec(notes).map_err(anyhow::Error::from).and_then(|data| self.call(method::SILENT_NOTES, &data));
+        answer.map_or_else(|_| Vec::new(), |answer| SilentNote::of_answer(&answer, notes.len()))
+    }
     /// The same request as [`call`](Self::call), made into a message for
     /// the device's audio side ([`Device::message`]), so that it can act
     /// on an exact frame of the song: an LV2 property set with a
@@ -1357,6 +1365,11 @@ pub mod method {
     /// all. A render asks each plugin that it plays: one that does not know
     /// the method lacks nothing that paw can see.
     pub const MISSING_FILES: &str = "missing-files";
+    /// The notes that the plugin does not sound, each with the reason, as
+    /// JSON. The data is a list of [`AskedNote`](super::AskedNote) in the
+    /// order that they play from a fresh start, and the answer a list of
+    /// [`SilentNote`](super::SilentNote).
+    pub const SILENT_NOTES: &str = "silent-notes";
 }
 
 /// The call that asks a device for the files it keeps beside its state in
@@ -1386,6 +1399,54 @@ impl MissingFiles {
     /// lacks nothing.
     pub fn of_answer(answer: &[u8]) -> Option<Self> {
         serde_json::from_slice::<Option<Self>>(answer).ok()?.filter(|files| files.count > 0)
+    }
+}
+
+/// A note that a device is asked about ([`method::SILENT_NOTES`]).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct AskedNote {
+    pub key: u8,
+    /// From 0 to 1.
+    pub velocity: f32,
+    /// From 0.
+    pub channel: u8,
+    /// The attribute of a MIDI 2.0 note: its type and its data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attribute: Option<(u8, u16)>,
+}
+
+/// When a note that a device was asked about gives no sound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Silence {
+    /// No note like it sounds.
+    Always,
+    /// It does not sound in its place, and others like it do.
+    Turn,
+    /// It sounds or can sound, and others like it do not.
+    Sometimes,
+    /// It is a keyswitch, whose silence is no fault.
+    Switch,
+}
+
+/// What a device says of a note that it is not sure to sound.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct SilentNote {
+    /// Its place in the notes asked about, from 0.
+    pub note: usize,
+    pub silent: Silence,
+    /// The words that come after the name of its key, such as `has no
+    /// region`.
+    #[serde(default)]
+    pub why: String,
+}
+
+impl SilentNote {
+    /// The answer to [`method::SILENT_NOTES`] about `asked` notes: nothing
+    /// when it is not such a list or names a note that was not asked.
+    pub fn of_answer(answer: &[u8], asked: usize) -> Vec<Self> {
+        let told: Vec<Self> = serde_json::from_slice(answer).unwrap_or_default();
+        if told.iter().all(|silent| silent.note < asked) { told } else { Vec::new() }
     }
 }
 

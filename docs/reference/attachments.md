@@ -46,13 +46,40 @@ All three run on the main thread of the process that hosts the plugin.
 | `paw.file.save` | Nothing. | The file to keep, or nothing. |
 | `paw.busy` | Nothing. | `1` while the plugin works on something that it shows later, such as an analysis, else `0`. |
 | `missing-files` | Nothing. | `{ "count": 2, "file": "/lib/a.wav", "why": "/lib/a.wav: no such file" }` while the plugin plays without some of its files, with how many, the first and why it could not be read, else `null`. |
+| `silent-notes` | The notes to ask about, as JSON (below). | The notes that give no sound, or that do not sound each time, with the reason. |
 
 - paw sends `paw.file.load` when it makes the device, after the state of the plugin. A device that does not know the method keeps no files and gets no clips.
 - paw sends `paw.clips` after `paw.file.load`, and again each time the clips of the part or the tempo change, for example after an edit, an undo, or a project that opens. A device that does not know the method is not asked again.
 - paw sends `paw.file.save` when it keeps the states of the plugins, which happens when it saves the project, renders, or starts the engine again.
 - paw sends `paw.busy` each time a script asks what work is left (`paw.api.pending`, which the tests call before each wait), and while a render waits for its plugins to be ready. The tests' stepped clock and the render wait while the answer is `1`. A device that does not know the method is not asked again.
 - paw sends `missing-files` to each plugin of a render that is ready and not bypassed, before the render plays. A count above 0 is a need of the render that is not met (see [Before a file plays](export.md#before-a-file-plays)). A CLAP plugin can answer it through its extension `dev.paw.call/1` too.
+- paw sends `silent-notes` to the instrument of each heard part when a render or a measurement of the mix ends, and names those notes in its report. The articulations extension asks it for `:art.check`, for `K` and for the key where step input starts. A CLAP plugin can answer it through `dev.paw.call/1`, and a Lua device through `dev.call`. For an instrument that does not know the method, paw judges only the sound.
 - A render makes its own devices, which get the same calls.
+
+### The silent notes
+
+The data of `silent-notes` is the list of notes in the order in which they play:
+
+```json
+[ { "key": 57, "velocity": 0.8, "channel": 0, "attribute": [17, 40960] } ]
+```
+
+`velocity` goes from 0 to 1, and `channel` counts from 0. `attribute` is the type and the data of the MIDI 2.0 attribute of the note, and a note without one has no such field. The answer lists only the notes that are not sure to sound:
+
+```json
+[ { "note": 0, "silent": "always", "why": "has no region" } ]
+```
+
+`note` is the place of the note in the data, from 0. `why` holds the words that come after the name of the key, such as `A3 has no region`. `silent` is one of these words:
+
+| Word | Meaning |
+| --- | --- |
+| `always` | No note like this one sounds. |
+| `turn` | The note does not sound, and other notes like it do, for example because the round robin has a gap. |
+| `sometimes` | The note sounds or can sound, and other notes like it do not. |
+| `switch` | The note is a keyswitch, so its silence is not a fault. |
+
+Answer as if the notes play from a fresh start, because a render makes a new device. Leave out each note that you are not sure of.
 
 ### The clips
 

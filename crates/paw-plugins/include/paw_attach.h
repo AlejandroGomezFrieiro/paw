@@ -78,6 +78,9 @@ enum {
  *                   tests waits for it.
  *   missing-files   The files that the plugin plays without, as JSON, or
  *                   `null`. A render asks. A CLAP plugin can answer it too.
+ *   silent-notes    The notes of the data, as JSON, that give no sound, each
+ *                   with the reason. A render asks, and so do the checks of
+ *                   the notes. A CLAP plugin can answer it too.
  */
 
 typedef struct paw_attachment {

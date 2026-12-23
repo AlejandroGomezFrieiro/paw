@@ -91,3 +91,15 @@ fn the_peak_before_the_fader_reads_the_sound_of_a_part_that_its_fader_or_its_mut
         assert!(got < after, "gain {gain}, mute {mute}: after the fader {got} dB");
     }
 }
+
+#[test]
+fn the_peak_before_the_fader_ends_with_the_sound_and_does_not_fall_as_a_meter() {
+    let (mut engine, handle) = engine(sine(1.0), StripMeter::Peak);
+    let (mut left, mut right) = (vec![0.0; 256], vec![0.0; 256]);
+    for _ in 0..190 {
+        engine.process(&mut left, &mut right);
+    }
+    let (held, _) = handle.shared.peak(PartSlot(1));
+    assert!(held > 0.5, "the meter after the fader still falls: {held}");
+    assert_eq!(handle.shared.pre_fader_peak(PartSlot(1)), 0.0, "the sound ended at block 188");
+}

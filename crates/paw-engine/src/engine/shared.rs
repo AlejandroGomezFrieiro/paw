@@ -17,8 +17,8 @@ pub struct Shared {
     pub(super) playing: AtomicBool,
     /// The meter of each strip, by its slot.
     pub(super) meters: Vec<StripReading>,
-    /// The held peak of each strip before its fader and its mute, after its
-    /// devices, by its slot. Only the thread that runs the part writes it.
+    /// The peak of the last block of each strip before its fader and its
+    /// mute, after its devices, by its slot. Only the thread that runs the part writes it.
     pub(super) pre_fader_peaks: Vec<AtomicF32>,
     pub(super) cpu: AtomicF32,
     pub(super) xruns: AtomicU32,
@@ -274,9 +274,10 @@ impl Shared {
         self.meters.get(slot.index()).map_or((0.0, 0.0), |m| StripReading::load(&m.peak))
     }
 
-    /// The held peak of a strip after its devices and before its fader and
-    /// its mute, linear, the larger of its two channels: whether the part
-    /// makes sound, however loud the mix has it.
+    /// The peak of the last block of a strip after its devices and before
+    /// its fader and its mute, linear, the larger of its two channels:
+    /// whether the part makes sound, however loud the mix has it. It is not
+    /// held as a meter is: a hold hides the start of a silence.
     pub fn pre_fader_peak(&self, slot: PartSlot) -> f32 {
         self.pre_fader_peaks.get(slot.index()).map_or(0.0, |p| p.load(Relaxed))
     }
