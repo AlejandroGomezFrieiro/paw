@@ -153,6 +153,7 @@ paw.pack
 paw.audition
 paw.undofile
 paw.loading
+paw.left_out
 paw.autosave
 paw.recent
 paw.query

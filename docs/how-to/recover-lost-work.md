@@ -24,8 +24,9 @@ Type `:recover`, and the newest safety copy and the `.bak` file of the
 project are first in the list.
 
 If only some parts are damaged, the message names them. Press `Enter` to open the
-rest of the project. A save keeps the files of those parts, so you can put
-them right later (see
+rest of the project. The last line of the arrange view names the parts that are
+left out. A save keeps their files and what the other parts send to them, so you
+can put them right later (see
 [A part that cannot be read](../reference/project-files.md#a-part-that-cannot-be-read)).
 
 If a take is not on its part after a crash, type `:recover` and select

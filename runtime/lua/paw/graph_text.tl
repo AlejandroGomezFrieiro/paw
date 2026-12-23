@@ -228,10 +228,20 @@ A.scheme(
   }
 )
 
---- Each wire of the file of a part that names no part of the project.
+--- Each part that is left out of the project, and each wire of the file of
+--- a part that names no part of the project.
 paw.health.register(
   "parts",
   function(h: contracts.Health)
+    for _, part in ipairs(api.project_left_out()) do
+      h.warn(
+        string.format("%s is left out of the project: %s", part.name, part.error),
+        {
+          "put the file right, then `:e!` opens the project with the part",
+          "until then, a save keeps " .. part.folder .. " and what the other parts send to it",
+        }
+      )
+    end
     local found = 0
     for _, id in ipairs(api.part_list({all = true})) do
       local part = api.part_get(id)
@@ -247,7 +257,7 @@ paw.health.register(
       h.ok("each wire of the files of the parts names a part of the project")
     end
   end,
-  {desc = "The wires of the files of the parts"}
+  {desc = "The parts that cannot be read, and the wires of the files of the parts"}
 )
 
 return M

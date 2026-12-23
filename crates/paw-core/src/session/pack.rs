@@ -78,6 +78,9 @@ pub(crate) struct PackPlan {
     /// The files that are not there: the copy is not complete without
     /// them.
     pub missing: Vec<PathBuf>,
+    /// The names of the parts that the copy does not hold, because the
+    /// project is open without them (`project_left_out`).
+    pub left_out: Vec<String>,
     /// The plugins and the devices of extensions that the copy names
     /// and does not hold.
     pub needs: Vec<PackNeed>,
@@ -156,6 +159,7 @@ impl Session {
             folder: self.opened.path.as_deref().map(folder_of_project),
             sources,
             missing,
+            left_out: plan.left_out.clone(),
             staging: staging.clone(),
             dest: dest.clone(),
         };
@@ -215,6 +219,7 @@ impl Session {
                     files: 0,
                     bytes: 0,
                     missing: Vec::new(),
+                    left_out: Vec::new(),
                 }
             }
         };
@@ -253,6 +258,7 @@ impl Session {
             files: 0,
             bytes: 0,
             missing: Vec::new(),
+            left_out: self.project_left_out().into_iter().map(|part| part.name).collect(),
             needs: self.pack_needs(&project),
             free: None,
         };

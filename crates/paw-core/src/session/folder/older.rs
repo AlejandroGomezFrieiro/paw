@@ -21,6 +21,14 @@ pub(crate) fn refused(file: &Path, what: &str) -> Error {
     anyhow!("{} was saved by an older paw ({what}): {OLDER_FILE_FIX}", file.display())
 }
 
+/// The old key of a `part.json` from when it held the mix of the part, with
+/// the name of the part, or `None`: `devices.chain` holds the mix today.
+pub(crate) fn mix_in_part(part: &Value) -> Option<String> {
+    let name = part.get("name").and_then(Value::as_str).unwrap_or_default();
+    let key = ["volume", "pan", "sends", "devices"].into_iter().find(|key| part.get(key).is_some())?;
+    Some(format!("the part \"{name}\" has `{key}`"))
+}
+
 /// The old key of a part record, with the name of the part, or `None`.
 pub(crate) fn in_part(part: &Value) -> Option<String> {
     let name = part.get("name").and_then(Value::as_str).unwrap_or_default();

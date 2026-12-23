@@ -2,9 +2,12 @@
 //! the rest of the song opens. A save keeps their folders and their places
 //! in `project.toml`, so a part comes back when its files are put right.
 
+use chain_syntax::Role;
+
 use super::*;
-use crate::history::StateId;
+use super::kept::Kept;
 use super::read::{check_part, is_outside};
+use crate::model::Id;
 
 /// What a read of a project folder does with a part of the song that
 /// cannot be read.
@@ -36,10 +39,88 @@ pub struct LeftOut {
     /// the project takes a larger one, so that the part can come back.
     #[serde(skip)]
     pub(crate) last_id: u64,
-    /// The undo states in which a read of the changed files brought the
-    /// part back: it is in the project in these and the states after them.
+    /// Its id and its name, when its files still give them.
     #[serde(skip)]
-    pub(crate) back: Vec<StateId>,
+    pub(super) known: Option<(Id, String)>,
+}
+
+/// What a project folder has and the open project does not: the parts that
+/// a read left out, and what the rest of the files names in them.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct LeftOutParts {
+    pub list: Vec<LeftOut>,
+    pub kept: Kept,
+}
+
+impl LeftOutParts {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+
+    /// Whether the file `rel` of the folder is not for a save to move: a
+    /// file of a part left out, or linked notes, which such a part can use.
+    pub(crate) fn holds(&self, rel: &Path) -> bool {
+        self.list.iter().any(|part| rel.starts_with(&part.folder)) || (!self.is_empty() && rel.starts_with(LINKED_DIR))
+    }
+
+    /// Take the parts that `project`, a safety copy of the folder, has as
+    /// they were before their files broke out of this.
+    pub(crate) fn without_parts_of(mut self, project: &Project) -> Self {
+        self.list.retain(|broken| !project.song_parts().any(|part| broken.is_older_copy(part)));
+        if self.is_empty() {
+            return Self::default();
+        }
+        self.kept.forget_parts_of(project);
+        self
+    }
+
+    /// The entries that a save of `project` keeps in the list of parts of
+    /// `project.toml`, each with its place.
+    pub(super) fn entries(&self, project: &Project) -> Vec<KeptEntry> {
+        self.list
+            .iter()
+            .map(|part| {
+                let (folder, before) = match &part.entry {
+                    PartListEntry::Name(folder) => (folder, None),
+                    PartListEntry::Since { folder, since } => (folder, Some(since)),
+                    PartListEntry::Outside { .. } => return KeptEntry { place: part.place, entry: part.entry.clone() },
+                };
+                let entry = match self.kept.since(project, before) {
+                    Some(since) => PartListEntry::Since { folder: folder.clone(), since },
+                    None => PartListEntry::Name(folder.clone()),
+                };
+                KeptEntry { place: part.place, entry }
+            })
+            .collect()
+    }
+}
+
+/// The entry of a part left out in the list of parts that a save writes.
+pub(super) struct KeptEntry {
+    place: usize,
+    entry: PartListEntry,
+}
+
+/// What changed in the project while a part was left out, and makes the
+/// file of the part older than the project: the read of the part follows
+/// this, and the next save of the part writes its file again.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Since {
+    /// The names by which the file knows other parts, by the id of the part:
+    /// each part that had a name that is not the name of the same one part
+    /// now.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub names: BTreeMap<String, String>,
+    /// The parts that got an output since: the file does not give them one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routed: Vec<Id>,
+}
+
+impl Since {
+    /// Whether this gives the name of the part `id`.
+    pub(crate) fn has(&self, id: Id) -> bool {
+        self.names.contains_key(&id.to_string())
+    }
 }
 
 impl LeftOut {
@@ -52,7 +133,7 @@ impl LeftOut {
     /// The words of the warning at the open.
     pub(crate) fn warning(&self) -> String {
         format!(
-            "{} is left out: {}. A save keeps its folder {} and its place in the project",
+            "{} is left out: {}. A save keeps its folder {}, its place in the project and what the other parts send to it",
             self.name,
             self.error,
             self.folder.display()
@@ -70,37 +151,54 @@ pub(super) fn leave_out(fs: &dyn ProjectFiles, home: &Home, dir: &Path, order: &
             kept.push(entry);
             continue;
         };
+        let known = known_part(fs, &home.resolve(&part.folder, dir));
         out.push(LeftOut {
+            known: match entry {
+                PartListEntry::Outside { id, .. } => known.map(|(_, name)| (id, name)),
+                _ => known,
+            },
             name: part.folder.file_name().unwrap_or(part.folder.as_os_str()).to_string_lossy().into_owned(),
             error: format!("{error:#}"),
             last_id: if is_outside(&part) { 0 } else { last_id(fs, &dir.join(&part.folder)) },
             folder: part.folder,
             place,
             entry,
-            back: Vec::new(),
         });
     }
     *order = kept;
     out
 }
 
-/// Put the entries of `left_out` back into `order` at their places.
-pub(super) fn place_in(order: &mut Vec<PartListEntry>, left_out: &[LeftOut]) {
-    for part in left_out {
-        order.insert(part.place.min(order.len()), part.entry.clone());
+/// Put the entries `kept` back into `order` at their places.
+pub(super) fn place_in(order: &mut Vec<PartListEntry>, kept: Vec<KeptEntry>) {
+    for KeptEntry { place, entry } in kept {
+        order.insert(place.min(order.len()), entry);
     }
 }
 
-/// The names in `parts/` that the folders of `left_out` have, in small
+/// The names in `parts/` that the folders of `kept` have, in small
 /// letters, as [`unique`] compares them.
-pub(super) fn names_of(left_out: &[LeftOut]) -> BTreeSet<String> {
-    left_out
-        .iter()
+pub(super) fn names_of(kept: &[KeptEntry]) -> BTreeSet<String> {
+    kept.iter()
         .filter_map(|part| match &part.entry {
-            PartListEntry::Name(name) => Some(name.to_lowercase()),
+            PartListEntry::Name(folder) | PartListEntry::Since { folder, .. } => Some(folder.to_lowercase()),
             PartListEntry::Outside { .. } => None,
         })
         .collect()
+}
+
+/// The id and the name of the part in `folder`, from the file that can be
+/// read: `part.json`, else the head line and the first line of
+/// `devices.chain`.
+fn known_part(fs: &dyn ProjectFiles, folder: &Path) -> Option<(Id, String)> {
+    let part = read_json(fs, &folder.join(PART_FILE)).ok();
+    let from_part = part.and_then(|part| Some((part.get("id")?.as_u64()?, part.get("name")?.as_str()?.to_owned())));
+    from_part.or_else(|| {
+        let bytes = fs.read(&folder.join(CHAIN_FILE)).ok()?;
+        let document = chain_syntax::parse(std::str::from_utf8(&bytes).ok()?).document;
+        let head = document.graph_nodes().find(|node| matches!(node.role, Role::Strip | Role::Bus | Role::Vca))?;
+        Some((head.id.as_deref()?.parse().ok()?, document.header.name.clone()?))
+    })
 }
 
 /// The largest id in the files under `folder`, read as text because a file

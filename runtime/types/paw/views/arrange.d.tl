@@ -41,6 +41,7 @@ local record Layout
   master: Row
   bands: FrontendModule.Bands
   band_y: integer
+  notice: string
 end
 local record Geometry is contracts.ArrangeGeometry
   layout: Layout

@@ -139,6 +139,30 @@ test(":pack writes nothing when Esc stops it or the folder is there", function()
   f:close()
 end)
 
+test(":pack names each part that the copy does not have", function()
+  T.start()
+  local dir, dest = folder("broken"), folder("copy")
+  for _, name in ipairs({ "Bass", "Cellos", "Horns" }) do
+    paw.add_part({ name = name })
+  end
+  paw.project.save(dir)
+  for _, name in ipairs({ "Cellos", "Horns" }) do
+    T.write_file(dir .. "/parts/" .. name .. "/part.json", "{")
+  end
+  paw.project.load(dir, { without_broken = true })
+  T.keys(":pack " .. dest .. "<CR>")
+  local screen = T.screen()
+  for _, name in ipairs({ "Cellos", "Horns" }) do
+    local line = "left out " .. name .. ": its files cannot be read"
+    eq(screen:find(line, 1, true) ~= nil, true, "the plan shows " .. line .. ":\n" .. screen)
+  end
+  T.keys("<CR>")
+  T.until_(function() return api.project_pack_last() ~= nil end, "the pack ends")
+  T.settle()
+  local message = paw.ui.message.text
+  eq(message:match("; (.*)$"), "Cellos, Horns left out, so the copy is not complete", message)
+end)
+
 test("a save says once that files are outside the folder", function()
   T.start()
   local lib = folder("lib")

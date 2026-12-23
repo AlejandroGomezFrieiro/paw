@@ -49,6 +49,8 @@ pub(super) struct Order {
     /// The files that are not there. The copy names them as the project
     /// does, and they make the copy incomplete.
     pub missing: BTreeSet<PathBuf>,
+    /// The names of the parts that the project was opened without.
+    pub left_out: Vec<String>,
     pub staging: PathBuf,
     pub dest: PathBuf,
 }
@@ -177,6 +179,7 @@ pub(super) fn run(order: Order, disk: &dyn Disk, progress: &Progress, cancel: &A
         files: 0,
         bytes: 0,
         missing: order.missing.iter().cloned().collect(),
+        left_out: order.left_out.clone(),
     };
     match stage_and_publish(&order, disk, progress, cancel) {
         Ok(()) => {

@@ -8,6 +8,7 @@ local events = require("paw.events")
 local util = require("paw.util")
 local commands = require("paw.commands")
 local autosave = require("paw.autosave")
+local left_out = require("paw.left_out")
 local type objects = require("paw.objects")
 local type MidifileModule = require("paw.midifile")
 local type RenderModule = require("paw.render")
@@ -139,8 +140,7 @@ end
 --- "saveas" (the project's new file).
 function A.chosen(kind: string, path: string)
   if kind == "saveas" then
-    local saved, note = paw.project.write(path)
-    paw.notify(note and (note .. ": " .. saved) or ("saved " .. saved))
+    paw.notify((left_out.save(path)))
   else
     commands.run("import", {path})
   end

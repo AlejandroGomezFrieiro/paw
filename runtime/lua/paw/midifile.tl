@@ -1552,10 +1552,11 @@ end
 
 --- Add to `out` the notes and moves of a MIDI clip at `place`.
 --- `channel` (from 0) is the channel of its part. Gives the beat of the
---- file where its last note ends.
+--- file where its last note ends, and the later of `held` and its last
+--- program before the start of `place`.
 local function add_clip(
-  out: Track, clip: objects.Clip, place: Place, channel: integer, source: boolean, lost: M.Lost
-): number
+  out: Track, clip: objects.Clip, place: Place, channel: integer, source: boolean, lost: M.Lost, held?: Control
+): number, Control
   local last: number = 0
   local c = clip:get() as types.Clip
   local notes, controls = clip_content(clip, c, source, lost)
@@ -1582,7 +1583,13 @@ local function add_clip(
   for _, k in ipairs(controls) do
     local in_range = not k.key or (k.key >= 0 and k.key <= 127)
     local start = file_beat(place, c.start + k.start)
-    if in_range and k.start >= -1e-9 and k.start < c.length - 1e-9 and in_time(start, place) then
+    local plays = in_range and k.start >= -1e-9 and k.start < c.length - 1e-9
+    if plays and k.type == "program" and start < place.from - 1e-9 then
+      local before = control_of(k, start * EXPORT_PPQ, channel)
+      if before and not (held and held.tick > before.tick) then
+        held = before
+      end
+    elseif plays and in_time(start, place) then
       local raw = control_of(k, start * EXPORT_PPQ, channel)
       if raw then
         out.controls[#out.controls + 1] = raw
@@ -1594,7 +1601,22 @@ local function add_clip(
       end
     end
   end
-  return last
+  return last, held
+end
+
+--- Put the program `held`, which a clip sent before the start of `place`,
+--- at that start, unless the controllers of `out` from the place `first` on
+--- have a program there: a part keeps its program until the next one.
+local function hold_program(out: Track, held: Control, place: Place, first: integer)
+  local tick = place.from * EXPORT_PPQ
+  for i = first, #out.controls do
+    local k = out.controls[i]
+    if k.type == "program" and math.abs(k.tick - tick) < 1 then
+      return
+    end
+  end
+  held.tick = tick
+  table.insert(out.controls, first, held)
 end
 
 --- What a voice writes, the beat where its last note ends, and how many
@@ -1603,11 +1625,18 @@ local function export_voice(voice: Voice, channel: integer, source: boolean, los
   local out: Track = {name = voice.name, notes = {}, controls = {}}
   local last: number = 0
   for _, place in ipairs(voice.places) do
+    local held: Control
+    local first, notes = #out.controls + 1, #out.notes
     for _, clip in ipairs(voice.part:clips()) do
       local c = clip:get() as types.Clip
       if c.kind == "midi" and not c.muted and (not place.only or place.only[c.id]) then
-        last = math.max(last, add_clip(out, clip, place, channel, source, lost))
+        local ends: number
+        ends, held = add_clip(out, clip, place, channel, source, lost, held)
+        last = math.max(last, ends)
       end
+    end
+    if held and #out.notes > notes then
+      hold_program(out, held, place, first)
     end
   end
   local played = #out.notes

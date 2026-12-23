@@ -9,11 +9,14 @@ use chain_syntax::{
 };
 use serde_json::Value as Json;
 
+use super::super::kept::{KeptSend, node_in_text, place_of_send};
 use super::{Paths, field, json_field, json_text, switch};
 use crate::chain_text::words::{self, decibels, local, midi_out_fields};
 use crate::chain_text::{lane_strips, lane_wires, producers};
 use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Node as ChainNode, Split};
-use crate::model::graph::{Body as NodeBody, End, Io, IoKind, Node, PortRef, Strip, Wire};
+use crate::model::graph::{
+    Arrow, Body as NodeBody, End, Io, IoKind, Local, Made, Node, PortRef, Strip, Wire, local_word, made_word, owner_of, send_id,
+};
 use crate::model::ids::NodeId;
 use crate::model::{AutoMode, DeviceInst, Part};
 
@@ -43,21 +46,29 @@ pub(crate) struct DeviceFiles {
 /// the text has no device lines.
 pub(crate) fn write(part: &Part, paths: &Paths, files: &[DeviceFiles], inserts: bool) -> String {
     let writer = Writer { part, paths, files, inserts };
-    let mut graph: Vec<Item> = part.graph.nodes.values().filter_map(|node| writer.node(node).map(Item::Node)).collect();
-    let mut wires: Vec<(usize, &Wire)> = part
+    let mut nodes: Vec<(NodeId, GraphNode)> =
+        part.graph.nodes.values().filter_map(|node| Some((node_in_text(node.id, &paths.kept.parts), writer.node(node)?))).collect();
+    nodes.extend(paths.sends(part.id()).iter().map(|send| writer.kept_send(send)));
+    nodes.sort_by_key(|(id, _)| *id);
+    let mut graph: Vec<Item> = nodes.into_iter().map(|(_, node)| Item::Node(node)).collect();
+    let project_wires: Vec<Wire> = part
         .graph
         .wires
         .iter()
         .chain(paths.outgoing(part.id()))
         .filter(|wire| writer.ends_in_the_project(wire))
-        .enumerate()
+        .map(|wire| Wire { from: paths.in_text(&wire.from), to: paths.in_text(&wire.to), arrow: wire.arrow })
+        .chain(writer.kept_wires())
         .collect();
-    wires.sort_by_key(|(at, wire)| writer.order(*at, wire));
-    graph.extend(wires.into_iter().map(|(_, wire)| Item::Wire(writer.wire(wire))));
+    let mut wires: Vec<((u8, u64), TextWire)> =
+        project_wires.iter().enumerate().map(|(at, wire)| (writer.order(at, wire), writer.wire(wire))).collect();
+    wires.extend(paths.wires(part.id()).iter().filter_map(|line| writer.absent_wire(line)));
+    wires.sort_by_key(|(order, _)| *order);
+    graph.extend(wires.into_iter().map(|(_, wire)| Item::Wire(wire)));
     for (id, producer) in part.graph.producers() {
         graph.extend(producers::wire_lines(part, id, producer).into_iter().map(Item::Wire));
     }
-    graph.extend(lane_wires::lines(part).into_iter().map(Item::Wire));
+    graph.extend(writer.lane_wires().into_iter().map(Item::Wire));
     graph.extend(lane_strips::wire_lines(part).into_iter().map(Item::Wire));
     let name = (!part.name.is_empty()).then(|| part.name.clone());
     let document = Document { header: Header { version: VERSION, name, ..Header::default() }, graph, ..Document::default() };
@@ -89,17 +100,69 @@ impl Writer<'_> {
                 (TextRole::Vca, None, fields, Body::default())
             }
             NodeBody::Send(send) => {
-                let mut fields = Vec::new();
-                if send.level_db != 0.0 {
-                    fields.push(field("level", decibels(send.level_db)));
-                }
-                fields.extend(send.pre.then(|| field("pre", switch(true))));
+                let mut fields = send_fields(send.level_db, send.pre);
                 fields.extend(node.mute.then(|| field("mute", switch(true))));
                 (TextRole::Send, None, fields, Body::default())
             }
             NodeBody::Io(Io { kind: IoKind::MidiOut(out) }) => (TextRole::Io, Some("midi-out".to_owned()), midi_out_fields(out), Body::default()),
         };
-        Some(GraphNode { role, kind, id: Some(local(node.id)), name: None, fields, inserts, trivia: Default::default() })
+        Some(GraphNode { role, kind, id: Some(local(node_in_text(node.id, &self.paths.kept.parts))), name: None, fields, inserts, trivia: Default::default() })
+    }
+
+    /// The node of a send of the file that the project does not have, with
+    /// its id.
+    fn kept_send(&self, send: &KeptSend) -> (NodeId, GraphNode) {
+        let id = send_id(self.part.id(), send.index);
+        let fields = send_fields(send.level, send.pre);
+        (id, GraphNode { role: TextRole::Send, kind: None, id: Some(local(id)), name: None, fields, inserts: Body::default(), trivia: Default::default() })
+    }
+
+    /// The wires of the file that the project does not have: from the head
+    /// into the sends that it does not have, and from the heads that feed
+    /// the head by their default until their group is back.
+    fn kept_wires(&self) -> Vec<Wire> {
+        let Some(head) = self.part.graph.head else { return Vec::new() };
+        let to_sends = self.paths.sends(self.part.id()).iter().map(|send| head_wire(head, send_id(self.part.id(), send.index)));
+        let feeds = self.paths.feeds.get(&self.part.id()).into_iter().flatten().map(|from| head_wire(NodeId::new(*from), head));
+        to_sends.chain(feeds).collect()
+    }
+
+    /// The wire of `line`, whose other end is a node of a part that an open
+    /// left out, with its place among the wires ([`Writer::order`]).
+    fn absent_wire(&self, line: &str) -> Option<((u8, u64), TextWire)> {
+        let mut document = chain_syntax::parse(&format!("chain {VERSION}\n{line}\n")).document;
+        let Some(Item::Wire(mut wire)) = document.graph.pop() else { return None };
+        let (order, path) = match (&mut wire.from, &mut wire.to) {
+            (TextEnd::Outside(path), TextEnd::Node { port: None, .. }) => (1, path),
+            (TextEnd::Outside(path), TextEnd::Node { .. }) => (2, path),
+            (TextEnd::Node { .. }, TextEnd::Outside(path)) => (3, path),
+            _ => return None,
+        };
+        let node = self.paths.absent_node(path)?;
+        *path = self.paths.parts.path(node);
+        let place = if order == 2 { u64::MAX } else { node.get() };
+        Some(((order, place), wire))
+    }
+
+    /// The wires of the curve and state lanes, those into the sends of
+    /// [`Writer::kept_send`] at their places.
+    fn lane_wires(&self) -> Vec<TextWire> {
+        let mut wires = lane_wires::lines(self.part);
+        for wire in &mut wires {
+            if let TextEnd::Node { id, .. } = &mut wire.to
+                && let Some(Local::Made(Made::Send(index))) = local_word(id)
+            {
+                *id = made_word(Made::Send(place_of_send(index, self.paths.sends(self.part.id()))));
+            }
+        }
+        for kept in self.paths.lane_wires(self.part.id()) {
+            let Some(lane) = self.part.curve_lane(kept.lane) else { continue };
+            let Some((id, key)) = kept.to.split_once('.') else { continue };
+            let to = TextEnd::Node { id: id.to_owned(), port: Some(key.to_owned()) };
+            let wire = TextWire { from: TextEnd::Lane(lane.name.clone()), arrow: chain_syntax::Arrow::Live, to, trivia: Default::default() };
+            wires.insert(kept.place.min(wires.len()), wire);
+        }
+        wires
     }
 
     fn strip_fields(&self, strip: &Strip, mute: bool) -> Vec<Field> {
@@ -154,7 +217,7 @@ impl Writer<'_> {
     }
 
     fn is_own(&self, id: NodeId) -> bool {
-        self.part.graph.nodes.contains_key(&id) || self.part.devices().iter().any(|d| d.id == id.get())
+        owner_of(id) == self.part.id() || self.part.devices().iter().any(|d| d.id == id.get())
     }
 
     /// The place of the wire at `at` in the text: the wires inside the
@@ -180,6 +243,21 @@ impl Writer<'_> {
     fn end(&self, end: &PortRef) -> TextEnd {
         words::text_end(end, |node| self.is_own(node), &self.paths.parts)
     }
+}
+
+/// The wire from the head `from` into `to`, a head or a send node.
+fn head_wire(from: NodeId, to: NodeId) -> Wire {
+    let node = |id| PortRef { end: End::Node(id), port: None };
+    Wire { from: node(from), to: node(to), arrow: Arrow::Live }
+}
+
+fn send_fields(level_db: f64, pre: bool) -> Vec<Field> {
+    let mut fields = Vec::new();
+    if level_db != 0.0 {
+        fields.push(field("level", decibels(level_db)));
+    }
+    fields.extend(pre.then(|| field("pre", switch(true))));
+    fields
 }
 
 fn gain_fields(gain_db: f64, mute: bool) -> Vec<Field> {
@@ -234,14 +312,14 @@ struct Devices<'a> {
     devices: &'a [Arc<DeviceInst>],
     files: HashMap<u64, &'a DeviceFiles>,
     taps: HashMap<u64, Option<NodeId>>,
-    paths: &'a crate::model::graph::PartPaths,
+    paths: &'a Paths,
 }
 
 impl<'a> Devices<'a> {
     fn of(devices: &'a [Arc<DeviceInst>], chain: Option<&Chain>, writer: &Writer<'a>) -> Self {
         let files = devices.iter().zip(writer.files).map(|(d, f)| (d.id, f)).collect();
         let taps = chain.map(|c| c.taps.iter().map(|t| (t.device.get(), t.from)).collect()).unwrap_or_default();
-        Self { devices, files, taps, paths: &writer.paths.parts }
+        Self { devices, files, taps, paths: writer.paths }
     }
 
     fn node(&self, node: &ChainNode) -> Option<TextNode> {
@@ -259,12 +337,16 @@ impl<'a> Devices<'a> {
             let reference = from.map_or(Reference::Input, |from| Reference::Node(from.get().to_string()));
             fields.push(field("key", Value::Reference(reference)));
         }
-        if let Some(part) = device.sidechain {
-            fields.push(field("key", Value::Reference(Reference::Outside(self.paths.path(NodeId::new(part))))));
-        }
+        let key = match device.sidechain {
+            Some(part) => Some(self.paths.parts.path(NodeId::new(part))),
+            None if self.taps.contains_key(&device.id) => None,
+            None => self.paths.key(device.id),
+        };
+        fields.extend(key.map(|path| field("key", Value::Reference(Reference::Outside(path)))));
         fields.extend(device.sidechain_pre.then(|| field("key_pre", switch(true))));
-        for (pair, part) in &device.outputs {
-            let path = self.paths.path(NodeId::new(*part));
+        let mut outs: BTreeMap<u32, String> = self.paths.outs(device.id).collect();
+        outs.extend(device.outputs.iter().map(|(pair, part)| (*pair, self.paths.parts.path(NodeId::new(*part)))));
+        for (pair, path) in outs {
             fields.push(field(&format!("{OUT_FIELD}{pair}"), Value::Reference(Reference::Outside(path))));
         }
         if let Some(files) = self.files.get(&device.id) {

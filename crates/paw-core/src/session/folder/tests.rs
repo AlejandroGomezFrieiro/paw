@@ -225,7 +225,7 @@ fn demo() -> Project {
 /// The demo song with only the parts Lead and Reverb, its clip
 /// `melody` (30) linked, and a second instance (40) after it that
 /// plays the notes 3 semitones up.
-fn linked_song() -> Project {
+pub(super) fn linked_song() -> Project {
     let mut song = demo();
     song.parts.retain(|t| matches!(t.name.as_str(), "Lead" | "Reverb"));
     let lead = song.parts.iter().position(|t| t.name == "Lead").expect("the part Lead");
@@ -841,7 +841,7 @@ fn a_part_folder_of_a_song_without_its_rack_is_refused_and_a_song_that_names_it_
 
 /// The files of the folder `dir` of the corpus of the render gate, by
 /// path, in memory.
-fn corpus_files(dir: &Path) -> BTreeMap<PathBuf, Arc<[u8]>> {
+pub(super) fn corpus_files(dir: &Path) -> BTreeMap<PathBuf, Arc<[u8]>> {
     fn walk(root: &Path, at: &Path, files: &mut BTreeMap<PathBuf, Arc<[u8]>>) {
         for entry in std::fs::read_dir(at).expect("a folder of the corpus") {
             let path = entry.expect("an entry of the corpus").path();
@@ -863,7 +863,7 @@ fn problems_in(read: &Read, dir: &Path) -> Vec<String> {
     read.problems.iter().map(|p| p.replace(&dir.display().to_string(), "[dir]")).collect()
 }
 
-fn corpus_dir(song: &str) -> PathBuf {
+pub(super) fn corpus_dir(song: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/render-gate/folders").join(song).canonicalize().unwrap()
 }
 
@@ -972,7 +972,7 @@ fn armed_lane() -> Project {
 
 /// Two parts: the first sends to the second, and has a lane of the level
 /// of its send and a lane of its mute.
-fn send_and_mute_lanes() -> Project {
+pub(super) fn send_and_mute_lanes() -> Project {
     use crate::model::{Lane, LaneBase, SendParam, Target};
     let mut p = project(2, 1);
     let (from, to) = (p.parts[0].id(), p.parts[1].id());
@@ -1109,11 +1109,25 @@ fn each_bad_folder_opens_with_its_problems_or_is_refused() {
             files.insert(path, Arc::from(clip));
             files
         }, Opens::With(&["[dir]/parts/T0/lanes/Notes/takes/1/c0.midi2: left out 1 lyrics with no note that starts with them"])),
-        ("a part with no chain file, from an older paw", song.into(), {
+        ("a part with no chain file", song.into(), {
             let mut files = files_of(&project(1, 0), song);
             files.remove(Path::new("parts/T0/devices.chain"));
             files
-        }, Opens::Refused("reading the part parts/T0: /song/parts/T0 was saved by an older paw (it has no `devices.chain`): open it with the paw that saved it, save it, and open it here again")),
+        }, Opens::Refused("reading the part parts/T0: /song/parts/T0/devices.chain is missing: put the file back, from a backup or from git, and open the project again")),
+        ("a part with no part file", song.into(), {
+            let mut files = files_of(&project(1, 0), song);
+            files.remove(Path::new("parts/T0/part.json"));
+            files
+        }, Opens::Refused("reading the part parts/T0: /song/parts/T0/part.json is missing: put the file back, from a backup or from git, and open the project again")),
+        ("a part of an older paw, with its mix in the part file", song.into(), {
+            let mut files = files_of(&project(1, 0), song);
+            files.remove(Path::new("parts/T0/devices.chain"));
+            let path = Path::new("parts/T0/part.json");
+            let mut record: Value = serde_json::from_slice(&files[path]).unwrap();
+            record["volume"] = json!(-6.0);
+            files.insert(path.into(), Arc::from(serde_json::to_vec(&record).unwrap()));
+            files
+        }, Opens::Refused("reading the part parts/T0: /song/parts/T0/part.json was saved by an older paw (the part \"T0\" has `volume`): open it with the paw that saved it, save it, and open it here again")),
         ("a part file with an old key", song.into(), {
             let mut files = files_of(&project(1, 0), song);
             let path = "parts/T0/part.json";

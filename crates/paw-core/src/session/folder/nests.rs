@@ -31,9 +31,10 @@ use crate::model::{Nest, NestId};
 impl Writer<'_> {
     /// Write every nest: in `nests/` those the song plays, in
     /// `unused/nests/` the others. Returns the folder names in `nests/`, as
-    /// `project.toml` lists them.
-    pub(super) fn nests(&mut self, project: &Project) -> Result<Vec<String>> {
-        let used = project.nests_in_use();
+    /// `project.toml` lists them. With `keep_all`, each nest is in `nests/`:
+    /// a part that the open left out can play it.
+    pub(super) fn nests(&mut self, project: &Project, keep_all: bool) -> Result<Vec<String>> {
+        let used = if keep_all { project.nests.keys().copied().collect() } else { project.nests_in_use() };
         let references = project.references();
         let came_along: BTreeSet<NestId> = references
             .iter()
@@ -86,7 +87,7 @@ impl Writer<'_> {
         let parts = project
             .nest_parts(nest.id)
             .filter(|t| t.id() != nest.master);
-        let order = self.parts(parts, root, &[], None)?;
+        let order = self.parts(parts, root, Vec::new(), None)?;
         let master = project
             .part(nest.master)
             .with_context(|| format!("the master part of the subproject {}", nest.name))?;
@@ -266,6 +267,7 @@ pub(super) fn read_heads(
             nest: Some(id),
             master: true,
             id: None,
+            since: None,
         });
         out.heads.push(head);
     }
@@ -406,7 +408,7 @@ mod tests {
         add_nest(&mut p, 40, "Bridge", Vec::new());
         let (dir, home) = (Path::new("/a/folder/that/is/not/there"), Home::default());
         let in_unused = |held: Option<u64>| {
-            let folder = SaveFolder { dir, home: &home, unused_nests: [("Bridge".to_string(), held)].into_iter().collect(), left_out: &[] };
+            let folder = SaveFolder { dir, home: &home, unused_nests: [("Bridge".to_string(), held)].into_iter().collect(), left_out: Default::default() };
             let files = layout(&p, &Value::Null, None, &folder).expect("a layout").files;
             files.keys().filter(|path| path.ends_with(NEST_FILE)).cloned().collect::<Vec<_>>()
         };

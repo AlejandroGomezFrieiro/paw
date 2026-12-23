@@ -12,6 +12,7 @@
 local api = require("paw.api")
 local songmaster = require("paw.songmaster")
 local kernel = require("paw.events.kernel")
+local left_out = require("paw.left_out")
 local derived = require("paw.derived")
 local axis = require("paw.axis")
 local cursor_focus = require("paw.cursor_focus")
@@ -77,7 +78,8 @@ end
 --- lines of its rows, each in its place (`places`, paw/ruler.tl), then
 --- the bands' from `band_y`), the time the ruler was placed in (`time`),
 --- the rows of the timeline from the first part shown, the parts, the
---- line after the last row (`used`) and the master's row.
+--- line after the last row (`used`), the master's row, and the words of
+--- the last line (`notice`) while a part is left out.
 local record Layout
   hw: integer
   tw: integer
@@ -95,6 +97,7 @@ local record Layout
   master: Row
   bands: FrontendModule.Bands
   band_y: integer
+  notice: string
 end
 
 --- What the last draw gave the pointer and the keys: its layout, and
@@ -472,6 +475,11 @@ function view:layout(w: integer, h: integer, ctx?: contracts.RenderContext): Lay
   time.left, time.right = self.scroll, seen:beat_of(math.max(1, w - hw))
   local places, band_y = paw.ruler.places(time)
   local ruler_rows = band_y + bands.rows
+  -- The last line tells which parts are left out, while one is.
+  local notice = h > ruler_rows + MASTER_ROWS + 1 and left_out.notice() or nil
+  if notice then
+    h = h - 1
+  end
   local master_rows = math.min(MASTER_ROWS, math.max(0, h - ruler_rows - 1))
   if ctx and ctx.win then
     api.row_map_master(ctx.win.id, master_rows > 0, ctx.focused)
@@ -511,6 +519,7 @@ function view:layout(w: integer, h: integer, ctx?: contracts.RenderContext): Lay
     master = {kind = "master", id = songmaster.id(), y = h - master_rows, h = master_rows},
     bands = bands,
     band_y = band_y,
+    notice = notice,
   }
   local cursor_index = paw.cursor.row() or 1
   -- Parts of heights of their own are placed one by one, as lanes and
@@ -2945,6 +2954,16 @@ local function draw_below(F: Frame)
   end
 end
 
+--- The line under the master that names the parts left out of the project.
+--- It stays while a part is left out.
+local function draw_notice(F: Frame)
+  if F.L.notice then
+    local y = F.buf.height - 1
+    F.buf:fill(0, y, F.buf.width, 1, " ", "Warn")
+    F.buf:text(1, y, "! " .. F.L.notice, "Warn")
+  end
+end
+
 --- The master part, pinned to the bottom, with its level on both sides.
 --- The cursor reaches it with `j` from the last part, and `/master`.
 --- Beside it, its automation when it has some; else nothing.
@@ -3248,6 +3267,7 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   draw_block_folds(F)
   draw_below(F)
   draw_master(self, F)
+  draw_notice(F)
   if L.rows[1] then
     time_marks(F.lanes, F.ax, L.rows[1].y, L.master.y)
   end

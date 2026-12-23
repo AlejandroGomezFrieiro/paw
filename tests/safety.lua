@@ -715,16 +715,18 @@ test(
 )
 
 test(
-  "<CR> opens a project without the part that cannot be read, and :w keeps the files and the place of the part",
+  "<CR> opens a project without the part that cannot be read, the screen says so, and :w keeps all of the part",
   function()
     T.start()
     local old_dir = paw.autosave.dir
     paw.autosave.dir = T.scratch .. "/recovery-broken-part"
     T.after(function() paw.autosave.dir = old_dir end)
     local dir = T.scratch .. "/broken-part"
-    for _, name in ipairs({ "Bass", "Cellos", "Drums" }) do
-      paw.add_part({ name = name })
+    local ids = {}
+    for i, name in ipairs({ "Bass", "Cellos", "Drums" }) do
+      ids[i] = paw.add_part({ name = name }).id
     end
+    paw.api.part_set(ids[1], "sends", { { target = ids[2], level = -9 } })
     paw.project.save(dir)
     local file = dir .. "/parts/Cellos/part.json"
     local whole = T.read_file(file)
@@ -751,13 +753,20 @@ test(
     T.keys("<CR>")
     eq(names(), "Bass,Drums", "the rest of the project")
     eq(paw.project.modified, false, "nothing to save yet")
+    local notice = "! Cellos is left out: `:checkhealth parts` tells why"
+    eq(T.screen():find(notice, 1, true) ~= nil, true, "the last line of the arrange view:\n" .. T.screen())
+    local checked = paw.health.run("parts").items
+    eq(checked[1].text:match("^Cellos is left out of the project: .*parts/Cellos/part.json") ~= nil, true, "the check")
     T.keys("o")
     T.keys("<Esc>:w<CR>")
+    eq(T.last_message(), "saved without Cellos: " .. dir .. "/project.toml", "the message of the save")
     eq(T.read_file(file), cut, "the save leaves the broken file as it is")
 
     T.write_file(file, whole)
-    T.keys(":e! " .. dir .. "<CR>")
+    T.keys(":e!<CR>")
     eq(names():find("^Bass,Cellos,") ~= nil, true, "the part is back in its place: " .. names())
+    eq(paw.parts()[1].sends, { { target = ids[2], level = -9 } }, "the send of Bass to it")
+    eq(T.screen():find("is left out", 1, true), nil, "no part is left out now")
   end
 )
 

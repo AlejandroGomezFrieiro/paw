@@ -37,7 +37,7 @@ extensions/utau/lua/utau/singer_presets.lua 1 the bridgetrack option of a singer
 extensions/utau/tests.lua 10 the tracks of an OpenUtau project
 runtime/lua/paw/audition.tl 3 the tracks of a MIDI file
 runtime/lua/paw/export.tl 1 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)
-runtime/lua/paw/midifile.tl 122 the tracks of a MIDI file
+runtime/lua/paw/midifile.tl 123 the tracks of a MIDI file
 runtime/types/paw/midifile.d.tl 3 the tracks of a MIDI file
 runtime/types/paw/types/schema.d.tl 2 the number of a track on an album in the tags of a render (the TRACKNUMBER tag, the ID3 TRCK frame)
 runtime/lua/paw/render.tl 3 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)

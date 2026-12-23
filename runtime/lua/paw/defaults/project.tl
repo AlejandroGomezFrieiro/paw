@@ -14,6 +14,7 @@ local cursor, transport = paw.cursor, paw.transport
 local keymap = paw.keymap
 local common = require("paw.defaults.common")
 local opening = require("paw.opening")
+local left_out = require("paw.left_out")
 local kernel = require("paw.events.kernel")
 local qf = require("paw.qf")
 local address = require("paw.address")
@@ -198,10 +199,11 @@ local function unused_text(count: integer): string
     .. " that the project no longer uses went to unused/"
 end
 
---- Say what a save wrote, then, once, the files that it reads from outside
---- its folder.
-local function saved_message(saved: string, note?: string)
-  paw.notify(note and (note .. ": " .. saved) or ("saved " .. saved))
+--- Save the project (`paw.left_out.save`) and say what the save wrote,
+--- then, once, the files that it reads from outside its folder.
+local function save(path?: string, over?: boolean)
+  local message, saved = left_out.save(path, over)
+  paw.notify(message)
   local outside = paw.media.pack.outside_note(saved)
   if outside then
     outside_notes[saved] = outside
@@ -222,7 +224,7 @@ paw.on(
     if count == 0 then
       return
     end
-    paw.notify("saved " .. e.path .. "; " .. unused_text(count))
+    paw.notify(left_out.saved(e.path) .. "; " .. unused_text(count))
     if outside then
       paw.notify(outside, "warn")
     end
@@ -389,7 +391,7 @@ local function write(ctx: Context, bang: boolean): boolean
   if path and not bang and there ~= own and paw.files.is_dir(there) and paw.project.is_folder(there) then
     return not_written(there .. " is another project: `:w! " .. there .. "` replaces it", "warn")
   end
-  saved_message(paw.project.write(path, bang))
+  save(path, bang)
   return true
 end
 command(
@@ -415,7 +417,7 @@ local function write_all(over: boolean)
   if not project_text("path") and paw.fx.interactive() then
     return paw.frontend.save_as()
   end
-  saved_message(paw.project.write(nil, over))
+  save(nil, over)
 end
 command("wall", function() write_all(false) end, {desc = "Save every file of the project"})
 command.alias("wa", "wall")
