@@ -391,7 +391,11 @@ impl Session {
         let file = self.folder_file().context("the project is not a folder")?;
         let dir = crate::session::folder::dir_of(&file);
         let files = Store::new(&self.undo_file.lazy.dir).read_files(top)?;
-        let read = folder::read_from(&MemoryFiles::new(&dir, files), &self.places.home, &dir)?;
+        let is_lost = |part: &folder::LeftOut| !part.folder.starts_with(folder::PARTS_DIR) || files.keys().any(|rel| rel.starts_with(&part.folder));
+        let read = folder::read_with(&MemoryFiles::new(&dir, files.clone()), &self.places.home, &dir, &file, folder::BrokenPart::LeaveOut)?;
+        if let Some(part) = read.left_out.iter().find(|part| is_lost(part)) {
+            anyhow::bail!("{}", part.error);
+        }
         let mut project = read.project;
         project.validate()?;
         project.name_notes(&Project::default());

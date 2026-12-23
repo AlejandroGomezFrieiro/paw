@@ -1820,19 +1820,20 @@ end
 --- open did not open (`paw.autosave.offered`): its name, why, and how to
 --- open its backup or safety copy.
 local function not_opened(buf: Buf, offered: AutosaveModule.Offered)
-  local list = offered.list
-  local copy = #list == 1 and ("its " .. list[1].kind) or "its backup or safety copy"
-  key_page(
-    buf,
-    offered.name .. " did not open",
-    "Error",
-    offered.error,
-    {
-      {":recover", "open " .. copy .. " in its place"},
-      {":messages", "the error and what paw said at the start"},
-      {"o", "or begin a new project here: add a part"},
-    }
-  )
+  local lines: {{string, string}} = {
+    {":messages", "the error and what paw said at the start"},
+    {"o", "or begin a new project here: add a part"},
+  }
+  if #offered.list > 0 then
+    table.insert(lines, 1, {":recover", "choose what opens in its place, such as its " .. offered.list[1].kind})
+  end
+  for i = #offered.broken, 1, -1 do
+    table.insert(lines, 1, {"", offered.broken[i].name .. " cannot be read: its folder stays as it is"})
+  end
+  if #offered.broken > 0 then
+    table.insert(lines, 1, {"<CR>", "open the rest of the project, without the part that is broken"})
+  end
+  key_page(buf, offered.name .. " did not open", "Error", offered.error, lines)
 end
 
 -- What windows ask of the view --------------------------------------------------------

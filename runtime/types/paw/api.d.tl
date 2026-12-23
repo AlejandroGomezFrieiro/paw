@@ -572,6 +572,7 @@ local record api
    project_backup_queue: function(path: string, note: types.RecoveryNote): types.BackupQueued
    project_backup_remove: function(path: string)
    project_backup_wait: function()
+   project_broken_parts: function(path: string): {types.LeftOut}
    project_changed_files: function(): {string}
    project_file_managed: function(rel: string): boolean
    project_file_text: function(value: types.ProjectData): string

@@ -714,6 +714,53 @@ test(
   end
 )
 
+test(
+  "<CR> opens a project without the part that cannot be read, and :w keeps the files and the place of the part",
+  function()
+    T.start()
+    local old_dir = paw.autosave.dir
+    paw.autosave.dir = T.scratch .. "/recovery-broken-part"
+    T.after(function() paw.autosave.dir = old_dir end)
+    local dir = T.scratch .. "/broken-part"
+    for _, name in ipairs({ "Bass", "Cellos", "Drums" }) do
+      paw.add_part({ name = name })
+    end
+    paw.project.save(dir)
+    local file = dir .. "/parts/Cellos/part.json"
+    local whole = T.read_file(file)
+    local cut = whole:sub(1, 20)
+    T.write_file(file, cut)
+    paw.project.new()
+    paw.flush()
+
+    T.expect_error("parts/Cellos/part.json")
+    T.keys(":e " .. dir .. "<CR>")
+    local screen = T.screen()
+    for _, words in ipairs({ "broken-part did not open", "parts/Cellos/part.json", "<CR>", "Cellos cannot be read" }) do
+      eq(screen:find(words, 1, true) ~= nil, true, "the page has " .. words .. ":\n" .. screen)
+    end
+    eq(paw.autosave.choices()[1].name, "the project without Cellos", ":recover lists it first")
+
+    local function names()
+      local out = {}
+      for i, part in ipairs(paw.parts()) do
+        out[i] = part.name
+      end
+      return table.concat(out, ",")
+    end
+    T.keys("<CR>")
+    eq(names(), "Bass,Drums", "the rest of the project")
+    eq(paw.project.modified, false, "nothing to save yet")
+    T.keys("o")
+    T.keys("<Esc>:w<CR>")
+    eq(T.read_file(file), cut, "the save leaves the broken file as it is")
+
+    T.write_file(file, whole)
+    T.keys(":e! " .. dir .. "<CR>")
+    eq(names():find("^Bass,Cellos,") ~= nil, true, "the part is back in its place: " .. names())
+  end
+)
+
 test("the .bak of a project folder opens with the media of the folder", function()
   fresh()
   local dir = T.scratch .. "/bak-relative"

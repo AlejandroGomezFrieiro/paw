@@ -86,7 +86,7 @@ impl Writer<'_> {
         let parts = project
             .nest_parts(nest.id)
             .filter(|t| t.id() != nest.master);
-        let order = self.parts(parts, root, None)?;
+        let order = self.parts(parts, root, &[], None)?;
         let master = project
             .part(nest.master)
             .with_context(|| format!("the master part of the subproject {}", nest.name))?;
@@ -280,7 +280,7 @@ pub(in crate::session) fn read_nested(fs: &dyn ProjectFiles, home: &Home, folder
     if depth >= crate::model::MAX_DEPTH {
         bail!("{} refers to subprojects more than {} deep: does it refer to itself?", folder.display(), crate::model::MAX_DEPTH);
     }
-    let mut read = read_at(fs, home, folder, &folder.join(PROJECT_FILE), depth + 1)?;
+    let mut read = read_at(fs, home, folder, &folder.join(PROJECT_FILE), depth + 1, BrokenPart::Refuse)?;
     crate::session::media::map_files(&mut read.project, |file| file.is_relative().then(|| tidy(&folder.join(file))));
     Ok(read)
 }
@@ -406,7 +406,7 @@ mod tests {
         add_nest(&mut p, 40, "Bridge", Vec::new());
         let (dir, home) = (Path::new("/a/folder/that/is/not/there"), Home::default());
         let in_unused = |held: Option<u64>| {
-            let folder = SaveFolder { dir, home: &home, unused_nests: [("Bridge".to_string(), held)].into_iter().collect() };
+            let folder = SaveFolder { dir, home: &home, unused_nests: [("Bridge".to_string(), held)].into_iter().collect(), left_out: &[] };
             let files = layout(&p, &Value::Null, None, &folder).expect("a layout").files;
             files.keys().filter(|path| path.ends_with(NEST_FILE)).cloned().collect::<Vec<_>>()
         };

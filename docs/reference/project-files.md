@@ -667,6 +667,28 @@ opens it with the other files of the folder. Each opens with the name of the dam
 so `:w` puts it back. If you start paw with such a project on the command
 line, paw starts and shows that message.
 
+### A part that cannot be read
+
+When only some parts of the song cannot be read, for example because a
+`part.json` is cut short, the rest of the project can open without them. The
+page shows the reason and the names of those parts.
+
+- `<CR>` on that page opens the project without them. `:recover` lists the same
+  choice first. Both work when you start paw with the project, too.
+- `:w` leaves each file in the folders of those parts as it is, and keeps their
+  places in `project.toml`. A new part with the same name gets another folder.
+- When you put the file right and open the project again, the part is back in
+  its place. If you put nothing right, the page comes again at the next open.
+- A part whose output is a part that was left out plays into the master until
+  that part is back.
+- A send to a part that was left out, and a side-chain from it, are removed from
+  the project at the open, and a message names each one. If you need them, put
+  the file right before you type `:w`.
+- A save under another name makes a project without those parts.
+
+The master, a part in a subproject and `project.toml` are different. If one of
+them cannot be read, the project does not open.
+
 ## `:recover`
 
 | Command | Effect |

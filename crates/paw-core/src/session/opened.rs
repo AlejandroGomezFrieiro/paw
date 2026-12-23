@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::folder::Orphan;
+use super::folder::{LeftOut, Orphan};
 use super::project_files::{Contents, KnownFiles};
 use super::{Transport, loading, undo_file};
 use crate::history::History;
@@ -43,6 +43,9 @@ pub(crate) struct Known {
     /// The files that the open found in the folders that paw manages and
     /// did not read, because no file of the project names them.
     orphans: Vec<Orphan>,
+    /// The parts of the song that the open left out, because it could not
+    /// read them.
+    left_out: Vec<LeftOut>,
     /// The lane folders that [`Session::lane_adopt`](super::Session::lane_adopt)
     /// read and that no save wrote since.
     adopted: Vec<Adopted>,
@@ -79,7 +82,19 @@ impl Known {
     /// The files that the open of the folder `dir` read, and the files
     /// that it did not read.
     pub(crate) fn read(dir: &Path, files: KnownFiles, orphans: Vec<Orphan>) -> Self {
-        Self { dir: same_folder(dir), files, orphans, adopted: Vec::new() }
+        Self { dir: same_folder(dir), files, orphans, left_out: Vec::new(), adopted: Vec::new() }
+    }
+
+    /// With the parts that the open left out.
+    #[must_use]
+    pub(crate) fn with_left_out(self, left_out: Vec<LeftOut>) -> Self {
+        Self { left_out, ..self }
+    }
+
+    /// The parts that the open of the folder `dir` left out: none for
+    /// another folder, where a save writes a copy without them.
+    pub(crate) fn left_out(&self, dir: &Path) -> &[LeftOut] {
+        if self.dir == same_folder(dir) { &self.left_out } else { &[] }
     }
 
     /// The files that the open did not read, but for the lane folders that

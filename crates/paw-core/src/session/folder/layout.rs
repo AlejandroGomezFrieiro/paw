@@ -10,17 +10,26 @@ pub(crate) struct SaveFolder<'a> {
     pub home: &'a Home,
     /// The nest folders that are in `unused/nests/` now.
     pub unused_nests: UnusedNests,
+    /// The parts that the open left out: `project.toml` keeps their
+    /// places, and no other part takes a folder of theirs.
+    pub left_out: &'a [LeftOut],
 }
 
 impl<'a> SaveFolder<'a> {
     /// The folder `dir` with nothing in its `unused/nests/`.
     pub(crate) fn new(dir: &'a Path, home: &'a Home) -> Self {
-        Self { dir, home, unused_nests: UnusedNests::default() }
+        Self { dir, home, unused_nests: UnusedNests::default(), left_out: &[] }
     }
 
     /// The folder `dir` as it is on the disk now.
     pub(crate) fn on_disk(dir: &'a Path, home: &'a Home) -> Self {
-        Self { dir, home, unused_nests: UnusedNests::on_disk(dir) }
+        Self { dir, home, unused_nests: UnusedNests::on_disk(dir), left_out: &[] }
+    }
+
+    /// The folder, with the parts that the open of it left out.
+    #[must_use]
+    pub(crate) fn with_left_out(self, left_out: &'a [LeftOut]) -> Self {
+        Self { left_out, ..self }
     }
 }
 
@@ -217,14 +226,16 @@ impl Writer<'_> {
     /// Write parts in order, each in `<root>/parts/<name>`, and give the
     /// list of their folders' names as `project.toml` and `nest.toml` keep
     /// it: a part folder outside the project is named by its path and the
-    /// id of its part.
+    /// id of its part. The parts of `left_out` are in the list, and their
+    /// folders are not written.
     pub(super) fn parts<'t>(
         &mut self,
         parts: impl Iterator<Item = &'t Arc<Part>>,
         root: &Path,
+        left_out: &[LeftOut],
         mut cache: Option<&mut PartCache>,
     ) -> Result<Vec<PartListEntry>> {
-        let mut folders = BTreeSet::new();
+        let mut folders = left_out::names_of(left_out);
         let mut order = Vec::new();
         for part in parts {
             if let Some(source) = &part.source {
@@ -245,6 +256,7 @@ impl Writer<'_> {
             }
             order.push(PartListEntry::Name(name));
         }
+        place_in(&mut order, left_out);
         Ok(order)
     }
 
@@ -630,7 +642,7 @@ fn lay_out(
         paths: &paths,
         links: &project.linked_notes,
     };
-    let order = w.parts(project.song_parts(), Path::new(""), cache.as_deref_mut())?;
+    let order = w.parts(project.song_parts(), Path::new(""), folder.left_out, cache.as_deref_mut())?;
     match cache {
         Some(cache) => cache.part(&mut w, &project.master, Path::new(MASTER_DIR))?,
         None => w.part(&project.master, Path::new(MASTER_DIR))?,

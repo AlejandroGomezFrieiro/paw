@@ -23,6 +23,11 @@ If the project file is damaged, paw shows a message when you open it.
 Type `:recover`, and the newest safety copy and the `.bak` file of the
 project are first in the list.
 
+If only some parts are damaged, the message names them. Press `Enter` to open the
+rest of the project. A save keeps the files of those parts, so you can put
+them right later (see
+[A part that cannot be read](../reference/project-files.md#a-part-that-cannot-be-read)).
+
 If a take is not on its part after a crash, type `:recover` and select
 the take. paw then puts it on the part that recorded it.
 

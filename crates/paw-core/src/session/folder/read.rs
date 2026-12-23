@@ -19,6 +19,9 @@ pub struct Read {
     /// The files in the folders of the parts, the nests and the links that
     /// no file of the project names, so that the read did not read them.
     pub orphans: Vec<Orphan>,
+    /// The parts of the song that the read left out, because it could not
+    /// read them ([`BrokenPart::LeaveOut`]).
+    pub left_out: Vec<LeftOut>,
 }
 
 /// Files in the folders that paw manages that no file of the project
@@ -436,23 +439,27 @@ pub(crate) fn read(home: &Home, dir: &Path) -> Result<Read> {
 /// Read the project folder `dir` from `fs`: the disk, or its files in
 /// memory.
 pub fn read_from(fs: &dyn ProjectFiles, home: &Home, dir: &Path) -> Result<Read> {
-    read_with(fs, home, dir, &dir.join(PROJECT_FILE))
+    read_with(fs, home, dir, &dir.join(PROJECT_FILE), BrokenPart::Refuse)
 }
 
 /// Read a project folder with `head_path` in place of its `project.toml`
 /// (its `.bak`, for one that is damaged). The read knows the files that it
 /// read and the files at the top that paw manages (`media.json` is read
-/// apart, by `session/media.rs`).
-pub(crate) fn read_with(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path) -> Result<Read> {
+/// apart, by `session/media.rs`). It does not know the files of a part
+/// that it left out, so that no save moves one of them.
+pub(crate) fn read_with(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, broken: BrokenPart) -> Result<Read> {
     let recorded = Recorded::new(fs);
-    let mut read = read_at(&recorded, home, dir, head_path, 0)?;
+    let mut read = read_at(&recorded, home, dir, head_path, 0, broken)?;
+    let is_left_out = |rel: &Path| read.left_out.iter().any(|part| rel.starts_with(&part.folder));
     read.known = recorded.read_in(&tidy(dir));
+    read.known.retain(|rel, _| !is_left_out(rel));
     for name in top_managed_files().map(PathBuf::from) {
         if !read.known.contains_key(&name) && let Ok(bytes) = fs.read(&dir.join(&name)) {
             read.known.insert(name, Contents::of(&bytes));
         }
     }
     read.orphans = orphans(fs, dir, &read.known);
+    read.orphans.retain(|orphan| !is_left_out(&orphan.path));
     Ok(read)
 }
 
@@ -504,8 +511,12 @@ fn orphan_place(rel: &Path, known_dirs: &BTreeSet<&Path>) -> PathBuf {
 
 /// [`read_with`] for a project folder that `depth` songs refer to as a
 /// subproject (`nests::adopt_references`).
-pub(super) fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, depth: usize) -> Result<Read> {
-    let (mut head, order, nest_names, transport) = read_head(fs, head_path)?;
+pub(super) fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, depth: usize, broken: BrokenPart) -> Result<Read> {
+    let (mut head, mut order, nest_names, transport) = read_head(fs, head_path)?;
+    let left_out = match broken {
+        BrokenPart::Refuse => Vec::new(),
+        BrokenPart::LeaveOut => leave_out(fs, home, dir, &mut order),
+    };
     let mut problems = Vec::new();
     let mut files = Vec::new();
     let mut entries: Vec<PartEntry> = order.iter().map(|name| PartEntry::of(name, Path::new(""), None)).collect();
@@ -560,6 +571,7 @@ pub(super) fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path:
         problems,
         known: KnownFiles::new(),
         orphans: Vec::new(),
+        left_out,
     })
 }
 
@@ -783,6 +795,29 @@ fn read_all_parts(
     }
     let master = fix(master, files, dir, problems)?;
     Ok((parts, master, links))
+}
+
+/// Whether the part of `entry` is in a folder outside the project.
+pub(super) fn is_outside(entry: &PartEntry) -> bool {
+    entry.outside
+}
+
+/// Read the part of `entry` alone, as the open reads it.
+///
+/// # Errors
+///
+/// What stops the open of a project with the part.
+pub(super) fn check_part(fs: &dyn ProjectFiles, home: &Home, dir: &Path, entry: &PartEntry) -> Result<()> {
+    let mut problems = Vec::new();
+    let (mut parts, mut master, links) = read_all_parts(fs, home, dir, std::slice::from_ref(entry), &mut Vec::new(), &mut problems)?;
+    let mut records: Vec<&mut Value> = parts.iter_mut().chain(std::iter::once(&mut master)).collect();
+    chain_file::settle(&mut records, links, &mut problems);
+    for mut part in parts {
+        take_links_of_part(&mut part, &mut Vec::new());
+        let part: Part = serde_json::from_value(part).with_context(|| format!("reading the part {}", entry.folder.display()))?;
+        part.check_lanes().with_context(|| format!("reading the part {}", entry.folder.display()))?;
+    }
+    Ok(())
 }
 
 /// Give the clips of the project their notes from the clips' files, each

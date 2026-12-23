@@ -66,6 +66,7 @@ pub(crate) mod chain_file;
 mod commit;
 pub(crate) mod kinds;
 mod layout;
+mod left_out;
 #[cfg(test)]
 mod markings;
 mod names;
@@ -91,6 +92,8 @@ pub(crate) use commit::{Plan, Step};
 use commit::is_paws;
 pub(crate) use kinds::*;
 pub(crate) use layout::{Layout, PartCache, SaveFolder, chain_file_bytes, layout, layout_cached};
+pub use left_out::LeftOut;
+pub(crate) use left_out::BrokenPart;
 pub use names::Home;
 pub(crate) use names::{dir_of, file_name, tidy};
 pub(super) use nests::read_nested;
@@ -100,6 +103,7 @@ pub(crate) use read::{OutsidePart, read, read_chain_file, read_lane_folder, read
 #[cfg(test)]
 use commit::managed_files;
 use layout::{Writer, pretty, to_toml};
+use left_out::{leave_out, place_in};
 use renumber::{ids_in, is_curve_lane, renumber};
 use names::unique;
 use read::{PartEntry, from_toml, read_at, read_json, read_sections};
@@ -110,9 +114,9 @@ use read::{PartEntry, from_toml, read_at, read_json, read_sections};
 /// open, so that the sends, outputs, groups and VCAs of other parts that
 /// name the part stay true. A path with no id (written by hand) takes the
 /// part's id in its folder, or a new one when the project has that id.
-#[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(untagged)]
-enum PartListEntry {
+pub(crate) enum PartListEntry {
     Name(String),
     Outside { folder: String, id: u64 },
 }

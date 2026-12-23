@@ -384,6 +384,9 @@ pub(crate) struct OpenOpts {
     /// Only for `paw.api.project_recover`: the file name that the copy
     /// opens under, in place of the one that its note gives.
     pub as_path: Option<std::path::PathBuf>,
+    /// Open the project without the parts of the song that cannot be read
+    /// (`paw.api.project_broken_parts`), and not refuse it.
+    pub without_broken: bool,
 }
 
 impl Session {

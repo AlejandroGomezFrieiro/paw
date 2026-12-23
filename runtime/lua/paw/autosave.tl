@@ -45,6 +45,8 @@ local record Choice
   --- True for a copy older than the last save of its project file: the
   --- start does not offer it, and `:recover` lists it as older.
   stale: boolean
+  --- True for the project in `file` without its parts that cannot be read.
+  without: boolean
 end
 
 --- A file that can stand in for a project that does not open.
@@ -70,6 +72,7 @@ local record Item
   as_path: string
   take: boolean
   offline: boolean
+  without: boolean
 end
 
 --- A project that would not open, and what can replace it.
@@ -80,6 +83,9 @@ local record Offered
   --- The first line of the reason.
   error: string
   list: {Alternative}
+  --- The parts that cannot be read, when the rest of the project opens
+  --- without them.
+  broken: {types.LeftOut}
 end
 
 --- How `recover` opens a copy.
@@ -352,26 +358,58 @@ function M.alternatives(path: string): {Alternative}
   return out
 end
 
---- Offer the alternatives to a project that would not open, if there are
---- any: `:recover` lists them first. Returns how many there are.
+--- The names of the parts `broken`, for a message: `Cellos`, `Cellos and
+--- Horns`, or `5 parts`.
+local function names_of(broken: {types.LeftOut}): string
+  if #broken > 2 then
+    return #broken .. " parts"
+  end
+  return broken[1].name .. (broken[2] and " and " .. broken[2].name or "")
+end
+
+--- What `:recover` can open in place of the project that would not open:
+--- `it without Cellos`, `its backup`.
+function M.instead(offered: Offered): string
+  local ways: {string} = {}
+  if #offered.broken > 0 then
+    ways[1] = "it without " .. names_of(offered.broken)
+  end
+  if #offered.list > 0 then
+    ways[#ways + 1] = #offered.list == 1 and "its " .. offered.list[1].kind or "its backup or safety copy"
+  end
+  return table.concat(ways, ", or ")
+end
+
+--- Offer what can stand in for a project that would not open, if there is
+--- anything: the project without its parts that cannot be read, then its
+--- copies. `:recover` lists them first. Returns how many there are.
 function M.offer(path: string, err: string): integer
   local alternatives = M.alternatives(path)
-  if #alternatives == 0 then
+  local broken = api.project_broken_parts(path)
+  if #alternatives == 0 and #broken == 0 then
     return 0
   end
   local name = (path:gsub("/+$", ""):gsub("/project%.toml$", ""):match("[^/]+$")) or path
-  M.offered = {path = path, name = name, error = err, list = alternatives}
+  M.offered = {path = path, name = name, error = err, list = alternatives, broken = broken}
   -- What can be done first: the reason is long, and a narrow line cuts it.
   paw.notify(
-    string.format(
-      "%s will not open; `:recover` opens %s instead (%s)",
-      name,
-      #alternatives == 1 and ("its " .. alternatives[1].kind) or "its backup or safety copy",
-      err
-    ),
-    "error"
+    string.format("%s will not open; `:recover` opens %s instead (%s)", name, M.instead(M.offered), err), "error"
   )
-  return #alternatives
+  return #alternatives + (#broken > 0 and 1 or 0)
+end
+
+--- Open the project that would not open without its parts that cannot be
+--- read. False when no such project is offered.
+function M.open_without(opts?: RecoverOptions): boolean
+  local offered = M.offered
+  if not offered or #offered.broken == 0 then
+    return false
+  end
+  opts = opts or {}
+  if paw.project.guard("recover", opts.force) then
+    paw.project.load(offered.path, {without_broken = true, plugins_offline = opts.plugins_offline})
+  end
+  return true
 end
 
 local type Load = function(path: string, opts?: types.OpenOptions)
@@ -387,7 +425,7 @@ local function guarded(open: Load): Load
     end
     local reason = messages.reason(err)
     if M.offer(tostring(path), reason:match("^[^\n]*")) > 0 then
-      error(reason .. "\n(`:recover` offers its backup or safety copy)", 0)
+      error(reason .. "\n(`:recover` opens " .. M.instead(M.offered) .. ")", 0)
     end
     error(reason, 0)
   end
@@ -589,6 +627,15 @@ end
 function M.choices(): {Choice}
   local list: {Choice} = {}
   local offered = M.offered and M.offered.list or {}
+  if M.offered and #M.offered.broken > 0 then
+    list[1] = {
+      file = M.offered.path,
+      without = true,
+      time = 0,
+      path = M.offered.path,
+      name = "the project without " .. names_of(M.offered.broken),
+    }
+  end
   for _, item in ipairs(offered) do
     list[#list + 1] = {
       file = item.file,
@@ -626,7 +673,14 @@ local function items_of(list: {Choice}): {Item}
       where,
       item.stale and "  (older than the saved project)" or ""
     )
-    items[#items + 1] = {text = text, file = item.file, older = item.older, as_path = item.as_path, take = item.take}
+    items[#items + 1] = {
+      text = text,
+      file = item.file,
+      older = item.older,
+      as_path = item.as_path,
+      take = item.take,
+      without = item.without,
+    }
   end
   return items
 end
@@ -634,6 +688,10 @@ end
 local function choose(item: Item, force: boolean)
   if item.take then
     M.import_take(item.file)
+    return
+  end
+  if item.without then
+    M.open_without({plugins_offline = item.offline or false, force = force})
     return
   end
   M.recover(
@@ -697,6 +755,10 @@ paw.command(
     end
     if item.take then
       M.import_take(item.file)
+      return
+    end
+    if item.without then
+      M.open_without({plugins_offline = ctx.args[2] == "offline", force = force})
       return
     end
     M.recover(

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::events::{PackEnded, PackProgress};
 use crate::model::{Id, Project};
-use crate::session::folder::{ChangedOutside, Orphan};
+use crate::session::folder::{ChangedOutside, LeftOut, Orphan};
 use crate::session::{BackupQueued, PackPlan, Generations, OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, SafetyCopyListing, list_safety_copies, recovery_note};
 
 use super::typed::{Bytes, Data, Many, Raw, hand_value};
@@ -92,6 +92,8 @@ functions! {
     }
     /// Open a project. `opts.plugins_offline` opens it with all plugins
     /// offline. `opts.offline` is a list of devices (by id) to open offline.
+    /// `opts.without_broken` opens it without the parts that cannot be read
+    /// (`project_broken_parts`): their folders and places stay in the project.
     fn project_load(_, sh, path: String, opts: Option<Data<OpenOpts>>) -> () {
         let _outside = crate::watchdog::outside();
         let mut session = sh.session.borrow_mut();
@@ -99,6 +101,14 @@ functions! {
         let loaded = session.project_load(path.as_ref());
         session.set_open_opts(OpenOpts::default());
         loaded.lua()
+    }
+    /// The parts of the song in the project folder `path` that cannot be
+    /// read, when the rest of the project opens without them
+    /// (`project_load` with `without_broken`). Empty when each part can be
+    /// read, and when something else stops the open.
+    fn project_broken_parts(_, sh, path: String) -> Vec<LeftOut> {
+        let _outside = crate::watchdog::outside();
+        Ok(sh.session.borrow().project_broken_parts(path.as_ref()))
     }
     /// Write the project as it is now to a different file: a safety copy.
     /// The path of the project and its modified flag do not change. The

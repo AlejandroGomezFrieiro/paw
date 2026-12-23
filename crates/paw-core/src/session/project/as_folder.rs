@@ -2,7 +2,7 @@
 //! files, and save some of them. The files are in `session/folder.rs`.
 
 use super::*;
-use crate::session::folder::{self, ChangedOutside, CommitScope, Committed, Layout, PROJECT_FILE, SaveFolder};
+use crate::session::folder::{self, BrokenPart, ChangedOutside, CommitScope, Committed, Layout, LeftOut, PROJECT_FILE, SaveFolder};
 use crate::model::PartLane;
 use crate::session::opened::Known;
 use crate::session::project_files::{DiskFiles, MemoryFiles};
@@ -46,7 +46,7 @@ impl Session {
         self.capture_states();
         let project = self.file_project(&file);
         let transport = serde_json::to_value(&self.transport)?;
-        let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home))?;
+        let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home).with_left_out(self.opened.known.left_out(&dir)))?;
         self.add_media_file(&mut layout, &dir);
         Ok(Some((dir, layout)))
     }
@@ -171,7 +171,8 @@ impl Session {
     /// project file `head`: `file` itself, or the `.bak` of a damaged one.
     fn open_folder(&mut self, file: PathBuf, head: &Path, opening: Opening) -> Result<()> {
         let dir = folder::dir_of(&file);
-        let read = folder::read_with(&DiskFiles, &self.places.home, &dir, head)?;
+        let broken = if self.opened.open_opts.without_broken { BrokenPart::LeaveOut } else { BrokenPart::Refuse };
+        let read = folder::read_with(&DiskFiles, &self.places.home, &dir, head, broken)?;
         let mut project = read.project;
         project
             .validate()
@@ -183,7 +184,9 @@ impl Session {
         };
         let moved = self.find_media(&mut project, &file);
         self.replace_project(project, transport, Some(file));
-        self.opened.known = Known::read(&dir, read.known, read.orphans);
+        self.doc.next_id = self.doc.next_id.max(read.left_out.iter().map(|part| part.last_id + 1).max().unwrap_or(0));
+        self.doc.warnings.extend(read.left_out.iter().map(LeftOut::warning));
+        self.opened.known = Known::read(&dir, read.known, read.orphans).with_left_out(read.left_out);
         self.opened.screen = read.screen;
         self.doc.warnings.extend(read.problems);
         match opening {
@@ -195,6 +198,18 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// The parts of the song in the project folder `path` that cannot be
+    /// read, when the rest of the project opens without them. Empty when
+    /// each part reads, and when something else stops the open.
+    pub(crate) fn project_broken_parts(&self, path: &Path) -> Vec<LeftOut> {
+        let Ok(file) = std::path::absolute(folder::project_file(path)) else { return Vec::new() };
+        folder::read_with(&DiskFiles, &self.places.home, &folder::dir_of(&file), &file, BrokenPart::LeaveOut)
+            .ok()
+            .filter(|read| read.project.clone().validate().is_ok())
+            .map(|read| read.left_out)
+            .unwrap_or_default()
     }
 
     /// Read the project kept in a folder (`song`, or `song/project.toml`)
@@ -260,7 +275,7 @@ impl Session {
             project.name = name.clone();
         }
         let transport = serde_json::to_value(&self.transport)?;
-        let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home))?;
+        let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home).with_left_out(self.opened.known.left_out(&dir)))?;
         self.add_media_file(&mut layout, &dir);
         let known = self.opened.known.of(&dir, &self.doc.project);
         let scope = CommitScope { only, known: Some(&known), outside };
@@ -308,5 +323,117 @@ impl Session {
         };
         self.doc.emit(E::ProjectSaved(saved));
         Ok((file, done))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::loading::OpenOpts;
+    use crate::session::{PartOpts, WireEnd};
+    use paw_engine::Registry;
+    use paw_engine::backend::BackendChoice;
+
+    fn null_session() -> Session {
+        Session::for_test(BackendChoice::Null, Registry::with_builtins())
+    }
+
+    fn add(session: &mut Session, name: &str) -> Id {
+        session.doc.part_add(PartOpts { name: Some(name.into()), ..PartOpts::default() }).unwrap()
+    }
+
+    /// A saved song of the parts Bass, Cellos and Drums, where the output
+    /// of Bass is Cellos, with the file `broken` of the folder of Cellos
+    /// cut short: the session that saved it, the folder and the bytes that
+    /// the file had.
+    fn song_with_broken(dir: &Path, broken: &str) -> (PathBuf, Vec<u8>) {
+        let song = dir.join("song");
+        let mut session = null_session();
+        let ids: Vec<Id> = ["Bass", "Cellos", "Drums"].iter().map(|name| add(&mut session, name)).collect();
+        let end = |id: Id| serde_json::from_value::<WireEnd>(serde_json::json!({ "node": id })).unwrap();
+        session.doc.wire_add(&end(ids[0]), &end(ids[1])).unwrap();
+        session.project_save(Some(&song), Default::default()).unwrap();
+        let file = song.join("parts/Cellos").join(broken);
+        let whole = std::fs::read(&file).unwrap();
+        std::fs::write(&file, &whole[..whole.len() / 2]).unwrap();
+        (song, whole)
+    }
+
+    fn open_without(song: &Path) -> Session {
+        let mut session = null_session();
+        session.set_open_opts(OpenOpts { without_broken: true, ..OpenOpts::default() });
+        session.project_load(song).unwrap();
+        session
+    }
+
+    fn names(session: &Session) -> Vec<&str> {
+        session.doc.project.parts.iter().map(|part| part.name.as_str()).collect()
+    }
+
+    /// A save after an open without a broken part leaves each file of the
+    /// part as it is, and the part comes back in its place, with its
+    /// routes, when its file is put right. A new part of the same name
+    /// takes another folder, and no new thing takes an id of the part.
+    #[test]
+    fn a_broken_part_is_left_out_and_comes_back_when_its_file_is_put_right() {
+        for broken in ["part.json", "devices.chain"] {
+            let dir = tempfile::tempdir().unwrap();
+            let (song, whole) = song_with_broken(dir.path(), broken);
+            let folder = song.join("parts/Cellos");
+            let before = files_under(&folder);
+            assert!(null_session().project_load(&song).is_err(), "{broken}: a plain open refuses it");
+
+            let mut session = open_without(&song);
+            assert_eq!(names(&session), ["Bass", "Drums"], "{broken}");
+            add(&mut session, "Cellos");
+            session.project_save(None, Default::default()).unwrap();
+            assert_eq!(files_under(&folder), before, "{broken}: the save leaves its files");
+
+            std::fs::write(folder.join(broken), &whole).unwrap();
+            let mut again = null_session();
+            again.project_load(&song).unwrap();
+            assert_eq!(names(&again), ["Bass", "Cellos", "Drums", "Cellos"], "{broken}");
+            let parts = &again.doc.project.parts;
+            assert_eq!(again.doc.project.output(parts[0].id()), Some(parts[1].id()), "{broken}: Bass plays into it again");
+        }
+    }
+
+    /// The undo file of a song with a part left out gives back its states.
+    #[test]
+    fn a_state_of_the_undo_file_opens_with_a_part_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, _) = song_with_broken(dir.path(), "part.json");
+        let undo = dir.path().join("undo");
+        let mut session = open_without(&song);
+        add(&mut session, "Horns");
+        session.checkpoint();
+        session.project_save(None, Default::default()).unwrap();
+        session.undo_file_write(&undo, u64::MAX);
+        session.undo_file_wait();
+        drop(session);
+
+        let mut again = open_without(&song);
+        again.undo_file_open(&undo).unwrap();
+        assert!(again.undo(), "the step before is there");
+        assert_eq!(names(&again), ["Bass", "Drums"]);
+    }
+
+    /// What stops the open is a broken part only when the rest opens.
+    #[test]
+    fn the_broken_parts_of_a_song_are_named_when_the_rest_of_it_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, _) = song_with_broken(dir.path(), "part.json");
+        let session = null_session();
+        let broken = session.project_broken_parts(&song);
+        assert_eq!(broken.iter().map(|part| (part.name.as_str(), part.folder.as_path())).collect::<Vec<_>>(), [("Cellos", Path::new("parts/Cellos"))]);
+        assert!(broken[0].error.contains("parts/Cellos/part.json"), "{}", broken[0].error);
+
+        std::fs::write(song.join("project.toml"), "name = ").unwrap();
+        assert_eq!(session.project_broken_parts(&song), []);
+    }
+
+    fn files_under(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+        use crate::session::project_files::ProjectFiles;
+        DiskFiles.files_under(folder).into_iter().map(|file| (file.clone(), std::fs::read(&file).unwrap())).collect()
     }
 }

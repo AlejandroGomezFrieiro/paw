@@ -1074,7 +1074,16 @@ amap("<leader>cu", "clip.unlink", "Take the clip out of its link")
 amap("~", "clip.mute", "Mute or unmute the clip")
 amap("S", "clip.split", "Split the clip at the cursor")
 amap("J", "clip.join", "Join the clip with those over it, or with the next one")
-amap("<CR>", "clip.edit", "Edit the clip: its notes in the piano roll, its sound in the audio clip view")
+amap(
+  "<CR>",
+  function()
+    if #paw.scope.parts() > 0 or not paw.autosave.open_without() then
+      paw.commands.exec("clip.edit")
+    end
+  end,
+  "Edit the clip: its notes in the piano roll, its sound in the audio clip view",
+  {action = "clip.edit"}
+)
 amap(
   "i",
   function() paw.insert.start() end,

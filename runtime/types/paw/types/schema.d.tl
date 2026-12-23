@@ -3402,6 +3402,17 @@ local record schema
     most: number
   end
 
+  --- A part of the song that cannot be read, which an open can leave out.
+  record LeftOut
+    --- Why it cannot be read, with the file.
+    error: string
+    --- Its folder: a path in the project folder, or the path of a part
+    --- folder outside it.
+    folder: string
+    --- The name of its folder.
+    name: string
+  end
+
   --- The two sides of a row of pieces, each with its separators.
   record Line
     left: {{string, string}}
@@ -4186,6 +4197,9 @@ local record schema
     as_path: string
     offline: {integer}
     plugins_offline: boolean
+    --- Open the project without the parts of the song that cannot be read
+    --- (`paw.api.project_broken_parts`), and not refuse it.
+    without_broken: boolean
   end
 
   --- The rows of the arrange view that the instance opens, the same for
@@ -7641,6 +7655,7 @@ local record schema
     type LayoutBar = LayoutBar
     type LayoutNode = LayoutNode
     type LayoutShare = LayoutShare
+    type LeftOut = LeftOut
     type Line = Line
     type LiveFrame = LiveFrame
     type LoadCause = LoadCause
