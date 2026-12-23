@@ -208,6 +208,20 @@ test("sampler: a file that is not there, or not an instrument, is said so in a l
   eq(text:find("junk", 1, true) ~= nil, true, "the file is named: " .. text)
 end)
 
+test("sampler: :sampler.part takes a file whose path has spaces", function()
+  local part, device = sampler_part("basic.sfz")
+  if not part then return device end
+  local folder = T.scratch .. "/SFZ instruments"
+  api.fs_mkdir(folder)
+  T.write_file(folder .. "/Solo Violin.sfz", "<region> sample=*sine\n")
+  T.start()
+  T.keys(":sampler.part " .. folder .. "/Solo Violin.sfz<CR>")
+  T.settle()
+  local made = paw.cursor.part_id()
+  eq(sampler.known(sampler.device_of(made)).name, "Solo Violin", "the file is loaded, with no picker")
+  eq(api.part_get(made).name, "Solo Violin", "the part has the name of its instrument")
+end)
+
 test("sampler: amplitude=0 with a controller lets the controller set the level", function()
   local part, device = sampler_part("basic.sfz")
   if not part then return device end
