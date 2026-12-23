@@ -152,6 +152,7 @@ holds over its time.
 | Keys, command | Effect |
 | --- | --- |
 | `<Space>rn`, `:region Verse` | Make a region over the selection, or over the loop. `<Space>rn` asks for its name. |
+| `:5,8region Verse` | Make a region over bars 5 to 8. |
 | `]r` `[r`, `:region.next` `:region.prev` | Go to the next region at the level of the innermost region at the cursor, or to the one before. At the top level when the cursor is in no region. The keys are motions. |
 | `:region.goto Chorus 2/Verse A` | Go to a region by number, name or path. |
 | `:region.rename Bridge` | Rename the region at the cursor. |

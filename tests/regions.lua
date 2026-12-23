@@ -30,6 +30,15 @@ local function starts(...)
   return table.concat(out, " ")
 end
 
+test("a range of bars before :region gives the region its time, and u takes it back", function()
+  start()
+  keys(":5,8region Verse<CR>")
+  local verse = paw.regions.find("Verse")
+  eq({ verse.beat, verse.length }, { 16, 16 }, "bars 5 to 8")
+  keys("u")
+  eq(paw.regions.find("Verse"), nil, "one undo step")
+end)
+
 test("moving a region takes the regions and marks inside it, in one undo step; region.move! moves it alone", function()
   start()
   song()
