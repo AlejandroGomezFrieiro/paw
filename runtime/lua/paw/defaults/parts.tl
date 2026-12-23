@@ -1100,6 +1100,26 @@ command(
   end,
   {desc = "Set the pan from -1 to 1, or nudge it: `part.pan by=0.1`"}
 )
+--- Move the parts `ids` by `by` rows as one block, as far as the first or
+--- the last row lets it.
+local function move_block(ids: {integer}, by: integer)
+  local index: {integer: integer} = {}
+  local peers = paw.routes.peers(ids[1])
+  for i, id in ipairs(peers) do
+    index[id] = i
+  end
+  table.sort(ids, function(a: integer, b: integer): boolean return index[a] < index[b] end)
+  local step = math.floor(util.clamp(by, 1 - index[ids[1]], #peers - index[ids[#ids]]))
+  if step == 0 then
+    return paw.notify(#ids .. " parts are at the " .. (by > 0 and "last" or "first") .. " row already", "warn")
+  end
+  for n = 1, #ids do
+    local id = ids[step > 0 and #ids + 1 - n or n]
+    api.part_move(id, index[id] + step)
+  end
+  paw.selection.shift(0, step)
+  paw.notify(string.format("%d parts moved %s by %d", #ids, step > 0 and "down" or "up", math.abs(step)))
+end
 command(
   "part.move",
   function(ctx: Context)
@@ -1109,6 +1129,10 @@ command(
     end
     if not part then
       return
+    end
+    local chosen = keymap.mode == "x" and chosen_parts() or {}
+    if #chosen > 1 then
+      return move_block(chosen, math.floor(tonumber(ctx.args.by) or 1) * (ctx.count or 1))
     end
     -- A count moves it that many places: `3<A-j>`.
     local from = cursor.index()
@@ -1120,7 +1144,7 @@ command(
     part:move(to)
     paw.notify(part.name .. " moved " .. (to > from and "down" or "up") .. " to row " .. to .. " of " .. rows)
   end,
-  {desc = "Move the part down or up, by the count: `part.move by=-1`"}
+  {desc = "Move the part, or the selected parts, down or up by the count: `part.move by=-1`"}
 )
 -- What each choice of input means, and the lists, are `paw.audio`'s; here
 -- they are commands.

@@ -53,7 +53,7 @@ local record M
   last: function(win?: Window): Selection
   start: function(shape: string): boolean
   shape: function(): string
-  shift: function(by: number)
+  shift: function(by: number, rows?: integer)
   growing: function(): string
   close: function(row?: number, col?: number): number
   set_last: function(sel: Selection, win?: Window)

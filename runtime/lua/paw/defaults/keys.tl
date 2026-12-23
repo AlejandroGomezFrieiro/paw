@@ -474,8 +474,9 @@ for _, name in ipairs({"arrange", "mixer"}) do
   end
   vmap("r", "part.armed", "Arm for recording")
   vmap("<A-i>", "part.monitor", "Hear the input without arming")
-  vmap("<A-j>", "part.move by=1", "Move the part down")
-  vmap("<A-k>", "part.move by=-1", "Move the part up")
+  local both: MapOptions = name == "arrange" and {mode = nx} or nil
+  vmap("<A-j>", "part.move by=1", "Move the part down", both)
+  vmap("<A-k>", "part.move by=-1", "Move the part up", both)
   vmap("a", "device.add", "Add a device")
 end
 local function tmap(lhs: string, rhs: Rhs, desc: string, opts?: MapOptions)

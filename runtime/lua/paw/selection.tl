@@ -668,17 +668,20 @@ function M.shape(): string
 end
 
 --- Move the open set of ranges `by` columns later (earlier when
---- negative): its range that grows and its other members, as an operator
---- that moved what they hold does.
-function M.shift(by: number)
+--- negative) and `rows` rows down (up when negative): its range that grows
+--- and its other members, as an operator that moved what they hold does.
+function M.shift(by: number, rows?: integer)
+  local down = rows or 0
   local open = current()
   if not open or open.family ~= "ranges" then
     return
   end
   if open.grow then
     open.grow.col = math.max(0, open.grow.col + by)
+    open.grow.row = open.grow.row + down
   end
   for _, m in ipairs(open.members) do
+    m.region.r0, m.region.r1 = m.region.r0 + down, m.region.r1 + down
     m.region.c0, m.region.c1 = math.max(0, m.region.c0 + by), math.max(0, m.region.c1 + by)
   end
   store(open)

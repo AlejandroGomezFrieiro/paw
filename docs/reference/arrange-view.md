@@ -27,7 +27,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `D` `C` `Y` | Deletes, changes, copies to the end of the part. |
 | `o` `O` | Adds a part below or above. A new part is in a group when it sits among the members of the group, and then it plays into the group. Below the row of an open group, it goes first into that group. Below the last member of a group, it goes after the group, outside it. A part template (`:template.insert`, `<localleader>Ti`) follows the same rule. |
 | `grn` | Renames the part. |
-| `Alt-j` `Alt-k` | Moves the part down or up. A count gives the places: `3 Alt-j`. |
+| `Alt-j` `Alt-k` | Moves the part, or the selected parts, down or up. A count gives the places: `3 Alt-j`. |
 | `:part.new` | Adds a part of a kind chosen from a list (a vocal part, a drum part: kinds that extensions define). |
 | `:part.add vocal` | Adds a part of the named kind. |
 | `M` `s` `r` | Mutes, solos, arms the part. `r` arms each lane of the part that records, and a part with no such lane gets a MIDI lane named Notes. On a clip lane row, the keys act on the lane, as [Clip lanes as rows](#clip-lanes-as-rows) gives. |
