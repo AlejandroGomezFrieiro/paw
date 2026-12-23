@@ -1,10 +1,10 @@
 ---
 id: TASK-1003
 title: ':utau.export always fails, and no gate runs the tests that show it'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-22T08:33:00Z'
-updated_date: '2026-12-22T10:29:00Z'
+updated_date: '2026-12-23T13:18:00Z'
 labels:
   - agent:worker
 milestone: m-28
@@ -38,3 +38,9 @@ Found by the builder of TASK-981, read and confirmed on 2026-12-22. extensions/u
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge 2f877196a62df6 (2026-12-23), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

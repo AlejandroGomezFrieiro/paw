@@ -1,10 +1,10 @@
 ---
 id: TASK-991
 title: Renders do what the window shows, and name only true silences
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-22T00:01:00Z'
-updated_date: '2026-12-22T07:25:00Z'
+updated_date: '2026-12-23T13:18:00Z'
 labels:
   - bug
   - agent:builder
@@ -49,4 +49,6 @@ Not examined: a muted utau part that keys a pre-fader side-chain (scope.rs keeps
 
 <!-- SECTION:NOTES:BEGIN -->
 From the second review of TASK-973: (1) mixdiag calls paw.render.ready without missing (extensions/mixdiag/lua/mixdiag/init.lua:102), so its refusal offers missing=skip, which it does not take. (2) With two plugins the message says 'A, B plays at random': say 'one of A, B'. (3) Add tests: an edit during the render, and another project. (4) A plugin whose state differs at each read while its window is open (MODO BASS 2) is never named. (5) PublishLayout keeps one entry for each phrase hash, so an equal phrase later in the part cannot stop a render: examine it.
+
+On main in merge 8a67b820b42f7e (2026-12-23), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->
