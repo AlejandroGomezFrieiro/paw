@@ -27,7 +27,7 @@ The other keys of insert mode are in the table below.
 | `Ctrl-o` | Does one command of normal mode, then goes on with the same insert. `Esc` before the command cancels it. See [One command from insert mode](grammar.md#one-command-from-insert-mode). |
 | `Esc` | Stops insert mode. |
 
-- The cursor moves to the end of the item that you inserted, so `mmm` inserts three clips one after the other. After a mark or a point, it moves one grid step.
+- The cursor moves to the end of the item that you inserted, so `mmm` inserts three clips one after the other. A mark and a point have no length, so the cursor stays on them. With a count, as in `3a`, they are one grid step apart, and the cursor stops on the last one.
 - The letters only insert, so `h` `j` `k` `l` `w` `b` do not move the cursor in insert mode. To move, use the arrow keys, or press `Esc`, move, and press `i` again.
 - Insert mode never moves a clip that is there. A clip that starts in another clip, or goes over it, is not inserted, and a message tells you why. Regions and marks can go over other items.
 - All that you insert from `i` to `Esc` is one undo step, so `u` removes all of it and `.` inserts it again.
@@ -92,7 +92,7 @@ The item that `insert` returns has the fields below.
 | `what` | A word: `clip`, `mark`, `region`, `point`. |
 | `id` | Its id. |
 | `start` | Where it starts. |
-| `length` | How far the cursor moves after it. Nil moves one grid step. |
+| `length` | How far the cursor moves after it. With nil, the cursor stays. |
 | `text` | What the message calls it: `a MIDI clip`. |
 | `remove()` | Removes it, for `Backspace`. |
 

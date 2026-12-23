@@ -110,6 +110,31 @@ T.test("insert mode: r makes a region and ' a mark at the cursor", function()
   eq(marks[1].beat, 8, "the mark where the region ends")
 end)
 
+T.test(
+  "insert mode: an item with no length leaves the cursor on it, and a count of them goes on by the grid",
+  function()
+    for _, row in ipairs({
+      { "ia<Esc>", 4, "4", "one point" },
+      { "ia<CR>", 4, "4", "one point, then Enter" },
+      { "i3a<Esc>", 6, "4 5 6", "three points" },
+      { "i3a<BS><Esc>", 6, "4 5", "Backspace takes the last one back, where it was" },
+      { "ia<Right>a<Esc>", 5, "4 5", "an arrow goes on" },
+    }) do
+      local part = part_at(4)
+      keys(row[1])
+      local at = {}
+      for i, point in ipairs(part:automate("volume"):points()) do
+        at[i] = string.format("%g", point[1])
+      end
+      eq(table.concat(at, " "), row[3], row[4])
+      eq(paw.cursor.beat, row[2], row[4] .. ": the cursor")
+    end
+    part_at(4)
+    keys("i'<Esc>")
+    eq(paw.marks.list()[1].beat .. " " .. paw.cursor.beat, "4 4", "a mark")
+  end
+)
+
 T.test("insert mode: Enter with nothing inserted enters notes here, as i did", function()
   local part = part_at(4)
   keys("i<CR>")

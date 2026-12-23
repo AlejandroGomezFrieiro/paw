@@ -32,6 +32,10 @@ In insert mode, you can also insert other things:
 - Press `'` for a mark. `Enter` after it asks for its name.
 - Press `a` for an automation point, at the value that the lane has there.
 
+The cursor stays on a mark or a point. To insert another one later, move
+with `<Right>` first, or type a count: `3a` inserts three points, one grid
+step apart.
+
 ## Correct a mistake
 
 - `Backspace` removes the item that you inserted last, and the cursor

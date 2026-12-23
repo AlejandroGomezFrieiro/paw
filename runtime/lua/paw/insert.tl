@@ -343,7 +343,7 @@ local function next_edge(beat: number): number
   return best
 end
 
---- A kind's `length` in beats at `beat`; nil for a point (a step of the grid).
+--- A kind's `length` in beats at `beat`; nil for a point.
 local function beats(length: contracts.InsertLength, beat: number, point: boolean): number, string
   if length == nil then
     return (not point) and opt.clip_length as number or nil
@@ -563,9 +563,10 @@ local function for_part(spec: Kind, kind: string): Kind
   return spec
 end
 
+--- Put the cursor after an item, so that the next key inserts there. An
+--- item with no length (a point, a mark) has no end: the cursor stays on it.
 local function step_after(item: Item)
-  local length = item.length or timegrid.step()
-  cursor.set_beat(item.start + length)
+  cursor.set_beat(item.start + (item.length or 0))
 end
 
 local function took(spec: Kind, item: Item)
@@ -581,7 +582,8 @@ local function open_own(_: Context, item: Item)
 end
 
 --- Insert what `key` inserts at the cursor, as many times as the count
---- typed before it (in insert mode). Says what it made, or why not.
+--- typed before it (in insert mode): the items of a count with no length
+--- are a step of the grid apart. Says what it made, or why not.
 press = function(key: string)
   local count = session.count or 1
   session.count = nil
@@ -591,6 +593,9 @@ press = function(key: string)
   end
   local made_n, last = 0, nil as Item
   for i = 1, count do
+    if last and not last.length then
+      cursor.set_beat(last.start + timegrid.step())
+    end
     local part = cursor.part_id()
     local kind = part and not songmaster.is(part) and paw.part_kinds.of(part) or nil
     local spec = for_part(base, kind or "part")
