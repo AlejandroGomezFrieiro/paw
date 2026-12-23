@@ -181,7 +181,7 @@ fn special(key: &str) -> bool {
 
 /// A key that deletes text.
 fn deletes(key: &str) -> bool {
-    matches!(key, "<BS>" | "<Del>" | "<C-u>" | "<C-w>")
+    matches!(key, "<BS>" | "<Del>" | "<C-u>" | "<C-w>" | "<A-BS>")
 }
 
 impl Prompt {
@@ -301,7 +301,7 @@ impl Prompt {
 
     /// Edit the text by `key`, after the selection. None when Lua takes
     /// the key: Enter on a folder chosen in the list, Escape, the window
-    /// of the history, an Alt key, and a completion that Lua finds.
+    /// of the history, an Alt key but `<A-BS>`, and a completion that Lua finds.
     pub(crate) fn edit(&mut self, key: &str, names: &Names) -> Option<Read> {
         let edited = Read::Edited { refresh: true };
         let chosen = self.chosen().is_some();
@@ -309,7 +309,7 @@ impl Prompt {
             "<CR>" if self.chosen().is_some_and(|m| m.label.ends_with('/')) => return None,
             "<CR>" => return Some(Read::Enter),
             "<Esc>" | "<C-c>" | "<C-f>" => return None,
-            key if has_alt(key) => return None,
+            key if has_alt(key) && key != "<A-BS>" => return None,
             "<Tab>" | "<C-n>" => return self.choose(1, names),
             "<S-Tab>" | "<C-p>" => return self.choose(-1, names),
             "<Down>" if chosen => return self.choose(1, names),
@@ -327,7 +327,7 @@ impl Prompt {
             "<Home>" | "<C-a>" => self.pos = 0,
             "<End>" | "<C-e>" => self.pos = self.chars.len(),
             "<C-u>" => self.set_text(""),
-            "<C-w>" => {
+            "<C-w>" | "<A-BS>" => {
                 let mut start = self.pos;
                 while start > 0 && self.chars[start - 1] == ' ' {
                     start -= 1;

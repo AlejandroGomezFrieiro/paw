@@ -574,6 +574,7 @@ local record api
    project_backup_wait: function()
    project_broken_parts: function(path: string): {types.LeftOut}
    project_changed_files: function(): {string}
+   project_changes: function(): {types.ChangedFile}
    project_file_managed: function(rel: string): boolean
    project_file_text: function(value: types.ProjectData): string
    project_files: function(): {types.ProjectFile}

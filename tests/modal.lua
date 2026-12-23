@@ -576,6 +576,36 @@ for _, case in ipairs({
   end)
 end
 
+for _, case in ipairs({
+  {
+    where = "a prompt",
+    open = ":",
+    text = function() return (paw.ui.prompt() or {}).before end,
+  },
+  {
+    where = "a picker",
+    open = "<leader>ft",
+    text = function() return (api.pick_state() or {}).query end,
+  },
+}) do
+  test("Alt-Backspace deletes the word before the cursor in " .. case.where, function()
+    local listener
+    T.after(function() paw.off(listener) end)
+    for _, reader in ipairs({ "the kernel", "Lua" }) do
+      if reader == "Lua" then listener = paw.on("key.pre", function() end) end
+      T.start()
+      T.input(case.open)
+      T.input("one two")
+      T.input("<A-BS>")
+      eq(case.text(), "one ", "the last word is deleted when the key goes to " .. reader)
+      T.input("<A-BS>")
+      T.input("<A-BS>")
+      eq(case.text(), "", "with no text it stays open")
+      T.input("<Esc>")
+    end
+  end)
+end
+
 test("a view of an extension gets the Alt keys that it takes, and Escape and the key for another one", function()
   local got = {}
   local function take(_, key)

@@ -208,7 +208,7 @@ its time.
 | --- | --- |
 | `play` | Default. The rest plays, as a reference. |
 | `mute` | The rest is silent, as with a solo of the scope. The parts that the sound of the scope goes through still play. The mutes and solos of the project do not change. |
-| `frozen` | paw renders each piece of the rest in the background (each full group, and each part outside a group), and plays the files, so that their devices rest. A part that you edit plays live until paw renders it again. paw releases the files when a window of the song is in front. |
+| `frozen` | paw renders each piece of the rest in the background (each full group, and each part outside a group), and plays the files, so that their devices rest. `Esc` does not stop these renders. A part that you edit plays live until paw renders it again. paw releases the files when a window of the song is in front. |
 
 ## Folds
 

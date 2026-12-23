@@ -7,7 +7,7 @@ use super::folder::ChangedOutside;
 use super::opened::Shelf;
 
 mod as_folder;
-pub(crate) use as_folder::ProjectFileView;
+pub(crate) use as_folder::{ChangedFile, ProjectFileView};
 pub(super) mod safety_copy;
 pub(crate) use safety_copy::{Generations, Listing as SafetyCopyListing, RecoveryNote, list as list_safety_copies, process_started, read_note as recovery_note, session_token};
 pub(super) use safety_copy::bytes as safety_copy_bytes;

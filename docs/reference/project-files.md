@@ -554,16 +554,17 @@ parts/Bass/devices.chain changed outside paw. :wa! writes over it, :e! reads it
 (your changes go)`. paw compares the files themselves when it saves, so the rule
 also holds before the question shows and in a terminal that does not report the
 focus. An autosave writes only a safety copy, and leaves the files of the project alone.
-After you answer `n` to keep the version of paw, the next save writes over those
-files. If one of them changes again, the save stops again.
+After you answer `n` to keep the version of paw, the next save writes the project
+as paw has it. If one of them changes again, the save stops again.
 
 Only `y` and `n` answer the question. Another key, also `Esc`, closes it and
 decides nothing, so the next save still stops and names the files. paw says so,
 and asks again when you come back to it or when another file changes.
 
-A save writes no file of a part that is left out because paw could not read it,
-also after `n`. The message after `n` names the files that the next save writes
-over and the files that it leaves as they are.
+After `n`, the message says what the next `:w` does with the files. It writes
+over a file that the project uses. A file that the project no longer uses, such
+as the file of a clip that you deleted, moves to `unused/`. A save does nothing
+with the files of a part that is left out because paw could not read it.
 
 - A file that another program wrote again with the same content did not change.
 - A save writes a file again that another program removed.

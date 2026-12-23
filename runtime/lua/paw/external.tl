@@ -65,31 +65,46 @@ function M.reload()
   paw.notify(string.format("read again: %s changed outside paw (%s); `u` goes back", count(paths), names(paths)))
 end
 
---- What the next save does with the changed files `paths` once paw's
---- version is kept. A save writes no file of a part that the open left
---- out, as the project does not have the part.
-local function fate(paths: {string}): string
-  local saves: {string: boolean} = {}
-  for _, file in ipairs(api.project_files()) do
-    saves[file.path] = true
+--- The changed files by what the next save of the whole project does with
+--- them once paw's version is kept.
+local record Fates
+  write: {string}
+  unused: {string}
+  leave: {string}
+end
+
+local function fates(): Fates
+  local out: Fates = {write = {}, unused = {}, leave = {}}
+  for _, file in ipairs(api.project_changes()) do
+    local list = file.save == "write" and out.write or file.save == "unused" and out.unused or out.leave
+    list[#list + 1] = file.path
   end
-  local over, stay: {string}, {string} = {}, {}
-  for _, path in ipairs(paths) do
-    local list = saves[path] and over or stay
-    list[#list + 1] = path
+  return out
+end
+
+--- What the next save does, in words. The files have their names only when
+--- it does not do the same with all of them.
+local function fate_words(of: Fates): string
+  local groups: {{string, {string}, string}} = {
+    {"writes over ", of.write, ""},
+    {"moves ", of.unused, " to unused/"},
+    {"leaves ", of.leave, " alone"},
+  }
+  local all = #of.write + #of.unused + #of.leave
+  local said: {string} = {}
+  for _, group in ipairs(groups) do
+    local paths = group[2]
+    if #paths > 0 then
+      said[#said + 1] = group[1] .. (#paths == all and "them" or names(paths)) .. group[3]
+    end
   end
-  if #stay == 0 then
-    return "writes over them"
-  elseif #over == 0 then
-    return "leaves them as they are"
-  end
-  return string.format("writes over %s and leaves %s as they are", names(over), names(stay))
+  return table.concat(said, ", ")
 end
 
 --- Keep paw's version of the project.
 function M.keep()
   local paths = api.project_changed_files()
-  local next_save = fate(paths)
+  local next_save = fate_words(fates())
   api.project_keep_changes()
   paw.notify(
     string.format(
@@ -113,11 +128,20 @@ local function undecided()
   if #paths == 0 then
     return
   end
+  local of = fates()
+  local ways = "`:e!` reads them"
+  if #of.write > 0 then
+    ways = ways .. ", `:wa!` writes paw's version" .. (#of.write < #paths and " over " .. names(of.write) or "")
+  end
+  if #of.unused > 0 then
+    ways = ways .. ", a save moves " .. (#of.unused < #paths and names(of.unused) or "them") .. " to unused/"
+  end
   paw.notify(
     string.format(
-      "nothing is decided: %s changed outside paw (%s). No save writes over them: `:e!` reads them, `:wa!` writes paw's version. paw asks again when you come back to it",
+      "nothing is decided: %s changed outside paw (%s). No save writes over them: %s. paw asks again when you come back to it",
       count(paths),
-      names(paths)
+      names(paths),
+      ways
     ),
     "warn"
   )

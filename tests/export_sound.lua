@@ -332,16 +332,20 @@ test(
   end
 )
 
---- Hold each render that starts until the test ends: its sound is never
---- ready.
+--- Hold each render that starts until the test ends: its sound is not
+--- ready. The function that it gives lets the render that is held go.
 local function hold_renders()
+  local started, released = 0, 0
+  local count = paw.on("render.before", function() started = started + 1 end)
   paw.render.provide("test", {
-    pending = function() return { { what = "Pad: 1 phrase", state = "working" } } end,
+    pending = function() return started > released and { { what = "Pad: 1 phrase", state = "working" } } or {} end,
   })
   T.after(function()
     paw.render.cancel()
     paw.render.provide("test", nil)
+    paw.off(count)
   end)
+  return function() released = started end
 end
 
 for _, case in ipairs({
@@ -369,11 +373,28 @@ for _, case in ipairs({
     eq(T.screen(140, 10):find(case.question, 1, true) ~= nil, true, "it asks: " .. T.screen(140, 10))
     T.input("n")
     eq(T.said(case.goes_on), true, "n says so")
+    T.input("<Esc>")
+    local mark = T.message_mark()
+    local typed_unseen = api.typed_unseen
+    T.after(function() api.typed_unseen = typed_unseen end)
+    api.typed_unseen = function() return true end
+    T.input("j")
+    api.typed_unseen = typed_unseen
+    T.input({ { kind = "focus_gained" } })
+    local closed = T.messages_since(mark)
+    eq(
+      closed[1] and closed[1].text,
+      case.goes_on .. ": <Esc> asks to stop",
+      "a key typed before the question showed closes it, and says so"
+    )
+    mark = T.message_mark()
     T.input("<A-:>lua typed_in_export = true<CR>", { one_turn = true })
     T.after(function() rawset(_G, "typed_in_export", nil) end)
     eq(rawget(_G, "typed_in_export"), true, "<Esc> and a command run the command")
     eq(paw.render.status() ~= nil, true, "and what runs goes on")
     eq(paw.ui.prompt(), nil, "with no question after it")
+    local said = T.messages_since(mark)
+    eq(said[1] and said[1].text, case.goes_on .. ": <Esc> asks to stop", "and <Esc> says so")
     T.input("<Esc>yy", { one_turn = true })
     eq(paw.render.status() ~= nil, true, "a y typed before the question showed stops nothing")
     T.input("<A-y>")
@@ -383,6 +404,53 @@ for _, case in ipairs({
     eq(io.open(s.dir .. "/renders/mix.wav"), nil, "and no file is written")
   end)
 end
+
+--- Start a render in the background of each name, and give its files.
+local function render_each(dir, names, opts)
+  local files = {}
+  for i, name in ipairs(names) do
+    files[i] = dir .. "/renders/" .. name .. ".wav"
+    paw.render(files[i], { background = true, internal = opts and opts.internal })
+  end
+  return files
+end
+
+test("y stops the renders that still run or wait, also when the first ended while <Esc> asked", function()
+  local s = song()
+  local release = hold_renders()
+  local files = render_each(s.dir, { "one", "two", "three" })
+  T.input("<Esc>")
+  local asks = "3 renders run or wait, first one.wav. Stop them? y stops them, n lets them go on"
+  eq(T.screen(140, 10):find(asks, 1, true) ~= nil, true, "it asks about them all: " .. T.screen(140, 10))
+  release()
+  T.advance_until(function() return (paw.render.status() or {}).path == files[2] end, "the first render to end", 60000)
+  T.input("y")
+  eq(paw.render.status(), nil, "none runs or waits")
+  eq({ T.exists(files[1]), T.exists(files[2]), T.exists(files[3]) }, { true, false, false }, "the files written")
+end)
+
+test("<Esc> neither asks about a render that paw makes for itself nor stops it", function()
+  local s = song()
+  hold_renders()
+  local own = render_each(s.dir, { "own" }, { internal = true })[1]
+  T.input("<Esc>")
+  eq(paw.ui.prompt(), nil, "no question")
+  eq(paw.render.status().path, own, "it goes on")
+  eq(T.screen(140, 10):find("asks to stop", 1, true), nil, "and the status line names no key")
+  render_each(s.dir, { "mine" })
+  T.input("<Esc>")
+  eq(T.screen(140, 10):find("Stop the render of mine.wav?", 1, true) ~= nil, true, "it asks about the one that waits")
+  T.input("y")
+  local left = paw.render.status()
+  eq({ left.path, left.queued }, { own, 0 }, "only that one is stopped")
+  local before = paw.export.last()
+  keys(":export! mix.wav<CR>")
+  T.input("<Esc>")
+  T.input("y")
+  eq(exported(before).cancelled, true, "an export that waits after it stops too")
+  left = paw.render.status()
+  eq({ left.path, left.queued }, { own, 0 }, "alone")
+end)
 
 test(":export.cancel stops an export of one file at once", function()
   song()

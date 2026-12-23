@@ -43,7 +43,9 @@ In every view, `}` and `{` change the second value at once, and `]` or `[` with 
 
 An Alt key that nothing takes does what `Esc` and then the key do. For example, `Alt-:` opens the command line, and `Alt-j` in insert mode goes back to normal mode and moves down. A terminal sends `Esc` and a key that you type fast after it as one Alt key, so `Esc` `:w` runs `:w` at any speed.
 
-The rule is the same in normal, visual and insert mode, after an operator or a count, in a prompt and in a picker, and in the terminal and the graphical window. An Alt key with a mapping in the current mode does what the mapping says, as `Alt-l` does on a clip.
+The rule is the same in normal, visual and insert mode, after an operator or a count, in a prompt and in a picker, and in the terminal and the graphical window. An Alt key with a mapping in the current mode does what the mapping says, as `Alt-l` does on a clip. In a prompt and in a picker, `Alt-Backspace` deletes the word before the cursor, as `Ctrl-w` does.
+
+In a window that floats over a view, such as the list of keys, an Alt key that nothing takes closes the window, and then the key acts on the view under it. For example, `Alt-r` there arms a part for recording, as `Esc` `r` does.
 
 ## The main and the second value
 

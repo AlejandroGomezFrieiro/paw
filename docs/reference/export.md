@@ -227,11 +227,18 @@ One key answers it, as each question of paw: `y` stops the whole
 queue, and the files that were written stay. `n` or `Esc` lets the export
 go on. Another key closes the question and then does its own work, so
 `:` opens the command line. A `y` that you type before the question shows, as in
-a fast `Esc` `y` `y`, stops nothing.
+a fast `Esc` `y` `y`, stops nothing. When you type other keys so fast after `Esc`
+that the question does not show, a message says that the export goes on.
 
 `:export.cancel` stops the export at once, with no question. A render that
 a script starts with `paw.render(path, { background = true })` asks in the
-same way, and `:export.cancel` stops it too.
+same way, and `:export.cancel` stops it too. With more than one of these
+renders, the question is about all of them, and `y` stops each one that still
+runs or waits.
+
+`Esc` does not ask about a render that paw makes for itself, and does not stop
+it. Examples are a freeze, which `:unfreeze` stops, and the files of
+`paw.opt.scope_rest = "frozen"`.
 
 The message at the end also counts what the files leave out, and the
 quickfix list `what <file> leaves out` holds each of them, the errors
@@ -698,7 +705,9 @@ Each point holds all the points before it.
 
 - It waits for the file, and returns `{ path, frames, seconds,
   sample_rate, peak, gain, loudness, format, bits, channels, ... }`.
-- With `background = true`, it returns immediately and events follow.
+- With `background = true`, it returns immediately and events follow. Add
+  `internal = true` for a render that the user did not ask for, so that `Esc`
+  leaves it alone.
 
 | Event | Contents |
 | --- | --- |

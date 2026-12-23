@@ -2070,7 +2070,7 @@ function M.cancel(): boolean
   end
   job.cancelled = true
   -- The kernel says when the render stops; with none running, it ends now.
-  if not render.cancel() then
+  if not render.cancel_asked_for() and job then
     finish()
   end
   return true
@@ -2082,14 +2082,17 @@ local record Escaped
   cancelled: boolean
 end
 
---- A render that `<Esc>` can stop, and the question before it.
+--- What `<Esc>` can stop, and the question before it.
 local record Stop
-  --- "render" or "export", for the messages.
+  --- What it is, for the messages: "the render", "the export" or "the
+  --- renders".
   noun: string
+  --- Whether `noun` is one thing, and not some.
+  one: boolean
   question: string
   --- What `y` does, after the key.
   stops: string
-  --- Whether the render that the question is about still runs.
+  --- Whether a render that the question is about still runs or waits.
   runs: function(): boolean
   stop: function()
 end
@@ -2103,7 +2106,8 @@ local function export_to_stop(): Stop
   local total, done = files_of(job)
   local one = total < 2
   return {
-    noun = "export",
+    noun = "the export",
+    one = true,
     question = one and "Stop the export of " .. shown(job.plan.renders[1].file) .. "?"
       or string.format("%d of %d files are written, and they stay. Stop the export?", done, total),
     stops = one and "stops it with no file written" or "stops it",
@@ -2112,44 +2116,79 @@ local function export_to_stop(): Stop
   }
 end
 
---- The render in the background that is no export, with the renders that
---- wait after it, as `<Esc>` stops them. Nil with none.
-local function render_to_stop(): Stop
-  local running = render.status()
-  if job or not running or running.cancelling then
+--- The renders in the background that are no export, as `<Esc>` stops
+--- them: the ones that the user asked for. Nil with none.
+local function renders_to_stop(): Stop
+  local paths = render.asked_for()
+  if job or #paths == 0 then
     return nil
   end
-  local path = running.path
-  local waiting = running.queued > 0 and string.format(" and the %d that wait after it", running.queued) or ""
+  local first = paths[1]:match("[^/]*$")
+  local one = #paths == 1
+  local asked: {string: boolean} = {}
+  for _, path in ipairs(paths) do
+    asked[path] = true
+  end
   return {
-    noun = "render",
-    question = "Stop the render of " .. path:match("[^/]*$") .. waiting .. "?",
-    stops = "stops it with no file written",
-    runs = function(): boolean local now = render.status(); return now ~= nil and now.path == path end,
-    stop = render.cancel as function(),
+    noun = one and "the render" or "the renders",
+    one = one,
+    question = one and "Stop the render of " .. first .. "?"
+      or string.format("%d renders run or wait, first %s. Stop them?", #paths, first),
+    stops = one and "stops it with no file written" or "stops them",
+    runs = function(): boolean
+      for _, path in ipairs(render.asked_for()) do
+        if asked[path] then
+          return true
+        end
+      end
+      return false
+    end,
+    stop = render.cancel_asked_for as function(),
   }
+end
+
+local function last_message(): integer
+  local list = paw.ui.messages()
+  return #list > 0 and list[#list].serial or 0
 end
 
 --- Ask before a render stops: a hand that types `<Esc>` before each
 --- command must not lose it. The question shows at once or not at all:
 --- after keys typed as fast as `<Esc>:w` it would come back, and take a key
---- that the user meant for the song.
+--- that the user meant for the song. A question that did not show, or that
+--- such a key closed, says that the render goes on.
 local function ask_to_stop(what: Stop)
-  local at_once = true
+  local at_once, showed = true, false
+  local before = last_message()
+  local function goes_on()
+    paw.notify(what.noun .. (what.one and " goes" or " go") .. " on: <Esc> asks to stop")
+  end
   paw.ui.ask(
-    function(): string return at_once and what.question or nil end,
-    {{key = "y", does = what.stops}, {key = "n", does = "lets it go on"}},
+    function(): string
+      if at_once then
+        showed = true
+        return what.question
+      end
+      if showed and what.runs() and last_message() == before then
+        goes_on()
+      end
+      return nil
+    end,
+    {{key = "y", does = what.stops}, {key = "n", does = what.one and "lets it go on" or "lets them go on"}},
     function(answer: string)
       if not what.runs() then
-        paw.notify("the " .. what.noun .. " ended already")
+        paw.notify(what.noun .. " ended already")
       elseif answer == "y" then
         what.stop()
       else
-        paw.notify("the " .. what.noun .. " goes on")
+        goes_on()
       end
     end
   )
   at_once = false
+  if not showed then
+    goes_on()
+  end
 end
 
 --- `<Esc>` in normal mode while an export or a render in the background
@@ -2160,7 +2199,7 @@ local escape: events.Event<Escaped> = events.event("escape")
 events.on(
   escape,
   function(escaped: Escaped)
-    local what = export_to_stop() or render_to_stop()
+    local what = export_to_stop() or renders_to_stop()
     if what and paw.keymap.mode ~= "c" then
       escaped.cancelled = true
       ask_to_stop(what)

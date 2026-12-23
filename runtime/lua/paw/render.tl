@@ -25,7 +25,7 @@ local type Range = function(): number, number | string
 
 --- The options of `paw.render` (see `M.render`): what the kernel takes
 --- (`types.RenderOptions`), and what only Lua knows: `range`, `rate`,
---- `background`, `quiet`, and `format` (false takes it out).
+--- `background`, `quiet`, `internal`, and `format` (false takes it out).
 local record Options
   range: string
   start: number
@@ -58,6 +58,7 @@ local record Options
   background: boolean
   format: string | boolean
   quiet: boolean
+  internal: boolean
 end
 
 --- The export that renders its files one by one (paw/export.tl): which
@@ -579,7 +580,7 @@ M.ranges = {
 local function kernel_opts(opts: Options): types.RenderOptions
   local out = util.shallow_copy(opts or {})
   local range = out.range
-  out.range, out.background, out.format, out.quiet = nil, nil, nil, nil
+  out.range, out.background, out.format, out.quiet, out.internal = nil, nil, nil, nil, nil
   if out.rate then
     out.sample_rate, out.rate = out.rate, nil
   end
@@ -634,6 +635,9 @@ local queue: {Queued} = {}
 -- The files of renders in the background that say nothing when they end:
 -- the export that started them says what they came to.
 local quiet: {string: boolean} = {}
+-- The files of the renders in the background that the user asked for, and
+-- not paw for itself (`internal`).
+local asked: {string: boolean} = {}
 local provider_skips: {string: {Pending}} = {}
 
 --- What the providers could not make for the quiet render of `path`,
@@ -765,6 +769,8 @@ end
 ---               a render in the foreground emits `render.finished` with what it returns
 ---   quiet       with `background`: no message when it ends, for a caller that
 ---               says itself what it rendered
+---   internal    with `background`: a render that paw makes for itself, and that you did
+---               not ask for: `Esc` does not ask about it and does not stop it
 --- When it is done, it returns `types.RenderResult`. The result has the path,
 --- the frames, the seconds, the peak, the gain and the loudness. It also has
 --- the format, the bits (nil for a lossy format) and the channels.
@@ -789,6 +795,7 @@ function M.render(path: string, opts?: Options): types.RenderResult
   local kopts = kernel_opts(opts)
   if background then
     quiet[path] = opts.quiet or nil
+    asked[path] = not opts.internal or nil
     if busy() then
       queue[#queue + 1] = {path = path, opts = kopts}
     else
@@ -974,10 +981,38 @@ function M.status(): Status
   return s
 end
 
---- Stop the render in the background, and the renders that wait after it.
---- paw does not write its file. Returns true if a render ran.
-function M.cancel(): boolean
-  queue = {}
+--- The renders in the background that you asked for, by their files: the
+--- one that runs, then those that wait. A render that stops, a render that
+--- is `internal`, and the sound of a freeze or a glue are not in it.
+function M.asked_for(): {string}
+  local out: {string} = {}
+  local running = M.status()
+  if running and asked[running.path] and not running.cancelling then
+    out[1] = running.path
+  end
+  for _, waiting in ipairs(queue) do
+    if asked[waiting.path] then
+      out[#out + 1] = waiting.path
+    end
+  end
+  return out
+end
+
+--- Take the renders that `drops` names off the queue, and say
+--- `render.cancelled` of each.
+local function drop_waiting(drops: function(path: string): boolean)
+  local kept, dropped: {Queued}, {Queued} = {}, {}
+  for _, waiting in ipairs(queue) do
+    local list = drops(waiting.path) and dropped or kept
+    list[#list + 1] = waiting
+  end
+  queue = kept
+  for _, waiting in ipairs(dropped) do
+    events.emit(kernel.render_cancelled, {path = waiting.path})
+  end
+end
+
+local function stop_running(): boolean
   if getting then
     local path = getting.path
     stop_getting()
@@ -985,6 +1020,22 @@ function M.cancel(): boolean
     return true
   end
   return api.render_cancel()
+end
+
+--- Stop the render in the background, and the renders that wait after it.
+--- paw does not write its file. Returns true if a render ran.
+function M.cancel(): boolean
+  drop_waiting(function(): boolean return true end)
+  return stop_running()
+end
+
+--- Stop the renders of `asked_for`. The other renders go on. Returns true
+--- if the render that runs is one of them.
+function M.cancel_asked_for(): boolean
+  local running = M.status()
+  local stops = running ~= nil and asked[running.path] ~= nil
+  drop_waiting(function(path: string): boolean return asked[path] end)
+  return stops and stop_running()
 end
 
 local function next_in_queue()
@@ -1059,11 +1110,11 @@ events.on(kernel.render_free, start_waiting)
 events.on(
   kernel.render_cancelled,
   function(e: kernel.RenderEnd)
-    queue = {}
     if not quiet[e.path] then
       paw.notify("render of " .. name_of(e.path) .. " cancelled; no file written")
     end
-    quiet = {}
+    quiet[e.path] = nil
+    start_waiting()
   end
 )
 

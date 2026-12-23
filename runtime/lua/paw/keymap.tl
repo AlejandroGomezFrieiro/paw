@@ -2466,11 +2466,12 @@ end
 
 --- Whether the reader of the next key takes the Alt key `key` as it is: a
 --- mapping of the mode, alone or after the keys that wait, or a view that
---- says so (`view.takes_alt`). A prompt, a menu and a command that waits
---- for one more key take none.
+--- says so (`view.takes_alt`). A prompt takes `<A-BS>`. A question, a menu
+--- and a command that waits for one more key take none.
 local function takes_alt(key: string): boolean
-  if paw.ui.grabbed() then
-    return false
+  local grab = paw.ui.grabbed()
+  if grab then
+    return grab.takes_alt ~= nil and grab.takes_alt(key)
   end
   local view = paw.ui.views:get(paw.ui.focused)
   if view and view.takes_alt and (view.modal or M.mode == "n") and view:takes_alt(key) then

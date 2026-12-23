@@ -79,6 +79,14 @@ local record schema
     "set"
   end
 
+  --- What a save of all the project does with a file that changed outside
+  --- paw, once paw's version is kept.
+  enum ChangedFate
+    "write"
+    "unused"
+    "leave"
+  end
+
   enum ClipContentDataKind
     "midi"
     "audio"
@@ -1446,6 +1454,14 @@ local record schema
     register: string
     --- The set that the key acted on, as `paw.selection` gives it.
     set: base.Meta
+  end
+
+  --- A file of the open project that changed outside paw, as
+  --- `paw.api.project_changes` lists it.
+  record ChangedFile
+    --- Its path in the folder, or its full path outside it.
+    path: string
+    save: ChangedFate
   end
 
   --- A checkpoint on disk.
@@ -7387,6 +7403,7 @@ local record schema
     type BoundValue = BoundValue
     type ChainSeverity = ChainSeverity
     type ChangeKind = ChangeKind
+    type ChangedFate = ChangedFate
     type ClipContentDataKind = ClipContentDataKind
     type ClipJobKind = ClipJobKind
     type ClipJobLanded = ClipJobLanded
@@ -7531,6 +7548,7 @@ local record schema
     type ChainWrapOptions = ChainWrapOptions
     type ChainZone = ChainZone
     type Change = Change
+    type ChangedFile = ChangedFile
     type Checkpoint = Checkpoint
     type ChosenClip = ChosenClip
     type ChosenNote = ChosenNote

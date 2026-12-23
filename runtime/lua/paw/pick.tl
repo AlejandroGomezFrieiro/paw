@@ -842,7 +842,7 @@ local function act(p: Picker, action: contracts.PickAction<Item>, g: Key)
 end
 
 view.takes_alt = function(_: contracts.View, key: string): boolean
-  return active ~= nil and (action_of(active, key) ~= nil or generic_of(active, key) ~= nil)
+  return active ~= nil and (key == "<A-BS>" or action_of(active, key) ~= nil or generic_of(active, key) ~= nil)
 end
 
 --- A key of the picker in Lua: the picker's own actions, Enter, Escape,
