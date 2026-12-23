@@ -255,6 +255,7 @@
             # A snapshot (insta) that is new or changed and not committed
             # fails, and the check writes no `.snap.new` file.
             INSTA_UPDATE = "no";
+            LD_LIBRARY_PATH = lib.makeLibraryPath [pkgs.libx11];
             doInstallCargoArtifacts = false;
           });
       };
