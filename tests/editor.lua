@@ -267,19 +267,21 @@ test(
   end
 )
 
-test("editor: a jump in time moves the cursor of the event list", function()
+test("editor: a jump in time moves the cursor of the editor, in a clip that starts late too", function()
   for _, row in ipairs({
     { ":2.2<CR>", 5, "a place" },
     { ":2<CR>", 4, "a bar" },
     { "@2|", 4, "a bar of the song" },
     { "'a", 5, "a mark" },
   }) do
-    start()
-    riff()
-    paw.marks.set(5, { letter = "a" })
-    T.keys("<CR>EG")
-    T.keys(row[1])
-    eq(paw.ui.focused .. " " .. shown("eventlist").tick, "eventlist " .. row[2] * TPQ, row[3])
+    for view, open in pairs({ eventlist = "<CR>EG", pianoroll = "<CR>$" }) do
+      start()
+      riff()
+      paw.marks.set(5, { letter = "a" })
+      T.keys(open)
+      T.keys(row[1])
+      eq(paw.ui.focused .. " " .. shown(view).tick, view .. " " .. row[2] * TPQ, row[3])
+    end
   end
 end)
 
