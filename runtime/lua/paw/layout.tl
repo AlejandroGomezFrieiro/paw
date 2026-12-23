@@ -30,6 +30,7 @@ local api = require("paw.api")
 local fs = require("paw.fs")
 local registry = require("paw.registry")
 local events = require("paw.events")
+local messages = require("paw.messages")
 local kernel = require("paw.events.kernel")
 local options = require("paw.options")
 local seats = require("paw.seats")
@@ -2054,7 +2055,8 @@ function M.time_window(): Node
 end
 
 --- True when the window shows a list or a page to read (`is_list`). A
---- view that is not loaded yet, or that says nothing, is not one.
+--- view that is not loaded yet, that says nothing or whose `is_list`
+--- fails is not one.
 local function shows_list(win: Node): boolean
   local view = ui().views:get(win.view)
   if not view then
@@ -2062,7 +2064,8 @@ local function shows_list(win: Node): boolean
   end
   local is_list = view.is_list
   if is_list is function(contracts.Window): boolean then
-    return is_list(win)
+    local ok, list = messages.try(is_list, win)
+    return ok and list == true
   end
   return is_list == true
 end

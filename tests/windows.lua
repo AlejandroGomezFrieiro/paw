@@ -344,6 +344,26 @@ test("a project opens with the keys in an editor, not in the list that had them"
   end
 end)
 
+test("a project opens when the is_list of a view fails, and the view keeps the keys", function()
+  start()
+  riff()
+  paw.ui.view("broken_list", {
+    render = function(_, buf) buf:text(0, 0, "it") end,
+    is_list = function() error("no list today", 0) end,
+  })
+  local dir = T.scratch .. "/opens-broken"
+  keys(":vs broken_list<CR>")
+  keys(":w " .. dir .. "<CR>")
+  local before = #paw.ui.messages()
+  keys(":e " .. dir .. "<CR>")
+  local said = false
+  for i = before + 1, #paw.ui.messages() do
+    said = said or paw.ui.messages()[i].text == "no list today"
+  end
+  eq(said, true, "a message tells the error of the view")
+  eq(paw.ui.focused, "broken_list", "the view has the keys")
+end)
+
 test("a project opens with the keys in the view of an extension that waits for its first use", function()
   start()
   riff()
