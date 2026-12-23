@@ -1245,3 +1245,176 @@ test(
     eq(art.info(part.id).map, "plugins/orchestral-tools/sine-cc", "the binding")
   end
 )
+
+--- A user's map `bass` with pizzicato on the keyswitch `key`, after `head`.
+local function bass_map(key, head)
+  return (head or "")
+    .. 'format = 1\n[art]\nsustain = { m2 = "10.0", out = "ks=C0" }\npizzicato = { m2 = "11.A", out = "ks='
+    .. key
+    .. '" }\n'
+end
+
+local OLD = "articulation maps that differ from their files: "
+
+--- Parts bound to the user's map `bass`, saved as a project. `reopen(text)`
+--- gives the map file another text (false: removes it), opens the project
+--- again and gives the line that names old maps, or nil.
+local function saved_with_bass(names)
+  load()
+  fresh()
+  local file = api.env().config_dir .. "/articulations/bass.art.toml"
+  os.execute("mkdir -p '" .. api.env().config_dir .. "/articulations'")
+  T.write_file(file, bass_map("E0"))
+  T.after(function()
+    os.remove(file)
+    art.maps.forget()
+  end)
+  art.maps.forget()
+  local parts = {}
+  for i, name in ipairs(names) do
+    parts[i] = paw.add_part({ name = name })
+    paw.flush()
+    art.bind(parts[i].id, "bass")
+  end
+  api.undo_checkpoint()
+  local project = T.scratch .. "/old-maps-" .. #names
+  api.project_save(project)
+  local function reopen(text)
+    if text == false then
+      os.remove(file)
+    elseif text then
+      T.write_file(file, text)
+    end
+    local before = #paw.ui.messages()
+    keys(":e!<CR>")
+    T.advance(500)
+    local said = paw.ui.messages()
+    for i = #said, before + 1, -1 do
+      if said[i].text:find(OLD, 1, true) or said[i].text:find("maps that differ", 1, true) then return said[i].text end
+    end
+  end
+  return reopen, parts, file
+end
+
+test("articulations: a project that opens names a part only when its map file sends something else", function()
+  local reopen, parts = saved_with_bass({ "Bass" })
+  local rows = {
+    { what = "the same file", text = bass_map("E0") },
+    { what = "a comment", text = bass_map("E0", "# checked in May\n") },
+    { what = "the layout", text = (bass_map("E0"):gsub(" = ", "=")) },
+    { what = "another keyswitch", text = bass_map("F0"), said = "Bass (`:art.map bass`)" },
+    {
+      what = "no file",
+      text = false,
+      said = "Bass (no file of the map `bass` is left, so the part keeps what it has)",
+    },
+  }
+  for _, row in ipairs(rows) do
+    eq(reopen(row.text), row.said and OLD .. row.said, row.what)
+    eq(art.attr_map(paw.part(parts[1].name).id).arts["11.A"].out, "ks=E0", row.what .. ": the part keeps its map")
+  end
+end)
+
+test("articulations: a map that the user changed in the part is not an old map", function()
+  local reopen, parts = saved_with_bass({ "Bass" })
+  local mine = art.attr_map(parts[1].id)
+  mine.arts["11.A"].out = "ks=G0"
+  api.part_set(parts[1].id, "attr_map", mine)
+  api.project_save()
+  eq(reopen(), nil, "the file is the one that the part was bound from")
+end)
+
+test("articulations: parts with one old map share one line, and a new bind keeps the shift until u", function()
+  local reopen = saved_with_bass({ "Bass", "Bass 2" })
+  local one = paw.part("Bass")
+  art.set_shift(one.id, 2)
+  api.undo_checkpoint()
+  api.project_save()
+  local said = "Bass, Bass 2 (`:art.map bass`)"
+  eq(reopen(bass_map("F0")), OLD .. said)
+  keys(":art.maps<CR>")
+  local page = T.screen(200, 60)
+  eq(page:find(said, 1, true) ~= nil, true, ":art.maps:\n" .. page)
+  keys("<Esc>:checkhealth articulations<CR>")
+  local screen = T.screen(200, 40)
+  eq(screen:find(said, 1, true) ~= nil, true, "the health check:\n" .. screen)
+  keys("<Esc>")
+  paw.cursor.set_part(one)
+  paw.ui.focus("arrange")
+  keys(":art.map bass<CR>")
+  eq(art.attr_map(one.id).arts["11.A"].out, "ks=G0", "the new file, two keys up")
+  eq(art.info(one.id).shift, 2, "the shift stays")
+  keys("u")
+  eq(art.attr_map(one.id).arts["11.A"].out, "ks=F#0", "one u: the old map, two keys up")
+end)
+
+test(
+  "articulations: a user's copy that hides the bundled map of a part is named, and its bind keeps the shift",
+  function()
+    load()
+    fresh()
+    local file = api.env().config_dir .. "/articulations/violin-section.art.toml"
+    os.execute("mkdir -p '" .. api.env().config_dir .. "/articulations'")
+    T.after(function()
+      os.remove(file)
+      art.maps.forget()
+    end)
+    local part = paw.add_part({ name = "Violins" })
+    paw.flush()
+    art.bind(part.id, "examples/violin-section")
+    art.set_shift(part.id, 2)
+    api.undo_checkpoint()
+    api.project_save(T.scratch .. "/hidden-map")
+    T.write_file(file, bass_map("E0"))
+    keys(":e!<CR>")
+    T.advance(500)
+    eq(paw.ui.message.text, OLD .. "Violins (`:art.map violin-section`)")
+    part = paw.part("Violins")
+    paw.cursor.set_part(part)
+    keys(":art.map violin-section<CR>")
+    eq(art.info(part.id).shift, 2, "the shift stays")
+    eq(art.attr_map(part.id).arts["11.A"].out, "ks=F#0", "the user's keyswitch, two keys up")
+  end
+)
+
+test("articulations: a project that was open before the extension loaded names its old maps", function()
+  local reopen, _, file = saved_with_bass({ "Bass" })
+  reopen()
+  paw.ext.unload("articulations")
+  T.write_file(file, bass_map("F0"))
+  paw.ext.load("extensions/articulations")
+  art = require("articulations")
+  T.advance(500)
+  eq(paw.ui.message.text, OLD .. "Bass (`:art.map bass`)")
+end)
+
+test("articulations: a map folder that moved, as after an update, is read where it is now", function()
+  local reopen, parts = saved_with_bass({ "Bass" })
+  local old = T.scratch .. "/last-version/articulations/bass.art.toml"
+  os.execute("mkdir -p '" .. T.scratch .. "/last-version/articulations'")
+  T.write_file(old, bass_map("E0"))
+  art.keep(parts[1].id, function(info) info.file = old end)
+  api.project_save()
+  eq(reopen(bass_map("F0")), OLD .. "Bass (`:art.map bass`)", "the old copy is still on the disk")
+end)
+
+test("articulations: a map that was bound by its path is named with that path", function()
+  load()
+  fresh()
+  local file = T.scratch .. "/own-strings.art.toml"
+  T.write_file(file, bass_map("E0"))
+  art.maps.forget()
+  local part = paw.add_part({ name = "Cello" })
+  paw.flush()
+  art.bind(part.id, file)
+  api.undo_checkpoint()
+  api.project_save(T.scratch .. "/own-map")
+  T.write_file(file, bass_map("F0"))
+  keys(":e!<CR>")
+  T.advance(500)
+  eq(paw.ui.message.text, OLD .. "Cello (`:art.map " .. paw.util.tilde(file) .. "`)")
+  part = paw.part("Cello")
+  paw.cursor.set_part(part)
+  keys(":art.map " .. paw.util.tilde(file) .. "<CR>")
+  eq(art.attr_map(part.id).arts["11.A"].out, "ks=F0", "the command of the line binds it again")
+end)

@@ -223,6 +223,24 @@ the same, `K` on a note, `:art.map`, `:art.maps` and
 again, move your copy out of the folder, and then type `:art.map` with the id of
 the bundled map.
 
+### Maps that differ from their files
+
+A part keeps the keyswitches that its map had when you bound it, so a change
+of the map file doesn't change what the part plays. When a project opens, paw
+names each part whose map file now sends something else, in one line with the
+command that binds it again:
+
+```
+articulation maps that differ from their files: Bass, Bass 2 (`:art.map modo-bass-2`)
+```
+
+Put the cursor on each part and type the command. The keyswitch shift of the
+part stays, and one `u` gives back the old map. `:art.maps` and
+`:checkhealth articulations` name the same parts. paw says nothing when only
+the comments or the layout of the file changed. It also names a part when your
+own copy of a bundled map sends something else than the part does, and a part
+when no file of its map is left.
+
 ### Delays
 
 Many libraries start the sound of an articulation late (the attack of a

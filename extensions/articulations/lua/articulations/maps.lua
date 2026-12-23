@@ -546,6 +546,12 @@ function M.hidden(file)
   end
 end
 
+--- Whether the map file `file` is the user's own copy of the bundled map
+--- `old`.
+function M.replaces(file, old)
+  return old ~= nil and M.hidden(file) ~= nil and old:match("[^/]+$") == file:match("[^/]+$")
+end
+
 --- One line that says that `file` hides a bundled map, naming both; nil when it hides none.
 function M.hides(file)
   local bundled = M.hidden(file)

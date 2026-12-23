@@ -176,6 +176,11 @@ command("art.maps", function()
     if hides then lines[#lines + 1] = "  " .. hides end
     lines[#lines + 1] = ""
   end
+  local differ = require("articulations.stale").line()
+  if differ then
+    lines[#lines + 1] = differ
+    lines[#lines + 1] = ""
+  end
   local head = #lines
   for _, f in ipairs(maps.list()) do
     local map, err = maps.load(f.file, f.id)

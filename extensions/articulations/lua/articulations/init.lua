@@ -156,9 +156,10 @@ function M.bind(part, which)
   for _, art in ipairs(map.arts) do
     if not names[art.code] then names[art.code] = art.tag end
   end
-  local default = old.map == map.id and map.by_id[old.default or ""] and old.default or map.default
+  local same = old.map == map.id or maps.replaces(map.file, old.file)
+  local default = same and map.by_id[old.default or ""] and old.default or map.default
   -- A shift of the keyswitches stays while the map is the same.
-  local shift = old.map == map.id and old.shift or nil
+  local shift = same and old.shift or nil
   local played = shift and maps.shift(map, shift) or map
   api.undo_label("Bind articulations " .. map.name)
   keep(id, function(info)
