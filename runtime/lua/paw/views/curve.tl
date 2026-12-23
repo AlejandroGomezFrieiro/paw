@@ -127,8 +127,9 @@ local record PictureState
   sub: integer
 end
 
---- The curve editor. The cursor of a window is a tick of the song
---- (`state.tick`) and a value. `h` and `l` move on the grid of time
+--- The curve editor. The cursor of a window is the time cursor of the song
+--- (`state.tick` reads and moves `paw.cursor.tick`) and a value of its
+--- own. `h` and `l` move on the grid of time
 --- (paw/timegrid.tl) by the rules of paw/motion.tl, as in the other views.
 --- A window of the curve has its own grid (`state.grid`, `state.density`).
 --- A lane of another view (the controller lanes of the piano roll) gives
@@ -229,18 +230,47 @@ local function value_at(t: Target, points: {Point}, beat: number): number
   return curves.value_at(points, beat) or (t.flat and t.flat()) or (t.lo + t.hi) / 2
 end
 
+--- What makes the time cursor of a window of the curve the cursor of the
+--- song: `tick` reads and moves `paw.cursor`.
+local song_cursor: metatable<State> = {
+  __index = function(_: State, key: string): integer
+    if key == "tick" then
+      return paw.cursor.tick
+    end
+  end,
+  __newindex = function(s: State, key: string, value: integer)
+    if key == "tick" then
+      paw.cursor.move_tick(value)
+    else
+      rawset(s as {string: integer}, key, value)
+    end
+  end,
+}
+
 --- The state of a window, with what it lacks filled in: the zoom of the
---- arrange view, the tick of its cursor, and with `t` the value of the
---- curve there.
+--- arrange view, and with `t` the value of the curve at the cursor. A
+--- window of the curve has the time cursor of the song. A lane of another
+--- view has that of the view (`host`).
 local function state(win: Window, t?: Target): State
   local s = win.state
+  if not win.host and getmetatable(s) == nil then
+    setmetatable(s, song_cursor)
+  end
   s.zoom = s.zoom or paw.opt.zoom
-  s.tick = s.tick or paw.cursor.tick
   s.left = s.left or math.max(0, timegrid.beat(s.tick) - 2)
   if not s.value and t then
     s.value = value_at(t, t.points(), timegrid.beat(s.tick))
   end
   return s
+end
+
+--- Put the cursor on a point: at its tick and its value. Where the cursor
+--- cannot go (outside the time of a scope), the value stays.
+local function to_place(s: State, tick: integer, value: number)
+  s.tick = tick
+  if s.tick == tick then
+    s.value = value
+  end
 end
 
 --- The beat of the cursor of a window's state.
@@ -649,6 +679,12 @@ local function keyed(): Window, Target, State
   return win, t, state(win, t)
 end
 
+--- The row of the value of the cursor: steps of the value, or hundredths
+--- of the travel of a parameter.
+local function row_of(t: Target, value: number): number
+  return t.param and math.floor(t.frac(value) * 100 + 0.5) or math.floor((value - t.lo) / t.step + 0.5)
+end
+
 view.timed = true
 -- What modal editing works on: rows are steps of the value, counting
 -- upwards, and columns are beats from the origin of the window.
@@ -659,8 +695,7 @@ view.grid = {
     if not t then
       return 0, 0
     end
-    local row = t.param and math.floor(t.frac(s.value) * 100 + 0.5) or math.floor((s.value - t.lo) / t.step + 0.5)
-    return row, beat_of(s) - (s.origin or 0)
+    return row_of(t, s.value), beat_of(s) - (s.origin or 0)
   end,
   set = function(row: number, col: number)
     local _, t, s = keyed()
@@ -668,7 +703,10 @@ view.grid = {
       return
     end
     s.tick = timegrid.tick(math.max(0, col + (s.origin or 0)))
-    s.value = t.param and t.unfrac(row / 100) or util.clamp(t.lo + row * t.step, t.min, t.max)
+    if row ~= row_of(t, s.value) then
+      s.value = t.param and t.unfrac(row / 100) or util.clamp(t.lo + row * t.step, t.min, t.max)
+    end
+    api.ui_redraw()
   end,
   step = function(): number
     local win = M.current()
@@ -693,6 +731,25 @@ view.grid = {
   label = function(): string
     local win = M.current()
     return win and timegrid.label_of(grid_of(win), state(win).tick) or timegrid.label()
+  end,
+  time = true,
+  origin = function(): number local win = M.current(); return win and win.state.origin or 0 end,
+  part = function(): integer local _, t = keyed(); return t and t.part or nil end,
+  --- Clips by name where they start: those of the part of the curve, or of
+  --- each part when the curve is of the song (the tempo).
+  search = function(text: string): {contracts.GridHit}
+    local _, t, s = keyed()
+    local hits: {contracts.GridHit} = {}
+    if not t then
+      return hits
+    end
+    local rows = t.part and {t.part} or paw.groups.rows()
+    for _, hit in ipairs(api.name_find(rows, text)) do
+      if hit.start then
+        hits[#hits + 1] = {row = row_of(t, s.value), col = hit.start - (s.origin or 0)}
+      end
+    end
+    return hits
   end,
 }
 
@@ -855,7 +912,7 @@ function M.to_point(dir: integer, n?: integer)
   local to = motion.object(ticks, dir, n or 1, s.tick)
   for i, tick in ipairs(ticks) do
     if tick == to then
-      s.tick, s.value = tick, points[i].value
+      to_place(s, tick, points[i].value)
       break
     end
   end
@@ -869,7 +926,7 @@ function M.to_end(dir: integer)
     return
   end
   local q = dir < 0 and points[1] or points[#points]
-  s.tick, s.value = timegrid.tick(q.beat), q.value
+  to_place(s, timegrid.tick(q.beat), q.value)
   moved()
 end
 
@@ -1943,6 +2000,7 @@ local MOTIONS: {{string, contracts.KeyFn, string}} = {
 for _, m in ipairs(MOTIONS) do
   cmap(m[1] as string, m[2] as contracts.KeyFn, m[3] as string, {motion = true})
 end
+cmap("|", "cursor.bar", "Bar N", {motion = true, jump = true})
 cmap("o", function() M.add(false) end, "Add a point at the cursor")
 cmap("A", function() M.add(true) end, "Add a point on the curve at the cursor")
 cmap("x", counted(M.remove, 1), "Remove the point under the cursor")

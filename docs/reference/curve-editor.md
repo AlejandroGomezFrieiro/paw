@@ -27,6 +27,10 @@ The curve shows in sextants (`paw.opt.curve_glyphs`) over the bars and beats, wi
 
 The cursor is a place in time and a value. It shows as a block from the place up to the next line of the grid, and its left edge is the place. A window starts with the grid of the arrange view (`paw.opt.grid`). On `auto`, the step of the grid follows the zoom of the window and `paw.opt.grid_density`, as in the arrange view. In a lane of the piano roll, the grid is the piano roll's. A point is under the cursor when it is in the block, so `x`, `+`, `-`, `c` and `~` work on the first point in the block.
 
+The place of the cursor is the time of the song's cursor, which the arrange view shows too, so a move in one of them is a move in the other, and two windows of curves are always at the same time. Each window has its own value, scroll, zoom and grid.
+
+`:9`, `9|`, `:+1/16`, a mark (`'a`) and `/` with the name of a clip on the part of the curve move the cursor in time, and the value stays. In a scope with time, the cursor stays in the scope.
+
 | Keys | Effect |
 | --- | --- |
 | `h` `l` | Move to the next line of the grid. From a place off the grid, the first step goes to the line next to it. |
@@ -34,6 +38,7 @@ The cursor is a place in time and a value. It shows as a block from the place up
 | `Ctrl-d` `Ctrl-u` | Move ten steps of the value. |
 | `w` `b` | Go to the next and the previous point, and take its value. |
 | `0` `$` | Go to the first and the last point. |
+| `9\|` | Goes to bar 9. |
 | `o` | Adds a point at the cursor, at the left edge of the block. |
 | `A` | Adds a point on the curve at the cursor. |
 | `x` | Removes the point under the cursor. |

@@ -750,7 +750,8 @@ local record contracts
   end
 
   --- The state of the curve editor in a window. `tick` is the cursor, a
-  --- tick of the song (`paw.timegrid`). `left` and `zoom` are the time
+  --- tick of the song (`paw.timegrid`): that of `paw.cursor` in a window of
+  --- the curve, that of the roll in a lane of the roll. `left` and `zoom` are the time
   --- axis, in beats of the song. `grid` is the setting of the grid of the
   --- window (as `paw.opt.grid`, nil for that option), and `density` the
   --- density of its "auto" (nil for `paw.opt.grid_density`). `value` is
@@ -2031,7 +2032,7 @@ local record contracts
 
   --- What an insert key made. `what` is a word (`clip`, `mark`,
   --- `region`, `point`, or the kind's own) and `id` its id. The cursor
-  --- steps on by `length` beats (a grid step when nil). `remove` takes it
+  --- goes on by `length` beats (it stays when nil). `remove` takes it
   --- back (`<BS>`). `text` says what it is, in the message.
   record InsertedItem
     what: string

@@ -237,7 +237,7 @@ test("editor: Enter opens the roll at the arrange tick, and zw gives the arrange
   eq(roll.clip_id, clip.id, "the roll keeps its clip")
 end)
 
-test("editor: zw in the arrange view and in a roll of its own place says what to do", function()
+test("editor: zw in the arrange view does nothing, and zW in the roll goes up too", function()
   start()
   riff()
   T.keys("zw")
@@ -245,6 +245,42 @@ test("editor: zw in the arrange view and in a roll of its own place says what to
   T.keys("<CR>")
   T.keys("zW")
   eq(paw.ui.focused, "arrange", "zW goes up to the arrange view too")
+end)
+
+test(
+  "editor: zw in a roll beside the arrange view gives the keys to the arrange view, at the time of the roll",
+  function()
+    start()
+    local part = riff()
+    local other = paw.add_part({ name = "Bass" })
+    paw.opt.editor_open = "split"
+    T.keys("<CR>w")
+    eq(paw.ui.focused, "pianoroll", "the roll has the keys")
+    paw.cursor.set_part(other)
+    T.keys("zw")
+    eq(paw.ui.focused, "arrange", "zw gives the keys to the arrange view")
+    eq(#L.windows(), 2, "the roll stays in its window")
+    eq(paw.cursor.tick, 5 * TPQ, "the arrange cursor takes the tick of the roll")
+    eq(paw.cursor.part_id(), part.id, "on the part of the clip")
+    T.keys("<C-w>p")
+    eq(paw.ui.focused, "pianoroll", "Ctrl-w p goes back to the roll")
+  end
+)
+
+test("editor: a jump in time moves the cursor of the event list", function()
+  for _, row in ipairs({
+    { ":2.2<CR>", 5, "a place" },
+    { ":2<CR>", 4, "a bar" },
+    { "@2|", 4, "a bar of the song" },
+    { "'a", 5, "a mark" },
+  }) do
+    start()
+    riff()
+    paw.marks.set(5, { letter = "a" })
+    T.keys("<CR>EG")
+    T.keys(row[1])
+    eq(paw.ui.focused .. " " .. shown("eventlist").tick, "eventlist " .. row[2] * TPQ, row[3])
+  end
 end)
 
 test("editor: ]z and [z open the next and the clip before on the lane, and say where", function()

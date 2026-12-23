@@ -149,7 +149,7 @@ paw.ex.view("myview", { song = function(col) return clip_start + col end,
   go = function(beat) end })                -- put the cursor at a beat of the song
 ```
 
-The spec is a `paw.contracts.ExView`.
+The spec is a `paw.contracts.ExView`. A view with `go` has a time cursor of its own, so `:9`, `@9|`, `:+1/16` and the keys of marks move that cursor. In a view without `go`, they move the cursor of the song.
 
 ## `paw.keymap`
 

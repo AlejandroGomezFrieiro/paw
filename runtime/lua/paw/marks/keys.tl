@@ -26,12 +26,25 @@ M.automatic = {
   ['"'] = "when the project closed",
 }
 
+--- The time of a view whose grid has no time and that tells how it goes to
+--- a beat of the song (`paw.ex.view`), as the event list: one row, and
+--- columns that are beats of the song.
+local places: contracts.Grid = {
+  get = function(): number, number return 0, paw.ex.at() end,
+  set = function(_: number, col: number) paw.ex.to(col) end,
+  part = function(): integer return paw.ex.part() end,
+  time = true,
+}
+
 --- The grid of the focused view when its columns are beats of the
 --- timeline, else nil and a message that says why.
 local function time_grid(): contracts.Grid
   local g = paw.keymap.grid()
   if g and g.time then
     return g
+  end
+  if paw.ex.has_cursor() then
+    return places
   end
   paw.notify("marks are places in the song: go to a view with time first", "warn")
 end
