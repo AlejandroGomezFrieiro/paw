@@ -219,6 +219,27 @@ test("Space al offers the mute of the part and each send by the part it sends to
   eq(lane.part .. " " .. lane.target .. " " .. lane.param, keys.id .. " send level", "the cursor is on the new lane")
 end)
 
+test("dd on the row of an automation lane removes the lane and keeps the part, and u brings it back", function()
+  local parts = T.start({
+    parts = { { name = "Horns", clips = { { start = 0, length = 4 } } }, { name = "Tuba" } },
+    cursor = { part = 1, beat = 0 },
+  })
+  local horns = parts[1]
+  local lane = horns:automate("volume")
+  lane:set_points({ { 0, -12 }, { 4, 0 } })
+  paw.flush()
+  api.undo_checkpoint()
+  T.keys("<Space>aajdd")
+  eq(#horns:lanes(), 0, "the lane is gone")
+  eq({ #paw.parts(), #horns:clips() }, { 2, 1 }, "the part and its clip stay")
+  eq(paw.cursor.part_id(), horns.id, "the cursor is on the part")
+  eq(T.message(), "deleted the lane Volume of Horns; the part and its clips stay")
+  T.keys("u")
+  eq(#horns:lanes()[1]:points(), 2, "one u brings the lane and its points back")
+  T.keys("j2dd")
+  eq(#paw.parts(), 0, "a count means whole parts, on a lane row too")
+end)
+
 test("in touch mode + on a send row of the mixer writes the send lane, and u takes the write back", function()
   local keys = keys_to_bus()
   api.engine_restart({})

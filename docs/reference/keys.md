@@ -127,7 +127,7 @@ In the **curve editor**:
 | `M` `s` `r` `I` | mute, solo, arm, input |
 | `gc` | mute |
 | `dj` `yj` `p` | rows |
-| `dd` `yy` `p` | parts |
+| `dd` `yy` `p` | parts (`dd` on an automation lane: the lane) |
 | `V` with `-` | several faders |
 
 | Keys | I |

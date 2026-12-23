@@ -275,7 +275,9 @@ fn refused(text: String) -> Operation {
 /// kernel, else in Lua. On a part open in place, Lua does not run it: the
 /// kernel refuses, and on whole parts it refuses where no block is under
 /// the cursor. While the kernel takes only the motions in the window
-/// (`RowMap::moves_only`), Lua takes the key. In the piano roll, [`super::roll::operate`] runs it.
+/// (`RowMap::moves_only`), Lua takes the key. Lua also takes `dd` on the
+/// row of an automation lane, where it removes the lane and not the part.
+/// In the piano roll, [`super::roll::operate`] runs it.
 pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: &Typing, key: &str) -> Operation {
     if matches!(target, Target::Visual) {
         return operate_visual(sh, operator, typing);
@@ -290,6 +292,9 @@ pub(crate) fn operate(sh: &Shared, operator: &Binding, target: &Target, typing: 
         return text_operation(sh, &native, operator, target, typing, key);
     }
     let cursor = sh.view_state.borrow().cursor();
+    if cursor.lane.is_some() && matches!(target, Target::Rows) && operator.operator() == Some(Operator::Delete) {
+        return Operation::Key;
+    }
     let Some(shape) = shape(sh, seat).filter(|shape| !shape.map.moves_only()) else { return Operation::Key };
     let map = &shape.map;
     let (region, off, on_in_place, master) = {

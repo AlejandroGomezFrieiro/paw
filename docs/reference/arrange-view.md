@@ -180,6 +180,7 @@ When the lanes are closed, the part of the cursor draws its volume curve in the 
 | `x` | Removes the point. |
 | `gc`, `<Space>at` | Bypasses the lane. |
 | `<Space>ax` | Clears the lane. |
+| `dd` | Deletes the lane. The part and its clips stay. With a count, `dd` deletes whole parts, as on a part. |
 | `>` `<` | Move points in time, with a motion or on a selection. |
 | `gC`, `Enter` | Opens the curve of the lane in the [curve editor](curve-editor.md). |
 

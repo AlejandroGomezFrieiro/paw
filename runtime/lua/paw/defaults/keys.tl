@@ -903,6 +903,22 @@ local function say_taken(verb: string, value: Register, sel: Selection)
     paw.notify(said)
   end
 end
+--- Remove the automation lane of the cursor's row, when the operator's own
+--- key names that one row: `dd` there means the lane and not its part.
+--- False when it is not so.
+local function remove_lane_row(sel: Selection): boolean
+  local id = cursor.lane_id()
+  local region = sel.members[1].region
+  if not id or not region or region.made or region.kind ~= "line" or region.r0 ~= region.r1 then
+    return false
+  end
+  local lane = paw.lane(id)
+  local name, part = paw.lanes.name(id), lane:part()
+  lane:remove()
+  cursor.set_part(part.id)
+  paw.notify(string.format("deleted the lane %s of %s; the part and its clips stay", name, part.name))
+  return true
+end
 --- An operator of the arrange view that fills the register once for the
 --- whole selection: `take(region, ctx, only)` gives the value of a member.
 --- `opts.verb` says what it took, and `opts.action` names the built-in
@@ -922,6 +938,9 @@ local function aop_register(
       local n = #paw.groups.rows()
       if cursor.on_master() or (n > 0 and selection.span(sel).r0 > n) then
         return paw.notify("the master part has no clips and stays: move to a part with `k`", "warn")
+      end
+      if opts.action == "operator.delete" and remove_lane_row(sel) then
+        return
       end
       local value = to_register(sel, ctx, selection.ids, take)
       if opts.verb then
