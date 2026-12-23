@@ -1,4 +1,5 @@
 local api = require("paw.api")
+local type contracts = require("paw.contracts")
 local type types = require("paw.types")
 local util = require("paw.util")
 local command = require("paw.command")
@@ -604,8 +605,12 @@ local function input(opts: InputOptions, on_submit: function(text: string))
   (paw.ui.input as function(InputOptions, function(string)))(opts, on_submit)
 end
 
---- The stretch a new region covers: the selection, else the loop.
-local function region_span(): number, number
+--- The stretch a new region covers: the time of `range` when a range came
+--- before the command, else the selection, else the loop.
+local function region_span(range?: contracts.CommandRange): number, number
+  if range and range.from then
+    return range.from, range.to
+  end
   local sel = paw.selection.extent()
   if sel and sel.c0 and sel.c1 and sel.c1 > sel.c0 then
     return sel.c0, sel.c1
@@ -626,12 +631,15 @@ end
 command.define(
   "region",
   function(ctx: Context): Result
-    local from, to = region_span()
+    local from, to = region_span(ctx.range)
     if from then
       add_region(from, to, words(ctx.args))
     end
   end,
-  {desc = "Make a region over the selection, or over the loop: `region Verse`"}
+  {
+    range = true,
+    desc = "Make a region over a range of bars, the selection or the loop: `:5,8region Verse`, `:region Verse`",
+  }
 )
 
 command.define(

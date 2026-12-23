@@ -222,11 +222,13 @@ fn open_plugin_library(path: &Path, dirs: &[PathBuf]) -> Result<Library> {
         }
     });
     // SAFETY: Loading a library runs its initializers; this is the plugin load the user asked for.
-    match unsafe { Library::open(Some(path), RTLD_LAZY | RTLD_LOCAL) } {
-        Ok(library) => Ok(library),
-        Err(err) if missing(&err.to_string()).is_some() => open_with(path, dirs, 0),
-        Err(err) => Err(anyhow!("{err}")),
-    }
+    let library = match unsafe { Library::open(Some(path), RTLD_LAZY | RTLD_LOCAL) } {
+        Ok(library) => library,
+        Err(err) if missing(&err.to_string()).is_some() => open_with(path, dirs, 0)?,
+        Err(err) => return Err(anyhow!("{err}")),
+    };
+    crate::window::tolerate_x_errors();
+    Ok(library)
 }
 
 #[cfg(test)]

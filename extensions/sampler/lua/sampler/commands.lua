@@ -236,14 +236,14 @@ paw.kinds.define("part", "sampler", {
       part:add_device(sampler.KIND, nil, { index = 1 })
     end
     local device = sampler.device_of(part.id)
-    local words = args.words or {}
-    local path = args.path or (#words == 1 and paw.util.expand_path(words[1]))
+    local words = table.concat(args.words or {}, " ")
+    local path = args.path or (words ~= "" and paw.util.expand_path(words))
     if path and exists(path) then
       load(device, path)
     elseif path and file_like(path) then
       paw.notify("sampler: no such file: " .. path, "error")
     elseif args.ask ~= false then
-      sampler.pick(part.id, #words > 0 and table.concat(words, " ") or nil)
+      sampler.pick(part.id, words ~= "" and words or nil)
     end
   end,
   describe = function(id)
@@ -254,12 +254,17 @@ paw.kinds.define("part", "sampler", {
 })
 
 command("sampler.part", function(ctx)
-  local args = { kind = "sampler", name = ctx.args.name or "Sampler" }
+  local text = table.concat(ctx.args, " ")
+  local file = file_like(text) and text:match("([^/]+)%.%w+$")
+  local args = { kind = "sampler", name = ctx.args.name or file or "Sampler" }
   for i, word in ipairs(ctx.args) do
     args[i] = word
   end
   paw.cmd("part.add", args)
-end, { desc = "Add a sampler part, with an instrument: a file, words to find one by, or chosen from a list" })
+end, {
+  desc = "Add a sampler part, with an instrument: a file, words to find one by, or chosen from a list",
+  complete = "files",
+})
 
 command("sampler.load", function(ctx)
   local device, part = cursor_device()

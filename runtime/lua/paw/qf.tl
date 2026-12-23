@@ -1292,10 +1292,11 @@ M.source(
               level = "error",
               fix = restart,
               text = string.format(
-                "%s on %s did not load: %s; :device.restart tries again",
+                "%s on %s did not load: %s; %s:device.restart tries again",
                 d.name,
                 part_name(part, "name"),
-                tostring(d.why)
+                tostring(d.why),
+                d.cause and d.cause.kind == "crashed" and ":log shows what it printed, " or ""
               ),
             }
           elseif d.stopped or d.status == "stopped" then

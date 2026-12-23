@@ -300,7 +300,7 @@ unsafe fn missing_feature(plugin: *const LilvPlugin) -> Option<String> {
 /// modification time of the bundle and the files directly in it. Adding,
 /// removing or changing a bundle changes this.
 fn bundle_stamps(folders: &[PathBuf]) -> Vec<(PathBuf, u64)> {
-    crate::find_bundles(folders, "lv2")
+    crate::find_bundles(folders, "lv2", crate::Folder::Bundle)
         .into_iter()
         .map(|bundle| {
             let files = std::fs::read_dir(&bundle)

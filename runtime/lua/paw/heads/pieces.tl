@@ -195,9 +195,11 @@ heads.piece(
       -- The name of a kind that no loaded extension defines, dim after the
       -- name: the part plays as an ordinary one and keeps its kind.
       local kind, full = absent_kind(ctx), w
+      ctx.name_end = x + api.str_width(name)
       local rest = w - api.str_width(name) - 1
       if kind and rest >= 4 then
         ctx.buf:text(x + w - rest, y, util.fit(kind, rest), "Dim")
+        ctx.name_end = x + full
         w = w - rest - 1
       end
       -- In words, in a window.
@@ -315,9 +317,11 @@ heads.piece(
     width = function(ctx: Ctx): integer local n = #chips(ctx); return n > 0 and n + chip_gap(ctx) * (n - 1) or 0 end,
     draw = function(ctx: Ctx, x: integer, y: integer, _: integer): integer
       local list, gap = chips(ctx), chip_gap(ctx)
+      local drawn = false
       for i, chip in ipairs(list) do
         local cx = x + (i - 1) * (1 + gap)
         if chip.on or shows_defaults(ctx) then
+          drawn = true
           local props: contracts.SwitchMark = {
             letter = chip.letter,
             on = chip.on or false,
@@ -333,7 +337,7 @@ heads.piece(
           cx, y, 1, 1, function(s: contracts.HeadSubject, e: contracts.MouseEvent) gestures.flag(s, e, flag) end, flag
         )
       end
-      return #list > 0 and #list + gap * (#list - 1) or 0
+      return drawn and #list + gap * (#list - 1) or 0
     end,
   }
 )
@@ -468,9 +472,10 @@ heads.piece(
     has = function(ctx: Ctx): boolean return ctx.height == 1 and ctx.class ~= "narrow" end,
     draw = function(ctx: Ctx, x: integer, y: integer, _: integer): integer
       local vol = draw.db_text(ctx.part.volume)
-      if shows_defaults(ctx) or not default_volume(ctx.part.volume) then
-        ctx.buf:text(x, y, vol, "PartInfo")
+      if not shows_defaults(ctx) and default_volume(ctx.part.volume) then
+        return 0
       end
+      ctx.buf:text(x, y, vol, "PartInfo")
       return #vol
     end,
   }

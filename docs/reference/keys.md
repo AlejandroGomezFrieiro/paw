@@ -60,7 +60,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are the columns (str
 | `o` `O` | add a part below, above | |
 | `grn` `grc` | rename the part, the clip | |
 | `gw` `gW` | put a warp marker on an audio clip at the cursor, take off the nearest | |
-| `<A-j>` `<A-k>` | move the part down, up | |
+| `<A-j>` `<A-k>` | move the part, or the selected parts, down, up | |
 | `M` `s` `r` | mute, solo, arm the part; on a clip lane row, the lane, and `s` hears only that lane | |
 | `zn` `znn` | `zn` and a motion: enter what the motion covers as a scope, in this window: `znar` the region, `znag` the group, `znit` the part, `Vjjzn` the selected parts; `znn` the innermost scope at the cursor ([Scopes](narrowing.md)) | |
 | `zw` `zW` | up one level of scope; up to the whole song | leave the editor: the window shows the arrange view again, and its cursor takes the time of the editor; `zW` also shows the whole song |
@@ -127,7 +127,7 @@ In the **curve editor**:
 | `M` `s` `r` `I` | mute, solo, arm, input |
 | `gc` | mute |
 | `dj` `yj` `p` | rows |
-| `dd` `yy` `p` | parts |
+| `dd` `yy` `p` | parts (`dd` on an automation lane: the lane) |
 | `V` with `-` | several faders |
 
 | Keys | I |

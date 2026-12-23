@@ -458,40 +458,49 @@ fn wav_pcm(bytes: &[u8]) -> Result<Sample, DecodeError> {
     Ok(sample)
 }
 
+fn be16(bytes: &[u8], at: usize) -> u16 {
+    u16::from_be_bytes([bytes[at], bytes[at + 1]])
+}
+
+fn be32(bytes: &[u8], at: usize) -> u32 {
+    u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
+
 fn read_aiff(bytes: &[u8]) -> Result<Sample, DecodeError> {
-    let be16 = |at: usize| u16::from_be_bytes([bytes[at], bytes[at + 1]]);
-    let be32 = |at: usize| u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
-    let compressed = &bytes[8..12] == b"AIFC";
+    let compressed = bytes.get(8..12) == Some(b"AIFC");
     let mut at = 12;
     let mut common = None;
     let mut data = None;
-    while at + 8 <= bytes.len() {
-        let size = be32(at + 4) as usize;
+    while let Some(head) = bytes.get(at..at + 8) {
+        let size = be32(head, 4) as usize;
         let body = at + 8;
-        match &bytes[at..at + 4] {
-            b"COMM" if size >= 18 => {
-                let channels = be16(body) as usize;
-                let bits = be16(body + 6) as usize;
+        let chunk = &bytes[body..body.saturating_add(size).min(bytes.len())];
+        match &head[..4] {
+            b"COMM" if chunk.len() >= 18 => {
+                let channels = be16(chunk, 0) as usize;
+                let bits = be16(chunk, 6) as usize;
                 // An 80-bit extended float.
-                let exp = (be16(body + 8) & 0x7FFF) as i32 - 16383 - 63;
-                let mantissa = u64::from_be_bytes(bytes[body + 10..body + 18].try_into().unwrap());
+                let exp = (be16(chunk, 8) & 0x7FFF) as i32 - 16383 - 63;
+                let mantissa = (u64::from(be32(chunk, 10)) << 32) | u64::from(be32(chunk, 14));
                 let rate = mantissa as f64 * 2f64.powi(exp);
-                let kind = if compressed && size >= 22 { &bytes[body + 18..body + 22] } else { b"NONE" };
+                let kind = if compressed { chunk.get(18..22).unwrap_or(b"NONE") } else { b"NONE" };
                 common = Some((channels, bits, rate, kind.to_vec()));
             }
-            b"SSND" if size >= 8 => {
-                let offset = be32(body) as usize;
-                data = Some(&bytes[(body + 8 + offset).min(bytes.len())..(body + size).min(bytes.len())]);
+            b"SSND" if chunk.len() >= 8 => {
+                data = Some(chunk.get(8 + be32(chunk, 0) as usize..).unwrap_or_default());
             }
             _ => {}
         }
-        at = body + size + (size & 1);
+        at = body.saturating_add(size).saturating_add(size & 1).min(bytes.len());
     }
     let (channels, bits, rate, kind) = common.ok_or(DecodeError::NoComm)?;
     let data = data.ok_or(DecodeError::NoSsnd)?;
     let little = kind == b"sowt";
     if (kind != b"NONE" && !little) || channels == 0 {
         return Err(DecodeError::CompressedAiff);
+    }
+    if bits == 0 {
+        return Err(DecodeError::NoAudio);
     }
     let keep = channels.min(2);
     let width = bits.div_ceil(8);
@@ -546,6 +555,34 @@ pub fn write_wav(path: &Path, rate: u32, channels: u16, data: &[f32], keycenter:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn aiff(bits: u16, offset: u32) -> Vec<u8> {
+        let mut chunks = b"AIFFCOMM\0\0\0\x12\0\x01\0\0\0\x04".to_vec();
+        chunks.extend_from_slice(&bits.to_be_bytes());
+        chunks.extend_from_slice(b"\x40\x0e\xac\x44\0\0\0\0\0\0SSND\0\0\0\x10");
+        chunks.extend_from_slice(&offset.to_be_bytes());
+        chunks.extend_from_slice(b"\0\0\0\0\x10\0\x20\0\x30\0\x40\0");
+        let mut file = b"FORM".to_vec();
+        file.extend_from_slice(&(chunks.len() as u32).to_be_bytes());
+        file.extend(chunks);
+        file
+    }
+
+    #[test]
+    fn an_aiff_cut_at_any_byte_is_read_short_or_refused_and_never_panics() {
+        let whole = aiff(16, 0);
+        assert!(read_aiff(&whole).is_ok(), "the whole file reads");
+        for end in 12..whole.len() {
+            let read = read_aiff(&whole[..end]);
+            assert_eq!(read.is_ok(), end >= 62 - 8, "cut at {end}");
+        }
+    }
+
+    #[test]
+    fn an_aiff_with_no_bits_or_with_its_sound_past_the_end_does_not_panic() {
+        assert!(matches!(read_aiff(&aiff(0, 0)), Err(DecodeError::NoAudio)));
+        assert!(read_aiff(&aiff(16, u32::MAX)).is_ok());
+    }
 
     #[test]
     fn other_wav_widths_and_channels_read() {

@@ -73,7 +73,7 @@ Run `paw-sampler describe file.sfz`, which prints the description as JSON.
 
 | Command | Effect |
 | --- | --- |
-| `:sampler.part [file or words]` | adds a sampler part. With a file, it loads that file, and with words or with nothing it opens the instrument picker |
+| `:sampler.part [file or words]` | adds a sampler part. With a file, whose path can have spaces, it loads that file and names the part after it, and with words or with nothing it opens the instrument picker |
 | `:sampler.load [file or words]` | chooses the instrument of the sampler part at the cursor |
 | `:sampler.info` | tells you what the instrument is, including its range, its articulations with their codes and keyswitches, the controllers that it follows, and what in the file does not play as written. It also looks for changed files, and says so when it finds one |
 

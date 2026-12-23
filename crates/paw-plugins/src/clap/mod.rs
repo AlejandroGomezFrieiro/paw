@@ -44,7 +44,7 @@ use std::rc::Rc;
 use anyhow::Result;
 use paw_engine::{DeviceFactory, DeviceFormat, DeviceInfo, Registry};
 
-use crate::{Found, PluginDirs, PluginFormat, PluginSource};
+use crate::{Folder, Found, PluginDirs, PluginFormat, PluginSource};
 
 /// The text in a fixed-size buffer that a plugin filled, as Clack gives it:
 /// up to its first NUL, or the whole buffer when the plugin wrote none.
@@ -59,17 +59,19 @@ pub(crate) fn list_file(path: &Path, libraries: &[PathBuf]) -> Result<Vec<Found>
 }
 
 /// CLAP, for [`scan_in`](crate::scan_in): a `.clap` is a single shared
-/// library on Linux, and its plugins are `clap:<id>`.
+/// library on Linux, and its plugins are `clap:<id>`. CLAP asks a host to
+/// search folders to the end, so a folder named `.clap` is searched too.
 pub(crate) struct Clap;
 
 impl PluginFormat for Clap {
     const NAME: &'static str = "clap";
     const FORMAT: DeviceFormat = DeviceFormat::Clap;
     const ONE_PER_ID: bool = false;
+    const FOLDER: Folder = Folder::Searched;
 
     fn library(bundle: &Path) -> Result<PathBuf, String> {
         if bundle.is_dir() {
-            return Err("it is a folder, and a CLAP plugin on Linux is one library file".into());
+            return Err("it is a folder with no CLAP library in it".into());
         }
         Ok(bundle.to_path_buf())
     }

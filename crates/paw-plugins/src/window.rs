@@ -250,13 +250,15 @@ fn crosses(mode: NotifyMode, detail: NotifyDetail) -> bool {
     mode == NotifyMode::NORMAL && detail != NotifyDetail::INFERIOR
 }
 
-/// Keep a plugin's X11 mistakes from ending the program.
+/// Keep a plugin's X11 mistakes from ending the program. Call it before the
+/// plugin is made: a toolkit talks to the display as it starts, also for a
+/// plugin whose editor never opens.
 ///
 /// Plugins talk to the X server through Xlib, whose default reaction to any
 /// protocol error is to exit the process. Applications replace that handler;
 /// plugins leave it to the host. This host does not use Xlib itself, so it
 /// looks the function up in the copy the plugin brought with it.
-fn tolerate_x_errors() {
+pub(crate) fn tolerate_x_errors() {
     unsafe extern "C" fn ignore(
         _display: *mut std::ffi::c_void,
         _error: *mut std::ffi::c_void,

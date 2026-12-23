@@ -403,6 +403,9 @@ unsafe extern "C" fn state_save(_: *const clap_plugin, stream: *const clap_ostre
     // SAFETY: the host gives a stream with a `write` that takes 4 bytes (CLAP).
     unsafe { (*stream).write.unwrap()(stream, bytes.as_ptr().cast(), 4) == 4 }
 }
+/// The state that ends the process of the plugin while it loads.
+const DIES: u32 = u32::MAX - 1;
+
 unsafe extern "C" fn state_load(plugin: *const clap_plugin, stream: *const clap_istream) -> bool {
     let mut bytes = [0u8; 4];
     // SAFETY: the host gives a stream with a `read` that writes at most 4 bytes (CLAP).
@@ -413,6 +416,9 @@ unsafe extern "C" fn state_load(plugin: *const clap_plugin, stream: *const clap_
         // SAFETY: the host calls with the plugin that `create_plugin` made.
         unsafe { log_error(plugin, c"stub: this state is refused") };
         return false;
+    }
+    if u32::from_le_bytes(bytes) == DIES {
+        std::process::exit(3);
     }
     // Taken on in the next block, on the audio thread.
     LOADED.store(u32::from_le_bytes(bytes), Relaxed);

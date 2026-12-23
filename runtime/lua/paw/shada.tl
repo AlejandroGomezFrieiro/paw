@@ -338,8 +338,19 @@ local function write_project(path: string, place: Place)
   )
 end
 
+--- Whether the part of a kept place is still there: a project that was
+--- never saved, or was made again at its path, does not have it.
+local function has_part(id: number): boolean
+  for _, part in ipairs(api.part_list({all = true})) do
+    if part == id then
+      return true
+    end
+  end
+  return false
+end
+
 local function restore_cursor(place: Place)
-  if type(place) ~= "table" or type(place.part) ~= "number" then
+  if type(place) ~= "table" or type(place.part) ~= "number" or not has_part(place.part) then
     return
   end
   if type(place.beat) == "number" then

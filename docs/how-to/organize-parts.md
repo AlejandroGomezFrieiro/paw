@@ -26,6 +26,7 @@ To give the part the color of the theme again, select `none`.
 
 To move the part down, press `<A-j>`, and to move it up, press `<A-k>`.
 A count moves it more places, so `3<A-j>` moves it down three parts.
+To move several parts together, select them with `V` and `j` first.
 
 ## Group parts
 

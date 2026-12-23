@@ -1728,6 +1728,8 @@ local record contracts
     --- The column before the name: the layers of other modules
     --- (`paw.ui.layer("arrange", "header", ...)`) mark there.
     mark_at: integer
+    --- The column after the text of the name, as the piece `name` drew it.
+    name_end: integer
     --- The row map of the window of the head, which the frame read once
     --- (`paw.groups.row_map`). Nil outside a frame of the arrange view.
     map: types.RowMap

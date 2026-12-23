@@ -9,7 +9,7 @@ The arrange view shows the parts as rows and the time as columns, and it is the 
 - A rule between the part headers and the timeline.
 - The ruler, with bar numbers and beat ticks. The playback loop shows as a bright band on the ruler and a shade over the lanes while looping is on. With looping off, the band stays on the ruler in dim colors (`RulerLoopOff`), so that you see the range that `gL` brings back.
 - A thin amber playhead. Over the body of a clip or over a lane's curve, the playhead shades its column instead, so the notes, the waveform or the automation points under it stay in view. On the ruler it keeps off the bar numbers and the other labels: where a label is in its column, the label stays and takes the colors of the playhead. Where the playhead stands on the sign of a mark, the cap shows there in place of the sign, and the label stays next to it.
-- The part headers. The chips of a header follow the kind of the part's head. A strip has `M` `S` `R` `I` (mute, solo, arm, monitor). A bus, a VCA and the row of a subproject have `M` `S`, because they have no lane that records. If there are enough rows, a header also shows the level and volume and the pan. A strip shows `in` before its level, a bus shows `bus` (`bus ←2` when two sends feed it), and a VCA shows `vca 3` for the three parts that it moves, with their names on the row under it. A folder shows `sum` and the chips `M` `S`, which act on its parts and show `m` or `s` when only some of them are on (see [Folders](routing.md#folders)). A header can also show the devices, the output (`→ Bus`), the sends (`↗ Reverb -9`) and the input. Only the header at the cursor shows the switches that are off, the volume `0.0`, the pan `C` and an `in` with no input. The other headers show a switch only when it's on, and a volume or pan only when it's moved.
+- The part headers. The chips of a header follow the kind of the part's head. A strip has `M` `S` `R` `I` (mute, solo, arm, monitor). A bus, a VCA and the row of a subproject have `M` `S`, because they have no lane that records. If there are enough rows, a header also shows the level and volume and the pan. A strip shows `in` before its level, a bus shows `bus` (`bus ←2` when two sends feed it), and a VCA shows `vca 3` for the three parts that it moves, with their names on the row under it. A folder shows `sum` and the chips `M` `S`, which act on its parts and show `m` or `s` when only some of them are on (see [Folders](routing.md#folders)). A header can also show the devices, the output (`→ Bus`), the sends (`↗ Reverb -9`) and the input. Only the header at the cursor shows the switches that are off, the volume `0.0`, the pan `C` and an `in` with no input. The other headers show a switch only when it's on, and a volume or pan only when it's moved. A long name uses the columns that this leaves free.
 - `▸` before the name of a part with two or more clip lanes. `za` shows the lanes as rows under it (`▾`), and `za` again folds them.
 - A letter before the name of a part of a kind that an extension defines.
 - A muted clip has `⊘` before its name (`x` with `paw.opt.ascii`) and a faint body, as in `⊘ riff`.
@@ -27,7 +27,7 @@ A clip has a name row and a darker body that shows its notes or waveform in the 
 | `D` `C` `Y` | Deletes, changes, copies to the end of the part. |
 | `o` `O` | Adds a part below or above. A new part is in a group when it sits among the members of the group, and then it plays into the group. Below the row of an open group, it goes first into that group. Below the last member of a group, it goes after the group, outside it. A part template (`:template.insert`, `<localleader>Ti`) follows the same rule. |
 | `grn` | Renames the part. |
-| `Alt-j` `Alt-k` | Moves the part down or up. A count gives the places: `3 Alt-j`. |
+| `Alt-j` `Alt-k` | Moves the part, or the selected parts, down or up. A count gives the places: `3 Alt-j`. |
 | `:part.new` | Adds a part of a kind chosen from a list (a vocal part, a drum part: kinds that extensions define). |
 | `:part.add vocal` | Adds a part of the named kind. |
 | `M` `s` `r` | Mutes, solos, arms the part. `r` arms each lane of the part that records, and a part with no such lane gets a MIDI lane named Notes. On a clip lane row, the keys act on the lane, as [Clip lanes as rows](#clip-lanes-as-rows) gives. |
@@ -180,6 +180,7 @@ When the lanes are closed, the part of the cursor draws its volume curve in the 
 | `x` | Removes the point. |
 | `gc`, `<Space>at` | Bypasses the lane. |
 | `<Space>ax` | Clears the lane. |
+| `dd` | Deletes the lane. The part and its clips stay. With a count, `dd` deletes whole parts, as on a part. |
 | `>` `<` | Move points in time, with a motion or on a selection. |
 | `gC`, `Enter` | Opens the curve of the lane in the [curve editor](curve-editor.md). |
 
