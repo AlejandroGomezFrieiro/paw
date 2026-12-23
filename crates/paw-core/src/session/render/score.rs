@@ -73,6 +73,7 @@ pub(super) struct Score {
     pub(super) clips: usize,
     /// A recording has sound over [`SILENT_DB`] in the span.
     pub(super) recording: bool,
+    volumes: Volumes,
 }
 
 impl Score {
@@ -95,7 +96,15 @@ impl Score {
         }
         notes.sort_by(|a, b| a.struck.total_cmp(&b.struck));
         let recording = listen && regions.iter().any(|region| sounds(region, timing));
-        Self { notes, clips: playing.len() + usize::from(listed), recording }
+        Self { notes, clips: playing.len() + usize::from(listed), recording, volumes: reading.volumes }
+    }
+
+    /// Whether `note` is under a full note by `headroom` dB or more up to
+    /// beat `to`, and can still give a sound. A volume controller at 0 for
+    /// all of that time gives none.
+    pub(super) fn is_soft_up_to(&self, note: &Note, to: f64, headroom: f64) -> bool {
+        let loudest = velocity_db(note.velocity) + self.volumes.db(note.channel, note.from, to.min(note.to)).1;
+        loudest.is_finite() && loudest <= -headroom
     }
 
     /// The notes as an instrument is asked about them.

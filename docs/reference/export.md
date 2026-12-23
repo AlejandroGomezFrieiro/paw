@@ -276,8 +276,10 @@ paw listens:
   late its instrument answers and how loud it is, and paw waits two times
   as long as its slowest answer.
 - A note that its velocity or its volume controllers (CC 1, 2, 7 and 11)
-  keep that low is not named. Neither is a key more than an octave away
-  from the keys that sounded, which can be a keyswitch.
+  keep that low is not named, for example the first bars of a swell. A
+  controller that is at 0 for the whole note is a fault after 4 seconds.
+- A key more than an octave away from the keys that sounded can be a
+  keyswitch, so paw names it only after a silence of 4 seconds.
 - When no note of the part shows how the instrument answers, only a
   silence of 4 seconds counts, and a sound can start up to a second after
   its note.

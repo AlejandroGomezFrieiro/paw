@@ -182,7 +182,8 @@ impl Judge<'_> {
         self.levels.quiet_for(QUIET_SECONDS).find(|quiet| {
             let from = if quiet.from > 0.0 { quiet.from + self.timing.early } else { 0.0 };
             let needs = if note.released <= quiet.to { answer } else { QUIET_SECONDS.max(answer) };
-            note.struck >= from && note.struck < quiet.to && quiet.to - note.struck >= needs
+            let in_time = note.struck >= from && note.struck < quiet.to && quiet.to - note.struck >= needs;
+            in_time && !self.score.is_soft_up_to(note, self.timing.beat_at(quiet.to), -(QUIET_DB + HEADROOM_DB))
         })
     }
 
@@ -323,13 +324,14 @@ mod tests {
         type Notes = &'static [(f64, f64, u8, f32)];
         type Row = (&'static str, Notes, &'static [(f64, f64, f64)], &'static [[f64; 2]]);
         let halves: Notes = &[(0.0, 2.0, 60, 0.8), (2.0, 4.0, 62, 0.8), (4.0, 6.0, 64, 0.8)];
-        let rows: [Row; 13] = [
+        let rows: [Row; 14] = [
             ("a half note", halves, &[(0.0, 1.02, -12.0), (2.0, 3.0, -12.0)], &[[2.0, 4.0]]),
             ("a whole note", &[(0.0, 4.0, 60, 0.8), (4.0, 8.0, 62, 0.8), (8.0, 12.0, 64, 0.8)], &[(0.0, 2.02, -12.0), (4.0, 6.0, -12.0)], &[[4.0, 8.0]]),
             ("the last note", halves, &[(0.0, 2.0, -12.0)], &[[4.0, 6.0]]),
             ("the last two notes", halves, &[(0.0, 1.0, -12.0)], &[[2.0, 6.0]]),
             ("each note sounds", halves, &[(0.0, 3.0, -12.0)], &[]),
             ("a slow attack", halves, &[(0.3, 1.0, -12.0), (1.45, 2.0, -12.0), (2.4, 3.0, -12.0)], &[]),
+            ("a slow attack in a short note", &[(0.0, 2.0, 60, 0.8), (2.0, 3.0, 62, 0.8), (3.0, 6.0, 64, 0.8)], &[(0.3, 1.0, -12.0), (1.8, 3.0, -12.0)], &[]),
             ("a release over the half of a silent note", halves, &[(0.0, 1.5, -12.0), (2.0, 3.0, -12.0)], &[]),
             ("a note too soft for the meter", &[(0.0, 2.0, 60, 0.8), (2.0, 4.0, 62, 0.05), (4.0, 6.0, 64, 0.8)], &[(0.0, 1.0, -12.0), (2.0, 3.0, -12.0)], &[]),
             ("a quiet instrument and a soft note", &[(0.0, 2.0, 60, 0.8), (2.0, 4.0, 62, 0.3), (4.0, 6.0, 64, 0.8)], &[(0.0, 1.0, -45.0), (2.0, 3.0, -45.0)], &[]),
@@ -358,6 +360,27 @@ mod tests {
             }
             set.finish();
             assert_eq!(Score::of(&set, &timing, false).judge(-12.0, &sounds, &[], &timing).unheard, want, "up to {most}");
+        }
+    }
+
+    #[test]
+    fn a_swell_from_silence_is_no_fault_and_a_controller_at_zero_is() {
+        let tempo = TempoMap::constant(120.0, 4, 4);
+        let timing = timing(&tempo, 0.0, 8.0);
+        type Row = (&'static str, [(f64, f64); 3], &'static [[f64; 2]]);
+        let rows: [Row; 3] = [
+            ("one that rises after the silence", [(8.0, 0.0), (12.0, 0.1), (17.0, 0.6)], &[]),
+            ("one that is loud in the silence", [(8.0, 0.0), (12.0, 0.6), (17.0, 0.6)], &[[8.0, 16.0]]),
+            ("one at zero", [(8.0, 0.0), (12.0, 0.0), (17.0, 0.0)], &[[8.0, 16.0]]),
+        ];
+        for (what, points, want) in rows {
+            let mut set = clips(&[(8.0, 24.0, 1.0)]);
+            for (beat, value) in points {
+                set.midi.push(MidiEv { beat, kind: EventKind::Control { ctl: Ctl::Cc(11), value, ch: 0 } });
+            }
+            set.finish();
+            let verdict = Score::of(&set, &timing, false).judge(-10.0, &sound_but_in([0.0, 8.0], 17.0), &[], &timing);
+            assert_eq!(verdict.unheard, want, "a controller {what}");
         }
     }
 
