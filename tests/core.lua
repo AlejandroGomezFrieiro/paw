@@ -1437,6 +1437,13 @@ test("parts are grouped: members sound through the group, stand under it, and fo
   paw.cursor.set_part(paw.parts()[1])
   paw.cmd("part.into", { "pai" })
   eq(order(), "Pair >T1 >T2 >T3", "part.into moves a part into a group by name")
+  eq(T.message(), "“T1” is in the group “Pair”")
+  paw.keymap.feed("Vj<Esc>")
+  paw.cmd("part.ungroup", {})
+  eq({ order(), T.message() }, { "Pair >T1 >T3 T2", "“T2” is out of the group" })
+  paw.cursor.set_part(paw.part("T2"))
+  paw.cmd("part.ungroup", {})
+  eq(T.message(), "“T2” is in no group")
 end)
 
 test("\\fi and \\fo fade the audio clip up to the cursor and from it; a count gives the beats", function()

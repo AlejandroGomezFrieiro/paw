@@ -601,9 +601,19 @@ command(
       paw.groups.dissolve(part.id)
       return paw.notify("the group is dissolved; its parts stay")
     end
+    local out: {integer} = {}
     for _, id in ipairs(chosen_parts()) do
-      paw.groups.remove(id)
+      if paw.groups.of(id) then
+        paw.groups.remove(id)
+        out[#out + 1] = id
+      end
     end
+    if #out == 0 then
+      return paw.notify("“" .. part.name .. "” is in no group", "warn")
+    end
+    paw.notify(
+      (#out == 1 and "“" .. part_name(out[1], "name") .. "” is" or #out .. " parts are") .. " out of the group"
+    )
   end,
   {needs = {part = true}, desc = "Take the part out of its group; on a group, dissolve it"}
 )
@@ -613,14 +623,21 @@ command(
   function(ctx: Context)
     local parts = chosen_parts()
     local function into(group: integer)
+      local moved: {integer} = {}
       for _, id in ipairs(parts) do
         if id ~= group then
           local ok, err = pcall(paw.groups.add, id, group) as (boolean, string)
           if not ok then
             return paw.notify(messages.reason(tostring(err)), "warn")
           end
+          moved[#moved + 1] = id
         end
       end
+      if #moved == 0 then
+        return paw.notify("a group cannot go into itself", "warn")
+      end
+      local what = #moved == 1 and "“" .. part_name(moved[1], "name") .. "” is" or #moved .. " parts are"
+      paw.notify(what .. " in the group “" .. part_name(group, "name") .. "”")
     end
     local groups: {Named} = {}
     for _, id in ipairs(api.part_list()) do
