@@ -321,8 +321,10 @@ end)
 
 local described = 0
 
---- The name of a new Lua device whose `describe` answers `answer` (JSON).
-local function described_device(answer)
+--- The name of a new Lua device whose `describe` answers `answer` (JSON),
+--- and whose `silent-notes` tells `silent` of the keys that it names:
+--- Lua text such as `{ [57] = { "always", "has no region" } }`.
+local function described_device(answer, silent)
   described = described + 1
   local dir = T.scratch .. "/art-described" .. described
   os.execute("mkdir -p '" .. dir .. "'")
@@ -333,9 +335,23 @@ local function described_device(answer)
       [[
 local dev = require("paw.dsp").device { category = "instrument" }
 function dev.process() end
-function dev.call(method) if method == "describe" then return %q end end
+local silent = %s
+function dev.call(method, data)
+  if method == "describe" then return %q end
+  if method ~= "silent-notes" or not silent then error("no method " .. method) end
+  local told, place = {}, 0
+  for key in data:gmatch('"key":(%%d+)') do
+    local how = silent[tonumber(key)]
+    if how then
+      told[#told + 1] = ('{"note":%%d,"silent":"%%s","why":"%%s"}'):format(place, how[1], how[2])
+    end
+    place = place + 1
+  end
+  return "[" .. table.concat(told, ",") .. "]"
+end
 return dev
 ]],
+      silent or "nil",
       answer
     )
   )
@@ -344,13 +360,13 @@ return dev
 end
 
 --- A part with a Lua device whose `describe` answers `answer` (JSON), and
---- a clip of `notes`, with no map.
-local function described_part(answer, notes)
+--- that tells `silent` (`described_device`), and a clip of `notes`, with no map.
+local function described_part(answer, notes, silent)
   load()
   fresh()
   paw.keymap.feed("<Esc><Esc>")
   local part = paw.add_part({ name = "Tuba" })
-  part:add_device(described_device(answer))
+  part:add_device(described_device(answer, silent))
   local clip = part:add_clip({ start = 0, length = 4, notes = notes })
   T.settle()
   api.undo_checkpoint()
@@ -397,23 +413,125 @@ test("articulations: :art.check reports a part with no map by what its instrumen
   end
 end)
 
+local SILENT_KEYS = [[{
+  [35] = { "sometimes", "has no region in 1 of the 2 turns of its round robin" },
+  [54] = { "always", "has no region" },
+  [57] = { "always", "has no region" },
+  [24] = { "switch", "" },
+}]]
+
+test(
+  "articulations: :art.check names the keys with no sound and with a gap in the round robin, on a kit too",
+  function()
+    local notes = {}
+    for i, pitch in ipairs({ 24, 35, 57, 60 }) do
+      notes[i] = { pitch = pitch, start = i - 1, length = 1 }
+    end
+    local missing = "A3 has no region: it does not sound"
+    local gap = "B1 has no region in 1 of the 2 turns of its round robin: not each of its notes sounds"
+    local rows = {
+      { "a range", '{"name": "Kit", "range": [20, 70]}', { gap, missing } },
+      { "a device that only answers silent-notes", "{}", { gap, missing } },
+      {
+        "a key out of the range",
+        '{"name": "Kit", "range": [30, 50], "keyswitches": [{"pitch": 24, "name": "x"}]}',
+        { gap, "A3 is outside what Kit plays (F#1–D3)", "C4 is outside what Kit plays (F#1–D3)" },
+      },
+    }
+    for _, row in ipairs(rows) do
+      for _, kind in ipairs({ "midi", "drums" }) do
+        local part, clip = described_part(row[2], notes, SILENT_KEYS)
+        if kind == "drums" then
+          paw.ext.load("extensions/drums")
+          part.meta = { drums = { map = "gm" } }
+        end
+        keys(":art.check<CR>")
+        local said = {}
+        for i, d in ipairs(paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })) do
+          said[i] = d.message
+        end
+        table.sort(said)
+        table.sort(row[3])
+        eq(said, row[3], row[1] .. ", " .. kind)
+      end
+    end
+  end
+)
+
+test("articulations: a project that opens says how many notes its instrument has no sound for", function()
+  local part = described_part('{"name": "Kit", "range": [20, 70]}', {
+    { pitch = 57, start = 0, length = 1 },
+    { pitch = 10, start = 1, length = 1 },
+    { pitch = 35, start = 2, length = 1 },
+  }, SILENT_KEYS)
+  local dir = T.scratch .. "/silent-keys"
+  paw.project.save(dir)
+  local before = #paw.ui.messages()
+  paw.project.load(dir)
+  T.settle()
+  T.advance(500)
+  local said = {}
+  for i = before + 1, #paw.ui.messages() do
+    said[#said + 1] = paw.ui.messages()[i].text:match("^.*:art%.check lists.*$")
+  end
+  eq(said, { part:get().name .. ": 2 notes do not sound on Kit: :art.check lists them" })
+end)
+
+test("articulations: K on a note tells that its instrument has no sound for it", function()
+  local _, clip = described_part("{}", {
+    { pitch = 57, start = 0, length = 1 },
+    { pitch = 35, start = 1, length = 1 },
+    { pitch = 60, start = 2, length = 1 },
+  }, SILENT_KEYS)
+  paw.ui.show("pianoroll")
+  paw.ui.focus("pianoroll")
+  local roll = paw.ui.views:get("pianoroll")
+  roll:edit(clip)
+  local rows = {
+    { 57, 0, "none: A3 has no region" },
+    { 35, 1, "not each time: B1 has no region in 1 of the 2 turns of its round robin" },
+    { 60, 2, nil },
+  }
+  for _, row in ipairs(rows) do
+    roll:set(row[1], row[2])
+    keys("K")
+    eq(T.hover_text():match("  sound  +([^\n]*)"), row[3], paw.music.name(row[1]))
+    keys("<Esc>")
+  end
+end)
+
 test("articulations: step input on an empty clip starts in the middle of what the instrument plays", function()
   local rows = {
     { view = "roll", answer = '{"name": "Flute", "range": [72, 96]}', keys = "I=4c<Esc>", want = 84 },
     { view = "notation", answer = '{"name": "Flute", "range": [72, 96]}', keys = "i=4c<Esc>", want = 84 },
     { view = "roll", answer = '{"name": "Unknown"}', keys = "I=4c<Esc>", want = 60, part = "Lead" },
+    {
+      view = "roll",
+      answer = '{"name": "Kit", "range": [48, 60]}',
+      keys = "I=4c<Esc>",
+      want = 60,
+      start = 55,
+      silent = SILENT_KEYS,
+    },
+    {
+      view = "notation",
+      answer = '{"name": "Kit", "range": [48, 60]}',
+      keys = "i=4c<Esc>",
+      want = 60,
+      silent = SILENT_KEYS,
+    },
   }
   for _, row in ipairs(rows) do
-    local part, clip = described_part(row.answer, {})
+    local part, clip = described_part(row.answer, {}, row.silent)
     if row.part then part.name = row.part end
     if row.view == "roll" then
       local roll = paw.ui.views:get("pianoroll")
       paw.ui.show("pianoroll")
       paw.ui.focus("pianoroll")
       roll:edit(clip)
-      eq(roll.pitch, row.want, "the roll opens on the row for " .. row.answer)
+      eq(roll.pitch, row.start or row.want, "the roll opens on the row for " .. row.answer)
       keys("I")
-      eq(paw.roll_draw.label():match("^STEP at (%S+)"), paw.music.name(row.want), "the title says where")
+      eq(paw.roll_draw.label():match("^STEP at (%S+)"), paw.music.name(row.start or row.want), "the title says where")
       keys("<Esc>")
       keys(row.keys)
     else

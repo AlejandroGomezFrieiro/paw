@@ -6,11 +6,14 @@
 -- that keyswitches cannot tell apart. A part with no map is checked too
 -- when its instrument tells its range (a map that names its plugin, or a
 -- device that describes itself): its notes outside the range, and an
--- instrument that makes no sound.
+-- instrument that makes no sound. On each part, the notes that the
+-- instrument says it does not sound: no region for the key, or a gap in its
+-- round robin.
 local api = paw.api
 local music = paw.music
 local art = require("articulations")
 local maps = require("articulations.maps")
+local silent = require("articulations.silent")
 local m2 = art.m2
 
 local M = { namespace = "articulations" }
@@ -83,10 +86,54 @@ end
 
 paw.harmony.compasses:put("articulations", function(part)
   local map = art.map_of(part)
-  if map and map.range then return map.range end
-  local instrument = M.instrument(part)
-  return instrument and instrument.range
+  local instrument = not (map and map.range) and M.instrument(part)
+  local range = map and map.range or instrument and instrument.range
+  return range and { range[1], range[2], silent = silent.keys(part) } or nil
 end)
+
+paw.on("device.changed", function() silent.forget_parts() end)
+
+--- What the instrument of a part tells of `notes` that it does not sound
+--- (`silent.of`), by place. A note goes with its attribute only when the
+--- instrument gets it: a map sends most articulations in another way.
+function M.silent_of(part, notes)
+  local map = art.map_of(part)
+  return silent.of(part, notes, function(note)
+    local attr = art.attr_of(note)
+    local plays = map and attr and art.resolve(map, attr)
+    local sent = plays and (plays.send or plays.out) or ""
+    return (not map or sent:find("%f[%w]attr%f[%W]")) and attr or nil
+  end)
+end
+
+--- What `told` says of a note of `pitch`, in words.
+function M.silent_text(pitch, told) return music.name(pitch) .. " " .. told.why end
+
+--- Add to `out` a note that the instrument of `part` does not sound, when
+--- no rule before it names the note.
+local function add_silent(out, part, notes)
+  local named = {}
+  for _, d in ipairs(out) do
+    for _, place in ipairs(d.notes or {}) do
+      named[place] = true
+    end
+  end
+  local told = M.silent_of(part, notes)
+  for place, note in ipairs(notes) do
+    local found = told[place]
+    if found and found.silent ~= "switch" and not named[place] then
+      local always = found.silent == "always"
+      out[#out + 1] = {
+        notes = { place },
+        severity = "warning",
+        rule = always and "silent-key" or "round-robin-gap",
+        message = M.silent_text(note.pitch, found)
+          .. (always and ": it does not sound" or ": not each of its notes sounds"),
+      }
+    end
+  end
+  return out
+end
 
 for _, pattern in ipairs({
   "device.added",
@@ -99,6 +146,7 @@ for _, pattern in ipairs({
 }) do
   paw.on(pattern, function()
     instruments = {}
+    silent.forget()
     paw.emit("harmony.compass_changed", {})
   end)
 end
@@ -170,7 +218,11 @@ function M.of_clip(clip_id)
   if c.kind ~= "midi" then return {} end
   local map = art.map_of(c.part)
   local instrument = M.instrument(c.part)
-  if not map then return instrument and M.of_instrument(api.clip_notes(clip_id), instrument) or {} end
+  if not map then
+    local notes = api.clip_notes(clip_id)
+    local out = instrument and M.of_instrument(notes, instrument) or {}
+    return instrument and instrument.silent and out or add_silent(out, c.part, notes)
+  end
   local keys = require("articulations.roll").keyswitch_keys(map)
   local out = {}
   local notes = api.clip_notes(clip_id)
@@ -233,7 +285,9 @@ function M.of_clip(clip_id)
       table.insert(by_start[key], { place = place, art = a })
     end
   end
-  if instrument and instrument.silent then
+  if not (instrument and instrument.silent) then
+    add_silent(out, c.part, notes)
+  else
     table.insert(out, 1, {
       severity = "error",
       rule = "silent",
@@ -272,23 +326,26 @@ paw.on("project.loaded", function()
 end)
 
 --- Tell, once for each part of the project that opened, the notes that do
---- not sound: outside the range of its instrument, or on its keyswitch rows.
+--- not sound: outside the range of its instrument, on its keyswitch rows,
+--- or on keys that the instrument has no sound for.
 local function tell_first(checked, found)
   for _, part in ipairs(checked) do
     if untold[part] then
       untold[part] = nil
       local rules = found[part] or {}
-      local outside = (rules["out-of-range"] or 0) + (rules["keyswitch-row"] or 0)
+      local mute = rules["silent-key"] or 0
+      local outside = (rules["out-of-range"] or 0) + (rules["keyswitch-row"] or 0) + mute
       if outside > 0 then
         local map = art.map_of(part)
         local instrument = M.instrument(part)
         paw.notify(
           string.format(
-            "%s: %d %s outside what %s plays: :art.check lists %s",
+            mute > 0 and "%s: %d %s not sound on %s: :art.check lists %s"
+              or "%s: %d %s outside what %s plays: :art.check lists %s",
             api.part_get(part, "name"),
             outside,
-            outside == 1 and "note is" or "notes are",
-            map and map.name or instrument.name,
+            mute > 0 and (outside == 1 and "note does" or "notes do") or (outside == 1 and "note is" or "notes are"),
+            map and map.name or instrument and instrument.name or "its instrument",
             outside == 1 and "it" or "them"
           ),
           "warn"
@@ -313,14 +370,14 @@ end
 local published = {} -- the clips something was said about, to take it back
 
 --- Check every MIDI clip of the parts that have a map, or whose
---- instrument tells its range, now. Returns the parts checked and, by
+--- instrument tells its range or its silent notes, now. Returns the parts checked and, by
 --- part, the count of what was found by rule.
 function M.check()
   local now = {}
   local checked, found = {}, {}
   for _, part in ipairs(api.part_list()) do
     local info = art.info(part)
-    if (info and info.map) or M.instrument(part) then
+    if (info and info.map) or M.instrument(part) or silent.tells(part) then
       checked[#checked + 1] = part
       for _, c in ipairs(api.clip_list(part)) do
         if c.kind == "midi" then
