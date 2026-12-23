@@ -3,6 +3,7 @@
 //! in `project.toml`, so a part comes back when its files are put right.
 
 use super::*;
+use crate::history::StateId;
 use super::read::{check_part, is_outside};
 
 /// What a read of a project folder does with a part of the song that
@@ -35,9 +36,19 @@ pub struct LeftOut {
     /// the project takes a larger one, so that the part can come back.
     #[serde(skip)]
     pub(crate) last_id: u64,
+    /// The undo states in which a read of the changed files brought the
+    /// part back: it is in the project in these and the states after them.
+    #[serde(skip)]
+    pub(crate) back: Vec<StateId>,
 }
 
 impl LeftOut {
+    /// Whether `part` is this part as it was before its files broke: it
+    /// gives the same folder name, and its id is not newer than the files.
+    pub(crate) fn is_older_copy(&self, part: &Part) -> bool {
+        file_name(&part.name).to_lowercase() == self.name.to_lowercase() && part.id() <= self.last_id
+    }
+
     /// The words of the warning at the open.
     pub(crate) fn warning(&self) -> String {
         format!(
@@ -66,6 +77,7 @@ pub(super) fn leave_out(fs: &dyn ProjectFiles, home: &Home, dir: &Path, order: &
             folder: part.folder,
             place,
             entry,
+            back: Vec::new(),
         });
     }
     *order = kept;

@@ -333,7 +333,10 @@ impl Session {
         if let Some(original) = &original {
             self.find_media(&mut project, original);
         }
-        self.replace_project(project, file.transport, original);
+        self.replace_project(project, file.transport, original.clone());
+        if let Some(original) = &original {
+            self.leave_out_unrecovered(original);
+        }
         self.doc.warnings.extend(problems);
         self.restore_take(&take);
         // It differs from what is on disk, if anything is.

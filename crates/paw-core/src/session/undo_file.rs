@@ -138,8 +138,8 @@ enum Source {
     Written(BlobId),
     /// The files that the save wrote.
     Files(BTreeMap<PathBuf, Vec<u8>>),
-    /// A project to lay out as a save would.
-    Project(Box<Project>),
+    /// A project to lay out as a save would, and the parts left out of it.
+    Project(Box<Project>, Vec<folder::LeftOut>),
 }
 
 /// A write of the undo file, done on the writer's thread.
@@ -164,10 +164,10 @@ impl Job {
             entry.files = match source {
                 Source::Written(id) => id,
                 Source::Files(files) => book.store.put_files(&files)?,
-                Source::Project(project) => {
+                Source::Project(project, left_out) => {
                     let project = media::for_file(&project, &self.file);
-                    let layout =
-                        folder::layout_cached(&project, &self.transport, self.screen.as_ref(), &folder::SaveFolder::on_disk(&dir, &self.home), &mut book.parts)?;
+                    let to = folder::SaveFolder::on_disk(&dir, &self.home).with_left_out(&left_out);
+                    let layout = folder::layout_cached(&project, &self.transport, self.screen.as_ref(), &to, &mut book.parts)?;
                     let sections = book.sections.blobs(&mut book.store, &layout.sections)?;
                     book.store.put_files_with(&layout.files, &sections)?
                 }
@@ -328,6 +328,7 @@ impl Session {
             return;
         }
         let mut files = Some(files);
+        let dir = crate::session::folder::dir_of(&file);
         let states = h
             .states()
             .map(|s| {
@@ -338,7 +339,7 @@ impl Session {
                 } else if let Some(id) = book.written.get(&s.id).filter(|_| s.id != h.current()) {
                     Source::Written(*id)
                 } else {
-                    Source::Project(Box::new(s.snapshot.clone()))
+                    Source::Project(Box::new(s.snapshot.clone()), self.left_out_at(&dir, s.id))
                 };
                 let entry = StateEntry {
                     id: s.id,
@@ -391,10 +392,13 @@ impl Session {
         let file = self.folder_file().context("the project is not a folder")?;
         let dir = crate::session::folder::dir_of(&file);
         let files = Store::new(&self.undo_file.lazy.dir).read_files(top)?;
-        let is_lost = |part: &folder::LeftOut| !part.folder.starts_with(folder::PARTS_DIR) || files.keys().any(|rel| rel.starts_with(&part.folder));
+        let known = self.opened.known.left_out(&dir);
+        let is_lost = |part: &folder::LeftOut| {
+            known.iter().all(|left_out| left_out.folder != part.folder) || files.keys().any(|rel| rel.starts_with(&part.folder))
+        };
         let read = folder::read_with(&MemoryFiles::new(&dir, files.clone()), &self.places.home, &dir, &file, folder::BrokenPart::LeaveOut)?;
         if let Some(part) = read.left_out.iter().find(|part| is_lost(part)) {
-            anyhow::bail!("{}", part.error);
+            anyhow::bail!("it is from when the part {} could not be read, and does not have it", part.name);
         }
         let mut project = read.project;
         project.validate()?;
@@ -504,7 +508,7 @@ mod tests {
             home: folder::Home::default(),
             root: 0,
             saved: 0,
-            states: vec![(entry, Source::Project(Box::new(project)))],
+            states: vec![(entry, Source::Project(Box::new(project), Vec::new()))],
             byte_limit: 256 << 20,
         };
         job.run(&mut book).unwrap();

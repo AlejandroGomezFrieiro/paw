@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::folder::{LeftOut, Orphan};
 use super::project_files::{Contents, KnownFiles};
 use super::{Transport, loading, undo_file};
-use crate::history::History;
+use crate::history::{History, StateId};
 use crate::model::{Id, PartLane, Project};
 
 /// The open project's place and what goes with it from one open to the
@@ -46,6 +46,9 @@ pub(crate) struct Known {
     /// The parts of the song that the open left out, because it could not
     /// read them.
     left_out: Vec<LeftOut>,
+    /// The folder of `left_out`, as `dir`: a recovered safety copy leaves
+    /// parts out of a folder that the session did not open.
+    left_out_of: PathBuf,
     /// The lane folders that [`Session::lane_adopt`](super::Session::lane_adopt)
     /// read and that no save wrote since.
     adopted: Vec<Adopted>,
@@ -82,19 +85,40 @@ impl Known {
     /// The files that the open of the folder `dir` read, and the files
     /// that it did not read.
     pub(crate) fn read(dir: &Path, files: KnownFiles, orphans: Vec<Orphan>) -> Self {
-        Self { dir: same_folder(dir), files, orphans, left_out: Vec::new(), adopted: Vec::new() }
+        Self { dir: same_folder(dir), files, orphans, ..Self::default() }
     }
 
-    /// With the parts that the open left out.
-    #[must_use]
-    pub(crate) fn with_left_out(self, left_out: Vec<LeftOut>) -> Self {
-        Self { left_out, ..self }
+    /// Keep `left_out` as the parts of the folder `dir` that the project
+    /// does not have, because they cannot be read.
+    pub(crate) fn leave_out(&mut self, dir: &Path, left_out: Vec<LeftOut>) {
+        self.left_out_of = same_folder(dir);
+        self.left_out = left_out;
     }
 
-    /// The parts that the open of the folder `dir` left out: none for
+    /// Take in a read of the changed files of the folder `dir`, which made
+    /// the undo state `state` and found `broken` still broken: the other
+    /// parts that were left out are back from that state on.
+    pub(crate) fn read_again(&mut self, dir: &Path, broken: &[LeftOut], state: StateId) {
+        if self.left_out_of != same_folder(dir) {
+            return;
+        }
+        for part in &mut self.left_out {
+            match broken.iter().find(|broken| broken.folder == part.folder) {
+                Some(broken) => {
+                    let back = std::mem::take(&mut part.back);
+                    *part = broken.clone();
+                    part.back = back;
+                }
+                None => part.back.push(state),
+            }
+        }
+    }
+
+    /// The parts of the folder `dir` that were left out, also those that
+    /// came back since ([`LeftOut::back`]): none for
     /// another folder, where a save writes a copy without them.
     pub(crate) fn left_out(&self, dir: &Path) -> &[LeftOut] {
-        if self.dir == same_folder(dir) { &self.left_out } else { &[] }
+        if self.left_out_of == same_folder(dir) { &self.left_out } else { &[] }
     }
 
     /// The files that the open did not read, but for the lane folders that
@@ -106,13 +130,17 @@ impl Known {
     }
 
     /// The files known in the folder `dir` for a save of `project`: none
-    /// for a folder that the session did not open or save.
-    pub(crate) fn of(&self, dir: &Path, project: &Project) -> KnownFiles {
+    /// for a folder that the session did not open or save, and none of the
+    /// parts that `left_out` leaves out of the project.
+    pub(crate) fn of(&self, dir: &Path, project: &Project, left_out: &[LeftOut]) -> KnownFiles {
         if self.dir != same_folder(dir) {
             return KnownFiles::new();
         }
         let live = self.adopted.iter().filter(|adopted| adopted.is_live(project));
-        self.files.iter().chain(live.flat_map(|adopted| &adopted.files)).map(|(rel, held)| (rel.clone(), *held)).collect()
+        self.files.iter().chain(live.flat_map(|adopted| &adopted.files))
+            .filter(|(rel, _)| !left_out.iter().any(|part| rel.starts_with(&part.folder)))
+            .map(|(rel, held)| (rel.clone(), *held))
+            .collect()
     }
 
     /// Take in a save of `project` in the folder `dir`: `kept` are the
@@ -128,7 +156,8 @@ impl Known {
         gone: impl IntoIterator<Item = &'a PathBuf>,
     ) {
         if self.dir != same_folder(dir) {
-            *self = Self::read(dir, KnownFiles::new(), Vec::new());
+            let (left_out, left_out_of) = (std::mem::take(&mut self.left_out), std::mem::take(&mut self.left_out_of));
+            *self = Self { left_out, left_out_of, ..Self::read(dir, KnownFiles::new(), Vec::new()) };
         }
         let (live, waiting): (Vec<Adopted>, Vec<Adopted>) = std::mem::take(&mut self.adopted).into_iter().partition(|adopted| adopted.is_live(project));
         self.adopted = waiting;

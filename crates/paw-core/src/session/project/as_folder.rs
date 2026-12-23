@@ -2,6 +2,7 @@
 //! files, and save some of them. The files are in `session/folder.rs`.
 
 use super::*;
+use crate::history::StateId;
 use crate::session::folder::{self, BrokenPart, ChangedOutside, CommitScope, Committed, Layout, LeftOut, PROJECT_FILE, SaveFolder};
 use crate::model::PartLane;
 use crate::session::opened::Known;
@@ -46,7 +47,8 @@ impl Session {
         self.capture_states();
         let project = self.file_project(&file);
         let transport = serde_json::to_value(&self.transport)?;
-        let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home).with_left_out(self.opened.known.left_out(&dir)))?;
+        let left_out = self.left_out_at(&dir, self.doc.undo.history.current());
+        let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home).with_left_out(&left_out))?;
         self.add_media_file(&mut layout, &dir);
         Ok(Some((dir, layout)))
     }
@@ -184,9 +186,8 @@ impl Session {
         };
         let moved = self.find_media(&mut project, &file);
         self.replace_project(project, transport, Some(file));
-        self.doc.next_id = self.doc.next_id.max(read.left_out.iter().map(|part| part.last_id + 1).max().unwrap_or(0));
-        self.doc.warnings.extend(read.left_out.iter().map(LeftOut::warning));
-        self.opened.known = Known::read(&dir, read.known, read.orphans).with_left_out(read.left_out);
+        self.opened.known = Known::read(&dir, read.known, read.orphans);
+        self.leave_out(&dir, read.left_out);
         self.opened.screen = read.screen;
         self.doc.warnings.extend(read.problems);
         match opening {
@@ -200,6 +201,41 @@ impl Session {
         Ok(())
     }
 
+    /// Keep `left_out` for the saves to the folder `dir`, and say each one.
+    /// New things take ids far above those of the project and of the files
+    /// of these parts: a file that is cut short does not show each id that
+    /// it had.
+    pub(in crate::session) fn leave_out(&mut self, dir: &Path, left_out: Vec<LeftOut>) {
+        const UNSEEN_IDS: u64 = 1_000_000;
+        if let Some(last) = left_out.iter().map(|part| part.last_id).max() {
+            self.doc.next_id = self.doc.next_id.max(last) + UNSEEN_IDS;
+        }
+        self.doc.warnings.extend(left_out.iter().map(LeftOut::warning));
+        self.opened.known.leave_out(dir, left_out);
+    }
+
+    /// The parts of the folder `dir` that the project does not have in the
+    /// undo state `state`, because they could not be read.
+    pub(in crate::session) fn left_out_at(&self, dir: &Path, state: StateId) -> Vec<LeftOut> {
+        let history = &self.doc.undo.history;
+        let before = |state: &StateId| history.get(*state).and_then(|state| state.parent);
+        let is_back = |part: &LeftOut| std::iter::successors(Some(state), before).any(|state| part.back.contains(&state));
+        self.opened.known.left_out(dir).iter().filter(|part| !is_back(part)).cloned().collect()
+    }
+
+    /// Leave out the parts of the project folder at `file` that cannot be
+    /// read and that the project, which came from a safety copy, does not
+    /// have: a save then keeps their files. A part of the copy with the
+    /// name of a broken one and an id from its time puts it right.
+    pub(in crate::session) fn leave_out_unrecovered(&mut self, file: &Path) {
+        if file.file_name().is_none_or(|name| name != PROJECT_FILE) {
+            return;
+        }
+        let mut left_out = self.project_broken_parts(file);
+        left_out.retain(|broken| !self.doc.project.song_parts().any(|part| broken.is_older_copy(part)));
+        self.leave_out(&folder::dir_of(file), left_out);
+    }
+
     /// The parts of the song in the project folder `path` that cannot be
     /// read, when the rest of the project opens without them. Empty when
     /// each part reads, and when something else stops the open.
@@ -207,8 +243,7 @@ impl Session {
         let Ok(file) = std::path::absolute(folder::project_file(path)) else { return Vec::new() };
         folder::read_with(&DiskFiles, &self.places.home, &folder::dir_of(&file), &file, BrokenPart::LeaveOut)
             .ok()
-            .filter(|read| read.project.clone().validate().is_ok())
-            .map(|read| read.left_out)
+            .and_then(|read| read.project.validate().is_ok().then_some(read.left_out))
             .unwrap_or_default()
     }
 
@@ -275,9 +310,10 @@ impl Session {
             project.name = name.clone();
         }
         let transport = serde_json::to_value(&self.transport)?;
-        let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home).with_left_out(self.opened.known.left_out(&dir)))?;
+        let left_out = self.left_out_at(&dir, self.doc.undo.history.current());
+        let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home).with_left_out(&left_out))?;
         self.add_media_file(&mut layout, &dir);
-        let known = self.opened.known.of(&dir, &self.doc.project);
+        let known = self.opened.known.of(&dir, &self.doc.project, &left_out);
         let scope = CommitScope { only, known: Some(&known), outside };
         let done = folder::commit(&dir, &layout, scope, self.files_watch.own())?;
         let kept = layout.files.iter().filter(|(rel, _)| only.is_none_or(|only| only.contains(*rel)));
@@ -398,11 +434,87 @@ mod tests {
         }
     }
 
-    /// The undo file of a song with a part left out gives back its states.
+    /// A part whose file is put right comes back with a read of the
+    /// changed files, and the next save keeps it in its folder. Before
+    /// that, a read of the other files goes on without it, and another part
+    /// that breaks stops it.
+    #[test]
+    fn a_part_put_right_comes_back_with_a_reload_and_stays_in_its_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, whole) = song_with_broken(dir.path(), "part.json");
+        let mut session = open_without(&song);
+        session.project_reload().unwrap();
+        assert_eq!(names(&session), ["Bass", "Drums"]);
+
+        let drums = song.join("parts/Drums/part.json");
+        let good = std::fs::read(&drums).unwrap();
+        std::fs::write(&drums, "{").unwrap();
+        assert!(session.project_reload().unwrap_err().to_string().contains("parts/Drums"));
+        std::fs::write(&drums, good).unwrap();
+
+        std::fs::write(song.join("parts/Cellos/part.json"), whole).unwrap();
+        session.project_reload().unwrap();
+        assert_eq!(names(&session), ["Bass", "Cellos", "Drums"]);
+        session.project_save(None, Default::default()).unwrap();
+        assert!(!song.join("parts/Cellos-2").exists());
+        let mut again = null_session();
+        again.project_load(&song).unwrap();
+        assert_eq!(names(&again), ["Bass", "Cellos", "Drums"]);
+
+        assert!(session.undo(), "the read is one step");
+        assert_eq!(names(&session), ["Bass", "Drums"]);
+        session.project_save(None, Default::default()).unwrap();
+        again.project_load(&song).unwrap();
+        assert_eq!(names(&again), ["Bass", "Cellos", "Drums"], "an undo of the read does not remove the part");
+
+        assert!(session.redo());
+        let cellos = session.doc.project.song_parts().find(|part| part.name == "Cellos").unwrap().id();
+        session.doc.part_remove(cellos).unwrap();
+        session.checkpoint();
+        session.project_save(None, Default::default()).unwrap();
+        again.project_load(&song).unwrap();
+        assert_eq!(names(&again), ["Bass", "Drums"], "a delete does");
+    }
+
+    /// A safety copy of a session without a broken part does not take the
+    /// part from the project: a save of it keeps the folder of the part.
+    /// A copy from before the part broke puts it right.
+    #[test]
+    fn a_recovered_copy_keeps_the_part_that_was_left_out_or_puts_it_right() {
+        for from_before in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let (song, whole) = song_with_broken(dir.path(), "part.json");
+            let file = song.join("parts/Cellos/part.json");
+            let cut = std::fs::read(&file).unwrap();
+            let copy = dir.path().join("copy.json");
+            if from_before {
+                std::fs::write(&file, &whole).unwrap();
+                let mut before = null_session();
+                before.project_load(&song).unwrap();
+                before.project_backup(&copy, &RecoveryNote::default()).unwrap();
+                std::fs::write(&file, &cut).unwrap();
+            } else {
+                open_without(&song).project_backup(&copy, &RecoveryNote::default()).unwrap();
+            }
+            let mut session = null_session();
+            session.project_recover(&copy, Some(&song.join(PROJECT_FILE))).unwrap();
+            session.project_save(None, ChangedOutside::WriteOver).unwrap();
+            if !from_before {
+                assert_eq!(std::fs::read(&file).unwrap(), cut, "the save leaves the broken file");
+                std::fs::write(&file, &whole).unwrap();
+            }
+            let mut again = null_session();
+            again.project_load(&song).unwrap();
+            assert_eq!(names(&again), ["Bass", "Cellos", "Drums"], "from before: {from_before}");
+        }
+    }
+
+    /// The undo file of a song with a part left out gives back its states,
+    /// but not once it is put right, because they do not have the part.
     #[test]
     fn a_state_of_the_undo_file_opens_with_a_part_left_out() {
         let dir = tempfile::tempdir().unwrap();
-        let (song, _) = song_with_broken(dir.path(), "part.json");
+        let (song, whole) = song_with_broken(dir.path(), "part.json");
         let undo = dir.path().join("undo");
         let mut session = open_without(&song);
         add(&mut session, "Horns");
@@ -416,6 +528,13 @@ mod tests {
         again.undo_file_open(&undo).unwrap();
         assert!(again.undo(), "the step before is there");
         assert_eq!(names(&again), ["Bass", "Drums"]);
+
+        std::fs::write(song.join("parts/Cellos/part.json"), whole).unwrap();
+        let mut right = null_session();
+        right.project_load(&song).unwrap();
+        right.undo_file_open(&undo).unwrap();
+        assert!(!right.undo(), "the state does not have the part");
+        assert!(names(&right).contains(&"Cellos"), "{:?}", names(&right));
     }
 
     /// What stops the open is a broken part only when the rest opens.

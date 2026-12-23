@@ -684,10 +684,10 @@ page shows the reason and the names of those parts.
 - A send to a part that was left out, and a side-chain from it, are removed from
   the project at the open, and a message names each one. If you need them, put
   the file right before you type `:w`.
-- A save under another name makes a project without those parts.
+- A save under another name, and `:pack`, make a project without those parts.
 
-The master, a part in a subproject and `project.toml` are different. If one of
-them cannot be read, the project does not open.
+The master, a part in a subproject, a group with parts in it and `project.toml`
+are different. If one of them cannot be read, the project does not open.
 
 ## `:recover`
 

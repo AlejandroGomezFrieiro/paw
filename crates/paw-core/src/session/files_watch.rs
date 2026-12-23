@@ -239,7 +239,12 @@ impl super::Session {
             bail!("only a project kept in a folder is read again");
         };
         let dir = crate::session::folder::dir_of(&file);
-        let read = folder::read(&self.places.home, &dir)?;
+        let left_out = self.left_out_at(&dir, self.doc.undo.history.current());
+        let broken = if left_out.is_empty() { folder::BrokenPart::Refuse } else { folder::BrokenPart::LeaveOut };
+        let read = folder::read_with(&super::project_files::DiskFiles, &self.places.home, &dir, &file, broken)?;
+        if let Some(part) = read.left_out.iter().find(|part| left_out.iter().all(|known| known.folder != part.folder)) {
+            bail!("{}", part.error);
+        }
         let project = self
             .in_place(read.project)
             .with_context(|| format!("{} cannot be loaded", dir.display()))?;
@@ -264,6 +269,7 @@ impl super::Session {
         self.opened.known.read_more(&dir, read.known);
         self.files_watch.forget_changes();
         self.checkpoint();
+        self.opened.known.read_again(&dir, &read.left_out, self.doc.undo.history.current());
         // What is on the disk now is what paw has: saved.
         self.doc.undo.history.mark_saved(false);
         Ok(())
