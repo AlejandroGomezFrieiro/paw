@@ -634,6 +634,94 @@ test("a part whose notes make no sound is named with the bars of those notes, as
   eq(checks, { "Lead " .. said }, "the mix check: the render ends with bar 12")
 end)
 
+test("one half note with no sound between notes that sound is named with its bar", function()
+  T.start()
+  paw.project.tempo = 120
+  local notes = {}
+  for i = 0, 7 do
+    notes[i + 1] = { pitch = 60 + i, start = i * 2, length = 2 }
+  end
+  local lead = played("Lead", 0, 16, notes)
+  for _ = 1, 2 do
+    lead:add_device("gain"):automate("gain"):set_points({ { 0, 0 }, { 5.99, 0 }, { 6, -48 }, { 7.99, -48 }, { 8, 0 } })
+  end
+  paw.flush()
+  local exports, checks = silences_said()
+  eq(exports, { "Lead: has no sound in bar 2, where its clips play notes" }, "the export")
+  eq(checks, { "Lead has no sound in bar 2, where its clips play notes" }, "the mix check")
+end)
+
+--- The kind of a new Lua instrument that sounds without end, and tells that
+--- A3 has no region and that each second B1 has none.
+local function telling_kit()
+  local dir = T.scratch .. "/telling"
+  os.execute("mkdir -p '" .. dir .. "'")
+  T.write_file(
+    dir .. "/telling_kit.lua",
+    [[
+local dev = require("paw.dsp").device { category = "instrument" }
+function dev.process(b)
+  for i = 0, b.frames - 1 do b.left[i], b.right[i] = 0.25, 0.25 end
+end
+function dev.call(method, data)
+  if method ~= "silent-notes" then return end
+  local told, place, low = {}, 0, 0
+  for key in data:gmatch('"key":(%d+)') do
+    local silent, why
+    if key == "57" then
+      silent, why = "always", "has no region"
+    elseif key == "35" then
+      low = low + 1
+      silent = low % 2 == 0 and "turn" or "sometimes"
+      why = "has no region in 1 of the 2 turns of its round robin"
+    end
+    if silent then
+      told[#told + 1] = ('{"note":%d,"silent":"%s","why":"%s"}'):format(place, silent, why)
+    end
+    place = place + 1
+  end
+  return "[" .. table.concat(told, ",") .. "]"
+end
+return dev
+]]
+  )
+  paw.luadev.add_dir(dir)
+  return "lua:telling_kit"
+end
+
+test("a note that the instrument says it does not sound is named under the sound of others, with the cause", function()
+  local gap = "has no region in 1 of the 2 turns of its round robin"
+  local rows = {
+    { "a kit", {}, ": A3 has no region and B1 " .. gap },
+    { "an effect after it", { "gain" }, ": A3 has no region and B1 " .. gap },
+    { "a second instrument", { "synth" }, nil },
+  }
+  for _, row in ipairs(rows) do
+    T.start()
+    paw.project.tempo = 120
+    local kit = paw.add_part({ name = "Kit" })
+    kit:add_device(telling_kit())
+    for _, kind in ipairs(row[2]) do
+      kit:add_device(kind)
+    end
+    kit:add_clip({
+      start = 0,
+      length = 24,
+      notes = {
+        { pitch = 35, start = 0, length = 1 },
+        { pitch = 57, start = 4, length = 1 },
+        { pitch = 35, start = 16, length = 1 },
+        { pitch = 60, start = 20, length = 1 },
+      },
+    })
+    paw.flush()
+    local said = "has no sound in bars 2 and 5, where its clips play notes"
+    local exports, checks = silences_said()
+    eq(exports, { row[3] and "Kit: " .. said .. row[3] }, row[1] .. ": the export")
+    eq(checks, { row[3] and "Kit " .. said .. row[3] }, row[1] .. ": the mix check")
+  end
+end)
+
 test("a frozen part whose notes make no sound is named as the live part is", function()
   T.start()
   paw.project.tempo = 120

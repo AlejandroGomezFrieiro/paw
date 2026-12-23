@@ -236,6 +236,8 @@ file)`. The list holds these:
   example `Bass: has no sound in bars 1-4 and 9, where its clips play
   notes`. paw listens to the part after its devices and before its fader,
   so a fade or a low fader is not named. The bars end where the file ends.
+  When the instrument knows the cause, the line ends with the key and the
+  cause, for example `A3 has no region`.
 - A plugin or a sound file that the files play without, and a plugin that
   plays without some of its own files, with `missing=skip`.
 - A plugin that was still busy when the render went on without it, with
@@ -259,8 +261,26 @@ file)`. The list holds these:
 
 A rest is not a part with no sound, and neither is a release that rang
 out, a very soft note, or a clip that plays only outside the time of the
-file. A sound can start up to a second after its note. The mix check of
-the extension `mixdiag` names the same parts with the same rule.
+file. The mix check of the extension `mixdiag` names the same parts with
+the same rule.
+
+The instrument has the first word on a note. The sampler knows the keys
+with no region and the gaps in a round robin, so paw names such a note
+also when it is short or when the note before still rings. An instrument
+of another maker can tell it with
+[`silent-notes`](attachments.md#the-silent-notes). For each other note,
+paw listens:
+
+- A note is named when the part stays under -60 dBFS from the note to the
+  next one, for 0.4 seconds or more. The other notes of the part show how
+  late its instrument answers and how loud it is, and paw waits two times
+  as long as its slowest answer.
+- A note that its velocity or its volume controllers (CC 1, 2, 7 and 11)
+  keep that low is not named. Neither is a key more than an octave away
+  from the keys that sounded, which can be a keyswitch.
+- When no note of the part shows how the instrument answers, only a
+  silence of 4 seconds counts, and a sound can start up to a second after
+  its note.
 
 paw judges a frozen part by its MIDI notes, so a frozen part that has only
 audio clips is not named. A frozen group and a frozen subproject are not

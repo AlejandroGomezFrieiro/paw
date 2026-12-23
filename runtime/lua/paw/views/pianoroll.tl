@@ -589,7 +589,7 @@ local function first_pitch(clip: objects.Clip, info: types.Clip): integer
 end
 
 --- The row that `clip` opens on: its first note. An empty clip opens on
---- the middle of the keys its instrument plays (`paw.harmony.compass`).
+--- the middle of the keys its instrument plays (`paw.harmony.start_key`).
 --- With none known it opens on C4, or the middle of the range of its part
 --- (`paw.harmony.range`) when C4 is outside it.
 local function first_row(clip: objects.Clip): integer
@@ -598,9 +598,9 @@ local function first_row(clip: objects.Clip): integer
   if pitch then
     return pitch
   end
-  local compass = paw.harmony.compass(info.part)
-  if compass then
-    return math.floor((compass[1] + compass[2]) / 2)
+  local start = paw.harmony.start_key(info.part)
+  if start then
+    return start
   end
   local range = paw.harmony.range(info.part)
   if range.low <= 60 and 60 <= range.high then
@@ -609,7 +609,7 @@ local function first_row(clip: objects.Clip): integer
   return math.floor((range.low + range.high) / 2)
 end
 
---- Counts the times a source of `paw.harmony.compass` learned something:
+--- Counts the times a source of `paw.harmony.compasses` learned something:
 --- a sampler or a map that loads after a roll opened.
 local compass_news = 0
 

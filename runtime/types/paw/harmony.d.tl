@@ -57,7 +57,10 @@ local record Changed
 end
 local type LabelHow = string | boolean
 local type Buf = contracts.Buf
-local type CompassFn = function(part: integer): {integer}
+local record Compass is {integer}
+  silent: {integer: boolean}
+end
+local type CompassFn = function(part: integer): Compass
 local record M
   compasses: registry.Registry<CompassFn>
   type Key = Key
@@ -69,6 +72,7 @@ local record M
   type ProviderFn = ProviderFn
   type SongNote = SongNote
   type Range = Range
+  type Compass = Compass
   type Buf = Buf
   type Changed = Changed
   type LabelHow = LabelHow
@@ -103,6 +107,7 @@ local record M
   tones: function(root: integer, quality: string): {integer}
   range: function(part: integer | types.Part): Range
   compass: function(part: integer): {integer}
+  start_key: function(part: integer): integer
   is_drums: function(part: integer | types.Part): boolean
   notes: function(range?: types.HarmonyNoteRange): {SongNote}
   builtin: function(from: number, to: number): {ProvidedChord}, {ProvidedKey}

@@ -1796,14 +1796,14 @@ local function losses_of(results: {types.RenderResult}): {formats.Loss}
   for _, r in ipairs(results) do
     for _, silence in ipairs(silences.of(r.parts)) do
       local id = silence.part
-      local key = id .. silence.words
+      local key = id .. silence.words .. silence.cause
       if not without[id] and not stale[id] and not silent[key] then
         silent[key] = true
         out[#out + 1] = {
           level = silence.whole and "error" or "warning",
           group = "silent parts",
           what = name_of(id),
-          why = silence.words .. (silence.whole and " in the file" or ""),
+          why = silence.words .. (silence.whole and " in the file" or "") .. silence.cause,
           part = id,
         }
       end
