@@ -38,6 +38,9 @@ local record M
     media_dir: string
     --- False: refer to audio files where they are (DAWproject export).
     embed: boolean
+    --- True: a part whose instrument only paw has is written as the audio
+    --- of what it plays (export).
+    bounce: boolean
     --- The seed of the GUIDs and the time stamp of the file (rpp export).
     seed: integer
     timestamp: integer
@@ -111,7 +114,18 @@ local record M
     holder: Held
   end
 
-  --- The audio of the blocks of subprojects in an export: the folder of
+  --- A part as an export writes it: the part, its clips, the audio that
+  --- stands for them when it is bounced, and its instrument when only paw
+  --- has it.
+  record Written
+    part: types.Part
+    clips: {types.Clip}
+    bounced: boolean
+    instrument: integer
+  end
+
+  --- The audio that an export renders, for the blocks of subprojects and
+  --- the parts that it bounces: the folder of
   --- the files rendered for it, and the names that its files took.
   record Blocks
     dir: string
@@ -119,6 +133,7 @@ local record M
     temporary: boolean
     taken: {string: boolean}
     audio: function(self: Blocks, clip: types.Clip, report: reports.Report, label: string): types.Clip
+    part: function(self: Blocks, t: types.Part, report: reports.Report, bounce: boolean): M.Written
     remove: function(self: Blocks)
   end
 
@@ -220,8 +235,8 @@ local type Blocks = M.Blocks
 
 local blocks_meta: metatable<Blocks> = {__index = M.Blocks}
 
---- The blocks of subprojects of an export to the file `path`: each block
---- that is not frozen is rendered into the folder `<name>-audio` beside
+--- The audio of an export to the file `path`: each block of a subproject
+--- that is not frozen, and each part that is bounced, is rendered into the folder `<name>-audio` beside
 --- the file. With no `path`, into a temporary folder that `remove` takes
 --- away, for a file that holds a copy of each rendered file.
 function M.blocks(path?: string): Blocks
@@ -242,6 +257,39 @@ local function block_file(self: Blocks, name: string): string
   return self.dir .. "/" .. file
 end
 
+--- Make the folder of the rendered files when it is not there. Gives why
+--- it could not.
+local function ensure_folder(self: Blocks): string
+  if not self.dir then
+    self.dir = api.fs_tmpname()
+    self.temporary = true
+    api.fs_remove(self.dir)
+  end
+  local made, why = paw.fs.ensure_dir(self.dir)
+  return not made and (why or "its folder cannot be made") or nil
+end
+
+--- The path of a rendered file as a report shows it.
+local function shown_path(self: Blocks, path: string): string
+  return self.temporary and path:match("[^/]+$") or path:match("[^/]+/[^/]+$") or path
+end
+
+--- An audio clip of the rendered file `path` in the place of `clip`.
+local function audio_clip(clip: types.Clip, path: string): types.Clip
+  return {
+    id = clip.id,
+    kind = "audio",
+    name = clip.name,
+    start = clip.start,
+    length = clip.length,
+    muted = clip.muted,
+    file = path,
+    offset = 0,
+    gain = 0,
+    stretch = 1,
+  }
+end
+
 --- What a block of a subproject (a clip of the kind `nest`) gives the
 --- file of another program: an audio clip at its place, which plays what
 --- the block plays into its part. A frozen block gives nil, because its
@@ -254,14 +302,9 @@ function M.Blocks:audio(clip: types.Clip, report: reports.Report, label: string)
     report:add("Subprojects (written as the audio of their freeze)", label, {part = clip.part, clip = clip.id})
     return nil
   end
-  if not self.dir then
-    self.dir = api.fs_tmpname()
-    self.temporary = true
-    api.fs_remove(self.dir)
-  end
-  local made, why = paw.fs.ensure_dir(self.dir)
+  local why = ensure_folder(self)
   local path: string
-  if made then
+  if not why then
     path = block_file(self, name)
     local ok, err = pcall(
       paw.render.render, path, {block = clip.id, start = clip.start, ["end"] = clip.start + clip.length, tail = 0}
@@ -276,20 +319,102 @@ function M.Blocks:audio(clip: types.Clip, report: reports.Report, label: string)
     )
     return nil
   end
-  local shown = self.temporary and path:match("[^/]+$") or path:match("[^/]+/[^/]+$") or path
-  report:add("Subprojects (written as audio)", label .. ": " .. shown, {part = clip.part, clip = clip.id})
-  return {
-    id = clip.id,
-    kind = "audio",
-    name = clip.name,
-    start = clip.start,
-    length = clip.length,
-    muted = clip.muted,
-    file = path,
-    offset = 0,
-    gain = 0,
-    stretch = 1,
-  }
+  report:add(
+    "Subprojects (written as audio)", label .. ": " .. shown_path(self, path), {part = clip.part, clip = clip.id}
+  )
+  return audio_clip(clip, path)
+end
+
+--- Whether the plugin or device `d` exists only in paw: its own devices,
+--- those that Lua makes, and the plugins that come with it.
+local function only_in_paw(d: types.Device): boolean
+  return d.kind:find("^%l+%d*:") == nil or d.kind:find("^lua:") ~= nil or d.kind:find("^clap:dev%.paw%.") ~= nil
+end
+
+--- The state of a plugin that names its instrument file.
+local record NamedState
+  instrument: string
+end
+
+--- The instrument file that the plugin `d` names in its saved state, or nil.
+local function instrument_file(d: types.Device): string
+  local ok, state = pcall(
+    function(): NamedState return paw.json.decode(paw.bytes.unbase64(api.device_state(d.id))) as NamedState end
+  ) as (boolean, NamedState)
+  local file = ok and type(state) == "table" and state.instrument
+  return type(file) == "string" and file or nil
+end
+
+--- The first instrument of the part `t` that plays, when only paw has it.
+local function paw_instrument(t: types.Part): types.Device
+  for _, id in ipairs(t.devices) do
+    local d = api.device_get(id)
+    local info = api.device_find({kind = d.kind})
+    if not d.bypass and info and info.category == "instrument" then
+      return only_in_paw(d) and d or nil
+    end
+  end
+  return nil
+end
+
+--- The seconds that a bounced part sounds after its last clip.
+local BOUNCE_TAIL = 2
+
+--- Render the part `t` alone after its devices and before its fader, from
+--- its first clip to its last, as one audio clip. Nil and why when it
+--- cannot.
+local function bounce_part(self: Blocks, t: types.Part, clips: {types.Clip}): types.Clip, string
+  local from, to = math.huge, 0.0
+  for _, clip in ipairs(clips) do
+    from, to = math.min(from, clip.start), math.max(to, clip.start + clip.length)
+  end
+  local why = ensure_folder(self)
+  if why then
+    return nil, why
+  end
+  local path = block_file(self, t.name)
+  local ok, err = pcall(
+    paw.render.render, path, {freeze = t.id, start = from, ["end"] = to, tail = BOUNCE_TAIL, bits = 24, master = false}
+  ) as (boolean, string)
+  if not ok then
+    return nil, M.first_line(err)
+  end
+  local stop = api.tempo_beat(api.tempo_seconds(to) + BOUNCE_TAIL)
+  return audio_clip({id = clips[1].id, name = t.name, start = from, length = stop - from, muted = false}, path)
+end
+
+--- The part `t` as an export writes it. A part whose instrument only paw
+--- has is silent in another program: `report` names it with its instrument
+--- file, and with `bounce`, one audio clip of what it plays stands for its
+--- clips and its devices. Its fader, pan, mute and sends stay.
+function M.Blocks:part(t: types.Part, report: reports.Report, bounce: boolean): M.Written
+  local clips = api.clip_list(t.id)
+  local d = #clips > 0 and api.freeze_state(t.id, nil) == nil and paw_instrument(t) or nil
+  if not d then
+    return {part = t, clips = clips}
+  end
+  local file = instrument_file(d)
+  local label = t.name .. ": " .. (d.name ~= "" and d.name or d.kind)
+  if file then
+    label = label .. " (" .. paw.util.tilde(file) .. ")"
+  end
+  local at: reports.At = {part = t.id, device = d.id}
+  local why: string
+  if bounce then
+    local audio: types.Clip
+    audio, why = bounce_part(self, t, clips)
+    if audio then
+      report:add("Instruments that only paw has (written as audio)", label .. ": " .. shown_path(self, audio.file), at)
+      local bare = api.part_get(t.id)
+      bare.devices, bare.meta = {}, {}
+      return {part = bare, clips = {audio}, bounced = true, instrument = d.id}
+    end
+    label = label .. ": " .. why
+  end
+  local group = why and "Instruments that could not be written as audio (they play nothing in the file)"
+    or "Instruments (only paw has it, bounce=true writes its sound)"
+  report:add(group, label, at)
+  return {part = t, clips = clips, instrument = d.id}
 end
 
 --- Remove the temporary folder of the rendered files, when `self` made one.

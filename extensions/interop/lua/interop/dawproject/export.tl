@@ -74,8 +74,10 @@ local record Ctx
   plugins: integer
   --- Copy audio files into the archive.
   embed: boolean
-  --- The blocks of subprojects, written as audio.
+  --- The audio that the export renders.
   blocks: interop.Blocks
+  --- Each part as it is written.
+  written: {integer: interop.Written}
   --- How far the write is (`paw.formats`): a share and the part.
   progress: function(share?: number, what?: string)
 end
@@ -354,9 +356,9 @@ local function channel(t: types.Part, ctx: Ctx, role: string): Element
   return c
 end
 
-local function content_type(t: types.Part): string
+local function content_type(clips: {types.Clip}): string
   local kinds: {string: boolean} = {}
-  for _, c in ipairs(api.clip_list(t.id)) do
+  for _, c in ipairs(clips) do
     kinds[(c.kind == "audio" or c.kind == "nest") and "audio" or "notes"] = true
   end
   local list: {string} = {}
@@ -714,7 +716,7 @@ local function automation(t: types.Part, tl: Element, label: string, ctx: Ctx)
           lane, ctx.part_params[t.id].pan, "normalized", function(v: number): number return (v + 1) / 2 end, ctx, where
         )
       )
-    else
+    elseif not (ctx.written[t.id] and ctx.written[t.id].bounced) then
       local param = ctx.params[lane.device] and ctx.params[lane.device][lane.param]
       if param then
         add(tl, lane_points(lane, param.id, "linear", function(v: number): number return v end, ctx, where))
@@ -764,7 +766,7 @@ local function structure(root: Element, list: {types.Part}, master: types.Part, 
   end
   local function part_el(item: Nested, parent: Element)
     local t = item.t
-    local ct = content_type(t)
+    local ct = content_type(ctx.written[t.id].clips)
     if #item.children > 0 then
       ct = ct .. " tracks"
     end
@@ -800,7 +802,7 @@ local function arrangement_lanes(arr: Element, list: {types.Part}, master: types
     ctx.progress((i - 1) / #list, string.format("part %d of %d", i, #list))
     local tl = add(lanes, node("Lanes", "id", ctx.id(), "track", ctx.part_el[t.id]))
     local clips = add(tl, node("Clips", "id", ctx.id()))
-    for _, clip in ipairs(api.clip_list(t.id)) do
+    for _, clip in ipairs(ctx.written[t.id].clips) do
       local e = clip_element(clip, ctx, t.name .. ": " .. (clip.name ~= "" and clip.name or "clip"))
       if e then
         add(clips, e)
@@ -883,6 +885,7 @@ function M.build(opts?: interop.Options, blocks?: interop.Blocks): {zip.Entry}, 
     taken = {},
     plugins = 0,
     embed = opts.embed ~= false,
+    written = {},
     blocks = blocks or interop.blocks(opts.embed == false and (opts.path or opts.name) or nil),
     progress = opts.progress or function() end,
   }
@@ -890,6 +893,14 @@ function M.build(opts?: interop.Options, blocks?: interop.Blocks): {zip.Entry}, 
   local list: {types.Part} = {}
   for i, id in ipairs(api.part_list()) do
     list[i] = api.part_get(id)
+  end
+  for i, t in ipairs(list) do
+    if opts.bounce then
+      ctx.progress((i - 1) / #list, string.format("the sound of part %d of %d", i, #list))
+    end
+    local written = ctx.blocks:part(t, ctx.report, opts.bounce)
+    ctx.written[t.id] = written
+    list[i] = written.part
   end
   local master_id = paw.master.id
   local master = api.part_get(master_id)

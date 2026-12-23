@@ -518,6 +518,46 @@ test("interop: both formats write a subproject as the audio of its block, and a 
   end
 end)
 
+test(
+  "interop: a part whose instrument only paw has is named, and bounce=true writes its sound in both formats",
+  function()
+    load()
+    T.start()
+    local lead = paw.add_part({ name = "Lead" })
+    lead:add_device("synth", { attack = 0.001, release = 0.01 })
+    lead:add_clip({ start = 4, length = 4, notes = { { pitch = 57, start = 0, length = 3 } } })
+    api.part_set(lead.id, { volume = -6, mute = true })
+    paw.flush()
+    for _, ext in ipairs({ "rpp", "dawproject" }) do
+      local format = require("interop." .. ext)
+      local plain = format.export(T.scratch .. "/plain." .. ext).report
+      eq(
+        T.report_has(plain, "Instruments (only paw has it, bounce=true writes its sound)", "Lead: "),
+        true,
+        ext .. ": " .. plain:text()
+      )
+      local path = T.scratch .. "/bounced." .. ext
+      local report = format.export(path, { bounce = true }).report
+      eq(
+        T.report_has(report, "Instruments that only paw has (written as audio)", "Lead: "),
+        true,
+        ext .. ": " .. report:text()
+      )
+      local back = format.import(path, { merge = true }).parts
+      local part = api.part_get(back[1])
+      local clips = api.clip_list(back[1])
+      eq({ #clips, clips[1].kind, clips[1].start }, { 1, "audio", 4 }, ext .. ": one audio clip at the first clip")
+      T.near(api.sound_envelope(clips[1].file).peak, 0.3, 0.29, ext .. ": it sounds, though the part is muted")
+      eq(#part.devices, 0, ext .. ": the audio has the devices in it")
+      T.near(part.volume, -6, 0.01, ext .. ": the fader stays")
+      eq(part.mute, true, ext .. ": and the mute")
+      for _, id in ipairs(back) do
+        api.part_remove(id)
+      end
+    end
+  end
+)
+
 test("interop: a DAWproject export that stops halfway removes the audio of its blocks", function()
   load()
   T.start()
@@ -585,7 +625,9 @@ test("rpp: :export puts what the file leaves out in the quickfix list, the error
   T.keys(":export " .. path .. "<CR>")
   local message = paw.ui.message.text
   eq(
-    message:match("^wrote .-losses%.rpp; :copen lists what it leaves out: 1 error, 1 warning %(Lead: lua:hum") ~= nil,
+    message:match(
+      "^wrote .-losses%.rpp; :copen lists what it leaves out: 1 error, 1 warning %(Lead: Hum: only paw has it"
+    ) ~= nil,
     true,
     message
   )
@@ -600,7 +642,7 @@ test("rpp: :export puts what the file leaves out in the quickfix list, the error
     { "warning", paw.address.device(verb.id) },
   }, "the instrument that is not written first, each at its device")
   eq(
-    list.entries[1].text:match(": not written$") ~= nil,
+    list.entries[1].text:match(": only paw has it, bounce=true writes its sound$") ~= nil,
     true,
     "an entry gives the short reason of its group: " .. list.entries[1].text
   )

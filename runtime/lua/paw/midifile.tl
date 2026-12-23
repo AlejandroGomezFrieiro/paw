@@ -1303,31 +1303,106 @@ end
 --- The channels other than the channel of drums (10), from 0.
 local OTHER_CHANNELS: {integer} = {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15}
 
---- True when part `part` gives the export MIDI clips (of `only`, when given).
-local function plays_midi(part: objects.Part, only: {integer: boolean}): boolean
+--- A place where an export takes the clips of a part: the blocks of
+--- subprojects that lead to it from the part of the export (none for that
+--- part itself), the stretch of time that it plays, from `from` up to
+--- `to`, and the clips to take (`only`, every clip when nil).
+local record Place
+  path: {integer}
+  from: number
+  to: number
+  only: {integer: boolean}
+end
+
+--- A part as the file has it: its name there, and each place where it
+--- plays.
+local record Voice
+  part: objects.Part
+  name: string
+  places: {Place}
+end
+
+--- The beat of the file of beat `beat` of the parts at `place`.
+local function file_beat(place: Place, beat: number): number
+  if #place.path == 0 then
+    return beat
+  end
+  local path: {integer} = {table.unpack(place.path)}
+  path[#path + 1] = 0
+  return api.block_song_beat(path, beat)
+end
+
+--- True when beat `at` of the file is in the time of `place`.
+local function in_time(at: number, place: Place): boolean
+  return at >= place.from - 1e-9 and at < place.to - 1e-9
+end
+
+--- The voices of `part` at `place`: the part, and after it each part of
+--- the subprojects that its blocks play, named after both (`Toll: Bell`).
+--- A part that several blocks play is one voice with a place for each.
+local function add_voices(out: {Voice}, part: objects.Part, name: string, place: Place)
+  local voice: Voice
+  for _, v in ipairs(out) do
+    if v.part.id == part.id and v.name == name then
+      voice = v
+    end
+  end
+  if not voice then
+    voice = {part = part, name = name, places = {}}
+    out[#out + 1] = voice
+  end
+  voice.places[#voice.places + 1] = place
   for _, clip in ipairs(part:clips()) do
     local c = clip:get() as types.Clip
-    if c.kind == "midi" and not c.muted and (not only or only[c.id]) then
-      return true
+    if c.kind == "nest" and not c.muted and (not place.only or place.only[c.id]) then
+      local path: {integer} = {table.unpack(place.path)}
+      path[#path + 1] = c.id
+      local inner: Place = {
+        path = path,
+        from = math.max(place.from, file_beat(place, c.start)),
+        to = math.min(place.to, file_beat(place, c.start + c.length)),
+      }
+      local play = c.play
+      local plays = play is types.NestPart and play.part or nil
+      for _, id in ipairs(inner.from < inner.to and api.part_list({nest = c.nest}) or {}) do
+        if not plays or plays == id then
+          local held = paw.part(id)
+          add_voices(out, held, name .. ": " .. held.name as string, inner)
+        end
+      end
+    end
+  end
+end
+
+--- True when a voice gives the export MIDI clips.
+local function plays_midi(voice: Voice): boolean
+  for _, place in ipairs(voice.places) do
+    for _, clip in ipairs(voice.part:clips()) do
+      local c = clip:get() as types.Clip
+      if c.kind == "midi" and not c.muted and (not place.only or place.only[c.id]) then
+        return true
+      end
     end
   end
   return false
 end
 
---- The channel of each part that gives the export MIDI clips, from 0: 9
---- (channel 10) for drums, and for each other part the next of the other
---- channels, in the order of the parts. Gives the parts that share a
---- channel, after the first 15 parts that are not drums.
-local function channel_plan(parts: {objects.Part}, only: {integer: boolean}): {integer: integer}, {objects.Part}
+--- The channel of the part of each voice that gives the export MIDI
+--- clips, from 0: 9 (channel 10) for drums, and for each other part the
+--- next of the other channels, in the order of the voices. Gives the
+--- parts that share a channel, after the first 15 parts that are not
+--- drums.
+local function channel_plan(voices: {Voice}): {integer: integer}, {objects.Part}
   local drums = drum_machines()
   local channels: {integer: integer} = {}
   local shared: {objects.Part} = {}
   local n = 0
-  for _, part in ipairs(parts) do
+  for _, voice in ipairs(voices) do
+    local part = voice.part
     local id = part.id as integer
     if is_drum_part(part, drums) then
       channels[id] = 9
-    elseif plays_midi(part, only) then
+    elseif not channels[id] and plays_midi(voice) then
       n = n + 1
       channels[id] = OTHER_CHANNELS[(n - 1) % #OTHER_CHANNELS + 1]
       if n > #OTHER_CHANNELS then
@@ -1363,11 +1438,6 @@ end
 --- Whether a time in ticks or a value falls between the steps of MIDI 1.0.
 local function between(x: number): boolean
   return math.abs(x - math.floor(x + 0.5)) > 1e-6
-end
-
---- True when beat `at` of the song is in the time of an export.
-local function in_time(at: number, opts: M.ExportOptions): boolean
-  return at >= (opts.from or -math.huge) - 1e-9 and at < (opts.to or math.huge) - 1e-9
 end
 
 --- The notes and moves that a MIDI clip gives an export: what it plays,
@@ -1480,53 +1550,69 @@ function M.keyswitched(part: objects.Part, notes: {Note}, controls: {Control}, c
   return all
 end
 
-local function export_part(
-  part: objects.Part, channel: integer, opts: M.ExportOptions, only: {integer: boolean}, lost: M.Lost
-): Track, number, integer
-  local out: Track = {name = part.name as string, notes = {}, controls = {}}
+--- Add to `out` the notes and moves of a MIDI clip at `place`.
+--- `channel` (from 0) is the channel of its part. Gives the beat of the
+--- file where its last note ends.
+local function add_clip(
+  out: Track, clip: objects.Clip, place: Place, channel: integer, source: boolean, lost: M.Lost
+): number
   local last: number = 0
-  for _, clip in ipairs(part:clips()) do
-    local c = clip:get() as types.Clip
-    if c.kind == "midi" and not c.muted and (not only or only[clip.id as integer]) then
-      local notes, controls = clip_content(clip, c, opts.source, lost)
-      for _, n in ipairs(note_lists.as_played(notes, c)) do
-        if in_time(c.start + n.start, opts) then
-          local length = math.min(n.length, (opts.to or math.huge) - c.start - n.start)
-          local note_meta = (n.meta or {}) as M.NoteMeta
-          out.notes[#out.notes + 1] = {
-            tick = (c.start + n.start) * EXPORT_PPQ,
-            length = length * EXPORT_PPQ,
-            pitch = n.pitch,
-            velocity = n.velocity,
-            channel = tonumber(note_meta.channel) and note_meta.channel - 1 or channel,
-            lyric = n.lyric,
-            attr = n.attr,
-          }
-          last = math.max(last, c.start + n.start + length)
-          if between((c.start + n.start) * EXPORT_PPQ) or between(length * EXPORT_PPQ) then
-            lost.times = lost.times + 1
-          end
-        end
+  local c = clip:get() as types.Clip
+  local notes, controls = clip_content(clip, c, source, lost)
+  for _, n in ipairs(note_lists.as_played(notes, c)) do
+    local start = file_beat(place, c.start + n.start)
+    if in_time(start, place) then
+      local length = math.min(file_beat(place, c.start + n.start + n.length), place.to) - start
+      local note_meta = (n.meta or {}) as M.NoteMeta
+      out.notes[#out.notes + 1] = {
+        tick = start * EXPORT_PPQ,
+        length = length * EXPORT_PPQ,
+        pitch = n.pitch,
+        velocity = n.velocity,
+        channel = tonumber(note_meta.channel) and note_meta.channel - 1 or channel,
+        lyric = n.lyric,
+        attr = n.attr,
+      }
+      last = math.max(last, start + length)
+      if between(start * EXPORT_PPQ) or between(length * EXPORT_PPQ) then
+        lost.times = lost.times + 1
       end
-      for _, k in ipairs(controls) do
-        local in_range = not k.key or (k.key >= 0 and k.key <= 127)
-        if in_range and k.start >= -1e-9 and k.start < c.length - 1e-9 and in_time(c.start + k.start, opts) then
-          local raw = control_of(k, (c.start + k.start) * EXPORT_PPQ, channel)
-          if raw then
-            out.controls[#out.controls + 1] = raw
-            if raw.value and between(raw.value) then
-              lost.values = lost.values + 1
-            end
-          else
-            lost.dropped = lost.dropped + 1
-          end
+    end
+  end
+  for _, k in ipairs(controls) do
+    local in_range = not k.key or (k.key >= 0 and k.key <= 127)
+    local start = file_beat(place, c.start + k.start)
+    if in_range and k.start >= -1e-9 and k.start < c.length - 1e-9 and in_time(start, place) then
+      local raw = control_of(k, start * EXPORT_PPQ, channel)
+      if raw then
+        out.controls[#out.controls + 1] = raw
+        if raw.value and between(raw.value) then
+          lost.values = lost.values + 1
         end
+      else
+        lost.dropped = lost.dropped + 1
+      end
+    end
+  end
+  return last
+end
+
+--- What a voice writes, the beat where its last note ends, and how many
+--- notes it has without the keyswitches.
+local function export_voice(voice: Voice, channel: integer, source: boolean, lost: M.Lost): Track, number, integer
+  local out: Track = {name = voice.name, notes = {}, controls = {}}
+  local last: number = 0
+  for _, place in ipairs(voice.places) do
+    for _, clip in ipairs(voice.part:clips()) do
+      local c = clip:get() as types.Clip
+      if c.kind == "midi" and not c.muted and (not place.only or place.only[c.id]) then
+        last = math.max(last, add_clip(out, clip, place, channel, source, lost))
       end
     end
   end
   local played = #out.notes
-  if not opts.source then
-    out.notes = M.keyswitched(part, out.notes, out.controls, channel)
+  if not source then
+    out.notes = M.keyswitched(voice.part, out.notes, out.controls, channel)
   end
   return out, last, played
 end
@@ -1635,7 +1721,8 @@ end
 
 --- Add to `losses` the devices of a part that the file has: a MIDI file
 --- holds notes, and no sound.
-local function left_out_devices(part: objects.Part, losses: {formats.Loss})
+local function left_out_devices(voice: Voice, losses: {formats.Loss})
+  local part = voice.part
   local names: {string} = {}
   for _, device in ipairs(part:devices() as {Device}) do
     names[#names + 1] = device.name or device.kind
@@ -1644,39 +1731,36 @@ local function left_out_devices(part: objects.Part, losses: {formats.Loss})
     losses[#losses + 1] = {
       level = "info",
       group = "Devices (a MIDI file holds notes, and no sound)",
-      what = part.name as string .. ": " .. table.concat(names, ", "),
+      what = voice.name .. ": " .. table.concat(names, ", "),
       why = "not written, a MIDI file holds no sound",
       part = part.id as integer,
     }
   end
 end
 
---- Add to `losses` the audio clips and the blocks of subprojects of a
---- part in the time of the export: a MIDI file has no place for them.
-local function left_out_clips(part: objects.Part, opts: M.ExportOptions, losses: {formats.Loss})
-  local audio, blocks = 0, 0
-  for _, clip in ipairs(part:clips()) do
-    local c = clip:get() as types.Clip
-    local inside = c.start < (opts.to or math.huge) and c.start + c.length > (opts.from or -math.huge)
-    if inside and not c.muted and c.kind == "audio" then
-      audio = audio + 1
-    elseif inside and not c.muted and c.kind == "nest" then
-      blocks = blocks + 1
+--- Add to `losses` the audio clips of a voice in the time of the export:
+--- a MIDI file has no place for them.
+local function left_out_audio(voice: Voice, losses: {formats.Loss})
+  local seen: {integer: boolean} = {}
+  local count = 0
+  for _, place in ipairs(voice.places) do
+    for _, clip in ipairs(voice.part:clips()) do
+      local c = clip:get() as types.Clip
+      local inside = file_beat(place, c.start) < place.to and file_beat(place, c.start + c.length) > place.from
+      if inside and not c.muted and c.kind == "audio" and not seen[c.id] then
+        seen[c.id], count = true, count + 1
+      end
     end
   end
-  local function add(count: integer, what: string)
-    if count > 0 then
-      losses[#losses + 1] = {
-        level = "warning",
-        group = "Audio and subprojects (a MIDI file holds notes only)",
-        what = string.format("%s: %d %s%s", part.name as string, count, what, count == 1 and "" or "s"),
-        why = "not written, a MIDI file holds notes only",
-        part = part.id as integer,
-      }
-    end
+  if count > 0 then
+    losses[#losses + 1] = {
+      level = "warning",
+      group = "Audio (a MIDI file holds notes only)",
+      what = string.format("%s: %d audio clip%s", voice.name, count, count == 1 and "" or "s"),
+      why = "not written, a MIDI file holds notes only",
+      part = voice.part.id as integer,
+    }
   end
-  add(audio, "audio clip")
-  add(blocks, "block of a subproject")
 end
 
 --- Write a format 1 MIDI file with the tempo map, time signatures, the
@@ -1685,7 +1769,9 @@ end
 --- plays on a channel of its own, and drums on channel 10. It contains
 --- the whole project, `opts.parts` (parts or ids), or only `opts.clips`
 --- (ids), with one track of the file for each part that has notes or
---- moves. `opts.from` and `opts.to` keep the notes and moves
+--- moves. A block of a subproject gives each part inside it,
+--- named after both (`Toll: Bell`), at the time where the song plays it.
+--- `opts.from` and `opts.to` keep the notes and moves
 --- that start in that time, at their place in the song. Each part with
 --- an attribute map gets the keyswitches, controllers and programs that
 --- the map sends its instrument, as `paw.midifile.keyswitched` writes
@@ -1721,17 +1807,22 @@ function M.export(path: string, opts?: M.ExportOptions): integer
   local last: number = 0
   local lost: M.Lost = {times = 0, values = 0, dropped = 0, keys = 0, losses = {}}
   M.last_export = lost
-  local channels, shared = channel_plan(parts, only)
+  local voices: {Voice} = {}
   for _, part in ipairs(parts) do
-    local channel = channels[part.id as integer] or 0
-    local t, ends, played = export_part(part, channel, opts, only, lost)
+    local whole: Place = {path = {}, from = opts.from or -math.huge, to = opts.to or math.huge, only = only}
+    add_voices(voices, part, part.name as string, whole)
+  end
+  local channels, shared = channel_plan(voices)
+  for _, voice in ipairs(voices) do
+    local channel = channels[voice.part.id as integer] or 0
+    local t, ends, played = export_voice(voice, channel, opts.source, lost)
     if #t.notes > 0 or #t.controls > 0 then
       file.tracks[#file.tracks + 1] = t
       notes, last = notes + played, math.max(last, ends)
-      left_out_devices(part, lost.losses)
+      left_out_devices(voice, lost.losses)
     end
     if not only then
-      left_out_clips(part, opts, lost.losses)
+      left_out_audio(voice, lost.losses)
     end
   end
   for _, part in ipairs(shared) do

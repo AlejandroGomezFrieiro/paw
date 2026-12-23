@@ -39,8 +39,12 @@ local record Ctx
   --- A new GUID, from the seed of the export.
   guid: function(): string
   report: Report
-  --- The blocks of subprojects, written as audio.
+  --- The audio that the export renders.
   blocks: interop.Blocks
+  --- Write the parts whose instrument only paw has as audio.
+  bounce: boolean
+  --- The instruments that the report names already.
+  named: {integer: boolean}
   --- How far the write is (`paw.formats`): a share and the part.
   progress: function(share?: number, what?: string)
 end
@@ -233,7 +237,11 @@ local function add_device(chain: Chain, device: integer)
   local d = api.device_get(device)
   local info = chain.types[d.kind]
   if not info or info.format == "builtin" then
-    ctx.report:add("Built-in devices (no REAPER equivalent)", label .. ": " .. d.kind, {part = d.part, device = device})
+    if not ctx.named[device] then
+      ctx.report:add(
+        "Built-in devices (no REAPER equivalent)", label .. ": " .. d.kind, {part = d.part, device = device}
+      )
+    end
     param_lanes(chain, device, false)
     return
   end
@@ -247,11 +255,13 @@ local function add_device(chain: Chain, device: integer)
   else
     -- A failed call gives its error in place of the block.
     local reason = ok and why or tostring(block)
-    ctx.report:add(
-      "Plugins not written",
-      label .. ": " .. d.kind .. " (" .. reason .. ")",
-      {part = d.part, device = device, level = info.category == "instrument" and "error" or nil}
-    )
+    if not ctx.named[device] then
+      ctx.report:add(
+        "Plugins not written",
+        label .. ": " .. d.kind .. " (" .. reason .. ")",
+        {part = d.part, device = device, level = info.category == "instrument" and "error" or nil}
+      )
+    end
     param_lanes(chain, device, false)
   end
 end
@@ -847,17 +857,21 @@ local function parts(root: Node, ctx: Ctx)
   local at = part_layout(list, ctx)
   for i, t in ipairs(list) do
     ctx.progress((i - 1) / #list, string.format("part %d of %d", i, #list))
+    local written = ctx.blocks:part(t, ctx.report, ctx.bounce)
+    if written.instrument then
+      ctx.named[written.instrument] = true
+    end
     local block = root:add(part_block(t, i, ctx, at))
     for _, lane in ipairs(api.lane_list(t.id)) do
       if lane.target == "volume" or lane.target == "pan" then
         block:add(envelope(lane.target == "volume" and "VOLENV2" or "PANENV2", lane, ctx, t.name .. " " .. lane.target))
       end
     end
-    local chain = fx_chain("FXCHAIN", t.id, t, ctx, t.name)
+    local chain = fx_chain("FXCHAIN", t.id, written.part, ctx, t.name)
     if chain then
       block:add(chain)
     end
-    for _, clip in ipairs(api.clip_list(t.id)) do
+    for _, clip in ipairs(written.clips) do
       local item = clip_item(clip, ctx, t.name .. ": " .. (clip.name or "clip"))
       if item then
         block:add(item)
@@ -882,6 +896,8 @@ function M.doc(opts?: interop.Options): Node, Report
     iid = 0,
     guid = guid_maker(opts.seed or (os.time() + math.floor(api.now()))),
     report = reports.new("Not written to " .. (opts.name or "the REAPER project") .. ":"),
+    bounce = opts.bounce,
+    named = {},
     blocks = interop.blocks((opts.dir or ".") .. "/" .. (opts.name or "project.rpp")),
     progress = opts.progress or function() end,
   }

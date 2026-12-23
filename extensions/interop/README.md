@@ -57,6 +57,22 @@ states of the plugins. To keep the audio files outside the file, type
 `:export song.dawproject embed=false`, and the file then refers to the audio
 files where they are.
 
+### How to take the sound of the sampler, utau and the synths of paw along
+
+Another program does not have the paw sampler, utau or the devices that are
+built into paw, so a part that plays them is silent there. The list after an
+export names each such part, with its instrument file when the device has one.
+
+Type `:export song.rpp bounce=true` or `:export song.dawproject bounce=true`.
+paw then renders each of these parts and writes it as one audio clip.
+
+The clip holds the sound after the devices of the part. The fader, the pan, the mute, the
+sends and their automation stay, so you can still mix the part. For a REAPER
+project, the files go in the folder `song-audio` beside it. A DAWproject file
+holds them. Keep the paw project to change the notes.
+
+The export renders the parts one after the other, and paw waits for it.
+
 ### How to edit a `.rpp` file from a script
 
 ```lua
@@ -143,7 +159,7 @@ paw take its files:
 | --- | --- |
 | `:import song.rpp`, `:import song.dawproject` | adds the parts of the file to the project |
 | `:open song.rpp`, `:edit song.rpp`, `:e song.rpp` | replaces the project with the one of the file. `instrument=synth` gives a device of that kind to the MIDI parts of a REAPER project whose instrument stayed behind, so you can hear them |
-| `:export song.rpp`, `:export song.dawproject` | writes the project to the file. `embed=false` refers to the audio files of a DAWproject file and does not copy them into it |
+| `:export song.rpp`, `:export song.dawproject` | writes the project to the file. `embed=false` refers to the audio files of a DAWproject file and does not copy them into it. `bounce=true` writes each part whose instrument only paw has as audio |
 | `:write song.rpp`, `:w song.dawproject` | the same as `:export`. Other files save as before |
 
 After an import or an export, the quickfix list holds each thing that paw

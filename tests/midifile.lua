@@ -707,6 +707,47 @@ test(
 )
 
 test(
+  "a MIDI file has the notes of a subproject where each block plays them, at its own tempo, and the programs",
+  function()
+    start()
+    paw.tempo.set(0, 120)
+    T.keys(":nest.new Toll 1<CR>")
+    local bell = paw.part(paw.scope.parts()[1])
+    api.part_set(bell.id, { name = "Bell" })
+    local clip = bell:add_clip({
+      start = 0,
+      length = 4,
+      notes = { { pitch = 57, start = 1, length = 1 }, { pitch = 59, start = 3, length = 4 } },
+    })
+    api.clip_set_controls(clip.id, { { start = 0, type = "program", program = 14, value = 0 } })
+    T.keys("zw")
+    local block = paw.part("Toll"):clips()[1]
+    api.clip_set(block.id, { start = 8, length = 3.5 })
+    local function bell_of(from, to)
+      local path = T.scratch .. "/toll.mid"
+      smf.export(path, { from = from, to = to })
+      local f = assert(smf.read(path))
+      for _, t in ipairs(f.tracks) do
+        if t.name == "Toll: Bell" then
+          local notes = {}
+          for _, n in ipairs(t.notes) do
+            notes[#notes + 1] = { n.pitch, n.tick / f.ppq, n.length / f.ppq }
+          end
+          return notes, t.controls[1]
+        end
+      end
+    end
+    local notes, program = bell_of()
+    eq(notes, { { 57, 9, 1 }, { 59, 11, 0.5 } }, "the notes at the block, cut at its end")
+    eq({ program.type, program.program, program.tick / 960 }, { "program", 14, 8 }, "the program at the block")
+    eq(#smf.last_export.losses, 0, "nothing of the block is left out")
+    eq(bell_of(10, 12), { { 59, 11, 0.5 } }, "a range takes what starts in it")
+    paw.nest.set_time(block:get().nest, "own", 60)
+    eq(bell_of()[1], { 57, 10, 2 }, "a beat at 60 bpm lasts two of the song at 120")
+  end
+)
+
+test(
   ":export of MIDI takes the range, each=part and each=clip, writes .midi2 as kept, and refuses words of sound",
   function()
     start()

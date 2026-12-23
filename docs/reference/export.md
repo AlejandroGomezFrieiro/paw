@@ -419,8 +419,7 @@ with a key), the marks of the song and the start of each region as
 marker events (a mark of kind `cue` as a cue point, `FF 07`), and one
 part for each part with notes. Each part plays on a channel of its own,
 in the order of the parts, and a drum part plays on channel 10. The quickfix list names what
-the file leaves out: audio clips, blocks of subprojects, devices, and
-what MIDI 1.0 rounds, such as note times and controller values. A
+the file leaves out: audio clips, devices, and what MIDI 1.0 rounds, such as note times and controller values. A
 target that ends in `.midi2` writes one clip as the project keeps it (see
 [MIDI clip files](project-files.md#midi-clip-files)).
 
@@ -452,6 +451,12 @@ target that ends in `.midi2` writes one clip as the project keeps it (see
 - paw replaces a MIDI file in `renders/` without a question. To replace a
   file in another folder, press `y` in the plan or type `:export!`.
 - A muted clip is left out, and so is an audio clip.
+- A block of a subproject writes the notes of the parts inside it, at the
+  time where the song plays them. Each of these parts is a part of the
+  file, named after the block's part and itself: `Toll: Bell`.
+- The program changes of a clip, and those that an attribute map sends, go
+  into the file. A part without one has no program in the file, so another
+  program picks the sound.
 - The message counts the notes, and says what MIDI 1.0 could not keep:
   note times rounded to a tick, controller values rounded to 7 bits, and
   the controller moves of one note (see [Limits](limits.md)).
