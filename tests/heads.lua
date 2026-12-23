@@ -1659,6 +1659,36 @@ test("on a dense song, a head shows off switches and default values only on the 
   expect_screen("dense_187", 187, 56)
 end)
 
+test("on a row of one line, a long name takes the columns that show nothing, and a press on it selects", function()
+  T.start()
+  paw.opt.part_height = 1
+  local first = paw.add_part({ name = "Oboe" })
+  local names = { "Violins I solo", "Violins II loud", "Violins III armed" }
+  local parts = {}
+  for i, name in ipairs(names) do
+    parts[i] = paw.add_part({ name = name })
+  end
+  parts[2].volume, parts[3].armed = -6, true
+  paw.cursor.set_part(first)
+  paw.flush()
+  local rows = {}
+  for line in T.screen(120, 20):gmatch("[^\n]+") do
+    rows[#rows + 1] = line
+  end
+  local function row_of(text)
+    for y, line in ipairs(rows) do
+      local x = line:find(text, 1, true)
+      if x then return y - 1, paw.api.str_width(line:sub(1, x - 1)), line end
+    end
+  end
+  local y, x = row_of("Violins I solo")
+  eq(y ~= nil, true, "the whole name shows on a row with nothing after it: " .. table.concat(rows, "\n"))
+  eq(select(3, row_of("-6.0")):find("Violins II loud", 1, true), nil, "a volume that shows keeps its columns")
+  T.click(x + 12, y)
+  eq(paw.cursor.part_id(), parts[1].id, "a press on the end of the name goes to the part")
+  eq(parts[1].mute or parts[1].solo or parts[1].armed or false, false, "and switches nothing")
+end)
+
 --- The colours of each cell of a frame of `width` by `height`, as the
 --- `Debug` text of their foreground and background.
 local function cell_colours(width, height)

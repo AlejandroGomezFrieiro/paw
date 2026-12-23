@@ -321,6 +321,7 @@ struct Head<'a> {
     meter: Option<Rect>,
     input: Option<Rect>,
     name_at: Option<i32>,
+    name_end: i32,
 }
 
 impl Head<'_> {
@@ -430,7 +431,9 @@ impl Head<'_> {
     }
 
     /// `ctx:line`: the pieces of the left from the margin, the pieces of
-    /// the right from the right edge, the last column blank.
+    /// the right from the right edge, the last column blank. A piece of the
+    /// right that draws nothing keeps its columns, and the last piece of
+    /// the left can run over them.
     fn line(&mut self, canvas: &mut Canvas, y: i32, left: &[Piece], right: &[Piece]) -> Result<(), Decline> {
         if y < 0 || y >= self.height {
             return Ok(());
@@ -447,11 +450,16 @@ impl Head<'_> {
             };
         }
         let mut edge = self.width - 1;
+        let mut free = edge;
+        let first = self.hits.len();
         for piece in right.iter().rev() {
             let n = self.width_of(*piece);
             let used = self.piece(canvas, *piece, edge - n, y, n)?;
             if used > 0 {
                 edge -= used + 1;
+                free = edge;
+            } else if n > 0 {
+                edge -= n + 1;
             }
         }
         let mut x = i32::from(!left.first().is_some_and(|p| p.edge()));
@@ -463,7 +471,13 @@ impl Head<'_> {
                 }
             } else {
                 self.shown |= piece.shows_flags();
-                self.draw(canvas, *piece, x, y, (edge - x).max(1))?;
+                let own = self.hits.split_off(first);
+                self.name_end = 0;
+                self.draw(canvas, *piece, x, y, (free - x).max(1))?;
+                let end = self.name_end;
+                let of_name = self.hits.split_off(first);
+                self.hits.extend(own.into_iter().filter(|hit| hit.rect.x >= end));
+                self.hits.extend(of_name);
             }
         }
         Ok(())
@@ -504,11 +518,13 @@ impl Head<'_> {
             Piece::Name => {
                 let name = if text_width(&facts.name) > w { fit(&facts.name, w, &look.ellipsis) } else { facts.name.clone() };
                 let mut shown = w;
+                self.name_end = x + text_width(&name);
                 if let Some(KindShown::Absent(kind)) = &facts.kind {
                     let rest = w - text_width(&name) - 1;
                     if rest >= 4 {
                         canvas.text(area, x + w - rest, y, &fit(kind, rest, &look.ellipsis), "Dim");
                         shown = w - rest - 1;
+                        self.name_end = x + w;
                     }
                 }
                 let style = if self.selected { "PartNameSel" } else { "PartName" };
@@ -525,9 +541,10 @@ impl Head<'_> {
             }
             Piece::Volume => {
                 let volume = db_text(facts.volume);
-                if self.shows(volume != DEFAULT_VOLUME) {
-                    canvas.text(area, x, y, &volume, "PartInfo");
+                if !self.shows(volume != DEFAULT_VOLUME) {
+                    return Ok(0);
                 }
+                canvas.text(area, x, y, &volume, "PartInfo");
                 len(&volume)
             }
             Piece::Automation => self.automation(canvas, x, y),
@@ -538,18 +555,20 @@ impl Head<'_> {
             }
             Piece::Chips => {
                 let (list, gap) = (self.chips(), self.chip_gap());
+                let mut drawn = false;
                 for (i, flag) in list.iter().enumerate() {
                     let (on, some) = self.on(*flag);
                     let style = if on { flag.style() } else { "FlagOff" };
                     let cx = x + cast::column(i) * (1 + gap);
                     let letter = if some { flag.letter().to_lowercase() } else { flag.letter().to_owned() };
                     if self.shows(on) {
+                        drawn = true;
                         canvas.text(area.sub(cx, y, 1, 1), 0, 0, &letter, style);
                     }
                     self.hit(cx, y, 1, (*flag).into());
                 }
                 let n = cast::column(list.len());
-                if n > 0 { n + gap * (n - 1) } else { 0 }
+                if drawn { n + gap * (n - 1) } else { 0 }
             }
             Piece::InputButton => {
                 let lit = facts.input == Inputs::Audio;
@@ -742,6 +761,7 @@ impl HeadPaint<'_> {
             meter: None,
             input: None,
             name_at: None,
+            name_end: 0,
         };
         head.render(&mut canvas)?;
         let lit: Vec<Flag> = Flag::ALL.into_iter().filter(|flag| flag.of(self.facts.flags) && !head.shown).collect();

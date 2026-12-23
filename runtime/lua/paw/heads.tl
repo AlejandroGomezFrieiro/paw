@@ -528,7 +528,9 @@ local Ctx_mt: metatable<Ctx> = {__index = Ctx}
 
 local function new_ctx(buf: Buf, width: integer, height: integer, from?: Ctx): Ctx
   local ctx: Ctx = setmetatable(
-    {buf = buf, width = width, height = height, ox = 0, oy = 0, shown = {}, hits = {}, mark_at = 0} as Ctx, Ctx_mt
+    {buf = buf, width = width, height = height, ox = 0, oy = 0, shown = {}, hits = {}, mark_at = 0, name_end = 0}
+      as Ctx,
+    Ctx_mt
   )
   if from then
     ctx.class, ctx.subject, ctx.part, ctx.lane = from.class, from.subject, from.part, from.lane
@@ -603,13 +605,21 @@ function Ctx:line(y: integer, left: {string}, right: {string})
     table.remove(list, at)
   end
   -- The right side from the right edge, a gap before each piece. The last
-  -- column stays blank, before the rule.
+  -- column stays blank, before the rule. A piece that draws nothing keeps
+  -- its columns, so that the others stand in line down the rows, and the
+  -- last piece of the left can run over them (`free`).
   local edge = self.width - 1
+  local free = edge
+  local hits = self.root.hits
+  local first = #hits + 1
   for i = #R, 1, -1 do
     local n = width_of(self, R[i])
     local used = self:piece(R[i].name, edge - n, y, n)
     if used > 0 then
       edge = edge - used - 1
+      free = edge
+    elseif n > 0 then
+      edge = edge - n - 1
     end
   end
   -- The left side, a gap after each piece; the last gets what is left.
@@ -624,7 +634,15 @@ function Ctx:line(y: integer, left: {string}, right: {string})
       for _, flag in ipairs(p.flags or {}) do
         self.root.shown[flag] = true
       end
-      p.draw(self, x, y, math.max(1, edge - x))
+      -- A press on the name is on the name, not on a switch that it covers.
+      local last = #hits
+      self.name_end = 0
+      p.draw(self, x, y, math.max(1, free - x))
+      for h = last, first, -1 do
+        if hits[h].x - self.ox < self.name_end and hits[h].y - self.oy == y then
+          table.remove(hits, h)
+        end
+      end
     end
   end
 end
