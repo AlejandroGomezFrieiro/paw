@@ -54,8 +54,8 @@ pub(super) struct World {
 // SAFETY: The World holds the lilv world and node pointers, made once and never freed. lilv is
 // not thread safe, and nothing here makes it so: these impls only let the static `WORLD` hold
 // it. The convention that makes them sound is that `world_in()` and `world()`, the only ways to
-// the World, are called on the main thread only (the thread that called `crate::register`, or the
-// one thread of a helper process); the audio thread never calls them. They check this in debug
+// the World, are called on the main thread only (the thread that
+// `crate::name_main_thread` named); the audio thread never calls them. They check this in debug
 // builds.
 unsafe impl Send for World {}
 // SAFETY: See `Send`: the World is reached through `world_in()` and `world()` on the main thread

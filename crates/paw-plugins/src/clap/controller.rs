@@ -487,3 +487,51 @@ unsafe extern "C" fn call_write(out: *mut c_void, data: *const u8, size: usize) 
     // (checked above) and the plugin owns it for `size` bytes.
     unsafe { (*(out as *mut Vec<u8>)).extend_from_slice(std::slice::from_raw_parts(data, size)) };
 }
+
+#[cfg(test)]
+mod tests {
+    use paw_engine::{Device, DeviceInfo, EventBuf, Io, ProcessCtx};
+
+    use super::super::device::ClapDevice;
+    use super::super::factory::ClapFactory;
+    use super::*;
+    use crate::window::WindowEvent::{self, Entered, Used};
+
+    fn run_block(device: &mut ClapDevice) {
+        let (mut left, mut right) = ([0.0; 64], [0.0; 64]);
+        let mut events = EventBuf::with_capacity(4);
+        let mut io = Io { left: &mut left, right: &mut right, events: &mut events, sidechain: None, outputs: &mut [] };
+        device.process(&ProcessCtx::at(48000.0, 120.0, 4, 4, false), &mut io);
+    }
+
+    #[test]
+    fn a_use_of_the_window_marks_the_state_unless_the_plugin_told_an_edit() {
+        crate::name_main_thread();
+        let (_dir, path) = crate::tests::stub();
+        let factory = ClapFactory {
+            info: DeviceInfo::builtin("clap:dev.paw.stub", "Stub", paw_engine::Category::Instrument, Vec::new()),
+            id: c"dev.paw.stub".into(),
+            path,
+            libraries: Arc::from([]),
+        };
+        type Row<'a> = (&'a str, &'a [WindowEvent], Option<&'a [u8]>, bool);
+        let rows: [Row<'_>; 4] = [
+            ("the pointer comes in", &[Entered], None, false),
+            ("a use that the plugin told nothing of", &[Entered, Used], None, true),
+            ("a use with an edit told", &[Entered, Used], Some(b"9"), false),
+            ("an edit with no use", &[Entered], Some(b"8"), false),
+        ];
+        for (row, events, edit, marks) in rows {
+            let (mut device, mut controller) = factory.halves(48000.0, 64).unwrap();
+            run_block(&mut device);
+            controller.take_changes();
+            controller.take_events(events);
+            if let Some(value) = edit {
+                controller.call("stub.move", value).unwrap();
+                run_block(&mut device);
+            }
+            assert_eq!(controller.take_changes().iter().any(|change| change.edit), edit.is_some(), "{row}: the edit");
+            assert_eq!([controller.take_dirty(), controller.take_dirty()], [marks, false], "{row}");
+        }
+    }
+}

@@ -16,7 +16,7 @@ use clack_host::prelude::{
 use clack_host::utils::Cookie;
 use paw_engine::ParamInfo;
 
-use super::host::{HostFlags, PawHost};
+use super::host::{HostFlags, PawHost, as_audio_thread};
 use super::library::Library;
 
 /// The plugin instance and what both halves need to reach it.
@@ -111,7 +111,8 @@ impl Shared {
     /// plugin may not be deactivated while it processes.
     pub(super) fn deactivate(&self, run: &mut Option<PluginAudioProcessor<PawHost>>) {
         if let Some(processor) = run.take() {
-            self.instance.borrow_mut().deactivate(processor.into_stopped());
+            let stopped = as_audio_thread(|| processor.into_stopped());
+            self.instance.borrow_mut().deactivate(stopped);
         }
     }
 }
@@ -122,7 +123,8 @@ impl Drop for Shared {
     fn drop(&mut self) {
         let run = self.run.get_mut().unwrap_or_else(|e| e.into_inner());
         if let Some(processor) = run.take() {
-            self.instance.get_mut().deactivate(processor.into_stopped());
+            let stopped = as_audio_thread(|| processor.into_stopped());
+            self.instance.get_mut().deactivate(stopped);
         }
     }
 }

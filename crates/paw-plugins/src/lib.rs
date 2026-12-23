@@ -34,29 +34,37 @@ pub(crate) use cache::{Cache, Lv2Cache};
 pub(crate) use source::PluginSource;
 pub use window::repair_display_env;
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::OnceLock;
-use std::thread::ThreadId;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::UNIX_EPOCH;
 
 use paw_engine::{Category, DeviceFormat, DeviceInfo, Event, Registry};
 use paw_types::EventKind;
 use serde::{Deserialize, Serialize};
 
-static MAIN_THREAD: OnceLock<ThreadId> = OnceLock::new();
-
-/// Name the caller's thread as the main thread of this process, once. Each
-/// process that makes a plugin does so first: a plugin asks the host which
-/// thread it is on, and Surge XT drops each change of its window when the
-/// answer is not the main thread.
-pub(crate) fn name_main_thread() {
-    MAIN_THREAD.get_or_init(|| std::thread::current().id());
+thread_local! {
+    /// This thread is a main thread of plugins.
+    static MAIN_THREAD: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Whether the caller is on the thread that [`name_main_thread`] named.
+/// Some thread of this process called [`name_main_thread`].
+static NAMED: AtomicBool = AtomicBool::new(false);
+
+/// Name the caller's thread as the main thread of the plugins that it
+/// makes. Each process that makes a plugin does so first: a plugin asks the
+/// host which thread it is on, and Surge XT drops each change of its window
+/// when the answer is not the main thread. paw and its helpers name one
+/// thread each. The tests of one process name one each, for its own plugins.
+pub(crate) fn name_main_thread() {
+    MAIN_THREAD.with(|main| main.set(true));
+    NAMED.store(true, Relaxed);
+}
+
+/// Whether the caller is on a thread that [`name_main_thread`] named.
 pub(crate) fn is_main_thread() -> bool {
-    MAIN_THREAD.get() == Some(&std::thread::current().id())
+    MAIN_THREAD.with(Cell::get)
 }
 
 /// In a debug build, panic when a call that only the main thread may make
@@ -65,9 +73,7 @@ pub(crate) fn is_main_thread() -> bool {
 #[inline]
 pub(crate) fn debug_assert_main_thread() {
     debug_assert!(
-        MAIN_THREAD
-            .get()
-            .is_none_or(|main| *main == std::thread::current().id()),
+        is_main_thread() || !NAMED.load(Relaxed),
         "a call that only the main thread may make came from another thread"
     );
 }

@@ -50,8 +50,20 @@ impl DeviceFactory for ClapFactory {
         &self.info
     }
 
-    #[expect(clippy::too_many_lines, reason = "a sequence of steps in one place; the split into named steps is open work")]
     fn create(&self, sample_rate: f32, max_block: usize) -> Result<Instance> {
+        let (device, controller) = self.halves(sample_rate, max_block)?;
+        Ok(Instance {
+            device: Box::new(device),
+            controller: Some(Box::new(controller)),
+        })
+    }
+}
+
+impl ClapFactory {
+    /// A new instance: its half for the audio thread and its half for the
+    /// main thread.
+    #[expect(clippy::too_many_lines, reason = "a sequence of steps in one place; the split into named steps is open work")]
+    pub(super) fn halves(&self, sample_rate: f32, max_block: usize) -> Result<(ClapDevice, ClapController)> {
         let library = load(&self.path, &self.libraries)?;
         let flags = Arc::new(HostFlags::new());
         let host = HostInfo::new("paw", "paw", "", "0.1.0")?;
@@ -168,10 +180,7 @@ impl DeviceFactory for ClapFactory {
         // What it starts with is a state too: its first words of its
         // values are no edit.
         controller.given_state();
-        Ok(Instance {
-            device: Box::new(device),
-            controller: Some(Box::new(controller)),
-        })
+        Ok((device, controller))
     }
 }
 

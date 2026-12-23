@@ -55,32 +55,24 @@ impl ClapController {
             window.resize(width, height);
         }
         let events = editor.as_mut().map(HostWindow::events).unwrap_or_default();
-        let mut resized = None;
-        for event in events {
-            match event {
-                WindowEvent::Closed => close = true,
-                WindowEvent::Entered => self.visit.enter(),
-                WindowEvent::Used => self.visit.mark_used(),
-                WindowEvent::Resized(width, height) => {
-                    // Let the plugin round the size to one it can draw, then
-                    // make the window agree with what it settled on.
-                    let asked = GuiSize { width, height };
-                    let size = shared.on_main(|plugin| {
-                        if gui.can_resize(plugin) {
-                            let size = gui.adjust_size(plugin, asked).unwrap_or(asked);
-                            let _ = gui.set_size(plugin, size);
-                            size
-                        } else {
-                            gui.get_size(plugin).unwrap_or(asked)
-                        }
-                    });
-                    resized = Some((size.width, size.height));
+        close |= events.contains(&WindowEvent::Closed);
+        if let Some(asked) = self.take_events(&events)
+            && let Some(Some(window)) = self.editor.as_mut()
+        {
+            // Let the plugin round the size to one it can draw, then
+            // make the window agree with what it settled on.
+            let size = self.shared.on_main(|plugin| {
+                if gui.can_resize(plugin) {
+                    let size = gui.adjust_size(plugin, asked).unwrap_or(asked);
+                    let _ = gui.set_size(plugin, size);
+                    size
+                } else {
+                    gui.get_size(plugin).unwrap_or(asked)
                 }
-            }
+            });
+            window.resize(size.width, size.height);
         }
-        if let (Some(window), Some((width, height))) = (editor.as_mut(), resized) {
-            window.resize(width, height);
-        }
+        let shared = &self.shared;
         // Timers and file descriptors drive the plugin's own event handling.
         let (due, ready) = {
             let mut watches = shared.flags.watches.lock().expect("a thread panicked while it held the lock");
@@ -101,6 +93,21 @@ impl ClapController {
         if close {
             self.close_window();
         }
+    }
+
+    /// Follow the person in the editor by what its window told, and give the
+    /// last size that the window got.
+    pub(super) fn take_events(&mut self, events: &[WindowEvent]) -> Option<GuiSize> {
+        let mut resized = None;
+        for event in events {
+            match *event {
+                WindowEvent::Closed => {}
+                WindowEvent::Entered => self.visit.enter(),
+                WindowEvent::Used => self.visit.mark_used(),
+                WindowEvent::Resized(width, height) => resized = Some(GuiSize { width, height }),
+            }
+        }
+        resized
     }
 
     /// Open the plugin's editor, in one of our windows or in its own.
