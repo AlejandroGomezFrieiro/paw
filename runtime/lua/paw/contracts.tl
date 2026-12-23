@@ -750,7 +750,8 @@ local record contracts
   end
 
   --- The state of the curve editor in a window. `tick` is the cursor, a
-  --- tick of the song (`paw.timegrid`). `left` and `zoom` are the time
+  --- tick of the song (`paw.timegrid`): that of `paw.cursor` in a window of
+  --- the curve, that of the roll in a lane of the roll. `left` and `zoom` are the time
   --- axis, in beats of the song. `grid` is the setting of the grid of the
   --- window (as `paw.opt.grid`, nil for that option), and `density` the
   --- density of its "auto" (nil for `paw.opt.grid_density`). `value` is
@@ -886,6 +887,10 @@ local record contracts
     operator_shown: function(self: View): boolean
     --- Gets the keys that have no mapping. True when it took the key.
     on_key: function(self: View, key: string): boolean
+    --- Whether `on_key` takes the Alt key `key`, such as `<A-d>`. An Alt
+    --- key that no mapping and no view takes is `<Esc>` and the key: a
+    --- terminal sends the two typed fast as one.
+    takes_alt: function(self: View, key: string): boolean
     on_mouse: function(self: View, e: MouseEvent): boolean
     --- A press on the box `id` of the surface of the view, or a move of a
     --- drag after it (no `id` off the boxes). The kernel puts the cursor on
@@ -907,6 +912,10 @@ local record contracts
     --- the place of its cursor (`cur 29.1.00`), else the place of the
     --- playhead.
     timed: boolean
+    --- The view is a list or a page to read, and not a place where the
+    --- user edits music: when a project opens, it gives the keyboard to
+    --- another view. A function gives it for one window.
+    is_list: boolean | function(win: Window): boolean
     status: function(self: View, ctx?: StatusContext): string | {Piece}
     describe: function(self: View): Description
     --- The screen cell of the cursor at the last draw, or nil. `K`
@@ -1224,12 +1233,17 @@ local record contracts
     create: function(target: string, buf: LayoutBuffer): {string: string | number | boolean}, string
     render: function(win: Window, buf: Buf, ctx?: RenderContext)
     on_key: function(win: Window, key: string): boolean
+    --- Whether `on_key` takes the Alt key `key` (see `View.takes_alt`).
+    takes_alt: function(win: Window, key: string): boolean
     on_mouse: function(win: Window, e: MouseEvent): boolean
     title: function(buf: LayoutBuffer): string
     bufname: function(target: string, buf: LayoutBuffer): string
     options: {string: string | number | boolean}
     listed: boolean
     modal: boolean
+    --- As `is_list` of a view: when a project opens, a window of the type
+    --- gives the keyboard to another view.
+    is_list: boolean | function(win: Window): boolean
     delete: function(buf: LayoutBuffer)
     alive: function(buf: LayoutBuffer): boolean
     time: TimeAxis
@@ -2031,7 +2045,8 @@ local record contracts
 
   --- What an insert key made. `what` is a word (`clip`, `mark`,
   --- `region`, `point`, or the kind's own) and `id` its id. The cursor
-  --- steps on by `length` beats (a grid step when nil). `remove` takes it
+  --- goes on by `length` beats. When it is nil, the cursor stays, and the
+  --- same key again inserts one grid step later. `remove` takes the item
   --- back (`<BS>`). `text` says what it is, in the message.
   record InsertedItem
     what: string

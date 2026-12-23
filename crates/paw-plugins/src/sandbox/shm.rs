@@ -146,6 +146,11 @@ pub(super) struct ChangeSlot {
     /// [`ChangeSlot::EDIT`] and [`ChangeSlot::GESTURE`].
     pub(super) flags: u32,
     pub(super) value: f64,
+    /// The value that the helper knew before this one
+    /// ([`Change::before`](paw_engine::device::Change::before)), or NaN.
+    /// The echo of a state can come in the ring before the edit that it
+    /// already holds: the DAW's own last value is then the edit's.
+    pub(super) before: f64,
 }
 
 impl ChangeSlot {

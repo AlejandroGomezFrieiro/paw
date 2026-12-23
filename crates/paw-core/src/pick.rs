@@ -197,7 +197,7 @@ impl PickKey {
             "<S-Tab>" if multi => Self::Mark(-1),
             "<C-a>" if multi => Self::MarkAll,
             "<C-u>" => Self::Clear,
-            "<C-w>" => Self::DeleteWord,
+            "<C-w>" | "<A-BS>" => Self::DeleteWord,
             "<BS>" | "<C-h>" => Self::DeleteChar,
             "<Space>" => Self::Type(" ".into()),
             "<lt>" => Self::Type("<".into()),

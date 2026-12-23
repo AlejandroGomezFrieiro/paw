@@ -581,6 +581,7 @@ end
 --- opened in a window (`paw.ui.edit`) gives the window back to what it
 --- showed before.
 function M.hide(name: string)
+  L.unmaximize()
   local node = bar(name)
   local edited = L.find(M.layout, name, true)
   if edited and L.leave_editor(edited) then
@@ -602,6 +603,7 @@ end
 
 --- Show the view `name` in its window, or hide it if it shows now.
 function M.toggle(name: string)
+  L.unmaximize()
   local win = L.find(M.layout, name)
   if win and not win.hidden and L.leave_editor(win) then
     api.ui_redraw()

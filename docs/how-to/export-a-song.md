@@ -9,8 +9,8 @@ share. Each word of the command is in [Export](../reference/export.md).
 2. Type `:export`. paw renders the song to a WAV file with the name of the
    project, in the folder `renders` of the project: `song/renders/song.wav`.
 3. Wait for the message that gives the length and the peak of the file.
-   The status line shows the progress, and you can press `Esc` to stop the
-   export.
+   The status line shows the progress. To stop the export, press `Esc` and
+   then `y`.
 
 The file starts at the start of the song. It ends two seconds after the
 last clip, so that the tail of reverbs and delays is in the file.

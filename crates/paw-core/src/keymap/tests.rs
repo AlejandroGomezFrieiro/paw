@@ -170,7 +170,7 @@ fn left(map: &mut Keymap) -> Left {
 
 #[test]
 fn a_key_goes_to_the_kernel_or_to_lua_by_the_keys_that_wait() {
-    let cases: [Case; 11] = [
+    let cases: [Case; 12] = [
         ("a motion runs", &["j"], &["run Down None after []"], None),
         ("a count goes with the action", &["1", "2", "j"], &["wait", "wait", "run Down Some(12) after []"], None),
         ("a first 0 is a key, not a count", &["0"], &["lua"], None),
@@ -186,6 +186,7 @@ fn a_key_goes_to_the_kernel_or_to_lua_by_the_keys_that_wait() {
         ("an edit runs with its count", &["2", "p"], &["wait", "edit Paste Some(2) after [\"2\", \"p\"]"], None),
         ("a built-in text object gives the region", &["d", "i", "c"], &["wait", "wait", "operator 4 on Clip None after [\"d\", \"i\", \"c\"]"], None),
         ("a register name that is not one waits for nothing", &["\"", "!"], &["wait", "drop"], None),
+        ("an Alt key in place of the name of a macro is for Lua", &["q", "<A-:>"], &["wait", "lua"], Some((keys("q"), None, Some(500.0)))),
         (
             "a key with no binding after a wait leaves the keys for Lua",
             &["g", "q"],

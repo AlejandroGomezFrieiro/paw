@@ -6,7 +6,7 @@ local api = paw.api
 local S = require("sections")
 local ui = require("sections.ui")
 
-local view = { title = "Sections", modal = true, sel = 1, scroll = 0, shown = 0 }
+local view = { title = "Sections", modal = true, is_list = true, sel = 1, scroll = 0, shown = 0 }
 
 local function rows() return S.list() end
 

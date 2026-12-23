@@ -1335,9 +1335,8 @@ local function open(part?: integer)
       win.alt.edit = true
     end
     if #paw.layout.windows() > 1 then
-      if not paw.layout.maximize() then
-        paw.layout.maximize()
-      end
+      paw.layout.unmaximize()
+      paw.layout.maximize()
       view.zoomed = true
     end
   end
@@ -1354,7 +1353,7 @@ end
 function view:on_hide()
   if self.zoomed then
     self.zoomed = false
-    paw.layout.maximize()
+    paw.layout.unmaximize()
   end
   self.mode = nil
 end

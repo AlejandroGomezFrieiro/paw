@@ -238,6 +238,13 @@ pub(crate) enum Fed {
 
 const ESCAPES: [&str; 2] = ["<Esc>", "<C-c>"];
 
+/// True for a key typed with Alt, such as `<A-:>` or `<C-A-x>`. When
+/// nothing takes it, Lua types it as `<Esc>` and the key (`M.dispatch` in
+/// paw/keymap.tl), as a terminal sends the two typed fast as one.
+pub(crate) fn has_alt(key: &str) -> bool {
+    key.strip_prefix('<').is_some_and(|key| key.strip_prefix("C-").unwrap_or(key).starts_with("A-"))
+}
+
 /// True for a key that names a register after `"`: a letter, a digit,
 /// `_` or `"`.
 fn names_register(key: &str) -> bool {
@@ -442,6 +449,25 @@ struct Key<'a> {
     scopes: &'a [&'a str],
 }
 
+/// What the kernel does with `typed` when `typing` waits for the name of a
+/// register. An Alt key names none: Lua types it as `<Esc>` and the key.
+fn name(typing: &mut Typing, native: &Native, typed: Typed, draws_all: bool) -> Fed {
+    let Typed { key, now, .. } = typed;
+    if has_alt(key) {
+        return Fed::Lua;
+    }
+    if let Some(naming) = &typing.naming {
+        return Fed::Register { command: naming.command, binding: Rc::clone(&naming.binding), name: Some(key.to_owned()) };
+    }
+    if !names_register(key) {
+        *typing = Typing::default();
+        return Fed::Dropped { draws_all };
+    }
+    typing.naming_register = false;
+    typing.register = Some(key.to_owned());
+    Fed::Waits { hint: start_hint(typing, now, native.hint_delay), draws_all }
+}
+
 /// What the kernel does with `key` after the keys of `typing`, in the view
 /// that `native` describes.
 fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -> Fed {
@@ -455,17 +481,8 @@ fn step(typing: &mut Typing, native: &Native, bindings: &Bindings, typed: Key) -
         *typing = Typing::default();
         return Fed::Dropped { draws_all };
     }
-    if typing.naming_register {
-        typing.naming_register = false;
-        if !names_register(key) {
-            *typing = Typing::default();
-            return Fed::Dropped { draws_all };
-        }
-        typing.register = Some(key.to_owned());
-        return Fed::Waits { hint: start_hint(typing, now, native.hint_delay), draws_all };
-    }
-    if let Some(naming) = &typing.naming {
-        return Fed::Register { command: naming.command, binding: Rc::clone(&naming.binding), name: Some(key.to_owned()) };
+    if typing.naming_register || typing.naming.is_some() {
+        return name(typing, native, typed.typed, draws_all);
     }
     if typing.keys.is_empty() {
         if let Some(digit) = count_digit(key, typing.count.is_some()) {

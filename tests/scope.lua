@@ -654,6 +654,25 @@ test("scope_rest=frozen plays the rest from files rendered in the background", f
   reset()
 end)
 
+test("<Esc> leaves the files that scope_rest=frozen renders alone, with no question", function()
+  start()
+  orchestra()
+  local held = true
+  paw.render.provide("test", {
+    pending = function() return held and { { what = "Pad: 1 phrase", state = "working" } } or {} end,
+  })
+  T.after(function() paw.render.provide("test", nil) end)
+  paw.scope.narrow("Strings")
+  paw.opt.scope_rest = "frozen"
+  T.advance_until(function() return paw.render.status() ~= nil end, "the first render of the rest", 60000)
+  T.input("<Esc>")
+  eq(paw.ui.prompt(), nil, "no question")
+  held = false
+  T.advance_until(function() return #paw.scope.held() == 2 end, "the rest to be frozen", 60000)
+  paw.scope.widen()
+  reset()
+end)
+
 test("the engine lets go of a held part that is gone, and another project holds none", function()
   fresh()
   local file = T.scratch .. "/held.wav"

@@ -216,13 +216,29 @@ starts each file, a message names it, with the time that the export still
 needs at the speed of the files before it, for example `exporting 3 of 12:
 renders/stems/Bass.wav, about 4:10 left · <Esc> asks to stop`.
 
-`Esc` in normal mode asks before it stops an export of many files, for
-example `3 of 12 files are written, and they stay. Stop the export? y
-stops it, n lets it go on`. One key answers it, as each question of paw:
-`y` stops the whole queue, and the files that were written stay. `n` or
-`Esc` lets the export go on. Another key closes the question and then does
-its own work.
-An export of one file stops at once, and so does `:export.cancel`.
+`Esc` in normal mode asks before it stops an export, so a hand that types
+`Esc` before each command loses no render. For an export of one file, the
+question is `Stop the export of renders/mix.wav? y stops it with no file
+written, n lets it go on`. For an export of many files, it is `3 of 12
+files are written, and they stay. Stop the export? y stops it, n lets it
+go on`.
+
+One key answers it, as each question of paw: `y` stops the whole
+queue, and the files that were written stay. `n` or `Esc` lets the export
+go on. Another key closes the question and then does its own work, so
+`:` opens the command line. A `y` that you type before the question shows, as in
+a fast `Esc` `y` `y`, stops nothing. When you type other keys so fast after `Esc`
+that the question does not show, a message says that the export goes on.
+
+`:export.cancel` stops the export at once, with no question. A render that
+a script starts with `paw.render(path, { background = true })` asks in the
+same way, and `:export.cancel` stops it too. With more than one of these
+renders, the question is about all of them, and `y` stops each one that still
+runs or waits.
+
+`Esc` does not ask about a render that paw makes for itself, and does not stop
+it. Examples are a freeze, which `:unfreeze` stops, and the files of
+`paw.opt.scope_rest = "frozen"`.
 
 The message at the end also counts what the files leave out, and the
 quickfix list `what <file> leaves out` holds each of them, the errors
@@ -341,7 +357,8 @@ the format.
 
 - The render runs on a thread of its own, and the status line shows its
   progress while it runs. A message tells when the export is complete.
-- `Esc` in normal mode, or `:export.cancel`, stops the render.
+- `Esc` in normal mode asks before it stops the render, and
+  `:export.cancel` stops it at once.
 - The render plays a copy of the project made when it starts, so an edit
   during the render changes the project and not the file.
 - paw writes the file as `.mix.flac.part` next to the target and gives it
@@ -418,8 +435,8 @@ installed.
   file, and paw gives the file its name when it is complete. paw removes
   the WAV after the encode, even when the encode fails or you cancel it.
 - The encode runs on the thread of the render. The status line shows
-  that it encodes (the graphical window shows "Encoding"). `Esc` or
-  `:export.cancel` also stops `ffmpeg`.
+  that it encodes (the graphical window shows "Encoding"). `y` to the
+  question of `Esc`, or `:export.cancel`, also stops `ffmpeg`.
 - Opus holds only 48 kHz and the lower usual rates, so `ffmpeg` converts to
   48 kHz, and it also converts MP3 above 48 kHz to 48 kHz.
 - `ffmpeg` is the program on the PATH. `paw.opt.ffmpeg = "/path/to/ffmpeg"`
@@ -719,7 +736,9 @@ Each point holds all the points before it.
 
 - It waits for the file, and returns `{ path, frames, seconds,
   sample_rate, peak, gain, loudness, format, bits, channels, ... }`.
-- With `background = true`, it returns immediately and events follow.
+- With `background = true`, it returns immediately and events follow. Add
+  `internal = true` for a render that the user did not ask for, so that `Esc`
+  leaves it alone.
 
 | Event | Contents |
 | --- | --- |

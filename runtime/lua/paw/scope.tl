@@ -1689,7 +1689,9 @@ local function render_part(id: integer)
   made = made + 1
   local path = string.format("%s/%d-%d-%d.wav", held_dir(), api.env().pid, id, made)
   pending[path] = {id = id, gen = gen_of(id)}
-  local ok, err = pcall(paw.render.render, path, paw.freeze.render_opts(id, {background = true})) as (boolean, string)
+  local opts = paw.freeze.render_opts(id, {background = true})
+  opts.internal = true
+  local ok, err = pcall(paw.render.render, path, opts) as (boolean, string)
   if not ok then
     pending[path] = nil
     paw.notify("could not freeze " .. name_of(id) .. " for the scope: " .. tostring(err), "warn")

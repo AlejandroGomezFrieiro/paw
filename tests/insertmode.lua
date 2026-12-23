@@ -110,6 +110,79 @@ T.test("insert mode: r makes a region and ' a mark at the cursor", function()
   eq(marks[1].beat, 8, "the mark where the region ends")
 end)
 
+T.test(
+  "insert mode: an item with no length leaves the cursor on it, and a count of them goes on by the grid",
+  function()
+    for _, row in ipairs({
+      { "ia<Esc>", 4, "4", "one point" },
+      { "ia<CR>", 4, "4", "one point, then Enter" },
+      { "i3a<Esc>", 6, "4 5 6", "three points" },
+      { "i3a<BS><Esc>", 6, "4 5", "Backspace takes the last one back, where it was" },
+      { "ia<Right>a<Esc>", 5, "4 5", "an arrow goes on" },
+      { "iaa<Esc>", 5, "4 5", "the same key again goes on by a grid step" },
+      { "iaa<BS><Esc>", 5, "4", "Backspace takes back the second one alone" },
+      { "iaa<BS><BS><Esc>", 4, "", "and then the first" },
+    }) do
+      local part = part_at(4)
+      keys(row[1])
+      local at = {}
+      for i, point in ipairs(part:automate("volume"):points()) do
+        at[i] = string.format("%g", point[1])
+      end
+      eq(table.concat(at, " "), row[3], row[4])
+      eq(paw.cursor.beat, row[2], row[4] .. ": the cursor")
+    end
+    local first = part_at(4)
+    local second = paw.add_part({ name = "Bass" })
+    keys("ia<Down>a<Esc>")
+    eq(
+      first:automate("volume"):points()[1][1] .. " " .. second:automate("volume"):points()[1][1],
+      "4 4",
+      "a point on each part, at one time"
+    )
+    part_at(4)
+    keys("i'<Esc>")
+    eq(paw.marks.list()[1].beat .. " " .. paw.cursor.beat, "4 4", "a mark")
+  end
+)
+
+T.test("insert mode: a mark or a point that is there stays, and only what was inserted is taken back", function()
+  local part = part_at(4)
+  local volume = part:automate("volume")
+  local function there()
+    local out = {}
+    for _, mark in ipairs(paw.marks.list()) do
+      out[#out + 1] = mark.beat .. " " .. mark.name
+    end
+    for _, point in ipairs(volume:points()) do
+      out[#out + 1] = string.format("%g %g", point[1], point[2])
+    end
+    return table.concat(out, ", ")
+  end
+  volume:add(4, -6)
+  volume:add(8, -6)
+  paw.marks.set(4, { name = "Chorus" })
+  api.undo_checkpoint()
+  local before = "4 Chorus, 4 -6, 8 -6"
+  for _, row in ipairs({
+    { "i'", before, "a mark is there already (Chorus at 2.1.00)" },
+    { "<BS>", before, "nothing inserted" },
+    { "a", before, "a point is there already (-6 at 2.1.00)" },
+    { "<BS>", before, "nothing inserted" },
+    { "<Right>''", "4 Chorus, 5 Mark 2, 6 Mark 3, 4 -6, 8 -6", "inserted the mark Mark 3 at 2.3.00" },
+    { "a", "4 Chorus, 5 Mark 2, 6 Mark 3, 4 -6, 6 -6, 8 -6", "inserted a volume point (-6) at 2.3.00" },
+    { "<BS><BS>", "4 Chorus, 5 Mark 2, 4 -6, 8 -6", "took back the mark Mark 3" },
+    { "<Esc>u", before, nil },
+  }) do
+    keys(row[1])
+    eq(there(), row[2], row[1])
+    if row[3] then
+      local said = paw.ui.messages()[#paw.ui.messages()].text
+      eq(said:sub(1, #row[3]), row[3], row[1] .. " says so")
+    end
+  end
+end)
+
 T.test("insert mode: Enter with nothing inserted enters notes here, as i did", function()
   local part = part_at(4)
   keys("i<CR>")

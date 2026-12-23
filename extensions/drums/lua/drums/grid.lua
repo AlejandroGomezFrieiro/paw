@@ -544,6 +544,18 @@ view.grid = {
   end,
 }
 
+paw.ex.view("drums", {
+  song = function(col)
+    local clip = view:clip()
+    return (clip and clip.start or 0) + col
+  end,
+  part = function() return view:part_id() end,
+  go = function(beat)
+    local clip = view:clip()
+    if clip then view:set(nil, util.clamp(beat - clip.start, 0, clip.length)) end
+  end,
+})
+
 -- The pointer -----------------------------------------------------------------
 
 --- Play the clip round and round from its start, or stop.

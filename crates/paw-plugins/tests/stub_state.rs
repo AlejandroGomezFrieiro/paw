@@ -102,6 +102,20 @@ fn a_gesture_held_over_blocks_is_held_until_it_ends_and_a_mark_of_the_state_is_t
 }
 
 #[test]
+fn a_plugin_stops_on_the_audio_thread_and_is_deactivated_on_the_main_thread() {
+    let dir = stub_dir();
+    let (mut device, mut controller) = made(&dir);
+    run_block(&mut *device);
+
+    controller.call("stub.restart", b"1").unwrap();
+    controller.idle();
+
+    let heard = |controller: &mut dyn Controller, method| String::from_utf8(controller.call(method, b"").unwrap()).unwrap();
+    assert_eq!(heard(&mut *controller, "stub.stopped"), "audio main");
+    assert_eq!(heard(&mut *controller, "stub.thread"), "main", "the calls after the restart");
+}
+
+#[test]
 fn a_state_given_while_a_block_runs_is_read_back_after_the_next_block() {
     let dir = stub_dir();
     let (mut device, mut controller) = made(&dir);

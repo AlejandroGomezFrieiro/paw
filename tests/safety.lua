@@ -550,7 +550,7 @@ test(
       if m == last then break end
       if m.text:find("stopped during the render", 1, true) then said = m.text end
     end
-    local named = api.device_get(fx.id).name .. " on " .. paw.parts()[1].name .. " stopped during the render"
+    local named = api.device_get(fx.id).name .. " on " .. other.name .. " stopped during the render"
     eq(said and said:find(named, 1, true) ~= nil, true, "the render names the plugin and its part: " .. tostring(said))
     eq(said:find("so the file lacks it from there on: export again", 1, true) ~= nil, true, said)
 

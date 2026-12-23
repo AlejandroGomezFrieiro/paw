@@ -129,6 +129,7 @@ with a dot in the step before.
 | `W` `B`, `0` `$` `^` | the bars of the song. The start and the end of the clip, the first hit of the row |
 | `gg` `G`, `5G` | the first and the last row, row 5 |
 | `/snare` | goes to a piece by name |
+| `:9`, `@9\|`, `'a` | the cursor to a bar of the song, or to a mark |
 | `zw` `zW` | up to the arrange view at the time of the cursor; and the whole song |
 | `]z` `[z` | the next and the previous clip of the part, in the grid |
 | `K` | describes the hit: its piece, its time and its velocity, and whether the instrument has no sound for its key. Off a hit, it describes the part |

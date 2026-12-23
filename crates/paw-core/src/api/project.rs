@@ -8,7 +8,7 @@ use std::sync::Arc;
 use crate::events::{PackEnded, PackProgress};
 use crate::model::{Id, Project};
 use crate::session::folder::{ChangedOutside, LeftOut, Orphan};
-use crate::session::{BackupQueued, PackPlan, Generations, OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, SafetyCopyListing, list_safety_copies, recovery_note};
+use crate::session::{BackupQueued, ChangedFile, PackPlan, Generations, OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, SafetyCopyListing, list_safety_copies, recovery_note};
 
 use super::typed::{Bytes, Data, Many, Raw, hand_value};
 use super::{LuaResult, field_to_lua, patch, to_lua};
@@ -311,6 +311,12 @@ functions! {
     /// The files of the open project that changed outside paw and are not
     /// acted on yet: paths in its folder, or full paths outside it.
     fn project_changed_files(_, sh) -> Vec<PathBuf> { Ok(sh.session.borrow().changed_files()) }
+    /// The files of `project_changed_files`, each with what the next `:w`
+    /// does with it after `project_keep_changes`: it writes over the file
+    /// (`write`), moves it to `unused/` because the project does not use it
+    /// any more (`unused`), or does nothing with it (`leave`), as with a
+    /// file of a part that is left out.
+    fn project_changes(_, sh) -> Vec<ChangedFile> { sh.session.borrow_mut().changed_files_with_fates().lua() }
     /// Keep the project as paw has it: forget the changes made outside, so
     /// that the next save writes over the files of `project_changed_files`.
     /// With `all`, the next save writes over all the files of the project

@@ -242,7 +242,7 @@ local function song_bar(digits: string)
         return paw.notify("`@" .. digits .. "` goes to a bar of the song with `|`: `@19|`", "warn")
       end
       keymap.push_jump()
-      cursor.set_beat(paw.time.bar_start(tonumber(digits) as integer))
+      paw.ex.to(paw.time.bar_start(tonumber(digits) as integer))
     end
   )
 end

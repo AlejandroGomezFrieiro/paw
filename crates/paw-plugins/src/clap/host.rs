@@ -3,6 +3,7 @@
 //! for in [`HostFlags`], for the main thread to act on.
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::{Acquire, Relaxed, Release}};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::ThreadId;
@@ -205,11 +206,26 @@ impl SharedHandler<'_> for HostShared {
 
 impl<'a> MainThreadHandler<'a> for HostMain<'a> {}
 
+thread_local! {
+    /// This thread makes a call of the audio thread now ([`as_audio_thread`]).
+    static AS_AUDIO: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Run `f`, a call that CLAP puts on the audio thread, on this thread, with
+/// the audio thread held off the plugin. The plugin hears that it is on the
+/// audio thread for as long.
+pub(super) fn as_audio_thread<R>(f: impl FnOnce() -> R) -> R {
+    let before = AS_AUDIO.with(|audio| audio.replace(true));
+    let result = f();
+    AS_AUDIO.with(|audio| audio.set(before));
+    result
+}
+
 // The main thread is the audio thread while it runs the blocks of the
 // stepped backend (the tests).
 impl HostThreadCheckImpl for HostShared {
     fn is_main_thread(&self) -> bool {
-        is_main_thread() && !paw_engine::backend::audio_thread::stepping()
+        is_main_thread() && !paw_engine::backend::audio_thread::stepping() && !AS_AUDIO.with(Cell::get)
     }
 
     fn is_audio_thread(&self) -> bool {

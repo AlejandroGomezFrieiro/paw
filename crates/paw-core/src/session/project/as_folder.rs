@@ -23,6 +23,30 @@ pub(crate) struct ProjectFileView {
     pub clip: Option<u64>,
 }
 
+/// A file of the open project that changed outside paw, as
+/// `paw.api.project_changes` lists it.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct ChangedFile {
+    /// Its path in the folder, or its full path outside it.
+    pub path: PathBuf,
+    pub save: ChangedFate,
+}
+
+/// What a save of all the project does with a file that changed outside
+/// paw, once paw's version is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum ChangedFate {
+    /// The project has the file: the save writes over it.
+    Write,
+    /// The project does not use the file any more: the save moves it to
+    /// `unused/`.
+    Unused,
+    /// The session does not know the file, for example a file of a part
+    /// that the open left out: the save does nothing with it.
+    Leave,
+}
+
 /// How a project folder opens.
 #[derive(Clone, Copy)]
 enum Opening {
@@ -84,6 +108,30 @@ impl Session {
             });
         }
         Ok(out)
+    }
+
+    /// The files that changed outside paw and are not acted on yet, each
+    /// with what the next save does with it when paw's version is kept.
+    pub(crate) fn changed_files_with_fates(&mut self) -> Result<Vec<ChangedFile>> {
+        let changed = self.changed_files();
+        if changed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let Some((dir, layout)) = self.folder_layout()? else {
+            return Ok(changed.into_iter().map(|path| ChangedFile { path, save: ChangedFate::Leave }).collect());
+        };
+        let left_out = self.left_out_at(&dir, self.doc.undo.history.current());
+        let known = self.opened.known.of(&dir, &self.doc.project, &left_out);
+        let fate = |path: &PathBuf| {
+            if layout.files.contains_key(path) {
+                ChangedFate::Write
+            } else if known.contains_key(path) {
+                ChangedFate::Unused
+            } else {
+                ChangedFate::Leave
+            }
+        };
+        Ok(changed.into_iter().map(|path| ChangedFile { save: fate(&path), path }).collect())
     }
 
     /// Save some of the files of a project kept in a folder, by their path

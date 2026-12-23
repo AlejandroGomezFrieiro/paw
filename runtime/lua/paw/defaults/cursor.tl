@@ -178,29 +178,30 @@ command(
   function(ctx: Context)
     local bar = ctx.count or math.tointeger(tonumber(ctx.args[1])) or 1
     local beat = paw.time.bar_start(paw.scope.song_bar(bar))
-    local note = paw.ui.focused == "pianoroll" and paw.editor.focused()
-    if not note then
-      return cursor.set_beat(beat)
+    local note = paw.editor.focused()
+    local clip = note and note:clip()
+    if clip then
+      paw.keymap.push_jump()
     end
-    paw.ex.go({from = beat})
-    local past = timegrid.tick(beat) - note.tick
-    if past ~= 0 then
+    paw.ex.to(beat)
+    if clip and note.tick ~= timegrid.tick(beat) and (beat < clip.start or beat >= clip.start + clip.length) then
       local side, edge = "past the end", "end"
-      if past < 0 then
+      if beat < clip.start then
         side, edge = "before the start", "start"
       end
       paw.notify(string.format("bar %d is %s of the clip: the cursor stops at its %s", bar, side, edge))
     end
   end,
-  {desc = "Start of a bar: `cursor.bar 9` (in a scope with time, its bar 9). In the piano roll, its cursor goes there"}
+  {
+    desc = "Start of a bar: `cursor.bar 9` (in a scope with time, its bar 9). In an editor of a clip, its cursor goes there",
+  }
 )
 command(
   "cursor.place",
   function(ctx: Context)
     local text = table.concat(ctx.args as {string}, " ")
     local roll = paw.ui.focused == "pianoroll" and paw.editor.focused() or nil
-    local from = roll and roll.tick or cursor.tick
-    local beat = paw.time.place(text, timegrid.beat(from), paw.scope.song_bar)
+    local beat = paw.time.place(text, paw.ex.at(), paw.scope.song_bar)
     if not beat then
       paw.notify(paw.time.PLACES, "warn")
       return
@@ -208,10 +209,8 @@ command(
     local at = math.max(0, timegrid.tick(beat))
     if roll and paw.roll_draw.grabbing() then
       paw.roll_draw.edge_to(at)
-    elseif roll then
-      roll:set(roll.pitch, timegrid.beat(at))
     else
-      cursor.set_tick(at)
+      paw.ex.to(timegrid.beat(at))
     end
   end,
   {

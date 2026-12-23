@@ -6,6 +6,7 @@ local record M
   record Grab
     key: M.Taker
     cancel: function()
+    takes_alt: function(key: string): boolean
     seat: integer
     release: function(self: Grab)
   end

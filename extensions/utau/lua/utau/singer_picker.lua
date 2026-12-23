@@ -2,7 +2,7 @@
 local util = paw.util
 local utau = require("utau")
 
-local picker = { row = 1, filter = "", modal = true }
+local picker = { row = 1, filter = "", modal = true, is_list = true }
 
 function picker:matches()
   local out = {}

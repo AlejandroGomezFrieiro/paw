@@ -4,7 +4,7 @@
 
 The piano roll shows the notes of a MIDI clip, with pitches as rows and time as columns. `Enter` on a clip in the arrange view opens it in the same window, with the cursor at the time of the arrange cursor when that time is in the clip, else at the start of the clip.
 
-The header names where the clip is, for example `Song › Keys › verse`. `zw` goes up: the window shows the arrange view again, and its cursor goes to the part of the clip at the time of the piano roll. `zW` also shows the whole song. A second `Esc` in normal mode says that `zw` goes up. `]z` and `[z` show the next clip of the part in the piano roll, or the clip before.
+The header names where the clip is, for example `Song › Keys › verse`. `zw` goes up: the window shows the arrange view again, and its cursor goes to the part of the clip at the time of the piano roll. When the piano roll has a window of its own beside the arrange view, it stays there and the arrange view gets the keys. `zW` also shows the whole song. A second `Esc` in normal mode says that `zw` goes up. `]z` and `[z` show the next clip of the part in the piano roll, or the clip before.
 
 With `paw.opt.editor_open = "split"`, `Enter` opens the piano roll in a window under the arrange view. A window that shows the piano roll already gets the clip in both cases. A piano roll in a window of its own, beside the arrange view, shows the clip under the arrange cursor while the arrange view has the keys.
 

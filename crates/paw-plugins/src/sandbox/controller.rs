@@ -229,7 +229,8 @@ impl RemoteController {
         while tail != head {
             let change = shm.change(tail);
             if let Some(slot) = self.values.get_mut(change.index as usize) {
-                let before = std::mem::replace(slot, change.value);
+                let known = std::mem::replace(slot, change.value);
+                let before = if change.before.is_nan() { known } else { change.before };
                 self.pending.push(Change {
                     index: change.index as usize,
                     value: change.value,

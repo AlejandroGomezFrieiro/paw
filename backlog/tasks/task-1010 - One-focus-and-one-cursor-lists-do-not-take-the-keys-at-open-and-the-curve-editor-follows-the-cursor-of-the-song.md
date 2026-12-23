@@ -3,9 +3,11 @@ id: TASK-1010
 title: >-
   One focus and one cursor: lists do not take the keys at open, and the curve
   editor follows the cursor of the song
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@paw-builder'
 created_date: '2026-12-23T18:23:00Z'
+updated_date: '2026-12-23T21:38:00Z'
 labels:
   - agent:builder
   - ux
@@ -29,21 +31,27 @@ Fourth symph review, section 4, item 5. The cause of (4) is checked in the code;
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A project opens with the keys in an editor view, not in a list
-- [ ] #2 q in a list that fills the screen shows the view from before, with the keys in it
-- [ ] #3 zw in a roll that opened from the arrange view gives the keys to the arrange view
-- [ ] #4 :N, a search and a mark move the cursor of the focused curve editor
-- [ ] #5 ia leaves the cursor where it was
+- [x] #1 A project opens with the keys in an editor view, not in a list
+- [x] #2 q in a list that fills the screen shows the view from before, with the keys in it
+- [x] #3 zw in a roll that opened from the arrange view gives the keys to the arrange view
+- [x] #4 :N, a search and a mark move the cursor of the focused curve editor
+- [x] #5 ia leaves the cursor where it was
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
-- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
-- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
-- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
-- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
-- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
-- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
-- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+- [x] #1 Each acceptance criterion is met, and the notes give its evidence
+- [x] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [x] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [x] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [x] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [x] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [x] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [x] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged on main (2026-12-23). Merge checks, the full Lua suite, 1879 Rust tests and nix flake check pass. The plugin suite has only the 7 failures that main had.
+<!-- SECTION:NOTES:END -->

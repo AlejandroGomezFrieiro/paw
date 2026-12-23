@@ -338,7 +338,7 @@ test("a plugin that was missing is the real plugin again when it is found", func
   fresh()
   paw.project.load(path)
   eq(paw.parts()[1]:devices()[2]:get().status, "missing", "missing while it is not found")
-  local dry = render({ tail = 0.2 }).peak
+  local dry = render({ tail = 0.2, missing = "skip" }).peak
   eq(dry > quiet * 5, true, "and passed over")
   paw.project.save(path)
   eq(saved_states(path)[2], state, "saved unchanged")

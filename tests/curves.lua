@@ -322,6 +322,40 @@ test("l moves one step of the auto grid, which follows the zoom and the density 
   end
 end)
 
+test("a jump in time moves the cursor of the curve editor, the one time cursor of the song", function()
+  start()
+  local t, lane = lane_with({ { 0, -12 }, { 8, 0 } })
+  t:add_clip({ start = 24, length = 4, name = "Verse" })
+  paw.add_part({ name = "Lead" }):add_clip({ start = 12, length = 4, name = "Verse" })
+  paw.marks.set(16, { letter = "a" })
+  local rows = {
+    { keys = ":3<CR>", beat = 8, what = "a bar" },
+    { keys = "4|", beat = 12, what = "a bar by its number" },
+    { keys = ":+1/16<CR>", beat = 12.25, what = "a note value on from the cursor" },
+    { keys = "@2|", beat = 4, what = "a bar of the song" },
+    { keys = "'a", beat = 16, what = "a mark" },
+    { keys = "/Verse<CR>", beat = 24, what = "the clip of that name on the part of the curve" },
+  }
+  for _, row in ipairs(rows) do
+    keys(row.keys)
+    eq(editor.current().state.tick, row.beat * TPQ, row.what)
+    eq(paw.cursor.tick, row.beat * TPQ, row.what .. ": the arrange view shows the same time")
+    eq(editor.current().state.value, -12, row.what .. ": the value stays")
+  end
+  keys(":3<CR>xo")
+  eq(lane:points()[1][1] .. " " .. lane:points()[2][1], "0 8", "x and o work where the jumps went")
+  eq(lane:points()[2][2], -12, "at the value of the cursor")
+end)
+
+test("the curve editor and the arrange view move one time cursor", function()
+  start()
+  lane_with({ { 0, -12 }, { 8, 0 } })
+  keys("w<C-w>p")
+  eq(paw.ui.focused .. " " .. paw.cursor.tick, "arrange " .. 8 * TPQ, "the arrange view is at the point")
+  keys(":2<CR><C-w>p")
+  eq(editor.current().state.tick, 4 * TPQ, "and the curve is where the arrange view went")
+end)
+
 test("o adds a point at the left edge of the cursor's block, where the point of the cursor is", function()
   start()
   local _, lane, win = lane_with({ { 0, -12 }, { 0.3, -6 }, { 8, 0 } })

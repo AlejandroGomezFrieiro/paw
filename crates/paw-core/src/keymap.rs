@@ -46,7 +46,7 @@ pub(crate) use operators::{CursorPlace, Done, Edit, Level, Object, Operator, Reg
 pub(crate) use registers::{Change, Registers};
 pub(crate) use roll::{Aimed, NoteGrid, RollMotion, RollNative, RollStep, RollTarget, aim, pitch_moved, roll_bounds, roll_cursor_at};
 pub(crate) use row_scope::{HeadScope, HeadScopes, RowAt};
-pub(crate) use seats::{Fed, Native, Seats, Typed, Typing};
+pub(crate) use seats::{Fed, Native, Seats, Typed, Typing, has_alt};
 
 /// The number that Lua gives a binding: the mapping that it runs.
 pub(crate) type BindingId = u32;

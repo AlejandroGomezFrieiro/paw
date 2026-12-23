@@ -38,7 +38,7 @@ local record Pager is Scrolling
   wrap: function(text: string, width: integer): {string}
 end
 
-local view: KeysView = {scroll = 0, lines = {}, modal = true}
+local view: KeysView = {scroll = 0, lines = {}, modal = true, is_list = true}
 paw.seats.fields(
   "help", view as {string: util.Data}, {"scroll", "lines"}, {scroll = 0, lines = {}} as {string: util.Data}
 )
@@ -166,7 +166,7 @@ paw.command(
 
 -- A scrollable list of text lines, used for `:messages` and similar. Lines
 -- longer than the window go on over the next rows, indented.
-local pager: Pager = {scroll = 0, lines = {}, modal = true}
+local pager: Pager = {scroll = 0, lines = {}, modal = true, is_list = true}
 paw.seats.fields(
   "pager", pager as {string: util.Data}, {"scroll", "lines"}, {scroll = 0, lines = {}} as {string: util.Data}
 )

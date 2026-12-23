@@ -7,6 +7,7 @@ local diff = projdiff.diff
 local view = {
   title = "Project diff",
   modal = true,
+  is_list = true,
   tree = { children = {} },
   title_text = "",
   folded = {}, -- node -> true when closed, false when open, nil for the default

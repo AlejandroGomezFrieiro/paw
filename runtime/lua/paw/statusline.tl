@@ -623,9 +623,10 @@ spec(
         file = batch.label or file
         count = batch.total > 1 and (batch.index .. "/" .. batch.total .. " ") or ""
       end
-      local stop = count ~= "" and "<Esc> asks to stop" or "<Esc> cancels"
-      local text = width >= 120 and (verb .. " " .. count .. file .. " " .. pct .. " · " .. stop)
-        or width >= 80 and (verb:sub(1, 6) .. " " .. count .. pct .. " · <Esc>")
+      local stop = #paw.render.asked_for() > 0
+      local text = width >= 120
+        and (verb .. " " .. count .. file .. " " .. pct .. (stop and " · <Esc> asks to stop" or "")) or width >= 80
+        and (verb:sub(1, 6) .. " " .. count .. pct .. (stop and " · <Esc>" or ""))
         or (verb:sub(1, 6) .. " " .. pct)
       return {{text, "StatusRec"}}
     end,

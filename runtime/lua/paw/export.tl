@@ -2045,7 +2045,7 @@ function M.run(plan: Plan)
   if not plan.wait then
     if #plan.renders == 1 then
       local without = #plan.left_out > 0 and " without " .. table.concat(plan.left_out, "; ") or ""
-      paw.notify("exporting " .. shown(plan.renders[1].file) .. without .. " · <Esc> cancels")
+      paw.notify("exporting " .. shown(plan.renders[1].file) .. without .. " · <Esc> asks to stop")
     end
     return start_next()
   end
@@ -2070,7 +2070,7 @@ function M.cancel(): boolean
   end
   job.cancelled = true
   -- The kernel says when the render stops; with none running, it ends now.
-  if not render.cancel() then
+  if not render.cancel_asked_for() and job then
     finish()
   end
   return true
@@ -2082,37 +2082,128 @@ local record Escaped
   cancelled: boolean
 end
 
---- `<Esc>` in normal mode while an export of many files runs: ask before
---- it stops, as the files that it wrote stay. An export of one file stops
---- at once, as `:export.cancel` does. While the question shows, `<Esc>`
---- goes to the question, so a closed question asks again on the next one.
+--- What `<Esc>` can stop, and the question before it.
+local record Stop
+  --- What it is, for the messages: "the render", "the export" or "the
+  --- renders".
+  noun: string
+  --- Whether `noun` is one thing, and not some.
+  one: boolean
+  question: string
+  --- What `y` does, after the key.
+  stops: string
+  --- Whether a render that the question is about still runs or waits.
+  runs: function(): boolean
+  stop: function()
+end
+
+--- The export that runs, as `<Esc>` stops it. Nil with none.
+local function export_to_stop(): Stop
+  if not job or job.cancelled then
+    return nil
+  end
+  local asked = job
+  local total, done = files_of(job)
+  local one = total < 2
+  return {
+    noun = "the export",
+    one = true,
+    question = one and "Stop the export of " .. shown(job.plan.renders[1].file) .. "?"
+      or string.format("%d of %d files are written, and they stay. Stop the export?", done, total),
+    stops = one and "stops it with no file written" or "stops it",
+    runs = function(): boolean return asked == job end,
+    stop = M.cancel as function(),
+  }
+end
+
+--- The renders in the background that are no export, as `<Esc>` stops
+--- them: the ones that the user asked for. Nil with none.
+local function renders_to_stop(): Stop
+  local paths = render.asked_for()
+  if job or #paths == 0 then
+    return nil
+  end
+  local first = paths[1]:match("[^/]*$")
+  local one = #paths == 1
+  local asked: {string: boolean} = {}
+  for _, path in ipairs(paths) do
+    asked[path] = true
+  end
+  return {
+    noun = one and "the render" or "the renders",
+    one = one,
+    question = one and "Stop the render of " .. first .. "?"
+      or string.format("%d renders run or wait, first %s. Stop them?", #paths, first),
+    stops = one and "stops it with no file written" or "stops them",
+    runs = function(): boolean
+      for _, path in ipairs(render.asked_for()) do
+        if asked[path] then
+          return true
+        end
+      end
+      return false
+    end,
+    stop = render.cancel_asked_for as function(),
+  }
+end
+
+local function last_message(): integer
+  local list = paw.ui.messages()
+  return #list > 0 and list[#list].serial or 0
+end
+
+--- Ask before a render stops: a hand that types `<Esc>` before each
+--- command must not lose it. The question shows at once or not at all:
+--- after keys typed as fast as `<Esc>:w` it would come back, and take a key
+--- that the user meant for the song. A question that did not show, or that
+--- such a key closed, says that the render goes on.
+local function ask_to_stop(what: Stop)
+  local at_once, showed = true, false
+  local before = last_message()
+  local function goes_on()
+    paw.notify(what.noun .. (what.one and " goes" or " go") .. " on: <Esc> asks to stop")
+  end
+  paw.ui.ask(
+    function(): string
+      if at_once then
+        showed = true
+        return what.question
+      end
+      if showed and what.runs() and last_message() == before then
+        goes_on()
+      end
+      return nil
+    end,
+    {{key = "y", does = what.stops}, {key = "n", does = what.one and "lets it go on" or "lets them go on"}},
+    function(answer: string)
+      if not what.runs() then
+        paw.notify(what.noun .. " ended already")
+      elseif answer == "y" then
+        what.stop()
+      else
+        goes_on()
+      end
+    end
+  )
+  at_once = false
+  if not showed then
+    goes_on()
+  end
+end
+
+--- `<Esc>` in normal mode while an export or a render in the background
+--- runs: ask before it stops. `:export.cancel` stops it at once. While the
+--- question shows, `<Esc>` goes to it, so a closed question asks again on
+--- the next one.
 local escape: events.Event<Escaped> = events.event("escape")
 events.on(
   escape,
   function(escaped: Escaped)
-    if not job or job.cancelled or paw.keymap.mode == "c" then
-      return
+    local what = export_to_stop() or renders_to_stop()
+    if what and paw.keymap.mode ~= "c" then
+      escaped.cancelled = true
+      ask_to_stop(what)
     end
-    escaped.cancelled = true
-    local total, done = files_of(job)
-    if total < 2 then
-      M.cancel()
-      return
-    end
-    local asked = job
-    paw.ui.ask(
-      string.format("%d of %d files are written, and they stay. Stop the export?", done, total),
-      {{key = "y", does = "stops it"}, {key = "n", does = "lets it go on"}},
-      function(answer: string)
-        if asked ~= job then
-          paw.notify("the export ended already")
-        elseif answer == "y" then
-          M.cancel()
-        else
-          paw.notify("the export goes on")
-        end
-      end
-    )
   end
 )
 
@@ -2916,8 +3007,5 @@ function M.pick(range?: string)
     } as contracts.PickSource<PresetItem>
   )
 end
-
--- `Esc` in normal mode stops a render (paw/render.tl): the kernel then says
--- that the render was cancelled, and the export ends with it.
 
 return M

@@ -6,6 +6,7 @@ local undotree = require("undotree")
 local view = {
   title = "Undo tree",
   modal = true,
+  is_list = true,
   sel = 1, -- the selected row
   scroll = 0,
   against = "parent", -- the diff shown: "parent" (what the state's step did) or "current"

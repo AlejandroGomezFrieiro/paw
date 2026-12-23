@@ -81,6 +81,10 @@ local record M
   change: function(item: Item, sets: {Set}, pattern: Pattern): Change
   apply: function(changes?: {Changed}, remove?: {Item})
   substitution: function(r: Range, pattern: Pattern, replacement: {Set}, flags: string): {Item}, {Chosen}
+  has_cursor: function(): boolean
+  at: function(): number
+  part: function(): integer
+  to: function(beat: number)
   follow: function(moved: Moved)
   go: function(r: Range)
   exec: function(line: string, ctx?: Context): Result

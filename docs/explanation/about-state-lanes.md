@@ -221,11 +221,13 @@ An edit in the window of a plugin is an undo step, and `u` takes it back:
   says that its state changed (CLAP `mark_dirty`, VST3 `setDirty`). A change
   of more than one parameter at once outside a gesture is such a step too.
   The message is `a change in the window of Diva`.
-- A VST3 plugin that tells no change at all, for example the model that
-  you pick in MODO BASS 2, gets the same step when you click in its window
-  and the pointer leaves it, or the window closes, and the plugin told no
-  move of a parameter in that time. A pointer that only passes over the
-  window makes no step.
+- A CLAP or VST3 plugin that tells no change at all, for example the model
+  that you pick in MODO BASS 2, gets the same step when you click in its
+  window and then leave it, and the plugin told no move of a parameter in
+  that time. You leave the window when the pointer or the keyboard focus
+  goes to another window, or when the window closes. A pointer that only
+  passes over the window makes no step, and nor does a click that changes
+  nothing in the state of the plugin.
 - A plugin that says nothing of a change still keeps it. Before each undo,
   redo and save, paw reads the state of each plugin whose window is or was
   open, and keeps a new state in the current step when it differs from the
