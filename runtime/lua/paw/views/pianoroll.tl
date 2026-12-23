@@ -1045,6 +1045,9 @@ function view.described(note: types.Note, portion: Portion): Described
   return all
 end
 
+--- The lines that the describers of the piano roll (`describer`) give for
+--- a note, for `K` in another view that shows notes. `portion` is the clip
+--- of the note as a note editor has it (`contracts.NotePortion`).
 function editor.described(note: types.Note, portion: contracts.NotePortion): contracts.Description
   return view.described(note, portion as Portion) as contracts.Description
 end

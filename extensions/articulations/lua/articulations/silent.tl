@@ -142,7 +142,8 @@ function M.of(
     end
   end
   if #asked > 0 then
-    local ok, answer = pcall(api.device_call, device, "silent-notes", paw.json.encode(asked) as string) as (boolean, string)
+    local ok, answer = pcall(api.device_call, device, "silent-notes", paw.json.encode(asked) as string)
+      as (boolean, string)
     if ok then
       for _, text in ipairs(texts) do
         known[text] = false
