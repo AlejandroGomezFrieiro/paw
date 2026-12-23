@@ -720,14 +720,15 @@ test(
   "the question about changed files that got no answer shows again at the focus and when another file changes",
   function()
     local dir = changed_unseen("again")
-    paw._kernel.focus(true)
+    local asks = "^1 file changed outside paw"
+    local focus = { { kind = "focus_gained" } }
     wait_for_change()
-    paw._kernel.focus(true)
+    T.input(focus)
+    eq(prompt():match(asks) ~= nil, true, "asked at the focus")
     T.input("<Esc>")
-    T.input("j")
-    eq(prompt(), "", "closed, also for the key that waited to ask")
-    paw._kernel.focus(true)
-    eq(prompt():match("^1 file changed outside paw") ~= nil, true, "asked at the focus")
+    eq(prompt(), "", "closed, also for the change that waited for the next key to ask")
+    T.input(focus)
+    eq(prompt():match(asks) ~= nil, true, "asked again at the next focus")
     T.input("<Esc>")
     local other = dir .. "/parts/Keys/devices.chain"
     save_outside(other, with_gain(T.read_file(other), -12))

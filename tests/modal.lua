@@ -576,6 +576,33 @@ for _, case in ipairs({
   end)
 end
 
+test("a view of an extension gets the Alt keys that it takes, and Escape and the key for another one", function()
+  local got = {}
+  local function take(_, key)
+    got[#got + 1] = key
+    return true
+  end
+  local function takes(_, key) return key == "<A-d>" end
+  paw.ui.view("probe_alt", { modal = true, on_key = take, takes_alt = takes, render = function() end })
+  paw.buftype("probealt", {
+    create = function() return {} end,
+    render = function() end,
+    on_key = take,
+    takes_alt = takes,
+  })
+  for _, case in ipairs({
+    { open = function() paw.ui.open("probe_alt") end, want = { "<A-d>", "<Esc>", "%" } },
+    { open = function() T.keys(":vs probealt://x<CR>") end, want = { "<A-d>", "%" } },
+  }) do
+    T.start()
+    case.open()
+    got = {}
+    T.input("<A-d>")
+    T.input("<A-%>")
+    eq(got, case.want, "the keys that the view of " .. paw.ui.focused .. " gets")
+  end
+end)
+
 test("Escape and u typed fast in insert mode end the insert, then undo it as one step", function()
   local part = T.start({ parts = { { name = "A" } } })[1]
   T.input("imm")
