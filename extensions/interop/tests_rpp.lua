@@ -558,6 +558,40 @@ test(
   end
 )
 
+test("interop: a frozen part goes out as its freeze alone, and a bus that parts play into is not bounced", function()
+  load()
+  T.start()
+  local function voice(name)
+    local part = paw.add_part({ name = name })
+    part:add_device("synth", { attack = 0.001, release = 0.01 })
+    part:add_clip({ start = 0, length = 4, notes = { { pitch = 57, start = 0, length = 3 } } })
+    return part
+  end
+  local bus, lead = voice("Bus"), voice("Lead")
+  api.part_set(lead.id, { output = bus.id })
+  paw.freeze.freeze(lead, { wait = true })
+  paw.flush()
+  for _, ext in ipairs({ "rpp", "dawproject" }) do
+    api.undo_checkpoint()
+    local format = require("interop." .. ext)
+    local path = T.scratch .. "/frozen." .. ext
+    local report = format.export(path, { bounce = true }).report
+    eq(T.report_has(report, "Frozen parts (written as the audio of their freeze)", "Lead"), true, report:text())
+    eq(report:text():find("other parts play into it", 1, true) ~= nil, true, report:text())
+    local kinds = {}
+    for _, id in ipairs(format.import(path, { merge = true }).parts) do
+      local part = api.part_get(id)
+      for _, clip in ipairs(api.clip_list(id)) do
+        kinds[#kinds + 1] = part.name .. ":" .. clip.kind
+      end
+      if part.name == "Lead" then eq(#part.devices, 0, ext .. ": the freeze has the devices in it") end
+    end
+    table.sort(kinds)
+    eq(kinds, { "Bus:midi", "Lead:audio" }, ext .. ": each part sounds once")
+    api.undo()
+  end
+end)
+
 test("interop: a DAWproject export that stops halfway removes the audio of its blocks", function()
   load()
   T.start()

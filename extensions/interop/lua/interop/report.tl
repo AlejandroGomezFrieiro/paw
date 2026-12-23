@@ -73,6 +73,7 @@ M.levels = {
   ["Subprojects (written as the audio of their freeze)"] = "info",
   ["Subprojects not written (they play nothing in the file)"] = "error",
   ["Instruments that only paw has (written as audio)"] = "info",
+  ["Frozen parts (written as the audio of their freeze)"] = "info",
   ["Instruments (only paw has it, bounce=true writes its sound)"] = "error",
   ["Instruments that could not be written as audio (they play nothing in the file)"] = "error",
   ["Clips not written (they play nothing in the file)"] = "error",

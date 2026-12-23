@@ -357,6 +357,31 @@ local function paw_instrument(t: types.Part): types.Device
   return nil
 end
 
+--- Why one sound file cannot stand for the part `t`, or nil: a render of
+--- it has the sound of the parts that play into it, which the export writes
+--- too, and has no sound of the outputs that go to other parts.
+local function not_alone(t: types.Part): string
+  for _, id in ipairs(t.devices) do
+    if next(api.device_get(id).outputs or {}) then
+      return "its instrument plays into other parts too"
+    end
+  end
+  local output_of = api.part_get as function(id: integer, key: string): integer
+  for _, id in ipairs(api.part_list()) do
+    if id ~= t.id and output_of(id, "output") == t.id then
+      return "other parts play into it"
+    end
+  end
+  return nil
+end
+
+--- `t` with `audio` in place of its clips and its devices.
+local function as_audio(t: types.Part, audio: types.Clip, instrument: integer): M.Written
+  local bare = api.part_get(t.id)
+  bare.devices, bare.meta = {}, {}
+  return {part = bare, clips = {audio}, bounced = true, instrument = instrument}
+end
+
 --- The seconds that a bounced part sounds after its last clip.
 local BOUNCE_TAIL = 2
 
@@ -364,6 +389,10 @@ local BOUNCE_TAIL = 2
 --- its first clip to its last, as one audio clip. Nil and why when it
 --- cannot.
 local function bounce_part(self: Blocks, t: types.Part, clips: {types.Clip}): types.Clip, string
+  local mixed = not_alone(t)
+  if mixed then
+    return nil, mixed
+  end
   local from, to = math.huge, 0.0
   for _, clip in ipairs(clips) do
     from, to = math.min(from, clip.start), math.max(to, clip.start + clip.length)
@@ -374,7 +403,7 @@ local function bounce_part(self: Blocks, t: types.Part, clips: {types.Clip}): ty
   end
   local path = block_file(self, t.name)
   local ok, err = pcall(
-    paw.render.render, path, {freeze = t.id, start = from, ["end"] = to, tail = BOUNCE_TAIL, bits = 24, master = false}
+    paw.render.render, path, {freeze = t.id, start = from, ["end"] = to, tail = BOUNCE_TAIL, bits = 32, master = false}
   ) as (boolean, string)
   if not ok then
     return nil, M.first_line(err)
@@ -386,10 +415,29 @@ end
 --- The part `t` as an export writes it. A part whose instrument only paw
 --- has is silent in another program: `report` names it with its instrument
 --- file, and with `bounce`, one audio clip of what it plays stands for its
---- clips and its devices. Its fader, pan, mute and sends stay.
+--- clips and its devices. Its fader, pan, mute and sends stay. The file of
+--- a frozen part stands for it in the same way: with its clips and its
+--- devices beside the file, it would play twice.
 function M.Blocks:part(t: types.Part, report: reports.Report, bounce: boolean): M.Written
   local clips = api.clip_list(t.id)
-  local d = #clips > 0 and api.freeze_state(t.id, nil) == nil and paw_instrument(t) or nil
+  local frozen = api.freeze_state(t.id, nil)
+  if frozen then
+    local live: {types.Clip} = {}
+    local file: types.Clip
+    for _, clip in ipairs(clips) do
+      if clip.kind == "audio" and clip.file == frozen.file then
+        file = clip
+      else
+        live[#live + 1] = clip
+      end
+    end
+    if file and not not_alone(t) then
+      report:add("Frozen parts (written as the audio of their freeze)", t.name, {part = t.id})
+      return as_audio(t, file, nil)
+    end
+    clips = live
+  end
+  local d = #clips > 0 and paw_instrument(t) or nil
   if not d then
     return {part = t, clips = clips}
   end
@@ -405,9 +453,7 @@ function M.Blocks:part(t: types.Part, report: reports.Report, bounce: boolean): 
     audio, why = bounce_part(self, t, clips)
     if audio then
       report:add("Instruments that only paw has (written as audio)", label .. ": " .. shown_path(self, audio.file), at)
-      local bare = api.part_get(t.id)
-      bare.devices, bare.meta = {}, {}
-      return {part = bare, clips = {audio}, bounced = true, instrument = d.id}
+      return as_audio(t, audio, d.id)
     end
     label = label .. ": " .. why
   end

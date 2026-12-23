@@ -71,7 +71,12 @@ sends and their automation stay, so you can still mix the part. For a REAPER
 project, the files go in the folder `song-audio` beside it. A DAWproject file
 holds them. Keep the paw project to change the notes.
 
-The export renders the parts one after the other, and paw waits for it.
+The export renders the parts one after the other, and paw waits for it. paw does
+not render a part that other parts play into, or an instrument that plays into
+other parts too, and the list says so.
+
+A frozen part always goes out as the audio of its freeze, without its notes and
+its devices.
 
 ### How to edit a `.rpp` file from a script
 
