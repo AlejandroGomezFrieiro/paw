@@ -34,33 +34,46 @@ pub(crate) use cache::{Cache, Lv2Cache};
 pub(crate) use source::PluginSource;
 pub use window::repair_display_env;
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::OnceLock;
-use std::thread::ThreadId;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::UNIX_EPOCH;
 
 use paw_engine::{Category, DeviceFormat, DeviceInfo, Event, Registry};
 use paw_types::EventKind;
 use serde::{Deserialize, Serialize};
 
-static MAIN_THREAD: OnceLock<ThreadId> = OnceLock::new();
+thread_local! {
+    /// This thread is a main thread of plugins.
+    static MAIN_THREAD: Cell<bool> = const { Cell::new(false) };
+}
 
-/// Whether the caller is on the thread that called [`register`].
+/// Some thread of this process called [`name_main_thread`].
+static NAMED: AtomicBool = AtomicBool::new(false);
+
+/// Name the caller's thread as the main thread of the plugins that it
+/// makes. Each process that makes a plugin does so first: a plugin asks the
+/// host which thread it is on, and Surge XT drops each change of its window
+/// when the answer is not the main thread. paw and its helpers name one
+/// thread each. The tests of one process name one each, for its own plugins.
+pub(crate) fn name_main_thread() {
+    MAIN_THREAD.with(|main| main.set(true));
+    NAMED.store(true, Relaxed);
+}
+
+/// Whether the caller is on a thread that [`name_main_thread`] named.
 pub(crate) fn is_main_thread() -> bool {
-    MAIN_THREAD.get() == Some(&std::thread::current().id())
+    MAIN_THREAD.with(Cell::get)
 }
 
 /// In a debug build, panic when a call that only the main thread may make
 /// (lilv's world, a VST3 module's objects) comes from another thread. Before
-/// [`register`] has named the main thread (a sandboxed plugin's process, a
-/// test), any thread passes.
+/// [`name_main_thread`] (a test), any thread passes.
 #[inline]
 pub(crate) fn debug_assert_main_thread() {
     debug_assert!(
-        MAIN_THREAD
-            .get()
-            .is_none_or(|main| *main == std::thread::current().id()),
+        is_main_thread() || !NAMED.load(Relaxed),
         "a call that only the main thread may make came from another thread"
     );
 }
@@ -93,7 +106,7 @@ fn register_with(
     dirs: &PluginDirs,
     progress: impl FnMut(&Path) + 'static,
 ) -> Vec<String> {
-    MAIN_THREAD.get_or_init(|| std::thread::current().id());
+    name_main_thread();
     let cache_file = cache.file.clone();
     let cache_file = cache_file.as_deref();
     cache.progress = Some(Box::new(progress));
@@ -142,7 +155,7 @@ pub fn add_dir(
     dirs: &mut PluginDirs,
     dir: &Path,
 ) -> (Vec<String>, Vec<String>) {
-    MAIN_THREAD.get_or_init(|| std::thread::current().id());
+    name_main_thread();
     dirs.add(dir);
     // Only the new directory is looked into; the cache keeps what it knew
     // of the rest, which is why it is not saved (and pruned) here.
@@ -346,7 +359,7 @@ pub(crate) fn list_apart(
 /// format and the file, and `dirs` says where the libraries that it needs
 /// are. The answer is the last line it prints.
 pub fn scan_main(args: &[String], dirs: &PluginDirs) -> i32 {
-    MAIN_THREAD.get_or_init(|| std::thread::current().id());
+    name_main_thread();
     let libraries = &dirs.libraries;
     let found: Result<Vec<Found>, String> = match args {
         [format, path] if format == "vst3" => vst3::list_file(Path::new(path), libraries),

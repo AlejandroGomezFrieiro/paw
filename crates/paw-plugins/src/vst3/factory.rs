@@ -17,7 +17,7 @@ use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{ComPtr, ComWrapper, Interface};
 
-use super::controller::{Visit, Vst3Controller};
+use super::controller::Vst3Controller;
 use super::device::{Buses, Vst3Device};
 use super::events::{CHANNELS, CONTROLLERS, Discard, EventList, MidiMap, NO_PARAM, ParamChanges};
 use super::edits::Taken;
@@ -28,6 +28,7 @@ use super::state::{Stream, stream_ptr};
 use super::{EVENT, INPUT, OK, OUTPUT, REALTIME, SAMPLE_32, wide};
 use crate::HeldNotes;
 use crate::echo::Echo;
+use crate::window::Visit;
 
 bitflags::bitflags! {
     /// `ParameterInfo::flags`.

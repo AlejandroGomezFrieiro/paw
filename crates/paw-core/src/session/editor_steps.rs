@@ -527,6 +527,15 @@ mod tests {
     }
 
     #[test]
+    fn a_mark_with_the_state_as_it_was_makes_no_step() {
+        let mut s = open();
+        let step = s.session.doc.undo.history.current();
+        s.values.knobs.held().dirty = true;
+        s.play(1);
+        assert_eq!(s.session.doc.undo.history.current(), step);
+    }
+
+    #[test]
     fn a_change_that_the_plugin_does_not_tell_is_kept_before_an_undo() {
         let mut s = open();
         s.session.device_set_param(s.id, "resonance", 0.25).unwrap();

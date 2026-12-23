@@ -15,7 +15,7 @@ use super::{OK, chars};
 use crate::Found;
 
 /// A loaded VST3 module. Never unloaded. Every call through the factory
-/// is on the main thread (the thread that called `crate::register`):
+/// is on the main thread (the thread that `crate::name_main_thread` named):
 /// `load` checks it in debug builds.
 pub(super) struct Module {
     pub(super) factory: ComPtr<IPluginFactory>,

@@ -14,7 +14,7 @@ use vst3::Steinberg::*;
 use vst3::{ComPtr, ComWrapper};
 
 use super::OK;
-use super::controller::{Visit, Vst3Controller};
+use super::controller::Vst3Controller;
 use super::host::Frame;
 use crate::window::{HostWindow, PendingSize, WindowEvent, ui_scale};
 
@@ -53,8 +53,8 @@ impl Vst3Controller {
             for event in editor.window.events() {
                 match event {
                     WindowEvent::Closed => close = true,
-                    WindowEvent::Entered => self.visit = Visit::default(),
-                    WindowEvent::Used => self.visit.used = true,
+                    WindowEvent::Entered => self.visit.enter(),
+                    WindowEvent::Used => self.visit.mark_used(),
                     WindowEvent::Resized(width, height) => {
                         let mut rect = ViewRect {
                             left: 0,
@@ -147,7 +147,9 @@ impl Vst3Controller {
     /// Close the editor: the plugin's view first, then our window.
     pub(super) fn close_window(&mut self) {
         if let Some(editor) = self.editor.take() {
-            self.visit.used |= editor.window.in_use();
+            if editor.window.in_use() {
+                self.visit.mark_used();
+            }
             // SAFETY: `editor.view` is the live view that `open_window` attached; `removed` and `setFrame(null)`
             // are called once, before the view and the window are dropped.
             unsafe {

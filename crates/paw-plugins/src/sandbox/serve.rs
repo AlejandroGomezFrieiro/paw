@@ -326,6 +326,7 @@ unsafe fn run(args: &[String], make: impl FnOnce(&str, f32, usize) -> Result<Ins
         bail!("the shared memory is not the DAW's");
     }
     follow_test(test);
+    crate::name_main_thread();
     let instance = match make(kind, rate.parse()?, max_block) {
         Ok(instance) => instance,
         Err(err) => {
@@ -585,6 +586,7 @@ impl Helper {
                     index: change.index as u32,
                     flags: (u32::from(change.edit) * ChangeSlot::EDIT) | (u32::from(change.gesture) * ChangeSlot::GESTURE),
                     value: change.value,
+                    before: change.before.unwrap_or(f64::NAN),
                 },
             );
             header
@@ -629,18 +631,42 @@ mod tests {
     }
 
     #[test]
+    fn a_plugin_in_a_helper_hears_that_its_calls_come_on_the_main_thread() {
+        use std::os::fd::IntoRawFd as _;
+        let (_dir, library) = stub();
+        let source = crate::PluginSource::Clap { library, id: "dev.paw.stub".into() };
+        let shm = Shm::create(64).unwrap();
+        let (mut ours, theirs) = UnixStream::pair().unwrap();
+        let (sock, memory) = (theirs.into_raw_fd(), shm.fd.try_clone().unwrap().into_raw_fd());
+        let args = ["clap:dev.paw.stub".into(), sock.to_string(), memory.to_string(), "48000".into(), "64".into(), "-".into(), serde_json::to_string(&source).unwrap()];
+        let helper = std::thread::spawn(move || {
+            // SAFETY: Both descriptors are open, this test owns them, and only the helper takes them.
+            unsafe { serve(&args, &crate::PluginDirs::default()) }
+        });
+        receive(&mut ours).unwrap().unwrap();
+        send(&mut ours, &Request::Call { method: "stub.thread".into(), data: b"" }).unwrap();
+        let thread = receive(&mut ours).unwrap().unwrap();
+        send(&mut ours, &Request::Quit).unwrap();
+        assert_eq!(helper.join().unwrap(), 0, "the helper ends well");
+        assert_eq!(String::from_utf8_lossy(&thread), "main");
+    }
+
+    #[test]
     fn a_helper_with_no_source_says_so() {
         let args: Vec<String> = ["clap:x", "3", "4", "48000", "512", "-"].into_iter().map(String::from).collect();
         let error = source_of(&args).unwrap_err().to_string();
         assert_eq!(error, "the helper of a plugin was not told where the plugin is");
     }
 
-    /// A plugin whose block moved its one parameter from 0 to 9 in a
-    /// gesture: its value is 9 at once, and the helper has the change to
-    /// tell.
-    struct Grabbed(Vec<paw_engine::device::Change>);
+    /// A plugin with an editor whose one parameter has the value 9 now.
+    #[derive(Default)]
+    struct Fake {
+        /// The changes that it did not tell yet.
+        news: Vec<paw_engine::device::Change>,
+        open: bool,
+    }
 
-    impl Controller for Grabbed {
+    impl Controller for Fake {
         fn params(&self) -> Vec<ParamInfo> {
             Vec::new()
         }
@@ -654,12 +680,35 @@ mod tests {
             Ok(())
         }
         fn take_changes(&mut self) -> Vec<paw_engine::device::Change> {
-            std::mem::take(&mut self.0)
+            std::mem::take(&mut self.news)
+        }
+        fn editor_open(&self) -> bool {
+            self.open
+        }
+        fn open_editor(&mut self, _title: &str) -> Result<()> {
+            self.open = true;
+            Ok(())
+        }
+        fn close_editor(&mut self) {
+            self.open = false;
         }
     }
 
-    #[test]
-    fn a_read_of_the_values_after_a_block_keeps_the_value_before_a_change_of_the_plugin() {
+    /// The helper's end of a connection, for the thread that serves it.
+    struct HelperEnd {
+        shm: Arc<Shm>,
+        stream: UnixStream,
+    }
+
+    impl HelperEnd {
+        fn serve(self, plugin: Fake) -> Helper {
+            Helper { controller: Box::new(plugin), waker: Waker::default(), shm: self.shm, stream: self.stream, count: 1 }
+        }
+    }
+
+    /// The DAW's side of a [`Fake`], which knows the value 0 of its
+    /// parameter, and the helper's end.
+    fn joined() -> (RemoteController, HelperEnd) {
         let shm = Shm::create(64).unwrap();
         let theirs_shm = Arc::new(Shm::map(shm.fd.try_clone().unwrap(), 64).unwrap());
         let (ours, theirs) = UnixStream::pair().unwrap();
@@ -676,15 +725,15 @@ mod tests {
             answered: Default::default(),
             wake: Default::default(),
         });
-        let mut host = RemoteController {
-            name: "Grabbed".into(),
-            kind: "clap:grabbed".into(),
+        let host = RemoteController {
+            name: "Fake".into(),
+            kind: "clap:fake".into(),
             link,
             stream: ours,
             child: gone,
             params: Vec::new(),
             values: vec![0.0],
-            has_editor: false,
+            has_editor: true,
             follows_state: false,
             ports: paw_engine::device::Ports::default(),
             hidden: paw_engine::device::HiddenParams::default(),
@@ -696,27 +745,65 @@ mod tests {
             reread: None,
             engine: None,
         };
+        (host, HelperEnd { shm: theirs_shm, stream: theirs })
+    }
+
+    /// Do the next request of the DAW, with no housekeeping after it.
+    fn serve_one(helper: &mut Helper) {
+        let mut pending = Vec::new();
+        let frame = loop {
+            assert!(helper.read(&mut pending).is_continue(), "the host asks before it goes");
+            if let Some(frame) = take_frame(&mut pending) {
+                break frame;
+            }
+        };
+        let (&op, payload) = frame.split_first().unwrap();
+        let request = Request::decode(Op::from_repr(op).unwrap(), payload).unwrap();
+        assert!(helper.handle(request).unwrap().is_continue());
+    }
+
+    #[test]
+    fn a_read_of_the_values_after_a_block_keeps_the_value_before_a_change_of_the_plugin() {
+        use paw_engine::device::Change;
+        let edit = |before| Change { index: 0, value: 9.0, edit: true, gesture: true, before };
+        let rows = [
+            ("the helper knew no value", vec![edit(None)]),
+            ("the echo of a read holds the edit already", vec![Change::echo(0, 9.0), edit(Some(0.0))]),
+        ];
+        for (row, news) in rows {
+            let (mut host, end) = joined();
+            let helper_side = std::thread::spawn(move || {
+                let mut helper = end.serve(Fake { news, ..Fake::default() });
+                serve_one(&mut helper);
+                assert!(helper.housekeeping().is_continue());
+            });
+            let _ = host.refresh_values();
+            helper_side.join().unwrap();
+            host.idle();
+            let told: Vec<_> = host.take_changes().iter().filter(|c| c.edit).map(|c| (c.value, c.before)).collect();
+            assert_eq!(told, [(9.0, Some(0.0))], "{row}");
+            assert_eq!(host.value(0), Some(9.0), "{row}");
+        }
+    }
+
+    #[test]
+    fn an_editor_is_open_for_the_host_when_the_open_returns_and_closed_when_the_helper_closed_it() {
+        let (mut host, end) = joined();
+        let shm = end.shm.clone();
+        let (go_on, told) = std::sync::mpsc::channel();
         let helper_side = std::thread::spawn(move || {
-            let change = paw_engine::device::Change { index: 0, value: 9.0, edit: true, gesture: true, before: None };
-            let controller = Box::new(Grabbed(vec![change]));
-            let mut helper = Helper { controller, waker: Waker::default(), shm: theirs_shm, stream: theirs, count: 1 };
-            let mut pending = Vec::new();
-            let frame = loop {
-                assert!(helper.read(&mut pending).is_continue(), "the host asks before it goes");
-                if let Some(frame) = take_frame(&mut pending) {
-                    break frame;
-                }
-            };
-            let (&op, payload) = frame.split_first().unwrap();
-            let request = Request::decode(Op::from_repr(op).unwrap(), payload).unwrap();
-            assert!(helper.handle(request).unwrap().is_continue());
-            assert!(helper.housekeeping().is_continue());
+            let mut helper = end.serve(Fake::default());
+            serve_one(&mut helper);
+            told.recv().unwrap();
+            serve_one(&mut helper);
         });
-        let _ = host.refresh_values();
+        host.open_editor("Fake").unwrap();
+        assert!(host.editor_open(), "open before any housekeeping of the helper");
+
+        host.close_editor();
+        shm.header().editor_open.store(1, Ordering::Relaxed);
+        go_on.send(()).unwrap();
         helper_side.join().unwrap();
-        host.idle();
-        let told: Vec<_> = host.take_changes().iter().map(|c| (c.value, c.before)).collect();
-        assert_eq!(told, [(9.0, Some(0.0))], "the change keeps the value that the host knew before it");
-        assert_eq!(host.value(0), Some(9.0));
+        assert!(!host.editor_open(), "a housekeeping before the close said open: the close says closed");
     }
 }

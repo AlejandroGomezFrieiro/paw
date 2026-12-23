@@ -21,6 +21,12 @@
 //! block end the gesture: a person who holds the control between turns.
 //! `stub.dirty` changes its state and tells the host only that the state
 //! changed (`mark_dirty`), and `stub.silent` changes it and tells nothing.
+//! `stub.move` and `stub.grab` do nothing when the host says that their
+//! thread is the audio thread (`clap.thread-check`): Surge XT, like each
+//! plugin with the CLAP wrapper of JUCE, drops a change of its window then.
+//! `stub.thread` answers what the host says of the calling thread, `main`
+//! or `audio`, and `stub.stopped` answers what the host said in the last
+//! `stop_processing` and the last `deactivate`, for example `audio main`.
 //! A value that the host sets is its state. `stub.move` and `stub.tell` ask the
 //! host for a block (`request_process`), as a plugin that changes by
 //! itself does. It takes the render mode (`clap.render`), and
@@ -37,7 +43,7 @@
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
 use std::ffi::{CStr, c_char, c_void};
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed, Ordering::SeqCst};
 
 use clap_sys::events::{
     CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_GESTURE_BEGIN, CLAP_EVENT_PARAM_GESTURE_END,
@@ -54,6 +60,7 @@ use clap_sys::ext::render::{
 };
 use clap_sys::ext::log::{CLAP_EXT_LOG, CLAP_LOG_ERROR, clap_host_log};
 use clap_sys::ext::state::{CLAP_EXT_STATE, clap_host_state, clap_plugin_state};
+use clap_sys::ext::thread_check::{CLAP_EXT_THREAD_CHECK, clap_host_thread_check};
 use clap_sys::stream::{clap_istream, clap_ostream};
 
 use clap_sys::entry::clap_plugin_entry;
@@ -111,6 +118,10 @@ struct Instance {
     activations: AtomicU32,
     mode: AtomicU32,
     first_block_mode: AtomicU32,
+    /// Whether the host said "the audio thread" in the last
+    /// `stop_processing`, and in the last `deactivate`.
+    stopped_on_audio: AtomicBool,
+    deactivated_on_audio: AtomicBool,
 }
 
 /// The word that `stub.render` gives for a mode.
@@ -121,6 +132,11 @@ fn mode_word(mode: u32) -> &'static str {
         m if m == CLAP_RENDER_OFFLINE as u32 => "offline",
         _ => "realtime",
     }
+}
+
+/// The word that `stub.thread` and `stub.stopped` give for a thread.
+fn thread_word(on_audio: bool) -> &'static str {
+    if on_audio { "audio" } else { "main" }
 }
 
 /// The instance's own data.
@@ -163,6 +179,21 @@ unsafe fn log_error(plugin: *const clap_plugin, message: &CStr) {
         if let Some(log) = log.as_ref().and_then(|log| log.log) {
             log(host, CLAP_LOG_ERROR, message.as_ptr());
         }
+    }
+}
+
+/// Whether the host says that this thread is the audio thread.
+///
+/// # Safety
+///
+/// `plugin` is one that `create_plugin` made and that is not destroyed yet.
+unsafe fn on_audio_thread(plugin: *const clap_plugin) -> bool {
+    // SAFETY: the host that `create_plugin` was given lives as long as the plugin (CLAP), and its
+    // thread check extension, when it gives one, is a `clap_host_thread_check`.
+    unsafe {
+        let host = instance(plugin).host;
+        let check = (*host).get_extension.unwrap()(host, CLAP_EXT_THREAD_CHECK.as_ptr()).cast::<clap_host_thread_check>();
+        check.as_ref().and_then(|check| check.is_audio_thread).is_some_and(|is_audio| is_audio(host))
     }
 }
 
@@ -319,6 +350,23 @@ unsafe extern "C" fn paw_call(
         unsafe { write.unwrap()(out, count.as_ptr(), count.len()) };
         return true;
     }
+    if method == c"stub.thread" {
+        // SAFETY: the host calls with the plugin that `create_plugin` made.
+        let word = thread_word(unsafe { on_audio_thread(plugin) });
+        // SAFETY: the host gives a `write` that takes `out` and the bytes of a live string.
+        unsafe { write.unwrap()(out, word.as_ptr(), word.len()) };
+        return true;
+    }
+    if method == c"stub.stopped" {
+        // SAFETY: the host calls with the plugin that `create_plugin` made, whose `plugin_data`
+        // is an `Instance`.
+        let instance = unsafe { instance(plugin) };
+        let [stop, deactivate] = [&instance.stopped_on_audio, &instance.deactivated_on_audio].map(|on| thread_word(on.load(SeqCst)));
+        let words = format!("{stop} {deactivate}");
+        // SAFETY: the host gives a `write` that takes `out` and the bytes of a live string.
+        unsafe { write.unwrap()(out, words.as_ptr(), words.len()) };
+        return true;
+    }
     if method == c"stub.render" {
         // SAFETY: the host calls with the plugin that `create_plugin` made, whose `plugin_data`
         // is an `Instance`.
@@ -336,6 +384,10 @@ unsafe extern "C" fn paw_call(
         .ok()
         .and_then(|t| t.trim().parse().ok());
     let Some(value) = value else { return false };
+    // SAFETY: the host calls with the plugin that `create_plugin` made.
+    if (method == c"stub.grab" || method == c"stub.move") && unsafe { on_audio_thread(plugin) } {
+        return true;
+    }
     if method == c"stub.grab" {
         GRAB.store(value, Relaxed);
         // SAFETY: the host calls with the plugin that `create_plugin` made, whose `plugin_data`
@@ -497,6 +549,16 @@ unsafe extern "C" fn activate(plugin: *const clap_plugin, _: f64, _: u32, _: u32
     // an `Instance`.
     unsafe { instance(plugin) }.activations.fetch_add(1, Relaxed);
     true
+}
+unsafe extern "C" fn stop(plugin: *const clap_plugin) {
+    // SAFETY: the host calls with the plugin that `create_plugin` made, whose `plugin_data` is
+    // an `Instance`.
+    unsafe { instance(plugin).stopped_on_audio.store(on_audio_thread(plugin), SeqCst) };
+}
+unsafe extern "C" fn deactivate(plugin: *const clap_plugin) {
+    // SAFETY: the host calls with the plugin that `create_plugin` made, whose `plugin_data` is
+    // an `Instance`.
+    unsafe { instance(plugin).deactivated_on_audio.store(on_audio_thread(plugin), SeqCst) };
 }
 unsafe extern "C" fn nothing(_: *const clap_plugin) {}
 unsafe extern "C" fn start(_: *const clap_plugin) -> bool {
@@ -739,6 +801,8 @@ unsafe extern "C" fn create_plugin(
         activations: AtomicU32::new(0),
         mode: AtomicU32::new(MODE_NONE),
         first_block_mode: AtomicU32::new(MODE_NO_BLOCK),
+        stopped_on_audio: AtomicBool::new(false),
+        deactivated_on_audio: AtomicBool::new(false),
     };
     Box::into_raw(Box::new(clap_plugin {
         desc: &raw const DESC.0,
@@ -746,9 +810,9 @@ unsafe extern "C" fn create_plugin(
         init: Some(init),
         destroy: Some(destroy),
         activate: Some(activate),
-        deactivate: Some(nothing),
+        deactivate: Some(deactivate),
         start_processing: Some(start),
-        stop_processing: Some(nothing),
+        stop_processing: Some(stop),
         reset: Some(nothing),
         process: Some(process),
         get_extension: Some(get_extension),
