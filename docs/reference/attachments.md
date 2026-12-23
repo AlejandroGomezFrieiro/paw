@@ -46,6 +46,7 @@ All three run on the main thread of the process that hosts the plugin.
 | `paw.file.save` | Nothing. | The file to keep, or nothing. |
 | `paw.busy` | Nothing. | `1` while the plugin works on something that it shows later, such as an analysis, else `0`. |
 | `missing-files` | Nothing. | `{ "count": 2, "file": "/lib/a.wav", "why": "/lib/a.wav: no such file" }` while the plugin plays without some of its files, with how many, the first and why it could not be read, else `null`. |
+| `describe` | Nothing. | What the instrument is, as JSON (below). |
 | `silent-notes` | The notes to ask about, as JSON (below). | The notes that give no sound, or that do not sound each time, with the reason. |
 
 - paw sends `paw.file.load` when it makes the device, after the state of the plugin. A device that does not know the method keeps no files and gets no clips.
@@ -53,7 +54,11 @@ All three run on the main thread of the process that hosts the plugin.
 - paw sends `paw.file.save` when it keeps the states of the plugins, which happens when it saves the project, renders, or starts the engine again.
 - paw sends `paw.busy` each time a script asks what work is left (`paw.api.pending`, which the tests call before each wait), and while a render waits for its plugins to be ready. The tests' stepped clock and the render wait while the answer is `1`. A device that does not know the method is not asked again.
 - paw sends `missing-files` to each plugin of a render that is ready and not bypassed, before the render plays. A count above 0 is a need of the render that is not met (see [Before a file plays](export.md#before-a-file-plays)). A CLAP plugin can answer it through its extension `dev.paw.call/1` too.
-- paw sends `silent-notes` to the instrument of each heard part when a render or a measurement of the mix ends, and names those notes in its report. The articulations extension asks it for `:art.check`, for `K` and for the key where step input starts. A CLAP plugin can answer it through `dev.paw.call/1`, and a Lua device through `dev.call`. For an instrument that does not know the method, paw judges only the sound.
+- paw sends `silent-notes` to the instrument of each heard part when a render or a measurement of the mix ends, and names those notes in its report. The articulations extension asks it for `:art.check`, for `K` and for the key where step input starts. A CLAP plugin can answer it through `dev.paw.call/1`, and a Lua device through `dev.call`. For an instrument that does not know the method, or whose answer has another form, paw judges only the sound.
+- paw asks the first device of a part, when it is the only instrument there. A part with branches of devices and a part that plays a file, such as a frozen one, are not asked. Scripts find the device with `paw.api.part_instrument(part)` and ask it with `paw.api.device_silent_notes(device, notes)`.
+- paw waits 2 seconds for the answer of a plugin. After that it goes on without the answer and writes a line to the log, and the plugin plays on.
+- A Lua device cannot answer and play at the same time, so paw does not ask it while the song plays.
+- paw sends `describe` to such an instrument when its part plays controllers that are not CC 7 or 11, and reads which of them [change the level](#the-description).
 - A render makes its own devices, which get the same calls.
 
 ### The silent notes
@@ -80,6 +85,16 @@ The data of `silent-notes` is the list of notes in the order in which they play:
 | `switch` | The note is a keyswitch, so its silence is not a fault. |
 
 Answer as if the notes play from a fresh start, because a render makes a new device. Leave out each note that you are not sure of.
+
+### The description
+
+The answer to `describe` is a JSON object. A render reads one field of it, which tells the MIDI controllers that the instrument follows:
+
+```json
+{ "controllers": [ { "number": 1, "moves": ["crossfade", "cutoff"] } ] }
+```
+
+A controller with `amplitude`, `volume`, `crossfade` or `choice` (of the samples that play) in `moves` changes the level, and a note that it keeps soft is not a fault. The sampler answers with more fields, which its [README](../../extensions/sampler/README.md) lists.
 
 ### The clips
 

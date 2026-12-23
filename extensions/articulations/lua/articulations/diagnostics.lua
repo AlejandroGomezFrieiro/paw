@@ -91,8 +91,6 @@ paw.harmony.compasses:put("articulations", function(part)
   return range and { range[1], range[2], silent = silent.keys(part) } or nil
 end)
 
-paw.on("device.changed", function() silent.forget_parts() end)
-
 --- What the instrument of a part tells of `notes` that it does not sound
 --- (`silent.of`), by place. A note goes with its attribute only when the
 --- instrument gets it: a map sends most articulations in another way.
@@ -367,7 +365,19 @@ function M.schedule()
   end, 150)
 end
 
-local published = {} -- the clips something was said about, to take it back
+--- What was said about each clip (`text_of`), to take it back, and to say
+--- it again only when it changed.
+local published = {}
+paw.on("project.loaded", function() published = {} end)
+
+--- The diagnostics of a clip as one text.
+local function text_of(list)
+  local each = {}
+  for i, d in ipairs(list) do
+    each[i] = table.concat({ d.rule, table.concat(d.notes or {}, ","), d.message }, " ")
+  end
+  return table.concat(each, "\n")
+end
 
 --- Check every MIDI clip of the parts that have a map, or whose
 --- instrument tells its range or its silent notes, now. Returns the parts checked and, by
@@ -383,12 +393,12 @@ function M.check()
         if c.kind == "midi" then
           local ok, list = pcall(M.of_clip, c.id)
           if ok and #list > 0 then
-            now[c.id] = true
+            now[c.id] = text_of(list)
             found[part] = found[part] or {}
             for _, d in ipairs(list) do
               found[part][d.rule] = (found[part][d.rule] or 0) + 1
             end
-            paw.diagnostic.set(M.namespace, c.id, list)
+            if published[c.id] ~= now[c.id] then paw.diagnostic.set(M.namespace, c.id, list) end
           end
         end
       end
@@ -435,12 +445,18 @@ for _, pattern in ipairs({
   paw.on(pattern, function() M.schedule() end)
 end
 
+-- A Lua device is not asked while the song plays: its notes wait for the end.
+paw.on("transport.stop", function()
+  if silent.take_waiting() then M.schedule() end
+end)
+
 paw.command("art.check", function()
   local checked, found = M.check()
   paw.diagnostic.setqflist({ namespace = M.namespace })
-  paw.notify(M.summary(checked, found), next(found) and "warn" or "info")
+  local waits = silent.waits() and "; stop the song to ask the instruments in Lua for their silent keys too" or ""
+  paw.notify(M.summary(checked, found) .. waits, next(found) and "warn" or "info")
 end, {
-  desc = "Check the notes of the parts that have an articulation map or an instrument with a known range, into the quickfix list",
+  desc = "List the notes that do not sound or play wrong in the quickfix list: outside the range, on a key with no sound or on a keyswitch, or with an articulation that the map lacks",
 })
 
 return M

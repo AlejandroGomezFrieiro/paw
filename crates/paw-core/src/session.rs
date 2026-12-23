@@ -60,6 +60,8 @@ mod device_view;
 mod devices;
 pub(crate) use device_view::{DeviceView, ParamNow, ParamView};
 pub(crate) use devices::{DeviceQuery, DeviceType};
+mod instruments;
+pub(crate) use instruments::SilentNotes;
 mod clips;
 pub(crate) use clips::FoundNotes;
 mod clip_view;

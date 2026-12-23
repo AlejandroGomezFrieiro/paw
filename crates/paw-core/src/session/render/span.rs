@@ -21,7 +21,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
-use paw_engine::device::{AskedNote, SilentNote};
+use paw_engine::device::AskedNote;
 use paw_engine::{AudioData, ClipSet, Engine, EngineHandle, Msg, PartSlot, backend};
 use paw_measure::{Analyzer, FLOOR_DB};
 use paw_types::TempoMap;
@@ -32,7 +32,7 @@ use super::Channels;
 use super::needs::{Failed, Preparation, Refusal};
 use super::levels::Levels;
 use super::score::{Score, Timing};
-use super::unheard::{Cause, SILENT_DB, Verdict};
+use super::unheard::{Cause, SILENT_DB, Told, Verdict};
 use crate::clock::Agenda;
 use crate::model::Id;
 use crate::session::statelanes::{self, Settle, Settling, Stop};
@@ -97,6 +97,15 @@ impl Progress {
     }
 }
 
+/// What an instrument is asked about its part.
+#[derive(Clone, Debug)]
+pub(super) struct Asked {
+    device: Id,
+    notes: Vec<AskedNote>,
+    /// Which controllers turn it up and down.
+    controllers: bool,
+}
+
 /// What the thread of a span asks of the main thread, and waits for the
 /// answer of.
 #[derive(Clone, Debug)]
@@ -106,9 +115,8 @@ pub(super) enum Ask {
     /// The state of the stop of this number is to be given, and its plugin
     /// ready.
     Stop(usize),
-    /// The instruments, by their ids, are to tell which of these notes they
-    /// do not sound.
-    SilentNotes(Vec<(Id, Vec<AskedNote>)>),
+    /// The instruments are to tell which notes they do not sound.
+    Instruments(Vec<Asked>),
 }
 
 /// What the main thread answers to the thread of a span.
@@ -121,7 +129,7 @@ pub(super) enum Answer {
     /// A need of the span failed: the span does not play, for this reason.
     Refuse(String),
     /// What each instrument told, in the order of the ask.
-    Told(Vec<Vec<SilentNote>>),
+    Told(Vec<Told>),
 }
 
 /// What the preparation of a span gives its thread when each need is met.
@@ -349,7 +357,7 @@ impl Meters {
             if level > 1.0 && reading.over.is_none() {
                 reading.over = Some(at);
             }
-            reading.levels.hear(from, to, level_db(engine.shared().pre_fader_peak(part.slot)));
+            reading.levels.hear(from, to, level_db(engine.shared().take_pre_fader_peak(part.slot)));
         }
         self.last = at;
     }
@@ -368,9 +376,9 @@ impl Meters {
     /// What the meters read, with the judgement of the `scores` of the
     /// parts, about which their instruments told `told`.
     #[expect(clippy::cast_precision_loss, reason = "a frame of a span")]
-    fn finish(self, parts: &[SpanPart], scores: &[Score], told: &[Vec<SilentNote>], timing: &Timing<'_>) -> Vec<PartPeak> {
+    fn finish(self, parts: &[SpanPart], scores: &[Score], told: &[Told], timing: &Timing<'_>) -> Vec<PartPeak> {
         let rate = self.rate;
-        let of_part = |(((part, reading), score), told): (((&SpanPart, Reading), &Score), &Vec<SilentNote>)| {
+        let of_part = |(((part, reading), score), told): (((&SpanPart, Reading), &Score), &Told)| {
             let peak = level_db(reading.peak);
             let verdict = if part.heard { score.judge(peak, &reading.levels, told, timing) } else { Verdict::default() };
             PartPeak {
@@ -442,18 +450,18 @@ impl Span {
     /// What the instruments of the parts know of the notes of `scores`, for
     /// each part of the span. A part that the mix does not hear is not
     /// asked.
-    fn told(&self, scores: &[Score]) -> Result<Vec<Vec<SilentNote>>> {
-        let mut told = vec![Vec::new(); self.parts.len()];
+    fn told(&self, scores: &[Score]) -> Result<Vec<Told>> {
+        let mut told: Vec<Told> = self.parts.iter().map(|_| Told::default()).collect();
         let mut places = Vec::new();
         let mut asks = Vec::new();
         for (place, (part, score)) in self.parts.iter().zip(scores).enumerate() {
             if let Some(device) = part.instrument.filter(|_| part.heard && !score.notes.is_empty()) {
                 places.push(place);
-                asks.push((device, score.asked()));
+                asks.push(Asked { device, notes: score.asked(), controllers: score.controllers.are_doubtful() });
             }
         }
         if !asks.is_empty()
-            && let Some(Answer::Told(answers)) = self.wait_for(Ask::SilentNotes(asks))?
+            && let Some(Answer::Told(answers)) = self.wait_for(Ask::Instruments(asks))?
         {
             for (place, answer) in places.into_iter().zip(answers) {
                 told[place] = answer;
@@ -763,10 +771,13 @@ impl Waits {
                     let _ = self.answers.send(Answer::Go);
                 }
             },
-            Ask::SilentNotes(asks) => {
-                let tell = |(device, notes): (Id, Vec<AskedNote>)| {
-                    let controller = live.get_mut(&device).and_then(|device| device.controller.as_mut());
-                    controller.map_or_else(Vec::new, |controller| controller.silent_notes(&notes))
+            Ask::Instruments(asks) => {
+                let tell = |asked: Asked| {
+                    let controller = live.get_mut(&asked.device).and_then(|device| device.controller.as_mut());
+                    controller.map_or_else(Told::default, |controller| Told {
+                        silent: controller.silent_notes(&asked.notes).unwrap_or_default(),
+                        volumes: if asked.controllers { controller.volume_controllers() } else { Vec::new() },
+                    })
                 };
                 let _ = self.answers.send(Answer::Told(asks.into_iter().map(tell).collect()));
             }

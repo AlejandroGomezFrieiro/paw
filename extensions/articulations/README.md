@@ -110,6 +110,10 @@ on the key nearest to the middle of the range that sounds. When a project opens,
 each part with notes that its instrument does not sound says so once on
 the message line.
 
+An instrument written in Lua cannot answer and play at the same time. The
+extension asks it about a new note when the song stops, and `:art.check`
+says so when it leaves such a question out.
+
 ## Reference
 
 ### Where the data is

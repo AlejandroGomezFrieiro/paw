@@ -25,88 +25,87 @@ local record Told
   why: string
 end
 
---- A note as the instrument gets it: `velocity` from 0 to 1, `channel`
---- from 0, and the attribute of a MIDI 2.0 note as its type and its data.
-local record Asked
-  key: integer
-  velocity: number
-  channel: integer
-  attribute: {integer}
-end
-
-local record Answer
-  note: integer
-  silent: When
-  why: string
-end
-
 local record M
   type Told = Told
 end
 
---- The answers of each device, by the note asked about: false when the
---- note sounds.
-local told: {integer: {string: Told | boolean}} = {}
---- The device of each part that answers for its sound, or false.
-local devices: {integer: integer | boolean} = {}
---- Whether each device answers the call.
-local answers: {integer: boolean} = {}
+--- What a device told of notes, by the attribute (`attribute_of`), then by
+--- the key and the velocity (`place_of`): false when the note sounds.
+local type Answers = {integer: {number: Told | boolean}}
+
+--- The answers of each device: false when it tells nothing, and nil before
+--- it is asked.
+local told: {integer: Answers | boolean} = {}
+--- Whether a question waits: a device could not be asked while the song
+--- played.
+local waiting = false
 
 --- Forget what the devices told: one of them has another instrument.
 function M.forget()
-  told, devices, answers = {}, {}, {}
+  told, waiting = {}, false
 end
 
---- Forget only which device answers for each part.
-function M.forget_parts()
-  devices = {}
+--- Whether a question waits for the end of the song.
+function M.waits(): boolean
+  return waiting
 end
 
---- The device whose word on a note is the truth for the sound of the
---- part: the first one that plays, when it is the only instrument.
-local function device_of(part: integer): integer
-  local known = devices[part]
-  if known is integer then
-    return known
-  end
-  if known == false then
+--- Whether a question waits, which it does no more after this call.
+function M.take_waiting(): boolean
+  local waited = waiting
+  waiting = false
+  return waited
+end
+
+--- Ask `device` about `notes`: what it tells by the place of the note, or
+--- nil when it tells nothing now.
+local function ask(device: integer, notes: {types.AskedNote}): {integer: Told}
+  local silent, later = api.device_silent_notes(device, notes)
+  if later then
+    waiting = true
     return nil
   end
-  local found: integer
-  local plays = 0
-  for _, id in ipairs(api.part_get(part).devices or {}) do
-    local device = api.device_get(id)
-    if not device.bypass and not device.offline then
-      plays = plays + 1
-      local info = api.device_find({kind = device.kind})
-      if info and info.category == "instrument" then
-        if plays > 1 or device.status ~= "running" then
-          found = nil
-          break
-        end
-        found = id
-      end
-    end
+  if not silent then
+    told[device] = false
+    return nil
   end
-  devices[part] = found or false
-  return found
+  local out: {integer: Told} = {}
+  for _, note in ipairs(silent) do
+    out[note.note + 1] = {silent = note.silent as When, why = note.why}
+  end
+  return out
 end
 
---- Whether the instrument of `part` answers `silent-notes`.
-function M.tells(part: integer): boolean
-  local device = device_of(part)
+--- The answers of the instrument of `part` so far, or nil when it tells
+--- nothing.
+local function answers_of(part: integer): Answers, integer
+  local device = api.part_instrument(part)
   if not device then
-    return false
+    return nil
   end
-  if answers[device] == nil then
-    answers[device] = (pcall(api.device_call, device, "silent-notes", "[]"))
+  if told[device] == nil and ask(device, {}) then
+    told[device] = {}
   end
-  return answers[device]
+  local known = told[device]
+  if known is Answers then
+    return known, device
+  end
+  return nil
 end
 
-local function text_of(a: Asked): string
-  local attribute = a.attribute and (a.attribute[1] .. ":" .. a.attribute[2]) or ""
-  return string.format("%d %.4f %s", a.key, a.velocity, attribute)
+--- Whether the instrument of `part` tells which notes it does not sound.
+function M.tells(part: integer): boolean
+  return answers_of(part) ~= nil
+end
+
+--- An attribute as one number, 0 for none.
+local function attribute_of(attr: types.NoteAttr): integer
+  return attr and (attr.type + 1) * 65536 + attr.data or 0
+end
+
+--- The key and the velocity of a note as one number.
+local function place_of(note: types.Note): number
+  return note.pitch * 1024 + note.velocity
 end
 
 --- What the instrument of `part` tells of `notes`, by their places. A note
@@ -116,47 +115,40 @@ function M.of(
   part: integer, notes: {types.Note}, attribute?: function(note: types.Note): types.NoteAttr
 ): {integer: Told}
   local out: {integer: Told} = {}
-  if not M.tells(part) then
+  local known, device = answers_of(part)
+  if not known then
     return out
   end
-  local device = device_of(part)
-  local known = told[device] or {}
-  told[device] = known
-  local asked: {Asked} = {}
-  local texts: {string} = {}
-  local waits: {string: boolean} = {}
-  local by_place: {integer: string} = {}
+  local asked: {types.AskedNote} = {}
+  local fresh: {integer} = {}
+  local by_attribute: {integer: {number: Told | boolean}} = {}
   for place, note in ipairs(notes) do
     local attr = attribute and attribute(note)
-    local a: Asked = {
-      key = note.pitch,
-      velocity = note.velocity / 127,
-      channel = 0,
-      attribute = attr and {attr.type, attr.data} or nil,
-    }
-    local text = text_of(a)
-    by_place[place] = text
-    if known[text] == nil and not waits[text] then
-      waits[text] = true
-      asked[#asked + 1], texts[#texts + 1] = a, text
+    local code = attribute_of(attr)
+    local answers = known[code]
+    if not answers then
+      answers = {}
+      known[code] = answers
     end
-  end
-  if #asked > 0 then
-    local ok, answer = pcall(api.device_call, device, "silent-notes", paw.json.encode(asked) as string)
-      as (boolean, string)
-    if ok then
-      for _, text in ipairs(texts) do
-        known[text] = false
-      end
-      for _, a in ipairs(paw.json.decode(answer) as {Answer}) do
-        known[texts[a.note + 1]] = {silent = a.silent, why = a.why}
-      end
-    end
-  end
-  for place, text in pairs(by_place) do
-    local found = known[text]
+    by_attribute[place] = answers
+    local found = answers[place_of(note)]
     if found is Told then
       out[place] = found
+    elseif found == nil then
+      fresh[#fresh + 1] = place
+      asked[#asked + 1] = {
+        key = note.pitch,
+        velocity = note.velocity / 127,
+        channel = 0,
+        attribute = attr and {attr.type, attr.data} or nil,
+      }
+    end
+  end
+  local answer = #asked > 0 and ask(device, asked)
+  if answer then
+    for i, place in ipairs(fresh) do
+      by_attribute[place][place_of(notes[place])] = answer[i] or false
+      out[place] = answer[i]
     end
   end
   return out

@@ -249,6 +249,9 @@ pub(super) struct Hello {
     pub(super) values: Vec<f64>,
     pub(super) has_editor: bool,
     pub(super) follows_state: bool,
+    /// A question to it stops its blocks, as for a device in Lua.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(super) question_holds_audio: bool,
     pub(super) sidechain: bool,
     pub(super) outputs: Vec<String>,
     /// The parameters that `params` does not give, by the reason.
@@ -436,6 +439,7 @@ mod tests {
             values: vec![0.5, f64::NAN],
             has_editor: true,
             follows_state: false,
+            question_holds_audio: false,
             sidechain: true,
             outputs: vec!["Aux".into()],
             hidden: HiddenParams::default(),

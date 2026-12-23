@@ -85,6 +85,10 @@ const PREPARE: &str = "sandbox.prepare";
 /// taken to have hung.
 const STATE_LIMIT: Duration = Duration::from_secs(30);
 const QUICK_LIMIT: Duration = Duration::from_secs(10);
+/// How long the main thread waits for the answer to a question
+/// ([`Controller::question`]). A plugin that takes longer is slow, not
+/// hung: it plays on.
+const QUESTION_LIMIT: Duration = Duration::from_secs(2);
 /// A plugin that answers no block for this long while it is asked for them
 /// (on the wall clock, or in the sound time of the blocks it was late for)
 /// is taken to have hung: it is ended and reported, and can be restarted.

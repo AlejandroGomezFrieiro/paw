@@ -400,6 +400,7 @@ impl Helper {
             values,
             has_editor: controller.has_editor(),
             follows_state: controller.follows_state(),
+            question_holds_audio: controller.question_holds_audio(),
             sidechain: ports.sidechain,
             outputs: ports.outputs,
             hidden: controller.hidden_params().cloned().unwrap_or_default(),
@@ -658,11 +659,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_read_of_the_values_after_a_block_keeps_the_value_before_a_change_of_the_plugin() {
-        let shm = Shm::create(64).unwrap();
-        let theirs_shm = Arc::new(Shm::map(shm.fd.try_clone().unwrap(), 64).unwrap());
-        let (ours, theirs) = UnixStream::pair().unwrap();
+    /// The DAW's side of a helper that a test plays on the other end of
+    /// `stream`.
+    fn host_of(shm: Shm, stream: UnixStream) -> RemoteController {
         let gone = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--list", "--exact", "no test has this name"])
             .stdout(std::process::Stdio::null())
@@ -676,16 +675,17 @@ mod tests {
             answered: Default::default(),
             wake: Default::default(),
         });
-        let mut host = RemoteController {
+        RemoteController {
             name: "Grabbed".into(),
             kind: "clap:grabbed".into(),
             link,
-            stream: ours,
+            stream,
             child: gone,
             params: Vec::new(),
             values: vec![0.0],
             has_editor: false,
             follows_state: false,
+            question_holds_audio: false,
             ports: paw_engine::device::Ports::default(),
             hidden: paw_engine::device::HiddenParams::default(),
             pending: Vec::new(),
@@ -695,7 +695,16 @@ mod tests {
             stall: None,
             reread: None,
             engine: None,
-        };
+            owed: 0,
+        }
+    }
+
+    #[test]
+    fn a_read_of_the_values_after_a_block_keeps_the_value_before_a_change_of_the_plugin() {
+        let shm = Shm::create(64).unwrap();
+        let theirs_shm = Arc::new(Shm::map(shm.fd.try_clone().unwrap(), 64).unwrap());
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let mut host = host_of(shm, ours);
         let helper_side = std::thread::spawn(move || {
             let change = paw_engine::device::Change { index: 0, value: 9.0, edit: true, gesture: true, before: None };
             let controller = Box::new(Grabbed(vec![change]));
@@ -718,5 +727,23 @@ mod tests {
         let told: Vec<_> = host.take_changes().iter().map(|c| (c.value, c.before)).collect();
         assert_eq!(told, [(9.0, Some(0.0))], "the change keeps the value that the host knew before it");
         assert_eq!(host.value(0), Some(9.0));
+    }
+
+    #[test]
+    fn the_late_answer_to_a_question_is_no_answer_to_the_next_request() {
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
+        let mut host = host_of(Shm::create(64).unwrap(), ours);
+        let asked = |host: &mut RemoteController, method, limit| host.question_within(method, b"", limit).map_err(|err| err.to_string());
+        let late = asked(&mut host, "first", Duration::ZERO);
+        assert_eq!(late, Err("Grabbed did not answer `first` in 0ns".into()));
+        assert_eq!(asked(&mut host, "second", QUICK_LIMIT), Err("Grabbed has not answered an earlier question yet".into()));
+        answer(&mut theirs, Ok(b"one")).unwrap();
+        answer(&mut theirs, Ok(b"three")).unwrap();
+        assert_eq!(asked(&mut host, "third", QUICK_LIMIT), Ok(b"three".to_vec()));
+        let _ = asked(&mut host, "fourth", Duration::ZERO);
+        answer(&mut theirs, Ok(b"four")).unwrap();
+        answer(&mut theirs, Ok(b"saved")).unwrap();
+        assert_eq!(host.call("save", b"").unwrap(), b"saved", "a call that is no question skips it too");
+        assert!(host.ended.is_none(), "the plugin runs on");
     }
 }

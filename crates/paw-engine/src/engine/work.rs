@@ -378,7 +378,7 @@ pub(super) fn fader(t: &mut PartRt, slot: PartSlot, block: &Block, shared: &Shar
     }
     let [left, right] = &mut t.buf;
     if let Some(peak) = shared.pre_fader_peaks.get(slot.index()) {
-        peak.store(peak_of(&left[..n]).max(peak_of(&right[..n])), Relaxed);
+        peak.store(peak.load(Relaxed).max(peak_of(&left[..n])).max(peak_of(&right[..n])), Relaxed);
     }
     let step = 1.0 / (MUTE_FADE_SECONDS * block.ctx.sample_rate).max(1.0);
     fade_mute(&mut left[..n], &mut right[..n], &mut t.open, open, step);

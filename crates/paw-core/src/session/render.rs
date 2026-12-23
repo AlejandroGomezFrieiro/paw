@@ -46,13 +46,14 @@ use crate::model::freeze::Fader;
 use crate::model::{DeviceInst, Id, Project};
 use crate::sync::{LiveDevices, Mapper, Mirror, SyncTarget};
 
+mod controllers;
 mod format;
 mod job;
 mod levels;
 mod needs;
 mod repeat;
 mod returns;
-mod scope;
+pub(super) mod scope;
 mod score;
 mod span;
 mod thread;
@@ -915,27 +916,12 @@ impl Session {
                 slot: *slot,
                 heard: !mapper.silent(*id),
                 muted: mapper.muted(*id),
-                instrument: project.part(*id).filter(|_| !frozen.contains_key(id)).and_then(|part| self.sounding_instrument(part)),
+                instrument: project.part(*id).and_then(|part| self.sounding_instrument(part, mapper)),
                 frozen: frozen.remove(id).map(Arc::new),
             })
             .collect();
         parts.sort_unstable_by_key(|part| part.id);
         Ok(BuiltEngine { engine, handle, live, mirror, target, deferred, unmade, parts, unchanged })
-    }
-
-    /// The device of `part` whose word on a note is the truth for the sound
-    /// of the part: the first device that plays, when it is the only
-    /// instrument that plays and the devices are in one row.
-    fn sounding_instrument(&self, part: &crate::model::Part) -> Option<Id> {
-        if part.chain().is_some() {
-            return None;
-        }
-        let is_instrument = |device: &&Arc<DeviceInst>| {
-            self.host.registry.get(&device.kind).is_some_and(|factory| factory.info().category == paw_engine::Category::Instrument)
-        };
-        let mut playing = part.devices().iter().filter(|device| scope::plays(device));
-        let first = playing.next().filter(is_instrument)?;
-        (!playing.any(|device| is_instrument(&device))).then_some(first.id)
     }
 
     /// Ask the running render to stop. It leaves no file behind. Returns

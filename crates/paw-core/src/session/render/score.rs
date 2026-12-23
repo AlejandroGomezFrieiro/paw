@@ -8,8 +8,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use paw_engine::device::AskedNote;
 use paw_engine::{AudioRegion, ClipSet, MidiEv};
-use paw_types::{Attr, Ctl, EventKind, TempoMap};
+use paw_types::{Attr, EventKind, TempoMap};
 
+use super::controllers::Controllers;
 use super::unheard::SILENT_DB;
 
 /// The time of a span: seconds are from its start, and beats of the song.
@@ -43,7 +44,7 @@ impl Timing<'_> {
 /// A note as the span played it.
 pub(super) struct Note {
     pub(super) key: u8,
-    channel: u8,
+    pub(super) channel: u8,
     attr: Attr,
     /// In beats of the song, inside the span.
     pub(super) from: f64,
@@ -52,10 +53,6 @@ pub(super) struct Note {
     pub(super) struck: f64,
     pub(super) released: f64,
     pub(super) velocity: f32,
-    /// How far its velocity and the volume controllers put it under a full
-    /// note, in dB: where it starts, and where it is loudest.
-    pub(super) first_db: f64,
-    pub(super) loudest_db: f64,
     /// It began before the span: the engine strikes it again at the start.
     pub(super) held_over: bool,
 }
@@ -73,14 +70,14 @@ pub(super) struct Score {
     pub(super) clips: usize,
     /// A recording has sound over [`SILENT_DB`] in the span.
     pub(super) recording: bool,
-    volumes: Volumes,
+    pub(super) controllers: Controllers,
 }
 
 impl Score {
     /// What `clips` play in the time of `timing`. The recordings are read
     /// only with `listen`.
     pub(super) fn of(clips: &ClipSet, timing: &Timing<'_>, listen: bool) -> Self {
-        let reading = Reading { switches: switch_keys(clips), volumes: Volumes::of(clips), timing };
+        let reading = Reading { switches: switch_keys(clips), timing };
         let mut notes = reading.notes_of(clips.midi.iter().copied());
         let mut regions: Vec<&AudioRegion> = clips.audio.iter().filter(|region| in_span(region, timing)).collect();
         let mut playing = BTreeSet::new();
@@ -96,15 +93,7 @@ impl Score {
         }
         notes.sort_by(|a, b| a.struck.total_cmp(&b.struck));
         let recording = listen && regions.iter().any(|region| sounds(region, timing));
-        Self { notes, clips: playing.len() + usize::from(listed), recording, volumes: reading.volumes }
-    }
-
-    /// Whether `note` is under a full note by `headroom` dB or more up to
-    /// beat `to`, and can still give a sound. A volume controller at 0 for
-    /// all of that time gives none.
-    pub(super) fn is_soft_up_to(&self, note: &Note, to: f64, headroom: f64) -> bool {
-        let loudest = velocity_db(note.velocity) + self.volumes.db(note.channel, note.from, to.min(note.to)).1;
-        loudest.is_finite() && loudest <= -headroom
+        Self { notes, clips: playing.len() + usize::from(listed), recording, controllers: Controllers::of(clips) }
     }
 
     /// The notes as an instrument is asked about them.
@@ -132,51 +121,9 @@ fn switch_keys(clips: &ClipSet) -> HashSet<Key> {
     clips.switches.events.iter().filter_map(key_of).collect()
 }
 
-/// The controllers that instruments take for their volume: the wheel, the
-/// breath, the volume and the expression.
-const VOLUMES: [u8; 4] = [1, 2, 7, 11];
-
-/// The values of the volume controllers that a part plays, each with its
-/// beat, by channel and in order.
-struct Volumes(HashMap<Key, Vec<(f64, f64)>>);
-
-impl Volumes {
-    fn of(clips: &ClipSet) -> Self {
-        let mut values: HashMap<Key, Vec<(f64, f64)>> = HashMap::new();
-        for ev in clips.midi.iter().copied().chain(clips.all_pieces().iter().flat_map(|piece| piece.events())) {
-            if let EventKind::Control { ctl: Ctl::Cc(number), value, ch } = ev.kind
-                && VOLUMES.contains(&number)
-            {
-                values.entry((number, ch)).or_default().push((ev.beat, value));
-            }
-        }
-        for points in values.values_mut() {
-            points.sort_by(|a, b| a.0.total_cmp(&b.0));
-        }
-        Self(values)
-    }
-
-    /// How far the controllers of channel `ch` put a note under a full one,
-    /// in dB: at beat `from`, and at the most up to beat `to`. A controller
-    /// with no value yet is full.
-    fn db(&self, ch: u8, from: f64, to: f64) -> (f64, f64) {
-        let mut db = (0.0, 0.0);
-        for number in VOLUMES {
-            let Some(points) = self.0.get(&(number, ch)) else { continue };
-            let next = points.partition_point(|point| point.0 <= from);
-            let first = next.checked_sub(1).map_or(1.0, |last| points[last].1);
-            let most = points[next..].iter().take_while(|point| point.0 < to).fold(first, |most, point| most.max(point.1));
-            db.0 += 40.0 * first.log10();
-            db.1 += 40.0 * most.log10();
-        }
-        db
-    }
-}
-
 /// What a score reads the events of the clips with.
 struct Reading<'a> {
     switches: HashSet<Key>,
-    volumes: Volumes,
     timing: &'a Timing<'a>,
 }
 
@@ -220,7 +167,6 @@ impl Reading<'_> {
             return None;
         }
         let from = start.beat.max(first);
-        let volumes = self.volumes.db(channel, from, to);
         Some(Note {
             key,
             channel,
@@ -230,8 +176,6 @@ impl Reading<'_> {
             struck: self.timing.seconds_at(from),
             released: self.timing.seconds_at(to),
             velocity: start.velocity,
-            first_db: velocity_db(start.velocity) + volumes.0,
-            loudest_db: velocity_db(start.velocity) + volumes.1,
             held_over: start.beat < first,
         })
     }

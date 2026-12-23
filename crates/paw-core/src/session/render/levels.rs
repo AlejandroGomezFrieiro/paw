@@ -45,6 +45,11 @@ impl Levels {
         self.0.iter().filter(move |stretch| stretch.peak.is_none() && stretch.to - stretch.from >= seconds)
     }
 
+    /// The stretch at time `at`.
+    pub(super) fn at(&self, at: f64) -> Option<&Stretch> {
+        self.0.get(self.0.partition_point(|stretch| stretch.to <= at))
+    }
+
     /// The first quiet stretch that ends after `at`, with the stretches
     /// before and after it.
     pub(super) fn quiet_after(&self, at: f64) -> Option<(Option<&Stretch>, &Stretch, Option<&Stretch>)> {
@@ -58,14 +63,32 @@ impl Levels {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_short_gap_goes_with_the_sound_around_it_and_a_long_one_is_quiet() {
+    /// The stretches of blocks of `(from, to, level)`.
+    fn heard(blocks: &[(f64, f64, f64)]) -> Vec<Stretch> {
         let mut levels = Levels::default();
-        for (from, to, level) in [(0.0, 0.5, -90.0), (0.5, 1.0, -20.0), (1.0, 1.04, -70.0), (1.04, 2.0, -10.0), (2.0, 3.0, -61.0), (3.0, 4.0, -59.0)] {
+        for &(from, to, level) in blocks {
             levels.hear(from, to, level);
         }
-        let quiet = |from, to| Stretch { from, to, peak: None };
-        let loud = |from, to, peak| Stretch { from, to, peak: Some(peak) };
-        assert_eq!(levels.0, [quiet(0.0, 0.5), loud(0.5, 2.0, -10.0), quiet(2.0, 3.0), loud(3.0, 4.0, -59.0)]);
+        levels.0
+    }
+
+    fn quiet(from: f64, to: f64) -> Stretch {
+        Stretch { from, to, peak: None }
+    }
+
+    fn loud(from: f64, to: f64, peak: f64) -> Stretch {
+        Stretch { from, to, peak: Some(peak) }
+    }
+
+    #[test]
+    fn a_short_gap_goes_with_the_sound_around_it() {
+        let blocks = [(0.5, 1.0, -20.0), (1.0, 1.04, -70.0), (1.04, 2.0, -10.0)];
+        assert_eq!(heard(&blocks), [loud(0.5, 2.0, -10.0)]);
+    }
+
+    #[test]
+    fn a_stretch_is_quiet_up_to_the_floor() {
+        let blocks = [(0.0, 0.5, -90.0), (0.5, 2.0, -10.0), (2.0, 3.0, -61.0), (3.0, 4.0, -59.0)];
+        assert_eq!(heard(&blocks), [quiet(0.0, 0.5), loud(0.5, 2.0, -10.0), quiet(2.0, 3.0), loud(3.0, 4.0, -59.0)]);
     }
 }

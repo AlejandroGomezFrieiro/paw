@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use paw_engine::device::{Silence, SilentNote};
 use serde::Serialize;
 
+use super::controllers::{Reach, Volumes};
 use super::levels::{Levels, QUIET_DB, Stretch};
 use super::score::{Note, Score, Timing, velocity_db};
 
@@ -39,8 +40,20 @@ const BLOCK_SECONDS: f64 = 0.025;
 /// that the level can judge, in seconds.
 const TAIL_SECONDS: f64 = 0.03;
 /// How far a key is at the most from the keys that sounded, in semitones, to
-/// be a note and not a keyswitch of an instrument that tells nothing.
+/// be one of the last notes and not a keyswitch of an instrument that tells
+/// nothing.
 const NEAR_KEYS: u8 = 12;
+/// The length from which a note is no keyswitch, in seconds.
+const LONG_SECONDS: f64 = 0.9;
+
+/// What an instrument tells of the notes of its part.
+#[derive(Debug, Default)]
+pub(super) struct Told {
+    /// The notes that it is not sure to sound.
+    pub(super) silent: Vec<SilentNote>,
+    /// The controllers that turn it up and down.
+    pub(super) volumes: Vec<u8>,
+}
 
 /// Why notes of a key gave no sound, as the instrument told it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -72,8 +85,6 @@ struct Manner {
     slowest: f64,
     /// The level of a full note, in dBFS: the least that a note shows.
     full: f64,
-    /// The lowest and the highest key that sounded.
-    keys: (u8, u8),
 }
 
 impl Manner {
@@ -81,12 +92,25 @@ impl Manner {
         Self {
             slowest: self.slowest.max(other.slowest),
             full: self.full.min(other.full),
-            keys: (self.keys.0.min(other.keys.0), self.keys.1.max(other.keys.1)),
         }
     }
+}
 
-    fn is_near(&self, key: u8) -> bool {
-        key.saturating_add(NEAR_KEYS) >= self.keys.0 && key <= self.keys.1.saturating_add(NEAR_KEYS)
+/// The lowest and the highest key that sounded.
+#[derive(Clone, Copy, Debug)]
+struct Keys(u8, u8);
+
+impl Keys {
+    fn with(self, other: Self) -> Self {
+        Self(self.0.min(other.0), self.1.max(other.1))
+    }
+
+    fn has(self, key: u8) -> bool {
+        (self.0..=self.1).contains(&key)
+    }
+
+    fn are_near(self, key: u8) -> bool {
+        key.saturating_add(NEAR_KEYS) >= self.0 && key <= self.1.saturating_add(NEAR_KEYS)
     }
 }
 
@@ -97,16 +121,28 @@ struct Judge<'a> {
     timing: &'a Timing<'a>,
     /// What the instrument told, by the place of the note.
     told: HashMap<usize, &'a SilentNote>,
+    volumes: Volumes<'a>,
     manner: Option<Manner>,
+    keys: Option<Keys>,
+}
+
+/// The sound of a note that starts in silence.
+struct Start<'a> {
+    /// The seconds from the note to its sound.
+    wait: f64,
+    sound: &'a Stretch,
 }
 
 impl Score {
     /// Judge the notes of a part with this `peak` in dBFS, these `levels`
     /// before its fader and what its instrument `told` of the notes.
-    pub(super) fn judge(&self, peak: f64, levels: &Levels, told: &[SilentNote], timing: &Timing<'_>) -> Verdict {
-        let told = told.iter().map(|silent| (silent.note, silent)).collect();
-        let mut judge = Judge { score: self, levels, timing, told, manner: None };
+    pub(super) fn judge(&self, peak: f64, levels: &Levels, told: &Told, timing: &Timing<'_>) -> Verdict {
+        let silent = told.silent.iter().map(|silent| (silent.note, silent)).collect();
+        let mut judge = Judge { score: self, levels, timing, told: silent, volumes: Volumes::of(&self.controllers, &told.volumes, &[]), manner: None, keys: None };
+        let heard: Vec<Reach> = (0..self.notes.len()).filter_map(|place| judge.heard(place)).collect();
+        judge.volumes = Volumes::of(&self.controllers, &told.volumes, &heard);
         judge.manner = (0..self.notes.len()).filter_map(|place| judge.answer(place)).reduce(Manner::with);
+        judge.keys = (0..self.notes.len()).filter(|&place| judge.sounds(place)).map(|place| Keys(self.notes[place].key, self.notes[place].key)).reduce(Keys::with);
         if judge.is_silent(peak) {
             let causes = judge.causes((0..self.notes.len()).filter(|&place| !judge.is_switch(place)));
             return Verdict { silent: true, unheard: Vec::new(), causes };
@@ -139,25 +175,72 @@ impl Judge<'_> {
         after.map_or(self.timing.seconds, |next| self.due(&self.score.notes[next]))
     }
 
-    /// How the instrument answered the note at `place`: none when the part
-    /// sounded before it, or when its sound can be of another note.
-    fn answer(&self, place: usize) -> Option<Manner> {
+    /// The note from its start up to `at` in seconds of the span, or up to
+    /// its end.
+    fn reach(&self, note: &Note, at: f64) -> Reach {
+        Reach { channel: note.channel, from: note.from, to: note.to.min(self.timing.beat_at(at)) }
+    }
+
+    /// How far a note is under a full one, in dB: at its start, and where it
+    /// is loudest.
+    fn note_db(&self, note: &Note) -> (f64, f64) {
+        let (first, most) = self.volumes.db(self.reach(note, self.timing.seconds));
+        (velocity_db(note.velocity) + first, velocity_db(note.velocity) + most)
+    }
+
+    /// The sound of the note at `place`: none when the part sounded before
+    /// it, or when its sound can be of another note.
+    fn start(&self, place: usize) -> Option<Start<'_>> {
         let note = &self.score.notes[place];
-        if self.told.contains_key(&place) || note.held_over || note.first_db - HEADROOM_DB <= QUIET_DB {
+        if self.told.contains_key(&place) || note.held_over {
             return None;
         }
         let due = self.due(note);
+        if due < BLOCK_SECONDS && let Some(sound) = self.levels.at(0.0).filter(|first| first.peak.is_some()) {
+            return Some(Start { wait: 0.0, sound });
+        }
         let (_, quiet, sound) = self.levels.quiet_after(due - BLOCK_SECONDS)?;
-        let sound = sound?;
         let alone = quiet.to <= self.next_due(place) - BLOCK_SECONDS;
-        let in_time = quiet.to <= note.released.max(due + 4.0 * BLOCK_SECONDS);
-        let slowest = (quiet.to - due).max(0.0);
-        if quiet.from > due || !alone || !in_time || slowest >= QUIET_SECONDS {
+        let in_time = quiet.to <= note.released.max(due + 4.0 * BLOCK_SECONDS) && quiet.to - due < QUIET_SECONDS;
+        (quiet.from <= due && alone && in_time).then_some(Start { wait: (quiet.to - due).max(0.0), sound: sound? })
+    }
+
+    /// Whether another note is struck with the note at `place`.
+    fn is_in_chord(&self, place: usize) -> bool {
+        let note = &self.score.notes[place];
+        self.score.notes.iter().any(|other| other.key != note.key && (other.struck - note.struck).abs() < BLOCK_SECONDS)
+    }
+
+    /// Whether the key of the note at `place` is a key that sounds: its
+    /// sound started in silence, or the part sounds for all of a long note
+    /// that no other note covers. A note of a chord does not show it: one of
+    /// them can be a keyswitch.
+    fn sounds(&self, place: usize) -> bool {
+        let note = &self.score.notes[place];
+        let (due, end) = (self.due(note), note.released.min(self.next_due(place)));
+        let covers = |other: &Note| other.key != note.key && other.struck < end && other.released > due + LONG_SECONDS;
+        let is_covered = || self.score.notes.iter().any(covers);
+        let runs_on = || self.levels.at(due).is_some_and(|sound| sound.peak.is_some() && sound.to >= end - BLOCK_SECONDS);
+        let is_long = || !self.told.contains_key(&place) && end - due >= LONG_SECONDS;
+        !self.is_in_chord(place) && (self.start(place).is_some() || (is_long() && runs_on() && !is_covered()))
+    }
+
+    /// The note at `place` up to its sound.
+    fn heard(&self, place: usize) -> Option<Reach> {
+        self.start(place).map(|start| self.reach(&self.score.notes[place], start.sound.from + BLOCK_SECONDS))
+    }
+
+    /// How the instrument answered the note at `place`.
+    fn answer(&self, place: usize) -> Option<Manner> {
+        let note = &self.score.notes[place];
+        let (first, most) = self.note_db(note);
+        if first - HEADROOM_DB <= QUIET_DB {
             return None;
         }
+        let (due, Start { wait, sound }) = (self.due(note), self.start(place)?);
         let struck = |other: &&Note| (due - BLOCK_SECONDS..sound.to).contains(&self.due(other));
-        let loudest = self.score.notes.iter().filter(struck).map(|other| other.loudest_db).fold(note.loudest_db, f64::max);
-        Some(Manner { slowest, full: sound.peak? - loudest, keys: (note.key, note.key) })
+        let loudest = self.score.notes.iter().filter(struck).map(|other| self.note_db(other).1).fold(most, f64::max);
+        Some(Manner { slowest: wait, full: sound.peak? - loudest })
     }
 
     /// The beats of the note at `place` that gave no sound, if it should.
@@ -183,15 +266,44 @@ impl Judge<'_> {
             let from = if quiet.from > 0.0 { quiet.from + self.timing.early } else { 0.0 };
             let needs = if note.released <= quiet.to { answer } else { QUIET_SECONDS.max(answer) };
             let in_time = note.struck >= from && note.struck < quiet.to && quiet.to - note.struck >= needs;
-            in_time && !self.score.is_soft_up_to(note, self.timing.beat_at(quiet.to), -(QUIET_DB + HEADROOM_DB))
+            in_time && !self.is_soft_in(note, quiet)
         })
+    }
+
+    /// Whether `note` is too soft to tell in the stretch `quiet`, and can
+    /// still give a sound: a controller at 0 for all of that time gives
+    /// none. A controller that is a level in some instruments counts when
+    /// the held note itself starts to sound as the controller rises.
+    fn is_soft_in(&self, note: &Note, quiet: &Stretch) -> bool {
+        let reach = self.reach(note, quiet.to);
+        let loudest = velocity_db(note.velocity) + self.volumes.db(reach).1;
+        let is_soft = |db: f64| db.is_finite() && db <= QUIET_DB + HEADROOM_DB;
+        is_soft(loudest) || (self.starts_to_sound(note, quiet) && self.volumes.rise_db(reach).is_some_and(|rise| is_soft(loudest + rise)))
+    }
+
+    /// Whether the end of the stretch `quiet` is a sound of the held `note`
+    /// and of no note after it.
+    fn starts_to_sound(&self, note: &Note, quiet: &Stretch) -> bool {
+        let after = self.due(note) + BLOCK_SECONDS..=quiet.to + BLOCK_SECONDS;
+        note.released > quiet.to && quiet.to < self.timing.seconds - BLOCK_SECONDS && !self.score.notes.iter().any(|other| after.contains(&self.due(other)))
+    }
+
+    /// Whether the note at `place`, which does not sound in the stretch
+    /// `quiet`, is a note and no keyswitch: it is in a silent chord, or its
+    /// key is between keys that sounded. After the last sound of the part, a
+    /// long note on a near key is one too.
+    fn is_musical(&self, place: usize, quiet: &Stretch) -> bool {
+        let note = &self.score.notes[place];
+        let is_last = quiet.to >= self.timing.seconds - BLOCK_SECONDS && note.released - note.struck >= LONG_SECONDS;
+        self.is_in_chord(place) || self.keys.is_some_and(|keys| keys.has(note.key) || (is_last && keys.are_near(note.key)))
     }
 
     /// The stretch where the note at `place` did not sound up to the next
     /// note, for longer than the instrument needs.
     fn short_silence(&self, place: usize) -> Option<&Stretch> {
         let (note, manner) = (&self.score.notes[place], self.manner?);
-        if note.held_over || !manner.is_near(note.key) || manner.full.min(QUIET_DB + HEADROOM_DB) + note.loudest_db - SPREAD_DB <= QUIET_DB {
+        let loudest = self.note_db(note).1 + self.volumes.doubt_db(self.reach(note, self.timing.seconds));
+        if note.held_over || manner.full.min(QUIET_DB + HEADROOM_DB) + loudest - SPREAD_DB <= QUIET_DB {
             return None;
         }
         let (due, end) = (self.due(note), self.next_due(place));
@@ -200,7 +312,7 @@ impl Judge<'_> {
         let is_quiet = quiet.from <= due || after_a_tail;
         let sounds_late = quiet.to < end - BLOCK_SECONDS;
         let long = quiet.to.min(end) - due >= SHORT_SECONDS.max(2.0 * manner.slowest);
-        (is_quiet && !sounds_late && long).then_some(quiet)
+        (is_quiet && !sounds_late && long && self.is_musical(place, quiet)).then_some(quiet)
     }
 
     /// Whether a part with this `peak` in dBFS gave no sound at all, and
@@ -313,7 +425,7 @@ mod tests {
         ];
         for (what, first, notes, quiet, want) in rows {
             let timing = timing(&tempo, first, 8.0);
-            let verdict = Score::of(&clips(notes), &timing, false).judge(-10.0, &sound_but_in(quiet, 17.0), &[], &timing);
+            let verdict = Score::of(&clips(notes), &timing, false).judge(-10.0, &sound_but_in(quiet, 17.0), &Told::default(), &timing);
             assert_eq!(verdict.unheard, want, "{what}");
         }
     }
@@ -324,7 +436,7 @@ mod tests {
         type Notes = &'static [(f64, f64, u8, f32)];
         type Row = (&'static str, Notes, &'static [(f64, f64, f64)], &'static [[f64; 2]]);
         let halves: Notes = &[(0.0, 2.0, 60, 0.8), (2.0, 4.0, 62, 0.8), (4.0, 6.0, 64, 0.8)];
-        let rows: [Row; 14] = [
+        let rows: [Row; 21] = [
             ("a half note", halves, &[(0.0, 1.02, -12.0), (2.0, 3.0, -12.0)], &[[2.0, 4.0]]),
             ("a whole note", &[(0.0, 4.0, 60, 0.8), (4.0, 8.0, 62, 0.8), (8.0, 12.0, 64, 0.8)], &[(0.0, 2.02, -12.0), (4.0, 6.0, -12.0)], &[[4.0, 8.0]]),
             ("the last note", halves, &[(0.0, 2.0, -12.0)], &[[4.0, 6.0]]),
@@ -336,51 +448,85 @@ mod tests {
             ("a note too soft for the meter", &[(0.0, 2.0, 60, 0.8), (2.0, 4.0, 62, 0.05), (4.0, 6.0, 64, 0.8)], &[(0.0, 1.0, -12.0), (2.0, 3.0, -12.0)], &[]),
             ("a quiet instrument and a soft note", &[(0.0, 2.0, 60, 0.8), (2.0, 4.0, 62, 0.3), (4.0, 6.0, 64, 0.8)], &[(0.0, 1.0, -45.0), (2.0, 3.0, -45.0)], &[]),
             ("a key far from the others, as a keyswitch", &[(0.0, 2.0, 60, 0.8), (2.0, 4.0, 24, 0.8), (4.0, 6.0, 64, 0.8)], &[(0.0, 1.0, -12.0), (2.0, 3.0, -12.0)], &[]),
+            ("a typed keyswitch near the keys, before the note after a rest", &[(0.0, 2.0, 40, 0.8), (2.0, 4.0, 64, 0.8), (7.0, 7.5, 36, 0.8), (8.0, 10.0, 50, 0.8)], &[(0.0, 2.0, -12.0), (4.0, 5.0, -12.0)], &[]),
+            ("a silent note between the keys, before the note after a rest", &[(0.0, 2.0, 40, 0.8), (2.0, 4.0, 64, 0.8), (7.0, 8.0, 45, 0.8), (8.0, 10.0, 50, 0.8)], &[(0.0, 2.0, -12.0), (4.0, 5.0, -12.0)], &[[7.0, 8.0]]),
+            ("a silent note in a line with no rests", &[(0.0, 2.0, 60, 0.8), (2.0, 4.0, 67, 0.8), (4.0, 6.0, 65, 0.8), (6.0, 8.0, 64, 0.8)], &[(0.0, 2.0, -12.0), (3.0, 4.0, -12.0)], &[[4.0, 6.0]]),
+            ("a keyswitch that was struck with a note before", &[(0.0, 2.0, 60, 0.8), (0.0, 2.0, 24, 0.8), (2.0, 4.0, 62, 0.8), (7.0, 7.5, 24, 0.8), (8.0, 10.0, 64, 0.8)], &[(0.0, 2.0, -12.0), (4.0, 5.0, -12.0)], &[]),
+            ("a silent chord", &[(0.0, 2.0, 60, 0.8), (2.0, 4.0, 62, 0.8), (2.0, 4.0, 67, 0.8), (4.0, 6.0, 64, 0.8)], &[(0.0, 1.0, -12.0), (2.0, 3.0, -12.0)], &[[2.0, 4.0]]),
+            ("a short keyswitch after the last note", &[(8.0, 10.0, 60, 0.8), (10.0, 12.0, 62, 0.8), (13.0, 13.5, 55, 0.8)], &[(4.0, 6.0, -12.0)], &[]),
+            ("a last note far from the keys", &[(8.0, 10.0, 60, 0.8), (10.0, 12.0, 62, 0.8), (12.0, 16.0, 36, 0.8)], &[(4.0, 6.0, -12.0)], &[]),
             ("a fast run with a silent note", &[(0.0, 2.0, 60, 0.8), (2.0, 2.5, 62, 0.8), (2.5, 4.0, 64, 0.8)], &[(0.0, 1.0, -12.0), (1.25, 2.0, -12.0)], &[]),
             ("a short sound that ends before its note", halves, &[(0.0, 0.2, -12.0), (1.0, 1.2, -12.0), (2.0, 2.2, -12.0)], &[]),
             ("a rest between two notes", &[(0.0, 2.0, 60, 0.8), (6.0, 8.0, 64, 0.8)], &[(0.0, 1.0, -12.0), (3.0, 4.0, -12.0)], &[]),
         ];
         for (what, notes, sounds, want) in rows {
             let timing = timing(&tempo, 0.0, 4.0);
-            let verdict = Score::of(&keyed(notes), &timing, false).judge(-12.0, &levels(sounds, 9.0), &[], &timing);
+            let verdict = Score::of(&keyed(notes), &timing, false).judge(-12.0, &levels(sounds, 9.0), &Told::default(), &timing);
             assert_eq!(verdict.unheard, want, "{what}");
         }
     }
 
+    /// The controller `number` at each `(beat, value)`, added to `set`.
+    fn moved(mut set: ClipSet, number: u8, points: &[(f64, f64)]) -> ClipSet {
+        for &(beat, value) in points {
+            set.midi.push(MidiEv { beat, kind: EventKind::Control { ctl: Ctl::Cc(number), value, ch: 0 } });
+        }
+        set.finish();
+        set
+    }
+
     #[test]
-    fn a_note_that_its_volume_controller_keeps_down_is_no_fault() {
+    fn a_controller_excuses_a_silent_half_note_only_when_it_can_turn_the_instrument_down() {
         let tempo = TempoMap::constant(120.0, 4, 4);
         let timing = timing(&tempo, 0.0, 4.0);
-        let notes = [(0.0, 2.0, 60, 0.8), (2.0, 4.0, 62, 0.8), (4.0, 6.0, 64, 0.8)];
         let sounds = levels(&[(0.0, 1.0, -12.0), (2.0, 3.0, -12.0)], 9.0);
-        for (most, want) in [(0.1, &[][..]), (1.0, &[[2.0, 4.0]])] {
-            let mut set = keyed(&notes);
-            for (beat, value) in [(0.0, 1.0), (2.0, 0.0), (3.0, most), (4.0, 1.0)] {
-                set.midi.push(MidiEv { beat, kind: EventKind::Control { ctl: Ctl::Cc(11), value, ch: 0 } });
-            }
-            set.finish();
-            assert_eq!(Score::of(&set, &timing, false).judge(-12.0, &sounds, &[], &timing).unheard, want, "up to {most}");
+        let dips: &[(f64, f64)] = &[(0.0, 1.0), (2.0, 0.0), (3.0, 0.1), (4.0, 1.0)];
+        let blips: &[(f64, f64)] = &[(0.0, 1.0), (2.0, 0.0), (3.0, 1.0)];
+        let silent = &[[2.0, 4.0]][..];
+        type Row = (&'static str, u8, &'static [u8], &'static [(f64, f64)], &'static [[f64; 2]]);
+        let rows: [Row; 9] = [
+            ("the expression goes down", 11, &[], dips, &[]),
+            ("the expression goes down for a moment", 11, &[], blips, silent),
+            ("the expression is at 0, and the other notes sound", 11, &[], &[(0.0, 0.0)], silent),
+            ("the wheel is at rest, and the other notes sound", 1, &[], &[(0.0, 0.0)], silent),
+            ("the wheel is low, and the other notes sound", 1, &[], &[(0.0, 0.1)], silent),
+            ("the wheel is lower than at each note that sounds", 1, &[], dips, &[]),
+            ("the instrument tells that the wheel is a level", 1, &[1], dips, &[]),
+            ("a controller that no instrument told", 20, &[], dips, silent),
+            ("a controller that the instrument tells as a level", 20, &[20], dips, &[]),
+        ];
+        for (what, number, volumes, points, want) in rows {
+            let set = moved(keyed(&[(0.0, 2.0, 60, 0.8), (2.0, 4.0, 62, 0.8), (4.0, 6.0, 64, 0.8)]), number, points);
+            let told = Told { silent: Vec::new(), volumes: volumes.to_vec() };
+            assert_eq!(Score::of(&set, &timing, false).judge(-12.0, &sounds, &told, &timing).unheard, want, "{what}");
         }
     }
 
     #[test]
-    fn a_swell_from_silence_is_no_fault_and_a_controller_at_zero_is() {
+    fn a_long_silence_is_no_fault_while_a_controller_swells_the_note() {
         let tempo = TempoMap::constant(120.0, 4, 4);
         let timing = timing(&tempo, 0.0, 8.0);
-        type Row = (&'static str, [(f64, f64); 3], &'static [[f64; 2]]);
-        let rows: [Row; 3] = [
-            ("one that rises after the silence", [(8.0, 0.0), (12.0, 0.1), (17.0, 0.6)], &[]),
-            ("one that is loud in the silence", [(8.0, 0.0), (12.0, 0.6), (17.0, 0.6)], &[[8.0, 16.0]]),
-            ("one at zero", [(8.0, 0.0), (12.0, 0.0), (17.0, 0.0)], &[[8.0, 16.0]]),
+        let held: &[(f64, f64, f32)] = &[(8.0, 24.0, 1.0)];
+        let ended: &[(f64, f64, f32)] = &[(8.0, 14.0, 1.0), (16.0, 24.0, 1.0)];
+        let swell: &[(f64, f64)] = &[(8.0, 0.0), (12.0, 0.1), (17.0, 0.6)];
+        let silent = &[[8.0, 16.0]][..];
+        type Row = (&'static str, u8, &'static [u8], &'static [(f64, f64, f32)], &'static [(f64, f64)], &'static [[f64; 2]]);
+        let rows: [Row; 9] = [
+            ("the expression swells", 11, &[], held, swell, &[]),
+            ("the expression is loud in the silence", 11, &[], held, &[(8.0, 0.0), (12.0, 0.6)], silent),
+            ("the expression stays at 0", 11, &[], held, &[(8.0, 0.0)], silent),
+            ("the wheel swells, and the held note starts to sound", 1, &[], held, swell, &[]),
+            ("the wheel swells, and the next note sounds", 1, &[], ended, swell, &[[8.0, 14.0]]),
+            ("the wheel is loud in the silence", 1, &[], held, &[(8.0, 0.0), (12.0, 0.6)], silent),
+            ("the wheel is still and low", 1, &[], held, &[(0.0, 0.15)], silent),
+            ("the wheel is at rest", 1, &[], held, &[(0.0, 0.0)], silent),
+            ("the wheel is still and low, and the instrument tells that it is a level", 1, &[1], held, &[(0.0, 0.15)], &[]),
         ];
-        for (what, points, want) in rows {
-            let mut set = clips(&[(8.0, 24.0, 1.0)]);
-            for (beat, value) in points {
-                set.midi.push(MidiEv { beat, kind: EventKind::Control { ctl: Ctl::Cc(11), value, ch: 0 } });
-            }
-            set.finish();
-            let verdict = Score::of(&set, &timing, false).judge(-10.0, &sound_but_in([0.0, 8.0], 17.0), &[], &timing);
-            assert_eq!(verdict.unheard, want, "a controller {what}");
+        for (what, number, volumes, notes, points, want) in rows {
+            let set = moved(clips(notes), number, points);
+            let told = Told { silent: Vec::new(), volumes: volumes.to_vec() };
+            let verdict = Score::of(&set, &timing, false).judge(-10.0, &sound_but_in([0.0, 8.0], 17.0), &told, &timing);
+            assert_eq!(verdict.unheard, want, "{what}");
         }
     }
 
@@ -399,7 +545,7 @@ mod tests {
             ("a keyswitch in silence", Silence::Switch, &gap, &[], false),
         ];
         for (what, silent, levels, unheard, caused) in rows {
-            let told = [SilentNote { note: 1, silent, why: "has no region".into() }];
+            let told = Told { silent: vec![SilentNote { note: 1, silent, why: "has no region".into() }], volumes: Vec::new() };
             let verdict = Score::of(&clips, &timing, false).judge(-12.0, levels, &told, &timing);
             let causes = if caused { vec![Cause { key: 62, why: "has no region".into() }] } else { Vec::new() };
             assert_eq!(verdict, Verdict { silent: false, unheard: unheard.to_vec(), causes }, "{what}");
@@ -411,7 +557,7 @@ mod tests {
         let tempo = TempoMap::constant(120.0, 4, 4);
         let timing = Timing { early: 0.1, ..timing(&tempo, 0.0, 8.0) };
         let score = Score::of(&clips(&[(8.0, 8.01, 1.0)]), &timing, false);
-        let unheard = |quiet| score.judge(-10.0, &sound_but_in(quiet, 17.0), &[], &timing).unheard;
+        let unheard = |quiet| score.judge(-10.0, &sound_but_in(quiet, 17.0), &Told::default(), &timing).unheard;
         assert_eq!(unheard([3.95, 9.0]), [[0.0; 2]; 0], "its short sound ended before the note");
         assert_eq!(unheard([3.0, 9.0]), [[8.0, 8.01]]);
     }
@@ -430,7 +576,7 @@ mod tests {
         ];
         for (what, first, peak, notes, want) in rows {
             let timing = timing(&tempo, first, 2.0);
-            let verdict = Score::of(&clips(notes), &timing, true).judge(peak, &levels(&[], 5.0), &[], &timing);
+            let verdict = Score::of(&clips(notes), &timing, true).judge(peak, &levels(&[], 5.0), &Told::default(), &timing);
             assert_eq!(verdict.silent, want, "{what}");
         }
     }

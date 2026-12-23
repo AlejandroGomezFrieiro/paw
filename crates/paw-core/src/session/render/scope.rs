@@ -132,7 +132,7 @@ impl Scope {
 }
 
 /// Whether device `device` plays: it is made and not bypassed.
-pub(super) fn plays(device: &DeviceInst) -> bool {
+pub(in crate::session) fn plays(device: &DeviceInst) -> bool {
     !device.offline && !device.bypass
 }
 

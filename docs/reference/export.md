@@ -275,11 +275,20 @@ paw listens:
   next one, for 0.4 seconds or more. The other notes of the part show how
   late its instrument answers and how loud it is, and paw waits two times
   as long as its slowest answer.
-- A note that its velocity or its volume controllers (CC 1, 2, 7 and 11)
-  keep that low is not named, for example the first bars of a swell. A
-  controller that is at 0 for the whole note is a fault after 4 seconds.
-- A key more than an octave away from the keys that sounded can be a
-  keyswitch, so paw names it only after a silence of 4 seconds.
+- A note is not named when its velocity or a controller keeps it that
+  low, for example in the first bars of a swell. A controller that is at 0
+  for the whole note is a fault after 4 seconds.
+- The channel volume (CC 7) and the expression (CC 11) count as such a
+  controller, unless a note sounded while the controller was at 0. So does
+  each controller that the instrument
+  [tells as a level](attachments.md#the-description).
+- The modulation wheel (CC 1) and the breath (CC 2) turn some instruments
+  down and give others vibrato. For an instrument that tells nothing, paw
+  counts them only when the notes that sounded all had a higher value, or
+  when a held note starts to sound as the controller rises.
+- A key outside the keys that sounded can be a keyswitch, so paw names it
+  only after a silence of 4 seconds. The last notes of a part are named
+  sooner when they are long and at most an octave away.
 - When no note of the part shows how the instrument answers, only a
   silence of 4 seconds counts, and a sound can start up to a second after
   its note.

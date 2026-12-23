@@ -160,6 +160,7 @@ impl RemoteFactory {
             values: Vec::new(),
             has_editor: false,
             follows_state: false,
+            question_holds_audio: false,
             ports: Ports::default(),
             hidden: HiddenParams::default(),
             pending: Vec::new(),
@@ -169,6 +170,7 @@ impl RemoteFactory {
             stall: None,
             reread: None,
             engine: None,
+            owed: 0,
         };
         Ok((controller, ours))
     }
@@ -187,6 +189,7 @@ impl RemoteFactory {
         controller.values.resize(controller.params.len(), 0.0);
         controller.has_editor = hello.has_editor;
         controller.follows_state = hello.follows_state;
+        controller.question_holds_audio = hello.question_holds_audio;
         controller.ports = Ports {
             sidechain: hello.sidechain,
             outputs: hello.outputs,

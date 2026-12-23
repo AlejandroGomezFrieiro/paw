@@ -5,8 +5,6 @@
 --
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
-local graph = require("paw.graph")
-local lanes = require("paw.lanes")
 local music = require("paw.music")
 local type types = require("paw.types")
 
@@ -33,25 +31,6 @@ end
 local MOST = 4
 --- The most keys that the cause of a part names.
 local MOST_KEYS = 3
-
---- Whether the notes of `part` play the instrument of another part: a
---- wire of notes from one of its lanes to a node or a device of another
---- part. Its sound is in that part.
-local function plays_elsewhere(part: integer): boolean
-  local own: {integer: boolean} = {}
-  for _, lane in ipairs(lanes.clip_lanes(part)) do
-    own[lane.id] = true
-  end
-  for _, wire in ipairs(graph.project().wires) do
-    if wire.kind == "notes" and wire.from.lane and own[wire.from.lane] then
-      local to = wire.to.device and graph.device_part(wire.to.device) or wire.to.node and graph.part_of(wire.to.node)
-      if to and to ~= part then
-        return true
-      end
-    end
-  end
-  return false
-end
 
 --- The bars of `stretches`, which are in beats: `bar 3`, or `bars 3-4, 9
 --- and 12`.
@@ -94,7 +73,7 @@ end
 function M.of(parts: {types.PartPeak}): {Silence}
   local out: {Silence} = {}
   for _, p in ipairs(parts or {}) do
-    if (p.silent or #p.unheard > 0) and not plays_elsewhere(p.id) then
+    if p.silent or #p.unheard > 0 then
       out[#out + 1] = {
         part = p.id,
         whole = p.silent,

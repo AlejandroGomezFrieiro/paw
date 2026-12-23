@@ -323,7 +323,9 @@ local described = 0
 
 --- The name of a new Lua device whose `describe` answers `answer` (JSON),
 --- and whose `silent-notes` tells `silent` of the keys that it names:
---- Lua text such as `{ [57] = { "always", "has no region" } }`.
+--- Lua text such as `{ [57] = { "always", "has no region" } }`, or of a
+--- string that it answers. It answers nothing to a method that it does not
+--- know. Its method `asks` tells how many times it got `silent-notes`.
 local function described_device(answer, silent)
   described = described + 1
   local dir = T.scratch .. "/art-described" .. described
@@ -336,9 +338,14 @@ local function described_device(answer, silent)
 local dev = require("paw.dsp").device { category = "instrument" }
 function dev.process() end
 local silent = %s
+local asks = 0
 function dev.call(method, data)
   if method == "describe" then return %q end
-  if method ~= "silent-notes" or not silent then error("no method " .. method) end
+  if method == "asks" then return asks end
+  if method ~= "silent-notes" or not silent then return end
+  asks = asks + 1
+  if type(silent) == "string" then return silent end
+  if type(silent) == "function" then return silent() end
   local told, place = {}, 0
   for key in data:gmatch('"key":(%%d+)') do
     local how = silent[tonumber(key)]
@@ -457,6 +464,75 @@ test(
     end
   end
 )
+
+test("articulations: an instrument with a wrong answer to silent-notes tells nothing of its notes", function()
+  local rows = {
+    { "no answer", "nil" },
+    { "an empty answer", '""' },
+    { "null", '"null"' },
+    { "text that is not JSON", '"what?"' },
+    { "an object", [['{"note":0,"silent":"always"}']] },
+    { "a list of other things", [['["always"]']] },
+    { "a note that was not asked", [['[{"note":99,"silent":"always","why":"has no region"}]']] },
+    { "an error", 'function() error("no method") end' },
+  }
+  for _, row in ipairs(rows) do
+    local _, clip = described_part('{"name": "Tuba", "range": [40, 70]}', {
+      { pitch = 30, start = 0, length = 1 },
+      { pitch = 50, start = 1, length = 1 },
+    }, row[2])
+    for _ = 1, 2 do
+      keys(":art.check<CR>")
+      local said = {}
+      for i, d in ipairs(paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })) do
+        said[i] = d.rule
+      end
+      eq(said, { "out-of-range" }, row[1])
+    end
+  end
+end)
+
+--- How many times the device of `part` got `silent-notes`.
+local function asks_of(part) return tonumber(api.device_call(part:devices()[1].id, "asks")) end
+
+test("articulations: an edit asks the instrument one time, and only for a kind of note that is new", function()
+  local notes = {}
+  for i = 1, 200 do
+    notes[i] = { pitch = 50 + i % 12, start = i / 64, length = 1 / 64 }
+  end
+  local part, clip = described_part("{}", notes, SILENT_KEYS)
+  keys(":art.check<CR>")
+  local rows = { { "a key that the part has", 55, 0 }, { "a new key", 70, 1 }, { "the same key again", 70, 0 } }
+  for i, row in ipairs(rows) do
+    local before = asks_of(part)
+    clip:add_note({ pitch = row[2], start = 3 + i / 8, length = 1 / 8 })
+    T.settle()
+    T.advance(500)
+    eq(asks_of(part) - before, row[3], row[1])
+  end
+end)
+
+test("articulations: an instrument in Lua is asked about a new note when the song stops", function()
+  local part, clip = described_part("{}", { { pitch = 60, start = 0, length = 1 } }, SILENT_KEYS)
+  keys(":art.check<CR>")
+  local function said() return #paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" }) end
+  keys("<Space><Space>")
+  eq(paw.transport.playing, true)
+  local before = asks_of(part)
+  clip:add_note({ pitch = 57, start = 1, length = 1, velocity = 71 })
+  T.settle()
+  T.advance(500)
+  keys(":art.check<CR>")
+  eq({ asks_of(part) - before, said() }, { 0, 0 }, "while the song plays")
+  eq(
+    paw.ui.messages()[#paw.ui.messages()].text,
+    "art.check: nothing to fix in 1 part; stop the song to ask the instruments in Lua for their silent keys too"
+  )
+  keys("<Space><Space>")
+  T.settle()
+  T.advance(500)
+  eq({ asks_of(part) - before, said() }, { 1, 1 }, "after it stops")
+end)
 
 test("articulations: a project that opens says how many notes its instrument has no sound for", function()
   local part = described_part('{"name": "Kit", "range": [20, 70]}', {
