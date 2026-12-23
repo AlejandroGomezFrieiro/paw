@@ -401,7 +401,7 @@ fn a_project_that_does_not_open_at_the_start_shows_why_and_recover_in_place_of_t
     });
     let shown = visible(&screen.text);
     assert!(shown.contains("song did not open"), "the name of the project and that it did not open: {shown}");
-    assert!(shown.contains(":recover") && shown.contains("its backup in its place"), "{shown}");
+    assert!(shown.contains(":recover") && shown.contains("its place, such as its backup"), "{shown}");
     assert!(!shown.contains("A new project"), "{shown}");
 }
 
