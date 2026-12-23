@@ -37,6 +37,31 @@ fn stub_dir() -> TempDir {
     dir
 }
 
+/// JUCE asks the display for its settings while a plugin is made. With no
+/// settings manager the X server answers with an error, and Xlib's own handler
+/// then ends the process.
+#[test]
+fn an_x_error_of_a_plugin_with_no_editor_open_does_not_end_the_process() {
+    type Handler = unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void) -> i32;
+    type SetHandler = unsafe extern "C" fn(Option<Handler>) -> Option<Handler>;
+    let dir = stub_dir();
+
+    let mut registry = Registry::default();
+    paw_plugins::add_dir(&mut registry, None, &mut PluginDirs::default(), dir.path());
+    let _instance = registry.get("clap:dev.paw.stub").unwrap().create(48000.0, 256).unwrap();
+
+    // SAFETY: Xlib's own initializers have no requirement.
+    let xlib = unsafe { libloading::Library::new("libX11.so.6") }.expect("the dev shell brings libX11");
+    // SAFETY: `XSetErrorHandler` has this signature by the Xlib ABI, and gives the handler before.
+    // The handler that paw sets reads neither pointer.
+    let answer = unsafe {
+        let set: libloading::Symbol<SetHandler> = xlib.get(b"XSetErrorHandler\0").unwrap();
+        let handler = set(None).expect("Xlib always has a handler");
+        handler(std::ptr::null_mut(), std::ptr::null_mut())
+    };
+    assert_eq!(answer, 0);
+}
+
 #[test]
 fn a_plugin_in_an_added_directory_takes_the_attribute_and_names_its_keys() {
     let dir = stub_dir();
