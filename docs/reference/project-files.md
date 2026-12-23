@@ -558,8 +558,10 @@ After you answer `n` to keep the version of paw, the next save writes the projec
 as paw has it. If one of them changes again, the save stops again.
 
 Only `y` and `n` answer the question. Another key, also `Esc`, closes it and
-decides nothing, so the next save still stops and names the files. paw says so,
-and asks again when you come back to it or when another file changes.
+decides nothing, so the next save still stops before it writes over one of the
+files, and names it. A changed file that the project no longer uses does not stop
+the save: it moves to `unused/` with its changes. paw says that nothing is
+decided, and asks again when you come back to it or when another file changes.
 
 After `n`, the message says what the next `:w` does with the files. It writes
 over a file that the project uses. A file that the project no longer uses, such
