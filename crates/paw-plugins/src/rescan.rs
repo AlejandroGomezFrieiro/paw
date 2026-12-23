@@ -99,7 +99,7 @@ fn forget(cache: &mut Cache, name: Option<&str>) {
 
 /// The files of format `F` that `cache` does not know as they are now.
 fn unknown_files<F: PluginFormat>(cache: &Cache, dirs: &PluginDirs) -> Vec<Unknown> {
-    find_bundles(&dirs.search(F::usual(dirs)), F::NAME)
+    find_bundles(&dirs.search(F::usual(dirs)), F::NAME, F::FOLDER)
         .into_iter()
         .filter_map(|bundle| {
             let library = F::library(&bundle).ok()?;

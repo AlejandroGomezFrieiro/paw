@@ -211,6 +211,15 @@ impl Found {
     }
 }
 
+/// What a folder is whose name ends in the extension of a format.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Folder {
+    /// The plugin itself, a bundle: the search does not go into it.
+    Bundle,
+    /// A folder like others, with the plugin files in it.
+    Searched,
+}
+
 /// A plugin format whose plugins are found file by file (CLAP and VST3; LV2
 /// is read as one world by lilv, see [`lv2::scan`]): what [`scan_in`] needs to
 /// know of it.
@@ -221,6 +230,8 @@ pub(crate) trait PluginFormat {
     const FORMAT: DeviceFormat;
     /// The same plugin found in two places is registered once (the first).
     const ONE_PER_ID: bool;
+    /// What a folder is whose name ends in the extension.
+    const FOLDER: Folder;
     /// The file in `bundle` that the cache is keyed by, or why the bundle
     /// is passed over: the scan gives the reason as a note.
     fn library(bundle: &Path) -> Result<PathBuf, String>;
@@ -264,7 +275,7 @@ pub(crate) fn scan_in<F: PluginFormat>(
         .map(|info| info.id.clone())
         .collect();
     cache.search(folders);
-    for bundle in find_bundles(folders, F::NAME) {
+    for bundle in find_bundles(folders, F::NAME, F::FOLDER) {
         let folder = folders.iter().find(|folder| bundle.starts_with(folder));
         let library = match F::library(&bundle) {
             Ok(library) => library,
@@ -357,13 +368,14 @@ pub(crate) fn mtime(path: &Path) -> u64 {
 }
 
 /// Every entry under `dirs` whose name ends in `extension`, searching
-/// subdirectories but not inside matches. The entries come in the order of
+/// subdirectories. It goes into a folder with such a name only when `folder`
+/// says so, and gives that folder only when it holds no match. The entries come in the order of
 /// `dirs`, and in the order of their paths in each. So the first folder
 /// wins where two plugins share an id or a name, and a folder added later
 /// never changes the kinds of the plugins found before it: a new start,
 /// which scans all folders at once, gives the kinds that the adds gave. An
 /// entry found two times comes once, at its first place.
-pub(crate) fn find_bundles(dirs: &[PathBuf], extension: &str) -> Vec<PathBuf> {
+pub(crate) fn find_bundles(dirs: &[PathBuf], extension: &str, folder: Folder) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for dir in dirs {
@@ -379,13 +391,20 @@ pub(crate) fn find_bundles(dirs: &[PathBuf], extension: &str) -> Vec<PathBuf> {
                 continue;
             };
             if entry.path().extension().is_some_and(|e| e == extension) {
-                if entry.file_type().is_dir() {
+                if folder == Folder::Bundle && entry.file_type().is_dir() {
                     walk.skip_current_dir();
                 }
                 found.push(entry.into_path());
             }
         }
         found.sort();
+        found.dedup_by(|inner, holder| {
+            let held = folder == Folder::Searched && inner.starts_with(&*holder);
+            if held {
+                std::mem::swap(inner, holder);
+            }
+            held
+        });
         out.extend(found.into_iter().filter(|path| seen.insert(path.clone())));
     }
     out
@@ -609,7 +628,19 @@ mod tests {
         let bundle = folder.join("b.vst3");
         broken_plugin(&bundle.join("Contents"), "inner.vst3");
         let first = broken_plugin(&folder, "a.vst3");
-        assert_eq!(find_bundles(&[folder], "vst3"), [deep, first, bundle]);
+        assert_eq!(find_bundles(&[folder], "vst3", Folder::Bundle), [deep, first, bundle]);
+    }
+
+    #[test]
+    fn a_folder_named_as_a_clap_gives_the_plugin_files_in_it_and_itself_only_when_it_has_none() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().to_path_buf();
+        let suite = folder.join("Suite.clap");
+        let effect = broken_plugin(&suite, "Suite-FX.clap");
+        let synth = broken_plugin(&suite, "Suite-Synth.clap");
+        let empty = folder.join("Empty.clap");
+        broken_plugin(&empty, "readme.txt");
+        assert_eq!(find_bundles(&[folder], "clap", Folder::Searched), [empty, effect, synth]);
     }
 
     #[test]

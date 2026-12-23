@@ -95,6 +95,7 @@ impl PluginFormat for Vst3 {
     const FORMAT: DeviceFormat = DeviceFormat::Vst3;
     // The same plugin installed in two places is one plugin.
     const ONE_PER_ID: bool = true;
+    const FOLDER: crate::Folder = crate::Folder::Bundle;
 
     fn library(bundle: &Path) -> Result<PathBuf, String> {
         library::find_library(bundle)
