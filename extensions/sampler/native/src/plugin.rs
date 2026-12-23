@@ -14,7 +14,7 @@ use crate::error::FormatError;
 use crate::files::Seen;
 use crate::look::{Found, Look};
 use crate::model::Instrument;
-use crate::{describe, formats, params};
+use crate::{describe, formats, params, silent};
 use clap_sys::events::*;
 use clap_sys::ext::audio_ports::*;
 use clap_sys::ext::log::{CLAP_EXT_LOG, CLAP_LOG_ERROR, clap_host_log};
@@ -51,6 +51,8 @@ pub const PAW_EXT_CALL: &CStr = c"dev.paw.call/1";
 /// The method that paw asks each plugin of a render: the files that it
 /// plays without, as `{ count, file, why }`, or null.
 pub const MISSING_FILES: &str = "missing-files";
+/// The call with which paw asks which notes do not sound.
+pub const SILENT_NOTES: &str = "silent-notes";
 
 #[repr(C)]
 pub struct paw_plugin_call {
@@ -869,8 +871,8 @@ static CALL: paw_plugin_call = paw_plugin_call { call: Some(call) };
 unsafe extern "C" fn call(
     plugin: *const clap_plugin,
     method: *const c_char,
-    _data: *const u8,
-    _size: usize,
+    data: *const u8,
+    size: usize,
     out: *mut c_void,
     write: Option<unsafe extern "C" fn(out: *mut c_void, data: *const u8, size: usize)>,
 ) -> bool {
@@ -891,6 +893,15 @@ unsafe extern "C" fn call(
         MISSING_FILES => {
             let program = p.main().program.as_deref();
             (true, program.map_or(serde_json::Value::Null, |program| describe::missing(&program.instrument)).to_string())
+        }
+        SILENT_NOTES => {
+            // SAFETY: the host gives `size` bytes at `data` for this call, and a null `data` only
+            // with no bytes.
+            let data = if data.is_null() { &[] } else { unsafe { std::slice::from_raw_parts(data, size) } };
+            match silent::answer(p.main().program.as_deref(), data) {
+                Ok(answer) => (true, answer.to_string()),
+                Err(why) => (false, why),
+            }
         }
         _ => (false, format!("the sampler has no method `{method}`")),
     };

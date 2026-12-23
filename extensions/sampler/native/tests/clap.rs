@@ -99,12 +99,16 @@ impl Plugin {
     }
 
     fn call(&self, method: &CStr) -> (bool, String) {
+        self.call_with(method, b"")
+    }
+
+    fn call_with(&self, method: &CStr, data: &[u8]) -> (bool, String) {
         unsafe extern "C" fn write(out: *mut c_void, data: *const u8, size: usize) {
             unsafe { (*(out as *mut Vec<u8>)).extend_from_slice(std::slice::from_raw_parts(data, size)) };
         }
         let ext: &paw_plugin_call = self.ext(PAW_EXT_CALL);
         let mut out = Vec::<u8>::new();
-        let ok = unsafe { ext.call.unwrap()(self.0, method.as_ptr(), null(), 0, &mut out as *mut _ as *mut c_void, Some(write)) };
+        let ok = unsafe { ext.call.unwrap()(self.0, method.as_ptr(), data.as_ptr(), data.len(), &mut out as *mut _ as *mut c_void, Some(write)) };
         (ok, String::from_utf8(out).unwrap())
     }
 
@@ -294,6 +298,41 @@ fn an_instrument_plays_without_the_files_that_are_gone_and_tells_which() {
 
     assert!(p.load(&dir.join("rr.sfz")));
     assert_eq!(answer(&p, c"missing-files"), serde_json::Value::Null, "an instrument with all its files");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_plugin_tells_the_notes_that_it_then_does_not_sound() {
+    let dir = fixtures("silent");
+    let sfz = "<group> seq_length=2 seq_position=1\n<region> sample=a440.wav key=35\n<region> sample=a440.wav key=60\n\
+               <group> seq_length=2 seq_position=2\n<region> sample=a440.wav key=60\n";
+    std::fs::write(dir.join("gap.sfz"), sfz).unwrap();
+    let p = Plugin::new();
+    assert!(p.load(&dir.join("gap.sfz")));
+    let keys = [35, 60, 57, 35, 60, 35];
+    let asked: Vec<_> = keys.iter().map(|key| serde_json::json!({ "key": key, "velocity": 0.8, "channel": 0 })).collect();
+    let (ok, told) = p.call_with(c"silent-notes", serde_json::to_string(&asked).unwrap().as_bytes());
+    assert!(ok, "{told}");
+    let told: Vec<serde_json::Value> = serde_json::from_str(&told).unwrap();
+    let silent: Vec<usize> = told
+        .iter()
+        .filter(|t| t["silent"] == "always" || t["silent"] == "turn")
+        .map(|t| t["note"].as_u64().unwrap() as usize)
+        .collect();
+
+    unsafe { assert!((*p.0).activate.unwrap()(p.0, 48000.0, 1, 4800)) };
+    let mut unheard = Vec::new();
+    for (place, key) in keys.into_iter().enumerate() {
+        let (w0, w1) = note_on(key, 0xCCCC, 0, 0);
+        let sound = p.process(256, &[(0, w0, w1)]);
+        if sound.iter().all(|s| s.abs() < 1e-6) {
+            unheard.push(place);
+        }
+        let (w0, w1) = note_off(key);
+        while p.process(256, &[(0, w0, w1)]).iter().any(|s| *s != 0.0) {}
+    }
+    assert_eq!(unheard, [2, 3], "what the plugin does not sound");
+    assert_eq!(silent, unheard, "what it told: {told:?}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

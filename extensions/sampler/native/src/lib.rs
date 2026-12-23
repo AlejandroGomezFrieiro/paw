@@ -16,3 +16,4 @@ pub mod m2;
 pub mod model;
 pub mod params;
 pub mod plugin;
+pub mod silent;

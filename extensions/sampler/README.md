@@ -188,6 +188,13 @@ name the part as one that plays at random.
 
 The plugin also answers `missing-files` with the field `missing`.
 
+It answers [`silent-notes`](../../docs/reference/attachments.md#the-silent-notes)
+with the notes that play no region: the key, the velocity, the channel or
+the articulation has none, the sample file is missing, the region plays at
+amplitude 0, or a round robin has a gap. A region that waits for a
+controller, a held key or a keyswitch can sound, so the plugin says
+nothing of its notes.
+
 `delay_ms` is how late the attack comes in the samples. The player measures it once for each sample, at the load, from the start of
 the region (after its `offset`) to the first frame at a tenth
 (-20 dB) of the peak of the sample. For an articulation, the value is the median
