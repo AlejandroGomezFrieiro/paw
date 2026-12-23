@@ -3,9 +3,11 @@ id: TASK-1010
 title: >-
   One focus and one cursor: lists do not take the keys at open, and the curve
   editor follows the cursor of the song
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@paw-builder'
 created_date: '2026-12-23T18:23:00Z'
+updated_date: '2026-12-23T18:33:00Z'
 labels:
   - agent:builder
   - ux

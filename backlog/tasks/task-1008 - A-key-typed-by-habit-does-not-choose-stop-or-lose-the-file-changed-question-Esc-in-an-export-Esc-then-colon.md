@@ -3,9 +3,11 @@ id: TASK-1008
 title: >-
   A key typed by habit does not choose, stop or lose: the file-changed question,
   Esc in an export, Esc then colon
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@paw-builder'
 created_date: '2026-12-23T18:23:00Z'
+updated_date: '2026-12-23T18:33:00Z'
 labels:
   - agent:builder
   - keys

@@ -1,10 +1,11 @@
 ---
 id: TASK-947
 title: 'Plugin editor undo: follow-ups of the review'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@paw-builder'
 created_date: '2026-12-19T10:00:00Z'
-updated_date: '2026-12-23T18:23:00Z'
+updated_date: '2026-12-23T18:33:00Z'
 labels:
   - agent:builder
 milestone: m-25
