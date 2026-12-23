@@ -206,8 +206,6 @@ impl SharedHandler<'_> for HostShared {
 
 impl<'a> MainThreadHandler<'a> for HostMain<'a> {}
 
-// The main thread is the audio thread while it runs the blocks of the
-// stepped backend (the tests).
 thread_local! {
     /// This thread makes a call of the audio thread now ([`as_audio_thread`]).
     static AS_AUDIO: Cell<bool> = const { Cell::new(false) };
@@ -223,6 +221,8 @@ pub(super) fn as_audio_thread<R>(f: impl FnOnce() -> R) -> R {
     result
 }
 
+// The main thread is the audio thread while it runs the blocks of the
+// stepped backend (the tests).
 impl HostThreadCheckImpl for HostShared {
     fn is_main_thread(&self) -> bool {
         is_main_thread() && !paw_engine::backend::audio_thread::stepping() && !AS_AUDIO.with(Cell::get)
