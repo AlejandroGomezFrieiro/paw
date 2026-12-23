@@ -397,6 +397,9 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   rows: function(name: string, fn: function(pitch: integer, part: integer): RowLook)
   band: function(name: string, order: number, spec: Band)
   describer: function(name: string, fn: function(note: types.Note, portion: Portion): Described)
+  --- What the describers say of a note, for `K` in each view that shows
+  --- notes.
+  described: function(note: types.Note, portion: Portion): Described
   entering: function(name: string, fn: function(note: objects.NoteInput, clip: objects.Clip))
   pitch_line: function(name: string, fn: function(c: types.Clip, from: number, to: number): types.RollPitchLine)
   row_look: function(pitch: integer, part: integer): RowLook
@@ -1023,6 +1026,27 @@ end
 
 function view.describer(name: string, fn: function(note: types.Note, portion: Portion): Described)
   provide(view.describers, name, fn and {fn = fn} as Describer)
+end
+
+function view.described(note: types.Note, portion: Portion): Described
+  local all: Described = {}
+  for _, d in ipairs(view.describers) do
+    local ok, got = pcall(d.fn, note, portion) as (boolean, Described)
+    if ok and got is Described then
+      all.articulation = all.articulation or got.articulation == true
+      if got.heading then
+        all.heading = (all.heading or "") .. " " .. got.heading
+      end
+      for _, line in ipairs(got) do
+        all[#all + 1] = line
+      end
+    end
+  end
+  return all
+end
+
+function editor.described(note: types.Note, portion: contracts.NotePortion): contracts.Description
+  return view.described(note, portion as Portion) as contracts.Description
 end
 
 function view.entering(name: string, fn: function(note: objects.NoteInput, clip: objects.Clip))
@@ -3011,29 +3035,16 @@ function view:describe(): contracts.Description
   if not note then
     return nil
   end
-  local title = "Note  " .. music.name(note.pitch)
   -- A describer that says the articulation (an articulation map's name for
   -- it) says it instead of the attribute's plain words.
-  local more: {string | contracts.PageLine} = {}
-  local said = false
-  for _, d in ipairs(view.describers) do
-    local ok, got = pcall(d.fn, note, portion) as (boolean, Described)
-    if ok and got is Described then
-      said = said or got.articulation == true
-      if got.heading then
-        title = title .. " " .. got.heading
-      end
-      for _, line in ipairs(got) do
-        more[#more + 1] = line
-      end
-    end
-  end
+  local more = view.described(note, portion)
+  local title = "Note  " .. music.name(note.pitch) .. (more.heading or "")
   local lines: contracts.Description = {
     {text = title, style = "Title"},
     start_text(self, self:origin() + timegrid.tick(note.start)),
     length_text(note),
   }
-  local attr = not said and note.attr and paw.attr.describe(note.attr)
+  local attr = not more.articulation and note.attr and paw.attr.describe(note.attr)
   if attr then
     lines[#lines + 1] = "  articulation: " .. attr.text
   end

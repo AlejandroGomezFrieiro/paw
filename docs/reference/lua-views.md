@@ -684,7 +684,9 @@ roll.describer("mine", function(note, part) return { "  played as  sustain" } en
 roll.entering("mine", function(note, clip) note.velocity = 90 end)   -- a note that keys, insert mode or a click add
 ```
 
-The articulations extension uses all four.
+The articulations extension uses all four. Another view that shows notes
+gets the lines of all describers of a note with
+`paw.editor.described(note, portion)`, as the drum grid does for `K`.
 
 ## Layers of other views, and locators
 

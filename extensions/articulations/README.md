@@ -105,7 +105,7 @@ region at amplitude 0) is an error of the part.
 An instrument can also say which notes it does not sound, and the sampler
 does. The list then names each note on a key with no region, and each note
 on a key whose round robin has a gap, on a drum kit too. `K` on such a
-note in the piano roll says the same. Step input in an empty clip starts
+note in the piano roll or the drum grid says the same. Step input in an empty clip starts
 on the key nearest to the middle of the range that sounds. When a project opens,
 each part with notes that its instrument does not sound says so once on
 the message line.

@@ -500,6 +500,27 @@ test("articulations: K on a note tells that its instrument has no sound for it",
   end
 end)
 
+test("articulations: K on a hit of the drum grid tells that the kit has no sound for its key", function()
+  paw.ext.load("extensions/drums")
+  local part, clip = described_part("{}", {
+    { pitch = 57, start = 0, length = 0.25 },
+    { pitch = 49, start = 1, length = 0.25 },
+  }, SILENT_KEYS)
+  part.meta = { drums = { map = "gm" } }
+  local grid = paw.ui.views:get("drums")
+  grid:edit(clip)
+  for _, row in ipairs({ { 57, 0, "none: A3 has no region" }, { 49, 1, nil } }) do
+    for place, piece in ipairs(grid:rows()) do
+      if piece.note == row[1] then grid:set(place, row[2]) end
+    end
+    keys("K")
+    local text = T.hover_text()
+    eq(text:find("Hit  ", 1, true) ~= nil, true, text)
+    eq(text:match("  sound  +([^\n]*)"), row[3], paw.music.name(row[1]))
+    keys("<Esc>")
+  end
+end)
+
 test("articulations: step input on an empty clip starts in the middle of what the instrument plays", function()
   local rows = {
     { view = "roll", answer = '{"name": "Flute", "range": [72, 96]}', keys = "I=4c<Esc>", want = 84 },

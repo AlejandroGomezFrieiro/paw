@@ -58,6 +58,9 @@ local record M
   --- The layers of the note editors by name, with the extension that
   --- added each one (`layer`).
   layers: registry.Registry<Layer>
+  --- The lines that the describers of the note editor say of a note, for
+  --- `K` in another view that shows notes. The note editor sets it.
+  described: function(note: types.Note, portion: contracts.NotePortion): contracts.Description
 end
 
 M.opened = events.event("editor.opened")
