@@ -3,13 +3,14 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use paw_engine::device::{AskedNote, SilentNote};
 use serde::Serialize;
 
 use crate::events::RescanProgress;
 use crate::model::Id;
-use crate::session::{DeviceOpts, DevicePatch, DeviceQuery, DeviceSnapshot, DeviceType, ParamView, PresetLoad};
+use crate::session::{DeviceOpts, DevicePatch, DeviceQuery, DeviceSnapshot, DeviceType, ParamView, PresetLoad, SilentNotes};
 
-use super::typed::{Bytes, Data, Raw};
+use super::typed::{Bytes, Data, Many, Raw};
 use super::{LuaResult, field_to_lua, from_lua, patch, to_lua};
 
 /// What `plugins_add_dir` found: the device kinds, and notes on the files
@@ -269,6 +270,23 @@ functions! {
     fn device_call(_, sh, id: Id, method: String, data: Option<Bytes>) -> Bytes {
         let data = data.map(|d| d.0).unwrap_or_default();
         sh.session.borrow_mut().device_call(id, &method, &data).lua().map(Bytes)
+    }
+    /// The device that knows which notes of a part give no sound: the first
+    /// device of the part that plays, when it is the only instrument there.
+    /// Nil when the part has no such device, when its devices are in
+    /// branches, and when it plays a file, as a frozen part does. A render
+    /// asks the same device.
+    fn part_instrument(_, sh, part: Id) -> Option<Id> { sh.session.borrow_mut().part_instrument(part).lua() }
+    /// The notes of `notes` that a device does not sound, or does not sound
+    /// each time, with the reason. The notes play in their order from a
+    /// fresh start. Nil when the device tells nothing about notes. The
+    /// second value is true when the device cannot be asked now, because it
+    /// still loads or because the question would stop its sound: ask a
+    /// device in Lua again when the song stops.
+    fn device_silent_notes(_, sh, id: Id, notes: Data<Vec<AskedNote>>) -> Many<(Option<Vec<SilentNote>>, bool)> {
+        let told = sh.session.borrow_mut().device_silent_notes(id, &notes.0).lua()?;
+        let later = told == SilentNotes::Later;
+        Ok(Many((if let SilentNotes::Told(silent) = told { Some(silent) } else { None }, later)))
     }
     /// Say that a device plays something else with no edit of the project,
     /// for example because it read a file again. The next render of a part

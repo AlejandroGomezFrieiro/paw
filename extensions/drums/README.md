@@ -132,6 +132,7 @@ with a dot in the step before.
 | `:9`, `@9\|`, `'a` | the cursor to a bar of the song, or to a mark |
 | `zw` `zW` | up to the arrange view at the time of the cursor; and the whole song |
 | `]z` `[z` | the next and the previous clip of the part, in the grid |
+| `K` | describes the hit: its piece, its time and its velocity, and whether the instrument has no sound for its key. Off a hit, it describes the part |
 | `Enter` | adds a hit, or removes it. You hear a new hit |
 | `+` `-` (or `}` `{`) | harder and softer, by 16. A count multiplies |
 | `z]` `z[` | larger and smaller steps |

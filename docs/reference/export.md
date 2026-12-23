@@ -252,6 +252,8 @@ file)`. The list holds these:
   example `Bass: has no sound in bars 1-4 and 9, where its clips play
   notes`. paw listens to the part after its devices and before its fader,
   so a fade or a low fader is not named. The bars end where the file ends.
+  When the instrument knows the cause, the line ends with the key and the
+  cause, for example `A3 has no region`.
 - A plugin or a sound file that the files play without, and a plugin that
   plays without some of its own files, with `missing=skip`.
 - A plugin that was still busy when the render went on without it, with
@@ -275,8 +277,39 @@ file)`. The list holds these:
 
 A rest is not a part with no sound, and neither is a release that rang
 out, a very soft note, or a clip that plays only outside the time of the
-file. A sound can start up to a second after its note. The mix check of
-the extension `mixdiag` names the same parts with the same rule.
+file. The mix check of the extension `mixdiag` names the same parts with
+the same rule.
+
+The instrument has the first word on a note. The sampler knows the keys
+with no region and the gaps in a round robin, so paw names such a note
+also when it is short or when the note before still rings. An instrument
+of another maker can tell it with
+[`silent-notes`](attachments.md#the-silent-notes). For each other note,
+paw listens:
+
+- A note is named when the part stays under -60 dBFS from the note to the
+  next one, for 0.4 seconds or more. The other notes of the part show how
+  late its instrument answers and how loud it is, and paw waits two times
+  as long as its slowest answer.
+- A note is not named when its velocity or a controller keeps it that
+  low, for example in the first bars of a swell. A controller that is at 0
+  for the whole note is a fault after 4 seconds.
+- The channel volume (CC 7) and the expression (CC 11) count as such a
+  controller, unless a note sounded while the controller was at 0. So does
+  each controller that the instrument
+  [tells as a level](attachments.md#the-description).
+- The modulation wheel (CC 1) and the breath (CC 2) turn some instruments
+  down and give others vibrato. Unless the instrument tells that they are
+  a level, paw counts them only in two cases. The first is a value lower
+  than at each note that sounded, when at least one of those notes had a
+  value. The second is a held note that starts to sound as the controller
+  rises.
+- A key outside the keys that sounded can be a keyswitch, so paw names it
+  only after a silence of 4 seconds. The last notes of a part are named
+  sooner when they are long and at most an octave away.
+- When no note of the part shows how the instrument answers, only a
+  silence of 4 seconds counts, and a sound can start up to a second after
+  its note.
 
 paw judges a frozen part by its MIDI notes, so a frozen part that has only
 audio clips is not named. A frozen group and a frozen subproject are not

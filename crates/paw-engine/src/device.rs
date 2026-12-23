@@ -387,6 +387,30 @@ pub trait Controller {
     fn missing_files(&mut self) -> Result<Option<MissingFiles>> {
         Ok(self.call(method::MISSING_FILES, &[]).ok().and_then(|answer| MissingFiles::of_answer(&answer)))
     }
+    /// Ask what [`call`](Self::call) answers, for a method that changes
+    /// nothing in the device. The main thread waits for the answer, so a
+    /// device that can hang answers in a short time or fails.
+    fn question(&mut self, method: &str, data: &[u8]) -> Result<Vec<u8>> {
+        self.call(method, data)
+    }
+    /// Whether a [`question`](Self::question) keeps the device from its
+    /// blocks until it is answered, so that a sound that plays drops.
+    fn question_holds_audio(&self) -> bool {
+        false
+    }
+    /// The notes of `notes`, in the order that they play from a fresh
+    /// start, that the device is not sure to sound
+    /// ([`method::SILENT_NOTES`]). None when it tells nothing: it does not
+    /// know the method, or its answer is not such a list.
+    fn silent_notes(&mut self, notes: &[AskedNote]) -> Option<Vec<SilentNote>> {
+        let data = serde_json::to_vec(notes).ok()?;
+        SilentNote::of_answer(&self.question(method::SILENT_NOTES, &data).ok()?, notes.len())
+    }
+    /// The MIDI controllers that turn the device up and down, as it tells
+    /// them ([`method::DESCRIBE`]). Empty when it tells none.
+    fn volume_controllers(&mut self) -> Vec<u8> {
+        self.question(method::DESCRIBE, &[]).map_or_else(|_| Vec::new(), |answer| Described::of_answer(&answer).volume_controllers())
+    }
     /// The same request as [`call`](Self::call), made into a message for
     /// the device's audio side ([`Device::message`]), so that it can act
     /// on an exact frame of the song: an LV2 property set with a
@@ -1357,6 +1381,13 @@ pub mod method {
     /// all. A render asks each plugin that it plays: one that does not know
     /// the method lacks nothing that paw can see.
     pub const MISSING_FILES: &str = "missing-files";
+    /// The notes that the plugin does not sound, each with the reason, as
+    /// JSON. The data is a list of [`AskedNote`](super::AskedNote) in the
+    /// order that they play from a fresh start, and the answer a list of
+    /// [`SilentNote`](super::SilentNote).
+    pub const SILENT_NOTES: &str = "silent-notes";
+    /// What the instrument is, as JSON ([`Described`](super::Described)).
+    pub const DESCRIBE: &str = "describe";
 }
 
 /// The call that asks a device for the files it keeps beside its state in
@@ -1389,9 +1420,122 @@ impl MissingFiles {
     }
 }
 
+/// A note that a device is asked about ([`method::SILENT_NOTES`]).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct AskedNote {
+    pub key: u8,
+    /// From 0 to 1.
+    pub velocity: f32,
+    /// From 0.
+    pub channel: u8,
+    /// The attribute of a MIDI 2.0 note: its type and its data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attribute: Option<(u8, u16)>,
+}
+
+/// When a note that a device was asked about gives no sound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum Silence {
+    /// No note like it sounds.
+    Always,
+    /// It does not sound in its place, and others like it do.
+    Turn,
+    /// It sounds or can sound, and others like it do not.
+    Sometimes,
+    /// It is a keyswitch, whose silence is no fault.
+    Switch,
+}
+
+/// What a device says of a note that it is not sure to sound.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct SilentNote {
+    /// Its place in the notes asked about, from 0.
+    pub note: usize,
+    pub silent: Silence,
+    /// The words that come after the name of its key, such as `has no
+    /// region`.
+    #[serde(default)]
+    pub why: String,
+}
+
+impl SilentNote {
+    /// The answer to [`method::SILENT_NOTES`] about `asked` notes. None
+    /// when it is not such a list, or names a note that was not asked.
+    pub fn of_answer(answer: &[u8], asked: usize) -> Option<Vec<Self>> {
+        serde_json::from_slice::<Vec<Self>>(answer).ok().filter(|told| told.iter().all(|silent| silent.note < asked))
+    }
+}
+
+/// What paw reads of the answer to [`method::DESCRIBE`]. A device can tell
+/// more there, for scripts.
+#[derive(Debug, Default, Deserialize)]
+pub struct Described {
+    #[serde(default)]
+    controllers: Vec<DescribedController>,
+}
+
+/// A MIDI controller that a device follows, and what it moves.
+#[derive(Debug, Deserialize)]
+struct DescribedController {
+    number: u8,
+    #[serde(default)]
+    moves: Vec<String>,
+}
+
+impl Described {
+    /// The answer, or one that tells nothing when it has another form.
+    pub fn of_answer(answer: &[u8]) -> Self {
+        serde_json::from_slice(answer).unwrap_or_default()
+    }
+
+    /// The controllers that scale the level of the sound. One that only
+    /// chooses or crossfades the samples can leave it as it is.
+    fn volume_controllers(&self) -> Vec<u8> {
+        let is_level = |word: &String| matches!(word.as_str(), "amplitude" | "volume");
+        self.controllers.iter().filter(|controller| controller.moves.iter().any(is_level)).map(|controller| controller.number).collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answer_about_silent_notes_that_is_no_list_of_the_asked_notes_tells_nothing() {
+        let good = SilentNote { note: 1, silent: Silence::Always, why: "has no region".into() };
+        let rows: [(&str, Option<Vec<SilentNote>>); 9] = [
+            ("[]", Some(Vec::new())),
+            (r#"[{"note":1,"silent":"always","why":"has no region"}]"#, Some(vec![good])),
+            ("", None),
+            ("null", None),
+            ("what?", None),
+            ("{}", None),
+            (r#"["always"]"#, None),
+            (r#"[{"note":0,"silent":"never","why":""}]"#, None),
+            (r#"[{"note":2,"silent":"always","why":"has no region"}]"#, None),
+        ];
+        for (answer, want) in rows {
+            assert_eq!(SilentNote::of_answer(answer.as_bytes(), 2), want, "{answer:?}");
+        }
+    }
+
+    #[test]
+    fn the_volume_controllers_of_a_description_are_those_that_move_the_level() {
+        let rows = [
+            (r#"{"controllers":[{"number":1,"moves":["crossfade","cutoff"]},{"number":4,"moves":["pan"]},{"number":20,"moves":["amplitude"]},{"number":21,"moves":["volume"]}]}"#, &[20, 21][..]),
+            (r#"{"controllers":[{"number":32,"moves":["choice"]},{"number":64,"moves":["choice","crossfade"]}]}"#, &[]),
+            (r#"{"name":"Tuba"}"#, &[]),
+            (r#"{"controllers":"all"}"#, &[]),
+            ("", &[]),
+        ];
+        for (answer, want) in rows {
+            assert_eq!(Described::of_answer(answer.as_bytes()).volume_controllers(), want, "{answer:?}");
+        }
+    }
 
     #[test]
     fn a_plugin_file_that_refuses_to_load_answers_for_the_kind_of_its_format_and_name_only() {

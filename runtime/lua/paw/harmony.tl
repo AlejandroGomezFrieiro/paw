@@ -146,8 +146,13 @@ local type Buf = contracts.Buf
 
 --- A source of the keys that the instrument of a part plays: a map of the
 --- instrument, or its samples. It gives `{ low, high }` in the keys that a
---- user writes, or nil for a part that it does not know.
-local type CompassFn = function(part: integer): {integer}
+--- user writes, or nil for a part that it does not know. `silent` has the
+--- keys between them that do not sound, or not each time.
+local record Compass is {integer}
+  silent: {integer: boolean}
+end
+
+local type CompassFn = function(part: integer): Compass
 
 local record M
   --- The sources of the keys of instruments (`compass`), by name.
@@ -161,6 +166,7 @@ local record M
   type ProviderFn = ProviderFn
   type SongNote = SongNote
   type Range = Range
+  type Compass = Compass
   type Buf = Buf
   type Changed = Changed
   type LabelHow = LabelHow
@@ -673,17 +679,10 @@ M.compasses = registry.new("compasses", "sources of the keys of instruments")
 --- The sources that gave something other than a compass, each said once.
 local wrong_sources: {string: boolean} = {}
 
---- The keys that the instrument of a part plays, `{ low, high }`: the range
---- set on the part (`part.meta.range`), else what the first source in the
---- order of their names gives, or nil. It is not `range`, which guesses from
---- names. A source that fails or gives another shape is passed over, and the
---- log says which one.
-function M.compass(part: integer): {integer}
-  local t = part_of(part)
-  local own = t and set_range(t)
-  if own then
-    return {own.low, own.high}
-  end
+--- What the first source that knows the part gives, in the order of their
+--- names. A source that fails or gives another shape is passed over, and
+--- the log says which one.
+local function told_compass(part: integer): Compass
   local sources = M.compasses:entries()
   local names: {string} = {}
   for name in pairs(sources) do
@@ -709,6 +708,36 @@ function M.compass(part: integer): {integer}
     end
   end
   return nil
+end
+
+--- The keys that the instrument of a part plays, `{ low, high }`: the range
+--- set on the part (`part.meta.range`), else what the first source in the
+--- order of their names gives, or nil. It is not `range`, which guesses from
+--- names.
+function M.compass(part: integer): {integer}
+  local t = part_of(part)
+  local own = t and set_range(t)
+  return own and {own.low, own.high} or told_compass(part)
+end
+
+--- The key where new notes of a part start: the key nearest to the middle
+--- of `compass` that its instrument sounds, or nil with no compass.
+function M.start_key(part: integer): integer
+  local compass = M.compass(part)
+  if not compass then
+    return nil
+  end
+  local told = told_compass(part)
+  local silent = told and told.silent or {}
+  local middle = math.floor((compass[1] + compass[2]) / 2)
+  for away = 0, compass[2] - compass[1] do
+    for _, key in ipairs({middle + away, middle - away}) do
+      if key >= compass[1] and key <= compass[2] and not silent[key] then
+        return key
+      end
+    end
+  end
+  return middle
 end
 
 --- True if the harmony does not use a part: a drum part (a drum map in

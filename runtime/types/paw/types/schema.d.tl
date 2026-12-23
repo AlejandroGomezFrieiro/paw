@@ -662,6 +662,14 @@ local record schema
     "osc"
   end
 
+  --- When a note that a device was asked about gives no sound.
+  enum Silence
+    "always"
+    "turn"
+    "sometimes"
+    "switch"
+  end
+
   --- The shape of a span.
   enum SpanKind
     "line"
@@ -881,6 +889,17 @@ local record schema
     --- out of it, or when a clip there changes in a field that
     --- `clip_list` gives.
     stamp: integer
+  end
+
+  --- A note that a device is asked about ([`method::SILENT_NOTES`]).
+  record AskedNote
+    --- The attribute of a MIDI 2.0 note: its type and its data.
+    attribute: {integer, integer}
+    --- From 0.
+    channel: integer
+    key: integer
+    --- From 0 to 1.
+    velocity: number
   end
 
   --- What the attribute of a note is, for people
@@ -6539,6 +6558,16 @@ local record schema
     port: string
   end
 
+  --- What a device says of a note that it is not sure to sound.
+  record SilentNote
+    --- Its place in the notes asked about, from 0.
+    note: integer
+    silent: Silence
+    --- The words that come after the name of its key, such as `has no
+    --- region`.
+    why: string
+  end
+
   --- How `notes_snap` moves the notes: to the nearest of `lines` (beats of
   --- the song, in order), `strength` of the way (0 to 1).
   record Snap
@@ -7478,6 +7507,7 @@ local record schema
     type ScopeKind = ScopeKind
     type SelectionFamily = SelectionFamily
     type SignalToKind = SignalToKind
+    type Silence = Silence
     type SpanKind = SpanKind
     type StretchMode = StretchMode
     type SurfaceMouse = SurfaceMouse
@@ -7500,6 +7530,7 @@ local record schema
     type ArrangeHead = ArrangeHead
     type ArrangeHeadDrawn = ArrangeHeadDrawn
     type ArrangeRow = ArrangeRow
+    type AskedNote = AskedNote
     type AttrDescription = AttrDescription
     type AttrSent = AttrSent
     type AttrSentControl = AttrSentControl
@@ -7898,6 +7929,7 @@ local record schema
     type SigChange = SigChange
     type Signal = Signal
     type SignalTo = SignalTo
+    type SilentNote = SilentNote
     type Snap = Snap
     type SoundFormat = SoundFormat
     type Span = Span

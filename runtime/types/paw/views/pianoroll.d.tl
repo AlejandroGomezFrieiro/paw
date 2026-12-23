@@ -210,6 +210,7 @@ local record PianoRoll is contracts.NoteEditor, clips.Window
   rows: function(name: string, fn: function(pitch: integer, part: integer): RowLook)
   band: function(name: string, order: number, spec: Band)
   describer: function(name: string, fn: function(note: types.Note, portion: Portion): Described)
+  described: function(note: types.Note, portion: Portion): Described
   entering: function(name: string, fn: function(note: objects.NoteInput, clip: objects.Clip))
   pitch_line: function(name: string, fn: function(c: types.Clip, from: number, to: number): types.RollPitchLine)
   row_look: function(pitch: integer, part: integer): RowLook

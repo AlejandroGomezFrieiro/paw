@@ -31,7 +31,10 @@ To use the default output of the system, type `:audio.output default`.
 3. A MIDI part needs an instrument, and the part header names its
    devices. If a MIDI part has no instrument, press `a` and add one, for
    example `Synth`.
-4. If a device on the part is stopped, see
+4. If only some notes make no sound, put the cursor on one in the piano
+   roll and press `K`, or type `:art.check` to list the notes of all
+   parts that their instruments do not sound.
+5. If a device on the part is stopped, see
    [How to deal with a plugin that crashes or hangs](deal-with-a-plugin-that-crashes.md).
 
 ## Check the system

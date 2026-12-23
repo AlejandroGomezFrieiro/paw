@@ -122,6 +122,8 @@ paw.harmony.provide("my-analysis", nil)   -- removed
 
 It is not `paw.harmony.range`, which guesses from the name of the part. A source is added with `paw.harmony.compasses:put(name, fn)`, where `fn(part)` returns `{ low, high }` or nil. `paw.harmony.compasses` is a [registry](extensions.md), so `:ext.unload` takes the source of an extension away. The articulations extension adds one. A source that learns something new, such as a sampler that loaded, sends the event `harmony.compass_changed` (`paw.emit`).
 
+The table of a source can also have `silent`, a table with `true` for each key between the two that does not sound. `paw.harmony.start_key(part)` gives the key nearest to the middle that sounds, where step input starts in an empty clip.
+
 ### Theory
 
 | Function | Result |

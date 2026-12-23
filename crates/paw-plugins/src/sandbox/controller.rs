@@ -32,6 +32,8 @@ pub(super) struct RemoteController {
     pub(super) values: Vec<f64>,
     pub(super) has_editor: bool,
     pub(super) follows_state: bool,
+    /// A question stops the blocks of the device in the helper.
+    pub(super) question_holds_audio: bool,
     pub(super) ports: Ports,
     /// The parameters that `params` does not give, by the reason.
     pub(super) hidden: HiddenParams,
@@ -51,6 +53,9 @@ pub(super) struct RemoteController {
     pub(super) reread: Option<u32>,
     /// The engine the device is in ([`Controller::set_waker`]).
     pub(super) engine: Option<Waker>,
+    /// The answers that the helper still owes to questions that nobody
+    /// waits for any more. They come before the next answer.
+    pub(super) owed: usize,
 }
 
 impl RemoteController {
@@ -137,17 +142,56 @@ impl RemoteController {
         let outcome = (|| {
             send(&mut self.stream, request)?;
             self.stream.set_read_timeout(Some(limit))?;
+            while self.owed > 0 {
+                let _ = receive(&mut self.stream)?;
+                self.owed -= 1;
+            }
             receive(&mut self.stream)
         })();
         match outcome {
             Ok(Ok(answer)) => Ok(answer),
             Ok(Err(reason)) => bail!("{reason}"),
-            Err(err) => {
-                let why = self.why_after(HelperError::of_io(&err, HelperError::Silent(limit)));
-                self.end(why.clone());
-                bail!("{} stopped: {why}", self.name)
+            Err(err) => Err(self.broken(&err, limit)),
+        }
+    }
+
+    /// End the helper after `err` on its socket: a part of a frame can be
+    /// lost, so nothing after it can be read.
+    fn broken(&mut self, err: &std::io::Error, limit: Duration) -> anyhow::Error {
+        let why = self.why_after(HelperError::of_io(err, HelperError::Silent(limit)));
+        self.end(why.clone());
+        anyhow::anyhow!("{} stopped: {why}", self.name)
+    }
+
+    /// Whether an answer of the helper can be read within `limit`.
+    fn has_answer_within(&self, limit: Duration) -> bool {
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+        let Ok(limit) = Timespec::try_from(limit) else { return false };
+        let mut answer = [PollFd::new(&self.stream, PollFlags::IN)];
+        matches!(poll(&mut answer, Some(&limit)), Ok(ready) if ready > 0)
+    }
+
+    /// The answer to a question, when it comes within `limit`.
+    pub(super) fn question_within(&mut self, method: &str, data: &[u8], limit: Duration) -> Result<Vec<u8>> {
+        if let Some(why) = &self.ended {
+            bail!("{} is not running: {why}", self.name);
+        }
+        if self.owed > 0 && !self.has_answer_within(Duration::ZERO) {
+            bail!("{} has not answered an earlier question yet", self.name);
+        }
+        self.stream.set_read_timeout(Some(QUICK_LIMIT))?;
+        send(&mut self.stream, &Request::Call { method: method.into(), data }).map_err(|err| self.broken(&err, QUICK_LIMIT))?;
+        self.owed += 1;
+        let until = Instant::now() + limit;
+        while self.has_answer_within(until.saturating_duration_since(Instant::now())) {
+            let answer = receive(&mut self.stream).map_err(|err| self.broken(&err, QUICK_LIMIT))?;
+            self.owed -= 1;
+            if self.owed == 0 {
+                return answer.map_err(anyhow::Error::msg);
             }
         }
+        tracing::warn!("{} did not answer `{method}` in {limit:?}", self.name);
+        bail!("{} did not answer `{method}` in {limit:?}", self.name)
     }
 
     /// Tell the helper something that needs no answer.
@@ -272,6 +316,10 @@ impl Controller for RemoteController {
         self.wake();
         self.refresh_values();
         Ok(())
+    }
+
+    fn question_holds_audio(&self) -> bool {
+        self.question_holds_audio
     }
 
     fn follows_state(&self) -> bool {
@@ -430,6 +478,13 @@ impl Controller for RemoteController {
             Err(err) if self.ended.is_some() => Err(err),
             Err(_) => Ok(None),
         }
+    }
+
+    /// The helper runs on when it does not answer in [`QUESTION_LIMIT`]:
+    /// the log tells it, and the late answer goes unread. Until it comes,
+    /// each further question fails at once.
+    fn question(&mut self, method: &str, data: &[u8]) -> Result<Vec<u8>> {
+        self.question_within(method, data, QUESTION_LIMIT)
     }
 
     fn late_blocks(&self) -> u64 {

@@ -100,9 +100,19 @@ tells the range of its file. A note outside the range is flagged, and so
 is a note in the `keyswitches` zone of such a map that is no keyswitch,
 because the plugin does not sound it. The notes stay where they are,
 because paw moves no note. An instrument that makes no sound (every
-region at amplitude 0) is an error of the part. When a project opens,
+region at amplitude 0) is an error of the part.
+
+An instrument can also say which notes it does not sound, and the sampler
+does. The list then names each note on a key with no region, and each note
+on a key whose round robin has a gap, on a drum kit too. `K` on such a
+note in the piano roll or the drum grid says the same. Step input in an empty clip starts
+on the key nearest to the middle of the range that sounds. When a project opens,
 each part with notes that its instrument does not sound says so once on
 the message line.
+
+An instrument written in Lua cannot answer and play at the same time. The
+extension asks it about a new note when the song stops, and `:art.check`
+says so when it leaves such a question out.
 
 ## Reference
 
@@ -325,7 +335,7 @@ Notes entered with the keys, in insert mode or by a click take the pen.
 | `:art.new name` | a map to fill |
 | `:art.from-keyswitches` | changes keyswitch notes and the controller moves that switch articulations into the articulations of the notes after them: CC32 (UACC), and a controller that two articulations set to other values (not one that the map chases or links) |
 | `:art.shift [keys]` | moves the keyswitches of the map of the part: `-12`, `+2`, `-1oct`. `0` puts them back. Alone, tells where they are |
-| `:art.check` | the problems of the notes of bound parts, and of parts whose instrument tells its range, in the quickfix list; it ends with a count |
+| `:art.check` | the problems of the notes of bound parts, and of parts whose instrument tells its range or the notes that it does not sound, in the quickfix list; it ends with a count |
 | `:art.measure`, `:art.measure!` | measures how late each articulation sounds. With `!`, writes it into the map |
 | `:art.lane [name]` | a linked lane of controllers as one curve |
 

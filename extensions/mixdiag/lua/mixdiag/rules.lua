@@ -544,7 +544,7 @@ local function add_silences(ctx, add, whole, severity, fix)
     if silence.whole == whole then
       add({
         severity = severity,
-        message = api.part_get(silence.part).name .. " " .. silence.words,
+        message = api.part_get(silence.part).name .. " " .. silence.words .. silence.cause,
         fix = fix,
         beat = silence.from or ctx.range.start,
         part = silence.part,

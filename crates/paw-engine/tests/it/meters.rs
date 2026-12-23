@@ -85,9 +85,39 @@ fn the_peak_before_the_fader_reads_the_sound_of_a_part_that_its_fader_or_its_mut
         for _ in 0..150 {
             engine.process(&mut left, &mut right);
         }
-        let before = gain_to_db(handle.shared.pre_fader_peak(PartSlot(1)));
+        let before = gain_to_db(handle.shared.take_pre_fader_peak(PartSlot(1)));
         assert!((before - -12.0).abs() < 0.1, "gain {gain}, mute {mute}: before the fader {before} dB");
         let got = db(handle.shared.peak(PartSlot(1)))[0];
         assert!(got < after, "gain {gain}, mute {mute}: after the fader {got} dB");
     }
+}
+
+#[test]
+fn the_peak_before_the_fader_ends_with_the_sound_and_does_not_fall_as_a_meter() {
+    let (mut engine, handle) = engine(sine(1.0), StripMeter::Peak);
+    let (mut left, mut right) = (vec![0.0; 256], vec![0.0; 256]);
+    for _ in 0..190 {
+        let _ = handle.shared.take_pre_fader_peak(PartSlot(1));
+        engine.process(&mut left, &mut right);
+    }
+    let (held, _) = handle.shared.peak(PartSlot(1));
+    assert!(held > 0.5, "the meter after the fader still falls: {held}");
+    assert_eq!(handle.shared.take_pre_fader_peak(PartSlot(1)), 0.0, "the sound ended at block 188");
+}
+
+#[test]
+fn the_peak_before_the_fader_is_of_the_whole_block_when_a_loop_cuts_it() {
+    let sound = sine(1.0);
+    let late: Vec<f32> = sound.channels[0].iter().enumerate().map(|(frame, sample)| if frame < 24_000 { 0.0 } else { *sample }).collect();
+    let (mut engine, mut handle) = engine(Arc::new(AudioData { sample_rate: sound.sample_rate, channels: [late.clone().into(), late.into()] }), StripMeter::Peak);
+    send(&mut handle, Msg::SetLoop { enabled: true, start: 0.0, end: 1.5 });
+    let (mut left, mut right) = (vec![0.0; 256], vec![0.0; 256]);
+    let peaks: Vec<f32> = (0..142)
+        .map(|_| {
+            engine.process(&mut left, &mut right);
+            handle.shared.take_pre_fader_peak(PartSlot(1))
+        })
+        .collect();
+    assert!(peaks[140] > 0.5, "the block whose first 160 frames sound: {}", peaks[140]);
+    assert_eq!(peaks[141], 0.0, "the loop starts in silence");
 }

@@ -373,7 +373,7 @@ At `Esc`, paw tells what the insert did, in the words that `u` says later: `adde
 
 A clip with no notes opens with the cursor on the first of these rows that paw can find:
 
-1. The middle of the keys that the instrument plays. A range that you set on the part (`part.meta.range`) comes first. Then the [articulations extension](../../extensions/articulations/README.md) gives them, from the `range` of the articulation map of the part or from what a sampler says of its samples. The keys are the keys that you write.
+1. The middle of the keys that the instrument plays. A range that you set on the part (`part.meta.range`) comes first. Then the [articulations extension](../../extensions/articulations/README.md) gives them, from the `range` of the articulation map of the part or from what a sampler says of its samples. When the key in the middle has no sound, the nearest key that sounds takes its place. The keys are the keys that you write.
 2. C4.
 3. The middle of the range of the part (`paw.harmony.range`), when C4 is outside that range. So a part named Bass opens on F2.
 

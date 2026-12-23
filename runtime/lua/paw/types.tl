@@ -574,15 +574,22 @@ local record types is base.Types, schema.Types
     dc_right: {number}
   end
 
+  --- Why the notes of a key gave no sound, as the instrument told it:
+  --- `why` comes after the name of the key, such as `has no region`.
+  record SilentKey
+    key: integer
+    why: string
+  end
+
   --- The peak of a part in a render or a measurement, after its fader:
   --- `peak` in dBFS, `peak_at` and `over_at` in seconds from the start.
   --- `clips` counts the clips of the part that play a note or a recording
   --- in that time, and `heard` is false when a mute or a solo of other
   --- parts silences it. `silent` is true when the part gave no sound at
   --- all, and its clips play notes or a recording. `unheard` holds each
-  --- stretch, from and to in beats of the song, where its notes play and
-  --- its sound before the fader stayed under -60 dBFS for seconds: a rest
-  --- is not in it. `sound` is a hash of the levels of the part:
+  --- stretch, from and to in beats of the song, whose notes gave no sound:
+  --- a rest is not in it. `causes` holds the reasons that the instrument
+  --- gives for the notes with no sound. `sound` is a hash of the levels of the part:
   --- two renders with the same sound of the part give the same hash.
   record PartPeak
     id: integer
@@ -593,6 +600,7 @@ local record types is base.Types, schema.Types
     heard: boolean
     silent: boolean
     unheard: {{number}}
+    causes: {SilentKey}
     sound: string
   end
 
