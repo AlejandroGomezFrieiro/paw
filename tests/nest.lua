@@ -1672,6 +1672,30 @@ local function onsets(info, digits)
   return table.concat(out, " ")
 end
 
+test("in a subproject with its own tempo, a jump moves the cursor of the view with the keys, in its bars", function()
+  local b = cue()
+  paw.cursor.set_part(b.row)
+  paw.cursor.set_beat(16)
+  keys(":nest.time own 60<CR>")
+  keys("znn")
+  local synth = paw.parts()[1]
+  local lane = synth:automate("volume")
+  lane:set_points({ { 0, -12 }, { 12, -6 } })
+  paw.marks.set(12, { letter = "a" })
+  local function jumps(where, at)
+    for _, row in ipairs({ { ":3<CR>", 8 }, { "2|", 4 }, { "'a", 12 }, { ":3<CR>", 8 } }) do
+      keys(row[1])
+      eq(at(), row[2], where .. ": " .. row[1])
+    end
+  end
+  jumps("the arrange view", function() return paw.cursor.beat end)
+  keys(":vs " .. paw.address.lane(lane.id) .. "<CR>")
+  jumps("the curve editor", function() return paw.curves.editor.current().state.tick / paw.timegrid.TPQ end)
+  eq(paw.cursor.beat, 8, "with the cursor of the arrange view")
+  keys(":q<CR><CR>")
+  jumps("the piano roll", function() return paw.editor.focused():beat() end)
+end)
+
 test(
   "a ritardando of the song over a block moves the notes of a subproject that follows the tempo, not those of one with its own",
   function()

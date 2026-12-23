@@ -21,7 +21,7 @@ A command is a count, an operator, and a motion or a text object, e.g., `3>ic`, 
 | `0` `^` `$` | start of the project, first clip, end of the last clip | start of the clip, first note, end of the clip |
 | `gg` `G` | first, last part (`5G` part 5) | highest, lowest note |
 | `5\|` | bar 5 (also `:5`); in a scope with time, its bar 5 | bar 5 of the song in the clips edited (also `:5`). A bar outside the clips stops at their start or end, and paw says so |
-| `@19\|` | bar 19 of the song, also in a scope with its own bars (also `:@19`) | |
+| `@19\|` | bar 19 of the song, also in a scope with its own bars (also `:@19`) | the same |
 | `gP` | cursor to the playhead | |
 | `]'` `['` | next mark, the one before (marks only) | |
 | `` ]` `` `` [` `` | next mark, the one before, on the part of the mark | |
@@ -63,7 +63,7 @@ The motion keys only move, in every view. In **M**, `h` `l` are the columns (str
 | `<A-j>` `<A-k>` | move the part, or the selected parts, down, up | |
 | `M` `s` `r` | mute, solo, arm the part; on a clip lane row, the lane, and `s` hears only that lane | |
 | `zn` `znn` | `zn` and a motion: enter what the motion covers as a scope, in this window: `znar` the region, `znag` the group, `znit` the part, `Vjjzn` the selected parts; `znn` the innermost scope at the cursor ([Scopes](narrowing.md)) | |
-| `zw` `zW` | up one level of scope; up to the whole song | leave the editor: the window shows the arrange view again, and its cursor takes the time of the editor; `zW` also shows the whole song |
+| `zw` `zW` | up one level of scope; up to the whole song | leave the editor: the window shows the arrange view again (an editor in a window of its own stays, and the arrange view gets the keys), and its cursor takes the time of the editor; `zW` also shows the whole song |
 | `zf` | `zf` and a motion: fold what the motion covers: `zfar` the region into one column (`Bridge ▸ 8`), `zfag` the group into one row, `Vjjzf` the selected parts into one row (`Fold 1`), a visual block into one frame over its parts and bars (`Piano, Pad 9-24`) ([Folds](narrowing.md#folds)) | |
 | `za` `zc` | close the fold, group or region at the cursor, or open it; close it. `za` on a clip with takes in none of them shows or hides its take lanes, and on a take lane hides them. `za` on a part with two or more clip lanes (in no fold) shows or hides its lanes as rows, but on a clip with takes it shows the take lanes, and on a clip lane row hides them. In the mixer, `za` on the column of a group's bus folds or opens the group | |
 | `zm` `zr` | close one more level of regions, the deepest first; open one level | |

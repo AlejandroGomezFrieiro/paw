@@ -12,6 +12,7 @@ local api = paw.api
 local view = {
   title = "Merge conflicts",
   modal = true,
+  is_list = true,
   doc = nil, -- the open project as a decoded file, read again after each choice
   rows = {}, -- the lines of the list: `{ depth, heading }` or `{ depth, conflict }`
   order = {}, -- the conflicts in the order of the list

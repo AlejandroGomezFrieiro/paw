@@ -2538,6 +2538,11 @@ local def: Def = layout.buftype(
       return st as {string: string | number | boolean}
     end,
     render = render,
+    is_list = function(win: Window): boolean
+      local buf = layout.buf_of(win) as TextBuffer
+      local kind = buf and buf.state and buf.state.kind
+      return kind ~= nil and (kind.readonly ~= nil or kind.scratch ~= nil)
+    end,
     delete = function(buf: LayoutBuffer) api.textbuf_close(buf.id) end,
     window = function(): Window return loose end,
   } as Def

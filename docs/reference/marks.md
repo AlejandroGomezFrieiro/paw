@@ -58,9 +58,9 @@ file `shada.json`.
 
 ## Keys of marks
 
-The keys of marks work in each view with time: the arrange view and the
-piano roll. A mark set in one view is at the same beat of the song in the
-other.
+The keys of marks work in each view with time: the arrange view, the
+editors of a clip and the curve editor. A mark set in one view is at the
+same beat of the song in the others.
 
 | Keys | Effect |
 | --- | --- |

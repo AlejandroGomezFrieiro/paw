@@ -12,8 +12,9 @@ local type Editor = contracts.Editor
 --- arrange view. `Enter` opens the editor in the window at the place of
 --- the arrange cursor (`paw.editor.start_tick`). `zw` goes up to the view
 --- that it opened from, and the arrange cursor takes the time of the
---- editor. `zW` goes up to the whole song. `]z` `[z` show the next and the
---- previous clip of the part in the same editor.
+--- editor. An editor in a window of its own stays there, and the arrange
+--- view gets the keys. `zW` goes up to the whole song. `]z` `[z` show the
+--- next and the previous clip of the part in the same editor.
 local record M
 end
 
@@ -52,9 +53,11 @@ local function origin_of(win: LayoutModule.Node): LayoutModule.Alt
 end
 
 --- Go up from the editor in the current window: the window shows again
---- the view that the editor opened from, and the arrange cursor goes to
---- the part of the clip, at the tick of the editor. With `song`, the
---- arrange view also shows the whole song.
+--- the view that the editor opened from. An editor that has a window of its
+--- own (beside the arrange view, or from a saved screen) opened from no
+--- view: its window stays, and the arrange view gets the keys. The arrange
+--- cursor goes to the part of the clip, at the tick of the editor. With
+--- `song`, the arrange view also shows the whole song.
 function M.leave(song: boolean)
   local win = paw.layout.current()
   local clip, tick = focused_clip()
@@ -62,15 +65,17 @@ function M.leave(song: boolean)
     return
   end
   local origin = origin_of(win)
-  if not origin then
-    return paw.notify(
-      "this window shows the clip under the cursor: `<Space>vp` hides it, `<C-w>p` goes to the arrange view", "warn"
+  if origin then
+    win.origin = nil
+    local back = paw.layout.show_in(
+      win, origin.view, origin.buf and paw.layout.buffers[origin.buf] and origin.buf or nil
     )
-  end
-  win.origin = nil
-  local back = paw.layout.show_in(win, origin.view, origin.buf and paw.layout.buffers[origin.buf] and origin.buf or nil)
-  if back and back.alt then
-    back.alt.editor = true
+    if back and back.alt then
+      back.alt.editor = true
+    end
+  else
+    paw.ui.focus("arrange")
+    paw.notify("the arrange view has the keys: `<C-w>p` goes back to " .. paw.layout.called(win.view))
   end
   if paw.ui.focused == "arrange" then
     paw.cursor.set_part(clip:part().id)
@@ -156,7 +161,7 @@ end
 command.define(
   "editor.up",
   function(): command.Result M.leave(false) end,
-  {desc = "Leave the editor of a clip: the window shows the view that it opened from, at the time of the editor"}
+  {desc = "Leave the editor of a clip: the keys go to the view that it opened from, at the time of the editor"}
 )
 command.define(
   "editor.song",

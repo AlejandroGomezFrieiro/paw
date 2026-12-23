@@ -52,6 +52,20 @@ test("grammar: h and l go to the lines of the chosen value from the bars of the 
   eq(view.beat, 3, "3l: three eighths on")
 end)
 
+test("grammar: a jump in time moves the cursor of the score", function()
+  local view, clip = song()
+  clip.start = 4
+  paw.marks.set(6, { letter = "a" })
+  for _, row in ipairs({
+    { ":2.3<CR>", 2, "a place" },
+    { "@2|", 0, "a bar of the song" },
+    { "'a", 2, "a mark" },
+  }) do
+    keys(row[1])
+    eq(view.beat, row[2], row[3])
+  end
+end)
+
 test("grammar: the text objects ih an ab ip and counts take what they say", function()
   local rows = {
     { "CEgde", 8, C4, 0, "dih", "qr q D4 q E4 qr | R", "dih: the chord is a rest" },

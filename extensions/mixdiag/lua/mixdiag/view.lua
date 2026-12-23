@@ -17,7 +17,7 @@ paw.ui.hl("MixHint", "Dim")
 -- What was measured and what it came to, then the findings to go to. It
 -- reads the findings afresh each time it is drawn, so a measurement that
 -- ends while it is open shows at once.
-local list = { title = "Mix report", items = {}, at = 1, scroll = 0, modal = true }
+local list = { title = "Mix report", items = {}, at = 1, scroll = 0, modal = true, is_list = true }
 
 --- The report's head: what is being measured or was, the numbers, and the tally.
 local function head(mixdiag)

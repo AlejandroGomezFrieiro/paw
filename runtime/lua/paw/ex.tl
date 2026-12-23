@@ -222,7 +222,12 @@ local NOTE_EDITOR: ExView = {
     return clip and editor.clips(editor.focused()) or nil
   end,
   part = function(): integer local _, clip = editor_clip(); return clip and clip:part().id or nil end,
-  go = function(beat: number) local start = editor_clip(); editor.focused():set(nil, beat - start) end,
+  go = function(beat: number)
+    local start, clip = editor_clip()
+    if clip then
+      editor.focused():set(nil, beat - start)
+    end
+  end,
 }
 
 --- How the view `name` reads ranges: its own adapter (`paw.ex.view`),
@@ -242,6 +247,10 @@ end
 
 --- The beat of the song the focused view's cursor is on.
 local function cursor_beat(): number
+  local start, clip = editor_clip()
+  if clip then
+    return start + editor.focused():beat()
+  end
   local view = ui().views:get(ui().focused)
   local g = view and view.grid
   if not g then
@@ -2642,6 +2651,37 @@ function M.command(rest: string): types.ExCommand
   return command
 end
 
+--- True when the focused view has a time cursor that a jump moves: the
+--- arrange view, an editor of notes, or a view with a `go` of its own
+--- (`paw.ex.view`).
+function M.has_cursor(): boolean
+  return adapter().go ~= nil
+end
+
+--- The beat of the song where the time cursor of the focused view is, else
+--- that of the cursor of the song.
+function M.at(): number
+  return M.has_cursor() and cursor_beat() or paw.cursor.beat
+end
+
+--- The part that the focused view is about: that of the clip that it
+--- edits, else that of the cursor.
+function M.part(): integer
+  return cursor_part()
+end
+
+--- Move the time cursor of the focused view to a beat of the song: its own
+--- cursor when it has one (`has_cursor`), else the cursor of the song.
+--- Each command and key that goes to a place in time uses it.
+function M.to(beat: number)
+  local a = adapter()
+  if a.go then
+    a.go(beat)
+  else
+    paw.cursor.set_beat(beat)
+  end
+end
+
 --- What a jump of the command line moves: the part of the cursor, or
 --- its time.
 local enum Moved
@@ -2664,7 +2704,7 @@ function M.follow(moved: Moved)
     return
   end
   local view = ui().views:get(focused)
-  if view and view.time_axis then
+  if (view and view.time_axis) or M.has_cursor() then
     return
   end
   local win = paw.layout.time_window()
@@ -2683,12 +2723,7 @@ function M.go(r: Range)
     end
   end
   if r.from then
-    local a = adapter()
-    if a.go then
-      a.go(r.from)
-    else
-      paw.cursor.set_beat(r.from)
-    end
+    M.to(r.from)
     M.follow("time")
   end
 end

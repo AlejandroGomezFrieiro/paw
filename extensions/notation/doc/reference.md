@@ -284,6 +284,7 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `j` `k`, `Ctrl-d` `Ctrl-u` | down, up a line or space; an octave |
 | `w` `b` `e` | next, previous note or rest; end of the note |
 | `W` `B`, `0` `^` `$`, `gg` `G` | next, previous bar; start of the clip, first note, end; the highest, lowest note's line |
+| `:9`, `@9\|`, `'a` | to a bar of the song, or to a mark |
 | `zw` `zW` | up to the arrange view at the time of the cursor; and the whole song |
 | `]z` `[z` | the next and the previous clip of the part, as notation |
 | `Enter` | add a note of the chosen value at the cursor, or take away the one there |

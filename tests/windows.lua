@@ -282,6 +282,111 @@ test("Ctrl-w _ gives a window the tab and puts the others back", function()
   eq(paw.ui.focused, "pianoroll", "with the keyboard where it was")
 end)
 
+test("q in a list shows the view from before with the keys, also when the list fills the screen", function()
+  for _, row in ipairs({
+    { ":copen<CR>", "beside the arrange view" },
+    { ":copen<CR><C-w>_", "with the whole tab" },
+    { ":copen<CR>:only<CR>", "alone in the tab" },
+    { ":e quickfix<CR>", "in place of the arrange view" },
+    { ":tabnew quickfix<CR>gt:tabclose<CR>", "in the only tab, with no window before" },
+  }) do
+    start()
+    riff()
+    keys(row[1])
+    eq(paw.ui.focused, "qflist", row[2] .. ": the list has the keys")
+    keys("q")
+    eq(T.windows(W, H) .. " · " .. paw.ui.focused, "arrange · arrange", row[2])
+  end
+end)
+
+test("a window with the whole tab gives the others back when another window gets the keys", function()
+  for _, row in ipairs({
+    { "<C-w>p", "arrange qflist · arrange" },
+    { ":arrange<CR>", "arrange qflist · arrange" },
+    { "<C-w>c", "arrange · arrange" },
+    { ":only<CR>", "qflist · qflist" },
+  }) do
+    start()
+    riff()
+    keys(":copen<CR><C-w>_")
+    keys(row[1])
+    eq(T.windows(W, H) .. " · " .. paw.ui.focused, row[2], row[1])
+  end
+end)
+
+test("a project opens with the keys in an editor, not in the list that had them", function()
+  for i, row in ipairs({
+    { ":copen<CR>", "arrange qflist · arrange", "a list beside the arrange view" },
+    { ":copen<CR><C-w>_", "arrange qflist · arrange", "a list with the whole tab" },
+    { ":copen<CR>:only<CR>", "arrange qflist · arrange", "a list alone" },
+    { ":vs roll<CR>", "arrange pianoroll · pianoroll", "the roll keeps the keys" },
+    { ":vs graph<CR>", "arrange graph · graph", "the graph beside the arrange view keeps the keys" },
+    { ":e graph<CR>:only<CR>", "graph · graph", "the graph alone keeps the keys" },
+    { ":e mixer<CR>:only<CR>:copen<CR>", "mixer qflist · mixer", "a list under the mixer" },
+    { ":vnew<CR>", "arrange empty · arrange", "the start page beside the arrange view" },
+    { ":tabnew mixer<CR>:copen<CR>", "mixer qflist · mixer", "a list in the second tab" },
+    { ":copen<CR>:tabnew mixer<CR>", "mixer · mixer", "a list in the tab that does not show" },
+    { ":help all<CR>", "arrange textbuf · arrange", "a page of help" },
+    { ":vs paw://parts<CR>", "arrange textbuf · textbuf", "a text that edits the parts keeps the keys" },
+  }) do
+    start()
+    local part = riff()
+    local dir = T.scratch .. "/opens" .. i
+    T.sized(W, H, function() keys(row[1]) end)
+    keys(":w " .. dir .. "<CR>")
+    start()
+    keys(":e " .. dir .. "<CR>")
+    eq(T.windows(W, H) .. " · " .. paw.ui.focused, row[2], row[3])
+    if paw.ui.focused == "arrange" then
+      keys("M")
+      eq(paw.part(part.id).mute, true, row[3] .. ": the first key edits the project")
+    end
+  end
+end)
+
+test("a project opens with the keys in the view of an extension that waits for its first use", function()
+  start()
+  riff()
+  local root = T.scratch .. "/opens/waits"
+  T.write_file(root .. "/manifest.lua", 'return { view = "waits" }')
+  T.write_file(root .. "/init.lua", [[paw.ui.view("waits", { render = function(_, buf) buf:text(0, 0, "it") end })]])
+  T.after(function() paw.ext.unload("waits", { force = true }) end)
+  paw.ext.load(root)
+  local dir = T.scratch .. "/opens-waiting"
+  keys(":vs waits<CR>")
+  keys(":w " .. dir .. "<CR>")
+  start()
+  paw.ext.unload("waits", { force = true })
+  paw.ext.use(root)
+  keys(":e " .. dir .. "<CR>")
+  eq(paw.ui.focused, "waits", "the view has the keys")
+  T.until_(function()
+    T.screen(W, H)
+    return paw.ext.loaded.waits
+  end, "the view to load its extension")
+  eq(T.windows(W, H) .. " · " .. paw.ui.focused, "arrange waits · waits", "and keeps them when it loads")
+end)
+
+test("a project that opens over another one puts the keys where its own screen had them", function()
+  start()
+  riff()
+  local roll, list = T.scratch .. "/over-roll", T.scratch .. "/over-list"
+  keys(":vs roll<CR>:w " .. roll .. "<CR>")
+  start()
+  riff()
+  keys(":copen<CR>:w " .. list .. "<CR>")
+  for _, row in ipairs({ { roll, "pianoroll" }, { list, "arrange" }, { roll, "pianoroll" } }) do
+    keys(":e " .. row[1] .. "<CR>")
+    eq(paw.ui.focused, row[2], row[1]:match("[^/]+$"))
+  end
+  paw.ui.open("mixer")
+  paw.commands.exec("e " .. list)
+  paw.flush()
+  eq(paw.ui.focused, "mixer", "a float that is open keeps the keys")
+  paw.ui.close()
+  eq(paw.ui.focused, "arrange", "and gives them to the editor when it closes")
+end)
+
 test("tabs: :tabnew, gt and gT, a tab line, Ctrl-w T, :tabclose", function()
   start()
   riff()

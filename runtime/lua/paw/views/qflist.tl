@@ -174,6 +174,7 @@ end
 
 local qflist: Qflist = {
   listed = false,
+  is_list = true,
   -- `quickfix` (and `qf`) name the quickfix list's buffer; a location list's is a window's number.
   claims = function(name: string): boolean return name == "quickfix" or name == "qf" end,
   bufname = function(given: string): string
@@ -296,11 +297,11 @@ qmap(
       paw.ui.close()
       return
     end
-    if win and not layout.close(win) then
-      paw.notify("the last window does not close", "warn")
+    if win then
+      layout.close_list(win)
     end
   end,
-  "Close the window"
+  "Close the window, and go back to the view from before"
 )
 
 paw.ui.keybar.set(

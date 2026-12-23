@@ -117,8 +117,9 @@ end
 --- Go to workspace `name`. The tabs and windows of the workspace that you
 --- leave stay in memory. Then `on_enter` of the workspace runs. Returns
 --- true and the text of `on_enter`, or false and the reason when `name`
---- names no workspace or none of its windows can show.
-function M.go(name: string): boolean, string
+--- names no workspace or none of its windows can show. With `opening`, a
+--- project opens in it (`paw.layout.restore`).
+function M.go(name: string, opening?: boolean): boolean, string
   -- In the workspace already: its windows stay, and its `on_enter` runs
   -- again (`<Space>wr` finds the armed part again).
   if name ~= state.current then
@@ -128,7 +129,7 @@ function M.go(name: string): boolean, string
     end
     -- Capture before the restore replaces the windows.
     local leaving = state.current and layout.capture(true)
-    if not layout.restore(spec) then
+    if not layout.restore(spec, opening) then
       return false, "workspace `" .. name .. "` has no window that paw can show: is the extension of its view loaded?"
     end
     if leaving then
@@ -302,7 +303,7 @@ local function opened()
   local screen = api.project_screen()
   local name = opt.project_screen and screen and screen.workspace
   if name and screen.workspaces and screen.workspaces[name] then
-    M.go(name)
+    M.go(name, true)
   end
 end
 events.on(

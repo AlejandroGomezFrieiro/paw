@@ -410,6 +410,20 @@ contract.song_lines("drums: in a clip that starts between two lines, the cells s
   },
 })
 
+contract.song_lines("drums: a jump in time moves the cursor of the grid", {
+  { what = "a place", open = off_line, keys = ":1.4<CR>", want = 3 },
+  { what = "a bar", open = off_line, keys = ":2<CR>", want = 4 },
+  { what = "a bar of the song", open = off_line, keys = "@2|", want = 4 },
+  { what = "a bar before the clip", open = off_line, keys = "W:1<CR>", want = 1.6 },
+  {
+    what = "a mark",
+    open = off_line,
+    from = function() paw.marks.set(3, { letter = "a" }) end,
+    keys = "'a",
+    want = 3,
+  },
+})
+
 contract.song_lines("drums: a short bar of the song's meter and swing move the cells", {
   { what = "7/8 from bar 2", open = meter(1, "timesig 7/8 at 2"), from = at(6), keys = "ll", want = 7.5 },
   { what = "after the short cell", open = meter(1, "timesig 7/8 at 2"), from = at(7), keys = "ll", want = 8.5 },

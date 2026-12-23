@@ -60,10 +60,18 @@ local function keymap(): KeymapModule
   return paw.keymap
 end
 
+--- An item that an insert session made: what its key inserts, and the
+--- part and the lane of the cursor then.
+local record Made
+  item: Item
+  spec: Kind
+  part: integer
+  lane: integer
+end
+
 --- What one insert session has made, newest last, and the count typed.
 local record Session
-  items: {Item}
-  specs: {Kind}
+  made: {Made}
   count: integer
 end
 
@@ -102,7 +110,7 @@ function M.view_kinds(name: string): registry.Registry<Kind>
   return view_kinds[name]
 end
 
-local session: Session = {items = {}, specs = {}}
+local session: Session = {made = {}}
 
 local function has(list: {string}, value: string): boolean
   for _, v in ipairs(list) do
@@ -343,7 +351,7 @@ local function next_edge(beat: number): number
   return best
 end
 
---- A kind's `length` in beats at `beat`; nil for a point (a step of the grid).
+--- A kind's `length` in beats at `beat`; nil for a point.
 local function beats(length: contracts.InsertLength, beat: number, point: boolean): number, string
   if length == nil then
     return (not point) and opt.clip_length as number or nil
@@ -429,6 +437,17 @@ local function no_clip(ctx: Context): string
   end
 end
 
+--- Why an item with no length cannot go at the cursor: `what` is there
+--- (`name`, at `beat`), and insert mode keeps it.
+local function there_already(what: string, name: string, beat: number): string
+  return string.format(
+    "%s is there already (%s at %s): insert mode does not replace it; move, then insert",
+    what,
+    name or "no name",
+    paw.time.format(beat)
+  )
+end
+
 local builtin: {string: function(ctx: Context): Item, string} = {}
 
 builtin.midi = function(ctx: Context): Item, string
@@ -478,6 +497,10 @@ builtin.audio = function(ctx: Context): Item, string
 end
 
 builtin.mark = function(ctx: Context): Item, string
+  local there = paw.marks.at(ctx.beat)
+  if there then
+    return nil, there_already("a mark", there.name or there.letter, there.beat)
+  end
   local name = named(ctx.name or "Mark %d", #paw.marks.list() + 1)
   local m = paw.marks.set(ctx.beat, {name = name, part = not songmaster.is(ctx.part) and ctx.part or nil})
   return {
@@ -511,7 +534,11 @@ builtin.automation = function(ctx: Context): Item, string
   else
     return nil, "no part here: an automation point goes on a part or a lane"
   end
-  local before = lane:points()
+  for _, point in ipairs(lane:points()) do
+    if timegrid.tick(point[1]) == timegrid.tick(ctx.beat) then
+      return nil, there_already("a point", string.format("%g", point[2]), point[1])
+    end
+  end
   local value = lane:value_at(ctx.beat)
   if value == nil or value ~= value then
     value = objects.part(ctx.part or lane:part().id):value_at("volume", ctx.beat)
@@ -525,7 +552,13 @@ builtin.automation = function(ctx: Context): Item, string
     text = string.format("a %s point (%g)", tostring(target), value),
     remove = function()
       if lane:exists() then
-        api.lane_set_points(lane.id, before)
+        local rest: {{number, number}} = {}
+        for _, point in ipairs(api.lane_points(lane.id)) do
+          if timegrid.tick(point[1]) ~= timegrid.tick(ctx.beat) then
+            rest[#rest + 1] = point
+          end
+        end
+        api.lane_set_points(lane.id, rest)
       end
     end,
   }
@@ -563,15 +596,32 @@ local function for_part(spec: Kind, kind: string): Kind
   return spec
 end
 
+--- Put the cursor after an item, so that the next key inserts there. An
+--- item with no length (a point, a mark) has no end: the cursor stays on it.
 local function step_after(item: Item)
-  local length = item.length or timegrid.step()
-  cursor.set_beat(item.start + length)
+  cursor.set_beat(item.start + (item.length or 0))
 end
 
-local function took(spec: Kind, item: Item)
-  session.items[#session.items + 1] = item
-  session.specs[#session.specs + 1] = spec
+local function took(ctx: Context, item: Item)
+  session.made[#session.made + 1] = {item = item, spec = ctx.spec, part = ctx.part, lane = ctx.lane}
   step_after(item)
+end
+
+--- Where `key` inserts: at the cursor, but a grid step later when the
+--- cursor is still on the item with no length that `key` made last.
+local function place(key: string): number
+  local last = session.made[#session.made]
+  if
+    last
+    and not last.item.length
+    and last.spec.key == key
+    and last.part == cursor.part_id()
+    and last.lane == cursor.lane_id()
+    and timegrid.tick(last.item.start) == timegrid.tick(cursor.beat)
+  then
+    return last.item.start + timegrid.step()
+  end
+  return cursor.beat
 end
 
 --- What `Enter` after an insert does on a clip of a part's own kind of
@@ -610,8 +660,9 @@ press = function(key: string)
         "warn"
       )
     end
+    local beat = place(key)
     local point = spec.kind == "mark" or spec.kind == "automation"
-    local length, bad = beats(spec.length, cursor.beat, point)
+    local length, bad = beats(spec.length, beat, point)
     if bad then
       return paw.notify("`" .. key .. "`: " .. bad, "warn")
     end
@@ -620,14 +671,14 @@ press = function(key: string)
       spec = spec,
       part = part,
       lane = cursor.lane_id(),
-      beat = cursor.beat,
+      beat = beat,
       length = length,
       index = i,
       count = count,
       name = spec.name,
     }
     ctx.placed = function(item: Item)
-      took(spec, item)
+      took(ctx, item)
       paw.notify("inserted " .. item.text .. " at " .. paw.time.format(item.start))
     end
     local fn = spec.insert or builtin[spec.kind] or (paw.clip_kinds.spec(spec.kind) and custom_clip)
@@ -644,12 +695,12 @@ press = function(key: string)
       end
       break
     end
-    took(spec, item)
+    took(ctx, item)
     made_n, last = made_n + 1, item
   end
   if last then
     local text = made_n == 1 and last.text or string.format("%d × %s", made_n, last.text)
-    paw.notify("inserted " .. text .. " at " .. paw.time.format(session.items[#session.items - made_n + 1].start))
+    paw.notify("inserted " .. text .. " at " .. paw.time.format(session.made[#session.made - made_n + 1].item.start))
   end
 end
 
@@ -668,13 +719,14 @@ end
 --- `<CR>`: open what was inserted last, and end insert mode; with nothing
 --- inserted, enter notes at the cursor, in a new clip if there is none.
 function M.open()
-  local item, spec = session.items[#session.items], session.specs[#session.specs]
-  if not item then
+  local last = session.made[#session.made]
+  if not last then
     keymap().set_mode("n")
     commands.run("clip.insert")
     return
   end
   keymap().set_mode("n")
+  local item, spec = last.item, last.spec
   if spec.open then
     spec.open(
       {
@@ -693,11 +745,11 @@ end
 
 --- `<BS>`: take back the last thing inserted, and the cursor with it.
 function M.back()
-  local item = table.remove(session.items)
-  table.remove(session.specs)
-  if not item then
+  local last = table.remove(session.made)
+  if not last then
     return paw.notify("nothing inserted to take back", "warn")
   end
+  local item = last.item
   if item.remove then
     item.remove()
   end
@@ -734,7 +786,7 @@ events.on(
   mode_changed,
   function(e: ModeChanged)
     if e.insert == "begin" or e.insert == "end" then
-      session = {items = {}, specs = {}}
+      session = {made = {}}
     end
   end
 )
