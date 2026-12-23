@@ -541,13 +541,11 @@ function C.setup()
       end
     end,
     p = function()
-      local t = M.tab()
-      local win = t.prev and M.find_id(t.layout, t.prev)
-      local cur = M.current()
-      if win and win ~= cur and not win.hidden and M.focusable(win.view) then
+      local win = M.previous()
+      if win then
         M.enter(win)
       elseif #M.focusable_windows() == 1 then
-        M.leave_editor(cur)
+        M.leave_editor(M.current())
       end
     end,
   }
@@ -654,9 +652,9 @@ function C.setup()
         local mine = screen.seats[seats.kind(id)] or screen.default
         if mine then
           if id == seats.current then
-            M.restore(mine as SpecNode)
+            M.restore(mine as SpecNode, true)
           else
-            seats.within(id, M.restore, mine as SpecNode)
+            seats.within(id, function(): boolean return M.restore(mine as SpecNode, true) end)
           end
         end
       end
@@ -673,7 +671,9 @@ function C.setup()
       local screen = M.project_screen()
       local mine = screen and screen.seats[seats.kind(event.seat)]
       if mine then
-        paw.after_turn(function() seats.within(event.seat, M.restore, mine as SpecNode) end)
+        paw.after_turn(
+          function() seats.within(event.seat, function(): boolean return M.restore(mine as SpecNode, true) end) end
+        )
       end
     end
   )

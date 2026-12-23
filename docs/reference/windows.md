@@ -18,14 +18,15 @@ The panels open and close in their places (`<Space>mm`, `<Space>dd`, `<Space>vp`
 a clip).
 
 No view is the home of the screen, so any view can be alone in a
-tab, and paw never puts the arrange view in a window that you did not ask
-for.
+tab. paw shows the arrange view on its own only when the keys have to go to an
+editor and there is none on the screen: when a project opens with only a list,
+and when you press `q` in a list that is the only window.
 
 - `<Space>vp` with no clip open opens the piano roll on the clip under the cursor. If there is no clip there, it shows a message and changes nothing.
 - A view that is not in the tab docks on its side of the window that has the keyboard, as a split in Neovim does. For example, `<Space>mm` puts the mixer below that window.
-- The last window of a tab does not close. `Ctrl-w c`, `:close`, `<Space>mm` and the other keys that close a panel leave it. It continues to show its view.
-- When a window closes, the keyboard goes to the window that had it before.
-- The editor of a clip opens in the window that shows time: the window that you are in, or, from a panel such as the devices or the mixer, the window that showed the arrange view or an editor last. A panel keeps its view, and `zw` goes up to the arrange view.
+- The last window of a tab does not close. `Ctrl-w c`, `:close`, `<Space>mm` and the other keys that close a panel leave it. It continues to show its view. `q` in the quickfix list always goes back to the view from before, also in the last window.
+- When a window closes, the keyboard goes to the window that had it before. A window that has the whole tab (`Ctrl-w _`) gives the other windows back when it closes, and when another window gets the keyboard.
+- The editor of a clip opens in the window that shows time: the window that you are in, or, from a panel such as the devices or the mixer, the window that showed the arrange view or an editor last. A panel keeps its view, and `zw` goes up to the arrange view. When the editor has a window of its own, that window stays, and the arrange view gets the keyboard.
 - `:view.focus` of a view that does not show puts it in the window with time, so the focus is never on a view that is not visible.
 - `:e` and `:b` show a buffer in the window that you are in, also in a panel.
 - `:help` splits half of the screen, as Vim does for its help.
@@ -104,7 +105,7 @@ A name that is not a clip or a part shows a message, and the window shows the vi
 | `Ctrl-w r` `Ctrl-w R` | Rotate the windows of the row or column. |
 | `Ctrl-w +` `Ctrl-w -` `Ctrl-w <` `Ctrl-w >` | Resize the window. A count goes further. In the devices view and the inspector, `<` `>` change `devices_width`. |
 | `Ctrl-w =` | Gives the windows equal sizes. |
-| `Ctrl-w _` `Ctrl-w \|` | Gives the window the whole tab. Again: puts the other windows back. |
+| `Ctrl-w _` `Ctrl-w \|` | Gives the window the whole tab. Again: puts the other windows back. They also come back when the window closes, and when another window gets the keyboard. |
 | `:resize 20`, `:resize +5`, `:vertical resize 40` | Set the height or the width of the window. |
 | `:tabnew Mix`, `:tabnew mixer`, `:tabnew roll://riff` | Makes a new tab named Mix, or a tab that shows the mixer or the clip riff in the piano roll. Without a name, the tab shows the start page. |
 | `gt` `gT`, `:tabn 2` | Go to the next and the previous tab. Go to tab 2. |
@@ -113,7 +114,7 @@ A name that is not a clip or a part shows a message, and the window shows the vi
 | `:tabmove`, `:tabmove 0`, `:tabmove 2`, `:tabmove +1` | Moves the tab to the end, to the start, after tab 2, or one place on. |
 | `:tabs` | Lists the tabs and their windows. |
 | `:narrow Strings`, `znn` | Shows only the parts of one group in this window (`znn`: the scope at the cursor). |
-| `:widen`, `zw` | Goes up one level of scope in this window. In an editor of a clip that opened in place of the arrange view, such as the piano roll after `Enter`, the clip is the innermost scope: `zw` shows the arrange view again, at the part of the clip and the time of the editor. |
+| `:widen`, `zw` | Goes up one level of scope in this window. In an editor of a clip that opened in place of the arrange view, such as the piano roll after `Enter`, the clip is the innermost scope: `zw` shows the arrange view again, at the part of the clip and the time of the editor. An editor in a window of its own stays there, and `zw` gives the keyboard to the arrange view. |
 | `zW` | Goes up to the whole song. In an editor of a clip, it shows the arrange view first. |
 | `<Space>zs` `<Space>zv` `<Space>zt` | Show the scope at the cursor in a new split, vertical split or tab. |
 | `:view.open undotree` | Shows a view where it docks, else in a window split from this window (the More menu of the graphical window). |
@@ -168,7 +169,10 @@ tabs and windows of your frontend into the project's `screen.json`, with the cli
 of each window, and when you open the project, paw puts them back. Putting them back is
 not an edit and not an undo step. `:set noproject_screen`
 (`paw.opt.project_screen = false`) keeps the screen as it is when a
-project opens.
+project opens. The keyboard goes to the window that had it, but when that
+window shows a list, such as the quickfix list, an editor gets the
+keyboard, so the first key works on the project. A window that had the
+whole tab (`Ctrl-w _`) opens beside the others.
 
 | Field | Effect |
 | --- | --- |

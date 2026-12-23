@@ -9,7 +9,7 @@ local record M
   on_enter: {string: function(): string}
   current: function(): string
   names: function(): {string}
-  go: function(name: string): boolean, string
+  go: function(name: string, opening?: boolean): boolean, string
   save: function(name: string, project?: boolean): boolean, string
 end
 

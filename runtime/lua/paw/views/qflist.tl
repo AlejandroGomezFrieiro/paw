@@ -296,11 +296,11 @@ qmap(
       paw.ui.close()
       return
     end
-    if win and not layout.close(win) then
-      paw.notify("the last window does not close", "warn")
+    if win then
+      layout.close_list(win)
     end
   end,
-  "Close the window"
+  "Close the window, and go back to the view from before"
 )
 
 paw.ui.keybar.set(

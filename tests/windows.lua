@@ -282,6 +282,59 @@ test("Ctrl-w _ gives a window the tab and puts the others back", function()
   eq(paw.ui.focused, "pianoroll", "with the keyboard where it was")
 end)
 
+test("q in a list shows the view from before with the keys, also when the list fills the screen", function()
+  for _, row in ipairs({
+    { ":copen<CR>", "beside the arrange view" },
+    { ":copen<CR><C-w>_", "with the whole tab" },
+    { ":copen<CR>:only<CR>", "alone in the tab" },
+    { ":e quickfix<CR>", "in place of the arrange view" },
+  }) do
+    start()
+    riff()
+    keys(row[1])
+    eq(paw.ui.focused, "qflist", row[2] .. ": the list has the keys")
+    keys("q")
+    eq(T.windows(W, H) .. " · " .. paw.ui.focused, "arrange · arrange", row[2])
+  end
+end)
+
+test("a window with the whole tab gives the others back when another window gets the keys", function()
+  for _, row in ipairs({
+    { "<C-w>p", "arrange qflist · arrange" },
+    { ":arrange<CR>", "arrange qflist · arrange" },
+    { "<C-w>c", "arrange · arrange" },
+    { ":only<CR>", "qflist · qflist" },
+  }) do
+    start()
+    riff()
+    keys(":copen<CR><C-w>_")
+    keys(row[1])
+    eq(T.windows(W, H) .. " · " .. paw.ui.focused, row[2], row[1])
+  end
+end)
+
+test("a project opens with the keys in an editor, not in the list that had them", function()
+  for i, row in ipairs({
+    { ":copen<CR>", "arrange qflist · arrange", "a list beside the arrange view" },
+    { ":copen<CR><C-w>_", "arrange qflist · arrange", "a list with the whole tab" },
+    { ":copen<CR>:only<CR>", "arrange qflist · arrange", "a list alone" },
+    { ":vs roll<CR>", "arrange pianoroll · pianoroll", "the roll keeps the keys" },
+  }) do
+    start()
+    local part = riff()
+    local dir = T.scratch .. "/opens" .. i
+    T.sized(W, H, function() keys(row[1]) end)
+    keys(":w " .. dir .. "<CR>")
+    start()
+    keys(":e " .. dir .. "<CR>")
+    eq(T.windows(W, H) .. " · " .. paw.ui.focused, row[2], row[3])
+    if paw.ui.focused == "arrange" then
+      keys("M")
+      eq(paw.part(part.id).mute, true, row[3] .. ": the first key edits the project")
+    end
+  end
+end)
+
 test("tabs: :tabnew, gt and gT, a tab line, Ctrl-w T, :tabclose", function()
   start()
   riff()

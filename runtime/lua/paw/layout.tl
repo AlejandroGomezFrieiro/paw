@@ -447,6 +447,11 @@ local record M
   find: function(root: Node, name: string, on_screen?: boolean): Node
   alternate: function(win?: Node): Node
   leave_editor: function(win: Node): boolean
+  close_list: function(win: Node)
+  enter: function(win: Node)
+  previous: function(): Node
+  unmaximize: function(): boolean
+  restore: function(saved: SpecNode, opening?: boolean): boolean
   view_named: function(name: string): string
   title: function(buf: Buffer): string
   all_windows: function(): {TabWindow}
@@ -1954,6 +1959,19 @@ end
 --- The message when a tab has no window that takes the keyboard.
 local NO_KEYBOARD = "no window here takes the keyboard: it shows the arrange view"
 
+--- The window of the arrange view in the tab `t`, on screen: its own window,
+--- also when it was hidden, else a new one at the top.
+local function show_arrange(t: Tab): Node
+  local win = M.find(t.layout, "arrange", false)
+  if not win then
+    win = M.leaf("arrange")
+    table.insert(t.layout, 1, win)
+  end
+  win.hidden = false
+  M.tidy(t.layout)
+  return win
+end
+
 --- Give the tab `t` a visible window that takes the keyboard when it has
 --- none: its window of the arrange view shows, else a new one. Says so.
 --- Nil while the keyboard is in a window of a view of its own
@@ -1964,13 +1982,7 @@ local function keep_keyboard(t: Tab): Node
   if win or (canvas and focused and canvas.open_views[focused] ~= nil) then
     return win
   end
-  win = M.find(t.layout, "arrange", false)
-  if not win then
-    win = M.leaf("arrange")
-    table.insert(t.layout, 1, win)
-  end
-  win.hidden = false
-  M.tidy(t.layout)
+  win = show_arrange(t)
   paw.notify(NO_KEYBOARD, "warn")
   api.ui_redraw()
   return win
@@ -2040,6 +2052,67 @@ function M.time_window(): Node
   return nil
 end
 
+--- A view that shows one clip, as the event list and the audio editor do.
+local record ClipView
+  clip: function
+end
+
+--- True when the window shows a view that edits the project: one with a
+--- grid that modal editing works on, one with a time axis, or an editor of
+--- a clip. A list of places (the quickfix list, the undo tree) and a page
+--- to read are not.
+local function edits(win: Node): boolean
+  local view = ui().views:get(win.view)
+  return view ~= nil and (view.grid ~= nil or view.time_axis ~= nil or (view as ClipView).clip ~= nil)
+end
+
+--- Give the keyboard to an editor when the window that has it is none: to
+--- the window with time, else to another window that edits, else to the
+--- arrange view. A project that opens does this, so that the first edit
+--- of the user goes to the project.
+local function enter_editor()
+  local cur = M.current()
+  if not cur or edits(cur) then
+    return
+  end
+  local to = M.time_window()
+  for _, win in ipairs(M.windows(tab().layout)) do
+    if not to and focusable(win.view) and edits(win) then
+      to = win
+    end
+  end
+  M.enter(to or show_arrange(tab()))
+end
+
+--- Put back the windows that `maximize` hid in the tab `t`, each with its
+--- size. The keyboard stays. False when no window has the whole tab.
+local function end_maximize(t: Tab): boolean
+  local zoom = t.zoom
+  if not zoom then
+    return false
+  end
+  t.zoom = nil
+  for _, win in ipairs(M.windows(t.layout, true)) do
+    local hidden = zoom.hidden[win.id]
+    if hidden ~= nil then
+      win.hidden = hidden
+    end
+  end
+  local win = M.find_id(t.layout, zoom.win)
+  if win then
+    win.size = zoom.size
+  end
+  api.ui_redraw()
+  return true
+end
+
+--- Put the other windows back when a window of the current tab has the
+--- whole tab (`maximize`), with the keyboard where it is. Returns false
+--- when none has it.
+function M.unmaximize(): boolean
+  return end_maximize(tab())
+end
+
 --- Make a window the current one and give it the keyboard.
 function M.enter(win: Node)
   local u, t = ui(), tab()
@@ -2103,12 +2176,16 @@ end
 
 --- Put a view's window on screen in the current tab: where it was, else
 --- where it docked. With `go`, a view on screen in another tab is gone to
---- instead. Returns the window, or nil for a view that has no place (one
+--- instead. A window that has the whole tab (`maximize`) gives the others
+--- back first. Returns the window, or nil for a view that has no place (one
 --- that floats).
 function M.reveal(name: string, go?: boolean): Node
   local u = ui()
   local t = tab()
   local win = M.find(t.layout, name)
+  if win and win.hidden and end_maximize(t) then
+    win = M.find(t.layout, name)
+  end
   if win and not win.hidden then
     return win
   end
@@ -2126,6 +2203,7 @@ function M.reveal(name: string, go?: boolean): Node
     if not home then
       return nil
     end
+    end_maximize(t)
     win = place_home(t.layout, name, home)
     M.tidy(t.layout)
   end
@@ -2180,7 +2258,8 @@ M.single = single
 M.take = take
 
 --- Close a window. The window of a view keeps its place, hidden. Other
---- windows go. The last window of a tab shows again what it showed before
+--- windows go. A window that has the whole tab (`maximize`) gives the others
+--- back first. The last window of a tab shows again what it showed before
 --- (`Ctrl-^`), as when an editor opened in it, else it closes the tab. The
 --- last window of all does not close. Returns true if it closed.
 function M.close(win?: Node): boolean
@@ -2188,6 +2267,9 @@ function M.close(win?: Node): boolean
   win = win or M.current()
   if not win then
     return false
+  end
+  if t.zoom and t.zoom.win == win.id then
+    end_maximize(t)
   end
   local others = 0
   for _, w in ipairs(focusable_windows()) do
@@ -2236,9 +2318,6 @@ function M.close(win?: Node): boolean
       view:on_hide()
     end
   end
-  if t.zoom and t.zoom.win == win.id then
-    t.zoom = nil
-  end
   if current then
     local prev = t.prev and M.find_id(t.layout, t.prev)
     if not (prev and not prev.hidden and focusable(prev.view)) then
@@ -2252,16 +2331,46 @@ function M.close(win?: Node): boolean
   return true
 end
 
+--- Close the window of a list, as `q` in it does. In the last window, the
+--- view from before shows in its place and gets the keyboard: what the
+--- window showed, else the window that had the keyboard before, else the
+--- arrange view.
+function M.close_list(win: Node)
+  if M.close(win) or (win.alt and M.alternate(win)) then
+    return
+  end
+  local t = tab()
+  local before = t.prev and M.find_id(t.layout, t.prev)
+  if before and focusable(before.view) then
+    before.hidden = false
+  else
+    t.prev = show_arrange(t).id
+  end
+  M.close(win)
+end
+
+--- The window that had the keyboard before the current one, or nil when it
+--- is closed. A window that has the whole tab (`maximize`) gives it back.
+function M.previous(): Node
+  local t = tab()
+  local win = t.prev and M.find_id(t.layout, t.prev)
+  if not (win and win ~= M.current() and focusable(win.view)) then
+    return nil
+  end
+  if win.hidden then
+    end_maximize(t)
+  end
+  return not win.hidden and win or nil
+end
+
 --- Give the keyboard to the window that had it before the current one
 --- (`Ctrl-w p`), else to another window of the tab. The only window of a
 --- tab shows again what it showed before (`Ctrl-^`), as when an editor
 --- opened in it. Returns false when nothing changes.
 function M.back(): boolean
-  local t = tab()
   local cur = M.current()
-  local win = t.prev and M.find_id(t.layout, t.prev)
-  if not (win and win ~= cur and not win.hidden and focusable(win.view)) then
-    win = nil
+  local win = M.previous()
+  if not win then
     for _, w in ipairs(focusable_windows()) do
       if w ~= cur then
         win = w
@@ -2282,6 +2391,7 @@ function M.only(win?: Node)
   if not win then
     return
   end
+  end_maximize(tab())
   for _, w in ipairs(focusable_windows()) do
     if w ~= win then
       M.close(w)
@@ -2334,6 +2444,7 @@ function M.split(opts: SplitOptions): Node, string
     end
     buf = made.id
   end
+  end_maximize(t)
   local moved = one and remove_view(t.layout, name)
   local win = M.leaf(name, {buf = buf})
   -- A new window shows the part of the song that the one it is split
@@ -2777,19 +2888,10 @@ end
 --- Give the current window the whole tab, or put the others back.
 function M.maximize(): boolean
   local t = tab()
-  if t.zoom then
-    local zoom = t.zoom
-    t.zoom = nil
-    for _, win in ipairs(M.windows(t.layout, true)) do
-      local hidden = zoom.hidden[win.id]
-      if hidden ~= nil then
-        win.hidden = hidden
-      end
-    end
-    local win = M.find_id(t.layout, zoom.win)
-    if win then
-      win.size = zoom.size
-      M.enter(win)
+  local whole = t.zoom and M.find_id(t.layout, t.zoom.win)
+  if end_maximize(t) then
+    if whole then
+      M.enter(whole)
     end
     return false
   end
@@ -2965,11 +3067,19 @@ end
 
 --- A tree of windows as plain data, for `paw.layouts` and to save. With
 --- `scopes`, each window's scope stack too: the project's screen keeps
---- them, a named layout does not (its parts are another project's).
-local function export(node: Node, scopes?: boolean): SpecNode
+--- them, a named layout does not (its parts are another project's). With
+--- `zoom`, the windows are as they come back when the window that has the
+--- whole tab gives it up.
+local function export(node: Node, scopes?: boolean, zoom?: Zoom): SpecNode
   local out: SpecNode = {size = node.size, weight = node.weight, min = node.min}
   if node.view then
-    out.view, out.float_below, out.hidden = node.view, node.float_below, node.hidden or nil
+    local hidden = node.hidden
+    if zoom and zoom.win == node.id then
+      out.size = zoom.size
+    elseif zoom and zoom.hidden[node.id] ~= nil then
+      hidden = zoom.hidden[node.id]
+    end
+    out.view, out.float_below, out.hidden = node.view, node.float_below, hidden or nil
     local levels = scopes and paw.scope and paw.scope.levels(node)
     if levels and #levels > 0 then
       out.scope = levels
@@ -3005,7 +3115,7 @@ local function export(node: Node, scopes?: boolean): SpecNode
   end
   out.dir, out.children = node.dir, {}
   for i, child in ipairs(node) do
-    out.children[i] = export(child, scopes)
+    out.children[i] = export(child, scopes, zoom)
   end
   return out
 end
@@ -3013,7 +3123,9 @@ end
 M.export = export
 
 --- The tabs and windows as plain data: what `:layout save` writes. With
---- `scopes`, the windows' scope stacks too (what the project keeps).
+--- `scopes`, the windows' scope stacks too (what the project keeps). A
+--- window that has the whole tab (`maximize`) does not keep it: the data
+--- has the windows that it hides.
 function M.capture(scopes?: boolean): types.SavedLayout
   local u = ui()
   local tabs: {types.SavedTab} = {}
@@ -3027,7 +3139,7 @@ function M.capture(scopes?: boolean): types.SavedLayout
         current = k
       end
     end
-    tabs[i] = {name = t.name, layout = export(t.layout, scopes) as types.SavedNode, current = current}
+    tabs[i] = {name = t.name, layout = export(t.layout, scopes, t.zoom) as types.SavedNode, current = current}
   end
   return {tab = u.tab, tabs = tabs}
 end
@@ -3114,8 +3226,9 @@ M.import = import
 ---   { { name = "Edit", layout = { dir = "h", "arrange", "roll" } }, { name = "Mix", layout = "mixer" } }
 --- A window that cannot come back is left out, and one message names each
 --- one and the reason. A tab that is left with no window shows the arrange
---- view. Returns false when it holds no window.
-function M.restore(saved: SpecNode): boolean
+--- view. With `opening`, a project opens: the keyboard goes to an editor when
+--- the window that had it shows a list. Returns false when it holds no window.
+function M.restore(saved: SpecNode, opening?: boolean): boolean
   local u = ui()
   local tabs: {Tab} = {}
   local lost: {string} = {}
@@ -3185,6 +3298,9 @@ function M.restore(saved: SpecNode): boolean
   -- back to when it closes.
   local float = u.float
   M.tab_go(go)
+  if opening then
+    enter_editor()
+  end
   if float and u.float == float and u.focused ~= float.name then
     float.back = u.focused
     u.focused = float.name

@@ -251,6 +251,11 @@ local record M
   find: function(root: Node, name: string, on_screen?: boolean): Node
   alternate: function(win?: Node): Node
   leave_editor: function(win: Node): boolean
+  close_list: function(win: Node)
+  enter: function(win: Node)
+  previous: function(): Node
+  unmaximize: function(): boolean
+  restore: function(saved: SpecNode, opening?: boolean): boolean
   view_named: function(name: string): string
   title: function(buf: Buffer): string
   all_windows: function(): {TabWindow}
@@ -292,7 +297,6 @@ local record M
   buftype: function<B is contracts.Buftype>(name: string, def: B): B
   set_previous: function(win: Node)
   time_window: function(): Node
-  enter: function(win: Node)
   reveal: function(name: string, go?: boolean): Node
   conceal: function(name: string): boolean
   back: function(): boolean
@@ -313,7 +317,6 @@ local record M
   tab_move: function(to: integer, i?: integer): boolean
   tab_title: function(t: Tab): string
   capture: function(scopes?: boolean): types.SavedLayout
-  restore: function(saved: SpecNode): boolean
   as_tabs: function(spec: Spec): SpecNode
   project_screen: function(): types.ProjectScreen
   start: function()
