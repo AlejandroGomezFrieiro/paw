@@ -69,6 +69,7 @@ fn the_keys_of_a_prompt_edit_its_text_as_the_lua_prompt_did() {
         ("a", "<F5>", "a|", edited),
         ("a", "<Esc>", "a|", None),
         ("a", "<C-f>", "a|", None),
+        ("a", "<A-:>", "a|", None),
     ];
     for (start, keys, want, read) in rows {
         let mut prompt = command_line(start);

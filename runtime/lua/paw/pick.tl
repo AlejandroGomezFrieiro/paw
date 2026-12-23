@@ -841,6 +841,10 @@ local function act(p: Picker, action: contracts.PickAction<Item>, g: Key)
   if active == p then follow(p) end
 end
 
+view.takes_alt = function(_: contracts.View, key: string): boolean
+  return active ~= nil and (action_of(active, key) ~= nil or generic_of(active, key) ~= nil)
+end
+
 --- A key of the picker in Lua: the picker's own actions, Enter, Escape,
 --- the mode, hearing and the steps through what was typed. The kernel
 --- takes the other keys of the picker, also when Lua has the key (a

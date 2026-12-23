@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ex::{self, Names};
 use crate::closing::Closing;
+use crate::keymap::has_alt;
 use crate::view_state::SeatId;
 
 #[cfg(test)]
@@ -300,7 +301,7 @@ impl Prompt {
 
     /// Edit the text by `key`, after the selection. None when Lua takes
     /// the key: Enter on a folder chosen in the list, Escape, the window
-    /// of the history, and a completion that Lua finds.
+    /// of the history, an Alt key, and a completion that Lua finds.
     pub(crate) fn edit(&mut self, key: &str, names: &Names) -> Option<Read> {
         let edited = Read::Edited { refresh: true };
         let chosen = self.chosen().is_some();
@@ -308,6 +309,7 @@ impl Prompt {
             "<CR>" if self.chosen().is_some_and(|m| m.label.ends_with('/')) => return None,
             "<CR>" => return Some(Read::Enter),
             "<Esc>" | "<C-c>" | "<C-f>" => return None,
+            key if has_alt(key) => return None,
             "<Tab>" | "<C-n>" => return self.choose(1, names),
             "<S-Tab>" | "<C-p>" => return self.choose(-1, names),
             "<Down>" if chosen => return self.choose(1, names),

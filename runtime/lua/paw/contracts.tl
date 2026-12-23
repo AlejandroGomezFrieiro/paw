@@ -886,6 +886,10 @@ local record contracts
     operator_shown: function(self: View): boolean
     --- Gets the keys that have no mapping. True when it took the key.
     on_key: function(self: View, key: string): boolean
+    --- Whether `on_key` takes the Alt key `key`, such as `<A-d>`. An Alt
+    --- key that no mapping and no view takes is `<Esc>` and the key: a
+    --- terminal sends the two typed fast as one.
+    takes_alt: function(self: View, key: string): boolean
     on_mouse: function(self: View, e: MouseEvent): boolean
     --- A press on the box `id` of the surface of the view, or a move of a
     --- drag after it (no `id` off the boxes). The kernel puts the cursor on
@@ -1224,6 +1228,8 @@ local record contracts
     create: function(target: string, buf: LayoutBuffer): {string: string | number | boolean}, string
     render: function(win: Window, buf: Buf, ctx?: RenderContext)
     on_key: function(win: Window, key: string): boolean
+    --- Whether `on_key` takes the Alt key `key` (see `View.takes_alt`).
+    takes_alt: function(win: Window, key: string): boolean
     on_mouse: function(win: Window, e: MouseEvent): boolean
     title: function(buf: LayoutBuffer): string
     bufname: function(target: string, buf: LayoutBuffer): string

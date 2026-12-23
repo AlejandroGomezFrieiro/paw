@@ -544,11 +544,44 @@ test("extensions load from a directory", function()
   eq(paw.ext.loaded.hello.ok, true, "and does not stop the others")
 end)
 
-test("an Alt key that nothing takes in normal mode says so, as Esc and a key typed together", function()
-  T.start()
-  T.input("<A-q>")
-  eq(paw.ui.message and paw.ui.message.text, "<A-q> is not mapped in normal mode", "the typed key is named")
-  eq(paw.keymap.mode, "n", "and normal mode stays")
+for _, case in ipairs({
+  { where = "normal mode", before = "" },
+  { where = "visual mode", before = "v" },
+  { where = "insert mode", before = "i" },
+  { where = "an operator that waits", before = "d" },
+  { where = "a count", before = "3" },
+  { where = "a mapping that waits", before = "g" },
+  { where = "a register that waits for its name", before = '"' },
+  { where = "a macro that waits for its name", before = "q" },
+  { where = "a mark that waits for its name", before = "m" },
+  { where = "a prompt with text", before = ":part.add" },
+  { where = "a picker", before = "<leader>ft" },
+  { where = "the list of the keys", before = "?" },
+}) do
+  test("Escape, : and a command that a terminal sends in one burst run the command from " .. case.where, function()
+    T.start({ parts = { { name = "A", clips = { { start = 0, length = 4 } } } } })
+    rawset(_G, "burst_ran", nil)
+    T.after(function() rawset(_G, "burst_ran", nil) end)
+    T.input(case.before)
+    T.input("<A-:>lua burst_ran = true<CR>", { one_turn = true })
+    eq(rawget(_G, "burst_ran"), true, "the command ran")
+    eq(paw.keymap.mode, "n", "normal mode")
+    eq(paw.keymap.pending(), "", "no key waits")
+    eq(paw.ui.float, nil, "no float")
+    eq(
+      { #paw.parts(), #paw.parts()[1]:clips(), paw.parts()[1].arm or false },
+      { 1, 1, false },
+      "no letter acted on the song"
+    )
+  end)
+end
+
+test("Escape and u typed fast in insert mode end the insert, then undo it as one step", function()
+  local part = T.start({ parts = { { name = "A" } } })[1]
+  T.input("imm")
+  eq(#part:clips(), 2, "two clips inserted")
+  T.input("<A-u>")
+  eq({ #part:clips(), paw.keymap.mode }, { 0, "n" }, "the insert is undone")
 end)
 
 test(
