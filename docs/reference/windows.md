@@ -169,9 +169,17 @@ tabs and windows of your frontend into the project's `screen.json`, with the cli
 of each window, and when you open the project, paw puts them back. Putting them back is
 not an edit and not an undo step. `:set noproject_screen`
 (`paw.opt.project_screen = false`) keeps the screen as it is when a
-project opens. The keyboard goes to the window that had it, but when that
-window shows a list, such as the quickfix list, an editor gets the
-keyboard, so the first key works on the project. A window that had the
+project opens.
+
+The keyboard goes to the window that had it, but when that
+window shows a list or a page to read, another window gets the keyboard, so
+the first key works on the project. The lists and pages are the quickfix
+list, the start page, the pages of help, the log, the command history, and
+the lists of extensions, such as the undo tree and the sections. The window
+that shows time comes first, then any other window that is no list. When
+there is none, the arrange view shows.
+
+A window that had the
 whole tab (`Ctrl-w _`) opens beside the others.
 
 | Field | Effect |

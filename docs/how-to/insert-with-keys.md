@@ -32,17 +32,18 @@ In insert mode, you can also insert other things:
 - Press `'` for a mark. `Enter` after it asks for its name.
 - Press `a` for an automation point, at the value that the lane has there.
 
-The cursor stays on a mark or a point. To insert another one later, move
-with `<Right>` first, or type a count: `3a` inserts three points, one grid
-step apart.
+The cursor stays on a mark or a point. Press the same key again to insert
+the next one a grid step later, or type a count: `3a` inserts three points,
+one grid step apart. To leave a larger space, move with `<Right>` first.
 
 ## Correct a mistake
 
 - `Backspace` removes the item that you inserted last, and the cursor
   returns to its start.
 - `K` tells what each key inserts.
-- A clip does not go over a clip that is already there, and a message
-  tells you why.
+- A clip does not go over a clip that is already there, and a mark or a
+  point does not replace one that is already there. A message tells you
+  why.
 
 ## See also
 

@@ -21,15 +21,15 @@ The other keys of insert mode are in the table below.
 | --- | --- |
 | `1` to `9`, then `0` to `9` | A count for the next key: `3m` inserts three clips. |
 | `Enter` | Opens the item that you inserted last, and stops insert mode. If you inserted nothing, it opens the clip under the cursor in the piano roll to enter notes. If there is no clip, it makes one. |
-| `Backspace` | Removes the item that you inserted last. The cursor returns to its start. |
+| `Backspace` | Removes the item that you inserted last, and nothing that was there before. The cursor returns to its start. |
 | `K` | Tells what each key inserts. |
 | The arrow keys | Move the cursor one grid step, or one part. A count first moves as many: `8<Right>`. |
 | `Ctrl-o` | Does one command of normal mode, then goes on with the same insert. `Esc` before the command cancels it. See [One command from insert mode](grammar.md#one-command-from-insert-mode). |
 | `Esc` | Stops insert mode. |
 
-- The cursor moves to the end of the item that you inserted, so `mmm` inserts three clips one after the other. A mark and a point have no length, so the cursor stays on them. With a count, as in `3a`, they are one grid step apart, and the cursor stops on the last one.
+- The cursor moves to the end of the item that you inserted, so `mmm` inserts three clips one after the other. A mark and a point have no length, so the cursor stays on them. The same key again inserts the next one a grid step later, so `aaa` and `3a` both insert three points, one grid step apart, and the cursor stops on the last one.
 - The letters only insert, so `h` `j` `k` `l` `w` `b` do not move the cursor in insert mode. To move, use the arrow keys, or press `Esc`, move, and press `i` again.
-- Insert mode never moves a clip that is there. A clip that starts in another clip, or goes over it, is not inserted, and a message tells you why. Regions and marks can go over other items.
+- Insert mode never moves a clip that is there. A clip that starts in another clip, or goes over it, is not inserted, and a message tells you why. Regions and marks can go over clips and regions. A mark or a point that is there already also stays as it is: a second one on the same place is not inserted, and the message names the one that is there. For a mark, the place is the whole grid step of the cursor.
 - All that you insert from `i` to `Esc` is one undo step, so `u` removes all of it and `.` inserts it again.
 - A key that asks for something, such as the file of `f`, keeps insert mode. After you answer, or press `Esc` to cancel the prompt, you are in insert mode again, and the answer is part of the same undo step.
 - A key with no item says so, and `K` tells the keys.
@@ -92,7 +92,7 @@ The item that `insert` returns has the fields below.
 | `what` | A word: `clip`, `mark`, `region`, `point`. |
 | `id` | Its id. |
 | `start` | Where it starts. |
-| `length` | How far the cursor moves after it. With nil, the cursor stays. |
+| `length` | How far the cursor moves after it. With nil, the cursor stays, and the same key again inserts a grid step later. |
 | `text` | What the message calls it: `a MIDI clip`. |
 | `remove()` | Removes it, for `Backspace`. |
 

@@ -521,8 +521,6 @@ view.grid = {
   end,
 }
 
--- How jumps in time (`:9`, `9|`, `'a`) and Ex lines read this view: its
--- beats count from the start of its clip.
 paw.ex.view("drums", {
   song = function(col)
     local clip = view:clip()

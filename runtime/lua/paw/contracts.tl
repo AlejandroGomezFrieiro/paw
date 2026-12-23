@@ -908,10 +908,10 @@ local record contracts
     --- the place of its cursor (`cur 29.1.00`), else the place of the
     --- playhead.
     timed: boolean
-    --- The view edits the project, although it has no `grid` and shows no
-    --- clip: it keeps the keyboard when a project opens. A list or a page
-    --- gives it to an editor then.
-    edits: boolean
+    --- The view is a list or a page to read, and the user does not edit
+    --- the project in it: when a project opens, it gives the keyboard to
+    --- another view. A function gives it for one window.
+    is_list: boolean | function(win: Window): boolean
     status: function(self: View, ctx?: StatusContext): string | {Piece}
     describe: function(self: View): Description
     --- The screen cell of the cursor at the last draw, or nil. `K`
@@ -1235,6 +1235,9 @@ local record contracts
     options: {string: string | number | boolean}
     listed: boolean
     modal: boolean
+    --- As `is_list` of a view: when a project opens, a window of the type
+    --- gives the keyboard to another view.
+    is_list: boolean | function(win: Window): boolean
     delete: function(buf: LayoutBuffer)
     alive: function(buf: LayoutBuffer): boolean
     time: TimeAxis
@@ -2036,7 +2039,8 @@ local record contracts
 
   --- What an insert key made. `what` is a word (`clip`, `mark`,
   --- `region`, `point`, or the kind's own) and `id` its id. The cursor
-  --- goes on by `length` beats (it stays when nil). `remove` takes it
+  --- goes on by `length` beats. When it is nil, the cursor stays, and the
+  --- same key again inserts one grid step later. `remove` takes the item
   --- back (`<BS>`). `text` says what it is, in the message.
   record InsertedItem
     what: string

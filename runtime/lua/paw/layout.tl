@@ -1775,6 +1775,7 @@ function M.buftype<B is contracts.Buftype>(name: string, def: B): B
     buftype = def,
     window = false,
     modal = def.modal,
+    is_list = def.is_list,
     help = def.help,
     render = function(_: View, canvas: contracts.Buf, ctx?: RenderContext)
       local win = win_of(ctx)
@@ -2052,33 +2053,32 @@ function M.time_window(): Node
   return nil
 end
 
---- A view that shows one clip, as the event list and the audio editor do.
-local record ClipView
-  clip: function
-end
-
---- True when the window shows a view that edits the project: one that says
---- so (`edits`), one with a grid that modal editing works on, one with a
---- time axis, or an editor of a clip. A list of places (the quickfix list, the undo tree) and a page
---- to read are not.
-local function edits(win: Node): boolean
+--- True when the window shows a list or a page to read (`is_list`). A
+--- view that is not loaded yet, or that says nothing, is not one.
+local function shows_list(win: Node): boolean
   local view = ui().views:get(win.view)
-  return view ~= nil
-    and (view.edits == true or view.grid ~= nil or view.time_axis ~= nil or (view as ClipView).clip ~= nil)
+  if not view then
+    return false
+  end
+  local is_list = view.is_list
+  if is_list is function(contracts.Window): boolean then
+    return is_list(win)
+  end
+  return is_list == true
 end
 
---- Give the keyboard to an editor when the window that has it is none: to
---- the window with time, else to another window that edits, else to the
---- arrange view. A project that opens does this, so that the first edit
---- of the user goes to the project.
+--- Give the keyboard to an editor when the window that has it shows a
+--- list: to the window with time, else to the first window that shows no
+--- list, else to the arrange view. A project that opens does this, so that
+--- the first edit of the user goes to the project.
 local function enter_editor()
   local cur = M.current()
-  if not cur or edits(cur) then
+  if not cur or not shows_list(cur) then
     return
   end
   local to = M.time_window()
   for _, win in ipairs(M.windows(tab().layout)) do
-    if not to and focusable(win.view) and edits(win) then
+    if not to and focusable(win.view) and not shows_list(win) then
       to = win
     end
   end

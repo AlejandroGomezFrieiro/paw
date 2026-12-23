@@ -601,7 +601,7 @@ local record contracts
     gestures: {string: function(self: View, e: MouseEvent): boolean}
     grid: Grid
     timed: boolean
-    edits: boolean
+    is_list: boolean | function(win: Window): boolean
     status: function(self: View, ctx?: StatusContext): string | {Piece}
     describe: function(self: View): Description
     caret: ScreenRect
@@ -791,6 +791,7 @@ local record contracts
     options: {string: string | number | boolean}
     listed: boolean
     modal: boolean
+    is_list: boolean | function(win: Window): boolean
     delete: function(buf: LayoutBuffer)
     alive: function(buf: LayoutBuffer): boolean
     time: TimeAxis

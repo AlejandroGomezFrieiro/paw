@@ -123,6 +123,7 @@ end
 
 local start: Start = {
   listed = false,
+  is_list = true,
   -- Numbered among the empty windows there are now, the lowest free
   -- number first, so a long session does not climb to `[No Name 14]`.
   bufname = function(_: string, buf: contracts.LayoutBuffer): string

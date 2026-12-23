@@ -174,6 +174,7 @@ end
 
 local qflist: Qflist = {
   listed = false,
+  is_list = true,
   -- `quickfix` (and `qf`) name the quickfix list's buffer; a location list's is a window's number.
   claims = function(name: string): boolean return name == "quickfix" or name == "qf" end,
   bufname = function(given: string): string
