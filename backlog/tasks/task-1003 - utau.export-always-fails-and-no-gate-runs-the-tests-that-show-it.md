@@ -4,7 +4,7 @@ title: ':utau.export always fails, and no gate runs the tests that show it'
 status: Done
 assignee: []
 created_date: '2026-12-22T08:33:00Z'
-updated_date: '2026-12-23T13:18:00Z'
+updated_date: '2026-12-23T13:19:00Z'
 labels:
   - agent:worker
 milestone: m-28
@@ -43,4 +43,6 @@ Found by the builder of TASK-981, read and confirmed on 2026-12-22. extensions/u
 
 <!-- SECTION:NOTES:BEGIN -->
 On main in merge 2f877196a62df6 (2026-12-23), set Done by tools/board-sync.sh.
+
+On main at 8eb50d61fea3e3 (2026-12-23), not pushed. merge-check all passed (Rust 1874/1874, full Lua suite), nix flake check passed (1847/1847), suite plugins freeze sampler interop 8/8.
 <!-- SECTION:NOTES:END -->
