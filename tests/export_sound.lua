@@ -539,6 +539,10 @@ test("a part with no sound for bars where its clips play notes is named when the
   end
   s.snare:automate("volume"):set_points({ { 0, -150 }, { 15.99, -150 }, { 16, 0 } })
   s.kick:add_device("gain", { gain = -40 })
+  local flute = T.tone("Flute", 8, "A4")
+  flute:clips()[1].start = 16
+  flute:add_device("gain"):automate("gain"):set_points({ { 0, -48 }, { 16.2, -48 }, { 16.3, 0 } })
+  flute:add_device("gain"):automate("gain"):set_points({ { 0, -48 }, { 16.2, -48 }, { 16.3, 0 } })
   paw.flush()
   local before = paw.export.last()
   keys(":export! quiet.wav channels=stereo<CR>")
@@ -550,7 +554,7 @@ test("a part with no sound for bars where its clips play notes is named when the
   eq(
     texts,
     { "Bass: has no sound in bars 1-4, where its clips play notes" },
-    "the devices of Bass silence it; the fader of Snare and the quiet Kick are not named"
+    "the devices of Bass silence it; the fader of Snare, the quiet Kick and the rest of Flute before a slow note are not named"
   )
 end)
 

@@ -492,6 +492,11 @@ local function starts_notes(part: integer, from: number, to: number): boolean
   return false
 end
 
+--- The seconds from the start of a note in which its sound can come: a
+--- sampled bow or breath rises slowly. A note that starts so near the end
+--- of a silence is the one that ends it.
+local SPEAKS_IN = 1
+
 --- Each stretch of a render or a measurement that started at beat `start`
 --- where a heard part of `parts` stayed quiet for seconds, and a clip of
 --- the part starts notes in it.
@@ -501,7 +506,7 @@ function M.silences(parts: {types.PartPeak}, start: number): {Silence}
   for _, p in ipairs(parts or {}) do
     for _, quiet in ipairs(p.heard and p.clips > 0 and p.quiet or {}) do
       local from, to = api.tempo_beat(zero + quiet[1]), api.tempo_beat(zero + quiet[2])
-      if starts_notes(p.id, from, to) then
+      if starts_notes(p.id, from, api.tempo_beat(zero + quiet[2] - SPEAKS_IN)) then
         out[#out + 1] = {part = p.id, from = from, to = to}
       end
     end

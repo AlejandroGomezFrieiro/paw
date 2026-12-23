@@ -228,7 +228,8 @@ file)`. The list holds these:
   because its instrument is muted.
 - A part that has no sound for 4 seconds or more where its clips start
   notes, for example `Bass: has no sound in bars 1-4, where its clips
-  play notes`. paw listens to the part after its devices and before its
+  play notes`. A note in the last second of the silence does not count,
+  because a sampled instrument can start slowly. paw listens to the part after its devices and before its
   fader, so a fade or a low fader is not named.
 - A plugin or a sound file that the files play without, and a plugin that
   plays without some of its own files, with `missing=skip`.
