@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T00:01:00Z'
-updated_date: '2026-12-22T07:24:00Z'
+updated_date: '2026-12-23T18:23:00Z'
 labels:
   - bug
   - agent:worker
@@ -30,6 +30,9 @@ The steps are in the third symph review (2026-12-22), section 4, items 13, 18 an
 - [ ] #3 paw ctl list shows a paw that runs with --listen
 - [ ] #4 K does not say sounds D1 for a note that the instrument does not play
 - [ ] #5 Each other small message of item 19 is repaired, or the report says why not
+- [ ] #6 The undo of Alt-j on two parts names the parts that moved, not their neighbour; the undo of gzh and of a removed point names the action
+- [ ] #7 A paste that cuts a clip says so in its message, and its undo has the same name
+- [ ] #8 Each small item of the fourth review in the notes is repaired, or the report says why not
 <!-- AC:END -->
 
 ## Definition of Done
@@ -52,4 +55,6 @@ The steps are in the third symph review (2026-12-22), section 4, items 13, 18 an
 (b) from 911: the list 'not carried over' in a split says only 'too small'; f then Enter in the inspector makes an undo step that changes nothing; 32l in insert mode of the arrange view does not move (still happens: i, then 32l, beat stays 0; the docs say that a count goes first); the chord picker names VI and VII where the docs say bVI and bVII. Its item 2 is done: WAV and MIDI both show a plan.
 (c) from 916: with a roll in insert mode, :t2, <C-^> and :b arrange leave the focus in the roll in mode i. Decide by what Vim does, and make the mode plain on the screen.
 (d) from 941: the status line labels the cursor and the playhead; Surge XT Effects from the arrange picker (real plugin); the one-row strip of mixdiag 'too small'.
+
+Fourth symph review (2026-12-23): :only is repaired. AC 2 and AC 3 are still open: paw ctl list reads only the socket folder (live_sockets in crates/paw-proto/src/dirs.rs), so a --listen path elsewhere is not seen. The focus traps are in TASK-1010. More small items: ::messages is "not a command"; :part.group on one part says "all of them"; :sampler.part <name> leaves the name Sampler; gzh gives no count; a sampler Gain of -200 becomes -60 with no word; the status line shows 72 bpm at bar 33 where the tempo is 92; the first :w of a new project offers the start folder, not the folder that was opened; the buttons M S R I cut a long name on the cursor row; the quickfix list cuts its entries.
 <!-- SECTION:NOTES:END -->

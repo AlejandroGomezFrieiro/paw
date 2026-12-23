@@ -6,9 +6,10 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-23T13:19:00Z'
+updated_date: '2026-12-23T18:24:00Z'
 labels:
   - agent:builder
-milestone: m-18
+milestone: m-25
 dependencies: []
 references:
   - >-
@@ -30,6 +31,8 @@ Follow-up of TASK-995. (1) A send to a left-out part and a side-chain from it ar
 - [ ] #3 A new link does not write over the notes of a link that a left-out part uses
 - [ ] #4 :pack names each part that it leaves out
 - [ ] #5 A trimmed block of a MIDI export starts with the program that is in effect there
+- [ ] #6 A missing devices.chain or part.json is named as a missing file, with what to do; only a file with an old key is called older
+- [ ] #7 A left-out part is visible while the project is open: a row or a mark in the arrange view, a line of :checkhealth parts, and a word at the save
 <!-- AC:END -->
 
 ## Definition of Done
@@ -43,3 +46,9 @@ Follow-up of TASK-995. (1) A send to a left-out part and a side-chain from it ar
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Fourth symph review (2026-12-23), item 6: read_graph in crates/paw-core/src/session/folder/read.rs calls older::refused for each missing devices.chain, so a lost file reads as "saved by an older paw". A missing part.json gives the raw os error. A left-out part has no row, the save does not name it, and :checkhealth parts says OK.
+<!-- SECTION:NOTES:END -->

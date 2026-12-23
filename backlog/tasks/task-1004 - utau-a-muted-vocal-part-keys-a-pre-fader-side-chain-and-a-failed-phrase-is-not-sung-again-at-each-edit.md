@@ -6,11 +6,12 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T09:31:00Z'
+updated_date: '2026-12-23T18:24:00Z'
 labels:
   - agent:builder
 milestone: m-28
 dependencies: []
-priority: medium
+priority: high
 ordinal: 1276000
 ---
 
@@ -38,3 +39,9 @@ Left from TASK-991 and TASK-981 (2026-12-22). (1) A muted utau part that keys a 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Fourth symph review (2026-12-23), item 8: item 1 is confirmed again. With the vocal muted, the guitars are at -18.5 LUFS, not ducked; unmuted, -23.2. A muted plugin part keys as it should.
+<!-- SECTION:NOTES:END -->

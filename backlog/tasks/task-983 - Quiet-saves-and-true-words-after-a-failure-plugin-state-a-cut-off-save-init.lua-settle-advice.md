@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-21T21:59:00Z'
-updated_date: '2026-12-22T10:29:00Z'
+updated_date: '2026-12-23T18:24:00Z'
 labels:
   - bug
   - agent:builder
@@ -50,3 +50,9 @@ From the fifth song review, section 4 (the problem number in brackets).
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Fourth symph review (2026-12-23): item 4 is confirmed again, each render still says "export again with settle=30".
+<!-- SECTION:NOTES:END -->
