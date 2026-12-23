@@ -486,6 +486,20 @@ test("a plugin that refuses its saved state at open is in the problems list with
   end)
 end)
 
+test("a plugin whose process dies as it loads is in the problems list, with where its output is", function()
+  local path, state = refusing_stub_project("dies-at-load")
+  if not path then return "skipped: test plugins not found" end
+  apart(function()
+    T.write_file(state, "\254\255\255\255")
+    local fx = opened_until(path, "failed")
+    eq(fx:get().cause, { kind = "crashed", code = 3 }, "the cause")
+    eq(
+      paw.qf.fed("plugins")[1].text,
+      "Stub on Strings did not load: its process ended with code 3; :log shows what it printed, :device.restart tries again"
+    )
+  end)
+end)
+
 test("a plugin that refused its saved state is not held offline: the next open tries it again", function()
   local path, state, kept = refusing_stub_project("refused-again")
   if not path then return "skipped: test plugins not found" end

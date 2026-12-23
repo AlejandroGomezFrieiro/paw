@@ -248,7 +248,7 @@ fn failed_load(mut controller: RemoteController, heard: HelperError) -> LoadFail
             let cause = LoadCause::Refused { words: reason.clone() };
             return LoadFailure { cause, words: reason };
         }
-        silent => controller.exited().unwrap_or(silent),
+        other => controller.why_after(other),
     };
     let cause = cause_of(&why, controller.exit_status());
     controller.end(why.clone());

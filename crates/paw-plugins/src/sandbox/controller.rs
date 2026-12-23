@@ -117,6 +117,17 @@ impl RemoteController {
         }
     }
 
+    /// Why the helper stopped, when the socket said `heard`: how its process
+    /// ended, or `heard` when it runs on. A socket that broke closes a
+    /// moment before the end of the process can be read, so this then waits
+    /// for the end, but not for long.
+    pub(super) fn why_after(&mut self, heard: HelperError) -> HelperError {
+        if matches!(heard, HelperError::Broken(_) | HelperError::Disconnected) {
+            ends_within(&self.child, END_AFTER_BREAK);
+        }
+        self.exited().unwrap_or(heard)
+    }
+
     /// Ask the helper for something and wait for its answer, but not
     /// longer than `limit`.
     fn ask(&mut self, request: &Request, limit: Duration) -> Result<Vec<u8>> {
@@ -132,9 +143,7 @@ impl RemoteController {
             Ok(Ok(answer)) => Ok(answer),
             Ok(Err(reason)) => bail!("{reason}"),
             Err(err) => {
-                let why = self
-                    .exited()
-                    .unwrap_or_else(|| HelperError::of_io(&err, HelperError::Silent(limit)));
+                let why = self.why_after(HelperError::of_io(&err, HelperError::Silent(limit)));
                 self.end(why.clone());
                 bail!("{} stopped: {why}", self.name)
             }
@@ -144,7 +153,7 @@ impl RemoteController {
     /// Tell the helper something that needs no answer.
     fn tell(&mut self, request: &Request) {
         if self.ended.is_none() && send(&mut self.stream, request).is_err() {
-            let why = self.exited().unwrap_or(HelperError::Disconnected);
+            let why = self.why_after(HelperError::Disconnected);
             self.end(why);
         }
     }
@@ -493,6 +502,9 @@ impl Stall {
 fn late_for(from_ns: u64, to_ns: u64, limit: Duration) -> bool {
     u128::from(to_ns.saturating_sub(from_ns)) >= limit.as_nanos()
 }
+
+/// How long the end of a process is waited for after its socket broke.
+const END_AFTER_BREAK: Duration = Duration::from_millis(100);
 
 /// Wait at most `limit` for `child` to end, on a descriptor of the process
 /// that the system makes readable when it ends. False when it did not end,
