@@ -859,7 +859,7 @@
 
           PAW_TEST_PLUGINS = "${pkgs.lsp-plugins}/lib:${pkgs.surge-xt}/lib:${neuralAmpModeler}/lib:${pkgs.sfizz-ui}/lib";
           # The amp model fixtures come from the plugin source tree.
-          PAW_TEST_NAM_MODELS = "${neuralAmpModeler.src}/models";
+          PAW_TEST_NAM_MODELS = "${neuralAmpModeler.src}/deps/NeuralAudio/Utils/Models";
           PAW_TEST_ARA = "${(extensionsFor pkgs).ara.testPlugin}";
           PAW_ARA_BRIDGE = "${(extensionsFor pkgs).ara.bridge}/lib/paw-ara.so";
         };

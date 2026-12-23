@@ -56,13 +56,14 @@ struct SendPtr<T>(*mut T);
 // joins the thread before the instance is freed.
 unsafe impl<T> Send for SendPtr<T> {}
 
+/// Queue one message, all of it at once: the reader on the other thread must
+/// not see its length before its bytes.
 pub(super) fn write_message(queue: &mut rtrb::Producer<u8>, data: &[u8]) -> bool {
-    if queue.slots() < data.len() + 4 {
+    let Ok(chunk) = queue.write_chunk_uninit(data.len() + 4) else {
         return false;
-    }
-    for byte in (data.len() as u32).to_le_bytes().iter().chain(data) {
-        let _ = queue.push(*byte);
-    }
+    };
+    let length = (data.len() as u32).to_le_bytes();
+    chunk.fill_from_iter(length.iter().chain(data).copied());
     true
 }
 
@@ -193,3 +194,30 @@ pub(super) unsafe extern "C" fn schedule_work(handle: *mut c_void, size: u32, da
 }
 
 
+
+#[cfg(test)]
+mod tests {
+    use super::{read_message, write_message};
+
+    #[test]
+    fn a_reader_on_another_thread_never_sees_a_part_of_a_message() {
+        const MESSAGES: u32 = 20_000;
+        let (mut to, mut from) = rtrb::RingBuffer::new(1 << 12);
+        let message = |n: u32| -> Vec<u8> { std::iter::repeat_n(n.to_le_bytes(), 64).flatten().collect() };
+        let writer = std::thread::spawn(move || {
+            for n in 0..MESSAGES {
+                while !write_message(&mut to, &message(n)) {
+                    std::thread::yield_now();
+                }
+            }
+        });
+        let mut read = Vec::with_capacity(1 << 12);
+        for n in 0..MESSAGES {
+            while !read_message(&mut from, &mut read) {
+                std::hint::spin_loop();
+            }
+            assert_eq!(read, message(n), "message {n}");
+        }
+        writer.join().expect("the writer thread ends");
+    }
+}

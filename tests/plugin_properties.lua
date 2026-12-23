@@ -19,6 +19,7 @@ test("LV2 properties are listed, set as one undo step, and refused with a reason
   eq(list[1].writable, true, "that the host can set")
   eq(list[1].label, "Impulse file 1", "with the plugin's label")
   eq(list[1].key, "ifn0", "and a short key")
+  eq(list[2].label, "Impulse file 2", "in the order of the labels")
 
   -- Any file the plugin takes: this one only needs to be there.
   local file = T.scratch .. "/ir.wav"

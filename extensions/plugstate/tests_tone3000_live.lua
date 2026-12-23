@@ -377,7 +377,7 @@ test("plugstate: the live tests of TONE3000 run against the mock, with one downl
     live.mock, live.tone, live.model, live.requests = nil, nil, nil, 0
   end)
   -- With the plugins, a model that NAM plays.
-  local models = os.getenv("PAW_TEST_NAM_MODELS")
+  local models = T.nam_models()
   if models and T.plugin_kind("lv2", "^Neural Amp Modeler$") then NAM = T.read_file(models .. "/BossLSTM-1x16.nam") end
   m.token_file = T.scratch .. "/t3k-live-token"
   T.write_file(m.token_file, "token-of-the-live-test\n")

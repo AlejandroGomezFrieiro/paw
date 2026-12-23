@@ -600,7 +600,7 @@ test(
 
 test("plugstate: a model from TONE3000's library plays in Neural Amp Modeler and in the project", function()
   local kind = T.plugin_kind("lv2", "^Neural Amp Modeler$")
-  local models = os.getenv("PAW_TEST_NAM_MODELS")
+  local models = T.nam_models()
   if not kind or not models then return "skipped: Neural Amp Modeler and its models not found" end
   load()
   local m = mock()
@@ -643,7 +643,7 @@ end)
 test("plugstate: a model from TONE3000's library goes into a block of the TONE3000 plugin", function()
   if (os.getenv("PAW_TEST_TONE3000") or "") == "" then return "skipped: PAW_TEST_TONE3000 names no package" end
   local kind = T.plugin_kind("clap", "^TONE3000$")
-  local models = os.getenv("PAW_TEST_NAM_MODELS")
+  local models = T.nam_models()
   if not kind or not models then return "skipped: TONE3000 or the test models not found" end
   load()
   local m = mock()
