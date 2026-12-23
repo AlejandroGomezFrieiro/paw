@@ -2057,13 +2057,14 @@ local record ClipView
   clip: function
 end
 
---- True when the window shows a view that edits the project: one with a
---- grid that modal editing works on, one with a time axis, or an editor of
---- a clip. A list of places (the quickfix list, the undo tree) and a page
+--- True when the window shows a view that edits the project: one that says
+--- so (`edits`), one with a grid that modal editing works on, one with a
+--- time axis, or an editor of a clip. A list of places (the quickfix list, the undo tree) and a page
 --- to read are not.
 local function edits(win: Node): boolean
   local view = ui().views:get(win.view)
-  return view ~= nil and (view.grid ~= nil or view.time_axis ~= nil or (view as ClipView).clip ~= nil)
+  return view ~= nil
+    and (view.edits == true or view.grid ~= nil or view.time_axis ~= nil or (view as ClipView).clip ~= nil)
 end
 
 --- Give the keyboard to an editor when the window that has it is none: to

@@ -37,6 +37,7 @@ A view has the same fields in both frontends, and the graphical window shows a v
 | `gestures` | functions for the hit regions of roles (see [Roles](#roles)) |
 | `grid` | the cursor of the view (see [Commands, keys and options](lua-commands.md#a-grid-for-a-view)) |
 | `timed` | true when the view shows time: while the song stops, the status line shows the place of its cursor (`cur 29.1.00`), else the place of the playhead |
+| `edits` | true for a view that edits the project and has no `grid`. A project that opens gives the keyboard to the window that had it, but from a view that is only a list or a page it goes to an editor. A view with a `grid`, a time axis or a clip counts as an editor without this field |
 | `status(self, line)` | the part of the status line for the view |
 | `help` | the topic of `:help` for the key line of the view |
 | `live_roles` | the roles that change while the song plays (see [Roles](#roles)) |

@@ -908,6 +908,10 @@ local record contracts
     --- the place of its cursor (`cur 29.1.00`), else the place of the
     --- playhead.
     timed: boolean
+    --- The view edits the project, although it has no `grid` and shows no
+    --- clip: it keeps the keyboard when a project opens. A list or a page
+    --- gives it to an editor then.
+    edits: boolean
     status: function(self: View, ctx?: StatusContext): string | {Piece}
     describe: function(self: View): Description
     --- The screen cell of the cursor at the last draw, or nil. `K`

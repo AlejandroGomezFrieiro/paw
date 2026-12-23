@@ -288,6 +288,7 @@ test("q in a list shows the view from before with the keys, also when the list f
     { ":copen<CR><C-w>_", "with the whole tab" },
     { ":copen<CR>:only<CR>", "alone in the tab" },
     { ":e quickfix<CR>", "in place of the arrange view" },
+    { ":tabnew quickfix<CR>gt:tabclose<CR>", "in the only tab, with no window before" },
   }) do
     start()
     riff()

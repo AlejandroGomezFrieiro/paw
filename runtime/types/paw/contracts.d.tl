@@ -601,6 +601,7 @@ local record contracts
     gestures: {string: function(self: View, e: MouseEvent): boolean}
     grid: Grid
     timed: boolean
+    edits: boolean
     status: function(self: View, ctx?: StatusContext): string | {Piece}
     describe: function(self: View): Description
     caret: ScreenRect

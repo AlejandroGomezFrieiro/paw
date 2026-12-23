@@ -22,6 +22,7 @@ local view = {
   -- What plays fills its slot while the song plays: the view is drawn
   -- again as one live part, not the whole screen.
   live_part = true,
+  edits = true,
 }
 
 local GUTTER = 4 -- the row numbers

@@ -89,6 +89,18 @@ test("launcher: a clip on the timeline is copied into a slot, and a part's copy 
   eq(launcher.clip(twin.id, 1) ~= nil, true, "in the same row")
 end)
 
+test("launcher: a project that was saved in the session view opens with the keys in it", function()
+  start()
+  T.after(T.restore_layout)
+  synth("Bass", 1, 36, 1)
+  T.keys(":e session<CR>")
+  local dir = T.scratch .. "/session-keys"
+  T.keys(":w " .. dir .. "<CR>")
+  T.restore_layout()
+  T.keys(":e " .. dir .. "<CR>")
+  eq(paw.ui.focused, "session", "the session view has the keys")
+end)
+
 test("launcher: slots are saved, opened and undone with the project", function()
   start()
   local t = paw.add_part({ name = "Pad" })
