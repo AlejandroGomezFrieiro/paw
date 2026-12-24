@@ -458,7 +458,7 @@ end
 "#;
 
 #[test]
-fn a_take_of_notes_comes_back_after_a_kill_and_after_a_panic() {
+fn a_take_of_notes_comes_back_however_the_program_ended() {
     let killed = scratch("notes-killed");
     crash(&killed, &format!("{NOTES}paw.wait(2100) paw.autosave.wait() print('ready') io.stdout:flush() io.read()"));
 
@@ -467,7 +467,12 @@ fn a_take_of_notes_comes_back_after_a_kill_and_after_a_panic() {
     let out = paw(&panicked, &script, &STEPPED.map(Path::new)).output().unwrap();
     assert!(!out.status.success(), "the program ends");
 
-    for (what, dir) in [("a kill", &killed), ("a panic", &panicked)] {
+    let left = scratch("notes-quit");
+    let file = left.join("take.lua");
+    std::fs::write(&file, format!("{NOTES}paw.wait(500)").replace("...", &format!("{:?}", left.to_str().unwrap()))).unwrap();
+    run_keys(&left, &format!("<Esc>:lua dofile('{}')<CR>:q<CR>", file.display()));
+
+    for (what, dir) in [("a kill", &killed), ("a panic", &panicked), (":q", &left)] {
         let out = run_to_end(dir, &recover("recover 1", NOTES_OPENED));
         assert_eq!(printed(&out, "note"), ["60 from 1.0, long", "64 from 2.0, long"], "after {what}:\n{out}");
     }

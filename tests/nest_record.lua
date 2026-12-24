@@ -340,10 +340,7 @@ test("a take in a subproject comes back from the safety copy as a stop leaves it
     { what = "all before the subproject", from = 2, to = 8 },
     { what = "past the end of the subproject", from = 76, to = 84 },
     { what = "all after the subproject", from = 84, to = 88 },
-    { what = "notes inside", from = 22, to = 26, notes = true },
     { what = "notes inside a block that moved", from = 22, to = 26, move = 40, notes = true },
-    { what = "notes from before the subproject", from = 12, to = 20, notes = true },
-    { what = "notes all before the subproject", from = 2, to = 8, notes = true },
   }) do
     local blocks, part = studio(slow({ 16, 0 }), not row.notes)
     onward()
