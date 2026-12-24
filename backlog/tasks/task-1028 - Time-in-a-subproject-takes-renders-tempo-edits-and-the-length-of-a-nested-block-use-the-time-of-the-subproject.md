@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-24T07:42:00Z'
-updated_date: '2026-12-24T07:47:00Z'
+updated_date: '2026-12-24T10:13:00Z'
 labels:
   - agent:builder
 milestone: m-25
@@ -46,4 +46,6 @@ Found in the work on the cursor of a subproject (2026-12-24). The conversion bet
 
 <!-- SECTION:NOTES:BEGIN -->
 Point 1 (a take in a subproject) moved to TASK-1016 (2026-12-24): the reviewer showed that a take lands at a wrong place.
+
+Two more places, read in the code and not run (2026-12-24): the state lanes of a part of a subproject read beats of the song (session/statelanes.rs), and :region over a selection and the region at the cursor take beats of the window as beats of the song (regions.tl).
 <!-- SECTION:NOTES:END -->
