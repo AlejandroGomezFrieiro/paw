@@ -279,10 +279,26 @@ mod tests {
             let head = p.part_in(strings)?;
             head.set_channels(crate::model::graph::Channels::new(6)?);
             p.parts.retain(|part| part.id() != hall);
-            p.set_output(strings, None);
+            p.forget_wires_of(hall);
             Ok(())
         });
-        assert!(refused.is_err());
+        assert_eq!(refused.unwrap_err().to_string(), "Strings needs audio with channels=6, and Bass gives channels=2, and paw has no converter");
         assert_eq!(doc.take_warnings(), Vec::<String>::new());
+    }
+
+    /// An older loop goes from Strings into Bass through an output pair, and
+    /// back through a send. The default output of Strings would make a loop
+    /// that the open takes a route from, so it goes past Bass.
+    #[test]
+    fn an_output_that_closes_a_loop_with_a_send_moves_in_an_older_loop_too() {
+        let Song { mut doc, strings, bass, hall } = grouped();
+        let mut project = doc.project.clone();
+        let device = json!({ "id": 90, "kind": "synth", "name": "synth", "params": {}, "bypass": false, "outputs": { "2": bass } });
+        project.part_mut(strings).unwrap().devices_mut().unwrap().push(serde_json::from_value(device).unwrap());
+        doc.replace(project).unwrap();
+        doc.take_warnings();
+        doc.part_remove(hall).unwrap();
+        assert_eq!(doc.take_warnings(), [SAID]);
+        assert_eq!(doc.project.output(strings), None);
     }
 }

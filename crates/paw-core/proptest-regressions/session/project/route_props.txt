@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc dd9165d806d48038921478c6644d9fd7f611291526c4a72ccba78931ba88c9b6 # shrinks to edits = [Group(7, Some(1)), EndStep], in_subproject = true
+cc facc211dd412f5239f0bd60973c30b7416e7fd8a977e959ca69ef931088e93aa # shrinks to edits = [Output(5, Some(4)), Group(0, None), Group(4, Some(5)), Delete(0), Delete(1), Send(5, 3), Send(7, 3), SideChain(1, 6), EndStep], in_subproject = true
