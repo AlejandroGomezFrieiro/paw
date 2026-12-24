@@ -280,8 +280,9 @@ places in the song. In commands and in the files, a subproject is a
   `:export project` of a subproject writes them into the new folder. A
   subproject made from a selection starts with none.
 - At a save, a subproject that no clip of the song places goes to
-  `unused/nests/`. paw does not open it again, and never deletes it. A
-  folder there that has another subproject stays, and the new one gets
+  `unused/nests/`. paw opens it again only for
+  [a part that was left out](#a-part-that-cannot-be-read), and never deletes
+  it. A folder there that has another subproject stays, and the new one gets
   `-2`.
 - A subproject can be inside another one, at most 8 deep. paw does not
   open a project where a subproject is inside itself, and the message
@@ -484,10 +485,10 @@ step.
 
 | Step | What paw does |
 | --- | --- |
-| The question | A picker shows the sound files and their size, the free space where the copy goes, each part, chain, MIDI clip, subproject and sound file from outside the project's folder, each missing file, and each plugin or device of an extension that the copy needs. `Enter` on the first line writes the copy. `Esc` writes nothing. |
+| The question | A picker shows the sound files and their size, the free space where the copy goes, each part, chain, MIDI clip, subproject and sound file from outside the project's folder, each missing file, each part that is left out because paw could not read it, and each plugin or device of an extension that the copy needs. `Enter` on the first line writes the copy. `Esc` writes nothing. |
 | The copy | paw copies each sound file once for each content: two files with the same bytes become one file. A file in the project's folder keeps its path. A file from outside goes into `media`, and a second file with the same name gets a number, such as `loop-2.wav`. Parts, chains, MIDI clips and subprojects from outside become the copy's own, as `:collect` and `:nest.own` make them. A file that a kind of clip makes again goes in when it is there. |
 | The check | paw writes the copy into a hidden folder beside the destination, then opens it again and reads no file outside it. Each file that the copy names must be in it, each sound file must have the bytes of its source, and the project must write the same files again. Then the hidden folder takes the name of the destination. |
-| The end | The message line says how many sound files and bytes the copy holds, and how many files are missing. A missing file keeps its path in the copy, and the copy isn't complete. |
+| The end | The message line says how many sound files and bytes the copy holds, how many files are missing, and which parts are left out. A missing file keeps its path in the copy, and the copy isn't complete. |
 
 A pack runs in the background. The `pack` component of the status line
 shows how far it is, and `Esc` stops it.
@@ -682,23 +683,81 @@ line, paw starts and shows that message.
 
 When only some parts of the song cannot be read, for example because a
 `part.json` is cut short, the rest of the project can open without them. The
-page shows the reason and the names of those parts.
+page shows the reason and the names of those parts. When a file such as
+`part.json` or `devices.chain` is not there, the reason names it and tells you
+to put it back.
 
 - `<CR>` on that page opens the project without them. `:recover` lists the same
   choice first. Both work when you start paw with the project, too.
+- While a part is left out, the last line of the arrange view names it, and
+  `:checkhealth parts` tells why paw could not read it. The message of a
+  save of the whole project names it too: `saved without Cellos: ~/song/project.toml`.
 - `:w` leaves each file in the folders of those parts as it is, and keeps their
   places in `project.toml`. A new part with the same name gets another folder.
-- When you put the file right and open the project again, the part is back in
-  its place. If you put nothing right, the page comes again at the next open.
+- `:w` also keeps what the other parts have to do with them: a send to the part
+  and the automation of that send, a side-chain from it, an output of a device
+  into it, and the group of each part that was in it. They do nothing until the
+  part is back.
+- When you have put the file right, type `:w` and then `:e!`. The part is back
+  in its place, with all of these and with your edits. `:e!` alone drops the
+  edits that you did not save. If you put nothing right, the page comes again at
+  the next open.
 - A part whose output is a part that was left out plays into the master until
-  that part is back.
-- A send to a part that was left out, and a side-chain from it, are removed from
-  the project at the open, and a message names each one. If you need them, put
-  the file right before you type `:w`.
+  that part is back. The parts of a group that was left out stand at the top of
+  the song until the group is back.
+- You can rename, delete and reroute the other parts in the meantime.
+  The entry of the missing part in `project.toml` keeps the names that its file
+  knows, so the part finds each part that is still there:
+  `{ folder = "Cellos", since = { names = { 12 = "Bass" } } }`. The entry is the
+  name of the folder again after the first save with the part.
+- The entry of a part folder from outside the project stays as it is. The file of
+  such a part names no part of your project, and the wires to it are in the files
+  of the other parts, which follow each new name.
+- Your new choice wins over a link from before. A part that you gave another
+  output, or moved to another group, does not go back to the missing part. If a
+  send or an output of the missing part makes a loop with a route that you made,
+  see [Routes that make a loop](#routes-that-make-a-loop).
+- A save moves nothing out of `linked/notes/` while a part is left out, because
+  the part can use those files. A new link with the name of a link that is there
+  gets a file with a number, such as `riff-2.midi2`.
+- A subproject that only the missing part can play stays in `nests/`. A
+  subproject that you delete goes to `unused/nests/`, and comes back from there
+  if the missing part plays it too.
 - A save under another name, and `:pack`, make a project without those parts.
+  The picker of `:pack` names each of them, and so does the message at its end.
 
-The master, a part in a subproject, a group with parts in it and `project.toml`
-are different. If one of them cannot be read, the project does not open.
+The master, a part in a subproject and `project.toml` are different. If one of
+them cannot be read, the project does not open.
+
+### Routes that make a loop
+
+The files of a project can hold routes that go in a circle, for example after a
+merge in git, or when a part comes back that was left out. The project opens
+without one of these routes, and a message names both ends of it, the parts of
+the loop and what to do:
+
+```text
+the send from Bass to Strings is left out, because it makes a loop:
+Bass > Strings > Bus > Bass. The files keep it. To have it back, remove
+another route of the loop, type `:w`, then `:e!`
+```
+
+- A route of a part that comes back is left out before the routes that you made
+  while it was missing. In other loops, a send is left out before an output, an
+  output before a group, and then the part with the lower id comes first.
+- Each open leaves out the same route. `:w` keeps the route in the files, a send
+  with its level and its automation, and `project.toml` names it:
+  `loops = [{ part = 12, link = "s1" }]`.
+- `:checkhealth parts` names each route that is left out, with the same words as
+  the message at the open.
+- An output that is left out is gone for good when you give its part another
+  output or move the part to another group. A send that is left out is gone for
+  good when you add a send from the same part to the same part. Both are gone when
+  you delete one of the two parts, or make a folder of the part that they go to.
+- A part in a group plays into the group, so a group can be one of the routes of
+  a loop. A part that is left out of its group stands at the top, and its file
+  keeps the group. Groups that are in each other in a circle open in the same
+  way.
 
 ## `:recover`
 

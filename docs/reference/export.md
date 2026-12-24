@@ -505,7 +505,8 @@ target that ends in `.midi2` writes one clip as the project keeps it (see
   time where the song plays them. Each of these parts is a part of the
   file, named after the block's part and itself: `Toll: Bell`.
 - The program changes of a clip, and those that an attribute map sends, go
-  into the file. A part without one has no program in the file, so another
+  into the file. When the export or the block of a subproject starts after a
+  program change, the file has that program at the start. A part without one has no program in the file, so another
   program picks the sound.
 - The message counts the notes, and says what MIDI 1.0 could not keep:
   note times rounded to a tick, controller values rounded to 7 bits, and

@@ -9,8 +9,9 @@
 --- The language server of the chain language checks the buffer with the
 --- lanes and the outside ends of the part (extensions/chainlsp).
 ---
---- `:checkhealth parts` names the wires of the files of the parts that name
---- no part of the project.
+--- `:checkhealth parts` names the parts that cannot be read, the wires of the
+--- files of the parts that name no part of the project, and the routes that
+--- are left out because they make a loop.
 ---
 --- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local type contracts = require("paw.contracts")
@@ -228,11 +229,25 @@ A.scheme(
   }
 )
 
---- Each wire of the file of a part that names no part of the project.
+--- Each part that is left out of the project, and each wire of the file of
+--- a part that names no part of the project, and each route that makes a loop.
 paw.health.register(
   "parts",
   function(h: contracts.Health)
-    local found = 0
+    for _, part in ipairs(api.project_left_out()) do
+      h.warn(
+        string.format("%s is left out of the project: %s", part.name, part.error),
+        {
+          "put the file right, type `:w` to keep your edits, then `:e!` opens the project with the part",
+          "until then, a save keeps " .. part.folder .. " and what the other parts send to it",
+        }
+      )
+    end
+    local routes = api.project_routes_left_out()
+    for _, route in ipairs(routes) do
+      h.warn(route)
+    end
+    local found = #routes
     for _, id in ipairs(api.part_list({all = true})) do
       local part = api.part_get(id)
       for _, line in ipairs(part.graph and part.graph.unresolved or {}) do
@@ -247,7 +262,7 @@ paw.health.register(
       h.ok("each wire of the files of the parts names a part of the project")
     end
   end,
-  {desc = "The wires of the files of the parts"}
+  {desc = "The parts that cannot be read, and the wires of the files of the parts"}
 )
 
 return M

@@ -2,7 +2,7 @@
 //! part record of the project has them, and the paths to other parts that
 //! [`settle`] turns into ids once each part of the project is read.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use anyhow::{Result, bail};
@@ -14,10 +14,13 @@ use serde_json::{Map, Value as Json, json};
 
 use super::write::{DEVICE_FIELDS, FILE_FIELD, NO_BRANCHES, OUT_FIELD, PARAM};
 use super::{JSON, field_json};
+use super::loops::{LeftOutLink, LinkKind, Loops, PartLink, PartLinks};
+use super::super::kept::{FarPart, KeptEnds, KeptLaneWire, KeptSend};
+use super::super::left_out::Since;
 use crate::chain_text::lane_strips::LaneStrips;
 use crate::chain_text::producers::Producers;
 use crate::model::chain::{Branch, BuiltinSplit, Chain, Link, Macro, Modulator, Node as ChainNode, Split, Tap, Zone};
-use crate::model::graph::{Local, Made, PartPaths, default_feed, local_word, made_of, owner_of};
+use crate::model::graph::{Local, Made, PartPaths, default_feed, local_word, made_of, made_word, owner_of};
 use crate::model::ids::{DeviceId, NodeId, ParamKey};
 use crate::model::serde_util::Factor;
 use crate::model::Id;
@@ -53,6 +56,9 @@ pub(crate) struct Links {
     /// The part of a further output pair of a device: the place of the
     /// device, the pair and the path.
     outs: Vec<(usize, u32, String)>,
+    /// What changed in the project since the file was written, for a part
+    /// that was left out of the last save.
+    pub(crate) since: Option<Since>,
 }
 
 /// Read the text of `file`.
@@ -267,7 +273,11 @@ impl Reader<'_> {
             (TextEnd::Lane(name), TextEnd::Node { id, port: Some(key) }) if local_word(id).is_some() => {
                 self.lane_wires.push(json!({ "lane": name, "to": format!("{id}.{key}") }));
             }
-            _ => self.problem(line, "a wire that paw does not keep yet"),
+            (TextEnd::Outside(_), TextEnd::Node { .. }) if self.head.is_none() => self.problem(
+                line,
+                &format!("the wire {} goes into a folder, which takes no sound. Send the sound to a part in the folder or to a group", text()),
+            ),
+            _ => self.problem(line, &format!("the wire {} is not one that paw keeps. Delete the line, or route the parts in paw", text())),
         }
     }
 
@@ -565,21 +575,53 @@ fn zone_of(text: &str) -> Option<Zone> {
 /// part gives a line in `problems`, plays nothing, and stays in the record
 /// as the line of the file (`unresolved`). Another path that names no part
 /// gives a line in `problems`, and its end is left out.
-pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, problems: &mut Vec<String>) {
+///
+/// `missing` gives what the project does not have. When the read left out a
+/// part, each end that the records cannot hold is in the result, and is not
+/// a problem: a save writes it back. A link that makes a loop with the other
+/// links is in the result too, and is a problem ([`Loops::open`]). A part
+/// that was left out of the saves before has [`Links::since`], and an end of it in a part that the user
+/// deleted since then goes without a problem, as does its group. So does its
+/// send to such a part: the wire of the send went with the file of that part.
+pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, missing: Missing<'_>, problems: &mut Vec<String>) -> KeptEnds {
+    let absent = missing.parts;
     let ids: Vec<Option<Id>> = records.iter().map(|r| r.get("id").and_then(Json::as_u64)).collect();
-    let name_of = |at: usize, records: &[&mut Json]| records[at].get("name").and_then(Json::as_str).unwrap_or_default().to_owned();
-    let paths = PartPaths::from_parts(records.iter().zip(&ids).filter_map(|(r, id)| {
-        Some(((*id)?, r.get("name")?.as_str()?.to_owned(), r.get("parent").and_then(Json::as_u64)))
-    }));
     let place: HashMap<Id, usize> = ids.iter().enumerate().filter_map(|(at, id)| Some(((*id)?, at))).collect();
-    let mut outputs: HashMap<Id, Id> = HashMap::new();
-    let mut sends: HashMap<(Id, usize), Id> = HashMap::new();
+    let mut ends = KeptEnds::default();
+    forget_groups(records, &links, &place, absent.unwrap_or_default());
+    if absent.is_some() {
+        keep_parents(records, &place, &mut ends);
+    }
+    let name_of = |at: usize, records: &[&mut Json]| records[at].get("name").and_then(Json::as_str).unwrap_or_default().to_owned();
+    let there = records.iter().zip(&ids).filter_map(|(r, id)| {
+        Some(((*id)?, r.get("name")?.as_str()?.to_owned(), r.get("parent").and_then(Json::as_u64)))
+    });
+    let left_out = absent.unwrap_or_default().iter().filter(|(id, _)| !place.contains_key(id)).map(|(id, name)| (*id, name.clone(), None));
+    let paths = PartPaths::from_parts(there.chain(left_out));
+    let mut routes = PartLinks::new();
+    let mut route = |part: Id, link: LinkKind, to: Id| routes.insert(PartLink { part, link }, to);
     let mut controlled: Vec<(Id, Id)> = Vec::new();
     for (at, links) in &links {
         let Some(target) = ids[*at] else { continue };
         let name = name_of(*at, records);
-        let mut unresolved = Vec::new();
+        let renamed;
+        let (paths, routed) = match &links.since {
+            Some(since) => {
+                renamed = paths.renamed(since.names.iter().filter_map(|(id, name)| Some((id.parse().ok()?, name.as_str()))));
+                (&renamed, Some(&since.routed))
+            }
+            None => (&paths, None),
+        };
+        let far = FarEnds { paths, place: &place, absent: absent.unwrap_or_default(), since: links.since.as_ref() };
+        let (mut unresolved, mut wires, mut outside_output) = (Vec::new(), Vec::new(), None);
         let mut kept = |path: &str, what: &str, line: &str| {
+            if far.is_gone(path) {
+                return;
+            }
+            if far.is_absent(path) {
+                wires.push(line.to_owned());
+                return;
+            }
             problems.push(format!("{name}: {what} @\"{path}\" names no part of the project: it stays in the file and plays nothing"));
             unresolved.push(Json::String(line.to_owned()));
         };
@@ -590,11 +632,14 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, prob
             };
             let owner = owner_of(node);
             match made_of(node) {
+                _ if !place.contains_key(&owner) => kept(path, "a wire from", line),
                 Some(Made::Send(index)) => {
-                    sends.insert((owner, index), target);
+                    route(owner, LinkKind::Send(index), target);
                 }
-                None if node.get() == owner && place.contains_key(&owner) => {
-                    outputs.insert(owner, target);
+                None if node.get() == owner => {
+                    if !routed.is_some_and(|routed| routed.contains(&owner)) {
+                        route(owner, LinkKind::Output, target);
+                    }
                 }
                 _ => kept(path, "a wire from", line),
             }
@@ -602,14 +647,15 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, prob
         for (send, path, line) in &links.outgoing {
             match (paths.node(path), send) {
                 (Ok((node, None)), Some(index)) if place.contains_key(&node.get()) => {
-                    sends.insert((target, *index), node.get());
+                    route(target, LinkKind::Send(*index), node.get());
                 }
                 (Ok((node, None)), None) if place.contains_key(&node.get()) => {
-                    outputs.insert(target, node.get());
+                    route(target, LinkKind::Output, node.get());
                 }
                 (Ok((node, Some(port))), None) if port == "gain" && place.contains_key(&node.get()) => {
                     controlled.push((node.get(), target));
                 }
+                (Ok((node, None)), None) if node.get() == owner_of(node) && far.is_absent(path) => outside_output = Some(line.clone()),
                 _ => kept(path, "a wire to", line),
             }
         }
@@ -620,23 +666,13 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, prob
                 _ => kept(path, "a VCA from", line),
             }
         }
+        let outside_output = outside_output.or_else(|| absent.and_then(|_| take_output(&links.outgoing, &mut unresolved)));
         records[*at]["unresolved"] = Json::Array(unresolved);
-        let mut lost = |path: &str, what: &str| problems.push(format!("{name}: {what} @\"{path}\" names no part of the project: it is left out"));
-        let part_of = |path: &str| paths.node(path).ok().map(|(node, _)| owner_of(node)).filter(|id| place.contains_key(id));
-        let mut keys = Vec::new();
-        for (device, path) in &links.keys {
-            match part_of(path) {
-                Some(part) => keys.push((*device, part)),
-                None => lost(path, "a key from"),
-            }
+        if !wires.is_empty() || outside_output.is_some() {
+            let kept = ends.parts.entry(target).or_default();
+            (kept.wires, kept.outside_output) = (wires, outside_output);
         }
-        let mut outs = Vec::new();
-        for (device, pair, path) in &links.outs {
-            match part_of(path) {
-                Some(part) => outs.push((*device, *pair, part)),
-                None => lost(path, "an output pair to"),
-            }
-        }
+        let (keys, outs) = far.device_links(&*records[*at], links, absent.is_some().then_some(&mut ends), problems);
         put_links(records[*at], &vcas, &keys, &outs);
     }
     for (member, vca) in controlled {
@@ -644,43 +680,253 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, prob
             put_links(records[*at], &[vca], &[], &[]);
         }
     }
-    put_routes(records, &links, &Routed { ids: &ids, place: &place, outputs: &outputs, sends: &sends }, problems);
+    let mut routed = Routed { ids: &ids, place: &place, routes, loops: PartLinks::new(), keeps_all: absent.is_some() };
+    routed.open_loops(records, &links, missing.loops, &mut ends, problems);
+    put_routes(records, &links, &routed, &mut ends, problems);
+    ends
+}
+
+/// What the project does not have, for [`settle`].
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Missing<'a> {
+    /// The parts that the read left out, when it left out one.
+    pub parts: Option<&'a [(Id, String)]>,
+    /// The links that the last save left out because of a loop.
+    pub loops: &'a [PartLink],
+}
+
+
+/// The side-chains of the devices of a part, by the place of the device,
+/// and their further outputs, with the pair.
+type DeviceLinks = (Vec<(usize, Id)>, Vec<(usize, u32, Id)>);
+
+/// The output of a part among the lines `unresolved` of its file, taken out
+/// of them. The part that it names can be one that was left out with no
+/// known name: a new output of the user then replaces the line.
+fn take_output(outgoing: &[(Option<usize>, String, String)], unresolved: &mut Vec<Json>) -> Option<String> {
+    let has_port = |path: &str| path.rsplit_once('#').is_some_and(|(_, local)| local.contains('.'));
+    let (.., line) = outgoing.iter().find(|(send, path, _)| send.is_none() && !has_port(path))?;
+    let at = unresolved.iter().position(|left| left.as_str() == Some(line))?;
+    unresolved.remove(at);
+    Some(line.clone())
+}
+
+/// How the paths of one file name the parts, for the ends that the project
+/// cannot hold.
+struct FarEnds<'a> {
+    paths: &'a PartPaths,
+    /// The place of each part of the project among the records.
+    place: &'a HashMap<Id, usize>,
+    /// The parts that the read left out.
+    absent: &'a [(Id, String)],
+    since: Option<&'a Since>,
+}
+
+impl FarEnds<'_> {
+    fn owner(&self, path: &str) -> Option<Id> {
+        self.paths.node(path).ok().map(|(node, _)| owner_of(node))
+    }
+
+    /// Whether `path` names a part that the read left out.
+    fn is_absent(&self, path: &str) -> bool {
+        self.owner(path).is_some_and(|owner| self.absent.iter().any(|(id, _)| *id == owner))
+    }
+
+    /// Whether `path` names a part that the user deleted since the file was
+    /// written.
+    fn is_gone(&self, path: &str) -> bool {
+        let owner = self.owner(path).filter(|id| !self.place.contains_key(id)).filter(|_| !self.is_absent(path));
+        owner.zip(self.since).is_some_and(|(id, since)| since.has(id))
+    }
+
+    /// The side-chains and the further outputs of the devices of `record`.
+    /// An end in no part of the project goes to `ends`, or without it gives
+    /// a line in `problems`.
+    fn device_links(&self, record: &Json, links: &Links, mut ends: Option<&mut KeptEnds>, problems: &mut Vec<String>) -> DeviceLinks {
+        let part_of = |path: &str| self.owner(path).filter(|id| self.place.contains_key(id));
+        let far = |path: &str| FarPart { id: self.owner(path), path: path.to_owned() };
+        let device_id = |device: usize| record.pointer(&format!("/devices/{device}/id")).and_then(Json::as_u64);
+        let mut lost = |path: &str, what: &str| {
+            let name = record.get("name").and_then(Json::as_str).unwrap_or_default();
+            problems.push(format!("{name}: {what} @\"{path}\" names no part of the project: it is left out"));
+        };
+        let (mut keys, mut outs) = (Vec::new(), Vec::new());
+        for (device, path) in links.keys.iter().filter(|(_, path)| !self.is_gone(path)) {
+            match (part_of(path), ends.as_deref_mut().zip(device_id(*device))) {
+                (Some(part), _) => keys.push((*device, part)),
+                (None, Some((ends, id))) => {
+                    ends.keys.insert(id, far(path));
+                }
+                (None, None) => lost(path, "a key from"),
+            }
+        }
+        for (device, pair, path) in links.outs.iter().filter(|(.., path)| !self.is_gone(path)) {
+            match (part_of(path), ends.as_deref_mut().zip(device_id(*device))) {
+                (Some(part), _) => outs.push((*device, *pair, part)),
+                (None, Some((ends, id))) => {
+                    ends.outs.insert((id, *pair), far(path));
+                }
+                (None, None) => lost(path, "an output pair to"),
+            }
+        }
+        (keys, outs)
+    }
+}
+
+/// Take the group out of each record whose group the user deleted since the
+/// file of the part was written ([`Links::since`]).
+fn forget_groups(records: &mut [&mut Json], links: &[(usize, Links)], place: &HashMap<Id, usize>, absent: &[(Id, String)]) {
+    for (at, links) in links {
+        let parent = records[*at].get("parent").and_then(Json::as_u64).filter(|parent| !place.contains_key(parent) && absent.iter().all(|(id, _)| id != parent));
+        if parent.zip(links.since.as_ref()).is_some_and(|(parent, since)| since.has(parent)) {
+            records[*at]["parent"] = Json::Null;
+        }
+    }
+}
+
+/// Take the group out of each record whose group is not in `place`, and
+/// keep it in `ends`: the part stands at the top until its group is back.
+fn keep_parents(records: &mut [&mut Json], place: &HashMap<Id, usize>, ends: &mut KeptEnds) {
+    for record in records {
+        let parent = record.get("parent").and_then(Json::as_u64).filter(|parent| !place.contains_key(parent));
+        if let (Some(id), Some(parent)) = (record.get("id").and_then(Json::as_u64), parent) {
+            ends.parts.entry(id).or_default().parent = Some(parent);
+            record["parent"] = Json::Null;
+        }
+    }
 }
 
 /// What [`settle`] found of the outputs and the sends of the parts.
 struct Routed<'a> {
     ids: &'a [Option<Id>],
     place: &'a HashMap<Id, usize>,
-    outputs: &'a HashMap<Id, Id>,
-    sends: &'a HashMap<(Id, usize), Id>,
+    routes: PartLinks,
+    /// The routes that make a loop with `routes`.
+    loops: PartLinks,
+    /// Each send that goes to no part is kept: the read left out a part.
+    keeps_all: bool,
+}
+
+impl Routed<'_> {
+    /// Move the routes that make loops from `routes` to `loops`, and take a
+    /// part out of its group where the groups make a loop: the part stands at
+    /// the top, and `ends` keeps its group. A route of a part from outside
+    /// the project is in no loop: the project does not take it.
+    fn open_loops(&mut self, records: &mut [&mut Json], links: &[(usize, Links)], left_out: &[PartLink], ends: &mut KeptEnds, problems: &mut Vec<String>) {
+        let sends: HashSet<PartLink> = links
+            .iter()
+            .filter_map(|(at, links)| Some((self.ids[*at]?, links)))
+            .flat_map(|(part, links)| links.sends.iter().map(move |(index, ..)| PartLink { part, link: LinkKind::Send(*index) }))
+            .collect();
+        let back = links.iter().filter(|(_, links)| links.since.is_some()).filter_map(|(at, _)| self.ids[*at]).collect();
+        let with_links: HashSet<Id> = links.iter().filter_map(|(at, _)| self.ids[*at]).collect();
+        self.routes.retain(|link, _| if link.link == LinkKind::Output { with_links.contains(&link.part) } else { sends.contains(link) });
+        let takes_children = |part: Id| !is_marked(records, self.place, part, "vca") && !is_marked(records, self.place, part, "folder");
+        let carries = |link: &PartLink, to: Id| link.part != to && !is_marked(records, self.place, link.part, "vca") && takes_children(to);
+        let (mut carrying, silent): (PartLinks, PartLinks) = std::mem::take(&mut self.routes).into_iter().partition(|(link, to)| carries(link, *to));
+        let group = |r: &&mut Json| Some((PartLink { part: r.get("id")?.as_u64()?, link: LinkKind::Group }, r.get("parent")?.as_u64()?));
+        carrying.extend(records.iter().filter_map(group));
+        let parts: Vec<Id> = self.ids.iter().flatten().copied().collect();
+        let out = Loops { parts: &parts, takes_children, left_out, back: &back }.open(&mut carrying);
+        carrying.retain(|link, _| link.link != LinkKind::Group);
+        self.routes = carrying;
+        self.routes.extend(silent);
+        if out.is_empty() {
+            return;
+        }
+        let name = |r: &&mut Json| Some((r.get("id")?.as_u64()?, r.get("name")?.as_str()?.to_owned()));
+        let names: HashMap<Id, String> = records.iter().filter_map(name).collect();
+        for LeftOutLink { link: PartLink { part, link }, to, .. } in &out {
+            if *link != LinkKind::Group {
+                self.loops.insert(PartLink { part: *part, link: *link }, *to);
+                continue;
+            }
+            ends.parts.entry(*part).or_default().parent = Some(*to);
+            if let Some(at) = self.place.get(part) {
+                records[*at]["parent"] = Json::Null;
+            }
+        }
+        problems.extend(out.iter().map(|out| out.problem(|id| names.get(&id).cloned().unwrap_or_default())));
+        ends.loops = out;
+    }
 }
 
 /// Give each record read from a `devices.chain` its sends and its output.
-fn put_routes(records: &mut [&mut Json], links: &[(usize, Links)], routed: &Routed<'_>, problems: &mut Vec<String>) {
-    let Routed { ids, place, outputs, sends } = routed;
+/// The sends of the record have no gaps, so the wire of a lane into a send
+/// follows it to its place. A send that goes to no part goes to `ends`
+/// with the wires of the lanes into it, or is left out with them.
+fn put_routes(records: &mut [&mut Json], links: &[(usize, Links)], routed: &Routed<'_>, ends: &mut KeptEnds, problems: &mut Vec<String>) {
+    let Routed { ids, place, routes, loops, keeps_all } = routed;
     for (at, links) in links {
         let Some(id) = ids[*at] else { continue };
         let name = records[*at].get("name").and_then(Json::as_str).unwrap_or_default().to_owned();
         let mut own = links.sends.clone();
         own.sort_by_key(|(index, ..)| *index);
         let mut list = Vec::new();
+        let mut places = HashMap::new();
+        let mut gone = Vec::new();
         for (index, level, pre) in own {
-            match sends.get(&(id, index)) {
+            let link = PartLink { part: id, link: LinkKind::Send(index) };
+            match routes.get(&link) {
                 Some(target) => {
                     let mut send = json!({ "target": target, "level": level });
                     if pre {
                         send["pre"] = json!(true);
                     }
+                    places.insert(index, list.len());
                     list.push(send);
                 }
-                None => problems.push(format!("{name}: the send #s{} goes to no part: it is left out", index + 1)),
+                None if *keeps_all || loops.contains_key(&link) => gone.push(KeptSend { index, level, pre, to: loops.get(&link).copied() }),
+                None if links.since.is_none() => problems.push(format!("{name}: the send #s{} goes to no part: it is left out", index + 1)),
+                None => {}
             }
         }
-        let output = outputs.get(&id).copied().or_else(|| default_output(records, place, id));
+        let lane_wires = move_lane_wires(records[*at], &places);
+        let default = default_output(records, place, id);
+        let link = PartLink { part: id, link: LinkKind::Output };
+        let output = routes.get(&link).copied();
+        let kept = ends.parts.entry(id).or_default();
+        kept.lane_wires = lane_wires.into_iter().filter(|wire| gone.iter().any(|send| wire.is_into(send))).collect();
+        kept.sends = gone;
+        kept.output = output.filter(|to| kept.parent.is_some() && Some(*to) == default.or(root_id(records)));
+        kept.loop_output = loops.get(&link).copied();
+        let output = output.or(default);
         let record = &mut *records[*at];
         record["sends"] = Json::Array(list);
         record["output"] = output.map_or(Json::Null, |to| json!(to));
     }
+    ends.parts.retain(|_, links| !links.is_empty());
+}
+
+/// The id of the root part of the song: the last record is its master.
+fn root_id(records: &[&mut Json]) -> Option<Id> {
+    records.last().and_then(|master| master.get("id")).and_then(Json::as_u64)
+}
+
+/// Give the wire of each lane of `record` into a send the place that the
+/// send has in `places`, by its index in the file. Gives the wires into the
+/// other sends, which are not in the record any more.
+fn move_lane_wires(record: &mut Json, places: &HashMap<usize, usize>) -> Vec<KeptLaneWire> {
+    let Some(Json::Array(wires)) = record.get_mut(LANE_WIRES) else { return Vec::new() };
+    let mut gone = Vec::new();
+    let mut place = 0;
+    wires.retain_mut(|wire| {
+        let at = place;
+        place += 1;
+        let to = wire.get("to").and_then(Json::as_str).unwrap_or_default().to_owned();
+        let Some((index, key)) = to.split_once('.').and_then(|(word, key)| Some((send_index(word)?, key))) else { return true };
+        match places.get(&index) {
+            Some(now) => {
+                wire["to"] = json!(format!("{}.{key}", made_word(Made::Send(*now))));
+                true
+            }
+            None => {
+                gone.extend(wire.get("lane").and_then(Json::as_u64).map(|lane| KeptLaneWire { place: at, lane, to }));
+                false
+            }
+        }
+    });
+    gone
 }
 
 /// Give the part record `record` the VCAs `vcas` over its head, and its
@@ -719,10 +965,14 @@ fn put_links(record: &mut Json, vcas: &[Id], keys: &[(usize, Id)], outs: &[(usiz
 fn default_output(records: &[&mut Json], place: &HashMap<Id, usize>, id: Id) -> Option<Id> {
     let record = |part: Id| place.get(&part).map(|at| &*records[*at]);
     let parent_of = |part: Id| record(part).and_then(|r| r.get("parent")).and_then(Json::as_u64);
-    let marked = |part: Id, key: &str| record(part).and_then(|r| r.pointer(&format!("/meta/{key}"))).and_then(Json::as_bool) == Some(true);
     let root = Id::MAX;
-    let takes_children = |part: Id| !marked(part, "vca") && !marked(part, "folder");
+    let takes_children = |part: Id| !is_marked(records, place, part, "vca") && !is_marked(records, place, part, "folder");
     Some(default_feed(id, records.len(), parent_of, takes_children, root)).filter(|to| *to != root)
+}
+
+/// Whether the record of the part `part` has the role `role`.
+fn is_marked(records: &[&mut Json], place: &HashMap<Id, usize>, part: Id, role: &str) -> bool {
+    place.get(&part).and_then(|at| records[*at].pointer(&format!("/meta/{role}"))).and_then(Json::as_bool) == Some(true)
 }
 
 /// Whether a switch of a chain file is on: the word `on`, as

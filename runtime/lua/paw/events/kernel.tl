@@ -245,6 +245,8 @@ local record kernel
    --- undo history and its folder are as they were in each case. `missing`
    --- holds the files that the copy still names outside its folder, because
    --- they are not there: a copy with missing files is not complete.
+   --- `left_out` names the parts that the copy does not hold, because the
+   --- project was opened without them.
    record PackEnded is Payload
       --- The destination folder.
       path: string
@@ -254,6 +256,7 @@ local record kernel
       files: integer
       bytes: integer
       missing: {string}
+      left_out: {string}
    end
 
    --- A safety copy that could not be written: its file, and why. The copies

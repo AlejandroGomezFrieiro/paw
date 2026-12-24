@@ -272,7 +272,7 @@ fn a_vca_over_a_part_from_outside_is_kept_by_the_file_of_the_vca() {
     assert_eq!(read.problems, Vec::<String>::new());
     let (mut rhythm, mut t2) = (json!({ "id": 5, "name": "Rhythm", "meta": { "vca": true } }), json!({ "id": 12, "name": "T2" }));
     let mut problems = Vec::new();
-    super::settle(&mut [&mut rhythm, &mut t2], vec![(0, read.links)], &mut problems);
+    super::settle(&mut [&mut rhythm, &mut t2], vec![(0, read.links)], super::Missing::default(), &mut problems);
     assert_eq!(t2["meta"]["vcas"], json!([5]), "T2 is under the VCA");
     assert_eq!(problems, ["Rhythm: a wire to @\"Nobody#9.gain\" names no part of the project: it stays in the file and plays nothing"]);
     assert_eq!(rhythm["unresolved"], json!(["#5 -> @\"Nobody#9.gain\""]), "the record keeps the line");

@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::history::StateId;
-use crate::session::folder::{self, BrokenPart, ChangedOutside, CommitScope, Committed, Layout, LeftOut, PROJECT_FILE, SaveFolder};
+use crate::session::folder::{self, BrokenPart, ChangedOutside, CommitScope, Committed, Layout, LeftOut, LeftOutParts, PROJECT_FILE, SaveFolder};
+use crate::media::MediaTable;
 use crate::model::PartLane;
 use crate::session::opened::Known;
 use crate::session::project_files::{DiskFiles, MemoryFiles};
@@ -73,14 +74,21 @@ impl Session {
         let transport = serde_json::to_value(&self.transport)?;
         let left_out = self.left_out_at(&dir, self.doc.undo.history.current());
         let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home).with_left_out(&left_out))?;
-        self.add_media_file(&mut layout, &dir);
+        self.add_media_file(&mut layout, &dir, &left_out);
         Ok(Some((dir, layout)))
     }
 
     /// Put `media.json` into the files of the folder `dir`, when the project
-    /// uses any file.
-    fn add_media_file(&mut self, layout: &mut Layout, dir: &Path) {
-        let media = self.media_for_folder(dir);
+    /// uses any file. While a part is left out, the file keeps the record of
+    /// each file that it has: the part can use it.
+    fn add_media_file(&mut self, layout: &mut Layout, dir: &Path, left_out: &LeftOutParts) {
+        let mut media = self.media_for_folder(dir);
+        if left_out.misses_parts()
+            && let Ok(bytes) = std::fs::read(dir.join(folder::MEDIA_FILE))
+            && let Ok(before) = MediaTable::from_json(&bytes)
+        {
+            media.add_missing(before);
+        }
         if !media.is_empty() {
             layout.files.insert(folder::MEDIA_FILE.into(), media.to_json());
         }
@@ -121,7 +129,7 @@ impl Session {
             return Ok(changed.into_iter().map(|path| ChangedFile { path, save: ChangedFate::Leave }).collect());
         };
         let left_out = self.left_out_at(&dir, self.doc.undo.history.current());
-        let known = self.opened.known.of(&dir, &self.doc.project, &left_out);
+        let known = self.opened.known.of(&dir, &self.doc.project, &left_out, &layout);
         let fate = |path: &PathBuf| {
             if layout.files.contains_key(path) {
                 ChangedFate::Write
@@ -253,22 +261,50 @@ impl Session {
     /// New things take ids far above those of the project and of the files
     /// of these parts: a file that is cut short does not show each id that
     /// it had.
-    pub(in crate::session) fn leave_out(&mut self, dir: &Path, left_out: Vec<LeftOut>) {
+    pub(in crate::session) fn leave_out(&mut self, dir: &Path, mut left_out: LeftOutParts) {
         const UNSEEN_IDS: u64 = 1_000_000;
-        if let Some(last) = left_out.iter().map(|part| part.last_id).max() {
+        if let Some(last) = left_out.list.iter().map(|part| part.last_id).max() {
             self.doc.next_id = self.doc.next_id.max(last) + UNSEEN_IDS;
         }
-        self.doc.warnings.extend(left_out.iter().map(LeftOut::warning));
-        self.opened.known.leave_out(dir, left_out);
+        self.doc.warnings.extend(left_out.list.iter().map(LeftOut::warning));
+        left_out.kept.give_links(&self.doc.project);
+        self.opened.known.leave_out(dir, left_out, self.doc.undo.history.current());
     }
 
     /// The parts of the folder `dir` that the project does not have in the
-    /// undo state `state`, because they could not be read.
-    pub(in crate::session) fn left_out_at(&self, dir: &Path, state: StateId) -> Vec<LeftOut> {
+    /// undo state `state`, because they could not be read: those of the last
+    /// read before it. The history can forget the state of a read, and then
+    /// the last such read counts.
+    pub(in crate::session) fn left_out_at(&self, dir: &Path, state: StateId) -> Arc<LeftOutParts> {
         let history = &self.doc.undo.history;
-        let before = |state: &StateId| history.get(*state).and_then(|state| state.parent);
-        let is_back = |part: &LeftOut| std::iter::successors(Some(state), before).any(|state| part.back.contains(&state));
-        self.opened.known.left_out(dir).iter().filter(|part| !is_back(part)).cloned().collect()
+        let reads = self.opened.known.left_out(dir);
+        if reads.is_empty() {
+            return Arc::default();
+        }
+        let of_state = |state: StateId| reads.iter().rev().find(|(read, _)| *read == state);
+        std::iter::successors(Some(state), |state| history.get(*state).and_then(|state| state.parent))
+            .find_map(of_state)
+            .or_else(|| reads.iter().rev().find(|(read, _)| history.get(*read).is_none()))
+            .or_else(|| reads.first())
+            .map(|(_, left_out)| Arc::clone(left_out))
+            .unwrap_or_default()
+    }
+
+    /// The parts of the open project that are left out now, because their
+    /// files cannot be read. A save keeps their files.
+    pub(crate) fn project_left_out(&self) -> Vec<LeftOut> {
+        self.left_out_now().list.clone()
+    }
+
+    /// The words for each route of the files that the open project is
+    /// without because it makes a loop. A save keeps the route in the files.
+    pub(crate) fn project_routes_left_out(&self) -> Vec<String> {
+        self.left_out_now().routes(&self.doc.project)
+    }
+
+    fn left_out_now(&self) -> Arc<LeftOutParts> {
+        let dir = self.opened.path.as_deref().filter(|file| file.file_name().is_some_and(|name| name == PROJECT_FILE)).map(folder::dir_of);
+        dir.map(|dir| self.left_out_at(&dir, self.doc.undo.history.current())).unwrap_or_default()
     }
 
     /// Leave out the parts of the project folder at `file` that cannot be
@@ -279,8 +315,7 @@ impl Session {
         if file.file_name().is_none_or(|name| name != PROJECT_FILE) {
             return;
         }
-        let mut left_out = self.project_broken_parts(file);
-        left_out.retain(|broken| !self.doc.project.song_parts().any(|part| broken.is_older_copy(part)));
+        let left_out = self.unreadable_parts(file).without_parts_of(&self.doc.project);
         self.leave_out(&folder::dir_of(file), left_out);
     }
 
@@ -288,7 +323,11 @@ impl Session {
     /// read, when the rest of the project opens without them. Empty when
     /// each part reads, and when something else stops the open.
     pub(crate) fn project_broken_parts(&self, path: &Path) -> Vec<LeftOut> {
-        let Ok(file) = std::path::absolute(folder::project_file(path)) else { return Vec::new() };
+        self.unreadable_parts(path).list
+    }
+
+    fn unreadable_parts(&self, path: &Path) -> LeftOutParts {
+        let Ok(file) = std::path::absolute(folder::project_file(path)) else { return LeftOutParts::default() };
         folder::read_with(&DiskFiles, &self.places.home, &folder::dir_of(&file), &file, BrokenPart::LeaveOut)
             .ok()
             .and_then(|read| read.project.validate().is_ok().then_some(read.left_out))
@@ -360,8 +399,8 @@ impl Session {
         let transport = serde_json::to_value(&self.transport)?;
         let left_out = self.left_out_at(&dir, self.doc.undo.history.current());
         let mut layout = folder::layout(&project, &transport, self.opened.screen.as_ref(), &SaveFolder::on_disk(&dir, &self.places.home).with_left_out(&left_out))?;
-        self.add_media_file(&mut layout, &dir);
-        let known = self.opened.known.of(&dir, &self.doc.project, &left_out);
+        self.add_media_file(&mut layout, &dir, &left_out);
+        let known = self.opened.known.of(&dir, &self.doc.project, &left_out, &layout);
         let scope = CommitScope { only, known: Some(&known), outside };
         let done = folder::commit(&dir, &layout, scope, self.files_watch.own())?;
         let kept = layout.files.iter().filter(|(rel, _)| only.is_none_or(|only| only.contains(*rel)));
@@ -413,8 +452,9 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{Lane, LaneBase, Send, SendParam, Target};
     use crate::session::loading::OpenOpts;
-    use crate::session::{PartOpts, WireEnd};
+    use crate::session::{ClipOpts, DeviceOpts, NestOpts, PartOpts, WireEnd};
     use paw_engine::Registry;
     use paw_engine::backend::BackendChoice;
 
@@ -597,6 +637,561 @@ mod tests {
 
         std::fs::write(song.join("project.toml"), "name = ").unwrap();
         assert_eq!(session.project_broken_parts(&song), []);
+    }
+
+    /// The parts of [`linked_song`].
+    #[derive(Clone, Copy)]
+    struct Parts {
+        bass: Id,
+        strings: Id,
+        cellos: Id,
+        drums: Id,
+        hall: Id,
+    }
+
+    /// A linked clip named `name` on the part `id`, from the beat `start`.
+    fn add_link(session: &mut Session, id: Id, name: &str, start: f64) -> Id {
+        let clip = session.clip_add(id, ClipOpts { name: Some(name.into()), start, length: Some(4.0), ..ClipOpts::default() }).unwrap();
+        session.doc.clip_link(clip).unwrap();
+        clip
+    }
+
+    /// A saved song where the parts name each other in each way that a file
+    /// has: Cellos and Violas in the group Strings, sends in both
+    /// directions with a lane on one of them, a side-chain, an output pair,
+    /// and linked notes and a subproject that only Cellos uses.
+    fn linked_song(dir: &Path) -> (PathBuf, Parts) {
+        let song = dir.join("song");
+        let mut session = null_session();
+        let [bass, strings, cellos, violas, drums, hall] = ["Bass", "Strings", "Cellos", "Violas", "Drums", "Hall"].map(|name| add(&mut session, name));
+        let gate = session.device_add(hall, "gate", DeviceOpts::default()).unwrap();
+        let synth = session.device_add(drums, "synth", DeviceOpts::default()).unwrap();
+        let lane = session.doc.new_id();
+        session
+            .doc
+            .edit(|p| {
+                for child in [cellos, violas] {
+                    p.part_mut(child).unwrap().parent = Some(strings);
+                    p.set_output(child, Some(strings));
+                }
+                let send = |target, level, pre| Send { target, level, pre };
+                p.set_sends(bass, &[send(hall, -3.0, false), send(cellos, -9.0, true), send(strings, -12.0, false), send(drums, 0.0, false)]);
+                p.set_sends(cellos, &[send(violas, -6.0, false), send(hall, -20.0, false)]);
+                p.device_mut(gate).unwrap().sidechain = Some(cellos);
+                p.device_mut(synth).unwrap().outputs.insert(2, cellos);
+                for (at, points) in [(1, vec![(0.0, -30.0), (4.0, 0.0)]), (3, vec![(0.0, -6.0), (2.0, 0.0)])] {
+                    let node = p.part(bass).unwrap().send_nodes().nth(at).unwrap().0;
+                    let id = lane + at as Id * 1000;
+                    p.part_mut(bass).unwrap().add_lane(Lane { points, ..Lane::new(id, LaneBase::Curve) }, &Target::Send { node, param: SendParam::Level });
+                }
+                Ok(())
+            })
+            .unwrap();
+        session.clip_add(drums, ClipOpts { start: 16.0, length: Some(4.0), ..ClipOpts::default() }).unwrap();
+        add_link(&mut session, cellos, "riff", 0.0);
+        let nest = session.doc.nest_add(NestOpts { name: Some("Coda".into()), length: Some(4.0), ..NestOpts::default() }).unwrap();
+        session.clip_add(cellos, ClipOpts { nest: Some(nest), start: 8.0, ..ClipOpts::default() }).unwrap();
+        session.project_save(Some(&song), Default::default()).unwrap();
+        (song, Parts { bass, strings, cellos, drums, hall })
+    }
+
+    /// The files of the song but for those that went to `unused/` and the
+    /// backup of `project.toml`.
+    fn song_files(song: &Path) -> BTreeMap<PathBuf, String> {
+        files_under(song)
+            .into_iter()
+            .map(|(file, bytes)| (file.strip_prefix(song).unwrap().to_path_buf(), String::from_utf8_lossy(&bytes).into_owned()))
+            .filter(|(file, _)| !file.starts_with("unused") && file != Path::new("project.toml.bak"))
+            .collect()
+    }
+
+    fn open(song: &Path) -> Session {
+        let mut session = null_session();
+        session.project_load(song).unwrap();
+        session
+    }
+
+    fn save(session: &mut Session) {
+        session.checkpoint();
+        session.project_save(None, Default::default()).unwrap();
+    }
+
+    fn rename(session: &mut Session, id: Id, name: &str) {
+        session.doc.edit(|p| { p.part_mut(id).unwrap().name = name.into(); Ok(()) }).unwrap();
+    }
+
+    /// The part `name` that is not the part `id`.
+    fn other(session: &Session, name: &str, id: Id) -> Id {
+        session.doc.project.song_parts().find(|part| part.name == name && part.id() != id).unwrap().id()
+    }
+
+    /// Without a part, or a group, or both, the user changes the song and
+    /// saves it. Then the files are put right, and the user takes the
+    /// change back: each file of the song is as it was at the start.
+    #[test]
+    fn a_song_saved_without_parts_has_each_link_to_them_when_they_are_back() {
+        type Edit = fn(&mut Session, Parts);
+        let edits: [(&str, Edit, Edit); 7] = [
+            ("nothing", |_, _| {}, |_, _| {}),
+            ("a volume", |s, p| {
+                s.doc.edit(|project| { project.part_mut(p.drums).unwrap().set_volume(-7.0); Ok(()) }).unwrap();
+            }, |s, p| {
+                s.doc.edit(|project| { project.part_mut(p.drums).unwrap().set_volume(0.0); Ok(()) }).unwrap();
+            }),
+            ("another name", |s, p| rename(s, p.bass, "Low"), |s, p| rename(s, p.bass, "Bass")),
+            ("a new part with the name of the part", |s, _| { add(s, "Cellos"); }, |s, p| {
+                let new = other(s, "Cellos", p.cellos);
+                s.doc.part_remove(new).unwrap();
+            }),
+            ("a new part with the name of a part that is there", |s, _| { add(s, "Bass"); }, |s, p| {
+                let new = other(s, "Bass", p.bass);
+                s.doc.part_remove(new).unwrap();
+            }),
+            ("another send before the kept one", |s, p| {
+                s.doc.edit(|project| {
+                    let mut sends = project.sends(p.bass);
+                    sends.push(Send { target: p.hall, level: -1.0, pre: false });
+                    project.set_sends(p.bass, &sends);
+                    Ok(())
+                }).unwrap();
+            }, |s, p| {
+                s.doc.edit(|project| {
+                    let mut sends = project.sends(p.bass);
+                    sends.pop();
+                    project.set_sends(p.bass, &sends);
+                    Ok(())
+                }).unwrap();
+            }),
+            ("a link with the name of the link of the part", |s, p| { add_link(s, p.drums, "riff", 0.0); }, |s, p| {
+                let linked: Vec<Id> = s.doc.project.part(p.drums).unwrap().clips.iter().filter(|clip| clip.link.is_some()).map(|clip| clip.id).collect();
+                linked.into_iter().for_each(|clip| s.doc.clip_remove(clip).unwrap());
+            }),
+        ];
+        for broken in [&["Cellos"][..], &["Strings"], &["Bass"], &["Bass", "Cellos"], &["Strings", "Cellos"]] {
+            for file in ["part.json", "devices.chain"] {
+                for (what, edit, back) in &edits {
+                    let what = format!("{what}, without {broken:?} ({file})");
+                    if broken.contains(&"Bass") && (what.contains("name") || what.contains("send")) {
+                        continue;
+                    }
+                    let dir = tempfile::tempdir().unwrap();
+                    let (song, parts) = linked_song(dir.path());
+                    let before = song_files(&song);
+                    let files: Vec<PathBuf> = broken.iter().map(|name| song.join("parts").join(name).join(file)).collect();
+                    let whole: Vec<Vec<u8>> = files.iter().map(|file| std::fs::read(file).unwrap()).collect();
+                    files.iter().zip(&whole).for_each(|(file, whole)| std::fs::write(file, &whole[..whole.len() / 2]).unwrap());
+
+                    let mut session = open_without(&song);
+                    assert_eq!(session.doc.warnings.len(), broken.len(), "{what}: {:?}", session.doc.warnings);
+                    edit(&mut session, parts);
+                    save(&mut session);
+                    let mut session = open_without(&song);
+                    save(&mut session);
+                    files.iter().zip(&whole).for_each(|(file, whole)| std::fs::write(file, whole).unwrap());
+
+                    let mut again = open(&song);
+                    assert_eq!(again.doc.warnings, Vec::<String>::new(), "{what}");
+                    back(&mut again, parts);
+                    save(&mut again);
+                    for (file, text) in &before {
+                        assert_eq!(song_files(&song).get(file), Some(text), "{what}: {}", file.display());
+                    }
+                    assert_eq!(song_files(&song).keys().collect::<Vec<_>>(), before.keys().collect::<Vec<_>>(), "{what}");
+                }
+            }
+        }
+    }
+
+    /// Bass sends to Cellos and Cellos to Violas, and both files of one end
+    /// are broken. The user deletes a part at the other end of a kept link:
+    /// the link goes with it, and the rest comes back with no problem.
+    #[test]
+    fn a_kept_link_goes_with_the_part_at_its_other_end() {
+        for deleted in ["Bass", "Violas", "Strings", "Hall", "Drums"] {
+            let dir = tempfile::tempdir().unwrap();
+            let (song, parts) = linked_song(dir.path());
+            let file = song.join("parts/Cellos/part.json");
+            let whole = std::fs::read(&file).unwrap();
+            std::fs::write(&file, "{").unwrap();
+            let mut session = open_without(&song);
+            let id = other(&session, deleted, 0);
+            session.doc.part_remove(id).unwrap();
+            save(&mut session);
+
+            std::fs::write(&file, &whole).unwrap();
+            let again = open(&song);
+            assert_eq!(again.doc.warnings, Vec::<String>::new(), "{deleted}");
+            let project = &again.doc.project;
+            let to_cellos = project.sends(parts.bass).iter().filter(|send| send.target == parts.cellos).count();
+            assert_eq!(to_cellos, usize::from(deleted != "Bass"), "{deleted}: the send of Bass");
+            let targets: Vec<&str> = project.sends(parts.cellos).iter().map(|send| project.part(send.target).unwrap().name.as_str()).collect();
+            let left: Vec<&str> = ["Violas", "Hall"].into_iter().filter(|name| *name != deleted).collect();
+            assert_eq!(targets, left, "{deleted}: the sends of Cellos");
+            let group = project.part(parts.cellos).unwrap().parent;
+            assert_eq!(group, (deleted != "Strings").then_some(parts.strings), "{deleted}: the group of Cellos");
+        }
+    }
+
+    /// The user renames a part that Cellos names, and Cellos comes back.
+    /// Then a save of one window writes some files: the next open finds each
+    /// link.
+    #[test]
+    fn a_save_of_some_files_keeps_the_links_of_a_part_that_is_back() {
+        for only in ["project.toml", "parts/Cellos/devices.chain", "parts/Drums/devices.chain"] {
+            let dir = tempfile::tempdir().unwrap();
+            let (song, parts) = linked_song(dir.path());
+            let file = song.join("parts/Cellos/part.json");
+            let whole = std::fs::read(&file).unwrap();
+            std::fs::write(&file, "{").unwrap();
+            let mut session = open_without(&song);
+            rename(&mut session, parts.bass, "Low");
+            save(&mut session);
+            std::fs::write(&file, &whole).unwrap();
+            open(&song).project_save_files(&[only.into()], ChangedOutside::Refuse).unwrap();
+            let again = open(&song);
+            assert_eq!(again.doc.warnings, Vec::<String>::new(), "{only}");
+            let targets: Vec<Id> = again.doc.project.sends(parts.bass).iter().map(|send| send.target).collect();
+            assert_eq!(targets, [parts.hall, parts.cellos, parts.strings, parts.drums], "{only}");
+        }
+    }
+
+    fn send(session: &mut Session, from: Id, to: Id, level: f64) {
+        session.doc.edit(|p| {
+            let mut sends = p.sends(from);
+            sends.push(Send { target: to, level, pre: false });
+            p.set_sends(from, &sends);
+            Ok(())
+        }).unwrap();
+    }
+
+    /// The targets and the levels of the sends of `id`.
+    fn sends(session: &Session, id: Id) -> Vec<(Id, f64)> {
+        session.doc.project.sends(id).iter().map(|send| (send.target, send.level)).collect()
+    }
+
+    /// Cellos sends to Violas. While Cellos is out, the user sends Violas to
+    /// Bass, which sends to Cellos: the send of Bass and its automation are
+    /// left out when Cellos is back, by each open, and a save keeps them, of
+    /// all files or of some. The rest of the song opens. The send is back when
+    /// the user takes the new route out.
+    #[test]
+    fn a_route_that_makes_a_loop_with_a_newer_one_waits_in_the_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, parts) = linked_song(dir.path());
+        let file = song.join("parts/Cellos/part.json");
+        let whole = std::fs::read(&file).unwrap();
+        std::fs::write(&file, "{").unwrap();
+        let mut session = open_without(&song);
+        let violas = other(&session, "Violas", 0);
+        send(&mut session, violas, parts.bass, -1.0);
+        save(&mut session);
+        std::fs::write(&file, &whole).unwrap();
+
+        let said = "the send from Bass to Cellos is left out, because it makes a loop: Bass > Cellos > Violas > Bass. The files keep it. To have it back, remove another route of the loop, type `:w`, then `:e!`";
+        let left = [(parts.hall, -3.0), (parts.strings, -12.0), (parts.drums, 0.0)];
+        open(&song).project_save_files(&["parts/Drums/devices.chain".into()], ChangedOutside::Refuse).unwrap();
+        for time in ["after a save of some files", "after a save"] {
+            let mut again = open(&song);
+            assert_eq!(again.doc.warnings, [said], "{time}");
+            assert_eq!(again.project_routes_left_out(), [said], "{time}");
+            assert_eq!(sends(&again, parts.bass), left, "{time}");
+            assert_eq!(sends(&again, violas), [(parts.bass, -1.0)], "{time}: the newer route");
+            again.project_reload().unwrap();
+            assert!(again.project_backup(&dir.path().join("copy.json"), &RecoveryNote::default()).is_ok());
+            save(&mut again);
+        }
+        let mut copy = null_session();
+        copy.project_recover(&dir.path().join("copy.json"), Some(&song.join(PROJECT_FILE))).unwrap();
+        copy.project_save(None, ChangedOutside::WriteOver).unwrap();
+
+        let mut again = open(&song);
+        again.doc.edit(|p| { p.set_sends(violas, &[]); Ok(()) }).unwrap();
+        save(&mut again);
+        assert_eq!(again.project_routes_left_out(), [said], "until the project is read again");
+        let again = open(&song);
+        assert_eq!(again.doc.warnings, Vec::<String>::new());
+        assert_eq!(again.project_routes_left_out(), Vec::<String>::new());
+        assert_eq!(sends(&again, parts.bass), [(parts.hall, -3.0), (parts.cellos, -9.0), (parts.strings, -12.0), (parts.drums, 0.0)]);
+        assert_eq!(again.doc.project.part(parts.bass).unwrap().curve_lanes().count(), 2, "with its automation");
+    }
+
+    /// A person writes the wire of an output into a file, and it makes a
+    /// loop. Each open leaves out the same route, before and after a save.
+    #[test]
+    fn a_loop_from_an_edit_of_the_files_opens_without_one_route() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, parts) = linked_song(dir.path());
+        let mut session = open(&song);
+        session.doc.edit(|p| { p.set_sends(parts.bass, &[]); Ok(()) }).unwrap();
+        save(&mut session);
+        for (to, id, from) in [("Bass", parts.bass, "Hall"), ("Hall", parts.hall, "Bass")] {
+            let file = song.join("parts").join(to).join("devices.chain");
+            let text = std::fs::read_to_string(&file).unwrap();
+            std::fs::write(&file, format!("{text}@\"{from}\" -> #{id}\n")).unwrap();
+        }
+        for time in 1..=3 {
+            let mut again = open(&song);
+            let project = &again.doc.project;
+            assert_eq!((project.output(parts.bass), project.output(parts.hall)), (None, Some(parts.bass)), "open {time}");
+            assert!(again.doc.warnings[0].starts_with("the output from Bass to Hall is left out, because it makes a loop: Bass > Hall > Bass."), "{:?}", again.doc.warnings);
+            assert_eq!(again.doc.warnings.len(), 1);
+            save(&mut again);
+        }
+    }
+
+    /// Bass sends to Choir, a part from outside, and Bus plays into Bass. A
+    /// person writes a wire from Choir into the file of Bus. The project does
+    /// not take a route of Choir, so there is no loop, and the send stays.
+    #[test]
+    fn a_wire_from_an_outside_part_makes_no_loop() {
+        let dir = tempfile::tempdir().unwrap();
+        let (library, song) = (dir.path().join("library"), dir.path().join("song"));
+        let mut session = null_session();
+        add(&mut session, "Choir");
+        session.project_save(Some(&library), Default::default()).unwrap();
+        let mut session = null_session();
+        let [bass, bus] = ["Bass", "Bus"].map(|name| add(&mut session, name));
+        let choir = session.part_import_folder(&library.join("parts/Choir"), None).unwrap();
+        send(&mut session, bass, choir, -7.0);
+        session.doc.edit(|p| { p.set_output(bus, Some(bass)); Ok(()) }).unwrap();
+        session.project_save(Some(&song), Default::default()).unwrap();
+        let file = song.join("parts/Bus/devices.chain");
+        let text = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(&file, format!("{text}@\"Choir\" -> #{bus}\n")).unwrap();
+        for time in 1..=2 {
+            let mut again = open(&song);
+            assert_eq!(again.doc.warnings, Vec::<String>::new(), "open {time}");
+            assert_eq!((sends(&again, bass), again.doc.project.output(bus)), (vec![(choir, -7.0)], Some(bass)), "open {time}");
+            save(&mut again);
+        }
+    }
+
+    /// Bass sends to Strings and is out. The user makes a folder of Strings:
+    /// the wire has no place when Bass is back, and the message names it.
+    #[test]
+    fn a_route_into_a_part_that_became_a_folder_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let song = dir.path().join("song");
+        let mut session = null_session();
+        let [bass, strings] = ["Bass", "Strings"].map(|name| add(&mut session, name));
+        send(&mut session, bass, strings, -3.0);
+        session.project_save(Some(&song), Default::default()).unwrap();
+        let file = song.join("parts/Bass/part.json");
+        let whole = std::fs::read(&file).unwrap();
+        std::fs::write(&file, "{").unwrap();
+        let mut session = open_without(&song);
+        session.doc.node_set(strings, serde_json::from_value(json!({ "role": "folder" })).unwrap()).unwrap();
+        save(&mut session);
+        std::fs::write(&file, &whole).unwrap();
+        let again = open(&song);
+        let said = format!("the wire @\"Bass#s1\" -> #{strings} goes into a folder, which takes no sound. Send the sound to a part in the folder or to a group: it is left out");
+        assert!(again.doc.warnings[0].ends_with(&said), "{:?}", again.doc.warnings);
+        assert_eq!(sends(&again, bass), []);
+    }
+
+    /// Bass plays into Cellos. While Cellos is out, the user puts Bass into
+    /// the group Strings: Bass stays there when Cellos is back.
+    #[test]
+    fn a_part_that_moved_to_a_group_does_not_go_back_to_its_old_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, parts) = linked_song(dir.path());
+        let mut session = open(&song);
+        session.doc.edit(|p| { p.set_sends(parts.bass, &[]); p.set_output(parts.bass, Some(parts.cellos)); Ok(()) }).unwrap();
+        save(&mut session);
+        let file = song.join("parts/Cellos/part.json");
+        let whole = std::fs::read(&file).unwrap();
+        std::fs::write(&file, "{").unwrap();
+        let mut session = open_without(&song);
+        session.doc.edit(|p| { p.part_mut(parts.bass).unwrap().parent = Some(parts.strings); Ok(()) }).unwrap();
+        save(&mut session);
+        std::fs::write(&file, &whole).unwrap();
+        let again = open(&song);
+        assert_eq!(again.doc.project.output(parts.bass), Some(parts.strings));
+        assert_eq!(again.doc.warnings, Vec::<String>::new());
+    }
+
+    /// Hall is in the group Cellos, and Cellos in Strings. While Cellos is out,
+    /// the user sends Strings to Hall. The groups make a loop with that send, so
+    /// a group from before goes, and not the send.
+    #[test]
+    fn a_new_send_stays_when_the_groups_of_a_part_that_comes_back_make_a_loop_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, parts) = linked_song(dir.path());
+        let mut session = open(&song);
+        session.doc.edit(|p| {
+            p.set_sends(parts.cellos, &[]);
+            p.part_mut(parts.hall).unwrap().parent = Some(parts.cellos);
+            p.device_mut(p.part(parts.hall).unwrap().devices()[0].id).unwrap().sidechain = None;
+            Ok(())
+        }).unwrap();
+        save(&mut session);
+        let file = song.join("parts/Cellos/part.json");
+        let whole = std::fs::read(&file).unwrap();
+        std::fs::write(&file, "{").unwrap();
+        let mut session = open_without(&song);
+        send(&mut session, parts.strings, parts.hall, -1.0);
+        save(&mut session);
+        std::fs::write(&file, &whole).unwrap();
+        for time in ["the return", "the next open"] {
+            let mut again = open(&song);
+            assert_eq!(sends(&again, parts.strings), [(parts.hall, -1.0)], "{time}");
+            assert_eq!(again.doc.warnings.len(), 1, "{time}: {:?}", again.doc.warnings);
+            assert!(again.doc.warnings[0].starts_with("Cellos is not in the group Strings, because it makes a loop: Cellos > Strings > Hall > Cellos."), "{time}: {:?}", again.doc.warnings);
+            save(&mut again);
+        }
+    }
+
+    /// The side-chain of Hall comes from Cellos. Hall and Violas are out, and
+    /// the user makes a new Cellos in place of the old one. Hall comes back
+    /// before Violas: its side-chain is not from the new part.
+    #[test]
+    fn a_link_to_a_deleted_part_does_not_go_to_a_new_part_with_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, parts) = linked_song(dir.path());
+        let files = ["Hall", "Violas"].map(|name| song.join("parts").join(name).join("part.json"));
+        let whole = files.clone().map(|file| std::fs::read(file).unwrap());
+        files.iter().for_each(|file| std::fs::write(file, "{").unwrap());
+        let mut session = open_without(&song);
+        session.doc.part_remove(parts.cellos).unwrap();
+        add(&mut session, "Cellos");
+        save(&mut session);
+        for (file, whole) in files.iter().zip(whole) {
+            std::fs::write(file, whole).unwrap();
+            let mut session = open_without(&song);
+            assert_eq!(session.doc.project.part(parts.hall).unwrap().devices()[0].sidechain, None, "{}", file.display());
+            save(&mut session);
+        }
+        assert_eq!(open(&song).doc.warnings, Vec::<String>::new());
+    }
+
+    /// The user deletes the clips of two subprojects while Cellos is out: both
+    /// go to `unused/`. Cellos plays one of them, which comes back with it.
+    #[test]
+    fn a_deleted_subproject_comes_back_only_with_a_part_that_plays_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, parts) = linked_song(dir.path());
+        let mut session = open(&song);
+        let coda = *session.doc.project.nests.keys().next().unwrap();
+        let verse = session.doc.nest_add(NestOpts { name: Some("Verse".into()), length: Some(4.0), ..NestOpts::default() }).unwrap();
+        let clips = [(coda, 32.0), (verse, 40.0)].map(|(nest, start)| session.clip_add(parts.drums, ClipOpts { nest: Some(nest), start, ..ClipOpts::default() }).unwrap());
+        save(&mut session);
+        let file = song.join("parts/Cellos/part.json");
+        let whole = std::fs::read(&file).unwrap();
+        std::fs::write(&file, "{").unwrap();
+
+        let mut session = open_without(&song);
+        clips.into_iter().for_each(|clip| session.doc.clip_remove(clip).unwrap());
+        save(&mut session);
+        let mut session = open_without(&song);
+        save(&mut session);
+        let there = |folder: &str| ["Coda", "Verse"].map(|name| song.join(folder).join(name).join("nest.toml").exists());
+        assert_eq!((there("nests"), there("unused/nests")), ([false; 2], [true; 2]));
+
+        std::fs::write(&file, &whole).unwrap();
+        for time in ["the return", "the next open"] {
+            let mut again = open(&song);
+            assert_eq!(again.doc.warnings, Vec::<String>::new(), "{time}");
+            assert_eq!(again.doc.project.nests.keys().copied().collect::<Vec<_>>(), [coda], "{time}");
+            save(&mut again);
+            assert_eq!(there("nests"), [true, false], "{time}");
+        }
+    }
+
+    /// A part folder outside the song is not there for a time. The user
+    /// renames the parts that it is linked to: its file names none of them, and
+    /// each link comes back. A part that the user put into a group stays
+    /// there.
+    #[test]
+    fn the_links_of_a_part_from_outside_follow_the_new_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, parts) = linked_song(dir.path());
+        let (library, away) = (dir.path().join("library"), dir.path().join("away"));
+        let mut session = null_session();
+        add(&mut session, "Choir");
+        session.project_save(Some(&library), Default::default()).unwrap();
+        let mut session = open(&song);
+        let choir = session.part_import_folder(&library.join("parts/Choir"), None).unwrap();
+        send(&mut session, parts.bass, choir, -5.0);
+        session.doc.edit(|p| { p.set_output(parts.hall, Some(choir)); p.set_output(parts.drums, Some(choir)); Ok(()) }).unwrap();
+        save(&mut session);
+        std::fs::rename(&library, &away).unwrap();
+
+        let mut session = open_without(&song);
+        rename(&mut session, parts.bass, "Low");
+        rename(&mut session, parts.hall, "Room");
+        session.doc.edit(|p| { p.part_mut(parts.drums).unwrap().parent = Some(parts.strings); Ok(()) }).unwrap();
+        save(&mut session);
+        let mut session = open_without(&song);
+        save(&mut session);
+        std::fs::rename(&away, &library).unwrap();
+        let again = open(&song);
+        assert_eq!(again.doc.warnings, Vec::<String>::new());
+        assert_eq!(sends(&again, parts.bass).last(), Some(&(choir, -5.0)));
+        let project = &again.doc.project;
+        assert_eq!((project.output(parts.hall), project.output(parts.drums)), (Some(choir), Some(parts.strings)));
+    }
+
+    /// The links are kept in each state of the undo history, before and
+    /// after a save and a read that brings the part back.
+    #[test]
+    fn an_undo_over_a_save_keeps_the_links_of_the_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, parts) = linked_song(dir.path());
+        let before = song_files(&song);
+        let file = song.join("parts/Cellos/part.json");
+        let whole = std::fs::read(&file).unwrap();
+        std::fs::write(&file, "{").unwrap();
+        let mut session = open_without(&song);
+        add(&mut session, "Horns");
+        save(&mut session);
+        std::fs::write(&file, &whole).unwrap();
+        session.project_reload().unwrap();
+        assert_eq!(session.project_left_out(), []);
+        let levels = |session: &Session| session.doc.project.sends(parts.bass).iter().map(|send| send.level).collect::<Vec<_>>();
+        assert_eq!(levels(&session), [-3.0, -9.0, -12.0, 0.0], "after the read");
+        save(&mut session);
+        assert!(session.undo(), "the read");
+        assert_eq!(session.project_left_out().len(), 1);
+        assert!(session.undo(), "the new part");
+        save(&mut session);
+        assert_eq!(song_files(&song), before, "the state of the open");
+        assert!(session.redo() && session.redo());
+        assert_eq!(session.project_left_out(), []);
+        assert_eq!(levels(&session), [-3.0, -9.0, -12.0, 0.0]);
+    }
+
+    /// A save under another name is a song of its own: it opens with no
+    /// problem, and names nothing of the part.
+    #[test]
+    fn a_copy_under_another_name_has_no_trace_of_the_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, _) = linked_song(dir.path());
+        std::fs::write(song.join("parts/Cellos/part.json"), "{").unwrap();
+        let mut session = open_without(&song);
+        let copy = dir.path().join("copy");
+        session.project_save(Some(&copy), Default::default()).unwrap();
+        assert_eq!(session.project_left_out(), [], "the copy has each of its parts");
+        assert_eq!(open(&copy).doc.warnings, Vec::<String>::new());
+        let named: Vec<PathBuf> = song_files(&copy).into_iter().filter(|(_, text)| text.contains("Cellos")).map(|(file, _)| file).collect();
+        assert_eq!(named, Vec::<PathBuf>::new());
+    }
+
+    /// A safety copy has only the project. Its recovery reads the links from
+    /// the folder again.
+    #[test]
+    fn a_recovered_copy_keeps_the_links_of_the_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, _) = linked_song(dir.path());
+        let before = song_files(&song);
+        std::fs::write(song.join("parts/Cellos/part.json"), "{").unwrap();
+        let copy = dir.path().join("copy.json");
+        open_without(&song).project_backup(&copy, &RecoveryNote::default()).unwrap();
+        let mut session = null_session();
+        session.project_recover(&copy, Some(&song.join(PROJECT_FILE))).unwrap();
+        session.project_save(None, ChangedOutside::WriteOver).unwrap();
+        let mut after = song_files(&song);
+        after.insert("parts/Cellos/part.json".into(), before[Path::new("parts/Cellos/part.json")].clone());
+        assert_eq!(after, before);
     }
 
     fn files_under(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {

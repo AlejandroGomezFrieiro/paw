@@ -2,10 +2,11 @@
 //! how the next project opens, and the project put aside.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::folder::{LeftOut, Orphan};
+use super::folder::{Layout, LeftOutParts, Orphan};
 use super::project_files::{Contents, KnownFiles};
 use super::{Transport, loading, undo_file};
 use crate::history::{History, StateId};
@@ -43,9 +44,11 @@ pub(crate) struct Known {
     /// The files that the open found in the folders that paw manages and
     /// did not read, because no file of the project names them.
     orphans: Vec<Orphan>,
-    /// The parts of the song that the open left out, because it could not
-    /// read them.
-    left_out: Vec<LeftOut>,
+    /// The parts of the song that a read left out, because it could not
+    /// read them, and the links that make a loop: those of the open, then those of each read of the changed
+    /// files, with the undo state that the read made. They are true in the
+    /// states after it.
+    left_out: Vec<(StateId, Arc<LeftOutParts>)>,
     /// The folder of `left_out`, as `dir`: a recovered safety copy leaves
     /// parts out of a folder that the session did not open.
     left_out_of: PathBuf,
@@ -89,35 +92,31 @@ impl Known {
     }
 
     /// Keep `left_out` as the parts of the folder `dir` that the project
-    /// does not have, because they cannot be read.
-    pub(crate) fn leave_out(&mut self, dir: &Path, left_out: Vec<LeftOut>) {
+    /// does not have, because they cannot be read, from the undo state
+    /// `state` on.
+    pub(crate) fn leave_out(&mut self, dir: &Path, left_out: LeftOutParts, state: StateId) {
         self.left_out_of = same_folder(dir);
-        self.left_out = left_out;
+        self.left_out.clear();
+        if !left_out.is_empty() {
+            self.left_out.push((state, Arc::new(left_out)));
+        }
     }
 
     /// Take in a read of the changed files of the folder `dir`, which made
-    /// the undo state `state` and found `broken` still broken: the other
-    /// parts that were left out are back from that state on.
-    pub(crate) fn read_again(&mut self, dir: &Path, broken: &[LeftOut], state: StateId) {
-        if self.left_out_of != same_folder(dir) {
-            return;
-        }
-        for part in &mut self.left_out {
-            match broken.iter().find(|broken| broken.folder == part.folder) {
-                Some(broken) => {
-                    let back = std::mem::take(&mut part.back);
-                    *part = broken.clone();
-                    part.back = back;
-                }
-                None => part.back.push(state),
-            }
+    /// the undo state `state` and could not read `left_out`: the other parts
+    /// that were left out are back from that state on.
+    pub(crate) fn read_again(&mut self, dir: &Path, left_out: LeftOutParts, state: StateId) {
+        if self.left_out.is_empty() {
+            self.leave_out(dir, left_out, state);
+        } else if self.left_out_of == same_folder(dir) {
+            self.left_out.push((state, Arc::new(left_out)));
         }
     }
 
-    /// The parts of the folder `dir` that were left out, also those that
-    /// came back since ([`LeftOut::back`]): none for
-    /// another folder, where a save writes a copy without them.
-    pub(crate) fn left_out(&self, dir: &Path) -> &[LeftOut] {
+    /// The parts of the folder `dir` that each read left out, with the undo
+    /// state of the read, the open first: none for another folder, where a
+    /// save writes a copy without them.
+    pub(crate) fn left_out(&self, dir: &Path) -> &[(StateId, Arc<LeftOutParts>)] {
         if self.left_out_of == same_folder(dir) { &self.left_out } else { &[] }
     }
 
@@ -129,16 +128,17 @@ impl Known {
             .filter(move |orphan| !self.adopted.iter().any(|adopted| adopted.path == orphan.path && adopted.is_live(project)))
     }
 
-    /// The files known in the folder `dir` for a save of `project`: none
-    /// for a folder that the session did not open or save, and none of the
-    /// parts that `left_out` leaves out of the project.
-    pub(crate) fn of(&self, dir: &Path, project: &Project, left_out: &[LeftOut]) -> KnownFiles {
+    /// The files known in the folder `dir` for a save of `project` as the
+    /// files of `layout`: none for a folder that the session did not open or
+    /// save, and none that the save is to leave where it is for a part of
+    /// `left_out`.
+    pub(crate) fn of(&self, dir: &Path, project: &Project, left_out: &LeftOutParts, layout: &Layout) -> KnownFiles {
         if self.dir != same_folder(dir) {
             return KnownFiles::new();
         }
         let live = self.adopted.iter().filter(|adopted| adopted.is_live(project));
         self.files.iter().chain(live.flat_map(|adopted| &adopted.files))
-            .filter(|(rel, _)| !left_out.iter().any(|part| rel.starts_with(&part.folder)))
+            .filter(|(rel, _)| layout.files.contains_key(*rel) || !left_out.holds(rel))
             .map(|(rel, held)| (rel.clone(), *held))
             .collect()
     }

@@ -84,6 +84,22 @@ impl PartPaths {
         paths
     }
 
+    /// These paths for a text from when the parts `names` had the names
+    /// given with their ids: a name there is the name of that part alone.
+    #[must_use]
+    pub fn renamed<'a>(&self, names: impl IntoIterator<Item = (Id, &'a str)>) -> Self {
+        let was: HashMap<Id, &str> = names.into_iter().collect();
+        let mut parts: HashMap<Id, String> = self.names.clone();
+        parts.retain(|id, name| was.contains_key(id) || !was.values().any(|then| then == name));
+        parts.extend(was.iter().map(|(id, name)| (*id, (*name).to_owned())));
+        Self::from_parts(parts.into_iter().map(|(id, name)| (id, name, self.parents.get(&id).copied())))
+    }
+
+    /// The parts of these paths, in no order.
+    pub fn ids(&self) -> impl Iterator<Item = Id> + '_ {
+        self.names.keys().copied()
+    }
+
     /// The name of part `id`, if it is a part of these paths.
     pub fn name(&self, id: Id) -> Option<&str> {
         self.names.get(&id).map(String::as_str)

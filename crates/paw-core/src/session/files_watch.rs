@@ -79,7 +79,9 @@ enum ChangeKind {
 }
 
 /// The same parts of `old` where `new` has them unchanged, so that the
-/// engine keeps what it runs for them (a plugin keeps its state).
+/// engine keeps what it runs for them (a plugin keeps its state). The JSON
+/// of a part does not have the wires from other parts into it, so the graph
+/// is compared too.
 fn keep_same(old: &Project, new: &mut Project) {
     let same = |a: &dyn erased::Json, b: &dyn erased::Json| a.json() == b.json();
     let old_parts: HashMap<u64, &Arc<Part>> = old.all_parts().map(|t| (t.id(), t)).collect();
@@ -91,7 +93,7 @@ fn keep_same(old: &Project, new: &mut Project) {
         let Some(was) = old_parts.get(&part.id()) else {
             continue;
         };
-        if same(&***was, &**part) {
+        if was.graph == part.graph && same(&***was, &**part) {
             *part = Arc::clone(was);
             continue;
         }
@@ -240,9 +242,9 @@ impl super::Session {
         };
         let dir = crate::session::folder::dir_of(&file);
         let left_out = self.left_out_at(&dir, self.doc.undo.history.current());
-        let broken = if left_out.is_empty() { folder::BrokenPart::Refuse } else { folder::BrokenPart::LeaveOut };
+        let broken = if left_out.misses_parts() { folder::BrokenPart::LeaveOut } else { folder::BrokenPart::Refuse };
         let read = folder::read_with(&super::project_files::DiskFiles, &self.places.home, &dir, &file, broken)?;
-        if let Some(part) = read.left_out.iter().find(|part| left_out.iter().all(|known| known.folder != part.folder)) {
+        if let Some(part) = read.left_out.list.iter().find(|part| left_out.list.iter().all(|known| known.folder != part.folder)) {
             bail!("{}", part.error);
         }
         let project = self
@@ -269,7 +271,9 @@ impl super::Session {
         self.opened.known.read_more(&dir, read.known);
         self.files_watch.forget_changes();
         self.checkpoint();
-        self.opened.known.read_again(&dir, &read.left_out, self.doc.undo.history.current());
+        let mut left_out = read.left_out;
+        left_out.kept.give_links(&self.doc.project);
+        self.opened.known.read_again(&dir, left_out, self.doc.undo.history.current());
         // What is on the disk now is what paw has: saved.
         self.doc.undo.history.mark_saved(false);
         Ok(())

@@ -64,6 +64,9 @@ function M.lines(plan: types.PackPlan): {string}
   for _, path in ipairs(plan.missing) do
     out[#out + 1] = string.format("missing %s in %s: the copy is not complete", name_of(path), folder_of(path))
   end
+  for _, name in ipairs(plan.left_out) do
+    out[#out + 1] = string.format("left out %s: its files cannot be read", name)
+  end
   for _, need in ipairs(plan.needs) do
     out[#out + 1] = string.format("needs %s on %s: install it on the other machine", need.name, need.part)
   end
@@ -140,8 +143,15 @@ local function ended_message(e: kernel.PackEnded): string, string
     return "could not pack into " .. where .. ": " .. tostring(e.error), "error"
   end
   local text = string.format("packed into %s: %s, %s", where, plural(e.files, "sound file"), size(e.bytes))
+  local lacks: {string} = {}
+  if #e.left_out > 0 then
+    lacks[1] = table.concat(e.left_out, ", ") .. " left out"
+  end
   if #e.missing > 0 then
-    return string.format("%s; %s, so the copy is not complete", text, plural(#e.missing, "file") .. " missing"), "warn"
+    lacks[#lacks + 1] = plural(#e.missing, "file") .. " missing"
+  end
+  if #lacks > 0 then
+    return string.format("%s; %s, so the copy is not complete", text, table.concat(lacks, " and ")), "warn"
   end
   return text, "info"
 end

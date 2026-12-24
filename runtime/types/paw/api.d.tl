@@ -582,6 +582,7 @@ local record api
    project_files: function(): {types.ProjectFile}
    project_get: function(): types.Project
    project_keep_changes: function(all?: boolean)
+   project_left_out: function(): {types.LeftOut}
    project_load: function(path: string, opts?: types.OpenOptions)
    project_mark_changed: function()
    project_mark_saved: function()
@@ -596,6 +597,7 @@ local record api
    project_recover: function(path: string, opts?: types.OpenOptions): types.RecoveryNote
    project_reload: function()
    project_replace: function(project: types.ProjectData)
+   project_routes_left_out: function(): {string}
    project_save: function(path?: string, over?: boolean): string
    project_save_files: function(paths: {string}, over?: boolean): {string}
    project_screen: function(): types.ProjectScreen

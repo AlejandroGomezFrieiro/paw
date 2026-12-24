@@ -190,7 +190,7 @@ impl Routes {
     }
 
     /// The part that the head of part `id` feeds through a wire.
-    pub(crate) fn output_wire(&self, id: Id) -> Option<Id> {
+    pub fn output_wire(&self, id: Id) -> Option<Id> {
         self.outputs.get(&id).copied()
     }
 

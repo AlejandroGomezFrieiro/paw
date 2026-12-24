@@ -31,9 +31,8 @@ use crate::model::{Nest, NestId};
 impl Writer<'_> {
     /// Write every nest: in `nests/` those the song plays, in
     /// `unused/nests/` the others. Returns the folder names in `nests/`, as
-    /// `project.toml` lists them.
-    pub(super) fn nests(&mut self, project: &Project) -> Result<Vec<String>> {
-        let used = project.nests_in_use();
+    /// `project.toml` lists them. `used` gives the nests that go to `nests/`.
+    pub(super) fn nests(&mut self, project: &Project, used: &BTreeSet<NestId>) -> Result<Vec<String>> {
         let references = project.references();
         let came_along: BTreeSet<NestId> = references
             .iter()
@@ -86,7 +85,7 @@ impl Writer<'_> {
         let parts = project
             .nest_parts(nest.id)
             .filter(|t| t.id() != nest.master);
-        let order = self.parts(parts, root, &[], None)?;
+        let order = self.parts(parts, root, Vec::new(), None)?;
         let master = project
             .part(nest.master)
             .with_context(|| format!("the master part of the subproject {}", nest.name))?;
@@ -174,8 +173,12 @@ fn unused_folder(unused: &UnusedNests, nest: &Nest, taken: &mut BTreeSet<String>
 
 /// The id that the `nest.toml` of a nest folder gives.
 fn id_in(folder: &Path) -> Option<u64> {
-    let text = std::fs::read_to_string(folder.join(NEST_FILE)).ok()?;
-    let head: toml::Value = toml::from_str(&text).ok()?;
+    id_of(&std::fs::read_to_string(folder.join(NEST_FILE)).ok()?)
+}
+
+/// The id in the text of a `nest.toml`.
+fn id_of(text: &str) -> Option<u64> {
+    let head: toml::Value = toml::from_str(text).ok()?;
     head.get("id")?.as_integer()?.try_into().ok()
 }
 
@@ -210,22 +213,70 @@ impl Heads {
     }
 }
 
-/// Read the `nest.toml`, `meta.json` and sections of each nest that
-/// `project.toml` lists, and add the entries of its parts, then of its
+/// The folders of the nests of a project folder `dir`: the names in
+/// `nests/` that `project.toml` lists, and the folders in `unused/nests/` of
+/// the nests that a part of `parts` can play, when it was left out of the
+/// save that moved them there ([`Since::nests`]).
+pub(super) fn roots(fs: &dyn ProjectFiles, dir: &Path, names: &[String], parts: &[PartListEntry]) -> Vec<PathBuf> {
+    names.iter().map(|name| Path::new(NESTS_DIR).join(name)).chain(unused_roots(fs, dir, &moved(parts))).collect()
+}
+
+/// The nests that a save moved to `unused/nests/` while a part of `parts` was
+/// left out.
+fn moved(parts: &[PartListEntry]) -> BTreeSet<u64> {
+    let of_part = |entry: &PartListEntry| match entry {
+        PartListEntry::Since { since, .. } => since.nests.clone(),
+        PartListEntry::Name(_) | PartListEntry::Outside { .. } => BTreeSet::new(),
+    };
+    parts.iter().flat_map(of_part).collect()
+}
+
+/// Take the nests that [`roots`] found for the parts `parts` in
+/// `unused/nests/` out of `project`, but for those that it plays: the user
+/// deleted the others.
+pub(super) fn drop_unplayed(project: &mut Project, parts: &[PartListEntry]) {
+    let mut moved = moved(parts);
+    if moved.is_empty() {
+        return;
+    }
+    let in_use = project.nests_in_use();
+    moved.retain(|id| !in_use.contains(&NestId(*id)));
+    project.nests.retain(|id, _| !moved.contains(&id.0));
+    project.parts.retain(|part| part.nest.is_none_or(|nest| !moved.contains(&nest.0)));
+}
+
+/// The folders in `unused/nests/` that hold the nests `ids`, one for each.
+fn unused_roots(fs: &dyn ProjectFiles, dir: &Path, ids: &BTreeSet<u64>) -> Vec<PathBuf> {
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    let unused = dir.join(UNUSED_DIR).join(NESTS_DIR);
+    let mut found: BTreeMap<u64, PathBuf> = BTreeMap::new();
+    for file in fs.files_under(&unused) {
+        let root = file.parent().filter(|root| root.parent() == Some(&unused) && file.file_name().is_some_and(|name| name == NEST_FILE));
+        let text = root.and_then(|_| String::from_utf8(fs.read(&file).ok()?.into_owned()).ok());
+        if let (Some(root), Some(id)) = (root, text.and_then(|text| id_of(&text)).filter(|id| ids.contains(id))) {
+            found.entry(id).or_insert_with(|| root.strip_prefix(dir).unwrap_or(root).to_path_buf());
+        }
+    }
+    found.into_values().collect()
+}
+
+/// Read the `nest.toml`, `meta.json` and sections of each nest in the
+/// folders `roots` of `dir`, and add the entries of its parts, then of its
 /// master, to `entries`. A nest that refers to a project folder goes to
 /// `references`.
 pub(super) fn read_heads(
     fs: &dyn ProjectFiles,
     dir: &Path,
-    names: &[String],
+    roots: &[PathBuf],
     entries: &mut Vec<PartEntry>,
     references: &mut Vec<Reference>,
     problems: &mut Vec<String>,
 ) -> Result<Heads> {
     let mut out = Heads::default();
-    for name in names {
-        let root = Path::new(NESTS_DIR).join(name);
-        let path = dir.join(&root).join(NEST_FILE);
+    for root in roots {
+        let path = dir.join(root).join(NEST_FILE);
         let bytes = fs.read(&path).with_context(|| format!("reading {}", path.display()))?;
         let text = std::str::from_utf8(&bytes).with_context(|| format!("reading {}", path.display()))?;
         let head: toml::Value =
@@ -239,33 +290,33 @@ pub(super) fn read_heads(
             .and_then(Value::as_u64)
             .with_context(|| format!("{} has no id", path.display()))?;
         if let Some(source) = map.get("source").and_then(Value::as_str) {
-            let name = map.get("name").and_then(Value::as_str).unwrap_or(name);
+            let name = map.get("name").and_then(Value::as_str).unwrap_or_default();
             references.push(Reference { id: NestId(id), name: name.to_string(), source: source.into() });
             continue;
         }
         let order: Vec<PartListEntry> = match map.remove("parts") {
-            Some(v) => serde_json::from_value(v)
-                .with_context(|| format!("{}: parts is a list of folder names and of {{ folder, id }} entries", path.display()))?,
+            Some(parts) => PartListEntry::list(parts, &path)?,
             None => Vec::new(),
         };
-        let meta_file = dir.join(&root).join(META_FILE);
+        let meta_file = dir.join(root).join(META_FILE);
         let meta = if fs.exists(&meta_file) {
             read_json(fs, &meta_file)?
         } else {
             json!({})
         };
         map.insert("meta".into(), meta);
-        let sections = read_sections(fs, &dir.join(&root), problems)?;
+        let sections = read_sections(fs, &dir.join(root), problems)?;
         if !sections.is_empty() {
             out.sections.push((NestId(id), sections));
         }
-        entries.extend(order.iter().map(|t| PartEntry::of(t, &root, Some(id))));
+        entries.extend(order.iter().map(|t| PartEntry::of(t, root, Some(id))));
         entries.push(PartEntry {
             folder: root.join(MASTER_DIR),
             outside: false,
             nest: Some(id),
             master: true,
             id: None,
+            since: None,
         });
         out.heads.push(head);
     }
@@ -406,7 +457,7 @@ mod tests {
         add_nest(&mut p, 40, "Bridge", Vec::new());
         let (dir, home) = (Path::new("/a/folder/that/is/not/there"), Home::default());
         let in_unused = |held: Option<u64>| {
-            let folder = SaveFolder { dir, home: &home, unused_nests: [("Bridge".to_string(), held)].into_iter().collect(), left_out: &[] };
+            let folder = SaveFolder { dir, home: &home, unused_nests: [("Bridge".to_string(), held)].into_iter().collect(), left_out: Default::default() };
             let files = layout(&p, &Value::Null, None, &folder).expect("a layout").files;
             files.keys().filter(|path| path.ends_with(NEST_FILE)).cloned().collect::<Vec<_>>()
         };

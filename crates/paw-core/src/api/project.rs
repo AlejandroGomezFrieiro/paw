@@ -110,6 +110,15 @@ functions! {
         let _outside = crate::watchdog::outside();
         Ok(sh.session.borrow().project_broken_parts(path.as_ref()))
     }
+    /// The parts of the open project that are left out of it now, because
+    /// their files cannot be read (`project_load` with `without_broken`). A
+    /// save keeps their files, their places and what the other parts send to
+    /// them. Empty when the project has each of its parts.
+    fn project_left_out(_, sh) -> Vec<LeftOut> { Ok(sh.session.borrow().project_left_out()) }
+    /// The routes and groups of the files that the open project is without,
+    /// because they make a loop: a sentence for each, with both ends, the
+    /// loop and what to do. A save keeps them in the files.
+    fn project_routes_left_out(_, sh) -> Vec<String> { Ok(sh.session.borrow().project_routes_left_out()) }
     /// Write the project as it is now to a different file: a safety copy.
     /// The path of the project and its modified flag do not change. The
     /// file keeps `note` under `recovery`, first in the file.

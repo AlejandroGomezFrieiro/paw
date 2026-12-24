@@ -279,7 +279,7 @@ local function hit(self: Arrange, x: number, y: number, fine: boolean): Hit
   elseif y >= band_y and y < L.ruler_rows then
     out.area = "band"
     out.band = band_at(self, L.bands, math.floor(y - band_y), out.tx)
-  elseif y >= L.master.y then
+  elseif y >= L.master.y and y < L.master.y + L.master.h then
     out.area = "master"
   else
     for _, row in ipairs(L.rows) do

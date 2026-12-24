@@ -4293,11 +4293,14 @@ local record schema
   --- undo history and its folder are as they were in each case. `missing`
   --- holds the files that the copy still names outside its folder, because
   --- they are not there: a copy with missing files is not complete.
+  --- `left_out` names the parts that the copy does not hold, because the
+  --- project was opened without them.
   record PackEnded
     bytes: integer
     error: string
     --- The sound files copied, and their bytes.
     files: integer
+    left_out: {string}
     missing: {string}
     --- The destination folder.
     path: string
@@ -4334,6 +4337,9 @@ local record schema
     --- The bytes free where the copy goes, when the plan has a
     --- destination.
     free: integer
+    --- The names of the parts that the copy does not hold, because the
+    --- project is open without them (`project_left_out`).
+    left_out: {string}
     --- The files that are not there: the copy is not complete without
     --- them.
     missing: {string}

@@ -5,6 +5,7 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local fs = require("paw.fs")
+local left_out = require("paw.left_out")
 local options = require("paw.options")
 local commands = require("paw.commands")
 local type command = require("paw.command")
@@ -53,8 +54,7 @@ function M.save_as(after?: function())
       if typed == "" then
         return
       end
-      local saved, note = paw.project.write(paw.files.project_path(typed))
-      paw.notify(note and (note .. ": " .. saved) or ("saved " .. saved))
+      paw.notify((left_out.save(paw.files.project_path(typed))))
       if after then
         after()
       end

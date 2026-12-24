@@ -99,6 +99,13 @@ impl MediaTable {
         )
     }
 
+    /// Take in each record of `other` whose path has none here.
+    pub(crate) fn add_missing(&mut self, other: Self) {
+        for (path, record) in other.0 {
+            self.0.entry(path).or_insert(record);
+        }
+    }
+
     /// `media.json`: one entry per path, sorted, pretty, ending in a new line,
     /// so the same table gives the same bytes and an import adds a few lines.
     pub(crate) fn to_json(&self) -> Vec<u8> {

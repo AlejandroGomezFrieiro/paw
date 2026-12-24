@@ -3,6 +3,8 @@
 
 use std::borrow::Cow;
 
+use anyhow::{Error, anyhow};
+
 use super::*;
 
 /// A project folder read back.
@@ -21,7 +23,7 @@ pub struct Read {
     pub orphans: Vec<Orphan>,
     /// The parts of the song that the read left out, because it could not
     /// read them ([`BrokenPart::LeaveOut`]).
-    pub left_out: Vec<LeftOut>,
+    pub(crate) left_out: LeftOutParts,
 }
 
 /// Files in the folders that paw manages that no file of the project
@@ -42,8 +44,20 @@ pub struct Orphan {
     pub part: Option<u64>,
 }
 
+/// The bytes of a file that the project names.
+///
+/// # Errors
+///
+/// The file cannot be read. One that is not there says what to do.
+fn read_there<'a>(fs: &'a dyn ProjectFiles, path: &Path) -> Result<Cow<'a, [u8]>> {
+    fs.read(path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => anyhow!("{} is missing: put the file back, from a backup or from git, and open the project again", path.display()),
+        _ => Error::new(e).context(format!("reading {}", path.display())),
+    })
+}
+
 pub(super) fn read_json(fs: &dyn ProjectFiles, path: &Path) -> Result<Value> {
-    let text = fs.read(path).with_context(|| format!("reading {}", path.display()))?;
+    let text = read_there(fs, path)?;
     serde_json::from_slice(&text).with_context(|| format!("parsing {}", path.display()))
 }
 
@@ -75,7 +89,7 @@ fn read_part(
     if let Some(what) = older::in_part(&part) {
         return Err(older::refused(&base.join(PART_FILE), &what));
     }
-    let chain_file::Read { mut fields, role, links, problems: lines } = read_graph(fs, &base.join(CHAIN_FILE))?;
+    let chain_file::Read { mut fields, role, links, problems: lines } = read_graph(fs, &base, &part)?;
     problems.extend(lines);
     let chain_source = part
         .as_object_mut()
@@ -147,14 +161,18 @@ fn name_lane_wires(part: &mut Value, lanes: &[Value], base: &Path, problems: &mu
 /// master is after the parts).
 type ReadParts = (Vec<Value>, Value, Vec<(usize, chain_file::Links)>);
 
-/// The part graph of a part folder from its `devices.chain`.
-fn read_graph(fs: &dyn ProjectFiles, file: &Path) -> Result<chain_file::Read> {
-    if !fs.exists(file) {
-        return Err(older::refused(file.parent().unwrap_or(file), &format!("it has no `{CHAIN_FILE}`")));
+/// The part graph of the part folder `base` from its `devices.chain`.
+/// `part` is its `part.json`: an older paw kept the mix there.
+fn read_graph(fs: &dyn ProjectFiles, base: &Path, part: &Value) -> Result<chain_file::Read> {
+    let file = base.join(CHAIN_FILE);
+    if !fs.exists(&file)
+        && let Some(what) = older::mix_in_part(part)
+    {
+        return Err(older::refused(&base.join(PART_FILE), &what));
     }
-    let bytes = fs.read(file).with_context(|| format!("reading {}", file.display()))?;
+    let bytes = read_there(fs, &file)?;
     let text = std::str::from_utf8(&bytes).with_context(|| format!("reading {}", file.display()))?;
-    chain_file::read(text, file)
+    chain_file::read(text, &file)
 }
 
 /// The lanes that `part.json` names, read from `<base>/lanes/<lane>/`,
@@ -450,9 +468,9 @@ pub fn read_from(fs: &dyn ProjectFiles, home: &Home, dir: &Path) -> Result<Read>
 pub(crate) fn read_with(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, broken: BrokenPart) -> Result<Read> {
     let recorded = Recorded::new(fs);
     let mut read = read_at(&recorded, home, dir, head_path, 0, broken)?;
-    let is_left_out = |rel: &Path| read.left_out.iter().any(|part| rel.starts_with(&part.folder));
+    let is_left_out = |rel: &Path| read.left_out.list.iter().any(|part| rel.starts_with(&part.folder));
     read.known = recorded.read_in(&tidy(dir));
-    read.known.retain(|rel, _| !is_left_out(rel));
+    read.known.retain(|rel, _| !is_left_out(rel) && !rel.starts_with(UNUSED_DIR));
     for name in top_managed_files().map(PathBuf::from) {
         if !read.known.contains_key(&name) && let Ok(bytes) = fs.read(&dir.join(&name)) {
             read.known.insert(name, Contents::of(&bytes));
@@ -512,19 +530,21 @@ fn orphan_place(rel: &Path, known_dirs: &BTreeSet<&Path>) -> PathBuf {
 /// [`read_with`] for a project folder that `depth` songs refer to as a
 /// subproject (`nests::adopt_references`).
 pub(super) fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path: &Path, depth: usize, broken: BrokenPart) -> Result<Read> {
-    let (mut head, mut order, nest_names, transport) = read_head(fs, head_path)?;
+    let Head { fields: mut head, parts: mut order, nests, loops, transport } = read_head(fs, head_path)?;
     let left_out = match broken {
         BrokenPart::Refuse => Vec::new(),
         BrokenPart::LeaveOut => leave_out(fs, home, dir, &mut order),
     };
+    let absent = (!left_out.is_empty()).then(|| kept::absent_of(&left_out));
+    let roots = nests::roots(fs, dir, &nests, &order);
     let mut problems = Vec::new();
     let mut files = Vec::new();
     let mut entries: Vec<PartEntry> = order.iter().map(|name| PartEntry::of(name, Path::new(""), None)).collect();
     let mut references = Vec::new();
-    let mut nests = nests::read_heads(fs, dir, &nest_names, &mut entries, &mut references, &mut problems)?;
+    let mut nests = nests::read_heads(fs, dir, &roots, &mut entries, &mut references, &mut problems)?;
     let (mut parts, mut master, links) = read_all_parts(fs, home, dir, &entries, &mut files, &mut problems)?;
     let mut records: Vec<&mut Value> = parts.iter_mut().chain(std::iter::once(&mut master)).collect();
-    chain_file::settle(&mut records, links, &mut problems);
+    let ends = chain_file::settle(&mut records, links, chain_file::Missing { parts: absent.as_deref(), loops: &loops }, &mut problems);
     problems.extend(parts.iter().filter_map(crate::model::lost_at_load));
     nests::tag_parts(&mut nests.heads, &entries, &mut parts)?;
     let map = head
@@ -553,6 +573,7 @@ pub(super) fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path:
         serde_json::from_value(head).with_context(|| format!("reading {}", dir.display()))?;
     project.sections = read_sections(fs, dir, &mut problems)?;
     nests.give_sections(&mut project);
+    nests::drop_unplayed(&mut project, &order);
     let clip_files = fill_clips(fs, &mut project, &files, &mut problems, dir);
     problems.extend(project.link_by_names(&links));
     for part in project.all_parts() {
@@ -563,6 +584,7 @@ pub(super) fn read_at(fs: &dyn ProjectFiles, home: &Home, dir: &Path, head_path:
     bring_outside_racks(fs, &mut project, &mut problems);
     nests::adopt_references(fs, home, dir, &mut project, references, &mut problems, depth)?;
     problems.extend(project.take_double_letters());
+    let left_out = LeftOutParts::new(fs, dir, &project, left_out, ends, loops);
     Ok(Read {
         project,
         transport,
@@ -625,10 +647,21 @@ pub(super) fn read_sections(fs: &dyn ProjectFiles, dir: &Path, problems: &mut Ve
     Ok(sections.into_iter().collect())
 }
 
-/// The head of a project folder (`project.toml`): the head as JSON
-/// without the lists of parts and nests and the transport, which come
-/// back apart.
-fn read_head(fs: &dyn ProjectFiles, head_path: &Path) -> Result<(Value, Vec<PartListEntry>, Vec<String>, Value)> {
+/// The key of `project.toml` for the links of the files that the project
+/// does not have, because they make a loop ([`chain_file::PartLink`]).
+pub(super) const LOOPS_KEY: &str = "loops";
+
+/// The head of a project folder (`project.toml`).
+struct Head {
+    /// The head as JSON without the fields below.
+    fields: Value,
+    parts: Vec<PartListEntry>,
+    nests: Vec<String>,
+    loops: Vec<chain_file::PartLink>,
+    transport: Value,
+}
+
+fn read_head(fs: &dyn ProjectFiles, head_path: &Path) -> Result<Head> {
     let bytes = fs.read(head_path).with_context(|| format!("reading {}", head_path.display()))?;
     let text = std::str::from_utf8(&bytes).with_context(|| format!("reading {}", head_path.display()))?;
     let head: toml::Value =
@@ -644,10 +677,9 @@ fn read_head(fs: &dyn ProjectFiles, head_path: &Path) -> Result<(Value, Vec<Part
     if version > VERSION as u64 {
         bail!("{} was saved by a newer version", head_path.display());
     }
-    let order: Vec<PartListEntry> = match map.remove("parts") {
-        Some(v) => {
-            serde_json::from_value(v).context("project.toml: parts is a list of folder names and of { folder, id } entries")?
-        }
+    let parts = map.remove("parts").map(|parts| PartListEntry::list(parts, head_path)).transpose()?.unwrap_or_default();
+    let loops = match map.remove(LOOPS_KEY) {
+        Some(v) => serde_json::from_value(v).context("project.toml: loops is a list of { part, link } entries, which can be deleted")?,
         None => Vec::new(),
     };
     let nests: Vec<String> = match map.remove("nests") {
@@ -657,7 +689,7 @@ fn read_head(fs: &dyn ProjectFiles, head_path: &Path) -> Result<(Value, Vec<Part
         None => Vec::new(),
     };
     let transport = map.remove("transport").unwrap_or(Value::Null);
-    Ok((head, order, nests, transport))
+    Ok(Head { fields: head, parts, nests, loops, transport })
 }
 
 /// The linked rack definitions of the song that has the folder `root`:
@@ -702,19 +734,21 @@ pub(super) struct PartEntry {
     pub master: bool,
     /// The id that the project gives the part of a folder outside it.
     pub id: Option<u64>,
+    /// What changed since the files of a part that was left out.
+    pub since: Option<Since>,
 }
 
 impl PartEntry {
     /// An entry of a list of parts (`project.toml`'s, a `nest.toml`'s)
     /// whose folders are in `<root>/parts`.
     pub(super) fn of(entry: &PartListEntry, root: &Path, nest: Option<u64>) -> Self {
-        let outside = |folder: &str, id| Self { folder: PathBuf::from(folder), outside: true, nest, master: false, id };
+        let outside = |folder: &str, id| Self { folder: PathBuf::from(folder), outside: true, nest, master: false, id, since: None };
+        let inside = |name: &str, since| Self { folder: root.join(PARTS_DIR).join(name), outside: false, nest, master: false, id: None, since };
         match entry {
             PartListEntry::Outside { folder, id } => outside(folder, Some(*id)),
             PartListEntry::Name(name) if is_outside_entry(name) => outside(name, None),
-            PartListEntry::Name(name) => {
-                Self { folder: root.join(PARTS_DIR).join(name), outside: false, nest, master: false, id: None }
-            }
+            PartListEntry::Name(name) => inside(name, None),
+            PartListEntry::Since { folder, since } => inside(folder, Some(since.clone())),
         }
     }
 }
@@ -754,9 +788,10 @@ fn read_all_parts(
             read_parts.push(None);
             continue;
         }
-        let (part, own) = read_part(fs, home, dir, &entry.folder, problems)
+        let (part, mut own) = read_part(fs, home, dir, &entry.folder, problems)
             .with_context(|| format!("reading the part {}", entry.folder.display()))?;
         ids_in(&part, &mut used);
+        own.since.clone_from(&entry.since);
         links.push((read_parts.len(), own));
         read_parts.push(Some(part));
     }
@@ -811,7 +846,7 @@ pub(super) fn check_part(fs: &dyn ProjectFiles, home: &Home, dir: &Path, entry: 
     let mut problems = Vec::new();
     let (mut parts, mut master, links) = read_all_parts(fs, home, dir, std::slice::from_ref(entry), &mut Vec::new(), &mut problems)?;
     let mut records: Vec<&mut Value> = parts.iter_mut().chain(std::iter::once(&mut master)).collect();
-    chain_file::settle(&mut records, links, &mut problems);
+    chain_file::settle(&mut records, links, chain_file::Missing::default(), &mut problems);
     for mut part in parts {
         take_links_of_part(&mut part, &mut Vec::new());
         let part: Part = serde_json::from_value(part).with_context(|| format!("reading the part {}", entry.folder.display()))?;
@@ -995,7 +1030,7 @@ pub(crate) fn read_lane_folder(fs: &dyn ProjectFiles, home: &Home, dir: &Path, p
         part_file: base.join(PART_FILE),
         part: serde_json::to_vec(&json!({ "id": 0, "name": "", "lanes": [lane] }))?,
         chain_file: base.join(CHAIN_FILE),
-        chain: chain_file::write(&empty, &chain_file::Paths::of(&Project::default()), &[], true).into_bytes(),
+        chain: chain_file::write(&empty, &chain_file::Paths::default(), &[], true).into_bytes(),
     };
     let recorded = Recorded::new(&one);
     let OutsidePart { part, problems, .. } = read_part_folder(&recorded, home, &base, used)?;

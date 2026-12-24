@@ -1,8 +1,11 @@
 //! The layout: a project as the bytes of each file of its folder. It
 //! reads no disk: what it needs of the folder is in [`SaveFolder`].
 
+use std::borrow::Cow;
+
 use super::*;
 use super::nests::UnusedNests;
+use super::left_out::KeptEntry;
 
 /// The folder that a layout is for, as the layout needs it.
 pub(crate) struct SaveFolder<'a> {
@@ -11,25 +14,26 @@ pub(crate) struct SaveFolder<'a> {
     /// The nest folders that are in `unused/nests/` now.
     pub unused_nests: UnusedNests,
     /// The parts that the open left out: `project.toml` keeps their
-    /// places, and no other part takes a folder of theirs.
-    pub left_out: &'a [LeftOut],
+    /// places, no other part takes a folder of theirs, and the other files
+    /// keep what they name in them.
+    pub left_out: Cow<'a, LeftOutParts>,
 }
 
 impl<'a> SaveFolder<'a> {
     /// The folder `dir` with nothing in its `unused/nests/`.
     pub(crate) fn new(dir: &'a Path, home: &'a Home) -> Self {
-        Self { dir, home, unused_nests: UnusedNests::default(), left_out: &[] }
+        Self { dir, home, unused_nests: UnusedNests::default(), left_out: Cow::default() }
     }
 
     /// The folder `dir` as it is on the disk now.
     pub(crate) fn on_disk(dir: &'a Path, home: &'a Home) -> Self {
-        Self { dir, home, unused_nests: UnusedNests::on_disk(dir), left_out: &[] }
+        Self { dir, home, unused_nests: UnusedNests::on_disk(dir), left_out: Cow::default() }
     }
 
     /// The folder, with the parts that the open of it left out.
     #[must_use]
-    pub(crate) fn with_left_out(self, left_out: &'a [LeftOut]) -> Self {
-        Self { left_out, ..self }
+    pub(crate) fn with_left_out(self, left_out: &'a LeftOutParts) -> Self {
+        Self { left_out: Cow::Borrowed(left_out), ..self }
     }
 }
 
@@ -212,6 +216,9 @@ impl Writer<'_> {
         for key in ["source", "chain_source", "nest"] {
             map.remove(key);
         }
+        if let Some(parent) = self.paths.parent(part.id()) {
+            map.insert("parent".into(), json!(parent));
+        }
         if let Some(chain) = &outside_chain {
             map.insert("devices_file".into(), json!(chain));
         }
@@ -226,16 +233,16 @@ impl Writer<'_> {
     /// Write parts in order, each in `<root>/parts/<name>`, and give the
     /// list of their folders' names as `project.toml` and `nest.toml` keep
     /// it: a part folder outside the project is named by its path and the
-    /// id of its part. The parts of `left_out` are in the list, and their
-    /// folders are not written.
+    /// id of its part. The entries `kept` of the parts left out are in the
+    /// list, and their folders are not written.
     pub(super) fn parts<'t>(
         &mut self,
         parts: impl Iterator<Item = &'t Arc<Part>>,
         root: &Path,
-        left_out: &[LeftOut],
+        kept: Vec<KeptEntry>,
         mut cache: Option<&mut PartCache>,
     ) -> Result<Vec<PartListEntry>> {
-        let mut folders = left_out::names_of(left_out);
+        let mut folders = left_out::names_of(&kept);
         let mut order = Vec::new();
         for part in parts {
             if let Some(source) = &part.source {
@@ -256,7 +263,7 @@ impl Writer<'_> {
             }
             order.push(PartListEntry::Name(name));
         }
-        place_in(&mut order, left_out);
+        place_in(&mut order, kept);
         Ok(order)
     }
 
@@ -382,9 +389,12 @@ impl Writer<'_> {
     /// which every instance names. The file has no length of its own: the
     /// instances may each be of another length, and each part writes the
     /// file alone in the undo file (`PartCache`), so the bytes come from
-    /// the notes and the controller moves only.
+    /// the notes and the controller moves only. A definition that has the
+    /// name of a file of a part left out has another file
+    /// ([`kept`](super::kept)), and the entry names it by that one.
     fn linked_clip(&mut self, clip: &Clip, def: &NotesDef) -> Result<Value> {
-        let path = Path::new(LINKED_DIR).join(LINKED_NOTES_DIR).join(format!("{}.{CLIP_EXT}", def.name));
+        let name = self.paths.link_file(def);
+        let path = Path::new(LINKED_DIR).join(LINKED_NOTES_DIR).join(format!("{name}.{CLIP_EXT}"));
         if !self.layout.files.contains_key(&path) {
             let bytes = clipfile::encode(def.notes.iter(), &def.controls, 0.0)
                 .with_context(|| format!("writing the linked clip {}", def.name))?;
@@ -393,7 +403,7 @@ impl Writer<'_> {
         self.layout.clip_files.insert(clip.id, path.clone());
         self.naming.push(path.clone());
         let mut entry = clip_entry(clip, Some(&path))?;
-        entry["link"] = json!(def.name);
+        entry["link"] = json!(name);
         Ok(entry)
     }
 }
@@ -631,7 +641,7 @@ fn lay_out(
 ) -> Result<Layout> {
     let cached = cache.is_some();
     let project = &*project.with_lanes_fitted();
-    let paths = chain_file::Paths::of(project);
+    let paths = chain_file::Paths::of(project, &folder.left_out);
     let mut w = Writer {
         layout: Layout::default(),
         written: HashMap::new(),
@@ -642,12 +652,12 @@ fn lay_out(
         paths: &paths,
         links: &project.linked_notes,
     };
-    let order = w.parts(project.song_parts(), Path::new(""), folder.left_out, cache.as_deref_mut())?;
+    let order = w.parts(project.song_parts(), Path::new(""), folder.left_out.entries(project), cache.as_deref_mut())?;
     match cache {
         Some(cache) => cache.part(&mut w, &project.master, Path::new(MASTER_DIR))?,
         None => w.part(&project.master, Path::new(MASTER_DIR))?,
     }
-    let nests = w.nests(project)?;
+    let nests = w.nests(project, &folder.left_out.nests(project))?;
     let mut bare = project.clone();
     bare.master = Arc::new(Part::new(0));
     bare.parts = Vec::new();
@@ -665,6 +675,10 @@ fn lay_out(
     map.insert("parts".into(), json!(order));
     if !nests.is_empty() {
         map.insert("nests".into(), json!(nests));
+    }
+    let loops = folder.left_out.loops(paths.kept());
+    if !loops.is_empty() {
+        map.insert(super::read::LOOPS_KEY.into(), json!(loops));
     }
     map.insert("transport".into(), transport.clone());
     let head = to_toml(&head).context("a project")?;

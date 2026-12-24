@@ -139,7 +139,7 @@ enum Source {
     /// The files that the save wrote.
     Files(BTreeMap<PathBuf, Vec<u8>>),
     /// A project to lay out as a save would, and the parts left out of it.
-    Project(Box<Project>, Vec<folder::LeftOut>),
+    Project(Box<Project>, Arc<folder::LeftOutParts>),
 }
 
 /// A write of the undo file, done on the writer's thread.
@@ -394,10 +394,10 @@ impl Session {
         let files = Store::new(&self.undo_file.lazy.dir).read_files(top)?;
         let known = self.opened.known.left_out(&dir);
         let is_lost = |part: &folder::LeftOut| {
-            known.iter().all(|left_out| left_out.folder != part.folder) || files.keys().any(|rel| rel.starts_with(&part.folder))
+            known.iter().flat_map(|(_, left_out)| &left_out.list).all(|left_out| left_out.folder != part.folder) || files.keys().any(|rel| rel.starts_with(&part.folder))
         };
         let read = folder::read_with(&MemoryFiles::new(&dir, files.clone()), &self.places.home, &dir, &file, folder::BrokenPart::LeaveOut)?;
-        if let Some(part) = read.left_out.iter().find(|part| is_lost(part)) {
+        if let Some(part) = read.left_out.list.iter().find(|part| is_lost(part)) {
             anyhow::bail!("it is from when the part {} could not be read, and does not have it", part.name);
         }
         let mut project = read.project;
@@ -508,7 +508,7 @@ mod tests {
             home: folder::Home::default(),
             root: 0,
             saved: 0,
-            states: vec![(entry, Source::Project(Box::new(project), Vec::new()))],
+            states: vec![(entry, Source::Project(Box::new(project), Default::default()))],
             byte_limit: 256 << 20,
         };
         job.run(&mut book).unwrap();

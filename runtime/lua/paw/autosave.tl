@@ -27,6 +27,7 @@ local messages = require("paw.messages")
 local options = require("paw.options")
 local timers = require("paw.timers")
 local fs = require("paw.fs")
+local left_out = require("paw.left_out")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
@@ -358,21 +359,12 @@ function M.alternatives(path: string): {Alternative}
   return out
 end
 
---- The names of the parts `broken`, for a message: `Cellos`, `Cellos and
---- Horns`, or `5 parts`.
-local function names_of(broken: {types.LeftOut}): string
-  if #broken > 2 then
-    return #broken .. " parts"
-  end
-  return broken[1].name .. (broken[2] and " and " .. broken[2].name or "")
-end
-
 --- What `:recover` can open in place of the project that would not open:
 --- `it without Cellos`, `its backup`.
 function M.instead(offered: Offered): string
   local ways: {string} = {}
   if #offered.broken > 0 then
-    ways[1] = "it without " .. names_of(offered.broken)
+    ways[1] = "it without " .. left_out.names(offered.broken)
   end
   if #offered.list > 0 then
     ways[#ways + 1] = #offered.list == 1 and "its " .. offered.list[1].kind or "its backup or safety copy"
@@ -633,7 +625,7 @@ function M.choices(): {Choice}
       without = true,
       time = 0,
       path = M.offered.path,
-      name = "the project without " .. names_of(M.offered.broken),
+      name = "the project without " .. left_out.names(M.offered.broken),
     }
   end
   for _, item in ipairs(offered) do

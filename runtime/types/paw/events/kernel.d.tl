@@ -176,6 +176,7 @@ local record kernel
       files: integer
       bytes: integer
       missing: {string}
+      left_out: {string}
    end
 
    record SafetyCopyFailed is Payload

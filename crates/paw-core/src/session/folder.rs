@@ -64,7 +64,9 @@ use crate::model::{Chain, Clip, ClipContent, ClipLane, Control, DeviceInst, Kind
 
 pub(crate) mod chain_file;
 mod commit;
+mod entries;
 pub(crate) mod kinds;
+mod kept;
 mod layout;
 mod left_out;
 #[cfg(test)]
@@ -93,7 +95,7 @@ use commit::is_paws;
 pub(crate) use kinds::*;
 pub(crate) use layout::{Layout, PartCache, SaveFolder, chain_file_bytes, layout, layout_cached};
 pub use left_out::LeftOut;
-pub(crate) use left_out::BrokenPart;
+pub(crate) use left_out::{BrokenPart, LeftOutParts};
 pub use names::Home;
 pub(crate) use names::{dir_of, file_name, tidy};
 pub(super) use nests::read_nested;
@@ -103,23 +105,11 @@ pub(crate) use read::{OutsidePart, read, read_chain_file, read_lane_folder, read
 #[cfg(test)]
 use commit::managed_files;
 use layout::{Writer, pretty, to_toml};
-use left_out::{leave_out, place_in};
+use entries::PartListEntry;
+use left_out::{Since, leave_out, place_in};
 use renumber::{ids_in, is_curve_lane, renumber};
 use names::unique;
 use read::{PartEntry, from_toml, read_at, read_json, read_sections};
-
-/// An entry of a list of parts in `project.toml` or a `nest.toml`: the
-/// name of a folder in `parts/`, or a part folder outside the project with
-/// the id that the project gives its part. The id stays the same at each
-/// open, so that the sends, outputs, groups and VCAs of other parts that
-/// name the part stay true. A path with no id (written by hand) takes the
-/// part's id in its folder, or a new one when the project has that id.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(untagged)]
-pub(crate) enum PartListEntry {
-    Name(String),
-    Outside { folder: String, id: u64 },
-}
 
 /// The key of `part.json` that gives the order of the part's clips, by
 /// id, when the order of its lanes and takes does not give it.
