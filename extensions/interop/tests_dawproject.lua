@@ -639,4 +639,8 @@ test("dawproject: the level of a send is written, and a lane that is not is name
   local send = xml:match("<Send [^>]*>.-</Send>")
   local id = send and send:match('<Volume [^>]-id="([^"]+)"')
   eq(xml:find('<Target parameter="' .. tostring(id) .. '"', 1, true) ~= nil, true, "a timeline moves the level")
+  T.write_file(dir .. "/project.xml", xml)
+  local ok, why = validate(dir .. "/project.xml", "Project.xsd")
+  if ok == nil then return "skipped the schema check: no xmllint (it is in the dev shell)" end
+  eq(ok, true, "project.xml is valid: " .. tostring(why))
 end)
