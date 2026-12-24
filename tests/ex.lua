@@ -670,6 +670,7 @@ test("^ and $ hold a name to its start and end in /, :t/.../ and name:, and \\ t
   T.keys("<Esc>:t/10<Tab>solo<CR>")
   eq(marked("solo"), "10$", "the name that <Tab> completes finds its part")
   T.keys("<Esc>:t* unsolo<CR>")
+  eq({ paw.util.find_name("a$", "\255a") }, { 2, 2 }, "a line that is not UTF-8 is read as bytes")
   T.keys("<Esc>:t/Ba<Tab>solo<CR>")
   eq(marked("solo"), "Bass", "<Tab> gives the pattern of one part when the plain name finds more")
   T.keys("<Esc>:t* unsolo<CR>")

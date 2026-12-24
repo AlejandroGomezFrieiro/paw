@@ -20,9 +20,6 @@ end
 
 local type Data = M.Data
 
---- A pattern of a name: the text that it looks for, in lower case, and the
---- ends of the name that hold it.
-
 --- The keys of a table, sorted: numbers by value, texts in byte order,
 --- and other keys by their text.
 function M.sorted_keys(t: {Data: Data}): {Data}
@@ -321,14 +318,10 @@ function M.listed(items: {string}, most: integer): string
   return table.concat(each, ", ") .. " and " .. last
 end
 
---- Read a pattern of a name.
 --- Where the pattern `pattern` is found in `name`, as
 --- `paw.api.name_match` reads it: the first and the last byte, or nil.
 function M.find_name(pattern: string, name: string): integer, integer
-  local at = api.name_match(pattern, name)
-  if at then
-    return at.from, at.to
-  end
+  return api.name_match(pattern, name)
 end
 
 --- The pattern that finds the text `name` and reads none of its characters

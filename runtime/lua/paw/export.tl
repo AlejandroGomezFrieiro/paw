@@ -439,15 +439,39 @@ local function plays_into(id: integer): integer
   return out
 end
 
---- The names of the parts with clips that a render of `id` holds: the
---- part, or the parts inside the group.
-local function holds_of(id: integer): {string}
+--- True when the sound of the part `id` cannot reach a file of `tap`: the
+--- group or the part that it plays into, at any depth, is muted.
+local function muted_on_the_way(id: integer, tap: types.RenderTap): boolean
+  if tap == "pre" or tap == "post" then
+    return false
+  end
+  local seen: {integer: boolean} = {}
+  local at = plays_into(id) or paw.groups.of(id)
+  while at and not seen[at] do
+    seen[at] = true
+    if api.part_get(at).mute then
+      return true
+    end
+    at = plays_into(at) or paw.groups.of(at)
+  end
+  return false
+end
+
+--- The names of the parts with clips that a render of `id` at `tap` holds:
+--- the part, or the parts inside the group that no mute keeps out.
+local function holds_of(id: integer, tap: types.RenderTap): {string}
   if not paw.groups.is_group(id) then
     return {name_of(id)}
   end
   local out: {string} = {}
   for _, other in ipairs(api.part_list()) do
-    if other ~= id and paw.scope.contains(other, id) and #api.clip_list(other) > 0 then
+    if
+      other ~= id
+      and paw.scope.contains(other, id)
+      and #api.clip_list(other) > 0
+      and not api.part_get(other).mute
+      and not muted_on_the_way(other, tap)
+    then
       out[#out + 1] = name_of(other)
     end
   end
@@ -1488,8 +1512,8 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
     local holds: {string} = item.unit and item.unit.holds or {}
     if not (item.unit and item.unit.holds) then
       for _, id in ipairs(parts or {}) do
-        if #parts == 1 or paw.groups.is_group(id) or #api.clip_list(id) > 0 then
-          for _, n in ipairs(holds_of(id)) do
+        if #parts == 1 or paw.groups.is_group(id) or #api.clip_list(id) > 0 or is_return(id) then
+          for _, n in ipairs(holds_of(id, tap)) do
             holds[#holds + 1] = n
           end
         end
@@ -1847,24 +1871,6 @@ local function losses_of(results: {types.RenderResult}, renders: {Render}): {for
     end
   end
   return out
-end
-
---- True when the sound of the part `id` cannot reach a file of `tap`: the
---- group or the part that it plays into, at any depth, is muted.
-local function muted_on_the_way(id: integer, tap: types.RenderTap): boolean
-  if tap == "pre" or tap == "post" then
-    return false
-  end
-  local seen: {integer: boolean} = {}
-  local at = plays_into(id) or paw.groups.of(id)
-  while at and not seen[at] do
-    seen[at] = true
-    if api.part_get(at).mute then
-      return true
-    end
-    at = plays_into(at) or paw.groups.of(at)
-  end
-  return false
 end
 
 --- The names of the parts whose sound is in the file `result` of the render

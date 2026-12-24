@@ -678,7 +678,11 @@ command(
 command(
   "automation",
   function(ctx: Context)
-    local named = ctx.range and ctx.range.parts
+    local range = ctx.range
+    local named = range and range.parts
+    if range and (not named or range.from and not range.selection) then
+      return paw.notify("`automation` takes parts: `:t2,t4 automation`", "error")
+    end
     local part = named and paw.part(named[1]) or not named and need_part()
     if not part then
       return

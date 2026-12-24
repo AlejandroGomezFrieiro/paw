@@ -298,14 +298,6 @@ pub struct NameHit {
     pub start: Option<f64>,
 }
 
-/// The bytes of a name that a pattern finds, the first and the last,
-/// counted from 1.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
-pub struct NameSpan {
-    pub from: usize,
-    pub to: usize,
-}
-
 /// A pattern of a name, as `/`, `:t/.../` and a `name:` term read it. The
 /// text is found anywhere in the name, without regard to ASCII case. As in
 /// Vim, `^` at the start holds it to the start of the name and `$` at the

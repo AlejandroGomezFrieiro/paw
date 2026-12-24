@@ -1029,6 +1029,16 @@ test("the parts that a render names are those whose sound is in the file", funct
   eq(done.message:find("with ", 1, true), nil, "the muted group holds Kick: " .. done.message)
 end)
 
+test("the plan of an export holds no muted member, and holds a return of the range", function()
+  local s = song()
+  local verb = paw.add_part({ name = "Verb" })
+  s.bass:send(verb, -6)
+  s.snare.mute = true
+  paw.flush()
+  eq(plan("", "t/Drums/").renders[1].holds, "Kick")
+  eq(plan("", "t*").renders[1].holds, "Kick, Bass, Verb")
+end)
+
 test("a queue gives each advice for a clipped file with the files that it fits", function()
   local s = song()
   s.bass.volume = 12
