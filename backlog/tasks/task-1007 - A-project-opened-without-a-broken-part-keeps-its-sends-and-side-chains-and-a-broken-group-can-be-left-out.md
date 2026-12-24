@@ -3,10 +3,11 @@ id: TASK-1007
 title: >-
   A project opened without a broken part keeps its sends and side-chains, and a
   broken group can be left out
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-23T13:19:00Z'
-updated_date: '2026-12-23T18:24:00Z'
+updated_date: '2026-12-23T21:52:00Z'
 labels:
   - agent:builder
 milestone: m-25

@@ -1,9 +1,11 @@
 ---
 id: TASK-1012
 title: A part whose articulation map is older than its file says so at open
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-23T18:23:00Z'
+updated_date: '2026-12-23T22:18:00Z'
 labels:
   - agent:worker
   - ux
@@ -38,3 +40,9 @@ Fourth symph review, section 4, item 7, checked in the code. art.map compiles th
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Commit 8fab106643111a, reviewed, in the merge tree wave-10. New module extensions/articulations/lua/articulations/stale.tl. Decision: a map that the user changed in the part gets no line while its file is the same.
+<!-- SECTION:NOTES:END -->

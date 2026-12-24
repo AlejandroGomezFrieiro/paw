@@ -3,9 +3,11 @@ id: TASK-1015
 title: >-
   suite.sh plugins passes again: seven tests that fail since the update of
   nixpkgs
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-23T20:08:00Z'
+updated_date: '2026-12-23T22:33:00Z'
 labels:
   - agent:worker
 milestone: m-24
@@ -44,3 +46,9 @@ The merge check runs only a part of this tier, so nobody saw it.
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed, in the merge tree wave-10. Convolver: paw was at fault (LV2 properties listed by memory address), not the plugin. A second fault of paw came up when the amp tests ran again: an LV2 worker message could be read in part (write_message published it byte by byte). That this made a render hang is an inference. After the merge, enter the dev shell again: PAW_TEST_NAM_MODELS changed.
+<!-- SECTION:NOTES:END -->
