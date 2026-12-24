@@ -3,10 +3,10 @@ id: TASK-1021
 title: >-
   A part from a folder outside the project keeps its output, its sends and its
   group
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-24T02:53:00Z'
-updated_date: '2026-12-24T02:57:00Z'
+updated_date: '2026-12-24T04:11:00Z'
 labels:
   - agent:builder
 milestone: m-25
