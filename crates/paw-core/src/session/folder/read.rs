@@ -285,7 +285,9 @@ pub(super) fn part_root(folder: &Path) -> PathBuf {
 /// folder, or a new one when the project has that), the other ids the
 /// project does not have (`used`), and played into the master with no
 /// sends, no group and no VCAs, because the parts of its folder's song
-/// that they name are not here.
+/// that they name are not here. A lane of a send there moves nothing. The
+/// project's own links of the part are in its list of parts
+/// ([`OutsideLinks`]).
 pub(crate) fn read_outside_part(
     fs: &dyn ProjectFiles,
     home: &Home,
@@ -313,6 +315,9 @@ pub(crate) fn read_outside_part(
         }
         if let Some(Value::Object(meta)) = map.get_mut("meta") {
             meta.remove("vcas");
+        }
+        if let Some(Value::Array(wires)) = map.get_mut(chain_file::LANE_WIRES) {
+            wires.retain(|wire| !chain_file::is_into_send(wire));
         }
     }
     if let Some(Value::Array(devices)) = part.get_mut("devices") {
@@ -736,17 +741,19 @@ pub(super) struct PartEntry {
     pub id: Option<u64>,
     /// What changed since the files of a part that was left out.
     pub since: Option<Since>,
+    /// The links that the list gives for a folder outside the project.
+    pub links: OutsideLinks,
 }
 
 impl PartEntry {
     /// An entry of a list of parts (`project.toml`'s, a `nest.toml`'s)
     /// whose folders are in `<root>/parts`.
     pub(super) fn of(entry: &PartListEntry, root: &Path, nest: Option<u64>) -> Self {
-        let outside = |folder: &str, id| Self { folder: PathBuf::from(folder), outside: true, nest, master: false, id, since: None };
-        let inside = |name: &str, since| Self { folder: root.join(PARTS_DIR).join(name), outside: false, nest, master: false, id: None, since };
+        let outside = |folder: &str, id, links, since| Self { folder: PathBuf::from(folder), outside: true, nest, master: false, id, since, links };
+        let inside = |name: &str, since| Self { folder: root.join(PARTS_DIR).join(name), outside: false, nest, master: false, id: None, since, links: OutsideLinks::default() };
         match entry {
-            PartListEntry::Outside { folder, id } => outside(folder, Some(*id)),
-            PartListEntry::Name(name) if is_outside_entry(name) => outside(name, None),
+            PartListEntry::Outside { folder, id, links, since } => outside(folder, Some(*id), links.clone(), since.clone()),
+            PartListEntry::Name(name) if is_outside_entry(name) => outside(name, None, OutsideLinks::default(), None),
             PartListEntry::Name(name) => inside(name, None),
             PartListEntry::Since { folder, since } => inside(folder, Some(since.clone())),
         }
@@ -825,7 +832,11 @@ fn read_all_parts(
             continue;
         }
         let folder = home.resolve(&entry.folder, dir);
-        let part = read_outside_part(fs, home, &folder, id, &mut used, problems)?;
+        let mut part = read_outside_part(fs, home, &folder, id, &mut used, problems)?;
+        part["parent"] = json!(entry.links.parent);
+        let mut own = chain_file::Links::from(entry.links.clone());
+        own.since.clone_from(&entry.since);
+        links.push((parts.len(), own));
         parts.push(fix(part, files, &part_root(&folder), problems)?);
     }
     let master = fix(master, files, dir, problems)?;

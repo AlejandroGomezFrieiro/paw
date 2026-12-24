@@ -59,6 +59,7 @@ local function song()
   paw.cursor.set_part(paw.part(keys))
   T.keys(":import " .. lib .. "/chains/lead/devices.json<CR>")
   T.keys(":import " .. lib .. "/parts/Lead<CR>")
+  api.part_set(paw.part("Lead").id, "sends", { { target = keys, level = -3 } })
   paw.part("Keys"):add_clip({ file = lib .. "/riff.midi2", start = 2 })
   paw.part("Keys"):add_clip({ file = loops .. "/loop.wav", start = 4 })
   T.keys(":import " .. sub .. "<CR>")
@@ -107,6 +108,11 @@ test(":pack writes a copy that renders the same signal with the originals moved 
   end
   T.keys(":e! " .. dest .. "<CR>")
   eq(api.media_missing(), {}, "the copy plays only its own files")
+  eq(
+    paw.part("Lead"):get().sends,
+    { { target = paw.part("Keys").id, level = -3 } },
+    "the send of the part from outside"
+  )
   local after = T.render({ tail = 0, bits = 16, ["end"] = 3 })
   eq(bytes(after.path) == bytes(before.path), true, "the copy renders the same signal")
 end)

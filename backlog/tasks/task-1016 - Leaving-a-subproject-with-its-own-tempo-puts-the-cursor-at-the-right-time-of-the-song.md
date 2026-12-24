@@ -3,9 +3,10 @@ id: TASK-1016
 title: >-
   Leaving a subproject with its own tempo puts the cursor at the right time of
   the song
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-23T20:14:00Z'
+updated_date: '2026-12-24T06:19:00Z'
 labels:
   - agent:builder
 milestone: m-25

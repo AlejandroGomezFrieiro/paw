@@ -1,5 +1,6 @@
 //! Property test of a song whose parts are left out of some saves: the
-//! links between the parts are true when the files are put right.
+//! links between the parts are true when the files are put right. Some of
+//! the parts are in folders of another song.
 
 use proptest::collection::vec;
 use proptest::prelude::*;
@@ -8,9 +9,38 @@ use super::super::read::read_with;
 use super::super::tests::files_of;
 use super::*;
 use crate::model::Send;
-use crate::session::project_files::MemoryFiles;
+use crate::session::project_files::ProjectFiles;
 
-type Files = BTreeMap<PathBuf, Arc<[u8]>>;
+/// The files of the two songs, by their full path.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Files(BTreeMap<PathBuf, Arc<[u8]>>);
+
+impl Files {
+    fn of(project: &Project, dir: &str) -> Self {
+        Self(files_of(project, Path::new(dir)).into_iter().map(|(path, bytes)| (Path::new(dir).join(path), bytes)).collect())
+    }
+
+    /// The folder of the part `id` of the song in `dir`.
+    fn folder_of(&self, id: Id, dir: &str) -> Option<PathBuf> {
+        let is_part = |bytes: &[u8]| serde_json::from_slice::<Value>(bytes).is_ok_and(|part| part["id"] == json!(id));
+        let file = self.0.iter().find(|(path, bytes)| path.starts_with(dir) && path.ends_with(PART_FILE) && is_part(bytes));
+        file.and_then(|(path, _)| path.parent()).map(Path::to_path_buf)
+    }
+}
+
+impl ProjectFiles for Files {
+    fn read(&self, path: &Path) -> std::io::Result<std::borrow::Cow<'_, [u8]>> {
+        self.0.get(&tidy(path)).map(|bytes| std::borrow::Cow::Borrowed(&**bytes)).ok_or_else(|| std::io::ErrorKind::NotFound.into())
+    }
+
+    fn exists(&self, path: &Path) -> bool {
+        self.0.contains_key(&tidy(path))
+    }
+
+    fn files_under(&self, folder: &Path) -> Vec<PathBuf> {
+        self.0.keys().filter(|path| path.starts_with(tidy(folder))).cloned().collect()
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
@@ -65,8 +95,25 @@ fn add_part(project: &mut Project, id: Id, name: &str) {
     project.parts.push(Arc::new(part));
 }
 
-/// Whether `project` is one that the session can make.
+/// The song that the folders of the parts from outside are in. Its parts
+/// have links of their own, which are not links of another song.
+fn library(names: &[usize]) -> Files {
+    let mut project = Project::default();
+    PARTS.iter().zip(names).for_each(|(id, name)| add_part(&mut project, *id, NAMES[*name]));
+    for (from, to) in PARTS.iter().zip(&PARTS[1..]) {
+        put_link(&mut project, (Kind::Send, *from, *to, 77));
+    }
+    put_link(&mut project, (Kind::Output, 10, 30, 0));
+    put_link(&mut project, (Kind::Group, 40, 60, 0));
+    Files::of(&project, LIBRARY)
+}
+
+/// Whether `project` is one that the session can make: an edit of a device
+/// makes a part from outside the project's own.
 fn is_sound(project: &Project) -> bool {
+    if project.parts.iter().any(|part| part.source.is_some() && part.devices().iter().any(|d| d.sidechain.is_some() || !d.outputs.is_empty())) {
+        return false;
+    }
     let is_in_itself = |part: &Arc<Part>| {
         let mut groups = std::iter::successors(part.parent, |group| project.part(*group)?.parent).take(project.parts.len() + 1);
         groups.any(|group| group == part.id())
@@ -136,27 +183,31 @@ struct Song {
 }
 
 const DIR: &str = "/song";
+const LIBRARY: &str = "/library";
 
 fn open(files: &Files, broken: BrokenPart) -> Read {
-    let (dir, fs) = (Path::new(DIR), MemoryFiles::new(Path::new(DIR), files.clone()));
-    read_with(&fs, &Home::default(), dir, &dir.join(PROJECT_FILE), broken).expect("the song opens")
+    let dir = Path::new(DIR);
+    read_with(files, &Home::default(), dir, &dir.join(PROJECT_FILE), broken).expect("the song opens")
 }
 
 impl Song {
-    /// The song `project` without its first `out` parts.
-    fn without(project: &Project, out: usize, cuts_part: bool) -> Self {
-        let mut files = files_of(project, Path::new(DIR));
-        let folder_of = |id: Id| {
-            let is_part = |bytes: &[u8]| serde_json::from_slice::<Value>(bytes).is_ok_and(|part| part["id"] == json!(id));
-            let file = files.iter().find(|(path, bytes)| path.ends_with(PART_FILE) && is_part(bytes));
-            file.and_then(|(path, _)| path.parent()).expect("the folder of the part").to_path_buf()
-        };
-        let folders: Vec<PathBuf> = PARTS.iter().take(out).map(|id| folder_of(*id)).collect();
+    /// The song `project` without its first `out` parts, and the files of
+    /// `library`. The folder of a part from outside is away, or cut short.
+    fn without(project: &Project, library: Files, out: usize, cuts_part: bool) -> Self {
+        let mut files = library;
+        files.0.extend(Files::of(project, DIR).0);
         let mut whole = BTreeMap::new();
-        for folder in folders {
-            whole.insert(folder.clone(), files.iter().filter(|(path, _)| path.starts_with(&folder)).map(|(path, bytes)| (path.clone(), bytes.clone())).collect());
+        for id in PARTS.iter().take(out) {
+            let source = project.part(*id).and_then(|part| part.source.clone());
+            let folder = source.clone().or_else(|| files.folder_of(*id, DIR)).expect("the folder of the part");
+            let there: BTreeMap<PathBuf, Arc<[u8]>> = files.0.iter().filter(|(path, _)| path.starts_with(&folder)).map(|(path, bytes)| (path.clone(), bytes.clone())).collect();
+            whole.insert(folder.clone(), Files(there));
             let (name, text): (_, &[u8]) = if cuts_part { (PART_FILE, b"{") } else { (CHAIN_FILE, b"chain 2 \"\"\n@@\n") };
-            files.insert(folder.join(name), Arc::from(text));
+            if cuts_part && source.is_some() {
+                files.0.retain(|path, _| !path.starts_with(&folder));
+            } else {
+                files.0.insert(folder.join(name), Arc::from(text));
+            }
         }
         let read = open(&files, BrokenPart::LeaveOut);
         Self { files, whole, read }
@@ -167,8 +218,8 @@ impl Song {
         let folder = SaveFolder::new(Path::new(DIR), &home).with_left_out(&self.read.left_out);
         let layout = layout(&self.read.project, &self.read.transport, None, &folder).expect("a save");
         let is_broken = |path: &Path| self.whole.keys().any(|folder| path.starts_with(folder));
-        self.files.retain(|path, _| is_broken(path));
-        self.files.extend(layout.files.into_iter().map(|(path, bytes)| (path, Arc::from(bytes))));
+        self.files.0.retain(|path, _| is_broken(path) || path.starts_with(LIBRARY));
+        self.files.0.extend(layout.files.into_iter().map(|(path, bytes)| (Path::new(DIR).join(path), Arc::from(bytes))));
     }
 
     fn open(&mut self) {
@@ -218,7 +269,10 @@ fn edit_song(song: &mut Song, edits: Vec<Edit>, mut kept: BTreeSet<Link>) -> BTr
                 before = now;
                 continue;
             }
-            Edit::Rename(part, name) => changed(project, |p| p.part_mut(id(part)).expect("a part").name = NAMES[name].into()),
+            Edit::Rename(part, name) => changed(project, |p| {
+                let part = p.part_mut(id(part)).expect("a part");
+                (part.name, part.source) = (NAMES[name].into(), None);
+            }),
             Edit::Add(name) => changed(project, |p| add_part(p, new_id, NAMES[name])),
             Edit::Delete(_) if ids.len() < 3 => continue,
             Edit::Delete(part) => {
@@ -249,10 +303,11 @@ proptest! {
     /// of the user, and each link from before that the user did not replace,
     /// between the same parts. A link from before that makes a loop is named
     /// and left out, at each open, and is there when the user takes the new
-    /// routes back.
+    /// routes back. A part from outside has its links as the others have.
     #[test]
     fn the_links_of_a_part_that_comes_back_are_true_after_each_edit(
         names in vec(0..NAMES.len(), PARTS.len()),
+        outside in vec(any::<bool>(), PARTS.len()),
         first in vec(link(), 4..14),
         out in 1..3usize,
         cuts_part in any::<bool>(),
@@ -260,19 +315,24 @@ proptest! {
     ) {
         let mut project = Project::default();
         PARTS.iter().zip(&names).for_each(|(id, name)| add_part(&mut project, *id, NAMES[*name]));
+        let library = library(&names);
+        for (id, _) in PARTS.iter().zip(&outside).filter(|(_, is_outside)| **is_outside) {
+            project.part_mut(*id).expect("a part").source = library.folder_of(*id, LIBRARY);
+        }
         for (tag, (kind, from, to)) in (1..).zip(first) {
             let id = |at: usize| PARTS[at % PARTS.len()];
             project = changed(&project, |p| put_link(p, (kind, id(from), id(to), tag)));
         }
         let at_start = links(&project);
-        let mut song = Song::without(&project, out, cuts_part);
+        let mut song = Song::without(&project, library, out, cuts_part);
         let waiting = at_start.difference(&links(&song.read.project)).copied().collect();
         let kept = edit_song(&mut song, edits, waiting);
         let of_user = links(&song.read.project);
         song.save();
 
-        while let Some((_, files)) = song.whole.pop_first() {
-            song.files.extend(files);
+        while let Some((folder, files)) = song.whole.pop_first() {
+            song.files.0.retain(|path, _| !path.starts_with(&folder));
+            song.files.0.extend(files.0);
             song.open();
             song.save();
         }

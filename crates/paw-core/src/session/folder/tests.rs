@@ -775,7 +775,7 @@ fn a_part_from_outside_whose_id_the_song_gives_another_part_takes_a_new_one_and_
     commit(&dir, &files, CommitScope::default(), &crate::session::OwnWrites::default()).unwrap();
     let toml = dir.join(PROJECT_FILE);
     let text = std::fs::read_to_string(&toml).unwrap();
-    let changed = text.replace(&format!("id = {t2} }}"), "id = 1 }");
+    let changed = text.replace(&format!("id = {t2},"), "id = 1,");
     assert_ne!(changed, text, "the parts list names T2 with its id: {text}");
     std::fs::write(&toml, changed).unwrap();
 

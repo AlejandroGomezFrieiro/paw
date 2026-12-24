@@ -119,7 +119,11 @@ outside, from the part folder of another project, and a chain of devices
 can come from a `devices.json`. You can make a sound one time and use it in
 many songs.
 
-The first edit of such a clip, part or chain makes a copy that belongs to
+Each project has its own output, sends and group for such a part, because the
+folder belongs to no single project. paw writes them in the files of the project,
+and the part still comes from the folder.
+
+Any other first edit of such a clip, part or chain makes a copy that belongs to
 the project. paw tells you about the copy one time on the message line, and
 the copy remembers the file that it came from. An undo of the edit returns
 to the file outside. `:collect` copies every file from outside into the

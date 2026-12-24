@@ -49,6 +49,7 @@ impl Session {
             *p = candidate;
             Ok(())
         })?;
+        self.doc.undo.imported.extend(self.doc.project.parts.iter().find(|part| part.id() == id).cloned());
         self.doc.next_id = self.doc.next_id.max(used.last().map_or(0, |last| last + 1)).max(self.doc.project.max_id() + 1);
         self.doc.warnings.extend(problems);
         self.watch_project_files();
