@@ -947,6 +947,60 @@ mod tests {
         assert_eq!(again.doc.warnings, Vec::<String>::new());
     }
 
+    /// Hall is in the group Cellos, and Cellos in Strings. While Cellos is out,
+    /// the user sends Strings to Hall. The groups make a loop with that send, so
+    /// a group from before goes, and not the send.
+    #[test]
+    fn a_new_send_stays_when_the_groups_of_a_part_that_comes_back_make_a_loop_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, parts) = linked_song(dir.path());
+        let mut session = open(&song);
+        session.doc.edit(|p| {
+            p.set_sends(parts.cellos, &[]);
+            p.part_mut(parts.hall).unwrap().parent = Some(parts.cellos);
+            p.device_mut(p.part(parts.hall).unwrap().devices()[0].id).unwrap().sidechain = None;
+            Ok(())
+        }).unwrap();
+        save(&mut session);
+        let file = song.join("parts/Cellos/part.json");
+        let whole = std::fs::read(&file).unwrap();
+        std::fs::write(&file, "{").unwrap();
+        let mut session = open_without(&song);
+        send(&mut session, parts.strings, parts.hall, -1.0);
+        save(&mut session);
+        std::fs::write(&file, &whole).unwrap();
+        for time in ["the return", "the next open"] {
+            let mut again = open(&song);
+            assert_eq!(sends(&again, parts.strings), [(parts.hall, -1.0)], "{time}");
+            assert_eq!(again.doc.warnings.len(), 1, "{time}: {:?}", again.doc.warnings);
+            assert!(again.doc.warnings[0].starts_with("Cellos is not in the group Strings, because it makes a loop: Cellos > Strings > Hall > Cellos."), "{time}: {:?}", again.doc.warnings);
+            save(&mut again);
+        }
+    }
+
+    /// The side-chain of Hall comes from Cellos. Hall and Violas are out, and
+    /// the user makes a new Cellos in place of the old one. Hall comes back
+    /// before Violas: its side-chain is not from the new part.
+    #[test]
+    fn a_link_to_a_deleted_part_does_not_go_to_a_new_part_with_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, parts) = linked_song(dir.path());
+        let files = ["Hall", "Violas"].map(|name| song.join("parts").join(name).join("part.json"));
+        let whole = files.clone().map(|file| std::fs::read(file).unwrap());
+        files.iter().for_each(|file| std::fs::write(file, "{").unwrap());
+        let mut session = open_without(&song);
+        session.doc.part_remove(parts.cellos).unwrap();
+        add(&mut session, "Cellos");
+        save(&mut session);
+        for (file, whole) in files.iter().zip(whole) {
+            std::fs::write(file, whole).unwrap();
+            let mut session = open_without(&song);
+            assert_eq!(session.doc.project.part(parts.hall).unwrap().devices()[0].sidechain, None, "{}", file.display());
+            save(&mut session);
+        }
+        assert_eq!(open(&song).doc.warnings, Vec::<String>::new());
+    }
+
     /// The user deletes the clips of two subprojects while Cellos is out: both
     /// go to `unused/`. Cellos plays one of them, which comes back with it.
     #[test]
@@ -982,7 +1036,8 @@ mod tests {
 
     /// A part folder outside the song is not there for a time. The user
     /// renames the parts that it is linked to: its file names none of them, and
-    /// each link comes back. A new output of a part stays.
+    /// each link comes back. A part that the user put into a group stays
+    /// there.
     #[test]
     fn the_links_of_a_part_from_outside_follow_the_new_names() {
         let dir = tempfile::tempdir().unwrap();
@@ -1001,7 +1056,7 @@ mod tests {
         let mut session = open_without(&song);
         rename(&mut session, parts.bass, "Low");
         rename(&mut session, parts.hall, "Room");
-        session.doc.edit(|p| { p.set_output(parts.drums, Some(parts.hall)); Ok(()) }).unwrap();
+        session.doc.edit(|p| { p.part_mut(parts.drums).unwrap().parent = Some(parts.strings); Ok(()) }).unwrap();
         save(&mut session);
         let mut session = open_without(&song);
         save(&mut session);
@@ -1010,7 +1065,7 @@ mod tests {
         assert_eq!(again.doc.warnings, Vec::<String>::new());
         assert_eq!(sends(&again, parts.bass).last(), Some(&(choir, -5.0)));
         let project = &again.doc.project;
-        assert_eq!((project.output(parts.hall), project.output(parts.drums)), (Some(choir), Some(parts.hall)));
+        assert_eq!((project.output(parts.hall), project.output(parts.drums)), (Some(choir), Some(parts.strings)));
     }
 
     /// The links are kept in each state of the undo history, before and

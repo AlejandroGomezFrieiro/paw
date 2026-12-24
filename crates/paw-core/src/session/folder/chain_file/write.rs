@@ -128,7 +128,8 @@ impl Writer<'_> {
     }
 
     /// The wire of `line`, whose other end is a node of a part that an open
-    /// left out, with its place among the wires ([`Writer::order`]).
+    /// left out, with its place among the wires ([`Writer::order`]). An
+    /// output into a part with no known name stays as it is.
     fn absent_wire(&self, line: &str) -> Option<((u8, u64), TextWire)> {
         let mut document = chain_syntax::parse(&format!("chain {VERSION}\n{line}\n")).document;
         let Some(Item::Wire(mut wire)) = document.graph.pop() else { return None };
@@ -138,7 +139,9 @@ impl Writer<'_> {
             (TextEnd::Node { .. }, TextEnd::Outside(path)) => (3, path),
             _ => return None,
         };
-        let node = self.paths.absent_node(path)?;
+        let Some(node) = self.paths.absent_node(path) else {
+            return (order == 3).then_some(((order, u64::MAX), wire));
+        };
         *path = self.paths.parts.path(node);
         let place = if order == 2 { u64::MAX } else { node.get() };
         Some(((order, place), wire))

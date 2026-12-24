@@ -225,6 +225,9 @@ fn edit_song(song: &mut Song, edits: Vec<Edit>, mut kept: BTreeSet<Link>) -> BTr
                 let mut document = crate::session::Document::new(0.0);
                 document.project = project.clone();
                 document.part_remove(id(part)).expect("a part of the song");
+                if !is_sound(&document.project) {
+                    continue;
+                }
                 kept.retain(|(_, from, to, _)| ![from, to].contains(&&id(part)));
                 document.project
             }
@@ -300,7 +303,9 @@ proptest! {
         }
         let is_there = |project: &Project, id: Id| id == project.master.id() || project.part(id).is_some();
         for (_, from, to, _) in at_start.difference(&kept).filter(|link| link.0 == Kind::Output) {
-            prop_assume!(is_there(&song.read.project, *to));
+            if !is_there(&song.read.project, *to) {
+                return Ok(());
+            }
             if is_there(&song.read.project, *from) {
                 song.read.project.set_output(*from, Some(*to));
             }

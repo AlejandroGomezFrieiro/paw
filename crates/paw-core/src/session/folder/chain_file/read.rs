@@ -662,6 +662,7 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, miss
                 _ => kept(path, "a VCA from", line),
             }
         }
+        let outside_output = outside_output.or_else(|| absent.and_then(|_| take_output(&links.outgoing, &mut unresolved)));
         records[*at]["unresolved"] = Json::Array(unresolved);
         if !wires.is_empty() || outside_output.is_some() {
             let kept = ends.parts.entry(target).or_default();
@@ -694,6 +695,17 @@ pub(crate) struct Missing<'a> {
 /// The side-chains of the devices of a part, by the place of the device,
 /// and their further outputs, with the pair.
 type DeviceLinks = (Vec<(usize, Id)>, Vec<(usize, u32, Id)>);
+
+/// The output of a part among the lines `unresolved` of its file, taken out
+/// of them. The part that it names can be one that was left out with no
+/// known name: a new output of the user then replaces the line.
+fn take_output(outgoing: &[(Option<usize>, String, String)], unresolved: &mut Vec<Json>) -> Option<String> {
+    let has_port = |path: &str| path.rsplit_once('#').is_some_and(|(_, local)| local.contains('.'));
+    let (.., line) = outgoing.iter().find(|(send, path, _)| send.is_none() && !has_port(path))?;
+    let at = unresolved.iter().position(|left| left.as_str() == Some(line))?;
+    unresolved.remove(at);
+    Some(line.clone())
+}
 
 /// How the paths of one file name the parts, for the ends that the project
 /// cannot hold.
