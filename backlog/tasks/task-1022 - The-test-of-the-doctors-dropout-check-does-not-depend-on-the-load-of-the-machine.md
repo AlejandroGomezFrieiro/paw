@@ -3,9 +3,10 @@ id: TASK-1022
 title: >-
   The test of the doctor's dropout check does not depend on the load of the
   machine
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-24T05:29:00Z'
+updated_date: '2026-12-24T05:37:00Z'
 labels:
   - agent:worker
 milestone: m-25

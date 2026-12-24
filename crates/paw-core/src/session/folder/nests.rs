@@ -317,6 +317,7 @@ pub(super) fn read_heads(
             master: true,
             id: None,
             since: None,
+            links: OutsideLinks::default(),
         });
         out.heads.push(head);
     }

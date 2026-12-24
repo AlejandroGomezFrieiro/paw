@@ -53,7 +53,7 @@ Every event of paw is listed below, with the payload that its handler gets.
 | `param.touched` | `{ device, param, from }` | a parameter moved in the editor of the plugin |
 | `clip.added`, `clip.changed`, `clip.removed` | `{ id, part, stamp }` | a clip. A MIDI clip has the `stamp` of its notes, as `clip_get` gives it, so a handler can see that the notes did not change |
 | `clip.copied` | `{ clip, name, origin }` | the first edit of a clip from a file outside the project made it the project's own |
-| `part.copied`, `chain.copied` | `{ part, name, origin }` | the first edit of a part from a part folder outside the project, or of a chain from a chain file outside it, made it the project's own |
+| `part.copied`, `chain.copied` | `{ part, name, origin }` | the first edit of a part from a part folder outside the project, other than of its output, its sends and its group, or of a chain from a chain file outside it, made it the project's own |
 | `nest.copied` | `{ nest, name, origin }` | the first edit of a subproject from a project folder outside the song (`:import`) made it the song's own |
 | `lane.added`, `lane.changed`, `lane.removed` | `{ id, part }` | an automation lane |
 | `edit.ripple` | `{ from, by, part, nest }` | a ripple moved what follows a stretch of time that went or came (`paw.opt.ripple`, `:d!`). Each thing at or after `from` moved by `by` beats, and when `by` is below 0, the time from `from + by` to `from` went. With `part`, the clips and the automation of that part moved, in the beats of the part. Without `part`, the marks, the regions and the tempo map of the song moved, or of the subproject `nest`. An extension moves the data that it keeps in time in the same way. The ripple events of a delivery come before its other events |

@@ -105,6 +105,7 @@ pub(crate) use read::{OutsidePart, read, read_chain_file, read_lane_folder, read
 #[cfg(test)]
 use commit::managed_files;
 use layout::{Writer, pretty, to_toml};
+use chain_file::OutsideLinks;
 use entries::PartListEntry;
 use left_out::{Since, leave_out, place_in};
 use renumber::{ids_in, is_curve_lane, renumber};

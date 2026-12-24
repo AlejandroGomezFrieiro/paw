@@ -6,3 +6,5 @@
 # everyone who runs the test benefits from these saved cases.
 cc 87fdda46d6195a33a4902c280212fb63fe9e2a05e8158fe0349f7fc5dec5e2c4 # shrinks to names = [0, 0, 0, 0, 0, 0], first = [(Group, 5, 0), (Group, 0, 2), (Group, 0, 2), (Group, 6, 4)], out = 2, cuts_part = false, edits = [Delete(0), Add(0), Link(Send, 9, 6)]
 cc 1e4329e24eb508239d605f45c3648ba7023e418c357210fcd10f2ea8588d396d # shrinks to names = [0, 0, 2, 2, 1, 2], first = [(Key, 0, 4), (Group, 0, 0), (Group, 0, 0), (Group, 0, 0)], out = 2, cuts_part = false, edits = [Delete(0), Add(1), Delete(9)]
+cc 04cf0a0f8d743fb86e748bdf31aa9ef7dc3fdae6eb1115dbb92d3a83bd6eb72b # shrinks to names = [0, 0, 0, 0, 0, 0], outside = [false, false, false, false, true, false], first = [(Group, 0, 9), (Group, 5, 6), (Send, 0, 0), (Group, 0, 3)], out = 1, cuts_part = false, edits = [Delete(5), Link(Group, 2, 3), Link(Send, 1, 10)]
+cc c5c1ffc6d79cb348de95cde89d5b3e7bd22a595e54b4c822b3acd11d29a1dedf # shrinks to names = [0, 0, 0, 0, 0, 0], outside = [true, false, false, false, false, false], first = [(Group, 0, 9), (Group, 1, 0), (Group, 0, 0), (Group, 0, 0)], out = 2, cuts_part = false, edits = [Delete(1)]

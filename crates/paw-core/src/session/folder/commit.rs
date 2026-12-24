@@ -440,7 +440,8 @@ fn move_to_unused(dir: &Path, rel: &Path, own: &OwnWrites) -> Result<PathBuf> {
 /// `project.toml` ([`Layout::parents`]). So a file of the project on the
 /// disk names each file that the save writes. The files that tell what
 /// changed since a part was left out are written together
-/// ([`files_of_since`]).
+/// ([`files_of_since`]), and so are the files with another name of a part
+/// from outside ([`files_of_new_names`]).
 pub(crate) fn files_to_save(dir: &Path, layout: &Layout, paths: &[PathBuf]) -> BTreeSet<PathBuf> {
     let new: BTreeSet<&Path> = layout.files.keys().map(PathBuf::as_path).filter(|rel| !dir.join(rel).exists()).collect();
     let mut new_children: HashMap<PathBuf, Vec<&Path>> = HashMap::new();
@@ -449,7 +450,7 @@ pub(crate) fn files_to_save(dir: &Path, layout: &Layout, paths: &[PathBuf]) -> B
             new_children.entry(parent).or_default().push(rel);
         }
     }
-    let mut queue: Vec<PathBuf> = paths.iter().cloned().chain(files_of_since(dir, layout)).collect();
+    let mut queue: Vec<PathBuf> = paths.iter().cloned().chain(files_of_since(dir, layout)).chain(files_of_new_names(dir, layout)).collect();
     let mut only: BTreeSet<PathBuf> = queue.iter().cloned().collect();
     while let Some(rel) = queue.pop() {
         let children: Vec<PathBuf> = new_children.get(&rel).into_iter().flatten().map(|child| child.to_path_buf()).collect();
@@ -465,23 +466,28 @@ pub(crate) fn files_to_save(dir: &Path, layout: &Layout, paths: &[PathBuf]) -> B
     only
 }
 
-/// `project.toml` when what it tells of the parts left out ([`Since`]) is
-/// not as on the disk in the folder `dir`, and with it the files of each
-/// part that is back: `project.toml` alone tells which names these files
-/// have, so the two change in one save.
-fn files_of_since(dir: &Path, layout: &Layout) -> Vec<PathBuf> {
+/// The parts that the bytes of a `project.toml` or a `nest.toml` list.
+fn parts_listed(bytes: &[u8]) -> Vec<PartListEntry> {
     #[derive(Default, serde::Deserialize)]
     struct Head {
         #[serde(default)]
         parts: Vec<PartListEntry>,
     }
+    let head: Option<Head> = std::str::from_utf8(bytes).ok().and_then(|text| toml::from_str(text).ok());
+    head.unwrap_or_default().parts
+}
+
+/// `project.toml` when what it tells of the parts left out ([`Since`]) is
+/// not as on the disk in the folder `dir`, and with it the files of each
+/// part that is back: `project.toml` alone tells which names these files
+/// have, so the two change in one save.
+fn files_of_since(dir: &Path, layout: &Layout) -> Vec<PathBuf> {
     let since_in = |bytes: &[u8]| -> BTreeMap<String, Since> {
-        let head: Head = std::str::from_utf8(bytes).ok().and_then(|text| toml::from_str(text).ok()).unwrap_or_default();
         let since = |entry| match entry {
-            PartListEntry::Since { folder, since } => Some((folder, since)),
+            PartListEntry::Since { folder, since } | PartListEntry::Outside { folder, since: Some(since), .. } => Some((folder, since)),
             PartListEntry::Name(_) | PartListEntry::Outside { .. } => None,
         };
-        head.parts.into_iter().filter_map(since).collect()
+        parts_listed(bytes).into_iter().filter_map(since).collect()
     };
     let Some(now) = layout.files.get(Path::new(PROJECT_FILE)) else { return Vec::new() };
     let there = since_in(&std::fs::read(dir.join(PROJECT_FILE)).unwrap_or_default());
@@ -492,6 +498,40 @@ fn files_of_since(dir: &Path, layout: &Layout) -> Vec<PathBuf> {
     let back = there.keys().filter(|folder| !now.contains_key(*folder)).map(|folder| Path::new(PARTS_DIR).join(folder));
     let files = back.flat_map(|folder| [folder.join(PART_FILE), folder.join(CHAIN_FILE)]).filter(|file| layout.files.contains_key(file));
     std::iter::once(PathBuf::from(PROJECT_FILE)).chain(files).collect()
+}
+
+/// Each list of parts that gives a part from outside another name than the
+/// same list on the disk in the folder `dir`, and with them the files whose
+/// wires have the old name: the list tells which name these wires have.
+fn files_of_new_names(dir: &Path, layout: &Layout) -> Vec<PathBuf> {
+    let on_disk = |rel: &Path| std::fs::read(dir.join(rel)).unwrap_or_default();
+    let names_in = |bytes: &[u8]| -> BTreeMap<crate::model::Id, String> {
+        let name = |entry| match entry {
+            PartListEntry::Outside { id, links, .. } => Some((id, links.name?)),
+            PartListEntry::Name(_) | PartListEntry::Since { .. } => None,
+        };
+        parts_listed(bytes).into_iter().filter_map(name).collect()
+    };
+    let (mut files, mut old_names) = (Vec::new(), Vec::new());
+    for (rel, bytes) in layout.files.iter().filter(|(rel, _)| rel.ends_with(PROJECT_FILE) || rel.ends_with(NEST_FILE)) {
+        let now = names_in(bytes);
+        let mut old = names_in(&on_disk(rel));
+        old.retain(|id, name| now.get(id).is_some_and(|now| now != name));
+        if !old.is_empty() {
+            files.push(rel.clone());
+            old_names.extend(old.into_values());
+        }
+    }
+    if old_names.is_empty() {
+        return files;
+    }
+    let has_old_name = |rel: &Path| {
+        let bytes = on_disk(rel);
+        let text = String::from_utf8_lossy(&bytes);
+        old_names.iter().any(|name| text.contains(name))
+    };
+    files.extend(layout.files.keys().filter(|rel| rel.ends_with(CHAIN_FILE) && has_old_name(rel)).cloned());
+    files
 }
 
 /// Whether each file of `layout` is on the disk in the folder `dir` with

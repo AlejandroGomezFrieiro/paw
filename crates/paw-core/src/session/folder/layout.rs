@@ -232,9 +232,10 @@ impl Writer<'_> {
 
     /// Write parts in order, each in `<root>/parts/<name>`, and give the
     /// list of their folders' names as `project.toml` and `nest.toml` keep
-    /// it: a part folder outside the project is named by its path and the
-    /// id of its part. The entries `kept` of the parts left out are in the
-    /// list, and their folders are not written.
+    /// it: a part folder outside the project is named by its path, the id of
+    /// its part and the links of the part ([`chain_file::OutsideLinks`]). The
+    /// entries `kept` of the parts left out are in the list, and their folders
+    /// are not written.
     pub(super) fn parts<'t>(
         &mut self,
         parts: impl Iterator<Item = &'t Arc<Part>>,
@@ -252,7 +253,7 @@ impl Writer<'_> {
                     }
                 }
                 let folder = self.home.outside_name(source, self.dir).to_string_lossy().into_owned();
-                order.push(PartListEntry::Outside { folder, id: part.id() });
+                order.push(PartListEntry::Outside { folder, id: part.id(), links: self.paths.outside_links(part), since: None });
                 continue;
             }
             let name = unique(&mut folders, &file_name(&part.name), "");

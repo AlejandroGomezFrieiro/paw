@@ -548,12 +548,15 @@ impl Document {
     /// a file outside it, that this step changed is now the project's own,
     /// as a clip is (`own_edited_clips`): `part.copied`, `chain.copied`.
     /// A part takes its clips from that folder with it. A part from outside
-    /// that links one of the definitions `racks` changed with it.
+    /// that links one of the definitions `racks` changed with it. Its group,
+    /// its output and its sends are the project's: another one is no change of
+    /// the part. A part that this step imported changed when it is not as the
+    /// folder has it.
     fn own_edited_parts(&mut self, racks: &HashSet<DefId<RackDef>>) {
-        let before: HashMap<Id, &Arc<Part>> = self
-            .undo.checkpoint
-            .parts
+        let imported = std::mem::take(&mut self.undo.imported);
+        let before: HashMap<Id, &Arc<Part>> = imported
             .iter()
+            .chain(&self.undo.checkpoint.parts)
             .filter(|t| t.source.is_some() || t.chain_source.is_some())
             .map(|t| (t.id(), t))
             .collect();
@@ -573,7 +576,7 @@ impl Document {
             if Arc::ptr_eq(old, t) {
                 continue;
             }
-            if same_source && without_states(old) != without_states(t) {
+            if same_source && content(old) != content(t) {
                 parts.push(t.id());
             } else if t.chain_source.is_some()
                 && t.chain_source == old.chain_source
@@ -701,6 +704,14 @@ fn without_states(t: &Part) -> Value {
     if let Some(o) = v.as_object_mut() {
         o.insert("devices".into(), Value::Array(stateless(t.devices())));
     }
+    v
+}
+
+/// [`without_states`] without the group of the part: what the folder of a
+/// part from outside holds of it.
+fn content(t: &Part) -> Value {
+    let mut v = without_states(t);
+    v.as_object_mut().map(|o| o.remove("parent"));
     v
 }
 

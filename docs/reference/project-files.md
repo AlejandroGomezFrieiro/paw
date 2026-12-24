@@ -440,9 +440,11 @@ folder, with the same rules:
 - A part folder (a folder with a `part.json`, for example
   `~/library/parts/Lead` in a different project) gives a part that
   refers to the folder. `project.toml` names the folder in its list of
-  parts with the id of the part, for example
-  `{ folder = "~/library/parts/Lead", id = 12 }`, and a save writes
-  nothing else of the part. Its clips refer to
+  parts with the id and the name of the part, for example
+  `{ folder = "~/library/parts/Lead", id = 12, name = "Lead" }`. A save
+  writes nothing into the folder. The part has its output, its sends and its
+  group in your project only (see
+  [Routes of a part from outside](#routes-of-a-part-from-outside)). Its clips refer to
   their files in the same way. When the chain of the part links a rack,
   paw reads the definition from the `racks.json` of the song that holds
   the part folder. Without it, `:import` of the part says which rack is
@@ -452,17 +454,15 @@ folder, with the same rules:
   gives the devices of a part that refers to the file. `part.json`
   names the file as `devices_file`, and the devices of the part are not
   in its `devices.chain`.
-- The first edit of the part, or of the chain, makes it the project's
-  own, and paw says so once: "the part Lead is now this
+- The first edit of the part, other than of its output, its sends and its
+  group, or of the chain, makes it the project's own, and paw says so once: "the part Lead is now this
   project's own copy (was ~/library/parts/Lead)". A part takes its
   clips from that folder with it. An edit of a rack that only parts
   from outside link makes those parts the project's own in the same
   way, so that the next save keeps the rack.
 - A part from outside has the same id each time the project opens, so
   the sends, groups and VCAs of other parts that name it stay. Its
-  devices, clips and lanes can get new ids when the project opens. A
-  part from outside plays into
-  the master, with no sends, no group and no VCAs.
+  devices, clips and lanes can get new ids when the project opens.
 - `K` and `:info` show the folder or the file, and where a copy came from.
 
 | Command | Effect |
@@ -476,6 +476,41 @@ folder, with the same rules:
 | `paw.api.part_import_folder(folder, index)` | Add the part of a part folder, as `:import` does. |
 | `paw.api.part_chain_file(part, file, refer)` | Give a part the devices of a chain file. Without `refer`, they are the part's own at once. |
 | `paw.api.chain_write(part, file)` | Write the devices of a part as a chain file. |
+
+### Routes of a part from outside
+
+More than one project can use the same part folder, so each project keeps the
+routes of the part in its own files. When you change the output, a send or the
+group of such a part, it still refers to its folder. Another project that uses the
+folder doesn't get the change, and paw doesn't read the routes that the part has
+in the project of the folder.
+
+The route into a part of your project is a line in the `devices.chain` of that
+part, as for each other part: `@"Lead" -> #30`. The entry of the part from
+outside in `project.toml`, or in the `nest.toml` of its subproject, holds the rest:
+
+```toml
+parts = [
+  "Bus",
+  { folder = "~/library/parts/Lead", id = 12, name = "Lead", parent = 40, output = 50, sends = { s1 = { level = -7.0, pre = true } } },
+]
+```
+
+| Key | What it holds |
+| --- | --- |
+| `folder` | The part folder outside the project. |
+| `id` | The id of the part in this project. |
+| `name` | The name of the part in the files of this project. When the part gets another name in its folder, paw still finds its routes, and the next save writes the new name. |
+| `parent` | The id of its group or folder. |
+| `output` | The id of the part that it plays into, only when that part is from outside too. |
+| `sends` | Each send of the part, with its `level` in dB, and `pre = true` for a send before the fader. `to` is the id of the part that takes the send, only when that part is from outside too. |
+
+- Each other edit of the part, for example an automation lane for a send or another
+  volume, makes the part the project's own. The files of the part then hold its routes.
+- When paw can't find the folder, for example because a disk is not there, the entry
+  and the lines in the other files stay as they are. The part has its routes again
+  when the folder is back (see
+  [A part that cannot be read](#a-part-that-cannot-be-read)).
 
 ## A portable copy
 
@@ -710,9 +745,10 @@ to put it back.
   knows, so the part finds each part that is still there:
   `{ folder = "Cellos", since = { names = { 12 = "Bass" } } }`. The entry is the
   name of the folder again after the first save with the part.
-- The entry of a part folder from outside the project stays as it is. The file of
-  such a part names no part of your project, and the wires to it are in the files
-  of the other parts, which follow each new name.
+- The entry of a part folder from outside the project stays as it is, with its
+  group and its sends. It names the other parts by their ids, so it does not need
+  their names. If you add a route in the meantime, the entry also gets
+  `since = { new_routes = true }` until the part is back.
 - Your new choice wins over a link from before. A part that you gave another
   output, or moved to another group, does not go back to the missing part. If a
   send or an output of the missing part makes a loop with a route that you made,

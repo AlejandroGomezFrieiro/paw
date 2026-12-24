@@ -1,10 +1,10 @@
 ---
 id: TASK-1011
 title: A render says which parts it holds, and its advice fits the file
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-23T18:23:00Z'
-updated_date: '2026-12-24T00:29:00Z'
+updated_date: '2026-12-24T05:37:00Z'
 labels:
   - agent:worker
   - ux

@@ -12,7 +12,8 @@
 //! ```
 //!
 //! The file holds the nodes of the part and each wire that ends in the
-//! part. The head line holds the fields of the mix, and the inserts of the
+//! part. A part from outside has no file here: [`OutsideLinks`] tells where
+//! its links are. The head line holds the fields of the mix, and the inserts of the
 //! head follow it. A send node is `#s<place>` and the MIDI output `#midi`.
 //! A node of another part is a path: `@"Name"` names the head of the part
 //! with that name, `@"Name#s1"` a node of it. When two parts have one
@@ -25,6 +26,7 @@
 //! for is a JSON text in a field whose key ends in `.json`.
 
 mod loops;
+mod outside;
 mod read;
 mod write;
 #[cfg(test)]
@@ -44,7 +46,8 @@ use crate::model::ids::{DefId, NodeId};
 use crate::model::{Id, NotesDef, Part, Project};
 
 pub(super) use loops::{LeftOutLink, LinkKind, PartLink};
-pub(super) use read::{LANE_STRIPS, LANE_WIRES, Links, Missing, Read, read, settle};
+pub(super) use outside::{OutsideLinks, OutsideSend, SendWord};
+pub(super) use read::{LANE_STRIPS, LANE_WIRES, Links, Missing, Read, is_into_send, read, settle};
 use write::head_wire;
 pub(super) use write::{DeviceFiles, write};
 
