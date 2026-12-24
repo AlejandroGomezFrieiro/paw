@@ -31,11 +31,11 @@ use crate::history::StateId;
 use anyhow::Result;
 use paw_types::automation::value_at;
 
-use super::{LaneKind, LaneOpts, PartPatch, Session};
-use crate::events::{AutomationPass, KernelEvent as E};
+use super::{LaneKind, LaneOpts, PartPatch, Session, TakeClip};
+use crate::events::{AutomationPass, KernelEvent as E, Nothing};
 use crate::model::graph::Body;
 use crate::model::nest::Place;
-use crate::model::{AutoMode, Id, SendParam, Target};
+use crate::model::{AutoMode, Id, Project, SendParam, Target};
 
 /// Whether moving a fader or a parameter while playing writes automation,
 /// and the values being written.
@@ -94,18 +94,37 @@ pub(super) struct Latch {
     /// the points that it wrote.
     first: Option<f64>,
     points: u32,
-    /// Where the part is in the song, from the start of the pass.
-    place: Place,
+    /// Where the part is in the song: the block that plays it at the start
+    /// of the pass, or else the next one. None when no block comes.
+    place: Option<Place>,
+    /// Where the song was at the last turn.
+    seen: f64,
 }
 
 impl Latch {
     /// The beat of the part to write at when the song is at `now`. None
-    /// while no block of the subproject plays the part: before the block
-    /// of the pass, and after it for a pass that wrote nothing in it. A
-    /// pass that goes on past the block stays at its end.
+    /// while the block of the pass does not play.
     fn writes_at(&self, now: f64) -> Option<f64> {
-        let plays = now >= self.place.from && (now < self.place.to || self.last.is_some());
-        plays.then(|| self.place.beat(now.min(self.place.to)))
+        let place = self.place.as_ref()?;
+        (now >= place.from && now < place.to).then(|| place.beat(now))
+    }
+
+    /// The end of the block of the pass and the last value written in it,
+    /// when the song at `now` is past that end: the value that the block
+    /// ends with, whatever moved since.
+    fn ends_at(&self, now: f64) -> Option<(f64, f64)> {
+        let place = self.place.as_ref().filter(|place| now >= place.to)?;
+        self.last.map(|(_, value)| (place.beat(place.to), value))
+    }
+
+    /// Go to the next block that plays the part, for a pass that wrote
+    /// nothing yet: the song jumped back, or the block ended.
+    fn follow(&mut self, project: &Project, now: f64, through: &[Id]) {
+        let ended = self.place.as_ref().is_some_and(|place| now >= place.to);
+        if self.last.is_none() && (now < self.seen || ended) {
+            self.place = Place::next(project, self.part, now, through);
+        }
+        self.seen = now;
     }
 }
 
@@ -151,7 +170,8 @@ impl Session {
                 latch.let_go = false;
             }
             None => {
-                let place = self.place_of(part, self.position());
+                let seen = self.position();
+                let place = Place::next(&self.doc.project, part, seen, self.through());
                 self.writing.latched.push(Latch {
                     part,
                     target,
@@ -166,6 +186,7 @@ impl Session {
                     first: None,
                     points: 0,
                     place,
+                    seen,
                 });
             }
         }
@@ -175,8 +196,12 @@ impl Session {
     /// through the blocks that the take records through, and else through
     /// the block that plays the part there.
     pub(crate) fn place_of(&self, part: Id, at: f64) -> Place {
-        let through = if self.rec.is_recording() { self.rec.through() } else { &[] };
-        Place::of(&self.doc.project, part, at, through)
+        Place::of(&self.doc.project, part, at, self.through())
+    }
+
+    /// The blocks that the take which records now was started through.
+    fn through(&self) -> &[Id] {
+        if self.rec.is_recording() { self.rec.through() } else { &[] }
     }
 
     /// The value that the lane `id` gives at the playhead.
@@ -185,10 +210,15 @@ impl Session {
         self.doc.lane_value_at(id, self.place_of(self.doc.lane_part(id)?, at).beat(at))
     }
 
-    /// The blocks that the takes of `part` record through, or recorded
-    /// through last.
-    pub(crate) fn take_path(&self, part: Id) -> &[Id] {
-        self.rec.path(part)
+    /// What the last take was for its clip `id`, or None for another clip.
+    pub(crate) fn take_clip(&self, id: Id) -> Option<TakeClip> {
+        self.rec.clip(id).cloned()
+    }
+
+    /// The beat of the song at which the last take played the beat `beat`
+    /// of the part of its clip `id`.
+    pub(crate) fn take_beat(&self, id: Id, beat: f64) -> Option<f64> {
+        self.rec.played_at(id, beat)
     }
 
     /// Take the blocks `through` for the takes of the next record.
@@ -327,10 +357,17 @@ impl Session {
             let rode = self.clock.now - latch.touched >= self.writing.ride;
             let let_go = mode == AutoMode::Touch && !latch.held && (latch.let_go || rode);
             let ends = let_go || self.writing.stopping;
-            let written = match latch.writes_at(now) {
-                Some(at) if let_go => self.release_latch(latch, at),
-                Some(at) => self.write_latch(latch, at),
-                None => Ok(()),
+            let through = if self.rec.is_recording() { self.rec.through() } else { &[] };
+            latch.follow(&self.doc.project, now, through);
+            let written = match (latch.writes_at(now), latch.ends_at(now)) {
+                (Some(at), _) => self.write_or_release(latch, at, let_go),
+                (None, Some((end, value))) => {
+                    let ridden = std::mem::replace(&mut latch.value, value);
+                    let written = self.write_or_release(latch, end, let_go);
+                    latch.value = ridden;
+                    written
+                }
+                (None, None) => Ok(()),
             };
             let ended = if ends { self.end_pass(latch, mode) } else { Ok(()) };
             for err in [written.err(), ended.err()].into_iter().flatten() {
@@ -343,6 +380,12 @@ impl Session {
         latched.append(&mut self.writing.latched);
         self.writing.latched = latched;
         self.writing.wrote |= self.doc.undo.edits != edits;
+    }
+
+    /// Write the value of `latch` at the beat `at` of its part, and with
+    /// `let_go` join the lane back to what it held.
+    fn write_or_release(&mut self, latch: &mut Latch, at: f64, let_go: bool) -> Result<()> {
+        if let_go { self.release_latch(latch, at) } else { self.write_latch(latch, at) }
     }
 
     /// Write what is held up to where the song stops, before it stops:
@@ -362,7 +405,15 @@ impl Session {
     /// before the pass, the undo step of the pass is named, and the event
     /// `automation.pass` tells what the pass wrote.
     fn end_pass(&mut self, latch: &Latch, mode: AutoMode) -> Result<()> {
+        let mode = match mode {
+            AutoMode::Touch => "touch",
+            AutoMode::Latch => "latch",
+            AutoMode::Write => "write",
+            AutoMode::Read | AutoMode::Off => "read",
+        }
+        .to_owned();
         let Some(from) = latch.first else {
+            self.warn_no_block(latch.part, &mode);
             return Ok(());
         };
         self.open_write_step();
@@ -376,13 +427,6 @@ impl Session {
             Target::Mute => "mute".to_owned(),
             other => part.curve_for(other).map_or_else(|| "a control".to_owned(), |lane| lane.name.clone()),
         };
-        let mode = match mode {
-            AutoMode::Touch => "touch",
-            AutoMode::Latch => "latch",
-            AutoMode::Write => "write",
-            AutoMode::Read | AutoMode::Off => "read",
-        }
-        .to_owned();
         let label = format!("{mode} pass on {}: {control}", part.name);
         match self.writing.pass {
             Some(state) => {
@@ -391,8 +435,19 @@ impl Session {
             None => self.doc.undo_label(Some(label)),
         }
         let to = latch.last.map_or(from, |(at, _)| at);
-        self.doc.emit(E::AutomationPass(AutomationPass { part: latch.part, control, mode, from, to, points: latch.points, path: latch.place.path.clone() }));
+        self.doc.emit(E::AutomationPass(AutomationPass { part: latch.part, control, mode, from, to, points: latch.points, path: latch.place.as_ref().map(|place| place.path.clone()).unwrap_or_default() }));
         Ok(())
+    }
+
+    /// Say for a part of a subproject that a pass on it wrote nothing,
+    /// because the song played no block of the subproject in it. The event
+    /// makes the runtime show the message now: nothing else changed.
+    fn warn_no_block(&mut self, part: Id, mode: &str) {
+        let Some(part) = self.doc.project.part(part) else { return };
+        let Some(nest) = part.nest.and_then(|nest| self.doc.project.nest(nest)) else { return };
+        let said = format!("the {mode} pass on {} wrote nothing: the song played no block of {} in it", part.name, nest.name);
+        self.doc.warnings.push(said);
+        self.doc.emit(E::Changed(Nothing {}));
     }
 
     /// Give the control of `latch` back the value it had before the pass,

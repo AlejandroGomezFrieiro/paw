@@ -134,9 +134,13 @@ graphical window) lists all the inputs of a part:
   while it records. A clip cannot start before beat 0 of the subproject.
   If the take started earlier, the clip starts at beat 0, and a message
   says how many seconds it leaves out. The file has all of the sound. A
-  take that ended before beat 0 goes to beat 0 whole, and a message says
-  so. A take from after the end of the subproject is after that end, where
-  it makes no sound, and a message says so too.
+  take that ended before beat 0 goes to beat 0 whole, as a clip of its own
+  also over another clip, and a message says so. If the take goes on after
+  the block ends, a message says how many seconds of it make no sound
+  there. A take from after the end of the block is after that end, and a
+  message says so too. A take that `:recover` puts back from a safety copy
+  starts at the same beat. If it went round the loop, it comes back as one
+  long clip.
 - **Audio recorded over a clip.** When you record audio over an audio clip
   on the same part, the new recording becomes the active take of that
   clip, and what the clip played before stays as a take that does not

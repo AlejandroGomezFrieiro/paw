@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::model::Id;
-use crate::session::{PreviewView, TransportPatch, TransportView};
+use crate::session::{PreviewView, TakeClip, TransportPatch, TransportView};
 
 use super::midi::live_velocity;
 use super::typed::{Data, Many, Raw};
@@ -110,10 +110,13 @@ functions! {
         sh.session.borrow_mut().record_through(blocks);
         Ok(())
     }
-    /// The blocks that place the takes of a part in the song, as
-    /// `record_through` gave them: those of the take that records, or of
-    /// the last one. Empty for a part of the song.
-    fn take_path(_, sh, part: Id) -> Vec<Id> { Ok(sh.session.borrow().take_path(part).to_vec()) }
+    /// The take that a clip was made from: its number, the beats of the
+    /// song that it was played over, and its blocks. nil for a clip that no
+    /// take made, and for the clip of an older take.
+    fn take_clip(_, sh, id: Id) -> Option<TakeClip> { Ok(sh.session.borrow().take_clip(id)) }
+    /// The beat of the song at which the beat `beat` of the part was
+    /// played, for a clip that `take_clip` knows. nil for another clip.
+    fn take_beat(_, sh, id: Id, beat: f64) -> Option<f64> { Ok(sh.session.borrow().take_beat(id, beat)) }
     /// The blocks that place a part of a subproject in the song at the
     /// beat `beat` of the song, from the song inwards: those of the block
     /// that plays there, or else of the nearest one. While a take records,

@@ -15,6 +15,8 @@
 
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
+
 use paw_types::{SigPoint, TempoMap, TempoPoint, tempo::EPS};
 
 use super::{Nest, NestMeter, NestTempo};
@@ -114,7 +116,7 @@ pub(super) fn song_tempos_from(song: &TempoMap, zero: f64) -> Vec<TempoPoint> {
 /// `base + nest.seconds(b + shift)`. `shift` is not 0 for a nest that
 /// follows the tempo inside one that has its own: its beats are beats of
 /// the outer nest, from `shift` on.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Warp {
     pub song: Arc<TempoMap>,
     pub nest: Arc<TempoMap>,
@@ -134,7 +136,7 @@ impl PartialEq for Warp {
 }
 
 /// Where the beats of a nest are in the song, for one block.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Timing {
     /// Its beat `b` is the song's beat `zero + b`.
     Shift(f64),

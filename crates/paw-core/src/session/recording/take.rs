@@ -13,8 +13,10 @@ use paw_engine::PartSlot;
 use paw_engine::record::{self, MidiCapture, TakeShared};
 use paw_types::{EventKind, TempoMap};
 use rtrb::Consumer;
+use schemars::JsonSchema;
+use serde::Serialize;
 
-use crate::model::nest::Place;
+use crate::model::nest::{Place, Span};
 use crate::model::{Control, Id, LaneId, Note, NoteAttr, Velocity};
 use crate::session::files_watch::OwnFile;
 
@@ -37,8 +39,40 @@ pub(in crate::session) struct Recorder {
     /// The blocks that the window which started the record was entered
     /// through: the takes of a part of a subproject go into these.
     through: Vec<Id>,
-    /// The blocks that place each part of the last take in the song.
-    paths: HashMap<Id, Vec<Id>>,
+    /// What became clips of the take before the last one and of the takes
+    /// since, with the place of the part of each clip.
+    clips: HashMap<Id, (TakeClip, Place)>,
+}
+
+/// What a take was, for one of the clips that it became
+/// (`paw.api.take_clip`).
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+pub(crate) struct TakeClip {
+    /// The number of the take.
+    take: u32,
+    /// The blocks that place the part in the song, from the song inwards:
+    /// none for a part of the song.
+    path: Vec<Id>,
+    /// The beats of the song from which and to which the clip was played,
+    /// also where the clip leaves some of it out.
+    from: f64,
+    to: f64,
+    /// The beat of the part that the take put the start of the clip at.
+    start: f64,
+    /// The take ended before beat 0 of its subproject, and is there whole:
+    /// the clip does not sound where it was played.
+    moved: bool,
+    /// The beats of the part from the start of the clip back to the beat
+    /// that played then.
+    #[serde(skip)]
+    shift: f64,
+}
+
+impl TakeClip {
+    pub(super) fn new(take: u32, place: &Place, (from, to): (f64, f64), span: Span) -> Self {
+        let shift = span.start - span.origin;
+        Self { take, path: place.path.clone(), from, to, start: span.start, moved: shift > 0.0, shift }
+    }
 }
 
 /// What a test makes go wrong in a take, on the lane of one part: frames
@@ -64,10 +98,26 @@ impl Recorder {
         &self.through
     }
 
-    /// The blocks that place `part` in the song for the last take: none for
-    /// a part of the song.
-    pub(in crate::session) fn path(&self, part: Id) -> &[Id] {
-        self.paths.get(&part).map_or(&[], Vec::as_slice)
+    /// Forget the clips of takes: the project that has them goes away.
+    pub(in crate::session) fn forget(&mut self) {
+        self.clips.clear();
+    }
+
+    /// Keep what the take was for its clip `id`.
+    pub(super) fn keep(&mut self, id: Id, clip: TakeClip, place: &Place) {
+        self.clips.insert(id, (clip, place.clone()));
+    }
+
+    /// What the take was that became the clip `id`: None for the clip of an
+    /// older take.
+    pub(in crate::session) fn clip(&self, id: Id) -> Option<&TakeClip> {
+        self.clips.get(&id).map(|(clip, _)| clip)
+    }
+
+    /// The beat of the song at which the beat `beat` of the part of the
+    /// clip `id` was played, for a clip that [`Recorder::clip`] knows.
+    pub(in crate::session) fn played_at(&self, id: Id, beat: f64) -> Option<f64> {
+        self.clips.get(&id).map(|(clip, place)| place.song_beat(beat - clip.shift))
     }
 
     /// Take the blocks `through` for the takes from now on.
@@ -77,7 +127,7 @@ impl Recorder {
 
     /// Record into `take` from now.
     pub(super) fn start(&mut self, take: Take) {
-        self.paths = take.places.iter().map(|(&part, place)| (part, place.path.clone())).collect();
+        self.clips.retain(|_, (clip, _)| clip.take + 1 >= take.number);
         self.take = Some(take);
     }
 

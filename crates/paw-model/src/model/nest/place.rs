@@ -3,16 +3,18 @@
 //! take and a pass of automation keep the place of their part from their
 //! start, so that an edit of a block does not move what is recorded.
 
-use std::cmp::Reverse;
 use std::sync::Arc;
 
 use paw_types::TempoMap;
+use serde::{Deserialize, Serialize};
 
 use super::{MAX_DEPTH, NestId, Timing};
 use crate::model::{Clip, ClipContent, Id, NestPlay, Project};
 
-/// The time of a part in the song, by the blocks of `path`.
-#[derive(Clone, Debug)]
+/// The time of a part in the song, by the blocks of `path`. A safety copy
+/// keeps the place of a take, so that the take comes back where a stop puts
+/// it: only a place with blocks, whose beats are all finite.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Place {
     /// The blocks from the song down to the subproject of the part: empty
     /// for a part of the song, and for a part that no block plays.
@@ -74,6 +76,9 @@ pub struct Span {
     /// The seconds of the take from before beat 0 of the part, which are
     /// not in the span.
     pub cut: f64,
+    /// The seconds of the take from after the end of the blocks, which are
+    /// in the span and make no sound in them.
+    pub past: f64,
 }
 
 impl Place {
@@ -95,13 +100,33 @@ impl Place {
         if let Some(place) = entered.and_then(|last| Self::along(project, &through[..=last])) {
             return place;
         }
-        let shared = |place: &Self| place.path.iter().zip(through).take_while(|(a, b)| a == b).count();
         let away = |place: &Self| (place.from - at).max(at - place.to).max(0.0);
         paths_to(project, nest, row, MAX_DEPTH)
             .iter()
             .filter_map(|path| Self::along(project, path))
-            .min_by(|a, b| Reverse(shared(a)).cmp(&Reverse(shared(b))).then(away(a).total_cmp(&away(b))))
+            .min_by(|a, b| b.shared(through).cmp(&a.shared(through)).then(away(a).total_cmp(&away(b))))
             .unwrap_or_else(song)
+    }
+
+    /// The place of the part `row` in the block that plays it at the beat
+    /// `at` of the song, or in the next block that will. Of the blocks that
+    /// play it there, the one that agrees most with `through` wins. None
+    /// when no block plays it from there on.
+    pub fn next(project: &Project, row: Id, at: f64, through: &[Id]) -> Option<Self> {
+        let Some(nest) = project.part(row)?.nest else {
+            return Some(Self::song(project.tempo_map().clone()));
+        };
+        paths_to(project, nest, row, MAX_DEPTH)
+            .iter()
+            .filter_map(|path| Self::along(project, path))
+            .filter(|place| place.to > at.max(place.from))
+            .min_by(|a, b| a.from.max(at).total_cmp(&b.from.max(at)).then(b.shared(through).cmp(&a.shared(through))))
+    }
+
+    /// How many blocks of its path, from the song inwards, are those of
+    /// `through`.
+    fn shared(&self, through: &[Id]) -> usize {
+        self.path.iter().zip(through).take_while(|(a, b)| a == b).count()
     }
 
     /// The place at the end of `path`, or None when a block of it is gone.
@@ -125,6 +150,11 @@ impl Place {
         self.timing.nest_beat(beat)
     }
 
+    /// The beat of the song at which the beat `beat` of the part plays.
+    pub fn song_beat(&self, beat: f64) -> f64 {
+        self.timing.song_beat(beat)
+    }
+
     /// The tempo that the part plays at, at the beat `beat` of the song.
     pub fn tempo(&self, beat: f64) -> f64 {
         match &self.timing {
@@ -133,33 +163,16 @@ impl Place {
         }
     }
 
-    /// The beats that `seconds` of sound last from the beat `start` of the
-    /// part.
-    pub fn beats_of(&self, start: f64, seconds: f64) -> f64 {
-        let from = self.song.seconds(self.timing.song_beat(start));
-        self.beat(self.song.beat(from + seconds)) - start
-    }
-
-    /// The first beat of the part from the beat `from` of the song on, and
-    /// the seconds between the two: the part has no beat before 0.
-    pub fn start(&self, from: f64) -> (f64, f64) {
-        let start = self.beat(from);
-        if start < 0.0 {
-            return (0.0, self.song.seconds_between(from, self.timing.zero()));
-        }
-        (start, 0.0)
-    }
-
     /// The beats of the part from the beat `from` to the beat `to` of the
     /// song, cut at beat 0. A piece that ended before beat 0 is moved there
     /// whole, so that nothing of it is lost.
     pub fn span(&self, from: f64, to: f64) -> Span {
-        let (start, cut) = self.start(from);
         let (origin, end) = (self.beat(from), self.beat(to));
-        if end > start {
-            return Span { start, origin: start, length: end - start, cut };
+        let past = if to > self.to { self.song.seconds_between(from.max(self.to), to) } else { 0.0 };
+        if origin >= 0.0 || end <= 0.0 {
+            return Span { start: origin.max(0.0), origin, length: end - origin, cut: 0.0, past };
         }
-        Span { start, origin, length: end - origin, cut: 0.0 }
+        Span { start: 0.0, origin: 0.0, length: end, cut: self.song.seconds_between(from, self.timing.zero()), past }
     }
 }
 

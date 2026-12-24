@@ -283,6 +283,22 @@ test("a take of a subproject in two blocks that overlap goes to the one that was
   end
 end)
 
+test("a take that starts a little before the block that was entered is in that block", function()
+  local blocks = studio(slow({ 16, 0 }))
+  api.clip_set(blocks[1], "length", 16)
+  keys("zw")
+  local again = api.clip_add(api.part_add({ name = "Again" }), { nest = api.clip_get(blocks[1]).nest, start = 32 })
+  paw.flush()
+  paw.scope.enter(paw.scope.of_clip(again))
+  paw.transport.seek(30)
+  paw.transport.record()
+  local at = press(34, 1)
+  stop()
+  local heard = onsets(32, 40)
+  eq(#heard, 1, "one note in the render of the second block")
+  near(heard[1], api.tempo_seconds(at) - api.tempo_seconds(32), BLOCK, "where it was played")
+end)
+
 test("a pass of automation in a subproject writes on the beats that played", function()
   for _, mode in ipairs({ "touch", "latch", "write" }) do
     local _, part = studio(slow({ 24, 4 }))
@@ -312,20 +328,132 @@ test("a pass of automation in a subproject writes on the beats that played", fun
   end
 end)
 
-test("a take in a subproject comes back from the safety copy where it was recorded", function()
-  local blocks, part = studio(slow(), true)
-  keys("R")
-  T.until_beat(26)
-  local copy = T.scratch .. "/nest-take.json"
-  api.clip_set(blocks[1], "start", 40)
-  api.project_backup(copy, { path = paw.project.path, time = 100, pid = 999999999 })
-  stop()
-  local want = placed(part)[1]
-  local id = part.id
-  paw.project.new()
-  api.project_recover(copy)
-  local got = placed(paw.part(id))
-  eq(#got, 1, "one clip")
-  eq(got[1][1], want[1], "at the same beat")
-  near(got[1][2], want[2], 0.2, "with what the file holds")
+--- Let the song go on after the end of the block of `slow` at beat 80: the
+--- window of a subproject loops its block.
+local function onward() api.transport_set("loop_enabled", false) end
+
+test("a take in a subproject comes back from the safety copy as a stop leaves it", function()
+  for _, row in ipairs({
+    { what = "inside", from = 22, to = 26 },
+    { what = "inside a block that moved", from = 22, to = 26, move = 40 },
+    { what = "from before the subproject", from = 12, to = 20 },
+    { what = "all before the subproject", from = 2, to = 8 },
+    { what = "past the end of the subproject", from = 76, to = 84 },
+    { what = "all after the subproject", from = 84, to = 88 },
+  }) do
+    local blocks, part = studio(slow({ 16, 0 }), true)
+    onward()
+    paw.transport.seek(row.from)
+    paw.transport.record()
+    T.until_beat(row.to)
+    local copy = T.scratch .. "/nest-take.json"
+    if row.move then api.clip_set(blocks[1], "start", row.move) end
+    api.project_backup(copy, { path = paw.project.path, time = 100, pid = 999999999 })
+    stop()
+    local function clips(of)
+      local out = {}
+      for i, c in ipairs(of:clips()) do
+        out[i] = c:get()
+      end
+      return out
+    end
+    local want, id = clips(part), part.id
+    paw.project.new()
+    api.project_recover(copy)
+    local got = clips(paw.part(id))
+    eq({ #want, #got }, { 1, 1 }, row.what .. ": the clips of the stop and of the copy")
+    for _, field in ipairs({ "start", "offset", "source_tempo" }) do
+      near(got[1][field], want[1][field], 1e-6, row.what .. ": " .. field)
+    end
+    near(got[1].length, want[1].length, 0.2, row.what .. ": what the file holds")
+    eq({ got[1].name, got[1].lane }, { want[1].name, want[1].lane }, row.what .. ": its name and lane")
+  end
 end)
+
+test("a take that goes past the end of the subproject says how much of it makes no sound", function()
+  studio(slow({ 16, 0 }))
+  onward()
+  paw.transport.seek(76)
+  paw.transport.record()
+  press(77, 1)
+  T.until_beat(84)
+  stop()
+  T.ok(T.said("s were played after Sub 1 ends, and do not sound there"), "the message")
+end)
+
+test("a take that ended before the subproject joins no clip at its start", function()
+  T.after(function() paw.opt.midi_record = "new" end)
+  local _, part = studio(slow({ 16, 0 }))
+  paw.opt.midi_record = "merge"
+  part:add_clip({ start = 0, length = 4, notes = { { pitch = 48, start = 0, length = 1 } } })
+  paw.transport.seek(8)
+  paw.transport.record()
+  press(9, 1)
+  stop()
+  eq({ #part:clips(), #part:clips()[1]:notes(), #part:clips()[2]:notes() }, { 2, 1, 1 }, "a clip of its own")
+end)
+
+--- A pass on the volume of `part` in `mode`: the song plays from `from` to
+--- `to`, after `rounds` times round the loop, and each of `moves` is a beat of the song and
+--- the value of the volume there. The lane holds -20 dB up to beat 32.
+--- Gives its value at each beat of `at`.
+local function pass(part, mode, from, to, moves, at, rounds)
+  part.automation = mode
+  local lane = part:automate("volume")
+  lane:set_points({ { 0, -20 }, { 32, -20 } })
+  paw.transport.seek(from)
+  paw.transport.play()
+  for _, move in ipairs(moves) do
+    T.until_beat(move[1])
+    part.volume = move[2]
+  end
+  T.until_beat(to, rounds)
+  T.stop()
+  paw.flush()
+  local out = {}
+  for i, beat in ipairs(at) do
+    out[i] = math.floor(api.lane_value_at(lane.id, beat) + 0.5)
+  end
+  return out
+end
+
+--- The song of `slow` with its block 16 beats long, and with `again` a
+--- second block of the same subproject there. Gives the part inside.
+local function verses(again)
+  local blocks, part = studio(slow({ 16, 0 }))
+  api.clip_set(blocks[1], "length", 16)
+  if again then
+    api.clip_add(api.part_add({ name = "Again" }), { nest = api.clip_get(blocks[1]).nest, start = again })
+  end
+  onward()
+  return part
+end
+
+test("a pass that starts where no block plays writes in the next block, or says that it wrote nothing", function()
+  eq(pass(verses(60), "latch", 50, 64, { { 51, -3 } }, { 1, 32 }), { -3, -20 }, "a latch pass before the second block")
+  eq(pass(verses(60), "write", 40, 64, {}, { 1, 32 }), { 0, -20 }, "a write pass before the second block")
+  local round = verses()
+  api.transport_set({ loop_enabled = true, loop_start = 8, loop_end = 40 })
+  eq(
+    pass(round, "latch", 33, 20, { { 34, -3 } }, { 1, 32 }, 1),
+    { -3, -20 },
+    "a latch pass before the loop comes round"
+  )
+  for _, mode in ipairs({ "touch", "latch", "write" }) do
+    local part = verses()
+    local mark = T.message_mark()
+    eq(pass(part, mode, 50, 54, { { 51, -3 } }, { 1, 32 }), { -20, -20 }, mode .. ": no block comes")
+    local said = 0
+    for _, m in ipairs(T.messages_since(mark)) do
+      if m.text:find("the " .. mode .. " pass on Inner 1 wrote nothing", 1, true) then said = said + 1 end
+    end
+    eq(said, 1, mode .. ": one message")
+  end
+end)
+
+test(
+  "a pass that goes past the end of its block keeps the last value inside",
+  function()
+    eq(pass(verses(), "latch", 24, 38, { { 26, -3 }, { 34, -10 } }, { 4, 6, 7.9, 8 }), { -20, -3, -3, -3 }, "the lane")
+  end
+)

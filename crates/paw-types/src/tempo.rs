@@ -20,6 +20,8 @@
 #![expect(clippy::cast_precision_loss, reason = "debt: pay down")]
 #![expect(clippy::cast_sign_loss, reason = "debt: pay down")]
 
+use serde::{Deserialize, Serialize};
+
 /// The tempos a map keeps to.
 pub const MIN_BPM: f64 = 1.0;
 pub const MAX_BPM: f64 = 999.0;
@@ -33,7 +35,7 @@ pub const EPS: f64 = 1e-9;
 /// under a tick.
 pub const NEAR: f64 = 1e-6;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TempoPoint {
     pub beat: f64,
     pub bpm: f64,
@@ -41,7 +43,7 @@ pub struct TempoPoint {
     pub ramp: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SigPoint {
     /// Where the bar starts, in beats.
     pub beat: f64,
@@ -82,10 +84,31 @@ pub struct Line {
     pub index: u32,
 }
 
-#[derive(Clone, Debug)]
+/// In a file it is its tempo points and its signature points.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(from = "Points", into = "Points")]
 pub struct TempoMap {
     segs: Vec<Seg>,
     bars: Vec<Bars>,
+}
+
+/// The points of a [`TempoMap`], as a file has them.
+#[derive(Serialize, Deserialize)]
+struct Points {
+    tempos: Vec<TempoPoint>,
+    signatures: Vec<SigPoint>,
+}
+
+impl From<Points> for TempoMap {
+    fn from(points: Points) -> Self {
+        Self::new(&points.tempos, &points.signatures)
+    }
+}
+
+impl From<TempoMap> for Points {
+    fn from(map: TempoMap) -> Self {
+        Self { tempos: map.tempos().collect(), signatures: map.signatures().collect() }
+    }
 }
 
 impl Default for TempoMap {

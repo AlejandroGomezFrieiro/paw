@@ -349,12 +349,13 @@ end
 -- An empty slot of a part records `bars` bars from the next boundary. The
 -- take is made by the transport's recording, as any take is; when the bars
 -- are done the take ends. When it is clips (`transport.recorded`), the part
--- of it between the two boundaries becomes the slot's clip, the take leaves
+-- of it between the two boundaries becomes the slot's clip, that part leaves
 -- the timeline, and the clip plays on in step, as if it had been playing
--- since the first boundary.
+-- since the first boundary. What the slot does not have stays on the
+-- timeline.
 
--- The slot being recorded: { part, row, from, to, before = clip ids on the
--- part before, take = the number of the take }, or nil.
+-- The slot being recorded: { part, row, from, to, take = the number of the
+-- take }, or nil.
 M.recording = nil
 local rec_timer
 
@@ -378,39 +379,38 @@ function M.boundary(beat, q)
   return math.min(start + steps * unit, api.tempo_bar_start(bar + 1))
 end
 
---- The song's beat of a beat of a part that the blocks `path` place in the
---- song (`paw.api.take_path`): none for a part of the song.
-local function in_song(path, beat) return #path > 0 and api.nest_song_beat(path, beat) or beat end
-
 --- The part of a recorded clip from `from` to `to`, as options for a clip
 --- in a slot. A slot plays in the beats of the song, and so are `from` and
---- `to`; the clip is in the beats of its part.
-local function piece(c, from, to, path)
+--- `to`; the clip is in the beats of its part. nil when the clip has notes
+--- and none of them is between the two.
+local function piece(c, from, to)
+  local function in_song(beat) return api.take_beat(c.id, c.start + beat) end
   local opts = { name = "rec " .. c.name, length = to - from }
   if c.kind == "midi" then
     opts.notes, opts.controls = {}, {}
     for _, n in ipairs(api.clip_notes(c.id)) do
-      local at = in_song(path, c.start + n.start)
+      local at = in_song(n.start)
       if at >= from - 1e-9 and at < to - 1e-9 then
         opts.notes[#opts.notes + 1] = {
           pitch = n.pitch,
           velocity = n.velocity,
           start = at - from,
-          length = math.min(in_song(path, c.start + n.start + n.length), to) - at,
+          length = math.min(in_song(n.start + n.length), to) - at,
           lyric = n.lyric,
           meta = n.meta,
         }
       end
     end
     for _, m in ipairs(c.control_count > 0 and api.clip_controls(c.id) or {}) do
-      local at = in_song(path, c.start + m.start)
+      local at = in_song(m.start)
       if at >= from - 1e-9 and at < to - 1e-9 then
         opts.controls[#opts.controls + 1] = paw.util.merge(m, { start = at - from })
       end
     end
+    if #opts.notes + #opts.controls == 0 then return nil end
   else
     opts.file, opts.gain = c.file, c.gain
-    opts.offset = c.offset + api.tempo_seconds(from) - api.tempo_seconds(in_song(path, c.start))
+    opts.offset = c.offset + api.tempo_seconds(from) - api.tempo_seconds(in_song(0))
   end
   return opts
 end
@@ -436,22 +436,37 @@ local function take_into_slot(r)
   if M.recording == r then finish_recording() end
   local stopped_at = r.stopped_at
   local made
-  local path = api.take_path(r.part)
+  local kept = 0
   for _, c in ipairs(api.clip_list(r.part)) do
-    if not r.before[c.id] then
-      local start, stop = in_song(path, c.start), in_song(path, c.start + c.length)
-      if not made and start <= r.from + 1e-9 and stop > r.from then
-        made = M.add(r.part, r.row, piece(c, r.from, r.to, path))
+    local take = api.take_clip(c.id)
+    if take and take.take == r.take then
+      -- An edit that the take started (a take over a clip) can cut its
+      -- start off. A cut at the start of a subproject leaves the sound and
+      -- the notes from before it in the clip.
+      local whole = c.start <= take.start + 1e-9
+      local from = whole and take.from or api.take_beat(c.id, c.start)
+      local opts = not made and from <= r.from + 1e-9 and take.to > r.from + 1e-9 and piece(c, r.from, r.to)
+      if opts then
+        made = M.add(r.part, r.row, opts)
+        api.clip_remove(c.id)
+      else
+        kept = kept + 1
       end
-      api.clip_remove(c.id)
     end
   end
   api.undo_checkpoint()
   api.ui_redraw()
+  local rest = kept > 0 and "the take is on the timeline" or nil
   if not made then
-    return paw.notify("nothing was recorded into the slot: the song stopped before its first boundary", "warn")
+    local why = "nothing was played, or the take joined the clip under it on the timeline"
+    if stopped_at <= r.from + 1e-9 then
+      why = "the song stopped before its first boundary"
+    elseif rest then
+      why = "its bars have no notes"
+    end
+    return paw.notify("nothing was recorded into the slot: " .. why .. (rest and "; " .. rest or ""), "warn")
   end
-  paw.notify("recorded into slot " .. (r.row + 1))
+  paw.notify("recorded into slot " .. (r.row + 1) .. (rest and "; the rest of " .. rest or ""))
   -- Going on in step: the loop counts from where the recording began.
   if paw.transport.playing and stopped_at >= r.to - 1e-9 then
     api.cue({ { part = r.part, clip = made, quantize = "off", from = r.from } })
@@ -466,10 +481,6 @@ function M.record(part, row, bars)
   if M.clip(part, row) then error("the slot holds a clip already", 2) end
   if M.recording then error("a slot is being recorded already", 2) end
   if not api.part_get(part, "armed") then api.part_set(part, "armed", true) end
-  local before = {}
-  for _, c in ipairs(api.clip_list(part)) do
-    before[c.id] = true
-  end
   -- The slot's bars are the take: punching (and with it the pre-roll) is
   -- set aside until they are done. A count-in still leads in when stopped.
   local punch = api.transport_get().punch_enabled
@@ -490,7 +501,6 @@ function M.record(part, row, bars)
     row = row,
     from = from,
     to = to,
-    before = before,
     punch = punch,
     take = api.transport_get().take,
   }
@@ -552,45 +562,56 @@ end
 
 --- Write what was captured into the timeline. A slot counts in the beats
 --- of the song, and the timeline of a part of a subproject in the beats of
---- the subproject.
+--- the subproject, which has none before 0: what was launched before that
+--- is cut there. Gives the stretches that it wrote, and those that ended
+--- before the subproject.
 local function write(position)
   for part, entry in pairs(last) do
     if entry.kind and not entry.to then entry.to = position end
     last[part] = nil
   end
-  local wrote = 0
+  local wrote, before = 0, 0
   for _, item in ipairs(log) do
     local e, part = item.entry, item.part
     if e.to and e.to - e.from > 1e-9 and pcall(api.part_get, part) then
       local function here(beat) return #e.path > 0 and api.nest_beat(e.path, beat) or beat end
-      local from, to = here(e.from), here(e.to)
-      paw.scope.through(e.path, function() paw.edit.arrange.clear(part, from, to) end)
+      local began, to = here(e.from), here(e.to)
+      local from = math.max(began, 0)
       local ok, clip = pcall(api.clip_get, e.clip)
-      if e.kind == "clip" and ok then
+      local inside = to - from > 1e-9
+      if inside then
+        paw.scope.through(e.path, function() paw.edit.arrange.clear(part, from, to) end)
+        wrote = wrote + 1
+      elseif e.kind == "clip" then
+        before = before + 1
+      end
+      if inside and e.kind == "clip" and ok then
         local snap = paw.clip(clip.id):snapshot()
         snap.cue = nil
         if type(snap.meta) == "table" then
           snap.meta.launcher = nil
           if next(snap.meta) == nil then snap.meta = nil end
         end
-        local loop = here(e.from + clip.length) - from
-        local pace, phase = loop / clip.length, clip.kind == "midi" and e.phase > 1e-9 and e.phase or 0
+        local loop = here(e.from + clip.length) - began
+        local pace = loop / clip.length
+        -- Begun, or cut, partway through its loop: the loop starts that much
+        -- before the clip. Sound starts at its next time round.
+        local phase = clip.kind == "midi" and ((e.phase > 1e-9 and e.phase or 0) * pace + from - began) % loop or 0
+        if clip.kind ~= "midi" then from = began + math.ceil((from - began) / loop - 1e-9) * loop end
         snap.start, snap.length = from, to - from
-        -- Begun partway through its loop: the loop starts that much before the clip.
-        snap.loop, snap.loop_length, snap.loop_start = true, loop, -phase * pace
+        snap.loop, snap.loop_length, snap.loop_start = true, loop, -phase
         for _, n in ipairs(snap.notes or {}) do
-          n.start, n.length = (n.start - phase) * pace, n.length * pace
+          n.start, n.length = n.start * pace - phase, n.length * pace
         end
         for _, c in ipairs(snap.controls or {}) do
-          c.start = (c.start - phase) * pace
+          c.start = c.start * pace - phase
         end
-        paw.restore_clip(snap, part)
+        if snap.length > 1e-9 then paw.restore_clip(snap, part) end
       end
-      wrote = wrote + 1
     end
   end
   log = {}
-  return wrote
+  return wrote, before
 end
 
 --- Start or stop the capture. If you stop it while the song plays, paw
@@ -618,8 +639,11 @@ end
 --- up to `position` where the capture continues.
 function M.write_captured(position)
   if #log == 0 then return end
-  local wrote = write(position)
+  local wrote, before = write(position)
   api.undo_checkpoint()
+  if before > 0 then
+    paw.notify("not captured: what was launched before the subproject starts has no place on its timeline", "warn")
+  end
   if wrote > 0 then paw.notify("captured " .. wrote .. (wrote == 1 and " clip" or " clips") .. " into the timeline") end
 end
 

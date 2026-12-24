@@ -171,7 +171,9 @@ the number of bars of the count (`4R`, `:slot.record 4`).
   boundary while it records.
 - The take uses the usual recording, through the input of the part.
 - At the end, the part of the take between the two boundaries becomes the
-  clip of the slot. The take does not stay on the timeline.
+  clip of the slot, and the take leaves the timeline. If the slot cannot
+  have the take, for example because you stopped the song before the first
+  boundary, the take stays on the timeline and a message says so.
 - The clip then plays immediately, in time, as if it started at the bar
   where the recording started.
 - `R` again, or a stop of the song, ends the recording early. paw keeps

@@ -302,6 +302,98 @@ test("launcher: a slot of a part of a subproject records and is captured at the 
   near(api.clip_notes(written.id)[1].start, 0.5, 1e-6, "the note, in the beats of the subproject")
 end)
 
+test("launcher: a capture from before the subproject starts at its beat 0, in step", function()
+  start()
+  local blocks = dofile("tests/tools/nest_song.lua")(T).song({ nests = { { start = 16, tempo = { { 0, 60 } } } } })
+  T.after(function() paw.transport.seek(0) end)
+  paw.scope.enter(paw.scope.of_clip(blocks[1]))
+  local part = paw.cursor.part()
+  launcher.add(part.id, 0, { length = 6, notes = { { pitch = 57, start = 1, length = 1 } } })
+  for _, row in ipairs({ { to = 14, clips = 0 }, { to = 24, clips = 1 } }) do
+    paw.transport.seek(10)
+    launcher.capture(true)
+    paw.transport.play()
+    T.until_beat(10.2)
+    launcher.launch(part.id, 0)
+    T.until_beat(row.to)
+    T.stop()
+    launcher.capture(false)
+    eq(#api.clip_list(part.id), row.clips, "the clips of a capture up to beat " .. row.to)
+  end
+  T.ok(T.said("what was launched before the subproject starts"), "the message of the first capture")
+  local written = api.clip_list(part.id)[1]
+  eq(written.start, 0, "from beat 0")
+  near(written.loop_start, -2, 1e-6, "the slot began at beat 12, 4 beats of the song before")
+  near(api.clip_notes(written.id)[1].start, -1.5, 1e-6, "the note, at beat 19 of the song in the next time round")
+end)
+
+test("launcher: a slot gets its bars also from before the subproject, and a take it does not have stays", function()
+  start()
+  T.after(function() api.engine_restart({}) end)
+  T.after(function() paw.transport.seek(0) end)
+  local function studio(sound)
+    local blocks = dofile("tests/tools/nest_song.lua")(T).song({
+      nests = { { start = 16, tempo = { { 0, 60 } } } },
+      engine = { test_input = { frequency = 440, level = -12, channels = 2 }, test_midi = { "Keys A" } },
+    })
+    paw.scope.enter(paw.scope.of_clip(blocks[1]))
+    local part = paw.cursor.part()
+    T.keys(sound and "Isignal 1<CR>" or "IKeys A<CR>")
+    return part
+  end
+  local function press(beat)
+    T.until_beat(beat)
+    paw.midi.inject({ type = "note_on", pitch = 60, velocity = 100, port = "Keys A", channel = 1 })
+    T.until_beat(beat + 0.5)
+    paw.midi.inject({ type = "note_off", pitch = 60, port = "Keys A", channel = 1 })
+  end
+  for _, row in ipairs({
+    { from = 0, bars = 1 },
+    { from = 12, bars = 1 },
+    { from = 12, bars = 2 },
+    { from = 20, bars = 1 },
+  }) do
+    for _, sound in ipairs({ false, true }) do
+      local what = string.format("%s, %d bars from beat %d: ", sound and "sound" or "notes", row.bars, row.from)
+      local part = studio(sound)
+      paw.transport.seek(row.from)
+      launcher.record(part.id, 0, row.bars)
+      if not sound then
+        press(row.from + 1)
+        if row.bars == 2 then press(row.from + 5) end
+      end
+      T.advance_until(function() return launcher.recording == nil end, "the bars to be recorded", 30000)
+      T.until_recorded()
+      T.stop()
+      local slot = launcher.clip(part.id, 0)
+      eq(
+        { slot ~= nil, #api.clip_list(part.id) },
+        { true, 0 },
+        what .. "the slot has the take, and the timeline nothing"
+      )
+      near(slot.length, row.bars * 4, 1e-9, what .. "its length")
+      if sound then
+        near(slot.offset, 0, 0.05, what .. "the seconds of the file before it")
+      else
+        local notes = api.clip_notes(slot.id)
+        eq(#notes, row.bars, what .. "its notes")
+        for i, n in ipairs(notes) do
+          near(n.start, i * 4 - 3, 0.1, what .. "note " .. i)
+          near(n.length, 0.5, 0.1, what .. "the length of note " .. i)
+        end
+      end
+    end
+  end
+  local part = studio(true)
+  paw.transport.seek(1)
+  launcher.record(part.id, 0)
+  T.until_beat(2)
+  T.stop()
+  T.until_recorded()
+  eq({ launcher.clip(part.id, 0) == nil, #api.clip_list(part.id) }, { true, 1 }, "a take from before the boundary")
+  T.ok(T.said("the song stopped before its first boundary; the take is on the timeline"), "the message")
+end)
+
 -- Recording into a slot --------------------------------------------------------
 
 test("launcher: recording into an empty slot keeps a bar from the boundary and plays it on in step", function()

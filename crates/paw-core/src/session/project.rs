@@ -200,6 +200,7 @@ impl Session {
         self.stop();
         // A take that closes belongs to this project, not the next one.
         self.finish_takes_now();
+        self.rec.forget();
         self.seek(0.0);
         self.doc.next_id = self.doc.next_id.max(project.max_id() + 1);
         self.doc.project = project;

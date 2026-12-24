@@ -6753,6 +6753,25 @@ local record schema
     name: string
   end
 
+  --- What a take was, for one of the clips that it became
+  --- (`paw.api.take_clip`).
+  record TakeClip
+    --- The beats of the song from which and to which the clip was played,
+    --- also where the clip leaves some of it out.
+    from: number
+    --- The take ended before beat 0 of its subproject, and is there whole:
+    --- the clip does not sound where it was played.
+    moved: boolean
+    --- The blocks that place the part in the song, from the song inwards:
+    --- none for a part of the song.
+    path: {integer}
+    --- The beat of the part that the take put the start of the clip at.
+    start: number
+    --- The number of the take.
+    take: integer
+    to: number
+  end
+
   --- What a take of a clip holds, as the clip would hold it if the take
   --- played: `notes` and `controls` for a MIDI clip; `file`, `offset` and
   --- `gain` for an audio clip; for a block of a subproject or a clip of a
@@ -7953,6 +7972,7 @@ local record schema
     type SurfaceLink = SurfaceLink
     type TabRowIn = TabRowIn
     type Take = Take
+    type TakeClip = TakeClip
     type TakeContent = TakeContent
     type TakeData = TakeData
     type TakeEntry = TakeEntry

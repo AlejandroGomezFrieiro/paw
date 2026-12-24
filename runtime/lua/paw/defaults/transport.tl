@@ -303,7 +303,9 @@ local function midi_take(e: kernel.Item, armed: Armed)
   edit.arrange.join(part, from, to, over)
   api.undo_join(step)
 end
--- The clips added to an armed part are the takes. The part comes first,
+-- The clips added to an armed part are the takes. One that ended before its
+-- subproject began joins nothing: it was not played over the clips at the
+-- start of the subproject, where it is kept. The part comes first,
 -- by one field, once for each part of the list: the clips that an undo or
 -- a paste adds to a part that is not armed cost no read of the whole clip.
 paw.on(
@@ -321,8 +323,13 @@ paw.on(
       local part = list.part[i]
       if list.name[i] == "clip.added" and (part == consts.NO_ITEM or armed(part)) then
         local e = changes.payload(list, i) as kernel.Item
-        local path = part ~= consts.NO_ITEM and api.take_path(part) or {}
-        paw.scope.through(path, function() sound_take(e, armed); midi_take(e, armed) end)
+        local take = api.take_clip(e.id)
+        if not take then
+          sound_take(e, armed)
+          midi_take(e, armed)
+        elseif not take.moved then
+          paw.scope.through(take.path, function() sound_take(e, armed); midi_take(e, armed) end)
+        end
       end
     end
   end

@@ -50,24 +50,49 @@ fn a_part_of_a_subproject_plays_in_the_block_that_was_entered_or_the_nearest_one
     }
 }
 
+/// Each row is what it is, the beat of the song, the blocks that were
+/// entered, and the last block of the place.
+#[test]
+fn the_next_place_of_a_part_is_the_block_that_plays_it_or_the_one_that_starts_next() {
+    let mut project = nested();
+    block(&mut project, 0, 6, 10, 66.0);
+    let end = |id| project.clip(id).map(|clip| clip.start + clip.length).expect("a block");
+    let (first, last) = (end(2), 1000.0);
+    let rows: [(&str, f64, &[Id], Option<Id>); 6] = [
+        ("while a block plays", 1.0, &[], Some(2)),
+        ("at the end of a block", first, &[], Some(3)),
+        ("after the block that was entered", first, &[2], Some(3)),
+        ("where two blocks play", 67.0, &[6], Some(6)),
+        ("a block inside another subproject", 100.0, &[], Some(5)),
+        ("after every block", last, &[], None),
+    ];
+    for (what, at, through, want) in rows {
+        let place = Place::next(&project, 12, at, through);
+        assert_eq!(place.and_then(|place| place.path.last().copied()), want, "{what}");
+    }
+}
+
 /// Each row is a piece of the song, and what it is in Verse in the block
 /// at beat 64, where beat 8 of Verse is beat 80 of the song.
 #[test]
 fn a_span_of_the_song_is_cut_at_beat_0_of_the_subproject_and_follows_its_tempo() {
     let project = nested();
     let place = Place::of(&project, 12, 64.0, &[]);
-    let span = |start, length, cut| Span { start, origin: start, length, cut };
+    let span = |start, length, cut| Span { start, origin: start, length, cut, past: 0.0 };
+    let end = place.to;
     let rows = [
         ("inside", (66.0, 70.0), span(1.0, 2.0, 0.0)),
         ("over the change of tempo", (76.0, 84.0), span(6.0, 6.0, 0.0)),
         ("from before the block", (60.0, 68.0), span(0.0, 2.0, 2.0)),
-        ("before the block", (56.0, 60.0), Span { start: 0.0, origin: -4.0, length: 2.0, cut: 0.0 }),
+        ("before the block", (56.0, 60.0), Span { start: 0.0, origin: -4.0, length: 2.0, cut: 0.0, past: 0.0 }),
+        ("past the end of the block", (end - 2.0, end + 4.0), Span { past: 2.0, ..span(place.beat(end - 2.0), 6.0, 0.0) }),
+        ("after the block", (end + 2.0, end + 4.0), Span { past: 1.0, ..span(place.beat(end + 2.0), 2.0, 0.0) }),
     ];
     for (what, (from, to), want) in rows {
         assert_eq!(place.span(from, to), want, "{what}");
     }
     assert_eq!([place.tempo(70.0), place.tempo(84.0)], [60.0, 120.0]);
-    assert_eq!(place.beats_of(6.0, 4.0), 6.0, "2 seconds at 60 and 2 at 120");
+    assert_eq!(place.song_beat(8.0), 80.0, "the change of tempo");
 }
 
 /// The beats of Verse at 60 in a block of the song at 120 are 2 beats of
