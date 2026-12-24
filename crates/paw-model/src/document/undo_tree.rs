@@ -3,6 +3,7 @@
 //! undo file and tells the engine, is the session's, in `session/undo.rs`;
 //! so is the undo file, which a thread writes.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Result, bail};
@@ -11,7 +12,7 @@ use serde::Serialize;
 
 use super::Document;
 use crate::history::{History, StateId};
-use crate::model::Project;
+use crate::model::{Part, Project};
 
 /// How many steps the undo history keeps until told otherwise
 /// (`paw.opt.undo_steps`).
@@ -53,6 +54,9 @@ pub struct Undo {
     /// Edits were made since the last undo step: the open step has
     /// something in it.
     pub touched: bool,
+    /// The parts from folders outside the project that the open step
+    /// imported, as the folders have them.
+    pub imported: Vec<Arc<Part>>,
     /// What the open undo step is made of, to tell a control being moved
     /// (a fader dragged, a knob turned on a controller) from other edits:
     /// its moves become one undo step, not one each.
@@ -104,6 +108,7 @@ impl Undo {
             checkpoint: project.clone(),
             history: new_history(project.clone(), wall, (UNDO_LIMIT, UNDO_BYTES)),
             touched: false,
+            imported: Vec::new(),
             sweep: Sweep::default(),
             last_sweep: None,
             restoring: false,

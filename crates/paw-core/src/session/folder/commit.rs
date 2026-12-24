@@ -478,7 +478,7 @@ fn files_of_since(dir: &Path, layout: &Layout) -> Vec<PathBuf> {
     let since_in = |bytes: &[u8]| -> BTreeMap<String, Since> {
         let head: Head = std::str::from_utf8(bytes).ok().and_then(|text| toml::from_str(text).ok()).unwrap_or_default();
         let since = |entry| match entry {
-            PartListEntry::Since { folder, since } => Some((folder, since)),
+            PartListEntry::Since { folder, since } | PartListEntry::Outside { folder, since: Some(since), .. } => Some((folder, since)),
             PartListEntry::Name(_) | PartListEntry::Outside { .. } => None,
         };
         head.parts.into_iter().filter_map(since).collect()

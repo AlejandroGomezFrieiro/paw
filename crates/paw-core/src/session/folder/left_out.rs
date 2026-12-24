@@ -22,7 +22,7 @@ pub(crate) enum BrokenPart {
 }
 
 /// A part of the song that cannot be read, which an open can leave out.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, schemars::JsonSchema)]
 pub struct LeftOut {
     /// The name of its folder.
     pub name: String,
@@ -120,7 +120,12 @@ impl LeftOutParts {
                 let (folder, before) = match &part.entry {
                     PartListEntry::Name(folder) => (folder, None),
                     PartListEntry::Since { folder, since } => (folder, Some(since)),
-                    PartListEntry::Outside { .. } => return KeptEntry { place: part.place, entry: part.entry.clone() },
+                    PartListEntry::Outside { folder, id, links, since } => {
+                        let has_new_routes = self.kept.since(project, since.as_ref()).is_some_and(|since| since.new_routes);
+                        let since = has_new_routes.then(|| Since { new_routes: true, ..Since::default() });
+                        let entry = PartListEntry::Outside { folder: folder.clone(), id: *id, links: links.clone(), since };
+                        return KeptEntry { place: part.place, entry };
+                    }
                 };
                 let entry = match self.kept.since(project, before) {
                     Some(since) => PartListEntry::Since { folder: folder.clone(), since },
@@ -200,8 +205,8 @@ pub(super) fn leave_out(fs: &dyn ProjectFiles, home: &Home, dir: &Path, order: &
         };
         let known = known_part(fs, &home.resolve(&part.folder, dir));
         out.push(LeftOut {
-            known: match entry {
-                PartListEntry::Outside { id, .. } => known.map(|(_, name)| (id, name)),
+            known: match &entry {
+                PartListEntry::Outside { id, links, .. } => links.name.clone().or(known.map(|(_, name)| name)).map(|name| (*id, name)),
                 _ => known,
             },
             name: part.folder.file_name().unwrap_or(part.folder.as_os_str()).to_string_lossy().into_owned(),

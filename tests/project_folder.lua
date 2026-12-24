@@ -1296,6 +1296,20 @@ local function ids_unique()
   return true
 end
 
+test("the output and a send of a part from a folder outside are there after :w and :e!", function()
+  local lib = library()
+  T.start({ parts = { { name = "Bus" }, { name = "Hall" } }, checkpoint = true })
+  local bus, hall = paw.part("Bus").id, paw.part("Hall").id
+  local dir = folder("with-routes")
+  paw.project.save(dir)
+  T.keys(":import " .. lib .. "/parts/Lead<CR>")
+  paw.cursor.set_part(paw.part("Lead"))
+  T.keys(":part.output Bus<CR>:send Hall -7<CR>:w<CR>:e!<CR>")
+  local lead = paw.part("Lead"):get()
+  eq({ lead.output, lead.sends }, { bus, { { target = hall, level = -7 } } }, "the routes")
+  eq(lead.source, lib .. "/parts/Lead", "it refers to the folder")
+end)
+
 test(
   "a part folder from outside is imported as a part that refers to it, and the first edit makes it the project's own",
   function()

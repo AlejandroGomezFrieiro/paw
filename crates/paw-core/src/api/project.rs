@@ -302,7 +302,8 @@ functions! {
     }
     /// Add the part of a part folder outside the project (a folder with
     /// a `part.json`) at `index` (from 1; the end when nil). The project
-    /// refers to the folder until the part's first edit. Returns its id.
+    /// refers to the folder until the part's first edit, other than of its
+    /// output, its sends and its group. Returns its id.
     fn part_import_folder(_, sh, folder: String, index: Option<usize>) -> Id {
         sh.session.borrow_mut().part_import_folder(Path::new(&folder), index).lua()
     }

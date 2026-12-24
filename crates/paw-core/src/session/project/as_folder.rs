@@ -939,31 +939,165 @@ mod tests {
         }
     }
 
+    /// A song in `library` with the part Choir, whose send with a lane goes
+    /// to Room there. Gives the folder of Choir.
+    fn choir_folder(library: &Path) -> PathBuf {
+        let mut session = null_session();
+        let [choir, room] = ["Choir", "Room"].map(|name| add(&mut session, name));
+        send(&mut session, choir, room, -20.0);
+        let lane = Lane { points: vec![(0.0, -30.0), (4.0, 0.0)], ..Lane::new(session.doc.new_id(), LaneBase::Curve) };
+        session.doc.edit(|p| {
+            let node = p.part(choir).unwrap().send_nodes().next().unwrap().0;
+            p.part_mut(choir).unwrap().add_lane(lane, &Target::Send { node, param: SendParam::Level });
+            Ok(())
+        }).unwrap();
+        session.project_save(Some(library), Default::default()).unwrap();
+        library.join("parts/Choir")
+    }
+
+    /// A saved song in `song` of the parts `names`, and Choir from outside.
+    fn song_with_choir(song: &Path, choir: &Path, names: [&str; 2]) -> (Session, [Id; 3]) {
+        let mut session = null_session();
+        let [first, second] = names.map(|name| add(&mut session, name));
+        let choir = session.part_import_folder(choir, None).unwrap();
+        session.checkpoint();
+        session.project_save(Some(song), Default::default()).unwrap();
+        (session, [first, second, choir])
+    }
+
     /// Bass sends to Choir, a part from outside, and Bus plays into Bass. A
-    /// person writes a wire from Choir into the file of Bus. The project does
-    /// not take a route of Choir, so there is no loop, and the send stays.
+    /// person writes a wire from Choir into the file of Bus.
     #[test]
-    fn a_wire_from_an_outside_part_makes_no_loop() {
+    fn a_route_from_an_outside_part_is_in_a_loop_as_the_others_are() {
         let dir = tempfile::tempdir().unwrap();
-        let (library, song) = (dir.path().join("library"), dir.path().join("song"));
-        let mut session = null_session();
-        add(&mut session, "Choir");
-        session.project_save(Some(&library), Default::default()).unwrap();
-        let mut session = null_session();
-        let [bass, bus] = ["Bass", "Bus"].map(|name| add(&mut session, name));
-        let choir = session.part_import_folder(&library.join("parts/Choir"), None).unwrap();
+        let song = dir.path().join("song");
+        let (mut session, [bass, bus, choir]) = song_with_choir(&song, &choir_folder(&dir.path().join("library")), ["Bass", "Bus"]);
         send(&mut session, bass, choir, -7.0);
         session.doc.edit(|p| { p.set_output(bus, Some(bass)); Ok(()) }).unwrap();
-        session.project_save(Some(&song), Default::default()).unwrap();
+        save(&mut session);
         let file = song.join("parts/Bus/devices.chain");
         let text = std::fs::read_to_string(&file).unwrap();
         std::fs::write(&file, format!("{text}@\"Choir\" -> #{bus}\n")).unwrap();
         for time in 1..=2 {
             let mut again = open(&song);
-            assert_eq!(again.doc.warnings, Vec::<String>::new(), "open {time}");
-            assert_eq!((sends(&again, bass), again.doc.project.output(bus)), (vec![(choir, -7.0)], Some(bass)), "open {time}");
+            let [said] = &again.doc.warnings[..] else { panic!("open {time}: {:?}", again.doc.warnings) };
+            assert!(said.starts_with("the send from Bass to Choir is left out, because it makes a loop: Bass > Choir > Bus > Bass."), "open {time}: {said}");
+            assert_eq!((sends(&again, bass), again.doc.project.output(choir)), (vec![], Some(bus)), "open {time}");
             save(&mut again);
         }
+        let mut again = open(&song);
+        again.doc.edit(|p| { p.set_output(choir, None); Ok(()) }).unwrap();
+        save(&mut again);
+        assert_eq!(sends(&open(&song), bass), [(choir, -7.0)], "the send is back without the output");
+    }
+
+    /// What the part `choir` has of links: its group, its output and its sends.
+    fn links_of_choir(session: &Session, choir: Id) -> (Option<Id>, Option<Id>, Vec<(Id, f64)>) {
+        let project = &session.doc.project;
+        (project.part(choir).unwrap().parent, project.output(choir), sends(session, choir))
+    }
+
+    /// Two songs use the folder of Choir, each with its own routes. The song
+    /// of the folder has others.
+    #[test]
+    fn two_songs_with_one_part_folder_have_each_their_own_routes_of_the_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path().join("library");
+        let folder = choir_folder(&library);
+        let before = files_under(&library);
+        let songs = [("first", -3.0), ("second", -9.0)].map(|(name, level)| {
+            let song = dir.path().join(name);
+            let (mut session, [group, hall, choir]) = song_with_choir(&song, &folder, ["Group", "Hall"]);
+            session.doc.part_set(choir, PartChange::Parent(Some(group))).unwrap();
+            session.checkpoint();
+            send(&mut session, choir, hall, level);
+            save(&mut session);
+            (song, [group, hall, choir], level)
+        });
+        for (song, [group, hall, choir], level) in songs {
+            let mut again = open(&song);
+            assert_eq!(links_of_choir(&again, choir), (Some(group), Some(group), vec![(hall, level)]));
+            assert_eq!(again.doc.project.part(choir).unwrap().source.as_deref(), Some(&*folder), "a group and a send keep the part from outside");
+            let files = song_files(&song);
+            save(&mut again);
+            assert_eq!(song_files(&song), files);
+        }
+        assert_eq!(files_under(&library), before, "the folder of the other song");
+    }
+
+    /// The song of the folder gives Choir and Room other names, and while the
+    /// folder is away the user makes a part with the old name of Choir.
+    #[test]
+    fn the_routes_of_an_outside_part_are_its_own_when_its_name_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (library, away, song) = (dir.path().join("library"), dir.path().join("away"), dir.path().join("song"));
+        let (mut session, [bass, bus, choir]) = song_with_choir(&song, &choir_folder(&library), ["Bass", "Bus"]);
+        let room = session.part_import_folder(&library.join("parts/Room"), None).unwrap();
+        session.checkpoint();
+        send(&mut session, bass, choir, -7.0);
+        send(&mut session, choir, room, -5.0);
+        session.doc.edit(|p| { p.set_output(choir, Some(bus)); Ok(()) }).unwrap();
+        save(&mut session);
+        std::fs::rename(&library, &away).unwrap();
+        let mut session = open_without(&song);
+        let new = add(&mut session, "Choir");
+        save(&mut session);
+        std::fs::rename(&away, &library).unwrap();
+        for (name, now) in [("Choir", "Voices"), ("Room", "Space")] {
+            let file = library.join("parts").join(name).join("part.json");
+            let text = std::fs::read_to_string(&file).unwrap();
+            std::fs::write(&file, text.replace(&format!("{name:?}"), &format!("{now:?}"))).unwrap();
+        }
+        for time in 1..=2 {
+            let mut again = open(&song);
+            assert_eq!(again.doc.warnings, Vec::<String>::new(), "open {time}");
+            assert_eq!(names(&again), ["Bass", "Bus", "Voices", "Space", "Choir"], "open {time}");
+            assert_eq!((sends(&again, bass), links_of_choir(&again, choir)), (vec![(choir, -7.0)], (None, Some(bus), vec![(room, -5.0)])), "open {time}");
+            assert_eq!(again.doc.project.output(new), None, "open {time}");
+            save(&mut again);
+        }
+    }
+
+    /// An undo and a redo over a save, and a save under another name.
+    #[test]
+    fn the_routes_of_an_outside_part_are_in_each_state_that_is_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let (song, copy) = (dir.path().join("song"), dir.path().join("copy"));
+        let (mut session, [bus, hall, choir]) = song_with_choir(&song, &choir_folder(&dir.path().join("library")), ["Bus", "Hall"]);
+        let before = song_files(&song);
+        session.doc.edit(|p| { p.set_output(choir, Some(bus)); Ok(()) }).unwrap();
+        send(&mut session, choir, hall, -4.0);
+        save(&mut session);
+        let routed = song_files(&song);
+        assert!(session.undo());
+        save(&mut session);
+        assert_eq!(song_files(&song), before, "the undo");
+        assert!(session.redo());
+        save(&mut session);
+        assert_eq!(song_files(&song), routed, "the redo");
+        session.project_save(Some(&copy), Default::default()).unwrap();
+        assert_eq!(links_of_choir(&open(&copy), choir), (None, Some(bus), vec![(hall, -4.0)]));
+    }
+
+    /// An edit in the step that imports the part is an edit of the part, and
+    /// the project then has all of it: the lane that the folder has for its own
+    /// send moves no send of the song.
+    #[test]
+    fn a_part_that_is_edited_in_the_step_of_its_import_is_the_songs_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = choir_folder(&dir.path().join("library"));
+        let song = dir.path().join("song");
+        let mut session = null_session();
+        let bass = add(&mut session, "Bass");
+        let choir = session.part_import_folder(&folder, None).unwrap();
+        send(&mut session, choir, bass, -4.0);
+        session.doc.edit(|p| { p.part_mut(choir).unwrap().set_volume(-3.0); Ok(()) }).unwrap();
+        session.checkpoint();
+        session.project_save(Some(&song), Default::default()).unwrap();
+        let again = open(&song);
+        let part = again.doc.project.part(choir).unwrap();
+        assert_eq!((part.source.as_ref(), part.volume(), sends(&again, choir)), (None, -3.0, vec![(bass, -4.0)]));
+        assert_eq!((part.curve_lanes().count(), part.graph.lane_wires.len()), (1, 0));
     }
 
     /// Bass sends to Strings and is out. The user makes a folder of Strings:

@@ -15,6 +15,7 @@ use serde_json::{Map, Value as Json, json};
 use super::write::{DEVICE_FIELDS, FILE_FIELD, NO_BRANCHES, OUT_FIELD, PARAM};
 use super::{JSON, field_json};
 use super::loops::{LeftOutLink, LinkKind, Loops, PartLink, PartLinks};
+use super::outside::{OutsideLinks, SendWord, wire_out};
 use super::super::kept::{FarPart, KeptEnds, KeptLaneWire, KeptSend};
 use super::super::left_out::Since;
 use crate::chain_text::lane_strips::LaneStrips;
@@ -59,6 +60,37 @@ pub(crate) struct Links {
     /// What changed in the project since the file was written, for a part
     /// that was left out of the last save.
     pub(crate) since: Option<Since>,
+    /// The entry of a part from outside, which gives the links in place of a
+    /// file.
+    outside: Option<OutsideLinks>,
+}
+
+impl From<OutsideLinks> for Links {
+    fn from(links: OutsideLinks) -> Self {
+        Self {
+            sends: links.sends.iter().map(|(SendWord(index), send)| (*index, send.level, send.pre)).collect(),
+            outside: Some(links),
+            ..Self::default()
+        }
+    }
+}
+
+impl Links {
+    /// Name the parts that the entry of the part `part` from outside gives by
+    /// their ids, as the wires of a file do. A part that `paths` do not have
+    /// is one that the user deleted.
+    fn name_outgoing(&mut self, part: Id, paths: &PartPaths) {
+        let Some(links) = &self.outside else { return };
+        let output = links.output.map(|to| (None, to));
+        let sends = links.sends.iter().filter_map(|(SendWord(index), send)| Some((Some(*index), send.to?)));
+        let there = output.into_iter().chain(sends).filter(|(_, to)| paths.name(*to).is_some());
+        self.outgoing = there
+            .map(|(send, to)| {
+                let path = paths.path(NodeId::new(to));
+                (send, path.clone(), wire_line(&wire_out(part, send, path)))
+            })
+            .collect();
+    }
 }
 
 /// Read the text of `file`.
@@ -551,7 +583,8 @@ fn is_device_field(key: &str) -> bool {
     DEVICE_FIELDS.contains(&key) || key.ends_with(JSON) || key.starts_with(FILE_FIELD) || out_pair(key).is_some()
 }
 
-fn send_index(id: &str) -> Option<usize> {
+/// The index of the send that the local id `id` names.
+pub(super) fn send_index(id: &str) -> Option<usize> {
     match local_word(id) {
         Some(Local::Made(Made::Send(index))) => Some(index),
         _ => None,
@@ -583,21 +616,17 @@ fn zone_of(text: &str) -> Option<Zone> {
 /// that was left out of the saves before has [`Links::since`], and an end of it in a part that the user
 /// deleted since then goes without a problem, as does its group. So does its
 /// send to such a part: the wire of the send went with the file of that part.
-pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, missing: Missing<'_>, problems: &mut Vec<String>) -> KeptEnds {
+pub(crate) fn settle(records: &mut [&mut Json], mut links: Vec<(usize, Links)>, missing: Missing<'_>, problems: &mut Vec<String>) -> KeptEnds {
     let absent = missing.parts;
     let ids: Vec<Option<Id>> = records.iter().map(|r| r.get("id").and_then(Json::as_u64)).collect();
     let place: HashMap<Id, usize> = ids.iter().enumerate().filter_map(|(at, id)| Some(((*id)?, at))).collect();
     let mut ends = KeptEnds::default();
-    forget_groups(records, &links, &place, absent.unwrap_or_default());
+    forget_groups(records, &links, &place, absent);
     if absent.is_some() {
         keep_parents(records, &place, &mut ends);
     }
     let name_of = |at: usize, records: &[&mut Json]| records[at].get("name").and_then(Json::as_str).unwrap_or_default().to_owned();
-    let there = records.iter().zip(&ids).filter_map(|(r, id)| {
-        Some(((*id)?, r.get("name")?.as_str()?.to_owned(), r.get("parent").and_then(Json::as_u64)))
-    });
-    let left_out = absent.unwrap_or_default().iter().filter(|(id, _)| !place.contains_key(id)).map(|(id, name)| (*id, name.clone(), None));
-    let paths = PartPaths::from_parts(there.chain(left_out));
+    let paths = paths_as_saved(records, &ids, &mut links, absent.unwrap_or_default());
     let mut routes = PartLinks::new();
     let mut route = |part: Id, link: LinkKind, to: Id| routes.insert(PartLink { part, link }, to);
     let mut controlled: Vec<(Id, Id)> = Vec::new();
@@ -684,6 +713,32 @@ pub(crate) fn settle(records: &mut [&mut Json], links: Vec<(usize, Links)>, miss
     routed.open_loops(records, &links, missing.loops, &mut ends, problems);
     put_routes(records, &links, &routed, &mut ends, problems);
     ends
+}
+
+/// The paths of the parts `records` and `absent`, by the names that the files
+/// of the project have: the part of a folder outside can have another name
+/// there than at the last save. The links of the entries of parts from outside
+/// get their paths too ([`Links::name_outgoing`]).
+fn paths_as_saved(records: &[&mut Json], ids: &[Option<Id>], links: &mut [(usize, Links)], absent: &[(Id, String)]) -> PartPaths {
+    let there = records.iter().zip(ids).filter_map(|(r, id)| {
+        Some(((*id)?, r.get("name")?.as_str()?.to_owned(), r.get("parent").and_then(Json::as_u64)))
+    });
+    let left_out = absent.iter().filter(|(id, _)| !ids.contains(&Some(*id))).map(|(id, name)| (*id, name.clone(), None));
+    let paths = PartPaths::from_parts(there.chain(left_out));
+    let renamed: Vec<(Id, &str)> = links
+        .iter()
+        .filter_map(|(at, links)| {
+            let name = links.outside.as_ref()?.name.as_deref()?;
+            (records[*at].get("name")?.as_str()? != name).then_some((ids[*at]?, name))
+        })
+        .collect();
+    let paths = if renamed.is_empty() { paths } else { paths.renamed(renamed) };
+    for (at, links) in links.iter_mut() {
+        if let Some(part) = ids[*at] {
+            links.name_outgoing(part, &paths);
+        }
+    }
+    paths
 }
 
 /// What the project does not have, for [`settle`].
@@ -774,11 +829,15 @@ impl FarEnds<'_> {
 }
 
 /// Take the group out of each record whose group the user deleted since the
-/// file of the part was written ([`Links::since`]).
-fn forget_groups(records: &mut [&mut Json], links: &[(usize, Links)], place: &HashMap<Id, usize>, absent: &[(Id, String)]) {
+/// file of the part was written ([`Links::since`]). The group of a part from
+/// outside can go while its folder is away: with no part in `absent`, a group
+/// that is not there is deleted.
+fn forget_groups(records: &mut [&mut Json], links: &[(usize, Links)], place: &HashMap<Id, usize>, absent: Option<&[(Id, String)]>) {
+    let is_absent = |group: &Id| absent.unwrap_or_default().iter().any(|(id, _)| id == group);
     for (at, links) in links {
-        let parent = records[*at].get("parent").and_then(Json::as_u64).filter(|parent| !place.contains_key(parent) && absent.iter().all(|(id, _)| id != parent));
-        if parent.zip(links.since.as_ref()).is_some_and(|(parent, since)| since.has(parent)) {
+        let group = records[*at].get("parent").and_then(Json::as_u64).filter(|group| !place.contains_key(group) && !is_absent(group));
+        let is_known_deleted = |group: Id| links.since.as_ref().is_some_and(|since| since.has(group));
+        if group.is_some_and(|group| is_known_deleted(group) || (links.outside.is_some() && absent.is_none())) {
             records[*at]["parent"] = Json::Null;
         }
     }
@@ -810,8 +869,8 @@ struct Routed<'a> {
 impl Routed<'_> {
     /// Move the routes that make loops from `routes` to `loops`, and take a
     /// part out of its group where the groups make a loop: the part stands at
-    /// the top, and `ends` keeps its group. A route of a part from outside
-    /// the project is in no loop: the project does not take it.
+    /// the top, and `ends` keeps its group. A send that its part does not
+    /// have is no route.
     fn open_loops(&mut self, records: &mut [&mut Json], links: &[(usize, Links)], left_out: &[PartLink], ends: &mut KeptEnds, problems: &mut Vec<String>) {
         let sends: HashSet<PartLink> = links
             .iter()
@@ -877,7 +936,7 @@ fn put_routes(records: &mut [&mut Json], links: &[(usize, Links)], routed: &Rout
                     list.push(send);
                 }
                 None if *keeps_all || loops.contains_key(&link) => gone.push(KeptSend { index, level, pre, to: loops.get(&link).copied() }),
-                None if links.since.is_none() => problems.push(format!("{name}: the send #s{} goes to no part: it is left out", index + 1)),
+                None if links.since.is_none() && links.outside.is_none() => problems.push(format!("{name}: the send #s{} goes to no part: it is left out", index + 1)),
                 None => {}
             }
         }
@@ -903,6 +962,18 @@ fn root_id(records: &[&mut Json]) -> Option<Id> {
     records.last().and_then(|master| master.get("id")).and_then(Json::as_u64)
 }
 
+/// The index of the send and the parameter that `wire`, the wire of a lane
+/// in a part record, goes to.
+fn send_of_lane(wire: &Json) -> Option<(usize, &str)> {
+    let (word, key) = wire.get("to")?.as_str()?.split_once('.')?;
+    Some((send_index(word)?, key))
+}
+
+/// Whether `wire`, the wire of a lane in a part record, goes into a send.
+pub(crate) fn is_into_send(wire: &Json) -> bool {
+    send_of_lane(wire).is_some()
+}
+
 /// Give the wire of each lane of `record` into a send the place that the
 /// send has in `places`, by its index in the file. Gives the wires into the
 /// other sends, which are not in the record any more.
@@ -913,14 +984,14 @@ fn move_lane_wires(record: &mut Json, places: &HashMap<usize, usize>) -> Vec<Kep
     wires.retain_mut(|wire| {
         let at = place;
         place += 1;
-        let to = wire.get("to").and_then(Json::as_str).unwrap_or_default().to_owned();
-        let Some((index, key)) = to.split_once('.').and_then(|(word, key)| Some((send_index(word)?, key))) else { return true };
+        let Some((index, key)) = send_of_lane(wire) else { return true };
         match places.get(&index) {
             Some(now) => {
                 wire["to"] = json!(format!("{}.{key}", made_word(Made::Send(*now))));
                 true
             }
             None => {
+                let to = format!("{}.{key}", made_word(Made::Send(index)));
                 gone.extend(wire.get("lane").and_then(Json::as_u64).map(|lane| KeptLaneWire { place: at, lane, to }));
                 false
             }
