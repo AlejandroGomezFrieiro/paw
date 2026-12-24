@@ -1317,17 +1317,19 @@ end
 --- components that failed.
 local function row_of(width: integer, which: string, extra: Extra): types.StatusRowIn, {string}
   local errors: {string}
-  local row = paw.scope.steady(function(): types.StatusRowIn
-    local s = segments(width, which, extra, false)
-    errors = s.errors
-    return {
-      left = side_in(s.left),
-      right = side_in(s.right),
-      separators = separators(theme_of(M.config().theme)),
-      glyphs = glyphs(),
-      time = window_time(),
-    }
-  end)
+  local row = paw.scope.steady(
+    function(): types.StatusRowIn
+      local s = segments(width, which, extra, false)
+      errors = s.errors
+      return {
+        left = side_in(s.left),
+        right = side_in(s.right),
+        separators = separators(theme_of(M.config().theme)),
+        glyphs = glyphs(),
+        time = window_time(),
+      }
+    end
+  )
   return row, errors
 end
 

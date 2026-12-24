@@ -184,7 +184,11 @@ test("the picture of a block has the notes where the block plays them", function
   api.clip_add(part, {
     start = 4,
     length = 28,
-    notes = { { pitch = 60, start = 1, length = 1 }, { pitch = 64, start = 5, length = 1 }, { pitch = 67, start = 27, length = 1 } },
+    notes = {
+      { pitch = 60, start = 1, length = 1 },
+      { pitch = 64, start = 5, length = 1 },
+      { pitch = 67, start = 27, length = 1 },
+    },
   })
   paw.flush()
   local got = {}
@@ -202,7 +206,8 @@ test("the picture of a block has the notes where the block plays them", function
 end)
 
 test("a tempo of its own that a subproject starts to keep is the tempo that it plays at", function()
-  local blocks = song({ song = { { 24, 90 } }, nests = { { start = 16, tempo = { { 0, 60 }, { 6, 80 } } }, { start = 4 } } })
+  local blocks =
+    song({ song = { { 24, 90 } }, nests = { { start = 16, tempo = { { 0, 60 }, { 6, 80 } } }, { start = 4 } } })
   local inner = api.clip_get(blocks[2]).nest
   paw.scope.enter(paw.scope.of_clip(blocks[1]))
   paw.scope.enter(paw.scope.of_clip(blocks[2]))

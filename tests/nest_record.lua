@@ -129,7 +129,14 @@ test("the edges of a take in a subproject are beats of the subproject", function
     { what = "a punch", keys = ":punch 2 3<CR>R", till = 40.5, want = { { 4, 8, 1 } } },
     { what = "a count-in", keys = ":countin 1<CR>R", till = 26, want = { { 3, 2, 1 } } },
     { what = "a loop", keys = ":transport.loop 2 2<CR>2|R", till = 28, rounds = 1, want = { { 4, 4, 2 } } },
-    { what = "a move while it records", keys = "R", till = 26, seek = 32, on = 36, want = { { 3, 2, 1 }, { 8, 2, 1 } } },
+    {
+      what = "a move while it records",
+      keys = "R",
+      till = 26,
+      seek = 32,
+      on = 36,
+      want = { { 3, 2, 1 }, { 8, 2, 1 } },
+    },
   }
   for _, row in ipairs(rows) do
     local _, part = studio(slow(), true)
@@ -194,7 +201,10 @@ end)
 
 test("a take outside the time of the subproject is kept, and a message tells where", function()
   for _, sound in ipairs({ false, true }) do
-    for _, row in ipairs({ { from = 8, start = 0, says = "before Sub 1 starts" }, { from = 84, start = 34, says = "after Sub 1 ends" } }) do
+    for _, row in ipairs({
+      { from = 8, start = 0, says = "before Sub 1 starts" },
+      { from = 84, start = 34, says = "after Sub 1 ends" },
+    }) do
       local what = (sound and "a sound " or "notes ") .. row.says
       local _, part = studio(slow({ 16, 0 }), sound)
       local mark = T.message_mark()
@@ -234,22 +244,49 @@ test("a take over a clip of a subproject joins it, also when the window left the
   end
 end)
 
-test("a sound over a sound of a subproject is its newest take, also when the window left the subproject", function()
-  local _, part = studio(slow(), true)
+test("a sound over a sound of a subproject is a take of it, also when the window left the subproject", function()
   for _, leave in ipairs({ "", "zw" }) do
-    paw.cursor.set_beat(3)
+    local _, part = studio(slow(), true)
+    keys("R")
+    T.until_beat(30)
+    stop()
+    paw.cursor.set_beat(4)
     keys("R")
     T.until_beat(26)
     keys(leave)
     stop()
+    local clips = part:clips()
+    eq(#clips, 3, "three pieces after R " .. leave)
+    for i, want in ipairs({ { 3, 0, 1 }, { 4, 0, 2 }, { 5, 2, 1 } }) do
+      near(clips[i].start, want[1], 0.02, "the start of piece " .. i)
+      near(clips[i]:get().offset, want[2], 0.02, "the seconds of its file before piece " .. i)
+      eq(paw.takes.count(clips[i].id) > 1, want[3] > 1, "the takes of piece " .. i)
+    end
   end
-  local clips = placed(part)
-  eq({ #clips, clips[1][1], clips[1][3] }, { 1, 3, 2 }, "one clip with two takes")
+end)
+
+test("a take of a subproject in two blocks that overlap goes to the one that was entered", function()
+  for _, row in ipairs({ { entered = 1, at = 4 }, { entered = 2, at = 2 } }) do
+    local blocks, part = studio(slow())
+    keys("zw")
+    local other = paw.add_part({ name = "Again" }).id
+    blocks[2] = api.clip_add(other, { nest = api.clip_get(blocks[1]).nest, start = 20 })
+    paw.flush()
+    paw.scope.enter(paw.scope.of_clip(blocks[row.entered]))
+    paw.transport.seek(24)
+    paw.transport.play()
+    T.until_beat(24.1)
+    keys("R")
+    press(25, 1)
+    stop()
+    near(part:clips()[1].start, row.at, 0.1, "through block " .. row.entered)
+  end
 end)
 
 test("a pass of automation in a subproject writes on the beats that played", function()
   for _, mode in ipairs({ "touch", "latch", "write" }) do
     local _, part = studio(slow({ 24, 4 }))
+    keys(":nest.meter 3/4<CR>")
     part.automation = mode
     local lane = part:automate("volume")
     lane:set_points({ { 0, -20 }, { 32, -20 } })
@@ -263,7 +300,11 @@ test("a pass of automation in a subproject writes on the beats that played", fun
     T.until_beat(28)
     T.stop()
     paw.flush()
-    eq({ pass and #pass.path, T.said(mode .. " pass on Inner 1: volume, 2." .. (mode == "write" and 1 or 2)) }, { 1, true }, mode .. ": the pass, and its message")
+    eq(
+      { pass and #pass.path, T.said(mode .. " pass on Inner 1: volume, 2." .. (mode == "write" and 2 or 3)) },
+      { 1, true },
+      mode .. ": the pass, and its message"
+    )
     near(pass.from, mode == "write" and 4 or 5, 0.1, mode .. ": from")
     if mode ~= "touch" then near(pass.to, 6, 0.1, mode .. ": to") end
     near(api.lane_value_at(lane.id, 4.9), mode == "write" and 0 or -20, 0.5, mode .. ": before the change")

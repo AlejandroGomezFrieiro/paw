@@ -533,7 +533,8 @@ local function note(s, position)
     -- How far into its loop the clip was where it began (a legato launch).
     local phase = s.clip and s.length and ((s.phase or 0) - (position - s.since)) % s.length or 0
     local path = api.part_path(s.part, s.since)
-    local entry = { kind = s.clip and "clip" or "stop", clip = s.clip, from = s.since, phase = phase, key = key, path = path }
+    local entry =
+      { kind = s.clip and "clip" or "stop", clip = s.clip, from = s.since, phase = phase, key = key, path = path }
     log[#log + 1] = { part = s.part, entry = entry }
     last[s.part] = entry
   else
