@@ -561,17 +561,6 @@ impl Project {
         problems
     }
 
-    /// The parts that the head of each part feeds: its output and its
-    /// sends.
-    pub(crate) fn feeds(&self) -> HashMap<Id, Vec<Id>> {
-        let routes = Routes::of(self);
-        let feeds = |t: &Arc<Part>| {
-            let sends = routes.sends(t).into_iter().map(|s| s.target);
-            (t.id(), self.output_with(&routes, t.id()).into_iter().chain(sends).collect())
-        };
-        self.all_parts().map(feeds).collect()
-    }
-
     /// The fields `output` and `sends` of each part, as the files of today
     /// keep them: `output` names the part that the head feeds, and is
     /// `None` for the root part of its place. A part that still holds its

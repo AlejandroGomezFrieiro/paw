@@ -303,22 +303,40 @@ local function set_parent(id: integer, group: integer)
   end
 end
 
+--- Whether the part `id` is in a group that takes its sound, and plays into
+--- the master all the same.
+local function plays_past_its_group(id: integer): boolean
+  local group = part_integer(id, "output") == nil and M.of(id) or nil
+  while group do
+    local role = graph.role(group)
+    if role == "bus" or role == "strip" then
+      return true
+    end
+    group = M.of(group)
+  end
+  return false
+end
+
 --- Put a part into a group: it then sounds through the group, unless it
---- was sent somewhere of its own. A group cannot go inside itself, nor
---- inside a group that it holds: the error says so.
+--- was sent somewhere of its own, or the group feeds the part. Then it
+--- plays into the next place that makes no loop, and a message says so. A
+--- group cannot go inside itself, nor inside a group that it holds: the
+--- error says so.
 function M.add(part: PartRef, group: PartRef)
   local tid, gid = id_of(part), id_of(group)
   if tid ~= gid and not M.is_group(gid) then
     error("not a group", 2)
   end
-  local old = M.of(tid)
+  local is_past = plays_past_its_group(tid)
   local ok, err = pcall(set_parent, tid, gid) as (boolean, string)
   if not ok then
     error(messages.reason(err), 2)
   end
-  local t = api.part_get(tid)
-  if not M.is_folder(gid) and (t.output == nil or t.output == old) then
-    set_output(tid, gid)
+  if is_past and not M.is_folder(gid) then
+    local is_routed, refused = pcall(set_output, tid, gid) as (boolean, string)
+    if not is_routed then
+      messages.notify(messages.reason(refused), "warn")
+    end
   end
   gather(gid)
 end

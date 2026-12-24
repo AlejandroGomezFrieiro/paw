@@ -5,18 +5,21 @@
 //! leaves out as few links as it can ([`Loops::open`]), and the save keeps
 //! them in the files.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use crate::model::Id;
-use crate::model::graph::{Local, Made, default_feed, local_word, made_word};
+use crate::model::graph::{Feeds, Local, Made, default_feed, local_word, made_word};
 
 /// Which link of a part to another part: its group, one of its sends by the
-/// index, or its output.
+/// index, the side-chain of the device of the other part that listens to it,
+/// a further output pair of one of its devices, or its output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub(crate) enum LinkKind {
     Group,
     Send(usize),
+    Key(Id),
+    Pair(Id, u32),
     Output,
 }
 
@@ -25,6 +28,8 @@ impl From<LinkKind> for String {
         match kind {
             LinkKind::Group => "group".into(),
             LinkKind::Send(index) => made_word(Made::Send(index)),
+            LinkKind::Key(device) => format!("key {device}"),
+            LinkKind::Pair(device, pair) => format!("pair {device}.{pair}"),
             LinkKind::Output => "output".into(),
         }
     }
@@ -34,11 +39,18 @@ impl TryFrom<String> for LinkKind {
     type Error = String;
 
     fn try_from(word: String) -> Result<Self, String> {
+        let key = || Some(Self::Key(word.strip_prefix("key ")?.parse().ok()?));
+        let pair = || {
+            let (device, pair) = word.strip_prefix("pair ")?.split_once('.')?;
+            Some(Self::Pair(device.parse().ok()?, pair.parse().ok()?))
+        };
         match (word.as_str(), local_word(&word)) {
             ("group", _) => Ok(Self::Group),
             ("output", _) => Ok(Self::Output),
             (_, Some(Local::Made(Made::Send(index)))) => Ok(Self::Send(index)),
-            _ => Err(format!("a link is \"group\", \"output\" or a send such as \"s1\", not {word:?}")),
+            _ => key().or_else(pair).ok_or_else(|| {
+                format!("a link is \"group\", \"output\", a send such as \"s1\", a side-chain such as \"key 12\" or an output pair such as \"pair 12.2\", not {word:?}")
+            }),
         }
     }
 }
@@ -71,6 +83,8 @@ impl LeftOutLink {
         let (what, other) = match self.link.link {
             LinkKind::Group => (format!("{from} is not in the group {to}"), "group or route"),
             LinkKind::Send(_) => (format!("the send from {from} to {to} is left out"), "route"),
+            LinkKind::Key(_) => (format!("the side-chain from {from} into {to} is left out"), "route"),
+            LinkKind::Pair(_, pair) => (format!("the output pair {pair} of a device from {from} to {to} is left out"), "route"),
             LinkKind::Output => (format!("the output from {from} to {to} is left out"), "route"),
         };
         format!(
@@ -105,35 +119,48 @@ impl<T: Fn(Id) -> bool> Loops<'_, T> {
     /// that makes no loop with the rest goes back in. So the next read of
     /// the same files leaves out the same links, and a link comes back when
     /// the user removes another link of its loop.
+    ///
+    /// An output that goes back in takes the part out of the sound of its
+    /// group, so a link that made a loop before can make none after it. The
+    /// links are tried again until none of them goes in.
     pub(super) fn open(&self, links: &mut PartLinks) -> Vec<LeftOutLink> {
         let mut out: PartLinks = self.left_out.iter().filter_map(|link| links.remove_entry(link)).collect();
         while let Some(circle) = self.find(links) {
             out.extend(self.weakest(links, &circle).iter().filter_map(|link| links.remove_entry(link)));
         }
-        let mut again: Vec<(PartLink, Id)> = out.into_iter().collect();
-        again.sort_by_key(|(link, to)| std::cmp::Reverse(self.strength(*link, *to)));
-        again
-            .into_iter()
-            .filter_map(|(link, to)| {
-                links.insert(link, to);
-                let Circle { mut parts, .. } = self.find(links)?;
-                links.remove(&link);
-                let at = parts.iter().position(|part| *part == link.part).unwrap_or(0);
-                parts.rotate_left(at);
-                Some(LeftOutLink { link, to, parts })
-            })
-            .collect()
+        let mut waiting: Vec<(PartLink, Id)> = out.into_iter().collect();
+        waiting.sort_by_key(|(link, to)| std::cmp::Reverse(self.strength(*link, *to)));
+        loop {
+            let before = waiting.len();
+            let still_out: Vec<LeftOutLink> = waiting.iter().filter_map(|(link, to)| self.put_back(links, *link, *to)).collect();
+            if still_out.len() == before {
+                return still_out;
+            }
+            waiting = still_out.iter().map(|out| (out.link, out.to)).collect();
+        }
+    }
+
+    /// Put `link` back in `links`, unless it makes a loop with them.
+    fn put_back(&self, links: &mut PartLinks, link: PartLink, to: Id) -> Option<LeftOutLink> {
+        links.insert(link, to);
+        let Circle { mut parts, .. } = self.find(links)?;
+        links.remove(&link);
+        let at = parts.iter().position(|part| *part == link.part).unwrap_or(0);
+        parts.rotate_left(at);
+        Some(LeftOutLink { link, to, parts })
     }
 
     /// The order of the links in a loop, the weakest first: a link of a part
-    /// that comes back, then a send before an output before a group, then the
-    /// lower id.
+    /// that comes back, then a send, a side-chain, an output pair, an output
+    /// and a group, then the lower id.
     fn strength(&self, link: PartLink, to: Id) -> (bool, u8, PartLink) {
         let is_older = self.back.contains(&link.part) || self.back.contains(&to);
         let kind = match link.link {
             LinkKind::Send(_) => 0,
-            LinkKind::Output => 1,
-            LinkKind::Group => 2,
+            LinkKind::Key(_) => 1,
+            LinkKind::Pair(..) => 2,
+            LinkKind::Output => 3,
+            LinkKind::Group => 4,
         };
         (!is_older, kind, link)
     }
@@ -166,40 +193,11 @@ impl<T: Fn(Id) -> bool> Loops<'_, T> {
     /// The first circle of groups, else the first one of routes.
     fn find(&self, links: &PartLinks) -> Option<Circle> {
         let is_group = |link: &PartLink| link.link == LinkKind::Group;
-        let groups = |part: Id| links_of(links, part).filter(|(link, _)| is_group(link)).map(|(_, to)| to).collect();
-        let routes = |part: Id| {
-            let own = links_of(links, part).filter(|(link, _)| !is_group(link)).map(|(_, to)| to);
-            self.feed_by_group(links, part).into_iter().chain(own).collect()
-        };
+        let of_part = |part: Id, group: bool| links_of(links, part).filter(move |(link, _)| is_group(link) == group).map(|(_, to)| to);
+        let groups: Feeds = self.parts.iter().map(|part| (*part, of_part(*part, true).collect())).collect();
+        let routes = || self.parts.iter().map(|part| (*part, self.feed_by_group(links, *part).into_iter().chain(of_part(*part, false)).collect())).collect::<Feeds>();
         let of = |is_of_groups| move |parts| Circle { parts, is_of_groups };
-        self.circle(groups).map(of(true)).or_else(|| self.circle(routes).map(of(false)))
-    }
-
-    /// The parts of the first circle that the steps `next_of` make.
-    fn circle(&self, next_of: impl Fn(Id) -> Vec<Id>) -> Option<Vec<Id>> {
-        let mut done: HashSet<Id> = HashSet::new();
-        for start in self.parts {
-            let mut path: Vec<(Id, Vec<Id>)> = Vec::new();
-            let mut places: HashMap<Id, usize> = HashMap::new();
-            let mut enter = Some(*start).filter(|part| !done.contains(part));
-            loop {
-                if let Some(part) = enter.take() {
-                    places.insert(part, path.len());
-                    path.push((part, next_of(part)));
-                }
-                let Some((part, next)) = path.last_mut() else { break };
-                match next.pop() {
-                    Some(to) if places.contains_key(&to) => return Some(path[places[&to]..].iter().map(|(part, _)| *part).collect()),
-                    Some(to) => enter = Some(to).filter(|part| !done.contains(part)),
-                    None => {
-                        done.insert(*part);
-                        places.remove(part);
-                        path.pop();
-                    }
-                }
-            }
-        }
-        None
+        groups.find_loop().map(of(true)).or_else(|| routes().find_loop().map(of(false)))
     }
 }
 

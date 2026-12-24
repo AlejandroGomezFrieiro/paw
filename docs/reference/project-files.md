@@ -779,17 +779,23 @@ another route of the loop, type `:w`, then `:e!`
 ```
 
 - A route of a part that comes back is left out before the routes that you made
-  while it was missing. In other loops, a send is left out before an output, an
-  output before a group, and then the part with the lower id comes first.
+  while it was missing. In other loops, a send is left out first, then a
+  side-chain, an output pair of a device, an output, and a group. Between two
+  routes of one kind, the part with the lower id comes first.
+- A route that makes no loop with the others is always in the project.
 - Each open leaves out the same route. `:w` keeps the route in the files, a send
   with its level and its automation, and `project.toml` names it:
-  `loops = [{ part = 12, link = "s1" }]`.
+  `loops = [{ part = 12, link = "s1" }]`. `part` is the part that the sound comes
+  from, and `link` is `group`, `output`, a send such as `s1`, a side-chain into
+  device 34 (`key 34`), or pair 2 of device 34 (`pair 34.2`).
 - `:checkhealth parts` names each route that is left out, with the same words as
   the message at the open.
 - An output that is left out is gone for good when you give its part another
   output or move the part to another group. A send that is left out is gone for
-  good when you add a send from the same part to the same part. Both are gone when
-  you delete one of the two parts, or make a folder of the part that they go to.
+  good when you add a send from the same part to the same part. A side-chain or an
+  output pair is gone for good when you give the device another one in its place.
+  Each of them is gone when you delete one of the two parts. An output or a send
+  is also gone when you make a folder of the part that it goes to.
 - A part in a group plays into the group, so a group can be one of the routes of
   a loop. A part that is left out of its group stands at the top, and its file
   keeps the group. Groups that are in each other in a circle open in the same

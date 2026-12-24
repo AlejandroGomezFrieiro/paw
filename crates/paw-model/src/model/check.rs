@@ -89,7 +89,9 @@ impl Project {
                 }
             }
         }
-        self.check_routing_loops(&parts)?;
+        if let Some(found) = self.found_loop() {
+            anyhow::bail!("{found}");
+        }
         self.check_links()?;
         self.check_linked_racks()?;
         self.check_markings()?;
@@ -162,46 +164,6 @@ impl Project {
         }
         if let Some(id) = twice {
             bail!("id {id} is used twice");
-        }
-        Ok(())
-    }
-
-    /// Routing must not go round in a circle: a depth-first walk along
-    /// outputs and sends that never comes back to a part on its own path.
-    fn check_routing_loops(
-        &self,
-        parts: &std::collections::HashMap<Id, &Part>,
-    ) -> anyhow::Result<()> {
-        use anyhow::bail;
-        let feeds = self.feeds();
-        let mut state: std::collections::HashMap<Id, u8> = std::collections::HashMap::new();
-        for start in &self.parts {
-            if state.contains_key(&start.id) {
-                continue;
-            }
-            let mut stack: Vec<(Id, usize)> = vec![(start.id, 0)];
-            state.insert(start.id, 1);
-            while let Some(&mut (id, ref mut next)) = stack.last_mut() {
-                let t = parts[&id];
-                let targets = feeds.get(&id).map_or(&[][..], Vec::as_slice);
-                match targets.get(*next) {
-                    Some(&to) => {
-                        *next += 1;
-                        match state.get(&to) {
-                            Some(1) => bail!("part {} ({}) is routed in a loop", t.id, t.name),
-                            Some(_) => {}
-                            None => {
-                                state.insert(to, 1);
-                                stack.push((to, 0));
-                            }
-                        }
-                    }
-                    None => {
-                        state.insert(id, 2);
-                        stack.pop();
-                    }
-                }
-            }
         }
         Ok(())
     }

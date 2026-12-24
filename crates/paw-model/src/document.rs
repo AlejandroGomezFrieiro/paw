@@ -51,6 +51,7 @@ mod graph;
 mod chain;
 mod kinds;
 mod links;
+mod loops;
 mod nests;
 pub use nests::NestOpts;
 pub mod notes;
@@ -129,6 +130,8 @@ pub struct Document {
     /// How many edits checked each feed of the project: an edit that
     /// cannot change a feed (a note, a clip, a value) adds nothing.
     feed_passes: u64,
+    /// The outputs that the open step moved out of a loop (`loops.rs`).
+    moved: loops::Moved,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -161,6 +164,7 @@ impl Document {
             warnings: Vec::new(),
             composed: project_graph::Composed::default(),
             feed_passes: 0,
+            moved: loops::Moved::default(),
         }
     }
 }
@@ -240,7 +244,7 @@ impl Document {
             self.project = before;
             return Err(refused);
         }
-        if let Err(refused) = self.refuse_type_gaps(&before) {
+        if let Err(refused) = self.open_loops(&before).and_then(|()| self.refuse_type_gaps(&before)) {
             self.project = before;
             return Err(refused);
         }
@@ -315,6 +319,7 @@ impl Document {
         let join = self.undo.join.take();
         let group_turn = self.undo.group.as_mut().is_some_and(|g| std::mem::take(&mut g.this_turn));
         self.undo.adjusting = None;
+        self.close_moved();
         if !self.undo.touched {
             self.undo.history.clear_labels();
             return false;

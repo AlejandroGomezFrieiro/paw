@@ -864,13 +864,23 @@ mod tests {
         }).unwrap();
     }
 
+    /// Give the pair 2 of the first device of `from` the part `to`.
+    fn play_pair_into(session: &mut Session, from: Id, to: Id) {
+        session.doc.edit(|p| {
+            let device = p.part_in(from)?.devices()[0].id;
+            p.device_in(device)?.outputs.insert(2, to);
+            Ok(())
+        }).unwrap();
+    }
+
     /// The targets and the levels of the sends of `id`.
     fn sends(session: &Session, id: Id) -> Vec<(Id, f64)> {
         session.doc.project.sends(id).iter().map(|send| (send.target, send.level)).collect()
     }
 
     /// Cellos sends to Violas. While Cellos is out, the user sends Violas to
-    /// Bass, which sends to Cellos: the send of Bass and its automation are
+    /// Bass, which sends to Cellos, and plays the output pair of Drums into
+    /// Hall, not Cellos: the send of Bass and its automation are
     /// left out when Cellos is back, by each open, and a save keeps them, of
     /// all files or of some. The rest of the song opens. The send is back when
     /// the user takes the new route out.
@@ -884,6 +894,7 @@ mod tests {
         let mut session = open_without(&song);
         let violas = other(&session, "Violas", 0);
         send(&mut session, violas, parts.bass, -1.0);
+        play_pair_into(&mut session, parts.drums, parts.hall);
         save(&mut session);
         std::fs::write(&file, &whole).unwrap();
 

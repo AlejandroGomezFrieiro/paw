@@ -85,7 +85,8 @@ pub(super) struct KeptEnds {
     pub keys: BTreeMap<Id, FarPart>,
     /// The part of a further output pair of a device.
     pub outs: BTreeMap<(Id, u32), FarPart>,
-    /// The links that `parts` hold because they make a loop.
+    /// The links that a read left out because they make a loop: the other
+    /// fields hold them.
     pub loops: Vec<LeftOutLink>,
 }
 
@@ -99,7 +100,18 @@ impl KeptEnds {
         self.loops.iter().any(|out| out.link == PartLink { part, link: LinkKind::Group })
     }
 
-    /// The links that `parts` still holds because they make a loop.
+    /// Whether these hold the side-chain of `device` because it makes a loop.
+    fn has_loop_key(&self, device: Id) -> bool {
+        self.loops.iter().any(|out| out.link.link == LinkKind::Key(device))
+    }
+
+    /// Whether these hold the output pair `pair` of `device` because it makes
+    /// a loop.
+    fn has_loop_pair(&self, device: Id, pair: u32) -> bool {
+        self.loops.iter().any(|out| out.link.link == LinkKind::Pair(device, pair))
+    }
+
+    /// The links that these still hold because they make a loop.
     pub(super) fn loops(&self) -> Vec<PartLink> {
         let of_part = |(part, links): (&Id, &KeptLinks)| -> Vec<PartLink> {
             let group = (links.parent.is_some() && self.has_loop_group(*part)).then_some(LinkKind::Group);
@@ -107,7 +119,12 @@ impl KeptEnds {
             let output = links.loop_output.map(|_| LinkKind::Output);
             group.into_iter().chain(sends).chain(output).map(|link| PartLink { part: *part, link }).collect()
         };
-        self.parts.iter().flat_map(of_part).collect()
+        let is_held = |out: &&LeftOutLink| match out.link.link {
+            LinkKind::Key(device) => self.keys.contains_key(&device),
+            LinkKind::Pair(device, pair) => self.outs.contains_key(&(device, pair)),
+            LinkKind::Group | LinkKind::Send(_) | LinkKind::Output => false,
+        };
+        self.parts.iter().flat_map(of_part).chain(self.loops.iter().filter(is_held).map(|out| out.link)).collect()
     }
 }
 
@@ -158,8 +175,8 @@ impl Then {
 
 /// The parts that each part of `project` feeds, but for its root part.
 fn fed_by(project: &Project) -> HashMap<Id, BTreeSet<Id>> {
-    let fed = |(output, sends): (Option<Id>, Vec<crate::model::Send>)| output.into_iter().chain(sends.into_iter().map(|send| send.target)).collect();
-    project.routes_of_parts().into_iter().map(|(id, routes)| (id, fed(routes))).collect()
+    let feeds = project.feeds();
+    project.all_parts().map(|part| (part.id(), feeds.of(part.id()).iter().copied().collect())).collect()
 }
 
 /// How many parts have each name.
@@ -210,8 +227,11 @@ impl Kept {
     pub(super) fn forget_parts_of(&mut self, project: &Project) {
         let here = |id: &Id| project.part(*id).is_some();
         self.absent.retain(|(id, _)| !here(id));
-        self.ends.keys.retain(|_, far| !far.id.as_ref().is_some_and(here));
-        self.ends.outs.retain(|_, far| !far.id.as_ref().is_some_and(here));
+        let is_back = |far: &FarPart| far.id.as_ref().is_some_and(here);
+        let (mut keys, mut outs) = (std::mem::take(&mut self.ends.keys), std::mem::take(&mut self.ends.outs));
+        keys.retain(|device, far| self.ends.has_loop_key(*device) || !is_back(far));
+        outs.retain(|(device, pair), far| self.ends.has_loop_pair(*device, *pair) || !is_back(far));
+        (self.ends.keys, self.ends.outs) = (keys, outs);
     }
 
     /// Forget what the read kept for parts that it left out: the project has
@@ -231,7 +251,10 @@ impl Kept {
         }
         parts.retain(|_, links| !links.is_empty());
         self.absent.clear();
-        self.ends = KeptEnds { parts, loops: std::mem::take(&mut self.ends.loops), ..KeptEnds::default() };
+        let (mut keys, mut outs) = (std::mem::take(&mut self.ends.keys), std::mem::take(&mut self.ends.outs));
+        keys.retain(|device, _| self.ends.has_loop_key(*device));
+        outs.retain(|(device, pair), _| self.ends.has_loop_pair(*device, *pair));
+        self.ends = KeptEnds { parts, keys, outs, loops: std::mem::take(&mut self.ends.loops) };
     }
 
     /// Whether there is nothing in the files that the project does not have.
@@ -293,15 +316,20 @@ impl Kept {
             });
             (!links.is_empty()).then_some((*id, links))
         });
+        let is_there = |far: &FarPart| far.id.is_some_and(|id| project.part(id).is_some());
+        let keeps_key = |id: Id, far: &FarPart| free(&id, &|d| d.sidechain.is_some()) && (is_there(far) || !self.ends.has_loop_key(id));
+        let keeps_pair = |id: Id, pair: u32, far: &FarPart| {
+            free(&id, &|d| d.outputs.contains_key(&pair)) && (is_there(far) || !self.ends.has_loop_pair(id, pair))
+        };
         KeptEnds {
             loops: self.ends.loops.clone(),
             parts: parts.collect(),
-            keys: self.ends.keys.iter().filter(|(id, _)| free(id, &|d| d.sidechain.is_some())).map(|(id, far)| (*id, far.clone())).collect(),
+            keys: self.ends.keys.iter().filter(|(id, far)| keeps_key(**id, far)).map(|(id, far)| (*id, far.clone())).collect(),
             outs: self
                 .ends
                 .outs
                 .iter()
-                .filter(|((id, pair), _)| free(id, &|d| d.outputs.contains_key(pair)))
+                .filter(|((id, pair), far)| keeps_pair(*id, *pair, far))
                 .map(|(at, far)| (*at, far.clone()))
                 .collect(),
         }

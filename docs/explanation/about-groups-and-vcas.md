@@ -68,8 +68,10 @@ folder. The output of another part into a group, a send into a return and
 the VCA over a part are lines in the file of the part that they go into,
 so a change of the routing of one part changes one or two small files.
 A part with no output of its own plays into its group, or into the
-master, and its file holds no wire for that. See
-[Project files](../reference/project-files.md#the-project-folder).
+master, and its file holds no wire for that. When the group feeds the part,
+for example with a send, the sound would go in a circle, so paw
+[gives the part an output past the group](../reference/routing.md#a-member-that-its-group-feeds).
+See [Project files](../reference/project-files.md#the-project-folder).
 
 ## Linked faders
 

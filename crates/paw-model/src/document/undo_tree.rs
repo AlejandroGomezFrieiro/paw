@@ -332,6 +332,7 @@ impl Document {
     /// Take up `project` as the project of the last step, with an empty open
     /// step. The next flush reports it as a state put back.
     fn reopen_step(&mut self, project: Project) {
+        self.moved = Default::default();
         self.project = project.clone();
         self.undo.checkpoint = project;
         self.undo.touched = false;

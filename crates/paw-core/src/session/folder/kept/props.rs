@@ -80,7 +80,7 @@ fn edit() -> impl Strategy<Value = Edit> {
         3 => (0..12usize, 0..NAMES.len()).prop_map(|(part, name)| Edit::Rename(part, name)),
         2 => (0..NAMES.len()).prop_map(Edit::Add),
         1 => (0..12usize).prop_map(Edit::Delete),
-        4 => link().prop_map(|(kind, from, to)| Edit::Link(if kind > Kind::Output { Kind::Send } else { kind }, from, to)),
+        4 => link().prop_map(|(kind, from, to)| Edit::Link(kind, from, to)),
         1 => (0..12usize, any::<bool>()).prop_map(|(part, group)| Edit::Unlink(if group { Kind::Group } else { Kind::Output }, part)),
         3 => Just(Edit::SaveAndOpen),
     ]
@@ -241,7 +241,8 @@ impl Song {
                 Kind::Group => part.parent.is_none(),
                 Kind::Output => !is_moved && routes.output_wire(*from) == to(Kind::Output, *from),
                 Kind::Send => project.sends(*from).iter().all(|send| send.target != *target),
-                _ => true,
+                Kind::Key => project.device(from + 1).is_some_and(|device| device.sidechain.is_none()),
+                Kind::Pair => project.device(from + 1).is_some_and(|device| device.outputs.is_empty()),
             }
         });
     }
@@ -354,7 +355,9 @@ proptest! {
             match kind {
                 Kind::Group => song.read.project.part_mut(*from).expect("a part").parent = None,
                 Kind::Output => song.read.project.set_output(*from, Some(song.read.project.default_output(*from))),
-                _ => {
+                Kind::Key => song.read.project.device_mut(from + 1).expect("a device").sidechain = None,
+                Kind::Pair => song.read.project.device_mut(from + 1).expect("a device").outputs.clear(),
+                Kind::Send => {
                     let mut sends = song.read.project.sends(*from);
                     sends.retain(|send| send.target != *to || tag_of(send) != *tag);
                     song.read.project.set_sends(*from, &sends);
@@ -375,5 +378,71 @@ proptest! {
         prop_assert_eq!(&song.read.problems, &Vec::<String>::new());
         let now = links(&song.read.project);
         prop_assert_eq!(kept.difference(&now).collect::<Vec<_>>(), Vec::<&Link>::new(), "a link from before does not come back");
+    }
+}
+
+/// `PARTS` with the links `first`, without the first `out` parts; then the
+/// edits `edits`, and the files of the parts put right.
+fn put_right(first: &[(Kind, Id, Id)], out: usize, edits: impl FnOnce(&mut Project)) -> Song {
+    let mut project = Project::default();
+    PARTS.iter().for_each(|id| add_part(&mut project, *id, &format!("Part {id}")));
+    for (tag, (kind, from, to)) in (1..).zip(first) {
+        put_link(&mut project, (*kind, *from, *to, tag));
+    }
+    let mut song = Song::without(&project, Files::default(), out, true);
+    edits(&mut song.read.project);
+    song.save();
+    std::mem::take(&mut song.whole).into_values().for_each(|files| song.files.0.extend(files.0));
+    song.open();
+    song
+}
+
+/// The output of 10 into 40 goes back in after its group was tried. Then 10
+/// does not feed the group, and the group makes no loop.
+#[test]
+fn a_group_comes_back_when_the_output_of_the_part_does() {
+    let first = [(Kind::Send, 30, 60), (Kind::Output, 10, 40), (Kind::Group, 10, 30), (Kind::Group, 60, 10)];
+    let into_30 = |project: &mut Project| put_link(project, (Kind::Group, 40, 30, 0));
+    let mut song = put_right(&first, 2, into_30);
+    song.save();
+    song.read.project.part_mut(40).unwrap().parent = None;
+    song.save();
+    song.open();
+    assert_eq!(song.read.problems, Vec::<String>::new());
+    assert_eq!(links(&song.read.project), BTreeSet::from([(Kind::Send, 30, 60, 1), (Kind::Output, 10, 40, 0), (Kind::Group, 10, 30, 0), (Kind::Group, 60, 10, 0)]));
+}
+
+/// While 10 was out, the user added a send. The side-chain or the output
+/// pair of 10 makes a loop with it. The open leaves it out and the files keep
+/// it, until the send goes.
+#[test]
+fn a_side_chain_and_an_output_pair_that_make_a_loop_wait_in_the_files() {
+    let cases = [
+        (
+            [(Kind::Key, 10, 20), (Kind::Output, 10, 30)],
+            (30, 20),
+            "the side-chain from Part 20 into Part 10 is left out, because it makes a loop: Part 20 > Part 10 > Part 30 > Part 20.",
+        ),
+        (
+            [(Kind::Pair, 10, 20), (Kind::Group, 30, 10)],
+            (20, 30),
+            "the output pair 2 of a device from Part 10 to Part 20 is left out, because it makes a loop: Part 10 > Part 20 > Part 30 > Part 10.",
+        ),
+    ];
+    for (first, (from, to), said) in cases {
+        let mut song = put_right(&first, 1, |project| put_link(project, (Kind::Send, from, to, 5)));
+        for time in ["the return", "the next open"] {
+            let [problem] = &song.read.problems[..] else { panic!("{time}: {:?}", song.read.problems) };
+            assert!(problem.starts_with(said), "{time}: {problem}");
+            assert!(links(&song.read.project).contains(&(Kind::Send, from, to, 5)), "{time}: the route of the user stays");
+            song.read.left_out = std::mem::take(&mut song.read.left_out).without_parts_of(&song.read.project);
+            song.save();
+            song.open();
+        }
+        song.read.project.set_sends(from, &[]);
+        song.save();
+        song.open();
+        assert_eq!(song.read.problems, Vec::<String>::new());
+        assert_eq!(links(&song.read.project), first.map(|(kind, from, to)| (kind, from, to, 0)).into());
     }
 }

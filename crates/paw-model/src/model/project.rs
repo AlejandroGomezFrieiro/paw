@@ -447,58 +447,6 @@ impl Project {
         self.lane_mut(id).ok_or_else(|| anyhow::anyhow!("no lane {id}"))
     }
 
-    /// The parts of the circle of sound that routing `from` into `to` would
-    /// make: `to`, each part that it feeds on the way, and `from`. `None` when
-    /// the route makes no circle. A part feeds its output, its sends, the
-    /// targets of its devices' output pairs and each part with a device
-    /// that listens to it.
-    pub(crate) fn loop_path(&self, from: Id, to: Id) -> Option<Vec<Id>> {
-        let parts: std::collections::HashMap<Id, &Part> = self.parts.iter().map(|t| (t.id, &**t)).collect();
-        let feeds = self.feeds();
-        let mut before: std::collections::HashMap<Id, Id> = std::collections::HashMap::new();
-        let mut seen = std::collections::HashSet::from([to]);
-        let mut queue = std::collections::VecDeque::from([to]);
-        while let Some(id) = queue.pop_front() {
-            if id == from {
-                let mut path = vec![from];
-                let mut at = from;
-                while let Some(&previous) = before.get(&at) {
-                    path.push(previous);
-                    at = previous;
-                }
-                path.reverse();
-                return Some(path);
-            }
-            if id == self.master.id {
-                continue;
-            }
-            let mut next: Vec<Id> = Vec::new();
-            if let Some(t) = parts.get(&id) {
-                next.extend(feeds.get(&id).into_iter().flatten());
-                next.extend(t.devices().iter().flat_map(|d| d.outputs.values()));
-            }
-            next.extend(self.all_parts().filter(|t| t.devices().iter().any(|d| d.sidechain == Some(id))).map(|t| t.id));
-            for part in next {
-                if seen.insert(part) {
-                    before.insert(part, id);
-                    queue.push_back(part);
-                }
-            }
-        }
-        None
-    }
-
-    /// Why paw refuses to route `from` into `to`, by the names of the
-    /// parts: `Reverb into Bass makes a loop: Bass, Reverb, Bass`. `None`
-    /// when the route makes no loop.
-    pub(crate) fn loop_refusal(&self, from: Id, to: Id) -> Option<String> {
-        let path = self.loop_path(from, to)?;
-        let name = |id: Id| self.part(id).map_or_else(|| format!("part {id}"), |t| t.name.clone());
-        let mut names: Vec<String> = path.iter().map(|id| name(*id)).collect();
-        names.push(name(to));
-        Some(format!("{} into {} makes a loop: {}", name(from), name(to), names.join(", ")))
-    }
-
     /// The largest id in use.
     pub fn max_id(&self) -> Id {
         let mut max = 0;

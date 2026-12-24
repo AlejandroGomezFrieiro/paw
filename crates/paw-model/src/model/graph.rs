@@ -35,6 +35,7 @@ use serde_json::{Map, Value};
 use super::ids::{NodeId, ParamKey};
 use super::{AttrMap, AutoMode, Chain, DeviceInst, Id, LaneId, MidiOutput};
 
+mod feeds;
 mod head;
 mod lane_strips;
 mod paths;
@@ -45,6 +46,8 @@ mod tests;
 mod types;
 mod validate;
 
+pub use feeds::Feeds;
+pub(crate) use feeds::MovedOutput;
 pub use paths::{Local, PartPaths, local_word, made_word};
 pub use lane_strips::{LaneStripRecord, lane_strip_place};
 pub use producers::{LaneName, ProducerRecord, producer_place};

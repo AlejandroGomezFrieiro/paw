@@ -34,6 +34,24 @@ below the group, indented one step, in its color.
   folds, and a fold is not an undo step.
 - For work on one group alone, see [Scopes](narrowing.md).
 
+### A member that its group feeds
+
+A group can feed one of its members, for example when Bass sends to Strings and
+Strings is in Bass. Strings then can't play into Bass, because the sound would
+go in a circle. When Strings has an output of its own, nothing changes until
+that output goes.
+
+- When an edit leaves such a part with no output of its own, paw plays the part
+  into the place where the group plays. If that place feeds the part too, paw
+  takes the next one, and in the end the master. Examples of such an edit are the
+  delete of the part that it played into, `:part.into`, and `:group.bus`.
+- The edit always works, and your sends, side-chains and output pairs stay.
+- A message names each output that paw changed:
+  `Strings plays into Master now: into its group Bass it makes a loop: Bass, Strings, Bass`.
+- One `u` undoes the edit together with the outputs that paw changed.
+- The new output stays when you remove the send of the group later. To play the
+  part into its group again, use `:part.output Bass`.
+
 ### Folders
 
 A folder is a group with no strip of its own. Its members play straight

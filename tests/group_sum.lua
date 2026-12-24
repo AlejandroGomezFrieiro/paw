@@ -172,3 +172,58 @@ test("a copy of a folder inside a group is a folder in the same group, and u tak
     eq(#api.part_list({ all = true }), count, typed .. ": u takes it back")
   end
 end)
+
+test("a part that its group feeds plays past the group in one step, a message says so, and u takes it back", function()
+  local said = "Strings plays into Master now: into its group Bass it makes a loop: Bass, Strings, Bass"
+  local refused = "Strings into Bass makes a loop: Bass, Strings, Bass"
+  local cases = {
+    {
+      "gg2jdd",
+      { "deleted part Hall", said },
+      function(p) api.part_set(p.strings, { parent = p.bass, output = p.hall }) end,
+    },
+    { "gg:part.into Bass<CR>", { "“Strings” is in the group “Bass”", said }, function() end },
+    {
+      "ggj:part.into Bass<CR>",
+      { refused, "“Strings” is in the group “Bass”" },
+      function(p)
+        paw.groups.make({ p.strings }, "Old")
+        api.part_set(p.strings, "output", nil)
+      end,
+    },
+  }
+  for _, case in ipairs(cases) do
+    local typed, messages, prepare = case[1], case[2], case[3]
+    T.start()
+    paw.ui.focus("arrange")
+    local p =
+      { strings = T.tone("Strings", 1, "A3").id, bass = T.tone("Bass", 1, "A1").id, hall = T.tone("Hall", 1, "A2").id }
+    api.node_set(paw.graph.head(p.bass), { role = "bus" })
+    api.part_set(p.bass, { sends = { { target = p.strings, level = 0 } } })
+    prepare(p)
+    api.undo_checkpoint()
+    local function routes()
+      local out = {}
+      for _, id in ipairs(api.part_list()) do
+        local t = api.part_get(id)
+        out[#out + 1] = { t.name, t.parent or 0, t.output or 0, t.sends }
+      end
+      return out
+    end
+    local before, mark = routes(), T.message_mark()
+    keys(typed)
+    local strings, texts = api.part_get(p.strings), {}
+    for _, m in ipairs(T.messages_since(mark)) do
+      texts[#texts + 1] = m.text
+    end
+    eq(
+      { strings.parent, strings.output or "Master" },
+      { p.bass, "Master" },
+      typed .. ": Strings is in Bass and plays past it"
+    )
+    eq(#api.part_get(p.bass).sends, 1, typed .. ": the send stays")
+    eq(texts, messages, typed .. ": the messages")
+    keys("u")
+    eq(routes(), before, typed .. ": u")
+  end
+end)

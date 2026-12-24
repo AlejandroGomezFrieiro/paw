@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use super::Document;
+use super::loops::Moved;
 use super::undo_tree::Sweep;
 use crate::history::OpenStep;
 use crate::model::{Part, Project};
@@ -21,6 +22,7 @@ pub struct DryMark {
     sweep: Sweep,
     events: usize,
     warnings: usize,
+    moved: Moved,
     step: OpenStep,
 }
 
@@ -38,6 +40,7 @@ impl Document {
             sweep: self.undo.sweep.clone(),
             events: self.events.len(),
             warnings: self.warnings.len(),
+            moved: self.moved.clone(),
             step: self.undo.history.open_step(),
         }
     }
@@ -54,6 +57,7 @@ impl Document {
         self.undo.sweep = mark.sweep;
         self.events.truncate(mark.events);
         self.warnings.truncate(mark.warnings);
+        self.moved = mark.moved;
         self.undo.history.set_open_step(mark.step);
         made
     }
