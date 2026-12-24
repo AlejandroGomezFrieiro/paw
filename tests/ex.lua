@@ -667,6 +667,9 @@ test("^ and $ hold a name to its start and end in /, :t/.../ and name:, and \\ t
     eq(marked("solo"), row[2], ":t/" .. row[1] .. "/")
     T.keys("<Esc>:t* unsolo<CR>")
   end
+  T.keys("<Esc>:t/10<Tab>solo<CR>")
+  eq(marked("solo"), "10$", "the name that <Tab> completes finds its part")
+  T.keys("<Esc>:t* unsolo<CR>")
   for _, row in ipairs({
     { "^bass", "Bass DI@0, Bass@0" },
     { "bass$", "Bass@0, Sub Bass@0" },
