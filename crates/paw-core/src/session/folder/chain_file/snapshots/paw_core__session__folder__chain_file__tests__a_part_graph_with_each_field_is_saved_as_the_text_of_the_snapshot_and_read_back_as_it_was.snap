@@ -32,7 +32,7 @@ strip #2 gain=-2.5dB mute=on pan=-0.5 solo=on automation=touch chain.root=30 cha
   clap:com.example.Synth #20 "Example Synth" param.bypass=1 cutoff=0.25 param.out2=3 bypass=on offline=on out2=@"Hall" state="1-clap-com.example.Synth.state" file.ara="1-clap-com.example.Synth.ara" loaded=2 meta.json="{\"colour\":\"red\"}" param_ids.json="{\"cutoff\":\"7\"}"
   band #32 "Bands" mix=0.5 gain=-1.5dB count=3 flag.json="\"on\"" whole.json="2.0" xover=120,2000
     | Low #33 gain=-3dB pan=0.25 mute=on solo=on zone="36-48"
-      compressor #21 ratio=4 key=@"Kick#7" key_pre=on
+      compressor #21 ratio=4 key=@"Kick#3" key_pre=on
     | #34
       gate #22 key=@20
     mods

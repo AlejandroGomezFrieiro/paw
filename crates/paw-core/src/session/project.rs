@@ -7,6 +7,8 @@ use super::folder::ChangedOutside;
 use super::opened::Shelf;
 
 mod as_folder;
+#[cfg(test)]
+mod route_props;
 pub(crate) use as_folder::{ChangedFile, ProjectFileView};
 pub(super) mod safety_copy;
 pub(crate) use safety_copy::{Generations, Listing as SafetyCopyListing, RecoveryNote, list as list_safety_copies, process_started, read_note as recovery_note, session_token};
@@ -95,10 +97,7 @@ impl Session {
         let mut project: Project = serde_json::from_value(project).context("not a project")?;
         let problems = project.take_route_problems();
         let project = self.in_place(project).context("the project cannot be opened")?;
-        self.doc.edit(|p| {
-            *p = project;
-            Ok(())
-        })?;
+        self.doc.replace(project)?;
         self.doc.warnings.extend(problems);
         Ok(())
     }
@@ -176,7 +175,9 @@ impl Session {
         transport: Transport,
         path: Option<PathBuf>,
     ) {
+        let notice = project.loop_notice();
         self.put_project(project, transport, path, None);
+        self.doc.warnings.extend(notice);
     }
 
     /// Make `project` the open one. With `touched`, the undo history is

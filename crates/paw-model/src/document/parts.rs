@@ -803,7 +803,7 @@ fn checked_output(p: &Project, id: Id, output: Option<Id>) -> Result<Option<Id>>
 /// the part itself nor a part inside it. Groups nest to any depth.
 fn checked_parent(p: &Project, id: Id, parent: Option<Id>) -> Result<Option<Id>> {
     let Some(group) = parent else { return Ok(None) };
-    if id == p.master.id() || group == p.master.id() {
+    if p.is_root(id) || p.is_root(group) {
         bail!("the master part is in no group and holds none");
     }
     let part = p.part(id).with_context(|| format!("no part {id}"))?;
@@ -969,6 +969,13 @@ mod tests {
         let wrong = doc.part_set(strings, PartChange::Parent(Some(desk))).unwrap_err();
         assert_eq!(wrong.to_string(), "`Strings` cannot go into `Desk 1`: it holds that group");
         assert!(doc.part_set(strings, PartChange::Parent(Some(strings))).is_err(), "not into itself");
+        let mut project = doc.project.clone();
+        crate::model::nest::fixtures::add_nest(&mut project, 100, "Verse", Vec::new());
+        doc.replace(project).unwrap();
+        for (part, group) in [(101, 102), (102, 101)] {
+            let wrong = doc.part_set(part, PartChange::Parent(Some(group))).unwrap_err();
+            assert_eq!(wrong.to_string(), "the master part is in no group and holds none", "the master of a subproject");
+        }
         assert_eq!(doc.undo.history.state_count(), steps, "a refused move makes no undo step");
         doc.part_remove(firsts).unwrap();
         assert_eq!(doc.project.part(desk).unwrap().parent, None, "the members of a removed group stand at the top");

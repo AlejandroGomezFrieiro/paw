@@ -799,6 +799,64 @@ test(":checkhealth parts names a route that the open left out, until :w and :e! 
   eq(paw.api.part_get(bass).output, bus, "the output is back")
 end)
 
+test("a delete in a song with a part left out and a part from outside keeps the routes of both", function()
+  T.start()
+  local library, dir = T.scratch .. "/loop-library", T.scratch .. "/loop-left-out"
+  paw.add_part({ name = "Strings" })
+  paw.project.save(library)
+  paw.project.new()
+  local bass = paw.add_part({ name = "Bass" }).id
+  local strings = api.part_import_folder(library .. "/parts/Strings")
+  local hall = paw.add_part({ name = "Hall" }).id
+  local cellos = paw.add_part({ name = "Cellos" }).id
+  api.node_set(paw.graph.head(bass), { role = "bus" })
+  api.part_set(strings, "parent", bass)
+  api.part_set(strings, "output", hall)
+  api.part_set(strings, "sends", { { target = cellos, level = -9 } })
+  api.part_set(bass, "sends", { { target = strings, level = -6 } })
+  paw.project.save(dir)
+  local file = dir .. "/parts/Cellos/part.json"
+  local whole = T.read_file(file)
+  T.write_file(file, whole:sub(1, 20))
+  paw.project.new()
+  paw.flush()
+  T.expect_error("parts/Cellos/part.json")
+  T.keys(":e " .. dir .. "<CR>")
+  T.keys("<CR>")
+
+  local mark = T.message_mark()
+  T.keys("gg2jdd")
+  local texts = {}
+  for i, m in ipairs(T.messages_since(mark)) do
+    texts[i] = m.text
+  end
+  eq(texts, {
+    "deleted part Hall",
+    "Strings plays into Master now: into its group Bass it makes a loop: Bass, Strings, Bass",
+  }, "the messages")
+  T.keys("u")
+  eq(api.part_get(strings).output, hall, "u brings the output back")
+  T.keys("<C-r>")
+  eq(api.part_get(strings).output, nil, "a redo moves it again")
+  T.keys(":w<CR>")
+  T.write_file(file, whole)
+  mark = T.message_mark()
+  T.keys(":e!<CR>")
+  for _, m in ipairs(T.messages_since(mark)) do
+    eq(m.text:find("a loop", 1, true), nil, "the open names no loop: " .. m.text)
+  end
+  local names = {}
+  for i, part in ipairs(paw.parts()) do
+    names[i] = part.name
+  end
+  eq(names, { "Bass", "Strings", "Cellos" }, "the parts")
+  local now = api.part_get(strings)
+  eq({ now.parent, now.output or "Master" }, { bass, "Master" }, "Strings is in Bass and plays past it")
+  eq(now.sends, { { target = cellos, level = -9 } }, "its send to the part that is back")
+  eq(api.part_get(bass).sends, { { target = strings, level = -6 } }, "the send of the group")
+  eq(now.source, library .. "/parts/Strings", "Strings is from outside still")
+end)
+
 test("the .bak of a project folder opens with the media of the folder", function()
   fresh()
   local dir = T.scratch .. "/bak-relative"

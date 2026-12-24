@@ -29,6 +29,8 @@ blake3.workspace = true
 base64.workspace = true
 # A fast hash for the maps of comps and of nest places.
 rustc-hash = "2.1"
+# The loops of the feeds between parts (model/graph/feeds.rs).
+petgraph = { version = "0.8", default-features = false, features = ["graphmap", "std"] }
 proptest = { workspace = true, optional = true }
 
 [dev-dependencies]

@@ -223,7 +223,8 @@ impl Session {
 }
 
 /// Reuse `old`'s parts, devices, clips and lanes wherever `new` has the same
-/// ones, so that the engine is only sent what really differs.
+/// ones, so that the engine is only sent what really differs. The wires into
+/// a part are in its graph and not in its record.
 pub(super) fn share_with(new: &mut Project, old: &Project) {
     let parts: HashMap<Id, &Arc<Part>> = old.all_parts().map(|t| (t.id(), t)).collect();
     let share_part = |part: &mut Arc<Part>| {
@@ -249,7 +250,7 @@ pub(super) fn share_with(new: &mut Project, old: &Project) {
             share(&mut t.clips, &prev.clips, |c| c.id);
             share(t.curve_lanes_mut(), prev.curve_lanes(), |l| l.id);
         }
-        if same(part.as_ref(), prev.as_ref()) {
+        if part.graph == prev.graph && same(part.as_ref(), prev.as_ref()) {
             *part = (*prev).clone();
         }
     };
@@ -262,6 +263,7 @@ pub(super) fn share_with(new: &mut Project, old: &Project) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::{Document, PartChange, PartOpts};
 
     #[test]
     fn sharing_reuses_what_is_unchanged() {
@@ -279,5 +281,15 @@ mod tests {
         assert!(Arc::ptr_eq(&a.parts[0], &b.parts[0]));
         assert!(!Arc::ptr_eq(&a.parts[1], &b.parts[1]));
         assert!(Arc::ptr_eq(&a.master, &b.master));
+    }
+
+    #[test]
+    fn sharing_keeps_the_wires_into_a_part() {
+        let mut doc = Document::default();
+        let [a, b] = ["A", "B"].map(|name| doc.part_add(PartOpts { name: Some(name.into()), ..PartOpts::default() }).unwrap());
+        let mut before: Project = serde_json::from_value(serde_json::to_value(&doc.project).unwrap()).unwrap();
+        doc.part_set(a, PartChange::Output(Some(b))).unwrap();
+        share_with(&mut before, &doc.project);
+        assert_eq!(before.output(a), None);
     }
 }

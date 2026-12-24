@@ -89,7 +89,7 @@ impl Project {
                 }
             }
         }
-        if let Some(found) = self.found_loop() {
+        if let Some(found) = self.loop_of_heads() {
             anyhow::bail!("{found}");
         }
         self.check_links()?;

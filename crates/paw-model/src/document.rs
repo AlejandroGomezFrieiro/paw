@@ -52,6 +52,8 @@ mod chain;
 mod kinds;
 mod links;
 mod loops;
+#[cfg(any(test, feature = "test-support"))]
+pub use loops::strategies as route_edits;
 mod nests;
 pub use nests::NestOpts;
 pub mod notes;
@@ -93,6 +95,16 @@ pub use values::{Change, Settable};
 pub use chain::{Place, WrapOpts};
 pub use takes::{TakeData, TakesData};
 pub use kinds::{CORE_CLIPS, CORE_STREAMS, CoreClip, CoreStream, KindBook, KindInfo};
+
+/// What an edit can do, for the work that follows it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EditOf {
+    Any,
+    /// Each note of the edit has an id of its own.
+    NamedNotes,
+    /// It puts a whole project in place, with the loops that it has.
+    Whole,
+}
 
 /// The project, its undo tree, and what its edits report.
 pub struct Document {
@@ -189,14 +201,34 @@ impl Document {
     /// first, then change). It then makes no undo step and does not mark the
     /// project modified, so that the next undo undoes the last real edit.
     pub fn edit<R>(&mut self, f: impl FnOnce(&mut Project) -> Result<R>) -> Result<R> {
-        self.edit_then(f, true)
+        self.edit_then(f, EditOf::Any)
     }
 
     /// An edit that leaves every note with an id of its own, so that nothing
     /// need be named after it: one note added, changed or removed, which on
     /// a clip of many thousands would otherwise cost a look at all of them.
     pub(crate) fn edit_named<R>(&mut self, f: impl FnOnce(&mut Project) -> Result<R>) -> Result<R> {
-        self.edit_then(f, false)
+        self.edit_then(f, EditOf::NamedNotes)
+    }
+
+    /// Put `project`, which comes whole from a file or from Lua, in place of the
+    /// project, as one edit. It keeps the loops that it has, as an open does,
+    /// and a warning names the first one.
+    ///
+    /// # Errors
+    ///
+    /// The project cannot take its place, as for [`Document::edit`].
+    pub fn replace(&mut self, project: Project) -> Result<()> {
+        self.close_moved();
+        self.edit_then(
+            |p| {
+                *p = project;
+                Ok(())
+            },
+            EditOf::Whole,
+        )?;
+        self.warnings.extend(self.project.loop_notice());
+        Ok(())
     }
 
     /// An edit that leaves a feed with no converter between the types of
@@ -223,7 +255,8 @@ impl Document {
     /// plays, itself or through a link, is refused from any caller, and
     /// the project is as before it (`model/provenance.rs`, ADR 0074). So
     /// is an edit that fails, and an edit that leaves a gap of type.
-    fn edit_then<R>(&mut self, f: impl FnOnce(&mut Project) -> Result<R>, name: bool) -> Result<R> {
+    fn edit_then<R>(&mut self, f: impl FnOnce(&mut Project) -> Result<R>, of: EditOf) -> Result<R> {
+        let name = of != EditOf::NamedNotes;
         let links = Links::before(&self.project);
         let before = self.project.clone();
         let value = match f(&mut self.project) {
@@ -244,9 +277,13 @@ impl Document {
             self.project = before;
             return Err(refused);
         }
-        if let Err(refused) = self.open_loops(&before).and_then(|()| self.refuse_type_gaps(&before)) {
-            self.project = before;
-            return Err(refused);
+        let moved = if of == EditOf::Whole { Ok(None) } else { self.open_loops(&before) };
+        match moved.and_then(|moved| self.refuse_type_gaps(&before).map(|()| moved)) {
+            Ok(moved) => moved.into_iter().for_each(|outputs| self.note_moved(outputs)),
+            Err(refused) => {
+                self.project = before;
+                return Err(refused);
+            }
         }
         self.fitted = fitted;
         // A chain follows its owner's devices (`model/owner.rs`).

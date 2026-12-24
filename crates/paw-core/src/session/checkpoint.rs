@@ -143,10 +143,7 @@ impl Session {
         self.doc.undo.history
             .label(Some(format!("checkpoint.restore {}", file.name)));
         self.doc.next_id = self.doc.next_id.max(project.max_id() + 1);
-        self.doc.edit(|p| {
-            *p = project;
-            Ok(())
-        })?;
+        self.doc.replace(project)?;
         self.doc.undo.restoring = true;
         self.checkpoint();
         let id = self.doc.undo.history.current();

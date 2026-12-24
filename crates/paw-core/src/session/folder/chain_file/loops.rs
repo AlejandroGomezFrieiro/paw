@@ -3,7 +3,8 @@
 //! comes back with the routes from before the user made others, two
 //! branches of git each add a route, or a person edits a file. The read
 //! leaves out as few links as it can ([`Loops::open`]), and the save keeps
-//! them in the files.
+//! them in the files. A loop that only closes through a side-chain or an
+//! output pair of a device stays whole: the song plays it.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -11,15 +12,12 @@ use crate::model::Id;
 use crate::model::graph::{Feeds, Local, Made, default_feed, local_word, made_word};
 
 /// Which link of a part to another part: its group, one of its sends by the
-/// index, the side-chain of the device of the other part that listens to it,
-/// a further output pair of one of its devices, or its output.
+/// index, or its output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub(crate) enum LinkKind {
     Group,
     Send(usize),
-    Key(Id),
-    Pair(Id, u32),
     Output,
 }
 
@@ -28,8 +26,6 @@ impl From<LinkKind> for String {
         match kind {
             LinkKind::Group => "group".into(),
             LinkKind::Send(index) => made_word(Made::Send(index)),
-            LinkKind::Key(device) => format!("key {device}"),
-            LinkKind::Pair(device, pair) => format!("pair {device}.{pair}"),
             LinkKind::Output => "output".into(),
         }
     }
@@ -39,18 +35,11 @@ impl TryFrom<String> for LinkKind {
     type Error = String;
 
     fn try_from(word: String) -> Result<Self, String> {
-        let key = || Some(Self::Key(word.strip_prefix("key ")?.parse().ok()?));
-        let pair = || {
-            let (device, pair) = word.strip_prefix("pair ")?.split_once('.')?;
-            Some(Self::Pair(device.parse().ok()?, pair.parse().ok()?))
-        };
         match (word.as_str(), local_word(&word)) {
             ("group", _) => Ok(Self::Group),
             ("output", _) => Ok(Self::Output),
             (_, Some(Local::Made(Made::Send(index)))) => Ok(Self::Send(index)),
-            _ => key().or_else(pair).ok_or_else(|| {
-                format!("a link is \"group\", \"output\", a send such as \"s1\", a side-chain such as \"key 12\" or an output pair such as \"pair 12.2\", not {word:?}")
-            }),
+            _ => Err(format!("a link is \"group\", \"output\" or a send such as \"s1\", not {word:?}")),
         }
     }
 }
@@ -83,8 +72,6 @@ impl LeftOutLink {
         let (what, other) = match self.link.link {
             LinkKind::Group => (format!("{from} is not in the group {to}"), "group or route"),
             LinkKind::Send(_) => (format!("the send from {from} to {to} is left out"), "route"),
-            LinkKind::Key(_) => (format!("the side-chain from {from} into {to} is left out"), "route"),
-            LinkKind::Pair(_, pair) => (format!("the output pair {pair} of a device from {from} to {to} is left out"), "route"),
             LinkKind::Output => (format!("the output from {from} to {to} is left out"), "route"),
         };
         format!(
@@ -151,16 +138,14 @@ impl<T: Fn(Id) -> bool> Loops<'_, T> {
     }
 
     /// The order of the links in a loop, the weakest first: a link of a part
-    /// that comes back, then a send, a side-chain, an output pair, an output
-    /// and a group, then the lower id.
+    /// that comes back, then a send before an output before a group, then the
+    /// lower id.
     fn strength(&self, link: PartLink, to: Id) -> (bool, u8, PartLink) {
         let is_older = self.back.contains(&link.part) || self.back.contains(&to);
         let kind = match link.link {
             LinkKind::Send(_) => 0,
-            LinkKind::Key(_) => 1,
-            LinkKind::Pair(..) => 2,
-            LinkKind::Output => 3,
-            LinkKind::Group => 4,
+            LinkKind::Output => 1,
+            LinkKind::Group => 2,
         };
         (!is_older, kind, link)
     }

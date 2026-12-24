@@ -3,9 +3,17 @@
 //! make a loop": an edit that asks for a route, an edit that changes the
 //! default output of a part, the check of a whole project and the read of a
 //! folder all ask it.
+//!
+//! An edit counts each feed ([`Project::feeds`]). The check and the read
+//! count only the outputs and the sends ([`Project::feeds_of_heads`]), so a
+//! song with an older loop through a side-chain or an output pair opens and
+//! plays, with a notice ([`Project::loop_notice`]).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
+
+use petgraph::algo::tarjan_scc;
+use petgraph::graphmap::DiGraphMap;
 
 use super::{Role, Routes};
 use crate::model::{Id, Part, Project};
@@ -32,6 +40,24 @@ impl Feeds {
     /// The parts that `part` feeds.
     pub fn of(&self, part: Id) -> &[Id] {
         self.targets.get(&part).map_or(&[], Vec::as_slice)
+    }
+
+    /// Add a feed of `part`, unless `part` feeds nothing here or is `to`.
+    fn add(&mut self, part: Id, to: Id) {
+        if let Some(targets) = self.targets.get_mut(&part).filter(|_| part != to) {
+            targets.push(to);
+        }
+    }
+
+    /// Each feed: the part that gives its sound and the part that takes it.
+    fn all(&self) -> impl Iterator<Item = (Id, Id)> {
+        self.parts.iter().flat_map(|part| self.of(*part).iter().map(|to| (*part, *to)))
+    }
+
+    /// The parts that are on a loop, by their loops.
+    pub(crate) fn loops(&self) -> PartLoops {
+        let graph: DiGraphMap<Id, ()> = DiGraphMap::from_edges(self.all());
+        PartLoops(tarjan_scc(&graph).into_iter().filter(|parts| parts.len() > 1).map(HashSet::from_iter).collect())
     }
 
     /// The parts of the loop that a feed from `from` into `to` makes: `to`,
@@ -89,6 +115,40 @@ impl Feeds {
     }
 }
 
+/// Groups of parts: each part of a group feeds each other one, directly or
+/// through the others.
+pub(crate) struct PartLoops(pub Vec<HashSet<Id>>);
+
+impl PartLoops {
+    /// The group with both `from` and `to`.
+    fn with(&self, from: Id, to: Id) -> Option<&HashSet<Id>> {
+        self.0.iter().find(|parts| parts.contains(&from) && parts.contains(&to))
+    }
+}
+
+/// The project before an edit, to tell the loops that the edit makes from
+/// the ones that were there.
+struct Before<'a> {
+    project: &'a Project,
+    loops: PartLoops,
+}
+
+impl<'a> Before<'a> {
+    fn of(project: &'a Project) -> Self {
+        Self { project, loops: project.feeds().loops() }
+    }
+
+    /// Whether the feed from `from` into `to` makes a loop in `now` that the
+    /// edit made: the two parts were on no loop together. A loop that has
+    /// only new parts came with them, from a file or a copy. A loop of outputs
+    /// and sends is always new, because no project holds one.
+    fn is_new_loop(&self, now: &Project, from: Id, to: Id) -> bool {
+        let known = |parts: &HashSet<Id>| parts.iter().any(|id| self.project.part(*id).is_some());
+        now.feeds_of_heads().loops().with(from, to).is_some()
+            || (self.loops.with(from, to).is_none() && now.feeds().loops().with(from, to).is_some_and(known))
+    }
+}
+
 /// A part that paw sent past its group, because its default output made a
 /// loop.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,25 +179,29 @@ impl MovedOutput {
 impl Project {
     /// The feeds of the project: the output of each part, its sends, the
     /// further output pairs of its devices, and each part with a device that
-    /// listens to it. The master of the song and a VCA feed nothing, and a
-    /// feed into the root part of a place is left out, because it makes no
-    /// loop.
+    /// listens to it. The master of the song and a VCA feed nothing. An output
+    /// into the root part of a place is left out ([`Project::output`]), but
+    /// not an output pair into it.
     pub fn feeds(&self) -> Feeds {
-        let master = self.master.id();
-        let routes = Routes::of(self);
-        let mut listeners: HashMap<Id, Vec<Id>> = HashMap::new();
+        let mut feeds = self.feeds_of_heads();
         for part in self.all_parts() {
-            for source in part.devices().iter().filter_map(|device| device.sidechain) {
-                listeners.entry(source).or_default().push(part.id());
+            for device in part.devices() {
+                device.outputs.values().for_each(|to| feeds.add(part.id(), *to));
+                device.sidechain.into_iter().for_each(|source| feeds.add(source, part.id()));
             }
         }
+        feeds
+    }
+
+    /// The feeds of the heads: the output of each part and its sends, as
+    /// [`Project::feeds`] gives them.
+    pub fn feeds_of_heads(&self) -> Feeds {
+        let master = self.master.id();
+        let routes = Routes::of(self);
         let of_part = |part: &Arc<Part>| {
             let id = part.id();
-            let output = self.output_with(&routes, id);
             let sends = routes.sends(part).into_iter().map(|send| send.target);
-            let pairs = part.devices().iter().flat_map(|device| device.outputs.values().copied());
-            let listeners = listeners.remove(&id).unwrap_or_default();
-            (id, output.into_iter().chain(sends).chain(pairs).chain(listeners).filter(|to| *to != id).collect())
+            (id, self.output_with(&routes, id).into_iter().chain(sends).filter(|to| *to != id).collect())
         };
         self.all_parts().filter(|part| part.id() != master && part.role() != Some(Role::Vca)).map(of_part).collect()
     }
@@ -152,16 +216,44 @@ impl Project {
 
     /// Why paw refuses to route `from` into `to`, by the names of the
     /// parts: `Reverb into Bass makes a loop: Bass, Reverb, Bass`. `None`
-    /// when the route makes no loop.
+    /// when the route makes no loop. When `from` feeds `to` already, only a
+    /// loop of outputs and sends counts: an older loop does not stop a change
+    /// of its sends.
     pub(crate) fn loop_refusal(&self, from: Id, to: Id) -> Option<String> {
-        let parts = self.feeds().loop_with(from, to)?;
-        Some(self.loop_words(from, to, &parts))
+        let mut feeds = self.feeds();
+        if feeds.of(from).contains(&to) {
+            feeds = self.feeds_of_heads();
+        }
+        Some(self.loop_words(from, to, &feeds.loop_with(from, to)?))
     }
 
-    /// The words of the first loop of the project.
-    pub(crate) fn found_loop(&self) -> Option<String> {
-        let parts = self.feeds().find_loop()?;
+    /// The words of the first loop of outputs and sends.
+    pub(crate) fn loop_of_heads(&self) -> Option<String> {
+        let parts = self.feeds_of_heads().find_loop()?;
         Some(self.loop_words(*parts.last()?, *parts.first()?, &parts))
+    }
+
+    /// The words of the first loop that an edit from `before` made.
+    pub(crate) fn new_loop(&self, before: &Project) -> Option<String> {
+        let feeds = self.feeds();
+        feeds.find_loop()?;
+        let added = |now: &Feeds, old: &Feeds| now.all().filter(|(from, to)| !old.of(*from).contains(to)).collect::<Vec<_>>();
+        let mut routes = added(&self.feeds_of_heads(), &before.feeds_of_heads());
+        routes.extend(added(&feeds, &before.feeds()));
+        let before = Before::of(before);
+        let (from, to) = routes.into_iter().find(|(from, to)| before.is_new_loop(self, *from, *to))?;
+        Some(self.loop_words(from, to, &feeds.loop_with(from, to)?))
+    }
+
+    /// What to tell the user of a song that opened with a loop: a loop
+    /// through a side-chain or an output pair, from a paw that did not refuse
+    /// it.
+    pub fn loop_notice(&self) -> Option<String> {
+        let parts = self.feeds().find_loop()?;
+        Some(format!(
+            "the routes of the song make a loop: {}. The song has them all, but one of them gives no sound. To end the loop, remove a side-chain, an output pair, a send or an output of it",
+            self.circle_words(&parts)
+        ))
     }
 
     fn loop_words(&self, from: Id, to: Id, parts: &[Id]) -> String {
@@ -180,22 +272,26 @@ impl Project {
     }
 
     /// Move each default output that is new since `before` and makes a loop
-    /// to the next place that makes none: where the group plays, then where
-    /// that part plays, and in the end the root part of the place, which
-    /// feeds nothing. A default output is new when the part that a wire went
-    /// to is gone, or when the part has another group. The routes that the
-    /// user made stay as they are.
+    /// that the edit made to the next place that makes none: where the group
+    /// plays, then where that part plays, and in the end the root part of the
+    /// place, which feeds nothing. A default output is new when the part that a
+    /// wire went to is gone, or when the part has another group. The routes
+    /// that the user made stay as they are, and so does an older loop.
     pub(crate) fn move_looped_defaults(&mut self, before: &Project) -> Vec<MovedOutput> {
         if self.feeds().find_loop().is_none() {
             return Vec::new();
         }
+        let before = Before::of(before);
         let ids: Vec<Id> = self.parts.iter().map(|part| part.id()).collect();
-        ids.into_iter().filter_map(|part| self.move_looped_default(part, before)).collect()
+        ids.into_iter().filter_map(|part| self.move_looped_default(part, &before)).collect()
     }
 
-    fn move_looped_default(&mut self, part: Id, before: &Project) -> Option<MovedOutput> {
+    fn move_looped_default(&mut self, part: Id, before: &Before<'_>) -> Option<MovedOutput> {
         let group = self.output(part).filter(|to| *to == self.default_output(part))?;
-        if before.part(part).is_some() && before.output(part) == Some(group) {
+        if before.project.part(part).is_some() && before.project.output(part) == Some(group) {
+            return None;
+        }
+        if !before.is_new_loop(self, part, group) {
             return None;
         }
         let feeds = self.feeds();

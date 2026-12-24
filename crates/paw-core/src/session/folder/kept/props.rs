@@ -413,36 +413,15 @@ fn a_group_comes_back_when_the_output_of_the_part_does() {
 }
 
 /// While 10 was out, the user added a send. The side-chain or the output
-/// pair of 10 makes a loop with it. The open leaves it out and the files keep
-/// it, until the send goes.
+/// pair of 10 makes a loop with it, and the song opens with all of them.
 #[test]
-fn a_side_chain_and_an_output_pair_that_make_a_loop_wait_in_the_files() {
-    let cases = [
-        (
-            [(Kind::Key, 10, 20), (Kind::Output, 10, 30)],
-            (30, 20),
-            "the side-chain from Part 20 into Part 10 is left out, because it makes a loop: Part 20 > Part 10 > Part 30 > Part 20.",
-        ),
-        (
-            [(Kind::Pair, 10, 20), (Kind::Group, 30, 10)],
-            (20, 30),
-            "the output pair 2 of a device from Part 10 to Part 20 is left out, because it makes a loop: Part 10 > Part 20 > Part 30 > Part 10.",
-        ),
-    ];
-    for (first, (from, to), said) in cases {
-        let mut song = put_right(&first, 1, |project| put_link(project, (Kind::Send, from, to, 5)));
-        for time in ["the return", "the next open"] {
-            let [problem] = &song.read.problems[..] else { panic!("{time}: {:?}", song.read.problems) };
-            assert!(problem.starts_with(said), "{time}: {problem}");
-            assert!(links(&song.read.project).contains(&(Kind::Send, from, to, 5)), "{time}: the route of the user stays");
-            song.read.left_out = std::mem::take(&mut song.read.left_out).without_parts_of(&song.read.project);
-            song.save();
-            song.open();
-        }
-        song.read.project.set_sends(from, &[]);
-        song.save();
-        song.open();
+fn a_side_chain_and_an_output_pair_that_make_a_loop_come_back_whole() {
+    let cases = [([(Kind::Key, 10, 20), (Kind::Output, 10, 30)], (30, 20)), ([(Kind::Pair, 10, 20), (Kind::Group, 30, 10)], (20, 30))];
+    for (first, (from, to)) in cases {
+        let song = put_right(&first, 1, |project| put_link(project, (Kind::Send, from, to, 5)));
         assert_eq!(song.read.problems, Vec::<String>::new());
-        assert_eq!(links(&song.read.project), first.map(|(kind, from, to)| (kind, from, to, 0)).into());
+        let mut all = BTreeSet::from(first.map(|(kind, from, to)| (kind, from, to, 0)));
+        all.insert((Kind::Send, from, to, 5));
+        assert_eq!(links(&song.read.project), all);
     }
 }

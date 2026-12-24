@@ -3526,6 +3526,7 @@ dependencies = [
  "insta",
  "paw-test-support",
  "paw-types",
+ "petgraph",
  "proptest",
  "rustc-hash",
  "schemars",

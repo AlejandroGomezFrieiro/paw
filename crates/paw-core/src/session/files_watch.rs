@@ -264,10 +264,7 @@ impl super::Session {
             };
             self.send_transport();
         }
-        self.doc.edit(|p| {
-            *p = project;
-            Ok(())
-        })?;
+        self.doc.replace(project)?;
         self.opened.known.read_more(&dir, read.known);
         self.files_watch.forget_changes();
         self.checkpoint();

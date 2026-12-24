@@ -864,23 +864,13 @@ mod tests {
         }).unwrap();
     }
 
-    /// Give the pair 2 of the first device of `from` the part `to`.
-    fn play_pair_into(session: &mut Session, from: Id, to: Id) {
-        session.doc.edit(|p| {
-            let device = p.part_in(from)?.devices()[0].id;
-            p.device_in(device)?.outputs.insert(2, to);
-            Ok(())
-        }).unwrap();
-    }
-
     /// The targets and the levels of the sends of `id`.
     fn sends(session: &Session, id: Id) -> Vec<(Id, f64)> {
         session.doc.project.sends(id).iter().map(|send| (send.target, send.level)).collect()
     }
 
     /// Cellos sends to Violas. While Cellos is out, the user sends Violas to
-    /// Bass, which sends to Cellos, and plays the output pair of Drums into
-    /// Hall, not Cellos: the send of Bass and its automation are
+    /// Bass, which sends to Cellos: the send of Bass and its automation are
     /// left out when Cellos is back, by each open, and a save keeps them, of
     /// all files or of some. The rest of the song opens. The send is back when
     /// the user takes the new route out.
@@ -894,7 +884,6 @@ mod tests {
         let mut session = open_without(&song);
         let violas = other(&session, "Violas", 0);
         send(&mut session, violas, parts.bass, -1.0);
-        play_pair_into(&mut session, parts.drums, parts.hall);
         save(&mut session);
         std::fs::write(&file, &whole).unwrap();
 
@@ -903,7 +892,9 @@ mod tests {
         open(&song).project_save_files(&["parts/Drums/devices.chain".into()], ChangedOutside::Refuse).unwrap();
         for time in ["after a save of some files", "after a save"] {
             let mut again = open(&song);
-            assert_eq!(again.doc.warnings, [said], "{time}");
+            let [key_loop, left_out] = &again.doc.warnings[..] else { panic!("{time}: {:?}", again.doc.warnings) };
+            assert!(key_loop.starts_with("the routes of the song make a loop: Bass, Drums, Cellos, Violas, Bass."), "{time}: {key_loop}");
+            assert_eq!(left_out, said, "{time}");
             assert_eq!(again.project_routes_left_out(), [said], "{time}");
             assert_eq!(sends(&again, parts.bass), left, "{time}");
             assert_eq!(sends(&again, violas), [(parts.bass, -1.0)], "{time}: the newer route");
@@ -948,6 +939,77 @@ mod tests {
             assert_eq!(again.doc.warnings.len(), 1);
             save(&mut again);
         }
+    }
+
+    /// Strings plays a note into its group Bass, and its compressor listens to
+    /// the part `key`: to Bass, which is a loop that an older paw let the user
+    /// make, or to the silent part Quiet.
+    fn song_with_key(key: &str) -> Session {
+        let mut session = null_session();
+        let ids = ["Bass", "Strings", "Quiet"].map(|name| (name, add(&mut session, name)));
+        let id = |name: &str| ids.iter().find(|(part, _)| *part == name).expect("a part").1;
+        let bus = serde_json::from_value(serde_json::json!({ "role": "bus" })).unwrap();
+        session.doc.node_set(id("Bass"), bus).unwrap();
+        session.device_add(id("Strings"), "synth", DeviceOpts::default()).unwrap();
+        let compressor = session.device_add(id("Strings"), "compressor", DeviceOpts::default()).unwrap();
+        let notes = vec![serde_json::from_value(serde_json::json!({ "start": 0.0, "length": 1.0, "pitch": 57, "velocity": 100 })).unwrap()];
+        session.clip_add(id("Strings"), ClipOpts { start: 0.0, length: Some(1.0), notes, ..ClipOpts::default() }).unwrap();
+        let mut project = session.doc.project.clone();
+        project.part_mut(id("Strings")).unwrap().parent = Some(id("Bass"));
+        project.set_output(id("Strings"), Some(id("Bass")));
+        project.device_mut(compressor).unwrap().sidechain = Some(id(key));
+        session.doc.replace(project).unwrap();
+        session.checkpoint();
+        session
+    }
+
+    /// The folder, a safety copy, a state of the undo file and a project
+    /// given as data each keep a loop through a side-chain. An open names it.
+    #[test]
+    fn a_loop_through_a_side_chain_from_an_older_paw_opens_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let [song, undo, copy] = ["song", "undo", "copy.json"].map(|name| dir.path().join(name));
+        let mut session = song_with_key("Bass");
+        let whole = |session: &Session| crate::document::route_edits::routes(&session.doc.project);
+        let looped = whole(&session);
+        session.project_backup(&copy, &RecoveryNote::default()).unwrap();
+        session.project_save(Some(&song), Default::default()).unwrap();
+        let mut recovered = null_session();
+        recovered.project_recover(&copy, None).unwrap();
+        for (way, session) in [("the copy", recovered), ("the folder", open(&song))] {
+            assert_eq!(whole(&session), looped, "{way}");
+            let [said] = &session.doc.warnings[..] else { panic!("{way}: {:?}", session.doc.warnings) };
+            assert!(said.starts_with("the routes of the song make a loop: Bass, Strings, Bass."), "{way}: {said}");
+        }
+        crate::session::project::project_file_text(serde_json::from_slice(&std::fs::read(&copy).unwrap()).unwrap()).unwrap();
+
+        add(&mut session, "Horns");
+        session.checkpoint();
+        save(&mut session);
+        session.undo_file_write(&undo, u64::MAX);
+        session.undo_file_wait();
+        let mut again = open(&song);
+        again.undo_file_open(&undo).unwrap();
+        assert!(again.undo(), "{:?}", again.doc.warnings);
+        assert_eq!(whole(&again), looped, "the undo file");
+    }
+
+    /// The route that closes the loop is silent, and each other one sounds:
+    /// the song sounds as if the compressor listened to a silent part.
+    #[test]
+    fn a_song_with_a_loop_through_a_side_chain_plays_all_but_the_side_chain() {
+        let dir = tempfile::tempdir().unwrap();
+        let render = |key: &str| {
+            let song = dir.path().join(key);
+            song_with_key(key).project_save(Some(&song), Default::default()).unwrap();
+            let file = dir.path().join(format!("{key}.wav"));
+            let opts = crate::session::RenderOpts { end: Some(1.0), tail: 0.0, ..Default::default() };
+            open(&song).render(&file, &opts).unwrap();
+            std::fs::read(file).unwrap()
+        };
+        let looped = render("Bass");
+        assert!(looped[44..].iter().any(|byte| *byte != 0), "it sounds");
+        assert!(looped == render("Quiet"), "the two songs sound the same");
     }
 
     /// A song in `library` with the part Choir, whose send with a lane goes

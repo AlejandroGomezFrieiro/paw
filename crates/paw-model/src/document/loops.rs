@@ -25,9 +25,16 @@ impl Document {
     /// Open each loop that the edit from `before` made. The outputs that
     /// paw moved earlier in the step are tried in their groups again first:
     /// a delete of many parts can also delete the reason of a move.
-    pub(super) fn open_loops(&mut self, before: &Project) -> Result<()> {
+    /// The result has the outputs that are moved now, or `None` when the edit
+    /// can make no loop.
+    ///
+    /// # Errors
+    ///
+    /// The edit made a loop that no default output closes. A loop that was
+    /// there before is no error.
+    pub(super) fn open_loops(&mut self, before: &Project) -> Result<Option<Vec<MovedOutput>>> {
         if !self.project.can_loop_since(before) {
-            return Ok(());
+            return Ok(None);
         }
         for moved in &self.moved.outputs {
             if self.project.output_or_root(moved.part) == moved.to {
@@ -35,13 +42,15 @@ impl Document {
             }
         }
         let outputs = self.project.move_looped_defaults(before);
-        if let Some(found) = self.project.found_loop()
-            && before.found_loop().is_none()
-        {
+        if let Some(found) = self.project.new_loop(before) {
             bail!("{found}");
         }
+        Ok(Some(outputs))
+    }
+
+    /// Note the outputs that an edit moved ([`Document::open_loops`]).
+    pub(super) fn note_moved(&mut self, outputs: Vec<MovedOutput>) {
         self.moved.outputs = outputs;
-        Ok(())
     }
 
     /// The texts for the user since the last call: the warnings, and a line
@@ -68,6 +77,8 @@ impl Document {
 
 #[cfg(test)]
 mod props;
+#[cfg(any(test, feature = "test-support"))]
+pub mod strategies;
 
 #[cfg(test)]
 mod tests {
@@ -118,7 +129,7 @@ mod tests {
         let Song { mut doc, strings, bass, hall } = grouped();
         let before = serde_json::to_value(&doc.project).unwrap();
         doc.part_remove(hall).unwrap();
-        assert_eq!(doc.project.found_loop(), None);
+        assert_eq!(doc.project.feeds().find_loop(), None);
         assert_eq!(doc.project.output(strings), None, "Bass plays into the master, so Strings does");
         assert_eq!(doc.project.sends(bass).len(), 1, "the send of the user stays");
         assert_eq!(doc.take_warnings(), [SAID]);
@@ -167,5 +178,111 @@ mod tests {
         });
         assert_eq!(refused.unwrap_err().to_string(), "Strings into Bass makes a loop: Bass, Strings, Bass");
         assert_eq!(serde_json::to_value(&doc.project).unwrap(), before);
+    }
+
+    /// Strings is in Bass, which is in Band, and a device of Strings listens
+    /// to Band: a loop from a paw that did not refuse it.
+    fn with_old_loop() -> (Song, Id) {
+        let mut song = song();
+        let band = add(&mut song.doc, "Band", "bus");
+        let device = song.doc.new_id();
+        song.doc.part_set(song.bass, PartChange::Sends(Vec::new())).unwrap();
+        let mut project = song.doc.project.clone();
+        for (part, group) in [(song.strings, song.bass), (song.bass, band)] {
+            project.part_mut(part).unwrap().parent = Some(group);
+        }
+        project.set_output(song.strings, Some(song.bass));
+        let key = json!({ "id": device, "kind": "compressor", "name": "key", "params": {}, "bypass": false, "sidechain": band });
+        project.part_mut(song.strings).unwrap().devices_mut().unwrap().push(serde_json::from_value(key).unwrap());
+        song.doc.replace(project).unwrap();
+        song.doc.checkpoint(ScheduleTime::ZERO, 0.0);
+        (song, band)
+    }
+
+    #[test]
+    fn a_whole_project_keeps_its_loop_and_a_warning_names_it() {
+        let (Song { mut doc, strings, bass, .. }, band) = with_old_loop();
+        assert_eq!(doc.project.feeds().loop_with(strings, bass), Some(vec![bass, band, strings]));
+        let [said] = &doc.take_warnings()[..] else { panic!("one warning") };
+        assert!(said.starts_with("the routes of the song make a loop: Bass, Band, Strings, Bass."), "{said}");
+    }
+
+    /// Each edit is one that the loop has nothing to do with, or one that
+    /// leaves its parts on the loop that they were on.
+    #[test]
+    fn an_older_loop_stops_no_edit_and_moves_no_output() {
+        type Edit = fn(&mut Document, &Song, Id) -> Result<()>;
+        let edits: [(&str, Edit); 5] = [
+            ("delete another part", |doc, song, _| doc.part_remove(song.hall)),
+            ("a send to another part", |doc, song, _| {
+                doc.part_set(song.strings, PartChange::Sends(vec![Send { target: song.hall, level: 0.0, pre: false }])).map(drop)
+            }),
+            ("another output of another part", |doc, song, band| doc.part_set(song.hall, PartChange::Output(Some(band))).map(drop)),
+            ("a new part in the group", |doc, song, _| {
+                let id = add(doc, "Viola", "strip");
+                doc.part_set(id, PartChange::Parent(Some(song.bass))).map(drop)
+            }),
+            ("the group between goes", |doc, song, band| {
+                doc.part_set(song.strings, PartChange::Parent(Some(band)))?;
+                doc.part_remove(song.bass)
+            }),
+        ];
+        for (what, edit) in edits {
+            let (mut song, band) = with_old_loop();
+            song.doc.take_warnings();
+            let mut doc = std::mem::take(&mut song.doc);
+            edit(&mut doc, &song, band).unwrap_or_else(|refused| panic!("{what}: {refused}"));
+            let into = doc.project.output(song.strings);
+            assert!(into == Some(song.bass) || into == Some(band), "{what}: {into:?}");
+            assert_eq!(doc.take_warnings(), Vec::<String>::new(), "{what}");
+        }
+    }
+
+    /// The level of a send that is on the older loop changes. A new route
+    /// that makes another loop is refused.
+    #[test]
+    fn a_route_on_an_older_loop_changes_and_a_new_loop_is_refused() {
+        let (Song { mut doc, strings, bass, hall }, band) = with_old_loop();
+        let mut project = doc.project.clone();
+        project.set_output(strings, Some(hall));
+        project.set_sends(strings, &[Send { target: bass, level: -6.0, pre: false }]);
+        doc.replace(project).unwrap();
+        doc.part_set(strings, PartChange::Sends(vec![Send { target: bass, level: -9.0, pre: false }])).unwrap();
+        assert_eq!(doc.project.sends(strings)[0].level, -9.0);
+        let refused = doc.part_set(band, PartChange::Sends(vec![Send { target: strings, level: 0.0, pre: false }]));
+        assert_eq!(refused.unwrap_err().to_string(), "a send from Band into Strings makes a loop: Strings, Bass, Band, Strings");
+        let refused = doc.part_set(hall, PartChange::Output(Some(strings)));
+        assert_eq!(refused.unwrap_err().to_string(), "Hall into Strings makes a loop: Strings, Hall, Strings");
+    }
+
+    /// The parts of a loop that come together, as an import brings them.
+    #[test]
+    fn new_parts_bring_the_loop_that_they_have() {
+        let (Song { doc: song, .. }, _) = with_old_loop();
+        let mut doc = Document::default();
+        let parts = song.project.parts;
+        doc.edit(|p| {
+            p.parts = parts;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(doc.project.feeds().loops().0.len(), 1);
+        assert_eq!(doc.take_warnings(), Vec::<String>::new());
+    }
+
+    /// The move of Strings is taken back with the edit, so no message names
+    /// it: Hall goes, and a gap of type stops the edit.
+    #[test]
+    fn a_refused_edit_names_no_moved_output() {
+        let Song { mut doc, strings, hall, .. } = grouped();
+        let refused = doc.edit(|p| {
+            let head = p.part_in(strings)?;
+            head.set_channels(crate::model::graph::Channels::new(6)?);
+            p.parts.retain(|part| part.id() != hall);
+            p.set_output(strings, None);
+            Ok(())
+        });
+        assert!(refused.is_err());
+        assert_eq!(doc.take_warnings(), Vec::<String>::new());
     }
 }

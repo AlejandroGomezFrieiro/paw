@@ -89,7 +89,7 @@ fn song() -> Project {
         "outputs": { "2": 4 }
     }));
     let compressor = device(json!({
-        "id": 21, "kind": "compressor", "bypass": false, "params": { "ratio": 4.0 }, "sidechain": 7, "sidechain_pre": true
+        "id": 21, "kind": "compressor", "bypass": false, "params": { "ratio": 4.0 }, "sidechain": 3, "sidechain_pre": true
     }));
     let gate = device(json!({ "id": 22, "kind": "gate", "bypass": false, "params": {} }));
     let chain = serde_json::from_value(json!({
