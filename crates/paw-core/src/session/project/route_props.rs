@@ -14,11 +14,11 @@ fn session() -> Session {
     Session::for_test(BackendChoice::Null, Registry::with_builtins())
 }
 
-/// A fourth of the cases of the other properties: each case saves and opens
-/// a song in three sessions.
+/// An eighth of the cases of the other properties, and at most 256: each
+/// case writes a song, its undo file and a safety copy to the disk.
 fn config() -> ProptestConfig {
     let config = paw_test_support::proptest_config();
-    ProptestConfig { cases: config.cases.div_ceil(4), ..config }
+    ProptestConfig { cases: config.cases.div_ceil(8).min(256), ..config }
 }
 
 proptest! {
