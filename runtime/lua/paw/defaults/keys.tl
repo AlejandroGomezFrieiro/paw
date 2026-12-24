@@ -582,7 +582,7 @@ amap(
   function()
     local clip = cursor.clip()
     if clip then
-      keymap.search(clip.name, 1)
+      keymap.search(util.escape_name(clip.name), 1)
     end
   end,
   "Next clip with this one's name",

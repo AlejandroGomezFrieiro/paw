@@ -3459,11 +3459,10 @@ view.grid = {
   end,
   -- Clips by name where they start, and parts by name at the cursor's beat.
   search = function(text: string): {contracts.GridHit}
-    local wanted = text:lower()
     local hits: {contracts.GridHit} = {}
     local opened: {string} = {}
     for _, id in ipairs(api.part_list()) do
-      if part_name(id, "name"):lower():find(wanted, 1, true) then
+      if util.find_name(text, part_name(id, "name")) then
         local group = paw.groups.of(id)
         while group do
           if paw.groups.folded(group) then
@@ -3478,10 +3477,10 @@ view.grid = {
       paw.notify("opened the fold of " .. table.concat(opened, ", ") .. " to show what matches")
     end
     local rows = paw.groups.rows()
-    for _, hit in ipairs(api.name_find(rows, text)) do
+    for _, hit in ipairs(util.name_hits(rows, text)) do
       hits[#hits + 1] = {row = hit.row, col = hit.start or paw.cursor.beat}
     end
-    if part_name(songmaster.id(), "name"):lower():find(wanted, 1, true) then
+    if util.find_name(text, part_name(songmaster.id(), "name")) then
       hits[#hits + 1] = {row = #rows + 1, col = paw.cursor.beat}
     end
     return hits

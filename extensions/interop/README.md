@@ -344,7 +344,7 @@ files in seconds.
 | MIDI clips | Notes with their velocity and MIDI channel (in `meta.channel` of the note). Controllers, pitch bend, channel and key pressure and program changes in the clip become the controller moves of the clip. Play start, loops, mute (a clip that is not enabled) and the name | The same. The notes are what the clip plays through its modifiers, and the report counts each clip with modifiers that change it |
 | Audio clips | The file, the play start as the offset into the file, the fades, mute and the name. The speed comes from two warp points. Audio in a clip of clips (as Bitwig Studio writes it) becomes one clip. Audio from the archive goes into a folder beside the file | The same. paw copies each audio file into the archive once |
 | Subprojects | The format has none | A block of a subproject becomes an audio clip that plays what the block plays into its part. paw renders each block, as a freeze of the block renders it, and copies the file into the archive (with `embed=false`, the file stays in the folder `<name>-audio` beside the file). A frozen block plays its freeze file, which paw writes as the audio clip that it is. paw lists each block |
-| Automation | Volume and pan of the parts and the master, and the parameters of the devices that came across. Points that hold (the default) and linear points | The same |
+| Automation | Volume and pan of the parts and the master, and the parameters of the devices that came across. Points that hold (the default) and linear points | The same, and the level of each send |
 | Markers | Markers become marks with their colors, and the comment of a marker becomes the note of the mark. A marker that paw wrote for a region becomes the region again | Marks become markers, with the note of a mark in the comment. A region becomes a marker at its start, with its length in the comment |
 | CLAP plugins | When installed here: the same plugin with its state | With their state (`plugins/*.clap-preset`) |
 | VST3 plugins | When installed here (found by the class id, else by name and vendor): the same plugin with the state of its `.vstpreset` | With their state as a `.vstpreset` |
@@ -372,6 +372,8 @@ After each import or export, paw lists the following items.
   - key changes (the format has none)
 - paw to DAWproject:
   - the key changes of the project (the format has none)
+  - automation of mute, of the mute of a send, of states and of macros (the
+    report names each lane with its part)
   - the class id of a VST3 plugin that is not installed here and did not
     come from a DAWproject file (a DAW finds the plugin by its name)
   - the pitch of audio clips, warp markers, the tension of smooth curves

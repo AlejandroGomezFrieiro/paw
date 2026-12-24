@@ -32,7 +32,12 @@ local record M
   fit: function(text: string | number, width: integer): string
   cut: function(text: string | number, width: integer): string
   by_order: function(a: M.Ordered, b: M.Ordered): boolean
+  listed: function(items: {string}, most: integer): string
+  find_name: function(pattern: string, name: string): integer, integer
+  escape_name: function(name: string): string
+  name_hits: function(parts: {integer}, pattern: string): {types.NameHit}
   wrap: function(text: string, width: integer): {string}
 end
+local type types = require("paw.types")
 
 return M

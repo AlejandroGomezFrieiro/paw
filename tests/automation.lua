@@ -351,3 +351,34 @@ test(
     end
   end
 )
+
+test("in read mode a move of a fader or a pan under a lane says that the lane sets it", function()
+  T.start()
+  local pad = paw.add_part({ name = "Pad" })
+  pad:automate("volume"):set_points({ { 0, -6 }, { 4, 0 } })
+  pad:automate("pan"):set_points({ { 0, -0.5 } })
+  paw.flush()
+  local function note(target, value)
+    return ", but its "
+      .. target
+      .. " lane sets the "
+      .. value
+      .. " now. <Space>al shows the lane to change it, :automation off plays the fader"
+  end
+  local level, pan = note("volume", "level"), note("pan", "pan")
+  for _, row in ipairs({
+    { "arrange", ":volume -3<CR>", "Pad volume -3.0 dB" .. level },
+    { "arrange", ":pan 0.2<CR>", "Pad pan R20" .. pan },
+    { "arrange", ":part.volume -4<CR>", "Pad volume -4.0 dB" .. level },
+    { "arrange", "V+", "Pad volume -3.0 dB" .. level },
+    { "mixer", "+", "Pad volume -2.0 dB" .. level },
+  }) do
+    paw.ui.focus(row[1])
+    paw.cursor.set_part(pad.id)
+    T.keys("<Esc>" .. row[2])
+    eq(paw.ui.message.text, row[3], row[1] .. " " .. row[2])
+  end
+  paw.ui.focus("arrange")
+  T.keys("<Esc>:automation touch<CR>:volume -3<CR>")
+  eq(paw.ui.message.text, "Pad volume -3.0 dB", "in touch mode the move writes the lane")
+end)

@@ -2624,9 +2624,8 @@ grid.search = function(text: string): {contracts.GridHit}
   if not t then
     return out
   end
-  local needle = text:lower()
   for r = 1, t:count() do
-    local found = t:line(r):lower():find(needle, 1, true)
+    local found = util.find_name(text, t:line(r))
     if found then
       out[#out + 1] = {row = r, col = r * BIG + width(t:line(r):sub(1, found - 1))}
     end

@@ -35,6 +35,7 @@ local record Render
   file: string
   parts: {integer}
   holds: string
+  names: {string}
   from: number
   to: number
   when: string

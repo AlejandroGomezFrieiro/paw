@@ -18,7 +18,16 @@ local record M
   FADER_MAX: number
 end
 
+local type types = require("paw.types")
 local type Data = M.Data
+
+--- A pattern of a name: the text that it looks for, in lower case, and the
+--- ends of the name that hold it.
+local record NamePattern
+  text: string
+  head: boolean
+  tail: boolean
+end
 
 --- The keys of a table, sorted: numbers by value, texts in byte order,
 --- and other keys by their text.
@@ -299,6 +308,85 @@ function M.by_order(a: M.Ordered, b: M.Ordered): boolean
     return a.order < b.order
   end
   return a.key < b.key
+end
+
+--- The items of a list in words: `A, B and C`. Of more than `most`
+--- items, the first `most` and the count of the rest: `A, B and 4 more`.
+function M.listed(items: {string}, most: integer): string
+  local each: {string} = {}
+  for i = 1, math.min(#items, most) do
+    each[i] = items[i]
+  end
+  if #items > most then
+    each[#each + 1] = string.format("%d more", #items - most)
+  end
+  if #each < 2 then
+    return each[1] or ""
+  end
+  local last = table.remove(each)
+  return table.concat(each, ", ") .. " and " .. last
+end
+
+--- Read a pattern of a name.
+local function name_pattern(pattern: string): NamePattern
+  local head = pattern:sub(1, 1) == "^"
+  local body = head and pattern:sub(2) or pattern
+  local tail = body:sub(-1) == "$" and #body:sub(1, -2):match("\\*$") % 2 == 0
+  body = tail and body:sub(1, -2) or body
+  return {text = body:gsub("\\([\\^$])", "%1"):lower(), head = head, tail = tail}
+end
+
+--- Where the pattern `pattern` is found in `name`: the first and the last
+--- byte, or nil. `/`, `:t/.../` and a `name:` term read a name this way. The
+--- text is found anywhere in the name, without regard to case. As in Vim,
+--- `^` at the start holds it to the start of the name and `$` at the end
+--- holds it to the end, and `\^`, `\$` and `\\` are those characters.
+function M.find_name(pattern: string, name: string): integer, integer
+  local p = name_pattern(pattern)
+  local lower = name:lower()
+  local from: integer
+  if p.tail then
+    from = #lower - #p.text + 1
+    if from < 1 or lower:sub(from) ~= p.text or (p.head and from ~= 1) then
+      return nil
+    end
+  elseif p.head then
+    from = lower:sub(1, #p.text) == p.text and 1 or nil
+  else
+    from = lower:find(p.text, 1, true)
+  end
+  if not from then
+    return nil
+  end
+  return from, from + #p.text - 1
+end
+
+--- The pattern that finds the text `name` and reads none of its characters
+--- as an anchor.
+function M.escape_name(name: string): string
+  local out = name:gsub("\\", "\\\\"):gsub("^%^", "\\^"):gsub("%$$", "\\$")
+  return out
+end
+
+--- The parts of `parts` and the clips on them whose names the pattern
+--- finds, as `paw.api.name_find` gives them.
+function M.name_hits(parts: {integer}, pattern: string): {types.NameHit}
+  local p = name_pattern(pattern)
+  if not (p.head or p.tail) then
+    return api.name_find(parts, p.text)
+  end
+  local hits: {types.NameHit} = {}
+  for row, id in ipairs(parts) do
+    if M.find_name(pattern, api.part_get(id).name) then
+      hits[#hits + 1] = {row = row}
+    end
+    for _, clip in ipairs(api.clip_words(id)) do
+      if M.find_name(pattern, clip.name) then
+        hits[#hits + 1] = {row = row, start = clip.start}
+      end
+    end
+  end
+  return hits
 end
 
 --- Break text into lines of at most `width` columns, at spaces. A word

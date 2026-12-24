@@ -2928,10 +2928,9 @@ view.grid = {
   --- one key. A key with its octave that no note has is the row of that
   --- key, at the beat of the cursor.
   search = function(text: string): {contracts.GridHit}
-    local wanted = text:lower()
     local hits: {contracts.GridHit} = {}
     for _, n in ipairs(view:ordered()) do
-      if music.name(n.pitch):lower():find(wanted, 1, true) == 1 then
+      if util.find_name(text, music.name(n.pitch)) == 1 then
         hits[#hits + 1] = {row = n.pitch, col = n.start}
       end
     end

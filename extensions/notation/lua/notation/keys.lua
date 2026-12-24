@@ -1082,11 +1082,11 @@ view.grid = {
     if ev then return ev.start + ev.length end
   end,
   search = function(text)
-    local wanted, hits = text:lower(), {}
+    local hits = {}
     local layout = view:layout()
     for _, ev in ipairs(model.events(layout)) do
       for _, n in ipairs(ev.notes or {}) do
-        if not n.tied and model.name(n):lower():find(wanted, 1, true) == 1 then
+        if not n.tied and paw.util.find_name(text, model.name(n)) == 1 then
           hits[#hits + 1] = { row = n.pitch, col = math.max(0, ev.start) }
         end
       end

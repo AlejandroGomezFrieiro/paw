@@ -25,6 +25,7 @@ local graph = require("paw.graph")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local util = require("paw.util")
 local view_state = require("paw.view_state")
 
 --- A part: its id, or the part itself (`paw.part`).
@@ -399,5 +400,34 @@ events.on(
     end
   end
 )
+
+--- The words for a move of the fader (`target` "volume") or the pan of the
+--- parts `ids` that is not heard, because a lane sets the value in read
+--- mode. Nil when no part has such a lane.
+function M.fader_note(ids: {integer}, target: string): string
+  local held: {string} = {}
+  for _, id in ipairs(ids) do
+    local part = api.part_get(id)
+    if (part.automation or "read") == "read" then
+      for _, lane in ipairs(api.lane_list(id)) do
+        if lane.target as string == target and lane.enabled and lane.point_count > 0 then
+          held[#held + 1] = part.name
+          break
+        end
+      end
+    end
+  end
+  if #held == 0 then
+    return nil
+  end
+  local lane = #ids == 1 and "its " .. target .. " lane sets"
+    or #held == 1 and "the " .. target .. " lane of " .. held[1] .. " sets"
+    or "the " .. target .. " lanes of " .. util.listed(held, 3) .. " set"
+  return string.format(
+    "but %s the %s now. <Space>al shows the lane to change it, :automation off plays the fader",
+    lane,
+    target == "volume" and "level" or "pan"
+  )
+end
 
 return M

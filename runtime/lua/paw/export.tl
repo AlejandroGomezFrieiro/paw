@@ -107,6 +107,8 @@ local record Render
   parts: {integer}
   --- What it holds, in words: the names of the parts.
   holds: string
+  --- The names that `holds` gives, or nil for the mix.
+  names: {string}
   --- Where it starts and ends, in beats of the song. No start: the start
   --- of the song. No end: the end of the last clip.
   from: number
@@ -1499,6 +1501,7 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
       file = file,
       parts = parts,
       holds = parts and table.concat(holds, ", ") or "the mix",
+      names = parts and holds or nil,
       from = s.from,
       to = s.to,
       when = s.when,
@@ -1637,6 +1640,8 @@ local record Job
   queue: {Step}
   index: integer
   results: {types.RenderResult}
+  --- The render of the plan that made each of `results`.
+  made: {Render}
   failed: {Failure}
   cancelled: boolean
   --- When the export started, in ms of `api.now()`.
@@ -1748,15 +1753,29 @@ local SILENT_DB = -100.0
 local function losses_of(results: {types.RenderResult}): {formats.Loss}
   local out: {formats.Loss} = {}
   local seen: {string: boolean} = {}
+  local told: {string: formats.Loss} = {}
+  local files: {formats.Loss: {string}} = {}
+  local function about(key: string, path: string, loss: formats.Loss)
+    if not told[key] then
+      told[key], files[loss] = loss, {}
+      out[#out + 1] = loss
+    end
+    local list = files[told[key]]
+    local file = shown(path):match("([^/]+)$") or path
+    if list[#list] ~= file then
+      list[#list + 1] = file
+    end
+  end
   local without: {integer: boolean} = {}
-  local function skipped(need: types.SkippedNeed, lost: string)
+  local function skipped(path: string, need: types.SkippedNeed, lost: string)
     local key = need.what .. "\0" .. need.why
     if need.part and not need.plays then
       without[need.part] = true
     end
-    if not seen[key] then
-      seen[key] = true
-      out[#out + 1] = {
+    about(
+      key,
+      path,
+      {
         level = "error",
         group = "needs",
         what = need.what,
@@ -1765,14 +1784,14 @@ local function losses_of(results: {types.RenderResult}): {formats.Loss}
         device = need.device,
         file = need.file,
       }
-    end
+    )
   end
   for _, r in ipairs(results) do
     for _, p in ipairs(render.skipped_by_providers(r.path)) do
-      skipped({what = p.what, why = p.why or "it failed", part = p.part}, "that sound")
+      skipped(r.path, {what = p.what, why = p.why or "it failed", part = p.part}, "that sound")
     end
     for _, need in ipairs(r.skipped or {}) do
-      skipped(need, "it")
+      skipped(r.path, need, "it")
     end
   end
   for _, r in ipairs(results) do
@@ -1786,26 +1805,35 @@ local function losses_of(results: {types.RenderResult}): {formats.Loss}
   local stale: {integer: boolean} = {}
   for _, r in ipairs(results) do
     for _, p in ipairs(r.parts or {}) do
-      if p.heard and not stale[p.id] and stale_freeze(p.id) then
+      if p.heard and (stale[p.id] or stale_freeze(p.id)) then
         stale[p.id] = true
-        out[#out + 1] = stale_loss(p.id, p.peak <= SILENT_DB and "error" or "warning")
+        about("stale " .. p.id, r.path, stale_loss(p.id, p.peak <= SILENT_DB and "error" or "warning"))
       end
     end
   end
-  local silent: {string: boolean} = {}
   for _, r in ipairs(results) do
     for _, silence in ipairs(silences.of(r.parts)) do
       local id = silence.part
       local key = id .. silence.words .. silence.cause
-      if not without[id] and not stale[id] and not silent[key] then
-        silent[key] = true
-        out[#out + 1] = {
-          level = silence.whole and "error" or "warning",
-          group = "silent parts",
-          what = name_of(id),
-          why = silence.words .. (silence.whole and " in the file" or "") .. silence.cause,
-          part = id,
-        }
+      if not without[id] and not stale[id] then
+        about(
+          key,
+          r.path,
+          {
+            level = silence.whole and "error" or "warning",
+            group = "silent parts",
+            what = name_of(id),
+            why = silence.words .. (silence.whole and " in the file" or "") .. silence.cause,
+            part = id,
+          }
+        )
+      end
+    end
+  end
+  if #results > 1 then
+    for _, loss in ipairs(out) do
+      if files[loss] then
+        loss.what = util.listed(files[loss], 2) .. ": " .. loss.what
       end
     end
   end
@@ -1824,21 +1852,35 @@ end
 
 --- The message at the end of an export: what it wrote, how long, how
 --- loud, and the words of what its files leave out (`lost`).
-local function summary(done: Last, lost: string): string, string
+local function summary(done: Last, made: {Render}, lost: string): string, string
   local results, n = done.results, #done.results
-  local peak, clips = 0.0, ""
+  local peak = 0.0
+  local clipped: {string} = {}
+  local first: integer
   local shortest, longest = math.huge, 0.0
-  for _, r in ipairs(results) do
+  for i, r in ipairs(results) do
     peak = math.max(peak, r.peak or 0)
-    clips = clips ~= "" and clips or render.clip_words(r)
+    if render.clip_words(r, made[i].tap) ~= "" then
+      first = first or i
+      clipped[#clipped + 1] = r.path:match("([^/]+)$") or r.path
+    end
     shortest, longest = math.min(shortest, r.seconds), math.max(longest, r.seconds)
+  end
+  local clips = ""
+  if first then
+    local subject = n > 1 and util.listed(clipped, 2) .. (#clipped == 1 and " clips" or " clip") or nil
+    clips = render.clip_words(results[first], made[first].tap, subject)
   end
   local db = 20 * math.log10(math.max(peak, 1e-6))
   local how: string
   if n == 1 then
     local r = results[1]
     local lufs = done.plan.renders[1].options.loudness and r.loudness and string.format(", %.1f LUFS", r.loudness) or ""
-    how = string.format("wrote %s (%s%s, peak %+.1f dB)", shown(r.path), length(r.seconds), lufs, db)
+    local names = made[1].names
+    local holds = names
+      and #names > 0
+      and string.format(" with %s: %s", util.amount(#names, "part"), util.listed(names, 4)) or ""
+    how = string.format("wrote %s%s (%s%s, peak %+.1f dB)", shown(r.path), holds, length(r.seconds), lufs, db)
   elseif n > 1 then
     local dir = shown(results[1].path):match("^(.*)/[^/]+$") or "."
     for _, r in ipairs(results) do
@@ -1893,7 +1935,7 @@ local function finish()
   }
   local said = not done.cancelled and #done.failed == 0
   local lost = said and formats.report_losses(shown_files(done.results), losses_of(done.results)) or nil
-  local text, level = summary(last, lost)
+  local text, level = summary(last, done.made, lost)
   last.message = text
   paw.notify(text, level)
   api.ui_redraw()
@@ -1969,6 +2011,7 @@ local function took(step: Step, info: types.RenderResult)
     os.remove(info.path)
   else
     job.results[#job.results + 1] = info
+    job.made[#job.results] = step.render
   end
 end
 
@@ -2041,7 +2084,7 @@ function M.run(plan: Plan)
     end
     return
   end
-  job = {plan = plan, queue = steps, index = 0, results = {}, failed = {}, started = api.now()}
+  job = {plan = plan, queue = steps, index = 0, results = {}, made = {}, failed = {}, started = api.now()}
   if not plan.wait then
     if #plan.renders == 1 then
       local without = #plan.left_out > 0 and " without " .. table.concat(plan.left_out, "; ") or ""

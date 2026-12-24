@@ -62,6 +62,8 @@ local record Ctx
   --- The parameter elements of each device by its id, by parameter key.
   params: {integer: {string: ParamRef}}
   part_params: {integer: PartParams}
+  --- The parameter id of the level of each send, by the node of the send.
+  send_levels: {integer: string}
   --- The id of the channel and of the part element of each part.
   channel: {integer: string}
   part_el: {integer: string}
@@ -311,6 +313,18 @@ local function placeholder(holder: dp_import.Placeholder, ctx: Ctx): Element
   return e
 end
 
+--- The graph nodes of the sends of a part, in the order of its sends.
+local function send_nodes(id: integer): {integer}
+  local nodes: {integer} = {}
+  for _, n in ipairs(api.part_get(id).graph.nodes) do
+    if n.level ~= nil then
+      nodes[#nodes + 1] = n.id
+    end
+  end
+  table.sort(nodes)
+  return nodes
+end
+
 -- Parts -------------------------------------------------------------------------------
 
 local function channel(t: types.Part, ctx: Ctx, role: string): Element
@@ -344,11 +358,13 @@ local function channel(t: types.Part, ctx: Ctx, role: string): Element
   local pan = add(c, real("Pan", ctx, ((t.pan or 0) + 1) / 2, "normalized", 0, 1, "Pan"))
   if t.sends and #t.sends > 0 then
     local sends = add(c, node("Sends"))
-    for _, s in ipairs(t.sends) do
+    local nodes = send_nodes(t.id)
+    for i, s in ipairs(t.sends) do
       local send = add(
         sends, node("Send", "id", ctx.id(), "destination", ctx.channel[s.target], "type", s.pre and "pre" or "post")
       )
-      add(send, real("Volume", ctx, amp(s.level), "linear", 0, 2, "Send"))
+      local level = add(send, real("Volume", ctx, amp(s.level), "linear", 0, 2, "Send"))
+      ctx.send_levels[nodes[i]] = level.attr.id as string
     end
   end
   local vol = add(c, real("Volume", ctx, amp(t.volume or 0), "linear", 0, 2, "Volume"))
@@ -716,12 +732,16 @@ local function automation(t: types.Part, tl: Element, label: string, ctx: Ctx)
           lane, ctx.part_params[t.id].pan, "normalized", function(v: number): number return (v + 1) / 2 end, ctx, where
         )
       )
+    elseif lane.target == "send" and lane.param == "level" and ctx.send_levels[lane.node] then
+      add(tl, lane_points(lane, ctx.send_levels[lane.node], "linear", amp, ctx, where))
     elseif not (ctx.written[t.id] and ctx.written[t.id].bounced) then
       local param = ctx.params[lane.device] and ctx.params[lane.device][lane.param]
       if param then
         add(tl, lane_points(lane, param.id, "linear", function(v: number): number return v end, ctx, where))
       else
-        ctx.report:add("Automation of parameters paw did not write", where)
+        ctx.report:add(
+          "Automation lanes that are not written (the file plays without them)", label .. ": " .. lane.name
+        )
       end
     end
   end
@@ -878,6 +898,7 @@ function M.build(opts?: interop.Options, blocks?: interop.Blocks): {zip.Entry}, 
     types = interop.device_types(),
     params = {},
     part_params = {},
+    send_levels = {},
     channel = {},
     part_el = {},
     files = {},
