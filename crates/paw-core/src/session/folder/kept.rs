@@ -1,15 +1,16 @@
 //! What the files of a project name in the parts that a read left out
-//! ([`BrokenPart::LeaveOut`]). The project cannot hold these ends, because
-//! the other end is not there: the read keeps them as the files have them,
-//! and [`Kept::for_save`] gives the ones that a save writes back. So the
-//! files that a save writes name the part as before, and its links come
-//! back with it.
+//! ([`BrokenPart::LeaveOut`]), and the links that a read left out because
+//! they make a loop. The project cannot hold these ends: the read keeps them
+//! as the files have them, and [`Kept::for_save`] gives the ones that a save
+//! writes back. So the files that a save writes name the part as before, and
+//! its links come back with it.
 
 use super::*;
+use super::chain_file::{LinkKind, PartLink};
 use super::left_out::Since;
-use crate::model::graph::{Made, Routes, made_of};
+use crate::model::graph::{Made, Routes, made_of, made_word};
 use crate::model::ids::{DefId, NodeId};
-use crate::model::Id;
+use crate::model::{Id, NestId};
 
 /// A part that the project does not have, as a file names it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -20,13 +21,16 @@ pub(super) struct FarPart {
     pub path: String,
 }
 
-/// A send node that no part takes: the file of the part that takes it
-/// holds the wire, and that file cannot be read.
+/// A send node that the project does not have, because no part takes it (the
+/// file of the part that takes it holds the wire, and that file cannot be
+/// read), or because it makes a loop.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct KeptSend {
     pub index: usize,
     pub level: f64,
     pub pre: bool,
+    /// The part that takes it, for a send that makes a loop.
+    pub to: Option<Id>,
 }
 
 /// The wire of a lane into a parameter of a [`KeptSend`].
@@ -39,6 +43,12 @@ pub(super) struct KeptLaneWire {
     pub to: String,
 }
 
+impl KeptLaneWire {
+    pub(super) fn is_into(&self, send: &KeptSend) -> bool {
+        self.to.split_once('.').is_some_and(|(node, _)| node == made_word(Made::Send(send.index)))
+    }
+}
+
 /// The ends of one part that the project cannot hold.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct KeptLinks {
@@ -49,10 +59,16 @@ pub(super) struct KeptLinks {
     /// The other wires of the file that name a node of a part left out, as
     /// the lines of the file.
     pub wires: Vec<String>,
+    /// The line of the wire from the head to a part left out from outside
+    /// the project: the file of such a part does not hold its wires.
+    pub outside_output: Option<String>,
     /// The part that the head feeds by a wire of the files, when it is the
     /// default without the group of the part: the project holds no wire for
     /// a default, and the group makes another default.
     pub output: Option<Id>,
+    /// The part that the head feeds by a wire of the files, when that wire
+    /// makes a loop.
+    pub loop_output: Option<Id>,
 }
 
 impl KeptLinks {
@@ -69,6 +85,25 @@ pub(super) struct KeptEnds {
     pub keys: BTreeMap<Id, FarPart>,
     /// The part of a further output pair of a device.
     pub outs: BTreeMap<(Id, u32), FarPart>,
+    /// The groups that `parts` hold because they make a loop.
+    pub loop_groups: BTreeSet<Id>,
+}
+
+impl KeptEnds {
+    pub(super) fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The links that these hold because they make a loop.
+    pub(super) fn loops(&self) -> Vec<PartLink> {
+        let of_part = |(part, links): (&Id, &KeptLinks)| -> Vec<PartLink> {
+            let group = (links.parent.is_some() && self.loop_groups.contains(part)).then_some(LinkKind::Group);
+            let sends = links.sends.iter().filter(|send| send.to.is_some()).map(|send| LinkKind::Send(send.index));
+            let output = links.loop_output.map(|_| LinkKind::Output);
+            group.into_iter().chain(sends).chain(output).map(|link| PartLink { part: *part, link }).collect()
+        };
+        self.parts.iter().flat_map(of_part).collect()
+    }
 }
 
 /// What a read of a project folder kept for the parts that it left out.
@@ -77,23 +112,49 @@ pub(crate) struct Kept {
     ends: KeptEnds,
     /// The parts left out whose id the files give, with their names.
     absent: Vec<(Id, String)>,
-    /// The parts that were read, as the files of the parts left out name
+    /// The parts of the project and the parts left out, as the files name
     /// them.
     then: BTreeMap<Id, Then>,
+    /// The subprojects in `nests/` that no part plays: a part left out can.
+    nests_of_absent: BTreeSet<NestId>,
+    /// The other subprojects in `nests/`.
+    nests: BTreeSet<NestId>,
+    /// The links that the last save left out because of a loop.
+    loops: Vec<PartLink>,
     /// The names of the files in `linked/notes/`, in small letters, each
     /// with the definition of the open project that has the file: another
     /// definition does not write over it.
     links: BTreeMap<String, Option<DefId<NotesDef>>>,
 }
 
-/// A part of the project at the read.
+/// A part of the project at the read, as far as the files that were read
+/// tell, or a part left out with its name only.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Then {
     name: String,
     /// The name alone named the part.
     alone: bool,
-    /// The head fed its default, as far as the files that were read tell.
-    by_default: bool,
+    parent: Option<Id>,
+    /// The part that its head fed by a wire.
+    output: Option<Id>,
+    /// The parts that it fed, by default too.
+    fed: BTreeSet<Id>,
+}
+
+impl Then {
+    /// Whether the user gave the part another output since the read, or put
+    /// it in another group or out of its group: the output from before is not
+    /// for it any more. A part whose group is gone was not moved.
+    fn is_rerouted(&self, part: &Part, project: &Project, routes: &Routes) -> bool {
+        let is_moved = part.parent != self.parent && (part.parent.is_some() || self.parent.is_none_or(|group| project.part(group).is_some()));
+        is_moved || routes.output_wire(part.id()) != self.output
+    }
+}
+
+/// The parts that each part of `project` feeds, but for its root part.
+fn fed_by(project: &Project) -> HashMap<Id, BTreeSet<Id>> {
+    let fed = |(output, sends): (Option<Id>, Vec<crate::model::Send>)| output.into_iter().chain(sends.into_iter().map(|send| send.target)).collect();
+    project.routes_of_parts().into_iter().map(|(id, routes)| (id, fed(routes))).collect()
 }
 
 /// How many parts have each name.
@@ -107,24 +168,23 @@ fn counts<'a>(names: impl Iterator<Item = &'a str>) -> HashMap<&'a str, usize> {
 
 impl Kept {
     /// What the read that gave `project` and `ends` kept, without the parts
-    /// `left_out`. `links` are the paths of the files in `linked/notes/`.
-    pub(super) fn new(project: &Project, ends: KeptEnds, left_out: &[LeftOut], links: impl IntoIterator<Item = PathBuf>) -> Self {
+    /// `left_out`. `loops` are the links that the save before left out, and
+    /// `links` the paths of the files in `linked/notes/`.
+    pub(super) fn new(project: &Project, ends: KeptEnds, left_out: &[LeftOut], loops: Vec<PartLink>, links: impl IntoIterator<Item = PathBuf>) -> Self {
         let absent = absent_of(left_out);
         let routes = Routes::of(project);
         let counts = counts(project.all_parts().map(|part| part.name.as_str()).chain(absent.iter().map(|(_, name)| name.as_str())));
-        let then = project
-            .all_parts()
-            .map(|part| {
-                let then = Then {
-                    name: part.name.clone(),
-                    alone: counts.get(part.name.as_str()) == Some(&1),
-                    by_default: !routes.output_wire(part.id()).is_some(),
-                };
-                (part.id(), then)
-            })
-            .collect();
+        let mut fed = fed_by(project);
+        let mut then = |id: Id, name: &str, parent: Option<Id>| {
+            let alone = counts.get(name) == Some(&1);
+            (id, Then { name: name.to_owned(), alone, parent, output: routes.output_wire(id), fed: fed.remove(&id).unwrap_or_default() })
+        };
+        let there: Vec<_> = project.all_parts().map(|part| then(part.id(), &part.name, part.parent)).collect();
+        let then = absent.iter().map(|(id, name)| then(*id, name, None)).chain(there).collect();
+        let in_use = project.nests_in_use();
+        let (nests, nests_of_absent) = project.nests.keys().copied().partition(|nest| in_use.contains(nest));
         let links = links.into_iter().filter_map(|file| Some((file.file_stem()?.to_str()?.to_lowercase(), None))).collect();
-        let mut kept = Self { ends, absent, then, links };
+        let mut kept = Self { ends, absent, then, nests_of_absent, nests, loops, links };
         kept.give_links(project);
         kept
     }
@@ -149,6 +209,45 @@ impl Kept {
         self.ends.outs.retain(|_, far| !far.id.as_ref().is_some_and(here));
     }
 
+    /// Forget what the read kept for parts that it left out: the project has
+    /// each part now.
+    pub(super) fn keep_loops_only(&mut self) {
+        let mut parts = std::mem::take(&mut self.ends.parts);
+        for (id, links) in &mut parts {
+            links.sends.retain(|send| send.to.is_some());
+            let sends = std::mem::take(&mut links.sends);
+            *links = KeptLinks {
+                parent: links.parent.filter(|_| self.ends.loop_groups.contains(id)),
+                lane_wires: links.lane_wires.iter().filter(|wire| sends.iter().any(|send| wire.is_into(send))).cloned().collect(),
+                sends,
+                loop_output: links.loop_output,
+                ..KeptLinks::default()
+            };
+        }
+        parts.retain(|_, links| !links.is_empty());
+        self.absent.clear();
+        self.ends = KeptEnds { parts, loop_groups: std::mem::take(&mut self.ends.loop_groups), ..KeptEnds::default() };
+    }
+
+    /// Whether there is nothing in the files that the project does not have.
+    pub(super) fn is_empty(&self) -> bool {
+        self.ends.is_empty()
+    }
+
+    /// The links that a save leaves out because they make a loop: those of
+    /// the last save too while a part is left out (`misses_parts`), as such a
+    /// loop can go through it. `ends` is what the save keeps.
+    pub(super) fn loops(&self, ends: &KeptEnds, misses_parts: bool) -> BTreeSet<PartLink> {
+        let before = self.loops.iter().filter(|_| misses_parts).copied();
+        ends.loops().into_iter().chain(before).collect()
+    }
+
+    /// The subprojects that a save of `project` writes to `nests/`: those
+    /// that the song plays, and those that a part left out can play.
+    pub(super) fn nests(&self, project: &Project) -> BTreeSet<NestId> {
+        project.nests_from(&self.nests_of_absent)
+    }
+
     /// The parts left out whose id is known, with their names.
     pub(super) fn absent(&self) -> &[(Id, String)] {
         &self.absent
@@ -162,19 +261,26 @@ impl Kept {
         let free = |id: &Id, taken: &dyn Fn(&DeviceInst) -> bool| devices.get(id).is_some_and(|d| !taken(d));
         let routes = Routes::of(project);
         let parts = self.ends.parts.iter().filter_map(|(id, links)| {
-            let part = project.part(*id).filter(|part| part.source.is_none())?;
+            let part = project.part(*id)?;
             let mut links = links.clone();
-            links.parent = links.parent.filter(|_| part.parent.is_none());
+            let is_deleted = |group: &Id| self.then.contains_key(group) && self.absent.iter().all(|(id, _)| id != group) && project.part(*group).is_none();
+            links.parent = links.parent.filter(|group| part.parent.is_none() && !is_deleted(group));
             links.output = links.output.filter(|to| links.parent.is_some() && !routes.output_wire(*id).is_some() && project.default_output(*id) == *to);
-            if part.graph.head.is_none() {
-                links.sends.clear();
+            if self.then.get(id).is_some_and(|then| then.is_rerouted(part, project, &routes)) {
+                (links.outside_output, links.loop_output) = (None, None);
             }
+            links.loop_output = links.loop_output.filter(|to| project.part(*to).is_some());
+            let sends = routes.sends(part);
+            links.sends.retain(|send| {
+                part.graph.head.is_some() && send.to.is_none_or(|to| project.part(to).is_some() && sends.iter().all(|now| now.target != to))
+            });
             links.lane_wires.retain(|wire| {
-                !links.sends.is_empty() && part.curve_lane(wire.lane).is_some() && part.graph.lane_wires.iter().all(|now| now.lane != wire.lane)
+                links.sends.iter().any(|send| wire.is_into(send)) && part.curve_lane(wire.lane).is_some() && part.graph.lane_wires.iter().all(|now| now.lane != wire.lane)
             });
             (!links.is_empty()).then_some((*id, links))
         });
         KeptEnds {
+            loop_groups: self.ends.loop_groups.clone(),
             parts: parts.collect(),
             keys: self.ends.keys.iter().filter(|(id, _)| free(id, &|d| d.sidechain.is_some())).map(|(id, far)| (*id, far.clone())).collect(),
             outs: self
@@ -188,25 +294,36 @@ impl Kept {
     }
 
     /// What the files of a part left out get wrong when they are read after
-    /// a save of `project`: the parts that have another name than `before`
-    /// or the read gives, or whose name another part has too, the parts that
-    /// are gone, and the parts that got an output since. `None` when they
-    /// get nothing wrong.
+    /// a save of `project`: the parts that have another name than at the
+    /// read, or whose name another part has too, the parts that are gone, the
+    /// new routes, and the subprojects that the save does not write to
+    /// `nests/`. `None` when they get nothing wrong. `before` is what an
+    /// earlier save found: a name there is of the oldest parts that had it,
+    /// which are the parts that the files know.
     pub(super) fn since(&self, project: &Project, before: Option<&Since>) -> Option<Since> {
         let mut since = before.cloned().unwrap_or_default();
+        let known: BTreeSet<String> = since.names.values().cloned().collect();
+        let nests = self.nests(project);
+        since.nests = since.nests.iter().copied().chain(self.nests.iter().map(|nest| nest.0)).filter(|nest| !nests.contains(&NestId(*nest))).collect();
         let now = counts(project.all_parts().map(|part| part.name.as_str()).chain(self.absent.iter().map(|(_, name)| name.as_str())));
         let routes = Routes::of(project);
         let is_same = |id: Id, then: &Then| {
             let alone = now.get(then.name.as_str()) == Some(&1);
-            project.part(id).is_some_and(|part| part.name == then.name && (!then.alone || alone))
+            let is_absent = self.absent.iter().any(|(absent, _)| *absent == id);
+            (is_absent || project.part(id).is_some_and(|part| part.name == then.name)) && (!then.alone || alone)
         };
         let changed: BTreeSet<&str> = self.then.iter().filter(|(id, then)| !is_same(**id, then)).map(|(_, then)| then.name.as_str()).collect();
+        let mut fed = fed_by(project);
         for (id, then) in &self.then {
-            if changed.contains(then.name.as_str()) {
+            if changed.contains(then.name.as_str()) && !known.contains(&then.name) {
                 since.names.entry(id.to_string()).or_insert_with(|| then.name.clone());
             }
-            if then.by_default && routes.output_wire(*id).is_some() && !since.routed.contains(id) {
-                since.routed.push(*id);
+            let Some(part) = project.part(*id) else { continue };
+            if then.is_rerouted(part, project, &routes) {
+                since.routed.insert(*id);
+            }
+            if fed.remove(id).is_some_and(|now| !now.is_subset(&then.fed)) {
+                since.feeds.insert(*id);
             }
         }
         (since != Since::default()).then_some(since)
@@ -251,5 +368,7 @@ pub(super) fn node_in_text(node: NodeId, kept: &BTreeMap<Id, KeptLinks>) -> Node
     }
 }
 
+#[cfg(test)]
+mod props;
 #[cfg(test)]
 mod tests;

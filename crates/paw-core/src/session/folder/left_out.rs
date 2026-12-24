@@ -5,9 +5,10 @@
 use chain_syntax::Role;
 
 use super::*;
-use super::kept::Kept;
+use super::chain_file::PartLink;
+use super::kept::{Kept, KeptEnds};
 use super::read::{check_part, is_outside};
-use crate::model::Id;
+use crate::model::{Id, NestId};
 
 /// What a read of a project folder does with a part of the song that
 /// cannot be read.
@@ -53,25 +54,55 @@ pub(crate) struct LeftOutParts {
 }
 
 impl LeftOutParts {
+    /// What a read that gave `project` does not have of the files of the
+    /// folder `dir`: the parts `list`, the links `ends`, and `loops`, the
+    /// links that the last save left out because of a loop.
+    pub(super) fn new(fs: &dyn ProjectFiles, dir: &Path, project: &Project, list: Vec<LeftOut>, ends: KeptEnds, loops: Vec<PartLink>) -> Self {
+        let links = if list.is_empty() { Vec::new() } else { fs.files_under(&dir.join(LINKED_DIR).join(LINKED_NOTES_DIR)) };
+        if list.is_empty() && ends.is_empty() {
+            return Self::default();
+        }
+        let kept = Kept::new(project, ends, &list, loops, links);
+        Self { list, kept }
+    }
+
+    /// Whether the project has all that the files have.
     pub(crate) fn is_empty(&self) -> bool {
-        self.list.is_empty()
+        self.list.is_empty() && self.kept.is_empty()
+    }
+
+    /// Whether the project does not have each part of the files.
+    pub(crate) fn misses_parts(&self) -> bool {
+        !self.list.is_empty()
+    }
+
+    /// The subprojects that a save of `project` writes to `nests/`.
+    pub(super) fn nests(&self, project: &Project) -> BTreeSet<NestId> {
+        if self.misses_parts() { self.kept.nests(project) } else { project.nests_in_use() }
     }
 
     /// Whether the file `rel` of the folder is not for a save to move: a
     /// file of a part left out, or linked notes, which such a part can use.
     pub(crate) fn holds(&self, rel: &Path) -> bool {
-        self.list.iter().any(|part| rel.starts_with(&part.folder)) || (!self.is_empty() && rel.starts_with(LINKED_DIR))
+        self.list.iter().any(|part| rel.starts_with(&part.folder)) || (self.misses_parts() && rel.starts_with(LINKED_DIR))
     }
 
     /// Take the parts that `project`, a safety copy of the folder, has as
     /// they were before their files broke out of this.
     pub(crate) fn without_parts_of(mut self, project: &Project) -> Self {
         self.list.retain(|broken| !project.song_parts().any(|part| broken.is_older_copy(part)));
-        if self.is_empty() {
-            return Self::default();
+        if self.misses_parts() {
+            self.kept.forget_parts_of(project);
+        } else {
+            self.kept.keep_loops_only();
         }
-        self.kept.forget_parts_of(project);
         self
+    }
+
+    /// The links that a save which keeps `ends` leaves out because they make
+    /// a loop.
+    pub(super) fn loops(&self, ends: &KeptEnds) -> BTreeSet<PartLink> {
+        self.kept.loops(ends, self.misses_parts())
     }
 
     /// The entries that a save of `project` keeps in the list of parts of
@@ -105,15 +136,25 @@ pub(super) struct KeptEntry {
 /// file of the part older than the project: the read of the part follows
 /// this, and the next save of the part writes its file again.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Since {
     /// The names by which the file knows other parts, by the id of the part:
     /// each part that had a name that is not the name of the same one part
     /// now.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub names: BTreeMap<String, String>,
-    /// The parts that got an output since: the file does not give them one.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub routed: Vec<Id>,
+    /// The parts whose output or group the user changed since: the file does
+    /// not give them an output.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub routed: BTreeSet<Id>,
+    /// The parts that feed a part now that they did not feed then: a link of
+    /// the file that makes a loop with such a route is the older one.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub feeds: BTreeSet<Id>,
+    /// The subprojects that a save moved to `unused/nests/` since, because
+    /// the parts of the project do not play them: the file can.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub nests: BTreeSet<u64>,
 }
 
 impl Since {

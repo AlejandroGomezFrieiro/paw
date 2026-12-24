@@ -237,7 +237,7 @@ paw.health.register(
       h.warn(
         string.format("%s is left out of the project: %s", part.name, part.error),
         {
-          "put the file right, then `:e!` opens the project with the part",
+          "put the file right, type `:w` to keep your edits, then `:e!` opens the project with the part",
           "until then, a save keeps " .. part.folder .. " and what the other parts send to it",
         }
       )

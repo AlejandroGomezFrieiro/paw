@@ -475,7 +475,6 @@ function view:layout(w: integer, h: integer, ctx?: contracts.RenderContext): Lay
   time.left, time.right = self.scroll, seen:beat_of(math.max(1, w - hw))
   local places, band_y = paw.ruler.places(time)
   local ruler_rows = band_y + bands.rows
-  -- The last line tells which parts are left out, while one is.
   local notice = h > ruler_rows + MASTER_ROWS + 1 and left_out.notice() or nil
   if notice then
     h = h - 1

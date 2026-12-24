@@ -62,7 +62,7 @@ pub(crate) fn write(part: &Part, paths: &Paths, files: &[DeviceFiles], inserts: 
         .collect();
     let mut wires: Vec<((u8, u64), TextWire)> =
         project_wires.iter().enumerate().map(|(at, wire)| (writer.order(at, wire), writer.wire(wire))).collect();
-    wires.extend(paths.wires(part.id()).iter().filter_map(|line| writer.absent_wire(line)));
+    wires.extend(paths.wires(part.id()).filter_map(|line| writer.absent_wire(line)));
     wires.sort_by_key(|(order, _)| *order);
     graph.extend(wires.into_iter().map(|(_, wire)| Item::Wire(wire)));
     for (id, producer) in part.graph.producers() {
@@ -118,12 +118,12 @@ impl Writer<'_> {
     }
 
     /// The wires of the file that the project does not have: from the head
-    /// into the sends that it does not have, and from the heads that feed
-    /// the head by their default until their group is back.
+    /// into the sends that it does not have, and from the heads and the
+    /// sends that feed the head in the files only.
     fn kept_wires(&self) -> Vec<Wire> {
         let Some(head) = self.part.graph.head else { return Vec::new() };
         let to_sends = self.paths.sends(self.part.id()).iter().map(|send| head_wire(head, send_id(self.part.id(), send.index)));
-        let feeds = self.paths.feeds.get(&self.part.id()).into_iter().flatten().map(|from| head_wire(NodeId::new(*from), head));
+        let feeds = self.paths.feeds.get(&self.part.id()).into_iter().flatten().map(|from| head_wire(*from, head));
         to_sends.chain(feeds).collect()
     }
 

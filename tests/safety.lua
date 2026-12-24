@@ -757,14 +757,22 @@ test(
     eq(T.screen():find(notice, 1, true) ~= nil, true, "the last line of the arrange view:\n" .. T.screen())
     local checked = paw.health.run("parts").items
     eq(checked[1].text:match("^Cellos is left out of the project: .*parts/Cellos/part.json") ~= nil, true, "the check")
+    local advice = table.concat(checked[1].advice, "\n")
+    eq(advice:find("`:w` to keep your edits, then `:e!`", 1, true) ~= nil, true, "the advice: " .. advice)
     T.keys("o")
     T.keys("<Esc>:w<CR>")
     eq(T.last_message(), "saved without Cellos: " .. dir .. "/project.toml", "the message of the save")
     eq(T.read_file(file), cut, "the save leaves the broken file as it is")
 
+    T.keys("gg+")
+    local louder = paw.parts()[1].volume
+    eq(louder > 0, true, "an edit that is not saved: " .. louder)
     T.write_file(file, whole)
+    T.keys(":w<CR>")
     T.keys(":e!<CR>")
     eq(names():find("^Bass,Cellos,") ~= nil, true, "the part is back in its place: " .. names())
+    eq(paw.parts()[1].volume, louder, "the edit is there")
+    eq(paw.project.modified, false, "nothing to save after it")
     eq(paw.parts()[1].sends, { { target = ids[2], level = -9 } }, "the send of Bass to it")
     eq(T.screen():find("is left out", 1, true), nil, "no part is left out now")
   end

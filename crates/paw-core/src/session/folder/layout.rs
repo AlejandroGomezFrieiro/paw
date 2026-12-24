@@ -657,7 +657,7 @@ fn lay_out(
         Some(cache) => cache.part(&mut w, &project.master, Path::new(MASTER_DIR))?,
         None => w.part(&project.master, Path::new(MASTER_DIR))?,
     }
-    let nests = w.nests(project, !folder.left_out.is_empty())?;
+    let nests = w.nests(project, &folder.left_out.nests(project))?;
     let mut bare = project.clone();
     bare.master = Arc::new(Part::new(0));
     bare.parts = Vec::new();
@@ -675,6 +675,10 @@ fn lay_out(
     map.insert("parts".into(), json!(order));
     if !nests.is_empty() {
         map.insert("nests".into(), json!(nests));
+    }
+    let loops = folder.left_out.loops(paths.kept());
+    if !loops.is_empty() {
+        map.insert(super::read::LOOPS_KEY.into(), json!(loops));
     }
     map.insert("transport".into(), transport.clone());
     let head = to_toml(&head).context("a project")?;

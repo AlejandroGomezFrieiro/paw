@@ -1,0 +1,314 @@
+//! Property test of a song whose parts are left out of some saves: the
+//! links between the parts are true when the files are put right.
+
+use proptest::collection::vec;
+use proptest::prelude::*;
+
+use super::super::read::read_with;
+use super::super::tests::files_of;
+use super::*;
+use crate::model::Send;
+use crate::session::project_files::MemoryFiles;
+
+type Files = BTreeMap<PathBuf, Arc<[u8]>>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Group,
+    Send,
+    Output,
+    Key,
+    Pair,
+}
+
+/// A link of the first part to the second one. The level of a send tells it
+/// from another send between the same parts.
+type Link = (Kind, Id, Id, u32);
+
+#[derive(Clone, Debug)]
+enum Edit {
+    Rename(usize, usize),
+    Add(usize),
+    Delete(usize),
+    Link(Kind, usize, usize),
+    Unlink(Kind, usize),
+    SaveAndOpen,
+}
+
+/// Few names, so that parts take the names of others.
+const NAMES: [&str; 5] = ["Bass", "Strings", "Verb", "Kit", "Choir"];
+/// The parts at the start. The first ones are left out.
+const PARTS: [Id; 6] = [10, 20, 30, 40, 50, 60];
+
+fn link() -> impl Strategy<Value = (Kind, usize, usize)> {
+    let kind = prop_oneof![Just(Kind::Group), Just(Kind::Send), Just(Kind::Send), Just(Kind::Output), Just(Kind::Key), Just(Kind::Pair)];
+    (kind, 0..12usize, 0..12usize)
+}
+
+fn edit() -> impl Strategy<Value = Edit> {
+    prop_oneof![
+        3 => (0..12usize, 0..NAMES.len()).prop_map(|(part, name)| Edit::Rename(part, name)),
+        2 => (0..NAMES.len()).prop_map(Edit::Add),
+        1 => (0..12usize).prop_map(Edit::Delete),
+        4 => link().prop_map(|(kind, from, to)| Edit::Link(if kind > Kind::Output { Kind::Send } else { kind }, from, to)),
+        1 => (0..12usize, any::<bool>()).prop_map(|(part, group)| Edit::Unlink(if group { Kind::Group } else { Kind::Output }, part)),
+        3 => Just(Edit::SaveAndOpen),
+    ]
+}
+
+/// A project with a new device in a new part `id`.
+fn add_part(project: &mut Project, id: Id, name: &str) {
+    let mut part = Part::new(id);
+    part.name = name.into();
+    let device = json!({ "id": id + 1, "kind": "synth", "name": "synth", "params": {}, "bypass": false });
+    part.devices_mut().expect("a head").push(serde_json::from_value(device).expect("a device"));
+    project.parts.push(Arc::new(part));
+}
+
+/// Whether `project` is one that the session can make.
+fn is_sound(project: &Project) -> bool {
+    let is_in_itself = |part: &Arc<Part>| {
+        let mut groups = std::iter::successors(part.parent, |group| project.part(*group)?.parent).take(project.parts.len() + 1);
+        groups.any(|group| group == part.id())
+    };
+    project.validate().is_ok() && !project.parts.iter().any(is_in_itself)
+}
+
+/// `project` with the change `change`, or as it is when the session refuses
+/// the change. An output into the default output of a part is no link.
+fn changed(project: &Project, change: impl FnOnce(&mut Project)) -> Project {
+    let mut after = project.clone();
+    change(&mut after);
+    let routes = Routes::of(&after);
+    let default = |part: &Arc<Part>| Some((part.id(), after.default_output(part.id()))).filter(|(id, to)| routes.output_wire(*id) == Some(*to));
+    let by_default: Vec<(Id, Id)> = after.song_parts().filter_map(default).collect();
+    by_default.into_iter().for_each(|(id, to)| after.set_output(id, Some(to)));
+    if is_sound(&after) { after } else { project.clone() }
+}
+
+fn put_link(project: &mut Project, (kind, from, to, tag): Link) {
+    if from == to {
+        return;
+    }
+    let device = from + 1;
+    match kind {
+        Kind::Group => project.part_mut(from).expect("a part").parent = Some(to),
+        Kind::Output => project.set_output(from, Some(to)),
+        Kind::Send => {
+            let mut sends = project.sends(from);
+            sends.push(Send { target: to, level: -f64::from(tag), pre: false });
+            project.set_sends(from, &sends);
+        }
+        Kind::Key => project.device_mut(device).expect("a device").sidechain = Some(to),
+        Kind::Pair => {
+            project.device_mut(device).expect("a device").outputs.insert(2, to);
+        }
+    }
+}
+
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small whole number")]
+fn tag_of(send: &Send) -> u32 {
+    -send.level as u32
+}
+
+fn links(project: &Project) -> BTreeSet<Link> {
+    let routes = Routes::of(project);
+    let of_part = |part: &Arc<Part>| {
+        let id = part.id();
+        let one = |kind, to: Option<Id>| to.map(|to| (kind, id, to, 0));
+        let sends: Vec<Link> = routes.sends(part).into_iter().map(|send| (Kind::Send, id, send.target, tag_of(&send))).collect();
+        let devices: Vec<Link> = part
+            .devices()
+            .iter()
+            .flat_map(|d| one(Kind::Key, d.sidechain).into_iter().chain(d.outputs.values().map(move |to| (Kind::Pair, id, *to, 0))))
+            .collect();
+        one(Kind::Group, part.parent).into_iter().chain(one(Kind::Output, routes.output_wire(id))).chain(sends).chain(devices)
+    };
+    project.song_parts().flat_map(of_part).collect()
+}
+
+/// A song on the disk, some parts of which cannot be read.
+struct Song {
+    files: Files,
+    /// The files of the broken parts as they were, by the folder.
+    whole: BTreeMap<PathBuf, Files>,
+    read: Read,
+}
+
+const DIR: &str = "/song";
+
+fn open(files: &Files, broken: BrokenPart) -> Read {
+    let (dir, fs) = (Path::new(DIR), MemoryFiles::new(Path::new(DIR), files.clone()));
+    read_with(&fs, &Home::default(), dir, &dir.join(PROJECT_FILE), broken).expect("the song opens")
+}
+
+impl Song {
+    /// The song `project` without its first `out` parts.
+    fn without(project: &Project, out: usize, cuts_part: bool) -> Self {
+        let mut files = files_of(project, Path::new(DIR));
+        let folder_of = |id: Id| {
+            let is_part = |bytes: &[u8]| serde_json::from_slice::<Value>(bytes).is_ok_and(|part| part["id"] == json!(id));
+            let file = files.iter().find(|(path, bytes)| path.ends_with(PART_FILE) && is_part(bytes));
+            file.and_then(|(path, _)| path.parent()).expect("the folder of the part").to_path_buf()
+        };
+        let folders: Vec<PathBuf> = PARTS.iter().take(out).map(|id| folder_of(*id)).collect();
+        let mut whole = BTreeMap::new();
+        for folder in folders {
+            whole.insert(folder.clone(), files.iter().filter(|(path, _)| path.starts_with(&folder)).map(|(path, bytes)| (path.clone(), bytes.clone())).collect());
+            let (name, text): (_, &[u8]) = if cuts_part { (PART_FILE, b"{") } else { (CHAIN_FILE, b"chain 2 \"\"\n@@\n") };
+            files.insert(folder.join(name), Arc::from(text));
+        }
+        let read = open(&files, BrokenPart::LeaveOut);
+        Self { files, whole, read }
+    }
+
+    fn save(&mut self) {
+        let home = Home::default();
+        let folder = SaveFolder::new(Path::new(DIR), &home).with_left_out(&self.read.left_out);
+        let layout = layout(&self.read.project, &self.read.transport, None, &folder).expect("a save");
+        let is_broken = |path: &Path| self.whole.keys().any(|folder| path.starts_with(folder));
+        self.files.retain(|path, _| is_broken(path));
+        self.files.extend(layout.files.into_iter().map(|(path, bytes)| (path, Arc::from(bytes))));
+    }
+
+    fn open(&mut self) {
+        let broken = if self.whole.is_empty() { BrokenPart::Refuse } else { BrokenPart::LeaveOut };
+        self.read = open(&self.files, broken);
+    }
+
+    /// Take from `kept`, the links that wait in the files, each one that the
+    /// user replaced since the last open, whose links are `before`.
+    fn forget_replaced(&self, before: &BTreeSet<Link>, kept: &mut BTreeSet<Link>) {
+        let project = &self.read.project;
+        let routes = Routes::of(project);
+        let to = |kind: Kind, part: Id| before.iter().find(|link| link.0 == kind && link.1 == part).map(|link| link.2);
+        kept.retain(|(kind, from, target, _)| {
+            let Some(part) = project.part(*from) else { return true };
+            let group = to(Kind::Group, *from);
+            let is_moved = part.parent != group && (part.parent.is_some() || group.is_none_or(|group| project.part(group).is_some()));
+            match kind {
+                Kind::Group => part.parent.is_none(),
+                Kind::Output => !is_moved && routes.output_wire(*from) == to(Kind::Output, *from),
+                Kind::Send => project.sends(*from).iter().all(|send| send.target != *target),
+                _ => true,
+            }
+        });
+    }
+}
+
+/// The edits of the user while the parts are out. `kept` are the links that
+/// wait in the files after the first open, and the result has those that are
+/// true after the edits. An output into a part that is out can be what keeps
+/// a send of its part out of a loop, so an open can leave out such a send.
+fn edit_song(song: &mut Song, edits: Vec<Edit>, mut kept: BTreeSet<Link>) -> BTreeSet<Link> {
+    let mut before = links(&song.read.project);
+    for (tag, edit) in (100..).zip(edits) {
+        let new_id = 1_000_000 + 10 * Id::from(tag);
+        let project = &song.read.project;
+        let ids: Vec<Id> = project.song_parts().map(|part| part.id()).collect();
+        let id = |at: usize| ids[at % ids.len()];
+        song.read.project = match edit {
+            Edit::SaveAndOpen => {
+                song.forget_replaced(&before, &mut kept);
+                let at_save = links(project);
+                song.save();
+                song.open();
+                let now = links(&song.read.project);
+                kept.extend(at_save.difference(&now));
+                before = now;
+                continue;
+            }
+            Edit::Rename(part, name) => changed(project, |p| p.part_mut(id(part)).expect("a part").name = NAMES[name].into()),
+            Edit::Add(name) => changed(project, |p| add_part(p, new_id, NAMES[name])),
+            Edit::Delete(_) if ids.len() < 3 => continue,
+            Edit::Delete(part) => {
+                let mut document = crate::session::Document::new(0.0);
+                document.project = project.clone();
+                document.part_remove(id(part)).expect("a part of the song");
+                kept.retain(|(_, from, to, _)| ![from, to].contains(&&id(part)));
+                document.project
+            }
+            Edit::Link(kind, from, to) => changed(project, |p| put_link(p, (kind, id(from), id(to), tag))),
+            Edit::Unlink(Kind::Group, part) => changed(project, |p| p.part_mut(id(part)).expect("a part").parent = None),
+            Edit::Unlink(_, part) => changed(project, |p| p.set_output(id(part), None)),
+        };
+    }
+    song.forget_replaced(&before, &mut kept);
+    kept
+}
+
+proptest! {
+    #![proptest_config(paw_test_support::proptest_config())]
+
+    /// One or two parts are left out, and the user renames, adds, deletes,
+    /// groups and routes the other parts, saves and opens the song. Then the
+    /// parts come back, one after the other. The song opens. It has each link
+    /// of the user, and each link from before that the user did not replace,
+    /// between the same parts. A link from before that makes a loop is named
+    /// and left out, at each open, and is there when the user takes the new
+    /// routes back.
+    #[test]
+    fn the_links_of_a_part_that_comes_back_are_true_after_each_edit(
+        names in vec(0..NAMES.len(), PARTS.len()),
+        first in vec(link(), 4..14),
+        out in 1..3usize,
+        cuts_part in any::<bool>(),
+        edits in vec(edit(), 0..14),
+    ) {
+        let mut project = Project::default();
+        PARTS.iter().zip(&names).for_each(|(id, name)| add_part(&mut project, *id, NAMES[*name]));
+        for (tag, (kind, from, to)) in (1..).zip(first) {
+            let id = |at: usize| PARTS[at % PARTS.len()];
+            project = changed(&project, |p| put_link(p, (kind, id(from), id(to), tag)));
+        }
+        let at_start = links(&project);
+        let mut song = Song::without(&project, out, cuts_part);
+        let waiting = at_start.difference(&links(&song.read.project)).copied().collect();
+        let kept = edit_song(&mut song, edits, waiting);
+        let of_user = links(&song.read.project);
+        song.save();
+
+        while let Some((_, files)) = song.whole.pop_first() {
+            song.files.extend(files);
+            song.open();
+            song.save();
+        }
+        for again in [false, true] {
+            song.open();
+            prop_assert!(is_sound(&song.read.project), "again: {again}");
+            let now = links(&song.read.project);
+            prop_assert_eq!(of_user.difference(&now).collect::<Vec<_>>(), Vec::<&Link>::new(), "a link of the user is lost");
+            let wanted: BTreeSet<Link> = of_user.union(&kept).copied().collect();
+            prop_assert_eq!(now.difference(&wanted).collect::<Vec<_>>(), Vec::<&Link>::new(), "a link that is not true");
+            let left_out = wanted.difference(&now).count();
+            prop_assert_eq!(song.read.problems.len(), left_out, "each link left out is named: {:?}", &song.read.problems);
+            let files = song.files.clone();
+            song.save();
+            prop_assert_eq!(&files, &song.files, "a save with no edit");
+        }
+
+        for (kind, from, to, tag) in of_user.difference(&at_start) {
+            match kind {
+                Kind::Group => song.read.project.part_mut(*from).expect("a part").parent = None,
+                Kind::Output => song.read.project.set_output(*from, Some(song.read.project.default_output(*from))),
+                _ => {
+                    let mut sends = song.read.project.sends(*from);
+                    sends.retain(|send| send.target != *to || tag_of(send) != *tag);
+                    song.read.project.set_sends(*from, &sends);
+                }
+            }
+        }
+        let is_there = |project: &Project, id: Id| id == project.master.id() || project.part(id).is_some();
+        for (_, from, to, _) in at_start.difference(&kept).filter(|link| link.0 == Kind::Output) {
+            prop_assume!(is_there(&song.read.project, *to));
+            if is_there(&song.read.project, *from) {
+                song.read.project.set_output(*from, Some(*to));
+            }
+        }
+        song.save();
+        song.open();
+        prop_assert_eq!(&song.read.problems, &Vec::<String>::new());
+        let now = links(&song.read.project);
+        prop_assert_eq!(kept.difference(&now).collect::<Vec<_>>(), Vec::<&Link>::new(), "a link from before does not come back");
+    }
+}

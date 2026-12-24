@@ -45,7 +45,7 @@ pub(crate) struct Known {
     /// did not read, because no file of the project names them.
     orphans: Vec<Orphan>,
     /// The parts of the song that a read left out, because it could not
-    /// read them: those of the open, then those of each read of the changed
+    /// read them, and the links that make a loop: those of the open, then those of each read of the changed
     /// files, with the undo state that the read made. They are true in the
     /// states after it.
     left_out: Vec<(StateId, Arc<LeftOutParts>)>,
@@ -106,7 +106,9 @@ impl Known {
     /// the undo state `state` and could not read `left_out`: the other parts
     /// that were left out are back from that state on.
     pub(crate) fn read_again(&mut self, dir: &Path, left_out: LeftOutParts, state: StateId) {
-        if self.left_out_of == same_folder(dir) && !self.left_out.is_empty() {
+        if self.left_out.is_empty() {
+            self.leave_out(dir, left_out, state);
+        } else if self.left_out_of == same_folder(dir) {
             self.left_out.push((state, Arc::new(left_out)));
         }
     }

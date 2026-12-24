@@ -24,6 +24,7 @@
 //! number that the device keeps. A value that the language has no word
 //! for is a JSON text in a field whose key ends in `.json`.
 
+mod loops;
 mod read;
 mod write;
 #[cfg(test)]
@@ -38,11 +39,12 @@ use crate::chain_text::print::field;
 use crate::chain_text::values::switch;
 use super::kept::{FarPart, KeptEnds, KeptLaneWire, KeptSend, node_in_text};
 use super::left_out::LeftOutParts;
-use crate::model::graph::{End, PartPaths, PortRef, Wire, owner_of};
+use crate::model::graph::{End, PartPaths, PortRef, Wire, owner_of, send_id};
 use crate::model::ids::{DefId, NodeId};
 use crate::model::{Id, NotesDef, Part, Project};
 
-pub(super) use read::{LANE_STRIPS, LANE_WIRES, Links, Read, read, settle};
+pub(super) use loops::{LinkKind, PartLink};
+pub(super) use read::{LANE_STRIPS, LANE_WIRES, Links, Missing, Read, read, settle};
 pub(super) use write::{DeviceFiles, write};
 
 /// The key of a field whose value is a JSON text.
@@ -61,9 +63,9 @@ pub(super) struct Paths {
     absent: PartPaths,
     /// The ends in those parts that the files keep.
     kept: KeptEnds,
-    /// The parts that feed the head of a part by a wire that only its file
-    /// keeps ([`KeptLinks::output`]), by the part that they feed.
-    feeds: HashMap<Id, Vec<Id>>,
+    /// The heads and the sends that feed the head of a part by a wire that
+    /// only its file keeps, by the part that they feed.
+    feeds: HashMap<Id, Vec<NodeId>>,
     /// The name of the file of each definition of linked notes, when it is
     /// not the name of the definition.
     link_files: HashMap<DefId<NotesDef>, String>,
@@ -82,8 +84,10 @@ impl Paths {
             paths.kept = left_out.kept.for_save(project);
             paths.link_files = left_out.kept.link_files(project);
             for (id, links) in &paths.kept.parts {
-                if let Some(to) = links.output {
-                    paths.feeds.entry(to).or_default().push(*id);
+                let outputs = links.output.or(links.loop_output).map(|to| (NodeId::new(*id), to));
+                let sends = links.sends.iter().filter_map(|send| Some((send_id(*id, send.index), send.to?)));
+                for (from, to) in outputs.into_iter().chain(sends) {
+                    paths.feeds.entry(to).or_default().push(from);
                 }
             }
         }
@@ -115,8 +119,14 @@ impl Paths {
     }
 
     /// The lines of the file of part `id` that name parts left out.
-    fn wires(&self, id: Id) -> &[String] {
-        self.kept.parts.get(&id).map_or(&[], |links| &links.wires)
+    fn wires(&self, id: Id) -> impl Iterator<Item = &str> {
+        let links = self.kept.parts.get(&id);
+        links.into_iter().flat_map(|links| links.wires.iter().chain(&links.outside_output)).map(String::as_str)
+    }
+
+    /// What the files that a save writes have and the project does not.
+    pub(super) fn kept(&self) -> &KeptEnds {
+        &self.kept
     }
 
     fn lane_wires(&self, id: Id) -> &[KeptLaneWire] {
@@ -171,8 +181,8 @@ impl Paths {
         let devices = part.devices().iter().flat_map(|d| d.sidechain.iter().chain(d.outputs.values()).copied());
         let outgoing = self.outgoing(part.id());
         let named = wires.chain(devices).chain(outgoing.iter().map(|wire| owner_of(wire.to.end.node())));
-        let feeds = self.feeds.get(&part.id()).into_iter().flatten().copied();
-        let mut owners: Vec<Id> = feeds.chain(named).filter(|owner| *owner != part.id()).collect();
+        let feeds = self.feeds.get(&part.id());
+        let mut owners: Vec<Id> = feeds.into_iter().flatten().map(|from| owner_of(*from)).chain(named).filter(|owner| *owner != part.id()).collect();
         owners.sort_unstable();
         owners.dedup();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -181,12 +191,13 @@ impl Paths {
             (owner, name, name.is_some_and(|name| self.parts.names_alone(name))).hash(&mut hasher);
             format!("{:?}", self.sends(owner)).hash(&mut hasher);
         }
+        feeds.hash(&mut hasher);
         format!("{:?}", self.kept.parts.get(&part.id())).hash(&mut hasher);
         for device in part.devices().iter() {
             self.key(device.id).hash(&mut hasher);
             self.outs(device.id).collect::<Vec<_>>().hash(&mut hasher);
         }
-        if !self.wires(part.id()).is_empty() {
+        if self.wires(part.id()).next().is_some() {
             let names: BTreeSet<String> = self.absent.ids().map(|id| self.parts.path(NodeId::new(id))).collect();
             names.hash(&mut hasher);
         }

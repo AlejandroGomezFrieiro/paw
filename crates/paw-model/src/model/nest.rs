@@ -455,9 +455,16 @@ impl Project {
     /// The nests the song plays: those its clips place, and those their
     /// clips place, all the way down.
     pub fn nests_in_use(&self) -> BTreeSet<NestId> {
+        self.nests_from(&BTreeSet::new())
+    }
+
+    /// [`Project::nests_in_use`] with the nests `more` and those that they
+    /// play. An id of `more` that the project does not have gives nothing.
+    pub fn nests_from(&self, more: &BTreeSet<NestId>) -> BTreeSet<NestId> {
         let held = self.nests_held();
         let mut used = BTreeSet::new();
-        let mut stack: Vec<NestId> = held.get(&None).into_iter().flatten().copied().collect();
+        let more = more.iter().filter(|nest| self.nests.contains_key(nest));
+        let mut stack: Vec<NestId> = held.get(&None).into_iter().flatten().chain(more).copied().collect();
         while let Some(id) = stack.pop() {
             if used.insert(id) {
                 stack.extend(held.get(&Some(id)).into_iter().flatten().copied());

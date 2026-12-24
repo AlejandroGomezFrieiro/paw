@@ -242,7 +242,7 @@ impl super::Session {
         };
         let dir = crate::session::folder::dir_of(&file);
         let left_out = self.left_out_at(&dir, self.doc.undo.history.current());
-        let broken = if left_out.is_empty() { folder::BrokenPart::Refuse } else { folder::BrokenPart::LeaveOut };
+        let broken = if left_out.misses_parts() { folder::BrokenPart::LeaveOut } else { folder::BrokenPart::Refuse };
         let read = folder::read_with(&super::project_files::DiskFiles, &self.places.home, &dir, &file, broken)?;
         if let Some(part) = read.left_out.list.iter().find(|part| left_out.list.iter().all(|known| known.folder != part.folder)) {
             bail!("{}", part.error);
