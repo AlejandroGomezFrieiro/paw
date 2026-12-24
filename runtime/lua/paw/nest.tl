@@ -889,19 +889,29 @@ function M.notes(c: types.Clip, limit?: integer): {types.Note}
   local offset, length = c.offset or 0, c.length
   local only = stem_of(c)
   limit = limit or 2000
+  local inside: {types.Note} = {}
+  local beats: {number} = {}
   for _, t in ipairs(api.part_list({nest = c.nest})) do
     if not only or only == t then
-      for _, inner in ipairs(clip_list(t, offset, offset + length)) do
+      for _, inner in ipairs(clip_list(t, offset, math.huge)) do
         if inner.kind == "midi" and inner.note_count > 0 then
           local notes: {types.Note} = api.clip_notes(inner.id)
           for _, n in ipairs(notes) do
-            local at = inner.start + n.start - offset
-            if n.start < inner.length and at >= 0 and at < length and #out < limit then
-              out[#out + 1] = {start = at, length = n.length, pitch = n.pitch, velocity = n.velocity}
+            if n.start < inner.length then
+              inside[#inside + 1] = n
+              local at = inner.start + n.start
+              beats[#beats + 1], beats[#beats + 2] = at, at + n.length
             end
           end
         end
       end
+    end
+  end
+  beats = #beats > 0 and api.block_beats(c.id, beats, paw.scope.blocks()) or beats
+  for i, n in ipairs(inside) do
+    local at, finish = beats[2 * i - 1], beats[2 * i]
+    if at >= 0 and at < length and #out < limit then
+      out[#out + 1] = {start = at, length = finish - at, pitch = n.pitch, velocity = n.velocity}
     end
   end
   return out
@@ -916,7 +926,8 @@ function M.content_key(c: types.Clip): string
       sum = sum + (inner.stamp or 0) + inner.start * 7 + inner.length * 13
     end
   end
-  return string.format("nest|%d|%.17g|%.17g|%.17g", c.nest, c.offset or 0, c.length, sum)
+  local own = api.nest_get(c.nest).tempo.mode == "own" and events.stamp() or 0
+  return string.format("nest|%d|%.17g|%.17g|%.17g|%d", c.nest, c.offset or 0, c.length, sum, own)
 end
 
 --- What `K` says of a subproject's kind: ` (Drum pattern: 16 steps)`,
@@ -974,10 +985,19 @@ function M.describe(c: types.Clip): {string}
     meter = first.num .. "/" .. first.den
     bars = n.length / (first.num * 4 / first.den)
   else
-    local zero = c.start - (c.offset or 0)
-    local num, den = paw.time.signature_at(zero)
+    local path = util.shallow_copy(paw.scope.blocks())
+    path[#path + 1] = c.id
+    local own = paw.scope.nest_time(path)
+    local num, den: integer, integer
+    if own then
+      num, den = own:signature(0)
+      bars = own:bar_of(n.length - 1e-6) + 1
+    else
+      local zero = c.start - (c.offset or 0)
+      num, den = paw.time.signature_at(zero)
+      bars = paw.time.bar_of(zero + n.length - 1e-6) - paw.time.bar_of(zero) + 1
+    end
     meter = num .. "/" .. den .. " of the song"
-    bars = paw.time.bar_of(zero + n.length - 1e-6) - paw.time.bar_of(zero) + 1
   end
   local names: {string} = {}
   for i, id in ipairs(n.parts) do
@@ -1690,13 +1710,16 @@ end
 
 -- Its own time, and a block of its own ----------------------------------------------------
 
---- The song's tempo over a block `c` of the song, from the subproject's
---- beat 0, as a tempo of its own keeps it: the sound does not change
---- when it starts to keep it.
-local function song_tempo_over(c: types.Clip, length: number): {types.TempoChange}
-  local zero = c.start - (c.offset or 0)
-  local points: {types.TempoChange} = {{beat = 0, bpm = api.tempo_at(zero), ramp = false}}
-  for _, t in ipairs(api.tempo_points().tempos) do
+--- The tempo that a subproject plays at in its block `c`, from its beat 0,
+--- as a tempo of its own keeps it: the sound does not change when it
+--- starts to keep it. A block inside a subproject with its own tempo plays
+--- at that tempo, and each other block at the song's.
+local function tempo_in(c: types.Clip, length: number): {types.TempoChange}
+  local placed, path = pcall(api.block_path, c.id) as (boolean, {integer})
+  local own = placed and paw.scope.nest_time(path)
+  local zero = own and 0 or placed and api.nest_song_beat(path, 0) or c.start - (c.offset or 0)
+  local points: {types.TempoChange} = {{beat = 0, bpm = own and own:tempo(0) or api.tempo_at(zero), ramp = false}}
+  for _, t in ipairs((own and own:points() or api.tempo_points()).tempos) do
     if t.beat <= zero + 1e-9 then
       points[1].ramp = t.ramp
     elseif t.beat < zero + length - 1e-9 then
@@ -1732,7 +1755,7 @@ function M.set_time(nest: integer, how: string, bpm?: number): string
     points = {{beat = 0, bpm = bpm, ramp = false}}
   else
     local first = M.blocks(nest)[1]
-    points = first and song_tempo_over(first.clip, n.length) or {{beat = 0, bpm = api.tempo_at(0), ramp = false}}
+    points = first and tempo_in(first.clip, n.length) or {{beat = 0, bpm = api.tempo_at(0), ramp = false}}
   end
   api.nest_set(nest, {tempo = {mode = "own", points = points}} as types.Nest)
   return string.format(

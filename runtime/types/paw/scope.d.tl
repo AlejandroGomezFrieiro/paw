@@ -40,11 +40,15 @@ local record M
   children: function(s?: Scope): {Scope}
   breadcrumb: function(s?: Scope): string
   where: function(s?: Scope): string
+  steady: function<T>(fn: function(): T): T
+  blocks: function(s?: Scope): {integer}
   song_beat: function(beat: number, s?: Scope): number
   local_beat: function(song_beat: number, s?: Scope): number
   origin: function(): number
   nest_time: function(path: {integer}): types.NestTime
   own_time: function(): types.NestTime
+  through: function(path: {integer}, fn: function())
+  given_time: function(): types.WindowTime
   cursor_beat: function(win?: Window): number
   bar_offset: function(s?: Scope): integer
   local_bar: function(song_bar: integer): integer

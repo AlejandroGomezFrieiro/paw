@@ -15,6 +15,7 @@ use paw_scene::cells::{Cells, Rect, fit, text_width};
 use super::canvas::{Area, Canvas};
 use super::clip::Timed;
 use super::{BodyCells, HeadCells, Look, Sources, Timeline};
+use crate::model::nest::Pace;
 use crate::model::{Clip, ClipContent, Id, Nest, NestId, NestPlay, Part, Project};
 use crate::rows::InPlace;
 use crate::session::Session;
@@ -74,13 +75,14 @@ pub(super) fn return_name(project: &Project, part: &Part, nest: NestId, places: 
 
 /// What a block shows of its subproject, which no revision of its own row
 /// follows: the subproject, its parts, the places that the song plays it
-/// in, and the letter of its kind.
+/// in, the letter of its kind, and how its beats lie in the block.
 #[derive(Clone, Debug)]
 pub(super) struct Shown {
     nest: Arc<Nest>,
     parts: Vec<Arc<Part>>,
     places: usize,
     letter: Option<String>,
+    pace: Option<Pace>,
 }
 
 impl PartialEq for Shown {
@@ -92,6 +94,7 @@ impl PartialEq for Shown {
             && self.parts.iter().zip(&other.parts).all(|(a, b)| Arc::ptr_eq(a, b))
             && self.places == other.places
             && self.letter == other.letter
+            && self.pace == other.pace
     }
 }
 
@@ -104,7 +107,7 @@ fn letter<'a>(nest: &Nest, letters: &'a HashMap<String, String>) -> Option<&'a s
 
 /// What the block `clip` shows of its subproject, or none for a clip that
 /// is not a block or plays a subproject that is gone.
-pub(super) fn shown(project: &Project, clip: &Clip, timeline: &Timeline, sources: &Sources) -> Option<Shown> {
+pub(super) fn shown(project: &Project, clip: &Clip, start: f64, timeline: &Timeline, sources: &Sources) -> Option<Shown> {
     let ClipContent::Nest { nest, .. } = clip.content else { return None };
     let held = project.nest(nest)?;
     Some(Shown {
@@ -112,6 +115,7 @@ pub(super) fn shown(project: &Project, clip: &Clip, timeline: &Timeline, sources
         parts: project.place_parts(Some(nest)).cloned().collect(),
         places: sources.places.of(project, nest),
         letter: letter(held, timeline.letters).map(str::to_owned),
+        pace: pace(project, clip, start, timeline),
     })
 }
 
@@ -128,10 +132,17 @@ pub(super) fn block_label(project: &Project, nest: NestId, named: &str, timeline
     format!("{mark}{named}{}", sources.places.text(project, nest, look))
 }
 
-/// The notes that the block `clip` plays, from its start: those of each
-/// part of its subproject, or of the one part that it plays, at most
-/// `NOTES` (`paw.nest.notes`).
-pub(super) fn notes(project: &Project, clip: &Clip) -> Vec<Timed> {
+/// How the subproject of the block `clip` plays in it, for a block that
+/// the window of `timeline` shows start at its beat `start`.
+pub(super) fn pace(project: &Project, clip: &Clip, start: f64, timeline: &Timeline) -> Option<Pace> {
+    let at = timeline.time.clock(project).timing().song_beat(start);
+    Pace::of(project, clip, at, timeline.time.path.as_slice())
+}
+
+/// The notes that the block `clip` plays at `pace`, from its start: those
+/// of each part of its subproject, or of the one part that it plays, at
+/// most `NOTES` (`paw.nest.notes`).
+pub(super) fn notes(project: &Project, clip: &Clip, pace: &Pace) -> Vec<Timed> {
     let ClipContent::Nest { nest, offset, play } = &clip.content else { return Vec::new() };
     let only = match play {
         NestPlay::Part(part) => Some(*part),
@@ -139,12 +150,13 @@ pub(super) fn notes(project: &Project, clip: &Clip) -> Vec<Timed> {
     };
     let mut out = Vec::new();
     for part in project.place_parts(Some(*nest)).filter(|part| only.is_none_or(|only| only == part.id())) {
-        for inner in Session::clips_in(part, Some((*offset, offset + clip.length))) {
+        for inner in Session::clips_in(part, Some((*offset, pace.beat(clip.length)))) {
             let ClipContent::Midi { notes, .. } = &inner.content else { continue };
             for note in notes.iter() {
-                let at = inner.start + note.start - offset;
+                let from = inner.start + note.start;
+                let at = pace.after_start(from);
                 if note.start < inner.length && at >= 0.0 && at < clip.length && out.len() < NOTES {
-                    out.push(Timed { start: at, length: note.length, value: f64::from(note.pitch) });
+                    out.push(Timed { start: at, length: pace.after_start(from + note.length) - at, value: f64::from(note.pitch) });
                 }
             }
         }

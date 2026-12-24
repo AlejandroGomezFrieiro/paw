@@ -505,7 +505,7 @@ end
 
 local function draw_playhead(g, eng, layout, F, area)
   local t = api.transport_get()
-  local at = t.position - F.start
+  local at = paw.time.local_beat(t.position) - F.start
   local sys, x = at_beat(eng, at)
   if not sys or at < 0 then return end
   local st = eng.style
@@ -525,7 +525,7 @@ local function playhead_mark(eng, layout, F, area, w, h)
   local st = eng.style
   local dy = area.top - gui.scroll
   local dx = view.galley and -gui.hscroll or 0
-  local segments = {}
+  local segments, song = {}, paw.time.song_beat
   for _, sys in ipairs(eng.systems) do
     local top = max(area.top, engrave.y_of(st, sys, 1, 8) - 2 * st.sp + dy)
     local bottom = min(area.bottom, engrave.y_of(st, sys, #layout.staves, 0) + 2 * st.sp + dy)
@@ -542,7 +542,8 @@ local function playhead_mark(eng, layout, F, area, w, h)
         for i = 1, #points - 1 do
           local a, b = points[i], points[i + 1]
           if b[1] > a[1] + EPS then
-            segments[#segments + 1] = { F.start + a[1], F.start + b[1], a[2] + dx, b[2] + dx, top, bottom }
+            local from, to = song(F.start + a[1]), song(F.start + b[1])
+            segments[#segments + 1] = { from, to, a[2] + dx, b[2] + dx, top, bottom }
           end
         end
       end

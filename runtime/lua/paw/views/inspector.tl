@@ -539,7 +539,7 @@ local bound: {integer: {integer: {string: Bound}}} = {}
 --- lane moves it.
 local function shown_value(p: types.ParamInfo, value: number, lane: integer): number, string
   if lane then
-    local ok, v = pcall(api.lane_value_at, lane, api.transport_get().position) as (boolean, number)
+    local ok, v = pcall(api.lane_value_now, lane) as (boolean, number)
     if ok and v then
       value = v
     end

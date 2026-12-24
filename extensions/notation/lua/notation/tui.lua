@@ -463,7 +463,7 @@ function view:render(buf, ctx)
   local staff_style, bar_style = "Faint", "Dim"
   local geometry = { systems = {}, margin = margin, staff_rows = staff_rows, staves = layout.staves, dense = dense }
   self.geometry = geometry
-  local t = api.transport_get()
+  local playhead = paw.time.local_beat(api.transport_get().position) - F.start
   local chosen = ctx.focused and paw.selection.get()
   local regions = {}
   for i, member in ipairs(chosen and chosen.members or {}) do
@@ -999,8 +999,8 @@ function view:render(buf, ctx)
         top = top,
       })
 
-      if t.position >= F.start + m.start - EPS and t.position < F.start + m.start + m.length - EPS then
-        local px = xt(t.position - F.start)
+      if playhead >= m.start - EPS and playhead < m.start + m.length - EPS then
+        local px = xt(playhead)
         buf:fill(px, y0, 1, y1 - y0 + 1, nil, "Playhead")
       end
     end

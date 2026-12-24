@@ -517,7 +517,7 @@ function view:follow_beat()
   local clip = self:clip()
   local t = api.transport_get()
   if clip and t.playing then
-    local at = t.position - clip.start
+    local at = paw.time.local_beat(t.position) - clip.start
     if at >= 0 and at < clip.length then return at end
   end
   return self.beat

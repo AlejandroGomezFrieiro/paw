@@ -1589,7 +1589,7 @@ local transport: M.Transport = {
   stop = function() paw.ui.poke(); api.transport_stop() end,
   --- Turn recording on and play. Each armed part records a take until the
   --- transport stops or `recording` is turned off.
-  record = function() paw.ui.poke(); api.transport_record() end,
+  record = function() paw.ui.poke(); api.record_through(paw.scope.blocks()); api.transport_record() end,
   --- Put the playhead at a beat. While the song is stopped, play starts
   --- from there until the cursor moves (`paw.opt.play_from`).
   seek = function(beats: number) api.transport_seek(beats); events.emit(playhead_placed) end,
@@ -1614,6 +1614,9 @@ setmetatable(
       elseif key == "tempo" then
         api.project_set({tempo = value as number})
       else
+        if key == "recording" and value then
+          api.record_through(paw.scope.blocks())
+        end
         transport_set(key, value)
       end
     end,

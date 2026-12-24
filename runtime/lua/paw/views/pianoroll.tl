@@ -1895,17 +1895,20 @@ end
 
 --- The playhead is a thin line on the beat's left edge, under the notes,
 --- with a cap on the ruler: one that starts where it stands is drawn
---- whole, from where it starts. A window moves it as the song plays.
+--- whole, from where it starts. A window moves it as the song plays, at
+--- the tempo of the roll where the playhead is now.
 local function draw_playhead(self: PianoRoll, buf: Buf, f: Frame, c: types.Clip)
   local g = f.geometry
   local t = api.transport_get()
   local song = paw.time.song_beat
-  local left = c.start + self.scroll
+  local here = paw.time.local_beat(t.position)
+  local cells = g.axis:cells(here - c.start - self.scroll)
+  local per = g.axis:cells(1 / 64) / (song(here + 1 / 64) - t.position)
   local playhead: PlayheadMark = {
     at = t.position,
     recording = t.recording or nil,
-    from = song(left),
-    per = g.zoom / (song(left + 1) - song(left)),
+    from = t.position - cells / per,
+    per = per,
     lo = song(c.start + f.lo),
     hi = song(c.start + f.hi),
     bind = "position",

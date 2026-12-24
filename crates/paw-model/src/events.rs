@@ -202,8 +202,9 @@ pub struct Lost {
 
 /// A pass of automation that ended: the part, the control (`volume`,
 /// `pan`, `mute`, or the name of the lane), the mode that wrote it
-/// (`touch`, `latch` or `write`), the beats of its first and last point,
-/// and the count of points that it wrote.
+/// (`touch`, `latch` or `write`), the beats of its first and last point in
+/// the time of the part, the count of points that it wrote, and the blocks
+/// that place the part in the song (empty for a part of the song).
 #[derive(Debug, Clone, Serialize)]
 pub struct AutomationPass {
     pub part: Id,
@@ -212,6 +213,7 @@ pub struct AutomationPass {
     pub from: f64,
     pub to: f64,
     pub points: u32,
+    pub path: Vec<Id>,
 }
 
 /// The audio device that went away, why, whether a take was being

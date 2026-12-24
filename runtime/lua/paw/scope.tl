@@ -726,11 +726,62 @@ function M.where(s?: Scope): string
   return #names == 0 and "Song" or table.concat(names, " › ")
 end
 
+--- What is read of the time of a scope: the blocks that its subprojects
+--- were entered through, from the song inwards (empty in the song), and,
+--- once asked for, its own time and the song's beat of its beat 0.
+local record Time
+  path: {integer}
+  asked: boolean
+  own: types.NestTime
+  origin: number
+end
+
+--- The times that `M.steady` read, by scope, or nil outside of it.
+local steady: {Scope: Time}
+--- The time that `M.through` counts in, or nil.
+local given: Time
+
+--- The time of a scope (the current one by default).
+local function time_of(s?: Scope): Time
+  if given and not s then
+    return given
+  end
+  local scope = resolve(s)
+  if not scope then
+    return {path = {}}
+  end
+  local t = steady and steady[scope]
+  if not t then
+    local nest = M.nest(scope)
+    t = {path = nest and api.scope_path(levels_of(nest)) or {}}
+    if steady then
+      steady[scope] = t
+    end
+  end
+  return t
+end
+
+--- What `fn` gives. It only reads the project, as a draw does, so the time
+--- of each scope is read once for all of it.
+function M.steady<T>(fn: function(): T): T
+  local was = steady
+  steady = was or {}
+  local ok, out = pcall(fn) as (boolean, T)
+  steady = was
+  if not ok then
+    error(out, 0)
+  end
+  return out
+end
+
+local function path_of(s?: Scope): {integer}
+  return time_of(s).path
+end
+
 --- The blocks that the subprojects of a scope (the current one by default)
 --- were entered through, from the song inwards: empty in the song.
-local function path_of(s?: Scope): {integer}
-  local nest = M.nest(s)
-  return nest and api.scope_path(levels_of(nest)) or {}
+function M.blocks(s?: Scope): {integer}
+  return path_of(s)
 end
 
 --- The song's beat of a beat of a scope (the current one by default), by
@@ -757,11 +808,11 @@ function M.origin(): number
   if not (u.drawing_win or u.tabs[u.tab]) then
     return 0
   end
-  local s = shown(window_of())
-  if not s then
-    return 0
+  local t = time_of()
+  if not t.origin then
+    t.origin = #t.path > 0 and api.nest_song_beat(t.path, 0) or 0
   end
-  return M.song_beat(0, s)
+  return t.origin
 end
 
 -- The own time of a subproject: a table for each path of blocks, whose methods
@@ -854,8 +905,31 @@ function M.own_time(): types.NestTime
   if not (u.drawing_win or u.tabs[u.tab]) then
     return nil
   end
-  local s = shown(window_of())
-  return s and M.nest_time(path_of(s)) or nil
+  local t = time_of()
+  if not t.asked then
+    t.asked, t.own = true, #t.path > 0 and M.nest_time(t.path) or nil
+  end
+  return t.own
+end
+
+--- Call `fn` with the time of the subproject at the end of `path` (blocks
+--- from the song inwards, empty for the song) as the time of the window,
+--- whatever the window shows. An edit of a part that the window may not
+--- show, such as a take that ends, counts in the time of the part.
+function M.through(path: {integer}, fn: function())
+  local was = given
+  given = {path = path}
+  local ok, err = pcall(fn) as (boolean, string)
+  given = was
+  if not ok then
+    error(err, 0)
+  end
+end
+
+--- The time that `M.through` gives now, as the kernel's edits take it, or
+--- nil.
+function M.given_time(): types.WindowTime
+  return given and {path = given.path, origin = M.origin(), folds = false} or nil
 end
 
 --- A function of the window's time (`paw.time`), called as if `win` were

@@ -190,6 +190,9 @@ the performance to the timeline:
   of that clip on the timeline of the part. The copy goes from the
   boundary where the clip started to the boundary where it stopped.
 - Each stretch where the part was stopped becomes empty on its timeline.
+- A slot plays in beats of the song. In a part of a subproject with its own
+  tempo, the copy has beats of the subproject, so that it plays at the same
+  time as the slot did.
 - The capture is one undo step.
 
 ### Commands

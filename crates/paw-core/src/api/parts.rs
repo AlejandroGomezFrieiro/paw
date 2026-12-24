@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use anyhow::Context;
 
+use crate::model::nest::Pace;
 use crate::model::{Id, NestId};
 use paw_model::attr_map::SentNote;
 use paw_types::EventKind;
@@ -307,6 +308,18 @@ functions! {
         let session = sh.session.borrow();
         let timing = crate::model::freeze::inner_timing(&session.doc.project, &path).lua()?;
         Ok(timing.map_or(beat, |t| t.nest_beat(beat)))
+    }
+    /// The beats after the start of block `clip` at which the beats
+    /// `beats` of its subproject play, by the tempos on the way. `path` has
+    /// the blocks that the window was entered through (a `scope_path`).
+    fn block_beats(_, sh, clip: Id, beats: Vec<f64>, path: Option<Vec<Id>>) -> Vec<f64> {
+        let session = sh.session.borrow();
+        let project = &session.doc.project;
+        let block = project.need_clip(clip).lua()?;
+        let path = path.unwrap_or_default();
+        let timing = crate::model::freeze::inner_timing(project, &path).lua()?;
+        let pace = Pace::of(project, block, timing.map_or(block.start, |t| t.song_beat(block.start)), &path);
+        Ok(beats.into_iter().map(|beat| pace.as_ref().map_or(beat, |pace| pace.after_start(beat))).collect())
     }
     /// Save a view as a subproject, as one undo step: the clips of
     /// `parts` from `from` to `to` (beats of their place) move into a

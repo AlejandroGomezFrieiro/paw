@@ -105,6 +105,7 @@ local record kernel
       from: number
       to: number
       points: integer
+      path: {integer}
    end
 
    record AudioLost is Payload

@@ -100,6 +100,25 @@ functions! {
             None => sh.session.borrow_mut().live(part, EventKind::AllNotesOff).lua(),
         }
     }
+    /// The blocks (a `scope_path`) that the window which starts a record
+    /// was entered through. The next takes of a part of a subproject have
+    /// the beats of the subproject in these blocks, or else in the block
+    /// that plays the part where the take begins. `paw.transport.record`
+    /// gives the blocks of the current window. Nothing changes while a take
+    /// records.
+    fn record_through(_, sh, blocks: Vec<Id>) -> () {
+        sh.session.borrow_mut().record_through(blocks);
+        Ok(())
+    }
+    /// The blocks that place the takes of a part in the song, as
+    /// `record_through` gave them: those of the take that records, or of
+    /// the last one. Empty for a part of the song.
+    fn take_path(_, sh, part: Id) -> Vec<Id> { Ok(sh.session.borrow().take_path(part).to_vec()) }
+    /// The blocks that place a part of a subproject in the song at the
+    /// beat `beat` of the song, from the song inwards: those of the block
+    /// that plays there, or else of the nearest one. While a take records,
+    /// the blocks of the take win. Empty for a part of the song.
+    fn part_path(_, sh, part: Id, beat: f64) -> Vec<Id> { Ok(sh.session.borrow().place_of(part, beat).path) }
     /// Record on the armed parts.
     fn transport_record(_, sh) -> () { sh.session.borrow_mut().record().lua() }
     /// Make the next take go wrong on one part, as a disk that falls behind

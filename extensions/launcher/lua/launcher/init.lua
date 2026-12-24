@@ -378,34 +378,39 @@ function M.boundary(beat, q)
   return math.min(start + steps * unit, api.tempo_bar_start(bar + 1))
 end
 
+--- The song's beat of a beat of a part that the blocks `path` place in the
+--- song (`paw.api.take_path`): none for a part of the song.
+local function in_song(path, beat) return #path > 0 and api.nest_song_beat(path, beat) or beat end
+
 --- The part of a recorded clip from `from` to `to`, as options for a clip
---- in a slot.
-local function piece(c, from, to)
+--- in a slot. A slot plays in the beats of the song, and so are `from` and
+--- `to`; the clip is in the beats of its part.
+local function piece(c, from, to, path)
   local opts = { name = "rec " .. c.name, length = to - from }
   if c.kind == "midi" then
     opts.notes, opts.controls = {}, {}
     for _, n in ipairs(api.clip_notes(c.id)) do
-      local at = c.start + n.start
+      local at = in_song(path, c.start + n.start)
       if at >= from - 1e-9 and at < to - 1e-9 then
         opts.notes[#opts.notes + 1] = {
           pitch = n.pitch,
           velocity = n.velocity,
           start = at - from,
-          length = math.min(n.length, to - at),
+          length = math.min(in_song(path, c.start + n.start + n.length), to) - at,
           lyric = n.lyric,
           meta = n.meta,
         }
       end
     end
     for _, m in ipairs(c.control_count > 0 and api.clip_controls(c.id) or {}) do
-      local at = c.start + m.start
+      local at = in_song(path, c.start + m.start)
       if at >= from - 1e-9 and at < to - 1e-9 then
         opts.controls[#opts.controls + 1] = paw.util.merge(m, { start = at - from })
       end
     end
   else
     opts.file, opts.gain = c.file, c.gain
-    opts.offset = c.offset + paw.time.seconds(from - c.start, c.start)
+    opts.offset = c.offset + api.tempo_seconds(from) - api.tempo_seconds(in_song(path, c.start))
   end
   return opts
 end
@@ -431,10 +436,12 @@ local function take_into_slot(r)
   if M.recording == r then finish_recording() end
   local stopped_at = r.stopped_at
   local made
+  local path = api.take_path(r.part)
   for _, c in ipairs(api.clip_list(r.part)) do
     if not r.before[c.id] then
-      if not made and c.start <= r.from + 1e-9 and c.start + c.length > r.from then
-        made = M.add(r.part, r.row, piece(c, r.from, r.to))
+      local start, stop = in_song(path, c.start), in_song(path, c.start + c.length)
+      if not made and start <= r.from + 1e-9 and stop > r.from then
+        made = M.add(r.part, r.row, piece(c, r.from, r.to, path))
       end
       api.clip_remove(c.id)
     end
@@ -473,11 +480,16 @@ function M.record(part, row, bars)
     paw.transport.record()
   end
   local from = M.boundary(paw.transport.position)
+  local to, place
+  -- A slot counts in the bars of the song, also with a subproject in front.
+  paw.scope.through({}, function()
+    to, place = from + (bars or 1) * paw.time.bar(from), paw.time.format(from)
+  end)
   M.recording = {
     part = part,
     row = row,
     from = from,
-    to = from + (bars or 1) * paw.time.bar(from),
+    to = to,
     before = before,
     punch = punch,
     take = api.transport_get().take,
@@ -494,7 +506,7 @@ function M.record(part, row, bars)
     local current = M.recording
     if current and (not paw.transport.playing or paw.transport.position >= current.to) then finish_recording() end
   end)
-  paw.notify("recording into slot " .. (row + 1) .. " from beat " .. paw.time.format(from))
+  paw.notify("recording into slot " .. (row + 1) .. " from beat " .. place)
   api.ui_redraw()
 end
 
@@ -520,7 +532,8 @@ local function note(s, position)
   if s.clip or s.stopped then
     -- How far into its loop the clip was where it began (a legato launch).
     local phase = s.clip and s.length and ((s.phase or 0) - (position - s.since)) % s.length or 0
-    local entry = { kind = s.clip and "clip" or "stop", clip = s.clip, from = s.since, phase = phase, key = key }
+    local path = api.part_path(s.part, s.since)
+    local entry = { kind = s.clip and "clip" or "stop", clip = s.clip, from = s.since, phase = phase, key = key, path = path }
     log[#log + 1] = { part = s.part, entry = entry }
     last[s.part] = entry
   else
@@ -536,7 +549,9 @@ local function poll()
   end
 end
 
---- Write what was captured into the timeline.
+--- Write what was captured into the timeline. A slot counts in the beats
+--- of the song, and the timeline of a part of a subproject in the beats of
+--- the subproject.
 local function write(position)
   for part, entry in pairs(last) do
     if entry.kind and not entry.to then entry.to = position end
@@ -546,7 +561,9 @@ local function write(position)
   for _, item in ipairs(log) do
     local e, part = item.entry, item.part
     if e.to and e.to - e.from > 1e-9 and pcall(api.part_get, part) then
-      paw.edit.arrange.clear(part, e.from, e.to)
+      local function here(beat) return #e.path > 0 and api.nest_beat(e.path, beat) or beat end
+      local from, to = here(e.from), here(e.to)
+      paw.scope.through(e.path, function() paw.edit.arrange.clear(part, from, to) end)
       local ok, clip = pcall(api.clip_get, e.clip)
       if e.kind == "clip" and ok then
         local snap = paw.clip(clip.id):snapshot()
@@ -555,17 +572,16 @@ local function write(position)
           snap.meta.launcher = nil
           if next(snap.meta) == nil then snap.meta = nil end
         end
-        snap.start, snap.length = e.from, e.to - e.from
-        snap.loop, snap.loop_length, snap.loop_start = true, clip.length, 0
-        if clip.kind == "midi" and e.phase > 1e-9 then
-          -- Begun partway through its loop: the loop starts that much before the clip.
-          snap.loop_start = -e.phase
-          for _, n in ipairs(snap.notes or {}) do
-            n.start = n.start - e.phase
-          end
-          for _, c in ipairs(snap.controls or {}) do
-            c.start = c.start - e.phase
-          end
+        local loop = here(e.from + clip.length) - from
+        local pace, phase = loop / clip.length, clip.kind == "midi" and e.phase > 1e-9 and e.phase or 0
+        snap.start, snap.length = from, to - from
+        -- Begun partway through its loop: the loop starts that much before the clip.
+        snap.loop, snap.loop_length, snap.loop_start = true, loop, -phase * pace
+        for _, n in ipairs(snap.notes or {}) do
+          n.start, n.length = (n.start - phase) * pace, n.length * pace
+        end
+        for _, c in ipairs(snap.controls or {}) do
+          c.start = (c.start - phase) * pace
         end
         paw.restore_clip(snap, part)
       end

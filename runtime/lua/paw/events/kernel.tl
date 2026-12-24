@@ -146,8 +146,9 @@ local record kernel
 
    --- A pass of automation that ended: the part, the control (`volume`,
    --- `pan`, `mute`, or the name of the lane), the mode that wrote it
-   --- (`touch`, `latch` or `write`), the beats of its first and last point,
-   --- and the count of points that it wrote.
+   --- (`touch`, `latch` or `write`), the beats of its first and last point in
+   --- the time of the part, the count of points that it wrote, and the blocks
+   --- that place the part in the song (empty for a part of the song).
    record AutomationPass is Payload
       part: integer
       control: string
@@ -155,6 +156,7 @@ local record kernel
       from: number
       to: number
       points: integer
+      path: {integer}
    end
 
    --- The audio device that went away, why, whether a take was being

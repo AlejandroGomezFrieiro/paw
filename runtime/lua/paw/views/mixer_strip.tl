@@ -288,15 +288,10 @@ local function shown_values(t: Part): Shown
   if t.automation == "off" then
     return shown
   end
-  local beat: number
   for _, lane in ipairs(api.lane_list(t.id)) do
     local target = lane.target as string
     if lane.enabled and (target == "volume" or target == "pan") then
-      if not beat then
-        local _, at = api.transport_playhead()
-        beat = at
-      end
-      local value = api.lane_value_at(lane.id, beat)
+      local value = api.lane_value_now(lane.id)
       if value and target == "volume" and not shown.driven then
         shown.volume, shown.driven = value, true
       elseif value and target == "pan" then

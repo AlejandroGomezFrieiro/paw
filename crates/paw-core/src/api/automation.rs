@@ -48,6 +48,10 @@ functions! {
     }
     /// The value of a lane at a beat, nil for a lane with no points.
     fn lane_value_at(_, sh, id: Id, beat: f64) -> Option<f64> { sh.session.borrow().doc.lane_value_at(id, beat).lua() }
+    /// The value that a lane gives where the song is now, nil for a lane
+    /// with no points. A lane of a subproject gives the one of the block
+    /// that plays there (`part_path`).
+    fn lane_value_now(_, sh, id: Id) -> Option<f64> { sh.session.borrow().lane_value_now(id).lua() }
     /// The shapes of the stretches that are not straight, `{ beat, shape, tension }`
     /// each by the beat of the point they leave: "hold" or "smooth".
     fn lane_shapes(_, sh, id: Id) -> &[Segment] = sh.session.borrow().doc.lane_shapes(id).lua();

@@ -267,6 +267,41 @@ test("launcher: a captured performance is written into the timeline on its bound
   eq(#api.clip_list(t.id), 0, "one undo takes the capture away")
 end)
 
+test("launcher: a slot of a part of a subproject records and is captured at the moments of the song", function()
+  start()
+  local blocks = dofile("tests/tools/nest_song.lua")(T).song({
+    nests = { { start = 16, tempo = { { 0, 60 } } } },
+    engine = { test_input = { frequency = 440, level = -12, channels = 2 } },
+  })
+  T.after(function() api.engine_restart({}) end)
+  T.after(function() paw.transport.seek(0) end)
+  paw.scope.enter(paw.scope.of_clip(blocks[1]))
+  local part = paw.cursor.part()
+  part.input = "1/2"
+  paw.transport.seek(18)
+  launcher.record(part.id, 0)
+  eq({ launcher.recording.from, launcher.recording.to }, { 20, 24 }, "the next bar of the song")
+  T.advance_until(function() return launcher.clip(part.id, 0) ~= nil end, "the bar to be recorded", 30000)
+  T.stop()
+  near(launcher.clip(part.id, 0).length, 4, 1e-9, "a bar of the song")
+  eq(#api.clip_list(part.id), 0, "and the take left the timeline")
+  api.clip_remove(launcher.clip(part.id, 0).id)
+  part:add_device("synth", { attack = 0.001, release = 0.01 })
+  launcher.add(part.id, 0, { length = 4, notes = { { pitch = 57, start = 1, length = 1 } } })
+  paw.transport.seek(18)
+  launcher.capture(true)
+  paw.transport.play()
+  T.until_beat(18.2)
+  launcher.launch(part.id, 0)
+  T.until_beat(26)
+  T.stop()
+  launcher.capture(false)
+  local written = api.clip_list(part.id)[1]
+  near(written.start, 2, 1e-6, "beat 20 of the song")
+  near(written.loop_length, 2, 1e-6, "4 beats of the song")
+  near(api.clip_notes(written.id)[1].start, 0.5, 1e-6, "the note, in the beats of the subproject")
+end)
+
 -- Recording into a slot --------------------------------------------------------
 
 test("launcher: recording into an empty slot keeps a bar from the boundary and plays it on in step", function()

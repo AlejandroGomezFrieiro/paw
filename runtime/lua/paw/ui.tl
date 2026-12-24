@@ -855,7 +855,10 @@ local function draw(view: View, buf: Buf, ctx: RenderContext)
   if M.screen then paw.roles.begin(view.name, ctx and ctx.win and ctx.win.id) end
   -- A view with instances draws with the instance of its window as `self`.
   local own = ctx and ctx.win and L.instance_of(ctx.win as Node)
-  draw_view(own and own as View or view, buf, ctx)
+  paw.scope.steady(function(): boolean
+    draw_view(own and own as View or view, buf, ctx)
+    return true
+  end)
   paw.roles.finish()
   M.drawing_win = nil
   if M.rects.surfaces then api.grid_surfaces_seal() end
@@ -1581,7 +1584,10 @@ function M.moved(): boolean
   L.bind(w.ctx.win as Node)
   local own = L.instance_of(w.ctx.win as Node)
   view_state.frame_start()
-  local ok, done = pcall(w.view.moved, own and own as View or w.view, w.area, w.ctx) as (boolean, boolean | string)
+  local ok, done = pcall(
+    paw.scope.steady,
+    function(): boolean return w.view.moved(own and own as View or w.view, w.area, w.ctx) end
+  ) as (boolean, boolean | string)
   view_state.frame_end()
   M.drawing_win, M.screen = nil, false
   if not ok then error(done, 0) end

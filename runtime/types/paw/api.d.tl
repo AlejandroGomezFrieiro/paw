@@ -47,6 +47,7 @@ local record api
    beat_columns_limits: function(): number, number, number
    beat_columns_set: function(per_beat: number): number, integer, integer
    block_beat: function(path: {integer}, beat: number): number
+   block_beats: function(clip: integer, beats: {number}, path?: {integer}): {number}
    block_path: function(clip: integer, through?: {integer}): {integer}
    block_song_beat: function(path: {integer}, beat: number): number
    blocks: function(device?: integer): integer
@@ -364,6 +365,7 @@ local record api
    lane_shapes: function(id: integer): {types.LaneSegment}
    lane_states: function(id: integer): {types.LaneState}
    lane_value_at: function(id: integer, beat: number): number
+   lane_value_now: function(id: integer): number
    lang_tool: function(request: types.LangRequest): types.LangAnswer, string
    limit_deadline: function(): number
    limit_hook: function(func: function())
@@ -521,6 +523,7 @@ local record api
    part_list: function(opts?: types.PartListOptions): {integer}
    part_meter: function(id: integer): number, number
    part_move: function(id: integer, index: integer)
+   part_path: function(part: integer, beat: number): {integer}
    part_peak: function(id: integer): number, number
    part_remove: function(id: integer)
    part_restore: function(snap: types.PartSnapshot, index?: integer, nest?: integer): integer, {string}
@@ -621,6 +624,7 @@ local record api
    read_dir: function(path: string, prefix?: string, metadata?: boolean): {types.DirEntry}
    real_ms: function(): number
    record_faults: function(faults: types.RecordFaults)
+   record_through: function(blocks: {integer})
    redo: function(): boolean
    register_all: function(): {string: types.Meta}
    register_get: function(name?: string): types.Meta
@@ -731,6 +735,7 @@ local record api
    surface_select: function(window: integer, ids: {integer})
    surface_set: function(view: string, surface: types.Surface)
    tabrow_set: function(row: types.TabRowIn)
+   take_path: function(part: integer): {integer}
    take_peaks: function(id: integer, index: integer, n: integer, from?: number, to?: number, time?: types.WindowTime): {types.Peak}
    taken_said: function(verb: string, value: types.Meta): string
    tempo_at: function(beat: number): number

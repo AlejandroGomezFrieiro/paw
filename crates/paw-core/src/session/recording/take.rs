@@ -14,6 +14,7 @@ use paw_engine::record::{self, MidiCapture, TakeShared};
 use paw_types::{EventKind, TempoMap};
 use rtrb::Consumer;
 
+use crate::model::nest::Place;
 use crate::model::{Control, Id, LaneId, Note, NoteAttr, Velocity};
 use crate::session::files_watch::OwnFile;
 
@@ -33,6 +34,11 @@ pub(in crate::session) struct Recorder {
     offset: f64,
     /// What a test makes go wrong in the next take.
     faults: Option<TakeFaults>,
+    /// The blocks that the window which started the record was entered
+    /// through: the takes of a part of a subproject go into these.
+    through: Vec<Id>,
+    /// The blocks that place each part of the last take in the song.
+    paths: HashMap<Id, Vec<Id>>,
 }
 
 /// What a test makes go wrong in a take, on the lane of one part: frames
@@ -52,8 +58,26 @@ impl Recorder {
         self.takes
     }
 
+    /// The blocks that the window which started the record was entered
+    /// through.
+    pub(in crate::session) fn through(&self) -> &[Id] {
+        &self.through
+    }
+
+    /// The blocks that place `part` in the song for the last take: none for
+    /// a part of the song.
+    pub(in crate::session) fn path(&self, part: Id) -> &[Id] {
+        self.paths.get(&part).map_or(&[], Vec::as_slice)
+    }
+
+    /// Take the blocks `through` for the takes from now on.
+    pub(in crate::session) fn enter(&mut self, through: Vec<Id>) {
+        self.through = through;
+    }
+
     /// Record into `take` from now.
     pub(super) fn start(&mut self, take: Take) {
+        self.paths = take.places.iter().map(|(&part, place)| (part, place.path.clone())).collect();
         self.take = Some(take);
     }
 
@@ -206,6 +230,10 @@ pub(super) struct Take {
     /// How far behind the song what it records is, read when it began, so
     /// that a device added while it records does not move all of it.
     behind: Behind,
+    /// Where each armed part of a subproject is in the song, read when the
+    /// take began: an edit of a block, or a window that leaves the
+    /// subproject, does not move the take.
+    places: HashMap<Id, Place>,
 }
 
 /// Seconds by which what is recorded is behind the song it was played to:
@@ -263,11 +291,12 @@ pub(super) struct TakeStart {
     pub(super) punch: Option<(f64, f64)>,
     pub(super) wraps: Consumer<u64>,
     pub(super) behind: Behind,
+    pub(super) places: HashMap<Id, Place>,
 }
 
 impl Take {
     pub(super) fn new(start: TakeStart) -> Self {
-        let TakeStart { number, shared, audio, midi, midi_lanes, looped, punch, wraps, behind } = start;
+        let TakeStart { number, shared, audio, midi, midi_lanes, looped, punch, wraps, behind, places } = start;
         Self {
             number,
             shared,
@@ -282,6 +311,7 @@ impl Take {
             wraps,
             wrapped: Vec::new(),
             behind,
+            places,
         }
     }
 
@@ -304,6 +334,11 @@ impl Take {
     /// How far behind the song what the take records is, read when it began.
     pub(super) fn behind(&self) -> Behind {
         self.behind
+    }
+
+    /// Where `part` is in the song, when it is a part of a subproject.
+    pub(super) fn place(&self, part: Id) -> Option<&Place> {
+        self.places.get(&part)
     }
 
     /// The files of the take's armed audio lanes.
@@ -517,6 +552,7 @@ mod tests {
             wraps: wraps_rx,
             wrapped: Vec::new(),
             behind: Behind::default(),
+            places: HashMap::new(),
         };
         Captured { take, midi, wraps }
     }

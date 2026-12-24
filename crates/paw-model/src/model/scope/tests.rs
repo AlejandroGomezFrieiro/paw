@@ -60,3 +60,23 @@ fn a_scope_shows_the_parts_of_its_place_that_each_level_inside_holds() {
         assert_eq!(parts_of(&levels, &project), want, "{what}");
     }
 }
+
+/// Verse (10) plays in the block 2 of the song at beat 0. Its part Keys
+/// (12) plays Fill (20) in the block 5.
+#[test]
+fn a_subproject_entered_directly_is_inside_the_first_block_that_plays_the_one_around_it() {
+    use crate::model::nest::fixtures::{add_nest, nest_clip, song};
+    let mut project = song(10);
+    add_nest(&mut project, 10, "Verse", vec![nest_clip(5, 20, 4.0, serde_json::json!("master"))]);
+    add_nest(&mut project, 20, "Fill", Vec::new());
+    let entered = |nest, clip| ScopeLevel { clip: Some(clip), ..level(ScopeKind::Nest, nest) };
+    let rows: [(&str, Levels, &[Id]); 4] = [
+        ("the song", vec![], &[]),
+        ("each level", vec![entered(10, 2), entered(20, 5)], &[2, 5]),
+        ("directly", vec![entered(20, 5)], &[2, 5]),
+        ("through a block of another subproject", vec![entered(20, 2)], &[]),
+    ];
+    for (what, levels, want) in rows {
+        assert_eq!(path_of(&levels, &project), want, "{what}");
+    }
+}

@@ -39,11 +39,13 @@ use super::{Clip, ClipContent, Control, Id, Lane, Markings, Note, Notes, Project
 mod adopt;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;
+mod place;
 mod placed;
 mod standalone;
 mod time;
 pub use standalone::Standalone;
 pub use time::{Timing, timed_lane};
+pub use place::{Pace, Place, Span};
 pub use placed::{Instance, Placed, passes};
 
 /// The most nests inside each other: a song clip places a nest at depth 1.

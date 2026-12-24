@@ -3,71 +3,8 @@ local api = paw.api
 local test, eq, keys = T.test, T.eq, T.keys
 local TPQ = paw.timegrid.TPQ
 
---- A tempo of its own from the points `{ beat, bpm }`, or nil to follow
---- the tempo of the song.
-local function own(points)
-  if not points then return nil end
-  local list = {}
-  for i, p in ipairs(points) do
-    list[i] = { beat = p[1], bpm = p[2], ramp = p.ramp or false }
-  end
-  return { mode = "own", points = list }
-end
-
---- A song at 120 bpm, with the tempo points `case.song`, and subprojects
---- one inside the other, each with one part. `case.nests` gives them from
---- the outside: `{ start = beat of the block, offset = beat of the
---- subproject there, tempo = points }`. The cursor is on the row of the
---- block in the song. Gives the blocks.
-local function song(case)
-  T.start({ engine = case.engine, setup = T.restore_layout })
-  for _, p in ipairs(case.song or {}) do
-    paw.tempo.set(p[1], p[2], { ramp = p.ramp })
-  end
-  local row = paw.add_part({ name = "Row" }).id
-  local blocks = {}
-  for i, n in ipairs(case.nests) do
-    local nest = api.nest_add({ name = "Sub " .. i, length = 32, tempo = own(n.tempo) })
-    blocks[i] = api.clip_add(row, { nest = nest, start = n.start, offset = n.offset })
-    api.clip_set(blocks[i], "length", 64)
-    row = api.part_add({ name = "Inner " .. i, nest = nest })
-  end
-  paw.flush()
-  paw.cursor.set_part(api.clip_get(blocks[1]).part)
-  return blocks
-end
-
-local cases = {
-  { name = "its own tempo", nests = { { start = 16, tempo = { { 0, 60 } } } }, at = { 32, 8 } },
-  {
-    name = "a tempo change inside",
-    nests = { { start = 16, tempo = { { 0, 60 }, { 8, 240 } } } },
-    at = { 34, 12 },
-  },
-  {
-    name = "a tempo change of the song over the block",
-    song = { { 24, 60 } },
-    nests = { { start = 16, tempo = { { 0, 60 } } } },
-    at = { 28, 8 },
-  },
-  { name = "a block from beat 4 on", nests = { { start = 16, offset = 4, tempo = { { 0, 60 } } } }, at = { 24, 8 } },
-  { name = "the song's tempo", song = { { 24, 60 } }, nests = { { start = 16, offset = 4 } }, at = { 28, 16 } },
-  {
-    name = "one that follows, inside one with its own tempo",
-    nests = { { start = 16, tempo = { { 0, 60 } } }, { start = 4 } },
-    at = { 28, 6, 2 },
-  },
-  {
-    name = "one with its own tempo, inside one that follows",
-    nests = { { start = 16 }, { start = 4, tempo = { { 0, 60 } } } },
-    at = { 24, 8, 2 },
-  },
-  {
-    name = "a tempo of its own in each",
-    nests = { { start = 16, tempo = { { 0, 60 } } }, { start = 4, tempo = { { 0, 30 } } } },
-    at = { 32, 8, 2 },
-  },
-}
+local nests = dofile("tests/tools/nest_song.lua")(T)
+local song, cases = nests.song, nests.cases
 
 for _, case in ipairs(cases) do
   test("znn and zw keep the cursor at its moment of the song: " .. case.name, function()
@@ -211,7 +148,7 @@ test("a cut in a block keeps the moment of the subproject that each piece plays"
 end)
 
 test("the piano roll of a clip in a subproject draws the playhead where the song plays the clip", function()
-  song({ nests = { { start = 16, tempo = { { 0, 60 } } } } })
+  song({ nests = { { start = 16, tempo = { { 0, 60 }, { 8, 240 } } } } })
   local part = api.part_list({ nest = api.nest_list()[1] })[1]
   api.clip_add(part, { start = 4, length = 8, notes = { { pitch = 60, start = 0, length = 1 } } })
   paw.flush()
@@ -223,8 +160,72 @@ test("the piano roll of a clip in a subproject draws the playhead where the song
   for _, kernel in ipairs({ true, false }) do
     roll.kernel_paints = kernel
     T.after(function() roll.kernel_paints = true end)
-    paw.transport.seek(28)
-    local ruler = api.ui_frame_snapshot(100, 30).text[2]
-    eq({ roll.kernel_declined, ruler:sub(1, 28) }, { nil, "        [2              ▼ " }, "at bar 2, beat 3")
+    for beat, column in pairs({ [28] = 24, [33] = 56 }) do
+      paw.transport.seek(beat)
+      local ruler = api.ui_frame_snapshot(100, 30).text[2]
+      eq({ ruler:sub(9, 10), api.str_width(ruler:match("^(.-)▼") or "") }, { "[2", column }, beat)
+      eq(roll.kernel_declined, nil, "the kernel draws it")
+    end
   end
+end)
+
+test("a subproject entered directly inside another one has its time in the song", function()
+  local blocks = song({ nests = { { start = 16, tempo = { { 0, 60 } } }, { start = 4 } } })
+  paw.scope.enter(paw.scope.of_clip(blocks[2]))
+  paw.cursor.set_beat(2)
+  eq(paw.time.song_beat(2), 28, "beat 6 of the outer one")
+  keys("zw")
+  eq(paw.cursor.tick, 28 * TPQ, "and zw goes there")
+end)
+
+test("the picture of a block has the notes where the block plays them", function()
+  local blocks = song({ nests = { { start = 16, offset = 4, tempo = { { 0, 60 }, { 8, 120 } } } } })
+  local part = api.part_list({ nest = api.nest_list()[1] })[1]
+  api.clip_add(part, {
+    start = 4,
+    length = 28,
+    notes = { { pitch = 60, start = 1, length = 1 }, { pitch = 64, start = 5, length = 1 }, { pitch = 67, start = 27, length = 1 } },
+  })
+  paw.flush()
+  local got = {}
+  for i, n in ipairs(paw.nest.notes(api.clip_get(blocks[1]))) do
+    got[i] = { n.start, n.length }
+  end
+  eq(got, { { 2, 2 }, { 9, 1 }, { 31, 1 } }, "2 beats of the song for each beat at 60, then 1")
+  local rows = {}
+  for i, kernel in ipairs({ true, false }) do
+    paw.ui.views:get("arrange").kernel_paints = kernel
+    T.after(function() paw.ui.views:get("arrange").kernel_paints = true end)
+    rows[i] = api.ui_frame_snapshot(140, 30).text
+  end
+  eq(rows[1], rows[2], "the kernel and Lua draw one picture")
+end)
+
+test("a tempo of its own that a subproject starts to keep is the tempo that it plays at", function()
+  local blocks = song({ song = { { 24, 90 } }, nests = { { start = 16, tempo = { { 0, 60 }, { 6, 80 } } }, { start = 4 } } })
+  local inner = api.clip_get(blocks[2]).nest
+  paw.scope.enter(paw.scope.of_clip(blocks[1]))
+  paw.scope.enter(paw.scope.of_clip(blocks[2]))
+  keys(":nest.time own<CR>")
+  local points = {}
+  for i, p in ipairs(api.nest_get(inner).tempo.points) do
+    points[i] = { p.beat, p.bpm }
+  end
+  eq(points, { { 0, 60 }, { 2, 80 } }, "the points of the subproject around it")
+end)
+
+test("a redraw reads the time of a subproject once for the views and once for the status line", function()
+  song({ nests = { { start = 16, tempo = { { 0, 60 } } } } })
+  paw.cursor.set_beat(32)
+  keys("znn")
+  T.screen()
+  local read, calls = api.scope_path, 0
+  api.scope_path = function(levels)
+    calls = calls + 1
+    return read(levels)
+  end
+  T.after(function() api.scope_path = read end)
+  paw.ui.redraw()
+  T.screen()
+  eq(calls, 2, "the path of blocks")
 end)

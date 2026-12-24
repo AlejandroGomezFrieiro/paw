@@ -230,6 +230,11 @@ impl Document {
         Ok(paw_types::automation::value_at(&lane.played_for(part.lane_target(id).as_ref()), beat))
     }
 
+    /// The part that holds the curve lane `id`.
+    pub fn lane_part(&self, id: Id) -> Result<Id> {
+        Ok(self.curve_lane_of(id)?.0.id())
+    }
+
     /// Lane `id`, and what its wire moves.
     pub(crate) fn lane_and_target(&self, id: Id) -> Result<(Lane, Option<Target>)> {
         let (part, lane) = self.curve_lane_of(id)?;

@@ -124,6 +124,19 @@ graphical window) lists all the inputs of a part:
     before. The last time round counts if it reached at least half of the
     loop.
   - With the loop off, a take is one clip.
+- **A take in a subproject.** The clips and the notes of a take are on the
+  beats of the [subproject](subprojects.md#time-inside-a-subproject) that
+  played when you recorded them. With a tempo of its own, the clip has the
+  length in beats of the subproject. A subproject that plays in more than
+  one place gets the take through the block that you entered, or else
+  through the block at the playhead or the nearest one. The place is fixed
+  when the take starts: you can leave the subproject or move its block
+  while it records. A clip cannot start before beat 0 of the subproject.
+  If the take started earlier, the clip starts at beat 0, and a message
+  says how many seconds it leaves out. The file has all of the sound. A
+  take that ended before beat 0 goes to beat 0 whole, and a message says
+  so. A take from after the end of the subproject is after that end, where
+  it makes no sound, and a message says so too.
 - **Audio recorded over a clip.** When you record audio over an audio clip
   on the same part, the new recording becomes the active take of that
   clip, and what the clip played before stays as a take that does not

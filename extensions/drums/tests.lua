@@ -706,6 +706,29 @@ test("drums: the ruler moves the playhead, which the grid shows", function()
   api.scene_forget(0)
 end)
 
+test("drums: the grid of a clip in a subproject shows the playhead where the song plays the clip", function()
+  load()
+  local blocks = dofile("tests/tools/nest_song.lua")(T).song({ nests = { { start = 16, tempo = { { 0, 60 } } } } })
+  T.after(function() paw.transport.seek(0) end)
+  paw.scope.enter(paw.scope.of_clip(blocks[1]))
+  paw.cursor.set_beat(4)
+  paw.cmd("drums.part")
+  paw.flush()
+  local grid = paw.ui.views:get("drums")
+  for _, row in ipairs({ { what = "beat 1 of the clip", at = 26, cell = 4 }, { what = "after the clip", at = 4 } }) do
+    paw.transport.seek(row.at)
+    scene()
+    local before = 0
+    local found
+    for _, run in ipairs(api.ui_view_snapshot("drums", 100, 30).rows[grid.geometry.head]) do
+      if run.text:find(paw.draw.g.cap, 1, true) then found = before end
+      before = before + api.str_width(run.text)
+    end
+    eq(found, row.cell and grid.geometry.namew + row.cell * 3, row.what)
+  end
+  api.scene_forget(0)
+end)
+
 -- The sound ---------------------------------------------------------------------------
 
 test("drums: the built-in kit plays every row of the General MIDI map", function()

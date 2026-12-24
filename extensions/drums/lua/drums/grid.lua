@@ -377,8 +377,9 @@ function view:render(buf, ctx)
   end
 
   local t = api.transport_get()
-  if t.position >= c.start and t.position < c.start + c.length then
-    local i = grid:at(t.position - c.start) - self.scroll
+  local at = paw.time.local_beat(t.position) - c.start
+  if at >= 0 and at < c.length then
+    local i = grid:at(at) - self.scroll
     if i >= 0 and i < cells then
       local cx = namew + i * CW
       local cap, style = paw.draw.playhead_cap()

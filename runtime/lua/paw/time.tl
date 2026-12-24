@@ -107,6 +107,10 @@ end
 --- song's beat of beat 0 of the window. The row
 --- map of the window gives it (`paw.groups.row_map`).
 function M.window(): types.WindowTime
+  local given = paw.scope and paw.scope.given_time()
+  if given then
+    return given
+  end
   local groups = paw.groups
   if not groups then
     return {origin = 0}

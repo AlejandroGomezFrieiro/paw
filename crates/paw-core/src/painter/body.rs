@@ -306,7 +306,8 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
         return Err(Decline::Recording);
     }
     let mut clips = Vec::new();
-    for InView { clip, .. } in in_blocks(part, timeline, row.blocks) {
+    for in_view in in_blocks(part, timeline, row.blocks) {
+        let clip = in_view.clip;
         check(clip, session)?;
         let shown = (reads_file(clip) || clip.source.is_some()).then(|| session.clip_shown(clip, row.part));
         if shown.as_ref().is_some_and(|shown| shown.stretching) {
@@ -317,7 +318,7 @@ fn stamp(row: &BodyRow<'_>, timeline: &Timeline, session: &Session, sources: &So
             chosen: timeline.chosen.get(&clip.id).copied(),
             cursor: timeline.cursor_clip == Some(clip.id),
         };
-        clips.push(Shown { clip: Arc::clone(clip), marks, nest: nest::shown(project, clip, timeline, sources) });
+        clips.push(Shown { clip: Arc::clone(clip), marks, nest: nest::shown(project, clip, in_view.start(), timeline, sources) });
     }
     let revisions = &session.doc.revisions;
     Ok(Stamp {
@@ -719,7 +720,11 @@ fn clip_box(session: &Session, part: Id, shown_at: InView, colour: &str, timelin
             sound = Some(clip.id);
             Content::Wave(Vec::new())
         }
-        ClipContent::Nest { .. } if height >= 2 => Content::Notes(clip::miniroll(&nest::notes(&session.doc.project, clip), w, height - 1, phase, axis.zoom(), look)),
+        ClipContent::Nest { .. } if height >= 2 => {
+            let project = &session.doc.project;
+            let notes = nest::pace(project, clip, start, timeline).map_or_else(Vec::new, |pace| nest::notes(project, clip, &pace));
+            Content::Notes(clip::miniroll(&notes, w, height - 1, phase, axis.zoom(), look))
+        }
         _ => Content::Nothing,
     };
     let clip_box = ClipBox {

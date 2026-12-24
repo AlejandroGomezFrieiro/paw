@@ -321,8 +321,8 @@ paw.on(
       local part = list.part[i]
       if list.name[i] == "clip.added" and (part == consts.NO_ITEM or armed(part)) then
         local e = changes.payload(list, i) as kernel.Item
-        sound_take(e, armed)
-        midi_take(e, armed)
+        local path = part ~= consts.NO_ITEM and api.take_path(part) or {}
+        paw.scope.through(path, function() sound_take(e, armed); midi_take(e, armed) end)
       end
     end
   end
@@ -566,14 +566,16 @@ paw.on(paw.option.changed, send_touch_ride, {names = {"touch_ride"}})
 paw.on(
   kernel.automation_pass,
   function(e: kernel.AutomationPass)
+    local from, to: string, string
+    paw.scope.through(e.path, function() from, to = paw.time.format(e.from), paw.time.format(e.to) end)
     paw.notify(
       string.format(
         "%s pass on %s: %s, %s to %s, %d point%s",
         e.mode,
         api.part_get(e.part).name,
         e.control,
-        paw.time.format(e.from),
-        paw.time.format(e.to),
+        from,
+        to,
         e.points,
         e.points == 1 and "" or "s"
       )

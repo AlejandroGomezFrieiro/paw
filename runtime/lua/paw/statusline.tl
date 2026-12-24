@@ -1316,15 +1316,19 @@ end
 --- The line of `which` as the kernel takes it, and the errors of the
 --- components that failed.
 local function row_of(width: integer, which: string, extra: Extra): types.StatusRowIn, {string}
-  local theme = theme_of(M.config().theme)
-  local s = segments(width, which, extra, false)
-  return {
-    left = side_in(s.left),
-    right = side_in(s.right),
-    separators = separators(theme),
-    glyphs = glyphs(),
-    time = window_time(),
-  }, s.errors
+  local errors: {string}
+  local row = paw.scope.steady(function(): types.StatusRowIn
+    local s = segments(width, which, extra, false)
+    errors = s.errors
+    return {
+      left = side_in(s.left),
+      right = side_in(s.right),
+      separators = separators(theme_of(M.config().theme)),
+      glyphs = glyphs(),
+      time = window_time(),
+    }
+  end)
+  return row, errors
 end
 
 --- The line for `width` columns, fitted: `{ left, right }` as `segments`

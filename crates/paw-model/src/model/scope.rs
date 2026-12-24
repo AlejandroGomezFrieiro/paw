@@ -6,6 +6,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::freeze::block_path;
 use super::graph::Role;
 use super::nest::{MAX_DEPTH, NestId};
 use super::{ClipContent, Id, Project};
@@ -80,7 +81,9 @@ pub fn parts_of(levels: &[ScopeLevel], project: &Project) -> Vec<Id> {
 /// The blocks that the subprojects of the scope `levels` were entered
 /// through, from the song inwards (a `freeze::block_path`): empty in the
 /// song. A subproject whose block is gone or plays another one counts as
-/// the song, with the levels above it. It reads at most `MAX_DEPTH`
+/// the song, with the levels above it. A window can enter a subproject
+/// that is inside another one directly: the first block of the song that
+/// plays it then gives the blocks above. It reads at most `MAX_DEPTH`
 /// subprojects, the most that can be inside each other.
 pub fn path_of(levels: &[ScopeLevel], project: &Project) -> Vec<Id> {
     let mut path: Vec<Id> = levels
@@ -91,7 +94,11 @@ pub fn path_of(levels: &[ScopeLevel], project: &Project) -> Vec<Id> {
         .take(MAX_DEPTH)
         .collect();
     path.reverse();
-    path
+    let Some(&first) = path.first() else { return path };
+    match block_path(project, first, &[]) {
+        Ok(above) if above.len() > 1 => above.into_iter().chain(path.into_iter().skip(1)).collect(),
+        _ => path,
+    }
 }
 
 impl ScopeLevel {

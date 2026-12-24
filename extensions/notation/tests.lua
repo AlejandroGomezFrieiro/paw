@@ -1655,6 +1655,41 @@ test(
   end
 )
 
+test("notation: the score of a clip in a subproject shows the playhead where the song plays the clip", function()
+  local notes = { N(60, 0, 1), N(62, 1, 1), N(64, 2, 1), N(65, 3, 1) }
+  --- What the view shows of the clip with the song at `beat`: the x of the
+  --- playhead of the page, and the rows of the terminal under the title;
+  --- and the first segment of the mark of a window.
+  local function shown(clip, beat)
+    paw.part(clip:get().part).color = "#888888"
+    paw.ui.views:get("notation"):edit(clip)
+    paw.ui.focus("notation")
+    api.transport_seek(beat)
+    local marks, size = {}, { glyphs = true, cell = { w = 13, h = 27 } }
+    paw.canvas.paint("notation", 1053, 800, paw.util.merge({ marks = marks }, size))
+    local op = layer_ops(paw.canvas.paint("notation", 1053, 800, size), "playhead")[1]
+    local rows = api.ui_view_snapshot("notation", 100, 30).rows
+    table.remove(rows, 1)
+    return { op and op[2], rows }, marks[1].props.segments[1]
+  end
+  song({})
+  T.after(function() api.transport_seek(0) end)
+  local clip = { start = 4, length = 4, name = "tune", notes = notes }
+  local in_song = paw.parts()[1]:add_clip(clip)
+  paw.flush()
+  local want, away = shown(in_song, 5.5), shown(in_song, 0)
+  for i, what in ipairs({ "the page", "the terminal" }) do
+    eq(api.json_encode(want[i]) ~= api.json_encode(away[i]), true, "a playhead on " .. what)
+  end
+  local blocks = dofile("tests/tools/nest_song.lua")(T).song({ nests = { { start = 16, tempo = { { 0, 60 } } } } })
+  paw.scope.enter(paw.scope.of_clip(blocks[1]))
+  local inside = paw.cursor.part():add_clip(clip)
+  paw.flush()
+  local got, segment = shown(inside, 27)
+  eq(got, want, "at beat 5.5 of the subproject")
+  eq({ segment[1], segment[2] }, { 24, 26 }, "the first beat of the clip, in beats of the song")
+end)
+
 test(
   "notation page: a cursor move draws the page from what was engraved; an edit engraves only the measures it changed",
   function()

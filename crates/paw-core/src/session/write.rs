@@ -34,6 +34,7 @@ use paw_types::automation::value_at;
 use super::{LaneKind, LaneOpts, PartPatch, Session};
 use crate::events::{AutomationPass, KernelEvent as E};
 use crate::model::graph::Body;
+use crate::model::nest::Place;
 use crate::model::{AutoMode, Id, SendParam, Target};
 
 /// Whether moving a fader or a parameter while playing writes automation,
@@ -93,6 +94,19 @@ pub(super) struct Latch {
     /// the points that it wrote.
     first: Option<f64>,
     points: u32,
+    /// Where the part is in the song, from the start of the pass.
+    place: Place,
+}
+
+impl Latch {
+    /// The beat of the part to write at when the song is at `now`. None
+    /// while no block of the subproject plays the part: before the block
+    /// of the pass, and after it for a pass that wrote nothing in it. A
+    /// pass that goes on past the block stays at its end.
+    fn writes_at(&self, now: f64) -> Option<f64> {
+        let plays = now >= self.place.from && (now < self.place.to || self.last.is_some());
+        plays.then(|| self.place.beat(now.min(self.place.to)))
+    }
 }
 
 /// The shortest step between two points written while a value is held, in beats.
@@ -136,20 +150,51 @@ impl Session {
                 latch.touched = self.clock.now;
                 latch.let_go = false;
             }
-            None => self.writing.latched.push(Latch {
-                part,
-                target,
-                value,
-                before,
-                last: None,
-                moving: false,
-                touched: self.clock.now,
-                held: false,
-                let_go: false,
-                original: None,
-                first: None,
-                points: 0,
-            }),
+            None => {
+                let place = self.place_of(part, self.position());
+                self.writing.latched.push(Latch {
+                    part,
+                    target,
+                    value,
+                    before,
+                    last: None,
+                    moving: false,
+                    touched: self.clock.now,
+                    held: false,
+                    let_go: false,
+                    original: None,
+                    first: None,
+                    points: 0,
+                    place,
+                });
+            }
+        }
+    }
+
+    /// Where `part` is in the song at the beat `at`: while a take records,
+    /// through the blocks that the take records through, and else through
+    /// the block that plays the part there.
+    pub(crate) fn place_of(&self, part: Id, at: f64) -> Place {
+        let through = if self.rec.is_recording() { self.rec.through() } else { &[] };
+        Place::of(&self.doc.project, part, at, through)
+    }
+
+    /// The value that the lane `id` gives at the playhead.
+    pub(crate) fn lane_value_now(&self, id: Id) -> Result<Option<f64>> {
+        let at = self.position();
+        self.doc.lane_value_at(id, self.place_of(self.doc.lane_part(id)?, at).beat(at))
+    }
+
+    /// The blocks that the takes of `part` record through, or recorded
+    /// through last.
+    pub(crate) fn take_path(&self, part: Id) -> &[Id] {
+        self.rec.path(part)
+    }
+
+    /// Take the blocks `through` for the takes of the next record.
+    pub(crate) fn record_through(&mut self, through: Vec<Id>) {
+        if !self.rec.is_recording() {
+            self.rec.enter(through);
         }
     }
 
@@ -212,7 +257,8 @@ impl Session {
             return None;
         }
         let lane = part.curve_for(target).filter(|lane| lane.enabled)?;
-        value_at(&lane.points, self.position())
+        let at = self.position();
+        value_at(&lane.points, self.place_of(part.id(), at).beat(at))
     }
 
     /// What a fader, pan or parameter is set to in the project.
@@ -281,10 +327,10 @@ impl Session {
             let rode = self.clock.now - latch.touched >= self.writing.ride;
             let let_go = mode == AutoMode::Touch && !latch.held && (latch.let_go || rode);
             let ends = let_go || self.writing.stopping;
-            let written = if let_go {
-                self.release_latch(latch, now)
-            } else {
-                self.write_latch(latch, now)
+            let written = match latch.writes_at(now) {
+                Some(at) if let_go => self.release_latch(latch, at),
+                Some(at) => self.write_latch(latch, at),
+                None => Ok(()),
             };
             let ended = if ends { self.end_pass(latch, mode) } else { Ok(()) };
             for err in [written.err(), ended.err()].into_iter().flatten() {
@@ -345,7 +391,7 @@ impl Session {
             None => self.doc.undo_label(Some(label)),
         }
         let to = latch.last.map_or(from, |(at, _)| at);
-        self.doc.emit(E::AutomationPass(AutomationPass { part: latch.part, control, mode, from, to, points: latch.points }));
+        self.doc.emit(E::AutomationPass(AutomationPass { part: latch.part, control, mode, from, to, points: latch.points, path: latch.place.path.clone() }));
         Ok(())
     }
 
