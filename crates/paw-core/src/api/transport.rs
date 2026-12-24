@@ -110,11 +110,25 @@ functions! {
         sh.session.borrow_mut().record_through(blocks);
         Ok(())
     }
+    /// Merge the notes of a take into the clips that they were played over,
+    /// or make a clip of its own from them: for the takes that record or
+    /// close now, and for the takes to come. `paw.opt.midi_record` gives it.
+    /// A take that comes back from a safety copy keeps it.
+    fn record_merge(_, sh, merge: bool) -> () {
+        sh.session.borrow_mut().record_merge(merge);
+        Ok(())
+    }
     /// The take that a clip was made from: its number, the beats of the
     /// song that it was played over, and its blocks. A piece that a cut of
     /// the clip made has the same. nil for a clip that no
     /// take made, and for the clip of an older take.
     fn take_clip(_, sh, id: Id) -> Option<TakeClip> { Ok(sh.session.borrow().take_clip(id)) }
+    /// Keep the clips of a take apart from the clips on the timeline: they
+    /// do not become takes of them and do not merge into them. `take` is
+    /// the number of a take that records or that stopped and is not clips
+    /// yet (`transport_get`), and it is an error for any other. A take that
+    /// comes back from a safety copy stays apart too.
+    fn take_keep_apart(_, sh, take: u32) -> () { sh.session.borrow_mut().take_keep_apart(take).lua() }
     /// The beat of the song at which the beat `beat` of the part was
     /// played, for a clip that `take_clip` knows. nil for another clip.
     fn take_beat(_, sh, id: Id, beat: f64) -> Option<f64> { Ok(sh.session.borrow().take_beat(id, beat)) }

@@ -466,6 +466,31 @@ test(
   end
 )
 
+test("launcher: a take for a slot comes back from a safety copy as a clip of its own on the timeline", function()
+  T.after(function() paw.opt.midi_record = "new" end)
+  local part = studio(false, true)
+  paw.opt.midi_record = "merge"
+  part:add_clip({ start = 20, length = 8, notes = { { pitch = 48, start = 0, length = 1 } } })
+  paw.project.save(T.scratch .. "/slot-copy")
+  paw.transport.seek(20)
+  launcher.record(part.id, 0)
+  press(21)
+  local copy = T.scratch .. "/slot-copy.json"
+  api.project_backup(copy, { path = paw.project.path, time = 100, pid = 999999999 })
+  slot_recorded()
+  paw.project.new()
+  api.project_recover(copy)
+  paw.flush()
+  local pitches = {}
+  for i, c in ipairs(api.clip_list(part.id)) do
+    pitches[i] = {}
+    for n, note in ipairs(api.clip_notes(c.id)) do
+      pitches[i][n] = note.pitch
+    end
+  end
+  eq(pitches, { { 48 }, { 60 } }, "the notes of each clip of the timeline")
+end)
+
 -- Recording into a slot --------------------------------------------------------
 
 test("launcher: recording into an empty slot keeps a bar from the boundary and plays it on in step", function()

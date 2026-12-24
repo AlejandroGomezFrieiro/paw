@@ -9,8 +9,10 @@
 #![expect(clippy::cast_lossless, reason = "debt: pay down")]
 #![expect(clippy::cast_possible_truncation, reason = "debt: pay down")]
 
+use serde::{Deserialize, Serialize};
+
 /// A controller of a whole channel.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Ctl {
     /// A control change by index: 1 is the modulation wheel, 64 the
     /// sustain pedal. Values run from 0 to 1.
@@ -26,7 +28,7 @@ pub enum Ctl {
 }
 
 /// A controller of one sounding note.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum NoteCtl {
     /// The note's own pitch bend, from -1 to 1 over [`NOTE_BEND_RANGE`]
     /// semitones each way.
@@ -49,7 +51,7 @@ pub const NOTE_BEND_RANGE: f64 = 48.0;
 /// of data. Type 0 is none; 3 is a pitch in 7.9; 0x10 to 0x1F are the
 /// articulations of the orchestral articulation profile (M2-123), which
 /// give the data's top bits as subclass and variation.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Attr {
     pub kind: u8,
     pub data: u16,
@@ -82,7 +84,7 @@ impl Attr {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum EventKind {
     /// A note starts. Its attribute reaches what takes MIDI 2.0 (ports,
     /// plugins that take it, Lua devices) and is dropped for MIDI 1.0.

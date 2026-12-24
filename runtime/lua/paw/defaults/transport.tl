@@ -272,11 +272,15 @@ local function sound_take(e: kernel.Item, armed: Armed)
 end
 -- MIDI overdub (`paw.opt.midi_record = "merge"`): a MIDI take that lands
 -- over clips joins its notes into them, in the step that recorded it. A
--- take round a loop stays a clip of takes, for comping.
+-- take round a loop stays a clip of takes, for comping. The kernel keeps the
+-- option in each take, so that a take of a safety copy merges as its stop
+-- would have.
+local function send_merge()
+  api.record_merge(paw.opt.midi_record == "merge")
+end
+send_merge()
+paw.on(paw.option.changed, send_merge, {names = {"midi_record"}})
 local function midi_take(e: kernel.Item, armed: Armed)
-  if paw.opt.midi_record ~= "merge" then
-    return
-  end
   local c = take_on(e, "midi", "^take %d+$", armed)
   if not c then
     return
@@ -327,9 +331,19 @@ paw.on(
         local take = api.take_clip(e.id)
         if not take then
           sound_take(e, armed)
-          midi_take(e, armed)
-        elseif not take.moved and not paw.takes.is_apart(take.take) then
-          paw.scope.through(take.path, function() sound_take(e, armed); midi_take(e, armed) end)
+          if paw.opt.midi_record == "merge" then
+            midi_take(e, armed)
+          end
+        elseif not take.moved and not take.apart then
+          paw.scope.through(
+            take.path,
+            function()
+              sound_take(e, armed)
+              if take.merge then
+                midi_take(e, armed)
+              end
+            end
+          )
         end
       end
     end

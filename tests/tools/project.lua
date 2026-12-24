@@ -3,6 +3,10 @@
 -- file with `dofile` and calls it with `T`.
 local api = paw.api
 
+--- Milliseconds in which paw looks at its MIDI ports again: it then tells
+--- that a test port went, in the test that had it and not in the next one.
+local PORT_LOOK = 400
+
 local function add_parts(list)
   local made = {}
   for _, spec in ipairs(list) do
@@ -31,7 +35,12 @@ return function(T)
   return function(spec)
     if spec.engine then
       api.engine_restart(spec.engine == true and {} or spec.engine)
-      if spec.engine ~= true then T.after(function() api.engine_restart({}) end) end
+      if spec.engine ~= true then
+        T.after(function()
+          api.engine_restart({})
+          if spec.engine.test_midi then T.advance(PORT_LOOK) end
+        end)
+      end
     end
     if spec.read_errors then
       T.after(function() paw.emit("command.pre", { name = "messages", command = "messages", args = {} }) end)

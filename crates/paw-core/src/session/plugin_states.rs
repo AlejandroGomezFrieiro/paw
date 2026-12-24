@@ -89,6 +89,22 @@ impl Session {
         !kept || self.host.live.get(&id).is_some_and(|live| live.watch.touched)
     }
 
+    /// The project holds the state of each plugin as it is now.
+    pub(super) fn states_kept(&mut self) {
+        self.host.states_at = Some(self.doc.changes());
+    }
+
+    /// Read the states of the plugins for a safety copy, if the project
+    /// changed since they were read last. A plugin that tells of a change
+    /// changes the project, so a copy that is due only for what a take
+    /// recorded asks no plugin.
+    pub(super) fn capture_changed_states(&mut self) {
+        self.flush();
+        if self.host.states_at != Some(self.doc.changes()) {
+            self.capture_states();
+        }
+    }
+
     /// Whether device `id` is used now, or was since the last look: the
     /// song plays, its window is open, a gesture is held, it took events or
     /// put out sound, or it told a change or a mark. What it told waits for
@@ -161,7 +177,7 @@ impl Session {
 mod tests {
     use super::StateWatch;
     use crate::model::{Control, ControlKind};
-    use crate::session::ClipOpts;
+    use crate::session::{ClipOpts, RecoveryNote};
     use crate::session::fake_plugin::{Setup, Then, setup_with};
     use paw_engine::device::Change;
 
@@ -195,6 +211,25 @@ mod tests {
         s.session.touch_state(s.id);
         s.session.capture_states();
         assert_ne!(s.state(), before, "a call used it: the save keeps the new state");
+    }
+
+    #[test]
+    fn a_safety_copy_asks_no_plugin_until_the_project_changed() {
+        let mut s = kept(false);
+        let dir = tempfile::tempdir().unwrap();
+        let copy = dir.path().join("copy.json");
+        s.session.play();
+        let reads = |s: &mut Setup| {
+            let before = s.values.knobs.held().saves;
+            assert!(s.session.project_backup_queue(&copy, RecoveryNote::default()).queued);
+            s.values.knobs.held().saves - before
+        };
+        s.play(1);
+        assert_eq!((reads(&mut s), reads(&mut s)), (0, 0), "the song plays, and nothing changed");
+        s.values.knobs.held().secret = 7;
+        s.session.doc.edit(|p| { p.name = "changed".into(); Ok(()) }).unwrap();
+        assert!(reads(&mut s) > 0, "a change of the project");
+        assert_eq!(reads(&mut s), 0, "the states of the last copy");
     }
 
     #[test]

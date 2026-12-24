@@ -428,6 +428,100 @@ paw.api.undo_checkpoint()
     assert_eq!(copies(&dir), 0, "a save removes the copy that the project came from");
 }
 
+/// Record notes on a part of a saved project with no other change: one that
+/// ends, and one that is held.
+const NOTES: &str = r#"
+local dir = ...
+paw.api.engine_restart({ test_midi = { "Keys A" } })
+local keys = paw.add_part({ name = "keys" })
+keys.midi_input, keys.armed = { port = "Keys A" }, true
+paw.project.save(dir .. "/song")
+paw.opt.autosave = 2
+paw.transport.record()
+local function send(event)
+  event.port, event.channel = "Keys A", 1
+  paw.midi.inject(event)
+end
+paw.wait(500)
+send({ type = "note_on", pitch = 60, velocity = 100 })
+paw.wait(500)
+send({ type = "note_off", pitch = 60 })
+send({ type = "note_on", pitch = 64, velocity = 100 })
+"#;
+
+const NOTES_OPENED: &str = r#"
+for _, clip in ipairs(paw.parts()[1]:clips()) do
+  for _, note in ipairs(paw.api.clip_notes(clip.id)) do
+    print("note", string.format("%d from %.1f, %s", note.pitch, clip.start + note.start, note.length > 0.4 and "long" or "short"))
+  end
+end
+"#;
+
+#[test]
+fn a_take_of_notes_comes_back_however_the_program_ended() {
+    let killed = scratch("notes-killed");
+    crash(&killed, &format!("{NOTES}paw.wait(2100) paw.autosave.wait() print('ready') io.stdout:flush() io.read()"));
+
+    let panicked = scratch("notes-panic");
+    let script = format!("{NOTES}paw.wait(500) paw.api.test_panic('a bug')");
+    let out = paw(&panicked, &script, &STEPPED.map(Path::new)).output().unwrap();
+    assert!(!out.status.success(), "the program ends");
+
+    let left = scratch("notes-quit");
+    let file = left.join("take.lua");
+    std::fs::write(&file, format!("{NOTES}paw.wait(500)").replace("...", &format!("{:?}", left.to_str().unwrap()))).unwrap();
+    run_keys(&left, &format!("<Esc>:lua dofile('{}')<CR>:q<CR>", file.display()));
+
+    for (what, dir) in [("a kill", &killed), ("a panic", &panicked), (":q", &left)] {
+        let out = run_to_end(dir, &recover("recover 1", NOTES_OPENED));
+        assert_eq!(printed(&out, "note"), ["60 from 1.0, long", "64 from 2.0, long"], "after {what}:\n{out}");
+    }
+}
+
+#[test]
+fn a_quit_during_a_take_leaves_a_copy_only_of_notes_that_q_does_not_throw_away() {
+    let start = NOTES.split("paw.wait(500)").next().unwrap();
+    let rows = [(":q", NOTES, 1), (":q!", NOTES, 0), (":q", start, 0)];
+    for (i, (quit, script, want)) in rows.into_iter().enumerate() {
+        let dir = scratch(&format!("take-quit-{i}"));
+        let script = script.replace("...", &format!("{:?}", dir.to_str().unwrap()));
+        let file = dir.join("take.lua");
+        std::fs::write(&file, format!("{script}paw.wait(5000)\nio.stdout:write('take\\t', paw.api.transport_get().take, '\\n')")).unwrap();
+        let out = run_keys(&dir, &format!("<Esc>:lua dofile('{}')<CR>{quit}<CR>", file.display()));
+        assert_eq!(printed(&out, "take"), ["1"], "row {i}: the take records:\n{out}");
+        let list = "print('left', #paw.autosave.left_behind())";
+        assert_eq!(printed(&run_to_end(&dir, list), "left"), [want.to_string()], "row {i}: {quit}");
+    }
+}
+
+#[test]
+fn a_kill_while_a_copy_is_written_leaves_the_copy_before_it() {
+    let dir = scratch("killed-in-copy");
+    let blocked = r#"
+paw.wait(2100)
+paw.autosave.wait()
+local file = paw.autosave.file()
+send({ type = "note_on", pitch = 67, velocity = 100 })
+paw.wait(100)
+os.execute("mkfifo '" .. file .. ".tmp'")
+print("queued", paw.autosave.copy())
+print("file", file)
+print("ready")
+io.stdout:flush()
+io.read()
+"#;
+    let out = crash(&dir, &format!("{NOTES}{blocked}"));
+    let file = PathBuf::from(printed(&out, "file")[0]);
+    assert_eq!(printed(&out, "queued"), [file.to_str().unwrap()], "a copy with the third note is written:\n{out}");
+    let whole = std::fs::read(&file).unwrap();
+    let part = file.with_file_name(format!("{}.tmp", file.file_name().unwrap().to_str().unwrap()));
+    std::fs::remove_file(&part).unwrap();
+    std::fs::write(&part, &whole[..whole.len() / 2]).unwrap();
+    let out = run_to_end(&dir, &recover("recover 1", NOTES_OPENED));
+    assert_eq!(printed(&out, "left"), ["1"], "{out}");
+    assert_eq!(printed(&out, "note"), ["60 from 1.0, long", "64 from 2.0, long"], "the notes of the copy before it:\n{out}");
+}
+
 #[test]
 fn a_recovered_project_that_was_never_saved_comes_back_again_until_quit_without_it() {
     let dir = scratch("second-crash-untitled");

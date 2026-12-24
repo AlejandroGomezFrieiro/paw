@@ -28,6 +28,9 @@ pub(crate) struct Opened {
     pub(super) shelf: Option<Shelf>,
     /// The files of the project folder that the session knows.
     pub(super) known: Known,
+    /// The files of the takes that the safety copy of the project names and
+    /// that could not become clips.
+    pub(super) takes_left: Vec<PathBuf>,
 }
 
 /// The files of a project folder that the session knows: the files that
@@ -217,4 +220,5 @@ pub(super) struct Shelf {
     pub bakes_open: bool,
     /// The files of its folder that the session knows.
     pub known: Known,
+    pub takes_left: Vec<PathBuf>,
 }

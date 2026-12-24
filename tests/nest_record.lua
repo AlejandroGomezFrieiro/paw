@@ -340,11 +340,13 @@ test("a take in a subproject comes back from the safety copy as a stop leaves it
     { what = "all before the subproject", from = 2, to = 8 },
     { what = "past the end of the subproject", from = 76, to = 84 },
     { what = "all after the subproject", from = 84, to = 88 },
+    { what = "notes inside a block that moved", from = 22, to = 26, move = 40, notes = true },
   }) do
-    local blocks, part = studio(slow({ 16, 0 }), true)
+    local blocks, part = studio(slow({ 16, 0 }), not row.notes)
     onward()
     paw.transport.seek(row.from)
     paw.transport.record()
+    if row.notes then press(row.to - 2, 1) end
     T.until_beat(row.to)
     local copy = T.scratch .. "/nest-take.json"
     if row.move then api.clip_set(blocks[1], "start", row.move) end
@@ -358,12 +360,19 @@ test("a take in a subproject comes back from the safety copy as a stop leaves it
       return out
     end
     local want, id = clips(part), part.id
+    local notes = row.notes and api.clip_notes(want[1].id)
     paw.project.new()
     api.project_recover(copy)
     local got = clips(paw.part(id))
     eq({ #want, #got }, { 1, 1 }, row.what .. ": the clips of the stop and of the copy")
-    for _, field in ipairs({ "start", "offset", "source_tempo" }) do
-      near(got[1][field], want[1][field], 1e-6, row.what .. ": " .. field)
+    if row.notes then
+      near(got[1].start, want[1].start, 1e-6, row.what .. ": start")
+      eq(#notes, 1, row.what .. ": the note")
+      eq(api.clip_notes(got[1].id), notes, row.what .. ": the notes")
+    else
+      for _, field in ipairs({ "start", "offset", "source_tempo" }) do
+        near(got[1][field], want[1][field], 1e-6, row.what .. ": " .. field)
+      end
     end
     near(got[1].length, want[1].length, 0.2, row.what .. ": what the file holds")
     eq({ got[1].name, got[1].lane }, { want[1].name, want[1].lane }, row.what .. ": its name and lane")

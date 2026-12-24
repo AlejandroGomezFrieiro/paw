@@ -1,9 +1,10 @@
 ---
 id: TASK-1020
 title: Deleting a part never leaves two parts that feed each other
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-24T02:44:00Z'
+updated_date: '2026-12-24T15:41:00Z'
 labels:
   - agent:builder
 milestone: m-25

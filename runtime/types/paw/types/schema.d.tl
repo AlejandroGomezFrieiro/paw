@@ -6756,9 +6756,14 @@ local record schema
   --- What a take was, for one of the clips that it became
   --- (`paw.api.take_clip`).
   record TakeClip
+    --- The take joins no clip on the timeline (`paw.api.take_keep_apart`).
+    apart: boolean
     --- The beats of the song from which and to which the clip was played,
     --- also where the clip leaves some of it out.
     from: number
+    --- The notes of the take merge into the clips that they were played
+    --- over (`paw.api.record_merge`).
+    merge: boolean
     --- The take ended before beat 0 of its subproject, and is there whole:
     --- the clip does not sound where it was played.
     moved: boolean
@@ -6833,6 +6838,16 @@ local record schema
     --- The take that plays, from 1.
     active: integer
     list: {TakeData}
+  end
+
+  --- What the open takes have for a safety copy
+  --- (`paw.api.project_backup_takes`).
+  record TakesToCopy
+    --- An open take recorded something that no copy has.
+    due: boolean
+    --- An open take has something to lose: a message that it heard, or a
+    --- file.
+    held: boolean
   end
 
   --- Where a device takes its key from inside the chain of its part.
@@ -7978,6 +7993,7 @@ local record schema
     type TakeEntry = TakeEntry
     type TakeProvenance = TakeProvenance
     type TakesData = TakesData
+    type TakesToCopy = TakesToCopy
     type TapView = TapView
     type TempoChange = TempoChange
     type TestDeviceOptions = TestDeviceOptions

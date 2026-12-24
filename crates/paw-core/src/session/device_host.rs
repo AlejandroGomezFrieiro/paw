@@ -16,10 +16,13 @@ pub(crate) struct DeviceHost {
     /// The state each state lane last gave its device from the main
     /// thread: see `session/statelanes.rs`.
     pub(super) state_given: statelanes::Given,
+    /// The count of changes of the project when it took the states of all
+    /// plugins last.
+    pub(super) states_at: Option<u64>,
 }
 
 impl DeviceHost {
     pub(super) fn new(registry: Registry) -> Self {
-        Self { registry, live: LiveDevices::new(), state_given: statelanes::Given::default() }
+        Self { registry, live: LiveDevices::new(), state_given: statelanes::Given::default(), states_at: None }
     }
 }

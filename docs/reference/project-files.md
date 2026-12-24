@@ -663,21 +663,26 @@ place of the open one, as one undo step, and the merge uses it.
 - `paw.opt.autosave` seconds after a change that no copy holds yet, paw
   copies the project to `~/.local/state/paw/recovery`. While you go on
   changing the project, a copy follows each `paw.opt.autosave` seconds. A
-  project with no new change gets no copy, and paw waits for nothing. Each session of paw writes
+  project with no new change gets no copy, and paw waits for nothing. The
+  notes that you play while a take records count as a change. Each session of paw writes
   its own files. Their names end in a mark of the session: the number of
   its process and random characters. So two sessions that have the same
   project open never share a copy, and a session never writes over the
   copy of an earlier one that had the same process number.
 - paw writes each copy in the background, so a key that you press while
   it writes does not wait for the disk. Only the states of the plugins
-  are read before the key.
+  are read before the key, and only if the project changed since paw read
+  them last. A copy that is made only for the notes of a take reads none.
 - paw keeps the last three copies of each session. The newest has the
   name that ends in `.json`, and the two before it end in `.1.json` and
   `.2.json`. If a copy cannot be written, for example because the disk is
   full, the copies before it stay, and paw says so once, with the reason.
   paw tries again at each interval, also when you make no new change.
 - paw removes the copies of its own session when you save the project, or
-  close it with no changes. It never removes a copy that another session
+  close it with no changes. When you do this while a take is open that has
+  recorded something, the take is not in the saved project. So after a save
+  paw makes a new copy at once, and if you quit with `:q` the copy stays
+  and is offered at the next start. It never removes a copy that another session
   wrote.
 - A copy that a session left after a bad end shows at the next start: a
   message names the project and the time of the copy. When you start paw
@@ -693,17 +698,21 @@ place of the open one, as one undo step, and the merge uses it.
   copy is offered at the next start. A save that fails, a prompt that you
   cancel and `:q`, which refuses, keep it too.
 - A safety copy is the project as a project file holds it, with a note
-  first: `{"recovery":{"path":...,"name":...,"time":...,"pid":...,"session":...,"started":...},"version":1,"project":...}`.
+  first: `{"recovery":{"path":...,"name":...,"time":...,"pid":...,"session":...,"started":...},"version":1,"project":...,"transport":...,"takes":[...]}`.
   `time` is in seconds since 1970. `pid` is the process of the session
   that wrote it, `started` is when that process started, and `session`
-  is the mark of the session. `paw.api.project_backup_note(file)` reads the note
+  is the mark of the session. `takes` has what each take that was not a
+  clip yet had recorded: its place, its audio files, and each message of
+  the keyboard. A take that paw cannot read gives a message, and the rest
+  of the copy opens. `paw.api.project_backup_note(file)` reads the note
   without the rest of the file, and `paw.api.project_backup_list(folder)`
   gives each session's copies once, from their notes only. Copies that an earlier version of paw
   wrote, with the note at another place, still open.
-- A panic that stops paw writes a safety copy first, and paw says where the
+- A panic that stops paw writes a safety copy first, with the notes of a
+  take that records, and paw says where the
   copy is (see [The audio engine](engine.md#a-device-that-fails)).
-- A take is in the safety copy from its start (see
-  [Recording](recording.md#files)).
+- What a safety copy holds of a take is in
+  [Recording](recording.md#files).
 
 ## Damaged projects
 

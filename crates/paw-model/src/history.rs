@@ -545,6 +545,12 @@ impl<T: Clone> History<T> {
         self.save_pending = touched;
     }
 
+    /// No state counts as saved: the file of the project holds none of them.
+    pub fn mark_unsaved(&mut self) {
+        self.saved = None;
+        self.save_pending = false;
+    }
+
     pub fn set_name(&mut self, id: StateId, name: Option<String>) -> bool {
         match self.states.get_mut(&id) {
             Some(state) => {
