@@ -1,11 +1,12 @@
 ---
 id: TASK-1019
 title: >-
-  Surge XT does not crash when a project opens: its state goes in while its
-  audio runs
-status: To Do
+  Surge XT does not crash when a project opens: a value that it never set is
+  zero
+status: In Progress
 assignee: []
 created_date: '2026-12-23T22:49:00Z'
+updated_date: '2026-12-24T03:48:00Z'
 labels:
   - agent:builder
 milestone: m-25
@@ -42,3 +43,11 @@ Probable cause, not proven: the pitch table is read with a value that is not val
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Started 2026-12-24: a builder reproduces the crash first.
+
+The probable cause in the description is wrong: there is no race. Surge XT 1.3.4 never sets LFOModulationSource::output_multi and reads it in the first block after a state goes in. With what the heap held there, a delay time is not a number and the delay reads outside its table. One thread is enough: 200 of 200 runs crash with filled memory, and 0 of 200 with one block before the state. The core has these values. First fix sent back (2026-12-24): it exports only operator new, so a plugin with its own new and delete gets a wrong pair (seen in a test of the orchestrator).
+<!-- SECTION:NOTES:END -->
