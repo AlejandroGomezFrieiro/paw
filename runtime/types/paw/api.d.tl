@@ -464,7 +464,8 @@ local record api
    modifier_recipe_read: function(text: string): types.RecipeRead
    modifier_run: function(kind: string, params: types.Meta, columns: types.ModifierColumns): types.ModifierColumns
    modifier_words: function(entry: types.Modifier): types.ModifierWords
-   name_find: function(parts: {integer}, text: string): {types.NameHit}
+   name_find: function(parts: {integer}, pattern: string): {types.NameHit}
+   name_match: function(pattern: string, name: string): types.NameSpan
    nest_add: function(opts?: types.NestOptions): integer
    nest_beat: function(clip: integer, beat: number): number
    nest_export: function(id: integer, dir: string): types.NestExported

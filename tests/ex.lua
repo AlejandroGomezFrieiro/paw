@@ -670,6 +670,9 @@ test("^ and $ hold a name to its start and end in /, :t/.../ and name:, and \\ t
   T.keys("<Esc>:t/10<Tab>solo<CR>")
   eq(marked("solo"), "10$", "the name that <Tab> completes finds its part")
   T.keys("<Esc>:t* unsolo<CR>")
+  T.keys("<Esc>:t/Ba<Tab>solo<CR>")
+  eq(marked("solo"), "Bass", "<Tab> gives the pattern of one part when the plain name finds more")
+  T.keys("<Esc>:t* unsolo<CR>")
   for _, row in ipairs({
     { "^bass", "Bass DI@0, Bass@0" },
     { "bass$", "Bass@0, Sub Bass@0" },

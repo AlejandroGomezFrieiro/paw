@@ -8,6 +8,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashSet;
+use std::ops::Range;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -297,6 +298,57 @@ pub struct NameHit {
     pub start: Option<f64>,
 }
 
+/// The bytes of a name that a pattern finds, the first and the last,
+/// counted from 1.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct NameSpan {
+    pub from: usize,
+    pub to: usize,
+}
+
+/// A pattern of a name, as `/`, `:t/.../` and a `name:` term read it. The
+/// text is found anywhere in the name, without regard to ASCII case. As in
+/// Vim, `^` at the start holds it to the start of the name and `$` at the
+/// end holds it to the end, and `\^`, `\$` and `\\` are those characters.
+pub struct NamePattern {
+    text: Vec<u8>,
+    head: bool,
+    tail: bool,
+}
+
+impl NamePattern {
+    pub fn new(pattern: &[u8]) -> Self {
+        let (head, body) = match pattern.strip_prefix(b"^") {
+            Some(body) => (true, body),
+            None => (false, pattern),
+        };
+        let (tail, body) = match body.strip_suffix(b"$") {
+            Some(rest) if rest.iter().rev().take_while(|&&b| b == b'\\').count() % 2 == 0 => (true, rest),
+            _ => (false, body),
+        };
+        let mut text = Vec::with_capacity(body.len());
+        let mut bytes = body.iter().copied().peekable();
+        while let Some(byte) = bytes.next() {
+            let escaped = (byte == b'\\').then(|| bytes.next_if(|next| matches!(next, b'\\' | b'^' | b'$'))).flatten();
+            text.push(escaped.unwrap_or(byte).to_ascii_lowercase());
+        }
+        Self { text, head, tail }
+    }
+
+    /// The bytes of `name` that the pattern finds, the first time.
+    pub fn find(&self, name: &[u8]) -> Option<Range<usize>> {
+        let (long, short) = (name.len(), self.text.len());
+        let at = |from: usize| name[from..from + short].eq_ignore_ascii_case(&self.text);
+        let from = match (long.checked_sub(short)?, self.head, self.tail) {
+            (last, true, true) => (last == 0 && at(0)).then_some(0),
+            (_, true, false) => at(0).then_some(0),
+            (last, false, true) => at(last).then_some(last),
+            (last, false, false) => (0..=last).find(|&from| at(from)),
+        }?;
+        Some(from..from + short)
+    }
+}
+
 impl Document {
     /// The clips of a part in the order of their starts.
     pub fn clips_in_order(&self, part: Id) -> Result<Vec<&Clip>> {
@@ -349,12 +401,12 @@ impl Document {
             .collect())
     }
 
-    /// The rows of `parts` whose name holds `text`, and the clips on them
-    /// whose name holds it, without regard to case. Each row gives its part
+    /// The rows of `parts` whose name the pattern finds, and the clips on
+    /// them whose name it finds ([`NamePattern`]). Each row gives its part
     /// first, then its clips in the order of their starts.
-    pub fn name_find(&self, parts: &[Id], text: &str) -> Result<Vec<NameHit>> {
-        let wanted = text.to_ascii_lowercase();
-        let holds = |name: &str| name.to_ascii_lowercase().contains(&wanted);
+    pub fn name_find(&self, parts: &[Id], pattern: &str) -> Result<Vec<NameHit>> {
+        let wanted = NamePattern::new(pattern.as_bytes());
+        let holds = |name: &str| wanted.find(name.as_bytes()).is_some();
         let mut hits = Vec::new();
         for (index, &id) in parts.iter().enumerate() {
             let row = index + 1;
@@ -513,6 +565,26 @@ mod tests {
         let got: Vec<(Id, &str, Option<&str>, Vec<u64>)> =
             words.iter().map(|w| (w.id, w.name, w.comment, w.notes.iter().map(|n| n.id).collect())).collect();
         assert_eq!(got, [(4, "Take", None, vec![]), (3, "Violins pizz", Some("check the bowing"), vec![1, 2])]);
+    }
+
+    #[test]
+    fn a_name_pattern_finds_its_text_and_holds_to_the_ends_that_it_names() {
+        for (pattern, name, want) in [
+            ("ass", "Bass DI", Some(1..4)),
+            ("^bass", "Sub Bass", None),
+            ("^bass", "Bass DI", Some(0..4)),
+            ("bass$", "Sub Bass", Some(4..8)),
+            ("bass$", "Bass DI", None),
+            ("^bass$", "BASS", Some(0..4)),
+            ("^bass$", "Bass 2", None),
+            (r"\^", "a^b", Some(1..2)),
+            (r"\$$", "10$", Some(2..3)),
+            (r"a\\$", r"a\", Some(0..2)),
+            (r"a\b", r"a\b", Some(0..3)),
+            ("long name", "ab", None),
+        ] {
+            assert_eq!(NamePattern::new(pattern.as_bytes()).find(name.as_bytes()), want, "{pattern} in {name}");
+        }
     }
 
     #[test]

@@ -158,6 +158,10 @@ test("roll search: /g4 finds the note, and /d2 with no D2 goes to the row of D2 
   T.keys("/d2<CR>")
   eq({ roll.pitch, roll.tick }, { 38, paw.timegrid.tick(G4_AT) }, "/d2 goes to the row of D2 and keeps the beat")
   eq(api.message_shown().text, "no note is D2: the cursor goes to its row", "and says so")
+  T.keys("/^g4$<CR>")
+  eq({ roll.pitch, roll.tick }, { 67, paw.timegrid.tick(G4_AT) }, "/^g4$ finds the G4")
+  T.keys("/^d2$<CR>")
+  eq(roll.pitch, 38, "/^d2$ goes to the row of D2, as /d2 does")
 end)
 
 test("roll grid: w goes to the exact start of a note off the grid, then l and h go to the lines next to it", function()

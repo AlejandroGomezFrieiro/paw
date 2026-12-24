@@ -459,12 +459,7 @@ end
 --- The names of the clips that changed in words: "Bass", "Bass and Keys",
 --- "Bass, Keys and Lead"; more than three names as the count of clips.
 local function clips_in_words(names: {string}, count: integer): string
-  if #names > 3 then
-    return count .. " clips"
-  elseif #names == 1 then
-    return names[1]
-  end
-  return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+  return #names > 3 and count .. " clips" or util.listed(names, 3)
 end
 
 --- Move the notes that a region covers in the MIDI clips reaching into it

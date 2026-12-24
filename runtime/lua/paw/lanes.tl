@@ -401,17 +401,45 @@ events.on(
   end
 )
 
---- The words for a move of the fader (`target` "volume") or the pan of the
+--- The command that turns automation off for exactly the parts `ids`, as
+--- typed now: nil when no range names them.
+local function off_command(ids: {integer}): string
+  local places: {integer: integer} = {}
+  local all = paw.scope.parts()
+  for n, id in ipairs(all) do
+    places[id] = n
+  end
+  local low, high = math.huge as integer, 0
+  for _, id in ipairs(ids) do
+    local n = places[id]
+    if not n then
+      return nil
+    end
+    low, high = math.min(low, n), math.max(high, n)
+  end
+  local here = paw.cursor.part()
+  if #ids == 1 and here and here.id == ids[1] then
+    return ":automation off"
+  end
+  if high - low + 1 ~= #ids then
+    return nil
+  end
+  return #ids == 1 and string.format(":t%d automation off", low)
+    or string.format(":t%d,t%d automation off", low, high)
+end
+
+--- The words for a change of the fader (`target` "volume") or the pan of the
 --- parts `ids` that is not heard, because a lane sets the value in read
 --- mode. Nil when no part has such a lane.
 function M.fader_note(ids: {integer}, target: string): string
-  local held: {string} = {}
+  local held: {integer} = {}
+  local names: {string} = {}
   for _, id in ipairs(ids) do
     local part = api.part_get(id)
     if (part.automation or "read") == "read" then
       for _, lane in ipairs(api.lane_list(id)) do
         if lane.target as string == target and lane.enabled and lane.point_count > 0 then
-          held[#held + 1] = part.name
+          held[#held + 1], names[#names + 1] = id, part.name
           break
         end
       end
@@ -420,13 +448,13 @@ function M.fader_note(ids: {integer}, target: string): string
   if #held == 0 then
     return nil
   end
-  local lane = #ids == 1 and "its " .. target .. " lane sets"
-    or #held == 1 and "the " .. target .. " lane of " .. held[1] .. " sets"
-    or "the " .. target .. " lanes of " .. util.listed(held, 3) .. " set"
+  local lane = #ids == 1 and "its lane sets"
+    or #held == 1 and "the lane of " .. names[1] .. " sets"
+    or #held == #ids and "their lanes set"
+    or string.format("the lanes of %d of them set", #held)
+  local command = off_command(held)
   return string.format(
-    "but %s the %s now. <Space>al shows the lane to change it, :automation off plays the fader",
-    lane,
-    target == "volume" and "level" or "pan"
+    "but %s the %s%s", lane, target == "volume" and "level" or "pan", command and ": " .. command or ""
   )
 end
 

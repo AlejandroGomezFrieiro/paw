@@ -20,6 +20,7 @@ Each part has an automation mode: `part.automation`.
 | --- | --- |
 | `:automation touch` | Set the mode of the part. |
 | `:automation read all` | Set the mode of every part. |
+| `:t2,t3 automation off` | Set the mode of the parts of a [range](ex.md#ranges-of-parts). |
 | `:automation`, `<Space>am` | The next mode. |
 | `:lane.write`, `<Space>aw` | Write on, for the full song. Again: off. `:lane.write off`: off. |
 | `<Space>al` | Select what to automate, and show its lane. The list has the volume, the pan and the mute of the part, the level and the mute of each send (`Send to Bus › level`), and the parameters and states of its devices. |
@@ -27,7 +28,7 @@ Each part has an automation mode: `part.automation`.
 In the graphical window, the `A` flag on the part header shows the mode.
 In the mixer, a volume that a lane drives shows the value of the lane at the playhead, with `A` after it, and `K` and the title bar show it too. The pan shows the value of its lane.
 
-In `read` mode, a move of a fader or a pan that has a lane sets the value of the part, but the lane sets what you hear. The message says so, for example `Bass volume -3.0 dB, but its volume lane sets the level now`, and names the keys that show the lane and the command that stops it.
+In `read` mode, a move of a fader or a pan that has a lane sets the value of the part, but the lane sets what you hear. The message says so, for example `Bass volume -3.0 dB, but its lane sets the level: :t2 automation off`. The command turns automation off for the parts that the message is about. It has no range when the cursor is on the one part, and the message gives no command when no range names those parts and no others.
 
 ## Rules
 

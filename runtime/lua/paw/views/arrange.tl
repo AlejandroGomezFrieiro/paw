@@ -3477,7 +3477,7 @@ view.grid = {
       paw.notify("opened the fold of " .. table.concat(opened, ", ") .. " to show what matches")
     end
     local rows = paw.groups.rows()
-    for _, hit in ipairs(util.name_hits(rows, text)) do
+    for _, hit in ipairs(api.name_find(rows, text)) do
       hits[#hits + 1] = {row = hit.row, col = hit.start or paw.cursor.beat}
     end
     if util.find_name(text, part_name(songmaster.id(), "name")) then

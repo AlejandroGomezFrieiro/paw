@@ -107,8 +107,6 @@ local record Render
   parts: {integer}
   --- What it holds, in words: the names of the parts.
   holds: string
-  --- The names that `holds` gives, or nil for the mix.
-  names: {string}
   --- Where it starts and ends, in beats of the song. No start: the start
   --- of the song. No end: the end of the last clip.
   from: number
@@ -1501,7 +1499,6 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
       file = file,
       parts = parts,
       holds = parts and table.concat(holds, ", ") or "the mix",
-      names = parts and holds or nil,
       from = s.from,
       to = s.to,
       when = s.when,
@@ -1747,10 +1744,22 @@ end
 --- The level in dB under which a part has no sound in a file.
 local SILENT_DB = -100.0
 
+--- The file of `path` as a message of an export of `renders` names it: its
+--- name, or its path when another file of the export has that name.
+local function file_label(path: string, renders: {Render}): string
+  local name = path:match("([^/]+)$") or path
+  for _, r in ipairs(renders) do
+    if r.file ~= path and r.file:match("([^/]+)$") == name then
+      return shown(path)
+    end
+  end
+  return name
+end
+
 --- What the files of `results` leave out: each need that a render played
 --- without (`missing=skip`), each part that plays clips and has no sound,
 --- and each part that the files heard play a stale frozen file.
-local function losses_of(results: {types.RenderResult}): {formats.Loss}
+local function losses_of(results: {types.RenderResult}, renders: {Render}): {formats.Loss}
   local out: {formats.Loss} = {}
   local seen: {string: boolean} = {}
   local told: {string: formats.Loss} = {}
@@ -1761,7 +1770,7 @@ local function losses_of(results: {types.RenderResult}): {formats.Loss}
       out[#out + 1] = loss
     end
     local list = files[told[key]]
-    local file = shown(path):match("([^/]+)$") or path
+    local file = file_label(path, renders)
     if list[#list] ~= file then
       list[#list + 1] = file
     end
@@ -1830,11 +1839,54 @@ local function losses_of(results: {types.RenderResult}): {formats.Loss}
       end
     end
   end
-  if #results > 1 then
+  if #renders > 1 then
     for _, loss in ipairs(out) do
       if files[loss] then
         loss.what = util.listed(files[loss], 2) .. ": " .. loss.what
       end
+    end
+  end
+  return out
+end
+
+--- True when the sound of the part `id` cannot reach a file of `tap`: the
+--- group or the part that it plays into, at any depth, is muted.
+local function muted_on_the_way(id: integer, tap: types.RenderTap): boolean
+  if tap == "pre" or tap == "post" then
+    return false
+  end
+  local seen: {integer: boolean} = {}
+  local at = plays_into(id) or paw.groups.of(id)
+  while at and not seen[at] do
+    seen[at] = true
+    if api.part_get(at).mute then
+      return true
+    end
+    at = plays_into(at) or paw.groups.of(at)
+  end
+  return false
+end
+
+--- The names of the parts whose sound is in the file `result` of the render
+--- `made`, from what the render heard of each part. A group counts when it
+--- has clips of its own or plays a frozen file. None for a render of the
+--- whole song.
+local function parts_in_file(result: types.RenderResult, made: Render): {string}
+  if not made.parts then
+    return {}
+  end
+  if made.returns == "own" and #made.parts == 1 and is_return(made.parts[1]) then
+    return {name_of(made.parts[1])}
+  end
+  local sounds_in: {integer: boolean} = {}
+  for _, p in ipairs(result.parts or {}) do
+    sounds_in[p.id] = p.heard and p.peak > SILENT_DB
+      and (not paw.groups.is_group(p.id) or p.clips > 0 or api.freeze_played(p.id) == "frozen")
+  end
+  local out: {string} = {}
+  for _, id in ipairs(api.part_list()) do
+    if sounds_in[id] and not paw.vca.is_vca(id) and not songmaster.is(id) and not muted_on_the_way(id, made.tap) then
+      out[#out + 1] = name_of(id)
     end
   end
   return out
@@ -1852,34 +1904,44 @@ end
 
 --- The message at the end of an export: what it wrote, how long, how
 --- loud, and the words of what its files leave out (`lost`).
-local function summary(done: Last, made: {Render}, lost: string): string, string
+local function summary(done: Last, made: {Render}, all: {Render}, lost: string): string, string
   local results, n = done.results, #done.results
   local peak = 0.0
-  local clipped: {string} = {}
-  local first: integer
   local shortest, longest = math.huge, 0.0
+  --- The files that clip, by the advice that fits them.
+  local advice: {string} = {}
+  local clipped: {string: {integer}} = {}
   for i, r in ipairs(results) do
     peak = math.max(peak, r.peak or 0)
-    if render.clip_words(r, made[i].tap) ~= "" then
-      first = first or i
-      clipped[#clipped + 1] = r.path:match("([^/]+)$") or r.path
+    local words = render.clip_words(r, made[i].tap)
+    if words ~= "" then
+      if not clipped[words] then
+        advice[#advice + 1], clipped[words] = words, {}
+      end
+      table.insert(clipped[words], i)
     end
     shortest, longest = math.min(shortest, r.seconds), math.max(longest, r.seconds)
   end
   local clips = ""
-  if first then
-    local subject = n > 1 and util.listed(clipped, 2) .. (#clipped == 1 and " clips" or " clip") or nil
-    clips = render.clip_words(results[first], made[first].tap, subject)
+  for _, words in ipairs(advice) do
+    local first = clipped[words][1]
+    local subject: string
+    if #all > 1 then
+      local files: {string} = {}
+      for _, i in ipairs(clipped[words]) do
+        files[#files + 1] = file_label(results[i].path, all)
+      end
+      subject = util.listed(files, 2) .. (#files == 1 and " clips" or " clip")
+    end
+    clips = clips .. render.clip_words(results[first], made[first].tap, subject)
   end
   local db = 20 * math.log10(math.max(peak, 1e-6))
   local how: string
   if n == 1 then
     local r = results[1]
     local lufs = done.plan.renders[1].options.loudness and r.loudness and string.format(", %.1f LUFS", r.loudness) or ""
-    local names = made[1].names
-    local holds = names
-      and #names > 0
-      and string.format(" with %s: %s", util.amount(#names, "part"), util.listed(names, 4)) or ""
+    local names = parts_in_file(r, made[1])
+    local holds = #names > 0 and string.format(" with %s: %s", util.amount(#names, "part"), util.listed(names, 4)) or ""
     how = string.format("wrote %s%s (%s%s, peak %+.1f dB)", shown(r.path), holds, length(r.seconds), lufs, db)
   elseif n > 1 then
     local dir = shown(results[1].path):match("^(.*)/[^/]+$") or "."
@@ -1902,7 +1964,7 @@ local function summary(done: Last, made: {Render}, lost: string): string, string
   end
   local parts: {string} = {}
   for _, f in ipairs(done.failed) do
-    parts[#parts + 1] = (f.file:match("([^/]+)$") or f.file) .. ": " .. f.error
+    parts[#parts + 1] = file_label(f.file, all) .. ": " .. f.error
     level = "error"
   end
   if done.cancelled then
@@ -1922,10 +1984,14 @@ end
 local function finish()
   local done = job
   job, render.batch = nil, nil
-  local total = 0
+  --- The renders of each file of the queue, of each export in it.
+  local all: {Render} = {}
   for _, step in ipairs(done.queue) do
-    total = total + (step.measures and 0 or 1)
+    if not step.measures then
+      all[#all + 1] = step.render
+    end
   end
+  local total = #all
   last = {
     plan = done.plan,
     total = total,
@@ -1934,8 +2000,8 @@ local function finish()
     cancelled = done.cancelled,
   }
   local said = not done.cancelled and #done.failed == 0
-  local lost = said and formats.report_losses(shown_files(done.results), losses_of(done.results)) or nil
-  local text, level = summary(last, done.made, lost)
+  local lost = said and formats.report_losses(shown_files(done.results), losses_of(done.results, all)) or nil
+  local text, level = summary(last, done.made, all, lost)
   last.message = text
   paw.notify(text, level)
   api.ui_redraw()

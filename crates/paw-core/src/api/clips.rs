@@ -19,7 +19,7 @@ use crate::session::file_marks::{Cues, read_cues};
 use crate::session::media::{MediaCollected, MediaFile, MediaFound};
 use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
 use crate::session::snap::{NoteSelection, NoteSpan, Snap};
-use crate::session::search::{ClipWords, FieldTest, NameHit};
+use crate::session::search::{ClipWords, FieldTest, NameHit, NamePattern, NameSpan};
 use crate::session::{FoundNotes, ClipEdits, ClipSnapshot, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Played, Rendered, Session, TakeData, TakesData, Trace};
 use crate::model::provenance::Freshness;
 
@@ -597,12 +597,19 @@ functions! {
     /// order: the name and comment of each clip, and its notes that have
     /// a lyric or `meta`.
     fn clip_words(_, sh, part: Id) -> Vec<ClipWords<'_>> = sh.session.borrow().doc.clip_words(part).lua();
-    /// The rows of `parts` whose part has a name that holds `text`, and
-    /// the clips on them with a name that holds it, without regard to
-    /// case: a part's hit has no `start`, a clip's hit has the clip's
-    /// start. `/` in the arrange view reads it.
-    fn name_find(_, sh, parts: Vec<Id>, text: String) -> Vec<NameHit> =
-        sh.session.borrow().doc.name_find(&parts, &text).lua();
+    /// The rows of `parts` whose part has a name that `pattern` finds, and
+    /// the clips on them with such a name: a part's hit has no `start`, a
+    /// clip's hit has the clip's start. The pattern is read as
+    /// `name_match` reads it. `/` in the arrange view reads it.
+    fn name_find(_, sh, parts: Vec<Id>, pattern: String) -> Vec<NameHit> =
+        sh.session.borrow().doc.name_find(&parts, &pattern).lua();
+    /// Where `pattern` is found in `name`: the first and the last byte,
+    /// counted from 1, or nil. The text is found anywhere in the name,
+    /// without regard to case. As in Vim, `^` at the start holds it to the
+    /// start of the name and `$` at the end holds it to the end, and `\^`,
+    /// `\$` and `\\` are those characters.
+    fn name_match(_, _sh, pattern: String, name: String) -> Option<NameSpan> =
+        Ok(NamePattern::new(pattern.as_bytes()).find(name.as_bytes()).map(|at| NameSpan { from: at.start + 1, to: at.end }));
     /// What a MIDI clip plays: its notes through the modifier stack of the
     /// clip and then the stack of its lane, as the engine plays them. Each
     /// note that plays keeps the `id` of the note it comes from. `ink` is

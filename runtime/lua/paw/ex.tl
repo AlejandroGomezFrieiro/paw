@@ -3139,9 +3139,17 @@ function M.complete_range(line: string): {commands.Entry}
     for i, id in ipairs(scoped()) do
       local name = api.part_get(id).name
       if util.find_name(stem, name) then
-        out[#out + 1] = {
-          text = "t/" .. util.escape_name(name) .. "/ ", label = "t/" .. name .. "/", desc = "part " .. i
-        }
+        local pattern = util.escape_name(name)
+        local found = 0
+        for _, other in ipairs(scoped()) do
+          if util.find_name(pattern, api.part_get(other).name) then
+            found = found + 1
+          end
+        end
+        if found > 1 then
+          pattern = "^" .. pattern .. "$"
+        end
+        out[#out + 1] = {text = "t/" .. pattern .. "/ ", label = "t/" .. name .. "/", desc = "part " .. i}
       end
     end
     return out

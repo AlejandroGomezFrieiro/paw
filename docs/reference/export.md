@@ -240,10 +240,17 @@ runs or waits.
 it. Examples are a freeze, which `:unfreeze` stops, and the files of
 `paw.opt.scope_rest = "frozen"`.
 
-When you export some parts into one file, the message gives their count and
-their names, for example `wrote renders/x.wav with 3 parts: Vln I, Vln II and
-Vln III (0:04, peak -5.4 dB)`. Of more than four parts, it names the first
-four and counts the rest.
+When you export some parts into one file, the message gives the count and the
+names of the parts whose sound is in the file, for example `wrote renders/x.wav
+with 3 parts: Vln I, Vln II and Vln III (0:04, peak -5.4 dB)`. Of more than
+four parts, it names the first four and counts the rest.
+
+- A muted part is not counted, nor is a part that gives no sound in the time of
+  the file.
+- A return is counted when the file holds its sound.
+- A group is not counted, and its parts are. A group that has clips of its own,
+  or that is frozen, is counted.
+- A file of one return with `returns=own` names the return alone.
 
 The message at the end also counts what the files leave out, and the
 quickfix list `what <file> leaves out` holds each of them, the errors
@@ -251,7 +258,8 @@ first, for example `wrote mix.wav (0:04, peak -6.0 dB); :copen lists what
 it leaves out: 1 error (Bass: plays 2 clips and has no sound in the
 file)`. When the export writes several files, each line of the list begins
 with the files that it is about, for example `a.wav and b.wav: Kick: plays 1
-clip and has no sound in the file`. The list holds these:
+clip and has no sound in the file`. Two files with the same name are named with
+their folders. The list holds these:
 
 - A part that plays clips and has no sound in the files, for example
   because its instrument is bypassed.
@@ -328,8 +336,9 @@ When the peak is over 0 dB, the message says that the file clips and what
 helps, for example `(clips: bits=32 keeps the peaks, or lower the
 master)`. The advice names only a level that is in the file: the fader with
 `tap=post` and `tap=groups`, and none with `tap=pre`. When the export writes
-several files, the message names the files that clip. A 32-bit float file
-keeps such peaks, so its message only gives the peak.
+several files, the message gives each different advice with the files that it
+is for. A 32-bit float file keeps such peaks, so its message only gives the
+peak.
 
 A freeze that was started renders between two files, and the export goes on
 after it. At the end, one message names the

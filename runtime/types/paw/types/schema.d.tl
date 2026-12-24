@@ -3901,6 +3901,13 @@ local record schema
     start: number
   end
 
+  --- The bytes of a name that a pattern finds, the first and the last,
+  --- counted from 1.
+  record NameSpan
+    from: integer
+    to: integer
+  end
+
   --- What Lua alone knows of the focused view of a seat, when the kernel
   --- can take its keys. The rows, the parts, the master, the subproject and
   --- the time of the window are in its row map (`crate::rows`).
@@ -7753,6 +7760,7 @@ local record schema
     type ModulatorOpts = ModulatorOpts
     type MovedCursor = MovedCursor
     type NameHit = NameHit
+    type NameSpan = NameSpan
     type Native = Native
     type NestExported = NestExported
     type NestHostRow = NestHostRow

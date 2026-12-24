@@ -2934,7 +2934,7 @@ view.grid = {
         hits[#hits + 1] = {row = n.pitch, col = n.start}
       end
     end
-    local key = #hits == 0 and music.pitch_word(text)
+    local key = #hits == 0 and music.pitch_word((text:gsub("^%^", ""):gsub("%$$", "")))
     if key and key.pitch then
       paw.notify(string.format("no note is %s: the cursor goes to its row", music.name(key.pitch)))
       hits[1] = {row = key.pitch, col = view:beat()}

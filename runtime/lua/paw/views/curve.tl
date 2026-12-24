@@ -744,7 +744,7 @@ view.grid = {
       return hits
     end
     local rows = t.part and {t.part} or paw.groups.rows()
-    for _, hit in ipairs(util.name_hits(rows, text)) do
+    for _, hit in ipairs(api.name_find(rows, text)) do
       if hit.start then
         hits[#hits + 1] = {row = row_of(t, s.value), col = hit.start - (s.origin or 0)}
       end
