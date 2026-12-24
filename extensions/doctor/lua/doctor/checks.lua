@@ -92,6 +92,24 @@ return function(M)
   --- drop out.
   function M.output_is_device() return not no_device(api.engine_get()) end
 
+  --- The verdict of the dropout check from its two runs, without and with
+  --- the file from the disk, each with `xruns`, `late` blocks and `cpu_max`
+  --- (1 is all the time of a block): "ok" or "fail", the summary, and the
+  --- warnings.
+  function M.dropout_verdict(one, two)
+    local xruns, late = one.xruns + two.xruns, one.late + two.late
+    local cpu = math.max(one.cpu_max, two.cpu_max)
+    local added = two.xruns + two.late - one.xruns - one.late
+    local failed = xruns >= 10 or cpu > 0.95
+    local warnings = {}
+    if added > 0 then warnings[#warnings + 1] = "reading from the disk added dropouts: " .. added end
+    if not failed and xruns + late > 0 then
+      warnings[#warnings + 1] = "there were dropouts: a larger block (`:audio.buffer 256`) may help"
+    end
+    local text = string.format("%d xruns and %d late blocks in all; CPU at most %.0f%%", xruns, late, cpu * 100)
+    return failed and "fail" or "ok", text, warnings
+  end
+
   --- Why a check found no device, or nil: `paw doctor` opens a sound device
   --- or a MIDI port only when one of its options asks for one.
   local function no_device_asked(ctx)
@@ -627,19 +645,11 @@ return function(M)
       ctx:fact("media_stream_mb", streamed)
       ctx:fact("voices", ctx.settings.voices)
 
-      local total = one.xruns + one.late + two.xruns + two.late
-      if two.xruns + two.late > one.xruns + one.late then
-        ctx:warn("reading from the disk added dropouts: " .. (two.xruns + two.late - one.xruns - one.late))
+      local status, text, warnings = M.dropout_verdict(one, two)
+      for _, warning in ipairs(warnings) do
+        ctx:warn(warning)
       end
-      local text = string.format(
-        "%d xruns and %d late blocks in all; CPU at most %.0f%%",
-        one.xruns + two.xruns,
-        one.late + two.late,
-        math.max(one.cpu_max, two.cpu_max) * 100
-      )
-      if one.xruns + two.xruns >= 10 or math.max(one.cpu_max, two.cpu_max) > 0.95 then return "fail", text end
-      if total > 0 then ctx:warn("there were dropouts: a larger block (`:audio.buffer 256`) may help") end
-      return "ok", text
+      return status, text
     end,
   })
 

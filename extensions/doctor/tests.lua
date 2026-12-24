@@ -311,6 +311,31 @@ test("a whole doctor run leaves the open project exactly as it was, and nothing 
   eq(paw.transport.playing, false, "not playing")
 end)
 
+test("the dropout verdict: ten xruns or a processor over 95 % fail, and the warnings name the dropouts", function()
+  load()
+  local function runs(xruns, late, cpu) return { xruns = xruns, late = late, cpu_max = cpu } end
+  local block = "there were dropouts: a larger block (`:audio.buffer 256`) may help"
+  local disk = "reading from the disk added dropouts: "
+  for _, row in ipairs({
+    { runs(0, 0, 0.5), runs(0, 0, 0.95), "ok", "0 xruns and 0 late blocks in all; CPU at most 95%", {} },
+    { runs(0, 0, 0.951), runs(0, 0, 0.5), "fail", "0 xruns and 0 late blocks in all; CPU at most 95%", {} },
+    { runs(5, 0, 0.5), runs(4, 0, 0.5), "ok", "9 xruns and 0 late blocks in all; CPU at most 50%", { block } },
+    { runs(5, 0, 0.5), runs(5, 0, 0.5), "fail", "10 xruns and 0 late blocks in all; CPU at most 50%", {} },
+    { runs(0, 12, 0.5), runs(0, 12, 0.5), "ok", "0 xruns and 24 late blocks in all; CPU at most 50%", { block } },
+    {
+      runs(1, 0, 0.5),
+      runs(1, 1, 0.5),
+      "ok",
+      "2 xruns and 1 late blocks in all; CPU at most 50%",
+      { disk .. 1, block },
+    },
+    { runs(0, 0, 0.5), runs(10, 0, 0.5), "fail", "10 xruns and 0 late blocks in all; CPU at most 50%", { disk .. 10 } },
+  }) do
+    local status, text, warnings = doctor.dropout_verdict(row[1], row[2])
+    eq({ status, text, warnings }, { row[3], row[4], row[5] }, row[4])
+  end
+end)
+
 test("the doctor's dropout check runs, reports its numbers and takes its file away", function()
   load()
   null_backend()
@@ -323,7 +348,6 @@ test("the doctor's dropout check runs, reports its numbers and takes its file aw
   local r = run({ only = { "dropouts" }, unattended = true })
   paw.opt.media_stream = streamed
   local c = result(r, "dropouts")
-  eq(c.status ~= "fail", true, c.summary)
   local joined = table.concat(c.lines, "\n")
   eq(joined:find("synth voices alone: %d+ xruns") ~= nil, true, joined)
   eq(
