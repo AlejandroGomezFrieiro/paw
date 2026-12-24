@@ -25,7 +25,6 @@ local graph = require("paw.graph")
 local kernel = require("paw.events.kernel")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
-local util = require("paw.util")
 local view_state = require("paw.view_state")
 
 --- A part: its id, or the part itself (`paw.part`).
@@ -424,8 +423,7 @@ local function off_command(ids: {integer}): string
   if high - low + 1 ~= #ids then
     return nil
   end
-  return #ids == 1 and string.format(":t%d automation off", low)
-    or string.format(":t%d,t%d automation off", low, high)
+  return #ids == 1 and string.format(":t%d automation off", low) or string.format(":t%d,t%d automation off", low, high)
 end
 
 --- The words for a change of the fader (`target` "volume") or the pan of the

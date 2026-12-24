@@ -1035,8 +1035,10 @@ test("a queue gives each advice for a clipped file with the files that it fits",
   s.bass:devices()[1]:set("gain", 24)
   paw.flush()
   local before = paw.export.last()
-  keys(":t/Bass/export! c.wav channels=stereo<CR>:t/Bass/export! d.wav tap=pre channels=stereo<CR>"
-    .. ":t/Bass/export! e.flac channels=stereo<CR>")
+  keys(
+    ":t/Bass/export! c.wav channels=stereo<CR>:t/Bass/export! d.wav tap=pre channels=stereo<CR>"
+      .. ":t/Bass/export! e.flac channels=stereo<CR>"
+  )
   local done = exported(before)
   local said = {}
   for advice in done.message:gmatch("%([^()]*clips?:[^)]*%)") do
@@ -1069,7 +1071,9 @@ test("files of one name in a queue are named with their folders, and a file that
   paw.render.provide("test", {
     pending = function(span)
       for _, id in ipairs(span.parts or {}) do
-        if id == s.snare.id then return { { part = id, what = "Snare: 1 phrase", state = "failed", why = "no singer" } } end
+        if id == s.snare.id then
+          return { { part = id, what = "Snare: 1 phrase", state = "failed", why = "no singer" } }
+        end
       end
       return {}
     end,

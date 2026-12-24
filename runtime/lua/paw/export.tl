@@ -1880,7 +1880,8 @@ local function parts_in_file(result: types.RenderResult, made: Render): {string}
   end
   local sounds_in: {integer: boolean} = {}
   for _, p in ipairs(result.parts or {}) do
-    sounds_in[p.id] = p.heard and p.peak > SILENT_DB
+    sounds_in[p.id] = p.heard
+      and p.peak > SILENT_DB
       and (not paw.groups.is_group(p.id) or p.clips > 0 or api.freeze_played(p.id) == "frozen")
   end
   local out: {string} = {}

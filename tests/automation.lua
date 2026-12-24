@@ -358,9 +358,7 @@ test("in read mode a move of a fader or a pan under a lane says that the lane se
   pad:automate("volume"):set_points({ { 0, -6 }, { 4, 0 } })
   pad:automate("pan"):set_points({ { 0, -0.5 } })
   paw.flush()
-  local function note(value)
-    return ", but its lane sets the " .. value .. ": :automation off"
-  end
+  local function note(value) return ", but its lane sets the " .. value .. ": :automation off" end
   for _, row in ipairs({
     { "arrange", ":volume -3<CR>", "Pad volume -3.0 dB" .. note("level") },
     { "arrange", ":pan 0.2<CR>", "Pad pan R20" .. note("pan") },

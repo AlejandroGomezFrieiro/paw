@@ -18,7 +18,6 @@ local record M
   FADER_MAX: number
 end
 
-local type types = require("paw.types")
 local type Data = M.Data
 
 --- A pattern of a name: the text that it looks for, in lower case, and the
