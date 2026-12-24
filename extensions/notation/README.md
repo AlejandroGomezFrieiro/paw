@@ -196,8 +196,8 @@ The note to enter shows where it would go.
 
 When you leave insert mode, paw says
 what the insert changed, as in `added 4 notes to tune`. In an empty clip, the cursor starts in
-the middle of the keys that the instrument plays, when the articulations
-extension knows them.
+the middle of the keys that the instrument plays, on a key that sounds,
+when the articulations extension knows them.
 
 You choose durations as the piano roll's step input does: `=` and a
 value (`=4` a quarter, `=8` an eighth, `=4.` a dotted quarter), and the

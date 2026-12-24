@@ -401,6 +401,7 @@ impl Helper {
             values,
             has_editor: controller.has_editor(),
             follows_state: controller.follows_state(),
+            question_holds_audio: controller.question_holds_audio(),
             sidechain: ports.sidechain,
             outputs: ports.outputs,
             hidden: controller.hidden_params().cloned().unwrap_or_default(),
@@ -608,6 +609,7 @@ fn take_frame(pending: &mut Vec<u8>) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write;
     use super::*;
     use super::super::controller::RemoteController;
     use super::super::device::Link;
@@ -735,6 +737,7 @@ mod tests {
             values: vec![0.0],
             has_editor: true,
             follows_state: false,
+            question_holds_audio: false,
             ports: paw_engine::device::Ports::default(),
             hidden: paw_engine::device::HiddenParams::default(),
             pending: Vec::new(),
@@ -744,6 +747,7 @@ mod tests {
             stall: None,
             reread: None,
             engine: None,
+            owed: 0,
         };
         (host, HelperEnd { shm: theirs_shm, stream: theirs })
     }
@@ -805,5 +809,31 @@ mod tests {
         go_on.send(()).unwrap();
         helper_side.join().unwrap();
         assert!(!host.editor_open(), "a housekeeping before the close said open: the close says closed");
+    }
+
+    #[test]
+    fn the_late_answer_to_a_question_is_no_answer_to_the_next_request() {
+        let (mut host, HelperEnd { stream: mut theirs, .. }) = joined();
+        let asked = |host: &mut RemoteController, method, limit| host.question_within(method, b"", limit).map_err(|err| err.to_string());
+        let late = asked(&mut host, "first", Duration::ZERO);
+        assert_eq!(late, Err("Fake did not answer `first` in 0ns".into()));
+        assert_eq!(asked(&mut host, "second", QUICK_LIMIT), Err("Fake has not answered an earlier question yet".into()));
+        answer(&mut theirs, Ok(b"one")).unwrap();
+        answer(&mut theirs, Ok(b"three")).unwrap();
+        assert_eq!(asked(&mut host, "third", QUICK_LIMIT), Ok(b"three".to_vec()));
+        let _ = asked(&mut host, "fourth", Duration::ZERO);
+        answer(&mut theirs, Ok(b"four")).unwrap();
+        answer(&mut theirs, Ok(b"saved")).unwrap();
+        assert_eq!(host.call("save", b"").unwrap(), b"saved", "a call that is no question skips it too");
+        assert!(host.ended.is_none(), "the plugin runs on");
+    }
+
+    #[test]
+    fn an_answer_that_breaks_in_the_middle_ends_the_helper() {
+        let (mut host, HelperEnd { stream: mut theirs, .. }) = joined();
+        theirs.write_all(&[9, 0]).unwrap();
+        theirs.shutdown(std::net::Shutdown::Write).unwrap();
+        assert!(host.question_within("first", b"", QUICK_LIMIT).is_err());
+        assert!(host.ended.is_some(), "what comes after a part of an answer cannot be read");
     }
 }

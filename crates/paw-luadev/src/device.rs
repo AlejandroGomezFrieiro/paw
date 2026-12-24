@@ -650,6 +650,10 @@ impl Controller for LuaController {
         Ok(answer.map(|s| s.as_bytes().to_vec()).unwrap_or_default())
     }
 
+    fn question_holds_audio(&self) -> bool {
+        true
+    }
+
     fn ports(&self) -> Ports {
         Ports {
             sidechain: self.sidechain,

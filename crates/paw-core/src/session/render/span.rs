@@ -9,7 +9,8 @@
 //! devices made apart, its sounds decoded and stretched. When the span has
 //! plugins, it then asks the main thread ([`Ask`]) to wait until the
 //! threads of the plugins are ready, at the start and at each stop for a
-//! state lane's state. The main side ([`Waits`]) holds the devices and the
+//! state lane's state. When the span played, it asks what the instruments
+//! know of the notes that it judges (ADR 0273). The main side ([`Waits`]) holds the devices and the
 //! preparation of the span and answers each ask (ADR 0111).
 
 use std::cell::RefCell;
@@ -20,6 +21,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
+use paw_engine::device::AskedNote;
 use paw_engine::{AudioData, ClipSet, Engine, EngineHandle, Msg, PartSlot, backend};
 use paw_measure::{Analyzer, FLOOR_DB};
 use paw_types::TempoMap;
@@ -28,7 +30,9 @@ use serde_json::Value;
 
 use super::Channels;
 use super::needs::{Failed, Preparation, Refusal};
-use super::unheard::{QUIET_DB, QUIET_SECONDS, SILENT_DB, Score, Timing};
+use super::levels::Levels;
+use super::score::{Score, Timing};
+use super::unheard::{Cause, SILENT_DB, Told, Verdict};
 use crate::clock::Agenda;
 use crate::model::Id;
 use crate::session::statelanes::{self, Settle, Settling, Stop};
@@ -93,15 +97,26 @@ impl Progress {
     }
 }
 
+/// What an instrument is asked about its part.
+#[derive(Clone, Debug)]
+pub(super) struct Asked {
+    device: Id,
+    notes: Vec<AskedNote>,
+    /// Which controllers turn it up and down.
+    controllers: bool,
+}
+
 /// What the thread of a span asks of the main thread, and waits for the
 /// answer of.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) enum Ask {
     /// The plugins are to be ready before the first frame.
     Start,
     /// The state of the stop of this number is to be given, and its plugin
     /// ready.
     Stop(usize),
+    /// The instruments are to tell which notes they do not sound.
+    Instruments(Vec<Asked>),
 }
 
 /// What the main thread answers to the thread of a span.
@@ -113,6 +128,8 @@ pub(super) enum Answer {
     Ready(Box<Ready>),
     /// A need of the span failed: the span does not play, for this reason.
     Refuse(String),
+    /// What each instrument told, in the order of the ask.
+    Told(Vec<Told>),
 }
 
 /// What the preparation of a span gives its thread when each need is met.
@@ -259,6 +276,10 @@ pub(crate) struct SpanPart {
     pub(crate) muted: bool,
     /// The notes of a frozen part, of which the engine plays only the file.
     pub(crate) frozen: Option<Arc<ClipSet>>,
+    /// The instrument whose word on the notes of the part is the truth for
+    /// its sound: the first device that plays, when no other device of the
+    /// part makes sound of notes.
+    pub(crate) instrument: Option<Id>,
 }
 
 /// The peak of one part's output after its fader, from the engine's
@@ -277,27 +298,29 @@ pub(crate) struct PartPeak {
     pub(crate) clips: usize,
     pub(crate) heard: bool,
     /// The part gave no sound at all, and its clips play notes or a
-    /// recording that should ([`Score::is_silent`]).
+    /// recording that should.
     pub(crate) silent: bool,
-    /// Each stretch of the song, in beats, where notes of the part play
-    /// and its sound before the fader stayed quiet ([`Score::unheard`]).
+    /// Each stretch of the song, in beats, whose notes of the part gave no
+    /// sound ([`Score::judge`]).
     pub(crate) unheard: Vec<[f64; 2]>,
+    /// The reasons that the instrument gives for the notes with no sound,
+    /// each once and in the order of the song.
+    pub(crate) causes: Vec<Cause>,
     /// A hash of the levels of the part in each block, in hexadecimal:
     /// two spans with the same sound of the part have the same hash.
     pub(crate) sound: String,
 }
 
 /// What the meter of one part read: its peak and where, where it first
-/// went over full scale, and its quiet stretches, in frames of the span.
-/// A quiet stretch reads the meter before the fader: whether the part
-/// makes sound, however loud the mix has it.
+/// went over full scale, in frames of the span. The levels read the meter
+/// before the fader: whether the part makes sound, however loud the mix
+/// has it.
 #[derive(Clone, Default)]
 struct Reading {
     peak: f32,
     peak_at: usize,
     over: Option<usize>,
-    quiet_from: Option<usize>,
-    quiet: Vec<(usize, usize)>,
+    levels: Levels,
     sound: u64,
 }
 
@@ -308,22 +331,20 @@ struct Meters {
     readings: Vec<Reading>,
     /// The frame of the span where the last block that was read ended.
     last: usize,
-    /// The fewest frames of a quiet stretch that counts.
-    shortest: usize,
+    rate: f64,
 }
 
 impl Meters {
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a few seconds of frames")]
     fn new(parts: &[SpanPart], rate: u32) -> Self {
-        Self { readings: vec![Reading::default(); parts.len()], last: 0, shortest: (f64::from(rate) * QUIET_SECONDS) as usize }
+        Self { readings: vec![Reading::default(); parts.len()], last: 0, rate: f64::from(rate) }
     }
 
     /// Read each meter after the block that ends at frame `at` of the span.
     /// A block is placed by its end, so that an over just after a bar line
     /// is not put in the bar before.
+    #[expect(clippy::cast_precision_loss, reason = "a frame of a span")]
     fn read(&mut self, engine: &Engine, parts: &[SpanPart], at: usize) {
-        let quiet_level = 10f32.powf(QUIET_DB / 20.0);
-        let from = self.last;
+        let (from, to) = (self.last as f64 / self.rate, at as f64 / self.rate);
         for (part, reading) in parts.iter().zip(self.readings.iter_mut()) {
             let (left, right) = engine.shared().peak(part.slot);
             reading.sound = (reading.sound.rotate_left(7) ^ (u64::from(left.to_bits()) << 32 | u64::from(right.to_bits())))
@@ -336,53 +357,44 @@ impl Meters {
             if level > 1.0 && reading.over.is_none() {
                 reading.over = Some(at);
             }
-            if engine.shared().pre_fader_peak(part.slot) <= quiet_level {
-                reading.quiet_from.get_or_insert(from);
-            } else if let Some(start) = reading.quiet_from.take() {
-                Self::keep_quiet(reading, start, from, self.shortest);
-            }
+            reading.levels.hear(from, to, level_db(engine.shared().take_pre_fader_peak(part.slot)));
         }
         self.last = at;
     }
 
-    fn keep_quiet(reading: &mut Reading, from: usize, to: usize, shortest: usize) {
-        if to.saturating_sub(from) >= shortest {
-            reading.quiet.push((from, to));
-        }
+    /// What the clips that `engine` played ask of each part in the time of
+    /// `timing`.
+    fn scores(&self, engine: &mut Engine, parts: &[SpanPart], timing: &Timing<'_>) -> Vec<Score> {
+        let none = ClipSet::default();
+        let score = |(part, reading): (&SpanPart, &Reading)| {
+            let clips = part.frozen.as_deref().or_else(|| engine.clips(part.slot)).unwrap_or(&none);
+            Score::of(clips, timing, part.heard && level_db(reading.peak) <= SILENT_DB)
+        };
+        parts.iter().zip(&self.readings).map(score).collect()
     }
 
-    /// What the meters read, with what the clips that `engine` played ask
-    /// of each part in the time of `timing`.
+    /// What the meters read, with the judgement of the `scores` of the
+    /// parts, about which their instruments told `told`.
     #[expect(clippy::cast_precision_loss, reason = "a frame of a span")]
-    fn finish(mut self, engine: &mut Engine, parts: &[SpanPart], rate: u32, timing: &Timing<'_>) -> Vec<PartPeak> {
-        let rate = f64::from(rate);
-        for reading in &mut self.readings {
-            if let Some(start) = reading.quiet_from.take() {
-                Self::keep_quiet(reading, start, self.last, self.shortest);
+    fn finish(self, parts: &[SpanPart], scores: &[Score], told: &[Told], timing: &Timing<'_>) -> Vec<PartPeak> {
+        let rate = self.rate;
+        let of_part = |(((part, reading), score), told): (((&SpanPart, Reading), &Score), &Told)| {
+            let peak = level_db(reading.peak);
+            let verdict = if part.heard { score.judge(peak, &reading.levels, told, timing) } else { Verdict::default() };
+            PartPeak {
+                id: part.id,
+                peak,
+                peak_at: reading.peak_at as f64 / rate,
+                over_at: reading.over.map(|frame| frame as f64 / rate),
+                clips: score.clips,
+                heard: part.heard,
+                silent: verdict.silent,
+                unheard: verdict.unheard,
+                causes: verdict.causes,
+                sound: format!("{:016x}", reading.sound),
             }
-        }
-        parts
-            .iter()
-            .zip(self.readings)
-            .map(|(part, reading)| {
-                let peak = level_db(reading.peak);
-                let quiet: Vec<[f64; 2]> = reading.quiet.iter().map(|&(from, to)| [from as f64 / rate, to as f64 / rate]).collect();
-                let none = ClipSet::default();
-                let clips = part.frozen.as_deref().or_else(|| engine.clips(part.slot)).unwrap_or(&none);
-                let score = Score::of(clips, timing, part.heard && peak <= SILENT_DB);
-                PartPeak {
-                    id: part.id,
-                    peak,
-                    peak_at: reading.peak_at as f64 / rate,
-                    over_at: reading.over.map(|frame| frame as f64 / rate),
-                    clips: score.clips,
-                    heard: part.heard,
-                    silent: part.heard && score.is_silent(peak, timing),
-                    unheard: if part.heard { score.unheard(&quiet, timing) } else { Vec::new() },
-                    sound: format!("{:016x}", reading.sound),
-                }
-            })
-            .collect()
+        };
+        parts.iter().zip(self.readings).zip(scores).zip(told).map(of_part).collect()
     }
 }
 
@@ -431,19 +443,42 @@ impl Span {
                 Ok(())
             }
             Some(Answer::Refuse(why)) => bail!(why),
-            Some(Answer::Go) | None => Ok(()),
+            Some(Answer::Go | Answer::Told(_)) | None => Ok(()),
         }
     }
 
-    /// Ask the main thread for `ask`, and wait for its answer: the plugins
-    /// are ready, or late.
-    fn wait_for(&self, ask: Ask) -> Result<()> {
+    /// What the instruments of the parts know of the notes of `scores`, for
+    /// each part of the span. A part that the mix does not hear is not
+    /// asked.
+    fn told(&self, scores: &[Score]) -> Result<Vec<Told>> {
+        let mut told: Vec<Told> = self.parts.iter().map(|_| Told::default()).collect();
+        let mut places = Vec::new();
+        let mut asks = Vec::new();
+        for (place, (part, score)) in self.parts.iter().zip(scores).enumerate() {
+            if let Some(device) = part.instrument.filter(|_| part.heard && !score.notes.is_empty()) {
+                places.push(place);
+                asks.push(Asked { device, notes: score.asked(), controllers: score.controllers.are_doubtful() });
+            }
+        }
+        if !asks.is_empty()
+            && let Some(Answer::Told(answers)) = self.wait_for(Ask::Instruments(asks))?
+        {
+            for (place, answer) in places.into_iter().zip(answers) {
+                told[place] = answer;
+            }
+        }
+        Ok(told)
+    }
+
+    /// Ask the main thread for `ask`, and wait for its answer. Gives none
+    /// when the main side is gone.
+    fn wait_for(&self, ask: Ask) -> Result<Option<Answer>> {
         let asked = self.ask.send(ask);
         self.bell.ring();
         if asked.is_err() {
-            return Ok(());
+            return Ok(None);
         }
-        self.answer().map(drop)
+        self.answer()
     }
 
     /// Wait for the next answer of the main thread. Gives none when the
@@ -542,7 +577,8 @@ impl Span {
         drop(denormals);
         let rate = f64::from(self.sample_rate);
         let timing = Timing { tempo: &self.tempo, beats: self.beats, seconds: frames as f64 / rate, early: self.latency as f64 / rate };
-        let parts = meters.finish(engine, &self.parts, self.sample_rate, &timing);
+        let scores = meters.scores(engine, &self.parts, &timing);
+        let parts = meters.finish(&self.parts, &scores, &self.told(&scores)?, &timing);
         self.release_sounds();
         Ok(Pass {
             peak,
@@ -735,6 +771,16 @@ impl Waits {
                     let _ = self.answers.send(Answer::Go);
                 }
             },
+            Ask::Instruments(asks) => {
+                let tell = |asked: Asked| {
+                    let controller = live.get_mut(&asked.device).and_then(|device| device.controller.as_mut());
+                    controller.map_or_else(Told::default, |controller| Told {
+                        silent: controller.silent_notes(&asked.notes).unwrap_or_default(),
+                        volumes: if asked.controllers { controller.volume_controllers() } else { Vec::new() },
+                    })
+                };
+                let _ = self.answers.send(Answer::Told(asks.into_iter().map(tell).collect()));
+            }
         }
         self.look_at_settling()
     }

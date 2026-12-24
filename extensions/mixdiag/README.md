@@ -136,7 +136,7 @@ change.
 | `infrasonic` | the energy below the 31.5 Hz octave band (22 Hz) is over `limit` of the total | -20 dB (1 %) | info |
 | `forgotten` | a soloed part (the measurement heard only solos), a muted part with clips in the range, muted clips, bypassed devices, automation lanes with points that are off | | warn for solo, else hint |
 | `no_sound` | a heard part whose clips play notes or a recording in the range and that has no sound at all (no instrument, or a bypassed one) | -100 dBFS | hint |
-| `quiet_stretch` | a heard part whose notes play for some bars and give no sound there, before its fader. A rest is not named. The message of `:export` has the same rule | -60 dBFS for 4 s | warn |
+| `quiet_stretch` | a heard part whose notes play for some bars and give no sound there, before its fader. A rest is not named. The message ends with the cause when the instrument knows it. The message of `:export` has the [same rule](../../docs/reference/export.md) | -60 dBFS for the time of the note | warn |
 
 The rules about delivery (`loudness`, `true_peak`) apply only for the
 chosen target. With the target `none`, the report gives the loudness as

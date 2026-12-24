@@ -186,7 +186,6 @@ impl Engine {
         for entry in &schedule.entries {
             if let Some(t) = self.part_mut(entry.slot) {
                 t.peak = [0.0; 2];
-                t.pre_fader_peak = 0.0;
                 t.levels.clear();
             }
             self.shared.rest_part_readings(entry.slot);

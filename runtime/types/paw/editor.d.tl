@@ -5,6 +5,7 @@ local type events = require("paw.events")
 local type timegrid = require("paw.timegrid")
 local type contracts = require("paw.contracts")
 local type objects = require("paw.objects")
+local type types = require("paw.types")
 local type Editor = contracts.Editor
 local type EditorSpec = contracts.EditorSpec
 local type Subject = contracts.EditorSubject
@@ -25,6 +26,7 @@ local record M
   opened: events.Event<Opened>
   editors: registry.Registry<Editor>
   layers: registry.Registry<Layer>
+  described: function(note: types.Note, portion: contracts.NotePortion): contracts.Description
   scope_keys: function(view: string)
   define: function(name: string, spec: EditorSpec): Editor
   get: function(name: string): Editor

@@ -11,6 +11,7 @@ require("articulations.commands")
 require("articulations.diagnostics").schedule()
 require("articulations.measure")
 require("articulations.linked")
+local stale = require("articulations.stale")
 
 -- The score shows the articulations and sets them, when the notation
 -- extension is loaded, before or after this one (its manifest: optional).
@@ -26,5 +27,8 @@ paw.health.register("articulations", function(h)
     if err then h.warn(paw.util.tilde(f.file) .. " does not read: " .. err) end
     local hides = maps.hides(f.file)
     if hides then h.info(hides) end
+  end
+  for _, entry in ipairs(stale.list()) do
+    h.warn("a map differs from its file: " .. entry)
   end
 end, { desc = "the articulation maps" })

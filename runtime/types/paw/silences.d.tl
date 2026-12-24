@@ -6,6 +6,7 @@ local record Silence
   whole: boolean
   from: number
   words: string
+  cause: string
 end
 local record M
   type Silence = Silence

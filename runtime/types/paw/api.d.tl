@@ -208,6 +208,7 @@ local record api
    device_set: function(id: integer, key: string, value: nil)
    device_set_param: function(id: integer, name: string, value: number | string)
    device_short: function(name?: string): string
+   device_silent_notes: function(id: integer, notes: {types.AskedNote}): {types.SilentNote}, boolean
    device_snapshot: function(id: integer): types.DeviceSnapshot
    device_sound_changed: function(id: integer)
    device_state: function(id: integer): string
@@ -516,6 +517,7 @@ local record api
    part_graph_text: function(part: integer): string
    part_import_folder: function(folder: string, index?: integer): integer
    part_input_label: function(part: integer): string
+   part_instrument: function(part: integer): integer
    part_list: function(opts?: types.PartListOptions): {integer}
    part_meter: function(id: integer): number, number
    part_move: function(id: integer, index: integer)

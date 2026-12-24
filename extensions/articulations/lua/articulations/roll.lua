@@ -210,16 +210,27 @@ local function articulation_lines(note, part, map)
   return lines
 end
 
+--- The line of a note that the instrument does not sound, or not each time.
+local function silence_line(note, part)
+  local diagnostics = require("articulations.diagnostics")
+  local told = diagnostics.silent_of(part, { note })[1]
+  if not told or told.silent == "switch" then return nil end
+  local when = told.silent == "always" and "none: " or "not each time: "
+  return "  sound         " .. when .. diagnostics.silent_text(note.pitch, told)
+end
+
 roll.describer("articulations", function(note, portion)
   local part = portion and portion.part
   if not part then return nil end
   local map = art.map_of(part)
-  if not map then return nil end
+  local silence = silence_line(note, part)
+  if not map then return silence and { silence } end
   local lines = articulation_lines(note, part, map)
   local sounds = map.sounds and note.pitch + map.sounds
   if sounds and sounds >= 0 and sounds <= 127 then lines.heading = "(sounds " .. paw.music.name(sounds) .. ")" end
   local hides = art.maps.hides(map.file)
   if hides then lines[#lines + 1] = "  map           " .. hides end
+  if silence then lines[#lines + 1] = silence end
   local unchecked = art.maps.unchecked(map)
   if unchecked then lines[#lines + 1] = "  map           " .. map.name .. ", " .. unchecked end
   return lines

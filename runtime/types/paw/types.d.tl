@@ -438,6 +438,11 @@ local record types is base.Types, schema.Types
     dc_right: {number}
   end
 
+  record SilentKey
+    key: integer
+    why: string
+  end
+
   record PartPeak
     id: integer
     peak: number
@@ -447,6 +452,7 @@ local record types is base.Types, schema.Types
     heard: boolean
     silent: boolean
     unheard: {{number}}
+    causes: {SilentKey}
     sound: string
   end
 

@@ -195,6 +195,13 @@ impl Mapper {
         graph.slot_head(part).and_then(|node| graph.mix().get(&node)).is_some_and(|mix| mix.mute)
     }
 
+    /// Whether part `part` plays a file in place of its clips and its
+    /// devices, or rests for the file of another part: it is frozen, held
+    /// from a file, or in a frozen group.
+    pub(crate) fn plays_a_file(&self, part: Id) -> bool {
+        self.ledger.played.contains_key(&part)
+    }
+
     /// The slot of node `node`: a head, a lane strip, a bus or a master.
     pub(crate) fn node_slot(&self, node: NodeId) -> Option<PartSlot> {
         self.ledger.slots.get(&node).copied()

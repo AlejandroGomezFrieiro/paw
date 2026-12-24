@@ -46,12 +46,15 @@ use crate::model::freeze::Fader;
 use crate::model::{DeviceInst, Id, Project};
 use crate::sync::{LiveDevices, Mapper, Mirror, SyncTarget};
 
+mod controllers;
 mod format;
 mod job;
+mod levels;
 mod needs;
 mod repeat;
 mod returns;
-mod scope;
+pub(super) mod scope;
+mod score;
 mod span;
 mod thread;
 mod unheard;
@@ -913,6 +916,7 @@ impl Session {
                 slot: *slot,
                 heard: !mapper.silent(*id),
                 muted: mapper.muted(*id),
+                instrument: project.part(*id).and_then(|part| self.sounding_instrument(part, mapper)),
                 frozen: frozen.remove(id).map(Arc::new),
             })
             .collect();

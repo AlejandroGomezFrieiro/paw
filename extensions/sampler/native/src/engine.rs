@@ -32,17 +32,19 @@ pub struct Program {
     /// Region → index into `samples`.
     region_sample: Vec<usize>,
     /// Regions that may start on a note-on of each key.
-    on_key: Vec<Vec<u32>>,
+    pub(crate) on_key: Vec<Vec<u32>>,
     /// Regions that may start on a note-off of each key.
-    off_key: Vec<Vec<u32>>,
+    pub(crate) off_key: Vec<Vec<u32>>,
     /// The keyswitch on each key, as an index into `instrument.switches`.
-    switch_on_key: [Option<u16>; 128],
+    pub(crate) switch_on_key: [Option<u16>; 128],
     /// Round robin counters per region.
     counters: Box<[AtomicU32]>,
     /// Each articulation's M2-123 code, for notes' attributes.
-    codes: Vec<u32>,
+    pub(crate) codes: Vec<u32>,
     /// Every file that the instrument was read from, or looks for.
     pub files: Arc<Vec<Seen>>,
+    /// The regions left out because their sample could not be read.
+    pub(crate) lost: Vec<Region>,
     /// The samples whose file changed to one that cannot play: the sound
     /// from before plays.
     pub refused: Vec<Missing>,
@@ -96,6 +98,7 @@ impl Program {
         let mut waves: Vec<(Source, usize)> = Vec::new();
         let mut region_sample = Vec::new();
         let mut kept = Vec::new();
+        let mut lost = Vec::new();
         for region in std::mem::take(&mut instrument.regions) {
             let index = match &region.source {
                 Source::File(path) => sample_of_path[path_index[path]],
@@ -114,6 +117,8 @@ impl Program {
             if let Some(i) = index {
                 region_sample.push(i);
                 kept.push(region);
+            } else {
+                lost.push(region);
             }
         }
         instrument.regions = kept;
@@ -144,6 +149,7 @@ impl Program {
             switch_on_key,
             counters,
             files: Arc::new(files),
+            lost,
             refused,
             load_ms: started.elapsed().as_secs_f64() * 1000.0,
         }

@@ -483,6 +483,29 @@ function view:velocity(by)
   if v then paw.notify(piece.name .. " velocity " .. v) end
 end
 
+--- What `K` shows before the part: the hit under the cursor, and what the
+--- other extensions say of its note.
+function view:describe()
+  local cells, piece = self:cells(), self:piece()
+  if not (cells and piece) then return nil end
+  local clip = self:clip()
+  local beat, width = cells:span(cells:place(self.tick))
+  local note = E.hit(clip, piece.note, beat, width)
+  if not note then return nil end
+  local c = clip:get()
+  local lines = {
+    { text = "Hit  " .. piece.name .. "  " .. paw.music.name(note.pitch), style = "Title" },
+    string.format("  at %s, velocity %d", paw.time.format(c.start + note.start), note.velocity),
+  }
+  local portion =
+    { id = clip.id, clip = clip, part = c.part, name = c.name, offset = 0, start = c.start, length = c.length }
+  for _, line in ipairs(paw.editor.described(note, portion)) do
+    lines[#lines + 1] = line
+  end
+  lines[#lines + 1] = ""
+  return lines
+end
+
 --- The cell of the cursor, from its start up to its end, in beats of the
 --- clip.
 function view:cell()

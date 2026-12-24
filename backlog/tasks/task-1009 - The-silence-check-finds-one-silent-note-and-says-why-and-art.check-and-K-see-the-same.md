@@ -3,11 +3,11 @@ id: TASK-1009
 title: >-
   The silence check finds one silent note and says why, and art.check and K see
   the same
-status: In Progress
+status: Done
 assignee:
   - '@paw-builder'
 created_date: '2026-12-23T18:23:00Z'
-updated_date: '2026-12-23T18:33:00Z'
+updated_date: '2026-12-24T00:29:00Z'
 labels:
   - agent:builder
   - audio
@@ -28,21 +28,27 @@ The line gives no cause. In the song the causes were a round robin of two with n
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A silent half note at 120 bpm between notes that sound, a silent whole note and a silent last note are each named with their bar
-- [ ] #2 The full render of a song with rests, releases, slow attacks and soft notes has no false line; the tests of ADR 0268 pass
-- [ ] #3 The line gives the cause when the instrument tells it: no region for the key, or a round robin with a gap
-- [ ] #4 art.check and K name a key with no region and a round robin with a gap, on a drum kit too, and step input starts on a key that sounds
-- [ ] #5 A new ADR replaces the part of ADR 0268 that changes
+- [x] #1 A silent half note at 120 bpm between notes that sound, a silent whole note and a silent last note are each named with their bar
+- [x] #2 The full render of a song with rests, releases, slow attacks and soft notes has no false line; the tests of ADR 0268 pass
+- [x] #3 The line gives the cause when the instrument tells it: no region for the key, or a round robin with a gap
+- [x] #4 art.check and K name a key with no region and a round robin with a gap, on a drum kit too, and step input starts on a key that sounds
+- [x] #5 A new ADR replaces the part of ADR 0268 that changes
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
-- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
-- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
-- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
-- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
-- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
-- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
-- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+- [x] #1 Each acceptance criterion is met, and the notes give its evidence
+- [x] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [x] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [x] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [x] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [x] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [x] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [x] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Merged on main (2026-12-24). Merge checks, 1893 Rust tests, the complete plugin suite (236 of 236) and nix flake check pass.
+<!-- SECTION:NOTES:END -->

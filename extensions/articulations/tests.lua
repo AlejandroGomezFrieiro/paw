@@ -321,8 +321,12 @@ end)
 
 local described = 0
 
---- The name of a new Lua device whose `describe` answers `answer` (JSON).
-local function described_device(answer)
+--- The name of a new Lua device whose `describe` answers `answer` (JSON),
+--- and whose `silent-notes` tells `silent` of the keys that it names:
+--- Lua text such as `{ [57] = { "always", "has no region" } }`, or of a
+--- string that it answers. It answers nothing to a method that it does not
+--- know. Its method `asks` tells how many times it got `silent-notes`.
+local function described_device(answer, silent)
   described = described + 1
   local dir = T.scratch .. "/art-described" .. described
   os.execute("mkdir -p '" .. dir .. "'")
@@ -333,9 +337,28 @@ local function described_device(answer)
       [[
 local dev = require("paw.dsp").device { category = "instrument" }
 function dev.process() end
-function dev.call(method) if method == "describe" then return %q end end
+local silent = %s
+local asks = 0
+function dev.call(method, data)
+  if method == "describe" then return %q end
+  if method == "asks" then return asks end
+  if method ~= "silent-notes" or not silent then return end
+  asks = asks + 1
+  if type(silent) == "string" then return silent end
+  if type(silent) == "function" then return silent() end
+  local told, place = {}, 0
+  for key in data:gmatch('"key":(%%d+)') do
+    local how = silent[tonumber(key)]
+    if how then
+      told[#told + 1] = ('{"note":%%d,"silent":"%%s","why":"%%s"}'):format(place, how[1], how[2])
+    end
+    place = place + 1
+  end
+  return "[" .. table.concat(told, ",") .. "]"
+end
 return dev
 ]],
+      silent or "nil",
       answer
     )
   )
@@ -344,13 +367,13 @@ return dev
 end
 
 --- A part with a Lua device whose `describe` answers `answer` (JSON), and
---- a clip of `notes`, with no map.
-local function described_part(answer, notes)
+--- that tells `silent` (`described_device`), and a clip of `notes`, with no map.
+local function described_part(answer, notes, silent)
   load()
   fresh()
   paw.keymap.feed("<Esc><Esc>")
   local part = paw.add_part({ name = "Tuba" })
-  part:add_device(described_device(answer))
+  part:add_device(described_device(answer, silent))
   local clip = part:add_clip({ start = 0, length = 4, notes = notes })
   T.settle()
   api.undo_checkpoint()
@@ -397,23 +420,279 @@ test("articulations: :art.check reports a part with no map by what its instrumen
   end
 end)
 
+local SILENT_KEYS = [[{
+  [35] = { "sometimes", "has no region in 1 of the 2 turns of its round robin" },
+  [54] = { "always", "has no region" },
+  [57] = { "always", "has no region" },
+  [24] = { "switch", "" },
+}]]
+
+test(
+  "articulations: :art.check names the keys with no sound and with a gap in the round robin, on a kit too",
+  function()
+    local notes = {}
+    for i, pitch in ipairs({ 24, 35, 57, 60 }) do
+      notes[i] = { pitch = pitch, start = i - 1, length = 1 }
+    end
+    local missing = "A3 has no region: it does not sound"
+    local gap = "B1 has no region in 1 of the 2 turns of its round robin: not each of its notes sounds"
+    local rows = {
+      { "a range", '{"name": "Kit", "range": [20, 70]}', { gap, missing } },
+      { "a device that only answers silent-notes", "{}", { gap, missing } },
+      {
+        "a key out of the range",
+        '{"name": "Kit", "range": [30, 50], "keyswitches": [{"pitch": 24, "name": "x"}]}',
+        { gap, "A3 is outside what Kit plays (F#1–D3)", "C4 is outside what Kit plays (F#1–D3)" },
+      },
+    }
+    for _, row in ipairs(rows) do
+      for _, kind in ipairs({ "midi", "drums" }) do
+        local part, clip = described_part(row[2], notes, SILENT_KEYS)
+        if kind == "drums" then
+          paw.ext.load("extensions/drums")
+          part.meta = { drums = { map = "gm" } }
+        end
+        keys(":art.check<CR>")
+        local said = {}
+        for i, d in ipairs(paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })) do
+          said[i] = d.message
+        end
+        table.sort(said)
+        table.sort(row[3])
+        eq(said, row[3], row[1] .. ", " .. kind)
+      end
+    end
+  end
+)
+
+test("articulations: an instrument with a wrong answer to silent-notes tells nothing of its notes", function()
+  local rows = {
+    { "no answer", "nil" },
+    { "an empty answer", '""' },
+    { "null", '"null"' },
+    { "text that is not JSON", '"what?"' },
+    { "an object", [['{"note":0,"silent":"always"}']] },
+    { "a list of other things", [['["always"]']] },
+    { "a note that was not asked", [['[{"note":99,"silent":"always","why":"has no region"}]']] },
+    { "an error", 'function() error("no method") end' },
+  }
+  for _, row in ipairs(rows) do
+    local _, clip = described_part('{"name": "Tuba", "range": [40, 70]}', {
+      { pitch = 30, start = 0, length = 1 },
+      { pitch = 50, start = 1, length = 1 },
+    }, row[2])
+    for _ = 1, 2 do
+      keys(":art.check<CR>")
+      local said = {}
+      for i, d in ipairs(paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })) do
+        said[i] = d.rule
+      end
+      eq(said, { "out-of-range" }, row[1])
+    end
+  end
+end)
+
+test("articulations: a part is asked by the device that a render asks", function()
+  local rows = {
+    { "one instrument", function() end, 1 },
+    { "an effect before it", function(part) part:add_device("gain", {}, { index = 1 }) end, nil },
+    { "an effect after it", function(part) part:add_device("gain") end, 1 },
+    { "two instruments", function(part) part:add_device("synth") end, nil },
+    { "a second instrument that is off", function(part) part:add_device("synth").bypass = true end, 1 },
+    {
+      "a first instrument that is off",
+      function(part)
+        part:add_device("synth")
+        part:devices()[1].bypass = true
+      end,
+      2,
+    },
+    { "a frozen part", function(part) paw.freeze.freeze(part, { wait = true }) end, nil },
+  }
+  for _, row in ipairs(rows) do
+    local part = described_part("{}", { { pitch = 57, start = 0, length = 1 } }, SILENT_KEYS)
+    row[2](part)
+    T.settle()
+    eq(api.part_instrument(part.id), row[3] and part:devices()[row[3]].id, row[1])
+  end
+end)
+
+--- How many times the device of `part` got `silent-notes`.
+local function asks_of(part) return tonumber(api.device_call(part:devices()[1].id, "asks")) end
+
+test("articulations: an edit asks the instrument one time, and only for a kind of note that is new", function()
+  local notes = {}
+  for i = 1, 200 do
+    notes[i] = { pitch = 50 + i % 12, start = i / 64, length = 1 / 64 }
+  end
+  local part, clip = described_part("{}", notes, SILENT_KEYS)
+  keys(":art.check<CR>")
+  local rows = { { "a key that the part has", 55, 0 }, { "a new key", 70, 1 }, { "the same key again", 70, 0 } }
+  for i, row in ipairs(rows) do
+    local before = asks_of(part)
+    clip:add_note({ pitch = row[2], start = 3 + i / 8, length = 1 / 8 })
+    T.settle()
+    T.advance(500)
+    eq(asks_of(part) - before, row[3], row[1])
+  end
+end)
+
+--- The first beat of what `:art.check` puts in the quickfix list.
+local function listed_beats()
+  keys(":art.check<CR>")
+  local beats = {}
+  for i, entry in ipairs(paw.qf.current().entries) do
+    beats[i] = entry.location.selector.time[1]
+  end
+  return beats
+end
+
+test("articulations: :art.check follows a faulty note that moves to another bar", function()
+  local _, clip = described_part('{"name": "Tuba", "range": [40, 70]}', { { pitch = 30, start = 4, length = 1 } })
+  clip.length = 16
+  eq(listed_beats(), { 4 }, "in bar 2")
+  paw.ui.show("pianoroll")
+  paw.ui.focus("pianoroll")
+  local roll = paw.ui.views:get("pianoroll")
+  roll:edit(clip)
+  roll:set(30, 4)
+  paw.opt.note_grid = 0.25
+  keys("i" .. (">"):rep(16) .. "<Esc>")
+  eq(clip:notes()[1].start, 8, "the keys moved the note to bar 3")
+  eq(listed_beats(), { 8 }, "in bar 3")
+end)
+
+test("articulations: the fix of :art.check is for the note that is there now", function()
+  local _, clip = described_part('{"name": "Tuba", "range": [40, 70]}', {
+    { pitch = 30, start = 1, length = 1 },
+    { pitch = 50, start = 2, length = 1 },
+  })
+  eq(listed_beats(), { 1 })
+  clip:set_notes({ clip:notes()[2] })
+  clip:add_note({ pitch = 30, start = 1, length = 1 })
+  eq(listed_beats(), { 1 })
+  local found = paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" })[1]
+  paw.diagnostic.apply(found, found.fixes[1])
+  eq(clip:notes()[1].pitch, 42, "the fix moves the new note into the range")
+end)
+
+test("articulations: an instrument in Lua is asked about a new note when the song stops", function()
+  local part, clip = described_part("{}", { { pitch = 60, start = 0, length = 1 } }, SILENT_KEYS)
+  keys(":art.check<CR>")
+  local function said() return #paw.diagnostic.get({ clip = clip.id }, { namespace = "articulations" }) end
+  keys("<Space><Space>")
+  eq(paw.transport.playing, true)
+  local before = asks_of(part)
+  clip:add_note({ pitch = 57, start = 1, length = 1, velocity = 71 })
+  T.settle()
+  T.advance(500)
+  keys(":art.check<CR>")
+  eq({ asks_of(part) - before, said() }, { 0, 0 }, "while the song plays")
+  eq(
+    paw.ui.messages()[#paw.ui.messages()].text,
+    "art.check: nothing to fix in 1 part; stop the song to ask the instruments in Lua for their silent keys too"
+  )
+  keys("<Space><Space>")
+  T.settle()
+  T.advance(500)
+  eq({ asks_of(part) - before, said() }, { 1, 1 }, "after it stops")
+end)
+
+test("articulations: a project that opens says how many notes its instrument has no sound for", function()
+  local part = described_part('{"name": "Kit", "range": [20, 70]}', {
+    { pitch = 57, start = 0, length = 1 },
+    { pitch = 10, start = 1, length = 1 },
+    { pitch = 35, start = 2, length = 1 },
+  }, SILENT_KEYS)
+  local dir = T.scratch .. "/silent-keys"
+  paw.project.save(dir)
+  local before = #paw.ui.messages()
+  paw.project.load(dir)
+  T.settle()
+  T.advance(500)
+  local said = {}
+  for i = before + 1, #paw.ui.messages() do
+    said[#said + 1] = paw.ui.messages()[i].text:match("^.*:art%.check lists.*$")
+  end
+  eq(said, { part:get().name .. ": 2 notes do not sound on Kit: :art.check lists them" })
+end)
+
+test("articulations: K on a note tells that its instrument has no sound for it", function()
+  local _, clip = described_part("{}", {
+    { pitch = 57, start = 0, length = 1 },
+    { pitch = 35, start = 1, length = 1 },
+    { pitch = 60, start = 2, length = 1 },
+  }, SILENT_KEYS)
+  paw.ui.show("pianoroll")
+  paw.ui.focus("pianoroll")
+  local roll = paw.ui.views:get("pianoroll")
+  roll:edit(clip)
+  local rows = {
+    { 57, 0, "none: A3 has no region" },
+    { 35, 1, "not each time: B1 has no region in 1 of the 2 turns of its round robin" },
+    { 60, 2, nil },
+  }
+  for _, row in ipairs(rows) do
+    roll:set(row[1], row[2])
+    keys("K")
+    eq(T.hover_text():match("  sound  +([^\n]*)"), row[3], paw.music.name(row[1]))
+    keys("<Esc>")
+  end
+end)
+
+test("articulations: K on a hit of the drum grid tells that the kit has no sound for its key", function()
+  paw.ext.load("extensions/drums")
+  local part, clip = described_part("{}", {
+    { pitch = 57, start = 0, length = 0.25 },
+    { pitch = 49, start = 1, length = 0.25 },
+  }, SILENT_KEYS)
+  part.meta = { drums = { map = "gm" } }
+  local grid = paw.ui.views:get("drums")
+  grid:edit(clip)
+  for _, row in ipairs({ { 57, 0, "none: A3 has no region" }, { 49, 1, nil } }) do
+    for place, piece in ipairs(grid:rows()) do
+      if piece.note == row[1] then grid:set(place, row[2]) end
+    end
+    keys("K")
+    local text = T.hover_text()
+    eq(text:find("Hit  ", 1, true) ~= nil, true, text)
+    eq(text:match("  sound  +([^\n]*)"), row[3], paw.music.name(row[1]))
+    keys("<Esc>")
+  end
+end)
+
 test("articulations: step input on an empty clip starts in the middle of what the instrument plays", function()
   local rows = {
     { view = "roll", answer = '{"name": "Flute", "range": [72, 96]}', keys = "I=4c<Esc>", want = 84 },
     { view = "notation", answer = '{"name": "Flute", "range": [72, 96]}', keys = "i=4c<Esc>", want = 84 },
     { view = "roll", answer = '{"name": "Unknown"}', keys = "I=4c<Esc>", want = 60, part = "Lead" },
+    {
+      view = "roll",
+      answer = '{"name": "Kit", "range": [48, 60]}',
+      keys = "I=4c<Esc>",
+      want = 60,
+      start = 55,
+      silent = SILENT_KEYS,
+    },
+    {
+      view = "notation",
+      answer = '{"name": "Kit", "range": [48, 60]}',
+      keys = "i=4c<Esc>",
+      want = 60,
+      silent = SILENT_KEYS,
+    },
   }
   for _, row in ipairs(rows) do
-    local part, clip = described_part(row.answer, {})
+    local part, clip = described_part(row.answer, {}, row.silent)
     if row.part then part.name = row.part end
     if row.view == "roll" then
       local roll = paw.ui.views:get("pianoroll")
       paw.ui.show("pianoroll")
       paw.ui.focus("pianoroll")
       roll:edit(clip)
-      eq(roll.pitch, row.want, "the roll opens on the row for " .. row.answer)
+      eq(roll.pitch, row.start or row.want, "the roll opens on the row for " .. row.answer)
       keys("I")
-      eq(paw.roll_draw.label():match("^STEP at (%S+)"), paw.music.name(row.want), "the title says where")
+      eq(paw.roll_draw.label():match("^STEP at (%S+)"), paw.music.name(row.start or row.want), "the title says where")
       keys("<Esc>")
       keys(row.keys)
     else
@@ -1245,3 +1524,176 @@ test(
     eq(art.info(part.id).map, "plugins/orchestral-tools/sine-cc", "the binding")
   end
 )
+
+--- A user's map `bass` with pizzicato on the keyswitch `key`, after `head`.
+local function bass_map(key, head)
+  return (head or "")
+    .. 'format = 1\n[art]\nsustain = { m2 = "10.0", out = "ks=C0" }\npizzicato = { m2 = "11.A", out = "ks='
+    .. key
+    .. '" }\n'
+end
+
+local OLD = "articulation maps that differ from their files: "
+
+--- Parts bound to the user's map `bass`, saved as a project. `reopen(text)`
+--- gives the map file another text (false: removes it), opens the project
+--- again and gives the line that names old maps, or nil.
+local function saved_with_bass(names)
+  load()
+  fresh()
+  local file = api.env().config_dir .. "/articulations/bass.art.toml"
+  os.execute("mkdir -p '" .. api.env().config_dir .. "/articulations'")
+  T.write_file(file, bass_map("E0"))
+  T.after(function()
+    os.remove(file)
+    art.maps.forget()
+  end)
+  art.maps.forget()
+  local parts = {}
+  for i, name in ipairs(names) do
+    parts[i] = paw.add_part({ name = name })
+    paw.flush()
+    art.bind(parts[i].id, "bass")
+  end
+  api.undo_checkpoint()
+  local project = T.scratch .. "/old-maps-" .. #names
+  api.project_save(project)
+  local function reopen(text)
+    if text == false then
+      os.remove(file)
+    elseif text then
+      T.write_file(file, text)
+    end
+    local before = #paw.ui.messages()
+    keys(":e!<CR>")
+    T.advance(500)
+    local said = paw.ui.messages()
+    for i = #said, before + 1, -1 do
+      if said[i].text:find(OLD, 1, true) or said[i].text:find("maps that differ", 1, true) then return said[i].text end
+    end
+  end
+  return reopen, parts, file
+end
+
+test("articulations: a project that opens names a part only when its map file sends something else", function()
+  local reopen, parts = saved_with_bass({ "Bass" })
+  local rows = {
+    { what = "the same file", text = bass_map("E0") },
+    { what = "a comment", text = bass_map("E0", "# checked in May\n") },
+    { what = "the layout", text = (bass_map("E0"):gsub(" = ", "=")) },
+    { what = "another keyswitch", text = bass_map("F0"), said = "Bass (`:art.map bass`)" },
+    {
+      what = "no file",
+      text = false,
+      said = "Bass (no file of the map `bass` is left, so the part keeps what it has)",
+    },
+  }
+  for _, row in ipairs(rows) do
+    eq(reopen(row.text), row.said and OLD .. row.said, row.what)
+    eq(art.attr_map(paw.part(parts[1].name).id).arts["11.A"].out, "ks=E0", row.what .. ": the part keeps its map")
+  end
+end)
+
+test("articulations: a map that the user changed in the part is not an old map", function()
+  local reopen, parts = saved_with_bass({ "Bass" })
+  local mine = art.attr_map(parts[1].id)
+  mine.arts["11.A"].out = "ks=G0"
+  api.part_set(parts[1].id, "attr_map", mine)
+  api.project_save()
+  eq(reopen(), nil, "the file is the one that the part was bound from")
+end)
+
+test("articulations: parts with one old map share one line, and a new bind keeps the shift until u", function()
+  local reopen = saved_with_bass({ "Bass", "Bass 2" })
+  local one = paw.part("Bass")
+  art.set_shift(one.id, 2)
+  api.undo_checkpoint()
+  api.project_save()
+  local said = "Bass, Bass 2 (`:art.map bass`)"
+  eq(reopen(bass_map("F0")), OLD .. said)
+  keys(":art.maps<CR>")
+  local page = T.screen(200, 60)
+  eq(page:find(said, 1, true) ~= nil, true, ":art.maps:\n" .. page)
+  keys("<Esc>:checkhealth articulations<CR>")
+  local screen = T.screen(200, 40)
+  eq(screen:find(said, 1, true) ~= nil, true, "the health check:\n" .. screen)
+  keys("<Esc>")
+  paw.cursor.set_part(one)
+  paw.ui.focus("arrange")
+  keys(":art.map bass<CR>")
+  eq(art.attr_map(one.id).arts["11.A"].out, "ks=G0", "the new file, two keys up")
+  eq(art.info(one.id).shift, 2, "the shift stays")
+  keys("u")
+  eq(art.attr_map(one.id).arts["11.A"].out, "ks=F#0", "one u: the old map, two keys up")
+end)
+
+test(
+  "articulations: a user's copy that hides the bundled map of a part is named, and its bind keeps the shift",
+  function()
+    load()
+    fresh()
+    local file = api.env().config_dir .. "/articulations/violin-section.art.toml"
+    os.execute("mkdir -p '" .. api.env().config_dir .. "/articulations'")
+    T.after(function()
+      os.remove(file)
+      art.maps.forget()
+    end)
+    local part = paw.add_part({ name = "Violins" })
+    paw.flush()
+    art.bind(part.id, "examples/violin-section")
+    art.set_shift(part.id, 2)
+    api.undo_checkpoint()
+    api.project_save(T.scratch .. "/hidden-map")
+    T.write_file(file, bass_map("E0"))
+    keys(":e!<CR>")
+    T.advance(500)
+    eq(paw.ui.message.text, OLD .. "Violins (`:art.map violin-section`)")
+    part = paw.part("Violins")
+    paw.cursor.set_part(part)
+    keys(":art.map violin-section<CR>")
+    eq(art.info(part.id).shift, 2, "the shift stays")
+    eq(art.attr_map(part.id).arts["11.A"].out, "ks=F#0", "the user's keyswitch, two keys up")
+  end
+)
+
+test("articulations: a project that was open before the extension loaded names its old maps", function()
+  local reopen, _, file = saved_with_bass({ "Bass" })
+  reopen()
+  paw.ext.unload("articulations")
+  T.write_file(file, bass_map("F0"))
+  paw.ext.load("extensions/articulations")
+  art = require("articulations")
+  T.advance(500)
+  eq(paw.ui.message.text, OLD .. "Bass (`:art.map bass`)")
+end)
+
+test("articulations: a map folder that moved, as after an update, is read where it is now", function()
+  local reopen, parts = saved_with_bass({ "Bass" })
+  local old = T.scratch .. "/last-version/articulations/bass.art.toml"
+  os.execute("mkdir -p '" .. T.scratch .. "/last-version/articulations'")
+  T.write_file(old, bass_map("E0"))
+  art.keep(parts[1].id, function(info) info.file = old end)
+  api.project_save()
+  eq(reopen(bass_map("F0")), OLD .. "Bass (`:art.map bass`)", "the old copy is still on the disk")
+end)
+
+test("articulations: a map that was bound by its path is named with that path", function()
+  load()
+  fresh()
+  local file = T.scratch .. "/own-strings.art.toml"
+  T.write_file(file, bass_map("E0"))
+  art.maps.forget()
+  local part = paw.add_part({ name = "Cello" })
+  paw.flush()
+  art.bind(part.id, file)
+  api.undo_checkpoint()
+  api.project_save(T.scratch .. "/own-map")
+  T.write_file(file, bass_map("F0"))
+  keys(":e!<CR>")
+  T.advance(500)
+  eq(paw.ui.message.text, OLD .. "Cello (`:art.map " .. paw.util.tilde(file) .. "`)")
+  part = paw.part("Cello")
+  paw.cursor.set_part(part)
+  keys(":art.map " .. paw.util.tilde(file) .. "<CR>")
+  eq(art.attr_map(part.id).arts["11.A"].out, "ks=F0", "the command of the line binds it again")
+end)
