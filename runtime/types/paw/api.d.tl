@@ -597,6 +597,7 @@ local record api
    project_recover: function(path: string, opts?: types.OpenOptions): types.RecoveryNote
    project_reload: function()
    project_replace: function(project: types.ProjectData)
+   project_routes_left_out: function(): {string}
    project_save: function(path?: string, over?: boolean): string
    project_save_files: function(paths: {string}, over?: boolean): {string}
    project_screen: function(): types.ProjectScreen

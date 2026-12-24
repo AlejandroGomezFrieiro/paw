@@ -273,7 +273,11 @@ impl Reader<'_> {
             (TextEnd::Lane(name), TextEnd::Node { id, port: Some(key) }) if local_word(id).is_some() => {
                 self.lane_wires.push(json!({ "lane": name, "to": format!("{id}.{key}") }));
             }
-            _ => self.problem(line, "a wire that paw does not keep yet"),
+            (TextEnd::Outside(_), TextEnd::Node { .. }) if self.head.is_none() => self.problem(
+                line,
+                &format!("the wire {} goes into a folder, which takes no sound. Send the sound to a part in the folder or to a group", text()),
+            ),
+            _ => self.problem(line, &format!("the wire {} is not one that paw keeps. Delete the line, or route the parts in paw", text())),
         }
     }
 
@@ -806,7 +810,8 @@ struct Routed<'a> {
 impl Routed<'_> {
     /// Move the routes that make loops from `routes` to `loops`, and take a
     /// part out of its group where the groups make a loop: the part stands at
-    /// the top, and `ends` keeps its group.
+    /// the top, and `ends` keeps its group. A route of a part from outside
+    /// the project is in no loop: the project does not take it.
     fn open_loops(&mut self, records: &mut [&mut Json], links: &[(usize, Links)], left_out: &[PartLink], ends: &mut KeptEnds, problems: &mut Vec<String>) {
         let sends: HashSet<PartLink> = links
             .iter()
@@ -814,7 +819,8 @@ impl Routed<'_> {
             .flat_map(|(part, links)| links.sends.iter().map(move |(index, ..)| PartLink { part, link: LinkKind::Send(*index) }))
             .collect();
         let back = links.iter().filter(|(_, links)| links.since.is_some()).filter_map(|(at, _)| self.ids[*at]).collect();
-        self.routes.retain(|link, _| link.link == LinkKind::Output || sends.contains(link));
+        let with_links: HashSet<Id> = links.iter().filter_map(|(at, _)| self.ids[*at]).collect();
+        self.routes.retain(|link, _| if link.link == LinkKind::Output { with_links.contains(&link.part) } else { sends.contains(link) });
         let takes_children = |part: Id| !is_marked(records, self.place, part, "vca") && !is_marked(records, self.place, part, "folder");
         let carries = |link: &PartLink, to: Id| link.part != to && !is_marked(records, self.place, link.part, "vca") && takes_children(to);
         let (mut carrying, silent): (PartLinks, PartLinks) = std::mem::take(&mut self.routes).into_iter().partition(|(link, to)| carries(link, *to));
@@ -836,12 +842,12 @@ impl Routed<'_> {
                 continue;
             }
             ends.parts.entry(*part).or_default().parent = Some(*to);
-            ends.loop_groups.insert(*part);
             if let Some(at) = self.place.get(part) {
                 records[*at]["parent"] = Json::Null;
             }
         }
         problems.extend(out.iter().map(|out| out.problem(|id| names.get(&id).cloned().unwrap_or_default())));
+        ends.loops = out;
     }
 }
 

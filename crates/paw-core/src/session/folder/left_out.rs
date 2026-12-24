@@ -99,6 +99,12 @@ impl LeftOutParts {
         self
     }
 
+    /// The words for each route of the files that `project` is without
+    /// because it makes a loop.
+    pub(crate) fn routes(&self, project: &Project) -> Vec<String> {
+        self.kept.routes_left_out(project)
+    }
+
     /// The links that a save which keeps `ends` leaves out because they make
     /// a loop.
     pub(super) fn loops(&self, ends: &KeptEnds) -> BTreeSet<PartLink> {
@@ -147,10 +153,10 @@ pub(crate) struct Since {
     /// not give them an output.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub routed: BTreeSet<Id>,
-    /// The parts that feed a part now that they did not feed then: a link of
+    /// Whether a part feeds a part now that it did not feed then: a link of
     /// the file that makes a loop with such a route is the older one.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub feeds: BTreeSet<Id>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub new_routes: bool,
     /// The subprojects that a save moved to `unused/nests/` since, because
     /// the parts of the project do not play them: the file can.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]

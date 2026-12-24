@@ -56,7 +56,7 @@ pub(super) type PartLinks = BTreeMap<PartLink, Id>;
 /// A link that a read left out, and the parts of the loop that it makes with
 /// the links of the project: its own part first.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct LeftOutLink {
+pub(crate) struct LeftOutLink {
     pub link: PartLink,
     pub to: Id,
     pub parts: Vec<Id>,
@@ -64,7 +64,7 @@ pub(super) struct LeftOutLink {
 
 impl LeftOutLink {
     /// The words of the problem, with the names that `name` gives.
-    pub(super) fn problem(&self, name: impl Fn(Id) -> String) -> String {
+    pub(crate) fn problem(&self, name: impl Fn(Id) -> String) -> String {
         let (from, to) = (name(self.link.part), name(self.to));
         let parts: Vec<String> = self.parts.iter().chain(self.parts.first()).map(|id| name(*id)).collect();
         let parts = parts.join(" > ");

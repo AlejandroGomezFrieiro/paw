@@ -293,8 +293,18 @@ impl Session {
     /// The parts of the open project that are left out now, because their
     /// files cannot be read. A save keeps their files.
     pub(crate) fn project_left_out(&self) -> Vec<LeftOut> {
+        self.left_out_now().list.clone()
+    }
+
+    /// The words for each route of the files that the open project is
+    /// without because it makes a loop. A save keeps the route in the files.
+    pub(crate) fn project_routes_left_out(&self) -> Vec<String> {
+        self.left_out_now().routes(&self.doc.project)
+    }
+
+    fn left_out_now(&self) -> Arc<LeftOutParts> {
         let dir = self.opened.path.as_deref().filter(|file| file.file_name().is_some_and(|name| name == PROJECT_FILE)).map(folder::dir_of);
-        dir.map(|dir| self.left_out_at(&dir, self.doc.undo.history.current()).list.clone()).unwrap_or_default()
+        dir.map(|dir| self.left_out_at(&dir, self.doc.undo.history.current())).unwrap_or_default()
     }
 
     /// Leave out the parts of the project folder at `file` that cannot be
@@ -883,6 +893,7 @@ mod tests {
         for time in ["after a save of some files", "after a save"] {
             let mut again = open(&song);
             assert_eq!(again.doc.warnings, [said], "{time}");
+            assert_eq!(again.project_routes_left_out(), [said], "{time}");
             assert_eq!(sends(&again, parts.bass), left, "{time}");
             assert_eq!(sends(&again, violas), [(parts.bass, -1.0)], "{time}: the newer route");
             again.project_reload().unwrap();
@@ -896,8 +907,10 @@ mod tests {
         let mut again = open(&song);
         again.doc.edit(|p| { p.set_sends(violas, &[]); Ok(()) }).unwrap();
         save(&mut again);
+        assert_eq!(again.project_routes_left_out(), [said], "until the project is read again");
         let again = open(&song);
         assert_eq!(again.doc.warnings, Vec::<String>::new());
+        assert_eq!(again.project_routes_left_out(), Vec::<String>::new());
         assert_eq!(sends(&again, parts.bass), [(parts.hall, -3.0), (parts.cellos, -9.0), (parts.strings, -12.0), (parts.drums, 0.0)]);
         assert_eq!(again.doc.project.part(parts.bass).unwrap().curve_lanes().count(), 2, "with its automation");
     }
@@ -924,6 +937,56 @@ mod tests {
             assert_eq!(again.doc.warnings.len(), 1);
             save(&mut again);
         }
+    }
+
+    /// Bass sends to Choir, a part from outside, and Bus plays into Bass. A
+    /// person writes a wire from Choir into the file of Bus. The project does
+    /// not take a route of Choir, so there is no loop, and the send stays.
+    #[test]
+    fn a_wire_from_an_outside_part_makes_no_loop() {
+        let dir = tempfile::tempdir().unwrap();
+        let (library, song) = (dir.path().join("library"), dir.path().join("song"));
+        let mut session = null_session();
+        add(&mut session, "Choir");
+        session.project_save(Some(&library), Default::default()).unwrap();
+        let mut session = null_session();
+        let [bass, bus] = ["Bass", "Bus"].map(|name| add(&mut session, name));
+        let choir = session.part_import_folder(&library.join("parts/Choir"), None).unwrap();
+        send(&mut session, bass, choir, -7.0);
+        session.doc.edit(|p| { p.set_output(bus, Some(bass)); Ok(()) }).unwrap();
+        session.project_save(Some(&song), Default::default()).unwrap();
+        let file = song.join("parts/Bus/devices.chain");
+        let text = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(&file, format!("{text}@\"Choir\" -> #{bus}\n")).unwrap();
+        for time in 1..=2 {
+            let mut again = open(&song);
+            assert_eq!(again.doc.warnings, Vec::<String>::new(), "open {time}");
+            assert_eq!((sends(&again, bass), again.doc.project.output(bus)), (vec![(choir, -7.0)], Some(bass)), "open {time}");
+            save(&mut again);
+        }
+    }
+
+    /// Bass sends to Strings and is out. The user makes a folder of Strings:
+    /// the wire has no place when Bass is back, and the message names it.
+    #[test]
+    fn a_route_into_a_part_that_became_a_folder_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let song = dir.path().join("song");
+        let mut session = null_session();
+        let [bass, strings] = ["Bass", "Strings"].map(|name| add(&mut session, name));
+        send(&mut session, bass, strings, -3.0);
+        session.project_save(Some(&song), Default::default()).unwrap();
+        let file = song.join("parts/Bass/part.json");
+        let whole = std::fs::read(&file).unwrap();
+        std::fs::write(&file, "{").unwrap();
+        let mut session = open_without(&song);
+        session.doc.node_set(strings, serde_json::from_value(json!({ "role": "folder" })).unwrap()).unwrap();
+        save(&mut session);
+        std::fs::write(&file, &whole).unwrap();
+        let again = open(&song);
+        let said = format!("the wire @\"Bass#s1\" -> #{strings} goes into a folder, which takes no sound. Send the sound to a part in the folder or to a group: it is left out");
+        assert!(again.doc.warnings[0].ends_with(&said), "{:?}", again.doc.warnings);
+        assert_eq!(sends(&again, bass), []);
     }
 
     /// Bass plays into Cellos. While Cellos is out, the user puts Bass into

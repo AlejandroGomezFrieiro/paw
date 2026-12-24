@@ -6,7 +6,7 @@
 //! its links come back with it.
 
 use super::*;
-use super::chain_file::{LinkKind, PartLink};
+use super::chain_file::{LeftOutLink, LinkKind, PartLink};
 use super::left_out::Since;
 use crate::model::graph::{Made, Routes, made_of, made_word};
 use crate::model::ids::{DefId, NodeId};
@@ -85,8 +85,8 @@ pub(super) struct KeptEnds {
     pub keys: BTreeMap<Id, FarPart>,
     /// The part of a further output pair of a device.
     pub outs: BTreeMap<(Id, u32), FarPart>,
-    /// The groups that `parts` hold because they make a loop.
-    pub loop_groups: BTreeSet<Id>,
+    /// The links that `parts` hold because they make a loop.
+    pub loops: Vec<LeftOutLink>,
 }
 
 impl KeptEnds {
@@ -94,10 +94,15 @@ impl KeptEnds {
         *self == Self::default()
     }
 
-    /// The links that these hold because they make a loop.
+    /// Whether these hold the group of `part` because it makes a loop.
+    fn has_loop_group(&self, part: Id) -> bool {
+        self.loops.iter().any(|out| out.link == PartLink { part, link: LinkKind::Group })
+    }
+
+    /// The links that `parts` still holds because they make a loop.
     pub(super) fn loops(&self) -> Vec<PartLink> {
         let of_part = |(part, links): (&Id, &KeptLinks)| -> Vec<PartLink> {
-            let group = (links.parent.is_some() && self.loop_groups.contains(part)).then_some(LinkKind::Group);
+            let group = (links.parent.is_some() && self.has_loop_group(*part)).then_some(LinkKind::Group);
             let sends = links.sends.iter().filter(|send| send.to.is_some()).map(|send| LinkKind::Send(send.index));
             let output = links.loop_output.map(|_| LinkKind::Output);
             group.into_iter().chain(sends).chain(output).map(|link| PartLink { part: *part, link }).collect()
@@ -217,7 +222,7 @@ impl Kept {
             links.sends.retain(|send| send.to.is_some());
             let sends = std::mem::take(&mut links.sends);
             *links = KeptLinks {
-                parent: links.parent.filter(|_| self.ends.loop_groups.contains(id)),
+                parent: links.parent.filter(|_| self.ends.has_loop_group(*id)),
                 lane_wires: links.lane_wires.iter().filter(|wire| sends.iter().any(|send| wire.is_into(send))).cloned().collect(),
                 sends,
                 loop_output: links.loop_output,
@@ -226,7 +231,7 @@ impl Kept {
         }
         parts.retain(|_, links| !links.is_empty());
         self.absent.clear();
-        self.ends = KeptEnds { parts, loop_groups: std::mem::take(&mut self.ends.loop_groups), ..KeptEnds::default() };
+        self.ends = KeptEnds { parts, loops: std::mem::take(&mut self.ends.loops), ..KeptEnds::default() };
     }
 
     /// Whether there is nothing in the files that the project does not have.
@@ -240,6 +245,14 @@ impl Kept {
     pub(super) fn loops(&self, ends: &KeptEnds, misses_parts: bool) -> BTreeSet<PartLink> {
         let before = self.loops.iter().filter(|_| misses_parts).copied();
         ends.loops().into_iter().chain(before).collect()
+    }
+
+    /// The words of the open for each link that the project is without
+    /// because it makes a loop, while a save of `project` keeps the link.
+    pub(super) fn routes_left_out(&self, project: &Project) -> Vec<String> {
+        let kept: BTreeSet<PartLink> = self.for_save(project).loops().into_iter().collect();
+        let name = |id: Id| project.part(id).map(|part| &part.name).or(self.then.get(&id).map(|then| &then.name)).cloned().unwrap_or_default();
+        self.ends.loops.iter().filter(|out| kept.contains(&out.link)).map(|out| out.problem(name)).collect()
     }
 
     /// The subprojects that a save of `project` writes to `nests/`: those
@@ -269,10 +282,11 @@ impl Kept {
             if self.then.get(id).is_some_and(|then| then.is_rerouted(part, project, &routes)) {
                 (links.outside_output, links.loop_output) = (None, None);
             }
-            links.loop_output = links.loop_output.filter(|to| project.part(*to).is_some());
+            let takes_sound = |to: Id| project.part(to).is_some_and(|part| part.graph.head.is_some());
+            links.loop_output = links.loop_output.filter(|to| takes_sound(*to));
             let sends = routes.sends(part);
             links.sends.retain(|send| {
-                part.graph.head.is_some() && send.to.is_none_or(|to| project.part(to).is_some() && sends.iter().all(|now| now.target != to))
+                part.graph.head.is_some() && send.to.is_none_or(|to| takes_sound(to) && sends.iter().all(|now| now.target != to))
             });
             links.lane_wires.retain(|wire| {
                 links.sends.iter().any(|send| wire.is_into(send)) && part.curve_lane(wire.lane).is_some() && part.graph.lane_wires.iter().all(|now| now.lane != wire.lane)
@@ -280,7 +294,7 @@ impl Kept {
             (!links.is_empty()).then_some((*id, links))
         });
         KeptEnds {
-            loop_groups: self.ends.loop_groups.clone(),
+            loops: self.ends.loops.clone(),
             parts: parts.collect(),
             keys: self.ends.keys.iter().filter(|(id, _)| free(id, &|d| d.sidechain.is_some())).map(|(id, far)| (*id, far.clone())).collect(),
             outs: self
@@ -323,7 +337,7 @@ impl Kept {
                 since.routed.insert(*id);
             }
             if fed.remove(id).is_some_and(|now| !now.is_subset(&then.fed)) {
-                since.feeds.insert(*id);
+                since.new_routes = true;
             }
         }
         (since != Since::default()).then_some(since)

@@ -104,3 +104,27 @@ fn a_save_without_a_part_or_two_writes_each_other_file_as_it_was() {
         }
     }
 }
+
+/// A route that makes a loop goes into a part from outside, whose file paw
+/// does not write: the file of the part that it comes from holds the wire.
+#[test]
+fn a_kept_route_into_an_outside_part_is_in_the_file_of_its_source() {
+    let mut project = Project::default();
+    for (id, name) in [(10, "Bass"), (20, "Choir")] {
+        let mut part = Part::new(id);
+        part.name = name.into();
+        part.source = (name == "Choir").then(|| "/library/parts/Choir".into());
+        project.parts.push(Arc::new(part));
+    }
+    let routes = [
+        (KeptLinks { sends: vec![KeptSend { index: 0, level: -7.0, pre: false, to: Some(20) }], ..KeptLinks::default() }, "#s1 -> @\"Choir\""),
+        (KeptLinks { loop_output: Some(20), ..KeptLinks::default() }, "#10 -> @\"Choir\""),
+    ];
+    for (links, wire) in routes {
+        let ends = KeptEnds { parts: BTreeMap::from([(10, links)]), ..KeptEnds::default() };
+        let left_out = LeftOutParts { list: Vec::new(), kept: Kept::new(&project, ends, &[], Vec::new(), []) };
+        let paths = chain_file::Paths::of(&project, &left_out);
+        let text = chain_file::write(project.part(10).expect("Bass"), &paths, &[], true);
+        assert!(text.lines().any(|line| line == wire), "{wire}:\n{text}");
+    }
+}

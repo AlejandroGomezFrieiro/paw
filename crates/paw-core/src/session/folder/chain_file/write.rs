@@ -118,13 +118,14 @@ impl Writer<'_> {
     }
 
     /// The wires of the file that the project does not have: from the head
-    /// into the sends that it does not have, and from the heads and the
-    /// sends that feed the head in the files only.
+    /// into the sends that it does not have, from the heads and the sends
+    /// that feed the head in the files only, and into parts from outside.
     fn kept_wires(&self) -> Vec<Wire> {
         let Some(head) = self.part.graph.head else { return Vec::new() };
         let to_sends = self.paths.sends(self.part.id()).iter().map(|send| head_wire(head, send_id(self.part.id(), send.index)));
         let feeds = self.paths.feeds.get(&self.part.id()).into_iter().flatten().map(|from| head_wire(*from, head));
-        to_sends.chain(feeds).collect()
+        let outgoing = self.paths.kept_outgoing.get(&self.part.id()).into_iter().flatten().cloned();
+        to_sends.chain(feeds).chain(outgoing).collect()
     }
 
     /// The wire of `line`, whose other end is a node of a part that an open
@@ -249,7 +250,7 @@ impl Writer<'_> {
 }
 
 /// The wire from the head `from` into `to`, a head or a send node.
-fn head_wire(from: NodeId, to: NodeId) -> Wire {
+pub(super) fn head_wire(from: NodeId, to: NodeId) -> Wire {
     let node = |id| PortRef { end: End::Node(id), port: None };
     Wire { from: node(from), to: node(to), arrow: Arrow::Live }
 }

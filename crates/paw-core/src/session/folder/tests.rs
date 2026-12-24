@@ -1141,7 +1141,7 @@ fn each_bad_folder_opens_with_its_problems_or_is_refused() {
             edit(&mut files, "parts/Keyboards/devices.chain", &|_| "chain 2 \"Keyboards\"\n@\"Lead#s3\" -> #58\n".to_owned());
             files
         }, Opens::With(&[
-            "[dir]/parts/Keyboards/devices.chain:2: a wire that paw does not keep yet: it is left out",
+            "[dir]/parts/Keyboards/devices.chain:2: the wire @\"Lead#s3\" -> #58 goes into a folder, which takes no sound. Send the sound to a part in the folder or to a group: it is left out",
             "Lead: the send #s3 goes to no part: it is left out",
         ])),
         ("wires that break the rules of the mix, and strip fields of a VCA", corpus_dir("mix-2-vca"), {

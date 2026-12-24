@@ -43,8 +43,9 @@ use crate::model::graph::{End, PartPaths, PortRef, Wire, owner_of, send_id};
 use crate::model::ids::{DefId, NodeId};
 use crate::model::{Id, NotesDef, Part, Project};
 
-pub(super) use loops::{LinkKind, PartLink};
+pub(super) use loops::{LeftOutLink, LinkKind, PartLink};
 pub(super) use read::{LANE_STRIPS, LANE_WIRES, Links, Missing, Read, read, settle};
+use write::head_wire;
 pub(super) use write::{DeviceFiles, write};
 
 /// The key of a field whose value is a JSON text.
@@ -66,6 +67,9 @@ pub(super) struct Paths {
     /// The heads and the sends that feed the head of a part by a wire that
     /// only its file keeps, by the part that they feed.
     feeds: HashMap<Id, Vec<NodeId>>,
+    /// The wires of `kept` into a part whose folder is outside the project,
+    /// by the part that they come from, as `outgoing`.
+    kept_outgoing: HashMap<Id, Vec<Wire>>,
     /// The name of the file of each definition of linked notes, when it is
     /// not the name of the definition.
     link_files: HashMap<DefId<NotesDef>, String>,
@@ -87,7 +91,11 @@ impl Paths {
                 let outputs = links.output.or(links.loop_output).map(|to| (NodeId::new(*id), to));
                 let sends = links.sends.iter().filter_map(|send| Some((send_id(*id, send.index), send.to?)));
                 for (from, to) in outputs.into_iter().chain(sends) {
-                    paths.feeds.entry(to).or_default().push(from);
+                    if project.part(to).is_some_and(|part| part.source.is_some()) {
+                        paths.kept_outgoing.entry(*id).or_default().push(head_wire(from, NodeId::new(to)));
+                    } else {
+                        paths.feeds.entry(to).or_default().push(from);
+                    }
                 }
             }
         }
@@ -180,7 +188,8 @@ impl Paths {
         let wires = part.graph.wires.iter().flat_map(|wire| [wire.from.end.node(), wire.to.end.node()]).map(owner_of);
         let devices = part.devices().iter().flat_map(|d| d.sidechain.iter().chain(d.outputs.values()).copied());
         let outgoing = self.outgoing(part.id());
-        let named = wires.chain(devices).chain(outgoing.iter().map(|wire| owner_of(wire.to.end.node())));
+        let kept_outgoing = self.kept_outgoing.get(&part.id()).into_iter().flatten();
+        let named = wires.chain(devices).chain(outgoing.iter().chain(kept_outgoing).map(|wire| owner_of(wire.to.end.node())));
         let feeds = self.feeds.get(&part.id());
         let mut owners: Vec<Id> = feeds.into_iter().flatten().map(|from| owner_of(*from)).chain(named).filter(|owner| *owner != part.id()).collect();
         owners.sort_unstable();

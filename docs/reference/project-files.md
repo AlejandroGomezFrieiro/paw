@@ -748,8 +748,12 @@ another route of the loop, type `:w`, then `:e!`
 - Each open leaves out the same route. `:w` keeps the route in the files, a send
   with its level and its automation, and `project.toml` names it:
   `loops = [{ part = 12, link = "s1" }]`.
-- The route is gone for good when you delete one of its two parts, give the part
-  another output, or add a send to the same part.
+- `:checkhealth parts` names each route that is left out, with the same words as
+  the message at the open.
+- An output that is left out is gone for good when you give its part another
+  output or move the part to another group. A send that is left out is gone for
+  good when you add a send from the same part to the same part. Both are gone when
+  you delete one of the two parts, or make a folder of the part that they go to.
 - A part in a group plays into the group, so a group can be one of the routes of
   a loop. A part that is left out of its group stands at the top, and its file
   keeps the group. Groups that are in each other in a circle open in the same

@@ -778,6 +778,27 @@ test(
   end
 )
 
+test(":checkhealth parts names a route that the open left out, until :w and :e! without the other route", function()
+  fresh()
+  local dir = T.scratch .. "/loop-in-files"
+  local bass = paw.add_part({ name = "Bass" }).id
+  local bus = paw.add_part({ name = "Bus" }).id
+  paw.api.part_set(bus, "output", bass)
+  paw.project.save(dir)
+  local file = dir .. "/parts/Bus/devices.chain"
+  T.write_file(file, T.read_file(file) .. '@"Bass" -> #' .. bus .. "\n")
+  T.keys(":e!<CR>")
+  local function checked() return paw.health.run("parts").items[1] end
+  local said = "the output from Bass to Bus is left out, because it makes a loop: Bass > Bus > Bass. The files keep it. "
+    .. "To have it back, remove another route of the loop, type `:w`, then `:e!`"
+  eq({ checked().level, checked().text }, { "warn", said }, "the check after the open")
+  paw.api.part_set(bus, "output", nil)
+  T.keys(":w<CR>")
+  T.keys(":e!<CR>")
+  eq(checked().level, "ok", "the check with the route: " .. checked().text)
+  eq(paw.api.part_get(bass).output, bus, "the output is back")
+end)
+
 test("the .bak of a project folder opens with the media of the folder", function()
   fresh()
   local dir = T.scratch .. "/bak-relative"
