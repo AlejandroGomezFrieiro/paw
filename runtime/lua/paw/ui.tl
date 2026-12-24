@@ -1583,10 +1583,11 @@ function M.moved(): boolean
   M.draws = M.draws + 1
   L.bind(w.ctx.win as Node)
   local own = L.instance_of(w.ctx.win as Node)
+  local moved = w.view.moved
   view_state.frame_start()
   local ok, done = pcall(
     paw.scope.steady,
-    function(): boolean return w.view.moved(own and own as View or w.view, w.area, w.ctx) end
+    function(): boolean return moved(own and own as View or w.view, w.area, w.ctx) end
   ) as (boolean, boolean | string)
   view_state.frame_end()
   M.drawing_win, M.screen = nil, false
