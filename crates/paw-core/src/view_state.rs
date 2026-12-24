@@ -48,7 +48,7 @@ pub(crate) use marks::{AutoMark, AutoMarks, AutoName, AutoPlace};
 pub(crate) use open_rows::{OpenKind, OpenRows};
 pub(crate) use roll::{FoldMode, Look, PitchFolds, RollCursor, RollWindow};
 use roll::RollWindows;
-pub(crate) use crate::model::scope::{GROUP_DEPTH, Levels, ScopeKind, ScopeLevel, group_of, is_group, parts_of};
+pub(crate) use crate::model::scope::{GROUP_DEPTH, Levels, ScopeKind, ScopeLevel, group_of, is_group, parts_of, path_of};
 use scope::Scopes;
 pub(crate) use selection::{GridRegion, GrowShape, MemberShape, MemberSplice, RegionMade, SelectionMember, SelectionGrow, SelectionFamily, SelectionHead, SelectionPlace, SelectionSet, Selections, ViewCursor};
 pub(crate) use visual::VisualAt;

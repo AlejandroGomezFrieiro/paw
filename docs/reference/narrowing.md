@@ -179,8 +179,11 @@ scope, with `znn` or `<CR>` on its clip, or from `<Space>zz`.
   at their place in the subproject, as
   [Time inside a subproject](subprojects.md#time-inside-a-subproject)
   says.
-- The cursor keeps its place in the song when you enter or leave. The
-  loop is the time of the clip in the song.
+- The cursor keeps its moment in the song when you enter or leave, also
+  when the subproject has
+  [a tempo of its own](subprojects.md#its-own-tempo-and-meter). A cursor
+  outside the time of the subproject goes to its nearest edge when you
+  enter. The loop is the time of the subproject in the song.
 - `]z` and `[z` go to the next clip of a subproject and to the one before.
 - A part that you add in a subproject belongs to the subproject.
 - The subproject plays in the song through the part that holds its
@@ -352,7 +355,8 @@ level as a table, and `paw.scope.levels(win)` gives the list.
 | `paw.scope.parts()` | The parts that the current scope shows. In the song, the parts of the song without those of the subprojects. |
 | `paw.scope.nest()` | The innermost subproject of the current scope, or nil in the song. |
 | `paw.scope.of_clip(id)` | The scope of the subproject that a clip places, or nil. |
-| `paw.scope.song_beat(beat)` | The beat of the song for a beat that the current scope shows. In a subproject, the beat at the clip that the window entered through. |
+| `paw.scope.song_beat(beat)` | The beat of the song for a beat that the current scope shows. In a subproject, the beat at the clip that the window entered through, by the tempo of the song and of the subproject. |
+| `paw.scope.local_beat(beat)` | The beat that the current scope shows at a beat of the song. |
 | `paw.scope.span()` | The time that the current scope shows, `from, to` in beats, or nil for all of it. |
 | `paw.scope.contains(part)` | True if the current scope shows the part. |
 | `paw.scope.breadcrumb()` | The path, for example `Song › Bridge › Strings`. |

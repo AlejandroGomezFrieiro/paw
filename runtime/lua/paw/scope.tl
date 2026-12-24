@@ -726,33 +726,25 @@ function M.where(s?: Scope): string
   return #names == 0 and "Song" or table.concat(names, " › ")
 end
 
---- What a subproject's clip places: where its start is in the song, and
---- the beat of the subproject that starts there.
-local clip_field = api.clip_get as function(id: integer): types.Clip
-
---- The beats to add to a beat of the window to get the song's beat: in a
---- subproject, where the clip it was entered through places its beat 0
---- (the clip's start less its offset), and for a subproject inside
---- another, that clip's place in the song too; else 0.
-function M.song_offset(s?: Scope): number
+--- The blocks that the subprojects of a scope (the current one by default)
+--- were entered through, from the song inwards: empty in the song.
+local function path_of(s?: Scope): {integer}
   local nest = M.nest(s)
-  if not (nest and nest.clip) then
-    return 0
-  end
-  local ok, c = pcall(clip_field, nest.clip) as (boolean, types.Clip)
-  if not (ok and c and c.nest == nest.id) then
-    return 0
-  end
-  -- The clip is in the timeline of the level above: the song, or the
-  -- subproject that holds it. A nil parent must not fall back to the
-  -- current scope (`resolve`).
-  local above = nest.parent and M.song_offset(nest.parent) or 0
-  return above + c.start - (c.offset or 0)
+  return nest and api.scope_path(levels_of(nest)) or {}
 end
 
---- The song's beat of a beat that the current scope shows.
+--- The song's beat of a beat of a scope (the current one by default), by
+--- the tempo of the song and of each subproject on the way.
 function M.song_beat(beat: number, s?: Scope): number
-  return beat + M.song_offset(s)
+  local path = path_of(s)
+  return #path > 0 and api.nest_song_beat(path, beat) or beat
+end
+
+--- The beat of a scope (the current one by default) at a beat of the
+--- song: the inverse of `song_beat`.
+function M.local_beat(song_beat: number, s?: Scope): number
+  local path = path_of(s)
+  return #path > 0 and api.nest_beat(path, song_beat) or song_beat
 end
 
 --- The song's beat of beat 0 of the time the window shows (the window
@@ -769,10 +761,10 @@ function M.origin(): number
   if not s then
     return 0
   end
-  return M.song_offset(s)
+  return M.song_beat(0, s)
 end
 
--- The own time of a subproject: a table for each block, whose methods
+-- The own time of a subproject: a table for each path of blocks, whose methods
 -- ask the kernel (`paw.api.nest_tempo_*`). The kernel keeps the map.
 --- The bar and beat lines of an own map from beat `from` up to `to`, at
 --- most `limit` of them: `paw.api.tempo_lines` in that map. The kernel has
@@ -806,47 +798,48 @@ local function own_lines(t: types.NestTime, from: number, to: number, limit: int
 end
 
 local own_methods: types.NestTime = {
-  song_beat = function(self: types.NestTime, beat: number): number return api.nest_song_beat(self.clip, beat) end,
-  nest_beat = function(self: types.NestTime, beat: number): number return api.nest_beat(self.clip, beat) end,
-  seconds = function(self: types.NestTime, beat: number): number return api.nest_tempo_seconds(self.clip, beat) end,
-  tempo = function(self: types.NestTime, beat: number): number return api.nest_tempo_at(self.clip, beat) end,
+  song_beat = function(self: types.NestTime, beat: number): number return api.nest_song_beat(self.path, beat) end,
+  nest_beat = function(self: types.NestTime, beat: number): number return api.nest_beat(self.path, beat) end,
+  seconds = function(self: types.NestTime, beat: number): number return api.nest_tempo_seconds(self.path, beat) end,
+  tempo = function(self: types.NestTime, beat: number): number return api.nest_tempo_at(self.path, beat) end,
   signature = function(self: types.NestTime, beat: number): (integer, integer)
-    return api.nest_tempo_signature(self.clip, beat)
+    return api.nest_tempo_signature(self.path, beat)
   end,
-  bar_of = function(self: types.NestTime, beat: number): integer return api.nest_tempo_bar_of(self.clip, beat) end,
-  bar_start = function(self: types.NestTime, bar: integer): number return api.nest_tempo_bar_start(self.clip, bar) end,
+  bar_of = function(self: types.NestTime, beat: number): integer return api.nest_tempo_bar_of(self.path, beat) end,
+  bar_start = function(self: types.NestTime, bar: integer): number return api.nest_tempo_bar_start(self.path, bar) end,
   bar_length = function(self: types.NestTime, beat: number): number
-    return api.nest_tempo_bar_length(self.clip, beat)
+    return api.nest_tempo_bar_length(self.path, beat)
   end,
   is_bar_line = function(self: types.NestTime, beat: number): boolean
-    return api.nest_tempo_is_bar_line(self.clip, beat)
+    return api.nest_tempo_is_bar_line(self.path, beat)
   end,
   bbt = function(self: types.NestTime, beat: number): (integer, integer, number)
-    return api.nest_tempo_bbt(self.clip, beat)
+    return api.nest_tempo_bbt(self.path, beat)
   end,
   from_bbt = function(self: types.NestTime, bar: integer, beat: integer, fraction?: number): number
-    return api.nest_tempo_from_bbt(self.clip, bar, beat, fraction)
+    return api.nest_tempo_from_bbt(self.path, bar, beat, fraction)
   end,
-  points = function(self: types.NestTime): types.TempoPoints return api.nest_tempo_points(self.clip) end,
+  points = function(self: types.NestTime): types.TempoPoints return api.nest_tempo_points(self.path) end,
   lines = function(self: types.NestTime, from: number, to: number, limit?: integer): {types.TempoLine}
     return own_lines(self, from, to, limit or 10000)
   end,
 }
 local own_meta: metatable<types.NestTime> = {__index = own_methods}
--- By block. Weak: a table no window holds goes, and is made again.
-local own_times: {integer: types.NestTime} = setmetatable({}, {__mode = "v"})
+-- By path. Weak: a table no window holds goes, and is made again.
+local own_times: {string: types.NestTime} = setmetatable({}, {__mode = "v"})
 
---- The own time of the subproject of block `clip`, or nil when it follows
---- the song's tempo and meter.
-function M.nest_time(clip: integer): types.NestTime
-  local own_tempo = api.nest_own_tempo(clip)
+--- The own time of the subproject at the end of `path`, the blocks from
+--- the song inwards, or nil when it follows the song's tempo and meter.
+function M.nest_time(path: {integer}): types.NestTime
+  local own_tempo = api.nest_own_tempo(path)
   if own_tempo == nil then
     return nil
   end
-  local t = own_times[clip]
+  local key = table.concat(path as {number}, ",")
+  local t = own_times[key]
   if not t then
-    t = setmetatable({clip = clip} as types.NestTime, own_meta)
-    own_times[clip] = t
+    t = setmetatable({path = path, clip = path[#path]} as types.NestTime, own_meta)
+    own_times[key] = t
   end
   t.own_tempo = own_tempo
   return t
@@ -854,7 +847,7 @@ end
 
 --- The own time of the subproject that the window (the one being drawn,
 --- else the current one) is in, when it has its own tempo or meter
---- (`paw.api.nest_own_tempo` of the block it was entered through); else nil.
+--- (`paw.api.nest_own_tempo` of the blocks it was entered through); else nil.
 --- `paw.time` counts in it then.
 function M.own_time(): types.NestTime
   local u = paw.ui
@@ -862,11 +855,7 @@ function M.own_time(): types.NestTime
     return nil
   end
   local s = shown(window_of())
-  local nest = s and M.nest(s)
-  if not (nest and nest.clip) then
-    return nil
-  end
-  return M.nest_time(nest.clip)
+  return s and M.nest_time(path_of(s)) or nil
 end
 
 --- A function of the window's time (`paw.time`), called as if `win` were
@@ -1089,6 +1078,9 @@ local function name_for(s: Scope): string
   return s.parts and (#s.parts .. " parts") or "Range"
 end
 
+--- What a subproject's clip places.
+local clip_field = api.clip_get as function(id: integer): types.Clip
+
 --- The scope of a subproject's clip (`znn` or `<CR>` on it enters it), or
 --- nil when the clip places no subproject.
 function M.of_clip(id: integer): Scope
@@ -1232,8 +1224,7 @@ local function sync_loop(s: Scope)
   if s then
     from, to = M.span(s)
     if from then
-      local offset = M.song_offset(s)
-      from, to = from + offset, to + offset
+      from, to = M.song_beat(from, s), M.song_beat(to, s)
     end
   end
   local tr = paw.transport
@@ -1839,12 +1830,9 @@ follow = function(force?: boolean, win?: Window)
   local function root(at: Scope): Scope
     return at and M.nest(at) or nil
   end
-  local function offset(at: Scope): number
-    return at and M.song_offset(at) or 0
-  end
   if root(followed) ~= root(s) and paw.cursor.beat then
-    local beat = paw.cursor.beat + offset(followed) - offset(s)
-    paw.cursor.set_beat(math.max(0, beat))
+    local song = followed and M.song_beat(paw.cursor.beat, followed) or paw.cursor.beat
+    paw.cursor.set_beat(math.max(0, s and M.local_beat(song, s) or song))
   end
   followed = s
   cursor_inside(s)

@@ -17,10 +17,9 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::model::graph::Role;
-use crate::model::{Clip, ClipContent, Id, MAX_DEPTH, Nest, NestId, NestPlay, Part, Project};
-use crate::api::tempo::NestTime;
+use crate::model::{Clip, ClipContent, Id, Nest, NestId, NestPlay, Part, Project};
 use paw_types::TempoMap;
-use crate::view_state::{Fold, OpenRows, ScopeKind, ScopeLevel, SeatId, WindowFolds, WindowId, group_folded, group_of, parts_of};
+use crate::view_state::{Fold, OpenRows, ScopeKind, ScopeLevel, SeatId, WindowFolds, WindowId, group_folded, group_of, parts_of, path_of};
 use crate::view_state::GROUP_DEPTH;
 use crate::closing::Closing;
 
@@ -31,7 +30,7 @@ pub(crate) mod pitch;
 mod tests;
 
 pub(crate) use folds::{BlockFold, TimeFold};
-pub(crate) use lens::{InPlace, Lens, WindowTime, lens, no_block, skipped_words, window_seconds};
+pub(crate) use lens::{BlockPath, InPlace, Lens, WindowTime, lens, no_block, skipped_words, window_seconds};
 
 /// What a row of the arrange view shows of its part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,16 +212,10 @@ impl Inputs<'_> {
         self.folds.map_or(&[], |folds| &folds.folds)
     }
 
-    /// The innermost subproject of the scope that is still there, and its
-    /// place in the levels.
-    fn nest_level(&self, below: usize) -> Option<(usize, &ScopeLevel)> {
-        let at = self.levels[..below].iter().rposition(|level| level.kind == ScopeKind::Nest && level.valid(self.project))?;
-        Some((at, &self.levels[at]))
-    }
-
-    /// The subproject that the window shows.
+    /// The subproject that the window shows: the innermost one of the
+    /// scope that is still there.
     fn nest(&self) -> Option<Id> {
-        self.nest_level(self.levels.len()).and_then(|(_, level)| level.id)
+        self.levels.iter().rev().find(|level| level.kind == ScopeKind::Nest && level.valid(self.project))?.id
     }
 
     /// The innermost group of the scope that is still a group: its parts
@@ -266,36 +259,11 @@ impl Inputs<'_> {
             || self.folds().iter().any(|fold| fold.closed == Some(true) && (fold.kind == ScopeKind::Region || (fold.kind == ScopeKind::Range && fold.parts.is_none())))
     }
 
-    /// The song's beat of beat 0 of the innermost subproject level,
-    /// through the clips that the levels entered by, from the inside out:
-    /// a level whose clip is gone or plays another subproject counts as
-    /// the song, with the levels inside it. It reads at most `MAX_DEPTH`
-    /// levels, the most that subprojects can be inside each other.
-    fn song_offset(&self) -> f64 {
-        let mut sum = 0.0;
-        let mut below = self.levels.len();
-        for _ in 0..MAX_DEPTH {
-            let Some((at, level)) = self.nest_level(below) else { break };
-            let clip = level.clip.and_then(|clip| self.project.clip(clip));
-            match clip.map(|clip| (clip.start, &clip.content)) {
-                Some((start, ClipContent::Nest { nest, offset, .. })) if Some(nest.0) == level.id => sum += start - offset,
-                _ => break,
-            }
-            below = at;
-        }
-        sum
-    }
-
-    /// How the window counts time: in the own time of the subproject that
-    /// it entered by a block, when the subproject has one; else from the
-    /// song's beat where the subproject starts.
+    /// How the window counts time: in the subproject that it entered
+    /// through blocks, or in the song.
     fn time(&self) -> WindowTime {
-        let folds = self.folds_time();
-        let own = self.nest_level(self.levels.len()).and_then(|(_, level)| level.clip).filter(|&clip| NestTime::of(self.project, clip).is_some());
-        match own {
-            Some(clip) => WindowTime { clip: Some(clip), origin: 0.0, folds },
-            None => WindowTime { clip: None, origin: self.song_offset(), folds },
-        }
+        let path = BlockPath::try_from(path_of(self.levels, self.project)).unwrap_or_default();
+        WindowTime::at(self.project, path, self.folds_time())
     }
 }
 
@@ -484,7 +452,8 @@ impl Seen<'_> {
 /// the return rows open in place, the parts with open lanes or take lanes,
 /// the subprojects shown in place (their master is not a row), for each
 /// subproject level of the scope its clip and its subproject, and the
-/// tempo map while the window has folds (the bars of a time fold).
+/// tempo map while the window has folds (the bars of a time fold) or
+/// shows a subproject (its place in the song).
 fn watched<'a>(inputs: &Inputs<'a>) -> impl Iterator<Item = Seen<'a>> {
     let project = inputs.project;
     let open = inputs.open;
@@ -495,7 +464,8 @@ fn watched<'a>(inputs: &Inputs<'a>) -> impl Iterator<Item = Seen<'a>> {
         let nest = level.id.and_then(|nest| project.nest(NestId(nest))).map(Seen::Nest);
         clip.into_iter().chain(nest)
     });
-    let tempo = inputs.folds.map(|_| Seen::Tempo(project.tempo_map()));
+    let timed = inputs.folds.is_some() || inputs.levels.iter().any(|level| level.kind == ScopeKind::Nest);
+    let tempo = timed.then(|| Seen::Tempo(project.tempo_map()));
     parts.chain(shown).chain(levels).chain(tempo)
 }
 

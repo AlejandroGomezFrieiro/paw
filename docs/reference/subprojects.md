@@ -146,6 +146,18 @@ subproject and not the song's, and the message says so, for example
 and `K` on a block says `own tempo` where it otherwise says `follows the
 tempo`.
 
+When you go into such a subproject or leave it, the cursor stays at its
+moment of the music, so its beat changes. For example, take a song at
+120 bpm with a subproject at 60 bpm in a block at beat 16. The cursor at
+beat 8 of the subproject is 8 seconds after the start of the block, and
+`zw` puts it at beat 32 of the song. The playhead, the playback loop and
+the punch range keep their moment in the same way.
+
+The cursor goes to the nearest tick, and a beat has 61440 ticks. A cursor that goes in and
+out again comes back to its tick, or to one beside it when a beat of the
+subproject lasts longer than a beat of the song. More trips in and out
+don't move it further.
+
 The tempo lane (`zT`) shows the tempo of the subproject. A tempo change
 that you make inside it goes into the tempo of the subproject at its own
 beat, and the song's tempo stays as it was. You can make the change with

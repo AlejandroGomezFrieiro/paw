@@ -162,7 +162,7 @@ impl Now<'_> {
     /// Give `with` the values of now in the time of `row`.
     fn values<R>(&self, row: &mut StatusRow, with: impl FnOnce(&StatusRow, &Values<'_>) -> R) -> R {
         let load = row.load(f64::from(self.moving.cpu), self.now_ms);
-        let own = row.time().own.and_then(|clip| NestTime::of(self.project, clip));
+        let own = NestTime::of(self.project, row.time().path.as_slice());
         let song = SongTime { map: self.song, origin: row.time().origin };
         let own_time = own.as_deref().map(|nest| OwnTime { song: self.song, nest });
         let time: &dyn WindowTime = match &own_time {

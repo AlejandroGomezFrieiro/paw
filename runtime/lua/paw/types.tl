@@ -194,11 +194,13 @@ local record types is base.Types, schema.Types
   end
 
   --- `paw.scope.own_time()`: the time of a subproject with its own tempo
-  --- or meter, in its own beats, as the window inside it counts it, for
-  --- the block `clip` it was entered through. The methods are the
+  --- or meter, in its own beats, as the window inside it counts it. `path`
+  --- has the blocks it was entered through, from the song inwards, and
+  --- `clip` is the last of them. The methods are the
   --- `paw.api.nest_tempo_*` functions of its map (bars from 0), and
   --- `song_beat` and `nest_beat` convert between its beats and the song's.
   record NestTime
+    path: {integer}
     clip: integer
     own_tempo: boolean
     song_beat: function(self: NestTime, beat: number): number

@@ -134,13 +134,13 @@ local function kernel_file(path: string, out: {string: KernelFunction})
       if last and last:find(":") then
         args, types = last:match("^%s*(.-)%s*:%s*(.-)%s*$")
       end
-      -- A `nest_reader` passes its first argument, the block, before them.
+      -- A `nest_reader` passes its first argument, the path of blocks, before them.
       if line:match("nest_reader!%(") or (lines[i - 4] or ""):match("^%s*nest_reader!%($") then
         local function first(list: string, item: string): string
           local inner = list:match("^%((.*)%)$") or list
           return "(" .. item .. (inner ~= "" and (", " .. inner) or "") .. ")"
         end
-        args, types = first(args, "clip"), first(types, "Id")
+        args, types = first(args, "path"), first(types, "Vec<Id>")
       end
       -- The comment over it, past the lines that start the call.
       local n = i - 1

@@ -40,11 +40,12 @@ local PIN_EPS = 1e-9
 local pinned: number
 
 --- The song beat of the cursor of the view with the keys. A view with its
---- own cursor in a clip tells it with `view:play_beat()`.
+--- own cursor in a clip tells it with `view:play_beat()`, in the time of the
+--- window as the cursor is.
 local function cursor_beat(): number
   local view = paw.ui.views:get(paw.ui.focused) as PlayBeat
   local beat = view and type(view.play_beat) == "function" and view:play_beat()
-  return beat or cursor.beat
+  return paw.time.song_beat(beat or cursor.beat)
 end
 paw.on(
   events.event("playhead.placed") as events.Event<events.Payload>,
@@ -116,12 +117,15 @@ command(
 )
 command(
   "transport.seek",
-  function(ctx: Context) transport.seek(paw.time.bar_start(math.tointeger(tonumber(ctx.args[1])) or 1)) end,
+  function(ctx: Context)
+    transport.seek(paw.time.song_beat(paw.time.bar_start(math.tointeger(tonumber(ctx.args[1])) or 1)))
+  end,
   {desc = "Move the playhead to a bar: `transport.seek 5`"}
 )
---- Set the playback loop to beats `from` up to `to`, turn looping on and
---- say so. `gl`, `:loop`, and the region and clip commands all come here.
+--- Set the playback loop to the beats `from` up to `to` of the window, turn
+--- looping on and say so. `gl`, `:loop`, and the clip command all come here.
 local function set_loop(from: number, to: number, what?: string)
+  from, to = paw.time.song_beat(from), paw.time.song_beat(to)
   transport.loop_start, transport.loop_end, transport.loop_enabled = from, to, true
   local text = "loop: " .. paw.ruler.loop_text(from, to, true)
   paw.notify(what and (text .. " (" .. what .. ")") or text)
@@ -617,14 +621,19 @@ command(
 )
 
 --- Punch in and out: record only between two points while the song plays.
---- The range is kept with the project, as the loop is.
+--- The range is kept with the project, as the loop is, in beats of the song.
+local function set_punch(from: number, to: number)
+  transport.punch_start, transport.punch_end = paw.time.song_beat(from), paw.time.song_beat(to)
+  transport.punch_enabled = true
+end
+--- The beats of the window to punch over, and what they come from.
 local function punch_from_selection(): number, number, string
   local sel = paw.selection.extent()
   if sel and sel.kind ~= "line" and sel.c0 and sel.c1 and sel.c1 > sel.c0 then
     return sel.c0, sel.c1, "the selection"
   end
   if transport.loop_end > transport.loop_start then
-    return transport.loop_start, transport.loop_end, "the loop"
+    return paw.time.local_beat(transport.loop_start), paw.time.local_beat(transport.loop_end), "the loop"
   end
 end
 local function said_punch()
@@ -632,7 +641,8 @@ local function said_punch()
   if not t.punch_enabled then
     return paw.notify("punch off: recording takes in everything")
   end
-  paw.notify(string.format("punch in at %s, out at %s", paw.time.format(t.punch_start), paw.time.format(t.punch_end)))
+  local from, to = paw.time.local_beat(t.punch_start), paw.time.local_beat(t.punch_end)
+  paw.notify(string.format("punch in at %s, out at %s", paw.time.format(from), paw.time.format(to)))
 end
 command(
   "punch",
@@ -640,9 +650,7 @@ command(
     local word = ctx.args[1]
     local from, to = bar_of(ctx.args[1]), bar_of(ctx.args[2])
     if from and to then
-      transport.punch_start, transport.punch_end =
-        paw.time.bar_start(math.min(from, to)), paw.time.bar_start(math.max(from, to) + 1)
-      transport.punch_enabled = true
+      set_punch(paw.time.bar_start(math.min(from, to)), paw.time.bar_start(math.max(from, to) + 1))
     elseif
       word == "selection"
       or (word == nil and not transport.punch_enabled and transport.punch_end <= transport.punch_start)
@@ -652,7 +660,7 @@ command(
       if not a then
         return paw.notify("punch: select a stretch of time, or set the loop, or say `punch 5 8`", "warn")
       end
-      transport.punch_start, transport.punch_end, transport.punch_enabled = a, b, true
+      set_punch(a, b)
       if keymap.mode == "x" then
         keymap.set_mode("n")
       end

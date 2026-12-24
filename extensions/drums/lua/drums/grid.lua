@@ -562,8 +562,9 @@ paw.ex.view("drums", {
 local function play_clip(clip)
   local t = paw.transport
   if api.transport_get().playing then return t.stop() end
-  t.loop_start, t.loop_end, t.loop_enabled = clip.start, clip.start + clip.length, true
-  t.seek(clip.start)
+  local from, to = paw.time.song_beat(clip.start), paw.time.song_beat(clip.start + clip.length)
+  t.loop_start, t.loop_end, t.loop_enabled = from, to, true
+  t.seek(from)
   t.play()
 end
 
@@ -657,7 +658,7 @@ view.gestures = {
   ruler = function(self, e)
     if e.kind ~= "down" then return false end
     local cell = cell_at(self, e.x)
-    if cell then paw.transport.seek(paw.timegrid.beat(self:cells():start(cell))) end
+    if cell then paw.transport.seek(paw.time.song_beat(paw.timegrid.beat(self:cells():start(cell)))) end
   end,
   name = function(self, e)
     if e.kind ~= "down" then return false end

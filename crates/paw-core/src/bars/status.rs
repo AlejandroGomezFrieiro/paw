@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::clock::ScheduleTime;
-use crate::model::Id;
+use crate::rows::BlockPath;
 use paw_scene::cells::{fit, text_width};
 
 /// A piece of text and the highlight group that it is drawn in.
@@ -187,10 +187,10 @@ pub(crate) struct StatusTime {
     /// The song's beat of beat 0 of the window's time.
     #[serde(default)]
     pub origin: f64,
-    /// The block of the subproject with a time of its own that the window
-    /// counts in.
+    /// The blocks that the window was entered through, from the song
+    /// inwards: empty in the song.
     #[serde(default)]
-    pub own: Option<Id>,
+    pub path: BlockPath,
     /// The bars of the song before the first bar of the scope.
     #[serde(default)]
     pub bar_offset: i64,

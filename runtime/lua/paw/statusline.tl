@@ -562,8 +562,7 @@ spec(
         on[#on + 1] = {"clock out", "StatusOn"}
       end
       if t.punch_enabled and t.punch_end > t.punch_start then
-        local from = paw.time.bar_of(t.punch_start)
-        local to = math.max(from, paw.time.bar_of(t.punch_end - 1e-9))
+        local from, to = paw.ruler.bars_of(t.punch_start, t.punch_end)
         on[#on + 1] = {"punch " .. from .. (g.ellipsis == "…" and "–" or "-") .. to, "StatusRec"}
       end
       if (t.count_in or 0) > 0 then
@@ -1049,8 +1048,7 @@ local function window_time(): types.StatusTime
     out.span = {from, to}
     out.bar_offset = scope.bar_offset()
   end
-  local own = time.own()
-  out.own = own and own.clip or nil
+  out.path = time.window().path
   return out
 end
 

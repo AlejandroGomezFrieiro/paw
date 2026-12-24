@@ -103,8 +103,8 @@ function M.own(): types.NestTime
 end
 
 --- How the window counts time, for the kernel's edits on its beats: the
---- block of the subproject that the window is in, when the subproject has
---- its own time, else the song's beat of beat 0 of the window. The row
+--- blocks that it was entered through, from the song inwards, and the
+--- song's beat of beat 0 of the window. The row
 --- map of the window gives it (`paw.groups.row_map`).
 function M.window(): types.WindowTime
   local groups = paw.groups
@@ -112,7 +112,7 @@ function M.window(): types.WindowTime
     return {origin = 0}
   end
   local t = groups.row_map().time
-  return {clip = t.clip, origin = t.origin, folds = t.folds}
+  return {path = t.path, origin = t.origin, folds = t.folds}
 end
 
 --- The map the window counts in, and what to add to its beats for that map.

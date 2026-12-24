@@ -487,7 +487,7 @@ function A.stretch_clip(id: integer, what: string)
     if not (t.loop_end > t.loop_start) then
       return paw.notify("there is no loop to stretch the clip to", "warn")
     end
-    from, to = t.loop_start, t.loop_end
+    from, to = paw.time.local_beat(t.loop_start), paw.time.local_beat(t.loop_end)
   end
   local ok, err = pcall(
     function()

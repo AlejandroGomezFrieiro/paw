@@ -129,6 +129,7 @@ local record types is base.Types, schema.Types
   end
 
   record NestTime
+    path: {integer}
     clip: integer
     own_tempo: boolean
     song_beat: function(self: NestTime, beat: number): number

@@ -16,6 +16,7 @@ use crate::keymap::NoteGrid;
 use crate::model::nest::Timing;
 use crate::model::{ControlKind, Id, Note, Project};
 use crate::painter::{BehindNote, ControlMove, Controller, Crossed, CurveCursor, GridShows, LaneAlong, LaneBody, LaneHere, LaneNote, LegendEntry, LiveOverlay, Notice, PitchLine, PlacedNote, Playhead, RollGrid, RollKeys, RollLaneCells, RollLook, Spot, TimeAxis, draw_note, hue_groups, legend_cells, part_colour, roll_stamp, shade_group, RollPainter};
+use crate::rows::WindowTime;
 use crate::rows::pitch::PitchRow;
 use crate::session::notes::NoteRange;
 use crate::session::{ContextAsk, Document, Plays, PlaysAsk, RollContext, Session, StackLook, bends};
@@ -39,11 +40,14 @@ pub(crate) struct RollPaint {
     clip: PaintRect,
     /// The lines of a row of pitch, the columns of a beat, the beat at the
     /// left edge (from the start of the active clip) and the start of the
-    /// active clip in the song.
+    /// active clip in the time of the window.
     per: i32,
     zoom: f64,
     scroll: f64,
     start: f64,
+    /// How the window counts time.
+    #[serde(default)]
+    place: WindowTime,
     /// The beats of the clips edited, from the start of the active clip.
     lo: f64,
     hi: f64,
@@ -740,6 +744,7 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
     };
     let session = sh.session.borrow();
     let project = &session.doc.project;
+    let timing = paint.place.clock(project).timing();
     let context = match context_of(sh, &session, paint) {
         Ok(context) => context,
         Err(reason) => return RollPainted::declined(&reason),
@@ -815,7 +820,7 @@ fn paint_roll(sh: &Shared, paint: &RollPaint, overlays: Overlays) -> RollPainted
     drop(highlights);
     let live = match overlays {
         Overlays::Kept => false,
-        Overlays::Live | Overlays::Cells => show_live(sh, LiveOverlay::Playhead(playhead(paint, &look, area, clip, shows, overlays == Overlays::Live)), overlays == Overlays::Live),
+        Overlays::Live | Overlays::Cells => show_live(sh, LiveOverlay::Playhead(playhead(paint, &look, (area, clip), shows, timing, overlays == Overlays::Live)), overlays == Overlays::Live),
     };
     RollPainted { declined: None, notes: drawn, live: u32::from(live), lanes_left }
 }
@@ -907,7 +912,7 @@ fn overlaps(a: &Rect, b: &Rect) -> bool {
 /// In cells, it is also under the ranges of visual mode and the cursor. A
 /// live playhead shows over the cursor, and in the colors of the ranges
 /// over them, as the view draws each.
-fn playhead(paint: &RollPaint, look: &RollLook, grid: Rect, clip: Rect, shows: GridShows<'_>, live: bool) -> Playhead {
+fn playhead(paint: &RollPaint, look: &RollLook, (grid, clip): (Rect, Rect), shows: GridShows<'_>, timing: Timing, live: bool) -> Playhead {
     let area = Rect { x: grid.x, y: paint.ruler, w: grid.w, h: grid.y + grid.h - paint.ruler };
     let to_area = |cell: Rect| Rect { y: cell.y + grid.y - paint.ruler, ..cell };
     let cursor = &paint.cursor;
@@ -919,7 +924,7 @@ fn playhead(paint: &RollPaint, look: &RollLook, grid: Rect, clip: Rect, shows: G
     let (under, tint) = if live { (notes.collect(), ranges) } else { (notes.chain(ranges.into_iter().map(|(cell, _)| cell)).chain(shown).collect(), Vec::new()) };
     let rows = vec![Crossed { y: 1, h: area.h - 1, covered: Vec::new(), names: Vec::new(), curve: false }];
     let (from, bounds) = (paint.start + paint.scroll, Some((paint.start + paint.lo, paint.start + paint.hi)));
-    Playhead { area, clip, from, per: paint.zoom, jumps: Vec::new(), rows, labels: Vec::new(), glyph: look.playhead, cap: look.cap, follow: false, timing: Timing::Shift(0.0), bounds, under, tint }
+    Playhead { area, clip, from, per: paint.zoom, jumps: Vec::new(), rows, labels: Vec::new(), glyph: look.playhead, cap: look.cap, follow: false, timing, bounds, under, tint }
 }
 
 /// Where the cursor is after a move of the cursor alone

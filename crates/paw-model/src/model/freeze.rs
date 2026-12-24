@@ -360,8 +360,14 @@ pub fn block_path(project: &Project, clip: Id, through: &[Id]) -> Result<Vec<Id>
 /// Where the beats of the place of the last block of `path` (a
 /// [`block_path`]) are in the song: None for a block of the song.
 pub fn path_timing(project: &Project, path: &[Id]) -> Result<Option<Timing>> {
+    inner_timing(project, &path[..path.len().saturating_sub(1)])
+}
+
+/// Where the beats of the subproject that the last block of `path` (a
+/// [`block_path`]) plays are in the song: None for an empty path.
+pub fn inner_timing(project: &Project, path: &[Id]) -> Result<Option<Timing>> {
     let mut timing: Option<Timing> = None;
-    for &id in path.iter().take(path.len().saturating_sub(1)) {
+    for &id in path {
         let Some((_, c)) = block_on(project, id) else {
             bail!("no block of a subproject {id}");
         };

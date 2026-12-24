@@ -100,7 +100,7 @@ pub(crate) struct Playhead {
     /// Where the beats of the window are in the song: a window of a
     /// subproject draws the beat of the song at the beat of the window.
     pub timing: Timing,
-    /// The beats of the song where it shows, both included: the piano
+    /// The beats of the window where it shows, both included: the piano
     /// roll shows it over its clips alone. None: at each beat.
     pub bounds: Option<(f64, f64)>,
     /// The cells of the area that the line goes under: the notes of a
@@ -123,8 +123,9 @@ impl Playhead {
     /// The column of the window that the song's beat `at` is in, or none
     /// when it is out of the window.
     pub(crate) fn column(&self, at: f64) -> Option<i32> {
-        let x = cell((Jump::view(&self.jumps, self.timing.nest_beat(at)) - self.from) * self.per);
-        let inside = self.bounds.is_none_or(|(lo, hi)| at >= lo && at <= hi);
+        let here = self.timing.nest_beat(at);
+        let x = cell((Jump::view(&self.jumps, here) - self.from) * self.per);
+        let inside = self.bounds.is_none_or(|(lo, hi)| here >= lo && here <= hi);
         (x >= 0 && x < self.area.w && at >= 0.0 && inside).then_some(x)
     }
 
@@ -453,6 +454,9 @@ mod tests {
         let bounded = Playhead { bounds: Some((1.0, 3.0)), ..playhead };
         let columns: Vec<_> = [0.5, 1.0, 3.0, 3.5].into_iter().map(|at| bounded.column(at)).collect();
         assert_eq!(columns, [None, Some(2), Some(6), None], "a playhead over the beats of its clips alone");
+        let shifted = Playhead { timing: Timing::Shift(8.0), ..bounded };
+        let columns: Vec<_> = [1.0, 8.5, 9.0, 11.0, 11.5].into_iter().map(|at| shifted.column(at)).collect();
+        assert_eq!(columns, [None, None, Some(2), Some(6), None], "the same clips in a subproject at beat 8");
     }
 
     #[test]

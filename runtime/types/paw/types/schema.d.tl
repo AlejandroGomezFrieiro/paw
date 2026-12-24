@@ -6054,8 +6054,10 @@ local record schema
     notice: RollNotice
     --- The lines of a row of pitch, the columns of a beat, the beat at the
     --- left edge (from the start of the active clip) and the start of the
-    --- active clip in the song.
+    --- active clip in the time of the window.
     per: integer
+    --- How the window counts time.
+    place: WindowTime
     --- The clips whose notes show: each with its offset in beats from the
     --- start of the active clip.
     portions: {RollPortion}
@@ -6651,9 +6653,9 @@ local record schema
     cursor: boolean
     --- The song's beat of beat 0 of the window's time.
     origin: number
-    --- The block of the subproject with a time of its own that the window
-    --- counts in.
-    own: integer
+    --- The blocks that the window was entered through, from the song
+    --- inwards: empty in the song.
+    path: {integer}
     --- The beats of the scope with time, in the window's beats.
     span: {number, number}
   end
@@ -7399,15 +7401,16 @@ local record schema
     y: integer
   end
 
-  --- How the window counts time, as `paw.time` does: the own map of the
-  --- subproject that the block `clip` places, when it has one; else the
-  --- song's map. `origin` is the beat of that map at beat 0 of the window. The
-  --- sound of a piece of an audio clip starts where the seconds of this map
-  --- say. `folds` is true when the window folds time away.
+  --- How the window counts time, as `paw.time` does. `path` has the blocks
+  --- that the window was entered through: the window counts in the own map
+  --- of the subproject there when it has one, else in the song's map, with
+  --- `origin` the song's beat at beat 0 of the window. The sound of a piece
+  --- of an audio clip starts where the seconds of this map say. `folds` is
+  --- true when the window folds time away.
   record WindowTime
-    clip: integer
     folds: boolean
     origin: number
+    path: {integer}
   end
 
   --- One end of a wire: `{ node = id }`, `{ node = id, port = "pre" }`,

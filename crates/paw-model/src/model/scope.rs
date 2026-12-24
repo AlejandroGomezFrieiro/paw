@@ -7,8 +7,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::graph::Role;
-use super::nest::NestId;
-use super::{Id, Project};
+use super::nest::{MAX_DEPTH, NestId};
+use super::{ClipContent, Id, Project};
 
 /// What a level of a scope is made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -77,7 +77,31 @@ pub fn parts_of(levels: &[ScopeLevel], project: &Project) -> Vec<Id> {
     parts.filter(|&id| inside.iter().all(|level| !level.valid(project) || level.holds(id, project))).collect()
 }
 
+/// The blocks that the subprojects of the scope `levels` were entered
+/// through, from the song inwards (a `freeze::block_path`): empty in the
+/// song. A subproject whose block is gone or plays another one counts as
+/// the song, with the levels above it. It reads at most `MAX_DEPTH`
+/// subprojects, the most that can be inside each other.
+pub fn path_of(levels: &[ScopeLevel], project: &Project) -> Vec<Id> {
+    let mut path: Vec<Id> = levels
+        .iter()
+        .rev()
+        .filter(|level| level.kind == ScopeKind::Nest && level.valid(project))
+        .map_while(|level| level.block(project))
+        .take(MAX_DEPTH)
+        .collect();
+    path.reverse();
+    path
+}
+
 impl ScopeLevel {
+    /// The block that the subproject of the level was entered through,
+    /// while it still plays that subproject.
+    fn block(&self, project: &Project) -> Option<Id> {
+        let clip = project.clip(self.clip?)?;
+        matches!(clip.content, ClipContent::Nest { nest, .. } if Some(nest.0) == self.id).then_some(clip.id)
+    }
+
     /// Whether the level limits the parts: a region and a range with no
     /// parts keep each part.
     pub fn limits(&self) -> bool {

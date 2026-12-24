@@ -215,10 +215,11 @@ local function pinned_at(self: Arrange, y: number, tx: number): Pinned
   local m = mark_at(self, y, tx)
   if m and m.kind == "region" then
     local r = paw.regions.find({id = m.ref})
-    return r
-      and {
-        what = "region", id = r.id, beat = paw.time.local_beat(r.beat), length = r.length, label = paw.regions.label(r)
-      }
+    if not r then
+      return nil
+    end
+    local from, to = paw.time.local_beat(r.beat), paw.time.local_beat(r.beat + r.length)
+    return {what = "region", id = r.id, beat = from, length = to - from, label = paw.regions.label(r)}
   elseif m and m.kind == "mark" then
     local k = paw.marks.get(m.ref)
     return k and {what = "mark", id = k.id, beat = k.beat, label = paw.marks.label(k)}

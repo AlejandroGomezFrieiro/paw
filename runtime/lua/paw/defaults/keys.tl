@@ -786,7 +786,13 @@ for _, lhs in ipairs({"ib", "ab"}) do
   )
 end
 for _, lhs in ipairs({"il", "al"}) do
-  aobject(lhs, function(): Region, {ObjectRef} return on_row(transport.loop_start, transport.loop_end) end, "The loop")
+  aobject(
+    lhs,
+    function(): Region, {ObjectRef}
+      return on_row(paw.time.local_beat(transport.loop_start), paw.time.local_beat(transport.loop_end))
+    end,
+    "The loop"
+  )
 end
 -- A region: its time on this part (`ir`), or on every part (`ar`), so
 -- `dar` empties the region in the whole song and keeps the region itself.

@@ -12,6 +12,7 @@ use serde::Deserialize;
 
 use super::{LuaResult, Named, Shared, from_lua, guard};
 use crate::model::{Clip, ClipContent, Id, Nest, Project};
+use crate::model::freeze::inner_timing;
 use crate::model::nest::Timing;
 
 #[derive(Deserialize)]
@@ -60,7 +61,7 @@ macro_rules! reader {
     }};
 }
 
-/// `nest_reader!(lua, api, shared, "nest_beat", |lua, time, beat: f64| ...)`.
+/// `nest_reader!(lua, api, shared, "nest_tempo_at", |lua, time, beat: f64| ...)`.
 macro_rules! nest_reader {
     ($lua:expr, $api:expr, $shared:expr, $name:literal, $f:expr $(,)?) => {{
         named!(Name, $name);
@@ -135,24 +136,16 @@ pub(crate) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
     // @return types.TempoPoints
     reader!(lua, api, shared, "tempo_points", |lua, m, ()| points(lua, m))?;
 
-    // Whether the subproject that block `clip` places counts its own time:
-    // true with its own tempo, false with only its own meter, nil when it
-    // follows the song's tempo and meter (the song's map from the block's
-    // start is its time then). The `nest_tempo_*` functions give its map.
+    // Whether the subproject at the end of `path` counts its own time. The
+    // path has the blocks from the song inwards, as `scope_path` gives it.
+    // True with its own tempo, false with only its own meter or inside a
+    // subproject with its own tempo, nil when it follows the song's tempo
+    // and meter (the song's map from the block's start is its time then).
+    // The `nest_tempo_*` functions give its map.
     // @return boolean
     nest_reader!(lua, api, shared, "nest_own_tempo", |_, t, ()| Ok(t.own_tempo))?;
-    // The song's beat of beat `beat` of the subproject of block `clip`.
-    // @return number
-    nest_reader!(lua, api, shared, "nest_song_beat", |_, t, beat: f64| {
-        Ok(t.timing.song_beat(beat))
-    })?;
-    // The subproject's beat of the song's beat `beat`, for block `clip`.
-    // @return number
-    nest_reader!(lua, api, shared, "nest_beat", |_, t, beat: f64| {
-        Ok(t.timing.nest_beat(beat))
-    })?;
-    // The `tempo_*` conversions in the own map of the subproject of block
-    // `clip`, in its beats: `nest_tempo_bbt(clip, beat)`.
+    // The `tempo_*` conversions in the own map of the subproject at the
+    // end of `path`, in its beats: `nest_tempo_bbt(path, beat)`.
     // @return number
     nest_reader!(lua, api, shared, "nest_tempo_seconds", |_, t, beat: f64| {
         Ok(t.map.seconds(beat))
@@ -308,9 +301,9 @@ fn points(lua: &Lua, m: &TempoMap) -> mlua::Result<Table> {
     Ok(out)
 }
 
-/// Register a function of the own time of the subproject of a block: its
-/// first argument is the block, the others go to `f`. Nil when the block is
-/// gone or its subproject follows the song's tempo and meter.
+/// Register a function of the own time of a subproject: its first argument
+/// is the path of blocks to it, the others go to `f`. Nil when a block is
+/// gone or the subproject follows the song's tempo and meter.
 fn nest_reader<N, A, R>(
     lua: &Lua,
     api: &Table,
@@ -325,8 +318,8 @@ where
     let sh = shared.clone();
     api.set(
         N::NAME.trim_start_matches("paw.api."),
-        lua.create_function(guard::<N, (Id, A), MultiValue, _>(move |lua, (clip, args): (Id, A)| {
-            let Some(time) = NestTime::of(&sh.session.borrow().doc.project, clip) else {
+        lua.create_function(guard::<N, (Vec<Id>, A), MultiValue, _>(move |lua, (path, args): (Vec<Id>, A)| {
+            let Some(time) = NestTime::of(&sh.session.borrow().doc.project, &path) else {
                 return Ok(MultiValue::from_vec(vec![LuaValue::Nil]));
             };
             f(lua, &time, args)?.into_lua_multi(lua)
@@ -334,25 +327,38 @@ where
     )
 }
 
-/// The own time of the subproject of one block: its map, and where its
-/// beats are in the song.
+/// The own time of the subproject at the end of a path of blocks: its map,
+/// and where its beats are in the song.
 pub(crate) struct NestTime {
     pub(crate) map: TempoMap,
     pub(crate) timing: Timing,
     own_tempo: bool,
 }
 
-/// What a [`NestTime`] was made from: the block, its subproject and the
-/// song's map. A change of one makes a new [`NestTime`].
+/// What a [`NestTime`] was made from: each block of the path with its
+/// subproject, and the song's map. A change of one makes a new
+/// [`NestTime`].
 struct NestTimeKey {
-    clip: Arc<Clip>,
-    nest: Arc<Nest>,
+    blocks: Vec<(Arc<Clip>, Arc<Nest>)>,
     song: Arc<TempoMap>,
 }
 
 impl NestTimeKey {
+    /// None for an empty path, and when a block of it is gone.
+    fn of(p: &Project, path: &[Id]) -> Option<Self> {
+        let block = |&id: &Id| {
+            let clip = p.clip(id)?;
+            let ClipContent::Nest { nest, .. } = &clip.content else { return None };
+            Some((clip.clone(), p.nest(*nest)?.clone()))
+        };
+        let blocks: Vec<_> = path.iter().map(block).collect::<Option<_>>()?;
+        (!blocks.is_empty()).then(|| Self { blocks, song: p.tempo_map().clone() })
+    }
+
     fn same(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.clip, &other.clip) && Arc::ptr_eq(&self.nest, &other.nest) && Arc::ptr_eq(&self.song, &other.song)
+        Arc::ptr_eq(&self.song, &other.song)
+            && self.blocks.len() == other.blocks.len()
+            && self.blocks.iter().zip(&other.blocks).all(|(a, b)| Arc::ptr_eq(&a.0, &b.0) && Arc::ptr_eq(&a.1, &b.1))
     }
 }
 
@@ -365,19 +371,16 @@ thread_local! {
 }
 
 impl NestTime {
-    /// The own time of the subproject of block `clip`, or None.
-    pub(crate) fn of(p: &Project, clip: Id) -> Option<Rc<NestTime>> {
-        let c = p.clip(clip)?;
-        let ClipContent::Nest { nest, offset, .. } = &c.content else {
-            return None;
-        };
-        let held = p.nest(*nest)?;
-        let key = NestTimeKey { clip: c.clone(), nest: held.clone(), song: p.tempo_map().clone() };
+    /// The own time of the subproject at the end of `path`, or None when
+    /// it follows the song.
+    pub(crate) fn of(p: &Project, path: &[Id]) -> Option<Rc<NestTime>> {
+        let key = NestTimeKey::of(p, path)?;
         if let Some(time) = LAST.with_borrow(|last| last.as_ref().filter(|(was, _)| was.same(&key)).map(|(_, t)| t.clone())) {
             return Some(time);
         }
-        let timing = held.timing(p.tempo_map(), None, c.start, *offset);
-        let map = held.own_map(p.tempo_map(), timing.zero())?;
+        let timing = inner_timing(p, path).ok()??;
+        let held = &key.blocks.last()?.1;
+        let map = held.map_at(p.tempo_map(), &timing)?;
         let time = Rc::new(NestTime { map, timing, own_tempo: held.has_own_tempo() });
         LAST.set(Some((key, time.clone())));
         Some(time)

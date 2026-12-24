@@ -2,7 +2,7 @@
 //! (`crate::view_state`). `paw.scope` reads and writes it.
 
 use crate::model::Id;
-use crate::view_state::{ScopeLevel, WindowId, parts_of};
+use crate::view_state::{ScopeLevel, WindowId, parts_of, path_of};
 
 use super::typed::Data;
 
@@ -36,6 +36,13 @@ functions! {
     /// holds.
     fn scope_parts(_, sh, levels: Data<Vec<ScopeLevel>>) -> Vec<Id> {
         Ok(parts_of(&levels.0, &sh.session.borrow().doc.project))
+    }
+    /// The blocks that the subprojects of the scope `levels` were entered
+    /// through, from the song inwards: the `path` of `nest_song_beat`,
+    /// `nest_beat` and `nest_tempo_*`. Empty in the song. A subproject
+    /// whose block is gone counts as the song.
+    fn scope_path(_, sh, levels: Data<Vec<ScopeLevel>>) -> Vec<Id> {
+        Ok(path_of(&levels.0, &sh.session.borrow().doc.project))
     }
     /// A number that goes up at each change of the scope of a window of any
     /// seat, and when another project opens.

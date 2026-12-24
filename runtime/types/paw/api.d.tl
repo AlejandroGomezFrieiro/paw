@@ -466,30 +466,30 @@ local record api
    modifier_words: function(entry: types.Modifier): types.ModifierWords
    name_find: function(parts: {integer}, text: string): {types.NameHit}
    nest_add: function(opts?: types.NestOptions): integer
-   nest_beat: function(clip: integer, beat: number): number
+   nest_beat: function(path: {integer}, beat: number): number
    nest_export: function(id: integer, dir: string): types.NestExported
    nest_get: function(id: integer): types.Nest
    nest_held_seconds: function(id: integer, beat: number): number
    nest_import: function(dir: string): integer
    nest_list: function(): {integer}
    nest_own: function(id: integer): string
-   nest_own_tempo: function(clip: integer): boolean
+   nest_own_tempo: function(path: {integer}): boolean
    nest_promote: function(clip: integer): types.NestPromoted
    nest_returned: function(part: integer): integer
    nest_save: function(opts: types.NestSaveOptions): types.NestSaved
    nest_set: function(id: integer, patch: types.Nest)
    nest_set: function(id: integer, key: string, value: nil)
-   nest_song_beat: function(clip: integer, beat: number): number
-   nest_tempo_at: function(clip: integer, beat: number): number
-   nest_tempo_bar_length: function(clip: integer, beat: number): number
-   nest_tempo_bar_of: function(clip: integer, beat: number): integer
-   nest_tempo_bar_start: function(clip: integer, bar: integer): number
-   nest_tempo_bbt: function(clip: integer, beat: number): integer, integer, number
-   nest_tempo_from_bbt: function(clip: integer, bar: integer, beat: integer, fraction?: number): number
-   nest_tempo_is_bar_line: function(clip: integer, beat: number): boolean
-   nest_tempo_points: function(clip: integer): types.TempoPoints
-   nest_tempo_seconds: function(clip: integer, beat: number): number
-   nest_tempo_signature: function(clip: integer, beat: number): integer, integer
+   nest_song_beat: function(path: {integer}, beat: number): number
+   nest_tempo_at: function(path: {integer}, beat: number): number
+   nest_tempo_bar_length: function(path: {integer}, beat: number): number
+   nest_tempo_bar_of: function(path: {integer}, beat: number): integer
+   nest_tempo_bar_start: function(path: {integer}, bar: integer): number
+   nest_tempo_bbt: function(path: {integer}, beat: number): integer, integer, number
+   nest_tempo_from_bbt: function(path: {integer}, bar: integer, beat: integer, fraction?: number): number
+   nest_tempo_is_bar_line: function(path: {integer}, beat: number): boolean
+   nest_tempo_points: function(path: {integer}): types.TempoPoints
+   nest_tempo_seconds: function(path: {integer}, beat: number): number
+   nest_tempo_signature: function(path: {integer}, beat: number): integer, integer
    nest_unique: function(clip: integer): integer
    node_get: function(id: integer): types.GraphNode
    node_set: function(id: integer, patch: types.NodeChanges)
@@ -673,6 +673,7 @@ local record api
    scope_export: function(opts: types.ScopeExportOptions, dir: string): types.NestExported
    scope_get: function(window: integer): {types.ScopeLevel}
    scope_parts: function(levels: {types.ScopeLevel}): {integer}
+   scope_path: function(levels: {types.ScopeLevel}): {integer}
    scope_revision: function(): integer
    scope_set: function(window: integer, levels: {types.ScopeLevel}): integer
    scope_start: function(window: integer, levels: {types.ScopeLevel}): integer

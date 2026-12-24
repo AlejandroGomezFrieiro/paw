@@ -11,7 +11,7 @@
 
 use std::collections::HashSet;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde_json::json;
 
 use super::Session;
@@ -19,7 +19,7 @@ use super::clip_time::{ClipTime, EPS, Moved};
 use super::snapshot::{ClipFields, ClipSnapshot, retyped};
 use crate::document::controls::owner_places;
 use crate::rows::WindowTime;
-use crate::model::{Clip, ClipContent, Control, Id, Note, freeze};
+use crate::model::{Clip, ClipContent, Control, Id, NestId, Note, freeze};
 
 /// A clip as a cut reads it: the clip, the fields of its view as
 /// `clip_get` gives them, how it plays, and its notes when it is a MIDI
@@ -109,10 +109,10 @@ impl Session {
                 let moves: Vec<Control> = c.controls.iter().map(|m| control_at(m, shifted(m.start))).collect();
                 fields.controls = (!moves.is_empty()).then_some(moves);
             }
-            (ClipContent::Nest { .. }, _) => {
+            (ClipContent::Nest { nest, .. }, _) => {
                 fields.nest = c.fields.nest;
                 fields.play = c.fields.play;
-                fields.offset = Some(c.offset() + (a - c.start()));
+                fields.offset = Some(self.nest_offset(c, *nest, time, a)?);
             }
             (ClipContent::Midi { .. }, Some(notes)) => {
                 let whole = c.has_takes || c.clip.comp.is_some();
@@ -147,6 +147,16 @@ impl Session {
             }
         }
         Ok(Some(ClipSnapshot { fields, muted: c.muted, takes }))
+    }
+
+    /// The beat of the subproject `nest` that its block `c` plays at the
+    /// beat `at` of a window that counts time as `time` does.
+    fn nest_offset(&self, c: &Cutting, nest: NestId, time: WindowTime, at: f64) -> Result<f64> {
+        let project = &self.doc.project;
+        let held = project.nest(nest).with_context(|| format!("no subproject {nest}"))?;
+        let outer = freeze::inner_timing(project, time.path.as_slice())?;
+        let song_beat = outer.as_ref().map_or(at, |outer| outer.song_beat(at));
+        Ok(held.timing(project.tempo_map(), outer.as_ref(), c.start(), c.offset()).nest_beat(song_beat))
     }
 
     /// The clip `clip` of `part` as a cut reads it now.

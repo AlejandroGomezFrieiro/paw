@@ -43,10 +43,27 @@ impl Nest {
     /// its own meter or the song's there. None when it follows the song in
     /// both: the song's map, shifted, is its map then.
     pub fn own_map(&self, song: &TempoMap, zero: f64) -> Option<TempoMap> {
+        let follows = !self.has_own_tempo() && self.meter == NestMeter::Follow;
+        (!follows).then(|| self.map_over(song, zero))
+    }
+
+    /// The map of the nest's own timeline in a block placed as `timing`
+    /// tells, or None when the song's map, shifted, is its map. A nest
+    /// that follows the tempo inside one with its own tempo has the map of
+    /// that nest from its place on: its beats are not beats of the song.
+    pub fn map_at(&self, song: &TempoMap, timing: &Timing) -> Option<TempoMap> {
+        match timing {
+            Timing::Warp(warp) if !self.has_own_tempo() => Some(self.map_over(&warp.nest, warp.shift)),
+            _ => self.own_map(song, timing.zero()),
+        }
+    }
+
+    /// The nest's own tempo and meter, and from the beat `zero` of `outer`
+    /// what it follows.
+    fn map_over(&self, outer: &TempoMap, zero: f64) -> TempoMap {
         let tempos = match &self.tempo {
             NestTempo::Own { .. } => self.own_tempos(),
-            NestTempo::Follow { .. } if self.meter == NestMeter::Follow => return None,
-            NestTempo::Follow { .. } => song_tempos_from(song, zero),
+            NestTempo::Follow { .. } => song_tempos_from(outer, zero),
         };
         let sigs: Vec<SigPoint> = match &self.meter {
             NestMeter::Own { changes } => changes
@@ -56,11 +73,11 @@ impl Nest {
             // Its beats do not line up with the song's: the song's meter at
             // its start holds throughout.
             NestMeter::Follow => {
-                let (num, den) = song.signature(zero);
+                let (num, den) = outer.signature(zero);
                 vec![SigPoint { beat: 0.0, num, den }]
             }
         };
-        Some(TempoMap::new(&tempos, &sigs))
+        TempoMap::new(&tempos, &sigs)
     }
 
     /// How a block of this nest places its beats: `start` is the song's beat
@@ -262,12 +279,15 @@ pub fn timed_lane(lane: &Lane, places: &[(Timing, f64, f64)]) -> Lane {
 }
 
 #[cfg(test)]
+mod props;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::TempoChange;
     use serde_json::json;
 
-    fn nest(tempo: NestTempo) -> Nest {
+    pub(super) fn nest(tempo: NestTempo) -> Nest {
         Nest {
             id: super::super::NestId(1),
             name: "Cue".into(),
@@ -320,6 +340,8 @@ mod tests {
         // Placed at beat 2 of the outer nest, from its own beat 1.
         let inner = nest(NestTempo::default()).timing(&song, Some(&outer), 2.0, 1.0);
         assert!((inner.song_beat(3.0) - outer.song_beat(4.0)).abs() < 1e-9);
+        let map = nest(NestTempo::default()).map_at(&song, &inner).expect("the map of the outer nest");
+        assert_eq!((map.tempo(0.0), map.seconds(3.0)), (60.0, 3.0), "it counts at the tempo of the outer nest");
     }
 
     #[test]

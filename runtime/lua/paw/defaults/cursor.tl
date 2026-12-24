@@ -238,5 +238,7 @@ command(
   {desc = "Last part, or part number N"}
 )
 command(
-  "cursor.to_playhead", function() cursor.set_beat(transport.position) end, {desc = "Move the cursor to the playhead"}
+  "cursor.to_playhead",
+  function() cursor.set_beat(paw.time.local_beat(transport.position)) end,
+  {desc = "Move the cursor to the playhead"}
 )

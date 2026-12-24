@@ -291,6 +291,23 @@ functions! {
         let timing = crate::model::freeze::path_timing(&session.doc.project, &path).lua()?;
         Ok(timing.map_or(beat, |t| t.nest_beat(beat)))
     }
+    /// The song's beat of beat `beat` of the subproject that the last
+    /// block of `path` plays, by the tempo of the song and of each
+    /// subproject on the way. `path` has the blocks from the song inwards,
+    /// as `scope_path` and `block_path` give them. An empty path is the
+    /// song, whose beat it is already.
+    fn nest_song_beat(_, sh, path: Vec<Id>, beat: f64) -> f64 {
+        let session = sh.session.borrow();
+        let timing = crate::model::freeze::inner_timing(&session.doc.project, &path).lua()?;
+        Ok(timing.map_or(beat, |t| t.song_beat(beat)))
+    }
+    /// The beat of the subproject that the last block of `path` plays at
+    /// the song's beat `beat`: the inverse of `nest_song_beat`.
+    fn nest_beat(_, sh, path: Vec<Id>, beat: f64) -> f64 {
+        let session = sh.session.borrow();
+        let timing = crate::model::freeze::inner_timing(&session.doc.project, &path).lua()?;
+        Ok(timing.map_or(beat, |t| t.nest_beat(beat)))
+    }
     /// Save a view as a subproject, as one undo step: the clips of
     /// `parts` from `from` to `to` (beats of their place) move into a
     /// new subproject named `name` with the meter `meter`. Per part,

@@ -584,7 +584,7 @@ local function render(node: contracts.Window, canvas: contracts.Buf, ctx: contra
   -- The playhead, then the cursor: a block on the row of its value, from
   -- the point up to the next line of the grid, with its left edge, the
   -- point, brighter. Off the grid, the rest of the cell, in `CursorOff`.
-  local play = ax:x_of(paw.transport.position)
+  local play = ax:x_of(paw.time.local_beat(paw.transport.position))
   if play >= 0 and play < pw then
     plot:fill(play, 0, 1, rows, g.playhead, "Playhead")
   end

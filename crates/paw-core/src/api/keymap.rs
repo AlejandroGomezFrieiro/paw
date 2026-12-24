@@ -92,7 +92,7 @@ fn plan(sh: &Shared, action: Action, count: Option<u32>, shape: &Shape) -> Optio
 /// (`view:scroll_by` of the arrange view). Gives false when the window
 /// counts in a time of its own, or the view has no scroll.
 fn scroll(sh: &Shared, shape: &Shape, bars: f64) -> bool {
-    let Some(origin) = shape.map.time.bars_origin() else { return false };
+    let Some(origin) = shape.map.time.bars_origin(&sh.session.borrow().doc.project) else { return false };
     let native = &shape.native;
     let mut states = sh.view_state.borrow_mut();
     let Some(view) = states.view_named(&native.view) else { return false };

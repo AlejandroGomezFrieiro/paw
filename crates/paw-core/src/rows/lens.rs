@@ -9,35 +9,82 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::session::Session;
-use crate::model::nest::Timing;
+use crate::model::freeze::inner_timing;
+use crate::model::nest::{MAX_DEPTH, Timing};
 use crate::model::{Id, Project};
 use crate::api::tempo::NestTime;
 
-/// How the window counts time, as `paw.time` does: the own map of the
-/// subproject that the block `clip` places, when it has one; else the
-/// song's map. `origin` is the beat of that map at beat 0 of the window. The
-/// sound of a piece of an audio clip starts where the seconds of this map
-/// say. `folds` is true when the window folds time away.
+/// The blocks from the song to a subproject, outermost first
+/// (`model::scope::path_of`): empty for the song.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "Vec<Id>", into = "Vec<Id>")]
+#[schemars(with = "Vec<Id>")]
+pub(crate) struct BlockPath {
+    ids: [Id; MAX_DEPTH],
+    len: usize,
+}
+
+impl BlockPath {
+    pub(crate) fn as_slice(&self) -> &[Id] {
+        &self.ids[..self.len]
+    }
+
+    /// The path to the subproject that `block` plays, a block in the place
+    /// at the end of this path. None deeper than subprojects can be.
+    fn then(mut self, block: Id) -> Option<Self> {
+        *self.ids.get_mut(self.len)? = block;
+        self.len += 1;
+        Some(self)
+    }
+}
+
+impl TryFrom<Vec<Id>> for BlockPath {
+    type Error = String;
+
+    fn try_from(ids: Vec<Id>) -> Result<Self, String> {
+        ids.iter().try_fold(Self::default(), |path, &id| path.then(id)).ok_or_else(|| format!("a path has at most {MAX_DEPTH} blocks"))
+    }
+}
+
+impl From<BlockPath> for Vec<Id> {
+    fn from(path: BlockPath) -> Self {
+        path.as_slice().to_vec()
+    }
+}
+
+/// How the window counts time, as `paw.time` does. `path` has the blocks
+/// that the window was entered through: the window counts in the own map
+/// of the subproject there when it has one, else in the song's map, with
+/// `origin` the song's beat at beat 0 of the window. The sound of a piece
+/// of an audio clip starts where the seconds of this map say. `folds` is
+/// true when the window folds time away.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct WindowTime {
-    pub clip: Option<Id>,
+    pub path: BlockPath,
     pub origin: f64,
     pub folds: bool,
 }
 
 impl WindowTime {
+    /// The time of a window entered through the blocks `path`.
+    pub(crate) fn at(project: &Project, path: BlockPath, folds: bool) -> Self {
+        let origin = inner_timing(project, path.as_slice()).ok().flatten().map_or(0.0, |timing| timing.zero());
+        Self { path, origin, folds }
+    }
+
     /// The song's beat of beat 0 of the window, when the window counts its
     /// bars in the time of the song: not in a time of its own and with no
     /// fold of time. A scroll by bars needs it.
-    pub(crate) fn bars_origin(self) -> Option<f64> {
-        (self.clip.is_none() && !self.folds).then_some(self.origin)
+    pub(crate) fn bars_origin(self, project: &Project) -> Option<f64> {
+        (!self.folds && NestTime::of(project, self.path.as_slice()).is_none()).then_some(self.origin)
     }
 
-    /// The clock of the window in `project`: the own time of the block
-    /// `clip` when its subproject has one, else the song's map from `origin`.
+    /// The clock of the window in `project`: the own time of the subproject
+    /// at the end of `path` when it has one, else the song's map from
+    /// `origin`.
     pub(crate) fn clock(self, project: &Project) -> WindowClock {
-        WindowClock { own: self.clip.and_then(|clip| NestTime::of(project, clip)), origin: self.origin }
+        WindowClock { own: NestTime::of(project, self.path.as_slice()), origin: self.origin }
     }
 }
 
@@ -120,8 +167,7 @@ pub(crate) fn skipped_words(project: &Project, part: Id) -> String {
 /// How the window in the time `time` shows `part` at its beat `beat`. A
 /// part that is not open in place shows at its own beats in `time`. A part
 /// open in place shows in the block under the beat, in the time of its
-/// subproject: the own time of the block when the subproject has one, else
-/// the time of the window `shift` beats on. None for a part
+/// subproject there. None for a part
 /// open in place where no block is under the beat: the window shows no
 /// beat of it there.
 pub(crate) fn lens(project: &Project, places: &[InPlace], part: Id, beat: f64, time: WindowTime) -> Option<Lens> {
@@ -133,10 +179,7 @@ pub(crate) fn lens(project: &Project, places: &[InPlace], part: Id, beat: f64, t
         shift: place.shift,
         from: place.from,
         to: place.to,
-        time: match NestTime::of(project, place.clip) {
-            Some(_) => WindowTime { clip: Some(place.clip), origin: 0.0, ..time },
-            None => WindowTime { origin: time.origin + place.shift, ..time },
-        },
+        time: time.path.then(place.clip).map_or(time, |path| WindowTime::at(project, path, time.folds)),
     })
 }
 
@@ -159,7 +202,13 @@ pub(crate) fn window_seconds(project: &Project, time: WindowTime, beats: f64, at
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use serde_json::json;
+
     use super::*;
+    use crate::model::nest::fixtures::{add_nest, nest_clip};
+    use crate::model::{NestId, Part};
 
     #[test]
     fn a_part_open_in_place_shows_in_the_block_under_the_beat_and_nowhere_else() {
@@ -167,18 +216,27 @@ mod tests {
             InPlace { part: 7, row: 3, from: 96.0, to: 100.0, shift: 96.0, clip: 31 },
             InPlace { part: 7, row: 3, from: 32.0, to: 36.0, shift: 32.0, clip: 30 },
         ];
-        let project = Project::default();
-        let song = WindowTime { origin: 4.0, ..WindowTime::default() };
-        let shown = |part, beat| lens(&project, &places, part, beat, song).map(|lens| (lens.shift, lens.time.clip, lens.time.origin));
+        let mut project = Project::default();
+        let mut row = Part::new(3);
+        row.nest = Some(NestId(10));
+        row.clips = vec![nest_clip(30, 20, 32.0, json!("master")), nest_clip(31, 20, 96.0, json!("master"))].into();
+        project.parts.push(Arc::new(row));
+        add_nest(&mut project, 10, "Verse", Vec::new());
+        add_nest(&mut project, 20, "Fill", Vec::new());
+        let mut song = Part::new(1);
+        song.clips = vec![nest_clip(5, 10, 4.0, json!("master"))].into();
+        project.parts.push(Arc::new(song));
+        let verse = WindowTime::at(&project, BlockPath::default().then(5).expect("one block"), false);
+        let shown = |part, beat| lens(&project, &places, part, beat, verse).map(|lens| (lens.shift, lens.time.path.as_slice().to_vec(), lens.time.origin));
         for (beat, want) in [
-            (32.0, Some((32.0, None, 36.0))),
-            (98.0, Some((96.0, None, 100.0))),
-            (99.999, Some((96.0, None, 100.0))),
+            (32.0, Some((32.0, vec![5, 30], 36.0))),
+            (98.0, Some((96.0, vec![5, 31], 100.0))),
+            (99.999, Some((96.0, vec![5, 31], 100.0))),
             (100.0, None),
             (60.0, None),
         ] {
             assert_eq!(shown(7, beat), want, "beat {beat}: the block under it, and none at its end or between blocks");
         }
-        assert_eq!(shown(8, 60.0), Some((0.0, None, 4.0)), "a part that is not open in place shows at its own beats");
+        assert_eq!(shown(8, 60.0), Some((0.0, vec![5], 4.0)), "a part that is not open in place shows at its own beats");
     }
 }

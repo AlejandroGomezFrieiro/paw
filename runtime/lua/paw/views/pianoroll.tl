@@ -559,7 +559,7 @@ function view:clip(): objects.Clip
   self.clip_id = nil
 end
 
---- Where play starts from this view: the cursor, as a beat of the song.
+--- Where play starts from this view: the cursor, as a beat of the window.
 function view:play_beat(): number
   if self:clip() then
     return timegrid.beat(self.tick)
@@ -1899,13 +1899,15 @@ end
 local function draw_playhead(self: PianoRoll, buf: Buf, f: Frame, c: types.Clip)
   local g = f.geometry
   local t = api.transport_get()
+  local song = paw.time.song_beat
+  local left = c.start + self.scroll
   local playhead: PlayheadMark = {
     at = t.position,
     recording = t.recording or nil,
-    from = c.start + self.scroll,
-    per = g.zoom,
-    lo = c.start + f.lo,
-    hi = c.start + f.hi,
+    from = song(left),
+    per = g.zoom / (song(left + 1) - song(left)),
+    lo = song(c.start + f.lo),
+    hi = song(c.start + f.hi),
     bind = "position",
   }
   buf:mark("playhead", g.keys, 1 + f.tools, f.tw, g.lines + g.head - 1 - f.tools, playhead)
@@ -2164,6 +2166,7 @@ local function kernel_roll(
       zoom = g.zoom,
       scroll = self.scroll,
       start = c.start,
+      place = paw.time.window(),
       lo = f.lo,
       hi = f.hi,
       top = g.map:top(),

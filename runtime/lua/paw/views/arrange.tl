@@ -3234,14 +3234,14 @@ function view:render(buf: Buf, ctx: contracts.RenderContext)
   F.last = ax:beat_of(tw)
   -- What this window shows, in the song's beats, comes first: the chord
   -- reading there, and the bakes of the stretched clips there.
-  local origin = paw.time.origin()
   local shown = {0}
   for _, row in ipairs(L.rows) do
     if row.kind == "part" then
       shown[#shown + 1] = row.id
     end
   end
-  derived.visible(ctx.win and tostring(ctx.win.id) or "arrange", self.scroll + origin, F.last + origin, shown)
+  local from, to = paw.time.song_beat(self.scroll), paw.time.song_beat(F.last)
+  derived.visible(ctx.win and tostring(ctx.win.id) or "arrange", from, to, shown)
 
   -- All of it takes the pointer, in both frontends (paw/views/arrange_mouse.tl).
   buf:hit(0, 0, w, h, {kind = "arrange"})

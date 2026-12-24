@@ -796,5 +796,5 @@ end
 
 --- A click on the piano roll's ruler: the playhead to that beat of the clip.
 function A.roll_seek(clip: integer, beat: number)
-  paw.transport.seek(math.max(0, paw.clip(clip).start + math.max(0, beat)))
+  paw.transport.seek(paw.time.song_beat(math.max(0, paw.clip(clip).start + math.max(0, beat))))
 end
