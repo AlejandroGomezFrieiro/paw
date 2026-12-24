@@ -32,8 +32,9 @@
 //! itself does. It takes the render mode (`clap.render`), and
 //! `stub.render` answers the mode of its first block and the mode it has
 //! now, each `none` (never set), `realtime` or `offline`, or `no-block`.
-//! `stub.unset` answers the value that it reads in a member that it never
-//! set of a new object, as Surge XT reads one in its first block.
+//! `stub.unset` with a function, a size and an alignment (`aligned_alloc
+//! 4096 64`) answers how many bytes of a new block are not zero, as Surge
+//! XT reads a member that it never set.
 //! It has a C++ `operator new` and `operator delete` of its own, and
 //! `stub.pair` answers if it gets both, `own` or `foreign`.
 //! It refuses the state `u32::MAX`, and logs why to the host first.
@@ -143,81 +144,108 @@ fn thread_word(on_audio: bool) -> &'static str {
     if on_audio { "audio" } else { "main" }
 }
 
-/// The value of a member that nothing set, of an object from `malloc`,
-/// where the C++ library takes its objects. A freed block of the same size
-/// left a large value there.
-fn unset_member() -> f32 {
-    const OBJECT: usize = 512;
-    const MEMBER: usize = OBJECT / 2;
-    const LEFT: f32 = 1e34;
-    // SAFETY: each block has `OBJECT` bytes, `MEMBER` is an aligned place in it, and each block is
-    // freed once. The volatile read takes what the memory holds.
+/// Take a block of `size` bytes with the C library's function of this name.
+/// Only the two aligned functions use the alignment.
+fn block_of(function: &str, size: usize, alignment: usize) -> *mut u8 {
+    // SAFETY: the functions take any size, and the caller gives a power of two that is a multiple
+    // of a pointer's size. `block` is a place for a pointer.
     unsafe {
-        let freed = libc::malloc(OBJECT);
-        freed.byte_add(MEMBER).cast::<f32>().write_volatile(LEFT);
-        libc::free(freed);
-        let object = libc::malloc(OBJECT);
-        let value = object.byte_add(MEMBER).cast::<f32>().read_volatile();
-        libc::free(object);
-        value
+        match function {
+            "malloc" => libc::malloc(size).cast(),
+            "aligned_alloc" => libc::aligned_alloc(alignment, size).cast(),
+            "posix_memalign" => {
+                let mut block = std::ptr::null_mut();
+                libc::posix_memalign(&raw mut block, alignment, size);
+                block.cast()
+            }
+            _ => std::ptr::null_mut(),
+        }
     }
 }
 
+/// How many bytes are not zero in a new block that nothing set, after
+/// blocks of the same size that this library filled and freed. `request`
+/// gives the function, the size and the alignment.
+fn unset_bytes(request: &str) -> Option<usize> {
+    const FILLED: usize = 3;
+    let mut words = request.split(' ');
+    let function = words.next()?;
+    let size = words.next()?.parse().ok()?;
+    let alignment = words.next()?.parse().ok()?;
+    let mut unset = 0;
+    for round in 0..=FILLED {
+        let block = block_of(function, size, alignment);
+        if block.is_null() {
+            return None;
+        }
+        // SAFETY: the block has `size` bytes and is freed once. The assembly gets its address and
+        // can write to memory, so for the compiler it sets each byte: the read is defined, and the
+        // bytes are those that the function gave.
+        unsafe {
+            std::arch::asm!("/* {0} */", in(reg) block, options(nostack, preserves_flags));
+            let bytes = std::slice::from_raw_parts_mut(block, size);
+            if round == FILLED {
+                unset = bytes.iter().filter(|&&byte| byte != 0).count();
+            }
+            bytes.fill(0xCD);
+            std::arch::asm!("/* {0} */", in(reg) block, options(nostack, preserves_flags));
+            libc::free(block.cast());
+        }
+    }
+    Some(unset)
+}
+
 /// The C++ `operator new` and `operator delete` of this library, as a
-/// plugin with an allocator of its own has them: a mark comes before each
-/// object.
+/// plugin with an allocator of its own has them.
 mod own_objects {
     use std::ffi::c_void;
     use std::hint::black_box;
+    use std::ptr::null_mut;
+    use std::sync::atomic::{AtomicPtr, Ordering::SeqCst};
 
-    /// The mark before each object, which keeps its alignment.
-    const MARK: u128 = 0x5041_575f_4f57_4e5f_4e45_5721;
+    /// The last object of this library's `operator new`, until its
+    /// `operator delete` takes it.
+    static OBJECT: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
 
     #[unsafe(export_name = "_Znwm")]
     extern "C" fn operator_new(size: usize) -> *mut c_void {
-        // SAFETY: the block has a place for the mark before the object.
-        unsafe {
-            let mark = libc::malloc(size_of::<u128>() + size).cast::<u128>();
-            mark.write(MARK);
-            mark.add(1).cast()
-        }
+        // SAFETY: `malloc` takes any size.
+        let object = unsafe { libc::malloc(size) };
+        OBJECT.store(object, SeqCst);
+        object
     }
 
-    /// Frees an object that has the mark. The mark of an object of another
-    /// `operator new` is missing, and the object stays.
     #[unsafe(export_name = "_ZdlPv")]
-    unsafe extern "C" fn operator_delete(object: *mut c_void) {
-        // SAFETY: the caller gives an object of 16 bytes or more of a heap that puts at least 16
-        // readable bytes before each block.
-        unsafe {
-            let mark = object.cast::<u128>().sub(1);
-            if mark.read_volatile() == MARK {
-                mark.write(0);
-                libc::free(mark.cast());
-            }
+    extern "C" fn operator_delete(object: *mut c_void) {
+        if OBJECT.compare_exchange(object, null_mut(), SeqCst, SeqCst).is_ok() {
+            // SAFETY: the object is from `malloc`, and the exchange gives it one time.
+            unsafe { libc::free(object) };
         }
     }
 
-    /// The two functions as the dynamic linker binds them for this library.
+    /// The functions as the dynamic linker binds them for this library.
     mod bound {
         use std::ffi::c_void;
 
         unsafe extern "C" {
             #[link_name = "_Znwm"]
             pub(super) fn new(size: usize) -> *mut c_void;
+            #[link_name = "_ZdlPv"]
+            pub(super) fn delete(object: *mut c_void);
         }
     }
 
-    /// `own` when the `operator new` that this library gets is its own, so
-    /// that its `operator delete` knows the object, else `foreign`.
+    /// `own` when this library gets its own `operator new` and its own
+    /// `operator delete`, else `foreign`.
     pub(crate) fn pair() -> &'static str {
-        // SAFETY: `_Znwm` gives a new object of 64 bytes, and `operator_delete` takes it once.
-        unsafe {
-            let object = black_box(bound::new as unsafe extern "C" fn(usize) -> *mut c_void)(64);
-            let own = object.cast::<u128>().sub(1).read_volatile() == MARK;
-            operator_delete(object);
-            if own { "own" } else { "foreign" }
-        }
+        let new = black_box(bound::new as unsafe extern "C" fn(usize) -> *mut c_void);
+        let delete = black_box(bound::delete as unsafe extern "C" fn(*mut c_void));
+        // SAFETY: `new` takes any size.
+        let object = unsafe { new(64) };
+        let new_is_own = OBJECT.load(SeqCst) == object;
+        // SAFETY: the object is new, and `delete` takes it once.
+        unsafe { delete(object) };
+        if new_is_own && OBJECT.load(SeqCst).is_null() { "own" } else { "foreign" }
     }
 }
 
@@ -440,9 +468,10 @@ unsafe extern "C" fn paw_call(
         return true;
     }
     if method == c"stub.unset" {
-        let value = unset_member().to_string();
+        let Some(unset) = std::str::from_utf8(data).ok().and_then(unset_bytes) else { return false };
+        let text = unset.to_string();
         // SAFETY: the host gives a `write` that takes `out` and the bytes of a live string.
-        unsafe { write.unwrap()(out, value.as_ptr(), value.len()) };
+        unsafe { write.unwrap()(out, text.as_ptr(), text.len()) };
         return true;
     }
     if method == c"stub.pair" {

@@ -235,10 +235,24 @@ local function stub_device(name)
   return d
 end
 
-test("a member that a plugin never set reads as zero, whatever the heap held before", function()
+test("memory that a plugin never set reads as zero, whatever the heap held before", function()
   local d = stub_device("stub-unset")
   if not d then return "skipped: `suite.sh` builds the test plugin" end
-  eq(api.device_call(d.id, "stub.unset", ""), "0", "the member")
+  for _, block in ipairs({
+    "malloc 512 16",
+    "malloc 300000 16",
+    "aligned_alloc 512 64",
+    "aligned_alloc 131071 64",
+    "aligned_alloc 131072 64",
+    "aligned_alloc 300001 4096",
+    "aligned_alloc 300001 2097152",
+    "posix_memalign 512 64",
+    "posix_memalign 131071 64",
+    "posix_memalign 131072 64",
+    "posix_memalign 300001 2097152",
+  }) do
+    eq(api.device_call(d.id, "stub.unset", block), "0", "the bytes that are not zero of " .. block)
+  end
 end)
 
 test("a plugin with an operator new and an operator delete of its own gets both", function()

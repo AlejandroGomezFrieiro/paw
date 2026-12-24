@@ -21,12 +21,16 @@ because of a bad plugin.
 Some plugins read a value that they never set. They then use what an
 earlier piece of work left in the memory, so the same project plays in one
 run and crashes the plugin in the next. Surge XT 1.3.4 does so in the first
-block after it loads some of its patches. On Linux, paw fills each new block
-of memory that a plugin asks for (`malloc`) with zeros, so a plugin that
-forgets to set a value reads zero in each run. The rule covers CLAP, VST3
-and LV2 plugins, also with `--plugins-in-process`. A plugin that contains a
-memory allocator of its own keeps it, and paw doesn't fill the memory of
-that allocator.
+block after it loads some of its patches. On Linux, paw fills the memory
+that a plugin asks for in the usual way (`malloc`, or `new` in C++) with
+zeros before the plugin gets it, so a value that the plugin forgot to set
+there is zero in each run. A plugin can also forget a value in other memory,
+for example its working memory for one calculation, and paw can't help with
+such a value.
+
+The rule covers CLAP, VST3 and LV2 plugins, also with
+`--plugins-in-process`. A plugin that contains a memory allocator of its own
+keeps it, and paw doesn't fill the memory of that allocator.
 
 ## Audio through shared memory
 
