@@ -1,7 +1,7 @@
 //! The file of a safety copy: the project as a project file holds it, and
 //! a note about the copy first. A list of the copies reads only the note.
 //!
-//! The layout: `{"recovery":<note>,"version":1,"project":...,"transport":...,"take":...}`.
+//! The layout: `{"recovery":<note>,"version":1,"project":...,"transport":...,"takes":[...]}`.
 //! A copy written before the note came first has the same entries in
 //! another order. [`read_note`] reads both.
 //!
@@ -18,10 +18,9 @@ use std::sync::OnceLock;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::FILE_VERSION;
-use crate::session::Transport;
+use crate::session::{TakeRecord, Transport};
 use crate::model::Project;
 
 /// The first bytes of a safety copy that has its note first.
@@ -88,18 +87,18 @@ struct Written<'a> {
     version: u32,
     project: &'a Project,
     transport: &'a Transport,
-    take: &'a Value,
+    takes: &'a [TakeRecord],
 }
 
-/// The bytes of a safety copy of `project`. `take` is the take that was
-/// recorded when the copy was made, or null.
+/// The bytes of a safety copy of `project`. `takes` are the takes that
+/// were open when the copy was made.
 pub(in crate::session) fn bytes(
     note: &RecoveryNote,
     project: &Project,
     transport: &Transport,
-    take: &Value,
+    takes: &[TakeRecord],
 ) -> Result<Vec<u8>> {
-    let written = Written { recovery: note, version: FILE_VERSION, project, transport, take };
+    let written = Written { recovery: note, version: FILE_VERSION, project, transport, takes };
     Ok(serde_json::to_vec(&written)?)
 }
 
@@ -276,7 +275,7 @@ mod tests {
         let path = dir.path().join("copy.json");
         let mut project = Project::default();
         project.name = "\"recovery\":{\"pid\":1}".into();
-        let bytes = bytes(&note(), &project, &Transport::default(), &Value::Null).unwrap();
+        let bytes = bytes(&note(), &project, &Transport::default(), &[]).unwrap();
         assert!(bytes.starts_with(HEAD), "the note is first: {}", String::from_utf8_lossy(&bytes[..40]));
         std::fs::write(&path, &bytes).unwrap();
         assert_eq!(read_note(&path).unwrap(), Some(note()));
@@ -286,7 +285,7 @@ mod tests {
     fn the_note_is_read_without_the_rest_of_the_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("cut.json");
-        let bytes = bytes(&note(), &Project::default(), &Transport::default(), &Value::Null).unwrap();
+        let bytes = bytes(&note(), &Project::default(), &Transport::default(), &[]).unwrap();
         let end = bytes.windows(10).position(|w| w == b"\"version\":").unwrap();
         std::fs::write(&path, &bytes[..end + 3]).unwrap();
         assert_eq!(read_note(&path).unwrap(), Some(note()), "a copy cut short after its note");
@@ -323,7 +322,7 @@ mod tests {
     }
 
     fn write_copy(path: &Path, note: &RecoveryNote) {
-        std::fs::write(path, bytes(note, &Project::default(), &Transport::default(), &Value::Null).unwrap()).unwrap();
+        std::fs::write(path, bytes(note, &Project::default(), &Transport::default(), &[]).unwrap()).unwrap();
     }
 
     #[test]

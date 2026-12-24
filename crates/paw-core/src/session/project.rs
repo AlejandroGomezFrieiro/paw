@@ -290,7 +290,8 @@ impl Session {
     /// first into the file as `recovery`, for whoever finds it later.
     pub(crate) fn project_backup(&mut self, path: &Path, note: &RecoveryNote) -> Result<()> {
         self.capture_states();
-        let bytes = safety_copy::bytes(note, &self.doc.project, &self.transport, &self.take_in_progress())?;
+        let takes = self.open_takes();
+        let bytes = safety_copy::bytes(note, &self.doc.project, &self.transport, &takes)?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         }
@@ -318,9 +319,9 @@ impl Session {
             .transpose()
             .with_context(|| format!("reading the note of {}", path.display()))?
             .unwrap_or_default();
-        let take = value
+        let takes = value
             .as_object_mut()
-            .and_then(|o| o.remove("take"))
+            .and_then(|o| o.remove("takes"))
             .unwrap_or(Value::Null);
         if let Some(what) = value.get("project").and_then(folder::older::in_project) {
             return Err(folder::older::refused(path, &what));
@@ -339,9 +340,9 @@ impl Session {
             self.leave_out_unrecovered(original);
         }
         self.doc.warnings.extend(problems);
-        self.restore_take(&take);
+        self.restore_takes(takes);
         // It differs from what is on disk, if anything is.
-        self.doc.undo.touched = true;
+        self.doc.undo.touched |= self.doc.undo.history.at_saved();
         self.doc.undo.edits += 1;
         self.count_as_opening();
         Ok(note)

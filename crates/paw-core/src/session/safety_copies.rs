@@ -32,7 +32,7 @@ pub(crate) struct BackupQueued {
 
 impl Session {
     /// Capture the project now, with the states of its plugins and the
-    /// take being recorded, and write it in a job as the newest safety
+    /// takes that are open, and write it in a job as the newest safety
     /// copy `file`. The two copies before it stay as its older
     /// generations. A capture that comes while a copy is written waits,
     /// and a later one takes its place.
@@ -49,10 +49,11 @@ impl Session {
             note,
             project: self.doc.project.clone(),
             transport: self.transport.clone(),
-            take: self.take_in_progress(),
+            takes: self.open_takes(),
         };
         let whole = started.elapsed();
         self.safety_copies.queue(capture, &self.clock.jobs);
+        self.rec.note_copied();
         self.remember_for_panic();
         BackupQueued { queued: true, plugins_ms: millis(plugins), capture_ms: millis(whole) }
     }
@@ -61,6 +62,7 @@ impl Session {
     /// not written, and the one that waits goes.
     pub(crate) fn project_backup_forget(&mut self) {
         self.safety_copies.forget();
+        self.rec.forget_copied();
     }
 
     /// True after a copy failed, until a copy is written.

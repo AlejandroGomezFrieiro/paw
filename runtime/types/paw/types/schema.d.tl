@@ -6756,6 +6756,8 @@ local record schema
   --- What a take was, for one of the clips that it became
   --- (`paw.api.take_clip`).
   record TakeClip
+    --- The take joins no clip on the timeline (`paw.api.take_keep_apart`).
+    apart: boolean
     --- The beats of the song from which and to which the clip was played,
     --- also where the clip leaves some of it out.
     from: number

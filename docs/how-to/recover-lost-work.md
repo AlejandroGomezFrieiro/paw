@@ -29,6 +29,11 @@ left out. A save keeps their files and what the other parts send to them, so you
 can put them right later (see
 [A part that cannot be read](../reference/project-files.md#a-part-that-cannot-be-read)).
 
+If paw stopped while you recorded, the take is back on its part when you
+open the safety copy. You can lose the notes that you played in the last 60
+seconds, and about the last two seconds of audio. To lose fewer notes the
+next time, type `:set autosave 10` before you record.
+
 If a take is not on its part after a crash, type `:recover` and select
 the take. paw then puts it on the part that recorded it.
 

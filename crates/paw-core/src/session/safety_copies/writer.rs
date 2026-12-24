@@ -17,12 +17,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use anyhow::Result;
-use serde_json::Value;
 
 use crate::doorbell::Woken;
 use crate::jobs::{Handle, Jobs, Waited};
 use crate::model::Project;
-use crate::session::Transport;
+use crate::session::{TakeRecord, Transport};
 use crate::session::project::{Generations, RecoveryNote, safety_copy_bytes};
 
 /// Where a job writes the bytes of a copy before they take the name of the
@@ -49,8 +48,8 @@ pub(crate) struct Capture {
     pub note: RecoveryNote,
     pub project: Project,
     pub transport: Transport,
-    /// The take that was recorded at the capture, or null.
-    pub take: Value,
+    /// The takes that were open at the capture.
+    pub takes: Vec<TakeRecord>,
 }
 
 /// How a job ended.
@@ -274,7 +273,7 @@ impl Drop for SafetyCopies {
 /// of forgets then).
 fn write(capture: &Capture, stage: &dyn Stage, forgets: &Mutex<u64>, asked: u64) -> Outcome {
     let failed = |error: anyhow::Error| Outcome::Failed(Failure { file: capture.file.clone(), error: format!("{error:#}") });
-    let bytes = match safety_copy_bytes(&capture.note, &capture.project, &capture.transport, &capture.take) {
+    let bytes = match safety_copy_bytes(&capture.note, &capture.project, &capture.transport, &capture.takes) {
         Ok(bytes) => bytes,
         Err(error) => return failed(error),
     };
@@ -358,7 +357,7 @@ mod tests {
             let mut project = Project::default();
             project.name = name.into();
             let note = RecoveryNote { name: Some(name.into()), ..RecoveryNote::default() };
-            Capture { file: self.file(), note, project, transport: Transport::default(), take: Value::Null }
+            Capture { file: self.file(), note, project, transport: Transport::default(), takes: Vec::new() }
         }
 
         /// The name in the note of each generation on the disk, newest first.

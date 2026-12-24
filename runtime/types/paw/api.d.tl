@@ -577,6 +577,7 @@ local record api
    project_backup_note: function(path: string): types.RecoveryNote
    project_backup_queue: function(path: string, note: types.RecoveryNote): types.BackupQueued
    project_backup_remove: function(path: string)
+   project_backup_take_due: function(): boolean
    project_backup_wait: function()
    project_broken_parts: function(path: string): {types.LeftOut}
    project_changed_files: function(): {string}
@@ -738,6 +739,7 @@ local record api
    tabrow_set: function(row: types.TabRowIn)
    take_beat: function(id: integer, beat: number): number
    take_clip: function(id: integer): types.TakeClip
+   take_keep_apart: function(take: integer)
    take_peaks: function(id: integer, index: integer, n: integer, from?: number, to?: number, time?: types.WindowTime): {types.Peak}
    taken_said: function(verb: string, value: types.Meta): string
    tempo_at: function(beat: number): number

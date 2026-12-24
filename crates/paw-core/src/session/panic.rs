@@ -9,13 +9,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use super::project::{Generations, RecoveryNote, safety_copy};
-use super::{Session, Transport};
+use super::{Session, TakeRecord, Transport};
 use crate::model::Project;
 
 struct Latest {
     project: Project,
     transport: Transport,
     path: Option<PathBuf>,
+    /// What the open takes recorded.
+    takes: Vec<TakeRecord>,
     modified: bool,
     /// The directory `:recover` looks in (`runtime/lua/paw/autosave.tl`).
     recovery: PathBuf,
@@ -28,26 +30,39 @@ static LATEST: Mutex<Option<Latest>> = Mutex::new(None);
 
 impl Session {
     /// Keep the project as it is now for [`write_copy`].
-    pub(super) fn remember_for_panic(&self) {
+    pub(super) fn remember_for_panic(&mut self) {
+        let takes = self.open_takes();
         // Never wait: a panic hook may hold the lock on this very thread.
         if let Ok(mut latest) = LATEST.try_lock() {
             *latest = Some(Latest {
                 project: self.doc.project.clone(),
                 transport: self.transport.clone(),
                 path: self.opened.path.clone(),
+                takes,
                 modified: self.doc.undo.touched || !self.doc.undo.history.at_saved(),
                 recovery: self.places.dirs.paw_state().join("recovery"),
                 copy: self.safety_copies.latest().map(Path::to_path_buf),
             });
         }
     }
+
+    /// Keep what the open takes recorded for [`write_copy`], with the
+    /// project as it was kept last.
+    pub(super) fn remember_takes(&mut self) {
+        let takes = self.open_takes();
+        if let Ok(mut latest) = LATEST.try_lock()
+            && let Some(latest) = latest.as_mut()
+        {
+            latest.takes = takes;
+        }
+    }
 }
 
 /// Write the last known state of the project as a safety copy, if it has
-/// changes that are not saved. Returns the file written. `why` is kept in it.
+/// changes that are not saved or a take is open. Returns the file written. `why` is kept in it.
 pub fn write_copy(why: &str) -> Option<PathBuf> {
     let latest = LATEST.try_lock().ok()?;
-    let latest = latest.as_ref().filter(|l| l.modified)?;
+    let latest = latest.as_ref().filter(|l| l.modified || !l.takes.is_empty())?;
     let pid = std::process::id();
     let time = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -61,7 +76,7 @@ pub fn write_copy(why: &str) -> Option<PathBuf> {
         started: safety_copy::process_started(pid),
         why: Some(why.to_owned()),
     };
-    let bytes = safety_copy::bytes(&note, &latest.project, &latest.transport, &serde_json::Value::Null).ok()?;
+    let bytes = safety_copy::bytes(&note, &latest.project, &latest.transport, &latest.takes).ok()?;
     let path = latest
         .copy
         .clone()

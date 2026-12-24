@@ -180,6 +180,8 @@ the number of bars of the count (`4R`, `:slot.record 4`).
   where the recording started.
 - `R` again, or a stop of the song, ends the recording early. paw keeps
   what it recorded.
+- If paw stops during the recording, `:recover` puts the take on the
+  timeline as a clip of its own, and the slot stays empty.
 - Punch recording and the pre-roll do not apply while a slot records. A
   count-in plays if the song was stopped. A launch while the song is
   stopped plays immediately, without either.

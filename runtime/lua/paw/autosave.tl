@@ -133,10 +133,21 @@ local function autosave_on(): boolean
   return (tonumber(options.opt.autosave) or 0) > 0
 end
 
+--- Whether a take records, or stopped and is not clips yet.
+local function take_open(): boolean
+  local state = api.transport_get()
+  return state.take ~= nil or state.closing > 0
+end
+
 --- True when the next copy has work: the project has changes that no
---- copy holds, or the last copy failed.
+--- copy holds, an open take recorded something that no copy holds, or the
+--- last copy failed.
 local function copy_due(): boolean
-  return paw.project.unsaved() and (project_edits("edits") ~= copied or api.project_backup_failing())
+  local unsaved = paw.project.unsaved()
+  if unsaved and project_edits("edits") ~= copied or api.project_backup_take_due() then
+    return true
+  end
+  return (unsaved or take_open()) and api.project_backup_failing()
 end
 
 --- The file this session's copy of the project goes in: one per project
@@ -155,8 +166,8 @@ function M.file(): string
   return string.format("%s/%s-%08x-%s.json", M.dir, (name:gsub("[^%w%-_]", "_")), hash, env.session)
 end
 
---- Write a copy now, if the project changed after the last copy, or the
---- last copy failed (or with `force`, as when a take starts). Returns the
+--- Write a copy now, if the project changed or an open take recorded
+--- something after the last copy, or the last copy failed (or with `force`, as when a take starts). Returns the
 --- file, or nil.
 function M.copy(force?: boolean): string
   if not force and not copy_due() then
@@ -426,10 +437,11 @@ rawset(paw.project as {string: Load}, "load", guarded(paw.project.load))
 api.project_load = guarded(api.project_load)
 
 --- Wait `paw.opt.autosave` seconds for the next copy, when a copy is due
---- and none waits. No timer waits while the copies are current, so a
---- project with no change costs no turn.
+--- and none waits. While a take is open, a timer always waits: what is
+--- played sends no event. Else no timer waits while the copies are
+--- current, so a project with no change costs no turn.
 local function arm()
-  if timer or not autosave_on() or not copy_due() then
+  if timer or not autosave_on() or not (take_open() or copy_due()) then
     return
   end
   timer = timers.defer(
@@ -514,11 +526,15 @@ function M.orphan_takes(): {Take}
 end
 
 --- A saved project needs no copy: this session's copies go, and so does
---- the copy that the project was recovered from.
+--- the copy that the project was recovered from. A take that is open is not
+--- in the saved project, so a new copy holds it at once.
 local function saved()
   forget_own()
   retire_source()
   copied = project_edits("edits")
+  if autosave_on() and take_open() then
+    messages.try(M.copy, true)
+  end
 end
 events.on(kernel.project_saved, saved)
 
@@ -546,12 +562,14 @@ local function loaded()
 end
 events.on(kernel.project_loaded, loaded)
 
---- A take is in the safety copy from the moment it begins, and a disk that
---- will soon be full is mentioned before it is.
+--- The files of a take are in a safety copy from the moment it begins, and
+--- the notes from the next copy after they are played. A disk that will
+--- soon be full is mentioned before it is.
 local function recording(e: kernel.Record)
   if autosave_on() and e.files and #e.files > 0 then
     messages.try(M.copy, true)
   end
+  arm()
   local rate = tonumber(e.bytes_per_second) or 0
   if rate > 0 and e.free then
     local minutes = e.free / rate / 60
@@ -579,13 +597,13 @@ end
 events.on(kernel.safety_copy_failed, failed)
 
 --- At the end of the session: `:q!` throws the copies away, and so does a
---- project with nothing unsaved. A session that ends with unsaved work in
---- another way, such as its window being closed, keeps the latest copy.
+--- project with nothing unsaved and no open take. A session that ends with
+--- unsaved work in another way, such as its window being closed, keeps the latest copy.
 local function exiting()
   if M.discard then
     forget_own()
     retire_source()
-  elseif not paw.project.unsaved() then
+  elseif not paw.project.unsaved() and not take_open() then
     forget_own()
   elseif autosave_on() then
     messages.try(M.copy)

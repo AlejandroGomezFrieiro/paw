@@ -46,7 +46,6 @@ local record M
   choose_at: function(part: integer, take: number, beat: number): types.Clip
   record_over: function(id: integer): integer
   keep_apart: function(take: integer)
-  is_apart: function(take: integer): boolean
   lanes_shown: function(part: PartRef): boolean
   show_lanes: function(part: PartRef, on?: boolean)
   toggle_lanes: function(part: PartRef): boolean

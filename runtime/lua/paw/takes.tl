@@ -852,21 +852,14 @@ function M.record_over(id: integer): integer
   return #covered
 end
 
---- The numbers of the takes that join no clip on the timeline.
-local apart: {integer: boolean} = {}
-
 --- Keep the take `take` (a number, `paw.api.transport_get().take`) apart
 --- from the clips on the timeline: its clips do not become takes of them
 --- (`paw.takes.record_over`) and do not merge into them
 --- (`paw.opt.midi_record`). For an extension that takes the clips of a
---- recording to another place. Call it before the take ends.
+--- recording to another place. Call it before the take ends. The take
+--- stays apart when it comes back from a safety copy.
 function M.keep_apart(take: integer)
-  apart[take] = true
-end
-
---- Whether the take `take` stays apart from the clips on the timeline.
-function M.is_apart(take: integer): boolean
-  return apart[take] == true
+  api.take_keep_apart(take)
 end
 
 -- Take lanes -----------------------------------------------------------------------

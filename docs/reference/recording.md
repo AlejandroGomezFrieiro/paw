@@ -139,8 +139,7 @@ graphical window) lists all the inputs of a part:
   the block ends, a message says how many seconds of it make no sound
   there. A take from after the end of the block is after that end, and a
   message says so too. A take that `:recover` puts back from a safety copy
-  starts at the same beat. If it went round the loop, it comes back as one
-  long clip.
+  starts at the same beat.
 - **Audio recorded over a clip.** When you record audio over an audio clip
   on the same part, the new recording becomes the active take of that
   clip, and what the clip played before stays as a take that does not
@@ -291,8 +290,20 @@ moves each take earlier by the sum of these delays:
 - Every two seconds, paw updates the WAV header of a take and writes the
   file to the disk, so a file that a crash or a power loss leaves is a
   valid WAV with all but its last seconds.
-- The safety copy contains the take from its start. After a crash,
-  `:recover` puts the take back as a clip where it started, on its part.
+- A safety copy names the audio files of a take from its start, and it
+  holds the notes and the controller moves that you played up to the
+  moment of the copy. paw makes a copy at most `paw.opt.autosave` seconds
+  after you play a note, as after a change of the project. So after a
+  crash you can lose the notes of the last 60 seconds, and about the last
+  two seconds of audio.
+- After a crash, `:recover` puts the take back on its part as a stop does.
+  A take that went round the loop comes back with its takes, a take over a
+  clip becomes a take of that clip, and with `paw.opt.midi_record`
+  `"merge"` the notes join the clip. A note that you held at the moment of
+  the copy ends there. One `u` takes back every take that came from the
+  copy.
+- A take for a slot of the launcher comes back as a clip of its own on the
+  timeline, not in the slot.
 - If the `media` directory holds takes that no clip uses and that paw
   wrote after the last save, paw says so when the project opens.
   `:recover` lists them so that you can add them on the part that recorded

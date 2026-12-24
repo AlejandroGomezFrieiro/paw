@@ -115,6 +115,12 @@ functions! {
     /// the clip made has the same. nil for a clip that no
     /// take made, and for the clip of an older take.
     fn take_clip(_, sh, id: Id) -> Option<TakeClip> { Ok(sh.session.borrow().take_clip(id)) }
+    /// Keep the clips of a take apart from the clips on the timeline: they
+    /// do not become takes of them and do not merge into them. `take` is
+    /// the number of a take that records or that stopped and is not clips
+    /// yet (`transport_get`), and it is an error for any other. A take that
+    /// comes back from a safety copy stays apart too.
+    fn take_keep_apart(_, sh, take: u32) -> () { sh.session.borrow_mut().take_keep_apart(take).lua() }
     /// The beat of the song at which the beat `beat` of the part was
     /// played, for a clip that `take_clip` knows. nil for another clip.
     fn take_beat(_, sh, id: Id, beat: f64) -> Option<f64> { Ok(sh.session.borrow().take_beat(id, beat)) }

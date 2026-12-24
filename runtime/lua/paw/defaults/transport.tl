@@ -328,7 +328,7 @@ paw.on(
         if not take then
           sound_take(e, armed)
           midi_take(e, armed)
-        elseif not take.moved and not paw.takes.is_apart(take.take) then
+        elseif not take.moved and not take.apart then
           paw.scope.through(take.path, function() sound_take(e, armed); midi_take(e, armed) end)
         end
       end

@@ -20,8 +20,11 @@ impl Session {
             return;
         }
         self.engine.handle.collect_garbage();
-        self.collect_take();
+        self.collect_takes();
         if !self.doc.dirty {
+            if self.rec.has_open() {
+                self.remember_takes();
+            }
             return;
         }
         self.doc.dirty = false;

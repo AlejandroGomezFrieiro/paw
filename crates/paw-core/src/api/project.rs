@@ -125,8 +125,8 @@ functions! {
     fn project_backup(_, sh, path: String, note: Data<RecoveryNote>) -> () {
         sh.session.borrow_mut().project_backup(Path::new(&path), &note.0).lua()
     }
-    /// Capture the project now, with the states of its plugins and the take
-    /// being recorded, and write it in the background as the safety copy
+    /// Capture the project now, with the states of its plugins and what the
+    /// open takes recorded, and write it in the background as the safety copy
     /// `path`, with `note` first in the file. The copy before it becomes
     /// `<name>.1.json`, and the one before that `<name>.2.json`. A capture
     /// that comes while a copy is written waits, and a later one takes its
@@ -155,6 +155,11 @@ functions! {
     /// new edit.
     fn project_backup_failing(_, sh) -> bool {
         Ok(sh.session.borrow().project_backup_failing())
+    }
+    /// True when a take that records, or one that stopped and is not clips
+    /// yet, recorded something that no copy of `project_backup_queue` has.
+    fn project_backup_take_due(_, sh) -> bool {
+        Ok(sh.session.borrow_mut().takes_uncopied())
     }
     /// The safety copies in the folder `dir`, each with its note and its
     /// older copies, and the files whose note cannot be read. Reads only
