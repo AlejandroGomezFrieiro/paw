@@ -4,6 +4,7 @@ title: A render says which parts it holds, and its advice fits the file
 status: To Do
 assignee: []
 created_date: '2026-12-23T18:23:00Z'
+updated_date: '2026-12-24T00:29:00Z'
 labels:
   - agent:worker
   - ux
@@ -42,3 +43,9 @@ Fourth symph review, section 4, items 10, 11, 13 and 15.
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+For the cause of a silence there is one text, silence.cause, made only in runtime/lua/paw/silences.tl (TASK-1009, on main).
+<!-- SECTION:NOTES:END -->
