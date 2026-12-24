@@ -219,3 +219,44 @@ print("OPENED " .. device.kind .. " " .. table.concat(names, ",") .. " " .. paw.
     "the project opens with the plugin, which works: " .. out
   )
 end)
+
+--- The test plugin from the new folder `name`, on a new part, or nil when
+--- it has not been built.
+local function stub_device(name)
+  local built = os.getenv("PAW_TEST_STUB")
+  if not built or not io.open(built) then return nil end
+  fresh()
+  local dir = scratch .. "/" .. name
+  os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
+  paw.plugins.add_dir(dir, "stubs")
+  T.after(function() paw.plugins.remove_dir(dir) end)
+  local d = paw.add_part({ name = "Stub" }):add_device("clap:dev.paw.stub")
+  paw.flush()
+  return d
+end
+
+test("memory that a plugin never set reads as zero, whatever the heap held before", function()
+  local d = stub_device("stub-unset")
+  if not d then return "skipped: `suite.sh` builds the test plugin" end
+  for _, block in ipairs({
+    "malloc 512 16",
+    "malloc 300000 16",
+    "aligned_alloc 512 64",
+    "aligned_alloc 131071 64",
+    "aligned_alloc 131072 64",
+    "aligned_alloc 300001 4096",
+    "aligned_alloc 300001 2097152",
+    "posix_memalign 512 64",
+    "posix_memalign 131071 64",
+    "posix_memalign 131072 64",
+    "posix_memalign 300001 2097152",
+  }) do
+    eq(api.device_call(d.id, "stub.unset", block), "0", "the bytes that are not zero of " .. block)
+  end
+end)
+
+test("a plugin with an operator new and an operator delete of its own gets both", function()
+  local d = stub_device("stub-pair")
+  if not d then return "skipped: `suite.sh` builds the test plugin" end
+  eq(api.device_call(d.id, "stub.pair", ""), "own", "the operator new that it gets")
+end)

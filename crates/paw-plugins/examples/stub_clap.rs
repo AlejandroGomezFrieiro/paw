@@ -32,6 +32,11 @@
 //! itself does. It takes the render mode (`clap.render`), and
 //! `stub.render` answers the mode of its first block and the mode it has
 //! now, each `none` (never set), `realtime` or `offline`, or `no-block`.
+//! `stub.unset` with a function, a size and an alignment (`aligned_alloc
+//! 4096 64`) answers how many bytes of a new block are not zero, as Surge
+//! XT reads a member that it never set.
+//! It has a C++ `operator new` and `operator delete` of its own, and
+//! `stub.pair` answers if it gets both, `own` or `foreign`.
 //! It refuses the state `u32::MAX`, and logs why to the host first.
 //! It is an attachment too (`paw_attachment_entry`), which takes no plugin.
 
@@ -137,6 +142,111 @@ fn mode_word(mode: u32) -> &'static str {
 /// The word that `stub.thread` and `stub.stopped` give for a thread.
 fn thread_word(on_audio: bool) -> &'static str {
     if on_audio { "audio" } else { "main" }
+}
+
+/// Take a block of `size` bytes with the C library's function of this name.
+/// Only the two aligned functions use the alignment.
+fn block_of(function: &str, size: usize, alignment: usize) -> *mut u8 {
+    // SAFETY: the functions take any size, and the caller gives a power of two that is a multiple
+    // of a pointer's size. `block` is a place for a pointer.
+    unsafe {
+        match function {
+            "malloc" => libc::malloc(size).cast(),
+            "aligned_alloc" => libc::aligned_alloc(alignment, size).cast(),
+            "posix_memalign" => {
+                let mut block = std::ptr::null_mut();
+                libc::posix_memalign(&raw mut block, alignment, size);
+                block.cast()
+            }
+            _ => std::ptr::null_mut(),
+        }
+    }
+}
+
+/// How many bytes are not zero in a new block that nothing set, after
+/// blocks of the same size that this library filled and freed. `request`
+/// gives the function, the size and the alignment.
+fn unset_bytes(request: &str) -> Option<usize> {
+    const FILLED: usize = 3;
+    let mut words = request.split(' ');
+    let function = words.next()?;
+    let size = words.next()?.parse().ok()?;
+    let alignment = words.next()?.parse().ok()?;
+    let mut unset = 0;
+    for round in 0..=FILLED {
+        let block = block_of(function, size, alignment);
+        if block.is_null() {
+            return None;
+        }
+        // SAFETY: the block has `size` bytes and is freed once. The assembly gets its address and
+        // can write to memory, so for the compiler it sets each byte: the read is defined, and the
+        // bytes are those that the function gave.
+        unsafe {
+            std::arch::asm!("/* {0} */", in(reg) block, options(nostack, preserves_flags));
+            let bytes = std::slice::from_raw_parts_mut(block, size);
+            if round == FILLED {
+                unset = bytes.iter().filter(|&&byte| byte != 0).count();
+            }
+            bytes.fill(0xCD);
+            std::arch::asm!("/* {0} */", in(reg) block, options(nostack, preserves_flags));
+            libc::free(block.cast());
+        }
+    }
+    Some(unset)
+}
+
+/// The C++ `operator new` and `operator delete` of this library, as a
+/// plugin with an allocator of its own has them.
+mod own_objects {
+    use std::ffi::c_void;
+    use std::hint::black_box;
+    use std::ptr::null_mut;
+    use std::sync::atomic::{AtomicPtr, Ordering::SeqCst};
+
+    /// The last object of this library's `operator new`, until its
+    /// `operator delete` takes it.
+    static OBJECT: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
+
+    #[unsafe(export_name = "_Znwm")]
+    extern "C" fn operator_new(size: usize) -> *mut c_void {
+        // SAFETY: `malloc` takes any size.
+        let object = unsafe { libc::malloc(size) };
+        OBJECT.store(object, SeqCst);
+        object
+    }
+
+    #[unsafe(export_name = "_ZdlPv")]
+    extern "C" fn operator_delete(object: *mut c_void) {
+        if OBJECT.compare_exchange(object, null_mut(), SeqCst, SeqCst).is_ok() {
+            // SAFETY: the object is from `malloc`, and the exchange gives it one time.
+            unsafe { libc::free(object) };
+        }
+    }
+
+    /// The functions as the dynamic linker binds them for this library.
+    mod bound {
+        use std::ffi::c_void;
+
+        unsafe extern "C" {
+            #[link_name = "_Znwm"]
+            pub(super) fn new(size: usize) -> *mut c_void;
+            #[link_name = "_ZdlPv"]
+            pub(super) fn delete(object: *mut c_void);
+        }
+    }
+
+    /// `own` when this library gets its own `operator new` and its own
+    /// `operator delete`, else `foreign`.
+    pub(crate) fn pair() -> &'static str {
+        let new = black_box(bound::new as unsafe extern "C" fn(usize) -> *mut c_void);
+        let delete = black_box(bound::delete as unsafe extern "C" fn(*mut c_void));
+        // SAFETY: `new` takes any size.
+        let object = unsafe { new(64) };
+        let new_is_own = OBJECT.load(SeqCst) == object;
+        // SAFETY: the object is new, and `delete` takes it once.
+        unsafe { delete(object) };
+        if new_is_own && OBJECT.load(SeqCst).is_null() { "own" } else { "foreign" }
+    }
 }
 
 /// The instance's own data.
@@ -353,6 +463,19 @@ unsafe extern "C" fn paw_call(
     if method == c"stub.thread" {
         // SAFETY: the host calls with the plugin that `create_plugin` made.
         let word = thread_word(unsafe { on_audio_thread(plugin) });
+        // SAFETY: the host gives a `write` that takes `out` and the bytes of a live string.
+        unsafe { write.unwrap()(out, word.as_ptr(), word.len()) };
+        return true;
+    }
+    if method == c"stub.unset" {
+        let Some(unset) = std::str::from_utf8(data).ok().and_then(unset_bytes) else { return false };
+        let text = unset.to_string();
+        // SAFETY: the host gives a `write` that takes `out` and the bytes of a live string.
+        unsafe { write.unwrap()(out, text.as_ptr(), text.len()) };
+        return true;
+    }
+    if method == c"stub.pair" {
+        let word = own_objects::pair();
         // SAFETY: the host gives a `write` that takes `out` and the bytes of a live string.
         unsafe { write.unwrap()(out, word.as_ptr(), word.len()) };
         return true;
