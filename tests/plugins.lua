@@ -220,15 +220,29 @@ print("OPENED " .. device.kind .. " " .. table.concat(names, ",") .. " " .. paw.
   )
 end)
 
-test("a member that a C++ plugin never set reads as zero, whatever the heap held before", function()
+--- The test plugin from the new folder `name`, on a new part, or nil when
+--- it has not been built.
+local function stub_device(name)
   local built = os.getenv("PAW_TEST_STUB")
-  if not built or not io.open(built) then return "skipped: `suite.sh` builds the test plugin" end
+  if not built or not io.open(built) then return nil end
   fresh()
-  local dir = scratch .. "/stub-unset"
+  local dir = scratch .. "/" .. name
   os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
   paw.plugins.add_dir(dir, "stubs")
   T.after(function() paw.plugins.remove_dir(dir) end)
   local d = paw.add_part({ name = "Stub" }):add_device("clap:dev.paw.stub")
   paw.flush()
+  return d
+end
+
+test("a member that a plugin never set reads as zero, whatever the heap held before", function()
+  local d = stub_device("stub-unset")
+  if not d then return "skipped: `suite.sh` builds the test plugin" end
   eq(api.device_call(d.id, "stub.unset", ""), "0", "the member")
+end)
+
+test("a plugin with an operator new and an operator delete of its own gets both", function()
+  local d = stub_device("stub-pair")
+  if not d then return "skipped: `suite.sh` builds the test plugin" end
+  eq(api.device_call(d.id, "stub.pair", ""), "own", "the operator new that it gets")
 end)

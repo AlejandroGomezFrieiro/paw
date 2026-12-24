@@ -12,6 +12,8 @@ mod remote;
 mod stdio;
 mod terminal;
 mod tools;
+#[cfg(all(target_os = "linux", target_env = "gnu", not(target_vendor = "browserpod")))]
+mod zeroed_heap;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

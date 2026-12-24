@@ -33,7 +33,9 @@
 //! `stub.render` answers the mode of its first block and the mode it has
 //! now, each `none` (never set), `realtime` or `offline`, or `no-block`.
 //! `stub.unset` answers the value that it reads in a member that it never
-//! set of a new C++ object, as Surge XT reads one in its first block.
+//! set of a new object, as Surge XT reads one in its first block.
+//! It has a C++ `operator new` and `operator delete` of its own, and
+//! `stub.pair` answers if it gets both, `own` or `foreign`.
 //! It refuses the state `u32::MAX`, and logs why to the host first.
 //! It is an attachment too (`paw_attachment_entry`), which takes no plugin.
 
@@ -141,29 +143,81 @@ fn thread_word(on_audio: bool) -> &'static str {
     if on_audio { "audio" } else { "main" }
 }
 
-/// The value of a member that nothing set, of an object from the C++
-/// `operator new` that a plugin binds: the one of the program, else the one
-/// of the C++ library, which is `malloc`. A freed block of the same size
+/// The value of a member that nothing set, of an object from `malloc`,
+/// where the C++ library takes its objects. A freed block of the same size
 /// left a large value there.
 fn unset_member() -> f32 {
     const OBJECT: usize = 512;
     const MEMBER: usize = OBJECT / 2;
     const LEFT: f32 = 1e34;
     // SAFETY: each block has `OBJECT` bytes, `MEMBER` is an aligned place in it, and each block is
-    // freed once. `dlopen` of no name gives the program, not this library, which holds a copy.
-    // `_Znwm` is `operator new(std::size_t)` of the C++ ABI, and a null address is `None`. The
-    // volatile read takes what the memory holds.
+    // freed once. The volatile read takes what the memory holds.
     unsafe {
         let freed = libc::malloc(OBJECT);
         freed.byte_add(MEMBER).cast::<f32>().write_volatile(LEFT);
         libc::free(freed);
-        let of_program = std::mem::transmute::<*mut c_void, Option<unsafe extern "C" fn(usize) -> *mut c_void>>(
-            libc::dlsym(libc::dlopen(std::ptr::null(), libc::RTLD_LAZY), c"_Znwm".as_ptr()),
-        );
-        let object = of_program.map_or_else(|| libc::malloc(OBJECT), |new| new(OBJECT));
+        let object = libc::malloc(OBJECT);
         let value = object.byte_add(MEMBER).cast::<f32>().read_volatile();
         libc::free(object);
         value
+    }
+}
+
+/// The C++ `operator new` and `operator delete` of this library, as a
+/// plugin with an allocator of its own has them: a mark comes before each
+/// object.
+mod own_objects {
+    use std::ffi::c_void;
+    use std::hint::black_box;
+
+    /// The mark before each object, which keeps its alignment.
+    const MARK: u128 = 0x5041_575f_4f57_4e5f_4e45_5721;
+
+    #[unsafe(export_name = "_Znwm")]
+    extern "C" fn operator_new(size: usize) -> *mut c_void {
+        // SAFETY: the block has a place for the mark before the object.
+        unsafe {
+            let mark = libc::malloc(size_of::<u128>() + size).cast::<u128>();
+            mark.write(MARK);
+            mark.add(1).cast()
+        }
+    }
+
+    /// Frees an object that has the mark. The mark of an object of another
+    /// `operator new` is missing, and the object stays.
+    #[unsafe(export_name = "_ZdlPv")]
+    unsafe extern "C" fn operator_delete(object: *mut c_void) {
+        // SAFETY: the caller gives an object of 16 bytes or more of a heap that puts at least 16
+        // readable bytes before each block.
+        unsafe {
+            let mark = object.cast::<u128>().sub(1);
+            if mark.read_volatile() == MARK {
+                mark.write(0);
+                libc::free(mark.cast());
+            }
+        }
+    }
+
+    /// The two functions as the dynamic linker binds them for this library.
+    mod bound {
+        use std::ffi::c_void;
+
+        unsafe extern "C" {
+            #[link_name = "_Znwm"]
+            pub(super) fn new(size: usize) -> *mut c_void;
+        }
+    }
+
+    /// `own` when the `operator new` that this library gets is its own, so
+    /// that its `operator delete` knows the object, else `foreign`.
+    pub(crate) fn pair() -> &'static str {
+        // SAFETY: `_Znwm` gives a new object of 64 bytes, and `operator_delete` takes it once.
+        unsafe {
+            let object = black_box(bound::new as unsafe extern "C" fn(usize) -> *mut c_void)(64);
+            let own = object.cast::<u128>().sub(1).read_volatile() == MARK;
+            operator_delete(object);
+            if own { "own" } else { "foreign" }
+        }
     }
 }
 
@@ -389,6 +443,12 @@ unsafe extern "C" fn paw_call(
         let value = unset_member().to_string();
         // SAFETY: the host gives a `write` that takes `out` and the bytes of a live string.
         unsafe { write.unwrap()(out, value.as_ptr(), value.len()) };
+        return true;
+    }
+    if method == c"stub.pair" {
+        let word = own_objects::pair();
+        // SAFETY: the host gives a `write` that takes `out` and the bytes of a live string.
+        unsafe { write.unwrap()(out, word.as_ptr(), word.len()) };
         return true;
     }
     if method == c"stub.stopped" {

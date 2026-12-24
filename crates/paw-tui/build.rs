@@ -1,10 +1,13 @@
-//! Exports the `operator new` of `paw-plugins` (its module `cpp_new`) from
-//! the program `paw`, so that the C++ plugins that it loads use it.
+//! Exports the allocation functions of the module `zeroed_heap` from the
+//! program `paw`, so that the plugins that it loads use them.
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     let target = |key: &str| std::env::var(key).unwrap_or_default();
-    if target("CARGO_CFG_TARGET_OS") == "linux" && target("CARGO_CFG_TARGET_VENDOR") != "browserpod" {
-        println!("cargo:rustc-link-arg-bins=-Wl,--export-dynamic-symbol=_Znwm");
+    let glibc = target("CARGO_CFG_TARGET_OS") == "linux" && target("CARGO_CFG_TARGET_ENV") == "gnu";
+    if glibc && target("CARGO_CFG_TARGET_VENDOR") != "browserpod" {
+        for function in ["malloc", "aligned_alloc", "posix_memalign"] {
+            println!("cargo:rustc-link-arg-bins=-Wl,--export-dynamic-symbol={function}");
+        }
     }
 }
