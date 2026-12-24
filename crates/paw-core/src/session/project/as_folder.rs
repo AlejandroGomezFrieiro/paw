@@ -1058,6 +1058,78 @@ mod tests {
         }
     }
 
+    /// The song of the folder gives Choir another name, and a save writes some
+    /// files of the song that uses it.
+    #[test]
+    fn a_save_of_some_files_keeps_the_routes_of_an_outside_part_with_a_new_name() {
+        for only in ["project.toml", "parts/Bass/devices.chain", "parts/Bus/devices.chain"] {
+            let dir = tempfile::tempdir().unwrap();
+            let (library, song) = (dir.path().join("library"), dir.path().join("song"));
+            let folder = choir_folder(&library);
+            let (mut session, [bass, bus, choir]) = song_with_choir(&song, &folder, ["Bass", "Bus"]);
+            session.doc.edit(|p| { p.set_output(choir, Some(bus)); Ok(()) }).unwrap();
+            send(&mut session, choir, bass, -5.0);
+            save(&mut session);
+            let file = folder.join("part.json");
+            let text = std::fs::read_to_string(&file).unwrap();
+            std::fs::write(&file, text.replace("\"Choir\"", "\"Voices\"")).unwrap();
+            open(&song).project_save_files(&[only.into()], ChangedOutside::Refuse).unwrap();
+            let again = open(&song);
+            assert_eq!(again.doc.warnings, Vec::<String>::new(), "{only}");
+            assert_eq!(links_of_choir(&again, choir), (None, Some(bus), vec![(bass, -5.0)]), "{only}");
+        }
+    }
+
+    /// Choir plays into Bass, and Bus into Choir. While the folder of Choir is
+    /// away, the user sends Bass to Bus, and a save writes the files of these
+    /// two. The new route wins when the folder is back.
+    #[test]
+    fn a_route_from_when_an_outside_part_was_away_wins_in_a_loop() {
+        let dir = tempfile::tempdir().unwrap();
+        let (library, away, song) = (dir.path().join("library"), dir.path().join("away"), dir.path().join("song"));
+        let (mut session, [bass, bus, choir]) = song_with_choir(&song, &choir_folder(&library), ["Bass", "Bus"]);
+        session.doc.edit(|p| { p.set_output(choir, Some(bass)); p.set_output(bus, Some(choir)); Ok(()) }).unwrap();
+        save(&mut session);
+        std::fs::rename(&library, &away).unwrap();
+        let mut session = open_without(&song);
+        send(&mut session, bass, bus, -1.0);
+        let files = ["Bass", "Bus"].map(|name| Path::new("parts").join(name).join("devices.chain"));
+        session.project_save_files(&files, ChangedOutside::Refuse).unwrap();
+        std::fs::rename(&away, &library).unwrap();
+        for time in 1..=2 {
+            let mut again = open(&song);
+            let [said] = &again.doc.warnings[..] else { panic!("open {time}: {:?}", again.doc.warnings) };
+            assert!(said.starts_with("the output from Bus to Choir is left out, because it makes a loop"), "open {time}: {said}");
+            assert_eq!((sends(&again, bass), again.doc.project.output(choir)), (vec![(bus, -1.0)], Some(bass)), "open {time}");
+            save(&mut again);
+        }
+    }
+
+    /// The song of Choir and its routes becomes a subproject of another song,
+    /// which then makes it its own: the list of parts of the subproject has the
+    /// links of Choir.
+    #[test]
+    fn an_outside_part_of_a_subproject_keeps_its_routes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (inner, outer) = (dir.path().join("inner"), dir.path().join("outer"));
+        let (mut session, [bus, hall, choir]) = song_with_choir(&inner, &choir_folder(&dir.path().join("library")), ["Bus", "Hall"]);
+        session.doc.edit(|p| { p.set_output(choir, Some(bus)); Ok(()) }).unwrap();
+        send(&mut session, choir, hall, -4.0);
+        save(&mut session);
+        let mut session = null_session();
+        let row = add(&mut session, "Row");
+        let nest = session.nest_import(&inner).unwrap();
+        session.clip_add(row, ClipOpts { nest: Some(nest), start: 0.0, ..ClipOpts::default() }).unwrap();
+        session.nest_own(nest).unwrap();
+        session.checkpoint();
+        session.project_save(Some(&outer), Default::default()).unwrap();
+        let again = open(&outer);
+        let part = |name: &str| again.doc.project.all_parts().find(|part| part.name == name).unwrap().clone();
+        let choir = part("Choir");
+        assert!(choir.source.is_some() && choir.nest == Some(nest));
+        assert_eq!(links_of_choir(&again, choir.id()), (None, Some(part("Bus").id()), vec![(part("Hall").id(), -4.0)]));
+    }
+
     /// An undo and a redo over a save, and a save under another name.
     #[test]
     fn the_routes_of_an_outside_part_are_in_each_state_that_is_saved() {
