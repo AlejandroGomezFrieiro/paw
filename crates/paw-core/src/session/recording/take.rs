@@ -35,6 +35,8 @@ pub(in crate::session) struct Recorder {
     offset: f64,
     /// What a test makes go wrong in the next take.
     faults: Option<TakeFaults>,
+    /// The notes of a take merge into the clips under them.
+    merge: bool,
     /// The blocks that the window which started the record was entered
     /// through: the takes of a part of a subproject go into these.
     through: Vec<Id>,
@@ -63,6 +65,9 @@ pub(crate) struct TakeClip {
     moved: bool,
     /// The take joins no clip on the timeline (`paw.api.take_keep_apart`).
     apart: bool,
+    /// The notes of the take merge into the clips that they were played
+    /// over (`paw.api.record_merge`).
+    merge: bool,
     /// The beats of the part from the start of the clip back to the beat
     /// that played then.
     #[serde(skip)]
@@ -73,7 +78,7 @@ impl TakeClip {
     pub(super) fn new(take: &TakeRecord, place: &Place, (from, to): (f64, f64), span: Span) -> Self {
         let shift = span.start - span.origin;
         let path = place.path.clone();
-        Self { take: take.number, path, from, to, start: span.start, moved: shift > 0.0, apart: take.apart, shift }
+        Self { take: take.number, path, from, to, start: span.start, moved: shift > 0.0, apart: take.apart, merge: take.merge, shift }
     }
 }
 
@@ -107,6 +112,16 @@ impl Recorder {
         take.map(|take| take.record.apart = true).is_some()
     }
 
+    /// Merge the notes of the open takes and of the takes to come into the
+    /// clips under them, or not.
+    pub(in crate::session) fn set_merge(&mut self, merge: bool) {
+        self.merge = merge;
+        for take in self.open_takes_mut().filter(|take| take.record.merge != merge) {
+            take.record.merge = merge;
+            take.copied = 0;
+        }
+    }
+
     /// The takes that close, in the order they stopped, and then the take
     /// that records now.
     fn open_takes(&self) -> impl Iterator<Item = &Take> {
@@ -122,10 +137,15 @@ impl Recorder {
         self.open_takes().next().is_some()
     }
 
-    /// What each open take recorded so far, for a safety copy: the take
-    /// that records got to `position`.
+    /// Whether an open take has something to lose.
+    pub(in crate::session) fn holds_work(&self) -> bool {
+        self.open_takes().any(|take| take.record.holds_work())
+    }
+
+    /// What each open take that has something to lose recorded so far, for
+    /// a safety copy: the take that records got to `position`.
     pub(super) fn records(&self, position: f64) -> Vec<TakeRecord> {
-        self.open_takes().map(|take| take.record_at(position)).collect()
+        self.open_takes().filter(|take| take.record.holds_work()).map(|take| take.record_at(position)).collect()
     }
 
     /// Whether the loop jumped back since the takes were collected.
@@ -190,7 +210,8 @@ impl Recorder {
     }
 
     /// Record into `take` from now.
-    pub(super) fn start(&mut self, take: Take) {
+    pub(super) fn start(&mut self, mut take: Take) {
+        take.record.merge = self.merge;
         self.clips.retain(|_, (clip, _)| clip.take + 1 >= take.record.number);
         self.take = Some(take);
     }
@@ -265,12 +286,13 @@ impl Recorder {
         self.open_takes_mut().for_each(|take| take.collect(&part_of));
     }
 
-    /// Move the take that records now to the takes that close. Gives false
-    /// when no take records.
-    pub(super) fn close(&mut self) -> bool {
-        let Some(take) = self.take.take() else {
+    /// Move the take that records now, which got to `position`, to the takes
+    /// that close. Gives false when no take records.
+    pub(super) fn close(&mut self, position: f64) -> bool {
+        let Some(mut take) = self.take.take() else {
             return false;
         };
+        take.stopped = Some(position);
         self.closing.push(take);
         true
     }
@@ -286,10 +308,11 @@ impl Recorder {
         self.closing.iter().any(|take| !take.shared.closed())
     }
 
-    /// End each closing take at `position`: the engine that held them is gone.
+    /// End each closing take where it stopped, or at `position`: the engine
+    /// that held them is gone.
     pub(super) fn let_go(&self, position: f64) {
         for take in &self.closing {
-            take.shared.close(position);
+            take.shared.close(take.stopped.unwrap_or(position));
         }
     }
 
@@ -319,6 +342,9 @@ pub(super) struct Take {
     /// The frames captured each time the loop jumped back, as the engine
     /// sends them.
     wraps: Consumer<u64>,
+    /// The beat of the song at which the take was told to close. A seek
+    /// moves the song on before the engine lets go of the take.
+    stopped: Option<f64>,
     /// The [weight](TakeRecord::weight) of the record in the last safety copy.
     copied: usize,
 }
@@ -369,17 +395,18 @@ impl Take {
             wrapped: Vec::new(),
             behind,
             apart: false,
+            merge: false,
             files: files.iter().map(recorded).collect(),
             midi_lanes,
             places,
             heard: Log::default(),
         };
-        Self { record, shared, files, midi, wraps, copied: 0 }
+        Self { record, shared, files, midi, wraps, stopped: None, copied: 0 }
     }
 
     /// What the take recorded, when the song is at `position`.
     fn record_at(&self, position: f64) -> TakeRecord {
-        let end = if self.shared.closed() { self.shared.end() } else { position };
+        let end = if self.shared.closed() { self.shared.end() } else { self.stopped.unwrap_or(position) };
         TakeRecord { end, ..self.record.clone() }
     }
 

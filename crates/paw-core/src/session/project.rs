@@ -136,6 +136,7 @@ impl Session {
             lazy: self.undo_file_swap(Default::default()),
             bakes_open: self.settle_gate(),
             known: std::mem::take(&mut self.opened.known),
+            takes_left: std::mem::take(&mut self.opened.takes_left),
         });
         self.replace_project(fresh, Transport::default(), None);
         Ok(())
@@ -162,6 +163,7 @@ impl Session {
         self.doc.undo.history.set_limits(limits.0, limits.1);
         self.put_project(shelf.project, shelf.transport, shelf.path, Some(shelf.touched));
         self.opened.known = shelf.known;
+        self.opened.takes_left = shelf.takes_left;
         if shelf.bakes_open {
             self.open_bakes();
         }
@@ -218,6 +220,7 @@ impl Session {
         // (paw/groups.tl, paw/scope.tl) reads the new project at once, not at
         // the end of the turn when `project.loaded` is sent.
         self.doc.undo.edits += 1;
+        self.states_kept();
         self.close_bakes();
         self.freezes_forget();
         self.clip_jobs_forget();
@@ -237,6 +240,7 @@ impl Session {
         };
         self.opened.path = path;
         self.opened.known = Default::default();
+        self.opened.takes_left.clear();
         // Another project opens with its own screen, if it keeps one.
         self.opened.screen = None;
         self.send_transport();
@@ -319,10 +323,8 @@ impl Session {
             .transpose()
             .with_context(|| format!("reading the note of {}", path.display()))?
             .unwrap_or_default();
-        let takes = value
-            .as_object_mut()
-            .and_then(|o| o.remove("takes"))
-            .unwrap_or(Value::Null);
+        let mut taken = |field: &str| value.as_object_mut().and_then(|o| o.remove(field)).unwrap_or(Value::Null);
+        let (takes, older) = (taken("takes"), taken("take"));
         if let Some(what) = value.get("project").and_then(folder::older::in_project) {
             return Err(folder::older::refused(path, &what));
         }
@@ -341,11 +343,18 @@ impl Session {
         }
         self.doc.warnings.extend(problems);
         self.restore_takes(takes);
-        // It differs from what is on disk, if anything is.
-        self.doc.undo.touched |= self.doc.undo.history.at_saved();
+        self.leave_files_of(&older, "the safety copy is of an older paw");
+        self.count_as_recovered();
+        Ok(note)
+    }
+
+    /// Count the project just put in place as a copy of what its file does
+    /// not hold: until a save, no state of it is saved.
+    pub(super) fn count_as_recovered(&mut self) {
+        self.doc.undo.history.mark_unsaved();
         self.doc.undo.edits += 1;
         self.count_as_opening();
-        Ok(note)
+        self.states_kept();
     }
 
     /// The project as a file at `path` holds it: media named as from

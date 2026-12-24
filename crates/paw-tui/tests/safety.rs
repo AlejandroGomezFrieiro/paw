@@ -479,6 +479,50 @@ fn a_take_of_notes_comes_back_however_the_program_ended() {
 }
 
 #[test]
+fn a_quit_during_a_take_leaves_a_copy_only_of_notes_that_q_does_not_throw_away() {
+    let start = NOTES.split("paw.wait(500)").next().unwrap();
+    let rows = [(":q", NOTES, 1), (":q!", NOTES, 0), (":q", start, 0)];
+    for (i, (quit, script, want)) in rows.into_iter().enumerate() {
+        let dir = scratch(&format!("take-quit-{i}"));
+        let script = script.replace("...", &format!("{:?}", dir.to_str().unwrap()));
+        let file = dir.join("take.lua");
+        std::fs::write(&file, format!("{script}paw.wait(5000)\nio.stdout:write('take\\t', paw.api.transport_get().take, '\\n')")).unwrap();
+        let out = run_keys(&dir, &format!("<Esc>:lua dofile('{}')<CR>{quit}<CR>", file.display()));
+        assert_eq!(printed(&out, "take"), ["1"], "row {i}: the take records:\n{out}");
+        let list = "print('left', #paw.autosave.left_behind())";
+        assert_eq!(printed(&run_to_end(&dir, list), "left"), [want.to_string()], "row {i}: {quit}");
+    }
+}
+
+#[test]
+fn a_kill_while_a_copy_is_written_leaves_the_copy_before_it() {
+    let dir = scratch("killed-in-copy");
+    let blocked = r#"
+paw.wait(2100)
+paw.autosave.wait()
+local file = paw.autosave.file()
+send({ type = "note_on", pitch = 67, velocity = 100 })
+paw.wait(100)
+os.execute("mkfifo '" .. file .. ".tmp'")
+print("queued", paw.autosave.copy())
+print("file", file)
+print("ready")
+io.stdout:flush()
+io.read()
+"#;
+    let out = crash(&dir, &format!("{NOTES}{blocked}"));
+    let file = PathBuf::from(printed(&out, "file")[0]);
+    assert_eq!(printed(&out, "queued"), [file.to_str().unwrap()], "a copy with the third note is written:\n{out}");
+    let whole = std::fs::read(&file).unwrap();
+    let part = file.with_file_name(format!("{}.tmp", file.file_name().unwrap().to_str().unwrap()));
+    std::fs::remove_file(&part).unwrap();
+    std::fs::write(&part, &whole[..whole.len() / 2]).unwrap();
+    let out = run_to_end(&dir, &recover("recover 1", NOTES_OPENED));
+    assert_eq!(printed(&out, "left"), ["1"], "{out}");
+    assert_eq!(printed(&out, "note"), ["60 from 1.0, long", "64 from 2.0, long"], "the notes of the copy before it:\n{out}");
+}
+
+#[test]
 fn a_recovered_project_that_was_never_saved_comes_back_again_until_quit_without_it() {
     let dir = scratch("second-crash-untitled");
     let first = r#"

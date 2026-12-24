@@ -114,6 +114,53 @@ local function part_names()
   return table.concat(names, ",")
 end
 
+test("no undo step of a recovered project counts as saved before a save", function()
+  local function modified() return paw.project.modified end
+  local rows = {
+    { what = "a copy with a take", take = true },
+    { what = "a copy of a project with an undo file", undofile = true },
+    { what = "the file before the last save", bak = true },
+  }
+  T.after(function() paw.opt.undofile = nil end)
+  for i, row in ipairs(rows) do
+    paw.opt.undofile = row.undofile == true
+    local dir, path = changed_project("never-saved-" .. i)
+    if row.undofile then
+      T.keys("u:w<CR>")
+      api.undo_file_wait()
+      T.keys("<C-r>")
+    end
+    if row.bak then T.keys(":w<CR>") end
+    if row.take then
+      local keys = paw.parts()[2]
+      keys.midi_input, keys.armed = { port = "Keys A" }, true
+      api.undo_checkpoint()
+      T.keys("R")
+      T.until_beat(1)
+      paw.midi.inject({ type = "note_on", port = "Keys A", channel = 1, pitch = 60, velocity = 90 })
+      T.until_beat(2)
+    end
+    left(dir, "song-copy.json", path, DEAD)
+    T.stop()
+    paw.project.new()
+    if row.bak then
+      paw.autosave.recover(path .. ".bak", { as_path = path })
+    else
+      T.keys(":recover 1<CR>")
+    end
+    paw.flush()
+    local parts = row.bak and "Saved" or "Saved,Unsaved"
+    eq({ part_names(), modified() }, { parts, true }, row.what .. ": the copy opens")
+    if row.take then eq(#paw.parts()[2]:clips(), 1, "its take") end
+    for _, keys in ipairs({ "u", ":q<CR>", ":new<CR>", "<C-r>", ":q<CR>", ":new<CR>" }) do
+      T.keys(keys)
+      eq({ part_names(), modified() }, { parts, true }, row.what .. ", after " .. keys)
+    end
+    T.keys(":w<CR>")
+    eq(modified(), false, row.what .. ", after :w")
+  end
+end)
+
 test("the copy that a project was recovered from stays until the project is saved", function()
   local rows = {
     { what = "a save that fails", keys = ":w %s/not-a-folder/song<CR>", error = "not%-a%-folder", kept = true },
@@ -453,14 +500,35 @@ test("a take comes back from the safety copy as a stop leaves it, in one undo st
     strike(64, 1, nil, 1)
     T.until_beat(3)
   end
+  local function stop() T.keys("<leader><Space>") end
+  local function seek(beat)
+    return function() paw.transport.seek(beat) end
+  end
   local under = { start = 0, length = 8, notes = { { pitch = 48, start = 0, length = 1 } } }
   local wav = T.sine_wav(T.scratch .. "/under-take.wav", 10, 220)
   local rows = {
     { what = "notes", play = phrase, notes = 4 },
-    { what = "notes that stopped and are not a clip yet", play = phrase, notes = 4, closing = true },
+    { what = "notes that stopped and are not a clip yet", play = phrase, notes = 4, closing = stop },
+    { what = "notes before a seek forward", play = phrase, notes = 4, closing = seek(12) },
+    {
+      what = "notes in a punch range before a seek back",
+      punch = { 1.25, 4 },
+      play = phrase,
+      notes = 3,
+      closing = seek(0),
+    },
     { what = "notes in a loop", loop = { 0, 4 }, play = rounds, takes = 3 },
     { what = "notes in a punch range", punch = { 1.25, 4 }, play = phrase, notes = 3 },
     { what = "notes merged into a clip", under = under, mode = "merge", play = phrase, notes = 5 },
+    { what = "notes over a clip", under = under, mode = "new", play = phrase, clips = 2 },
+    {
+      what = "sound of a take that closes and of the take after it",
+      sound = true,
+      play = function() T.until_beat(3) end,
+      closing = seek(8),
+      after = function() T.until_beat(11) end,
+      clips = 2,
+    },
     { what = "sound", sound = true, play = function() T.until_beat(5) end },
     { what = "sound in a loop", sound = true, loop = { 0, 4 }, play = function() T.until_beat(3, 2) end, takes = 3 },
     {
@@ -480,7 +548,6 @@ test("a take comes back from the safety copy as a stop leaves it, in one undo st
   }
   for _, row in ipairs(rows) do
     local part = recorder(row.sound)
-    if row.mode then paw.opt.midi_record = row.mode end
     if row.under then part:add_clip(row.under) end
     if row.loop then api.transport_set({ loop_enabled = true, loop_start = row.loop[1], loop_end = row.loop[2] }) end
     if row.punch then
@@ -491,17 +558,21 @@ test("a take comes back from the safety copy as a stop leaves it, in one undo st
     local copy = T.scratch .. "/whole-take.json"
     local function copy_now() api.project_backup(copy, { path = paw.project.path, time = 100, pid = DEAD }) end
     T.keys("R")
+    if row.mode then T.keys(":set midi_record " .. row.mode .. "<CR>") end
     row.play()
-    if not row.closing then copy_now() end
-    T.keys("<leader><Space>")
     if row.closing then
+      row.closing()
       eq(api.transport_get().closing, 1, "the take that closes")
-      copy_now()
     end
+    copy_now()
+    if row.after then row.after() end
+    T.stop()
     T.until_recorded()
     local want = whole_clips(part.id)
     if row.notes then eq(#want[1][2], row.notes, row.what .. ": the notes of the stop") end
     if row.takes then eq(#want[1][1].takes.list, row.takes, row.what .. ": the takes of the stop") end
+    if row.clips then eq(#want, row.clips, row.what .. ": the clips of the stop") end
+    paw.opt.midi_record = row.mode == "merge" and "new" or "merge"
     for time = 1, 2 do
       paw.project.new()
       api.project_recover(copy)
@@ -1049,6 +1120,31 @@ test("takes in media/ that no clip refers to are offered on open", function()
   eq(#paw.parts(), 1, "it is brought in on the part it was recorded for")
   eq(#paw.parts()[1]:clips(), 1, "as a clip")
   eq(#paw.autosave.orphan_takes(), 0, "and is no longer offered")
+end)
+
+test("a copy of an older paw names the file of its take, and :recover brings it in", function()
+  for _, saved in ipairs({ false, true }) do
+    local dir, path = changed_project("older-take-" .. tostring(saved))
+    paw.add_part({ name = "Guitar" })
+    api.undo_checkpoint()
+    local file = T.scratch .. "/older-take-" .. tostring(saved) .. "/Guitar-take3.wav"
+    os.execute("mkdir -p '" .. file:match("^(.*)/") .. "'")
+    T.write_file(file, T.read_file("tests/fixtures/shape.wav"))
+    local copy = left(dir, "song-copy.json", saved and path or nil, DEAD)
+    local take = string.format('"take":{"number":3,"start":4,"files":[{"part":3,"file":%q}]}', file)
+    local text, count = T.read_file(copy):gsub('"takes":%[%]', function() return take end)
+    eq(count, 1, "the copy has the form of an older paw")
+    T.write_file(copy, text)
+    paw.project.new()
+    T.keys(":recover 1<CR>")
+    T.ok(T.said(file), "the message names the file")
+    T.ok(T.said("1 recorded take"), "the message tells of `:recover`")
+    local choices = paw.autosave.choices()
+    eq({ #choices, choices[1].take, choices[1].file }, { 1, true, file }, "what :recover offers")
+    T.keys(":recover 1<CR>")
+    eq({ part_names(), #paw.parts()[3]:clips() }, { "Saved,Unsaved,Guitar", 1 }, "the clip")
+    eq(#paw.autosave.choices(), 0, "the take is no longer offered")
+  end
 end)
 
 test("takes of a project whose folder moved are not offered when the project uses them", function()

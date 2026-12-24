@@ -498,6 +498,7 @@ impl Session {
         }
         // This is bookkeeping, not an edit: nothing for the engine to do.
         self.engine.mirror.already_has(&self.doc.project);
+        self.states_kept();
     }
 
     /// A plugin's state as it is now, base64 encoded, for making a copy of

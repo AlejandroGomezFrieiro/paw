@@ -73,7 +73,7 @@ mod modulation;
 mod transport;
 pub(crate) use transport::Transport;
 mod recording;
-pub(crate) use recording::{TakeClip, TakeFaults};
+pub(crate) use recording::{TakeClip, TakeFaults, TakesToCopy};
 use recording::TakeRecord;
 mod midi_in;
 pub(crate) use midi_in::{FilterRule, MidiPortView, TransportChange, TransportPatch, TransportView};

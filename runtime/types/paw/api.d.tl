@@ -577,7 +577,7 @@ local record api
    project_backup_note: function(path: string): types.RecoveryNote
    project_backup_queue: function(path: string, note: types.RecoveryNote): types.BackupQueued
    project_backup_remove: function(path: string)
-   project_backup_take_due: function(): boolean
+   project_backup_takes: function(): types.TakesToCopy
    project_backup_wait: function()
    project_broken_parts: function(path: string): {types.LeftOut}
    project_changed_files: function(): {string}
@@ -611,6 +611,7 @@ local record api
    project_set: function(key: string, value: nil)
    project_shelve: function()
    project_shelved: function(): boolean
+   project_takes_left: function(): {string}
    project_unshelve: function()
    quit: function(code?: integer)
    rack_apply: function(owner: types.ChainOwner, split: integer)
@@ -626,6 +627,7 @@ local record api
    read_dir: function(path: string, prefix?: string, metadata?: boolean): {types.DirEntry}
    real_ms: function(): number
    record_faults: function(faults: types.RecordFaults)
+   record_merge: function(merge: boolean)
    record_through: function(blocks: {integer})
    redo: function(): boolean
    register_all: function(): {string: types.Meta}

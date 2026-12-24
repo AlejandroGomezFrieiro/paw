@@ -100,6 +100,8 @@ pub(in crate::session) struct TakeRecord {
     pub(super) behind: Behind,
     /// The take joins no clip on the timeline.
     pub(super) apart: bool,
+    /// The notes merge into the clips under them.
+    pub(super) merge: bool,
     pub(super) files: Vec<RecordedFile>,
     /// The armed MIDI lane of each part that records notes.
     pub(super) midi_lanes: BTreeMap<Id, LaneId>,
@@ -122,10 +124,15 @@ impl TakeRecord {
         format!("take {}", self.number)
     }
 
+    /// Whether the take has something to lose: a message or a file.
+    pub(super) fn holds_work(&self) -> bool {
+        self.heard.len() > 0 || !self.files.is_empty()
+    }
+
     /// How much there is to lose: the messages that the take heard, and
-    /// one for the known start of its capture.
+    /// one for the known start of the sound in its files.
     pub(super) fn weight(&self) -> usize {
-        self.heard.len() + usize::from(self.start.is_some())
+        self.heard.len() + usize::from(self.start.is_some() && !self.files.is_empty())
     }
 
     /// The notes and the controller moves of the messages. A note that is

@@ -671,15 +671,18 @@ place of the open one, as one undo step, and the merge uses it.
   copy of an earlier one that had the same process number.
 - paw writes each copy in the background, so a key that you press while
   it writes does not wait for the disk. Only the states of the plugins
-  are read before the key.
+  are read before the key, and only if the project changed since paw read
+  them last. A copy that is made only for the notes of a take reads none.
 - paw keeps the last three copies of each session. The newest has the
   name that ends in `.json`, and the two before it end in `.1.json` and
   `.2.json`. If a copy cannot be written, for example because the disk is
   full, the copies before it stay, and paw says so once, with the reason.
   paw tries again at each interval, also when you make no new change.
 - paw removes the copies of its own session when you save the project, or
-  close it with no changes. If a take still records when you save, paw
-  makes a new copy at once, because the take is not in the saved project. It never removes a copy that another session
+  close it with no changes. When you do this while a take is open that has
+  recorded something, the take is not in the saved project. So after a save
+  paw makes a new copy at once, and if you quit with `:q` the copy stays
+  and is offered at the next start. It never removes a copy that another session
   wrote.
 - A copy that a session left after a bad end shows at the next start: a
   message names the project and the time of the copy. When you start paw

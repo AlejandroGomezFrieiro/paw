@@ -295,15 +295,20 @@ moves each take earlier by the sum of these delays:
   moment of the copy. paw makes a copy at most `paw.opt.autosave` seconds
   after you play a note, as after a change of the project. So after a
   crash you can lose the notes of the last 60 seconds, and about the last
-  two seconds of audio.
+  two seconds of audio. If `paw.opt.autosave` is 0, paw makes no copies,
+  and a crash loses all the notes of the take.
 - After a crash, `:recover` puts the take back on its part as a stop does.
-  A take that went round the loop comes back with its takes, a take over a
-  clip becomes a take of that clip, and with `paw.opt.midi_record`
-  `"merge"` the notes join the clip. A note that you held at the moment of
+  A take that went round the loop comes back with its takes. Sound that you
+  recorded over a clip becomes a take of that clip. Notes that you recorded
+  over a clip become a clip of their own or join the clip, as
+  `paw.opt.midi_record` was set for the take. A note that you held at the moment of
   the copy ends there. One `u` takes back every take that came from the
   copy.
 - A take for a slot of the launcher comes back as a clip of its own on the
   timeline, not in the slot.
+- If a safety copy names an audio file that paw cannot put back as a clip,
+  a message names the file, and `:recover` lists it as a take that no clip
+  uses. A copy that an older version of paw wrote is such a case.
 - If the `media` directory holds takes that no clip uses and that paw
   wrote after the last save, paw says so when the project opens.
   `:recover` lists them so that you can add them on the part that recorded

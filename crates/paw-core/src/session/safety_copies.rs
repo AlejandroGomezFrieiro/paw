@@ -31,7 +31,8 @@ pub(crate) struct BackupQueued {
 }
 
 impl Session {
-    /// Capture the project now, with the states of its plugins and the
+    /// Capture the project now, with the states of its plugins
+    /// ([`capture_changed_states`](Self::capture_changed_states)) and the
     /// takes that are open, and write it in a job as the newest safety
     /// copy `file`. The two copies before it stay as its older
     /// generations. A capture that comes while a copy is written waits,
@@ -42,7 +43,7 @@ impl Session {
         }
         #[expect(clippy::disallowed_methods, reason = "a measure of the cost of the capture on the turn, for paw.api.project_backup_queue")]
         let started = std::time::Instant::now();
-        self.capture_states();
+        self.capture_changed_states();
         let plugins = started.elapsed();
         let capture = Capture {
             file: file.to_path_buf(),

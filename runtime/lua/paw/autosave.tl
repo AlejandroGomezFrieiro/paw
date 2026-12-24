@@ -133,7 +133,8 @@ local function autosave_on(): boolean
   return (tonumber(options.opt.autosave) or 0) > 0
 end
 
---- Whether a take records, or stopped and is not clips yet.
+--- Whether a take records, or stopped and is not clips yet. A take can be
+--- open and have nothing to lose: `api.project_backup_takes` tells that.
 local function take_open(): boolean
   local state = api.transport_get()
   return state.take ~= nil or state.closing > 0
@@ -144,10 +145,11 @@ end
 --- last copy failed.
 local function copy_due(): boolean
   local unsaved = paw.project.unsaved()
-  if unsaved and project_edits("edits") ~= copied or api.project_backup_take_due() then
+  local takes = api.project_backup_takes()
+  if unsaved and project_edits("edits") ~= copied or takes.due then
     return true
   end
-  return (unsaved or take_open()) and api.project_backup_failing()
+  return (unsaved or takes.held) and api.project_backup_failing()
 end
 
 --- The file this session's copy of the project goes in: one per project
@@ -460,15 +462,30 @@ end
 events.on(options.changed, function() restart() end, {names = {"autosave"}})
 events.on(kernel.changes, function() arm() end)
 
---- Recorded takes in the `media` directory of the project that no clip
---- uses, written after the last save of the project. A session that
---- stopped during or after a take, without a save, leaves them. A take that
---- you undid before a save is not one of them.
-function M.orphan_takes(): {Take}
-  local path = project_text("path")
-  if not path then
-    return {}
+--- The takes of `takes` that no clip of the project uses, each name once.
+local function unused(takes: {Take}): {Take}
+  local seen: {string: boolean} = {}
+  for _, id in ipairs(api.part_list({all = true})) do
+    for _, clip in ipairs(api.part_get(id).clips) do
+      local file = api.clip_get(clip).file
+      if file then
+        seen[file:match("([^/]+)$")] = true
+      end
+    end
   end
+  local out: {Take} = {}
+  for _, take in ipairs(takes) do
+    if not seen[take.name] then
+      seen[take.name] = true
+      out[#out + 1] = take
+    end
+  end
+  return out
+end
+
+--- Recorded takes in the `media` directory of the project at `path`,
+--- written after the last save of the project.
+local function newer_takes(path: string): {Take}
   local parent = path:match("^(.*)/[^/]*$") or "."
   local dir = parent .. "/media"
   local saved = 0.0
@@ -477,26 +494,13 @@ function M.orphan_takes(): {Take}
       saved = entry.mtime or 0
     end
   end
-  local used: {string: boolean} = {}
-  for _, id in ipairs(api.part_list({all = true})) do
-    for _, clip in ipairs(api.part_get(id).clips) do
-      local file = api.clip_get(clip).file
-      if file then
-        used[file:match("([^/]+)$")] = true
-      end
-    end
-  end
   local out: {Take} = {}
   for _, entry in ipairs(api.read_dir(dir)) do
-    if
-      not entry.is_dir
-      and entry.name:match("%-take%d+[%-%d]*%.wav$")
-      and not used[entry.name]
-      and (entry.mtime or 0) > saved
-    then
+    if not entry.is_dir and entry.name:match("%-take%d+[%-%d]*%.wav$") and (entry.mtime or 0) > saved then
       out[#out + 1] = {file = dir .. "/" .. entry.name, name = entry.name}
     end
   end
+  out = unused(out)
   if #out == 0 then
     return out
   end
@@ -525,6 +529,25 @@ function M.orphan_takes(): {Take}
   return kept
 end
 
+--- Recorded takes that no clip uses: those that the safety copy of the
+--- project names and that could not become clips, and those that a session
+--- which stopped during or after a take, without a save, left in the
+--- `media` directory of a saved project. A take that you undid before a
+--- save is not one of them.
+function M.orphan_takes(): {Take}
+  local takes: {Take} = {}
+  for _, file in ipairs(api.project_takes_left()) do
+    if api.fs_stat(file) then
+      takes[#takes + 1] = {file = file, name = file:match("([^/]+)$")}
+    end
+  end
+  local path = project_text("path")
+  for _, take in ipairs(path and newer_takes(path) or {}) do
+    takes[#takes + 1] = take
+  end
+  return unused(takes)
+end
+
 --- A saved project needs no copy: this session's copies go, and so does
 --- the copy that the project was recovered from. A take that is open is not
 --- in the saved project, so a new copy holds it at once.
@@ -532,7 +555,7 @@ local function saved()
   forget_own()
   retire_source()
   copied = project_edits("edits")
-  if autosave_on() and take_open() then
+  if autosave_on() and api.project_backup_takes().held then
     messages.try(M.copy, true)
   end
 end
@@ -550,9 +573,10 @@ local function loaded()
   if #takes > 0 then
     paw.notify(
       string.format(
-        "%d recorded take%s in media/ %s not in the project: `:recover` to bring %s in",
+        "%d recorded take%s%s %s not in the project: `:recover` to bring %s in",
         #takes,
         #takes == 1 and "" or "s",
+        project_text("path") and " in media/" or "",
         #takes == 1 and "is" or "are",
         #takes == 1 and "it" or "them"
       ),
@@ -597,13 +621,14 @@ end
 events.on(kernel.safety_copy_failed, failed)
 
 --- At the end of the session: `:q!` throws the copies away, and so does a
---- project with nothing unsaved and no open take. A session that ends with
---- unsaved work in another way, such as its window being closed, keeps the latest copy.
+--- project with nothing unsaved and no open take that recorded something. A
+--- session that ends with unsaved work in another way, such as its window
+--- being closed, keeps the latest copy.
 local function exiting()
   if M.discard then
     forget_own()
     retire_source()
-  elseif not paw.project.unsaved() and not take_open() then
+  elseif not paw.project.unsaved() and not api.project_backup_takes().held then
     forget_own()
   elseif autosave_on() then
     messages.try(M.copy)

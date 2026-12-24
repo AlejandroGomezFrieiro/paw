@@ -51,6 +51,17 @@ pub(in crate::session) use record::TakeRecord;
 pub(super) use take::Recorder;
 pub(crate) use take::{TakeClip, TakeFaults};
 
+/// What the open takes have for a safety copy
+/// (`paw.api.project_backup_takes`).
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub(crate) struct TakesToCopy {
+    /// An open take has something to lose: a message that it heard, or a
+    /// file.
+    pub(crate) held: bool,
+    /// An open take recorded something that no copy has.
+    pub(crate) due: bool,
+}
+
 /// How a take lies on the timeline: what it recorded, its passes, the loop
 /// it went round, and where its part is in the song.
 #[derive(Clone, Copy)]
@@ -283,7 +294,8 @@ impl Session {
     /// its next block, and [`poll_takes`](Self::poll_takes) makes its clips
     /// after that. This returns at once.
     pub(super) fn close_take(&mut self) {
-        if self.rec.close() {
+        let position = self.position();
+        if self.rec.close(position) {
             self.engine.handle.send(Msg::SetTake(None));
         }
     }
@@ -509,10 +521,45 @@ impl Session {
         }
     }
 
-    /// Whether an open take recorded something that no safety copy has.
-    pub(crate) fn takes_uncopied(&mut self) -> bool {
+    /// What the open takes have for a safety copy.
+    pub(crate) fn takes_to_copy(&mut self) -> TakesToCopy {
         self.collect_takes();
-        self.rec.has_uncopied()
+        TakesToCopy { held: self.rec.holds_work(), due: self.rec.has_uncopied() }
+    }
+
+    /// Merge the notes of the open takes and of the takes to come into the
+    /// clips under them, or not.
+    pub(crate) fn record_merge(&mut self, merge: bool) {
+        self.rec.set_merge(merge);
+    }
+
+    /// The files of the takes that the safety copy of the project names and
+    /// that could not become clips.
+    pub(crate) fn takes_left(&self) -> &[PathBuf] {
+        &self.opened.takes_left
+    }
+
+    /// Keep the files of the `take` of a safety copy that is no
+    /// [`TakeRecord`], and say `why` they are no clips.
+    pub(super) fn leave_files_of(&mut self, take: &Value, why: &str) {
+        let entries = take["files"].as_array().map_or(&[][..], Vec::as_slice);
+        for file in entries.iter().filter_map(|entry| entry["file"].as_str()) {
+            self.leave_take(Path::new(file), why);
+        }
+    }
+
+    /// Keep `file` of a take of the safety copy for
+    /// [`takes_left`](Self::takes_left), and say why it is no clip.
+    fn leave_take(&mut self, file: &Path, why: &str) {
+        self.doc.warnings.push(format!("the take in {} could not be put back: {why}", file.display()));
+        self.opened.takes_left.push(self.moved_with_project(file));
+    }
+
+    /// Where `file` of a take is now: the folder of the project may have
+    /// moved since, so also in its `media`.
+    fn moved_with_project(&self, file: &Path) -> PathBuf {
+        let moved = file.file_name().map(|name| self.media_dir().join(name));
+        moved.filter(|moved| !file.exists() && moved.exists()).unwrap_or_else(|| file.to_path_buf())
     }
 
     /// Put back as clips the takes that were open when a safety copy was
@@ -521,9 +568,12 @@ impl Session {
     pub(super) fn restore_takes(&mut self, takes: Value) {
         let Value::Array(takes) = takes else { return };
         for take in takes {
-            match serde_json::from_value::<TakeRecord>(take) {
+            match TakeRecord::deserialize(&take) {
                 Ok(record) => self.restore_take(&record),
-                Err(err) => self.doc.warnings.push(format!("a take of the safety copy could not be read: {err}")),
+                Err(err) => {
+                    self.doc.warnings.push(format!("a take of the safety copy could not be read: {err}"));
+                    self.leave_files_of(&take, "its record could not be read");
+                }
             }
         }
         self.checkpoint();
@@ -533,17 +583,13 @@ impl Session {
         self.rec.count(record.number);
         let map = self.doc.project.tempo_map().clone();
         for RecordedFile { part, lane, file } in &record.files {
-            // The project's folder may have moved since: look in its `media`.
-            let moved = file.file_name().map(|name| self.media_dir().join(name));
-            let path = moved.filter(|moved| !file.exists() && moved.exists()).unwrap_or_else(|| file.clone());
+            let path = self.moved_with_project(file);
             match self.sounds.audio.length(&path) {
                 Ok(seconds) => {
                     let record = record.at_seconds(seconds, &map);
                     self.place_sound(&record, TakeLane { part: *part, lane: *lane }, TakeSound { path: &path, lost: &[] });
                 }
-                Err(err) => {
-                    self.doc.warnings.push(format!("the take in {} could not be put back: {err:#}", file.display()));
-                }
+                Err(err) => self.leave_take(file, &format!("{err:#}")),
             }
         }
         self.place_notes(record);

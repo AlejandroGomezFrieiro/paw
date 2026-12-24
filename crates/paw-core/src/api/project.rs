@@ -8,7 +8,7 @@ use std::sync::Arc;
 use crate::events::{PackEnded, PackProgress};
 use crate::model::{Id, Project};
 use crate::session::folder::{ChangedOutside, LeftOut, Orphan};
-use crate::session::{BackupQueued, ChangedFile, PackPlan, Generations, OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, SafetyCopyListing, list_safety_copies, recovery_note};
+use crate::session::{BackupQueued, ChangedFile, PackPlan, Generations, OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, SafetyCopyListing, TakesToCopy, list_safety_copies, recovery_note};
 
 use super::typed::{Bytes, Data, Many, Raw, hand_value};
 use super::{LuaResult, field_to_lua, patch, to_lua};
@@ -125,8 +125,9 @@ functions! {
     fn project_backup(_, sh, path: String, note: Data<RecoveryNote>) -> () {
         sh.session.borrow_mut().project_backup(Path::new(&path), &note.0).lua()
     }
-    /// Capture the project now, with the states of its plugins and what the
-    /// open takes recorded, and write it in the background as the safety copy
+    /// Capture the project now, with the states of its plugins (read again
+    /// only when the project changed since the last read) and what the open
+    /// takes recorded, and write it in the background as the safety copy
     /// `path`, with `note` first in the file. The copy before it becomes
     /// `<name>.1.json`, and the one before that `<name>.2.json`. A capture
     /// that comes while a copy is written waits, and a later one takes its
@@ -156,10 +157,16 @@ functions! {
     fn project_backup_failing(_, sh) -> bool {
         Ok(sh.session.borrow().project_backup_failing())
     }
-    /// True when a take that records, or one that stopped and is not clips
-    /// yet, recorded something that no copy of `project_backup_queue` has.
-    fn project_backup_take_due(_, sh) -> bool {
-        Ok(sh.session.borrow_mut().takes_uncopied())
+    /// What the takes that record, or that stopped and are not clips yet,
+    /// have for a copy of `project_backup_queue`.
+    fn project_backup_takes(_, sh) -> TakesToCopy {
+        Ok(sh.session.borrow_mut().takes_to_copy())
+    }
+    /// The files of the takes that the safety copy of the open project
+    /// names and that could not become clips: a copy of an older paw, or a
+    /// file that could not be read.
+    fn project_takes_left(_, sh) -> Vec<PathBuf> {
+        Ok(sh.session.borrow().takes_left().to_vec())
     }
     /// The safety copies in the folder `dir`, each with its note and its
     /// older copies, and the files whose note cannot be read. Reads only

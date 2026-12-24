@@ -110,6 +110,14 @@ functions! {
         sh.session.borrow_mut().record_through(blocks);
         Ok(())
     }
+    /// Merge the notes of a take into the clips that they were played over,
+    /// or make a clip of its own from them: for the takes that record or
+    /// close now, and for the takes to come. `paw.opt.midi_record` gives it.
+    /// A take that comes back from a safety copy keeps it.
+    fn record_merge(_, sh, merge: bool) -> () {
+        sh.session.borrow_mut().record_merge(merge);
+        Ok(())
+    }
     /// The take that a clip was made from: its number, the beats of the
     /// song that it was played over, and its blocks. A piece that a cut of
     /// the clip made has the same. nil for a clip that no

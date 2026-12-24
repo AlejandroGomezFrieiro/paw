@@ -248,11 +248,7 @@ impl Session {
         self.doc.warnings.extend(read.problems);
         match opening {
             Opening::Saved => self.doc.undo.touched |= moved,
-            Opening::FromBak => {
-                self.doc.undo.touched = true;
-                self.doc.undo.edits += 1;
-                self.count_as_opening();
-            }
+            Opening::FromBak => self.count_as_recovered(),
         }
         Ok(())
     }
