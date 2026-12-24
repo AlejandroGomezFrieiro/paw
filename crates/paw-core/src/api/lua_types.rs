@@ -51,6 +51,11 @@ pub(crate) struct LuaText(smallvec::SmallVec<[u8; LuaText::INLINE]>);
 impl LuaText {
     const INLINE: usize = 256;
 
+    /// The bytes of the text.
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+
     /// The text, an error when it is not UTF-8.
     pub(crate) fn to_str(&self) -> mlua::Result<&str> {
         std::str::from_utf8(&self.0).map_err(|e| mlua::Error::FromLuaConversionError {

@@ -351,3 +351,92 @@ test(
     end
   end
 )
+
+test("in read mode a move of a fader or a pan under a lane says that the lane sets it", function()
+  T.start()
+  local pad = paw.add_part({ name = "Pad" })
+  pad:automate("volume"):set_points({ { 0, -6 }, { 4, 0 } })
+  pad:automate("pan"):set_points({ { 0, -0.5 } })
+  paw.flush()
+  local function note(value) return ", but its lane sets the " .. value .. ": :automation off" end
+  for _, row in ipairs({
+    { "arrange", ":volume -3<CR>", "Pad volume -3.0 dB" .. note("level") },
+    { "arrange", ":pan 0.2<CR>", "Pad pan R20" .. note("pan") },
+    { "arrange", ":part.volume -4<CR>", "Pad volume -4.0 dB" .. note("level") },
+    { "arrange", "V+", "Pad volume -3.0 dB" .. note("level") },
+    { "mixer", "+", "Pad volume -2.0 dB" .. note("level") },
+  }) do
+    paw.ui.focus(row[1])
+    paw.cursor.set_part(pad.id)
+    T.keys("<Esc>" .. row[2])
+    eq(paw.ui.message.text, row[3], row[1] .. " " .. row[2])
+  end
+  paw.ui.focus("arrange")
+  T.keys("<Esc>:automation touch<CR>:volume -3<CR>")
+  eq(paw.ui.message.text, "Pad volume -3.0 dB", "in touch mode the move writes the lane")
+end)
+
+test("the command of the lane note, typed as written, turns off the lanes of the parts that it names", function()
+  T.start()
+  local parts = {}
+  for _, name in ipairs({ "Strings", "Lead Vocal", "Choir", "Other" }) do
+    parts[#parts + 1] = paw.add_part({ name = name })
+  end
+  for i = 1, 3 do
+    parts[i]:automate("volume"):set_points({ { 0, -6 } })
+  end
+  paw.flush()
+  paw.ui.focus("arrange")
+  local function modes()
+    local out = {}
+    for i, part in ipairs(parts) do
+      out[i] = paw.part(part.id).automation
+    end
+    return out
+  end
+  for _, row in ipairs({
+    { ":t/Strings/ volume -3", ":t1 automation off", { "off", "read", "read", "read" } },
+    { ":t2,t3 volume -3", ":t2,t3 automation off", { "read", "off", "off", "read" } },
+  }) do
+    paw.cursor.set_part(parts[4].id)
+    T.keys("<Esc>" .. row[1] .. "<CR>")
+    local said = paw.ui.message.text
+    local command = said:match(": (:t.*)$")
+    eq(command, row[2], said)
+    local status = T.screen(80, 8):match("([^\n]*)\n?$")
+    eq(status:find(command, 1, true) ~= nil, true, "80 columns show the command: " .. status)
+    T.keys(command .. "<CR>")
+    eq(modes(), row[3], command)
+    T.keys("<Esc>:t* automation read<CR>")
+  end
+  T.keys("<Esc>:t/r/ volume -3<CR>")
+  eq(paw.ui.message.text:find("automation off", 1, true), nil, "no range names Strings and Choir alone")
+end)
+
+test("automation takes the parts of a range or a selection, and refuses a time that is typed", function()
+  T.start()
+  local parts = {}
+  for _, name in ipairs({ "Pad", "Keys" }) do
+    parts[#parts + 1] = paw.add_part({ name = name })
+  end
+  paw.flush()
+  paw.ui.focus("arrange")
+  local refused = "`automation` takes parts: `:t2,t4 automation`"
+  local changed = "2 parts: automation off (the lanes are kept but do not play)"
+  for _, row in ipairs({
+    { ":%automation latch<CR>", refused, { "read", "read" } },
+    { ":1,2automation off<CR>", refused, { "read", "read" } },
+    { ":99automation off<CR>", refused, { "read", "read" } },
+    { ":t1 1,2automation touch<CR>", refused, { "read", "read" } },
+    { ":t1,t2automation off<CR>", changed, { "off", "off" } },
+    { "Vj:automation off<CR>", changed, { "off", "off" } },
+  }) do
+    for _, part in ipairs(parts) do
+      paw.part(part.id).automation = "read"
+    end
+    paw.cursor.set_part(parts[1].id)
+    T.keys("<Esc>" .. row[1])
+    eq(paw.ui.message.text, row[2], row[1])
+    eq({ paw.part(parts[1].id).automation, paw.part(parts[2].id).automation }, row[3], row[1])
+  end
+end)

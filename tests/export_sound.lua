@@ -949,16 +949,151 @@ test("a file over full scale is said to clip with what helps, and a 32-bit float
   s.bass.volume = 12
   paw.flush()
   for _, row in ipairs({
-    { "loud.wav", "clips: bits=32 keeps the peaks, or lower the master" },
-    { "loud.flac", "clips: normalize=-1 or a lower master stops it" },
-    { "float.wav bits=32", nil },
+    { ":export! loud.wav", "clips: bits=32 keeps the peaks, or lower the master" },
+    { ":export! loud.flac", "clips: normalize=-1 or a lower master stops it" },
+    { ":export! float.wav bits=32", nil },
+    { ":t/Bass/export! pre.wav tap=pre", "clips: bits=32 keeps the peaks, or normalize=-1 lowers them" },
+    { ":t/Bass/export! pre.flac tap=pre", "clips: normalize=-1 stops it" },
+    { ":t/Bass/export! post.wav tap=post", "clips: bits=32 keeps the peaks, or lower the fader" },
   }) do
     local before = paw.export.last()
-    keys(":export! " .. row[1] .. " channels=stereo<CR>")
+    keys(row[1] .. " channels=stereo<CR>")
     local done = exported(before)
     eq(done.results[1].peak > 1, true, row[1] .. " is over full scale")
     eq(done.message:match("%((clips[^)]*)%)"), row[2], done.message)
   end
+end)
+
+test("the message of a render of some parts gives their count, and the first names", function()
+  song()
+  for _, name in ipairs({ "Sub Bass", "Bass DI", "Bass 4", "Bass 5" }) do
+    T.tone(name, 8, "A2")
+  end
+  paw.flush()
+  for _, row in ipairs({
+    { "^Bass$", "with 1 part: Bass (" },
+    { "Bass$", "with 2 parts: Bass and Sub Bass (" },
+    { "Bass", "with 5 parts: Bass, Sub Bass, Bass DI, Bass 4 and 1 more (" },
+  }) do
+    local before = paw.export.last()
+    keys(":t/" .. row[1] .. "/export! some.wav channels=stereo<CR>")
+    local done = exported(before)
+    eq(done.message:sub(1, #row[2] + 23), "wrote renders/some.wav " .. row[2], done.message)
+  end
+end)
+
+test("each line of a queue of exports names its files", function()
+  local s = song()
+  s.bass.volume = 12
+  s.bass:devices()[1]:set("gain", 24)
+  s.kick:devices()[1]:set("gain", -48)
+  s.kick.volume = -60
+  paw.flush()
+  local before = paw.export.last()
+  keys(":export! a.wav channels=stereo<CR>:export! b.wav channels=stereo<CR>")
+  local done = exported(before)
+  eq(#done.results, 2, done.message)
+  eq(done.message:match("%((a%.wav and b%.wav clip):"), "a.wav and b.wav clip", done.message)
+  local texts = {}
+  for _, e in ipairs(paw.qf.current().entries) do
+    texts[#texts + 1] = e.text
+  end
+  eq(texts, { "a.wav and b.wav: Kick: plays 1 clip and has no sound in the file" }, "the silent part")
+end)
+
+test("the parts that a render names are those whose sound is in the file", function()
+  local s = song()
+  local verb = paw.add_part({ name = "Verb" })
+  verb:add_device("reverb")
+  s.bass:send(verb, -6)
+  s.snare.mute = true
+  local late = T.tone("Late", 4, "E4")
+  late:clips()[1].start = 32
+  late.output = s.drums
+  paw.flush()
+  for _, row in ipairs({
+    { ":t/Drums/1export! a.wav", "with 1 part: Kick (" },
+    { ":t/Drums/export! a.wav", "with 2 parts: Kick and Late (" },
+    { ":t/Bass/export! a.wav", "with 2 parts: Bass and Verb (" },
+  }) do
+    local before = paw.export.last()
+    keys(row[1] .. " channels=stereo<CR>")
+    local done = exported(before)
+    eq(done.message:match("with %d+ parts?: [^(]*%("), row[2], row[1] .. ": " .. done.message)
+  end
+  s.drums.mute = true
+  paw.flush()
+  local before = paw.export.last()
+  keys(":t/^Kick$/export! a.wav channels=stereo<CR>")
+  local done = exported(before)
+  eq(done.message:find("with ", 1, true), nil, "the muted group holds Kick: " .. done.message)
+end)
+
+test("the plan of an export holds no muted member, and holds a return of the range", function()
+  local s = song()
+  local verb = paw.add_part({ name = "Verb" })
+  s.bass:send(verb, -6)
+  s.snare.mute = true
+  paw.flush()
+  eq(plan("", "t/Drums/").renders[1].holds, "Kick")
+  eq(plan("", "t*").renders[1].holds, "Kick, Bass, Verb")
+end)
+
+test("a queue gives each advice for a clipped file with the files that it fits", function()
+  local s = song()
+  s.bass.volume = 12
+  s.bass:devices()[1]:set("gain", 24)
+  paw.flush()
+  local before = paw.export.last()
+  keys(
+    ":t/Bass/export! c.wav channels=stereo<CR>:t/Bass/export! d.wav tap=pre channels=stereo<CR>"
+      .. ":t/Bass/export! e.flac channels=stereo<CR>"
+  )
+  local done = exported(before)
+  local said = {}
+  for advice in done.message:gmatch("%([^()]*clips?:[^)]*%)") do
+    said[#said + 1] = advice
+  end
+  eq(said, {
+    "(c.wav clips: bits=32 keeps the peaks, or lower the master)",
+    "(d.wav clips: bits=32 keeps the peaks, or normalize=-1 lowers them)",
+    "(e.flac clips: normalize=-1 or a lower master stops it)",
+  }, done.message)
+end)
+
+test("files of one name in a queue are named with their folders, and a file that failed by its name", function()
+  local s = song()
+  s.bass.volume = 12
+  s.bass:devices()[1]:set("gain", 24)
+  s.kick:devices()[1]:set("gain", -48)
+  s.kick.volume = -60
+  paw.flush()
+  os.execute("mkdir -p '" .. s.dir .. "/one' '" .. s.dir .. "/two'")
+  local before = paw.export.last()
+  keys(":export! one/y.wav channels=stereo<CR>:export! two/y.wav channels=stereo<CR>")
+  local done = exported(before)
+  eq(done.message:match("%(([^()]*) clip:"), "one/y.wav and two/y.wav", done.message)
+  local texts = {}
+  for _, e in ipairs(paw.qf.current().entries) do
+    texts[#texts + 1] = e.text
+  end
+  eq(texts, { "one/y.wav and two/y.wav: Kick: plays 1 clip and has no sound in the file" })
+  paw.render.provide("test", {
+    pending = function(span)
+      for _, id in ipairs(span.parts or {}) do
+        if id == s.snare.id then
+          return { { part = id, what = "Snare: 1 phrase", state = "failed", why = "no singer" } }
+        end
+      end
+      return {}
+    end,
+  })
+  T.after(function() paw.render.provide("test", nil) end)
+  before = paw.export.last()
+  keys(":t/Drums/export! {part}.wav each=part channels=stereo<CR><CR>")
+  done = exported(before)
+  eq({ #done.results, #done.failed }, { 1, 1 }, done.message)
+  eq(done.message:find("Snare.wav: ", 1, true) ~= nil, true, done.message)
 end)
 
 test("a part just under -60 dB is named as having no sound, a part just over is not", function()
@@ -1628,4 +1763,15 @@ test("<Space>tf freezes the part at the cursor and <Space>tF unfreezes it, one u
   eq(paw.freeze.frozen(s.bass.id), nil, "<Space>tF unfreezes")
   keys("u")
   eq(paw.freeze.frozen(s.bass.id) ~= nil, true, "u gives the freeze back")
+end)
+
+test("a warning of what a render leaves out names its file", function()
+  T.start()
+  paw.render.provide("test", {
+    pending = function() return { { what = "Pad: 1 phrase", state = "failed", why = "no singer" } } end,
+  })
+  T.after(function() paw.render.provide("test", nil) end)
+  paw.render(T.scratch .. "/skipped.wav", { start = 0, ["end"] = 4, missing = "skip" })
+  local said = paw.ui.messages()
+  eq(said[#said].text, "skipped.wav: Pad: 1 phrase is not ready (no singer): the render plays without that sound")
 end)

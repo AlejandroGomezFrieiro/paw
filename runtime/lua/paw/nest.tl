@@ -1981,7 +1981,7 @@ local function names_text(ids: {integer}): string
   if #names == 1 then
     return names[1]
   end
-  return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+  return util.listed(names, #names)
 end
 
 --- The buses of `ids` as a message names them: "the Drums bus and the
@@ -1994,7 +1994,7 @@ local function buses_text(ids: {integer}): string
   if #names == 1 then
     return names[1]
   end
-  return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+  return util.listed(names, #names)
 end
 
 --- What `:scope.write!` says about where its return row plays, or nil

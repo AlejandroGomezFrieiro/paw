@@ -144,7 +144,7 @@ local record M
   metamethod __call: function(self: M, what: string | Source, opts?: Options): types.RenderResult, Made
   sounded_different: function(part: integer, device: integer, kind: string): boolean
   provide: function(name: string, provider: Provider)
-  ready: function(opts: types.RenderOptions, work?: Work)
+  ready: function(opts: types.RenderOptions, work?: Work, path?: string)
   when_ready: function( opts: types.RenderOptions, done: function(message: string, needs?: {kernel.NeedFailed}, skipped?: {Pending}), work?: Work ): Wait
   skipped_by_providers: function(path: string): {Pending}
   render: function(path: string, opts?: Options): types.RenderResult
@@ -154,7 +154,7 @@ local record M
   asked_for: function(): {string}
   cancel: function(): boolean
   cancel_asked_for: function(): boolean
-  clip_words: function(info: types.RenderResult): string
+  clip_words: function(info: types.RenderResult, tap?: types.RenderTap, subject?: string): string
   default_path: function(): string
 end
 

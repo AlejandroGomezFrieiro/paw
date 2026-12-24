@@ -597,12 +597,12 @@ functions! {
     /// order: the name and comment of each clip, and its notes that have
     /// a lyric or `meta`.
     fn clip_words(_, sh, part: Id) -> Vec<ClipWords<'_>> = sh.session.borrow().doc.clip_words(part).lua();
-    /// The rows of `parts` whose part has a name that holds `text`, and
-    /// the clips on them with a name that holds it, without regard to
-    /// case: a part's hit has no `start`, a clip's hit has the clip's
-    /// start. `/` in the arrange view reads it.
-    fn name_find(_, sh, parts: Vec<Id>, text: String) -> Vec<NameHit> =
-        sh.session.borrow().doc.name_find(&parts, &text).lua();
+    /// The rows of `parts` whose part has a name that `pattern` finds, and
+    /// the clips on them with such a name: a part's hit has no `start`, a
+    /// clip's hit has the clip's start. The pattern is read as
+    /// `name_match` reads it. `/` in the arrange view reads it.
+    fn name_find(_, sh, parts: Vec<Id>, pattern: String) -> Vec<NameHit> =
+        sh.session.borrow().doc.name_find(&parts, &pattern).lua();
     /// What a MIDI clip plays: its notes through the modifier stack of the
     /// clip and then the stack of its lane, as the engine plays them. Each
     /// note that plays keeps the `id` of the note it comes from. `ink` is

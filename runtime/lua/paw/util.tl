@@ -301,6 +301,36 @@ function M.by_order(a: M.Ordered, b: M.Ordered): boolean
   return a.key < b.key
 end
 
+--- The items of a list in words: `A, B and C`. Of more than `most`
+--- items, the first `most` and the count of the rest: `A, B and 4 more`.
+function M.listed(items: {string}, most: integer): string
+  local each: {string} = {}
+  for i = 1, math.min(#items, most) do
+    each[i] = items[i]
+  end
+  if #items > most then
+    each[#each + 1] = string.format("%d more", #items - most)
+  end
+  if #each < 2 then
+    return each[1] or ""
+  end
+  local last = table.remove(each)
+  return table.concat(each, ", ") .. " and " .. last
+end
+
+--- Where the pattern `pattern` is found in `name`, as
+--- `paw.api.name_match` reads it: the first and the last byte, or nil.
+function M.find_name(pattern: string, name: string): integer, integer
+  return api.name_match(pattern, name)
+end
+
+--- The pattern that finds the text `name` and reads none of its characters
+--- as an anchor.
+function M.escape_name(name: string): string
+  local out = name:gsub("\\", "\\\\"):gsub("^%^", "\\^"):gsub("%$$", "\\$")
+  return out
+end
+
 --- Break text into lines of at most `width` columns, at spaces. A word
 --- wider than `width` gets a line of its own. Empty text gives one empty
 --- line.

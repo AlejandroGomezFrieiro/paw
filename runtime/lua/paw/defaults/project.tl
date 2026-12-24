@@ -19,6 +19,7 @@ local kernel = require("paw.events.kernel")
 local qf = require("paw.qf")
 local address = require("paw.address")
 local need_part, plain_folder = common.need_part, opening.plain_folder
+local util = require("paw.util")
 
 --- A text field of the project (`paw.api.project_get`).
 local project_text = api.project_get as function(key: string): string
@@ -677,7 +678,12 @@ command(
 command(
   "automation",
   function(ctx: Context)
-    local part = need_part()
+    local range = ctx.range
+    local named = range and range.parts
+    if range and (not named or range.from and not range.selection) then
+      return paw.notify("`automation` takes parts: `:t2,t4 automation`", "error")
+    end
+    local part = named and paw.part(named[1]) or not named and need_part()
     if not part then
       return
     end
@@ -694,20 +700,21 @@ command(
     if not paw.lanes.mode_text[mode] then
       return paw.notify("automation: " .. table.concat(paw.lanes.modes, ", "), "warn")
     end
-    local ids = ctx.args[2] == "all" and api.part_list() or {part.id}
+    local every = ctx.args[2] == "all"
+    local ids = every and api.part_list() or named or {part.id}
     for _, id in ipairs(ids) do
-      if ctx.args[2] ~= "all" or not (paw.vca.is_vca(id) or paw.groups.is_folder(id)) then
+      if not every or not (paw.vca.is_vca(id) or paw.groups.is_folder(id)) then
         api.part_set(id, {automation = mode})
       end
     end
-    paw.notify(
-      string.format(
-        "%s: automation %s (%s)", ctx.args[2] == "all" and "every part" or part.name, mode, paw.lanes.mode_text[mode]
-      )
-    )
+    local who = every and "every part" or #ids > 1 and util.amount(#ids, "part") or part.name
+    paw.notify(string.format("%s: automation %s (%s)", who, mode, paw.lanes.mode_text[mode]))
   end,
   {
-    desc = "How the part treats automation: `automation touch`, `automation read all`; read, touch, latch, write or off",
+    range = true,
+    label = "Automation mode",
+    desc = "How the part, or the parts of a range, treat automation: `automation touch`, `:t2,t3 automation off`, "
+      .. "`automation read all`; read, touch, latch, write or off",
     complete = function(): Candidates return paw.lanes.modes as Candidates end,
   }
 )

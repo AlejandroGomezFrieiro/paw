@@ -32,6 +32,9 @@ local record M
   fit: function(text: string | number, width: integer): string
   cut: function(text: string | number, width: integer): string
   by_order: function(a: M.Ordered, b: M.Ordered): boolean
+  listed: function(items: {string}, most: integer): string
+  find_name: function(pattern: string, name: string): integer, integer
+  escape_name: function(name: string): string
   wrap: function(text: string, width: integer): {string}
 end
 

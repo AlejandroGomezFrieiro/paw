@@ -272,6 +272,15 @@ local function set_flag(part: objects.Part, field: string, on: boolean)
   end
 end
 
+--- Say that a lane sets what the fader or the pan of part `id` shows as
+--- `value` now.
+local function say_lane(id: integer, target: string, value: string)
+  local note = paw.lanes.fader_note({id}, target)
+  if note then
+    paw.notify(part_name(id, "name") .. " " .. target .. " " .. value .. ", " .. note, "warn")
+  end
+end
+
 --- Move the value of a row by `steps`: decibels on the fader and the sends,
 --- tenths on the pan, and on or off for the rest (`steps` above 0 is on).
 local function nudge(id: integer, row: Row, steps: integer)
@@ -289,8 +298,10 @@ local function nudge(id: integer, row: Row, steps: integer)
   local part = paw.part(id)
   if row.kind == "volume" then
     part.volume = util.fader_db(part.volume, part.volume + steps)
+    say_lane(id, "volume", paw.draw.db_text(part.volume) .. " dB")
   elseif row.kind == "pan" then
     part.pan = util.clamp(util.round(part.pan + 0.1 * steps, 0.01), -1, 1)
+    say_lane(id, "pan", string.format("%+.2f", part.pan))
   elseif row.kind == "send" then
     local sends = api.part_get(id).sends
     local send = sends[row.index]
@@ -329,8 +340,10 @@ local function clear(id: integer, rows: {Row})
   for _, row in ipairs(rows) do
     if row.kind == "volume" then
       part.volume = 0
+      say_lane(id, "volume", paw.draw.db_text(0) .. " dB")
     elseif row.kind == "pan" then
       part.pan = 0
+      say_lane(id, "pan", "0.00")
     elseif row.kind == "toggle" then
       set_flag(part, row.field, false)
     elseif row.kind == "send" then
@@ -491,15 +504,15 @@ view.grid = {
   end,
   step = function(): number return 1 end,
   search = function(text: string): {contracts.GridHit}
-    local wanted, hits = text:lower(), {}
+    local hits: {contracts.GridHit} = {}
     local list = paw.groups.rows()
     local _, col = grid_get()
     for row, id in ipairs(list) do
-      if part_name(id, "name"):lower():find(wanted, 1, true) then
+      if util.find_name(text, part_name(id, "name")) then
         hits[#hits + 1] = {row = row, col = col}
       end
     end
-    if part_name(songmaster.id(), "name"):lower():find(wanted, 1, true) then
+    if util.find_name(text, part_name(songmaster.id(), "name")) then
       hits[#hits + 1] = {row = #list + 1, col = col}
     end
     return hits

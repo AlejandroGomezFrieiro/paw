@@ -500,9 +500,9 @@ local function part_range(p: types.ExParts): {integer}
     return scoped()
   end
   if p.kind == "named" then
-    local out, wanted: {integer}, string = {}, p.name:lower()
+    local out: {integer} = {}
     for _, id in ipairs(scoped()) do
-      if api.part_get(id).name:lower():find(wanted, 1, true) then
+      if util.find_name(p.name, api.part_get(id).name) then
         out[#out + 1] = id
       end
     end
@@ -1070,6 +1070,7 @@ local function alternative(text: string, term: string): Alternative
             fail("`%s`: text is matched with `:` (holds) or `=`", term)
           end
           local want = (value as string):lower()
+          local read = op == ":" and value as string
           return {
             level = spec.level,
             field = spec.name,
@@ -1077,8 +1078,8 @@ local function alternative(text: string, term: string): Alternative
             value = value as string,
             test = function(item: Item): boolean
               local got = tostring(get(item) or ""):lower()
-              if op == ":" then
-                return got:find(want, 1, true) ~= nil
+              if read then
+                return util.find_name(read, got) ~= nil
               end
               return (got == want) == (op == "=")
             end,
@@ -1250,7 +1251,7 @@ function M.change(item: Item, sets: {Set}, pattern: Pattern): Change
       value = set.value as string
       local portion = set.op == ":" and pattern.names[set.field]
       if portion and portion ~= "" then
-        local a, b = tostring(now):lower():find(portion:lower(), 1, true)
+        local a, b = util.find_name(portion, tostring(now))
         if a then
           value = tostring(now):sub(1, a - 1) .. (set.value as string) .. tostring(now):sub(b + 1)
         end
@@ -2408,6 +2409,17 @@ local function set_words(ids: {integer}, what: string, shown: function(t: types.
   return what .. " of " .. util.amount(#ids, "part")
 end
 
+--- Say `words` of a change of the fader or the pan of the parts `ids`, and
+--- that a lane sets the value when one does.
+local function say_fader(ids: {integer}, target: string, words: string)
+  local note = paw.lanes.fader_note(ids, target)
+  if note then
+    paw.notify(words .. ", " .. note, "warn")
+  else
+    paw.notify(words)
+  end
+end
+
 ex(
   {"volume"},
   function(ctx: Context): Result
@@ -2424,7 +2436,11 @@ ex(
         return {volume = util.clamp(v, -150, 24)}
       end
     )
-    paw.notify(set_words(ids, "volume", function(t: types.Part): string return draw.db_text(t.volume) .. " dB" end))
+    say_fader(
+      ids,
+      "volume",
+      set_words(ids, "volume", function(t: types.Part): string return draw.db_text(t.volume) .. " dB" end)
+    )
   end,
   {items = true, desc = "Set the volume of parts: `:t* volume -6` sets -6 dB, `-=3` steps down 3 dB", label = "Volume"}
 )
@@ -2451,7 +2467,7 @@ ex(
         return {pan = util.clamp(v, -1, 1)}
       end
     )
-    paw.notify(set_words(ids, "pan", function(t: types.Part): string return draw.pan_text(t.pan) end))
+    say_fader(ids, "pan", set_words(ids, "pan", function(t: types.Part): string return draw.pan_text(t.pan) end))
   end,
   {
     items = true,
@@ -3122,8 +3138,18 @@ function M.complete_range(line: string): {commands.Entry}
     local out: {commands.Entry} = {}
     for i, id in ipairs(scoped()) do
       local name = api.part_get(id).name
-      if name:lower():find(stem:lower(), 1, true) then
-        out[#out + 1] = {text = "t/" .. name .. "/ ", label = "t/" .. name .. "/", desc = "part " .. i}
+      if util.find_name(stem, name) then
+        local pattern = util.escape_name(name)
+        local found = 0
+        for _, other in ipairs(scoped()) do
+          if util.find_name(pattern, api.part_get(other).name) then
+            found = found + 1
+          end
+        end
+        if found > 1 then
+          pattern = "^" .. pattern .. "$"
+        end
+        out[#out + 1] = {text = "t/" .. pattern .. "/ ", label = "t/" .. name .. "/", desc = "part " .. i}
       end
     end
     return out

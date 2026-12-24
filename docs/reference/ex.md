@@ -31,6 +31,7 @@ A range of parts comes before a range of time.
 | `t/Drums/` | every part whose name holds `Drums` |
 | `t'<,'>` | the parts of the selection |
 
+- The text in `t/…/` is a pattern of a name. It is found anywhere in the name, and case does not count. As in Vim, `^` at its start holds it to the start of the name, and `$` at its end holds it to the end, so `t/^Bass$/` is only the part `Bass`. To find these characters in a name, type `\^`, `\$` or `\\`. The terms `name:` and `part:` and the search `/` read a name in the same way.
 - A range of time alone covers every part. In the piano roll and the score, it covers the notes of the clips that the view edits.
 - A range of parts alone covers whole parts.
 - Both together cover that time on those parts, so `:t2 5,8d` empties bars 5 to 8 of part 2.

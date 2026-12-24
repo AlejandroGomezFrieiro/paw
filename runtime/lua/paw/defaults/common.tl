@@ -193,7 +193,12 @@ function M.change_parts(ids: {integer}, field: PartField, by?: number, value?: n
       part.pan = wanted[i]
     end
   end
-  paw.notify(text)
+  local note = paw.lanes.fader_note(ids, field)
+  if note then
+    paw.notify(text .. ", " .. note, "warn")
+  else
+    paw.notify(text)
+  end
 end
 
 function M.amap(lhs: string, rhs: KeymapModule.Rhs, desc: string, opts?: KeymapModule.MapOptions)

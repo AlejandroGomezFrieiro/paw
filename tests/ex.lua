@@ -621,3 +621,78 @@ test("ex: :t with a name goes to that part as :t2 goes to the second", function(
     if row[3] then eq(T.message(), row[3], ":" .. row[1] .. " says why") end
   end
 end)
+
+test("^ and $ hold a name to its start and end in /, :t/.../ and name:, and \\ takes them as they are", function()
+  T.start()
+  local parts = {}
+  for _, name in ipairs({ "Bass", "Sub Bass", "Bass DI", "^hi", "10$" }) do
+    parts[#parts + 1] = paw.add_part({ name = name })
+  end
+  for i, name in ipairs({ "Verse", "Verse 2", "Pre Verse" }) do
+    parts[1]:add_clip({ name = name, start = (i - 1) * 4, length = 4 })
+  end
+  paw.flush()
+  paw.ui.focus("arrange")
+  local function marked(field)
+    local names = {}
+    for _, part in ipairs(parts) do
+      if part[field] then names[#names + 1] = part.name end
+    end
+    return table.concat(names, ", ")
+  end
+  --- The places that `/` and `n` go to for `pattern`, from the first part.
+  local function found(pattern)
+    paw.cursor.set_part(parts[#parts].id)
+    paw.cursor.set_beat(0)
+    T.keys("<Esc>/" .. pattern .. "<CR>")
+    local places, seen = {}, {}
+    while true do
+      local place = paw.part(paw.cursor.part_id()).name .. "@" .. paw.cursor.beat
+      if seen[place] then break end
+      seen[place], places[#places + 1] = true, place
+      T.keys("n")
+    end
+    table.sort(places)
+    return table.concat(places, ", ")
+  end
+  for _, row in ipairs({
+    { "Bass", "Bass, Sub Bass, Bass DI" },
+    { "^bass", "Bass, Bass DI" },
+    { "Bass$", "Bass, Sub Bass" },
+    { "^Bass$", "Bass" },
+    { "^\\^", "^hi" },
+    { "\\$$", "10$" },
+  }) do
+    T.keys("<Esc>:t/" .. row[1] .. "/ solo<CR>")
+    eq(marked("solo"), row[2], ":t/" .. row[1] .. "/")
+    T.keys("<Esc>:t* unsolo<CR>")
+  end
+  T.keys("<Esc>:t/10<Tab>solo<CR>")
+  eq(marked("solo"), "10$", "the name that <Tab> completes finds its part")
+  T.keys("<Esc>:t* unsolo<CR>")
+  eq({ paw.util.find_name("a$", "\255a") }, { 2, 2 }, "a line that is not UTF-8 is read as bytes")
+  T.keys("<Esc>:t/Ba<Tab>solo<CR>")
+  eq(marked("solo"), "Bass", "<Tab> gives the pattern of one part when the plain name finds more")
+  T.keys("<Esc>:t* unsolo<CR>")
+  for _, row in ipairs({
+    { "^bass", "Bass DI@0, Bass@0" },
+    { "bass$", "Bass@0, Sub Bass@0" },
+    { "^verse$", "Bass@0" },
+    { "verse$", "Bass@0, Bass@8" },
+    { "\\$$", "10$@0" },
+  }) do
+    eq(found(row[1]), row[2], "/" .. row[1])
+  end
+  T.keys("<Esc>:%g/name:^Verse$/mute<CR>")
+  local muted = {}
+  for _, clip in ipairs(parts[1]:clips()) do
+    if clip.muted then muted[#muted + 1] = clip.name end
+  end
+  eq(muted, { "Verse" }, ":g/name:^Verse$/")
+  T.keys("<Esc>:%s/name:Verse$/name:Chorus/g<CR>")
+  local names = {}
+  for _, clip in ipairs(parts[1]:clips()) do
+    names[#names + 1] = clip.name
+  end
+  eq(names, { "Chorus", "Verse 2", "Pre Chorus" }, ":s replaces the end that $ found")
+end)

@@ -44,6 +44,7 @@
 local api = require("paw.api")
 local type types = require("paw.types")
 local type contracts = require("paw.contracts")
+local util = require("paw.util")
 local objects = require("paw.objects")
 local options = require("paw.options")
 local registry = require("paw.registry")
@@ -514,9 +515,7 @@ function M.refusal(word: string): string
   for _, name in ipairs(M.order) do
     add(name)
   end
-  local kinds_text = #names == 0 and "no"
-    or #names == 1 and names[1]
-    or table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+  local kinds_text = #names == 0 and "no" or util.listed(names, #names)
   return string.format("only %s clips %s", kinds_text, M.capabilities:get(word) or ("can " .. word))
 end
 

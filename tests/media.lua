@@ -437,7 +437,12 @@ test("a render in the background reports progress, can be cancelled, and leaves 
   t.volume = -60
   paw.flush()
   T.fails(function() paw.render(T.scratch .. "/other.wav", {}) end, "being rendered", "one render at a time")
-  advance(300)
+  T.until_(function()
+    for _, ev in ipairs(events) do
+      if ev.name == "render.progress" and ev.e.fraction > 0 then return true end
+    end
+    return false
+  end, "the render to report progress")
   eq(paw.frontend.state(-1).modal.render ~= nil, true, "the window is told")
   paw.cmd("export.cancel")
   finish()
@@ -445,11 +450,6 @@ test("a render in the background reports progress, can be cancelled, and leaves 
   eq(T.exists(T.scratch .. "/.bg-out.wav.part"), false, "not even a partial one")
   local last = events[#events]
   eq(last and last.name, "render.cancelled", "it says it was cancelled")
-  local progress = 0
-  for _, ev in ipairs(events) do
-    if ev.name == "render.progress" then progress = math.max(progress, ev.e.fraction) end
-  end
-  eq(progress > 0, true, "and reported progress before")
 
   events = {}
   paw.render(path, { ["end"] = 8, tail = 0, background = true })

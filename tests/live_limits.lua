@@ -237,8 +237,10 @@ test("a key over paw.opt.budget_ms is named once in :messages, with its time", f
   local ms = tonumber(slow[1].text:match(" (%d+) ms %(budget 5 ms%)$"))
   eq(ms ~= nil and ms >= 20, true, "it gives the time and the budget: " .. slow[1].text)
   paw.keymap.feed("gY")
+  eq(#slow_since(before, "zz "), 1, "a second press writes nothing more")
+  paw.opt.budget_ms = 60000
   paw.keymap.feed("gV")
-  eq(#slow_since(before, "zz "), 1, "a second press and a quick key write nothing more")
+  eq(#slow_since(before, "zz "), 1, "a key under the budget writes nothing")
   T.read_errors()
 end, { live = "it spins in Lua to pass a limit of time" })
 

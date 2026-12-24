@@ -386,7 +386,7 @@ After the leader, the first key is a domain, and the next key is what to do in i
 | --- | --- |
 | `?` | every key of this view |
 | `:` | a command by name; `<Tab>` completes, `<Up>` for history |
-| `/` `n` `N` `*` | find a clip or part by name (in R a pitch: `/c4`, and with no note of that key, the row of the key); next, previous; next with this name |
+| `/` `n` `N` `*` | find a clip or part by name, where `^` and `$` hold the text to the start and the end of the name (`/^Bass$`) (in R a pitch: `/c4`, and with no note of that key, the row of the key); next, previous; next with this name |
 | `<Space>f:` | pick a command |
 | `<Space>fk` `<Space>ft` `<Space>fc` `<Space>fd` | pick a key, part, clip, device of the part |
 | `<Space>fr` `<Space>f'` `<Space>f"` | regions, marks, registers |

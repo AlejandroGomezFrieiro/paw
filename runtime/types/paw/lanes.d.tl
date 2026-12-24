@@ -39,6 +39,7 @@ local record M
   value_at: function(lane: LaneRef, beat: number): number
   point_at: function(lane_id: integer, beat: number, reach?: number): integer, types.LanePoint
   edit: function(lane_id: integer, fn: function({types.LanePoint}))
+  fader_note: function(ids: {integer}, target: string): string
 end
 
 return M

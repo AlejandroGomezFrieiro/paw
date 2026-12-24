@@ -439,15 +439,39 @@ local function plays_into(id: integer): integer
   return out
 end
 
---- The names of the parts with clips that a render of `id` holds: the
---- part, or the parts inside the group.
-local function holds_of(id: integer): {string}
+--- True when the sound of the part `id` cannot reach a file of `tap`: the
+--- group or the part that it plays into, at any depth, is muted.
+local function muted_on_the_way(id: integer, tap: types.RenderTap): boolean
+  if tap == "pre" or tap == "post" then
+    return false
+  end
+  local seen: {integer: boolean} = {}
+  local at = plays_into(id) or paw.groups.of(id)
+  while at and not seen[at] do
+    seen[at] = true
+    if api.part_get(at).mute then
+      return true
+    end
+    at = plays_into(at) or paw.groups.of(at)
+  end
+  return false
+end
+
+--- The names of the parts with clips that a render of `id` at `tap` holds:
+--- the part, or the parts inside the group that no mute keeps out.
+local function holds_of(id: integer, tap: types.RenderTap): {string}
   if not paw.groups.is_group(id) then
     return {name_of(id)}
   end
   local out: {string} = {}
   for _, other in ipairs(api.part_list()) do
-    if other ~= id and paw.scope.contains(other, id) and #api.clip_list(other) > 0 then
+    if
+      other ~= id
+      and paw.scope.contains(other, id)
+      and #api.clip_list(other) > 0
+      and not api.part_get(other).mute
+      and not muted_on_the_way(other, tap)
+    then
       out[#out + 1] = name_of(other)
     end
   end
@@ -1488,8 +1512,8 @@ local function sound_plan(args: Args, found: Found, range: Range): Plan
     local holds: {string} = item.unit and item.unit.holds or {}
     if not (item.unit and item.unit.holds) then
       for _, id in ipairs(parts or {}) do
-        if #parts == 1 or paw.groups.is_group(id) or #api.clip_list(id) > 0 then
-          for _, n in ipairs(holds_of(id)) do
+        if #parts == 1 or paw.groups.is_group(id) or #api.clip_list(id) > 0 or is_return(id) then
+          for _, n in ipairs(holds_of(id, tap)) do
             holds[#holds + 1] = n
           end
         end
@@ -1637,6 +1661,8 @@ local record Job
   queue: {Step}
   index: integer
   results: {types.RenderResult}
+  --- The render of the plan that made each of `results`.
+  made: {Render}
   failed: {Failure}
   cancelled: boolean
   --- When the export started, in ms of `api.now()`.
@@ -1742,21 +1768,47 @@ end
 --- The level in dB under which a part has no sound in a file.
 local SILENT_DB = -100.0
 
+--- The file of `path` as a message of an export of `renders` names it: its
+--- name, or its path when another file of the export has that name.
+local function file_label(path: string, renders: {Render}): string
+  local name = path:match("([^/]+)$") or path
+  for _, r in ipairs(renders) do
+    if r.file ~= path and r.file:match("([^/]+)$") == name then
+      return shown(path)
+    end
+  end
+  return name
+end
+
 --- What the files of `results` leave out: each need that a render played
 --- without (`missing=skip`), each part that plays clips and has no sound,
 --- and each part that the files heard play a stale frozen file.
-local function losses_of(results: {types.RenderResult}): {formats.Loss}
+local function losses_of(results: {types.RenderResult}, renders: {Render}): {formats.Loss}
   local out: {formats.Loss} = {}
   local seen: {string: boolean} = {}
+  local told: {string: formats.Loss} = {}
+  local files: {formats.Loss: {string}} = {}
+  local function about(key: string, path: string, loss: formats.Loss)
+    if not told[key] then
+      told[key], files[loss] = loss, {}
+      out[#out + 1] = loss
+    end
+    local list = files[told[key]]
+    local file = file_label(path, renders)
+    if list[#list] ~= file then
+      list[#list + 1] = file
+    end
+  end
   local without: {integer: boolean} = {}
-  local function skipped(need: types.SkippedNeed, lost: string)
+  local function skipped(path: string, need: types.SkippedNeed, lost: string)
     local key = need.what .. "\0" .. need.why
     if need.part and not need.plays then
       without[need.part] = true
     end
-    if not seen[key] then
-      seen[key] = true
-      out[#out + 1] = {
+    about(
+      key,
+      path,
+      {
         level = "error",
         group = "needs",
         what = need.what,
@@ -1765,14 +1817,14 @@ local function losses_of(results: {types.RenderResult}): {formats.Loss}
         device = need.device,
         file = need.file,
       }
-    end
+    )
   end
   for _, r in ipairs(results) do
     for _, p in ipairs(render.skipped_by_providers(r.path)) do
-      skipped({what = p.what, why = p.why or "it failed", part = p.part}, "that sound")
+      skipped(r.path, {what = p.what, why = p.why or "it failed", part = p.part}, "that sound")
     end
     for _, need in ipairs(r.skipped or {}) do
-      skipped(need, "it")
+      skipped(r.path, need, "it")
     end
   end
   for _, r in ipairs(results) do
@@ -1786,27 +1838,62 @@ local function losses_of(results: {types.RenderResult}): {formats.Loss}
   local stale: {integer: boolean} = {}
   for _, r in ipairs(results) do
     for _, p in ipairs(r.parts or {}) do
-      if p.heard and not stale[p.id] and stale_freeze(p.id) then
+      if p.heard and (stale[p.id] or stale_freeze(p.id)) then
         stale[p.id] = true
-        out[#out + 1] = stale_loss(p.id, p.peak <= SILENT_DB and "error" or "warning")
+        about("stale " .. p.id, r.path, stale_loss(p.id, p.peak <= SILENT_DB and "error" or "warning"))
       end
     end
   end
-  local silent: {string: boolean} = {}
   for _, r in ipairs(results) do
     for _, silence in ipairs(silences.of(r.parts)) do
       local id = silence.part
       local key = id .. silence.words .. silence.cause
-      if not without[id] and not stale[id] and not silent[key] then
-        silent[key] = true
-        out[#out + 1] = {
-          level = silence.whole and "error" or "warning",
-          group = "silent parts",
-          what = name_of(id),
-          why = silence.words .. (silence.whole and " in the file" or "") .. silence.cause,
-          part = id,
-        }
+      if not without[id] and not stale[id] then
+        about(
+          key,
+          r.path,
+          {
+            level = silence.whole and "error" or "warning",
+            group = "silent parts",
+            what = name_of(id),
+            why = silence.words .. (silence.whole and " in the file" or "") .. silence.cause,
+            part = id,
+          }
+        )
       end
+    end
+  end
+  if #renders > 1 then
+    for _, loss in ipairs(out) do
+      if files[loss] then
+        loss.what = util.listed(files[loss], 2) .. ": " .. loss.what
+      end
+    end
+  end
+  return out
+end
+
+--- The names of the parts whose sound is in the file `result` of the render
+--- `made`, from what the render heard of each part. A group counts when it
+--- has clips of its own or plays a frozen file. None for a render of the
+--- whole song.
+local function parts_in_file(result: types.RenderResult, made: Render): {string}
+  if not made.parts then
+    return {}
+  end
+  if made.returns == "own" and #made.parts == 1 and is_return(made.parts[1]) then
+    return {name_of(made.parts[1])}
+  end
+  local sounds_in: {integer: boolean} = {}
+  for _, p in ipairs(result.parts or {}) do
+    sounds_in[p.id] = p.heard
+      and p.peak > SILENT_DB
+      and (not paw.groups.is_group(p.id) or p.clips > 0 or api.freeze_played(p.id) == "frozen")
+  end
+  local out: {string} = {}
+  for _, id in ipairs(api.part_list()) do
+    if sounds_in[id] and not paw.vca.is_vca(id) and not songmaster.is(id) and not muted_on_the_way(id, made.tap) then
+      out[#out + 1] = name_of(id)
     end
   end
   return out
@@ -1824,21 +1911,45 @@ end
 
 --- The message at the end of an export: what it wrote, how long, how
 --- loud, and the words of what its files leave out (`lost`).
-local function summary(done: Last, lost: string): string, string
+local function summary(done: Last, made: {Render}, all: {Render}, lost: string): string, string
   local results, n = done.results, #done.results
-  local peak, clips = 0.0, ""
+  local peak = 0.0
   local shortest, longest = math.huge, 0.0
-  for _, r in ipairs(results) do
+  --- The files that clip, by the advice that fits them.
+  local advice: {string} = {}
+  local clipped: {string: {integer}} = {}
+  for i, r in ipairs(results) do
     peak = math.max(peak, r.peak or 0)
-    clips = clips ~= "" and clips or render.clip_words(r)
+    local words = render.clip_words(r, made[i].tap)
+    if words ~= "" then
+      if not clipped[words] then
+        advice[#advice + 1], clipped[words] = words, {}
+      end
+      table.insert(clipped[words], i)
+    end
     shortest, longest = math.min(shortest, r.seconds), math.max(longest, r.seconds)
+  end
+  local clips = ""
+  for _, words in ipairs(advice) do
+    local first = clipped[words][1]
+    local subject: string
+    if #all > 1 then
+      local files: {string} = {}
+      for _, i in ipairs(clipped[words]) do
+        files[#files + 1] = file_label(results[i].path, all)
+      end
+      subject = util.listed(files, 2) .. (#files == 1 and " clips" or " clip")
+    end
+    clips = clips .. render.clip_words(results[first], made[first].tap, subject)
   end
   local db = 20 * math.log10(math.max(peak, 1e-6))
   local how: string
   if n == 1 then
     local r = results[1]
     local lufs = done.plan.renders[1].options.loudness and r.loudness and string.format(", %.1f LUFS", r.loudness) or ""
-    how = string.format("wrote %s (%s%s, peak %+.1f dB)", shown(r.path), length(r.seconds), lufs, db)
+    local names = parts_in_file(r, made[1])
+    local holds = #names > 0 and string.format(" with %s: %s", util.amount(#names, "part"), util.listed(names, 4)) or ""
+    how = string.format("wrote %s%s (%s%s, peak %+.1f dB)", shown(r.path), holds, length(r.seconds), lufs, db)
   elseif n > 1 then
     local dir = shown(results[1].path):match("^(.*)/[^/]+$") or "."
     for _, r in ipairs(results) do
@@ -1860,7 +1971,7 @@ local function summary(done: Last, lost: string): string, string
   end
   local parts: {string} = {}
   for _, f in ipairs(done.failed) do
-    parts[#parts + 1] = (f.file:match("([^/]+)$") or f.file) .. ": " .. f.error
+    parts[#parts + 1] = file_label(f.file, all) .. ": " .. f.error
     level = "error"
   end
   if done.cancelled then
@@ -1880,10 +1991,14 @@ end
 local function finish()
   local done = job
   job, render.batch = nil, nil
-  local total = 0
+  --- The renders of each file of the queue, of each export in it.
+  local all: {Render} = {}
   for _, step in ipairs(done.queue) do
-    total = total + (step.measures and 0 or 1)
+    if not step.measures then
+      all[#all + 1] = step.render
+    end
   end
+  local total = #all
   last = {
     plan = done.plan,
     total = total,
@@ -1892,8 +2007,8 @@ local function finish()
     cancelled = done.cancelled,
   }
   local said = not done.cancelled and #done.failed == 0
-  local lost = said and formats.report_losses(shown_files(done.results), losses_of(done.results)) or nil
-  local text, level = summary(last, lost)
+  local lost = said and formats.report_losses(shown_files(done.results), losses_of(done.results, all)) or nil
+  local text, level = summary(last, done.made, all, lost)
   last.message = text
   paw.notify(text, level)
   api.ui_redraw()
@@ -1969,6 +2084,7 @@ local function took(step: Step, info: types.RenderResult)
     os.remove(info.path)
   else
     job.results[#job.results + 1] = info
+    job.made[#job.results] = step.render
   end
 end
 
@@ -2041,7 +2157,7 @@ function M.run(plan: Plan)
     end
     return
   end
-  job = {plan = plan, queue = steps, index = 0, results = {}, failed = {}, started = api.now()}
+  job = {plan = plan, queue = steps, index = 0, results = {}, made = {}, failed = {}, started = api.now()}
   if not plan.wait then
     if #plan.renders == 1 then
       local without = #plan.left_out > 0 and " without " .. table.concat(plan.left_out, "; ") or ""

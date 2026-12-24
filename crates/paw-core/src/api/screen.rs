@@ -21,6 +21,7 @@ use crate::compose::KeptWindows;
 use crate::painter::RowPainter;
 use crate::grid::{self, Caps, Color, Grid, Highlight, Highlights, KeptCells, Rect, Style, StyleId};
 
+use crate::session::search::NamePattern;
 use super::{LuaText, Shared, cell, from_lua, to_lua};
 
 /// A page of `canvas_export`: its drawing and its size in pixels.
@@ -802,6 +803,18 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
         }
         /// @return integer
         fn str_width(_, _sh, text => LuaText) { Ok(paw_scene::cells::text_width(text.to_str()?)) }
+        /// Where `pattern` is found in `name`: the first and the last byte,
+        /// counted from 1, or nil. The text is found anywhere in the name,
+        /// without regard to case. As in Vim, `^` at the start holds it to the
+        /// start of the name and `$` at the end holds it to the end, and `\^`,
+        /// `\$` and `\\` are those characters. It reads bytes, so a line that
+        /// is not UTF-8 is read too.
+        ///
+        /// @return integer, integer
+        fn name_match(_, _sh, (pattern, name) => (LuaText, LuaText)) {
+            let found = NamePattern::new(pattern.bytes()).find(name.bytes());
+            Ok((found.as_ref().map(|at| at.start + 1), found.map(|at| at.end)))
+        }
         /// @return {string}
         fn ui_snapshot(lua, sh, (width, height) => (u16, u16)) {
             // Draw the UI off screen at the given size and return it as lines

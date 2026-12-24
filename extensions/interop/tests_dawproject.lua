@@ -617,3 +617,30 @@ test("dawproject: a CLAP plugin that refuses its state comes in with its default
     "the report says so: " .. result.report:text()
   )
 end)
+
+test("dawproject: the level of a send is written, and a lane that is not is named by its part and lane", function()
+  local d = load()
+  local dir = scratch_dir()
+  T.fresh()
+  local verb = paw.add_part({ name = "Verb" })
+  local drums = paw.add_part({ name = "Drums" })
+  drums:send(verb, -6)
+  local node
+  for _, n in ipairs(api.part_get(drums.id).graph.nodes) do
+    if n.level then node = n.id end
+  end
+  api.lane_add(drums.id, { target = "send", node = node, points = { { 0, -12 }, { 4, 0 } } })
+  local mute = api.lane_add(drums.id, { target = "mute", points = { { 0, 1 } } })
+  paw.flush()
+  local result = d.export(dir .. "/send.dawproject")
+  local group = "Automation lanes that are not written (the file plays without them)"
+  eq(T.report_items(result.report, group), { "Drums: " .. api.lane_get(mute).name }, result.report:text())
+  local xml = paw.zip.read(T.read_file(dir .. "/send.dawproject"))["project.xml"]
+  local send = xml:match("<Send [^>]*>.-</Send>")
+  local id = send and send:match('<Volume [^>]-id="([^"]+)"')
+  eq(xml:find('<Target parameter="' .. tostring(id) .. '"', 1, true) ~= nil, true, "a timeline moves the level")
+  T.write_file(dir .. "/project.xml", xml)
+  local ok, why = validate(dir .. "/project.xml", "Project.xsd")
+  if ok == nil then return "skipped the schema check: no xmllint (it is in the dev shell)" end
+  eq(ok, true, "project.xml is valid: " .. tostring(why))
+end)

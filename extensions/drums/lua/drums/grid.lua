@@ -537,9 +537,9 @@ view.grid = {
   end,
   -- Pieces by name: `/snare` goes to the snare's row.
   search = function(text)
-    local wanted, out = text:lower(), {}
+    local out = {}
     for i, row in ipairs(view:rows()) do
-      if row.name:lower():find(wanted, 1, true) then out[#out + 1] = { row = i, col = view:beat() } end
+      if paw.util.find_name(text, row.name) then out[#out + 1] = { row = i, col = view:beat() } end
     end
     return out
   end,

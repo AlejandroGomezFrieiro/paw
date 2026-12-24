@@ -440,13 +440,17 @@ local function flat(all: {string: {Pending}}): {Pending}
   return out
 end
 
---- A warning for each failed item of `left`, whose sound the render plays
---- without with `missing=skip`.
-local function warn_left_out(left: {Pending})
+local function name_of(path: string): string
+  return tostring(path):match("([^/]+)$") or tostring(path)
+end
+
+--- A warning for each failed item of `left`, whose sound the render of
+--- `path` plays without with `missing=skip`. No `path`: no file.
+local function warn_left_out(left: {Pending}, path?: string)
+  local file = path and name_of(path) .. ": " or ""
   for _, p in ipairs(left) do
-    paw.notify(
-      string.format("%s is not ready (%s): the render plays without that sound", p.what, p.why or "it failed"), "warn"
-    )
+    local why = p.why or "it failed"
+    paw.notify(string.format("%s%s is not ready (%s): the render plays without that sound", file, p.what, why), "warn")
   end
 end
 
@@ -469,10 +473,6 @@ local function look(span: Span, broken: {string: string}, watch: Watch, skip: bo
   return nil, items, failed
 end
 
-local function name_of(path: string): string
-  return tostring(path):match("([^/]+)$") or tostring(path)
-end
-
 --- Wait on this thread until the providers have the sound of a render
 --- with the options `opts`, for a render in the foreground and a
 --- measurement that waits. The time passes by the schedule clock, and
@@ -480,8 +480,9 @@ end
 --- of the command that asked for it, and the undo step of the command
 --- stays one step. An error says what is not ready.
 --- `paw.render.when_ready` waits on a timer. `work` is what waits, for the
---- words of the error: a render when not given.
-function M.ready(opts: types.RenderOptions, work?: Work)
+--- words of the error: a render when not given. `path` is the file of the
+--- render, which a warning names.
+function M.ready(opts: types.RenderOptions, work?: Work, path?: string)
   if #provider_names() == 0 then
     return
   end
@@ -491,7 +492,7 @@ function M.ready(opts: types.RenderOptions, work?: Work)
   while true do
     local state, _, failed = look(span, broken, watch, opts.missing == "skip")
     if state == "ready" then
-      warn_left_out(failed)
+      warn_left_out(failed, path)
       return
     elseif state == "refused" then
       error((refusal(failed, work or "render")), 0)
@@ -638,6 +639,8 @@ local quiet: {string: boolean} = {}
 -- The files of the renders in the background that the user asked for, and
 -- not paw for itself (`internal`).
 local asked: {string: boolean} = {}
+--- The tap of each of the renders in the background, by its file.
+local taps: {string: types.RenderTap} = {}
 local provider_skips: {string: {Pending}} = {}
 
 --- What the providers could not make for the quiet render of `path`,
@@ -696,7 +699,7 @@ local function start(path: string, opts: types.RenderOptions)
         if quiet[path] then
           provider_skips[path] = skipped
         else
-          warn_left_out(skipped)
+          warn_left_out(skipped, path)
         end
       end
       local ok, err = pcall(api.render_start, path, opts) as (boolean, string)
@@ -796,6 +799,7 @@ function M.render(path: string, opts?: Options): types.RenderResult
   if background then
     quiet[path] = opts.quiet or nil
     asked[path] = not opts.internal or nil
+    taps[path] = kopts.tap
     if busy() then
       queue[#queue + 1] = {path = path, opts = kopts}
     else
@@ -804,7 +808,7 @@ function M.render(path: string, opts?: Options): types.RenderResult
     return nil
   end
   events.emit(M.before, {path = path, opts = kopts})
-  M.ready(kopts)
+  M.ready(kopts, "render", path)
   local info = api.render(path, kopts)
   keep_unrepeated(info)
   for _, why in ipairs(info.left_out or {}) do
@@ -1049,23 +1053,34 @@ local function next_in_queue()
   end
 end
 
+--- What can be lowered in a file of each tap. Before the fader there is none.
+local LOWER: {string: string} = {post = "fader", groups = "fader", master = "master"}
+
 --- What to do about a file of the render `info` whose peak is over full
 --- scale, in parentheses: a program that plays the file clips it. Empty
 --- for a file under full scale, and for a file of 32-bit float, which
---- keeps such peaks.
-function M.clip_words(info: types.RenderResult): string
+--- keeps such peaks. The advice names only a level that is in the file,
+--- which `tap` gives ("master" when nil). `subject` says what clips in place
+--- of "clips".
+function M.clip_words(info: types.RenderResult, tap?: types.RenderTap, subject?: string): string
   if (info.peak or 0) <= 1 or info.bits == 32 then
     return ""
   end
-  return info.format == "WAV" and " (clips: bits=32 keeps the peaks, or lower the master)"
-    or " (clips: normalize=-1 or a lower master stops it)"
+  local lower = LOWER[tap as string or "master"]
+  local advice: string
+  if info.format == "WAV" then
+    advice = "bits=32 keeps the peaks, or " .. (lower and "lower the " .. lower or "normalize=-1 lowers them")
+  else
+    advice = "normalize=-1" .. (lower and " or a lower " .. lower or "") .. " stops it"
+  end
+  return " (" .. (subject or "clips") .. ": " .. advice .. ")"
 end
 
 --- Say what a render came to. The peak has its sign (`+6.2 dB` is over
 --- full scale) and a peak that the file clips is a warning.
-local function notify_rendered(path: string, info: types.RenderResult, more: string)
+local function notify_rendered(path: string, info: types.RenderResult, more: string, tap: types.RenderTap)
   local peak = 20 * math.log10(math.max(info.peak, 1e-6))
-  local clips = M.clip_words(info)
+  local clips = M.clip_words(info, tap)
   paw.notify(
     string.format("rendered %s: %.1f s, peak %+.1f dB%s%s", name_of(path), info.seconds, peak, more, clips),
     clips ~= "" and "warn" or "info"
@@ -1079,7 +1094,8 @@ events.on(
     keep_unrepeated(info)
     local told = not quiet[info.path]
     if told then
-      notify_rendered(info.path, info, info.loudness and string.format(", %.1f LUFS", info.loudness) or "")
+      local lufs = info.loudness and string.format(", %.1f LUFS", info.loudness) or ""
+      notify_rendered(info.path, info, lufs, taps[info.path])
     end
     quiet[info.path] = nil
     for _, why in ipairs(told and info.left_out or {}) do
