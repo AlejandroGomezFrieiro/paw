@@ -219,3 +219,16 @@ print("OPENED " .. device.kind .. " " .. table.concat(names, ",") .. " " .. paw.
     "the project opens with the plugin, which works: " .. out
   )
 end)
+
+test("a member that a C++ plugin never set reads as zero, whatever the heap held before", function()
+  local built = os.getenv("PAW_TEST_STUB")
+  if not built or not io.open(built) then return "skipped: `suite.sh` builds the test plugin" end
+  fresh()
+  local dir = scratch .. "/stub-unset"
+  os.execute("mkdir -p '" .. dir .. "' && cp '" .. built .. "' '" .. dir .. "/stub.clap'")
+  paw.plugins.add_dir(dir, "stubs")
+  T.after(function() paw.plugins.remove_dir(dir) end)
+  local d = paw.add_part({ name = "Stub" }):add_device("clap:dev.paw.stub")
+  paw.flush()
+  eq(api.device_call(d.id, "stub.unset", ""), "0", "the member")
+end)

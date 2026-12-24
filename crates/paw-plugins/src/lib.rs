@@ -16,6 +16,8 @@ pub mod attach;
 mod bytes;
 mod cache;
 pub mod clap;
+#[cfg(target_os = "linux")]
+mod cpp_new;
 mod dirs;
 mod echo;
 pub mod libs;

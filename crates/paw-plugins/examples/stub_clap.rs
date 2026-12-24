@@ -32,6 +32,8 @@
 //! itself does. It takes the render mode (`clap.render`), and
 //! `stub.render` answers the mode of its first block and the mode it has
 //! now, each `none` (never set), `realtime` or `offline`, or `no-block`.
+//! `stub.unset` answers the value that it reads in a member that it never
+//! set of a new C++ object, as Surge XT reads one in its first block.
 //! It refuses the state `u32::MAX`, and logs why to the host first.
 //! It is an attachment too (`paw_attachment_entry`), which takes no plugin.
 
@@ -137,6 +139,32 @@ fn mode_word(mode: u32) -> &'static str {
 /// The word that `stub.thread` and `stub.stopped` give for a thread.
 fn thread_word(on_audio: bool) -> &'static str {
     if on_audio { "audio" } else { "main" }
+}
+
+/// The value of a member that nothing set, of an object from the C++
+/// `operator new` that a plugin binds: the one of the program, else the one
+/// of the C++ library, which is `malloc`. A freed block of the same size
+/// left a large value there.
+fn unset_member() -> f32 {
+    const OBJECT: usize = 512;
+    const MEMBER: usize = OBJECT / 2;
+    const LEFT: f32 = 1e34;
+    // SAFETY: each block has `OBJECT` bytes, `MEMBER` is an aligned place in it, and each block is
+    // freed once. `dlopen` of no name gives the program, not this library, which holds a copy.
+    // `_Znwm` is `operator new(std::size_t)` of the C++ ABI, and a null address is `None`. The
+    // volatile read takes what the memory holds.
+    unsafe {
+        let freed = libc::malloc(OBJECT);
+        freed.byte_add(MEMBER).cast::<f32>().write_volatile(LEFT);
+        libc::free(freed);
+        let of_program = std::mem::transmute::<*mut c_void, Option<unsafe extern "C" fn(usize) -> *mut c_void>>(
+            libc::dlsym(libc::dlopen(std::ptr::null(), libc::RTLD_LAZY), c"_Znwm".as_ptr()),
+        );
+        let object = of_program.map_or_else(|| libc::malloc(OBJECT), |new| new(OBJECT));
+        let value = object.byte_add(MEMBER).cast::<f32>().read_volatile();
+        libc::free(object);
+        value
+    }
 }
 
 /// The instance's own data.
@@ -355,6 +383,12 @@ unsafe extern "C" fn paw_call(
         let word = thread_word(unsafe { on_audio_thread(plugin) });
         // SAFETY: the host gives a `write` that takes `out` and the bytes of a live string.
         unsafe { write.unwrap()(out, word.as_ptr(), word.len()) };
+        return true;
+    }
+    if method == c"stub.unset" {
+        let value = unset_member().to_string();
+        // SAFETY: the host gives a `write` that takes `out` and the bytes of a live string.
+        unsafe { write.unwrap()(out, value.as_ptr(), value.len()) };
         return true;
     }
     if method == c"stub.stopped" {

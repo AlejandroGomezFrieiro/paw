@@ -16,6 +16,17 @@ instrument is silent. `:device.restart` starts the plugin again from the
 last state of it that the project has, so the project does not lose work
 because of a bad plugin.
 
+## Why the memory of a C++ plugin starts as zeros
+
+Some plugins read a value that they never set. They then use what an
+earlier piece of work left in the memory, so the same project plays in one
+run and crashes the plugin in the next. Surge XT 1.3.4 does so in the first
+block after it loads some of its patches. On Linux, paw gives each new C++
+object memory that is all zeros, so a plugin that forgets to set a value
+reads zero in each run. The rule covers CLAP, VST3 and LV2 plugins,
+also with `--plugins-in-process`. It doesn't cover a plugin that contains a
+memory allocator of its own, or memory that a plugin takes in another way.
+
 ## Audio through shared memory
 
 The audio thread and the helper share memory for the audio, and they use a
