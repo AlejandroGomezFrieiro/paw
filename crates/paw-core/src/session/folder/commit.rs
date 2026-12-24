@@ -438,7 +438,9 @@ fn move_to_unused(dir: &Path, rel: &Path, own: &OwnWrites) -> Result<PathBuf> {
 /// not on the disk) that a file of the set names, and for each new file of
 /// the set that no file of the set names, one file that names it, up to
 /// `project.toml` ([`Layout::parents`]). So a file of the project on the
-/// disk names each file that the save writes.
+/// disk names each file that the save writes. The files that tell what
+/// changed since a part was left out are written together
+/// ([`files_of_since`]).
 pub(crate) fn files_to_save(dir: &Path, layout: &Layout, paths: &[PathBuf]) -> BTreeSet<PathBuf> {
     let new: BTreeSet<&Path> = layout.files.keys().map(PathBuf::as_path).filter(|rel| !dir.join(rel).exists()).collect();
     let mut new_children: HashMap<PathBuf, Vec<&Path>> = HashMap::new();
@@ -447,8 +449,8 @@ pub(crate) fn files_to_save(dir: &Path, layout: &Layout, paths: &[PathBuf]) -> B
             new_children.entry(parent).or_default().push(rel);
         }
     }
-    let mut only: BTreeSet<PathBuf> = paths.iter().cloned().collect();
-    let mut queue: Vec<PathBuf> = paths.to_vec();
+    let mut queue: Vec<PathBuf> = paths.iter().cloned().chain(files_of_since(dir, layout)).collect();
+    let mut only: BTreeSet<PathBuf> = queue.iter().cloned().collect();
     while let Some(rel) = queue.pop() {
         let children: Vec<PathBuf> = new_children.get(&rel).into_iter().flatten().map(|child| child.to_path_buf()).collect();
         let parents = if new.contains(rel.as_path()) { layout.parents(&rel) } else { Vec::new() };
@@ -461,6 +463,35 @@ pub(crate) fn files_to_save(dir: &Path, layout: &Layout, paths: &[PathBuf]) -> B
         }
     }
     only
+}
+
+/// `project.toml` when what it tells of the parts left out ([`Since`]) is
+/// not as on the disk in the folder `dir`, and with it the files of each
+/// part that is back: `project.toml` alone tells which names these files
+/// have, so the two change in one save.
+fn files_of_since(dir: &Path, layout: &Layout) -> Vec<PathBuf> {
+    #[derive(Default, serde::Deserialize)]
+    struct Head {
+        #[serde(default)]
+        parts: Vec<PartListEntry>,
+    }
+    let since_in = |bytes: &[u8]| -> BTreeMap<String, Since> {
+        let head: Head = std::str::from_utf8(bytes).ok().and_then(|text| toml::from_str(text).ok()).unwrap_or_default();
+        let since = |entry| match entry {
+            PartListEntry::Since { folder, since } => Some((folder, since)),
+            PartListEntry::Name(_) | PartListEntry::Outside { .. } => None,
+        };
+        head.parts.into_iter().filter_map(since).collect()
+    };
+    let Some(now) = layout.files.get(Path::new(PROJECT_FILE)) else { return Vec::new() };
+    let there = since_in(&std::fs::read(dir.join(PROJECT_FILE)).unwrap_or_default());
+    let now = since_in(now);
+    if now == there {
+        return Vec::new();
+    }
+    let back = there.keys().filter(|folder| !now.contains_key(*folder)).map(|folder| Path::new(PARTS_DIR).join(folder));
+    let files = back.flat_map(|folder| [folder.join(PART_FILE), folder.join(CHAIN_FILE)]).filter(|file| layout.files.contains_key(file));
+    std::iter::once(PathBuf::from(PROJECT_FILE)).chain(files).collect()
 }
 
 /// Whether each file of `layout` is on the disk in the folder `dir` with

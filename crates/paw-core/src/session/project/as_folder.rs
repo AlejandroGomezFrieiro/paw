@@ -822,6 +822,29 @@ mod tests {
         }
     }
 
+    /// The user renames a part that Cellos names, and Cellos comes back.
+    /// Then a save of one window writes some files: the next open finds each
+    /// link.
+    #[test]
+    fn a_save_of_some_files_keeps_the_links_of_a_part_that_is_back() {
+        for only in ["project.toml", "parts/Cellos/devices.chain", "parts/Drums/devices.chain"] {
+            let dir = tempfile::tempdir().unwrap();
+            let (song, parts) = linked_song(dir.path());
+            let file = song.join("parts/Cellos/part.json");
+            let whole = std::fs::read(&file).unwrap();
+            std::fs::write(&file, "{").unwrap();
+            let mut session = open_without(&song);
+            rename(&mut session, parts.bass, "Low");
+            save(&mut session);
+            std::fs::write(&file, &whole).unwrap();
+            open(&song).project_save_files(&[only.into()], ChangedOutside::Refuse).unwrap();
+            let again = open(&song);
+            assert_eq!(again.doc.warnings, Vec::<String>::new(), "{only}");
+            let targets: Vec<Id> = again.doc.project.sends(parts.bass).iter().map(|send| send.target).collect();
+            assert_eq!(targets, [parts.hall, parts.cellos, parts.strings, parts.drums], "{only}");
+        }
+    }
+
     /// The links are kept in each state of the undo history, before and
     /// after a save and a read that brings the part back.
     #[test]

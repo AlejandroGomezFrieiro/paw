@@ -689,8 +689,8 @@ to put it back.
 - `<CR>` on that page opens the project without them. `:recover` lists the same
   choice first. Both work when you start paw with the project, too.
 - While a part is left out, the last line of the arrange view names it, and
-  `:checkhealth parts` tells why paw could not read it. The message of each
-  save names it too: `saved without Cellos: ~/song/project.toml`.
+  `:checkhealth parts` tells why paw could not read it. The message of a
+  save of the whole project names it too: `saved without Cellos: ~/song/project.toml`.
 - `:w` leaves each file in the folders of those parts as it is, and keeps their
   places in `project.toml`. A new part with the same name gets another folder.
 - `:w` also keeps what the other parts have to do with them: a send to the part
