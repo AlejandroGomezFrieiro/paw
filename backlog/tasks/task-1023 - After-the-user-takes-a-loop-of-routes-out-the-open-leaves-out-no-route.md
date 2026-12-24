@@ -1,10 +1,10 @@
 ---
 id: TASK-1023
 title: After the user takes a loop of routes out, the open leaves out no route
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-24T06:19:00Z'
-updated_date: '2026-12-24T06:37:00Z'
+updated_date: '2026-12-24T15:41:00Z'
 labels:
   - agent:builder
 milestone: m-25
