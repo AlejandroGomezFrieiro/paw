@@ -413,7 +413,7 @@ impl Session {
         }
         .to_owned();
         let Some(from) = latch.first else {
-            self.warn_no_block(latch.part, &mode);
+            self.warn_no_block(latch, &mode);
             return Ok(());
         };
         self.open_write_step();
@@ -442,10 +442,17 @@ impl Session {
     /// Say for a part of a subproject that a pass on it wrote nothing,
     /// because the song played no block of the subproject in it. The event
     /// makes the runtime show the message now: nothing else changed.
-    fn warn_no_block(&mut self, part: Id, mode: &str) {
-        let Some(part) = self.doc.project.part(part) else { return };
+    fn warn_no_block(&mut self, latch: &Latch, mode: &str) {
+        let Some(part) = self.doc.project.part(latch.part) else { return };
         let Some(nest) = part.nest.and_then(|nest| self.doc.project.nest(nest)) else { return };
-        let said = format!("the {mode} pass on {} wrote nothing: the song played no block of {} in it", part.name, nest.name);
+        let nearest = Place::of(&self.doc.project, latch.part, latch.seen, &[]);
+        let ended = latch.place.is_none() && !nearest.path.is_empty() && latch.seen >= nearest.to;
+        let why = if ended {
+            format!("the block of {} has ended", nest.name)
+        } else {
+            format!("the song played no block of {} in it", nest.name)
+        };
+        let said = format!("the {mode} pass on {} wrote nothing: {why}", part.name);
         self.doc.warnings.push(said);
         self.doc.emit(E::Changed(Nothing {}));
     }

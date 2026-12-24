@@ -327,26 +327,43 @@ test("launcher: a capture from before the subproject starts at its beat 0, in st
   near(api.clip_notes(written.id)[1].start, -1.5, 1e-6, "the note, at beat 19 of the song in the next time round")
 end)
 
-test("launcher: a slot gets its bars also from before the subproject, and a take it does not have stays", function()
+--- A song with a subproject at 60 bpm from beat 16, and in front its part, or
+--- with `outside` a part of the song. The part records notes, or with `sound`
+--- the input.
+local function studio(sound, outside)
   start()
-  T.after(function() api.engine_restart({}) end)
-  T.after(function() paw.transport.seek(0) end)
-  local function studio(sound)
-    local blocks = dofile("tests/tools/nest_song.lua")(T).song({
-      nests = { { start = 16, tempo = { { 0, 60 } } } },
-      engine = { test_input = { frequency = 440, level = -12, channels = 2 }, test_midi = { "Keys A" } },
-    })
+  T.after(function()
+    paw.transport.seek(0)
+    api.engine_restart({})
+  end)
+  local blocks = dofile("tests/tools/nest_song.lua")(T).song({
+    nests = { { start = 16, tempo = { { 0, 60 } } } },
+    engine = { test_input = { frequency = 440, level = -12, channels = 2 }, test_midi = { "Keys A" } },
+  })
+  if outside then
+    paw.cursor.set_part(api.part_add({ name = "Outside" }))
+  else
     paw.scope.enter(paw.scope.of_clip(blocks[1]))
-    local part = paw.cursor.part()
-    T.keys(sound and "Isignal 1<CR>" or "IKeys A<CR>")
-    return part
   end
-  local function press(beat)
-    T.until_beat(beat)
-    paw.midi.inject({ type = "note_on", pitch = 60, velocity = 100, port = "Keys A", channel = 1 })
-    T.until_beat(beat + 0.5)
-    paw.midi.inject({ type = "note_off", pitch = 60, port = "Keys A", channel = 1 })
-  end
+  T.keys(sound and "Isignal 1<CR>" or "IKeys A<CR>")
+  return paw.cursor.part()
+end
+
+local function press(beat)
+  T.until_beat(beat)
+  paw.midi.inject({ type = "note_on", pitch = 60, velocity = 100, port = "Keys A", channel = 1 })
+  T.until_beat(beat + 0.5)
+  paw.midi.inject({ type = "note_off", pitch = 60, port = "Keys A", channel = 1 })
+end
+
+--- Let the slot record its bars to the end.
+local function slot_recorded()
+  T.advance_until(function() return launcher.recording == nil end, "the bars to be recorded", 30000)
+  T.until_recorded()
+  T.stop()
+end
+
+test("launcher: a slot gets its bars also from before the subproject, and a take it does not have stays", function()
   for _, row in ipairs({
     { from = 0, bars = 1 },
     { from = 12, bars = 1 },
@@ -362,9 +379,7 @@ test("launcher: a slot gets its bars also from before the subproject, and a take
         press(row.from + 1)
         if row.bars == 2 then press(row.from + 5) end
       end
-      T.advance_until(function() return launcher.recording == nil end, "the bars to be recorded", 30000)
-      T.until_recorded()
-      T.stop()
+      slot_recorded()
       local slot = launcher.clip(part.id, 0)
       eq(
         { slot ~= nil, #api.clip_list(part.id) },
@@ -393,6 +408,63 @@ test("launcher: a slot gets its bars also from before the subproject, and a take
   eq({ launcher.clip(part.id, 0) == nil, #api.clip_list(part.id) }, { true, 1 }, "a take from before the boundary")
   T.ok(T.said("the song stopped before its first boundary; the take is on the timeline"), "the message")
 end)
+
+test(
+  "launcher: a slot record leaves the clips under it on the timeline as they are, and one u takes it back",
+  function()
+    T.after(function() paw.opt.midi_record = "new" end)
+    local wav = T.sine_wav(T.scratch .. "/under.wav", 10, 220)
+    --- Each clip of the timeline of `part`, with what it holds.
+    local function timeline(part)
+      local out = {}
+      for i, c in ipairs(api.clip_list(part)) do
+        out[i] = { api.clip_get(c.id), c.kind == "midi" and api.clip_notes(c.id) or false }
+      end
+      return out
+    end
+    for _, sound in ipairs({ true, false }) do
+      for _, outside in ipairs({ true, false }) do
+        for _, mode in ipairs({ "new", "merge" }) do
+          for _, under in ipairs({ { "under all of it", 0, 16 }, { "that starts inside it", outside and 22 or 3, 4 } }) do
+            local what = string.format(
+              "%s in %s, midi_record %s, a clip %s: ",
+              sound and "sound" or "notes",
+              outside and "the song" or "a subproject",
+              mode,
+              under[1]
+            )
+            local part = studio(sound, outside)
+            paw.opt.midi_record = mode
+            local length = outside and under[3] * 2 or under[3]
+            part:add_clip({
+              start = under[2],
+              length = length,
+              file = sound and wav or nil,
+              notes = not sound and { { pitch = 48, start = 0, length = length } } or nil,
+            })
+            paw.flush()
+            local before = timeline(part.id)
+            paw.transport.seek(20)
+            launcher.record(part.id, 0)
+            if not sound then press(21) end
+            slot_recorded()
+            local slot = launcher.clip(part.id, 0)
+            eq(slot and { slot.kind, slot.length }, { sound and "audio" or "midi", 4 }, what .. "the slot has the take")
+            if sound then
+              eq(slot.file ~= before[1][1].file, true, what .. "the new sound")
+            else
+              eq({ #api.clip_notes(slot.id), api.clip_notes(slot.id)[1].pitch }, { 1, 60 }, what .. "the new note")
+            end
+            eq(timeline(part.id), before, what .. "the timeline")
+            T.keys("u")
+            eq(launcher.clip(part.id, 0), nil, what .. "the slot after u")
+            eq(timeline(part.id), before, what .. "the timeline after u")
+          end
+        end
+      end
+    end
+  end
+)
 
 -- Recording into a slot --------------------------------------------------------
 

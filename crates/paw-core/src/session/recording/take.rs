@@ -108,6 +108,14 @@ impl Recorder {
         self.clips.insert(id, (clip, place.clone()));
     }
 
+    /// Let the clip `piece`, cut from the clip `id`, be a clip of the same
+    /// take.
+    pub(in crate::session) fn cut(&mut self, id: Id, piece: Id) {
+        if let Some(kept) = self.clips.get(&id).cloned() {
+            self.clips.insert(piece, kept);
+        }
+    }
+
     /// What the take was that became the clip `id`: None for the clip of an
     /// older take.
     pub(in crate::session) fn clip(&self, id: Id) -> Option<&TakeClip> {

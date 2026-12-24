@@ -252,6 +252,7 @@ impl Session {
             (None, None) => return self.doc.clip_remove(id),
             (Some(left), Some(right)) => {
                 let made = self.clip_restore(right, part)?;
+                self.rec.cut(id, made);
                 if let Some((at, shift)) = right_takes {
                     self.doc.clip_takes_piece(made, id, (at, finish - start), shift)?;
                 }

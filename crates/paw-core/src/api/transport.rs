@@ -111,7 +111,8 @@ functions! {
         Ok(())
     }
     /// The take that a clip was made from: its number, the beats of the
-    /// song that it was played over, and its blocks. nil for a clip that no
+    /// song that it was played over, and its blocks. A piece that a cut of
+    /// the clip made has the same. nil for a clip that no
     /// take made, and for the clip of an older take.
     fn take_clip(_, sh, id: Id) -> Option<TakeClip> { Ok(sh.session.borrow().take_clip(id)) }
     /// The beat of the song at which the beat `beat` of the part was

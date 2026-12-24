@@ -370,6 +370,20 @@ test("a take in a subproject comes back from the safety copy as a stop leaves it
   end
 end)
 
+test("each piece of a take that is cut tells the take and where it was played", function()
+  local _, part = studio(slow(), true)
+  keys("R")
+  T.until_beat(30)
+  stop()
+  local take = api.take_clip(part:clips()[1].id)
+  keys("zw")
+  api.arrange_clear(part.id, 4, 5)
+  local pieces = part:clips()
+  eq(#pieces, 2, "two pieces")
+  eq(api.take_clip(pieces[2].id), take, "the take of the second")
+  near(api.take_beat(pieces[2].id, pieces[2].start), 26, 1e-6, "beat 5 of the subproject, in the song")
+end)
+
 test("a take that goes past the end of the subproject says how much of it makes no sound", function()
   studio(slow({ 16, 0 }))
   onward()
@@ -457,3 +471,14 @@ test(
     eq(pass(verses(), "latch", 24, 38, { { 26, -3 }, { 34, -10 } }, { 4, 6, 7.9, 8 }), { -20, -3, -3, -3 }, "the lane")
   end
 )
+
+test("a touch after the end of the block says that the block has ended", function()
+  local part = verses()
+  local mark = T.message_mark()
+  pass(part, "touch", 24, 42, { { 26, -3 }, { 38, -10 } }, { 8 })
+  local said = {}
+  for i, m in ipairs(T.messages_since(mark)) do
+    said[i] = m.text
+  end
+  T.contains(table.concat(said, "\n"), "wrote nothing: the block of Sub 1 has ended", "the message")
+end)

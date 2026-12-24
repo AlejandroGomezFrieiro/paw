@@ -435,17 +435,17 @@ local function take_into_slot(r)
   -- The song stopped before the timer saw it: end the recording here.
   if M.recording == r then finish_recording() end
   local stopped_at = r.stopped_at
+  -- The step that put the take on the timeline: the slot is part of it.
+  local step = api.undo_current()
   local made
   local kept = 0
   for _, c in ipairs(api.clip_list(r.part)) do
     local take = api.take_clip(c.id)
     if take and take.take == r.take then
-      -- An edit that the take started (a take over a clip) can cut its
-      -- start off. A cut at the start of a subproject leaves the sound and
-      -- the notes from before it in the clip.
-      local whole = c.start <= take.start + 1e-9
-      local from = whole and take.from or api.take_beat(c.id, c.start)
-      local opts = not made and from <= r.from + 1e-9 and take.to > r.from + 1e-9 and piece(c, r.from, r.to)
+      -- The beats that it was played over: the clip can start later, at the
+      -- start of a subproject, and still has the sound and the notes from
+      -- before that.
+      local opts = not made and take.from <= r.from + 1e-9 and take.to > r.from + 1e-9 and piece(c, r.from, r.to)
       if opts then
         made = M.add(r.part, r.row, opts)
         api.clip_remove(c.id)
@@ -454,11 +454,12 @@ local function take_into_slot(r)
       end
     end
   end
+  api.undo_join(step)
   api.undo_checkpoint()
   api.ui_redraw()
   local rest = kept > 0 and "the take is on the timeline" or nil
   if not made then
-    local why = "nothing was played, or the take joined the clip under it on the timeline"
+    local why = "nothing was played"
     if stopped_at <= r.from + 1e-9 then
       why = "the song stopped before its first boundary"
     elseif rest then
@@ -505,6 +506,8 @@ function M.record(part, row, bars)
     take = api.transport_get().take,
   }
   local r = M.recording
+  -- The clips on the timeline under the slot are not part of it.
+  paw.takes.keep_apart(r.take)
   local listener
   listener = paw.on("transport.recorded", function(e)
     if e.take ~= r.take then return end

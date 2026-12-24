@@ -305,7 +305,8 @@ local function midi_take(e: kernel.Item, armed: Armed)
 end
 -- The clips added to an armed part are the takes. One that ended before its
 -- subproject began joins nothing: it was not played over the clips at the
--- start of the subproject, where it is kept. The part comes first,
+-- start of the subproject, where it is kept. Nor does one that an extension
+-- keeps apart (`paw.takes.keep_apart`). The part comes first,
 -- by one field, once for each part of the list: the clips that an undo or
 -- a paste adds to a part that is not armed cost no read of the whole clip.
 paw.on(
@@ -327,7 +328,7 @@ paw.on(
         if not take then
           sound_take(e, armed)
           midi_take(e, armed)
-        elseif not take.moved then
+        elseif not take.moved and not paw.takes.is_apart(take.take) then
           paw.scope.through(take.path, function() sound_take(e, armed); midi_take(e, armed) end)
         end
       end

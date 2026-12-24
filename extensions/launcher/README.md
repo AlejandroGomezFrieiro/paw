@@ -174,6 +174,8 @@ the number of bars of the count (`4R`, `:slot.record 4`).
   clip of the slot, and the take leaves the timeline. If the slot cannot
   have the take, for example because you stopped the song before the first
   boundary, the take stays on the timeline and a message says so.
+- The clips on the timeline under the slot do not change, also with
+  `paw.opt.midi_record` on `"merge"`. One `u` takes the recording back.
 - The clip then plays immediately, in time, as if it started at the bar
   where the recording started.
 - `R` again, or a stop of the song, ends the recording early. paw keeps
