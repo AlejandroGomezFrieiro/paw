@@ -97,12 +97,19 @@ fn a_span_of_the_song_is_cut_at_beat_0_of_the_subproject_and_follows_its_tempo()
 }
 
 /// The beats of Verse at 60 in a block of the song at 120 are 2 beats of
-/// the row each, and in a block of Bridge at 60 one.
+/// the row each, and in a block of Bridge at 60 one. Each row has the block
+/// that is gone from the song.
 #[test]
 fn a_block_shows_the_beats_of_its_subproject_at_the_pace_of_both_tempos() {
-    let mut project = nested();
-    own(&mut project, 20, &[(0.0, 60.0)]);
-    for (what, id, want) in [("in the song", 3, 8.0), ("in a subproject at the same tempo", 5, 4.0)] {
+    let rows = [
+        ("in the song", 2, 3, 8.0),
+        ("in a subproject at the same tempo", 2, 5, 4.0),
+        ("in a subproject at the same tempo that no block plays", 4, 5, 4.0),
+    ];
+    for (what, gone, id, want) in rows {
+        let mut project = nested();
+        own(&mut project, 20, &[(0.0, 60.0)]);
+        Arc::make_mut(&mut project.parts[0]).clips.retain(|clip| clip.id != gone);
         let clip = project.clip(id).expect("a block").clone();
         let pace = Pace::of(&project, &clip, 0.0, &[]).expect("a pace");
         assert_eq!((pace.after_start(4.0), pace.beat(want)), (want, 4.0), "{what}");

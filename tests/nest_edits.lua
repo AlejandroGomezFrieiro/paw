@@ -39,6 +39,16 @@ end
 
 local function sound(from, to) return T.wav_data(T.render({ start = from, ["end"] = to, tail = 0, bits = 16 })) end
 
+--- A device whose left side gives its tempo and whose right side its beat.
+local PLACE_LEVEL = [[
+  local dev = require("paw.dsp").device {}
+  function dev.process(b)
+    local l, r = b.tempo * 0.001, b.beat * 0.01
+    for i = 0, b.frames - 1 do b.left[i], b.right[i] = l, r end
+  end
+  return dev
+]]
+
 for _, case in ipairs(cases) do
   test("a render of a selection in a subproject is that stretch of the song: " .. case.name, function()
     local part, beat = inside(heard(case))
@@ -56,7 +66,7 @@ for _, case in ipairs(cases) do
     eq(T.wav_data({ path = path }) == want, true, ":export of the selection")
   end)
 
-  test("a region that is made and found in a subproject is at its moment of the song: " .. case.name, function()
+  test("the commands of regions in a subproject work at the moment of the song: " .. case.name, function()
     local _, beat = inside(case)
     local at = { case.at[1], paw.time.song_beat(beat + 2) }
     keys("vl:region Verse<CR>")
@@ -99,6 +109,19 @@ for _, case in ipairs(cases) do
     keys("u")
     eq(paw.time.tempo_at(beat) ~= 90, true, "u takes it back")
   end)
+
+  test("a device in a subproject sees the time of its place: " .. case.name, function()
+    local part, beat = inside(heard(case))
+    local dir = T.scratch .. "/devices"
+    os.execute("mkdir -p '" .. dir .. "'")
+    T.write_file(dir .. "/place_level.lua", PLACE_LEVEL)
+    paw.luadev.add_dir(dir)
+    paw.part(part):add_device("lua:place_level")
+    local from = case.at[1]
+    local tempo, position = T.channel_peaks(T.render({ start = from, ["end"] = from + 0.01, tail = 0, bits = 16 }))
+    near(tempo * 1000, paw.time.tempo_at(beat), 0.05, "the tempo")
+    near(position * 100, beat, 0.05, "the beat")
+  end)
 end
 
 test(":tempo in a subproject names the place whose tempo it changed", function()
@@ -125,7 +148,7 @@ test("the points of the tempo row of a subproject leave what plays before its bl
   eq(#api.tempo_points().tempos, 1, "the song's map")
 end)
 
-test("a subproject made inside one with its own tempo takes the tempo and the bars of that one", function()
+test("a subproject made inside one with its own tempo starts with the time that plays there", function()
   inside(cases[1])
   keys(":nest.new Deep 1 6/8 tempo=own<CR>")
   local ids = api.nest_list()
@@ -133,27 +156,26 @@ test("a subproject made inside one with its own tempo takes the tempo and the ba
   eq(#api.tempo_points().signatures, 1, "the song keeps its bars")
 end)
 
-test("a block in a subproject keeps what it plays, and its length follows the tempos", function()
-  for _, row in ipairs({
-    { "at half the tempo", { { 0, 60 } }, ":tempo 30<CR>", 8, 16 },
-    { "in one that follows the song", nil, ":tempo 30<CR>", 8, 32 },
-  }) do
-    local what, tempo, change, before, after = unpack(row, 1, 5)
-    inside(heard({ nests = { { start = 16, tempo = tempo } }, at = { 16, 0 } }))
+for _, row in ipairs({
+  { "in one with its own tempo", tempo = { { 0, 60 } }, length = 16 },
+  { "in one that follows the song", length = 32 },
+}) do
+  test("a block in a subproject keeps what it plays when its tempo changes: " .. row[1], function()
+    inside(heard({ nests = { { start = 16, tempo = row.tempo } }, at = { 16, 0 } }))
     keys(":nest.new Deep 2 tempo=own<CR>")
     local block = paw.scope.blocks()[2]
-    eq(api.clip_get(block).length, before, what .. ": a new block")
+    eq(api.clip_get(block).length, 8, "a new block")
     local part = paw.scope.parts()[1]
     api.clip_add(part, { start = 0, length = 8, notes = { { pitch = 60, start = 6, length = 0.5 } } })
     paw.part(part):add_device("synth", { attack = 0.001, release = 0.01 })
-    keys(change)
-    near(api.clip_get(block).length, after, 1e-6, what .. ": the block at the new tempo")
+    keys(":tempo 30<CR>")
+    near(api.clip_get(block).length, row.length, 1e-6, "the block at the new tempo")
     local info = T.render({ start = 16, ["end"] = 64, tail = 0, bits = 16 })
-    eq(T.channel_peaks(info, 12, 12.9) > 0.01, true, what .. ": its last note, 12 s in, still sounds")
+    eq(T.channel_peaks(info, 12, 12.9) > 0.01, true, "its last note, 12 s in, still sounds")
     keys("u")
-    eq(api.clip_get(block).length, before, what .. ": u")
-  end
-end)
+    eq(api.clip_get(block).length, 8, "u")
+  end)
+end
 
 test("a sound in a subproject keeps its seconds when a tempo around it changes", function()
   local part = inside(heard({ nests = { { start = 16, tempo = { { 0, 60 } } } }, at = { 16, 0 } }))
@@ -166,31 +188,6 @@ test("a sound in a subproject keeps its seconds when a tempo around it changes",
   near(api.clip_get(clip).length, 4, 1e-6, "and at 120 bpm")
   keys("zw:tempo 60<CR>")
   near(api.clip_get(clip).length, 4, 1e-6, "the tempo of the song is not its tempo")
-end)
-
-test("a device in a subproject sees the tempo and the beat of its place", function()
-  local dir = T.scratch .. "/devices"
-  os.execute("mkdir -p '" .. dir .. "'")
-  T.write_file(
-    dir .. "/place_level.lua",
-    [[
-    local dev = require("paw.dsp").device {}
-    function dev.process(b)
-      local l, r = b.tempo * 0.001, b.beat * 0.01
-      for i = 0, b.frames - 1 do b.left[i], b.right[i] = l, r end
-    end
-    return dev
-  ]]
-  )
-  paw.luadev.add_dir(dir)
-  for _, case in ipairs(cases) do
-    local part, beat = inside(heard(case))
-    paw.part(part):add_device("lua:place_level")
-    local from = case.at[1]
-    local tempo, position = T.channel_peaks(T.render({ start = from, ["end"] = from + 0.01, tail = 0, bits = 16 }))
-    near(tempo * 1000, paw.time.tempo_at(beat), 0.05, case.name .. ": the tempo")
-    near(position * 100, beat, 0.05, case.name .. ": the beat")
-  end
 end)
 
 test("a bounce of bars in a subproject plays as the bars did", function()

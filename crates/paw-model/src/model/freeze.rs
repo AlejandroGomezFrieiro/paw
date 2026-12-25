@@ -303,7 +303,7 @@ pub fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader, subprojects:
     for part in project.parts.iter_mut() {
         // A VCA carries no sound, and muting it would mute its members.
         let sounds = heard.contains(&part.id()) || part.nest.is_some_and(|nest| within.contains(&nest));
-        let mute = !sounds && !way.passing.contains(&part.id()) && !is_vca(part);
+        let mute = !sounds && !is_vca(part);
         if part.solo() || (mute && !part.is_muted()) {
             let t = Arc::make_mut(part);
             t.set_solo(false);
