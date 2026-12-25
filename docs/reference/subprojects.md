@@ -152,7 +152,8 @@ beats of the subproject that holds it, and it follows the tempo of both.
 A block inside a subproject changes its length with the tempo when that
 subproject plays in one place, or has its own tempo. When the subproject
 follows the song and plays in more than one place, the block keeps its
-length in beats, because one length cannot be right in all the places.
+length in beats. The tempo can be different in each place, and then one
+length cannot be right in all of them.
 
 What a change of the tempo then does:
 
@@ -163,7 +164,9 @@ What a change of the tempo then does:
   faster than the first one, the end of its sound is lost. In a slower
   one, it plays more of its file.
 - When the tempo goes back to what it was, each length and each sound is
-  as it was.
+  as it was. A length can differ if you added or removed a place of the
+  subproject in between, or used `:nest.time`. To get the lengths of
+  before, undo the edits with `u`.
 - A place whose block is muted counts too.
 
 A new block and a new audio clip are as long as the place that needs the
