@@ -3,10 +3,10 @@ id: TASK-1028
 title: >-
   Time in a subproject: takes, renders, tempo edits and the length of a nested
   block use the time of the subproject
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-24T07:42:00Z'
-updated_date: '2026-12-24T10:13:00Z'
+updated_date: '2026-12-25T01:28:00Z'
 labels:
   - agent:builder
 milestone: m-25

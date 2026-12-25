@@ -1,9 +1,10 @@
 ---
 id: TASK-1034
 title: A take that :recover adds from its file goes onto the part that recorded it
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-24T19:57:00Z'
+updated_date: '2026-12-25T04:20:00Z'
 labels:
   - agent:worker
 milestone: m-25
