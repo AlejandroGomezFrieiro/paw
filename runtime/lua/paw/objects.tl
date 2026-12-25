@@ -111,6 +111,7 @@ local record ClipInput
   length: number
   kind: types.ClipKind
   file: string
+  lane: integer
   offset: number
   gain: number
   fade_in: number

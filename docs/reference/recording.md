@@ -311,8 +311,19 @@ moves each take earlier by the sum of these delays:
   uses. A copy that an older version of paw wrote is such a case.
 - If the `media` directory holds takes that no clip uses and that paw
   wrote after the last save, paw says so when the project opens.
-  `:recover` lists them so that you can add them on the part that recorded
-  them, and it works even after you move the project folder.
+  `:recover` lists them so that you can add them, and it works even after
+  you move the project folder.
+- The name of a take file comes from the name of the part, as in
+  `Lead-Vox-take1.wav` for the part `Lead Vox`, and it has the name of the
+  lane too when the lane is not `Audio`, as in `Drums-Overhead-take1.wav`.
+  When you add a take with `:recover`, paw puts it on the part and lane
+  whose names give that file name. If two or more parts give it, paw puts
+  the take on the first one and the message names all of them. If no part
+  gives it, for example because you renamed or removed the part after the
+  take, paw puts the take on a new part and says so.
+- A take file doesn't record where the take began, so `:recover` puts it at
+  the start of the song, or at the start of the subproject for a part in a
+  subproject. One `u` takes back the import.
 - If paw cannot write a file (the disk is full), recording stops. paw
   keeps what it wrote as a clip, and a message names the part, the file
   and the reason.
@@ -338,7 +349,7 @@ moves each take earlier by the sum of these delays:
 | --- | --- |
 | `:import take.mp3` | Import a sound file. With no name, it shows a list of files. |
 | `:clip.import` | Put a file on the part at the cursor. |
-| `paw.import_audio(path, { part = ..., start = ... })` | Import in Lua. It returns the clip, the number of cue points it made into marks, the number it left out, and the limit. |
+| `paw.import_audio(path, { part = ..., lane = ..., start = ... })` | Import in Lua. It returns the clip, the number of cue points it made into marks, the number it left out, and the limit. |
 | a file name on the command line | Open the file where a project would open. |
 
 A WAV can hold cue points, which other programs write as markers. paw

@@ -637,21 +637,44 @@ local function exiting()
 end
 events.on(events.exit, exiting)
 
---- Import an orphaned take. It goes on the part that it was recorded for,
---- if a part has the name that it starts with. If not, it goes on a new
---- part. It goes at the start of the song.
-function M.import_take(file: string): objects.Clip
-  local name = file:match("([^/]+)%-take%d+[%-%d]*%.wav$")
-  local part: objects.Part
-  for _, t in ipairs(paw.parts()) do
-    if name and t.name:gsub("[^%w%-_]", "_") == name then
-      part = t
-    end
+--- What the message of an import says of the part that got the take.
+--- `owners` are the parts that the file name can be from, and `made` is the
+--- name of the part that got it when there is none.
+local function taken_by(owners: {types.TakeOwner}, made: string): string
+  local first = owners[1]
+  if not first then
+    return string.format("on the new part “%s”, because no part now gives this file name", made)
   end
-  local clip = paw.import_audio(file, {start = 0, part = part and part.id})
+  local on = first.lane_label and string.format("on lane “%s”", first.lane_label)
+    or string.format("on part “%s”", first.name)
+  if #owners == 1 then
+    return on
+  end
+  local names: {string} = {}
+  for i, owner in ipairs(owners) do
+    names[i] = string.format("“%s”", owner.lane_label or owner.name)
+  end
+  return string.format(
+    "%s, the first of %d parts that give this file name (%s)", on, #owners, table.concat(names, ", ")
+  )
+end
+
+--- Import an orphaned take. It goes on the part that recorded it: the
+--- kernel tells which parts give a file that name. It goes on a new part
+--- when none does, and on the first when more than one does. A take file
+--- does not hold the beat where it began, so it goes at beat 0.
+function M.import_take(file: string): objects.Clip
+  local name = file:match("([^/]+)$")
+  local owners = api.project_take_owners(name)
+  local owner = owners[1]
+  local clip = paw.import_audio(file, {start = 0, part = owner and owner.part, lane = owner and owner.lane})
   paw.notify(
     string.format(
-      "imported the take %s: %.1f beats on part “%s”", file:match("([^/]+)$"), clip.length, clip:part().name
+      "imported the take %s: %.1f beats %s. It is at the start of the %s, because paw does not know where it began",
+      name,
+      clip.length,
+      taken_by(owners, clip:part().name),
+      owner and owner.nested and "subproject" or "song"
     )
   )
   return clip

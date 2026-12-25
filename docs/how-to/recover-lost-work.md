@@ -36,7 +36,10 @@ next time, type `:set autosave 10` before you record. If `paw.opt.autosave` is
 0, paw keeps no copy of the notes.
 
 If a take is not on its part after a crash, type `:recover` and select
-the take. paw then puts it on the part that recorded it.
+the take. paw puts it on the part that recorded it, at the start of the
+song, so move the clip to where you played it. If you renamed or removed
+the part after the take, paw puts the take on a new part, and the message
+tells you (see [Files](../reference/recording.md#files)).
 
 In the graphical window, select File → Recover unsaved work….
 

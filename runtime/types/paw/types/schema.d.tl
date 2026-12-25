@@ -6816,6 +6816,20 @@ local record schema
     rendered: TakeProvenance
   end
 
+  --- A part that can have recorded a take file.
+  record TakeOwner
+    --- The audio lane that the file name tells. Nil when it tells only the
+    --- name of a part with no lane for sound.
+    lane: integer
+    --- `Part/Lane`, when the file name has the name of the lane.
+    lane_label: string
+    --- The name of the part.
+    name: string
+    --- The part is inside a subproject.
+    nested: boolean
+    part: integer
+  end
+
   --- How a producer made a derived take.
   record TakeProvenance
     --- The clips whose content the producer read, in order.
@@ -7991,6 +8005,7 @@ local record schema
     type TakeContent = TakeContent
     type TakeData = TakeData
     type TakeEntry = TakeEntry
+    type TakeOwner = TakeOwner
     type TakeProvenance = TakeProvenance
     type TakesData = TakesData
     type TakesToCopy = TakesToCopy

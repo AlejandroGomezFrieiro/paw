@@ -6,6 +6,7 @@ local type Part = ObjectsModule.Part
 local type Clip = ObjectsModule.Clip
 local record ImportOptions
   part: number | string
+  lane: integer
   start: number
 end
 local record OpenOptions

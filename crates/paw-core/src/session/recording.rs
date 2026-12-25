@@ -35,6 +35,7 @@ use crate::model::{LaneId, LostSound, Notes};
 use crate::model::takes::{ClipTake, ClipTakes};
 
 mod log;
+mod names;
 mod record;
 mod take;
 
@@ -49,6 +50,7 @@ use record::{Behind, Pass, Played, RecordedFile};
 use take::{Take, TakeFile, TakeStart};
 pub(in crate::session) use record::TakeRecord;
 pub(super) use take::Recorder;
+pub(crate) use names::{TakeOwner, take_owners};
 pub(crate) use take::{TakeClip, TakeFaults};
 
 /// What the open takes have for a safety copy
@@ -197,8 +199,8 @@ impl Session {
             let started = std::fs::create_dir_all(&dir)
                 .with_context(|| format!("creating {}", dir.display()))
                 .and_then(|()| {
-                    let stem = if lane.name == "Audio" { part.name.clone() } else { lane.label(part).replace('/', "-") };
-                    let file = self.files_watch.own().new_wav(&dir, &format!("{}-take{number}", super::folder::file_name(&stem)));
+                    let stem = names::take_stem(part, lane);
+                    let file = self.files_watch.own().new_wav(&dir, &format!("{stem}-take{number}"));
                     // Two seconds of room for the writer to fall behind by.
                     let (mut capture, input) = audio_capture(first, channels, sample_rate as usize * 2);
                     let faults = faults.filter(|faults| faults.part == part.id());
