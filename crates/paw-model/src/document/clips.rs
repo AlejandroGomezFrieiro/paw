@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 
 use super::Document;
 use super::values::{Change as _, check_controls, check_fade, check_fade_curve, finite, patch, sorted};
-use crate::model::nest::Pace;
+use crate::model::nest::{Pace, Place};
 use crate::model::kinds::{ClipFamily, KindId, Version};
 use crate::model::{
     Clip, ClipContent, Control, CustomContent, Id, KindData, LaneId, TakeId, MediaRef, NestPlay, Note, Notes,
@@ -254,7 +254,11 @@ impl Document {
                 let gain = finite("clip gain", opts.gain)?.clamp(-120.0, 24.0);
                 // Its whole file from where it starts, in time.
                 let seconds = (sound_seconds(&file)? - opts.offset).max(0.0) * opts.stretch.unwrap_or(1.0);
-                let natural = tempo.beat(tempo.seconds(opts.start) + seconds) - opts.start;
+                let natural = Place::all(&self.project, part)
+                    .iter()
+                    .map(|place| place.beat_after(opts.start, seconds) - opts.start)
+                    .reduce(f64::max)
+                    .unwrap_or_else(|| tempo.beat(tempo.seconds(opts.start) + seconds) - opts.start);
                 let name = file.file_stem().map(|s| s.to_string_lossy().into_owned());
                 let content = ClipContent::Audio {
                     file,
@@ -326,10 +330,14 @@ impl Document {
             .with_context(|| format!("no part {part}"))?
             .nest;
         self.project.check_place(nest, host)?;
-        // The block lasts the seconds of its subproject in its place.
+        // The block lasts the seconds of its subproject in each of its places.
         let (name, end) = (held.name.clone(), held.length);
         let block = Clip { start: opts.start, ..Clip::new(0, content.clone()) };
-        let length = Pace::on(&self.project, part, &block, 0.0, &[]).map_or(end - opts.offset, |pace| pace.after_start(end));
+        let length = Pace::all(&self.project, part, &block)
+            .iter()
+            .map(|pace| pace.after_start(end))
+            .reduce(f64::max)
+            .unwrap_or(end - opts.offset);
         Ok((content, length.max(1e-3), name))
     }
     pub fn clip_remove(&mut self, id: Id) -> Result<()> {

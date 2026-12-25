@@ -261,9 +261,9 @@ pub enum Subprojects<'a> {
     /// beside the file of a frozen part.
     Silent,
     /// The subprojects that the parts play sound as they are. Parts inside a
-    /// subproject reach the song through the blocks of `way` alone, which
+    /// subproject reach the song through the blocks of `paths` alone, which
     /// pass the sound on unchanged.
-    Sound { way: &'a [Id] },
+    Sound { paths: &'a [Vec<Id>] },
 }
 
 /// Turn a copy of the project into the sound of `ids` alone: each part
@@ -291,12 +291,12 @@ pub fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader, subprojects:
     for id in &outer {
         heard.extend(&fed[id]);
     }
-    let (within, way) = match subprojects {
+    let (within, paths) = match subprojects {
         Subprojects::Silent => Default::default(),
-        Subprojects::Sound { way } => (nests_within(project, &heard), way),
+        Subprojects::Sound { paths } => (nests_within(project, &heard), paths),
     };
-    let way = Way::new(project, way.to_vec(), way.len());
-    if !way.path.is_empty() {
+    let way = Way::to_parts(project, paths);
+    if !way.blocks.is_empty() {
         way.cut(project, &heard);
     }
     let is_vca = |t: &Part| t.role() == Some(Role::Vca);
@@ -344,43 +344,59 @@ fn nests_within(project: &Project, parts: &HashSet<Id>) -> HashSet<NestId> {
     within
 }
 
-/// The way of a sound from inside subprojects to the song: the blocks of a
-/// path, with the rows and masters that it goes through.
+/// The way of a sound from inside subprojects to the song: the blocks of
+/// one or more paths, with the rows and masters that it goes through.
 struct Way {
-    path: Vec<Id>,
+    blocks: HashSet<Id>,
     /// The places that the sound goes through: the song (None) and the
-    /// subprojects of the first blocks of the path.
+    /// subprojects on the paths.
     places: HashSet<Option<NestId>>,
-    /// Every subproject that the path places.
+    /// Every subproject that a path places.
     placed: HashSet<NestId>,
     /// The row of each block, and the master of each subproject of `places`.
     passing: HashSet<Id>,
 }
 
 impl Way {
-    /// The way along `path`, whose sound starts in the subproject of its
-    /// block number `depth`, counted from 1 (0 for the song).
-    fn new(project: &Project, path: Vec<Id>, depth: usize) -> Self {
+    /// The way of parts of the subprojects that the last blocks of `paths`
+    /// play.
+    fn to_parts(project: &Project, paths: &[Vec<Id>]) -> Self {
+        Self::along(project, paths, |_| true)
+    }
+
+    /// The way of the last block of `path`, whose sound starts on its row.
+    fn to_block(project: &Project, path: Vec<Id>) -> Self {
+        let own = path.last().copied();
+        Self::along(project, &[path], |id| Some(id) != own)
+    }
+
+    /// The way along `paths`. The sound goes through the subproject of each
+    /// block that `crosses` names.
+    fn along(project: &Project, paths: &[Vec<Id>], crosses: impl Fn(Id) -> bool) -> Self {
+        let blocks: HashSet<Id> = paths.iter().flatten().copied().collect();
         let mut places = HashSet::from([None]);
         let mut placed = HashSet::new();
-        for (k, id) in path.iter().enumerate() {
-            if let Some(ClipContent::Nest { nest, .. }) = project.clip(*id).map(|c| &c.content) {
-                placed.insert(*nest);
-                if k < depth {
-                    places.insert(Some(*nest));
+        let mut passing = HashSet::new();
+        for &id in &blocks {
+            let Some((row, clip)) = block_on(project, id) else { continue };
+            passing.insert(row.id());
+            if let ClipContent::Nest { nest, .. } = clip.content {
+                placed.insert(nest);
+                if crosses(id) {
+                    places.insert(Some(nest));
                 }
             }
         }
-        let mut passing: HashSet<Id> = path.iter().filter_map(|id| project.find_clip(*id).map(|(t, _)| t)).collect();
         passing.extend(places.iter().flatten().filter_map(|n| project.nest(*n)).map(|n| n.master));
-        Self { path, places, placed, passing }
+        Self { blocks, places, placed, passing }
     }
 
     /// Mute every part of the places of the way but `heard`, and keep only
     /// the clips that the way needs: on a part that passes the sound on, its
-    /// block of the path alone; elsewhere in the places, every clip but the
-    /// blocks of parts that are not heard; and nowhere another block of a
-    /// subproject of the path, which could take the place of the path's.
+    /// blocks of the paths alone; elsewhere in the places, every clip but the
+    /// blocks of parts that are not heard; and outside the places no other
+    /// block of a subproject of a path, which could take the place of the
+    /// path's.
     fn cut(&self, project: &mut Project, heard: &HashSet<Id>) {
         let is_vca = |t: &Part| t.role() == Some(Role::Vca);
         for part in project.parts.iter_mut() {
@@ -388,8 +404,8 @@ impl Way {
             let passes = self.passing.contains(&part.id());
             let silent = on && !heard.contains(&part.id());
             let kept = |c: &Clip| match c.content {
-                _ if self.path.contains(&c.id) => true,
-                ClipContent::Nest { nest, .. } => !(silent || self.placed.contains(&nest)),
+                _ if self.blocks.contains(&c.id) => true,
+                ClipContent::Nest { nest, .. } => !silent && (on || !self.placed.contains(&nest)),
                 _ => !passes,
             };
             // A VCA carries no sound, and muting it would mute its members.
@@ -536,8 +552,7 @@ pub fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Result<()
         let name = project.part(row).map_or(String::new(), |t| t.name.clone());
         bail!("this block plays its notes through the devices of {name}: freeze {name} instead");
     }
-    let depth = path.len() - 1;
-    let way = Way::new(project, path, depth);
+    let way = Way::to_block(project, path);
     way.cut(project, &HashSet::new());
     way.pass_on(project, Some(clip));
     Ok(())
@@ -670,7 +685,7 @@ mod tests {
     #[test]
     fn parts_alone_in_a_subproject_sound_through_the_blocks_of_their_way() {
         let mut p = blocks();
-        parts_alone(&mut p, &[12], Fader::In, Subprojects::Sound { way: &[101] }).unwrap();
+        parts_alone(&mut p, &[12], Fader::In, Subprojects::Sound { paths: &[vec![101]] }).unwrap();
         let row = p.part(1).unwrap();
         let ids: Vec<Id> = row.clips.iter().map(|c| c.id).collect();
         assert_eq!((row.is_muted(), row.volume(), ids), (false, 0.0, vec![101]), "the row passes the block on");
@@ -680,9 +695,25 @@ mod tests {
     }
 
     #[test]
+    fn parts_alone_sound_through_every_path_that_is_given() {
+        let mut p = blocks();
+        parts_alone(&mut p, &[12], Fader::In, Subprojects::Sound { paths: &[vec![100], vec![104]] }).unwrap();
+        let left = |row: Id| p.part(row).unwrap().clips.iter().map(|c| c.id).collect::<Vec<Id>>();
+        assert_eq!((left(1), left(4)), (vec![100], vec![104]));
+    }
+
+    #[test]
+    fn a_part_that_is_heard_keeps_its_own_block_of_a_subproject_on_a_path() {
+        let mut p = blocks();
+        parts_alone(&mut p, &[4, 12], Fader::In, Subprojects::Sound { paths: &[vec![100]] }).unwrap();
+        let ids: Vec<Id> = p.part(4).unwrap().clips.iter().map(|c| c.id).collect();
+        assert_eq!(ids, vec![103, 104]);
+    }
+
+    #[test]
     fn a_return_row_alone_plays_the_parts_of_its_subprojects() {
         let mut p = blocks();
-        parts_alone(&mut p, &[1], Fader::In, Subprojects::Sound { way: &[] }).unwrap();
+        parts_alone(&mut p, &[1], Fader::In, Subprojects::Sound { paths: &[] }).unwrap();
         assert!(!p.part(12).unwrap().is_muted(), "Keys, inside the block of the row");
         assert!(p.part(4).unwrap().is_muted(), "the rest is silent");
     }

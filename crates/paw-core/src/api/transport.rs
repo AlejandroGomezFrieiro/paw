@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::model::Id;
+use crate::model::nest::Place;
 use crate::session::{PreviewView, TakeClip, TransportPatch, TransportView};
 
 use super::midi::live_velocity;
@@ -137,6 +138,15 @@ functions! {
     /// that plays there, or else of the nearest one. While a take records,
     /// the blocks of the take win. Empty for a part of the song.
     fn part_path(_, sh, part: Id, beat: f64) -> Vec<Id> { Ok(sh.session.borrow().place_of(part, beat).path) }
+    /// The blocks that play the most of a part of a subproject from its beat
+    /// `from` to its beat `to`, from the song inwards: a render of these beats
+    /// through them has all that one place can play. Of blocks that play as
+    /// much, those of `through` win, and then the first. Empty for a part of
+    /// the song, and for a part that no block plays.
+    fn part_fullest_path(_, sh, part: Id, from: f64, to: f64, through: Vec<Id>) -> Vec<Id> {
+        let session = sh.session.borrow();
+        Ok(Place::fullest(&session.doc.project, part, from, to, &through).map_or_else(Vec::new, |place| place.path))
+    }
     /// Record on the armed parts.
     fn transport_record(_, sh) -> () { sh.session.borrow_mut().record().lua() }
     /// Make the next take go wrong on one part, as a disk that falls behind

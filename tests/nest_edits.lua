@@ -209,3 +209,131 @@ test("a bounce of bars in a subproject plays as the bars did", function()
   end
   eq(silent, {}, "each note of the bars before, in and after the bounce sounds")
 end)
+
+--- Put the subproject that the block `block` plays in the song again, at
+--- the beat `start`.
+local function again(block, start, length)
+  local clip = api.clip_get(block)
+  local id = api.clip_add(clip.part, { nest = clip.nest, start = start })
+  api.clip_set(id, "length", length)
+  paw.flush()
+  return id
+end
+
+--- The beats from `from` to `to` of the song at which nothing sounds.
+local function silent_beats(from, to)
+  local info, silent = T.render({ start = from, ["end"] = to, tail = 0, bits = 16 }), {}
+  for beat = 0, to - from - 1 do
+    local at = paw.time.to_seconds(from + beat) - paw.time.to_seconds(from)
+    if T.channel_peaks(info, at + 0.02, at + 0.2) < 0.01 then silent[#silent + 1] = from + beat end
+  end
+  return silent
+end
+
+for _, row in ipairs({
+  {
+    "a block",
+    nests = { { start = 0 }, { start = 0, tempo = { { 0, 60 } } } },
+    add = function(part, blocks)
+      melody(part)
+      api.clip_set(blocks[2], "length", 16)
+      return blocks[2]
+    end,
+  },
+  {
+    "an audio clip",
+    nests = { { start = 0 } },
+    add = function(part)
+      local file = T.scratch .. "/eight-seconds.wav"
+      T.tone("tone", 16, "A3")
+      paw.render(file, { start = 0, ["end"] = 16, tail = 0 })
+      api.part_remove(paw.part("tone").id)
+      return api.clip_add(part, { file = file, start = 0 })
+    end,
+  },
+}) do
+  test("a tempo in the first place of a subproject leaves the sound of the second: " .. row[1], function()
+    local blocks, part = song({ engine = true, song = { { 32, 120 } }, nests = row.nests })
+    local clip = row.add(part, blocks)
+    again(blocks[1], 64, 32)
+    paw.cursor.set_beat(0)
+    local before, length = sound(64, 80), api.clip_get(clip).length
+    near(length, 16, 1e-6, "eight seconds at 120 bpm")
+    keys(":tempo 60<CR>")
+    eq(paw.time.tempo_at(0), 60, "the first place")
+    eq(paw.time.tempo_at(64), 120, "the second place")
+    eq(sound(64, 80) == before, true, "the second place, sample for sample")
+    keys("u")
+    eq(paw.time.tempo_at(0), 120, "u takes the tempo back")
+    eq(api.clip_get(clip).length, length, "and the length")
+  end)
+end
+
+test("a bounce in the shorter place of a subproject sounds to the end of the longer one", function()
+  local blocks, part = song({ engine = true, nests = { { start = 0 } } })
+  local block = blocks[1]
+  melody(part)
+  api.clip_set(block, "length", 8)
+  again(block, 64, 32)
+  eq(silent_beats(64, 96), {}, "each note before the bounce")
+  paw.cursor.set_beat(0)
+  keys("znn:bounce<CR>")
+  T.settle()
+  eq(api.part_get(part).mute, true, "the bounce is made")
+  eq(silent_beats(64, 96), {}, "each note after the bounce")
+end)
+
+test("an export of the parts of a subproject has each place where it plays", function()
+  local blocks, part = song({ engine = true, nests = { { start = 16 } } })
+  local block = blocks[1]
+  melody(part)
+  api.clip_set(block, "length", 8)
+  again(block, 32, 8)
+  local want = sound(0, 40)
+  paw.cursor.set_beat(34)
+  keys("znn")
+  local path = T.scratch .. "/Inner 1.wav"
+  os.remove(path)
+  keys(":export " .. T.scratch .. "/{part}.wav each=part tap=post in=song bits=16 tail=0<CR>")
+  T.settle()
+  eq(T.wav_data({ path = path }) == want, true, "sample for sample as the song plays it")
+end)
+
+test("a part of a subproject rendered with its return row sounds once, through the devices of the row", function()
+  local blocks, part = song({ engine = true, nests = { { start = 0 } } })
+  melody(part)
+  local row = api.clip_get(blocks[1]).part
+  api.part_set(row, { volume = -6 })
+  paw.flush()
+  local want = sound(0, 8)
+  local got = T.render({ parts = { row, part }, tap = "post", start = 0, ["end"] = 8, tail = 0, bits = 16 })
+  eq(T.wav_data(got) == want, true, "sample for sample as the song plays it")
+end)
+
+for _, row in ipairs({
+  {
+    "a block",
+    add = function(part)
+      local nest =
+        api.nest_add({ name = "Deep", length = 16, tempo = { mode = "own", points = { { beat = 0, bpm = 60 } } } })
+      return api.clip_add(part, { nest = nest, start = 0 })
+    end,
+    length = 64,
+  },
+  {
+    "an audio clip",
+    add = function(part)
+      local file = T.scratch .. "/four-seconds.wav"
+      T.tone("tone", 8, "A3")
+      paw.render(file, { start = 0, ["end"] = 8, tail = 0 })
+      return api.clip_add(part, { file = file, start = 0 })
+    end,
+    length = 16,
+  },
+}) do
+  test("what is new in a subproject lasts to its end in the faster place too: " .. row[1], function()
+    local blocks, part = song({ engine = true, song = { { 64, 240 } }, nests = { { start = 0 } } })
+    again(blocks[1], 64, 64)
+    near(api.clip_get(row.add(part)).length, row.length, 1e-6, "its length at 240 bpm")
+  end)
+end

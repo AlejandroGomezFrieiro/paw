@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use paw_types::TempoMap;
+use paw_types::tempo::EPS;
 use serde::{Deserialize, Serialize};
 
 use super::{MAX_DEPTH, NestId, Timing};
@@ -47,12 +48,25 @@ impl Pace {
     /// not have yet. In a subproject that no block plays, the block has the
     /// tempo of that subproject from its beat 0.
     pub fn on(project: &Project, row: Id, clip: &Clip, at: f64, through: &[Id]) -> Option<Self> {
+        Self::in_place(project, row, clip, &Place::of(project, row, at, through))
+    }
+
+    /// The pace of the block `clip` of the part `row` in each place of that
+    /// part, or the one of [`Pace::on`] when no block plays the part.
+    pub(crate) fn all(project: &Project, row: Id, clip: &Clip) -> Vec<Self> {
+        let places = Place::all(project, row);
+        if places.is_empty() {
+            return Self::on(project, row, clip, 0.0, &[]).into_iter().collect();
+        }
+        places.iter().filter_map(|place| Self::in_place(project, row, clip, place)).collect()
+    }
+
+    fn in_place(project: &Project, row: Id, clip: &Clip, place: &Place) -> Option<Self> {
         let ClipContent::Nest { nest, offset, .. } = clip.content else { return None };
-        let place = Place::of(project, row, at, through);
         let host = project.part(row).and_then(|part| part.nest).and_then(|nest| project.nest(nest));
         let outer = match host {
             Some(host) if place.path.is_empty() => host.timing(project.tempo_map(), None, 0.0, 0.0),
-            _ => place.timing,
+            _ => place.timing.clone(),
         };
         let inner = project.nest(nest)?.timing(project.tempo_map(), Some(&outer), clip.start, offset);
         Some(Self { outer, inner, start: clip.start, offset })
@@ -120,6 +134,30 @@ impl Place {
             .unwrap_or_else(song)
     }
 
+    /// Every place of the part `row`, one for each path of blocks that plays
+    /// it: none when no block does, and one with no blocks for a part of the
+    /// song.
+    pub fn all(project: &Project, row: Id) -> Vec<Self> {
+        match project.part(row).and_then(|part| part.nest) {
+            None => vec![Self::song(project.tempo_map().clone())],
+            Some(nest) => paths_to(project, nest, row, MAX_DEPTH).iter().filter_map(|path| Self::along(project, path)).collect(),
+        }
+    }
+
+    /// The place that plays the most of the part `row` from its beat `from`
+    /// to its beat `to`. Of places that play as much, the one that agrees
+    /// most with `through` wins, and of these the first in the song. None
+    /// when no block plays the part.
+    pub fn fullest(project: &Project, row: Id, from: f64, to: f64, through: &[Id]) -> Option<Self> {
+        let played = |place: &Self| (place.beat(place.to).min(to) - place.beat(place.from).max(from)).max(0.0);
+        let places = Self::all(project, row);
+        let most = places.iter().map(played).fold(0.0, f64::max);
+        places
+            .into_iter()
+            .filter(|place| played(place) >= most - EPS)
+            .min_by(|a, b| b.shared(through).cmp(&a.shared(through)).then(a.from.total_cmp(&b.from)))
+    }
+
     /// The place of the part `row` in the block that plays it at the beat
     /// `at` of the song, or in the next block that will. Of the blocks that
     /// play it there, the one that agrees most with `through` wins. None
@@ -165,6 +203,16 @@ impl Place {
     /// The beat of the song at which the beat `beat` of the part plays.
     pub fn song_beat(&self, beat: f64) -> f64 {
         self.timing.song_beat(beat)
+    }
+
+    /// The seconds from the beat `from` to the beat `to` of the part.
+    pub(crate) fn seconds_between(&self, from: f64, to: f64) -> f64 {
+        self.song.seconds_between(self.song_beat(from), self.song_beat(to))
+    }
+
+    /// The beat of the part `seconds` after its beat `from`.
+    pub(crate) fn beat_after(&self, from: f64, seconds: f64) -> f64 {
+        self.beat(self.song.beat(self.song.seconds(self.song_beat(from)) + seconds))
     }
 
     /// The tempo that the part plays at, at the beat `beat` of the song.

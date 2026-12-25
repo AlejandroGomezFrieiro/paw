@@ -3,7 +3,7 @@ use serde_json::json;
 
 use super::*;
 use crate::model::nest::fixtures::{add_nest, nest_clip, song};
-use crate::model::{NestTempo, TempoChange};
+use crate::model::{NestTempo, Timebase, TempoChange};
 
 fn own(project: &mut Project, nest: u64, points: &[(f64, f64)]) {
     let points = points.iter().map(|&(beat, bpm)| TempoChange { beat, bpm, ramp: false }).collect();
@@ -189,5 +189,114 @@ fn an_audio_clip_in_a_subproject_keeps_its_seconds_after_a_change_of_a_tempo() {
         let clip = project.clip(6).expect("the audio clip");
         let far = (clip.start - want[0]).abs().max((clip.length - want[1]).abs());
         assert!(far < 1e-9, "{what}: {} beats at {}", clip.length, clip.start);
+    }
+}
+
+fn song_with(project: &mut Project, points: &[(f64, f64)]) {
+    let points: Vec<TempoPoint> = points.iter().map(|&(beat, bpm)| TempoPoint { beat, bpm, ramp: false }).collect();
+    project.retime(TempoMap::new(&points, &[SigPoint { beat: 0.0, num: 4, den: 4 }]));
+}
+
+/// [`nested`] with Bridge in a second block, 7, at 192. The block 5 in it
+/// plays Verse, which is 16 beats long at 60, whole in both.
+fn bridge_twice() -> Project {
+    let mut project = nested();
+    block(&mut project, 0, 7, 20, 192.0);
+    own(&mut project, 10, &[(0.0, 60.0)]);
+    Arc::make_mut(project.nests.get_mut(&NestId(10)).expect("Verse")).length = 16.0;
+    project
+}
+
+/// The tempos of a song: the beat and the bpm of each.
+type Tempos = &'static [(f64, f64)];
+
+const FIRST_AT_60: Tempos = &[(0.0, 60.0), (180.0, 120.0)];
+const SECOND_AT_60: Tempos = &[(0.0, 120.0), (180.0, 60.0)];
+const SECOND_AT_240: Tempos = &[(0.0, 120.0), (180.0, 240.0)];
+const ALL_AT_120: Tempos = &[(0.0, 120.0)];
+
+/// Each row is what it is, the length of the block 5 before, the tempos
+/// that the song gets one after the other, and the length after them. At
+/// 120 the block needs 32 beats for all of Verse.
+#[test]
+fn a_block_in_two_places_is_as_long_as_the_place_that_needs_the_most_beats() {
+    let rows: [(&str, f64, &[Tempos], f64); 7] = [
+        ("the first place is slower", 32.0, &[FIRST_AT_60], 32.0),
+        ("the second place is slower", 32.0, &[SECOND_AT_60], 32.0),
+        ("the second place is faster", 32.0, &[SECOND_AT_240], 64.0),
+        ("both are slower", 32.0, &[&[(0.0, 60.0)]], 16.0),
+        ("slower and back, five times", 32.0, &[FIRST_AT_60, ALL_AT_120].repeat(5), 32.0),
+        ("a block that stops in the middle of Verse", 16.0, &[FIRST_AT_60], 16.0),
+        ("a block with silence after Verse", 48.0, &[FIRST_AT_60, ALL_AT_120], 48.0),
+    ];
+    for (what, length, songs, want) in rows {
+        let mut project = bridge_twice();
+        project.clip_mut(5).expect("the block").length = length;
+        for points in songs {
+            song_with(&mut project, points);
+        }
+        assert_eq!(project.clip(5).expect("the block").length, want, "{what}");
+    }
+}
+
+/// The notes of Verse go on after its end, to its beat 24, and the block
+/// plays them.
+#[test]
+fn a_block_in_two_places_keeps_the_clips_after_the_end_of_its_subproject() {
+    let mut project = bridge_twice();
+    song_with(&mut project, FIRST_AT_60);
+    let keys = project.parts.iter_mut().find(|part| part.id() == 12).expect("Keys");
+    let notes = ClipContent::Midi { notes: Default::default(), controls: Default::default() };
+    Arc::make_mut(keys).clips.push(Arc::new(Clip { length: 24.0, ..Clip::new(8, notes) }));
+    song_with(&mut project, ALL_AT_120);
+    assert_eq!(project.clip(5).expect("the block").length, 48.0);
+}
+
+/// An audio clip of 8 beats, 4 seconds at 120, at beat 4 of Bridge, with
+/// a fade of its last 2 beats. Each row is what it is, the tempo that the
+/// song gets, and the length and the fade after it.
+#[test]
+fn an_audio_clip_in_two_places_is_as_long_as_the_place_that_needs_the_most_beats() {
+    let rows = [
+        ("the first place is slower", FIRST_AT_60, [8.0, 2.0]),
+        ("the second place is slower", SECOND_AT_60, [8.0, 2.0]),
+        ("the second place is faster", SECOND_AT_240, [16.0, 4.0]),
+        ("both are slower", &[(0.0, 60.0)], [4.0, 1.0]),
+    ];
+    for (what, points, want) in rows {
+        let mut project = bridge_twice();
+        let sound = ClipContent::Audio { file: "a.wav".into(), offset: 0.0, gain: Default::default(), edits: Default::default() };
+        let row = project.parts.iter_mut().find(|part| part.id() == 22).expect("Keys of Bridge");
+        let clip = Clip { start: 4.0, length: 8.0, fade_out: 2.0, timebase: Some(Timebase::Beats), ..Clip::new(6, sound) };
+        Arc::make_mut(row).clips.push(Arc::new(clip));
+        song_with(&mut project, points);
+        let clip = project.clip(6).expect("the audio clip");
+        let far = (clip.length - want[0]).abs().max((clip.fade_out - want[1]).abs());
+        assert!(far < 1e-9, "{what}: {} beats, fade {}", clip.length, clip.fade_out);
+    }
+}
+
+/// The block 2 of Verse plays its beats 0 to 4, and the block 3 its beats
+/// 2 to 16. Each row is the beats that a render needs, the blocks that
+/// were entered, and the block that plays the most of them.
+#[test]
+fn the_fullest_place_of_a_part_plays_the_most_of_the_beats() {
+    let mut project = bridge_twice();
+    Arc::make_mut(&mut project.parts[0]).clips.retain(|clip| [2, 3].contains(&clip.id));
+    project.clip_mut(2).expect("a block").length = 8.0;
+    let later = project.clip_mut(3).expect("a block");
+    later.length = 28.0;
+    let ClipContent::Nest { offset, .. } = &mut later.content else { panic!("a block") };
+    *offset = 2.0;
+    let rows: [(&str, f64, f64, &[Id], Id); 5] = [
+        ("all of it", 0.0, 16.0, &[], 3),
+        ("all of it, from the short block", 0.0, 16.0, &[2], 3),
+        ("the start, which only the first plays", 0.0, 4.0, &[3], 2),
+        ("beats of both", 2.0, 4.0, &[], 2),
+        ("beats of both, from the second", 2.0, 4.0, &[3], 3),
+    ];
+    for (what, from, to, through, want) in rows {
+        let place = Place::fullest(&project, 12, from, to, through).expect("a place");
+        assert_eq!(place.path, [want], "{what}");
     }
 }

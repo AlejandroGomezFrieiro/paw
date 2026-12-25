@@ -405,9 +405,13 @@ The limits page lists what paw does not do, and the known limits of what it does
   - `:freeze` on a part inside a subproject makes the part silent, and a
     frozen return row adds no sound of its subproject to its file. Freeze
     the block instead. `:bounce` works on both.
-  - When the first block of an outer subproject moves to a place with
-    another tempo, the blocks inside with their own tempo keep the length
-    that they had.
+  - `:bounce` on a part of a subproject that plays in more than one place
+    renders the place that plays the most of the part. When one block
+    plays only the start of the subproject and another block only the
+    end, the bounce has one of the two.
+  - When a block of an outer subproject moves to a place with another
+    tempo, the blocks inside with their own tempo keep the length that
+    they had.
 - Folders:
   - The mute and solo of a folder set those of its parts. A folder has no
     arm or input monitor.

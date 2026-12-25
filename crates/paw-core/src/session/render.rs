@@ -102,9 +102,10 @@ pub(crate) struct RenderOpts {
     /// and nothing else: what freezing the block plays (see
     /// [`crate::model::freeze::block_alone`]).
     pub block: Option<Id>,
-    /// For a `block` or `parts` inside a subproject: the blocks that place it in the
-    /// song, where it has more than one place (see
-    /// [`crate::model::freeze::block_path`]).
+    /// For a `block` or `parts` inside a subproject: the blocks that place it
+    /// in the song, where it has more than one place (see
+    /// [`crate::model::freeze::block_path`]). Without them, `parts` sound in
+    /// each of their places, and a `block` in its first one.
     pub through: Vec<Id>,
     /// Add dither when writing 16 or 24 bits.
     pub dither: bool,
@@ -361,8 +362,8 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
         }
         Tap::Pre | Tap::Post => {
             let fader = if tap == Tap::Pre { Fader::Out } else { Fader::In };
-            let way = way(project, &parts, opts);
-            crate::model::freeze::parts_alone(project, &parts, fader, Subprojects::Sound { way: &way })?;
+            let paths = paths_of(project, &parts, opts);
+            crate::model::freeze::parts_alone(project, &parts, fader, Subprojects::Sound { paths: &paths })?;
         }
         Tap::Groups | Tap::Master if parts.is_empty() => {}
         // As when they are soloed.
@@ -388,14 +389,17 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
     Ok(())
 }
 
-/// The blocks that place the first part inside a subproject of `parts` in
-/// the song where the render starts. Empty when all are parts of the song.
-fn way(project: &Project, parts: &[Id], opts: &RenderOpts) -> Vec<Id> {
-    parts
-        .iter()
-        .map(|id| Place::of(project, *id, opts.start, &opts.through).path)
-        .find(|path| !path.is_empty())
-        .unwrap_or_default()
+/// The paths of blocks through which `parts` sound: every one that plays
+/// them in the song, or with `through` only the one of each part that
+/// agrees most with it. A part that sounds inside another of `parts` needs
+/// no path of its own there.
+fn paths_of(project: &Project, parts: &[Id], opts: &RenderOpts) -> Vec<Vec<Id>> {
+    let places = |id: Id| match opts.through.as_slice() {
+        [] => Place::all(project, id),
+        through => vec![Place::of(project, id, opts.start, through)],
+    };
+    let inside = |path: &[Id]| path.iter().any(|&block| project.find_clip(block).is_some_and(|(row, _)| parts.contains(&row)));
+    parts.iter().flat_map(|&id| places(id)).map(|place| place.path).filter(|path| !path.is_empty() && !inside(path)).collect()
 }
 
 /// The check that a file of `format` holds the frames of a render: a WAV
