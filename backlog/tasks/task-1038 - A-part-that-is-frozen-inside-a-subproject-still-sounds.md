@@ -1,10 +1,10 @@
 ---
 id: TASK-1038
 title: A part that is frozen inside a subproject still sounds
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-12-25T03:26:00Z'
-updated_date: '2026-12-25T06:31:00Z'
+updated_date: '2026-12-25T07:25:00Z'
 labels:
   - agent:builder
 milestone: m-25
@@ -42,4 +42,6 @@ Seen in a run by a builder (2026-12-25) on the branch of the time in a subprojec
 
 <!-- SECTION:NOTES:BEGIN -->
 Confirmed on main b84306178ca8d2 by the reviewer (2026-12-25): silent with an own tempo and without.
+
+Stopped at the owner's request (2026-12-25), unfinished and not reviewed. The work is not committed, in the worktree task-1038 (branch task-1038-freeze-in-subproject), with a copy in .orchestrator/wip/TASK-1038.patch (base 47405ee171f7b7). A draft of ADR 0285 is in .orchestrator/pending-arch. The helper said is in two test files, which the commit hook refuses.
 <!-- SECTION:NOTES:END -->
