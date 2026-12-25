@@ -3,7 +3,7 @@ use serde_json::json;
 
 use super::*;
 use crate::model::nest::fixtures::{add_nest, nest_clip, song};
-use crate::model::{NestTempo, Timebase, TempoChange};
+use crate::model::{NestTempo, TempoChange};
 
 fn own(project: &mut Project, nest: u64, points: &[(f64, f64)]) {
     let points = points.iter().map(|&(beat, bpm)| TempoChange { beat, bpm, ramp: false }).collect();
@@ -211,69 +211,43 @@ fn bridge_twice() -> Project {
 type Tempos = &'static [(f64, f64)];
 
 const FIRST_AT_60: Tempos = &[(0.0, 60.0), (180.0, 120.0)];
-const SECOND_AT_60: Tempos = &[(0.0, 120.0), (180.0, 60.0)];
 const SECOND_AT_240: Tempos = &[(0.0, 120.0), (180.0, 240.0)];
-const ALL_AT_120: Tempos = &[(0.0, 120.0)];
 
-/// Each row is what it is, the length of the block 5 before, the tempos
-/// that the song gets one after the other, and the length after them. At
-/// 120 the block needs 32 beats for all of Verse.
+/// Each row is what it is, what changes, and the length of the block 5
+/// after it, from 32 beats at 120.
 #[test]
-fn a_block_in_two_places_is_as_long_as_the_place_that_needs_the_most_beats() {
-    let rows: [(&str, f64, &[Tempos], f64); 7] = [
-        ("the first place is slower", 32.0, &[FIRST_AT_60], 32.0),
-        ("the second place is slower", 32.0, &[SECOND_AT_60], 32.0),
-        ("the second place is faster", 32.0, &[SECOND_AT_240], 64.0),
-        ("both are slower", 32.0, &[&[(0.0, 60.0)]], 16.0),
-        ("slower and back, five times", 32.0, &[FIRST_AT_60, ALL_AT_120].repeat(5), 32.0),
-        ("a block that stops in the middle of Verse", 16.0, &[FIRST_AT_60], 16.0),
-        ("a block with silence after Verse", 48.0, &[FIRST_AT_60, ALL_AT_120], 48.0),
+fn a_block_in_two_places_follows_a_tempo_only_when_both_have_the_same_one() {
+    let rows: [(&str, Change, f64); 7] = [
+        ("the first place is slower", |p| song_with(p, FIRST_AT_60), 32.0),
+        ("the second place is faster", |p| song_with(p, SECOND_AT_240), 32.0),
+        ("both are slower", |p| song_with(p, &[(0.0, 60.0)]), 16.0),
+        ("both are slower, with a point that changes nothing", |p| song_with(p, &[(0.0, 60.0), (180.0, 60.0)]), 16.0),
+        ("from two tempos to one", |p| [FIRST_AT_60, &[(0.0, 60.0)]].iter().for_each(|to| song_with(p, to)), 32.0),
+        ("the second place is muted, and the first is slower", |p| {
+            p.clip_mut(7).expect("a block").muted = true;
+            song_with(p, FIRST_AT_60);
+        }, 32.0),
+        ("Bridge has its own tempo, whatever the song has", |p| {
+            nest_at(p, 20, 120.0);
+            song_with(p, FIRST_AT_60);
+            nest_at(p, 20, 60.0);
+        }, 16.0),
     ];
-    for (what, length, songs, want) in rows {
+    for (what, change, want) in rows {
         let mut project = bridge_twice();
-        project.clip_mut(5).expect("the block").length = length;
-        for points in songs {
-            song_with(&mut project, points);
-        }
+        change(&mut project);
         assert_eq!(project.clip(5).expect("the block").length, want, "{what}");
     }
 }
 
-/// The notes of Verse go on after its end, to its beat 24, and the block
-/// plays them.
+/// The song goes in a ramp from 120 to 60, which it has at the second place.
 #[test]
-fn a_block_in_two_places_keeps_the_clips_after_the_end_of_its_subproject() {
+fn a_ramp_over_one_place_gives_the_places_different_tempos() {
     let mut project = bridge_twice();
-    song_with(&mut project, FIRST_AT_60);
-    let keys = project.parts.iter_mut().find(|part| part.id() == 12).expect("Keys");
-    let notes = ClipContent::Midi { notes: Default::default(), controls: Default::default() };
-    Arc::make_mut(keys).clips.push(Arc::new(Clip { length: 24.0, ..Clip::new(8, notes) }));
-    song_with(&mut project, ALL_AT_120);
-    assert_eq!(project.clip(5).expect("the block").length, 48.0);
-}
-
-/// An audio clip of 8 beats, 4 seconds at 120, at beat 4 of Bridge, with
-/// a fade of its last 2 beats. Each row is what it is, the tempo that the
-/// song gets, and the length and the fade after it.
-#[test]
-fn an_audio_clip_in_two_places_is_as_long_as_the_place_that_needs_the_most_beats() {
-    let rows = [
-        ("the first place is slower", FIRST_AT_60, [8.0, 2.0]),
-        ("the second place is slower", SECOND_AT_60, [8.0, 2.0]),
-        ("the second place is faster", SECOND_AT_240, [16.0, 4.0]),
-        ("both are slower", &[(0.0, 60.0)], [4.0, 1.0]),
-    ];
-    for (what, points, want) in rows {
-        let mut project = bridge_twice();
-        let sound = ClipContent::Audio { file: "a.wav".into(), offset: 0.0, gain: Default::default(), edits: Default::default() };
-        let row = project.parts.iter_mut().find(|part| part.id() == 22).expect("Keys of Bridge");
-        let clip = Clip { start: 4.0, length: 8.0, fade_out: 2.0, timebase: Some(Timebase::Beats), ..Clip::new(6, sound) };
-        Arc::make_mut(row).clips.push(Arc::new(clip));
-        song_with(&mut project, points);
-        let clip = project.clip(6).expect("the audio clip");
-        let far = (clip.length - want[0]).abs().max((clip.fade_out - want[1]).abs());
-        assert!(far < 1e-9, "{what}: {} beats, fade {}", clip.length, clip.fade_out);
-    }
+    let point = |beat, bpm, ramp| TempoPoint { beat, bpm, ramp };
+    let points = [point(0.0, 120.0, true), point(180.0, 60.0, false)];
+    project.retime(TempoMap::new(&points, &[SigPoint { beat: 0.0, num: 4, den: 4 }]));
+    assert_eq!(project.clip(5).expect("the block").length, 32.0);
 }
 
 /// The block 2 of Verse plays its beats 0 to 4, and the block 3 its beats

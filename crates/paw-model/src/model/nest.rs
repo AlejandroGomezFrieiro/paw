@@ -404,10 +404,10 @@ impl Project {
     /// Keep what each block plays as a tempo changes from that of `was`,
     /// the project before: a block keeps its start on its beat and the
     /// beats of its nest, and its length in its place follows them. A
-    /// block inside a nest that plays in more places gets the longest of
-    /// their lengths, so that no place loses sound. It then plays more of
-    /// its nest in the other places, but the next change does not make it
-    /// longer to keep silence after the end of the nest.
+    /// block inside a nest whose places have different tempos, before the
+    /// change or after it, keeps its length in beats: no one length plays the
+    /// same in each of them. So a change and the change back give each length
+    /// back.
     pub(crate) fn fit_blocks(&mut self, was: &Project) {
         let mut lengths = Vec::new();
         for (row, part) in self.parts.iter().enumerate() {
@@ -417,7 +417,12 @@ impl Project {
                 if !timed(self) && !timed(was) {
                     continue;
                 }
-                let Some(length) = self.fitted(was, part.id(), clip, nest) else { continue };
+                if [was, &*self].iter().any(|p| !Place::one_tempo(p, part.id())) {
+                    continue;
+                }
+                let pace = |p: &Project| Pace::all(p, part.id(), clip).into_iter().next();
+                let (Some(before), Some(after)) = (pace(was), pace(self)) else { continue };
+                let length = after.after_start(before.beat(clip.length));
                 if (length - clip.length).abs() > EPS {
                     lengths.push((row, at, length));
                 }
@@ -426,25 +431,6 @@ impl Project {
         for (row, at, length) in lengths {
             Arc::make_mut(&mut Arc::make_mut(&mut self.parts[row]).clips[at]).length = length;
         }
-    }
-
-    /// The length that the block `clip` of nest `nest` on the part `row`
-    /// needs to play in each place what it played there in `was`, up to the
-    /// end of the nest or, when it is later, to the last beat that all of the
-    /// places played.
-    fn fitted(&self, was: &Project, row: Id, clip: &Clip, nest: NestId) -> Option<f64> {
-        let ends: Vec<f64> = Pace::all(was, row, clip).iter().map(|pace| pace.beat(clip.length)).collect();
-        let shared = ends.iter().copied().reduce(f64::min)?;
-        let kept = shared.max(was.nest_sound_end(nest));
-        let paces = Pace::all(self, row, clip);
-        paces.iter().zip(&ends).map(|(pace, end)| pace.after_start(end.min(kept))).reduce(f64::max)
-    }
-
-    /// The beat where nest `id` ends: its length, or the end of its last
-    /// clip after it.
-    fn nest_sound_end(&self, id: NestId) -> f64 {
-        let length = self.nest(id).map_or(0.0, |nest| nest.length);
-        self.nest_parts(id).flat_map(|part| part.clips.iter()).map(|clip| clip.start + clip.length).fold(length, f64::max)
     }
 
     /// The nests the song plays: those its clips place, and those their

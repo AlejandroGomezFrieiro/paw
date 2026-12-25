@@ -8,7 +8,6 @@ use paw_types::{SigPoint, TempoMap, TempoPoint};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::nest::Place;
 use super::{
     ById, ByKey, Clip, ClipContent, Control, DeviceInst, Factor, Id, Lane, Markings, Nest, NestId, Notes, NotesDef,
     Part, RackDef, Timebase, changed_clips, is_default, linked, name_notes, nest, sections,
@@ -560,9 +559,7 @@ impl Project {
     /// of its nest ([`Project::fit_blocks`]). An audio clip moves as its
     /// timebase says, in the tempo of its place ([`Project::clip_map`]): it
     /// keeps its length (and fades) in seconds, and its start in seconds or
-    /// in beats. Where its part plays in more places, it keeps its seconds
-    /// in each of them ([`Project::cover_places`]). MIDI clips and automation
-    /// stay on their beats.
+    /// in beats. MIDI clips and automation stay on their beats.
     pub(crate) fn keep_times(&mut self, was: &Project) {
         self.fit_blocks(was);
         let places: BTreeSet<Option<NestId>> = self.all_parts().map(|t| t.nest).collect();
@@ -571,45 +568,6 @@ impl Project {
             if !old.tempos().eq(map.tempos()) {
                 self.retime_audio(place, &old, &map);
             }
-        }
-        self.cover_places(was);
-    }
-
-    /// Make the audio clips inside nests as long as the place that needs the
-    /// most beats for the seconds that they played there in `was`: that
-    /// place gives the end and its fade. Another place then plays more of
-    /// the file. A stretched clip stays on its beats.
-    fn cover_places(&mut self, was: &Project) {
-        let mut longer = Vec::new();
-        for part in self.parts.iter().filter(|part| part.nest.is_some()) {
-            let sounds = |clip: &&Arc<Clip>| {
-                matches!(clip.content, ClipContent::Audio { .. }) && clip.timebase != Some(Timebase::Stretch)
-            };
-            if part.clips.iter().find(sounds).is_none() {
-                continue;
-            }
-            let places: Vec<_> = Place::all(was, part.id()).into_iter().zip(Place::all(self, part.id())).collect();
-            if places.len() < 2 {
-                continue;
-            }
-            for clip in part.clips.iter().filter(sounds) {
-                let Some(before) = was.clip(clip.id) else { continue };
-                let old_end = before.start + before.length;
-                let ends = places.iter().map(|(old, now)| {
-                    let end = now.beat_after(clip.start, old.seconds_between(before.start, old_end));
-                    let fade = old.seconds_between(old_end - before.fade_out, old_end);
-                    (end - clip.start, end - now.beat_after(end, -fade))
-                });
-                if let Some((length, fade_out)) = ends.max_by(|a, b| a.0.total_cmp(&b.0))
-                    && length > clip.length + paw_types::tempo::EPS
-                {
-                    longer.push((clip.id, length, fade_out));
-                }
-            }
-        }
-        for (id, length, fade_out) in longer {
-            let clip = self.clip_mut(id).expect("a clip of the project");
-            (clip.length, clip.fade_out) = (length, fade_out);
         }
     }
 

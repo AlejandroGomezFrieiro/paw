@@ -395,7 +395,7 @@ pub(super) fn select_render_parts(project: &mut Project, opts: &RenderOpts) -> R
 /// no path of its own there.
 fn paths_of(project: &Project, parts: &[Id], opts: &RenderOpts) -> Vec<Vec<Id>> {
     let places = |id: Id| match opts.through.as_slice() {
-        [] => Place::all(project, id),
+        [] => Place::sounding(project, id),
         through => vec![Place::of(project, id, opts.start, through)],
     };
     let inside = |path: &[Id]| path.iter().any(|&block| project.find_clip(block).is_some_and(|(row, _)| parts.contains(&row)));

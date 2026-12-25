@@ -150,12 +150,20 @@ only when the tempo of the subproject changes.
 A block can also be inside another subproject. Its length is then in
 beats of the subproject that holds it, and it follows the tempo of both.
 When the outer subproject plays in more than one place, those places can
-have different tempos. The block is then as long as the place that needs
-the most beats, so that a change of a tempo in one place takes no sound
-away in another. In the other places, the block plays further into its
-subproject than before. An audio clip in such a subproject does the same:
-it can play more of its file in the other places, and then silence after
-the end of the file.
+have different tempos, and one length cannot be right in all of them:
+
+- A change of the tempo changes the length of the block only when all the
+  places have the same tempo before and after the change, over the whole
+  subproject and after its end. In all other cases the block keeps its
+  length in beats. In a place that is now faster, the block then stops
+  before it did, and the end of its sound is lost there. In a slower place,
+  it plays further into its subproject.
+- An audio clip in the outer subproject keeps its seconds in the first
+  place. In another place that is faster than the first, the end of its
+  sound is lost. In a slower one, it plays more of its file.
+- A place whose block is muted counts too.
+- A new block and a new audio clip are as long as the place that needs the
+  most beats, so they play to their end in each place.
 
 Inside a subproject with its own tempo, the ruler counts its own bars at
 its own tempo, and the status line still gives the bar of the song in

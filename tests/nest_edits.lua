@@ -220,6 +220,12 @@ local function again(block, start, length)
   return id
 end
 
+--- A new subproject of 16 beats with its own tempo, 60 bpm.
+local function deep()
+  local tempo = { mode = "own", points = { { beat = 0, bpm = 60 } } }
+  return api.nest_add({ name = "Deep", length = 16, tempo = tempo })
+end
+
 --- The beats from `from` to `to` of the song at which nothing sounds.
 local function silent_beats(from, to)
   local info, silent = T.render({ start = from, ["end"] = to, tail = 0, bits = 16 }), {}
@@ -230,44 +236,79 @@ local function silent_beats(from, to)
   return silent
 end
 
+test("a tempo in the first place of a subproject leaves a nested block, and the sound of the second place", function()
+  local nested = { { start = 0 }, { start = 0, tempo = { { 0, 60 } } } }
+  local blocks, part = song({ engine = true, song = { { 32, 120 } }, nests = nested })
+  melody(part)
+  api.clip_set(blocks[2], "length", 16)
+  again(blocks[1], 64, 32)
+  paw.cursor.set_beat(0)
+  local before = sound(64, 80)
+  keys(":tempo 60<CR>")
+  eq({ paw.time.tempo_at(0), paw.time.tempo_at(64) }, { 60, 120 }, "the tempo of each place")
+  eq(api.clip_get(blocks[2]).length, 16, "the block")
+  eq(sound(64, 80) == before, true, "the second place, sample for sample")
+  keys("u")
+  eq(paw.time.tempo_at(0), 120, "u")
+end)
+
+--- Drag the first change of the tempo lane from 120 bpm down to 100 and
+--- back, two bpm at a time.
+local function drag_tempo()
+  local function to(bpm)
+    paw.frontend.act.tempo_point_move(0, 0, paw.tempolane.fraction(bpm))
+    near(paw.time.tempo_at(0), bpm, 1e-6, "the drag")
+  end
+  paw.tempolane.show(true)
+  for bpm = 118, 100, -2 do
+    to(bpm)
+  end
+  for bpm = 102, 120, 2 do
+    to(bpm)
+  end
+  paw.tempolane.show(false)
+end
+
 for _, row in ipairs({
-  {
-    "a block",
-    nests = { { start = 0 }, { start = 0, tempo = { { 0, 60 } } } },
-    add = function(part, blocks)
-      melody(part)
-      api.clip_set(blocks[2], "length", 16)
-      return blocks[2]
-    end,
-  },
-  {
-    "an audio clip",
-    nests = { { start = 0 } },
-    add = function(part)
-      local file = T.scratch .. "/eight-seconds.wav"
+  { ":tempo 60 and :tempo 120, five times", edit = function() keys((":tempo 60<CR>:tempo 120<CR>"):rep(5)) end },
+  { ":tempo 121 and :tempo 120, twenty times", edit = function() keys((":tempo 121<CR>:tempo 120<CR>"):rep(20)) end },
+  { "a drag of the tempo lane", edit = drag_tempo },
+}) do
+  for places = 2, 3 do
+    test(("clips in a subproject in %d places keep their lengths over %s"):format(places, row[1]), function()
+      local blocks, part = song({ engine = true, song = { { 32, 120 } }, nests = { { start = 0 } } })
+      local file = T.scratch .. "/four-beats.wav"
       T.tone("tone", 16, "A3")
       paw.render(file, { start = 0, ["end"] = 16, tail = 0 })
-      api.part_remove(paw.part("tone").id)
-      return api.clip_add(part, { file = file, start = 0 })
-    end,
-  },
-}) do
-  test("a tempo in the first place of a subproject leaves the sound of the second: " .. row[1], function()
-    local blocks, part = song({ engine = true, song = { { 32, 120 } }, nests = row.nests })
-    local clip = row.add(part, blocks)
-    again(blocks[1], 64, 32)
-    paw.cursor.set_beat(0)
-    local before, length = sound(64, 80), api.clip_get(clip).length
-    near(length, 16, 1e-6, "eight seconds at 120 bpm")
-    keys(":tempo 60<CR>")
-    eq(paw.time.tempo_at(0), 60, "the first place")
-    eq(paw.time.tempo_at(64), 120, "the second place")
-    eq(sound(64, 80) == before, true, "the second place, sample for sample")
-    keys("u")
-    eq(paw.time.tempo_at(0), 120, "u takes the tempo back")
-    eq(api.clip_get(clip).length, length, "and the length")
-  end)
+      local clips = {
+        api.clip_add(part, { file = file, start = 0, length = 4 }),
+        api.clip_add(part, { file = file, start = 4, length = 4 }),
+        api.clip_add(part, { nest = deep(), start = 8, length = 5 }),
+      }
+      for place = 2, places do
+        again(blocks[1], 64 * (place - 1), 32)
+      end
+      paw.cursor.set_beat(0)
+      row.edit()
+      near(paw.time.tempo_at(0), 120, 1e-6, "the tempo is back")
+      for i, length in ipairs({ 4, 4, 5 }) do
+        near(api.clip_get(clips[i]).length, length, 1e-6, "clip " .. i)
+      end
+    end)
+  end
 end
+
+test("a block that is pasted in a subproject keeps its length", function()
+  local part = inside({ nests = { { start = 16 } }, at = { 16, 0 } })
+  api.clip_add(part, { nest = deep(), start = 0, length = 5 })
+  paw.flush()
+  keys("yicp")
+  local lengths = {}
+  for i, clip in ipairs(api.clip_list(part)) do
+    lengths[i] = clip.length
+  end
+  eq(lengths, { 5, 5 })
+end)
 
 test("a bounce in the shorter place of a subproject sounds to the end of the longer one", function()
   local blocks, part = song({ engine = true, nests = { { start = 0 } } })
