@@ -269,10 +269,22 @@ local function drag_tempo()
   paw.tempolane.show(false)
 end
 
+local function slow_each_place()
+  for _ = 1, 5 do
+    for _, beat in ipairs({ 0, 32 }) do
+      paw.cursor.set_beat(beat)
+      keys(":tempo 60 here<CR>")
+      eq(paw.time.tempo_at(beat), 60, "the tempo from beat " .. beat)
+    end
+    paw.tempolane.set_points({ { beat = 0, bpm = 120 }, { beat = 32, bpm = 120 } })
+  end
+end
+
 for _, row in ipairs({
   { ":tempo 60 and :tempo 120, five times", edit = function() keys((":tempo 60<CR>:tempo 120<CR>"):rep(5)) end },
   { ":tempo 121 and :tempo 120, twenty times", edit = function() keys((":tempo 121<CR>:tempo 120<CR>"):rep(20)) end },
   { "a drag of the tempo lane", edit = drag_tempo },
+  { "one place after the other to 60, and all back, five times", edit = slow_each_place },
 }) do
   for places = 2, 3 do
     test(("clips in a subproject in %d places keep their lengths over %s"):format(places, row[1]), function()

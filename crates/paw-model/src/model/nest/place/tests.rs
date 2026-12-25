@@ -213,19 +213,22 @@ type Tempos = &'static [(f64, f64)];
 const FIRST_AT_60: Tempos = &[(0.0, 60.0), (180.0, 120.0)];
 const SECOND_AT_240: Tempos = &[(0.0, 120.0), (180.0, 240.0)];
 
+const ALL_AT_60: Tempos = &[(0.0, 60.0)];
+
 /// Each row is what it is, what changes, and the length of the block 5
 /// after it, from 32 beats at 120.
 #[test]
-fn a_block_in_two_places_follows_a_tempo_only_when_both_have_the_same_one() {
-    let rows: [(&str, Change, f64); 7] = [
+fn a_block_in_a_subproject_with_two_places_follows_only_the_tempo_of_that_subproject() {
+    let rows: [(&str, Change, f64); 6] = [
         ("the first place is slower", |p| song_with(p, FIRST_AT_60), 32.0),
         ("the second place is faster", |p| song_with(p, SECOND_AT_240), 32.0),
-        ("both are slower", |p| song_with(p, &[(0.0, 60.0)]), 16.0),
-        ("both are slower, with a point that changes nothing", |p| song_with(p, &[(0.0, 60.0), (180.0, 60.0)]), 16.0),
-        ("from two tempos to one", |p| [FIRST_AT_60, &[(0.0, 60.0)]].iter().for_each(|to| song_with(p, to)), 32.0),
-        ("the second place is muted, and the first is slower", |p| {
+        ("both are slower", |p| song_with(p, ALL_AT_60), 32.0),
+        ("one place after the other, and both back", |p| {
+            [FIRST_AT_60, ALL_AT_60, &[(0.0, 120.0)]].iter().for_each(|to| song_with(p, to));
+        }, 32.0),
+        ("the second place is muted, and both are slower", |p| {
             p.clip_mut(7).expect("a block").muted = true;
-            song_with(p, FIRST_AT_60);
+            song_with(p, ALL_AT_60);
         }, 32.0),
         ("Bridge has its own tempo, whatever the song has", |p| {
             nest_at(p, 20, 120.0);
@@ -238,16 +241,6 @@ fn a_block_in_two_places_follows_a_tempo_only_when_both_have_the_same_one() {
         change(&mut project);
         assert_eq!(project.clip(5).expect("the block").length, want, "{what}");
     }
-}
-
-/// The song goes in a ramp from 120 to 60, which it has at the second place.
-#[test]
-fn a_ramp_over_one_place_gives_the_places_different_tempos() {
-    let mut project = bridge_twice();
-    let point = |beat, bpm, ramp| TempoPoint { beat, bpm, ramp };
-    let points = [point(0.0, 120.0, true), point(180.0, 60.0, false)];
-    project.retime(TempoMap::new(&points, &[SigPoint { beat: 0.0, num: 4, den: 4 }]));
-    assert_eq!(project.clip(5).expect("the block").length, 32.0);
 }
 
 /// The block 2 of Verse plays its beats 0 to 4, and the block 3 its beats

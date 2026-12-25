@@ -404,10 +404,9 @@ impl Project {
     /// Keep what each block plays as a tempo changes from that of `was`,
     /// the project before: a block keeps its start on its beat and the
     /// beats of its nest, and its length in its place follows them. A
-    /// block inside a nest whose places have different tempos, before the
-    /// change or after it, keeps its length in beats: no one length plays the
-    /// same in each of them. So a change and the change back give each length
-    /// back.
+    /// block inside a nest that follows the tempo in more than one place keeps
+    /// its length in beats: no one length plays the same in each place. So
+    /// the lengths depend on the tempos alone, and not on the way to them.
     pub(crate) fn fit_blocks(&mut self, was: &Project) {
         let mut lengths = Vec::new();
         for (row, part) in self.parts.iter().enumerate() {
@@ -417,7 +416,7 @@ impl Project {
                 if !timed(self) && !timed(was) {
                     continue;
                 }
-                if [was, &*self].iter().any(|p| !Place::one_tempo(p, part.id())) {
+                if ![was, &*self].iter().all(|p| p.has_one_pace(part)) {
                     continue;
                 }
                 let pace = |p: &Project| Pace::all(p, part.id(), clip).into_iter().next();
@@ -431,6 +430,13 @@ impl Project {
         for (row, at, length) in lengths {
             Arc::make_mut(&mut Arc::make_mut(&mut self.parts[row]).clips[at]).length = length;
         }
+    }
+
+    /// Whether the blocks on `row` play at one pace whatever the tempo of the
+    /// song is: `row` has one place, or its nest has its own tempo.
+    fn has_one_pace(&self, row: &Part) -> bool {
+        let own = row.nest.and_then(|nest| self.nest(nest)).is_some_and(|nest| nest.has_own_tempo());
+        own || Place::all(self, row.id()).len() <= 1
     }
 
     /// The nests the song plays: those its clips place, and those their

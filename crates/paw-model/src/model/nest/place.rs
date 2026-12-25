@@ -5,11 +5,10 @@
 
 use std::sync::Arc;
 
+use paw_types::TempoMap;
 use paw_types::tempo::EPS;
-use paw_types::{TempoMap, TempoPoint};
 use serde::{Deserialize, Serialize};
 
-use super::time::song_tempos_from;
 use super::{MAX_DEPTH, NestId, Timing};
 use crate::model::{Clip, ClipContent, Id, NestPlay, Project};
 
@@ -155,29 +154,6 @@ impl Place {
         }
     }
 
-    /// Whether the part `row` has the same tempo at each of its beats in all
-    /// of its places.
-    pub(crate) fn one_tempo(project: &Project, row: Id) -> bool {
-        let places = Self::all(project, row);
-        let Some((first, others)) = places.split_first() else { return true };
-        let tempos = first.tempos();
-        others.iter().all(|place| same_tempos(&tempos, &place.tempos()))
-    }
-
-    /// The tempos of the part from its beat 0 on, with no change that changes
-    /// nothing.
-    fn tempos(&self) -> Vec<TempoPoint> {
-        let mut points = match &self.timing {
-            Timing::Shift(_) => song_tempos_from(&self.song, self.song_beat(0.0)),
-            Timing::Warp(warp) => song_tempos_from(&warp.nest, warp.shift),
-        };
-        for i in 0..points.len() {
-            points[i].ramp &= points.get(i + 1).is_some_and(|next| (next.bpm - points[i].bpm).abs() > EPS);
-        }
-        points.dedup_by(|next, kept| !kept.ramp && !next.ramp && (next.bpm - kept.bpm).abs() <= EPS);
-        points
-    }
-
     /// The place that plays the most of the part `row` from its beat `from`
     /// to its beat `to`. Of places that play as much, the one that agrees
     /// most with `through` wins, and of these the first in the song. None
@@ -275,11 +251,6 @@ fn plays(clip: &Clip, nest: NestId, row: Option<Id>) -> bool {
 /// Whether the block `clip` plays now.
 fn sounds(clip: &Clip) -> bool {
     !clip.muted
-}
-
-fn same_tempos(a: &[TempoPoint], b: &[TempoPoint]) -> bool {
-    let near = |a: f64, b: f64| (a - b).abs() <= EPS;
-    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| near(a.beat, b.beat) && near(a.bpm, b.bpm))
 }
 
 /// The blocks from the song down to each block that plays the part `row`
