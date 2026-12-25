@@ -1284,8 +1284,7 @@ test("a take whose name fits two parts, or none, says which part it went to and 
     paw.parts()[3].name = "Sub"
     paw.parts()[4]:remove()
     api.undo_checkpoint()
-    local two =
-      "on part “Lead Vox”, the first of 2 parts that give this file name (“Lead Vox”, “Lead-Vox”)."
+    local two = "on part “Lead Vox”, one of 2 parts that give this file name (“Lead Vox”, “Lead-Vox”)."
     local none = "on the new part “%s”, because no part now gives this file name."
     local rows = {
       { "Lead-Vox-take1.wav", "Lead Vox/Audio@0", two },
@@ -1316,12 +1315,20 @@ test("of parts or lanes with one file name, the message says which got the take"
       end
       T.add_clip_lane("Duo", "audio", "Mic 1", { armed = true, input = "1" })
       T.add_clip_lane("Duo", "audio", "Mic-1", { armed = true, input = "2" })
+      local nest = api.nest_add({ name = "Ballad", length = 32 })
+      for _, name in ipairs({ "one", "two" }) do
+        api.part_add({ name = name, nest = nest })
+      end
+      armed(paw.part(api.part_add({ name = "Pad", nest = nest })))
+      api.clip_add(paw.add_part({ name = "row" }).id, { nest = nest, start = 32 })
     end)
-    local pads =
-      "“Pad” (part 3), the first of 2 parts that give this file name (“Pad” (part 3), “Pad” (part 4))."
-    local mics = "“Duo/Mic 1”, the first of 2 lanes that give this file name (“Duo/Mic 1”, “Duo/Mic-1”)."
+    local keys =
+      "“Keys” (part 2), one of 2 parts that give this file name (“Keys” (part 2), “Keys” (part 1))."
+    local pads = "“Pad” (part 3), one of 3 parts that give this file name "
+      .. "(“Pad” (part 3), “Pad” (part 4), “Pad” (part 3 of the subproject Ballad))."
+    local mics = "“Duo/Mic 1”, one of 2 lanes that give this file name (“Duo/Mic 1”, “Duo/Mic-1”)."
     local rows = {
-      { "Keys-take1.wav", 2, "on part “Keys”. It is" },
+      { "Keys-take1.wav", 2, "on part " .. keys },
       { "Pad-take1.wav", 3, "on part " .. pads },
       { "Duo-Mic-1-take1.wav", 5, "on lane " .. mics },
     }

@@ -64,47 +64,50 @@ pub(crate) struct TakeOwner {
     pub(crate) name: String,
     /// `Part/Lane`, when the file name has the name of the lane.
     pub(crate) lane_label: Option<String>,
-    /// The part is inside a subproject.
-    pub(crate) nested: bool,
+    /// The name of the subproject that the part is inside. Nil for a part
+    /// of the song.
+    pub(crate) subproject: Option<String>,
     /// The place of the part among the parts of the song, or of its
     /// subproject, from 1, as `:t3` counts.
     pub(crate) number: usize,
 }
 
-/// Who can have recorded `file`, in the order of the project: each audio
-/// lane whose takes get files with that name. When no lane does, each part
-/// whose name gives the name.
+/// Who can have recorded `file`: each audio lane whose takes get files
+/// with that name, then each other part whose name gives the name. Each
+/// group is in the order of the project. A master is never one.
 pub(crate) fn take_owners(project: &Project, file: &str) -> Vec<TakeOwner> {
     let Some(stem) = stem_in(file) else { return Vec::new() };
-    let owner = |part: &Part, lane: Option<&ClipLane>| TakeOwner {
+    let owner = |part: &Part, number: usize, lane: Option<&ClipLane>| TakeOwner {
         part: part.id(),
         lane: lane.map(|lane| lane.id),
         name: part.name.clone(),
         lane_label: lane.filter(|lane| lane.name != PLAIN_LANE).map(|lane| lane.label(part)),
-        nested: part.nest.is_some(),
-        number: 1 + project.parts.iter().filter(|other| other.nest == part.nest).take_while(|other| other.id() != part.id()).count(),
+        subproject: part.nest.and_then(|nest| project.nests.get(&nest)).map(|nest| nest.name.clone()),
+        number,
     };
     let mut by_lane = Vec::new();
     let mut by_name = Vec::new();
     for part in project.parts.iter().filter(|part| check_clip_part(project, part.id()).is_ok()) {
+        let Some(at) = project.place_parts(part.nest).position(|other| other.id() == part.id()) else { continue };
         let before = by_lane.len();
         let lanes = part.recording_lanes().filter(|lane| lane.records() == Some(Records::Audio));
         by_lane.extend(
-            lanes.filter(|lane| take_stem(part, lane) == stem || whole_stem(part, lane) == stem).map(|lane| owner(part, Some(lane))),
+            lanes.filter(|lane| take_stem(part, lane) == stem || whole_stem(part, lane) == stem).map(|lane| owner(part, at + 1, Some(lane))),
         );
         let whole = file_name(&part.name);
         if by_lane.len() == before && (whole == stem || cut(whole, LONGEST) == stem) {
-            by_name.push(owner(part, None));
+            by_name.push(owner(part, at + 1, None));
         }
     }
-    if by_lane.is_empty() { by_name } else { by_lane }
+    by_lane.append(&mut by_name);
+    by_lane
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::TakeId;
-    use crate::session::{Document, PartOpts};
+    use crate::session::{Document, NestOpts, PartOpts};
 
     /// A project with a part for each of `parts`: its name, then the name
     /// of each of its lanes for sound, with `|` between them.
@@ -161,7 +164,7 @@ mod tests {
             (&["Lead Vox"], "Lead-Vox-recovered.wav", &[]),
             (&["Lead Vox"], "Lead-Vox-takes.wav", &[]),
             (&["Voice"], "Lead-Vox-take1.wav", &[]),
-            (&["Keys", "Keys|Audio"], "Keys-take1.wav", &["2 Keys"]),
+            (&["Keys", "Keys|Audio"], "Keys-take1.wav", &["2 Keys", "1 Keys"]),
             (&["Keys", "Keys"], "Keys-take1.wav", &["1 Keys", "2 Keys"]),
             (&["Drums|Mic 1|Mic-1"], "Drums-Mic-1-take1.wav", &["1 Drums/Mic 1", "1 Drums/Mic-1"]),
             (&[&uncut_spec], &uncut_file, &[&uncut_owner]),
@@ -173,5 +176,17 @@ mod tests {
         for (parts, file, want) in rows {
             assert_eq!(owners(parts, file), want, "{file} with the parts {parts:?}");
         }
+    }
+
+    #[test]
+    fn a_part_of_a_subproject_has_its_number_there_and_no_master_is_an_owner() {
+        let mut doc = project(&["Intro", "Pad"]);
+        let nest = doc.nest_add(NestOpts { name: Some("Ballad".into()), ..NestOpts::default() }).unwrap();
+        doc.part_add(PartOpts { name: Some("Pad".into()), nest: Some(nest), ..PartOpts::default() }).unwrap();
+        let found: Vec<_> = take_owners(&doc.project, "Pad-take1.wav").into_iter().map(|o| (o.number, o.subproject)).collect();
+        assert_eq!(found, [(2, None), (1, Some("Ballad".to_string()))], "the number and the place of each Pad");
+        let master = doc.project.nests[&nest].master;
+        let name = doc.project.part(master).unwrap().name.clone();
+        assert_eq!(take_owners(&doc.project, &format!("{}-take1.wav", file_name(&name))), [], "the master {name}");
     }
 }

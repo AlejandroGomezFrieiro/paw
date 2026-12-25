@@ -319,9 +319,9 @@ moves each take earlier by the sum of these delays:
   When you add a take with `:recover`, paw puts it on the part and lane
   whose names give that file name. A lane that records sound comes before
   a part that only has the name. If two or more parts or lanes give the
-  file name, paw puts the take on the first one and the message names all
-  of them, with the number of a part when two have the same name. If none
-  gives it, for example because you renamed or removed the part after the
+  file name, paw puts the take on the first lane, or on the first part when
+  no lane gives it. The message names all of them, and it gives the number
+  of a part when two have the same name. If none gives it, for example because you renamed or removed the part after the
   take, paw puts the take on a new part and says so.
 - A take file doesn't record where the take began, so `:recover` puts it at
   the start of the song, or at the start of the subproject for a part in a

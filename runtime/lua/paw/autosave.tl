@@ -638,12 +638,14 @@ end
 events.on(events.exit, exiting)
 
 --- The name of a part, or `Part/Lane`, as a message has it. When another
---- part of `owners` has the same, the number of the part tells them apart.
+--- part of `owners` has the same, the number of the part tells them apart,
+--- with its subproject for a part in one.
 local function called(owner: types.TakeOwner, owners: {types.TakeOwner}): string
   local label = owner.lane_label or owner.name
   for _, other in ipairs(owners) do
     if other.part ~= owner.part and (other.lane_label or other.name) == label then
-      return string.format("“%s” (part %d)", label, owner.number)
+      local of = owner.subproject and string.format(" of the subproject %s", owner.subproject) or ""
+      return string.format("“%s” (part %d%s)", label, owner.number, of)
     end
   end
   return string.format("“%s”", label)
@@ -671,14 +673,12 @@ local function taken_by(owners: {types.TakeOwner}, made: string): string
     end
     seen[owner.part] = true
   end
-  return string.format(
-    "%s, the first of %d %s that give this file name (%s)", on, #owners, many, table.concat(names, ", ")
-  )
+  return string.format("%s, one of %d %s that give this file name (%s)", on, #owners, many, table.concat(names, ", "))
 end
 
---- Import an orphaned take. It goes where the kernel says that the name
---- of the file is from: a lane, or else a part. It goes on a new part when
---- there is none, and on the first when there is more than one. A take file
+--- Import an orphaned take. It goes to the first of those that the kernel
+--- says the name of the file is from, which is a lane when one gives the
+--- name. It goes on a new part when there is none. A take file
 --- does not hold the beat where it began, so it goes at beat 0.
 function M.import_take(file: string): objects.Clip
   local name = file:match("([^/]+)$")
@@ -691,7 +691,7 @@ function M.import_take(file: string): objects.Clip
       name,
       clip.length,
       taken_by(owners, clip:part().name),
-      owner and owner.nested and "subproject" or "song"
+      owner and owner.subproject and "subproject" or "song"
     )
   )
   return clip

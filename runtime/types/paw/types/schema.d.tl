@@ -6825,12 +6825,13 @@ local record schema
     lane_label: string
     --- The name of the part.
     name: string
-    --- The part is inside a subproject.
-    nested: boolean
     --- The place of the part among the parts of the song, or of its
     --- subproject, from 1, as `:t3` counts.
     number: integer
     part: integer
+    --- The name of the subproject that the part is inside. Nil for a part
+    --- of the song.
+    subproject: string
   end
 
   --- How a producer made a derived take.
