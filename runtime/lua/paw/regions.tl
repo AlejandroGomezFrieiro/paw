@@ -554,9 +554,21 @@ do
   )
 end
 
+--- The region that the cursor of the window is in, as `paw.regions.around`
+--- gives it: the innermost, or with `level` 2 the region around that one.
+function M.at_cursor(level?: integer): Region
+  return M.around(paw.time.song_beat(paw.cursor.beat), level)
+end
+
+--- Where a region starts and ends in the time of the window: a region has
+--- beats of the song, and a subproject counts its own.
+function M.window_span(r: Region): number, number
+  return paw.time.local_beat(r.beat), paw.time.local_beat(r.beat + r.length)
+end
+
 --- What a message says of a region: `region “Verse” at 5.1.00`.
 function M.describe(r: Region): string
-  return "region “" .. M.label(r) .. "” at " .. paw.time.format(r.beat)
+  return "region “" .. M.label(r) .. "” at " .. paw.time.format((M.window_span(r)))
 end
 
 local function names(): {string}
@@ -594,7 +606,7 @@ local function wanted(ctx: Context): Region
     end
     return r
   end
-  local r = M.around(paw.cursor.beat)
+  local r = M.at_cursor()
   if not r then
     paw.notify("no region at the cursor", "warn")
   end
@@ -605,19 +617,19 @@ local function input(opts: InputOptions, on_submit: function(text: string))
   (paw.ui.input as function(InputOptions, function(string)))(opts, on_submit)
 end
 
---- The stretch a new region covers: the time of `range` when a range came
---- before the command, else the selection, else the loop.
+--- The stretch a new region covers, in beats of the song: the time of
+--- `range` when a range came before the command, else the selection, else
+--- the loop.
 local function region_span(range?: contracts.CommandRange): number, number
   if range and range.from then
-    return range.from, range.to
+    return paw.time.song_beat(range.from), paw.time.song_beat(range.to)
   end
-  local sel = paw.selection.extent()
-  if sel and sel.c0 and sel.c1 and sel.c1 > sel.c0 then
-    return sel.c0, sel.c1
-  end
-  local t = api.transport_get()
-  if t.loop_end > t.loop_start then
-    return t.loop_start, t.loop_end
+  local ranges = (require as function(string): Render)("paw.render").ranges
+  for _, name in ipairs({"selection", "loop"}) do
+    local from, to = ranges[name]()
+    if from then
+      return from, to
+    end
   end
   paw.notify("a region is made over the selection or the loop: select a stretch of time first", "warn")
   return nil, nil
@@ -625,7 +637,8 @@ end
 
 local function add_region(from: number, to: number, name: string)
   local r = M.add(from, to - from, name)
-  paw.notify(M.describe(r) .. ", " .. util.amount(to - from, "beat"))
+  local start, finish = M.window_span(r)
+  paw.notify(M.describe(r) .. ", " .. util.amount(finish - start, "beat"))
 end
 
 command.define(
@@ -666,7 +679,7 @@ command.define(
     if ctx.args.id then
       r = M.find({id = tonumber(ctx.args.id) as integer})
     else
-      r = M.around(paw.cursor.beat)
+      r = M.at_cursor()
     end
     if not r then
       paw.notify("no region at the cursor", "warn")
@@ -794,7 +807,7 @@ local function move_region(ctx: Context, alone: boolean)
       return
     end
   else
-    r = M.around(paw.cursor.beat)
+    r = M.at_cursor()
     if not r then
       paw.notify("no region at the cursor: `region.move Chorus +8` names one", "warn")
       return
@@ -802,13 +815,14 @@ local function move_region(ctx: Context, alone: boolean)
   end
   local to = paw.cursor.beat
   if bars then
-    local bar = paw.time.bar_of(r.beat)
-    to = paw.time.bar_start(math.max(1, bar + math.tointeger(tonumber(bars)))) + (r.beat - paw.time.bar_start(bar))
+    local start = M.window_span(r)
+    local bar = paw.time.bar_of(start)
+    to = paw.time.bar_start(math.max(1, bar + math.tointeger(tonumber(bars)))) + (start - paw.time.bar_start(bar))
   elseif name == "" then
     paw.notify("say how far: `region.move +8` moves it 8 bars later", "warn")
     return
   end
-  local _, along, keys = M.move(r.id, to, alone)
+  local _, along, keys = M.move(r.id, paw.time.song_beat(to), alone)
   paw.notify(moved_text(M.find({id = r.id}), along, keys, alone))
 end
 
@@ -835,7 +849,7 @@ command.define(
 --- The next region (`dir` 1) or the one before (-1) at the level of the
 --- innermost region at the cursor; at the top level when it is in none.
 local function step_region(ctx: Context, dir: integer)
-  local beat = paw.cursor.beat
+  local beat = paw.time.song_beat(paw.cursor.beat)
   local here = M.around(beat)
   local level = here and M.depth(here.id) or 1
   local list: {Region} = {}
@@ -865,7 +879,7 @@ local function step_region(ctx: Context, dir: integer)
     paw.notify(dir > 0 and "no region after this at this level" or "no region before this at this level", "warn")
     return
   end
-  paw.cursor.set_beat(found.beat)
+  paw.cursor.set_beat((M.window_span(found)))
 end
 
 command.define(
@@ -885,7 +899,7 @@ command.define(
   function(ctx: Context): Result
     local r = wanted(ctx)
     if r then
-      paw.cursor.set_beat(r.beat)
+      paw.cursor.set_beat((M.window_span(r)))
     end
   end,
   {desc = "Go to a region by number, name or path: `region.goto Chorus 2/Verse A`", complete = names}

@@ -241,7 +241,7 @@ M.source(
             text = name,
             field = "region",
             location = {uri = A.region(r.id), selector = {time = {r.beat, r.beat}}},
-            where = paw.time.format(r.beat),
+            where = paw.time.format((paw.regions.window_span(r))),
           }
         )
       end

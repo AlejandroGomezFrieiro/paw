@@ -51,7 +51,7 @@ pub use engine::{
     Schedule, SendRt, Shared, PartRt, StripMeter, Waker, WorkClock, key_buf, out_bufs,
 };
 pub use event::{Event, EventBuf, PART_EVENTS};
-pub use local_time::{LocalTime, Place};
+pub use local_time::{LocalTime, Place, PlaceMap};
 pub use pool::Pool;
 pub use preview::Preview;
 pub use samples::{DiskStore, Samples, Sink, store_name};

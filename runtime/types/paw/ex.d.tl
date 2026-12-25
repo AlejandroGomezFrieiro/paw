@@ -68,6 +68,7 @@ local record M
   own_addresses: function(): boolean
   mark: function(state: Shown, item: Item, change: Change | boolean)
   view: function(name: string, spec: ExView)
+  selected_stretch: function(): number, number | string
   range: function(line: string): Range, string, string
   describe: function(r: Range): string
   items: function(r: Range, kind: Level): {Item}

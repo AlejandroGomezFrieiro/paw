@@ -112,10 +112,9 @@ end
 -- paw://tempo edit through them: this is the one place of the rule. The
 -- beats given to them are beats of the window's time.
 --
--- Tempo: in the song, or in a subproject that follows the song's tempo,
--- the song's map at the song's beat of each one (`paw.time.song_beat`). In
--- a subproject with its own tempo, that own map, whose beats are the
--- window's.
+-- Tempo: the map of the innermost subproject with its own tempo that the
+-- window is in, itself or one around it (`M.tempo_nest`), at the beat of
+-- that subproject. With none, the song's map at the song's beat.
 --
 -- Meter: in a subproject with its own meter, that own meter. In a
 -- subproject with its own tempo that follows the song's meter, the meter
@@ -129,6 +128,9 @@ local record EditMap
   tempos: {types.TempoPoint}
   -- The beat of this map of a beat of the window's time.
   beat: function(window_beat: number): number
+  -- Its beat where the points of the window's time (`M.points`) start: 0,
+  -- or the start of the window where the window gives no point before it.
+  start: number
   -- Replace its tempo points.
   write: function(tempos: {types.TempoPoint})
 end
@@ -154,14 +156,36 @@ local function same(beat: number): number
   return beat
 end
 
+--- The innermost subproject with its own tempo that the window is in,
+--- itself or one around it, and the blocks that lead to it from the song.
+--- Nil when the window follows the tempo of the song.
+function M.tempo_nest(): integer, {integer}
+  local blocks = paw.scope.blocks()
+  for i = #blocks, 1, -1 do
+    local nest = api.clip_get(blocks[i]).nest
+    if api.nest_get(nest).tempo.mode == "own" then
+      return nest, {table.unpack(blocks, 1, i)}
+    end
+  end
+end
+
+--- The beat, on its tick when the way through seconds left it a hair off.
+local function on_tick(beat: number): number
+  local near = timegrid.beat(timegrid.tick(beat))
+  return same_beat(near, beat) and near or beat
+end
+
 --- The map that a tempo edit changes, read now.
 local function edit_map(): EditMap
-  local own = paw.time.own()
-  if own and own.own_tempo then
-    local nest = api.clip_get(own.clip).nest
+  local nest, path = M.tempo_nest()
+  if nest then
+    local around = paw.scope.nest_time(path)
+    local beat: function(number): number = #path < #paw.scope.blocks()
+      and function(b: number): number return on_tick(around:nest_beat(paw.time.song_beat(b))) end or same
     return {
       tempos = api.nest_get(nest).tempo.points as {types.TempoPoint},
-      beat = same,
+      beat = beat,
+      start = beat(0),
       write = function(tempos: {types.TempoPoint})
         local tempo: types.NestTempo = {mode = "own", points = tempos as {types.TempoChange}}
         api.nest_set(nest, {tempo = tempo} as types.Nest)
@@ -172,8 +196,15 @@ local function edit_map(): EditMap
   return {
     tempos = map.tempos,
     beat = paw.time.song_beat,
+    start = paw.time.own() and paw.time.song_beat(0) or 0,
     write = function(tempos: {types.TempoPoint}) api.tempo_set_points(tempos, map.signatures) end,
   }
+end
+
+--- The beat of the map that a tempo edit changes at a beat of the window's
+--- time: of the subproject that `M.tempo_nest` gives, else of the song.
+function M.tempo_beat(beat: number): number
+  return edit_map().beat(beat)
 end
 
 --- The signatures of a list, without the bars that `tempo_points` adds.
@@ -365,8 +396,13 @@ function M.set_points(points: {types.TempoPoint})
   end
   local map = edit_map()
   local out: {types.TempoPoint} = {}
-  for i, p in ipairs(points) do
-    out[i] = {beat = math.max(0, map.beat(p.beat)), bpm = p.bpm, ramp = p.ramp}
+  for _, p in ipairs(map.tempos) do
+    if p.beat < map.start - 1e-6 then
+      out[#out + 1] = p
+    end
+  end
+  for _, p in ipairs(points) do
+    out[#out + 1] = {beat = math.max(0, map.beat(p.beat)), bpm = p.bpm, ramp = p.ramp}
   end
   table.sort(out, by_beat)
   if out[1].beat > 1e-9 then

@@ -26,7 +26,8 @@ The tempo and the time signature can change along the song, and the module is
 - Inside a subproject, the commands change the tempo map of the song at
   the place of the block. A subproject with a tempo of its own
   (`:nest.time own`) has a map of its own, and `:tempo` there changes
-  the subproject's tempo and leaves the song's map as it is. See
+  the subproject's tempo and leaves the song's map as it is. A subproject
+  inside such a one follows its tempo, and changes that map. See
   [Subprojects](subprojects.md#its-own-tempo-and-meter).
 
 ## Commands

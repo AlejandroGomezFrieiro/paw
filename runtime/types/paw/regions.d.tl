@@ -45,6 +45,8 @@ local record M
   remove: function(id: integer, with_inside?: boolean): boolean
   around: function(beat: number, level?: integer): Region
   parent: function(id: integer): Region
+  at_cursor: function(level?: integer): Region
+  window_span: function(r: Region): number, number
   describe: function(r: Region): string
 end
 

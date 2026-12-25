@@ -11,6 +11,8 @@ local record M
   range: function(): number, number
   fraction: function(bpm: number): number
   bpm: function(fraction: number): number
+  tempo_nest: function(): integer, {integer}
+  tempo_beat: function(beat: number): number
   points: function(): {types.TempoPoint}
   point_at: function(beat: number): types.TempoPoint, integer
   add: function(beat: number, bpm: number)

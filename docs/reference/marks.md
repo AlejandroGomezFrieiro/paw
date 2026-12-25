@@ -104,8 +104,11 @@ the project files don't change.
   `ar` takes the one that starts later.
 - Regions with no region inside them are a tree of one level.
 - `paw.regions` and the commands of regions work on the regions of the
-  song. Inside a subproject, the ruler also shows the regions of the
-  song that its block covers.
+  song. Inside a subproject, the ruler shows the regions of the song that
+  its block covers, and the commands and keys use the region at the same
+  moment of the song. `paw.regions.at_cursor()` gives the region at the
+  cursor, and `paw.regions.window_span(region)` gives where a region
+  starts and ends in the beats that the window counts.
 
 ## The lane of regions
 

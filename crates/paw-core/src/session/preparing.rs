@@ -164,7 +164,7 @@ impl Session {
     /// frame.
     fn give_starting_states(&mut self, preparation: &Preparation, live: &mut LiveDevices, msgs: &mut Vec<Msg>) {
         let slots = preparation.mirror.map().device_slots();
-        for (id, state) in &statelanes::states_at(&preparation.project, preparation.opts.start) {
+        for (id, state) in &statelanes::states_at(&preparation.project, preparation.mirror.map(), preparation.opts.start) {
             let Some(device) = live.get_mut(id) else { continue };
             match statelanes::give_all(device, state) {
                 Ok(params) => {

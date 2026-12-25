@@ -251,6 +251,17 @@ local function play_whole(list: {Sounding}): {integer}
   return ids
 end
 
+--- The blocks that place `part` in the song: those that the window was
+--- entered through when it shows the part, else those of the block of its
+--- subproject that plays first. Empty for a part of the song.
+local function blocks_of(part: types.Part): {integer}
+  if not part.nest then
+    return {}
+  end
+  local shown = paw.scope.nest()
+  return shown and shown.id == part.nest and paw.scope.blocks() or api.part_path(part.id, 0)
+end
+
 --- Render the parts of `ids` to audio, as one clip on a new part below
 --- the last of them, and mute them. The new part plays its sound where the
 --- first part sends its sound. `opts` is as for `paw.bounce.part`, and
@@ -315,14 +326,19 @@ function M.parts(ids: {integer}, opts?: Options): objects.Part
       end
     end
   end
+  local blocks = blocks_of(first)
+  local function song_beat(beat: number): number
+    return #blocks > 0 and api.nest_song_beat(blocks, beat) or beat
+  end
   local ok, err = pcall(
     render.render,
     path,
     {
       parts = ids,
       tap = tap,
-      start = start,
-      ["end"] = finish,
+      through = blocks,
+      start = song_beat(start),
+      ["end"] = song_beat(finish),
       tail = opts.tail or 2,
       bits = 32,
       missing = opts.missing,

@@ -27,7 +27,9 @@ files, MIDI files, or a project folder. For the steps, see
 `:export` writes the mix of the song to `renders/<project>.wav` in the
 folder of the project. A range before the command chooses the parts and
 the time, as it does for each command that takes a range (see
-[Ex commands](ex.md#ranges-of-time)), and the words after it choose the files:
+[Ex commands](ex.md#ranges-of-time)), and the words after it choose the files.
+Inside a subproject, the bars of the range are the bars of the subproject, and
+paw writes the stretch of the song where the window plays them:
 
 ```
 :[parts] [time] export[!] [preset] [target] [word=value ...]

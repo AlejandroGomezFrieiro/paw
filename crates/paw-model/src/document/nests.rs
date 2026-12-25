@@ -173,8 +173,9 @@ impl Document {
     }
 
     /// Change one field of a nest. A value that is as it was is no change.
-    /// A new tempo keeps the song's blocks of the nest on the beats of the
-    /// nest they play: their length in the song follows it. A mark of the
+    /// A new tempo keeps the blocks of the nest on the beats of the nest
+    /// they play: their length in their place follows it. The audio clips of
+    /// the nest keep their seconds, as those of the song do. A mark of the
     /// nest that holds a time gets its beat in the new tempo, and so does a
     /// held mark of a nest that follows the tempo of the place it plays in.
     /// A list of marks that the change gives puts each mark with a time on
@@ -184,19 +185,16 @@ impl Document {
             return Ok(());
         }
         let field: NestField = key.parse()?;
-        let was = self
-            .project
-            .nest(id)
-            .with_context(|| format!("no subproject {id}"))?
-            .clone();
-        let mut nest = (*was).clone();
+        let held = self.project.nest(id).with_context(|| format!("no subproject {id}"))?;
+        let mut nest = (**held).clone();
         field.set(&mut nest, key, value)?;
         crate::model::check_nest(&self.project, id, &nest)?;
         self.edit(|p| {
+            let before = p.clone();
             p.nests.insert(id, Arc::new(nest));
             match field {
                 NestField::Tempo => {
-                    p.fit_blocks(id, &was);
+                    p.keep_times(&before);
                     p.hold_nest_marks(|n| n.id == id || !n.has_own_tempo());
                 }
                 NestField::Marks => p.hold_nest_marks(|n| n.id == id),

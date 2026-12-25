@@ -558,6 +558,8 @@ end
 M.before = events.event("render.before")
 M.finished = events.event("render.finished")
 
+--- The stretches of time that a render takes by name, in beats of the
+--- song. `paw.ex` adds `selection`, and `paw.regions` each region by name.
 M.ranges = {
   song = function(): number, number | string return 0, nil end,
   loop = function(): number, number | string
@@ -566,13 +568,6 @@ M.ranges = {
       return nil, "there is no loop"
     end
     return t.loop_start, t.loop_end
-  end,
-  selection = function(): number, number | string
-    local sel = paw.selection.extent()
-    if not (sel and sel.c0 and sel.c1 and sel.c1 > sel.c0) then
-      return nil, "nothing is selected: select a stretch of time first"
-    end
-    return sel.c0, sel.c1
   end,
 }
 
@@ -759,8 +754,9 @@ end
 ---   freeze      a part id: that part alone, before its fader, as a freeze renders it
 ---   block       a clip id of a block of a subproject: what the block plays into its row,
 ---               and nothing else, as a freeze of the block renders it
----   through     with `block` inside a subproject: the blocks that place it in the song,
----               outer first (`paw.api.block_path`); its first ones when left out
+---   through     with `block`, or `parts` before or after the fader, inside a subproject:
+---               the blocks that place it in the song, outer first (`paw.api.block_path`);
+---               the ones that play at the start, or the first ones, when left out
 ---   threads     threads to render on
 ---   missing     what the render does when a plugin does not load or a sound file is
 ---               not ready: "stop" (the default) renders nothing and names what is

@@ -808,7 +808,7 @@ local function in_scope(c0: number, c1: number): number, number
   return c0, c1
 end
 local function region_here(ctx: KeyContext): types.Region
-  local r = paw.regions.around(cursor.beat, ctx.count)
+  local r = paw.regions.at_cursor(ctx.count)
   if not r then
     paw.notify("the cursor is in no region", "warn")
   end
@@ -819,7 +819,7 @@ aobject(
   function(ctx: KeyContext): Region, {ObjectRef}
     local r = region_here(ctx)
     if r then
-      return on_row(in_scope(r.beat, r.beat + r.length))
+      return on_row(in_scope(paw.regions.window_span(r)))
     end
   end,
   "The region the cursor is in, on this part (2ir: the region around it)"
@@ -830,7 +830,7 @@ aobject(
     local r = region_here(ctx)
     local n = #paw.groups.rows()
     if r and n > 0 then
-      local c0, c1 = in_scope(r.beat, r.beat + r.length)
+      local c0, c1 = in_scope(paw.regions.window_span(r))
       return {
         view = "arrange",
         kind = "block",
@@ -1651,12 +1651,12 @@ for _, lhs in ipairs({"ir", "ar"}) do
       if not clip then
         return
       end
-      local r = paw.regions.around(paw.timegrid.beat(roll.tick), ctx.count)
+      local r = paw.regions.around(paw.time.song_beat(paw.timegrid.beat(roll.tick)), ctx.count)
       if not r then
         paw.notify("the cursor is in no region", "warn")
         return nil
       end
-      local c0, c1 = in_scope(r.beat, r.beat + r.length)
+      local c0, c1 = in_scope(paw.regions.window_span(r))
       return stretch(c0 - clip.start, c1 - clip.start)
     end,
     "The region of the song the cursor is in (2ir: the region around it)"

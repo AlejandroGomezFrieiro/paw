@@ -5645,7 +5645,7 @@ local record schema
     --- Threads to render on, when not as many as the session uses. The file
     --- is the same whatever the number.
     threads: integer
-    --- For a `block` inside a subproject: the blocks that place it in the
+    --- For a `block` or `parts` inside a subproject: the blocks that place it in the
     --- song, where it has more than one place (see
     --- [`crate::model::freeze::block_path`]).
     through: {integer}

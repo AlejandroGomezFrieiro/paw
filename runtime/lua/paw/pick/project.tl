@@ -148,7 +148,8 @@ local regions: contracts.PickSource<RegionsModule.Region> = {
     return out
   end,
   format = function(m: RegionsModule.Region): string
-    local where = paw.time.format(m.beat) .. " – " .. paw.time.format(m.beat + m.length)
+    local from, to = paw.regions.window_span(m)
+    local where = paw.time.format(from) .. " – " .. paw.time.format(to)
     local indent = string.rep("  ", (paw.regions.depth(m.id) or 1) - 1)
     return string.format("%-24s %s", indent .. paw.regions.label(m), where)
   end,
@@ -161,7 +162,7 @@ local regions: contracts.PickSource<RegionsModule.Region> = {
   on_choose = function(m: RegionsModule.Region)
     keymap.push_jump()
     paw.ui.focus("arrange")
-    paw.cursor.set_beat(m.beat)
+    paw.cursor.set_beat((paw.regions.window_span(m)))
     local arrange = paw.ui.views:get("arrange") as contracts.ArrangeView
     if arrange.center then
       arrange:center()
@@ -174,11 +175,12 @@ local regions: contracts.PickSource<RegionsModule.Region> = {
     end
   end,
   preview = function(m: RegionsModule.Region): {string | contracts.PageLine}
+    local from, to = paw.regions.window_span(m)
     local lines: {string | contracts.PageLine} = {
       {text = paw.regions.label(m), style = "Title"},
       "",
-      "region from " .. paw.time.format(m.beat),
-      string.format("to %s, %g beats", paw.time.format(m.beat + m.length), m.length),
+      "region from " .. paw.time.format(from),
+      string.format("to %s, %g beats", paw.time.format(to), to - from),
       -- Where it is in the tree of regions: `Song › Chorus 2 › Verse A`.
       "in Song › " .. (paw.regions.pathname(m):gsub("/", " › ")),
       "",

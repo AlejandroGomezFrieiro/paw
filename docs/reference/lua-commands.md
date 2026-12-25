@@ -95,7 +95,7 @@ A range before the name of a command gives the command a part of the project, as
 | Range | `ctx.range` | Which commands get it |
 | --- | --- | --- |
 | `:'<,'>name` | `{ selection = set, region = ... }`: the last selection of the focused window, and the region that its members span | all |
-| `:5,8name`, `:5name`, `:%name`, `:'a,'bname`, `:.+4name` | `{ bars = { 5, 8 }, from, to }`: beats of the song, without `to` | only those made with `range = true` |
+| `:5,8name`, `:5name`, `:%name`, `:'a,'bname`, `:.+4name` | `{ bars = { 5, 8 }, from, to }`: beats of the time of the window (inside a subproject, `paw.time.song_beat` gives the beat of the song), without `to` | only those made with `range = true` |
 | `:t2,t4name`, `t*`, `t/Drums/` | adds `parts = { ids }` | `range = true`. Other commands run once on each part, with the cursor on it |
 | `:g/pattern/name` | `{ items = <the matches> }` | all |
 

@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 
 use super::Document;
 use super::values::{Change as _, check_controls, check_fade, check_fade_curve, finite, patch, sorted};
+use crate::model::nest::Pace;
 use crate::model::kinds::{ClipFamily, KindId, Version};
 use crate::model::{
     Clip, ClipContent, Control, CustomContent, Id, KindData, LaneId, TakeId, MediaRef, NestPlay, Note, Notes,
@@ -224,7 +225,7 @@ impl Document {
         opts: &mut ClipOpts,
         sound_seconds: impl FnOnce(&Path) -> Result<f64>,
     ) -> Result<(ClipContent, f64, String)> {
-        let tempo = self.project.tempo_map().clone();
+        let tempo = self.project.clip_map(self.project.part(part).and_then(|t| t.nest));
         match kind {
             ClipKind::Midi => {
                 check_notes(&opts.notes)?;
@@ -325,14 +326,11 @@ impl Document {
             .with_context(|| format!("no part {part}"))?
             .nest;
         self.project.check_place(nest, host)?;
-        // A subproject with a tempo of its own lasts its seconds in the song.
-        let length = if host.is_none() && held.has_own_tempo() {
-            let timing = held.timing(self.project.tempo_map(), None, opts.start, opts.offset);
-            timing.song_beat(held.length) - opts.start
-        } else {
-            held.length - opts.offset
-        };
-        Ok((content, length.max(1e-3), held.name.clone()))
+        // The block lasts the seconds of its subproject in its place.
+        let (name, end) = (held.name.clone(), held.length);
+        let block = Clip { start: opts.start, ..Clip::new(0, content.clone()) };
+        let length = Pace::on(&self.project, part, &block, 0.0, &[]).map_or(end - opts.offset, |pace| pace.after_start(end));
+        Ok((content, length.max(1e-3), name))
     }
     pub fn clip_remove(&mut self, id: Id) -> Result<()> {
         self.edit(|p| {

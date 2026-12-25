@@ -115,8 +115,10 @@ A message from the kernel, such as a note that you play, a change of a parameter
 
 The devices on the parts of a subproject see the bars of the subproject in
 their transport. Bar 1, beat 0, is the start of the clip of the subproject
-that plays, and the tempo is the tempo of the song at that place. The
-devices on the parts of the song see the bars of the song. For example, a
+that plays, and the tempo is the tempo of the song at that place, or
+that of the subproject when it has its own. A subproject that follows
+the tempo inside one with its own tempo gives its devices the tempo of the
+outer one. The devices on the parts of the song see the bars of the song. For example, a
 clip of a subproject at bar 33 of the song gives bar 1 to a delay inside
 the subproject, and bar 33 to a delay on a part of the song.
 

@@ -2901,7 +2901,7 @@ paw.command(
     local t = api.transport_get()
     local from, to = tonumber(args[1]), tonumber(args[2])
     if not (from and to) and t.loop_end > t.loop_start then
-      from, to = t.loop_start, t.loop_end
+      from, to = paw.time.local_beat(t.loop_start), paw.time.local_beat(t.loop_end)
     end
     if not (place and place.device and from and to) then
       return paw.notify("usage: :mod.bake [from to] in beats, on a device; with no beats, the loop", "warn")

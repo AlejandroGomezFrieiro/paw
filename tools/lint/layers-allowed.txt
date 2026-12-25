@@ -69,9 +69,7 @@ paw.query>paw.qf 2 a lower layer reads a higher one, to remove through an event 
 paw.recent>paw.opening 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.recent>paw.pick 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.regions>paw.ruler 1 a lower layer reads a higher one, to remove through an event or a callback
-paw.regions>paw.selection 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.regions>paw.ui 1 a lower layer reads a higher one, to remove through an event or a callback
-paw.render>paw.selection 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.render>paw.ui 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.roles>paw.keymap 1 a lower layer reads a higher one, to remove through an event or a callback
 paw.roll_clips>paw.frontend 1 a lower layer reads a higher one, to remove through an event or a callback

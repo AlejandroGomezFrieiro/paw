@@ -398,7 +398,16 @@ The limits page lists what paw does not do, and the known limits of what it does
     are at one place.
   - The parts that `za` shows under a return row find their clips at the
     cursor. Keys that work on a time at the cursor (`i`, `p`, `d` with a
-    motion) still work in the time of the song there.
+    motion) still work in the time of the song there. In a subproject with
+    its own tempo, `za` draws the parts at the tempo of the song, so only
+    the start of the block is at its right place. Enter the subproject
+    with `znn` to edit it.
+  - `:freeze` on a part inside a subproject makes the part silent, and a
+    frozen return row adds no sound of its subproject to its file. Freeze
+    the block instead. `:bounce` works on both.
+  - When the first block of an outer subproject moves to a place with
+    another tempo, the blocks inside with their own tempo keep the length
+    that they had.
 - Folders:
   - The mute and solo of a folder set those of its parts. A folder has no
     arm or input monitor.

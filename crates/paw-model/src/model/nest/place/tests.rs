@@ -1,3 +1,4 @@
+use paw_types::{SigPoint, TempoPoint};
 use serde_json::json;
 
 use super::*;
@@ -105,5 +106,81 @@ fn a_block_shows_the_beats_of_its_subproject_at_the_pace_of_both_tempos() {
         let clip = project.clip(id).expect("a block").clone();
         let pace = Pace::of(&project, &clip, 0.0, &[]).expect("a pace");
         assert_eq!((pace.after_start(4.0), pace.beat(want)), (want, 4.0), "{what}");
+    }
+}
+
+/// What a row changes in the project of [`nested`].
+type Change = fn(&mut Project);
+
+fn song_at_60(project: &mut Project) {
+    let map = TempoMap::constant(60.0, 4, 4);
+    project.retime(map);
+}
+
+/// Change the tempo of a subproject as [`crate::Document::nest_set`] does.
+fn nest_at(project: &mut Project, nest: u64, bpm: f64) {
+    let was = project.clone();
+    own(project, nest, &[(0.0, bpm)]);
+    project.keep_times(&was);
+}
+
+/// Verse has 60 bpm, and Bridge plays it in the block 5. Each row is what
+/// changes, and how many times as long the blocks 4 (of Bridge, in the
+/// song) and 5 (of Verse, in Bridge) are after it.
+#[test]
+fn a_block_plays_the_same_beats_of_its_subproject_after_a_change_of_a_tempo_around_or_in_it() {
+    let rows: [(&str, bool, Change, f64, f64); 5] = [
+        ("the song, around a Bridge that follows it", false, song_at_60, 1.0, 0.5),
+        ("the song, around a Bridge at 60", true, song_at_60, 0.5, 1.0),
+        ("Verse to 30", true, |p| nest_at(p, 10, 30.0), 1.0, 2.0),
+        ("Bridge to 120", true, |p| nest_at(p, 20, 120.0), 0.5, 2.0),
+        ("Bridge, which followed the song, to 60", false, |p| nest_at(p, 20, 60.0), 2.0, 0.5),
+    ];
+    for (what, timed, change, bridge, verse) in rows {
+        let mut project = nested();
+        own(&mut project, 10, &[(0.0, 60.0)]);
+        if timed {
+            own(&mut project, 20, &[(0.0, 60.0)]);
+        }
+        let length = |project: &Project, id| project.clip(id).expect("a block").length;
+        let before = (length(&project, 4), length(&project, 5));
+        change(&mut project);
+        let after = (length(&project, 4), length(&project, 5));
+        assert_eq!((after.0 / before.0, after.1 / before.1), (bridge, verse), "{what}");
+    }
+}
+
+/// An audio clip of 4 beats at beat 4 of Bridge, which starts at beat 128.
+/// Each row is what changes, and the start and the length of the clip
+/// after it.
+#[test]
+fn an_audio_clip_in_a_subproject_keeps_its_seconds_after_a_change_of_a_tempo() {
+    let late: Change = |p| {
+        let points = [(0.0, 120.0), (134.0, 60.0)].map(|(beat, bpm)| TempoPoint { beat, bpm, ramp: false });
+        p.retime(TempoMap::new(&points, &[SigPoint { beat: 0.0, num: 4, den: 4 }]));
+    };
+    let early: Change = |p| {
+        let points = [(0.0, 60.0), (100.0, 120.0)].map(|(beat, bpm)| TempoPoint { beat, bpm, ramp: false });
+        p.retime(TempoMap::new(&points, &[SigPoint { beat: 0.0, num: 4, den: 4 }]));
+    };
+    let rows: [(&str, bool, Change, [f64; 2]); 5] = [
+        ("the song", false, song_at_60, [2.0, 2.0]),
+        ("the song, before Bridge only", false, early, [4.0, 4.0]),
+        ("the song, in the middle of the clip", false, late, [4.0, 3.0]),
+        ("the song, around a Bridge at 60", true, song_at_60, [4.0, 4.0]),
+        ("Bridge from 60 to 30", true, |p| nest_at(p, 20, 30.0), [2.0, 2.0]),
+    ];
+    for (what, timed, change, want) in rows {
+        let mut project = nested();
+        if timed {
+            own(&mut project, 20, &[(0.0, 60.0)]);
+        }
+        let sound = ClipContent::Audio { file: "a.wav".into(), offset: 0.0, gain: Default::default(), edits: Default::default() };
+        let row = project.parts.iter_mut().find(|part| part.id() == 22).expect("Keys of Bridge");
+        Arc::make_mut(row).clips.push(Arc::new(Clip { start: 4.0, length: 4.0, ..Clip::new(6, sound) }));
+        change(&mut project);
+        let clip = project.clip(6).expect("the audio clip");
+        let far = (clip.start - want[0]).abs().max((clip.length - want[1]).abs());
+        assert!(far < 1e-9, "{what}: {} beats at {}", clip.length, clip.start);
     }
 }

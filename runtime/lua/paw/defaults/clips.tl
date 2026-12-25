@@ -1191,7 +1191,9 @@ command(
       if not from then
         return paw.notify(finish as string, "warn")
       end
-      ok = stretch_run(function() paw.stretch.fit(clip.id, from, finish as number) end)
+      ok = stretch_run(
+        function() paw.stretch.fit(clip.id, paw.time.local_beat(from), paw.time.local_beat(finish as number)) end
+      )
     elseif word == "reset" then
       ok = stretch_run(function() paw.stretch.reset(clip.id) end)
     elseif tonumber(word) then

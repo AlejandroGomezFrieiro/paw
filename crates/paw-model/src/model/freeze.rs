@@ -240,7 +240,7 @@ pub fn alone(project: &mut Project, id: Id) -> Result<()> {
     if part.is_folder() {
         bail!("{} is a folder, which plays nothing of its own: freeze the parts in it, or give it a bus with `:group.bus` first", part.name);
     }
-    parts_alone(project, &[id], Fader::Out)?;
+    parts_alone(project, &[id], Fader::Out, Subprojects::Silent)?;
     project.part_mut(id).expect("checked above").clips.retain(|c| replaces(c) != Some(Replaces::Part));
     Ok(())
 }
@@ -254,13 +254,25 @@ pub enum Fader {
     In,
 }
 
+/// What a render of parts alone does with the subprojects around and in them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Subprojects<'a> {
+    /// The parts inside subprojects are silent: the engine plays them live
+    /// beside the file of a frozen part.
+    Silent,
+    /// The subprojects that the parts play sound as they are. Parts inside a
+    /// subproject reach the song through the blocks of `way` alone, which
+    /// pass the sound on unchanged.
+    Sound { way: &'a [Id] },
+}
+
 /// Turn a copy of the project into the sound of `ids` alone: each part
 /// with the parts that feed it, straight into the master, with no sends
 /// and no groups, and every other part silent. The caller leaves out the
 /// master's own processing. A part of `ids` that feeds another part of
 /// `ids` (a member of a listed group) is heard once, inside that part,
 /// with its own fader.
-pub fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader) -> Result<()> {
+pub fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader, subprojects: Subprojects<'_>) -> Result<()> {
     if ids.contains(&project.master.id()) {
         bail!("the master is not a part to hear alone: leave it out of the parts");
     }
@@ -279,10 +291,19 @@ pub fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader) -> Result<()
     for id in &outer {
         heard.extend(&fed[id]);
     }
+    let (within, way) = match subprojects {
+        Subprojects::Silent => Default::default(),
+        Subprojects::Sound { way } => (nests_within(project, &heard), way),
+    };
+    let way = Way::new(project, way.to_vec(), way.len());
+    if !way.path.is_empty() {
+        way.cut(project, &heard);
+    }
     let is_vca = |t: &Part| t.role() == Some(Role::Vca);
     for part in project.parts.iter_mut() {
         // A VCA carries no sound, and muting it would mute its members.
-        let mute = !heard.contains(&part.id()) && !is_vca(part);
+        let sounds = heard.contains(&part.id()) || part.nest.is_some_and(|nest| within.contains(&nest));
+        let mute = !sounds && !way.passing.contains(&part.id()) && !is_vca(part);
         if part.solo() || (mute && !part.is_muted()) {
             let t = Arc::make_mut(part);
             t.set_solo(false);
@@ -303,7 +324,117 @@ pub fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader) -> Result<()
             part.leave_vcas();
         }
     }
+    way.pass_on(project, None);
     Ok(())
+}
+
+/// The subprojects that the blocks of `parts` play, with those inside them.
+fn nests_within(project: &Project, parts: &HashSet<Id>) -> HashSet<NestId> {
+    let mut within = HashSet::new();
+    let mut rows: Vec<Id> = parts.iter().copied().collect();
+    while let Some(row) = rows.pop() {
+        for clip in project.part(row).into_iter().flat_map(|part| &part.clips) {
+            if let ClipContent::Nest { nest, .. } = clip.content
+                && within.insert(nest)
+            {
+                rows.extend(project.parts.iter().filter(|part| part.nest == Some(nest)).map(|part| part.id()));
+            }
+        }
+    }
+    within
+}
+
+/// The way of a sound from inside subprojects to the song: the blocks of a
+/// path, with the rows and masters that it goes through.
+struct Way {
+    path: Vec<Id>,
+    /// The places that the sound goes through: the song (None) and the
+    /// subprojects of the first blocks of the path.
+    places: HashSet<Option<NestId>>,
+    /// Every subproject that the path places.
+    placed: HashSet<NestId>,
+    /// The row of each block, and the master of each subproject of `places`.
+    passing: HashSet<Id>,
+}
+
+impl Way {
+    /// The way along `path`, whose sound starts in the subproject of its
+    /// block number `depth`, counted from 1 (0 for the song).
+    fn new(project: &Project, path: Vec<Id>, depth: usize) -> Self {
+        let mut places = HashSet::from([None]);
+        let mut placed = HashSet::new();
+        for (k, id) in path.iter().enumerate() {
+            if let Some(ClipContent::Nest { nest, .. }) = project.clip(*id).map(|c| &c.content) {
+                placed.insert(*nest);
+                if k < depth {
+                    places.insert(Some(*nest));
+                }
+            }
+        }
+        let mut passing: HashSet<Id> = path.iter().filter_map(|id| project.find_clip(*id).map(|(t, _)| t)).collect();
+        passing.extend(places.iter().flatten().filter_map(|n| project.nest(*n)).map(|n| n.master));
+        Self { path, places, placed, passing }
+    }
+
+    /// Mute every part of the places of the way but `heard`, and keep only
+    /// the clips that the way needs: on a part that passes the sound on, its
+    /// block of the path alone; elsewhere in the places, every clip but the
+    /// blocks of parts that are not heard; and nowhere another block of a
+    /// subproject of the path, which could take the place of the path's.
+    fn cut(&self, project: &mut Project, heard: &HashSet<Id>) {
+        let is_vca = |t: &Part| t.role() == Some(Role::Vca);
+        for part in project.parts.iter_mut() {
+            let on = self.places.contains(&part.nest);
+            let passes = self.passing.contains(&part.id());
+            let silent = on && !heard.contains(&part.id());
+            let kept = |c: &Clip| match c.content {
+                _ if self.path.contains(&c.id) => true,
+                ClipContent::Nest { nest, .. } => !(silent || self.placed.contains(&nest)),
+                _ => !passes,
+            };
+            // A VCA carries no sound, and muting it would mute its members.
+            let mute = silent && !passes && !is_vca(part);
+            let cut = part.clips.iter().any(|c| !kept(c));
+            if !(cut || part.solo() || (mute && !part.is_muted())) {
+                continue;
+            }
+            let t = Arc::make_mut(part);
+            t.clips.retain(|c| kept(c));
+            t.set_solo(false);
+            t.set_mute(t.is_muted() || mute);
+        }
+    }
+
+    /// Make each row and master of the way pass the sound on unchanged. A
+    /// block other than `own` plays all of its subproject.
+    fn pass_on(&self, project: &mut Project, own: Option<Id>) {
+        for &id in &self.passing {
+            project.set_output(id, None);
+            project.set_sends(id, &[]);
+            let Some(part) = project.part_mut(id) else {
+                continue;
+            };
+            // Before the row: its devices, fader, lanes and sends stay live.
+            part.retain_devices(|_| false);
+            part.clear_curve_lanes();
+            part.set_volume(0.0);
+            part.set_pan(0.0);
+            part.set_mute(false);
+            part.leave_vcas();
+            for c in part.clips.iter_mut() {
+                let c = Arc::make_mut(c);
+                c.muted = false;
+                // A block above `own` plays all of its subproject, whose other
+                // parts are silent: as a stem in pass mode, it would play
+                // through its row, which has no devices now.
+                if Some(c.id) != own
+                    && let ClipContent::Nest { play, .. } = &mut c.content
+                {
+                    *play = NestPlay::Master;
+                }
+            }
+        }
+    }
 }
 
 /// The block `clip` and the part that holds it, or None when `clip` is
@@ -405,73 +536,10 @@ pub fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Result<()
         let name = project.part(row).map_or(String::new(), |t| t.name.clone());
         bail!("this block plays its notes through the devices of {name}: freeze {name} instead");
     }
-    // The places that the sound goes through on its way to the song: the
-    // song (None) and each subproject that a block of the path above
-    // `clip` places. And the subprojects that the path places.
-    let mut on_way: HashSet<Option<NestId>> = HashSet::from([None]);
-    let mut placed: HashSet<NestId> = HashSet::new();
-    for (k, id) in path.iter().enumerate() {
-        if let Some(ClipContent::Nest { nest, .. }) = project.clip(*id).map(|c| &c.content) {
-            placed.insert(*nest);
-            if k + 1 < path.len() {
-                on_way.insert(Some(*nest));
-            }
-        }
-    }
-    // The parts that pass the sound on: the row of each block of the
-    // path, and the master of each subproject on the way.
-    let mut passing: HashSet<Id> = path.iter().filter_map(|id| project.find_clip(*id).map(|(t, _)| t)).collect();
-    passing.extend(on_way.iter().flatten().filter_map(|n| project.nest(*n)).map(|n| n.master));
-    let is_vca = |t: &Part| t.role() == Some(Role::Vca);
-    for part in project.parts.iter_mut() {
-        let on = on_way.contains(&part.nest);
-        let passes = passing.contains(&part.id());
-        // Which clips the render keeps: on a part that passes the sound
-        // on, its block of the path alone; elsewhere on the way, every clip
-        // but the blocks; and nowhere another block of a subproject of the
-        // path, which could take the place of the path's.
-        let kept = |c: &Clip| match c.content {
-            _ if path.contains(&c.id) => true,
-            ClipContent::Nest { nest, .. } => !(on || placed.contains(&nest)),
-            _ => !passes,
-        };
-        // A VCA carries no sound, and muting it would mute its members.
-        let mute = on && !passes && !is_vca(part);
-        let cut = part.clips.iter().any(|c| !kept(c));
-        if !(cut || part.solo() || (mute && !part.is_muted())) {
-            continue;
-        }
-        let t = Arc::make_mut(part);
-        t.clips.retain(|c| kept(c));
-        t.set_solo(false);
-        t.set_mute(t.is_muted() || mute);
-    }
-    for id in passing {
-        project.set_output(id, None);
-        project.set_sends(id, &[]);
-        let Some(part) = project.part_mut(id) else {
-            continue;
-        };
-        // Before the row: its devices, fader, lanes and sends stay live.
-        part.retain_devices(|_| false);
-        part.clear_curve_lanes();
-        part.set_volume(0.0);
-        part.set_pan(0.0);
-        part.set_mute(false);
-        part.leave_vcas();
-        for c in part.clips.iter_mut() {
-            let c = Arc::make_mut(c);
-            c.muted = false;
-            // A block above `clip` plays all of its subproject, whose other
-            // parts are silent: as a stem in pass mode, it would play
-            // through its row, which has no devices now.
-            if c.id != clip
-                && let ClipContent::Nest { play, .. } = &mut c.content
-            {
-                *play = NestPlay::Master;
-            }
-        }
-    }
+    let depth = path.len() - 1;
+    let way = Way::new(project, path, depth);
+    way.cut(project, &HashSet::new());
+    way.pass_on(project, Some(clip));
     Ok(())
 }
 
@@ -560,7 +628,7 @@ mod tests {
     fn a_member_listed_with_its_group_is_heard_once_inside_the_group() {
         let mut p = song();
         Arc::make_mut(&mut p.parts[1]).set_volume(-3.0);
-        parts_alone(&mut p, &[2, 1], Fader::In).unwrap();
+        parts_alone(&mut p, &[2, 1], Fader::In, Subprojects::Silent).unwrap();
         let violins = p.part(2).unwrap();
         assert_eq!(
             (p.output(2), violins.volume()),
@@ -597,6 +665,26 @@ mod tests {
         let mut p = Project { parts: [row, drums, keys].into_iter().map(Arc::new).collect(), ..Project::default() };
         p.settle_routes();
         p
+    }
+
+    #[test]
+    fn parts_alone_in_a_subproject_sound_through_the_blocks_of_their_way() {
+        let mut p = blocks();
+        parts_alone(&mut p, &[12], Fader::In, Subprojects::Sound { way: &[101] }).unwrap();
+        let row = p.part(1).unwrap();
+        let ids: Vec<Id> = row.clips.iter().map(|c| c.id).collect();
+        assert_eq!((row.is_muted(), row.volume(), ids), (false, 0.0, vec![101]), "the row passes the block on");
+        let (keys, drums) = (p.part(12).unwrap(), p.part(4).unwrap());
+        assert_eq!((keys.is_muted(), keys.clips.len()), (false, 1), "the part plays, with its own block");
+        assert!(drums.is_muted(), "the rest is silent");
+    }
+
+    #[test]
+    fn a_return_row_alone_plays_the_parts_of_its_subprojects() {
+        let mut p = blocks();
+        parts_alone(&mut p, &[1], Fader::In, Subprojects::Sound { way: &[] }).unwrap();
+        assert!(!p.part(12).unwrap().is_muted(), "Keys, inside the block of the row");
+        assert!(p.part(4).unwrap().is_muted(), "the rest is silent");
     }
 
     #[test]

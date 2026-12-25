@@ -39,9 +39,21 @@ impl Pace {
     /// The pace of the block `clip` at the beat `at` of the song, entered
     /// through `through` ([`Place::of`]). None for a clip that is no block.
     pub fn of(project: &Project, clip: &Clip, at: f64, through: &[Id]) -> Option<Self> {
-        let ClipContent::Nest { nest, offset, .. } = clip.content else { return None };
         let (row, _) = project.find_clip(clip.id)?;
-        let outer = Place::of(project, row, at, through).timing;
+        Self::on(project, row, clip, at, through)
+    }
+
+    /// [`Pace::of`] for a block of the part `row`, which the project need
+    /// not have yet. In a subproject that no block plays, the block has the
+    /// tempo of that subproject from its beat 0.
+    pub fn on(project: &Project, row: Id, clip: &Clip, at: f64, through: &[Id]) -> Option<Self> {
+        let ClipContent::Nest { nest, offset, .. } = clip.content else { return None };
+        let place = Place::of(project, row, at, through);
+        let host = project.part(row).and_then(|part| part.nest).and_then(|nest| project.nest(nest));
+        let outer = match host {
+            Some(host) if place.path.is_empty() => host.timing(project.tempo_map(), None, 0.0, 0.0),
+            _ => place.timing,
+        };
         let inner = project.nest(nest)?.timing(project.tempo_map(), Some(&outer), clip.start, offset);
         Some(Self { outer, inner, start: clip.start, offset })
     }
