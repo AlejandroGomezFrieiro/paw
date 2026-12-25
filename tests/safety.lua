@@ -1307,6 +1307,33 @@ test("a take whose name fits two parts, or none, says which part it went to and 
   end)
 end)
 
+test("of parts or lanes with one file name, the message says which got the take", function()
+  T.with_test_input(function()
+    lost_takes("take-alike", function()
+      paw.add_part({ name = "Keys" })
+      for _, name in ipairs({ "Keys", "Pad", "Pad", "Duo" }) do
+        armed(paw.add_part({ name = name }))
+      end
+      T.add_clip_lane("Duo", "audio", "Mic 1", { armed = true, input = "1" })
+      T.add_clip_lane("Duo", "audio", "Mic-1", { armed = true, input = "2" })
+    end)
+    local pads =
+      "“Pad” (part 3), the first of 2 parts that give this file name (“Pad” (part 3), “Pad” (part 4))."
+    local mics = "“Duo/Mic 1”, the first of 2 lanes that give this file name (“Duo/Mic 1”, “Duo/Mic-1”)."
+    local rows = {
+      { "Keys-take1.wav", 2, "on part “Keys”. It is" },
+      { "Pad-take1.wav", 3, "on part " .. pads },
+      { "Duo-Mic-1-take1.wav", 5, "on lane " .. mics },
+    }
+    for _, row in ipairs(rows) do
+      local file, part, said = row[1], row[2], row[3]
+      T.keys(":recover " .. choice_of(file) .. "<CR>")
+      eq(#paw.parts()[part]:clips(), 1, "the part that " .. file .. " went to")
+      T.ok(T.said(said), "the message of " .. file .. ": " .. paw.ui.messages()[#paw.ui.messages()].text)
+    end
+  end)
+end)
+
 test("a part with a very long name records a take, and the file comes back on it", function()
   T.with_test_input(function()
     local long = string.rep("é", 150)

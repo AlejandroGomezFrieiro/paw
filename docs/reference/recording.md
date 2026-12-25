@@ -317,8 +317,10 @@ moves each take earlier by the sum of these delays:
   `Lead-Vox-take1.wav` for the part `Lead Vox`, and it has the name of the
   lane too when the lane is not `Audio`, as in `Drums-Overhead-take1.wav`.
   When you add a take with `:recover`, paw puts it on the part and lane
-  whose names give that file name. If two or more parts give it, paw puts
-  the take on the first one and the message names all of them. If no part
+  whose names give that file name. A lane that records sound comes before
+  a part that only has the name. If two or more parts or lanes give the
+  file name, paw puts the take on the first one and the message names all
+  of them, with the number of a part when two have the same name. If none
   gives it, for example because you renamed or removed the part after the
   take, paw puts the take on a new part and says so.
 - A take file doesn't record where the take began, so `:recover` puts it at

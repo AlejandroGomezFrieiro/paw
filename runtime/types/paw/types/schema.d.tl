@@ -6818,8 +6818,8 @@ local record schema
 
   --- A part that can have recorded a take file.
   record TakeOwner
-    --- The audio lane that the file name tells. Nil when it tells only the
-    --- name of a part with no lane for sound.
+    --- The audio lane whose takes get a file of this name. Nil when no
+    --- audio lane does, and only the name of the part gives the file name.
     lane: integer
     --- `Part/Lane`, when the file name has the name of the lane.
     lane_label: string
@@ -6827,6 +6827,9 @@ local record schema
     name: string
     --- The part is inside a subproject.
     nested: boolean
+    --- The place of the part among the parts of the song, or of its
+    --- subproject, from 1, as `:t3` counts.
+    number: integer
     part: integer
   end
 
