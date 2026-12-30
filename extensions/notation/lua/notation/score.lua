@@ -28,6 +28,7 @@
 -- Notes drawn exactly on the grid (in the piano roll, say) are written as
 -- they are: the interpretation is for what was played.
 local places = require("notation.places")
+local signs = require("notation.signs")
 
 local M = {}
 
@@ -264,15 +265,13 @@ local function in_run(items, i, b, win)
   return false
 end
 
-local STRUM = { up = 1, down = -1 }
-
 --- The arpeggio sign of the notes `xs` of a chord `c`: where notation said
 --- one for a note of its onset, that of the notes in `xs`, so that one hand
 --- rolls alone; else that of what was played.
 local function arpeggio_of(c, xs)
   if not c.group.said_strum then return c.arpeggio end
   for _, x in ipairs(xs) do
-    if STRUM[x.own.strum] then return STRUM[x.own.strum] end
+    if signs.arpeggio(x.own.strum) then return x.own.strum end
   end
 end
 
@@ -332,7 +331,7 @@ end
 ---             written in, `staff` and `voice`, is the engraving's to read)
 --- Returns `{ events, swing }`: each event `{ start, length, staff, voice,
 --- notes = { { index, pitch, meta, velocity, offset, played } }, grace,
---- arpeggio (1 low to high, -1 high to low), staccato }`, by start.
+--- arpeggio ("up", "down"), detached (played short) }`, by start.
 function M.transcribe(notes, ctx)
   local set = ctx.settings or M.settings()
   local bars = ctx.bars
@@ -529,10 +528,8 @@ function M.transcribe(notes, ctx)
         if x.own.strum then strum = x.own.strum end
       end
       gr.said_strum = strum
-      if strum == "up" then
-        gr.arpeggio = 1
-      elseif strum == "down" then
-        gr.arpeggio = -1
+      if signs.arpeggio(strum) then
+        gr.arpeggio = strum
       elseif
         strum ~= "none"
         and not gr.place
@@ -541,7 +538,7 @@ function M.transcribe(notes, ctx)
         and gr.span >= ms(set.arpeggio) - EPS
       then
         local lo, hi = gr.items[1], gr.items[#gr.items]
-        gr.arpeggio = lo.s <= hi.s and 1 or -1
+        gr.arpeggio = lo.s <= hi.s and "up" or "down"
       end
       live[#live + 1] = gr
     end
@@ -949,7 +946,7 @@ function M.transcribe(notes, ctx)
         played = max(played, x.e - x.s)
         if not x.exact then all_exact = false end
         if x.place then guess_short = false end
-        if type(x.own.art) == "table" and x.own.art.staccato and not x.written then marked = true end
+        if type(x.own.art) == "table" and x.own.art[signs.DETACHED] and not x.written then marked = true end
       end
       local beat, beat_i = beat_at(c.q)
       local beat_len = beat.len
@@ -962,7 +959,7 @@ function M.transcribe(notes, ctx)
       local ioi = q_next - c.q
       local e
       if marked and q_next < math.huge and ioi <= 2 * beat_len + EPS then
-        -- Marked staccato by hand: written to the next onset, played short.
+        -- Marked by hand as detached: written to the next onset, played short.
         e = q_next
       elseif all_exact then
         e = min(rel, q_next)
@@ -972,7 +969,7 @@ function M.transcribe(notes, ctx)
           e = q_next
         elseif q_next < math.huge and guess_short and ioi <= beat_len + EPS and (rel - c.q) <= 0.55 * ioi then
           e = q_next
-          c.staccato = true
+          c.detached = true
         else
           -- The value nearest what was played, by proportion: a long note
           -- let go a little early is still a long note.
@@ -987,7 +984,7 @@ function M.transcribe(notes, ctx)
           end
           e = c.q + (best or g0)
           if guess_short and q_next < math.huge and played_w <= 0.55 * (e - c.q) and (e - c.q) <= beat_len + EPS then
-            c.staccato = true
+            c.detached = true
           end
           e = min(e, q_next)
         end
@@ -1024,7 +1021,7 @@ function M.transcribe(notes, ctx)
       staff = c.staff,
       voice = c.voice,
       arpeggio = c.arpeggio,
-      staccato = c.staccato,
+      detached = c.detached,
       notes = {},
     }
     for j, x in ipairs(c.items) do
@@ -1044,6 +1041,7 @@ function M.transcribe(notes, ctx)
       for j, x in ipairs(c.grace) do
         ev.grace[j] = {
           index = x.index,
+          stacked = j > 1 and abs(x.s - c.grace[j - 1].s) < EPS or nil,
           pitch = x.pitch,
           meta = x.meta,
           lyric = x.lyric,

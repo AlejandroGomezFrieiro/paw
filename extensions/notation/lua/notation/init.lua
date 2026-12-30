@@ -12,6 +12,7 @@ local score = require("notation.score")
 local D = require("notation.doc")
 local L = require("notation.layout")
 local midi = require("notation.midi")
+local signs = require("notation.signs")
 local tempo = require("notation.tempo")
 
 local EPS = 1e-6
@@ -748,7 +749,10 @@ end
 --- What `K` shows before the part: the note under the cursor as it is
 --- written, and the MIDI note it is.
 function view:describe()
-  local bar = self:describe_bar()
+  local bar = self:sign_lines() or {}
+  for _, line in ipairs(self:describe_bar()) do
+    bar[#bar + 1] = line
+  end
   local note, _, written = self:note()
   if not note then return #bar > 0 and bar or nil end
   local ev = self:event_at(self.beat, self.step)
@@ -757,13 +761,11 @@ function view:describe()
   if value then how[#how + 1] = (({ "dotted ", "double dotted " })[ev.dots] or "") .. value end
   if ev and ev.tuplet then how[#how + 1] = "in a tuplet of " .. ev.tuplet.n end
   if ev then how[#how + 1] = "voice " .. (ev.voice or 1) end
-  local marks = {}
-  for k in pairs(ev and ev.art or {}) do
-    marks[#marks + 1] = k
+  local names = {}
+  for _, shown in ipairs(ev and signs.shown(ev) or {}) do
+    names[#names + 1] = shown.sign.words[1] .. (shown.sign.value and " " .. shown.value or "")
   end
-  table.sort(marks)
-  if ev and ev.staccato and not (ev.art and ev.art.staccato) then marks[#marks + 1] = "staccato" end
-  if #marks > 0 then how[#how + 1] = table.concat(marks, ", ") end
+  if #names > 0 then how[#how + 1] = table.concat(names, ", ") end
   local dynamic
   for _, m in ipairs(self:layout().measures) do
     for _, mk in ipairs(m.marks or {}) do
@@ -833,6 +835,7 @@ end
 function view:set(step, beat, staff)
   local clip = self:clip()
   if not clip then return end
+  self.sign = nil
   if staff then
     self.staff = staff
   elseif step and step ~= self.step and paw.keymap.mode ~= "i" then
@@ -1141,7 +1144,6 @@ local function lift(sc, eid)
     arpeggio = head.ev.arpeggio,
     beam = head.ev.beam,
     id = head.ev.id,
-    orn = head.ev.orn,
     lyric = head.ev.lyric,
     lyrics = head.ev.lyrics,
     staff = head.entry.staff,
@@ -1163,7 +1165,7 @@ local function lift(sc, eid)
     local ev = link.ev
     -- A rest of its own: the chord's id goes with the chord.
     ev.id, ev.kind, ev.notes, ev.art, ev.arpeggio, ev.beam, ev.stem = D.id(sc, "e"), "rest", nil, nil, nil, nil, nil
-    ev.orn, ev.lyric, ev.lyrics = nil, nil, nil
+    ev.lyric, ev.lyrics = nil, nil
     D.normalize(sc, link.mi, link.entry.staff, link.entry.voice)
     D.touch(sc, link.mi)
   end
@@ -1181,7 +1183,6 @@ local function drop(sc, was, t, len, staff, voice)
     art = was.art,
     arpeggio = was.arpeggio,
     beam = was.beam,
-    orn = was.orn,
     lyric = was.lyric,
     lyrics = was.lyrics,
   })

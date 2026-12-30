@@ -3,6 +3,7 @@
 -- draw, so what is exported is what is shown.
 local model = require("notation.model")
 local syllables = require("notation.syllables")
+local signs = require("notation.signs")
 local M = {}
 
 local DIVISIONS = 24 -- per quarter: a 32nd is three, a triplet sixteenth two
@@ -85,8 +86,12 @@ local function ly_events(evs, meter_of_m)
         pitches[i] = ly_pitch(n) .. ((n.acc and n.courtesy) and "?" or "")
       end
       local tie = ev.notes[1].tie and "~" or ""
-      local marks = (ev.staccato and "-." or "") .. (ev.arpeggio and "\\arpeggio" or "")
-      if ev.arpeggio then words[#words + 1] = ev.arpeggio > 0 and "\\arpeggioArrowUp" or "\\arpeggioArrowDown" end
+      local marks = ""
+      for _, one in ipairs(signs.of(ev)) do
+        local before, after = signs.lily(one.sign, one.value)
+        if before ~= "" then words[#words + 1] = (before:gsub("%s+$", "")) end
+        marks = marks .. after
+      end
       words[#words + 1] = (#pitches > 1 and ("<" .. table.concat(pitches, " ") .. ">") or pitches[1])
         .. ly_value(ev)
         .. tie
@@ -404,18 +409,12 @@ function M.musicxml(layout, opts)
                 for _, x in ipairs(tnot) do
                   nots[#nots + 1] = x
                 end
-                local arts = {}
-                if ev.staccato or (ev.art and ev.art.staccato) then arts[#arts + 1] = "<staccato/>" end
-                if ev.art and ev.art.accent then arts[#arts + 1] = "<accent/>" end
-                if ev.art and ev.art.tenuto then arts[#arts + 1] = "<tenuto/>" end
-                if ev.art and ev.art.marcato then arts[#arts + 1] = "<strong-accent/>" end
-                if #arts > 0 then nots[#nots + 1] = "<articulations>" .. table.concat(arts) .. "</articulations>" end
                 for _, sl in ipairs(ev.slurs or {}) do
                   nots[#nots + 1] = '<slur type="' .. sl .. '"/>'
                 end
               end
-              if ev.arpeggio then
-                nots[#nots + 1] = '<arpeggiate direction="' .. (ev.arpeggio > 0 and "up" or "down") .. '"/>'
+              for _, x in ipairs((signs.notations(ev, i, #ev.notes))) do
+                nots[#nots + 1] = x
               end
               if n.string then
                 nots[#nots + 1] = "<technical><string>"

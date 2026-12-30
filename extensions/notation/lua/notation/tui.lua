@@ -14,6 +14,8 @@ local breaks = require("notation.breaks")
 local engrave = require("notation.engrave")
 local lyrics = require("notation.lyrics")
 local rows_of_staff = require("notation.rows")
+local signs = require("notation.signs")
+local sign_cells = require("notation.sign_cells")
 local view = require("notation")
 
 local floor = math.floor
@@ -104,11 +106,12 @@ end
 
 --- A head at step `pos`: in one cell on a row, across two rows in a space
 --- of the dense staff.
-local function head(buf, G, R, x, pos, hollow, style)
-  if R.step == 1 or pos % 2 == 0 then
-    buf:text(x, R.above(pos), hollow and G.hollow or G.filled, style)
+--- `own` is the head of a sign, and `between` its two rows in a space.
+local function head(buf, G, R, x, pos, hollow, style, own, between)
+  if R.step == 1 or pos % 2 == 0 or own and not between then
+    buf:text(x, R.above(pos), own or hollow and G.hollow or G.filled, style)
   else
-    local pair = hollow and G.hollow_space or G.filled_space
+    local pair = between or hollow and G.hollow_space or G.filled_space
     buf:text(x, R.above(pos), pair[1], style)
     buf:text(x, R.below(pos), pair[2], style)
   end
@@ -189,13 +192,10 @@ local function room_for_lyrics(layout)
   end
 end
 
-local ORN = { trill = "tr", mordent = "∿", prall = "∿", turn = "∾", turn_inverted = "∾", tremolo = "≡" }
-local ORN_ASCII = { trill = "tr", mordent = "~", prall = "~", turn = "S", turn_inverted = "S", tremolo = "///" }
-
 --- What a measure says besides its notes, in cells: clef and key changes
---- at its start, double and final barlines, chord symbols and techniques
---- over the staff, ornaments and fermatas over chords. `inside`: not the system's first measure (whose
---- clef and key the system's start says).
+--- at its start, double and final barlines, chord symbols over the staff.
+--- `inside`: not the system's first measure (whose clef and key the system's
+--- start says).
 draw_directions = function(buf, layout, m, inside, o)
   local G, ink = o.G, o.note_style
   local ascii = paw.opt.ascii
@@ -239,28 +239,11 @@ draw_directions = function(buf, layout, m, inside, o)
     local style = (m.ghost or mk.ghost) and "ExGhost"
     if mk.kind == "chord" then
       buf:text(mx, text_row, mk.value, style or { fg = o.colour, bold = true })
-    elseif mk.kind == "technique" then
-      buf:text(mx, text_row, mk.value, style or { fg = o.colour, italic = true })
     elseif mk.kind == "dyn" and mk.subito then
       buf:text(mx + #mk.value + 1, o.dynamics(mk), "sub.", style or { fg = o.colour, italic = true })
     elseif (mk.kind == "cresc" or mk.kind == "dim") and mk.niente then
       local at = mk.kind == "cresc" and mx or (mk.to >= m.start + m.length - EPS and o.bx - 1 or o.xt(mk.to))
       buf:text(at, o.dynamics(mk), "o", style or ink)
-    end
-  end
-  for s in ipairs(layout.staves) do
-    local R = o.rows[s]
-    for _, ev in ipairs(m.staves[s] or {}) do
-      local src = ev.source
-      if ev.kind == "note" and src then
-        local top = ev.notes[#ev.notes].pos
-        local above = math.max(top + 2 * R.step, (ev.stem or 0) > 0 and top + 6 * R.step or 10)
-        if src.orn then
-          buf:text(o.xt(ev.start), R.above(above), (ascii and ORN_ASCII or ORN)[src.orn] or src.orn, ink)
-          above = above + 2
-        end
-        if ev.fermata then buf:text(o.xt(ev.start), R.above(above), ascii and "U" or "⌒", ink) end
-      end
     end
   end
 end
@@ -439,7 +422,7 @@ function view:render(buf, ctx)
   -- staff is the active one, drawn in full ink with a mark at its start.
   local F = self:frame()
   local layout = F.layout
-  model.space(layout, { lead = 2, acc = 1, grace = 2, tail = 1, unit = unit })
+  model.space(layout, { lead = 2, acc = 1, grace = 2, tail = 1, unit = unit, signs = sign_cells.room, head = 3 })
   room_for_lyrics(layout)
   local sung = lyrics.of(layout).shown
   room_for_changes(layout)
@@ -599,6 +582,7 @@ function view:render(buf, ctx)
           step = step,
           stem = stem_len,
           by_staff = F.multi and not only,
+          only = only,
         })
       end
       needs[i] = cache[key]
@@ -672,7 +656,10 @@ function view:render(buf, ctx)
     end
     local m = layout.measures[cursor_measure]
     local clef = m.clefs and m.clefs[own] or layout.staves[own]
-    local pos = self.step + F.dstep - model.CLEF_BOTTOM[clef]
+    local pos = self.step
+      + F.dstep
+      - model.CLEF_BOTTOM[clef]
+      - 7 * signs.octaves(F.layout, F.base + self:cursor_staff(), at)
     local bands = rows_out[index].bands
     local head_row = tops[index] + bands[own].top + bands[own].above
     local R = cells.rows(head_row + lines - 1, dense)
@@ -827,7 +814,8 @@ function view:render(buf, ctx)
             local ya, yb = band(s), band(s) + bands[s].height - 1
             local pitches = self:selected_staff(selection, F, only and F.base + 1 or s)
             if pitches and (pitches[1] > 0 or pitches[2] < 127) then
-              local bottom = model.CLEF_BOTTOM[m.clefs and m.clefs[s] or clef]
+              local octaves = signs.octaves(F.layout, only or s, math.max(selection.c0, m.start))
+              local bottom = model.CLEF_BOTTOM[m.clefs and m.clefs[s] or clef] + 7 * octaves
               ya = math.max(ya, rows[s].above(model.spell(pitches[2], fifths).step - bottom))
               yb = math.min(yb, rows[s].below(model.spell(pitches[1], fifths).step - bottom))
             end
@@ -933,7 +921,8 @@ function view:render(buf, ctx)
             end
             -- Cells the heads take, by column and row, for the stem to pass by.
             local taken = { [ex] = {}, [ex + 1] = {}, [ex + 2] = {}, [ex + 3] = {} }
-            local boxed = dense and hollow
+            local own_head, between = sign_cells.head(ev, hollow)
+            local boxed = dense and hollow and not own_head
             for i, n in ipairs(ev.notes) do
               local hx = ex + (shifted[i] and 2 or 0)
               local is_cursor = under
@@ -952,7 +941,9 @@ function view:render(buf, ctx)
                 hx,
                 n.pos,
                 hollow,
-                is_cursor and "NoteCursor" or mine and partner == n.index and "Bright" or note_style
+                is_cursor and "NoteCursor" or mine and partner == n.index and "Bright" or note_style,
+                own_head,
+                between
               )
               for _, y in ipairs({ R.above(n.pos), R.below(n.pos) }) do
                 taken[hx][y], taken[hx + 1][y] = true, true
@@ -989,46 +980,30 @@ function view:render(buf, ctx)
                 arc(buf, stem_up and G.tie_under or G.tie_over, tx0, (tx1 or sys.width) - 1, ty, note_style, not tx1)
               end
             end
-            -- Grace notes before the chord, an arpeggio's wave, a staccato dot.
+            -- The signs of the chord, then grace notes before it.
             local left = ex - 1
             for _, n in ipairs(ev.notes) do
               if n.acc then left = ex - 2 end
             end
-            if ev.arpeggio then
-              for p = ev.notes[1].pos, ev.notes[#ev.notes].pos do
-                buf:text(left, row(p), G.arpeggio, note_style)
-              end
-              buf:text(
-                left,
-                row(ev.arpeggio > 0 and ev.notes[#ev.notes].pos + step or ev.notes[1].pos - step),
-                ev.arpeggio > 0 and "^" or "v",
-                note_style
-              )
-              left = left - 1
-            end
+            left = sign_cells.draw(buf, ev, {
+              x = ex,
+              right = ex + 2 + (ev.dots > 0 and 1 or 0),
+              left = left,
+              next = xt(ev.start + ev.length),
+              step = step,
+              above = R.above,
+              below = R.below,
+              style = function(shown)
+                if shown.sign.gone then return "Error" end
+                return ctx.focused and self:on_sign(ev, shown.sign) and "RollCursor" or note_style
+              end,
+            })
             if ev.grace then
               for gi = #ev.grace, 1, -1 do
                 local gn = ev.grace[gi]
                 buf:text(left, row(gn.pos), G.grace, faint_ink)
                 if gn.acc then buf:text(left - 1, row(gn.pos), G.acc[gn.acc], faint_ink) end
-                left = left - 2
-              end
-            end
-            -- Articulations on the side away from the stem, nearest first.
-            do
-              local up = (ev.stem or 1) > 0
-              local p = up and ev.notes[1].pos - 2 or ev.notes[#ev.notes].pos + 2
-              local art = ev.art or {}
-              for _, mark in ipairs({
-                { ev.staccato or art.staccato, G.staccato },
-                { art.tenuto, G.tenuto },
-                { art.accent, ">" },
-                { art.marcato, "^" },
-              }) do
-                if mark[1] then
-                  buf:text(ex, up and R.below(p) or R.above(p), mark[2], note_style)
-                  p = p + (up and -step or step)
-                end
+                if not gn.stacked then left = left - 2 end
               end
             end
             -- The stem, at the heads' right side going up and their left
@@ -1095,18 +1070,25 @@ function view:render(buf, ctx)
             buf:text(stem_x(ev), tip_row(b.tip), b.dir > 0 and G.beam_up or G.beam_down, note_style)
           end
         end
-        -- Slurs: an arc over the notes, to where the slur ends in this system.
+        -- What goes from note to note: a slur is an arc over the notes, to
+        -- where it ends in this system; a slide is a line between two heads.
         for _, ev in ipairs(evs) do
-          if ev.slur_to then
-            local last_ev = ev.slur_to
-            local x0 = xt(ev.start)
+          for _, link in ipairs(ev.links or {}) do
+            local last_ev = link.to
+            local style = ctx.focused and self:on_mark(link.id) and "RollCursor" or faint
+            local graces = link.grace and ev.grace and #ev.grace or 0
+            local x0 = xt(ev.start) - 1 - graces * 2
+            if not link.grace then x0 = xt(ev.start) end
             local x1 = x_in(sys, last_ev.measure, last_ev.start)
             local top_pos = math.max(ev.notes[#ev.notes].pos, last_ev.notes and last_ev.notes[#last_ev.notes].pos or 0)
             local over = (ev.stem or 1) < 0
             local y = over and R.above(top_pos + 2)
               or R.below(math.min(ev.notes[1].pos, last_ev.notes and last_ev.notes[1].pos or 0) - 2)
-            if (x1 or sys.width) > x0 + 1 then
-              arc(buf, over and G.tie_over or G.tie_under, x0, (x1 or sys.width), y, faint, not x1)
+            if link.sign.page.at == "slope" then
+              local from, to = ev.notes[#ev.notes].pos, last_ev.notes[#last_ev.notes].pos
+              sign_cells.slope(buf, link.sign, x0, row(from), x1 or sys.width, row(to), style)
+            elseif (x1 or sys.width) > x0 + 1 then
+              arc(buf, over and G.tie_over or G.tie_under, x0, (x1 or sys.width), y, style, not x1)
             end
           end
         end
@@ -1164,13 +1146,30 @@ function view:render(buf, ctx)
       -- under the staff the mark is on.
       local function staff_of(mk) return F.multi and not only and util.clamp(mk.staff or 1, 1, staves) or 1 end
       local function dyn_row_of(mk) return band(staff_of(mk)) + bands[staff_of(mk)].dynamics end
+      -- The lines of a staff: octave lines, pedal, a long trill.
+      for _, mk in ipairs(signs.lines(F.layout)) do
+        local s = mk.at < m.start + m.length - EPS
+          and mk.to > m.start + EPS
+          and rows_of_staff.staff_of(mk, staves, only)
+        if s then
+          local starts, ends = mk.at >= m.start - EPS, mk.to <= m.start + m.length + EPS
+          local x0 = starts and xt(mk.at) or pi == 1 and mx or mx - 1
+          local x1 = mk.to >= m.start + m.length - EPS and bx - 1 or math.max(x0, xt(mk.to) - 1)
+          local y = band(s) + bands[s].lanes[sign_cells.lane(mk.sign)]
+          local style = mk.sign.gone and "Error"
+            or ctx.focused and self:on_mark(mk.id) and "RollCursor"
+            or mk.ghost and "ExGhost"
+            or note_style
+          buf:text(x0, y, sign_cells.line(mk.sign, x1 - x0 + 1, starts, pi == 1, ends), style)
+        end
+      end
       -- A hairpin from an earlier bar runs on through this one.
       for k = m.index - 1, 1, -1 do
         for _, mk in ipairs(layout.measures[k].marks or {}) do
           if (mk.kind == "cresc" or mk.kind == "dim") and mk.to > m.start + EPS then
             local dyn_row = dyn_row_of(mk)
             local x1 = mk.to >= m.start + m.length - EPS and bx - 1 or xt(mk.to)
-            local style = mk.ghost and "ExGhost" or note_style
+            local style = ctx.focused and self:on_mark(mk.id) and "RollCursor" or mk.ghost and "ExGhost" or note_style
             for hx = mx - 1, x1 do
               buf:text(hx, dyn_row, G.hairpin, style)
             end
@@ -1180,10 +1179,12 @@ function view:render(buf, ctx)
       end
       for _, mk in ipairs(m.marks or {}) do
         local mxp = xt(mk.at)
-        local note_style = mk.ghost and "ExGhost" or note_style
+        local marked = ctx.focused and self:on_mark(mk.id) and "RollCursor" or mk.ghost and "ExGhost"
+        local note_style = marked or note_style
         local dyn_row = dyn_row_of(mk)
         if mk.kind == "dyn" then
-          buf:text(mxp, dyn_row, mk.value, mk.ghost and note_style or { fg = colour, bold = true, italic = true })
+          local style = mk.sign.gone and "Error" or marked or { fg = colour, bold = true, italic = true }
+          buf:text(mxp, dyn_row, mk.value, style)
         elseif mk.kind == "cresc" or mk.kind == "dim" then
           local x1 = mk.to >= m.start + m.length - EPS and bx - 1 or xt(mk.to)
           for _, other in ipairs(m.marks) do
@@ -1197,12 +1198,12 @@ function view:render(buf, ctx)
           elseif mk.to <= m.start + m.length + EPS then
             buf:text(x1, dyn_row, ">", note_style)
           end
-        elseif mk.kind == "text" then
+        elseif mk.kind == "text" or mk.kind == "technique" then
           buf:text(
             mxp,
             band(staff_of(mk)) + bands[staff_of(mk)].text,
             tostring(mk.value),
-            mk.ghost and note_style or { fg = colour, italic = true }
+            marked or { fg = colour, italic = true }
           )
         end
       end
@@ -1282,7 +1283,9 @@ function view:render(buf, ctx)
           s = s or (only and 1 or F.base + self:cursor_staff())
 
           local R = sys.rows[s]
-          local pos = cstep - model.CLEF_BOTTOM[m.clefs and m.clefs[s] or layout.staves[s]]
+          local pos = cstep
+            - model.CLEF_BOTTOM[m.clefs and m.clefs[s] or layout.staves[s]]
+            - 7 * signs.octaves(F.layout, only or s, beat)
           local cx = placed.x + floor(model.x_of(m, beat) + 0.5)
           -- A popover opens under the system, at the caret's column, so that
           -- the staff and what it previews stay in sight; at the foot of the
@@ -1365,9 +1368,11 @@ function view:cell_at(x, y, fine, activate)
           local pos = R.pos_of(y)
           local band = sys.bands[s]
           if y >= sys.top + band.top and y < sys.top + band.top + band.height then
-            local step = model.CLEF_BOTTOM[m.clefs and m.clefs[s] or clef] + pos
-            local at = { step = step, beat = m.start + self:snap(m, model.t_of(m, x - placed.x) - m.start, fine) }
+            local beat = m.start + self:snap(m, model.t_of(m, x - placed.x) - m.start, fine)
             local staff = g.staves and #g.staves == 1 and F.base + 1 or s
+            local octaves = signs.octaves(layout, staff, beat)
+            local step = model.CLEF_BOTTOM[m.clefs and m.clefs[s] or clef] + pos + 7 * octaves
+            local at = { step = step, beat = beat }
             -- A head is drawn at its chord's start, two cells wide, or two
             -- columns right beside a second; on the dense staff a head in a
             -- space is on the rows either side of it.

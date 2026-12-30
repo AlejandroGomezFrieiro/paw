@@ -872,7 +872,9 @@ for _, typed in ipairs({ ":3<CR>\\ofermata<CR>", ":3notation.orn fermata<CR>", "
     eq(T.last_message(), "fermata on 1 chord", "what is said")
     local at = {}
     for _, ev in ipairs(require("notation.model").events(view:layout())) do
-      if ev.fermata then at[#at + 1] = ev.start .. ev.fermata end
+      for name in pairs(ev.late or {}) do
+        at[#at + 1] = ev.start .. name
+      end
     end
     eq(at, { "8fermata" }, "where it is drawn")
   end)
@@ -905,7 +907,7 @@ test("popover: ornaments and fermatas on the chord", function()
   D.each(score_of(clip), function(ev)
     if ev.kind == "chord" and not first then first = ev end
   end)
-  eq(first.orn, "trill", "a trill")
+  eq(first.art, { trill = true }, "a trill")
   view:set(nil, 7)
   keys("<localleader>ofermata<CR>")
   local last
@@ -1122,5 +1124,5 @@ test("score: after an undo the page names the score's own chords, not ones an ed
   D.each(score_of(clip), function(ev)
     if ev.kind == "chord" and not first then first = ev end
   end)
-  eq(first.orn, "trill", "the chord under the cursor took the trill")
+  eq(first.art, { trill = true }, "the chord under the cursor took the trill")
 end)

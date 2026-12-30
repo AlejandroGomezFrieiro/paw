@@ -1,25 +1,22 @@
--- Marks besides the notes: articulations on chords (staccato,
--- staccatissimo, tenuto, accent, marcato), and along the score dynamics,
--- hairpins, slurs, text and repeat signs. They are written in the score
--- (`notation.doc`: `event.art`, `score.marks`, `measure.repeat_start` and
--- `barline`), which keeps them with the notes and the clip
+-- Marks besides the notes: signs on chords and along a staff (a row of
+-- `notation.signs` for each), text and repeat signs. They are written in the
+-- score (`notation.doc`: `event.art`, `score.marks`, `measure.repeat_start`
+-- and `barline`), which keeps them with the notes and the clip
 -- (`notation.midi`). The ones that play write MIDI when they are written:
--- a staccato shortens its notes and a tenuto holds them, an accent makes
--- them louder, a dynamic sets the loudness of the notes it reaches and a
--- hairpin ramps it. Slurs, text and repeat signs are written only.
+-- the row of a sign says how.
 local util = paw.util
 local view = require("notation")
 local D = require("notation.doc")
 local midi = require("notation.midi")
+local signs = require("notation.signs")
 
 local M = {}
 local EPS = 1e-6
 
 M.DYNAMICS = midi.DYNAMICS
 M.ORDER = midi.ORDER
-M.ARTICULATIONS = midi.ARTICULATIONS
 
---- The articulations a clip's note carries.
+--- The signs a clip's note carries.
 function M.art_of(note)
   local own = note and note.meta and type(note.meta.notation) == "table" and note.meta.notation.art
   return type(own) == "table" and own or {}
@@ -44,19 +41,13 @@ function M.tell(what)
 end
 
 -- The marks written in the score, for `:select`, `:vimgrep` and the pickers.
-paw.query.marks:put("notation", function(note)
-  local out = {}
-  for name, on in pairs(M.art_of(note)) do
-    if on then out[#out + 1] = tostring(name) end
-  end
-  table.sort(out)
-  return { art = out }
-end)
+paw.query.marks:put("notation", function(note) return { art = signs.names(M.art_of(note)) } end)
 
---- Toggle an articulation on chords of the score, by their event ids (the
---- chord under the cursor's, a selection's): on for all unless all have it.
---- Returns whether it is on.
-function M.toggle_art(kind, ids)
+--- Write a sign (a row of `notation.signs`, with a value or without) on
+--- chords of the score, by their event ids (the chord under the cursor's, a
+--- selection's), or take it away with `want` false. With `want` nil it is
+--- toggled: on for all unless all have it. Returns whether it is on.
+function M.write(sign, value, ids, want)
   if #ids == 0 then return nil end
   local on
   local clip = view:clip()
@@ -68,19 +59,42 @@ function M.toggle_art(kind, ids)
       if ev and ev.kind == "chord" then evs[#evs + 1] = { ev = ev, mi = mi } end
     end
     if #evs == 0 then return false end
-    on = false
+    on = want or false
     for _, x in ipairs(evs) do
-      if not (x.ev.art and x.ev.art[kind]) then on = true end
+      if want == nil and not signs.has(x.ev, sign, value) then on = true end
     end
     for _, x in ipairs(evs) do
-      local art = util.merge(x.ev.art or {}, {})
-      art[kind] = on or nil
-      x.ev.art = next(art) and art or nil
+      signs.set(x.ev, sign, on, value)
       D.touch(sc, x.mi)
     end
   end)
-  if before and on ~= nil then M.tell({ kind = "art", mark = kind, on = on, clip = clip, before = before }) end
+  if before and on ~= nil then M.tell({ kind = "art", mark = sign.name, on = on, clip = clip, before = before }) end
   return on
+end
+
+--- Take the signs of some families (`{ [family] = true }`, nil for all) from
+--- chords, by their event ids. Returns how many went.
+function M.clear(families, ids)
+  local count, names = 0, {}
+  local clip = view:clip()
+  local before = clip and paw.events.listened("notation.marked") and clip:notes() or nil
+  view:write(function(sc)
+    for _, id in ipairs(ids) do
+      local mi, _, _, _, ev = D.find(sc, id)
+      for _, shown in ipairs(ev and signs.of(ev) or {}) do
+        if not families or families[shown.sign.family] then
+          signs.set(ev, shown.sign, false)
+          count, names[shown.sign.name] = count + 1, true
+        end
+      end
+      if mi then D.touch(sc, mi) end
+    end
+    return count > 0
+  end)
+  for name in pairs(before and names or {}) do
+    M.tell({ kind = "art", mark = name, on = false, clip = clip, before = before })
+  end
+  return count
 end
 
 -- Marks along the score -----------------------------------------------------------------------
@@ -164,11 +178,10 @@ end
 
 -- On the layout --------------------------------------------------------------------------------
 
-local XML_WEDGE = { cresc = "crescendo", dim = "diminuendo" }
-
 --- Marks of the score as the layout draws them: `{ at, kind = "dyn" |
---- "cresc" | "dim" | "text" | "tempo" | "chord" | "technique", value, to }`
---- in clip beats, and slurs `{ from, to, staff }`. `marks` are the
+--- "cresc" | "dim" | "text" | "tempo" | "chord" | "technique" | "line",
+--- value, to, sign, id, away }` in clip beats, and what goes from note to
+--- note, slurs and slides: `{ from, to, staff, sign, grace }`. `marks` are the
 --- score's (`score.marks`) with `beat(ref)` their places, or a clip's
 --- `meta.notation.marks` (in beats) for a layout made without a score.
 local function drawn(list, beat, staff_of)
@@ -182,6 +195,8 @@ local function drawn(list, beat, staff_of)
       local to = mk.to and beat(mk.to) or at
       if mk.kind == "dynamic" or mk.kind == "dyn" then
         marks[#marks + 1] = { at = at, kind = "dyn", value = mk.value, subito = mk.subito }
+      elseif mk.kind == "line" and signs.of_mark(mk).page.at ~= "slope" then
+        marks[#marks + 1] = { at = at, kind = "line", value = mk.value, to = to, staff = staff_of(mk.staff) }
       elseif mk.kind == "hairpin" or mk.kind == "cresc" or mk.kind == "dim" then
         local kind = mk.kind == "hairpin" and mk.value or mk.kind
         marks[#marks + 1] = { at = at, kind = kind == "dim" and "dim" or "cresc", to = to, niente = mk.niente }
@@ -189,21 +204,36 @@ local function drawn(list, beat, staff_of)
         marks[#marks + 1] = { at = at, kind = mk.kind, value = mk.value, bpm = mk.bpm, change = mk.change }
       elseif mk.kind == "text" or mk.kind == "repeat" then
         marks[#marks + 1] = { at = at, kind = mk.kind, value = mk.value }
-      elseif mk.kind == "slur" then
-        slurs[#slurs + 1] = { from = at, to = to, staff = staff_of(mk.staff) }
+      elseif mk.kind == "slur" or mk.kind == "line" then
+        slurs[#slurs + 1] = {
+          from = at,
+          to = to,
+          staff = staff_of(mk.staff),
+          grace = mk.grace,
+          sign = signs.of_mark(mk),
+          id = mk.id,
+          away = mk.away,
+        }
       end
-      if mk.id and ghost[mk.id] and marks[first + 1] then marks[first + 1].ghost = true end
+      local new = marks[first + 1]
+      if new then
+        new.sign, new.id, new.away = signs.of_mark(mk), mk.id, mk.away
+        new.ghost = mk.id and ghost[mk.id] or nil
+      end
     end
   end
   table.sort(marks, function(a, b) return a.at < b.at end)
   return marks, slurs
 end
 
--- The marks that the score draws over its notes: the others give these names.
-local DRAWN = { staccato = true, staccatissimo = true, accent = true, tenuto = true, marcato = true }
+--- Whether the score draws a mark that another extension gives over a note.
+local function draws(name)
+  local sign = signs.get(name)
+  return sign ~= nil and sign.family == "articulation"
+end
 
 --- What the other sources of `paw.query.marks` give of a clip's notes:
---- `{ art = { ["pitch@beat"] = { staccato = true } }, marks = { technique
+--- `{ art = { ["pitch@beat"] = { [sign] = true } }, marks = { technique
 --- texts } }`, or nil when no other source gives anything. A technique
 --- text shows where a run of notes changes it, and `ord.` where a text
 --- stops.
@@ -227,7 +257,7 @@ local function others_marks(clip)
       got = got or {}
       local key = n.pitch .. "@" .. string.format("%.3f", n.start)
       for _, mark in ipairs(got.art or {}) do
-        if DRAWN[mark] then
+        if draws(mark) then
           art[key] = art[key] or {}
           art[key][mark], any = true, true
         end
@@ -264,6 +294,10 @@ local function marks_of(layout, c)
   )
 end
 
+--- Whether a drawn mark is a hairpin, which goes with the notes in the
+--- MusicXML of a layout.
+local function is_wedge(mk) return mk.sign ~= nil and mk.sign.mark == "hairpin" end
+
 --- Put the marks on a layout's measures and events, for drawing and export:
 --- `ev.art`, `ev.lyric`, `ev.slurs` ("start", "stop"), `m.marks`,
 --- `m.directions` (MusicXML), `m.repeat_start`, `m.repeat_end`.
@@ -283,17 +317,17 @@ function M.decorate(layout, clip)
       if mk.at >= m.start - EPS and mk.at < e - EPS then
         m.marks[#m.marks + 1] = mk
         if mk.kind == "dyn" then
-          m.directions[#m.directions + 1] = { start = mk.at, xml = "<dynamics><" .. mk.value .. "/></dynamics>" }
-        elseif XML_WEDGE[mk.kind] then
-          m.directions[#m.directions + 1] = { start = mk.at, xml = '<wedge type="' .. XML_WEDGE[mk.kind] .. '"/>' }
+          m.directions[#m.directions + 1] = { start = mk.at, xml = "<dynamics>" .. signs.xml(mk.sign) .. "</dynamics>" }
+        elseif is_wedge(mk) then
+          m.directions[#m.directions + 1] = { start = mk.at, xml = signs.xml(mk.sign) }
         elseif mk.kind == "text" or mk.kind == "technique" or (mk.kind == "tempo" and not mk.bpm) then
           m.directions[#m.directions + 1] =
             { start = mk.at, xml = "<words>" .. tostring(mk.value):gsub("&", "&amp;"):gsub("<", "&lt;") .. "</words>" }
         end
         if mk.kind == "repeat" and mk.value == "start" then m.repeat_start = true end
       end
-      if XML_WEDGE[mk.kind] and mk.to and mk.to > m.start + EPS and mk.to <= e + EPS then
-        m.directions[#m.directions + 1] = { start = math.min(mk.to, e), xml = '<wedge type="stop"/>' }
+      if is_wedge(mk) and mk.to and mk.to > m.start + EPS and mk.to <= e + EPS then
+        m.directions[#m.directions + 1] = { start = math.min(mk.to, e), xml = signs.xml(mk.sign, nil, nil, true) }
       end
       if mk.kind == "repeat" and mk.value == "end" and math.abs(mk.at - e) < 1e-3 then m.repeat_end = true end
       if
@@ -349,7 +383,7 @@ function M.decorate(layout, clip)
     for _, m in ipairs(layout.measures) do
       for _, evs in ipairs(m.staves) do
         for _, ev in ipairs(evs) do
-          ev.slurs, ev.slur_to = nil, nil
+          ev.slurs, ev.links = nil, nil
         end
       end
     end
@@ -359,17 +393,20 @@ function M.decorate(layout, clip)
     for _, m in ipairs(layout.measures) do
       for _, ev in ipairs(m.staves[sl.staff] or {}) do
         if ev.kind == "note" and not ev.notes[1].tied and ev.start >= sl.from - EPS and ev.start <= sl.to + EPS then
-          first = first or ev
+          if not first and (not sl.grace or ev.grace) then first = ev end
           last = ev
         end
       end
     end
-    if first and last and first ~= last then
-      first.slurs = first.slurs or {}
-      table.insert(first.slurs, "start")
-      last.slurs = last.slurs or {}
-      table.insert(last.slurs, "stop")
-      first.slur_to = last
+    if first and last and (first ~= last or sl.grace) then
+      first.links = first.links or {}
+      table.insert(first.links, { to = last, sign = sl.sign, grace = sl.grace, id = sl.id, away = sl.away })
+      if sl.sign.mark == "slur" and first ~= last then
+        first.slurs = first.slurs or {}
+        table.insert(first.slurs, "start")
+        last.slurs = last.slurs or {}
+        table.insert(last.slurs, "stop")
+      end
     end
   end
 end

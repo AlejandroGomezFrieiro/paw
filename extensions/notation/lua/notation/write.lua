@@ -10,7 +10,9 @@
 --   notation.rehearsal A (or nothing: the next letter); also a mark of the song
 --   notation.chord    Cmaj7, G/B, N.C., off
 --   notation.lyric    a syllable, "-" after it a hyphen, "-" alone a held vowel; verse=2
+--   notation.sign     up, f3, breath, tr, off (`notation.sign_write`, as the next two)
 --   notation.orn      tr, mordent, turn, fermata, off
+--   notation.line     8va, ped, gliss, off
 --   notation.tech     pizz., arco, con sord., off
 --   notation.interval 3, -6, 8, m3, P5
 --   notation.tuplet   3, 5:4, off
@@ -29,6 +31,7 @@ local D = require("notation.doc")
 local midi = require("notation.midi")
 local marks = require("notation.marks")
 local tempo = require("notation.tempo")
+local signs = require("notation.signs")
 local keymap = paw.keymap
 
 local command = view.command
@@ -114,6 +117,7 @@ local function held(ctx)
   return ids
 end
 
+--- The words of a command as one text.
 local function words(ctx)
   local out = {}
   for _, a in ipairs(ctx.args or {}) do
@@ -127,6 +131,8 @@ local function need_clip()
   paw.notify("no clip open as notation", "warn")
   return false
 end
+
+W.words, W.span, W.chords, W.held, W.need_clip = words, span, chords, held, need_clip
 
 --- A mark of `kind` at a beat of the clip, in place of one of its kind
 --- there (`fields` false takes it away). `same(mark)` narrows what is
@@ -164,31 +170,11 @@ end
 
 -- Dynamics -----------------------------------------------------------------------------------
 
-W.DYNAMICS = {
-  "pppp",
-  "ppp",
-  "pp",
-  "p",
-  "mp",
-  "mf",
-  "f",
-  "ff",
-  "fff",
-  "ffff",
-  "sf",
-  "sfz",
-  "sffz",
-  "fz",
-  "rfz",
-  "sfp",
-  "fp",
-  "niente",
-}
-local DYN = {}
-for _, d in ipairs(W.DYNAMICS) do
-  DYN[d] = true
+--- The name of the dynamic that a word stands for, or nil.
+local function dynamic_of(word)
+  local sign = signs.named(word, "beat", { dynamic = true })
+  return sign and sign.name
 end
-DYN.n = true
 
 --- Read a dynamics popover's text: `{ from, pin, to, subito }`, or nil and why.
 function W.parse_dynamic(text)
@@ -200,18 +186,22 @@ function W.parse_dynamic(text)
   end)
   local from, pin, to = text:match("^(%a*)%s*([<>]?)%s*(%a*)$")
   if not from then return nil, "a dynamic, a hairpin, or both: mp, mp<f, <, >, niente<" end
-  if from == "n" then from = "niente" end
-  if to == "n" then to = "niente" end
-  if from ~= "" and not DYN[from] then return nil, "`" .. from .. "` is not a dynamic" end
-  if to ~= "" and not DYN[to] then return nil, "`" .. to .. "` is not a dynamic" end
+  if from ~= "" and not dynamic_of(from) then return nil, "`" .. from .. "` is not a dynamic" end
+  if to ~= "" and not dynamic_of(to) then return nil, "`" .. to .. "` is not a dynamic" end
   if pin == "" and to ~= "" then return nil, "two dynamics need a hairpin between them: " .. from .. "<" .. to end
   if from == "" and pin == "" then return nil, "a dynamic, a hairpin, or both: mp, mp<f, <, >, niente<" end
   return {
-    from = from ~= "" and from or nil,
+    from = from ~= "" and dynamic_of(from) or nil,
     pin = pin ~= "" and pin or nil,
-    to = to ~= "" and to or nil,
+    to = to ~= "" and dynamic_of(to) or nil,
     subito = subito or nil,
   }
+end
+
+--- Whether a dynamic is silence: a hairpin from or to it starts or ends with a circle.
+local function is_silence(name)
+  local sign = name and signs.get(name)
+  return sign ~= nil and sign.plays.silence == true
 end
 
 --- The next dynamic written after a beat of the clip, or nil.
@@ -245,7 +235,7 @@ function W.dynamic(ctx)
     if d.pin and not d.to and not ranged then finish = next_dynamic(sc, a) or b end
     if d.from then put_mark(sc, a, "dynamic", { value = d.from, subito = d.subito }) end
     if d.pin then
-      local niente = d.from == "niente" or d.to == "niente" or nil
+      local niente = is_silence(d.from) or is_silence(d.to) or nil
       put_mark(
         sc,
         a,
@@ -960,80 +950,14 @@ function W.lyric(ctx)
   end)
 end
 
--- Ornaments and techniques ---------------------------------------------------------------------------
-
-W.ORNAMENTS = {
-  tr = "trill",
-  trill = "trill",
-  mordent = "mordent",
-  mord = "mordent",
-  prall = "prall",
-  ["inverted mordent"] = "prall",
-  turn = "turn",
-  ["inverted turn"] = "turn_inverted",
-  fermata = "fermata",
-  ["fermata short"] = "fermata_short",
-  ["fermata long"] = "fermata_long",
-  tremolo = "tremolo",
-  trem = "tremolo",
-  off = "off",
-}
-
-function W.ornament(ctx)
-  if not need_clip() then return end
-  local text = words(ctx):lower()
-  local kind = W.ORNAMENTS[text]
-  if not kind then return paw.notify("an ornament: tr, mordent, prall, turn, fermata, trem, off", "warn") end
-  local ids = chords(ctx)
-  if #ids == 0 then ids = held(ctx) end
-  if #ids == 0 then return paw.notify("no chord here for an ornament", "warn") end
-  view:write(function(sc)
-    for _, id in ipairs(ids) do
-      local mi, _, _, _, ev = D.find(sc, id)
-      if ev and ev.kind == "chord" then
-        local art = util.merge(ev.art or {}, {})
-        art.fermata, art.fermata_short, art.fermata_long = nil, nil, nil
-        if kind == "off" then
-          ev.orn = nil
-        elseif kind:match("^fermata") then
-          art[kind] = true
-        else
-          ev.orn = kind
-        end
-        if kind == "off" then art = {} end
-        ev.art = next(art) and art or nil
-        D.touch(sc, mi)
-      end
-    end
-  end)
-  paw.notify(kind == "off" and "no ornaments" or (text .. " on " .. #ids .. (#ids == 1 and " chord" or " chords")))
-end
-
-W.TECHNIQUES = {
-  "pizz.",
-  "arco",
-  "con sord.",
-  "senza sord.",
-  "trem.",
-  "harm.",
-  "col legno",
-  "sul pont.",
-  "sul tasto",
-  "ord.",
-  "l.v.",
-  "palm mute",
-  "let ring",
-  "mute",
-  "open",
-  "legato",
-  "non vib.",
-  "vib.",
-}
+-- Techniques ------------------------------------------------------------------------------------------
 
 function W.technique(ctx)
   if not need_clip() then return end
   local text = words(ctx)
   local a, b, ranged = span(ctx)
+  local sign = signs.named(text, "beat", { technique = true })
+  if sign then text = sign.text end
   view:write(
     function(sc) put_mark(sc, a, "technique", (text ~= "" and text ~= "off") and { value = text } or false) end
   )
@@ -1177,7 +1101,6 @@ local function make_tuplet(a, b, actual, normal)
           notes = it.ev.notes,
           art = it.ev.art,
           arpeggio = it.ev.arpeggio,
-          orn = it.ev.orn,
           lyric = it.ev.lyric,
           lyrics = it.ev.lyrics,
           dur = D.ratio(value),
@@ -1315,11 +1238,6 @@ cmd(
   "notation.lyric",
   W.lyric,
   "A syllable under the note at the cursor: `notation.lyric la-`; `verse=2` for the second verse"
-)
-cmd(
-  "notation.orn",
-  W.ornament,
-  "An ornament on the chord or the range: `tr`, `mordent`, `prall`, `turn`, `fermata`, `trem`, `off`"
 )
 cmd("notation.tech", W.technique, "A playing technique at the cursor (written): `pizz.`, `arco`, `con sord.`, `off`")
 cmd(

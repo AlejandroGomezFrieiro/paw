@@ -26,6 +26,8 @@ local skyline = require("notation.skyline")
 local breaks = require("notation.breaks")
 local lyrics = require("notation.lyrics")
 local look = require("notation.look").values
+local signs = require("notation.signs")
+local sign_page = require("notation.sign_page")
 
 local floor, ceil, abs, max, min, sqrt = math.floor, math.ceil, math.abs, math.max, math.min, math.sqrt
 local EPS = 1e-6
@@ -96,6 +98,7 @@ function E.style(o)
     ink = o.ink,
     paper = o.paper,
     accent = o.accent,
+    problem = o.problem or o.accent,
     staff = mix(o.ink, o.paper, 0.55),
     faint = mix(o.ink, o.paper, 0.45),
     muted = mix(o.ink, o.paper, 0.3),
@@ -120,7 +123,7 @@ end
 -- (`notation.skyline`) is made of.
 local Ink = {}
 Ink.__index = Ink
-local function ink() return setmetatable({ ops = {}, heads = {}, shape = {} }, Ink) end
+local function ink() return setmetatable({ ops = {}, heads = {}, shape = {}, signs = {}, graces = {} }, Ink) end
 E.ink = ink
 
 --- A rectangle; `bare` leaves it out of the shape (a staff line, which the
@@ -131,10 +134,23 @@ function Ink:rect(x, y, w, h, colour, bare)
   if not bare then self.shape[#self.shape + 1] = { 1, x, y, x + w, y + h } end
 end
 
+--- Keep where a sign of a chord is: the box of what is drawn after the
+--- `drawn` first pieces of the shape.
+function Ink:keep(ev, sign, drawn)
+  local pieces = {}
+  for i = drawn + 1, #self.shape do
+    pieces[#pieces + 1] = self.shape[i]
+  end
+  local id = ev.late_of or ev.source and ev.source.id
+  if id and sign and #pieces > 0 then
+    self.signs[#self.signs + 1] = { event = id, name = sign.name, box = { skyline.bounds(pieces) } }
+  end
+end
+
 function Ink:glyph(st, x, y, name, colour, scale)
   local g = glyph(st, name)
   if not g then return end
-  self.ops[#self.ops + 1] = { "g", x, y, st.em * (scale or 1), g.cp, colour, st.font.name }
+  self.ops[#self.ops + 1] = { "g", x, y, st.em * (scale or 1), g.cp, colour, g.font }
   local bb = g.bbox
   if bb then
     local k = st.sp * (scale or 1)
@@ -486,26 +502,11 @@ local REST_GLYPH = {
 }
 local FLAG_GLYPH = { "flag8th", "flag16th", "flag32nd", "flag64th" }
 E.ACC_GLYPH, E.HEAD_GLYPH = ACC_GLYPH, HEAD_GLYPH
-local DYN_GLYPH = {
-  p = "dynamicPiano",
-  mp = "dynamicMP",
-  mf = "dynamicMF",
-  f = "dynamicForte",
-  pp = "dynamicPP",
-  ff = "dynamicFF",
-  ppp = "dynamicPPP",
-  fff = "dynamicFFF",
-  pppp = "dynamicPPPP",
-  ffff = "dynamicFFFF",
-  sf = "dynamicSforzando1",
-  sfz = "dynamicSforzato",
-  sffz = "dynamicSforzatoFF",
-  fz = "dynamicForzando",
-  rfz = "dynamicRinforzando2",
-  fp = "dynamicFortePiano",
-  sfp = "dynamicSforzandoPiano",
-  niente = "dynamicNiente",
-}
+--- The glyph of a dynamic mark, or nil when it is drawn as text.
+local function dynamic_glyph(mk)
+  local sign = mk.sign or signs.of_mark(mk)
+  return sign and sign.page.glyph
+end
 local CLEF_GLYPH = {
   treble = { "gClef", 2 },
   treble8 = { "gClef8vb", 2 },
@@ -774,13 +775,10 @@ end
 --- How far right of its time a spaced measure puts an event's heads.
 local function shift_of(p, ev) return p.columns and p.columns[ev] and p.columns[ev].shift or 0 end
 
---- Whether a chord is played as a tremolo, and the room that its strokes
---- take on the stem, in staff spaces.
-local function tremolo(ev) return ev.source and ev.source.orn == "tremolo" end
-local TREMOLO_GLYPH = "tremolo3"
+--- The room that the strokes of a tremolo take on the stem, in staff spaces.
 local HEAD_HALF, TREMOLO_GAP, TREMOLO_FLAG = 0.53, 0.25, 2.5
-local function tremolo_room(st)
-  local box = glyph(st, TREMOLO_GLYPH).bbox
+local function tremolo_room(st, strokes)
+  local box = glyph(st, strokes).bbox
   return HEAD_HALF + 2 * TREMOLO_GAP + box[4] - box[2]
 end
 
@@ -796,27 +794,28 @@ local function room(st, ev, col, sung)
     local rw = gwidth(st, REST_GLYPH[ev.base] or "rest16th")
     return rw / 2, rw / 2 + (ev.dots > 0 and 0.3 * s + gwidth(st, "augmentationDot") or 0)
   end
-  local hw = gwidth(st, HEAD_GLYPH(ev.base))
+  local hw = gwidth(st, sign_page.head(ev) or HEAD_GLYPH(ev.base))
   local dir = ev.stem or 1
   -- Most chords have no second and no accidental: nothing to place for those.
-  local any, signs = false, false
+  local any, altered = false, false
   for i, n in ipairs(ev.notes) do
-    if n.acc then signs = true end
+    if n.acc then altered = true end
     if i > 1 and n.step - ev.notes[i - 1].step == 1 then any = true end
   end
   local side = any and hw - st.stem or 0
   local acc = 0
   if col then
     acc = col.acc_room
-  elseif signs then
+  elseif altered then
     acc = select(2, accidentals(st, ev.notes))
   end
   local left = hw / 2 + (col and col.left or dir < 0 and side or 0) + acc
   local right = hw / 2 + (dir > 0 and side or 0) + (col and col.shift + (ev.dots > 0 and col.dots or 0) or 0)
   if ev.arpeggio or ev.grace then left = left + 0.4 * s end
-  if ev.arpeggio then left = left + 1.1 * s end
+  local before, after = sign_page.room(st, ev)
+  left, right = left + before, right + after
   for _, gn in ipairs(ev.grace or {}) do
-    left = left + gwidth(st, "noteheadBlack", look.grace_size) + 0.5 * s
+    if not gn.stacked then left = left + gwidth(st, "noteheadBlack", look.grace_size) + 0.5 * s end
     if gn.acc then left = left + gwidth(st, ACC_GLYPH[gn.acc], look.grace_size) + 0.15 * s end
   end
   right = right + dots_width(st, ev)
@@ -960,18 +959,12 @@ local function staff_signature(m, p, k)
       tostring(ev.shift),
       ev.voice,
       tostring(ev.arpeggio),
-      tostring(ev.staccato),
+      sign_page.signature(ev),
       tostring(ev.tuplet and ev.tuplet.n),
       tostring(ev.tuplet and ev.tuplet.s),
       tostring(ev.cue),
       tostring(ev.multirest),
-      tostring(tremolo(ev)),
     }, ",")
-    if ev.art then
-      for _, a in ipairs({ "staccato", "accent", "tenuto", "marcato" }) do
-        if ev.art[a] then parts[#parts + 1] = a end
-      end
-    end
     for _, n in ipairs(ev.notes or {}) do
       parts[#parts + 1] = table.concat({
         n.pos,
@@ -984,7 +977,7 @@ local function staff_signature(m, p, k)
       }, ".")
     end
     for _, n in ipairs(ev.grace or {}) do
-      parts[#parts + 1] = "g" .. n.pos .. tostring(n.acc)
+      parts[#parts + 1] = "g" .. n.pos .. tostring(n.acc) .. tostring(n.stacked)
     end
   end
   return table.concat(parts, ";")
@@ -1017,7 +1010,8 @@ local function beam_line(st, evs, stem_x, Y, dir)
   end
   local need = (3.0 + max(0, levels - 2) * 0.5) * s
   for _, ev in ipairs(evs) do
-    if tremolo(ev) then need = max(need, tremolo_room(st) * s + levels * st.beam + (levels - 1) * st.beam_gap) end
+    local strokes = sign_page.on_stem(ev)
+    if strokes then need = max(need, tremolo_room(st, strokes) * s + levels * st.beam + (levels - 1) * st.beam_gap) end
   end
   local y0 = dir > 0 and math.huge or -math.huge
   for _, ev in ipairs(evs) do
@@ -1046,22 +1040,6 @@ local function beam_line(st, evs, stem_x, Y, dir)
   return { x0 = x0, y0 = y0, slope = slope, dir = dir, at = function(x) return y0 + slope * (x - x0) end }
 end
 
---- Those that are too tall for a space of the staff.
-local OUTSIDE_STAFF = { articAccent = true, articMarcato = true }
-
---- An event's articulations, nearest first, or nil for none.
-local function articulations_of(ev)
-  local art = ev.art
-  if not (ev.staccato or art and (art.staccato or art.tenuto or art.accent or art.marcato)) then return nil end
-  art = art or {}
-  local out = {}
-  if ev.staccato or art.staccato then out[1] = "articStaccato" end
-  if art.tenuto then out[#out + 1] = "articTenuto" end
-  if art.accent then out[#out + 1] = "articAccent" end
-  if art.marcato then out[#out + 1] = "articMarcato" end
-  return out
-end
-
 --- The articulations of a staff's measure, in the spaces of the staff and
 --- clear of all that is drawn there: on the side away from the stem, or,
 --- where two voices share the bar, each voice's on its own side.
@@ -1071,8 +1049,8 @@ local function articulations(st, out, p, evs, colour)
     if ev.voice ~= evs[1].voice then several = true end
   end
   for _, ev in ipairs(evs) do
-    local names = ev.notes and articulations_of(ev)
-    if names then
+    local near = ev.notes and sign_page.near(ev)
+    if near then
       if not sky then
         sky = skyline.new(p.width + 1)
         sky:shape(out.shape)
@@ -1087,9 +1065,9 @@ local function articulations(st, out, p, evs, colour)
       local d = above and 1 or -1
       local middle = round(model.x_of(p, ev.start)) + shift_of(p, ev)
       local pos = above and high + 2 or low - 2
-      for _, name in ipairs(names) do
-        if OUTSIDE_STAFF[name] then pos = above and max(pos, 9) or min(pos, -1) end
-        name = name .. (above and "Above" or "Below")
+      for _, one in ipairs(near) do
+        if one.outside then pos = above and max(pos, 9) or min(pos, -1) end
+        local name = one.glyph .. (above and "Above" or "Below")
         local half = gwidth(st, name) / 2
         local stem_side = (ev.stem or 0) == d
         local reach = stem_side and gwidth(st, "noteheadBlack") / 2 + st.stem or 0
@@ -1100,8 +1078,9 @@ local function articulations(st, out, p, evs, colour)
           pos = pos + d
         end
         local drawn = #out.shape
-        out:glyph(st, round(middle - half), round(staff_y(st, pos)), name, colour)
+        out:glyph(st, round(middle - half), round(staff_y(st, pos + d * one.away)), name, colour)
         sky:shape({ out.shape[drawn + 1] })
+        out:keep(ev, one.sign, drawn)
       end
     end
   end
@@ -1180,7 +1159,8 @@ local function staff_ink(st, m, p, staff)
       end
     else
       local dir = ev.stem or 1
-      local hname = HEAD_GLYPH(ev.base)
+      local own_head = sign_page.head(ev)
+      local hname = own_head or HEAD_GLYPH(ev.base)
       local hw = gwidth(st, hname, k)
       local col = p.columns and p.columns[ev]
       local shift = col and col.shift or 0
@@ -1260,29 +1240,34 @@ local function staff_ink(st, m, p, staff)
           tie(out, st, x0, x1, y, tdir, colour)
         end
       end
-      -- Grace notes, the arpeggio and articulations.
+      -- The arpeggio and the other signs beside the heads, then grace notes.
       local left = acc_left - acc_room - 0.4 * s
       if ev.arpeggio then
-        local y0, y1 = Y(high) - 0.6 * s, Y(low) + 0.6 * s
-        local ax = left - 0.3 * s
-        local pts = { "M", ax, y1 }
-        local k, yy = 0, y1
-        while yy > y0 do
-          yy = yy - 0.5 * s
-          k = k + 1
-          pts[#pts + 1] = "L"
-          pts[#pts + 1] = ax + (k % 2 == 1 and 0.3 or -0.3) * s
-          pts[#pts + 1] = yy
-        end
-        out:path(pts, colour, max(1, 0.13 * s))
-        local tipy = ev.arpeggio > 0 and yy or y1
-        local d = ev.arpeggio > 0 and 1 or -1
-        out:path(
-          { "M", ax - 0.45 * s, tipy + d * 0.6 * s, "L", ax, tipy, "L", ax + 0.45 * s, tipy + d * 0.6 * s },
-          colour,
-          max(1, 0.13 * s)
-        )
-        left = left - 1.1 * s
+        local drawn = #out.shape
+        left = left - sign_page.roll(out, st, ev, left, Y(low), Y(high), colour)
+        out:keep(ev, signs.arpeggio(ev.arpeggio), drawn)
+      end
+      do
+        local drawn = #out.shape
+        left = left
+          - sign_page.beside(
+            out,
+            st,
+            ev,
+            {
+              left = left + 0.4 * s,
+              right = hx + hw + ((any_shift and dir > 0) and side or 0) + dots_width(st, ev),
+              next = xt(ev.start + ev.length) - (ev.start + ev.length < m.start + m.length - EPS and head_w / 2 or 0),
+              low = Y(low),
+              high = Y(high),
+              top = Y(8),
+            },
+            colour,
+            function(sign)
+              out:keep(ev, sign, drawn)
+              drawn = #out.shape
+            end
+          )
       end
       if ev.grace then
         local scale = look.grace_size
@@ -1290,6 +1275,7 @@ local function staff_ink(st, m, p, staff)
         for gi = #ev.grace, 1, -1 do
           local gn = ev.grace[gi]
           local gx, gy = round(left - gw), Y(gn.pos)
+          if ev.source then out.graces[ev.source.id] = { x = gx + gw / 2, y = gy } end
           for pos = -2, gn.pos, -2 do
             out:rect(round(gx - 0.25 * s), round(Y(pos) - st.ledger / 2), round(gw + 0.5 * s), st.ledger, colour)
           end
@@ -1302,28 +1288,35 @@ local function staff_ink(st, m, p, staff)
           out:rect(sx, tip, st.stem, round(gy) - tip, colour)
           out:glyph(st, sx, tip, "flag8thUp", colour, scale)
           out:path({ "M", sx - 0.5 * s, gy - 0.9 * s, "L", sx + 0.8 * s, gy - 2.0 * s }, colour, max(1, 0.1 * s))
-          left = gx - 0.5 * s
+          if not gn.stacked then left = gx - 0.5 * s end
           if gn.acc then
             local name = ACC_GLYPH[gn.acc]
             local aw = gwidth(st, name, scale)
             out:glyph(st, round(gx - aw - 0.15 * s), round(gy), name, colour, scale)
-            left = left - aw - 0.15 * s
+            if not gn.stacked then left = left - aw - 0.15 * s end
           end
         end
       end
       -- Stem, then flags when nothing beams it.
       if ev.stem then
         local sx = stem_x(ev, dir)
+        local anchors = glyph(st, hname).anchors or {}
+        local anchor = dir > 0 and anchors.stemUpSE
         if ev.cue then sx = dir > 0 and hx + round(stem_up_x * k) - st.stem or hx end
-        local anchor = dir > 0 and glyph(st, hname).anchors and glyph(st, hname).anchors.stemUpSE
         local base_y = dir > 0 and Y(low) - (anchor and anchor[2] or 0.16) * s * k or Y(high) + 0.17 * s * k
+        if own_head and not ev.beam then
+          local foot = anchor or dir < 0 and anchors.stemDownNW
+          sx = foot and hx + round(foot[1] * s) - (dir > 0 and st.stem or 0) or sx
+          base_y = (dir > 0 and Y(low) or Y(high)) - (foot and foot[2] or 0) * s
+        end
+        local strokes = sign_page.on_stem(ev)
         local tip
         local b = ev.beam and beams[ev.beam]
         if b then
           tip = b.line.at(sx + st.stem / 2)
         else
           local len = (look.stem_length * s + ((ev.flags or 0) >= 2 and (ev.flags - 1) * 0.5 * s or 0)) * k
-          if tremolo(ev) and (ev.flags or 0) > 0 then len = max(len, (tremolo_room(st) + TREMOLO_FLAG) * s) end
+          if strokes and (ev.flags or 0) > 0 then len = max(len, (tremolo_room(st, strokes) + TREMOLO_FLAG) * s) end
           -- A stem reaches the middle line at least; a cue's keeps its own length.
           local mid = not ev.cue and Y(4) or nil
           tip = dir > 0 and min(Y(high) - len, mid or math.huge) or max(Y(low) + len, mid or -math.huge)
@@ -1334,17 +1327,18 @@ local function staff_ink(st, m, p, staff)
           local name = FLAG_GLYPH[min(4, ev.flags)] .. (dir > 0 and "Up" or "Down")
           out:glyph(st, sx, round(tip), name, colour, k)
         end
-        if tremolo(ev) then
+        if strokes then
           local flags = ev.flags or 0
           local taken = b and flags * st.beam + (flags - 1) * st.beam_gap or flags > 0 and TREMOLO_FLAG * s or 0
           local head = dir > 0 and Y(high) or Y(low)
           local middle = (head - dir * HEAD_HALF * s + tip + dir * taken) / 2
-          out:glyph(st, sx + st.stem / 2, round(middle), TREMOLO_GLYPH, colour)
+          out:glyph(st, sx + st.stem / 2, round(middle), strokes, colour)
         end
-      elseif tremolo(ev) then
+      elseif sign_page.on_stem(ev) then
+        local strokes = sign_page.on_stem(ev)
         local above = low + high < 8
-        local from = (HEAD_HALF + TREMOLO_GAP) * s + glyph(st, TREMOLO_GLYPH).bbox[4] * s
-        out:glyph(st, hx + hw / 2, round(above and Y(high) - from or Y(low) + from), TREMOLO_GLYPH, colour)
+        local from = (HEAD_HALF + TREMOLO_GAP) * s + glyph(st, strokes).bbox[4] * s
+        out:glyph(st, hx + hw / 2, round(above and Y(high) - from or Y(low) + from), strokes, colour)
       end
     end
   end
@@ -1660,8 +1654,8 @@ skyline.kind("dyn", {
   row = "dynamics",
   ink = function(out, st, item)
     local s = st.sp
-    local name = DYN_GLYPH[item.value]
-    local colour = item.ghost and st.accent or st.ink
+    local name = dynamic_glyph(item)
+    local colour = item.sign and item.sign.gone and st.problem or item.ghost and st.accent or st.ink
     local x = round(item.x - gwidth(st, "noteheadBlack") / 2)
     if name then
       out:glyph(st, x, 0, name, colour)
@@ -1726,16 +1720,6 @@ E.x_on = x_on
 
 -- What the popovers write (`notation.popover`) -------------------------------------------------
 
-local ORN_GLYPH = {
-  trill = "ornamentTrill",
-  mordent = "ornamentMordent",
-  prall = "ornamentShortTrill",
-  turn = "ornamentTurn",
-  turn_inverted = "ornamentTurnInverted",
-  fermata = "fermataAbove",
-  fermata_short = "fermataShortAbove",
-  fermata_long = "fermataLongAbove",
-}
 local METRONOME = { q = "metNoteQuarterUp", h = "metNoteHalfUp", e = "metNote8thUp" }
 
 local function mark_colour(st, item) return item.ghost and st.accent or st.ink end
@@ -1795,7 +1779,7 @@ skyline.kind("tempo", {
 skyline.kind("rehearsal", {
   side = "above",
   pad = 0.8,
-  collect = function(m, add)
+  collect = function(m, _, add)
     if m.rehearsal then add({ at = m.start, staff = 1, value = m.rehearsal, ghost = m.ghost }) end
   end,
   ink = function(out, st, item)
@@ -1859,31 +1843,22 @@ local function endings(st, layout, sys, add)
   end
 end
 
--- Ornaments and fermatas over their chords.
-skyline.kind("orn", {
-  order = 15,
+-- The signs over their chords, and the lines of a staff.
+skyline.kind("sign", {
   side = "above",
-  pad = 0.5,
-  collect = function(m, add)
-    for k, evs in ipairs(m.staves) do
-      for _, ev in ipairs(evs) do
-        local src = ev.kind == "note" and ev.source
-        if src and src.orn and ORN_GLYPH[src.orn] then
-          add({ at = ev.start, staff = k, value = src.orn, ghost = m.ghost })
-        end
-        if ev.fermata then add({ at = ev.start, staff = k, value = ev.fermata, ghost = m.ghost }) end
-      end
-    end
-  end,
+  pad = 0.4,
+  collect = sign_page.collect,
   ink = function(out, st, item)
-    out:glyph(
-      st,
-      round(item.x - gwidth(st, ORN_GLYPH[item.value]) / 2),
-      0,
-      ORN_GLYPH[item.value],
-      mark_colour(st, item)
-    )
+    item.words = text_size(st, "technique_size")
+    sign_page.over(out, item.sign.gone and setmetatable({ ink = st.problem }, { __index = st }) or st, item)
   end,
+})
+skyline.kind("line", {
+  order = 18,
+  side = function(item) return item.sign.page.side or "above" end,
+  row = function(item) return item.sign.family end,
+  pad = 0.5,
+  ink = sign_page.line,
 })
 
 --- The signs that change where a measure starts, inside a system: where
@@ -1997,7 +1972,10 @@ local function spanners(layout)
   for _, m in ipairs(layout.measures) do
     for k, evs in ipairs(m.staves) do
       for _, ev in ipairs(evs) do
-        if ev.slur_to then slurs[#slurs + 1] = { a = ev, b = ev.slur_to, staff = k } end
+        for _, link in ipairs(ev.links or {}) do
+          slurs[#slurs + 1] =
+            { a = ev, b = link.to, staff = k, sign = link.sign, grace = link.grace, id = link.id, away = link.away }
+        end
       end
     end
     for _, mk in ipairs(m.marks or {}) do
@@ -2010,7 +1988,16 @@ local function spanners(layout)
     for _, at in ipairs(dynamics) do
       if at > hp.at + EPS and at < to then to = at end
     end
-    hairpins[i] = { kind = hp.kind, at = hp.at, to = to, staff = hp.staff, niente = hp.niente, ghost = hp.ghost }
+    hairpins[i] = {
+      kind = hp.kind,
+      at = hp.at,
+      to = to,
+      staff = hp.staff,
+      niente = hp.niente,
+      ghost = hp.ghost,
+      id = hp.id,
+      away = hp.away,
+    }
   end
   return slurs, hairpins
 end
@@ -2095,16 +2082,18 @@ end
 local function place_slur(st, layout, sys, sl, where)
   local s = st.sp
   local sky = sys.skies[sl.staff]
-  local d = slur_side(layout, sl)
-  local function end_of(ev)
+  local d = sl.grace and 1 or slur_side(layout, sl)
+  local function end_of(ev, grace)
     local placed = where[ev.measure]
     if not placed then return nil end
+    local at = grace and ev.source and placed.inks[sl.staff].graces[ev.source.id]
+    if at then return placed.x + at.x, at.y + d * 0.6 * s end
     local hw = gwidth(st, HEAD_GLYPH(ev.base))
     local cx = round(placed.x + model.x_of(placed.p, ev.start) - hw / 2) + hw / 2 + shift_of(placed.p, ev)
     local top, bottom = sky:over(cx - hw / 2, cx + hw / 2, true)
     return cx, d < 0 and top - 0.35 * s or bottom + 0.35 * s
   end
-  local x0, y0 = end_of(sl.a)
+  local x0, y0 = end_of(sl.a, sl.grace)
   local x1, y1 = end_of(sl.b)
   if not x0 and not x1 then
     x0, x1 = sys.signs + 0.5 * s, sys.width - 0.3 * s
@@ -2123,11 +2112,41 @@ local function place_slur(st, layout, sys, sl, where)
   sky:shape(out.shape)
   sys.marks[#sys.marks + 1] = {
     kind = "slur",
+    id = sl.id,
     ink = out,
     staff = sl.staff,
     dy = 0,
     slur = { x0 = x0, y0 = y0, x1 = x1, y1 = y1, bow = bow, d = d },
   }
+end
+
+--- Draw a line between the heads of two chords on a system: a part of it that
+--- goes on in another system runs to the edge at the height of its head.
+local function place_slope(st, sys, sl, where)
+  local s = st.sp
+  local function head_of(ev, right)
+    local placed = where[ev.measure]
+    if not placed then return nil end
+    local half = gwidth(st, HEAD_GLYPH(ev.base)) / 2 + 0.25 * s
+    local x = placed.x + model.x_of(placed.p, ev.start) + shift_of(placed.p, ev)
+    local first = ev.notes[#ev.notes]
+    if right then return x + half + dots_width(st, ev), staff_y(st, first.pos) end
+    return x - half - (first.acc and gwidth(st, ACC_GLYPH[first.acc]) + 0.2 * s or 0), staff_y(st, first.pos)
+  end
+  local x0, y0 = head_of(sl.a, true)
+  local x1, y1 = head_of(sl.b, false)
+  if not x0 and not x1 then return end
+  if not x0 then
+    x0, y0 = sys.signs + 0.5 * s, y1
+  elseif not x1 then
+    x1, y1 = sys.width - 0.3 * s, y0
+  end
+  if x1 - x0 < 0.6 * s then return end
+  local out = ink()
+  local size = text_size(st, "technique_size")
+  sign_page.slope(out, st, sl.sign, { x0, y0 }, { x1, y1 }, size, text_width, st.ink)
+  sys.skies[sl.staff]:shape(out.shape)
+  sys.marks[#sys.marks + 1] = { kind = "line", ink = out, staff = sl.staff, dy = 0, id = sl.id }
 end
 
 --- The syllables of a system and what links them: a link that goes on from
@@ -2202,13 +2221,18 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
     return a.a.start < b.a.start
   end)
   for _, sl in ipairs(here) do
-    place_slur(st, layout, sys, sl, where)
+    if sl.sign and sl.sign.page.at == "slope" then
+      place_slope(st, sys, sl, where)
+    else
+      place_slur(st, layout, sys, sl, where)
+    end
   end
   local items = {}
   local staves = #layout.staves
   local function add(item)
     local spec = skyline.kinds[item.kind]
     if not spec then return end
+    item.lift = item.lift or (item.away or 0) * s / 2
     item.staff = item.staff or (spec.staff == "last" and staves) or spec.staff or 1
     item.x = item.x or (item.at and x_on(st, sys, item.at))
     if not item.x or not sys.skies[item.staff] then return end
@@ -2221,7 +2245,7 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
   local dynamics = {}
   for _, placed in ipairs(sys.measures) do
     for _, mk in ipairs(placed.m.marks or {}) do
-      if mk.kind ~= "cresc" and mk.kind ~= "dim" then
+      if mk.kind ~= "cresc" and mk.kind ~= "dim" and mk.kind ~= "line" then
         local item = setmetatable({}, { __index = mk })
         item.kind, item.at, item.staff = mk.kind, mk.at, mk.staff
         add(item)
@@ -2232,11 +2256,32 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
   for name, spec in pairs(skyline.kinds) do
     if spec.collect then
       for _, placed in ipairs(sys.measures) do
-        spec.collect(placed.m, function(item)
+        spec.collect(placed.m, s, function(item)
           item.kind = item.kind or name
           add(item)
         end)
       end
+    end
+  end
+  for _, mk in ipairs(signs.lines(layout)) do
+    if mk.to > from + EPS and mk.at < to - EPS then
+      local starts, ends = mk.at >= from - EPS, mk.to <= to + EPS
+      local half = gwidth(st, "noteheadBlack") / 2
+      local x1 = ends and x_on(st, sys, mk.to) and x_on(st, sys, mk.to) - half - 0.4 * s
+        or ends and x_on(st, sys, mk.to, true)
+      add({
+        kind = "line",
+        at = mk.at,
+        x = starts and x_on(st, sys, mk.at) - half or sys.signs + 0.5 * s,
+        x1 = x1 or sys.width - 0.6 * s,
+        starts = starts,
+        ends = ends,
+        sign = mk.sign,
+        staff = mk.staff,
+        ghost = mk.ghost,
+        id = mk.id,
+        away = mk.away,
+      })
     end
   end
   -- Hairpins over the system, those begun on a system before too; clear
@@ -2248,7 +2293,7 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
       local x1 = hp.to <= to + EPS and x_on(st, sys, hp.to, true) or (sys.width - 0.6 * s)
       for _, dyn in ipairs(dynamics) do
         local dl = dyn.x - gwidth(st, "noteheadBlack") / 2
-        local name = DYN_GLYPH[dyn.value]
+        local name = dynamic_glyph(dyn)
         local dr = dl + (name and gwidth(st, name) or dyn_w)
         if abs(dyn.at - hp.at) < EPS then x = max(x, dr + 0.4 * s) end
         if abs(dyn.at - hp.to) < EPS then x1 = min(x1, dl - 0.4 * s) end
@@ -2263,6 +2308,8 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
           staff = hp.staff,
           niente = hp.niente,
           ghost = hp.ghost,
+          id = hp.id,
+          away = hp.away,
         })
       end
     end
@@ -2400,7 +2447,10 @@ local function dress(st, layout, cache, sys, spans)
       sky:box(sys_left, -2.4 * s + 0.2 * size, sys_left + #name * 0.56 * size, -2.4 * s + 1.2 * size)
     end
     for _, placed in ipairs(sys.measures) do
-      sky:merge(staff_sky(st, E.staff(cache, st, placed.m, placed.p, k2), placed.p.width), placed.x)
+      local drawn = E.staff(cache, st, placed.m, placed.p, k2)
+      placed.inks = placed.inks or {}
+      placed.inks[k2] = drawn
+      sky:merge(staff_sky(st, drawn, placed.p.width), placed.x)
     end
     sys.skies[k2] = sky
   end

@@ -57,13 +57,10 @@ M.unicode = {
   tie_over = { "╭", "─", "╮" },
   bracket_over = { "┌", "─", "┐" },
   bracket_under = { "└", "─", "┘" },
-  arpeggio = "┆",
   grace = "•",
   repeat_bar = "║",
   brace = { "⎧", "⎪", "⎨", "⎩" },
   hairpin = "─",
-  staccato = "·",
-  tenuto = "–",
 }
 
 M.ascii = {
@@ -102,13 +99,10 @@ M.ascii = {
   tie_over = { "/", "~", "\\" },
   bracket_over = { "+", "-", "+" },
   bracket_under = { "+", "-", "+" },
-  arpeggio = "S",
   grace = "*",
   repeat_bar = "#",
   brace = { "/", "|", "<", "\\" },
   hairpin = "-",
-  staccato = ".",
-  tenuto = "_",
 }
 
 --- The characters in use.

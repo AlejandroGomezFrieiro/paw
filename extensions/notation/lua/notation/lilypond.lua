@@ -9,6 +9,7 @@
 --   lilypond.write(parts, opts)   -- parts = { { name, score, fifths, key_name } }; opts: title, composer
 local D = require("notation.doc")
 local syllables = require("notation.syllables")
+local signs = require("notation.signs")
 
 local M = {}
 
@@ -30,20 +31,6 @@ local VALUES = {
 }
 local CLEFS =
   { treble = "treble", bass = "bass", alto = "alto", tenor = "tenor", treble8 = '"treble_8"', bass8 = '"bass_8"' }
-local ART = {
-  staccato = "-.",
-  staccatissimo = "-!",
-  accent = "->",
-  tenuto = "--",
-  marcato = "-^",
-  fermata = "\\fermata",
-  fermata_short = "\\shortfermata",
-  fermata_long = "\\longfermata",
-}
-local ART_ORDER =
-  { "accent", "marcato", "staccato", "staccatissimo", "tenuto", "fermata", "fermata_short", "fermata_long" }
-local ORN =
-  { trill = "\\trill", mordent = "\\mordent", prall = "\\prall", turn = "\\turn", turn_inverted = "\\reverseturn" }
 local UNITS = { q = "4", ["q."] = "4.", h = "2", ["h."] = "2.", e = "8", ["e."] = "8.", w = "1" }
 
 local function pitch(n)
@@ -143,7 +130,7 @@ local function part_text(part, pi, first_part)
     end
   end
   -- What is put after a chord (`post`) or before it (`pre`), by event id.
-  local post, pre = {}, {}
+  local post, pre, closing = {}, {}, {}
   local function add(tbl, id, text)
     tbl[id] = tbl[id] or {}
     table.insert(tbl[id], text)
@@ -168,17 +155,15 @@ local function part_text(part, pi, first_part)
     if it then
       local id = it.ev.id
       if mk.kind == "dynamic" then
-        if mk.value == "niente" then
-          add(post, id, '_\\markup { \\italic "niente" }')
-        else
-          add(post, id, "\\" .. mk.value)
-        end
+        local _, after = signs.lily(signs.of_mark(mk))
+        add(post, id, after)
         if mk.subito then add(post, id, '_\\markup { \\italic "subito" }') end
       elseif mk.kind == "hairpin" then
-        add(post, id, mk.value == "dim" and "\\>" or "\\<")
+        local lily = signs.of_mark(mk).lily
+        add(post, id, lily.after)
         local e = midi.at_of(sc, f, mk.to)
         local stop = e and event_at(top, e, true)
-        if stop and stop ~= it then add(post, stop.ev.id, "\\!") end
+        if stop and stop ~= it then add(post, stop.ev.id, lily.stop_after) end
       elseif mk.kind == "text" or mk.kind == "technique" then
         add(post, id, "^\\markup { \\italic " .. quote(mk.value or "") .. " }")
       elseif mk.kind == "chord" then
@@ -200,20 +185,31 @@ local function part_text(part, pi, first_part)
         else
           add(pre, id, "\\tempo " .. quote(tp.words or mk.value or "") .. " 4 = " .. string.format("%g", mk.bpm))
         end
-      elseif mk.kind == "slur" then
+      elseif (mk.kind == "slur" or mk.kind == "line") and signs.of_mark(mk).lily then
+        local sign = signs.of_mark(mk)
         local e = midi.at_of(sc, f, mk.to)
+        if e and sign.page.at == "line" then e = e - 1 end
         for _, voice in ipairs(voices) do
           if voice.id == (mk.staff or sc.staves[1].id) then
-            local a, b
+            local a, b, grace, leading
             for _, x in ipairs(voice.seq) do
-              if x.ev.kind == "chord" and not x.ev.grace and not tied_in[x.ev.id] and x.s >= t and e and x.s <= e then
-                a = a or x
-                b = x
+              if x.ev.kind == "chord" and x.ev.grace then
+                leading = leading or x
+              elseif x.ev.kind == "chord" then
+                if not tied_in[x.ev.id] and x.s >= t and e and x.s <= e then
+                  if not a then
+                    a, grace = x, mk.grace and leading
+                  end
+                  b = x
+                end
+                leading = nil
               end
             end
-            if a and b and a ~= b then
-              add(post, a.ev.id, "(")
-              add(post, b.ev.id, ")")
+            if a and b and (a ~= b or grace or sign.page.at == "line") then
+              local start = (grace or a).ev.id
+              if sign.lily.before then add(pre, start, sign.lily.before) end
+              if sign.lily.after then add(post, start, sign.lily.after) end
+              if sign.lily.stop_after then add(sign.octaves and closing or post, b.ev.id, sign.lily.stop_after) end
               break
             end
           end
@@ -302,7 +298,9 @@ local function part_text(part, pi, first_part)
                   for i, n in ipairs(ge.notes) do
                     ps[i] = pitch(n)
                   end
-                  g[#g + 1] = (#ps > 1 and ("<" .. table.concat(ps, " ") .. ">") or ps[1]) .. value(ge)
+                  g[#g + 1] = (#ps > 1 and ("<" .. table.concat(ps, " ") .. ">") or ps[1])
+                    .. value(ge)
+                    .. table.concat(post[ge.id] or {})
                 end
                 w(
                   (graces[1].grace == "appoggiatura" and "\\appoggiatura" or "\\acciaccatura")
@@ -324,17 +322,27 @@ local function part_text(part, pi, first_part)
                   ps[i] = pitch(n) .. ((n.tie and #ev.notes > 1) and "~" or "")
                   all_tied = all_tied and n.tie
                 end
-                if ev.arpeggio then w(ev.arpeggio == "down" and "\\arpeggioArrowDown" or "\\arpeggioArrowUp") end
+                local after = {}
+                for _, one in ipairs(signs.of(ev)) do
+                  local digits = one.sign.value and one.sign.value.digits and one.value
+                  local before, behind = signs.lily(one.sign, digits and digits:sub(#ps, -1) or one.value)
+                  for i = 1, digits and #ps > 1 and #digits or 0 do
+                    ps[math.min(i, #ps)] = ps[math.min(i, #ps)] .. select(2, signs.lily(one.sign, digits:sub(i, i)))
+                    behind = ""
+                  end
+                  if before ~= "" then w((before:gsub("%s+$", ""))) end
+                  -- The strokes of a tremolo are a part of the length of the note.
+                  table.insert(after, one.sign.page.at == "stem" and 1 or #after + 1, behind)
+                end
+                local strokes = after[1] and after[1]:match("^:%d+$") and table.remove(after, 1) or ""
                 local text = (#ps > 1 and ("<" .. table.concat(ps, " ") .. ">") or ps[1]) .. value(ev)
-                if ev.orn == "tremolo" then text = text .. ":32" end
+                text = text .. strokes
                 if #ev.notes == 1 and ev.notes[1].tie then text = text .. "~" end
                 if ev.beam == "break" then text = text .. "\\noBeam" end
-                for _, a in ipairs(ART_ORDER) do
-                  if ev.art and ev.art[a] then text = text .. ART[a] end
+                w(text .. table.concat(after) .. table.concat(post[ev.id] or {}))
+                for _, x in ipairs(closing[ev.id] or {}) do
+                  w((x:gsub("^%s+", "")))
                 end
-                if ev.orn and ORN[ev.orn] then text = text .. ORN[ev.orn] end
-                if ev.arpeggio then text = text .. "\\arpeggio" end
-                w(text .. table.concat(post[ev.id] or {}))
               end
             end
           end

@@ -16,12 +16,14 @@
 --   }
 --   event = { id, kind = "chord" | "rest", dur = { n, d }, dots, tuplet? = { id, actual, normal },
 --             notes = { { id, step = 0..6, alter, octave, tie? } }, grace? = "acciaccatura" | "appoggiatura",
---             art? = { staccato, ... }, arpeggio? = "up" | "down", beam? = "break", stem? = "up" | "down", lyric? }
+--             art? = { [sign] = true | value | { value, away } }, arpeggio? = "up" | "down" | "plain" | "bracket",
+--             beam? = "break", stem? = "up" | "down", lyric? }
 --   ref = { measure = id, at = { n, d } } or, for a slur, { measure = id, event = id }
 --   mark kinds: dynamic (value, subito?), hairpin (value "cresc" | "dim", to, niente?), slur, text,
 --             tempo (value = the text, bpm?, change? = "rit." | "accel." | "a tempo"), chord (value),
---             technique (value)
---   event marks: art = { staccato, ..., fermata }, orn? = "trill" | "mordent" | "turn" | ...,
+--             technique (value), line (value = its sign, to). `away`: how far a sign stands from
+--             its usual place, in half spaces of the staff
+--   event marks: art holds the signs of the chord by name (`notation.signs`),
 --             lyric (verse 1), lyrics? = { [n] = text } for verses after it ("" where none)
 --
 -- Durations are fractions of a whole note, `dur` the undotted value. Inside
@@ -387,7 +389,6 @@ local function pieces(score, item, a, b, meter, rest)
         arpeggio = k == 1 and ev.arpeggio or nil,
         beam = k == 1 and ev.beam or nil,
         stem = ev.stem,
-        orn = k == 1 and ev.orn or nil,
         lyric = k == 1 and ev.lyric or nil,
         lyrics = k == 1 and ev.lyrics or nil,
       }
@@ -837,7 +838,7 @@ function M.remove_note(score, nid)
   table.remove(ev.notes, k)
   if #ev.notes == 0 then
     ev.kind, ev.notes, ev.art, ev.arpeggio, ev.beam, ev.stem = "rest", nil, nil, nil, nil, nil
-    ev.orn, ev.lyric, ev.lyrics = nil, nil, nil
+    ev.lyric, ev.lyrics = nil, nil
     if ev.grace then
       for i, other in ipairs(entry.events) do
         if other == ev then

@@ -31,7 +31,7 @@ local function voice(text, words, serial)
         }
       end
       ev.art = { accent = signs:find(">", 1, true) and true, staccato = signs:find("*", 1, true) and true }
-      if signs:find("~", 1, true) then ev.orn = "tremolo" end
+      if signs:find("~", 1, true) then ev.art = { tremolo = 3 } end
       local word = words and table.remove(words, 1)
       if word and word ~= "" then ev.lyric = word end
     end

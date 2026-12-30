@@ -5,6 +5,8 @@
 -- beam thicknesses and so on), and `glyphs[name]` with each glyph's code
 -- point `cp`, bounding box `bbox` ({ sw x, sw y, ne x, ne y }) and `anchors`
 -- (`stemUpSE` and the like), in staff spaces with y up as SMuFL gives them.
+-- A glyph that the font does not draw (Leland has no slash head) is
+-- Bravura's, which has every glyph of SMuFL: its `font` says so.
 --
 -- It is read from the fonts the kernel embeds for its rasterizer
 -- (`paw.api.smufl`), which also gives a frontend that cannot draw the font
@@ -12,15 +14,22 @@
 local M = { fonts = {} }
 
 M.DEFAULT = "Leland"
+M.COMPLETE = "Bravura"
 
 --- A glyph by name, made from the metadata the first time it is asked for.
-local function glyphs_of(meta)
+--- `lends(name)` gives the glyph of another font.
+local function glyphs_of(meta, lends)
   local boxes, anchored = meta.glyphBBoxes or {}, meta.glyphsWithAnchors or {}
   return setmetatable({}, {
     __index = function(t, gname)
       local cp = meta.glyphs[gname]
       if not cp then return nil end
-      local own = { cp = cp }
+      local lent = lends and not boxes[gname] and lends(gname)
+      if lent then
+        t[gname] = lent
+        return lent
+      end
+      local own = { cp = cp, font = meta.fontName }
       local bb = boxes[gname]
       if bb then own.bbox = { bb.bBoxSW[1], bb.bBoxSW[2], bb.bBoxNE[1], bb.bBoxNE[2] } end
       if anchored[gname] then
@@ -41,7 +50,8 @@ function M.font(name)
   name = name or M.DEFAULT
   if M.fonts[name] then return M.fonts[name] end
   local meta = paw.api.smufl(name) or paw.api.smufl(M.DEFAULT)
-  local font = { name = meta.fontName, defaults = meta.engravingDefaults, glyphs = glyphs_of(meta) }
+  local lends = meta.fontName ~= M.COMPLETE and function(gname) return M.font(M.COMPLETE).glyphs[gname] end or nil
+  local font = { name = meta.fontName, defaults = meta.engravingDefaults, glyphs = glyphs_of(meta, lends) }
   M.fonts[name] = font
   return font
 end
