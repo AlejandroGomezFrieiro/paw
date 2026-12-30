@@ -47,6 +47,7 @@ local util = paw.util
 local D = require("notation.doc")
 local L = require("notation.layout")
 local model = require("notation.model")
+local times = require("notation.times")
 
 local M = {}
 local Q = D.Q
@@ -442,8 +443,9 @@ function M.clip_part(sc)
     if at then
       local out = { at = at }
       for k, v in pairs(mk) do
-        if k ~= "from" and k ~= "to" and k ~= "staff" then out[k] = v end
+        if k ~= "from" and k ~= "to" and k ~= "staff" and k ~= "moment" then out[k] = v end
       end
+      if mk.moment and M.MOMENTS[mk.moment].after == mk.value then out.value = mk.moment end
       if mk.to then out.to = beat(mk.to) or at end
       if mk.staff then out.staff = D.staff_index(sc, mk.staff) end
       marks[#marks + 1] = out
@@ -567,10 +569,18 @@ end
 --- transcribed: marks at their places, the bars' signs, the page's breaks.
 local function put_clip_part(sc, own)
   local marks, bars = legacy(own)
+  local named = {}
   for _, mk in ipairs(marks) do
-    local out = { id = mk.id or D.id(sc, "k") }
+    -- Two clips that were joined can both have a mark of this name.
+    local out = { id = not named[mk.id] and mk.id or D.id(sc, "k") }
+    named[out.id] = true
     for k, v in pairs(mk) do
       if k ~= "at" and k ~= "to" and k ~= "staff" and k ~= "id" then out[k] = v end
+    end
+    -- What holds on from an fp in the clip before is its p.
+    local moment = mk.past and mk.kind == "dynamic" and M.MOMENTS[mk.value]
+    if moment then
+      out.value, out.moment = moment.after, mk.value
     end
     out.from = M.ref(sc, mk.at)
     if mk.to then out.to = M.ref(sc, mk.to) end
@@ -1026,9 +1036,10 @@ function M.settle(clip_id, score)
     end
   end
   if #set > 0 then api.clip_notes_edit(clip_id, { set = set, remove = {}, add = {} }) end
-  local meta = api.clip_get(clip_id).meta or {}
   if tr.tuplets and #tr.tuplets > 0 then
-    api.clip_set(clip_id, "meta", util.merge(meta, { notation = util.merge(meta.notation, { tuplets = tr.tuplets }) }))
+    local c = api.clip_get(clip_id)
+    local own = times.put(c, util.merge(times.own(c), { tuplets = tr.tuplets }))
+    api.clip_set(clip_id, "meta", util.merge(c.meta, { notation = own }))
   end
 end
 
@@ -1276,6 +1287,7 @@ function M.sync(clip_id, before, after, own, fixed)
     if tuplets_changed then mine.tuplets = M.tuplets_kept(own.tuplets, tb, ta) end
     local c = api.clip_get(clip_id)
     local meta = util.merge(c.meta or {}, {})
+    mine = times.put(c, mine)
     meta.notation = next(mine) and mine or nil
     meta.score = nil
     api.clip_set(clip_id, "meta", meta)

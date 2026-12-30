@@ -814,6 +814,12 @@ command(
       paw.takes.start_comp(c)
       right.comp = c.kind == "midi" and (c.comp or c.id) or nil
     end
+    -- Each half keeps what extensions say at its times (`paw.meta.define`).
+    local marks = c.loop and {} or api.clip_meta_piece(c.id, 0, at)
+    right.meta = api.clip_meta_piece(c.id, c.loop and 0 or at, c.length)
+    if next(marks) then
+      clip.meta = paw.util.merge(c.meta, marks)
+    end
     -- The right half plays as the clip does: stretched, shifted, looped.
     local moved = paw.stretch.carry(c, right, at)
     if c.kind == "midi" and c.loop then
@@ -869,6 +875,9 @@ command(
     end
     clip.length = at
     local added = clip:part():add_clip(right as ObjectsModule.ClipInput)
+    if c.loop then
+      api.clip_move_times(added.id, moved.shift)
+    end
     -- Both halves keep every take, lined up.
     if comped then
       api.clip_takes_piece(added.id, c.id, at, c.length, c.loop and moved.shift or nil)

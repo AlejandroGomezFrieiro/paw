@@ -9,9 +9,11 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
+use serde_json::{Map, Value};
 
 use super::files_watch::OwnFile;
 use super::Session;
+use crate::document::ClipChange;
 use crate::model::{AudioEdit, Clip, ClipContent, Id};
 
 /// What `paw.api.clip_reverse` gives: how many edits the clip has.
@@ -79,8 +81,10 @@ impl Session {
         let length = self.sounds.audio.length(&file)?;
         let played = self.played_seconds(&clip, offset);
         let back = (length - offset - played).max(0.0);
+        let times = self.doc.meta_times();
         let edits = self.doc.edit(|p| {
             let c = p.clip_mut(id).context("the clip went away")?;
+            times.reverse(&mut c.meta, c.length);
             let ClipContent::Audio { offset, edits, .. } = &mut c.content else {
                 return Err(not_audio(c, id));
             };
@@ -96,6 +100,45 @@ impl Session {
             Ok(n)
         })?;
         Ok(ClipEdits { edits })
+    }
+
+    /// What clip `id` keeps in `meta` at a time, for the piece of it
+    /// between two of its beats.
+    pub(crate) fn clip_meta_piece(&self, id: Id, span: (f64, f64)) -> Result<Map<String, Value>> {
+        let clip = self.doc.project.need_clip(id)?;
+        Ok(self.doc.meta_times().piece(&clip.meta, span, clip.length))
+    }
+
+    /// Move what clip `id` keeps in `meta` at a time, as its notes moved:
+    /// `scale` times as far from its start, then `by` beats later. The clips
+    /// of its link have the same notes, so theirs move too. No edit when
+    /// nothing moves.
+    pub(crate) fn clip_move_times(&mut self, id: Id, by: f64, scale: Option<f64>) -> Result<()> {
+        let times = self.doc.meta_times();
+        for id in self.doc.project.clips_with_the_notes_of(id) {
+            let mut meta = self.doc.project.need_clip(id)?.meta.clone();
+            if let Some(k) = scale {
+                times.scale(&mut meta, k);
+            }
+            times.shift(&mut meta, by);
+            self.set_moved_meta(id, meta)?;
+        }
+        Ok(())
+    }
+
+    /// Add what clip `next`, which starts after clip `id`, keeps in `meta`
+    /// at a time to clip `id`.
+    pub(crate) fn clip_join_times(&mut self, id: Id, next: Id) -> Result<()> {
+        let (first, next) = (self.doc.project.need_clip(id)?.clone(), self.doc.project.need_clip(next)?.clone());
+        let meta = self.joined_meta(&[first, next]);
+        self.set_moved_meta(id, meta)
+    }
+
+    fn set_moved_meta(&mut self, id: Id, meta: Map<String, Value>) -> Result<()> {
+        if self.doc.project.need_clip(id)?.meta == meta {
+            return Ok(());
+        }
+        self.doc.clip_set(id, ClipChange::Meta(meta))
     }
 
     /// Add an edit to an audio clip's edit list, with its times counted from
@@ -140,8 +183,12 @@ impl Session {
         } else {
             offset
         };
+        let times = self.doc.meta_times();
         self.doc.edit(|p| {
             let c = p.clip_mut(id).context("the clip went away")?;
+            if reversed {
+                times.reverse(&mut c.meta, c.length);
+            }
             let ClipContent::Audio { offset, edits, .. } = &mut c.content else {
                 return Err(not_audio(c, id));
             };
@@ -182,11 +229,12 @@ impl Session {
         let (start, end) = glue_span(clips);
         let chosen: Vec<Id> = clips.iter().map(|c| c.id).collect();
         let audio = ClipContent::Audio { file: file.to_path_buf(), offset: 0.0, gain: 0.0, edits: Vec::new() };
+        let meta = self.joined_meta(clips);
         let glued = Arc::new(Clip {
             name: first.name.clone(),
             start,
             length: end - start,
-            meta: first.meta.clone(),
+            meta,
             ..Clip::new(self.doc.new_id(), audio)
         });
         let id = glued.id;
@@ -206,6 +254,22 @@ impl Session {
 }
 
 impl Session {
+    /// The `meta` of the first of `clips` with what the others keep at
+    /// their times.
+    fn joined_meta(&self, clips: &[Arc<Clip>]) -> Map<String, Value> {
+        let mut clips: Vec<&Arc<Clip>> = clips.iter().collect();
+        clips.sort_by(|a, b| a.start.total_cmp(&b.start));
+        let Some((first, rest)) = clips.split_first() else { return Map::new() };
+        let times = self.doc.meta_times();
+        let (mut meta, mut length) = (first.meta.clone(), first.length);
+        for next in rest {
+            let by = next.start - first.start;
+            times.join(&mut meta, length, &next.meta, by);
+            length = length.max(by + next.length);
+        }
+        meta
+    }
+
     /// A project of the chosen clips alone on a bare part, straight to a
     /// bare master.
     pub(super) fn glue_project(&mut self, part: Id, chosen: &[Id]) -> Result<crate::model::Project> {

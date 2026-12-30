@@ -108,9 +108,12 @@ local record api
    clip_glue: function(ids: {integer}): types.ClipJobAsked
    clip_job_apply: function(job: integer): types.ClipJobApplied
    clip_job_cancel: function(job: integer): boolean
+   clip_join_times: function(id: integer, next: integer)
    clip_lead: function(clip: types.Clip, time?: types.WindowTime): number
    clip_link: function(id: integer): integer
    clip_list: function(part: integer, from?: number, to?: number): {types.Clip}
+   clip_meta_piece: function(id: integer, from: number, to: number): types.Meta
+   clip_move_times: function(id: integer, by: number, scale?: number)
    clip_moved: function(clip: types.Clip, by: number, time?: types.WindowTime): types.ClipMoved
    clip_normalize: function(id: integer, level?: number): types.ClipJobAsked
    clip_note_add: function(id: integer, note: types.Note): integer
@@ -431,6 +434,8 @@ local record api
    messages: function(): {types.Message}
    messages_forget: function()
    messages_read: function()
+   meta_put_back: function(key: string, value: types.Meta, after: types.Meta, from: number, length: number): types.Meta
+   meta_shown: function(key: string, value: types.Meta, from: number, length: number): types.Meta
    meter_clear: function(part?: integer)
    meter_hold: function(part: integer, left: number, right: number): number, boolean
    meter_watch_clear: function(prefix: string, keep?: {string})

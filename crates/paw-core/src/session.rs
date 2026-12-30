@@ -84,7 +84,7 @@ pub(crate) use engine::{AudioDevices, ChainMeters, EngineView, short_device_name
 mod audition;
 mod clipops;
 mod snapshot;
-pub(crate) use snapshot::{ClipSnapshot, DeviceSnapshot, PartSnapshot};
+pub(crate) use snapshot::{ClipSnapshot, DeviceSnapshot, PartSnapshot, table};
 pub(crate) mod register;
 pub(crate) use register::{Pieces, Range, Register, pieces_span};
 mod clip_time;

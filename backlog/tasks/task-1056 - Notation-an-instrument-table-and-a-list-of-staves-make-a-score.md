@@ -1,10 +1,10 @@
 ---
 id: TASK-1056
 title: 'Notation: an instrument table and a list of staves make a score'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T20:31:00Z'
+updated_date: '2026-12-30T22:10:00Z'
 labels:
   - agent:builder
   - extensions

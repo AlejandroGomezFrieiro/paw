@@ -10,6 +10,9 @@
 -- saved with the project: `:checkhealth meta` lists it, with the files
 -- that hold it.
 --
+-- A key that keeps something at a time of a clip says where (`times`), so
+-- that an edit of the clip moves it with the notes.
+--
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local type types = require("paw.types")
@@ -38,7 +41,10 @@ M.keys = registry.new(
   {
     changed = function(key: string, spec: contracts.MetaKey)
       kinds.mirror(
-        "meta", key, spec and {title = spec.title, version = spec.version, schema = spec.schema}, M.keys:owner(key)
+        "meta",
+        key,
+        spec and {title = spec.title, version = spec.version, schema = spec.schema, times = spec.times},
+        M.keys:owner(key)
       )
     end,
   }
@@ -66,7 +72,11 @@ kinds.family(
 
 --- Declare the key `key` of `meta` (`paw.kinds.define("meta", key, spec)`).
 --- `spec.title` says what it holds, and `spec.version` (1 if not given)
---- is the version of its data.
+--- is the version of its data. `spec.times` says which lists of its data in
+--- the `meta` of a clip hold beats of the clip, by the path of each list:
+--- `{ marks = { at = "at", to = "to" } }`. A cut, a join, a trim or a move
+--- of a clip then takes the items with the notes. The project keeps `times`,
+--- so it works also when the extension isn't loaded.
 function M.define(key: string, spec: contracts.MetaKey): contracts.MetaKey
   return kinds.define("meta", key, spec) as contracts.MetaKey
 end

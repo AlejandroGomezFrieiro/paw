@@ -29,7 +29,9 @@ end
 
 --- Replace the notes of a clip that `pick(notes)` chooses with what
 --- `fn(notes)` makes of them. The clip grows to hold notes that now reach
---- past its end. Returns how many notes were picked.
+--- past its end. When `fn` scaled the time of every note of the clip
+--- (`scaled`), what other extensions keep at a time of the clip goes along.
+--- Returns how many notes were picked.
 function M.apply_to_clip(clip, pick, fn)
   local inside, keep = {}, {}
   local all = clip:notes()
@@ -42,8 +44,10 @@ function M.apply_to_clip(clip, pick, fn)
     end
   end
   if #inside == 0 then return 0 end
-  local finish = 0
-  for _, n in ipairs(fn(inside)) do
+  local finish, whole = 0, #keep == 0
+  local made = fn(inside)
+  local scaled = whole and made.scaled
+  for _, n in ipairs(made) do
     keep[#keep + 1] = n
     finish = math.max(finish, n.start + n.length)
   end
@@ -52,6 +56,7 @@ function M.apply_to_clip(clip, pick, fn)
     clip.length = math.ceil(finish / grid - EPS) * grid
   end
   clip:set_notes(keep)
+  if scaled then api.clip_move_times(clip.id, scaled.anchor * (1 - scaled.factor), scaled.factor) end
   return #inside
 end
 

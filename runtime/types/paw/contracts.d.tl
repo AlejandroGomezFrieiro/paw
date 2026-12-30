@@ -1547,6 +1547,7 @@ local record contracts
 
   record MetaKey is Kind
     version: integer
+    times: {string: types.ListTimes}
   end
 
 

@@ -249,30 +249,51 @@ function F.parts(clips, for_file)
     }
     first = math.min(first, beat)
   end
-  local most, off = 0, 0
+  local most, off, last = 0, 0, first
   for _, p in ipairs(parts) do
     local sc = p.score
     local f = D.frame(sc)
-    local bar = f.lengths[1] or D.W
-    local pad = math.floor((p.beat - first) * D.Q / bar + EPS)
-    if math.abs((p.beat - first) * D.Q - pad * bar) > D.Q / 1e4 then off = off + 1 end
-    if pad > 0 then
-      -- The empty bars take the first bar's time signature and key.
-      local m1 = sc.measures[1]
-      local meter = f.meters[1]
-      for _ = 1, pad do
-        table.insert(sc.measures, 1, { id = D.id(sc, "m"), voices = {}, v = D.token() })
+    last = math.max(last, p.beat + f.finish / D.Q)
+    local pads = p.beat > first + EPS and view.bars(first, p.beat - first) or {}
+    local finish = pads[1] and pads[#pads].start + pads[#pads].num * 4 / pads[#pads].den or 0
+    if math.abs(p.beat - first - finish) > 1e-4 then off = off + 1 end
+    if #pads > 0 then
+      -- The empty bars have the time signatures of the song. The first bar's
+      -- own goes to where it starts to hold. A key starts where the clip says it.
+      local m1, meter = sc.measures[1], f.meters[1]
+      local before, head = {}, nil
+      for i, bar in ipairs(pads) do
+        local m = { id = D.id(sc, "m"), voices = {}, v = D.token() }
+        local last = pads[i - 1]
+        if not last or last.num ~= bar.num or last.den ~= bar.den then
+          m.meter = { bar.num, bar.den }
+          head = bar.num == meter[1] and bar.den == meter[2] and m or nil
+        end
+        before[i] = m
       end
-      local head = sc.measures[1]
-      head.meter, head.groups, head.meter_symbol, head.key =
-        { meter[1], meter[2] }, meter.groups, m1.meter_symbol, m1.key
-      m1.meter, m1.groups, m1.meter_symbol, m1.key = nil, nil, nil, nil
+      if head then
+        head.groups, head.meter_symbol = meter.groups, m1.meter_symbol
+        m1.meter, m1.groups, m1.meter_symbol = nil, nil, nil
+      end
+      sc.measures = table.move(sc.measures, 1, #sc.measures, #before + 1, before)
       sc._frame = nil
     end
     most = math.max(most, #sc.measures)
   end
+  -- The empty bars after a part have the time signatures of the song too.
+  local bars = last > first and view.bars(first, last - first) or {}
   for _, p in ipairs(parts) do
+    local measures = p.score.measures
+    local meters, count = D.frame(p.score).meters, #measures
+    local meter = meters[count]
     D.ensure(p.score, most)
+    for i = count + 1, most do
+      local bar = bars[i]
+      if bar and not (meter and meter[1] == bar.num and meter[2] == bar.den) then
+        meter = { bar.num, bar.den }
+        measures[i].meter = meter
+      end
+    end
     p.score._frame = nil
   end
   return parts, off

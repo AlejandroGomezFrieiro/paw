@@ -102,9 +102,10 @@ parts.
 - The loop range stays where it is.
 - With `paw.opt.ripple = "all"`, `d!` and `co!` on some parts also remove the
   time from the rest of the song, or make room in it.
-- When a clip is cut, only its first piece keeps the data that extensions
-  store on the clip, such as the marks of a score. The message counts these
-  clips.
+- When a clip is cut, each piece keeps the data that extensions store at its
+  beats, such as the marks of a score. Only the first piece keeps the data of
+  an extension that doesn't declare its times (see
+  [Times in the `meta` of a clip](lua-objects.md#times-in-the-meta-of-a-clip)).
 - Without `!`, the commands edit the clips only, and the automation, the tempo
   and the marks stay where they are.
 
