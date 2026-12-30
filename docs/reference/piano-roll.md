@@ -250,7 +250,7 @@ The controls that the singer gives (`controls` of `paw.producers.define`, or of 
 | --- | --- |
 | A curve | A lane of the note, with the keys of a lane of a note. |
 | A value | A field of the note line. `+` `-` step it, and `c` types it. |
-| A record, for example a vibrato | A field of the note line with its values. `~` switches it on or off, and `c` types `on`, `off` or `depth=25`. |
+| A record, for example a vibrato | A field of the note line with its values. `~` switches it on or off, and `c` types `on`, `off` and values such as `depth=25`, apart by commas. |
 | A choice, for example the language of a note | A field of the note line with one of the names that the singer gives, or `none` for the part's own. `+` `-` go through the names, and `c` types one. |
 | A parameter of a device of the part | A field of the note line with the value of the parameter where the note starts, and a lane of the parameter under the notes (see [Lanes](#lanes)). Its lane changes it, and the note line doesn't. |
 | The phonemes | The phoneme row, a lane of the clip with the name `phon`, and a field `ph` of the note line. |

@@ -281,3 +281,78 @@ test(
   end,
   { tier = "release" }
 )
+
+--- How far the pitch of `info` swings between two times, in cents.
+local function heard_swing(info, from, to)
+  local low, high = math.huge, 0
+  for at = from, to, 0.03 do
+    local f = pitch(info, at, at + 0.045)
+    low, high = math.min(low, f or low), math.max(high, f or high)
+  end
+  return 1200 * math.log(high / low) / math.log(2)
+end
+
+--- How far the pitch that the engine sang for `clip` swings between two
+--- beats, in cents.
+local function sung_swing(clip, from, to)
+  local got = utau.pitch[clip.id]
+  local low, high = math.huge, -math.huge
+  for tick = from * 480, to * 480, got.step do
+    low, high = math.min(low, got.ticks[tick]), math.max(high, got.ticks[tick])
+  end
+  return high - low
+end
+
+test("a DiffSinger voice sings what the notes of a line show", function()
+  fresh()
+  load_utau()
+  local italian = os.getenv("PAW_UTAU_TEST_IT_SINGER")
+  if not italian then
+    return "skipped: set PAW_UTAU_TEST_IT_SINGER to a DiffSinger voicebank that sings Italian and has a pitch model"
+  end
+  local why = T.utau_need_singer(italian)
+  if why then return why end
+  paw.project.tempo = 120
+  local part = paw.add_part({ name = "Marina" })
+  part:add_device(utau.DEVICE)
+  local lyrics = { "u-", "-", "no_ad", "la" }
+  local list = {}
+  for i, lyric in ipairs(lyrics) do
+    list[i] = { pitch = 57, start = i - 1, length = i == #lyrics and 2 or 1, lyric = lyric }
+  end
+  local clip = part:add_clip({ start = 0, length = 6, notes = list })
+  utau.configure(part.id, {
+    singer = italian,
+    phonemizer = "OpenUtau.Core.DiffSinger.DiffSingerItalianPhonemizer",
+  })
+  eq(utau.finish(180), true, "the engine sang the clip")
+  local sang = {}
+  for i in ipairs(lyrics) do
+    local names = {}
+    for k, p in ipairs(utau.phonemes[clip.id].notes[i] or {}) do
+      names[k] = p.phoneme:match("[^/]+$")
+    end
+    sang[i] = table.concat(names, " ")
+  end
+  eq(sang, { "u", "", "n o a d", "l a" }, "the vowels that the notes show")
+
+  local function sung_with(change)
+    change()
+    paw.flush()
+    eq(utau.finish(180), true, "the engine sang it again")
+    return sung_swing(clip, 3.5, 4.5)
+  end
+  local model = sung_swing(clip, 3.5, 4.5)
+  eq(model > 0, true, "the pitch model sings the held note")
+  local plain = sung_with(function() require("utau.renderer").ai_pitch(part.id, false) end)
+  eq(plain, 0, "with AI pitch off, the voice sings the note alone")
+  local vibrato = sung_with(function()
+    require("utau.renderer").ai_pitch(part.id, true)
+    local notes = clip:notes()
+    notes[4].meta = { utau = { vb = { on = true, length = 90, period = 185, depth = 80 } } }
+    clip:set_notes(notes)
+  end)
+  eq(vibrato > model + 80, true, "the pitch swings " .. model .. " c, and " .. vibrato .. " c with a vibrato of 160 c")
+  local heard = heard_swing(render({ bits = 16, tail = 0 }), 1.75, 2.25)
+  eq(heard > 80, true, "the vibrato is heard: " .. heard .. " c")
+end, { tier = "release" })

@@ -63,8 +63,12 @@ You also need to install voicebanks for OpenUtau, in
 4. Run the tests with `tests/tools/suite.sh only utau`. The tests that sing
    need the engine, and `PAW_UTAU_OPENUTAU_DIR` set to the OpenUtau folder
    that has the test voicebank (`PAW_UTAU_TEST_SINGER` names another
-   voicebank), and without them the tests say that they were skipped. The tests
-   are in `tests.lua` and `tests_singing.lua`.
+   voicebank), and without them the tests say that they were skipped. Other
+   tests take a classic English voicebank from `PAW_UTAU_TEST_EN_SINGER`,
+   and a DiffSinger voicebank that sings Italian from
+   `PAW_UTAU_TEST_IT_SINGER`. A DiffSinger voicebank needs more memory than
+   a test gets, so set `PAW_TEST_MEMORY=12000000` with it. The tests are in `tests.lua` and
+   `tests_singing.lua`.
 
 When the file of the device changes, paw loads it again
 (`:device.reload`).

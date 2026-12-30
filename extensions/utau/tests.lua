@@ -17,8 +17,10 @@ local function load()
   return utau
 end
 
---- Skip unless the engine runs and has the test voicebank.
-local function need_singer()
+--- Skip unless the engine runs and has the voicebank `singer`, or the test
+--- voicebank.
+local function need_singer(singer)
+  singer = singer or SINGER
   load()
   -- The voicebanks are read where PAW_UTAU_OPENUTAU_DIR says, never from
   -- a home folder the test did not name.
@@ -30,8 +32,8 @@ local function need_singer()
   if not utau.wait(function() return #utau.singers > 0 end, 60) then
     return "skipped: paw-utau-engine did not start: " .. tostring(utau.engine.reason)
   end
-  if not utau.find_singer(SINGER) or utau.find_singer(SINGER).id ~= SINGER then
-    return "skipped: voicebank " .. SINGER .. " is not installed"
+  if not utau.find_singer(singer) or utau.find_singer(singer).id ~= singer then
+    return "skipped: voicebank " .. singer .. " is not installed"
   end
 end
 
