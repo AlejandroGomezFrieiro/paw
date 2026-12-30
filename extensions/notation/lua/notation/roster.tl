@@ -223,7 +223,7 @@ function M.pair(first: integer, second: integer, apart: boolean)
     for _, id in ipairs(ids) do
       if id == first and not apart then
         out[#out + 1] = {first, second}
-      elseif id ~= second or apart then
+      else
         out[#out + 1] = id
       end
     end

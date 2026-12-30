@@ -732,6 +732,39 @@ local ROWS: {string: {Row}} = {
       program = 24,
     },
     {
+      id = "mandolin",
+      en = "Mandolin/Mandolins/Mand.",
+      it = "Mandolino/Mandolini/Mand.",
+      de = "Mandoline/Mandolinen/Mand.",
+      fr = "Mandoline/Mandolines/Mand.",
+      es = "Mandolina/Mandolinas/Mand.",
+      clefs = {"treble"},
+      range = "G3 A6",
+      program = 25,
+    },
+    {
+      id = "ukulele",
+      en = "Ukulele/Ukuleles/Uke.",
+      it = "Ukulele/Ukulele/Uke.",
+      de = "Ukulele/Ukulelen/Uke.",
+      fr = "Ukulélé/Ukulélés/Uké.",
+      es = "Ukelele/Ukeleles/Uke.",
+      clefs = {"treble"},
+      range = "C4 A5",
+      program = 24,
+    },
+    {
+      id = "banjo",
+      en = "Banjo/Banjos/Bjo.",
+      it = "Banjo/Banjo/Bjo.",
+      de = "Banjo/Banjos/Bjo.",
+      fr = "Banjo/Banjos/Bjo.",
+      es = "Banjo/Banjos/Bjo.",
+      clefs = {"treble8"},
+      range = "C3 A5",
+      program = 105,
+    },
+    {
       id = "bass-guitar",
       en = "Bass guitar/Bass guitars/B. Gtr.",
       it = "Basso elettrico/Bassi elettrici/B. el.",
@@ -1008,6 +1041,7 @@ local ACCENTS: {string: string} = {
   b = "♭",
   ["#"] = "♯",
   [" "] = "’‘–",
+  [""] = "°ºª",
 }
 local LETTER = "[%z\1-\127\194-\244][\128-\191]*"
 local plain: {string: string} = {}

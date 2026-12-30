@@ -24,8 +24,6 @@ local bars = paw.option.define("score_bars", 32, {min = 1, max = 2000})
 --- an undo the staff is blank again, and a redo shows the same clip.
 local made: {integer: integer} = {}
 local part_of: {integer: integer} = {}
-paw.on(kernel.project_loaded, function() made, part_of = {}, {} end)
-
 local function there(id: integer): boolean
   return (pcall(api.clip_get, id))
 end
@@ -42,6 +40,7 @@ end
 --- of the project when it was read.
 local length: number
 local edits = -1
+paw.on(kernel.project_loaded, function() made, part_of, edits = {}, {}, -1 end)
 
 --- How long a blank clip is, in beats: to the end of the music.
 function M.length(): number

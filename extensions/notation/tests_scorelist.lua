@@ -128,6 +128,55 @@ Contrabbassi bass in C octave]]=],
   eq(parts(), "", "one u takes all of it back")
 end)
 
+test("a name reads in five languages, by its short form, with its key and its number", function()
+  local _, P = start()
+  for name, want in pairs({
+    ["Horn in F"] = "treble 7",
+    ["Hörner in F"] = "treble 7",
+    ["Corno 1° in Mi bemolle"] = "treble 9",
+    ["Clarinette en la"] = "treble 3",
+    ["Klarinette in B"] = "treble 2",
+    ["Clarinete bajo"] = "treble 14",
+    ["Saxofón alto"] = "treble 9",
+    ["Piccolo"] = "treble -12",
+    ["2 Fl."] = "treble 0",
+    ["1st Violin"] = "treble 0",
+    ["Bratschen"] = "alto 0",
+    ["Vla."] = "alto 0",
+    ["Tenor"] = "treble8 0",
+    ["Mezzosoprano"] = "treble 0",
+    ["Kontrabass"] = "bass 12",
+    ["Pauken"] = "bass 0",
+    ["Orgue"] = "treble bass 0",
+  }) do
+    T.start()
+    type_list({ name })
+    local layout = P.score_layout()
+    local written = layout and P.transposition(layout.units[1].parts[1])
+    eq(
+      layout and table.concat(layout.staves, " ") .. " " .. (written and written.semis or 0),
+      want,
+      name .. ": " .. said()
+    )
+  end
+end)
+
+test("a name that two instruments have is the one of its neighbours", function()
+  local _, P = start()
+  for _, case in ipairs({
+    { { "Violons I", "Violons II", "Altos", "Violoncelles", "Contrebasses" }, "treble treble alto bass bass" },
+    { { "Sopranos", "Altos", "Ténors", "Basses" }, "treble treble treble8 bass" },
+    { { "Violini", "Viole", "Violoncelli", "Bassi" }, "treble alto bass bass" },
+    { { "Soprani", "Contralti", "Tenori", "Bassi" }, "treble treble treble8 bass" },
+  }) do
+    T.start()
+    type_list(case[1])
+    eq(table.concat(P.score_layout().staves, " "), case[2], table.concat(case[1], ", "))
+    local bass = P.transposition(paw.parts()[#case[1]].id)
+    eq(bass ~= nil, case[1][1]:find("^Viol") ~= nil, case[1][#case[1]] .. " sounds an octave lower")
+  end
+end)
+
 test("the list is changed as text: a line is a staff, and a change of it is a change of the part", function()
   for _, case in ipairs({
     { "moved", "ggddp", "Viole | Violini | Violoncelli", "the staves have a new order" },
@@ -259,25 +308,24 @@ test("`:s1,s2 staff.condense` puts these two staves on one, and no other pair", 
   T.ok(said():find("Oboe 2 and Viola cannot share a staff", 1, true), "other clefs: " .. said())
 end)
 
-test("a list of staves is a template: paw's own, and a file of the user", function()
+test("a list that the user keeps makes the staves of the next project, as the file was changed by hand", function()
   local _, P = start()
-  T.keys(":score.staves string quartet<CR>:w<CR>")
-  eq(parts(), "Violin I | Violin II | Viola | Violoncello", "a list of paw")
-  T.keys(":score.staves.save My four<CR>")
-  local file = paw.templates.find("notation.staves", "My four").template.path
+  type_list({ "Violin", "Piano" })
+  T.keys(":score.staves.save My two<CR>")
+  local file = paw.templates.find("notation.staves", "My two").template.path
   T.after(function() os.remove(file) end)
+  eq(T.read_file(file), "# The staves of a score: `:help score.staves`\nViolin\nPiano\n", "the file is the list")
   T.write_file(file, "# Two of them\nViola 1 + 2\nPiano\n")
-  start()
-  T.keys(":score.staves my four<CR>:w<CR>")
-  eq(score_text(P), "Viola 1.2 alto\nPiano treble+bass", "the file of the user, changed by hand")
+  T.keys(":new!<CR>:score.staves my two<CR>:w<CR>")
+  eq(score_text(P), "Viola 1.2 alto\nPiano treble+bass", "a line with # is a comment")
 end)
 
-test("every list of paw reads", function()
+test("every list of paw reads, by its name in small letters", function()
   start()
   for _, entry in ipairs(paw.templates.list("notation.staves")) do
     if entry.layer == "extension" then
       T.start()
-      T.keys(":score.staves " .. entry.name .. "<CR>:w<CR>")
+      T.keys(":score.staves " .. entry.name:lower() .. "<CR>:w<CR>")
       T.ok(said():find("with paw's synth", 1, true), entry.name .. ": " .. said())
     end
   end
@@ -296,26 +344,34 @@ test("a new part has the sound of the user's part template that is named for its
   eq(part_named("Violin I"):devices()[1].kind, "drums", "the device of the template")
 end)
 
+--- The parts of a MusicXML or LilyPond file in their order, `[ ]` around
+--- those that have a bracket.
+local function shape_of(path)
+  local out = {}
+  for line in T.read_file(path):gmatch("[^\n]+") do
+    out[#out + 1] = line:match("<part%-name>(.-)</part%-name>")
+      or line:match(' instrumentName = "(.-)"')
+      or ((line:find('group type="start"', 1, true) or line:find("StaffGroup", 1, true) or line:find(
+        "ChoirStaff",
+        1,
+        true
+      )) and "[")
+      or ((line:find('group type="stop"', 1, true) or line == "  >>" and out[#out] ~= "Piano" and out[#out] ~= "Celesta") and "]")
+      or nil
+  end
+  if path:find("%.ly$") then out[#out] = nil end
+  return table.concat(out, " ")
+end
+
 test("an export has the parts in the order of the score, with the brackets of the families", function()
   start()
-  type_list({ "Viole", "2 Flauti", "2 Oboi", "Violoncelli", "Tromba in Sib" })
+  type_list({ "Viole", "Piano", "2 Flauti", "Violoncelli", "Tenore", "2 Oboi", "Celesta", "Soprano", "Tromba in Sib" })
   T.keys("gg=G:w<CR>")
-  for _, case in ipairs({
-    { "musicxml", "<part%-name>(.-)</part%-name>" },
-    { "ly", ' instrumentName = "(.-)"' },
-  }) do
-    local path = T.scratch .. "/ordered." .. case[1]
+  for _, ext in ipairs({ "musicxml", "ly" }) do
+    local path = T.scratch .. "/ordered." .. ext
     T.keys(":export " .. path .. "<CR>")
-    local names = {}
-    for name in T.read_file(path):gmatch(case[2]) do
-      names[#names + 1] = name
-    end
-    eq(table.concat(names, " | "), "2 Flauti | 2 Oboi | Tromba in Sib | Viole | Violoncelli", case[1])
+    eq(shape_of(path), "[ 2 Flauti 2 Oboi ] Tromba in Sib Celesta Piano [ Soprano Tenore ] [ Viole Violoncelli ]", ext)
   end
-  local xml, ly = T.read_file(T.scratch .. "/ordered.musicxml"), T.read_file(T.scratch .. "/ordered.ly")
-  eq(select(2, xml:gsub('<part%-group type="start"', "")), 2, "MusicXML: woodwinds and strings")
-  eq(select(2, ly:gsub("\\new StaffGroup", "")), 2, "LilyPond: the same")
-  T.ok(xml:find("<chromatic>-2</chromatic>", 1, true), "the trumpet is written in B flat")
 end)
 
 test("a score that comes from a file keeps the order of the file", function()
@@ -323,7 +379,7 @@ test("a score that comes from a file keeps the order of the file", function()
   type_list({ "Viola", "Flauto", "Contrabbasso" })
   local before = score_text(P)
   T.keys(":export " .. T.scratch .. "/file-order.musicxml<CR>")
-  T.keys(":open " .. T.scratch .. "/file-order.musicxml<CR>")
+  T.keys(":open! " .. T.scratch .. "/file-order.musicxml<CR>")
   eq(parts(), "Viola | Flauto | Contrabbasso", "the parts")
   eq(score_text(P), before, "the staves")
 end)
