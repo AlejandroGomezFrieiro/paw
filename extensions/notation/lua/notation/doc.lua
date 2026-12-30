@@ -35,7 +35,8 @@ local model = require("notation.model")
 
 local M = {}
 
-local W = 5765760 -- ticks in a whole note
+--- Ticks in a whole note.
+local W = 5765760
 local Q = W / 4 -- in a quarter, a beat
 M.W, M.Q = W, Q
 

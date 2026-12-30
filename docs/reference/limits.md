@@ -600,8 +600,11 @@ The limits page lists what paw does not do, and the known limits of what it does
   - paw counts these parts of a file and leaves them out: D.C., D.S.,
     segno, coda, pedal and octave lines. It also leaves out fingering,
     string and fret, bowings, glissandi and figured bass. It also leaves
-    out cue notes, microtones, tablature staves and noteheads of other
-    shapes.
+    out cue notes, microtones and noteheads of other shapes. It leaves out
+    a tablature staff when another staff has its notes, and it reads any
+    other tablature staff as notes.
+  - Many files don't say where the line after a syllable stops. paw then
+    reads it up to the next syllable or the next rest.
   - A percussion staff reads as MIDI notes in the treble clef.
   - A pickup is a first bar whose start is before the clip. The clip shows
     its rests.
