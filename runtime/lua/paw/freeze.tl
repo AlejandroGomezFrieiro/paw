@@ -419,8 +419,14 @@ end
 --- The parts whose freeze rests and that the user was told about.
 local told_resting: {integer: boolean} = {}
 
---- Tell of each part that began to play live because its freeze rests.
-local function tell_resting()
+--- Tell of each part that began to play live because its freeze rests, in
+--- the change `list`: one time for a project that opens.
+local function tell_resting(list: kernel.Changes)
+  for _, name in ipairs(list.name) do
+    if name == kernel.project_loaded.name then
+      told_resting = {}
+    end
+  end
   local now: {integer: boolean} = {}
   local fresh: {string} = {}
   local first: integer
@@ -442,11 +448,11 @@ local function tell_resting()
   end
 end
 
-events.on(kernel.project_loaded, function() baking, told_resting = {}, {}; tell_resting() end)
+events.on(kernel.project_loaded, function() baking = {} end)
 events.on(
   kernel.changes,
   function(list: kernel.Changes)
-    tell_resting()
+    tell_resting(list)
     local settled: {integer: boolean} = {}
     for i = 1, #list.name do
       local name = list.name[i]

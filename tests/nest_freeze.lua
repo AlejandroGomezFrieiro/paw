@@ -249,6 +249,15 @@ for _, case in ipairs(refused) do
   end)
 end
 
+--- The messages since `mark` that say a part plays live.
+local function told_since(mark)
+  local told = {}
+  for _, message in ipairs(T.messages_since(mark)) do
+    if message.text:find("plays live: ", 1, true) then told[#told + 1] = message.text end
+  end
+  return told
+end
+
 local LIVE = "Inner 1 plays live: its place in the song changed since its freeze (%s). `:freeze` renders it again"
 local moved = {
   { name = "a block is muted", changed = "blocks", edit = "~" },
@@ -268,11 +277,7 @@ for _, row in ipairs(moved) do
     local mark, start = T.message_mark(), api.undo_current()
     keys(row.edit)
     paw.flush()
-    local told = {}
-    for _, message in ipairs(T.messages_since(mark)) do
-      if message.text:find("plays live", 1, true) then told[#told + 1] = message.text end
-    end
-    eq(told, { LIVE:format(row.changed) }, "told one time")
+    eq(told_since(mark), { LIVE:format(row.changed) }, "told one time")
     eq(paw.freeze.state(part), nil, "it plays live")
     local live = sound()
     paw.freeze.unfreeze(part)
@@ -332,16 +337,17 @@ test(
     local part = inside({ nests = OWN, at = AT })
     local before = sound()
     freeze(part)
+    local mark = T.message_mark()
     part = saved("nest-freeze-old", function(dir)
       os.execute("grep -rl places '" .. dir .. "' > '" .. T.scratch .. "/files'")
       for file in T.read_file(T.scratch .. "/files"):gmatch("[^\n]+") do
         T.write_file(file, (T.read_file(file):gsub('"places"', '"was"'):gsub('"blocks": *"%x+",?', "")))
       end
     end)
+    local why = "its frozen file was not made for its place in the song. `:freeze` renders it again"
+    eq(told_since(mark), { "Inner 1 plays live: " .. why }, "told one time")
     eq(paw.freeze.state(part), nil, "it plays live")
     same(before, sound(), "it is not silent")
-    local why = "its frozen file was not made for its place in the song. `:freeze` renders it again"
-    eq(said(), "Inner 1 plays live: " .. why, "told")
     eq(paw.freeze.describe(part), "live: " .. why, "K")
   end
 )
