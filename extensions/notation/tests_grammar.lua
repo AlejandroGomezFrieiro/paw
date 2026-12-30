@@ -132,22 +132,26 @@ for _, case in ipairs({
 end
 
 --- Each row: what else than notes plays in a clip of five bars with notes
---- in the first two, the keys and the length of the clip after them.
+--- in the first two, its beat, the keys, the length of the clip after them
+--- and what is said.
 for _, case in ipairs({
-  { "a controller", ":5<CR>dab", 20 },
-  { "a controller", ":notation.trim<CR>", 16 },
-  { "a loop", ":5<CR>dab", 20 },
-  { "a loop", ":notation.trim<CR>", 20 },
+  { "a controller", 13, ":4<CR>dab", 20 },
+  { "a controller", 13, ":notation.trim<CR>", 16, "1 empty bar taken from the end" },
+  { "a controller", 17, ":4<CR>dab", 20, "the empty bars stay: bar 5 holds a controller" },
+  { "a loop", 0, ":5<CR>dab", 20, "the empty bars stay: the clip loops" },
+  { "a controller", 17, ":notation.trim<CR>", 20, "no empty bar at the end: bar 5 holds a controller" },
+  { "a loop", 0, ":notation.trim<CR>", 20, "no empty bar at the end: bar 5 holds a loop" },
 }) do
-  test("grammar: " .. case[1] .. " past the last note keeps its time: " .. case[2], function()
+  test("grammar: " .. case[1] .. " at beat " .. case[2] .. " keeps its time: " .. case[3], function()
     local view, clip = song("cdef=1g", 20)
     if case[1] == "a loop" then
       paw.api.clip_set(clip.id, { loop = true, loop_length = 8 })
     else
-      paw.api.clip_set_controls(clip.id, { { start = 13, type = "cc", number = 1, value = 0.5 } })
+      paw.api.clip_set_controls(clip.id, { { start = case[2], type = "cc", number = 1, value = 0.5 } })
     end
-    keys("<Esc>" .. (case[1] == "a controller" and case[2]:gsub("5", "4") or case[2]))
-    eq(view:clip():get().length, case[3], "the beats of the clip")
+    keys("<Esc>" .. case[3])
+    eq(view:clip():get().length, case[4], "the beats of the clip")
+    if case[5] then eq(T.last_message(), case[5], "what is said") end
   end)
 end
 

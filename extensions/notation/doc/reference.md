@@ -359,7 +359,7 @@ controller does not add a staff.
 | `'` `,` | the last note entered an octave up, down |
 | `Alt-2` … `Alt-8` | add a second … an octave above the last note entered, in the key, to its chord (`C` `Alt-3` `Alt-3` is a C major triad) |
 | `~` | hold the last note entered on by the chosen value, tied where it crosses a beat or a barline, and step on |
-| `t` | enter triplets of the chosen value (a triplet of rests is made where there is none, and filled), or plain values again; `=` and another value keeps the triplets. A tuplet that you started is filled first: a value too long for the rest of it is made shorter to fit. A plain value at the start of a tuplet that is already there goes into it when the value is shorter than the whole tuplet |
+| `t` | enter triplets of the chosen value (a triplet of rests is made where there is none, and filled), or plain values again; `=` and another value keeps the triplets. A tuplet that you started is filled first: a value too long for the rest of it is made shorter to fit. A plain value at the start of a tuplet that is already there goes into it when the value is shorter than the whole tuplet. In `I`, values keep their length ([the grammar](#the-grammar)) |
 | `Ctrl-j` `Ctrl-k` | go on entering on the staff below, above (with a count, that many staves), and in a score in the next instrument |
 | `v` | enter in the other voice (1 or 2); `:notation.voice 3` chooses any of four. A clip that you open starts in voice 1 |
 | `R` | enter the last chord (or note) again here, and step on, as `.` |
@@ -430,7 +430,10 @@ chord, in the score, the piano roll and the arrange view.
 same by default. `I` pushes later music in the voice along by what you
 enter, over barlines, which is the Insert of Dorico. In the middle of a
 tuplet, the notes after the cursor go on in a tuplet of their own, one tuplet
-later, and the next notes that you enter fill the rests between. During
+later, and the next notes that you enter fill the rests between. A value that
+is too long for the rest of the tuplet keeps its length in `I`, tied over the
+end of the tuplet, and the later notes move by that length. A plain value at
+the start of a tuplet keeps its length too, and moves the tuplet. During
 entry, `Insert` toggles between the two modes.
 
 `r` and a letter change the note under the cursor to the nearest pitch of
@@ -530,7 +533,7 @@ repeat and an ending, because there is no bar for them yet.
 | `:notation.tech pizz.` | a playing technique, written: `pizz.`, `arco`, `con sord.`, `off` |
 | `:notation.bar :\|` | a barline at the cursor or the range's end: `\|\|`, `\|.`, `\|:`, `:\|`, `:\|:`; endings `1.` `2.` over the range; `off` |
 | `:notation.meter 6/8` | the time signature from the cursor's bar, the music written again in its bars (`3+3+2/8`, `C`) |
-| `:notation.trim` | take the empty bars from the end of the clip; in the full score, of every staff, up to the last bar that holds something on any staff. A controller holds its bar, and a clip that loops keeps its length |
+| `:notation.trim` | take the empty bars from the end of the clip; in the full score, of every staff, up to the last bar that holds something on any staff. A controller holds its bar, and a clip that loops keeps its length. When no bar goes, the message says what the last bar holds |
 | `:notation.rehearsal` | a rehearsal mark at the cursor's bar (the next letter), and a mark of the song with that name |
 | `:notation.chord Cmaj7` | a chord symbol at the cursor (`G/B`, `N.C.`, `off`) |
 | `:notation.lyric la-` | a syllable under the note at the cursor; `verse=2` for the second verse |
@@ -600,9 +603,9 @@ last popover again, with what you typed in it.
 | `\d` | dynamics | `mp`, `sfz`, `fp`, `p subito`, `mp<f`, `<`, `>`, `niente<`, `off` | a dynamic at the cursor (the start of the selection); a hairpin over the selection, or to the next dynamic when there is no selection, and the dynamic it reaches. `sfz` `sf` `fz` `rfz` accent the notes there, `fp` `sfp` are loud there and soft after |
 | `\t` | tempo | `Allegro q=132`, `q.=60`, `Andante`, `rit.`, `accel.`, `a tempo`, `off` | a tempo mark, and a point of the song's tempo map: `rit.` and `accel.` ramp a fifth slower or faster to the end of the selection (or the bar), `a tempo` returns to the last tempo marked; a word alone has its tempo (Allegro 132) |
 | `\m` | time signature | `6/8`, `3/4`, `3+3+2/8`, `C`, `¢` | the song's signature from the cursor's bar: every note stays where it is and is written in the new bars, tied over the new barlines; a grouping (`3+3+2/8`) and `C` `¢` kept with the clip |
-| `\k` | key | `Eb`, `f#m` (a small letter is minor), `D dorian`, `off` | a key signature from the cursor's bar; in the first bar, the project's key too |
+| `\k` | key | `Eb`, `f#m` (a small letter is minor), `D dorian`, `off` | a key signature from the cursor's bar, for every part of the song, or of the subproject that you are in; in the song, when no part begins before that bar, the project's key too |
 | `\C` | clef | `treble`, `bass`, `alto`, `tenor`, `treble8`, `bass8` | a clef change at the cursor's bar on its staff (for both players of a staff that two share); in the first bar of the part, the part's clef |
-| `\b` | barlines, repeats, endings | `\|\|`, `\|.`, `\|:`, `:\|`, `:\|:`, `1.`, `2.`, `off` | at the cursor's barline (the one before the bar when the cursor is at its start, else after it); an ending over the bars of the selection; `off` takes away each sign of the bar or the selection, and the one of the barline before the cursor, and names what it took away |
+| `\b` | barlines, repeats, endings | `\|\|`, `\|.`, `\|:`, `:\|`, `:\|:`, `1.`, `2.`, `off` | at the cursor's barline (the one before the bar when the cursor is at its start, else after it); an ending over the bars of the selection; `off` takes away each sign of the bar or the selection, and the one of the barline before the cursor, and names what it took away. `:\|:` writes nothing when no clip holds the bar after the barline. The signs go to every part of the song, or of the subproject that you are in |
 | `\X` | text | `dolce`, `Solo` | text over the staff |
 | `\r` | rehearsal mark | `A`, `Intro`; Enter alone writes the next letter | a boxed mark at the bar, and a mark of the same name in the song |
 | `\q` | chord symbols | `Cmaj7`, `G/B`, `F#m7b5`, `N.C.` | over the staff; `Space` writes it and goes to the next beat, the prompt still open; `Tab` offers first what the notes there sound (`paw.harmony`) |

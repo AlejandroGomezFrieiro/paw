@@ -106,6 +106,26 @@ for _, row in ipairs({
   { "I=8tgab<Esc>", "3{e G4 e A4 e B4} 3{e C4 e D4 e E4} q F4 qr | R", "a triplet before it moves it by a triplet" },
   { "wI=4g<Esc>", "3{e C4 q G4} 3{er e D4 e E4} q F4 qr | R", "in the middle, the rest of it goes on a beat later" },
   { "wI=8ga<Esc>", "3{e C4 e G4 e A4} 3{er e D4 e E4} q F4 qr | R", "the rests that this leaves are filled" },
+  {
+    "I=8gggg<Esc>",
+    "67@0+0.5 67@0.5+0.5 67@1+0.5 67@1.5+0.5 60@2+0.333333 62@2.33333+0.333333 64@2.66667+0.333333 65@3+1",
+    "plain values one after another stay as long as they are",
+  },
+  {
+    "wwI=4g<Esc>",
+    "60@0+0.333333 62@0.333333+0.333333 67@0.666667+1 64@1.66667+0.333333 65@2+1",
+    "a value longer than the rest of it is tied over",
+  },
+  {
+    "wwI=4tg<Esc>",
+    "60@0+0.333333 62@0.333333+0.333333 67@0.666667+0.666667 64@1.33333+0.333333 65@1.66667+1",
+    "a triplet's value longer than the rest of it",
+  },
+  {
+    "I=4.gg<Esc>",
+    "67@0+1.5 67@1.5+1.5 60@3+0.333333 62@3.33333+0.333333 64@3.66667+0.333333 65@4+1",
+    "two dotted values",
+  },
   { "wI=8r<Esc>", "3{e C4 qr} 3{er e D4 e E4} q F4 qr | R", "a rest in the middle" },
   { "wI=8g~<Esc>", "3{e C4 q G4} 3{er e D4 e E4} q F4 qr | R", "a note held on in the middle" },
 }) do
@@ -118,6 +138,17 @@ for _, row in ipairs({
   end)
 end
 
+test("notation entry: a note that I moves off the beat, and on it again, is still one note", function()
+  local view, clip = triplet()
+  view:set(35, 2)
+  keys("i=4ga<Esc>0I=4.gg<Esc>")
+  eq(
+    T.notes_text(clip),
+    "55@0+1.5 55@1.5+1.5 60@3+0.333333 62@3.33333+0.333333 64@3.66667+0.333333 65@4+1 55@5+1 57@6+1",
+    "each note as long as before"
+  )
+end)
+
 test("notation entry: a triplet can begin with a rest", function()
   local view = triplet()
   view:set(35, 2)
@@ -125,7 +156,7 @@ test("notation entry: a triplet can begin with a rest", function()
   eq(staff(view), "3{e C4 e D4 e E4} q F4 3{er e C4 e D4} qr | R", "one triplet with its rest")
 end)
 
-test("notation entry: no keys of I take a note away, whatever the tuplets", function()
+test("notation entry: I takes no note away, and each note is as long as it was typed", function()
   local KEYS = { "c", "e", "r", "~", "R", ".", "G", "=4", "=8", "=16", "=8t", "=4.", "t", "<Left>", "<Right>" }
   local seed = 1047
   local function random(n)
@@ -141,16 +172,31 @@ test("notation entry: no keys of I take a note away, whatever the tuplets", func
     paw.flush()
     local want = #clip:notes()
     view:set(35, (random(24) - 1) / 6)
-    local typed = {}
+    local typed = "I"
+    keys(typed)
     for _ = 1, 12 do
-      typed[#typed + 1] = KEYS[random(#KEYS)]
+      local key = KEYS[random(#KEYS)]
+      local from, value, alone = view.beat, view:written_length(), not view.chord
+      local triplet_value = value * 2 / 3
+      typed = typed .. key
+      keys(key)
+      local length = view.beat - from
+      if alone and (key == "c" or key == "e") and length > 0 then
+        local in_triplet = view:chosen_tuplet() or from * 64 % 1 > 1e-6
+        T.near(length, in_triplet and length < value - 1e-3 and triplet_value or value, 1e-3, typed)
+        local found = false
+        for _, n in ipairs(clip:notes()) do
+          found = found or n.velocity ~= 25 and math.abs(n.start - from) < 1e-3 and math.abs(n.length - length) < 1e-3
+        end
+        T.ok(found, "a note of " .. length .. " at " .. from .. ", round " .. round .. ", " .. typed)
+      end
     end
-    keys("I" .. table.concat(typed) .. "<Esc>")
+    keys("<Esc>")
     local left = 0
     for _, n in ipairs(clip:notes()) do
       if n.velocity == 25 then left = left + 1 end
     end
-    eq(left, want, "the notes that were there, round " .. round .. ", I" .. table.concat(typed))
+    eq(left, want, "the notes that were there, round " .. round .. ", " .. typed)
   end
 end)
 

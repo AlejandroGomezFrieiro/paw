@@ -1129,19 +1129,29 @@ function P.view_layout(v)
   -- edited or undone since, it is the one made last.
   local quick = table.concat(stamp, ":") .. ":" .. tostring(p.edits) .. ":" .. tostring(api.undo_current())
   if v.score_cache and v.score_cache.quick == quick then return v.score_cache.layout end
+  local finish = 0
   for _, t in ipairs(paw.parts()) do
     local tt = t:get()
     stamp[#stamp + 1] = tt.id .. "/" .. tostring(tt.name) .. "/" .. serial(tt.meta)
     for _, c in ipairs(t:clips()) do
       local g = c:get()
+      finish = math.max(finish, g.start + g.length)
       stamp[#stamp + 1] = table.concat({ g.id, tostring(g.stamp), g.start, g.length, serial(view.own(g)) }, "/")
     end
   end
-  stamp[#stamp + 1] = serial(p.meta) .. tostring(p.tempo) .. tostring(p.sig_num) .. tostring(p.sig_den)
+  stamp[#stamp + 1] = serial(p.meta) .. tostring(p.tempo) .. tostring((view.key()))
+  stamp[#stamp + 1] = serial(view.bars(0, finish))
   stamp = table.concat(stamp, ":")
-  if v.score_cache and v.score_cache.stamp == stamp then
-    v.score_cache.quick = quick
-    return v.score_cache.layout
+  -- The one before it too: a preview taken back, and an undo, show it again.
+  local last, before = v.score_cache, v.score_cache and v.score_cache.before
+  if last and last.stamp == stamp then
+    last.quick = quick
+    return last.layout
+  end
+  if before and before.stamp == stamp then
+    last.before = nil
+    v.score_cache = { stamp = stamp, layout = before.layout, quick = quick, before = last }
+    return before.layout
   end
 
   local layout, err
@@ -1155,7 +1165,8 @@ function P.view_layout(v)
     v.parts = nil
     return nil
   end
-  v.score_cache = { stamp = stamp, layout = layout, quick = quick }
+  if last then last.before = nil end
+  v.score_cache = { stamp = stamp, layout = layout, quick = quick, before = last }
   return layout
 end
 

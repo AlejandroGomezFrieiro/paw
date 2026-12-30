@@ -322,11 +322,17 @@ function M.line(score, mi, staff, v)
   return items
 end
 
+--- Notes as new ones: tied on with `tie`, or each as its own `held` says.
 local function copy_notes(score, notes, tie, keep)
   local out = {}
   for i, n in ipairs(notes) do
-    out[i] =
-      { id = keep and n.id or M.id(score, "n"), step = n.step, alter = n.alter, octave = n.octave, tie = tie or nil }
+    out[i] = {
+      id = keep and n.id or M.id(score, "n"),
+      step = n.step,
+      alter = n.alter,
+      octave = n.octave,
+      tie = tie or n.held or nil,
+    }
   end
   return out
 end
@@ -604,7 +610,8 @@ end
 
 --- Put a chord of `notes` (spelled; the first written keeps their ids if
 --- they have them) `len` ticks long at `at` ticks into measure `mi` of a
---- voice: tied over barlines and as the metre divides each bar. `extra`
+--- voice: tied over barlines and as the metre divides each bar, and a note
+--- with `held` tied on to what is after it. `extra`
 --- is put on the first event (its `id`, `art`, `arpeggio`). Returns it.
 function M.put_chord(score, mi, staff, v, at, len, notes, extra)
   local first

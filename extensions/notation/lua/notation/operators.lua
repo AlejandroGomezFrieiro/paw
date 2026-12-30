@@ -121,6 +121,9 @@ end
 function P.lay(sc, staff, v, t0, entries, length, keep)
   P.clear(sc, staff, v, t0, t0 + length)
   local list = merged(entries)
+  for _, n in ipairs(list[1] and list[#list].notes or {}) do
+    n.tie = nil
+  end
   local graces = {}
   local k = 1
   while k <= #list do
@@ -180,12 +183,13 @@ function P.lay(sc, staff, v, t0, entries, length, keep)
   D.fix_ties(sc, staff, v, math.max(1, m0 - 1), D.locate(sc, t0 + math.max(0, length - 1)))
 end
 
---- Write one chord entry `len` ticks long at `t`, tied over barlines.
+--- Write one chord entry `len` ticks long at `t`, tied over barlines, its
+--- own ties kept.
 function P.put(sc, staff, v, t, len, e, keep)
   local mi, at = D.locate(sc, t)
   local notes = {}
   for i, n in ipairs(e.notes) do
-    notes[i] = { id = keep and n.id or nil, step = n.step, alter = n.alter, octave = n.octave }
+    notes[i] = { id = keep and n.id or nil, step = n.step, alter = n.alter, octave = n.octave, held = n.tie }
   end
   return D.put_chord(
     sc,
@@ -785,22 +789,28 @@ function P.yank(region, register)
 end
 
 --- How long a clip is without the measures of `sel`, when no note comes
---- after them. Nil when one does, for any other selection, when all the
---- measures of the clip are chosen, and when something else than notes
---- plays from there on: a loop, or a controller.
+--- after them. Nil for any other selection and when all the measures of the
+--- clip are chosen. Nil and why when they stay: a note comes after them, or
+--- something else than notes plays from there on, a loop or a controller.
 local function length_without(sc, sel, clip)
   local c = clip:get()
-  if not sel.measures or c.loop then return nil end
+  if not sel.measures then return nil end
+  if c.loop then return nil, "the clip loops" end
   local f = D.frame(sc)
+  local numbers = view:layout().measures
   local a, b = sel.measures[1], sel.measures[2]
   local length = c.length
-  if (view.controls_end(c) or -1) >= O.beat(sc, f.starts[a]) - 1e-6 then return nil end
+  local control = view.controls_end(c)
+  if control and control >= O.beat(sc, f.starts[a]) - 1e-6 then
+    local bar = view.where(sc, math.min(control, length - 1e-6))
+    return nil, string.format("bar %d holds a controller", numbers[bar].number)
+  end
   local finish = math.min(length, O.beat(sc, f.starts[b] + f.lengths[b]))
   if a == 1 and finish >= length - 1e-6 then return nil end
   for i = b + 1, #sc.measures do
     for _, entry in ipairs(sc.measures[i].voices or {}) do
       for _, ev in ipairs(entry.events) do
-        if ev.kind == "chord" then return nil end
+        if ev.kind == "chord" then return nil, string.format("bar %d holds a note", numbers[i].number) end
       end
     end
   end
@@ -811,13 +821,19 @@ end
 --- with their time, and the clip is that much shorter.
 function P.delete_region(region, register)
   local clip = view:clip()
-  local length
+  local length, why, was
   P.on(region, function(sc, sel)
     paw.keymap.setreg(P.value(sc, P.fragment(sc, sel)), register)
-    length = length_without(sc, sel, clip)
+    length, why = length_without(sc, sel, clip)
+    for _, it in ipairs(O.items(sc, sel)) do
+      was = was or it.ev.kind == "chord"
+    end
     P.delete(sc, sel)
   end)
-  if not length then return end
+  if not length then
+    if why and not was then paw.notify("the empty bars stay: " .. why, "warn") end
+    return
+  end
   api.clip_set(clip.id, "length", length)
   view.cache = nil
   local measures = view:layout().measures

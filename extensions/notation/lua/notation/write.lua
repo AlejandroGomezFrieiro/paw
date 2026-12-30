@@ -463,16 +463,19 @@ local function same_sign(a, b)
   return a == b
 end
 
---- Whether a MIDI clip of the song holds something of a bar of the song.
+--- Whether a MIDI clip holds something of a bar.
 local function in_bar(c, bar)
   return paw.time.bar_start(bar) < c.start + c.length - EPS and paw.time.bar_start(bar + 1) > c.start + EPS
 end
 
---- Every MIDI clip of the song.
+--- The subproject that the open clip is in, or nil in the song.
+local function nest() return paw.api.part_get(view:clip():get().part, "nest") end
+
+--- Every MIDI clip of the song, or of the subproject, that the open clip is in.
 local function midi_clips()
   local out = {}
-  for _, part in ipairs(paw.parts()) do
-    for _, clip in ipairs(part:clips()) do
+  for _, id in ipairs(paw.api.part_list({ nest = nest() })) do
+    for _, clip in ipairs(paw.part(id):clips()) do
       if clip.kind == "midi" then out[#out + 1] = clip end
     end
   end
@@ -482,8 +485,9 @@ end
 --- Write the signs that all staves share (keys, barlines, repeats, endings):
 --- `signs` are `{ bar, key, value }`, `bar` a bar of the song, `key` what a
 --- measure of `notation.doc` calls the sign, and no value takes it away.
---- Every MIDI clip of the song that holds the bar gets it, whatever the view
---- shows, so that each part and each clip alone reads the same. Returns the
+--- Every MIDI clip of the song (or of the subproject that the open clip is
+--- in) that holds the bar gets it, whatever the view shows, so that each
+--- part and each clip alone reads the same. Returns the
 --- signs that were there and are not now, `{ bar, key, value }`, once each.
 local function write_signs(signs)
   local open, gone, seen = view.clip_id, {}, {}
@@ -517,15 +521,17 @@ local function write_signs(signs)
 end
 
 --- The bars of the song from the first to the last measure that a command
---- works on: of its range, also where the open clip does not reach.
+--- works on: of its range, also where the open clip does not reach. The
+--- third value gives the number that the page shows for a bar of the song.
 local function song_bars(ctx, first, last)
   local start = view:clip():get().start
+  local shift = first.number - paw.time.bar_of(start + first.start + EPS)
   local a, b = paw.time.bar_of(start + first.start + EPS), paw.time.bar_of(start + last.start + EPS)
   local range = ctx.range
   if range and range.bars then
     a, b = paw.time.bar_of(range.from + EPS), paw.time.bar_of(range.to - EPS)
   end
-  return a, b
+  return a, b, function(bar) return bar + shift end
 end
 
 function W.key(ctx)
@@ -534,21 +540,23 @@ function W.key(ctx)
   -- Without a score open, the project's key, as before scores.
   if not (clip and (paw.ui.focused == "notation" or ctx.range)) then return false end
   if view:readonly() or past_end(ctx) then return end
-  local bar = song_bars(ctx, measures(ctx))
+  local bar, _, number = song_bars(ctx, measures(ctx))
   if text == "off" then
     write_signs({ { bar, "key" } })
-    return paw.notify("no key change at bar " .. bar)
+    return paw.notify("no key change at bar " .. number(bar))
   end
   local k, why = W.parse_key(text)
   if not k then return paw.notify(why, "warn") end
   write_signs({ { bar, "key", { fifths = k.fifths, name = k.name } } })
-  -- The key the piece starts in is the project's too, which harmony reads.
-  local first = math.huge
+  -- The key the song starts in is the project's too, which harmony reads.
+  local first = nest() and 0 or math.huge
   for _, other in ipairs(midi_clips()) do
     first = math.min(first, paw.time.bar_of(other:get().start + EPS))
   end
   if bar <= first then pcall(paw.harmony.set_key, k.name) end
-  paw.notify(k.name .. " from bar " .. bar .. " (" .. math.abs(k.fifths) .. (k.fifths >= 0 and " sharps)" or " flats)"))
+  paw.notify(
+    k.name .. " from bar " .. number(bar) .. " (" .. math.abs(k.fifths) .. (k.fifths >= 0 and " sharps)" or " flats)")
+  )
   return true
 end
 
@@ -618,8 +626,8 @@ local function sign_name(key, value)
 end
 
 --- What went (`write_signs`) in words, each with its bar, in the order of
---- the page.
-local function gone_names(gone)
+--- the page. `number` is as `song_bars` gives it.
+local function gone_names(gone, number)
   local order = { repeat_start = 1, volta = 2, barline = 3 }
   table.sort(gone, function(a, b)
     if a[1] ~= b[1] then return a[1] < b[1] end
@@ -627,12 +635,12 @@ local function gone_names(gone)
   end)
   local names = {}
   for i, g in ipairs(gone) do
-    names[i] = sign_name(g[2], g[3]) .. " of bar " .. g[1]
+    names[i] = sign_name(g[2], g[3]) .. " of bar " .. number(g[1])
   end
   return table.concat(names, ", ")
 end
 
---- Whether a MIDI clip of the song holds a bar.
+--- Whether a MIDI clip (see `midi_clips`) holds a bar.
 local function held_bar(bar)
   for _, clip in ipairs(midi_clips()) do
     if in_bar(clip:get(), bar) then return true end
@@ -647,7 +655,7 @@ function W.bar(ctx)
   local volta = tonumber(what:match("^(%d)%.$"))
   if (what == "|:" or volta) and past_end(ctx) then return end
   local first, last, ranged = measures(ctx)
-  local from, to = song_bars(ctx, first, last)
+  local from, to, number = song_bars(ctx, first, last)
   -- The barline the cursor is at: before its bar when it is at the bar's
   -- start, else at the bar's end.
   local at_start = not ranged and math.abs(view.beat - first.start) < EPS and from > 1 and held_bar(from - 1)
@@ -671,7 +679,7 @@ function W.bar(ctx)
   elseif what == ":|:" then
     if not held_bar(ending + 1) then
       return paw.notify(
-        string.format("bar %d is past the end of every clip: no repeat can start there", ending + 1),
+        string.format("bar %d is past the end of every clip: no repeat can start there", number(ending + 1)),
         "warn"
       )
     end
@@ -680,38 +688,66 @@ function W.bar(ctx)
     signs[1] = { ending, "barline", what }
   end
   local gone = write_signs(signs)
-  if what ~= "off" and what ~= "|" then return paw.notify(W.BARLINES[what]) end
+  if what ~= "off" and what ~= "|" then
+    local elsewhere = signs[1][1] == ending and not in_bar(view:clip():get(), ending)
+    return paw.notify(
+      W.BARLINES[what] .. (elsewhere and " at the end of bar " .. number(ending) .. ", before this clip" or "")
+    )
+  end
   if #gone == 0 then return paw.notify("plain barlines here already", "warn") end
-  paw.notify("taken away: " .. gone_names(gone))
+  paw.notify("taken away: " .. gone_names(gone, number))
 end
 
---- The song's beat where the last bar of a clip that holds something ends:
---- a note, a mark, a barline, a change of key or clef, a controller. The end
---- of its first bar when it holds nothing, and all of a clip that loops.
+--- What of a measure keeps it, in words, or nil.
+local function measure_holds(m)
+  for _, entry in ipairs(m.voices or {}) do
+    for _, ev in ipairs(entry.events) do
+      if ev.kind == "chord" then return "a note" end
+    end
+  end
+  for _, sign in ipairs({
+    { "barline", "a barline" },
+    { "repeat_start", "a repeat" },
+    { "volta", "an ending" },
+    { "rehearsal", "a rehearsal mark" },
+    { "key", "a key" },
+    { "clef", "a clef" },
+  }) do
+    if m[sign[1]] then return sign[2] end
+  end
+end
+
+--- The song's beat where the last bar of a clip that holds something ends,
+--- and what it holds, in words: a note, a mark, a barline, a change of key or
+--- clef, a controller. The end of its first bar when it holds nothing, and
+--- all of a clip that loops.
 local function content_end(clip)
   local c = clip:get()
-  if c.loop then return c.start + c.length end
+  if c.loop then return c.start + c.length, "a loop" end
   local sc = view.score_of(c)
   local f = D.frame(sc)
-  local last = view.where(sc, math.min(view.controls_end(c) or 0, c.length - EPS))
+  local last, what = 0, nil
+  local function reach(bar, name)
+    if bar > last then
+      last, what = bar, name
+    end
+  end
   local function hold(ref, before)
     local t = midi.at_of(sc, f, ref)
-    if t then last = math.max(last, (D.locate(sc, math.max(0, t - before)))) end
+    if t then reach(D.locate(sc, math.max(0, t - before)), "a mark") end
+  end
+  for i, m in ipairs(sc.measures) do
+    local name = measure_holds(m)
+    if name then reach(i, name) end
   end
   for _, mk in ipairs(sc.marks) do
     hold(mk.from, 0)
     if mk.to then hold(mk.to, 1) end
   end
-  for i, m in ipairs(sc.measures) do
-    local holds = m.barline or m.repeat_start or m.volta or m.rehearsal or m.key or m.clef
-    for _, entry in ipairs(m.voices or {}) do
-      for _, ev in ipairs(entry.events) do
-        holds = holds or ev.kind == "chord"
-      end
-    end
-    if holds then last = math.max(last, i) end
-  end
-  return c.start + (D.origin(sc) + f.starts[last] + f.lengths[last]) / D.Q
+  local control = view.controls_end(c)
+  if control then reach(view.where(sc, math.min(control, c.length - EPS)), "a controller") end
+  last = math.max(last, 1)
+  return c.start + (D.origin(sc) + f.starts[last] + f.lengths[last]) / D.Q, what
 end
 
 --- Take the empty bars from the end of the clip, or of the score that is
@@ -729,9 +765,12 @@ function W.trim()
       end
     end
   end
-  local finish = 0
+  local finish, what = 0, nil
   for _, clip in ipairs(clips) do
-    finish = math.max(finish, content_end(clip))
+    local at, name = content_end(clip)
+    if at > finish + EPS then
+      finish, what = at, name
+    end
   end
   local before = #F.layout.measures
   for _, clip in ipairs(clips) do
@@ -742,7 +781,11 @@ function W.trim()
   end
   view.cache = nil
   local gone = before - #view:frame().layout.measures
-  if gone == 0 then return paw.notify("no empty bar at the end", "warn") end
+  if gone == 0 then
+    local bars = view:frame().layout.measures
+    local held = what and string.format(": bar %d holds %s", bars[#bars].number, what) or ""
+    return paw.notify("no empty bar at the end" .. held, "warn")
+  end
   view:set(nil, math.min(view.beat, math.max(0, view:clip():get().length - view:layout().meter.beat)))
   paw.notify(gone .. (gone == 1 and " empty bar" or " empty bars") .. " taken from the end")
 end

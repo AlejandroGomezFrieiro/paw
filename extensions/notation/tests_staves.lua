@@ -219,6 +219,114 @@ for _, case in ipairs({
   end)
 end
 
+test("a key and a barline in a subproject go to its clips, not to those of the song", function()
+  T.fresh()
+  local view = T.extension("notation")
+  local function long(pitch) return { start = 0, length = 8, notes = { T.note(pitch, 0, 4), T.note(pitch, 4, 4) } } end
+  local flute = paw.add_part({ name = "Flute" }):add_clip(long(72))
+  flute.length = 16
+  local row = paw.add_part({ name = "Row" }).id
+  local sub = paw.api.nest_add({ name = "Sub", length = 32 })
+  paw.api.clip_add(row, { nest = sub, start = 8 })
+  local inner = {}
+  for i, pitch in ipairs({ 60, 64 }) do
+    inner[i] = paw.part(paw.api.part_add({ name = "Inner " .. i, nest = sub })):add_clip(long(pitch))
+  end
+  paw.flush()
+  paw.cursor.set_part(row)
+  paw.cursor.set_beat(8)
+  keys("znn")
+  view:edit(inner[1])
+  view:set(nil, 0)
+  keys("<localleader>b:|<CR><localleader>kEb<CR>")
+  eq(T.last_message(), "Eb major from bar 1 (3 flats)", "the bar as the page numbers it")
+  local function signs(clip)
+    local out = {}
+    for i, m in ipairs(view.score_of(clip:get()).measures) do
+      if m.key or m.barline then
+        out[#out + 1] = i .. " " .. tostring(m.key and m.key.name) .. " " .. tostring(m.barline)
+      end
+    end
+    return table.concat(out, ", ")
+  end
+  eq(
+    { signs(inner[1]), signs(inner[2]), signs(flute) },
+    { "1 Eb major :|", "1 Eb major :|", "" },
+    "the signs of each clip"
+  )
+  eq(view:layout().measures[1].fifths, -3, "the key of the page")
+  eq(paw.api.project_get().key, nil, "the project's key is the song's")
+end)
+
+test("the score follows the key and the time signatures of the song, and a preview is made once", function()
+  local view, clips = quartet()
+  local parts = require("notation.parts")
+  local first = view:frame().layout
+  paw.harmony.set_key("D")
+  eq(view:frame().layout.fifths, 2, "the key of the song")
+  paw.tempo.set_signature(2, 3, 4)
+  eq(view:frame().layout.measures[2].length, 3, "a signature from bar 2")
+  paw.harmony.set_key("C")
+  paw.tempo.set_signature(2, 4, 4)
+  eq(view:frame().layout.fifths, 0, "the key taken back")
+  view:activate(clips["Violoncello"].id)
+  view:set(nil, 4)
+  view:frame()
+  local made, was = 0, parts.score_layout
+  T.after(function() parts.score_layout = was end)
+  parts.score_layout = function(...)
+    made = made + 1
+    return was(...)
+  end
+  keys("<localleader>b")
+  for _, key in ipairs({ "|", "|", "<CR>", "u" }) do
+    keys(key)
+    view:frame()
+  end
+  eq(made, 1, "one score made for the preview, the write and the undo")
+  eq(#first.measures, #view:frame().layout.measures, "the score as before")
+end)
+
+test("an edit in a score of twelve staves reads the notes of its own clip alone", function()
+  T.fresh()
+  local view = T.extension("notation")
+  local model = require("notation.model")
+  local clip
+  for i = 1, 12 do
+    clip = paw.add_part({ name = "Violin " .. i }):add_clip({ start = 0, length = 8, notes = { T.note(72, 0, 4) } })
+  end
+  paw.flush()
+  view:edit(clip)
+  keys(":score all<CR>")
+  view:frame()
+  local read, was = 0, model.transcription
+  T.after(function()
+    model.transcription = was
+    view.parts = nil
+  end)
+  model.transcription = function(...)
+    read = read + 1
+    return was(...)
+  end
+  view:set(35, 4)
+  keys("i=4c<Esc>")
+  view:frame()
+  eq(read, 1, "a note")
+  keys("<localleader>kEb<CR>")
+  view:frame()
+  eq(read, 1, "and a key in every part")
+end)
+
+test("a barline before the first bar of a clip says where it went", function()
+  local view, clips = quartet()
+  clips["Violoncello"].start = 16
+  view:edit(clips["Violoncello"])
+  view:set(nil, 0)
+  keys("<localleader>b||<CR>")
+  eq(T.last_message(), "a double barline at the end of bar 4, before this clip", "what is said")
+  eq(view.score_of(clips["Flute 1"]:get()).measures[4].barline, "||", "the clip that holds bar 4")
+end)
+
 test("a key stays in the score when the part that it was written on is deleted", function()
   local view, clips, parts = signed("Violoncello", "<localleader>kD<CR>")
   view:edit(clips["Flute 1"])

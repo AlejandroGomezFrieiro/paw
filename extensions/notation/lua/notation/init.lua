@@ -453,7 +453,8 @@ function view:layout()
   return roomy(make_layout, self)
 end
 
--- The scores derived last, by clip.
+-- The scores derived last, by clip: enough for each staff of a large score.
+local DERIVED_KEPT = 256
 local derived, derived_count = {}, 0
 
 --- The score a clip's notes are written as (see `notation.midi`), to read:
@@ -464,7 +465,8 @@ function view.score_of(c)
   local own = view.own(c)
   local old = type(c.meta) == "table" and type(c.meta.score) == "table" and c.meta.score or nil
   local opts = view.layout_opts(c, own)
-  local key = table.concat({
+  -- What the music is written from, and what is then put on it.
+  local music = table.concat({
     c.id,
     tostring(c.stamp),
     tostring(c.note_count),
@@ -473,11 +475,13 @@ function view.score_of(c)
     opts.fifths,
     tostring(opts.tempo),
     tostring(opts.clef),
-    serial(own),
+    serial(own.settings),
+    serial(own.tuplets),
     view.bars_key(opts.bars) or serial(opts.bars),
     paw.opt.notation_grid,
     old and tostring(old.rev) or "",
   }, ":")
+  local key = music .. ":" .. serial(own)
   local hit = derived[c.id]
   if hit and hit.key == key then return hit.score end
   local notes = api.clip_notes(c.id)
@@ -486,11 +490,12 @@ function view.score_of(c)
     notes, own = midi.legacy_notes(c, notes)
     opts = view.layout_opts(c, own)
   end
-  local sc = midi.derive(notes, own, opts)
-  if derived_count > 8 then
+  local sc, _, plain = midi.derive(notes, own, opts, not old and hit and hit.music == music and hit.plain or nil)
+  if not hit and derived_count >= DERIVED_KEPT then
     derived, derived_count = {}, 0
   end
-  derived[c.id], derived_count = { key = key, score = sc, notes = notes }, derived_count + 1
+  derived[c.id], derived_count =
+    { key = key, music = music, score = sc, notes = notes, plain = plain }, derived_count + (hit and 0 or 1)
   return sc
 end
 
@@ -533,24 +538,34 @@ function view:begun_span(sc, mi, staff, v, at)
   return silent(sc, staff, v, D.frame(sc).starts[mi] + s, b.width) and span or nil
 end
 
+--- The ticks of a 64th: plain values start at multiples of it.
+local SHORTEST = D.Q / 16
+
 --- The tuplet that a note entered at a beat of a staff goes in, as
 --- `D.tuplet_at` gives it, and the ticks of the beat in its measure: the one
 --- that is there, which entering fills and does not break. At its start,
 --- only when what is entered is of its kind, or plain and shorter than all
---- of it. Entering that pushes goes in at the start only over its rests.
+--- of it. When entering pushes, a value stays as long as it is: it goes in
+--- only when the rest of the tuplet has room for it, a plain one only from a
+--- place that no plain value reaches, and a tuplet's at the start only over
+--- rests. The third value is true when it goes over the end of the tuplet
+--- that the beat is in.
 function view:span_at(sc, beat, staff)
   local v = self.voice or 1
   local mi, at = view.where(sc, beat)
   if not sc.measures[mi] then return nil, at end
   local span = D.tuplet_at(sc, mi, staff, v, at) or self:begun_span(sc, mi, staff, v, at)
-  if not span or at > span.s then return span, at end
+  if not span then return nil, at end
   local value, chosen = D.from_beats(self:written_length()), self:chosen_tuplet()
-  local fits
-  if chosen then
-    fits = chosen[1] == span.tuplet.actual and chosen[2] == span.tuplet.normal
-  else
-    fits = value < span.e - span.s
+  local tp = span.tuplet
+  if self.push then
+    local fits = at + value * tp.normal / tp.actual <= span.e + 1
+    if not fits then return nil, at, at > span.s end
+    if not chosen and at % SHORTEST == 0 then return nil, at end
   end
+  if at > span.s then return span, at end
+  if not chosen then return value < span.e - span.s and span or nil, at end
+  local fits = chosen[1] == tp.actual and chosen[2] == tp.normal
   if fits and self.push then
     local _, len = D.tuplet_room(span, at, value)
     fits = silent(sc, staff, v, D.frame(sc).starts[mi] + at, len)
@@ -1263,8 +1278,8 @@ end
 --- voice moves along first, so that nothing is written over: rests of a
 --- tuplet are filled, and a tuplet moves what follows by all of its length.
 function view:make_way(sc, beat, staff, len)
-  local span, at = self:span_at(sc, beat, staff)
-  local tp = span and { span.tuplet.actual, span.tuplet.normal } or self:chosen_tuplet()
+  local span, at, over = self:span_at(sc, beat, staff)
+  local tp = span and { span.tuplet.actual, span.tuplet.normal } or (not over and self:chosen_tuplet() or nil)
   if not (self.push and view.push_on) then return span, tp end
   local v, start = self.voice or 1, D.frame(sc).starts[(view.where(sc, beat))]
   local value = D.from_beats(self:written_length())
@@ -2109,7 +2124,8 @@ function view:enter_step(step, pitch, advance)
   local building = self.chord and math.abs(self.chord.beat - self.beat) < EPS
   if not building then self.chord = { beat = self.beat, pitches = {} } end
   self.chord.pitches[pitch] = true
-  local id = self:place(pitch, self.beat, self:entry_length(), building, nil, continues)
+  local length = self:entry_length()
+  local id = self:place(pitch, self.beat, length, building, nil, continues)
   if not id then return end
   self:audition(pitch)
   self.last = { id = id, step = step, pitch = pitch, beat = self.beat }
@@ -2117,7 +2133,7 @@ function view:enter_step(step, pitch, advance)
   self:remember_chord()
   if advance then
     self.chord = nil
-    self:step_on(1)
+    self:step_on(1, length)
   else
     api.ui_redraw()
   end
@@ -2160,9 +2176,10 @@ function view:repeat_chord()
   local again = self.again
   if not (again and #again.pitches > 0) then return paw.notify("nothing entered yet to repeat", "warn") end
   local id
+  local length = self:entry_length()
   self:write(function(sc)
     for k, p in ipairs(again.pitches) do
-      id = self:put(sc, spelled(p), self.beat, self:entry_length(), k > 1, true)
+      id = self:put(sc, spelled(p), self.beat, length, k > 1, true)
     end
   end)
   self.last = {
@@ -2172,7 +2189,7 @@ function view:repeat_chord()
     beat = self.beat,
   }
   self.chord = nil
-  self:step_on(1)
+  self:step_on(1, length)
 end
 
 --- Hold the chord just entered on by the chosen value, tied to a chord of
@@ -2192,7 +2209,9 @@ function view:tie_last()
     local mi, at = D.locate(sc, t)
     D.ensure(sc, mi)
     local len
-    local span, tp = self:make_way(sc, (D.origin(sc) + t) / D.Q, entry.staff, value)
+    local chosen = self:chosen_tuplet()
+    local length = chosen and math.floor(value * chosen[2] / chosen[1] + 0.5) or value
+    local span, tp = self:make_way(sc, (D.origin(sc) + t) / D.Q, entry.staff, length)
     local notes = {}
     for i, n in ipairs(tail.ev.notes) do
       notes[i] = { step = n.step, alter = n.alter, octave = n.octave }
@@ -2205,7 +2224,7 @@ function view:tie_last()
       end
       len = D.length(put)
     else
-      len = value
+      len = length
       D.put_chord(sc, mi, entry.staff, entry.voice, at, len, notes)
     end
     for _, n in ipairs(tail.ev.notes) do
@@ -2220,20 +2239,22 @@ function view:tie_last()
   self:set(nil, finish)
 end
 
---- Move by the chosen value, growing the clip when it runs out.
-function view:step_on(n)
+--- Move by `n` times `length` beats (the chosen value), growing the clip
+--- when it runs out. After a note, `length` is what it was entered with.
+function view:step_on(n, length)
   local clip = self:clip()
   if not clip then return end
-  local to = math.max(0, self.beat + n * self:entry_length())
+  local to = math.max(0, self.beat + n * (length or self:entry_length()))
   self:grow(clip, to + (n > 0 and EPS or 0))
   self:set(nil, to)
 end
 
 --- A rest of the chosen value at the cursor, then on.
 function view:enter_rest()
-  self:rest(self.beat, self:entry_length(), self:keep_staff())
+  local length = self:entry_length()
+  self:rest(self.beat, length, self:keep_staff())
   self.chord = nil
-  self:step_on(1)
+  self:step_on(1, length)
 end
 
 --- Change the last note entered, and what `.` enters again: `fn(note)`
