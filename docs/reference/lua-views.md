@@ -462,6 +462,7 @@ Other fields of a kind:
 | `scratch` | the message of `:w`. paw never writes the lines, and `:q` closes the window with its changes, as in the command-line window |
 | `gutter = false` | no line numbers |
 | `static` | paw does not read it again when the project changes |
+| `direct` | `:w` applies the plan and shows no float, unless a step of the plan has `loss = true`. The text of such a step says what is lost |
 | `paint(canvas, x, y, text, kind, width, row, buf)` | draws a line |
 | `keymaps`, `motions`, `textobjects`, `operators` | keys, as a buffer type has them. Their `ctx` has `buf`, `kind`, `args` and `target`. They are in the scope `textbuf.<kind>`, before the keys of the text |
 | `describe(ctx)` | the text of `K` |
