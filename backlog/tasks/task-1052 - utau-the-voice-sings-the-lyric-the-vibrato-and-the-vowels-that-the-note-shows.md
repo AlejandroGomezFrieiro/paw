@@ -3,10 +3,10 @@ id: TASK-1052
 title: >-
   utau: the voice sings the lyric, the vibrato and the vowels that the note
   shows
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-30T15:00:00Z'
-updated_date: '2026-12-30T15:11:00Z'
+updated_date: '2026-12-30T20:25:00Z'
 labels:
   - agent:builder
   - extensions
@@ -43,3 +43,11 @@ From an opera scene sung by a DiffSinger voice in Italian (2026-12-30). (1) A he
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Reviewed three times; ready to merge at ead9faee493438. Left: anhelo splits as a- nhelo (the sound is right); an export to OpenUtau loses the _ of two words on one note.
+
+On main in merge d7eb2fe3a3860f (2026-12-30), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

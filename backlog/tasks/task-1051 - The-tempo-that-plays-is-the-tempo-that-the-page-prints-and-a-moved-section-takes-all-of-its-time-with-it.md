@@ -3,10 +3,10 @@ id: TASK-1051
 title: >-
   The tempo that plays is the tempo that the page prints, and a moved section
   takes all of its time with it
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-30T15:00:00Z'
-updated_date: '2026-12-30T15:00:00Z'
+updated_date: '2026-12-30T20:25:00Z'
 labels:
   - agent:builder
 milestone: m-25
@@ -40,3 +40,9 @@ From an opera scene written in paw (2026-12-30). (1) A rit. overwrites the next 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+On main in merge 9c260e84f1cc2a (2026-12-30), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->

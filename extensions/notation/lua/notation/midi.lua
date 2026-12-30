@@ -14,7 +14,8 @@
 --     lyrics                 verses after the first (the first is the note's `lyric`)
 --     at                     where notation wrote it, in beats of the clip:
 --                            `notation.places` tells what its start says then
---     len, sounding          written `len` beats long while it is `sounding` beats long
+--     len, sounding          written `len` beats long, made `sounding` beats long by notation
+--                            (none: as long as written)
 --     wrote                  what marks wrote: { velocity = { { v, from }, ... }, length = { v, from } },
 --                            each velocity a mark wrote over the one before
 --   on the clip, `meta.notation`, in beats from the clip's start:
@@ -1029,7 +1030,8 @@ function M.settle(clip_id, score)
   local set = {}
   for i, n in ipairs(api.clip_notes(clip_id)) do
     local now = tr.settled[i]
-    if now and now.at ~= n.meta.notation.at then
+    local own = own_of(n)
+    if now and (now.at ~= own.at or now.len ~= own.len) then
       set[#set + 1] = { index = i, meta = util.merge(n.meta, { notation = util.merge(n.meta.notation, now) }) }
     end
   end
@@ -1179,9 +1181,11 @@ function M.sync(clip_id, before, after, own, fixed)
         if was and math.abs(was.v - n.length) < EPS then
           change.length, any = was.from, true
         end
-        wrote.length, meta_now.len, meta_now.sounding = nil, nil, nil
-      elseif meta_now.len and w.len ~= b.len then
-        meta_now.len, meta_now.sounding = w.len / Q, length
+        wrote.length, meta_now.sounding = nil, nil
+        meta_now.len = own_n.at and w.len / Q or nil
+      elseif w.len ~= b.len and (own_n.at or meta_now.len) then
+        meta_now.len = w.len / Q
+        meta_now.sounding = meta_now.sounding and length
       end
       meta_now.wrote = next(wrote) and wrote or nil
       -- What was decided of it, when the edit changed that.
@@ -1217,7 +1221,7 @@ function M.sync(clip_id, before, after, own, fixed)
     local start = (oa + w.s) / Q
     if not w.grace then
       start = math.max(0, start)
-      meta_n.at = start
+      meta_n.at, meta_n.len = start, w.len / Q
     end
     add[#add + 1] = {
       id = k,

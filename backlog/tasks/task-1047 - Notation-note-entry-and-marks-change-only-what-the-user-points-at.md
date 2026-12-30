@@ -4,7 +4,7 @@ title: 'Notation: note entry and marks change only what the user points at'
 status: In Progress
 assignee: []
 created_date: '2026-12-30T14:35:00Z'
-updated_date: '2026-12-30T14:36:00Z'
+updated_date: '2026-12-30T15:35:00Z'
 labels:
   - agent:builder
   - extensions
@@ -40,3 +40,9 @@ From the copyist's review (2026-12-30). (1) On a grand staff, i=2a''g<Esc> puts 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Built; in review. Point 8 (u and the cursor) stays as it is: in every view u leaves the cursor.
+<!-- SECTION:NOTES:END -->
