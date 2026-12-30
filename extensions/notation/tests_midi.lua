@@ -102,6 +102,7 @@ test("midi: a note keeps the place notation wrote it at, until a move by a beat 
   local start = clip:notes()[2].start
   for _, row in ipairs({
     { 0.2, "t C4 s.~ D4 e~ D4 t D4 tr sr er hr | R" },
+    { 0.3755, "t C4 s.~ D4 e~ D4 t D4 tr sr er hr | R" },
     { 0.9, "t C4 s.~ D4 e~ D4 t D4 tr sr er hr | R" },
     { 1, "t C4 tr sr er tr s.~ D4 e~ D4 t D4 tr sr er qr | R" },
     { 1.125, "t C4 tr sr er sr e.~ D4 s D4 e.r qr | R" },

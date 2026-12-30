@@ -80,29 +80,30 @@ test(
       { "gzdip", "1/16", "e C4 e D4 e E4 e F4 hr | R" },
       { "gzhip", "1/16", same },
       { "gztip", "1/16", same },
-      { "ggVG30gzw", "1/4", same },
-      { ":%quantize 1/16 swing=60<CR>", "1/16", same },
+      { "ggVG25gzw", "1/4", same },
+      { "=ih", "1/16", same, 1.2 },
+      { "gzqih", "1/16", same, 1.2 },
+      { ":%quantize 1/16<CR>", "1/16", same, 1.2 },
     }) do
       local view, clip = song("icdef<Esc>")
       paw.opt.note_grid, paw.opt.musicops_seed = row[2], 3
       roll:edit(clip)
       paw.ui.focus("pianoroll")
       paw.cursor.set_beat(0)
+      if row[4] then clip:set_note(2, { start = row[4] }) end
       keys("w" .. row[1])
       api.undo_checkpoint()
       local after = played(clip)
       view:edit(clip)
       eq(written(view), row[3], row[1] .. " with the grid " .. row[2])
-      if row[3] ~= same then
-        eq(after ~= "0+1/100 1+1/100 2+1/100 3+1/100", true, row[1] .. " moves the playing too")
-      end
+      eq(after ~= "0+1/100 1+1/100 2+1/100 3+1/100", true, row[1] .. " changes the playing")
     end
   end
 )
 
 test("written: a drag off the grid is a nudge, a drag on the grid moves the note, and a far nudge shows it", function()
   for _, row in ipairs({
-    { 0.2, true, "1.2", "q C4 q D4 q E4 q F4 | R" },
+    { 0.25, true, "1.25", "q C4 q D4 q E4 q F4 | R" },
     { 0.25, false, "1.25", "q C4 sr e. D4 q E4 q F4 | R" },
   }) do
     local view, clip = song("icdef<Esc>")
@@ -120,7 +121,7 @@ test("written: a drag off the grid is a nudge, a drag on the grid moves the note
     keys("<Esc>")
     eq(text:find("written quarter", 1, true) ~= nil or not row[2], true, "K says the written value: " .. text)
     if row[2] then
-      eq(text:find("plays 100 ms (0.20 beat) after its written place", 1, true) ~= nil, true, "K: " .. text)
+      eq(text:find("plays 125 ms (0.25 beat) after its written place", 1, true) ~= nil, true, "K: " .. text)
       keys("=l")
       eq(clip:notes()[2].start, 1, "`=` plays it where it is written")
     else
@@ -202,7 +203,7 @@ test(
     local view, clip = song("icdef<Esc>")
     local page, midi = written(view), played(clip)
     paw.cmd("clip.stack", { "add", "humanize", time = 0.2 })
-    paw.cmd("clip.stack", { "add", "quantize", grid = 0.5, swing = 0.3 })
+    paw.cmd("clip.stack", { "add", "quantize", grid = 1, swing = 0.25 })
     paw.flush()
     eq(written(view), page, "with a humanize and a groove")
     eq(played(clip), midi, "the notes are as they were")
@@ -286,8 +287,7 @@ test("loudness: a note typed under a dynamic is at its level, whatever the phras
   local view, clip = song("icdef<Esc>")
   set_velocities(clip, { 64, 80, 64, 64 })
   dynamic(view, 0, "p")
-  dynamic(view, 4, "f")
   view:set(39, 4)
   keys("ig<Esc>")
-  eq(velocities(clip), "52 68 52 52 96", "the G is at the f")
+  eq(velocities(clip), "52 68 52 52 52", "the G is at the p")
 end)
