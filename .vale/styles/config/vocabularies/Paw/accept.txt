@@ -136,6 +136,8 @@ READMEs?
 (?i)rasterizer
 px
 niente
+noteheads?
+unpitched
 Renoise
 Bitwig
 (?i)dawproject

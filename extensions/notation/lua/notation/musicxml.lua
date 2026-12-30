@@ -15,7 +15,9 @@
 -- tempo is the bpm), dynamics, hairpins, slurs, text, techniques, chord
 -- symbols, articulations, fermatas, ornaments, arpeggios and lyrics in
 -- verses with their hyphens and extenders. A pickup is the score's origin.
--- What a score cannot hold is counted in `skipped`, by element name.
+-- What a score cannot hold is counted in `skipped`, by element name: by
+-- `notation.losses` over the whole file, and here where the reader changes
+-- something.
 local xml = paw.xml
 local D = require("notation.doc")
 local model = require("notation.model")

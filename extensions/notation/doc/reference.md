@@ -978,17 +978,33 @@ paw reads the following items into the score:
 - articulations, fermatas, ornaments, arpeggios, and lyrics in verses with
   hyphens and extenders
 - system breaks, and beams where the file breaks a beam that the meter
-  would join.
+  would join
+- bars under a measure repeat sign, with the notes that they repeat
+  written out.
 
-paw writes a transposing part at concert pitch. It counts by element what
-the score cannot hold, and tells you:
+A transposing part plays at concert pitch, and the part keeps its
+transposition, so `\Pp` shows it as it is written. The name and the short
+name of the part come from the file.
+
+paw counts what it leaves out or changes, and the message names each kind:
 `opened song.mxl: 412 notes on 3 parts; left out: 12 <fingering>, 2 <pedal>`.
+An element that notation doesn't know has its name in the file between
+angle brackets. The message also names what paw writes in another way, for
+example `1 nested tuplet (written as one)`. It says nothing about the look
+of the page or about hints for a player: positions, stem directions,
+courtesy accidentals, fonts, sizes, and the volume and pan of a part.
+
+An unpitched note plays the drum that the file gives by its MIDI note. If
+the file gives none, paw takes the drum from the name of its instrument,
+then from the name of the part, and then from its place on the staff.
+Notation has no percussion clef yet, so the notes show at the pitches of
+their MIDI notes in the treble clef.
 
 `:open` names the project after the file and gives it no file of its own
 (`:w` asks where to save it). It also takes the following items:
 
 - the title and composer, for the page view
-- the key
+- the key that most parts start in, at concert pitch
 - the tempo map of the song, from the tempo marks, and its time
   signatures, from the bars
 - a mark of the song at each rehearsal mark
@@ -1003,7 +1019,13 @@ so what the transcription writes its own way (a tie that the meter does not
 need) returns as the transcription writes it.
 
 MusicXML also carries the decisions of the page (accidentals, stems,
-beams), and the channel and program of each part. LilyPond has the staves,
+beams). Every part has the barlines, repeats and endings of the score, and
+its channel and MIDI program. The program is the one in the clip of the
+part, or the General MIDI program that fits the name of the part
+(`Violini I` is 41). A drum part goes out on channel 10 as unpitched notes
+on a percussion staff, with a drum for each note.
+
+LilyPond has the staves,
 voices, `\partial`, `\tuplet`, grace notes, `\key`, `\clef`, `\time` and
 barlines. It also has `\repeat` endings as volta brackets, `\mark`,
 `\tempo`, dynamics and hairpins, and slurs, and it has text and chord symbols
@@ -1156,7 +1178,7 @@ require("notation.export").lilypond(layout, { title = "tune" })   -- a transcrip
 
 -- MusicXML and LilyPond of scores.
 local mx = require("notation.musicxml")
-local file = mx.read("song.mxl")    -- { title, composer, parts = { { name, score, program, drums, tempos } }, skipped }
+local file = mx.read("song.mxl")    -- { title, composer, parts = { { name, short, transpose, score, program, drums, tempos } }, skipped }
 local text = mx.write({ { name = "Piano", score = file.parts[1].score } }, { title = file.title })
 require("notation.lilypond").write({ { name = "Piano", score = sc } }, { title = "tune" })
 require("notation.files").open("song.musicxml")   -- or .import(path, { start = 8, tempo = true })
@@ -1258,7 +1280,8 @@ The following items are not done yet, starting with the score and the parts:
 - D.C., D.S., segno and coda
 - endings and repeats that play (they are only written), and trills and
   other ornaments that play (they are only written)
-- percussion clefs
+- percussion clefs, noteheads of other shapes, slashes and repeat signs of
+  a bar
 - what MusicXML and LilyPond leave out (see
   [Limits](../../../docs/reference/limits.md))
 - room of its own for a mark in the terminal when the panel is low

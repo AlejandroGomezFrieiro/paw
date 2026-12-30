@@ -10,10 +10,11 @@
 -- with no file (saving asks for a name, never writing over the score), the
 -- song's tempo map from the tempo marks (each mark's `sound tempo`), its
 -- time signatures from the bars, a mark at each rehearsal mark, the
--- title and composer in the project's `meta`, and the key. A part on
--- channel 10 or in a percussion clef gets the drum kit; a part's MIDI
--- program goes in its clip as a program change. What could not be kept is
--- counted and said.
+-- title and composer in the project's `meta`, and the key that most parts
+-- start in. A part keeps its clef, its transposition and its short name. A
+-- part on channel 10 or in a percussion clef gets the drum kit; a part's
+-- MIDI program goes in its clip as a program change. What could not be kept
+-- is counted and said.
 local api = paw.api
 local util = paw.util
 local view = require("notation")
