@@ -598,7 +598,7 @@ end
 --- How wide the dots of an event are, from its heads.
 local function dots_width(st, ev)
   if ev.dots == 0 then return 0 end
-  return (0.35 + 0.5 * (ev.dots - 1)) * st.sp + gwidth(st, "augmentationDot")
+  return (look.dot_distance + 0.5 * (ev.dots - 1)) * st.sp + gwidth(st, "augmentationDot")
 end
 
 --- What a chord draws around the time of its place, as boxes: `x0` and
@@ -622,9 +622,10 @@ local function chord_boxes(st, ev, dotted)
     boxes[#boxes + 1] = { x0 = -half, x1 = st.stem - half, low = -math.huge, high = ev.notes[#ev.notes].pos - 1 }
   end
   if dotted and ev.dots > 0 then
+    local x0 = boxes.right + look.dot_distance * st.sp
     for _, at in pairs(dot_places(ev.notes, {})) do
       boxes[#boxes + 1] =
-        { x0 = boxes.right, x1 = boxes.right + dots_width(st, ev) + 0.2 * st.sp, low = at - 0.4, high = at + 0.4 }
+        { x0 = x0, x1 = boxes.right + dots_width(st, ev) + 0.2 * st.sp, low = at - 0.4, high = at + 0.4 }
     end
   end
   return boxes
@@ -1241,7 +1242,7 @@ local function staff_ink(st, m, p, staff)
             + hw
             + (col and col.dots or 0)
             + ((any_shift and dir > 0) and side or 0)
-            + (0.35 + 0.5 * (d - 1)) * s
+            + (look.dot_distance + 0.5 * (d - 1)) * s
           out:glyph(st, round(dx), round(dy), "augmentationDot", colour, k)
         end
         if n.tie and ev.next and ev.next.measure == ev.measure then

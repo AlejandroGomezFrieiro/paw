@@ -166,7 +166,7 @@ end
 --- and whether its staff is the largest that fits (`settled`).
 local kept = {}
 
---- Try a larger staff when the edits rest, in slices between keys, and
+--- Try a larger staff when the edits rest, a system between two keys, and
 --- show the pages again if one fits.
 local function settle_later()
   local from, sheet, eng = kept.eng, paw.opt.notation_sheet, nil
@@ -174,21 +174,15 @@ local function settle_later()
     eng = P.fitted(kept.layout, sheet, coroutine.yield)
     return true
   end)
-  paw.slices("notation.pages", function(ms)
+  paw.slices("notation.pages", function()
     if kept.eng ~= from then return true end
-    local deadline = api.real_ms() + ms
-    repeat
-      if work() then
-        local same = eng.geometry.key == from.geometry.key
-        kept.settled = true
-        if not same then
-          kept.eng = eng
-          api.ui_redraw()
-        end
-        return true
-      end
-    until api.real_ms() >= deadline
-    return false
+    if not work() then return false end
+    kept.settled = true
+    if eng.geometry.key ~= from.geometry.key then
+      kept.eng = eng
+      api.ui_redraw()
+    end
+    return true
   end, { after = P.REST })
 end
 

@@ -697,12 +697,14 @@ from the first head to the last, clear of the stems and what is on them.
 
 With two voices on a staff, a rest moves out of the way of the notes of the
 other voice. A bar where only one voice has notes shows no rests of the
-other, and its stems go as if the voice were alone on the staff. Two voices
-share a head only when it is the same for both: the same pitch, the same kind
+other, and its stems go as if the voice were alone on the staff.
+
+Two voices share a head only when it is the same for both: the same pitch, the same kind
 of head and the same dots. In other cases, such as a half note and a quarter
 on one line, or C sharp and C, the head of the lower voice stands to the
 right. The dots of a voice are after its own heads, and each dotted note has
-one. The accidentals of both voices stand in the same columns.
+one. When the two heads have different signs, such as C and C sharp, each head
+shows its own. The accidentals of both voices stand in the same columns.
 
 A new time signature, a new key and the dots of a repeat have room of their
 own between the barline and the first note. An accent (`>` or `^`) is outside

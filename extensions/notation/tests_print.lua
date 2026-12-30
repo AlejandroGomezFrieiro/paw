@@ -169,25 +169,33 @@ test("notation print: signs, heads and dots stand clear of each other", function
   end
 end)
 
-test("notation print: two voices share a head only when it is the same for both", function()
-  for _, case in ipairs({
-    { "C5/4 r/2.", "C5/4 r/2.", 1 },
-    { "C5/4 r/2.", "C5/8 r/8 r/2.", 1 },
-    { "C5/2 r/2", "C5/4 r/2.", 2 },
-    { "C5/4. r/8 r/2", "C5/4 r/2.", 2 },
-    { "C#5/4 r/2.", "C5/4 r/2.", 2 },
-  }) do
-    local columns = {}
-    for _, head in ipairs(named(engraved(page_of({ { case[1], case[2] } })), "notehead")) do
-      columns[head[2]] = true
+test(
+  "notation print: two voices have a second column, and a sign for each head, only where their heads differ",
+  function()
+    for _, case in ipairs({
+      { "C5/4 r/2.", "C5/4 r/2.", 1, 0 },
+      { "C5/4 r/2.", "C5/8 r/8 r/2.", 1, 0 },
+      { "C5/2 r/2", "C5/4 r/2.", 2, 0 },
+      { "C5/4. r/8 r/2", "C5/4 r/2.", 2, 0 },
+      { "F5/4 r/2.", "D5/2. r/4", 1, 0 },
+      { "C#5/4 r/2.", "C5/4 r/2.", 2, 2 },
+      { "C5/4 r/2.", "C#5/4 r/2.", 2, 2 },
+      { "G5/4 r/2.", "Gb5/4 r/2.", 2, 2 },
+    }) do
+      local columns = {}
+      local boxes = engraved(page_of({ { case[1], case[2] } }))
+      for _, head in ipairs(named(boxes, "notehead")) do
+        columns[head[2]] = true
+      end
+      local count = 0
+      for _ in pairs(columns) do
+        count = count + 1
+      end
+      eq(count, case[3], "columns of heads of " .. case[1] .. " over " .. case[2])
+      eq(#named(boxes, "accidental"), case[4], "signs of " .. case[1] .. " over " .. case[2])
     end
-    local count = 0
-    for _ in pairs(columns) do
-      count = count + 1
-    end
-    eq(count, case[3], "columns of heads of " .. case[1] .. " over " .. case[2])
   end
-end)
+)
 
 test("notation print: a second in a chord of one voice is clear of the heads and signs of the other voice", function()
   for _, case in ipairs({

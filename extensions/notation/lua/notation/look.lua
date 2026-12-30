@@ -35,6 +35,7 @@ M.rows = {
   { "stem_length", 3.5, "spaces", "The stem of a note with no beam and at most one flag" },
   { "dynamic_size", 1.6, "spaces", "A dynamic that is written as a word" },
   { "subito_size", 1.2, "spaces", "The word subito after a dynamic" },
+  { "dot_distance", 0.35, "spaces", "From the head of a note to its dot" },
   { "finger_size", 1.25, "spaces", "The numbers of the fingers" },
   { "bar_number_size", 1.1, "spaces", "The bar numbers" },
   { "instrument_name_size", 1.2, "spaces", "The names at the left of a system" },

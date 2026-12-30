@@ -922,6 +922,29 @@ end
 
 local function by_step(a, b) return a.step < b.step or (a.step == b.step and a.pitch < b.pitch) end
 
+--- Give both a sign where two notes start together on one line or in one
+--- space with different alterations: a sign before one of two heads would
+--- be read for both. A tied note keeps the sign of the note before it.
+local function sign_both(events)
+  local at, heads
+  for _, ev in ipairs(events) do
+    if ev.start ~= at then
+      at, heads = ev.start, {}
+    end
+    for _, n in ipairs(ev.notes or {}) do
+      local other = heads[n.step]
+      if other and other.alter ~= n.alter then
+        for _, head in ipairs({ other, n }) do
+          if not head.tied then
+            head.acc, head.courtesy = head.alter, nil
+          end
+        end
+      end
+      heads[n.step] = n
+    end
+  end
+end
+
 --- Spell the notes of staff `s` of a measure and decide which accidentals
 --- are shown, `before` being the steps the bar before left altered against
 --- the key (`{ [step] = true }`). Returns the steps this bar leaves altered.
@@ -938,6 +961,7 @@ function M.spell_measure(m, s, clef, fifths, before)
     end
     if ev.notes then table.sort(ev.notes, by_step) end
   end
+  sign_both(m.staves[s])
   local out = {}
   for step, alter in pairs(state) do
     if alter ~= M.key_alter(step % 7, fifths) then out[step] = true end
