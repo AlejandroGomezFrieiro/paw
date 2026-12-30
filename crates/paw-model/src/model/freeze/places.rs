@@ -109,7 +109,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::model::freeze::{Replaces, freeze_on, playing_file, rests};
+    use crate::model::freeze::{Replaces, States, freeze_on, playing_file, rests};
     use crate::model::nest::fixtures::{add_nest, nest_clip, song};
 
     /// The part of Verse, which the song plays from beat 0 and from beat 64.
@@ -170,5 +170,17 @@ mod tests {
             let want = plays.then(|| PathBuf::from("/m/keys.wav"));
             assert_eq!((playing_file(&project, part), rests(&project, part)), (want, !plays), "{what}");
         }
+    }
+
+    #[test]
+    fn a_part_that_a_frozen_group_holds_does_not_play_live_when_its_own_freeze_rests() {
+        let mut project = verse();
+        project.parts.push(Arc::new(Part::new(4)));
+        let made = Places::of(&project, &live(&project, KEYS));
+        let mut project = frozen(project, 4, Some(&made));
+        assert_eq!(States::of(&project).resting, [4], "with no group");
+        project.set_output(4, Some(1));
+        let states = States::of(&frozen(project, 1, None));
+        assert_eq!((states.parts.get(&4), states.resting), (Some(&"held"), Vec::new()), "in the frozen group");
     }
 }
