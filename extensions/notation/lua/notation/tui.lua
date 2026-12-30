@@ -1310,7 +1310,7 @@ function view:on_mouse(e)
   if e.button ~= "left" then return end
   -- A click does not scroll to show the staves beside the one clicked, so
   -- that a drag or a second click lands where the pointer is.
-  self.held = F.base + at.staff
+  self.held = self:frame().base + at.staff
   if inserting then
     -- The second press of a double click enters nothing more.
     if not e.double then self:enter_at(at) end

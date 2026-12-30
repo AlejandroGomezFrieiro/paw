@@ -232,16 +232,20 @@ test("notation in cells: a click on a staff that is wholly in sight does not scr
   local view = score(4)
   paw.opt.mouse = true
   paw.mouse.forget()
-  T.screen(80, 24)
+  T.screen(120, 40)
   local sys = view.geometry.systems[1]
   local rect = window()
-  local before = sys.top
+  local before, lowest = sys.top, nil
+  for k, band in ipairs(sys.bands) do
+    if sys.top + band.top + band.height <= rect.h then lowest = k end
+  end
+  eq(lowest < #sys.bands, true, "staves are left below the panel")
   local function press(kind, x, y) paw.ui.mouse({ kind = kind, x = x, y = y, button = "left", mods = "" }) end
-  local y = rect.y + sys.rows[2].above(4)
+  local y = rect.y + sys.rows[lowest].above(4)
   press("down", rect.x + sys.measures[1].x + 1, y)
   press("up", rect.x + sys.measures[1].x + 1, y)
   paw.mouse.forget()
-  T.screen(80, 24)
-  eq(view:frame().base + view:cursor_staff(), 2, "the cursor is on the staff clicked")
+  T.screen(120, 40)
+  eq(view:frame().base + view:cursor_staff(), lowest, "the cursor is on the staff clicked")
   eq(view.geometry.systems[1].top, before, "and the staff did not move under the pointer")
 end)
