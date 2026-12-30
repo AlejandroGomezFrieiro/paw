@@ -22,6 +22,7 @@ local xml = paw.xml
 local D = require("notation.doc")
 local model = require("notation.model")
 local gm = require("notation.gm")
+local syllables = require("notation.syllables")
 
 local M = {}
 
@@ -263,13 +264,24 @@ local function clef_of(el)
   return CLEFS[key], sign
 end
 
---- Text of a lyric or words element, the parts of an elision joined.
-local function texts(el, name)
-  local out = {}
-  for _, t in ipairs(xml.children(el, name)) do
-    out[#out + 1] = t.text or ""
+--- The syllable of a `<lyric>` as paw writes it, "" when it has none, and
+--- where its line is: "start", "continue", "stop" or nil.
+local function read_lyric(ly)
+  local text, syllabic, line = "", nil, nil
+  for _, el in ipairs(ly.children) do
+    if el.name == "text" then
+      text = text .. (el.text or "")
+    elseif el.name == "elision" then
+      text = text .. "_"
+    elseif el.name == "syllabic" then
+      syllabic = el.text
+    elseif el.name == "extend" then
+      line = el.attr.type or "start"
+    end
   end
-  return table.concat(out, "‿")
+  text = text:gsub("‿", "_"):gsub("^_+", ""):gsub("_+$", "")
+  if text ~= "" and (syllabic == "begin" or syllabic == "middle") then text = text .. "-" end
+  return text, line
 end
 
 --- A chord symbol's text from a `<harmony>` element, or nil.
@@ -672,16 +684,11 @@ local function read_measure(el, st, count)
             st.verses[number] = verse
             st.verse_count = math.max(st.verse_count, verse)
           end
-          local text = texts(ly, "text")
-          local syl = xml.text(ly, "syllabic")
-          if syl == "begin" or syl == "middle" then text = text .. "-" end
-          if xml.child(ly, "extend") and (xml.child(ly, "extend").attr.type or "start") == "start" then
-            text = text .. "_"
-          end
+          local text, line = read_lyric(ly)
           if text ~= "" and tied_on then
             count("syllables on tied notes")
-          elseif text ~= "" then
-            n.lyrics[#n.lyrics + 1] = { verse = verse, text = text }
+          else
+            n.lyrics[#n.lyrics + 1] = { verse = verse, text = text, line = line }
           end
         end
         if not chord and not n.grace then
@@ -1120,6 +1127,45 @@ local function settle_tablature(recs, st, clefs, count)
   end
 end
 
+--- Put the notes that the file holds a syllable over in the score, as `-`:
+--- those after it with none of their own, where its word goes on or its line
+--- (`lines[ev][verse]`) reaches, up to a rest. Many files do not say where a
+--- line stops, so the last one of a later verse ends where another verse goes
+--- on alone.
+local function hold_syllables(chords, verses, lines, count)
+  local function goes_on_alone(i, verse)
+    if verse == 1 then return false end
+    for k = i, #chords do
+      if syllables.at(chords[k].ev, verse) then return false end
+    end
+    for other = 1, verses do
+      local text = syllables.at(chords[i].ev, other)
+      if text and text ~= syllables.HOLD then return true end
+    end
+    return false
+  end
+  for verse = 1, verses do
+    local function line_of(ev) return (lines[ev] or {})[verse] end
+    local holding = false
+    for i, c in ipairs(chords) do
+      local text, line, after = syllables.at(c.ev, verse), line_of(c.ev), chords[i + 1]
+      if text then
+        holding = line == "start" or text:sub(-1) == "-"
+        local held = #c.tied > 0 or (after and after.joined and not syllables.at(after.ev, verse))
+        if line == "start" and not held then count("lines after a syllable on one note") end
+      elseif line or (holding and c.joined and not goes_on_alone(i, verse)) then
+        syllables.put(c.ev, verse, syllables.HOLD)
+        holding = line ~= "stop"
+      else
+        holding = false
+      end
+      for _, ev in ipairs(c.tied) do
+        holding = holding and line_of(ev) ~= "stop"
+      end
+    end
+  end
+end
+
 --- Read one part's measures into a score.
 local function read_part(part_el, info, count)
   local st = {
@@ -1171,7 +1217,7 @@ local function read_part(part_el, info, count)
   local out = { count = count, placed = {}, tab = st.tab }
   local pending_clefs = {}
   local tempos, rehearsals = {}, {}
-  local wedges, slurs = {}, {}
+  local wedges, slurs, lines = {}, {}, {}
   local at = 0
   for i, rec in ipairs(recs) do
     local m = sc.measures[i]
@@ -1308,7 +1354,11 @@ local function read_part(part_el, info, count)
         if n.orn then ev.orn = n.orn end
         if n.arpeggio then ev.arpeggio = n.arpeggio end
         for _, ly in ipairs(n.lyrics or {}) do
-          lyrics[ly.verse] = lyrics[ly.verse] or ly.text
+          if ly.text ~= "" then lyrics[ly.verse] = lyrics[ly.verse] or ly.text end
+          if ly.line then
+            lines[ev] = lines[ev] or {}
+            lines[ev][ly.verse] = ly.line
+          end
         end
         for _, d in ipairs(n.dyns or {}) do
           sc.marks[#sc.marks + 1] = { id = D.id(sc, "k"), kind = "dynamic", from = ref(it.at), value = d }
@@ -1417,6 +1467,7 @@ local function read_part(part_el, info, count)
   for _, s in ipairs(sc.staves) do
     for v = 1, 4 do
       D.fix_ties(sc, s.id, v, 1, #sc.measures)
+      hold_syllables(syllables.chords(sc, s.id, v), st.verse_count, lines, count)
     end
   end
   sc.rev = D.token()
@@ -2021,7 +2072,19 @@ local function part_xml(w, part, pid, divisions, g, bars)
     local stops = not (after and after.volta == volta)
     return starts, stops
   end
-  local lyric_open = {}
+  local lyric_open, sung = {}, {}
+  for _, s in ipairs(sc.staves) do
+    for v = 1, 4 do
+      local chords = syllables.chords(sc, s.id, v)
+      for verse = 1, syllables.verses(chords) do
+        for i, syllable in pairs(syllables.line(chords, verse)) do
+          local ev = chords[i].ev
+          sung[ev] = sung[ev] or {}
+          table.insert(sung[ev], { verse = verse, syllable = syllable })
+        end
+      end
+    end
+  end
   w('  <part id="' .. pid .. '">')
   for mi, m in ipairs(sc.measures) do
     local bar = bars[mi]
@@ -2310,29 +2373,10 @@ local function part_xml(w, part, pid, divisions, g, bars)
                 if ev.arpeggio then nots[#nots + 1] = '<arpeggiate direction="' .. ev.arpeggio .. '"/>' end
                 if #nots > 0 then parts[#parts + 1] = "<notations>" .. table.concat(nots) .. "</notations>" end
                 if i == 1 and not ev.grace then
-                  local verses = { ev.lyric }
-                  for v2, text in ipairs(ev.lyrics or {}) do
-                    verses[v2 + 1] = text
-                  end
-                  for verse = 1, math.max(#(ev.lyrics or {}) + 1, 1) do
-                    local text = verses[verse]
-                    if text and text ~= "" then
-                      local key = e.staff .. ":" .. e.voice .. ":" .. verse
-                      local hyphen = text:sub(-1) == "-"
-                      local extend = text:sub(-1) == "_"
-                      local word = (hyphen or extend) and text:sub(1, -2) or text
-                      local syl = lyric_open[key] and (hyphen and "middle" or "end") or (hyphen and "begin" or "single")
-                      lyric_open[key] = hyphen
-                      parts[#parts + 1] = '<lyric number="'
-                        .. verse
-                        .. '"><syllabic>'
-                        .. syl
-                        .. "</syllabic><text>"
-                        .. esc(word)
-                        .. "</text>"
-                        .. (extend and "<extend/>" or "")
-                        .. "</lyric>"
-                    end
+                  for _, x in ipairs(sung[ev] or {}) do
+                    local key = e.staff .. ":" .. e.voice .. ":" .. x.verse
+                    parts[#parts + 1] = syllables.xml(x.verse, x.syllable, lyric_open[key])
+                    if x.syllable.words then lyric_open[key] = x.syllable.hyphen end
                   end
                 end
                 parts[#parts + 1] = "</note>"

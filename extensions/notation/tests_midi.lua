@@ -101,6 +101,7 @@ test("midi: a note keeps the place notation wrote it at, until part of a beat mo
   eq(written(view), "t C4 s.~ D4 e~ D4 t D4 tr sr er hr | R", "written across the beats")
   for _, row in ipairs({
     { 1, "t C4 tr sr er tr s.~ D4 e~ D4 t D4 tr sr er qr | R" },
+    { 0.03125, "t C4 tr sr er sr e.~ D4 s D4 e.r qr | R" },
     { 0.02, "t C4 tr sr er sr e.~ D4 s D4 e.r qr | R" },
   }) do
     local start = clip:notes()[2].start + row[1]
@@ -108,6 +109,16 @@ test("midi: a note keeps the place notation wrote it at, until part of a beat mo
     paw.flush()
     eq(written(view), row[2], "moved by " .. row[1])
   end
+end)
+
+test("midi: a note that a key moves keeps its place with it", function()
+  local view, clip = song(nil, 8)
+  keys("i=32c=16cd=32<Esc>")
+  view:set(62, 0.375)
+  keys("L")
+  local moved = clip:notes()[3]
+  eq(moved.start, 0.5, "the note")
+  eq(moved.meta.notation.at, 0.5, "its place")
 end)
 
 -- The owner's question ---------------------------------------------------------------------------
@@ -672,4 +683,21 @@ test("the score of a whole part plays a note whole across an inner edge of a com
     "rest@0+1 note@1+1 note@2+1 rest@3+1",
     "take 1's note lasts from beat 1 to 3, tied over beat 2"
   )
+end)
+
+test("a part written as MusicXML keeps the notes that a syllable holds", function()
+  local function sung(pitch, start, length, lyric)
+    return { pitch = pitch, start = start, length = length, velocity = 80, lyric = lyric }
+  end
+  song({ sung(60, 0, 1, "ca-"), sung(62, 1, 1, "-"), sung(64, 2, 1, "ra"), sung(65, 3, 2, "mi") }, 8)
+  local path = T.scratch .. "/sung.musicxml"
+  paw.cmd("notation.export", { path, "part" })
+  local file = assert(io.open(path))
+  local text = file:read("*a")
+  file:close()
+  local out = {}
+  for syllabic, word, line in text:gmatch("<syllabic>(%w+)</syllabic><text>(%w+)</text>(.-)</lyric>") do
+    out[#out + 1] = syllabic .. ":" .. word .. line
+  end
+  eq(table.concat(out, " "), "begin:ca<extend/> end:ra single:mi<extend/>")
 end)

@@ -432,10 +432,14 @@ test("musicxml: a lead sheet keeps its pickup, chord symbols, lyrics in verses, 
     "the pickup's note after the bar's empty start:\n" .. text
   )
   eq(
-    text:find("C5/1:4 lyric=hap- lyrics=sing-  B4/1:4 lyric=py lyrics=ing  A4/1:4 lyric=day_ lyrics=now", 1, true)
-      ~= nil,
+    text:find("C5/1:4 lyric=hap- lyrics=sing-  B4/1:4 lyric=py lyrics=ing  A4/1:4 lyric=day lyrics=now", 1, true) ~= nil,
     true,
-    "hyphens and an extender, two verses"
+    "hyphens, two verses"
+  )
+  eq(
+    text:find("A4/1:2 lyric=-  G4/1:4 lyric=the", 1, true) ~= nil,
+    true,
+    "the line after a syllable holds the next note"
   )
   eq(text:find("m2 rehearsal A", 1, true) ~= nil, true, "the rehearsal mark")
   for _, want in ipairs({
@@ -789,6 +793,28 @@ for _, divisions in ipairs({ 480, 960, 10080, 24, 481 }) do
   end)
 end
 
+--- How far the seven notes of a tuplet count, how the file goes from the end
+--- of the bar to a mark, and the beat of the mark.
+for _, case in ipairs({
+  { "on a note of the tuplet, back by what the notes count", 69, { "backup", 1716 }, "0.428571" },
+  { "between two notes, back by whole beats", 69, { "backup", 720 }, "2.5" },
+  { "after the tuplet, on by what its notes lack", 68, { "backup", 1440, "forward", 4 }, "1" },
+}) do
+  test("musicxml: a mark in a bar with a rounded tuplet is " .. case[1], function()
+    local moves = {}
+    for i = 1, #case[3], 2 do
+      moves[#moves + 1] = ("<%s><duration>%d</duration></%s>"):format(case[3][i], case[3][i + 1], case[3][i])
+    end
+    local bar = run(7, 4, 0.25):gsub("<duration>%d+", "<duration>" .. case[2])
+      .. counted(N("r", 1) .. N("r", 2), 480)
+      .. table.concat(moves)
+      .. "<direction><direction-type><dynamics><f/></dynamics></direction-type></direction>"
+    local text = score_xml({ "Flute" }, { part_xml("P1", "", { bar }) }):gsub("<divisions>%d+", "<divisions>480")
+    local _, scores = open_text("mark", text)
+    eq(scores[1]:match("mark.*"), "mark dynamic " .. case[4] .. " value=f", "the mark")
+  end)
+end
+
 test("musicxml: notes that overlap in a voice are named, and those before and after them kept", function()
   local over = "<backup><duration>360360</duration></backup>"
   local left_out, scores = open_text(
@@ -799,16 +825,18 @@ test("musicxml: notes that overlap in a voice are named, and those before and af
   eq(scores[1]:match("s1v1.*"), "s1v1: C5/1:4  r/1:8  E5~/1:8  E5/1:4.  r/1:8", "the others")
 end)
 
-test("musicxml: a bar of a length that no time signature has opens in the first that holds it", function()
-  local odd = N("D5", 1):gsub("<duration>%d+", "<duration>730720")
-  local bars = { N("C5", 4), odd, N("E5", 4) }
-  local _, scores = open_text("odd", score_xml({ "Flute" }, { part_xml("P1", "", bars) }))
-  eq(
-    scores[1]:match("m1.*"),
-    "m1 meter 4/4\n  s1v1: C5/1:1\nm2 meter 17/64\n  s1v1: D5~/1:64  D5/1:4\nm3 meter 4/4\n  s1v1: E5/1:1",
-    "three bars"
-  )
-end)
+for _, case in ipairs({
+  { "a short bar", 730720, "17/64" },
+  { "a cadenza of twenty quarters", 20 * 720720 + 10000, "41/8" },
+}) do
+  test("musicxml: " .. case[1] .. " of a length that no time signature has opens in the first that holds it", function()
+    local odd = N("D5", 1):gsub("<duration>%d+", "<duration>" .. case[2])
+    local bars = { N("C5", 4), odd, N("E5", 4) }
+    local _, scores = open_text("odd", score_xml({ "Flute" }, { part_xml("P1", "", bars) }))
+    eq(scores[1]:match("m2 meter (%S+)"), case[3], "its time signature")
+    eq(scores[1]:match("m3.*"), "m3 meter 4/4\n  s1v1: E5/1:1", "the bar after it")
+  end)
+end
 
 local KEY = "<key><fifths>%d</fifths></key>"
 local CLARINET = KEY:format(2) .. "<transpose><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose>"
@@ -870,6 +898,13 @@ for _, case in ipairs({
     "1 tablature stave (the staff above has their notes)",
     "treble",
   },
+  {
+    "that has one more note than the staff above is left out with that note named",
+    N("C5", 4) .. BACK,
+    "1 note only on a tablature staff, 1 tablature stave (the staff above has their notes)",
+    "treble",
+    N("+G5", 4, { staff = 2 }),
+  },
 }) do
   test("musicxml: a tablature staff " .. case[1], function()
     local clef = '<clef number="%d"><sign>%s</sign></clef>'
@@ -877,7 +912,7 @@ for _, case in ipairs({
       or "<staves>2</staves>" .. clef:format(1, "G") .. clef:format(2, "TAB")
     local text = score_xml(
       { "Guitar" },
-      { part_xml("P1", "", { case[2] .. N("C5", 4, { staff = case[2] == "" and 1 or 2 }) }) }
+      { part_xml("P1", "", { case[2] .. N("C5", 4, { staff = case[2] == "" and 1 or 2 }) .. (case[5] or "") }) }
     ):gsub("<clef>.-</clef>", staves)
     local left_out, scores = open_text("tab", text)
     eq(left_out, case[3], "what the message says")
@@ -1358,6 +1393,151 @@ test("musicxml: :notation.export writes the score clip back, and `all` every par
   eq(#both.parts[2].score.measures, #both.parts[1].score.measures, "as many bars as the longest part")
   eq(describe(both.parts[2].score):find("s1v1: E2/1:1", 1, true) ~= nil, true, "the bass's whole note")
 end)
+
+--- A lyric of a file: its verse, syllabic, text and what is after the text.
+local function L(verse, syllabic, text, rest)
+  return ('<lyric number="%d"><syllabic>%s</syllabic><text>%s</text>%s</lyric>'):format(
+    verse,
+    syllabic,
+    text,
+    rest or ""
+  )
+end
+local function line(kind) return '<lyric number="1"><extend type="' .. kind .. '"/></lyric>' end
+local TIE, TIED = '<tie type="start"/>', '<tie type="stop"/>'
+
+--- The notes of a bar (their pitches; `r` a rest) with what is on each, the
+--- syllables that paw reads (a verse in a string, `.` for none), the lyrics
+--- that it writes, and what it says of the file.
+for _, case in ipairs({
+  {
+    "a syllable over three notes",
+    { "C5", L(1, "single", "la", "<extend/>"), "D5", "", "E5", "", "F5", L(1, "single", "mi") },
+    { "la - - mi" },
+    "1 single:la>, 1 single:mi",
+  },
+  {
+    "a syllable on a tied note",
+    { "C5", TIE .. L(1, "single", "la", "<extend/>"), "C5", TIED, "D5", L(1, "single", "mi"), "r", "" },
+    { "la . mi" },
+    "1 single:la>, 1 single:mi",
+  },
+  {
+    "a word with hyphens over more notes than syllables",
+    { "C5", L(1, "begin", "glo"), "D5", "", "E5", L(1, "middle", "ri"), "F5", L(1, "end", "a") },
+    { "glo- - ri- a" },
+    "1 begin:glo>, 1 middle:ri, 1 end:a",
+  },
+  {
+    "two verses that hold other notes",
+    {
+      "C5",
+      L(1, "single", "la", "<extend/>") .. L(2, "begin", "a"),
+      "D5",
+      L(2, "end", "men", "<extend/>"),
+      "E5",
+      L(1, "single", "mi"),
+      "F5",
+      L(1, "single", "fa") .. L(2, "single", "so"),
+    },
+    { "la - mi fa", "a- men - so" },
+    "1 single:la>, 2 begin:a, 2 end:men>, 1 single:mi, 1 single:fa, 2 single:so",
+  },
+  {
+    "the last syllable of a second verse, up to where the first goes on",
+    {
+      "C5",
+      L(1, "begin", "a") .. L(2, "single", "so", "<extend/>"),
+      "D5",
+      "",
+      "E5",
+      L(1, "end", "men"),
+      "F5",
+      "",
+    },
+    { "a- - men .", "so - . ." },
+    "1 begin:a>, 2 single:so>, 2 >stop, 1 end:men",
+  },
+  {
+    "two words that a file joins in one text",
+    { "C5", L(1, "single", "ra‿es"), "D5", L(1, "single", "mi"), "r", "", "r", "" },
+    { "ra_es mi" },
+    "1 single:ra+single:es, 1 single:mi",
+  },
+  {
+    "a line that stops before a note with no syllable",
+    { "C5", L(1, "single", "la", '<extend type="start"/>'), "D5", line("stop"), "E5", "", "F5", L(1, "single", "mi") },
+    { "la - . mi" },
+    "1 single:la>, 1 >stop, 1 single:mi",
+  },
+  {
+    "a line that stops on a tied note",
+    { "C5", L(1, "single", "la", "<extend/>"), "D5", TIE, "D5", TIED .. line("stop"), "E5", "" },
+    { "la - . ." },
+    "1 single:la>, 1 >stop",
+  },
+  {
+    "a line up to a rest",
+    { "C5", L(1, "single", "la", "<extend/>"), "D5", "", "r", "", "E5", "" },
+    { "la - ." },
+    "1 single:la>",
+  },
+  {
+    "a line that goes on after a rest",
+    { "C5", L(1, "single", "la", "<extend/>"), "r", "", "D5", line("continue"), "E5", "" },
+    { "la - -" },
+    "1 single:la, 1 >continue",
+    "1 line after a syllable on one note",
+  },
+  {
+    "two words on one note",
+    {
+      "C5",
+      L(1, "begin", "ca"),
+      "D5",
+      L(1, "end", "ra", "<elision> </elision><syllabic>begin</syllabic><text>es</text>"),
+      "E5",
+      L(1, "end", "ta"),
+      "r",
+      "",
+    },
+    { "ca- ra_es- ta" },
+    "1 begin:ca, 1 end:ra+begin:es, 1 end:ta",
+  },
+}) do
+  test("musicxml: lyrics keep " .. case[1], function()
+    local bar = {}
+    for i = 1, #case[2], 2 do
+      bar[#bar + 1] = N(case[2][i], 1, { tail = case[2][i + 1] })
+    end
+    local text = score_xml({ "Soprano" }, { part_xml("P1", "", { table.concat(bar) }) })
+    local score, again, out = round(text)
+    for verse, want in ipairs(case[3]) do
+      local got = {}
+      for _, ev in ipairs(score.measures[1].voices[1].events) do
+        if ev.kind == "chord" then
+          local sung = ev.lyric
+          if verse > 1 then sung = ev.lyrics and ev.lyrics[verse - 1] end
+          got[#got + 1] = sung or "."
+        end
+      end
+      eq(table.concat(got, " "), want, "verse " .. verse)
+    end
+    local written = {}
+    for number, inside in out:gmatch('<lyric number="(%d)">(.-)</lyric>') do
+      written[#written + 1] = number
+        .. " "
+        .. inside
+          :gsub("<syllabic>(%w+)</syllabic><text>(.-)</text>", "%1:%2")
+          :gsub("<elision>‿</elision>", "+")
+          :gsub("<extend/>", ">")
+          :gsub('<extend type="(%w+)"/>', ">%1")
+    end
+    eq(table.concat(written, ", "), case[4], "the lyrics written")
+    eq(describe(again), describe(score), "read again")
+    eq(open_text("sung", text), case[5], "what the message says")
+  end)
+end
 
 test("musicxml: LilyPond is written from the score with its changes, endings, tuplets, graces and lyrics", function()
   local mx = load()

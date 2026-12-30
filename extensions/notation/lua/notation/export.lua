@@ -2,6 +2,7 @@
 -- Dorico) and LilyPond source. Both are made from the same layout the views
 -- draw, so what is exported is what is shown.
 local model = require("notation.model")
+local syllables = require("notation.syllables")
 local M = {}
 
 local DIVISIONS = 24 -- per quarter: a 32nd is three, a triplet sixteenth two
@@ -189,8 +190,25 @@ local function beam_values(evs)
   return out
 end
 
+--- The `<lyric>` of each chord of a layout that has one.
+local function lyrics_of(layout)
+  local out = {}
+  for s in ipairs(layout.staves) do
+    for voice = 1, 4 do
+      local chords, open = syllables.shown(layout, s, voice), false
+      local line = syllables.line(chords, 1)
+      for i, c in ipairs(chords) do
+        if line[i] then out[c.ev] = syllables.xml(1, line[i], open) end
+        if line[i] and line[i].words then open = line[i].hyphen end
+      end
+    end
+  end
+  return out
+end
+
 --- A MusicXML document (partwise, 4.0) for a layout. `opts`: `title`, `part`.
 function M.musicxml(layout, opts)
+  local lyrics = lyrics_of(layout)
   opts = opts or {}
   local out = {}
   local function w(line) out[#out + 1] = line end
@@ -407,11 +425,7 @@ function M.musicxml(layout, opts)
                   .. "</fret></technical>"
               end
               if #nots > 0 then parts[#parts + 1] = "<notations>" .. table.concat(nots) .. "</notations>" end
-              if i == 1 and ev.lyric then
-                parts[#parts + 1] = '<lyric number="1"><syllabic>single</syllabic><text>'
-                  .. escape(ev.lyric)
-                  .. "</text></lyric>"
-              end
+              if i == 1 then parts[#parts + 1] = lyrics[ev] end
               parts[#parts + 1] = "</note>"
               w(table.concat(parts))
             end
