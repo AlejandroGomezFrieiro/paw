@@ -190,7 +190,7 @@ In the note line, the keys work on its fields:
 | `~` | Switches a field that has a switch on or off, for example the vibrato of a singer. |
 | `w` `b` | The next note, or the note before. |
 
-`:note.set` sets fields of the note under the cursor, or of each note of a visual selection, in one undo step, for example `:note.set velocity=90 lyric=la`. Its keys are `pitch`, `start`, `length`, `velocity` and `lyric`, and the fields of the producer that sings the clip, for example `gender`. `Tab` completes them and then the value of the note under the cursor.
+`:note.set` sets fields of the note under the cursor, or of each note of a visual selection, in one undo step, for example `:note.set velocity=90 lyric=la`. Its keys are `pitch`, `start`, `length`, `velocity` and `lyric`, and the fields of the singer of the clip, for example `gender`. A field with several values takes them apart by commas, as `vb=on,depth=40` and `phonemes=k,u`. `Tab` completes them and then the value of the note under the cursor.
 
 `K`, the note line, the lanes of the note and the [event list](midi.md#the-event-list) give a time as bar, beat and hundredths, a length in beats, and a pitch bend of a note in cents.
 
@@ -281,7 +281,7 @@ In the phoneme row, each phoneme shows where it starts, and the phoneme under th
 | --- | --- |
 | `]p` `[p` | The next phoneme, or the phoneme before. After the last phoneme of a note, the first phoneme of the next note. |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | The phoneme 5/480 of a beat later or earlier, or by the count. The step is about 5 ms at 120 beats a minute. |
-| `c` | Types the phoneme. Words with spaces between them become phonemes of their own. |
+| `c` | Types the phoneme. Words with spaces or commas between them become phonemes of their own. |
 | `x` | Gives back the phoneme that the singer sings for the lyric. |
 | `w` `b` | The next note, or the note before. |
 | `K` | The lyric, its phonemes with their offsets, and whether the note changed them. |

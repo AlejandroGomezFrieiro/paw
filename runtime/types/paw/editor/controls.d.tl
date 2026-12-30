@@ -31,6 +31,8 @@ local record M
   with: function(s: Singer, note: types.Note, key: string, value: number | boolean | string | types.Meta): types.Meta
   split: function(s: Singer, note: types.Note): {Phoneme}, boolean
   phonemes: function(s: Singer, note: types.Note): {Phoneme}, boolean
+  phoneme_name: function(s: Singer, note: types.Note, name: string): string
+  typed_phonemes: function(s: Singer, note: types.Note, text: string): {string}
   phoneme_ms: function(s: Singer, note: types.Note, p: Phoneme): integer
   phonemes_text: function(s: Singer, note: types.Note, list: {Phoneme}): string
   keep_phonemes: function(s: Singer, note: types.Note, list: {Phoneme}): types.Meta
