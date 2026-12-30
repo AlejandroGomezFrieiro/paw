@@ -34,6 +34,9 @@ local record Option
   choices: {string}
   --- It is of one sheet of paper: a part does not take it from the score.
   sheet: boolean
+  --- It changes how the notes of a bar are drawn, and not only their places
+  --- or what is around them.
+  ink: boolean
 end
 
 local record M
@@ -208,6 +211,7 @@ local rows: {Group} = {
         unit = "spaces",
         about = "Between the heads of two voices that cannot share a place",
         step = 0.05,
+        ink = true,
       },
       {
         key = "stem-length",
@@ -215,10 +219,18 @@ local rows: {Group} = {
         unit = "spaces",
         about = "The stem of a note with no beam and at most one flag",
         least = 1,
+        ink = true,
       },
-      {key = "dot-distance", value = 0.35, unit = "spaces", about = "From the head of a note to its dot", step = 0.05},
-      {key = "cue-size", value = 0.7, unit = "times", about = "Cue notes", least = 0.3, most = 1},
-      {key = "grace-size", value = 0.66, unit = "times", about = "Grace notes", least = 0.3, most = 1},
+      {
+        key = "dot-distance",
+        value = 0.35,
+        unit = "spaces",
+        about = "From the head of a note to its dot",
+        step = 0.05,
+        ink = true,
+      },
+      {key = "cue-size", value = 0.7, unit = "times", about = "Cue notes", least = 0.3, most = 1, ink = true},
+      {key = "grace-size", value = 0.66, unit = "times", about = "Grace notes", least = 0.3, most = 1, ink = true},
       {key = "clef-change-size", value = 0.75, unit = "times", about = "A clef inside a line", least = 0.3, most = 1},
       {key = "ending-height", value = 2, unit = "spaces", about = "The hooks of an ending"},
     },

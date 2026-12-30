@@ -26,7 +26,8 @@ local type Values = {string: Value}
 
 --- The values that the engraver reads, by the name of their option
 --- (`staff_size`), and `stamp`, a number that is the same for the same
---- values.
+--- values. `ink` is such a number for the options that change how a note is
+--- drawn.
 local type Look = {string: Value}
 
 --- What a style says, level by level: `part` has the values of single
@@ -507,19 +508,26 @@ end
 local stamps: {string: integer} = {}
 local stamped = 0
 
-local function look_of(values: Values): Look
-  local out: Look = {}
-  local stamp: {string} = {}
-  for i, option in ipairs(look.options) do
-    out[option.name] = values[option.key]
-    stamp[i] = tostring(values[option.key])
-  end
-  local text = table.concat(stamp, " ")
+local function stamp_of(values: {string}): integer
+  local text = table.concat(values, " ")
   if not stamps[text] then
     stamped = stamped + 1
     stamps[text] = stamped
   end
-  out.stamp = stamps[text]
+  return stamps[text]
+end
+
+local function look_of(values: Values): Look
+  local out: Look = {}
+  local all, ink: {string}, {string} = {}, {}
+  for i, option in ipairs(look.options) do
+    out[option.name] = values[option.key]
+    all[i] = tostring(values[option.key])
+    if option.ink then
+      ink[#ink + 1] = all[i]
+    end
+  end
+  out.stamp, out.ink = stamp_of(all), stamp_of(ink)
   return out
 end
 

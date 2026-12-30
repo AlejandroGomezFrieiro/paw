@@ -17,6 +17,7 @@
 -- cells of the screen, so both have the same systems on the same pages.
 local api = paw.api
 local engrave = require("notation.engrave")
+local later = require("notation.later")
 local style = require("notation.style")
 local texts = require("notation.texts")
 
@@ -83,7 +84,7 @@ end
 
 --- The systems of a layout on pages `geo` across a view `width` px wide,
 --- centred: `engrave.systems`' result, with `pages` and `page_x`. `o` may
---- have its `cache`, `plan` and `watch`.
+--- have its `cache`, `plan`, `watch` and `pause`.
 function P.systems(layout, st, geo, width, o)
   o = o or {}
   local cw = st.whole and st.cell.w or 1
@@ -95,6 +96,7 @@ function P.systems(layout, st, geo, width, o)
     cache = o.cache,
     plan = o.plan,
     watch = o.watch,
+    pause = o.pause,
     page = { height = geo.height, margin = geo.margin, header = geo.header, gap = geo.gap },
   })
   if eng then
@@ -123,18 +125,28 @@ end
 --- The pages of a layout with a staff `mm` high on `paper` (the style's,
 --- if not given), and nothing when a system is taller than its page with
 --- its staves as close as they go, and how many times the room of the page
---- it takes. `pause` is called between systems.
+--- it takes. `pause` is called where the work can stop.
 local function lay(layout, mm, paper, cache, pause)
   local st = print_style(look_of(layout))
   local geo = P.geometry(layout, st.sp, nil, mm, paper)
   geo.gap = 0
   local full = 0
   local function too_tall(sys, i)
-    if pause then pause() end
     full = (sys.height + (i == 1 and geo.header or 0)) / (geo.height - 2 * geo.margin)
     return full > 1 and mm > P.LEAST
   end
-  return P.systems(layout, st, geo, geo.width, { cache = cache, watch = too_tall }), full
+  return P.systems(layout, st, geo, geo.width, { cache = cache, watch = too_tall, pause = pause }), full
+end
+
+--- The ink of the staves on printed pages, kept while the options that
+--- change how a note is drawn stay the same: each size of a staff uses it.
+local inks = {}
+local function ink_cache(look)
+  local key = print_style(look).ink_key
+  if inks.key ~= key then inks = { key = key, generation = 0 } end
+  inks.generation = inks.generation + 1
+  engrave.sweep(inks)
+  return inks
 end
 
 --- The height of a staff that a style asks for, in millimetres.
@@ -146,36 +158,32 @@ local function asked_size(look) return look.staff_size == "auto" and style.STAND
 --- The size is `geometry.staff_mm` of the result.
 function P.fitted(layout, paper, pause)
   local mm = asked_size(look_of(layout))
+  local cache = ink_cache(look_of(layout))
   while true do
-    local eng, full = lay(layout, mm, paper, { generation = 0 }, pause)
+    local eng, full = lay(layout, mm, paper, cache, pause)
     if eng then return eng end
     mm = max(P.LEAST, min(mm - P.STEP, floor(mm / full / P.STEP) * P.STEP))
   end
 end
 
 --- The pages kept: of which `layout` (and its `key`), the result `eng`,
---- and whether its staff is the largest that fits (`settled`). `coming`
---- names the look whose pages are laid now, between two keys.
+--- and whether its staff is the largest that fits (`settled`).
 local kept = {}
+--- The job that lays pages between two keys (`notation.later`).
+local JOB = "notation.pages"
 
---- Try a larger staff when the edits rest, a system between two keys, and
---- show the pages again if one fits.
+--- Try a larger staff when the edits rest, between two keys, and show the
+--- pages again if one fits.
 local function settle_later()
-  local from, eng = kept.eng, nil
-  local work = coroutine.wrap(function()
-    eng = P.fitted(kept.layout, nil, coroutine.yield)
-    return true
-  end)
-  paw.slices("notation.pages", function()
-    if kept.eng ~= from then return true end
-    if not work() then return false end
+  local from = kept.eng
+  later.run(JOB, function(pause)
+    local eng = P.fitted(kept.layout, nil, pause)
     kept.settled = true
     if eng.geometry.key ~= from.geometry.key then
       kept.eng = eng
       api.ui_redraw()
     end
-    return true
-  end, { after = P.REST })
+  end, P.REST)
 end
 
 --- What the pages that are kept depend on, besides the music.
@@ -199,22 +207,13 @@ local function same_bars(a, b)
     and table.concat(a.parts or {}, ",") == table.concat(b.parts or {}, ",")
 end
 
---- Lay the pages of a layout in a new look, a system between two keys, and
---- show them when they are ready.
+--- Lay the pages of a layout in a new look between two keys, and show them
+--- when they are ready.
 local function lay_later(layout, key)
-  if kept.coming == key and kept.coming_layout == layout then return end
-  kept.coming, kept.coming_layout = key, layout
-  local from, eng = kept, nil
-  local work = coroutine.wrap(function()
-    eng = P.fitted(layout, nil, coroutine.yield)
-    return true
-  end)
-  paw.slices("notation.pages", function()
-    if kept ~= from then return true end
-    if not work() then return false end
+  later.ask(JOB, key .. ":" .. tostring(layout), function(pause)
+    local eng = P.fitted(layout, nil, pause)
     kept = { layout = layout, key = key, eng = eng, settled = true }
     api.ui_redraw()
-    return true
   end)
 end
 
@@ -231,15 +230,11 @@ function P.plan(layout, settled)
     return kept.eng
   end
   local eng
-  if kept.key == key and not settled then
-    local cache = kept.eng.cache
-    cache.generation = cache.generation + 1
-    engrave.sweep(cache)
-    eng = lay(layout, kept.eng.geometry.staff_mm, nil, cache)
-  end
+  if kept.key == key and not settled then eng = lay(layout, kept.eng.geometry.staff_mm, nil, ink_cache(look)) end
   local largest = not eng or eng.geometry.staff_mm == asked_size(look)
   eng = eng or P.fitted(layout)
   if settled and kept.layout ~= layout then return eng end
+  later.stop(JOB)
   kept = { layout = layout, key = key, eng = eng, settled = largest }
   if not largest then settle_later() end
   return eng

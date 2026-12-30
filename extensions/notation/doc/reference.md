@@ -1495,9 +1495,9 @@ What it draws is the shape of the mark.
 is the line breaker alone, and `notation.spacing` gives the notes of a bar
 their places.
 
-A kind of mark that shares its line with others has a `row`, and
-`reach(st, mark)` gives how far one reaches left and right of its beat: the
-notes under two of them then stand far enough apart.
+A kind of mark that shares its line with others has a `row`. With
+`apart(look)`, the least room between two of them in staff spaces, the notes
+under them stand far enough apart.
 
 `layout.score.events` are the written chords (`start`, `length`, `staff`,
 `voice`, `notes` with the `index` and `offset` of each played note,

@@ -729,6 +729,25 @@ test("notation print: signs on one line under a staff keep their notes apart", f
   end
 end)
 
+test("notation print: a wide dynamic keeps clear of the next one, in its bar and over a barline", function()
+  local layout = page_of({ "C5/16 D5/16 E5/8 F5/2.", "r/2. C5/4", "C5/1" })
+  for i, places in ipairs({ { 0, 0.25, 0.5 }, { 7 }, { 8 } }) do
+    layout.measures[i].marks = {}
+    for k, at in ipairs(places) do
+      layout.measures[i].marks[k] = { kind = "dyn", at = at, value = "pppp", staff = 1 }
+    end
+  end
+  local _, eng = engraved(layout, 4000)
+  local before
+  for _, item in ipairs(eng.systems[1].marks) do
+    if item.kind == "dyn" then
+      eq(not before or item.box[1] - before >= 0.25 * SPACE, true, "at beat " .. item.at)
+      before = item.box[3]
+    end
+  end
+  eq(before ~= nil, true, "dynamics placed")
+end)
+
 test("notation print: a tempo in the last bar of a line stays inside the page", function()
   local layout = page_of({ "C5/1", "C5/1", "C5/1", "C5/4 r/2." })
   layout.measures[4].marks = { { kind = "tempo", at = 12, value = "Andante molto cantabile q=72", staff = 1 } }
@@ -802,4 +821,94 @@ test("notation spacing: a line gets the width that it is given, and no less than
     T.near((spacing.place(busy, force)) + (spacing.place(calm, force)), width, 0.02, "a line " .. width .. " wide")
   end
   eq(spacing.fit({ busy, calm }, 5), 0, "no force makes it narrower than its signs")
+end)
+
+test("notation print: only the options of the ink change how the notes of a bar are drawn", function()
+  local layout = page_of({
+    { "C#5/4. D5/16 E5/16 r/2", "B4/2 A4/4 G4/4" },
+    "C5+E5/8* D5/8> E5/2.~",
+    { "E5/2 C5/2", "D4/2 B4/2" },
+    "C5/2 E5/2",
+  })
+  layout.measures[4].staves[1][2].grace = { { pos = 4, step = 30, letter = 1, octave = 5 } }
+  layout.measures[2].staves[1][1].cue = true
+  local E, look = require("notation.engrave"), require("notation.look")
+  local defaults = require("notation.style").defaults
+  local function drawn(values, cache)
+    local st = E.style({
+      space = SPACE,
+      cell = { w = 1, h = 1 },
+      ink = "#000000",
+      paper = "#ffffff",
+      accent = "#000000",
+      look = values,
+    })
+    local eng = E.systems(layout, st, { width = 1200, cache = cache })
+    local ops = {}
+    for _, placed in ipairs(eng.systems[1].measures) do
+      ops[#ops + 1] = E.staff(eng.cache, st, placed.m, placed.p, 1).ops
+    end
+    return api.json_encode(ops)
+  end
+  local plain, changed = { generation = 0 }, 0
+  drawn(defaults, plain)
+  for _, option in ipairs(look.options) do
+    local value = type(option.value) == "number" and option.value * 1.5 + 0.5
+      or option.choices[1] ~= option.value and option.choices[1]
+      or option.choices[2]
+    if value and not option.ink then
+      local values = setmetatable({ [option.name] = value }, { __index = defaults })
+      local fresh_ink = drawn(values, { generation = 0 })
+      eq(drawn(values, plain) == fresh_ink, true, option.key .. " draws the notes with the ink that is kept")
+      changed = changed + 1
+    end
+  end
+  eq(changed > 30, true, "options tried")
+end)
+
+test("notation later: the last thing asked for is done after the work that runs", function()
+  T.start()
+  T.extension("notation")
+  local later, seen = require("notation.later"), {}
+  local ask
+  function ask(key, during)
+    later.ask("tests.later", key, function(pause)
+      for _, other in ipairs(during or {}) do
+        ask(other)
+      end
+      pause()
+      seen[#seen + 1] = key
+    end)
+  end
+  ask("a", { "b", "c" })
+  ask("a")
+  eq(#seen, 0, "nothing in the turn of the key")
+  T.settle()
+  eq(table.concat(seen, " "), "a c", "each once, and the last one last")
+  ask("d")
+  later.stop("tests.later")
+  T.settle()
+  eq(table.concat(seen, " "), "a c", "what is stopped is not done")
+end)
+
+test("notation print: a new look of a long score is engraved in the window between two keys", function()
+  pages_shown()
+  T.keys("zp")
+  local view = require("notation")
+  local function drawn()
+    paw.canvas.paint("notation", 1053, 900, { cell = { w = 7.8, h = 17 }, surface = true })
+    return view.gui.engraved
+  end
+  local before = drawn()
+  styled({ ["note-spacing"] = 9 })
+  eq(drawn() == before, true, "the systems before, in the turn of the key")
+  T.settle()
+  local after = drawn()
+  eq(#after.systems > #before.systems, true, "then more systems, with fewer bars")
+  local pauses, bars, staves = 0, #view:frame().layout.measures, #view:frame().layout.staves
+  require("notation.engrave").systems(view:frame().layout, after.style, {
+    width = 1053,
+    pause = function() pauses = pauses + 1 end,
+  })
+  eq(pauses >= bars + staves * #after.systems, true, "the work can stop in each bar and at each staff")
 end)

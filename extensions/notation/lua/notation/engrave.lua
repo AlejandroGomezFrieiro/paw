@@ -96,7 +96,8 @@ end
 --- (`{ w, h }`), `ink`, `paper`, `accent`, `font`, `whole_cells` (measure
 --- widths and system heights in whole cells), `printed` (small text keeps
 --- its size on paper, and does not get larger to stay legible), `look` (the
---- options of `notation.style`; paw's own without it).
+--- options of `notation.style`; paw's own without it). Styles with one
+--- `ink_key` draw a staff of a bar in one way, so they share its ink.
 function E.style(o)
   local look = o.look or style.defaults
   local sp = o.space
@@ -137,10 +138,9 @@ function E.style(o)
     look = look,
     letters = letters_of(look),
   }
-  st.key = table.concat(
-    { sp, o.cell.w, o.cell.h, o.ink, o.paper, font.name, tostring(o.whole_cells), tostring(o.printed), look.stamp },
-    ":"
-  )
+  local own = { sp, o.cell.w, o.cell.h, o.ink, o.paper, font.name, tostring(o.whole_cells), tostring(o.printed) }
+  local base = table.concat(own, ":")
+  st.base_key, st.key, st.ink_key = base, base .. ":" .. look.stamp, base .. ":" .. look.ink
   return st
 end
 
@@ -251,9 +251,9 @@ function Ink:text(x, y, text, colour, size, how, align, width)
   self.shape[#self.shape + 1] = { 1, l, y + 0.2 * size, l + w, y + 1.2 * size }
 end
 
---- A text whose flats and sharps are the music font's (`name_text`,
---- `chord_text`) in pieces, `{ plain, sign, x }`, and its width.
-local function signed_pieces(st, text, size, how)
+--- Text whose flats and sharps are the music font's (`name_text`,
+--- `chord_text`), from `x`, or up to `x` with `ends`. Returns its width.
+function Ink:signed_text(st, x, y, text, colour, size, how, ends)
   local k = 0.38 * size / st.sp
   local pieces, width = {}, 0
   for plain, sign in (text .. "\0"):gmatch("([^%z\1\2]*)([%z\1\2])") do
@@ -262,12 +262,6 @@ local function signed_pieces(st, text, size, how)
     width = width + w
     if SIGNS[sign] then width = width + gwidth(st, SIGNS[sign], k) + 0.08 * size end
   end
-  return pieces, width, k
-end
-
---- Draw such a text from `x`, or up to `x` with `ends`. Returns its width.
-function Ink:signed_text(st, x, y, text, colour, size, how, ends)
-  local pieces, width, k = signed_pieces(st, text, size, how)
   if ends then x = x - width end
   for _, piece in ipairs(pieces) do
     local plain, sign, at = piece[1], piece[2], x + piece[3]
@@ -880,20 +874,23 @@ local function repeat_width(st) return st.thick + st.bar_gap + st.bar + st.dot_g
 local SQUEEZE = 0.85
 
 --- The signs of a measure that share a line, for each line of each staff:
---- they never move apart up or down, so the notes under them do.
+--- they never move apart up or down, so the notes under them do. The line
+--- is of a kind of mark that says how far `apart` two of them stand.
 local function signs_in_line(st, m)
   local rows
   for _, mk in ipairs(m.marks or {}) do
     local spec = skyline.kinds[mk.kind]
-    if spec and spec.reach then
+    if spec and spec.apart then
       rows = rows or {}
       local key = spec.row .. ":" .. (mk.staff or 1)
       if not rows[key] then
         rows[key] = {}
         rows[#rows + 1] = rows[key]
       end
-      local left, right = spec.reach(st, mk)
-      table.insert(rows[key], { start = mk.at, left = left, right = right })
+      local out, apart = ink(), spec.apart(st.look) * st.sp / 2
+      spec.ink(out, st, setmetatable({ x = 0 }, { __index = mk }))
+      local left, _, right = skyline.bounds(out.shape)
+      if left then table.insert(rows[key], { start = mk.at, left = apart - left, right = right + apart }) end
     end
   end
   return rows
@@ -1725,27 +1722,12 @@ end
 
 -- Dynamics and hairpins are one row along the system: a dynamic's glyph
 -- sits on the line, a hairpin's middle at the height of its letters.
---- The least room between two dynamics, in staff spaces.
-local DYNAMIC_GAP = 0.3
 skyline.kind("dyn", {
   order = skyline.ORDER.dynamics,
   side = dynamics_side,
   pad = 0.7,
   row = "dynamics",
-  reach = function(st, item)
-    local name = DYN_GLYPH[item.value]
-    local before, after = 0, DYNAMIC_GAP * st.sp
-    if name then
-      local box, half = glyph(st, name).bbox, gwidth(st, "noteheadBlack") / 2
-      before, after = half - box[1] * st.sp, after + box[3] * st.sp - half
-    else
-      after = after + text_width(item.value, text_size(st, "dynamic_size"), st.letters.bold_italic)
-    end
-    if item.subito then
-      after = after + 0.4 * st.sp + text_width("subito", text_size(st, "subito_size"), st.letters.italic)
-    end
-    return before, after
-  end,
+  apart = function() return 0.3 end,
   ink = function(out, st, item)
     local s = st.sp
     local name = DYN_GLYPH[item.value]
@@ -1846,11 +1828,7 @@ skyline.kind("chord", {
   side = "above",
   pad = 0.6,
   row = "chords",
-  reach = function(st, item)
-    local _, width = signed_pieces(st, chord_text(item.value), text_size(st, "chord_size"), st.letters.chord)
-    local half = gwidth(st, "noteheadBlack") / 2
-    return half, width - half + st.look.chord_distance * st.sp
-  end,
+  apart = function(look) return look.chord_distance end,
   ink = function(out, st, item)
     local size = text_size(st, "chord_size")
     out:signed_text(
@@ -2512,7 +2490,7 @@ E.paginate = paginate
 
 --- The skyline of each staff of a system (the staff, its clef and its
 --- measures) and the marks placed against them.
-local function dress(st, layout, cache, sys, spans)
+local function dress(st, layout, cache, sys, spans, pause)
   local s, staves = st.sp, #layout.staves
   local staff_h, first, sys_left = 4 * s, sys.first, sys.left
   local reach = sys.width + 4 * s
@@ -2538,6 +2516,7 @@ local function dress(st, layout, cache, sys, spans)
       sky:merge(staff_sky(st, E.staff(cache, st, placed.m, placed.p, k2), placed.p.width), placed.x)
     end
     sys.skies[k2] = sky
+    if pause then pause() end
   end
   place_marks(st, layout, sys, sys_left, spans.slurs, spans.hairpins)
 end
@@ -2631,7 +2610,8 @@ end
 --- header, gap }` to lay the systems on pages), `plan` (this function's
 --- result for the same layout on pages in another staff space: the same
 --- systems on the same pages), `watch(sys, i)` (called for each system when
---- its height is known: true stops, and nothing is returned). Returns
+--- its height is known: true stops, and nothing is returned), `pause`
+--- (called wherever the work can stop: `notation.later`). Returns
 --- `{ systems, total, left, s, style, pages, cache }`; each system has `y`,
 --- `height`, `x0` (where its measures start), `signs` (where its clef, key
 --- and time end), `width`, `staff_top[st]`, the tab staff's `tab_top`,
@@ -2645,6 +2625,7 @@ function E.systems(layout, st, o)
   local function cols(v) return ceil(v / cw - EPS) * cw end
   local function rows(v) return ceil(v / ch - EPS) * ch end
   local cache, plan = o.cache or { generation = 0 }, o.plan
+  local pause = o.pause or function() end
   local staves = #layout.staves
   -- Room at the left for a grand staff's brace, and a score's names and
   -- brackets: the full names on the first system, the short ones after.
@@ -2655,6 +2636,7 @@ function E.systems(layout, st, o)
   local shown = lyrics.of(layout).shown
   local spaced_of = {}
   for i, m in ipairs(layout.measures) do
+    pause()
     spaced_of[i] = spaced(m, st, o.spread or 1, layout.measures[i - 1], shown)
   end
   local n = #layout.measures
@@ -2667,7 +2649,12 @@ function E.systems(layout, st, o)
     for i = 1, n do
       widths[i], least[i] = spaced_of[i].natural, spaced_of[i].least
     end
-    starts = breaks.lines(widths, begins, width - cw, setmetatable({ least = least }, { __index = asked(layout) }))
+    starts = breaks.lines(
+      widths,
+      begins,
+      width - cw,
+      setmetatable({ least = least, pause = pause }, { __index = asked(layout) })
+    )
   end
   local spans = {}
   spans.slurs, spans.hairpins = spanners(layout)
@@ -2714,7 +2701,8 @@ function E.systems(layout, st, o)
     end
     sys.width, sys.limit = at, not o.galley and max(at, width - cw) or nil
     if not plan then
-      dress(st, layout, cache, sys, spans)
+      dress(st, layout, cache, sys, spans, pause)
+      pause()
       stack(st, layout, sys, o.page and o.page.height - 2 * o.page.margin - (k == 1 and o.page.header or 0))
       sys.height = rows(sys.height)
       if o.watch and o.watch(sys, k) then return nil end

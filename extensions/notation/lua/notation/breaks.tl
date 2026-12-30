@@ -19,13 +19,15 @@
 --- its notes as close as they go, `breaks[i]` starts a line at `i`,
 --- `joins[i]` starts none there, `per` is how many measures a line has (the
 --- last one has fewer), and `rests[i]` is a good place to end a line: a
---- part breaks after its rests, where a page can turn.
+--- part breaks after its rests, where a page can turn. `pause` is called
+--- where the work can stop.
 local record Rules
   least: {number}
   breaks: {integer: boolean}
   joins: {integer: boolean}
   per: integer
   rests: {integer: boolean}
+  pause: function()
 end
 
 local record M
@@ -80,6 +82,9 @@ function M.lines(widths: {number}, prefix: function(first: integer): number, wid
   -- starting at `i`.
   local best, from: {integer: number}, {integer: integer} = {[1] = 0}, {}
   for i = 1, n do
+    if rules.pause then
+      rules.pause()
+    end
     local base = best[i]
     if base and (i == 1 or not joins[i]) then
       local room = width - prefix(i)

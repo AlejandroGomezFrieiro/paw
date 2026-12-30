@@ -21,6 +21,7 @@ local api = paw.api
 local util = paw.util
 local model = require("notation.model")
 local engrave = require("notation.engrave")
+local later = require("notation.later")
 local page = require("notation.page")
 local texts = require("notation.texts")
 local view = require("notation")
@@ -112,31 +113,62 @@ local function style_for(ctx, layout)
   return styles[key]
 end
 
+--- The bars of all staves that a turn may engrave at once. A score with
+--- more keeps its drawing until a new look is ready.
+gui.AT_ONCE = 200
+--- The job that engraves a new look between two keys (`notation.later`).
+local JOB = "notation.engrave"
+
 --- The systems of a layout for a style and width, kept until either
---- changes: wrapped, in the galley, or on pages.
+--- changes: wrapped, in the galley, or on pages. When only the look of a
+--- long score changed, the systems before stay until the new ones are ready.
 function view:engrave(layout, width, st, top)
   local geo = view.page and page.geometry(layout, st.sp, st.whole and st.cell, page.staff_size(layout))
   -- The layout is compared as a table, not by its address in a string: once
   -- the layout is collected, a new one can have the same address.
-  local key = table.concat({ st.key, width, tostring(view.galley), view.spread, top or 0, geo and geo.key or "" }, ":")
+  local place = table.concat({ st.base_key, width, tostring(view.galley), view.spread, top or 0 }, ":")
+  local key = table.concat({ place, st.key, geo and geo.key or "" }, ":")
   local plan = geo and page.plan(layout)
-  if gui.eng and gui.eng_layout == layout and gui.eng_key == key and gui.eng_plan == plan then return gui.eng end
-  -- The staves' ink is kept across layouts while the style holds.
-  if gui.measures.style ~= st.key then gui.measures = { style = st.key, generation = 0 } end
-  gui.measures.generation = gui.measures.generation + 1
-  engrave.sweep(gui.measures)
-  local eng
-  if geo then
-    eng = page.systems(layout, st, geo, width, { cache = gui.measures, plan = plan })
-  else
-    eng = engrave.systems(
-      layout,
-      st,
-      { width = width, galley = view.galley, spread = view.spread, top = top or 0, cache = gui.measures }
-    )
+  local same = gui.eng and gui.eng_layout == layout
+  if same and gui.eng_key == key and gui.eng_plan == plan then return gui.eng end
+  --- Engrave the systems and keep them.
+  local function make(pause)
+    -- The staves' ink is kept across layouts while the style draws it in one way.
+    if gui.measures.style ~= st.ink_key then gui.measures = { style = st.ink_key, generation = 0 } end
+    local cache = gui.measures
+    cache.generation = cache.generation + 1
+    engrave.sweep(cache)
+    local eng
+    if geo then
+      eng = page.systems(layout, st, geo, width, { cache = cache, plan = plan })
+    else
+      eng = engrave.systems(layout, st, {
+        width = width,
+        galley = view.galley,
+        spread = view.spread,
+        top = top or 0,
+        cache = cache,
+        pause = pause,
+      })
+    end
+    gui.eng, gui.eng_layout, gui.eng_key, gui.eng_plan, gui.eng_place = eng, layout, key, plan, place
   end
-  gui.eng, gui.eng_layout, gui.eng_key, gui.eng_plan, gui.page = eng, layout, key, plan, nil
-  return eng
+  if
+    same
+    and not geo
+    and not gui.eng_plan
+    and gui.eng_place == place
+    and #layout.measures * #layout.staves > gui.AT_ONCE
+  then
+    later.ask(JOB, key, function(pause)
+      make(pause)
+      api.ui_redraw()
+    end)
+    return gui.eng
+  end
+  later.stop(JOB)
+  make()
+  return gui.eng
 end
 
 --- Where a beat of the clip is on the page: the system and x, or nil.
@@ -163,7 +195,7 @@ local function system_ops(eng, sys, layout)
   local heads = {}
   local prefix, spans = engrave.system_ink(st, layout, sys, eng)
   for _, placed in ipairs(sys.measures) do
-    local mi = engrave.measure(gui.measures, st, layout, sys, placed)
+    local mi = engrave.measure(eng.cache, st, layout, sys, placed)
     placed.ops = mi.ops
     for _, h in ipairs(mi.heads) do
       -- A written note's ink is kept by its id; the note that plays it may
