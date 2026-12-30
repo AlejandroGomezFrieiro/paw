@@ -17,6 +17,7 @@ use serde_json::json;
 use super::Session;
 use super::clip_time::{ClipTime, EPS, Moved};
 use super::snapshot::{ClipFields, ClipSnapshot, retyped};
+use crate::document::ClipChange;
 use crate::document::controls::owner_places;
 use crate::rows::WindowTime;
 use crate::model::{Clip, ClipContent, Control, Id, NestId, Note, freeze};
@@ -101,6 +102,14 @@ impl Session {
         };
         if a - c.start() < EPS && keeps_end {
             fields.meta.clone_from(&c.clip.meta);
+        } else if !c.clip.meta.is_empty() {
+            let times = self.doc.meta_times();
+            if c.clip.looped {
+                fields.meta = times.declared(&c.clip.meta);
+                times.shift(&mut fields.meta, moved.shift);
+            } else {
+                fields.meta = times.piece(&c.clip.meta, (a - c.start(), b - c.start()), c.clip.length);
+            }
         }
         match (&c.clip.content, &c.notes) {
             (ClipContent::Midi { .. }, Some(notes)) if c.clip.looped => {
@@ -266,6 +275,11 @@ impl Session {
             self.doc.clip_takes_piece(id, id, (at, at + keep_length), shift)?;
         }
         self.clip_patch(id, serde_json::from_value(json!({ "start": keep_start, "length": keep_length }))?)?;
+        if !keep.meta.is_empty() {
+            let mut meta = self.doc.project.need_clip(id)?.meta.clone();
+            meta.extend(keep.meta);
+            self.doc.clip_set(id, ClipChange::Meta(meta))?;
+        }
         if let Some(loop_start) = keep.loop_start {
             self.clip_patch(id, serde_json::from_value(json!({ "loop_start": loop_start }))?)?;
         }

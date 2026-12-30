@@ -627,6 +627,9 @@ local function join(a: types.Clip, b: types.Clip)
   else
     api.clip_set(a.id, {fade_out = b.fade_out or 0, fade_out_curve = b.fade_out_curve or 0})
   end
+  if not a.loop then
+    api.clip_join_times(a.id, b.id)
+  end
   api.clip_set(a.id, {length = a.length + b.length})
   api.clip_remove(b.id)
 end

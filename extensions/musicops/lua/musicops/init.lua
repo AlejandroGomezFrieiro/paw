@@ -211,7 +211,8 @@ function M.reverse(notes)
   return finish(out)
 end
 
---- Scale time around `anchor` (default: the first start) by `factor`.
+--- Scale time around `anchor` (default: the first start) by `factor`. The
+--- list that it gives has both in `scaled`.
 function M.stretch(notes, opts)
   opts = opts or {}
   local factor = opts.factor or 1
@@ -221,7 +222,9 @@ function M.stretch(notes, opts)
     n.start = anchor + (n.start - anchor) * factor
     n.length = n.length * factor
   end
-  return finish(out)
+  local made = finish(out)
+  made.scaled = { factor = factor, anchor = anchor }
+  return made
 end
 
 --- Twice as fast: starts and lengths halved from `anchor` (default: the first start).

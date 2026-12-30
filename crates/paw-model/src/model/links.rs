@@ -210,6 +210,16 @@ impl Project {
         self.all_parts().flat_map(|part| clips_of(part)).filter(|clip| def_of(clip) == Some(id)).count()
     }
 
+    /// Clip `id`, and the other clips that play the same notes: those of its
+    /// link.
+    pub fn clips_with_the_notes_of(&self, id: Id) -> Vec<Id> {
+        let of = self.clip(id).and_then(|clip| def_of(clip));
+        if of.is_none() {
+            return vec![id];
+        }
+        self.all_parts().flat_map(|part| clips_of(part)).filter(|clip| def_of(clip) == of).map(|clip| clip.id).collect()
+    }
+
     /// A name for a new definition, made from `stem` (a clip's name):
     /// letters, digits, `-` and `_`, as a file name takes them, and no other
     /// definition's name in any case (`riff`, `riff-2`, ...).

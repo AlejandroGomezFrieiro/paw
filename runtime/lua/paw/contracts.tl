@@ -2393,6 +2393,10 @@ local record contracts
   --- data, so that its owner can move data of an older version.
   record MetaKey is Kind
     version: integer
+    --- Where its data in the `meta` of a clip holds beats of the clip: the
+    --- times of each list of items, by the path of the list (`marks`,
+    --- `layout.breaks`).
+    times: {string: types.ListTimes}
   end
 
   -- Kinds of producer ------------------------------------------------------------

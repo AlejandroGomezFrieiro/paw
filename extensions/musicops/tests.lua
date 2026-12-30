@@ -509,6 +509,35 @@ test("musicops: apply a function by command", function()
   done()
 end)
 
+test(
+  "musicops: double time moves the signs of a clip with its notes, and leaves them when it takes some notes",
+  function()
+    load()
+    T.after(function() paw.meta.keys:remove("musicops_test") end)
+    paw.meta.define("musicops_test", { title = "Signs", times = { signs = { at = "at" } } })
+    for _, row in ipairs({ { "gzdd", 5 }, { "vlgzd", 8 } }) do
+      local part = T.start({
+        parts = {
+          {
+            name = "A",
+            clips = {
+              {
+                start = 0,
+                length = 16,
+                notes = { N(60, 2), N(62, 4), N(64, 8) },
+                meta = { musicops_test = { signs = { { at = 8 } } } },
+              },
+            },
+          },
+        },
+        cursor = { part = 1, beat = 2 },
+      })[1]
+      T.keys(row[1])
+      eq(api.clip_list(part.id)[1].meta.musicops_test.signs, { { at = row[2] } }, row[1])
+    end
+  end
+)
+
 test("musicops: pitch operators leave drum parts alone and say so", function()
   local clip, _, t = roll_with({ N(36, 0, 1), N(42, 1, 1) })
   t.meta = { drums = { map = "custom", rows = { { note = 36, name = "Kick" }, { note = 42, name = "Hat" } } } }

@@ -28,6 +28,17 @@ end
 
 -- Stretching and shifting ---------------------------------------------------------
 
+test("a stretch moves what an extension keeps at a time of the clip", function()
+  local file = tone_file(8)
+  T.after(function() paw.meta.keys:remove("stretch_test") end)
+  paw.meta.define("stretch_test", { title = "Signs", times = { signs = { at = "at", to = "to" } } })
+  local clip = paw
+    .add_part({ name = "audio" })
+    :add_clip({ file = file, start = 0, meta = { stretch_test = { signs = { { at = 4, to = 6 } } } } })
+  paw.stretch.set(clip.id, 1.5)
+  eq(clip.meta.stretch_test.signs, { { at = 6, to = 9 } }, "one and a half times as far")
+end)
+
 test("a stretch starts to be made 150 ms after it is asked for", function()
   -- A sound of its own: a bake of the same sound, made before, would play
   -- at once.
