@@ -115,6 +115,7 @@ local function preview(text)
     return
   end
   if not text:match("%S") and not state.spec.empty then return end
+  if state.spent then return state.spent, "error" end
   local before = snapshot()
   W.entering = state.mode == "i"
   local said, level = quietly(function()
@@ -139,6 +140,10 @@ local function commit(state, text)
   paw.audition.revert()
   view.ghost, view.cache = nil, nil
   if not text:match("%S") and not state.spec.empty then return end
+  if state.spent then
+    if text:match("^verse=%d+%s*$") then return end
+    return paw.notify(state.spent, "warn")
+  end
   local line = line_of(state, text)
   P.last = { name = state.spec.name, text = text }
   paw.cmdline.ran(line)
@@ -524,8 +529,14 @@ P.define({
       next_note()
       return verse
     end
+    local ev = W.chord_from(view.beat)
+    if state.spent or not ev then
+      paw.notify(state.spent or "no note from here on for a syllable", "warn")
+      return text
+    end
+    if ev.start > view.beat + 1e-6 then view:set(ev.notes[1].step, ev.start) end
     commit(state, verse .. syllable .. ending)
-    next_note()
+    if not next_note() then state.spent = "no note is left for a syllable: Esc ends" end
     return verse
   end,
 })

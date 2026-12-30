@@ -18,7 +18,7 @@ local function song(typed)
   api.undo_checkpoint()
   paw.keymap.set_mode("n")
   view:edit(clip)
-  view.value, view.dot, view.voice, view.triplets, view.tuplet = 1, false, 1, false, nil
+  view.value, view.dots, view.voice, view.triplets, view.tuplet = 1, 0, 1, false, nil
   view:set(35, 0)
   if typed then
     keys("i" .. typed .. "<Esc>")
@@ -82,6 +82,20 @@ test(
     eq(paw.step.active(), nil, "normal mode does not listen")
     keys("u")
     eq(#clip:notes(), 0, "u takes back all of it")
+  end)
+)
+
+test(
+  "notation step input: a low key goes on the staff of the cursor, and takes nothing from the other",
+  done(function()
+    local view = song()
+    paw.cmd("notation.clef", { "grand" })
+    keys("i=1<C-j>c<C-k><Left>")
+    play(48)
+    keys("<Esc>")
+    local model = require("notation.model")
+    eq(model.text(view:layout(), 1), "w C3 | R", "the key played, on the upper staff")
+    eq(model.text(view:layout(), 2), "w C3 | R", "the lower staff as it was")
   end)
 )
 

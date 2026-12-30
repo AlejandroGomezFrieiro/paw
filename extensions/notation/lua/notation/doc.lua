@@ -322,11 +322,17 @@ function M.line(score, mi, staff, v)
   return items
 end
 
+--- Notes as new ones: tied on with `tie`, or each as its own `held` says.
 local function copy_notes(score, notes, tie, keep)
   local out = {}
   for i, n in ipairs(notes) do
-    out[i] =
-      { id = keep and n.id or M.id(score, "n"), step = n.step, alter = n.alter, octave = n.octave, tie = tie or nil }
+    out[i] = {
+      id = keep and n.id or M.id(score, "n"),
+      step = n.step,
+      alter = n.alter,
+      octave = n.octave,
+      tie = tie or n.held or nil,
+    }
   end
   return out
 end
@@ -378,17 +384,19 @@ local function pieces(score, item, a, b, meter, rest)
   return out
 end
 
---- The tuplets of a line: `{ [id] = { s, e, tuplet } }`.
+--- The tuplets of a line in their order: `{ { s, e, tuplet } }`. What is
+--- played can be read as a tuplet with another one inside it: the pieces
+--- before and after that one are each their own here.
 local function tuplets_of(items)
-  local out = {}
+  local out, open = {}, nil
   for _, it in ipairs(items) do
     local tp = it.ev.tuplet
-    if tp and not it.ev.grace then
-      local span = out[tp.id]
-      if span then
-        span.e = it.e
+    if not it.ev.grace then
+      if tp and open and open.tuplet.id == tp.id then
+        open.e = it.e
       else
-        out[tp.id] = { s = it.s, e = it.e, tuplet = tp }
+        open = tp and { s = it.s, e = it.e, tuplet = tp } or nil
+        out[#out + 1] = open
       end
     end
   end
@@ -398,35 +406,32 @@ end
 --- Write the stretch `a` to `b` of a voice in measure `mi`: what was there
 --- gives way (a chord cut by it keeps what is before, tied; what is after
 --- is a rest), and `new` (events filling the stretch exactly, or nothing
---- for a rest) goes in. A tuplet the stretch only partly covers becomes a
---- rest first, unless the new events are of that tuplet. Then the voice's
---- rests are merged as the metre divides the bar.
+--- for a rest) goes in. A tuplet keeps its notes that are not in the
+--- stretch, and silence in a part of it is written in rests of the tuplet.
+--- Then the voice's rests are merged as the metre divides the bar.
 function M.splice(score, mi, staff, v, a, b, new)
   M.ensure(score, mi)
+  if not new then
+    for _, span in ipairs(tuplets_of(M.line(score, mi, staff, v))) do
+      if span.s < a and span.e > a and span.e < b then
+        M.splice(score, mi, staff, v, a, span.e, nil)
+        a = span.e
+      elseif span.s > a and span.s < b and span.e > b then
+        M.splice(score, mi, staff, v, span.s, b, nil)
+        b = span.s
+      end
+    end
+    if a >= b then return end
+  end
   local f = M.frame(score)
   local meter = f.meters[mi]
   local items = M.line(score, mi, staff, v)
-  local inside = new and new[1] and new[1].tuplet and new[1].tuplet.id
-  for id, span in pairs(tuplets_of(items)) do
-    local partly = span.s < b and span.e > a and not (span.s >= a and span.e <= b)
-    if partly and id ~= inside then
-      -- The whole tuplet becomes silence.
-      local kept = {}
-      local placed = false
-      for _, it in ipairs(items) do
-        if it.ev.tuplet and it.ev.tuplet.id == id then
-          if not placed then
-            for _, p in ipairs(M.values(span.s, span.e, meter, true)) do
-              kept[#kept + 1] =
-                { ev = { id = M.id(score, "e"), kind = "rest", dur = p.dur, dots = p.dots }, s = p.s, e = p.s + p.len }
-            end
-            placed = true
-          end
-        else
-          kept[#kept + 1] = it
-        end
+  for _, span in ipairs(new and {} or tuplets_of(items)) do
+    if a >= span.s and b <= span.e and b - a < span.e - span.s then
+      new = {}
+      for _, p in ipairs(tuplet_values(a, b, span.tuplet)) do
+        new[#new + 1] = { id = M.id(score, "e"), kind = "rest", dur = p.dur, dots = p.dots, tuplet = span.tuplet }
       end
-      items = kept
     end
   end
   local out, put = {}, false
@@ -513,8 +518,8 @@ function M.normalize(score, mi, staff, v)
   local items = M.line(score, mi, staff, v)
   -- Tuplets of nothing but rests.
   local silent = {}
-  for id in pairs(tuplets_of(items)) do
-    silent[id] = true
+  for _, span in ipairs(tuplets_of(items)) do
+    silent[span.tuplet.id] = true
   end
   for _, it in ipairs(items) do
     if it.ev.tuplet and it.ev.kind ~= "rest" then silent[it.ev.tuplet.id] = nil end
@@ -605,7 +610,8 @@ end
 
 --- Put a chord of `notes` (spelled; the first written keeps their ids if
 --- they have them) `len` ticks long at `at` ticks into measure `mi` of a
---- voice: tied over barlines and as the metre divides each bar. `extra`
+--- voice: tied over barlines and as the metre divides each bar, and a note
+--- with `held` tied on to what is after it. `extra`
 --- is put on the first event (its `id`, `art`, `arpeggio`). Returns it.
 function M.put_chord(score, mi, staff, v, at, len, notes, extra)
   local first
@@ -642,24 +648,37 @@ end
 
 --- Find the tuplet of a voice around `at` (ticks into measure `mi`).
 function M.tuplet_at(score, mi, staff, v, at)
-  for id, span in pairs(tuplets_of(M.line(score, mi, staff, v))) do
-    if at >= span.s and at < span.e then return span, id end
+  for _, span in ipairs(tuplets_of(M.line(score, mi, staff, v))) do
+    if at >= span.s and at < span.e then return span end
   end
 end
 
+--- The value (ticks as written) and the length of an event of `value` ticks at
+--- `at` in a tuplet: a longer one than the tuplet has room for is cut to the
+--- longest value that fits.
+function M.tuplet_room(span, at, value)
+  local tp = span.tuplet
+  local len = floor(value * tp.normal / tp.actual + 0.5)
+  if at + len <= span.e + 1 then return value, math.min(len, span.e - at) end
+  local first = tuplet_values(at, span.e, tp)[1]
+  return M.ticks(first.dur) * (first.dots == 1 and 1.5 or 1), first.len
+end
+
 --- A note of a tuplet: in the tuplet of that kind already there, or a new
---- one of `actual` rests in the time of `normal`, starting at `at`. `value`
---- is the written value in ticks. Returns the event, or nil and why not.
-function M.put_tuplet_chord(score, mi, staff, v, at, value, actual, normal, notes)
+--- one of `actual` rests in the time of `normal`, starting at `at`, or over
+--- the ticks `open.s` to `open.e`. `value` is the written value in ticks.
+--- Returns the event, or nil and why not.
+function M.put_tuplet_chord(score, mi, staff, v, at, value, actual, normal, notes, open)
   M.ensure(score, mi)
   local f = M.frame(score)
   local span = M.tuplet_at(score, mi, staff, v, at)
-  local len = floor(value * normal / actual + 0.5)
   if not (span and span.tuplet.actual == actual and span.tuplet.normal == normal) then
     -- A new tuplet from here: the note, then rests to fill it.
-    local width = value * normal
-    if at + width > f.lengths[mi] then return nil, "no room for the tuplet before the barline" end
+    open = open or { s = at, e = at + value * normal }
+    if open.e > f.lengths[mi] then return nil, "no room for the tuplet before the barline" end
     local tp = { id = M.id(score, "t"), actual = actual, normal = normal }
+    local len
+    value, len = M.tuplet_room({ e = open.e, tuplet = tp }, at, value)
     local ev = {
       id = M.id(score, "e"),
       kind = "chord",
@@ -668,14 +687,20 @@ function M.put_tuplet_chord(score, mi, staff, v, at, value, actual, normal, note
       tuplet = tp,
       notes = copy_notes(score, notes),
     }
-    local evs = { ev }
-    for k = 2, actual do
-      evs[k] = { id = M.id(score, "e"), kind = "rest", dur = M.ratio(value), dots = 0, tuplet = tp }
+    local evs = {}
+    local function rests(a, b)
+      for _, p in ipairs(tuplet_values(a, b, tp)) do
+        evs[#evs + 1] = { id = M.id(score, "e"), kind = "rest", dur = p.dur, dots = p.dots, tuplet = tp }
+      end
     end
-    M.splice(score, mi, staff, v, at, at + width, evs)
+    rests(open.s, at)
+    evs[#evs + 1] = ev
+    rests(at + len, open.e)
+    M.splice(score, mi, staff, v, open.s, open.e, evs)
     return ev
   end
-  local b = math.min(at + len, span.e)
+  local len
+  value, len = M.tuplet_room(span, at, value)
   local ev = {
     id = M.id(score, "e"),
     kind = "chord",
@@ -684,7 +709,7 @@ function M.put_tuplet_chord(score, mi, staff, v, at, value, actual, normal, note
     tuplet = span.tuplet,
     notes = copy_notes(score, notes),
   }
-  M.splice(score, mi, staff, v, at, b, { ev })
+  M.splice(score, mi, staff, v, at, at + len, { ev })
   return ev
 end
 

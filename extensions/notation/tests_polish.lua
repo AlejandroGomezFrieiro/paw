@@ -21,7 +21,7 @@ local function song(notes, length)
   paw.flush()
   paw.keymap.set_mode("n")
   view:edit(clip)
-  view.value, view.dot, view.voice, view.triplets, view.tuplet = 1, false, 1, false, nil
+  view.value, view.dots, view.voice, view.triplets, view.tuplet = 1, 0, 1, false, nil
   api.undo_checkpoint()
   return view, clip, part
 end
@@ -245,4 +245,76 @@ test("notation: :notation.set alone lists every setting on a page, saying which 
     true,
     "one left alone, its value"
   )
+end)
+
+--- Two voices of quarters: the pitches and the words of each.
+local function sung(high, words, low, others)
+  local notes = {}
+  for i, pitch in ipairs(high) do
+    notes[#notes + 1] = T.note(pitch, i - 1, 1)
+    notes[#notes].lyric = words[i]
+    if low[i] then
+      notes[#notes + 1] = T.note(low[i], i - 1, 1)
+      notes[#notes].lyric, notes[#notes].meta = others[i], { notation = { voice = 2 } }
+    end
+  end
+  return notes
+end
+
+--- Each row: the notes, the keys typed, and the golden screen.
+for _, case in ipairs({
+  {
+    "an end repeat and a start repeat are both drawn",
+    "repeats-in-cells",
+    { T.note(72, 0, 4), T.note(74, 4, 4), T.note(76, 8, 4) },
+    ":2<CR><localleader>b:|<CR>:2<CR><localleader>b|:<CR>",
+    { 60, 16 },
+  },
+  {
+    "syllables keep clear of each other and of the barline",
+    "syllables-in-cells",
+    T.notes(C_MAJOR_HIGH, 0, 0.5),
+    "<localleader>lstrength through sung splendour night is dark so<CR>",
+    { 90, 16 },
+  },
+  {
+    "two voices sing words of their own, each with room on its line and over the low stems",
+    "two-voices-sing-in-cells",
+    sung({ 76, 77, 79, 77 }, { "all", "ye", "that", "sing" }, { 60, 62, 60, 59 }, { "everlasting" }),
+    "",
+    { 60, 16 },
+  },
+  {
+    "a tuplet bracket is over the notes that have syllables under them",
+    "sung-triplet-in-cells",
+    { T.note(74, 0, 1 / 3), T.note(76, 1 / 3, 1 / 3), T.note(74, 2 / 3, 1 / 3) },
+    "<localleader>lho ly night<CR>",
+    { 60, 16 },
+  },
+}) do
+  test("notation: in the cell view " .. case[1], function()
+    local view = song(case[3], 12)
+    view:set(nil, 0)
+    keys(case[4])
+    paw.commands.exec("only")
+    T.expect_screen(case[2], case[5][1], case[5][2], { rows = { 1, case[5][2] - 2 }, styles = false })
+  end)
+end
+
+test("notation: in a score with one row between the staves, the words are under the staff that sings", function()
+  T.start()
+  local view = T.extension("notation")
+  view.value, view.dots = 1, 0
+  T.after(function() view.parts = nil end)
+  local clips = {}
+  for i, name in ipairs({ "Soprano", "Alto", "Tenor" }) do
+    clips[i] = paw
+      .add_part({ name = name })
+      :add_clip({ start = 0, length = 4, notes = sung({ 72, 74 }, { "la", "le" }, {}, {}) })
+  end
+  paw.flush()
+  view:edit(clips[1])
+  paw.commands.exec("score all")
+  paw.commands.exec("only")
+  T.expect_screen("words-in-a-low-score", 60, 24, { rows = { 1, 22 }, styles = false })
 end)

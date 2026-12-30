@@ -195,6 +195,8 @@ local function split_in(out, a, b, node, rest)
       if dots == 1 and not rest and on_child_boundary(node, a + base) then return emit(out, a, b) end
     end
   end
+  local double = not base and not rest and on_child_boundary(node, a) and M.value_of(len, 2)
+  if double and on_child_boundary(node, a + double) then return emit(out, a, b) end
   local children = node.children
   if not children then
     -- Below the smallest division: the largest values that fit.
@@ -922,6 +924,29 @@ end
 
 local function by_step(a, b) return a.step < b.step or (a.step == b.step and a.pitch < b.pitch) end
 
+--- Give both a sign where two notes start together on one line or in one
+--- space with different alterations: a sign before one of two heads would
+--- be read for both. A tied note keeps the sign of the note before it.
+local function sign_both(events)
+  local at, heads
+  for _, ev in ipairs(events) do
+    if ev.start ~= at then
+      at, heads = ev.start, {}
+    end
+    for _, n in ipairs(ev.notes or {}) do
+      local other = heads[n.step]
+      if other and other.alter ~= n.alter then
+        for _, head in ipairs({ other, n }) do
+          if not head.tied then
+            head.acc, head.courtesy = head.alter, nil
+          end
+        end
+      end
+      heads[n.step] = n
+    end
+  end
+end
+
 --- Spell the notes of staff `s` of a measure and decide which accidentals
 --- are shown, `before` being the steps the bar before left altered against
 --- the key (`{ [step] = true }`). Returns the steps this bar leaves altered.
@@ -938,6 +963,7 @@ function M.spell_measure(m, s, clef, fifths, before)
     end
     if ev.notes then table.sort(ev.notes, by_step) end
   end
+  sign_both(m.staves[s])
   local out = {}
   for step, alter in pairs(state) do
     if alter ~= M.key_alter(step % 7, fifths) then out[step] = true end
@@ -1019,10 +1045,8 @@ function M.stems_and_beams(layout)
         voices[ev.voice] = voices[ev.voice] or {}
         table.insert(voices[ev.voice], ev)
       end
-      local two = false
-      for v in pairs(voices) do
-        if v > 1 then two = true end
-      end
+      local first = next(voices)
+      local two = first ~= nil and next(voices, first) ~= nil
       for v, list in pairs(voices) do
         local forced = two and (v == 1 and 1 or -1) or nil
         -- Runs of beamable notes inside one beat group.
@@ -1136,7 +1160,7 @@ function M.space(layout, o)
     for i, k in ipairs(keys) do
       if room then
         local before = keys[i - 1]
-        x = math.max(x, (before and slots[i - 1].x + right[before] or 0) + o.gap + left[k])
+        x = math.max(x, (before and slots[i - 1].x + right[before] or o.from or 0) + o.gap + left[k])
       end
       if acc[k] then x = x + o.acc end
       if graces[k] then x = x + (o.grace or o.acc) * graces[k] end
@@ -1148,7 +1172,7 @@ function M.space(layout, o)
     local width = x + o.tail
     -- What stands right of the last event (a lyric) stays inside the measure.
     local last = keys[#keys]
-    if room and last then width = math.max(width, slots[#keys].x + right[last] + o.gap) end
+    if room and last then width = math.max(width, slots[#keys].x + right[last] + o.gap + (o.stop or 0)) end
     m.slots, m.width = slots, width
   end
 end
