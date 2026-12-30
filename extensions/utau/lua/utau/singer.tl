@@ -63,6 +63,11 @@ local record Engine
   state: string
 end
 
+--- What `meta` of a note holds for the voice.
+local record NoteMeta
+  utau: types.Meta
+end
+
 --- The part of the module `utau` that the singer reads.
 local record Utau
   engine: Engine
@@ -74,6 +79,7 @@ local record Utau
   pitch: {integer: SungPitch}
   phonemizers: {sung.Phonemizer}
   config: function(part: integer): Config
+  note_phonemizer: function(config: Config, props: types.Meta): string
   find_singer: function(query: string): Singer
   sent_vpart: function(clip: integer): SentVpart
   phonemizing: function(clip: integer): boolean
@@ -153,6 +159,48 @@ local function phonemes_of(note: types.Note, clip: types.Clip): {Phoneme}, boole
     out[i] = {phoneme = p.phoneme ~= "" and p.phoneme or p.alias, tick = sung.ticks(p.start - pos)}
   end
   return out, ready and utau.phonemizing(clip.id)
+end
+
+--- The language that the phonemizer of `note` writes before the names of
+--- its phonemes (`it/` in `it/a`), or nil when it names no language.
+local function language_of(note: types.Note, clip: types.Clip): string
+  local meta = note.meta as NoteMeta
+  local id = utau.note_phonemizer(utau.config(clip.part), meta and meta.utau or {})
+  for _, p in ipairs(utau.phonemizers) do
+    if p.id == id and p.language and p.language ~= "" then
+      return p.language:lower() .. "/"
+    end
+  end
+  return nil
+end
+
+--- The name of a phoneme without the language of the phonemizer of its
+--- note: `a` for `it/a`. A phoneme of another language keeps its name.
+local function short(phoneme: string, note: types.Note, clip: types.Clip): string
+  local language = phoneme:find("/", 1, true) and language_of(note, clip)
+  if language and phoneme:sub(1, #language) == language then
+    return phoneme:sub(#language + 1)
+  end
+  return phoneme
+end
+
+--- The name that the voice gives a typed phoneme: with the language, when
+--- the voice names the phonemes of the clip with it. The breath `AP` and
+--- the rest `SP` have none.
+local function full(typed: string, note: types.Note, clip: types.Clip): string
+  local got = utau.phonemes[clip.id]
+  local language = got and language_of(note, clip)
+  if not language or typed:find("/", 1, true) or typed == "AP" or typed == "SP" then
+    return typed
+  end
+  for _, list in pairs(got.notes) do
+    for _, p in ipairs(list) do
+      if p.phoneme:sub(1, #language) == language then
+        return language .. typed
+      end
+    end
+  end
+  return typed
 end
 
 --- Sing the part of `clip` again from the start, with no audio of before.
@@ -245,7 +293,7 @@ local M: SingerKind = {
       },
     },
     {key = "po", kind = "choice", choices = phonemizers, find = find_phonemizers},
-    {key = "ph", kind = "phonemes", of = phonemes_of},
+    {key = "ph", kind = "phonemes", of = phonemes_of, short = short, full = full},
     {key = "pitd", kind = "param", param = "pitd"},
     {key = "dyn", kind = "param", param = "dyn"},
   },

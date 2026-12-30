@@ -8,8 +8,9 @@ namespace PawUtau.Engine;
 
 /// <summary>
 /// SynthV-style automatic pitch: a renderer with a pitch model (DiffSinger dspitch) sings its own AI pitch, and the
-/// user's pitch deviation (PITD) is applied ON TOP of it. Stock OpenUtau renders the flat note pitch + PITD and only
-/// uses the pitch model when the user bakes it ("Load rendered pitch").
+/// user's pitch deviation (PITD) and the vibrato of the notes are applied ON TOP of it: the model does not see the vibrato
+/// of a note. Stock OpenUtau renders the flat note pitch + PITD and only uses the pitch model when the user bakes it
+/// ("Load rendered pitch").
 ///
 /// The live phrase is never mutated: a MemberwiseClone gets the new pitch array and a masked hash (the same trick as
 /// OpenUtau's xsy variants), so the renderer's own disk cache keeps AI and manual renders apart while the scheduler
@@ -23,7 +24,6 @@ namespace PawUtau.Engine;
 static class AiPitch
 {
     const ulong HashMask = 0x4149504954434831; // "AIPITCH1"
-    const int PitchInterval = 5;               // RenderPhrase.pitches spacing in ticks
     public const int MaxTakesPerPhrase = 16;
 
     static readonly MethodInfo cloneMethod =
@@ -158,8 +158,8 @@ static class AiPitch
         RenderPitchResult? next;
         if (notePositions != null && notePositions.Count > 0 && cur != null && renderer is DiffSingerRenderer ds)
         {
-            // the existing pitch the partial retake keeps: the current take, without the user's deviation
-            var basis = Clone(src, AiCents(src, cur, withDeviation: false), src.hash);
+            // the existing pitch the partial retake keeps: the current take, without the user's deviation and vibrato
+            var basis = Clone(src, PitchCurve.Over(Sung(cur), src.pitchesBeforeDeviation, src.leading), src.hash);
             next = ds.LoadRenderedPitch(basis, notePositions);
         }
         else
@@ -272,8 +272,11 @@ static class AiPitch
         return Clone(phrase, pitches, phrase.hash ^ (0x54494D4252450000UL + (ulong)k));   // "TIMBRE" + k
     }
 
-    /// <summary>The phrase to render: AI pitch + the user's deviation, or <paramref name="src"/> when unavailable.</summary>
-    public static RenderPhrase Apply(IRenderer renderer, RenderPhrase src, int voice = 0)
+    static SungTones Sung(RenderPitchResult rp) => new(rp.ticks, rp.tones, rp.voiced);
+
+    /// <summary>The phrase to render: AI pitch + the user's deviation + <paramref name="vibrato"/> (the cents of the vibrato
+    /// of its notes at each point of its pitch), or <paramref name="src"/> when unavailable.</summary>
+    public static RenderPhrase Apply(IRenderer renderer, RenderPhrase src, float[]? vibrato, int voice = 0)
     {
         if (!renderer.SupportsRenderPitch || src.pitches == null || src.pitchesBeforeDeviation == null) return src;
         RenderPitchResult? rp;
@@ -283,39 +286,12 @@ static class AiPitch
             Log.Warning("AI pitch unavailable for phrase {Hash:x16}: {Message}", src.hash, e.Message);
             return src;
         }
-        if (rp?.tones == null || rp.ticks == null || rp.tones.Length < 2 || rp.ticks.Length != rp.tones.Length) return src;
-        // the take is part of the render identity: another take must not hit the renderer's disk cache of this one
-        ulong takeId = K4os.Hash.xxHash.XXH64.DigestOf(System.Runtime.InteropServices.MemoryMarshal.AsBytes(rp.tones.AsSpan()));
-        return Clone(src, AiCents(src, rp, withDeviation: true), src.hash ^ HashMask ^ takeId);
-    }
-
-    /// <summary>The phrase's pitch curve (cents, every 5 ticks) from a take, plus the user's deviation when asked.</summary>
-    static float[] AiCents(RenderPhrase src, RenderPitchResult rp, bool withDeviation)
-    {
-        var pitches = new float[src.pitches.Length];
-        int k = 0;
-        for (int i = 0; i < pitches.Length; i++)
-        {
-            float deviation = withDeviation && i < src.pitchesBeforeDeviation.Length ? src.pitches[i] - src.pitchesBeforeDeviation[i] : 0;
-            float basePitch = withDeviation ? src.pitches[i] : (i < src.pitchesBeforeDeviation.Length ? src.pitchesBeforeDeviation[i] : src.pitches[i]);
-            // pitches[i] sits at phrase-relative tick 5*i - leading; LoadRenderedPitch ticks are phrase-relative too
-            double t = (double)i * PitchInterval - src.leading;
-            while (k + 1 < rp.ticks.Length && rp.ticks[k + 1] <= t) k++;
-            bool voiced = rp.voiced == null || k >= rp.voiced.Length || rp.voiced[k];
-            if (!voiced || t < rp.ticks[0] || t > rp.ticks[^1])
-            {
-                pitches[i] = basePitch;               // outside the model's output / unvoiced: keep the note pitch
-                continue;
-            }
-            double ai = rp.tones[k];
-            if (k + 1 < rp.ticks.Length && rp.ticks[k + 1] > rp.ticks[k])
-            {
-                double f = (t - rp.ticks[k]) / (rp.ticks[k + 1] - rp.ticks[k]);
-                ai += (rp.tones[k + 1] - rp.tones[k]) * Math.Clamp(f, 0, 1);
-            }
-            pitches[i] = (float)(ai * 100.0) + deviation;
-        }
-        return pitches;
+        if (rp == null || !Sung(rp).HasTones) return src;
+        var drawn = PitchCurve.Difference(src.pitches, src.pitchesBeforeDeviation);
+        var curve = PitchCurve.Over(Sung(rp), src.pitches, src.leading, drawn, vibrato);
+        // the curve is part of the render identity: another take must not hit the renderer's disk cache of this one
+        ulong curveId = K4os.Hash.xxHash.XXH64.DigestOf(System.Runtime.InteropServices.MemoryMarshal.AsBytes(curve.AsSpan()));
+        return Clone(src, curve, src.hash ^ HashMask ^ curveId);
     }
 
     /// <summary>The phrase sung <paramref name="cents"/> higher (track pitch shift), with a hash of its own.</summary>

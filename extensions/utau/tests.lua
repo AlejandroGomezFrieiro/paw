@@ -714,6 +714,103 @@ test("utau: a vowel of the lyric that no phoneme sings is a problem at its note"
   end
 end)
 
+--- The clip of `lead_in_roll` as the Italian voice of a DiffSinger engine
+--- sings "u- no ad": `it/u`, `it/n it/o`, `en/ae it/d`.
+local function italian_in_roll()
+  local part, clip = lead_in_roll()
+  fake_engine()
+  local listed = utau.phonemizers
+  T.after(function()
+    utau.phonemizers, utau.phonemes[clip.id] = listed, nil
+  end)
+  utau.phonemizers = {
+    { id = "OpenUtau.Core.DiffSinger.DiffSingerItalianPhonemizer", name = "DiffSinger Italian", language = "IT" },
+    { id = "OpenUtau.Core.DiffSinger.DiffSingerSpanishPhonemizer", name = "DiffSinger Spanish", language = "ES" },
+  }
+  utau.configure(part.id, { phonemizer = utau.phonemizers[1].id })
+  T.keys(":lyrics u- no ad<CR>")
+  T.settle()
+  utau.engine.handlers.Phonemes({
+    vpart = tostring(clip.id),
+    seq = 1000000,
+    notes = {
+      { id = 1, phonemes = { { phoneme = "it/u", alias = "", start = 0, flags = 0 } } },
+      {
+        id = 2,
+        phonemes = {
+          { phoneme = "it/n", alias = "", start = 440, flags = 0 },
+          { phoneme = "it/o", alias = "", start = 480, flags = 0 },
+        },
+      },
+      {
+        id = 3,
+        phonemes = {
+          { phoneme = "en/ae", alias = "", start = 960, flags = 0 },
+          { phoneme = "it/d", alias = "", start = 1400, flags = 0 },
+        },
+      },
+    },
+  })
+  T.settle()
+  T.keys("0w")
+  return clip
+end
+
+--- What the README's `:note.set` commands keep in the second note.
+local README_SETS = {
+  ["vb=on,depth=40"] = { vb = { on = true, depth = 40 } },
+  ["po=Spanish"] = { po = "OpenUtau.Core.DiffSinger.DiffSingerSpanishPhonemizer" },
+  ["po=DiffSingerSpanishPhonemizer"] = { po = "OpenUtau.Core.DiffSinger.DiffSingerSpanishPhonemizer" },
+  ["phonemes=k,u"] = { phonemes = { { phoneme = "it/k", tick = -40 * 128 }, { phoneme = "it/u", tick = 0 } } },
+}
+
+test("utau: each :note.set of the README runs as it is written", function()
+  local clip = italian_in_roll()
+  local seen = {}
+  for given in T.read_file("extensions/utau/README.md"):gmatch("`:note%.set ([^`]*[^=`])`") do
+    if not seen[given] then
+      seen[given] = true
+      T.keys(":note.set " .. given .. "<CR>")
+      eq(clip:notes()[2].meta and clip:notes()[2].meta.utau, README_SETS[given], ":note.set " .. given)
+      T.keys("u")
+    end
+  end
+  for given in pairs(README_SETS) do
+    eq(seen[given], true, "the README has :note.set " .. given)
+  end
+end)
+
+test("utau: the phoneme row leaves out the language of the phonemizer, and a typed name gets it", function()
+  local clip = italian_in_roll()
+  T.keys("]p")
+  local screen = T.screen(120, 40)
+  eq(screen:find("it/", 1, true), nil, "no language on the screen")
+  eq(screen:find("en/ae", 1, true) ~= nil, true, "a sound of another language keeps its name")
+  for typed, kept in pairs({ m = "it/m", ["it/m"] = "it/m", ["en/ah"] = "en/ah", SP = "SP" }) do
+    T.keys("c<C-u>" .. typed .. "<CR>")
+    eq(clip:notes()[2].meta.utau.phonemes[1].phoneme, kept, "the name kept for " .. typed)
+    T.keys("u")
+  end
+end)
+
+--- What `:utau.ai_pitch on` says for a voice with and without a pitch model.
+local AI_PITCH = {
+  [true] = "AI pitch on (the pitch model of the voice sings, with the vibrato and the drawn pitch on top)",
+  [false] = "AI pitch is on, but Milk has no pitch model: the voice sings the notes, their vibrato and the drawn pitch",
+}
+
+test("utau: :utau.ai_pitch says when the voice has no pitch model", function()
+  local part = lead_in_roll()
+  local singers = utau.singers
+  T.after(function() utau.singers = singers end)
+  utau.configure(part.id, { singer = "Milk" })
+  for sings, message in pairs(AI_PITCH) do
+    utau.singers = { { id = "Milk", name = "Milk", type = "utau", sings_pitch = sings } }
+    T.keys(":utau.ai_pitch on<CR>")
+    eq(paw.ui.message.text, message, "a voice with sings_pitch " .. tostring(sings))
+  end
+end)
+
 test("utau: a note that holds the vowel of a note before a short gap touches it for the engine", function()
   local _, clip = lead_in_roll()
   clip:edit_notes({
@@ -1609,21 +1706,23 @@ local HELLOS = {
   {
     0x00010000,
     "ready",
-    "utau: the engine at /old/paw-utau-engine speaks protocol 1.0, and this extension needs 1.2. "
+    "utau: the engine at /old/paw-utau-engine speaks protocol 1.0, and this extension needs 1.3. "
       .. "Notes with their own phonemizer sing with the part's, and a phrase whose audio did not arrive stays silent. "
       .. "A phrase that comes twice in a part sounds only at its first place, "
       .. "and a note that the phonemizer refuses gives no reason. "
+      .. "The vibrato of a note is lost while a pitch model sings, a change of `:utau.ai_pitch` is not heard, "
+      .. "and a note with syllables of two words can lose a vowel. "
       .. "Build the engine again (nix build .#utau-engine) "
       .. "or set utau_engine to a new one.",
   },
   {
     0x00020000,
     "failed",
-    "utau: the engine at /old/paw-utau-engine speaks protocol 2.0, and this extension speaks 1.2. "
+    "utau: the engine at /old/paw-utau-engine speaks protocol 2.0, and this extension speaks 1.3. "
       .. "Build the engine again (nix build .#utau-engine) or set utau_engine to a new one.",
   },
-  { 0x00010002, "ready", "before" },
   { 0x00010003, "ready", "before" },
+  { 0x00010004, "ready", "before" },
 }
 
 test("utau: an engine of an older protocol runs with a warning, and one of another major is refused", function()

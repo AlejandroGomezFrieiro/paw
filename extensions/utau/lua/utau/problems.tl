@@ -381,11 +381,11 @@ local function vowel_problems(
           rule = "vowel",
           source = "utau",
           message = string.format(
-            "no phoneme sings the `%s` of %s (the phonemes are `%s`): write them in the lyric, for example %s",
+            "no phoneme sings the `%s` of %s (the phonemes are `%s`): write its phonemes after the lyric, for example %s",
             lost.vowel,
             quoted(notes[place].lyric),
             names(group.phonemes),
-            quoted("no[n o a]")
+            quoted("no_ad[n o a d]")
           ),
         }
       end

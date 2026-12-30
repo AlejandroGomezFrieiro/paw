@@ -153,12 +153,12 @@ vocal clip, the roll has these rows and keys:
 | `\w`, `\L` | type the lyrics of the notes, or open the lyric sheet of the clip |
 | the header | the singer of the part (`no singer yet` before you choose one) |
 | ruler row `sung` | the state of each phrase: `waiting`, `rendering`, `draft`, `sung` or `failed`. `K` on a phrase that you made silent, with the `dyn` curve or the volume of its notes, says so |
-| phoneme row, `]p` `[p` | the phonemes that the engine sang for each note. `+` `-` move the chosen phoneme 5 ticks of 480 to a beat later or earlier, `c` types it, and `x` gives back the phoneme of the phonemizer |
+| phoneme row, `]p` `[p` | the phonemes that the engine sang for each note. `+` `-` move the chosen phoneme 5 ticks of 480 to a beat later or earlier, `c` types it, and `x` gives back the phoneme of the phonemizer. The row leaves out the language of the phonemizer, so `it/a` shows as `a`, and you can type `a` for it |
 | `~` | switches the vibrato of the note on or off |
 | `\S` | chooses the singer of the part from a list |
 | `gh` | sings the note under the cursor |
 | `gR` | sings the part of the clip again from the start. A phrase that failed is rendered again, and not read from the cache of the engine |
-| the note line, `:note.set` | `tu` the tuning in cents, `vb` the vibrato, `on` or `off` or one of its numbers by name (`depth=40`), `po` the phonemizer of the note (a part of its name, as for `:utau.phonemizer`: `po=Spanish`), `ph` its phonemes, and `pitd` `dyn` the values of the pitch and dynamics curves at the note |
+| the note line, `:note.set` | `tu` the tuning in cents, `vb` the vibrato, `on` or `off` and its numbers by name, apart by commas (`:note.set vb=on,depth=40`), `po` the phonemizer of the note (a part of its name, as for `:utau.phonemizer`: `:note.set po=Spanish`), `phonemes` its phonemes, apart by commas (`:note.set phonemes=k,u`), and `pitd` `dyn` the values of the pitch and dynamics curves at the note |
 | `\l` | adds the lane of a curve of the voice under the notes, such as `pitd` or `dyn`, which the curve keys edit |
 
 A phoneme keeps its start in ticks, so it stays at its place in the beat
@@ -173,8 +173,16 @@ extension gives each its own:
 
 | Phonemizer | `twin-` `kle` | `la` `-` | `dón-` `de_es-` `tás` | `my dar-`, a rest, `ling` |
 | --- | --- | --- | --- | --- |
-| Of words, the default (English, Spanish, and the others) | `twinkle` `+` | `la` `+` | `dóndeestás` `+` `+` | `my` `dar` `ling` |
+| Of words, the default (English, Spanish, and the others) | `twinkle` `+` | `la` `+~` | `dóndeestás` `+` `+` | `my` `dar` `ling` |
+| Of words, for DiffSinger | `twinkle` `+` | `la` `+~` | `dón` `dees` `tás`, with the words | `my` `dar` `ling` |
 | Of syllables (Japanese, Chinese, Korean) | `twin` `kle` | `la` `+` | `dón` `dees` `tás` | `my` `dar` `ling` |
+
+- A held vowel stays on its vowel in the middle of a word too, so `u-` `-`
+  `no` sings "u" on the first two notes and "no" on the third. A note with no
+  lyric between the syllables of a word holds the vowel in the same way.
+- For a note with `_`, the extension also gives a DiffSinger phonemizer the
+  whole words, and the engine finds the phonemes of each word on its own. The
+  note then sings the vowels of both words, as `no_ad` does in `uno adagio`.
 
 - The language that the engine gives for the phonemizer decides it. Without
   the engine's list, a phonemizer with Japanese, Chinese, Cantonese or
@@ -184,8 +192,9 @@ extension gives each its own:
   of the singer.
 - A word doesn't go across a rest that ends a phrase
   (`paw.opt.phrase_rest`): the syllables on each side are two words.
-- An imported OpenUtau project turns `+` into `-`, so `twinkle` `+` stays
-  `twinkle` `-`.
+- An import from OpenUtau splits a word over its notes, so `twinkle` `+`
+  becomes `twin-` `kle`. It writes `+~`, and a `+` with no syllable left, as
+  `-`.
 
 ### Notes that can't be sung
 
@@ -198,6 +207,7 @@ part, the message waits for them. A note is marked in these cases:
 | --- | --- |
 | `lyric-language` | The phonemizer of the note can't read its lyric: Latin letters that aren't romaji, or hangul, for a Japanese phonemizer, and kana or hangul for an English one. Words in Latin letters are marked too when the words of the clip are in Spanish and the phonemizer reads English, or the other way round. paw tells the two languages apart by accents, `ñ`, common short words, Spanish word ends such as `-mos` and `-ción`, and letters such as `th` and `w`. Each word gives a language one point, and a word with an accent or `ñ` gives Spanish two. The words of a clip are in a language when it has two points or more and the other has none. paw then marks only the words that have a point of their own, so `fade` in a Spanish line gets no mark. The message names the command that gives the notes such a phonemizer, `:note.set po=DiffSingerSpanishPhonemizer` for example, and a message names each part once. The fix (`<Space>la`) gives the part a phonemizer of the same family that reads the lyric, when the engine has one. |
 | `phonemes` | The engine sang a phoneme that the voicebank doesn't have, or gave the note no phonemes, so it sings nothing. When the phonemizer refuses the lyric, the note is an error, and the message gives the reason, for example ``  `tide` is silent, the phonemizer refuses it (Unrecognized phoneme "tide")  ``. A render or an export that hears a refused note stops, and names its bar, its lyric and the reason. |
+| `vowel` | A vowel of the lyric that no phoneme sings, for a DiffSinger phonemizer of words. The message names the vowel and the phonemes that the note sings. Write the phonemes after the lyric in brackets, as in `no_ad[n o a d]`. |
 | `silent` | You made the phrase silent, with its `dyn` curve at the minimum or with the volume of its notes at 0. The mark is on the first note of the phrase, and it isn't a problem, so the Problems list leaves it out, the part is `ready`, and a render or an export doesn't stop. When a phrase comes as silence and neither of them is the cause, the engine sings it once more, and then it fails with the rule `render`. |
 | `phonemizer` | The note asks for a phonemizer of its own (`po`) that the engine doesn't have, so the note sings with the phonemizer of the part. The message names the phonemizer that the note asked for. |
 | `render` | The engine couldn't sing the phrase. The message names the part, the bar, the lyric, the alias and the reason. When the voicebank is at fault, it also names the line of `oto.ini` and the voicebank, for example `the alias "l ah" ends before it starts (cutoff before offset), oto.ini line 212 of Milk/B4`. When the whole phrase failed, the note is its first note. When many phrases of a part fail at once, one message gives their count and the first, and `]q` goes through them. A render or an export stops when such a phrase is in its time or its tail, and its message gives the same words for the first phrase that it hears. With `missing=skip`, it plays the part without the phrases that failed. A change of the lyric, or a fix of the line in the voicebank, sings the phrase again, and the mark goes when the phrase is sung. |
@@ -235,7 +245,7 @@ phonemizer of your choice, which the engine then uses.
 | `utau.part [singer]`, `utau.voice` | adds a vocal part, or makes the cursor part a vocal part |
 | `utau.singer [name]`, `utau.renderer`, `utau.resampler`, `utau.color` | the voice of the part |
 | `utau.phonemizer [name]` | the phonemizer of the part. With no name, it shows the phonemizers of the engine in a pager, with their tags, their names and their languages, and a dot at the one that sings the part. A name can be a part of the name: `Spanish` gives the Spanish phonemizer of the family of the one that sings the part now, so a part with a DiffSinger phonemizer gets DiffSinger's. Tab completes the short names, such as `DiffSingerSpanishPhonemizer`, and `default` gives back the singer's own. When the phonemizer reads another language than the phonemizer of the singer, a warning names both languages |
-| `utau.batch [name]` | batch edits: `romaji_to_hiragana`, `kana_to_romaji`, `vcv_to_cv`, `remove_tone_suffix`, `remove_hint`, `dash_to_plus`, `lowercase`, `replace find=a replace=b`, `reset_pitch`, `clear_vibrato`, `vibrato_long`, `reset_exp`, `reset_phonemes`, `reset_po`, `reset_all`, `fix_overlap`, `fill_gaps`. See the note under the table for the notes that it changes |
+| `utau.batch [name]` | batch edits: `romaji_to_hiragana`, `kana_to_romaji`, `vcv_to_cv`, `remove_tone_suffix`, `remove_hint`, `plus_to_dash`, `lowercase`, `replace find=a replace=b`, `reset_pitch`, `clear_vibrato`, `vibrato_long`, `reset_exp`, `reset_phonemes`, `reset_po`, `reset_all`, `fix_overlap`, `fill_gaps`. See the note under the table for the notes that it changes |
 | `utau.preset [name]` | tuning presets: breath at phrase starts, soft endings, swells, tension on high notes, overshoot and preparation on leaps, crisp consonants, vibrato styles, raspy, scream, growl, vocal fry, reset. An unknown name gives a warning |
 | `utau.import <file>` | an OpenUtau `.ustx`, UTAU `.ust`, VOCALOID `.vsqx`, Synthesizer V `.svp`, MIDI or MusicXML file as vocal parts, read by the code of OpenUtau |
 | `utau.render`, `utau.restart`, `utau.status` | renders a part again, starts the engine again, or shows what the engine does: where paw found it, its version and the version of its protocol, what it can do, and whether DiffSinger renders on the processor because there's no CUDA GPU |
@@ -258,7 +268,7 @@ notes`, and one `u` takes all of it back.
 | `utau.singer_save <name>`, `utau.singer_preset [name]`, `utau.singer_delete <name>` | saves the voice of the part as a singer preset, gives a part a preset (with no name, from a list), or deletes a preset |
 | `utau.install <archive or folder>`, `utau.singers` | installs a voicebank (zip, rar, 7z, uar, a folder), a Vogen singer (`.vogeon`) or a dependency package (`.oudep`). `utau.singers` lists the installed singers, so that you can choose one for the part |
 | `utau.harmony [3up\|3down\|5up\|4down\|6down\|8up\|8down] [key=Dm] [preset=name]`, `utau.double [take=2]` | make a part under this one that sings a harmony in the key, or doubles it. Without `key=`, a song with key changes or regions with a key gives each note the key written at its place, and else the harmony is in the project's key or the key read from the melody |
-| `utau.ai_pitch [on\|off]` | starts AI pitch, where the pitch model of the renderer sings and paw adds the drawn pitch to it |
+| `utau.ai_pitch [on\|off]` | starts AI pitch, where the pitch model of the voice sings, and the engine adds the vibrato of the notes and the drawn pitch to it. For a voice with no pitch model, the message says that AI pitch changes nothing |
 | `utau.retake [new\|prev\|next\|info] [kind=timbre] [whole=1]` | a new AI pitch (or timbre) take of the phrases of the notes. The command also steps between takes |
 | `utau.timing [take]` | makes a timing take, which humanizes the starts of the notes by up to 18 ticks, the same for the same take. `0` removes it |
 | `utau.curve [abbr] [off=1]` | gives the vocal part a curve of the renderer (energy, voice color blends, and other) as the lane of a device slot `x1` to `x8`, and `off=1` takes it away. With no name, the command lists the curves. `\l` in the piano roll shows the lane |
@@ -362,8 +372,10 @@ each side speaks.
   `engine/PawUtau.Protocol` on the other side). After each edit, the
   extension compares the vocal parts with what it sent last and sends
   the difference.
-- The two sides speak version 1.2 of the protocol, and an engine of an older
-  version 1 works. With version 1.1, a phrase that comes twice in a part sounds
+- The two sides speak version 1.3 of the protocol, and an engine of an older
+  version 1 works. With version 1.2, the vibrato of a note is lost while AI pitch
+  is on, a change of AI pitch isn't heard, and a note with syllables of two
+  words can lose a vowel. With version 1.1, a phrase that comes twice in a part sounds
   only at its first place, and a note that the phonemizer refuses gives no
   reason. With version 1.0, a note with its own phonemizer also sings with the
   phonemizer of the part, and a phrase whose audio didn't arrive stays silent.
@@ -402,8 +414,12 @@ each side speaks.
 
 - The extension has no expression pad and no panel for curves that only one renderer has.
 - The sung pitch does not become pitch points.
-- Pitch points and the fields of the vibrato have no keys. `~` switches the vibrato, and `:note.set vb depth=40` and
+- Pitch points and the fields of the vibrato have no keys. `~` switches the vibrato, and `:note.set vb=on,depth=40` and
   the note line set its numbers.
+- `:note.set phonemes=` and `c` in the phoneme row give the phonemes of the
+  phonemizer other names, in order. A name past the last phoneme isn't sung,
+  so to add a phoneme, write all of them after the lyric in brackets, as in
+  `no[n o]`.
 - The extension has no expression graphs and no macro lanes for them.
 - paw cannot take a part back from OpenUtau over the DAW protocol of
   OpenUtau, so `:utau.openutau` writes the file and starts OpenUtau, and

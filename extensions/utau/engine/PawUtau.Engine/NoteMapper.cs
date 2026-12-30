@@ -71,6 +71,8 @@ static class NoteMapper
                 n.phonemeExpressions.Add(new UExpression(desc) { index = i, value = e.Value });
         }
         ApplyLyricSyntax(project, track, n);
+        if (p.Words.Count > 0)
+            n.lyric = WordG2p.Lyric(track, n.PhonemizerOverride, n.lyric, p.Words.Select(w => new WordPiece(w.Index, w.Syllables)).ToArray());
         return n;
     }
 

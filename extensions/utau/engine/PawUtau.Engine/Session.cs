@@ -251,9 +251,9 @@ public sealed class Session : IDisposable
                 }
                 else if (w.Hit && action != "info")
                 {
-                    if (!w.Ai || !renderer.SupportsRenderPitch)
+                    if (!w.Ai || !Lists.SingsPitch(w.Phrase.singer))
                     {
-                        error = "AI pitch is off on this track, or its renderer has no pitch model";
+                        error = w.Ai ? "this voice has no pitch model" : "AI pitch is off on this track";
                     }
                     else
                     {
@@ -313,6 +313,7 @@ public sealed class Session : IDisposable
         var res = mirror.Apply(d);
         ReportErrors(res, d.Seq);
         if (res.TempoChanged) scheduler?.InvalidateAllCaches();
+        foreach (var tid in res.ResungTracks) scheduler?.InvalidateTrack(tid);
         ScheduleDirty(res, allParts: res.TempoChanged);
     }
 
