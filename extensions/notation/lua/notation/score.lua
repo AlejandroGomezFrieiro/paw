@@ -533,7 +533,13 @@ function M.transcribe(notes, ctx)
         gr.arpeggio = 1
       elseif strum == "down" then
         gr.arpeggio = -1
-      elseif strum ~= "none" and (set.arpeggio or 0) > 0 and #gr.items >= 2 and gr.span >= ms(set.arpeggio) - EPS then
+      elseif
+        strum ~= "none"
+        and not gr.place
+        and (set.arpeggio or 0) > 0
+        and #gr.items >= 2
+        and gr.span >= ms(set.arpeggio) - EPS
+      then
         local lo, hi = gr.items[1], gr.items[#gr.items]
         gr.arpeggio = lo.s <= hi.s and 1 or -1
       end
