@@ -487,7 +487,12 @@ local function read_measure(el, st, count)
               fifths = fifths + 12
             end
             local mode = xml.text(a, "mode")
-            rec.key = { fifths = fifths, mode = model.MODES[mode or ""] and mode or "major" }
+            local key = { fifths = fifths, mode = model.MODES[mode or ""] and mode or "major" }
+            if cursor.at < EPS then
+              rec.key = key
+            else
+              rec.next_key = { key = key, t = cursor.at }
+            end
           else
             count("<key> without fifths")
           end
@@ -504,12 +509,17 @@ local function read_measure(el, st, count)
               num = num + tonumber(g)
             end
             if num > 0 then
-              rec.time = {
+              local time = {
                 num = num,
                 den = den,
                 groups = #groups > 1 and groups or nil,
                 symbol = (a.attr.symbol == "common" or a.attr.symbol == "cut") and a.attr.symbol or nil,
               }
+              if cursor.at < EPS then
+                rec.time = time
+              else
+                rec.next_time = { time = time, t = cursor.at }
+              end
             end
           end
         elseif an == "measure-style" then
@@ -717,6 +727,11 @@ local function read_measure(el, st, count)
               count("metric modulations")
             end
           elseif xn == "rehearsal" then
+            if rec.rehearsal then
+              count("second rehearsal marks of a bar")
+            elseif t > EPS then
+              count("rehearsal marks inside a bar (written at its start)")
+            end
             rec.rehearsal = rec.rehearsal or (x.text or ""):match("^%s*(.-)%s*$")
           end
         end
@@ -742,6 +757,10 @@ local function read_measure(el, st, count)
     elseif name == "print" then
       if k.attr["new-system"] == "yes" or k.attr["new-page"] == "yes" then rec.new_system = true end
     end
+  end
+  if rec.next_key and rec.next_key.t < reach - SLACK then count("key changes inside a bar (moved to the next)") end
+  if rec.next_time and rec.next_time.t < reach - SLACK then
+    count("time signatures inside a bar (moved to the next)")
   end
   rec.length, rec.repeats = reach, st.repeats
   return rec
@@ -917,8 +936,6 @@ local function build_voices(sc, m, rec, staves, maps, len, meter, out)
         groups[#groups + 1] = g
       end
       g.notes[#g.notes + 1] = n
-    elseif out.tab[n.staff] then
-      out.count("notes on tablature staves (the staff above has them)")
     end
   end
   table.sort(groups, function(a, b)
@@ -1063,6 +1080,46 @@ local function meter_of_length(length, den)
   return num(den), den
 end
 
+--- Whether another staff of a bar has the note `n` of a tablature staff.
+local function on_other_staff(rec, n, tab)
+  for _, other in ipairs(rec.notes) do
+    if
+      other.pitch
+      and not tab[other.staff]
+      and abs(other.start - n.start) < SLACK
+      and D.pitch(other.pitch) == D.pitch(n.pitch)
+    then
+      return true
+    end
+  end
+  return false
+end
+
+--- Leave out the tablature staves that say again what another staff has, and
+--- make the others ordinary staves in the clef of a guitar.
+local function settle_tablature(recs, st, clefs, count)
+  for staff = 1, st.staves do
+    local all, again = 0, 0
+    for _, rec in ipairs(st.tab[staff] and recs or {}) do
+      for _, n in ipairs(rec.notes) do
+        if n.staff == staff and n.pitch then
+          all = all + 1
+          if on_other_staff(rec, n, st.tab) then again = again + 1 end
+        end
+      end
+    end
+    if st.tab[staff] and all > 0 and again * 2 < all then
+      st.tab[staff], clefs[staff] = nil, clefs[staff] or "treble8"
+      count("tablature staves (written as notes)")
+    elseif st.tab[staff] then
+      count("tablature staves (the staff above has their notes)")
+      for _ = again + 1, all do
+        count("notes only on a tablature staff")
+      end
+    end
+  end
+end
+
 --- Read one part's measures into a score.
 local function read_part(part_el, info, count)
   local st = {
@@ -1086,6 +1143,7 @@ local function read_part(part_el, info, count)
   for _, c in ipairs(recs[1] and recs[1].clefs or {}) do
     if c.t < EPS and not first_clef[c.staff] then first_clef[c.staff] = c.clef end
   end
+  settle_tablature(recs, st, first_clef, count)
   local staves, count_staves = {}, 0
   for s = 1, st.staves do
     if not st.tab[s] then
@@ -1093,8 +1151,6 @@ local function read_part(part_el, info, count)
       local id = "s" .. count_staves
       sc.staves[count_staves] = { id = id, clef = first_clef[s] or (s == 2 and "bass" or "treble") }
       staves[s] = id
-    else
-      count("tablature staves (the staff above has their notes)")
     end
   end
   if count_staves == 0 then
@@ -1119,6 +1175,9 @@ local function read_part(part_el, info, count)
   local at = 0
   for i, rec in ipairs(recs) do
     local m = sc.measures[i]
+    local before = recs[i - 1] or {}
+    rec.key = rec.key or (before.next_key and before.next_key.key)
+    rec.time = rec.time or (before.next_time and before.next_time.time)
     if rec.time then
       meter = rec.time
       if rec.time.symbol then m.meter_symbol = rec.time.symbol end
@@ -1553,7 +1612,6 @@ end
 function M.skipped_text(file)
   local list = {}
   for what, n in pairs(file.skipped) do
-    -- One of a thing is said by its first noun without the s.
     if n == 1 then what = what:gsub("^(%a[%a%- ]-)s%f[%A]", "%1") end
     list[#list + 1] = n .. " " .. what
   end
@@ -2311,9 +2369,25 @@ local function part_xml(w, part, pid, divisions, g, bars)
   w("  </part>")
 end
 
+--- Whether part `i` of a score is a singer's: it has words, or stands beside
+--- a voice.
+local function sings(parts, i)
+  for _, beside in ipairs({ parts[i - 1] or false, parts[i + 1] or false }) do
+    if beside and gm.is_voice(beside.name) then return true end
+  end
+  for _, m in ipairs(parts[i].score.measures) do
+    for _, entry in ipairs(m.voices) do
+      for _, ev in ipairs(entry.events) do
+        if ev.lyric or ev.lyrics then return true end
+      end
+    end
+  end
+  return false
+end
+
 --- The `<score-instrument>` and `<midi-instrument>` of a part: its MIDI
 --- program (by its name when it has none), or each of its drums on channel 10.
-local function instruments_xml(p, pid, channel)
+local function instruments_xml(p, pid, channel, sings)
   local names, sounds = {}, {}
   local function add(id, name, midi_channel, sound)
     names[#names + 1] = '<score-instrument id="'
@@ -2342,7 +2416,7 @@ local function instruments_xml(p, pid, channel)
   end
   if #names == 0 then
     local name = p.name or "Instrument"
-    local program = p.program or gm.program(name) or 0
+    local program = p.program or gm.program(name, sings) or 0
     add(pid .. "-I1", name, p.drums and 10 or channel, "<midi-program>" .. program + 1 .. "</midi-program>")
   end
   return table.concat(names) .. table.concat(sounds)
@@ -2395,7 +2469,7 @@ function M.write(parts, opts)
         .. esc(p.name or ("Part " .. i))
         .. "</part-name>"
         .. (p.short and ("<part-abbreviation>" .. esc(p.short) .. "</part-abbreviation>") or "")
-        .. instruments_xml(p, pid, channel)
+        .. instruments_xml(p, pid, channel, sings(parts, i))
         .. "</score-part>"
     )
     if p.group_end then w('    <part-group type="stop" number="' .. p.group_end .. '"/>') end

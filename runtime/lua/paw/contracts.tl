@@ -3280,7 +3280,8 @@ local record contracts
   --- the format first (`{ "musicxml", desc = "MusicXML scores", extensions =
   --- { "musicxml", "mxl" }, import = true, export = true }`). `import`,
   --- `export` and `project` say what the format does, as in
-  --- `paw.formats.register`.
+  --- `paw.formats.register`. Without `import` and `export`, and for a name
+  --- alone, it does both.
   record FormatTrigger is {string}
     desc: string
     extensions: {string}
@@ -3300,7 +3301,7 @@ local record contracts
     event: string | {string}
     kind: string | {string | KindTrigger}
     view: string | {string}
-    format: {FormatTrigger}
+    format: string | {string | FormatTrigger}
     lazy: boolean
   end
 

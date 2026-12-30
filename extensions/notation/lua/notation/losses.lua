@@ -39,12 +39,24 @@ local LOOK = set([[
   end-line end-paragraph metronome-arrows swing instrument-change actual-notes normal-notes
 ]])
 
---- Children whose names say nothing alone: the element above them is read,
---- or counted, whole.
-local WHOLE = set([[
-  pitch rest time-modification tuplet tie tied metronome root bass kind degree function dynamics
-  key time clef transpose unpitched wedge ending repeat elision extend
-]])
+--- Elements whose children the reader takes by name, and those names: a child
+--- of any other name is counted.
+local PARTS = {
+  pitch = set("step alter octave"),
+  unpitched = set("display-step display-octave"),
+  rest = set("display-step display-octave"),
+  key = set("fifths mode cancel key-step key-alter key-accidental key-octave"),
+  time = set("beats beat-type senza-misura"),
+  clef = set("sign line clef-octave-change"),
+  transpose = set("diatonic chromatic octave-change"),
+  root = set("root-step root-alter"),
+  bass = set("bass-separator bass-step bass-alter"),
+  degree = set("degree-value degree-alter degree-type"),
+}
+
+--- Elements that the reader reads, or counts, whole.
+local WHOLE =
+  set("time-modification tuplet tie tied metronome kind function dynamics wedge ending repeat elision extend")
 
 --- The ends and the middles of what was counted where it starts.
 local AFTER = set("stop continue discontinue resume")
@@ -136,8 +148,12 @@ local function walk(el, count)
     elseif KEPT[name] then
       local said = RULES[name] and RULES[name](c, el)
       if said then count(said) end
-      -- The reader counts a cue note whole.
-      if not WHOLE[name] and not (name == "note" and xml.child(c, "cue")) then walk(c, count) end
+      local parts = PARTS[name]
+      for _, child in ipairs(parts and c.children or {}) do
+        if not parts[child.name] then count("<" .. child.name .. ">") end
+      end
+      local cue = name == "note" and xml.child(c, "cue")
+      if not (parts or WHOLE[name] or cue) then walk(c, count) end
     elseif name ~= "staff-lines" and not LOOK[name] and not AFTER[c.attr.type or ""] then
       count("<" .. name .. ">")
     end

@@ -234,6 +234,49 @@ test("a file of a format of an extension that waits loads it, and is opened, imp
   end
 end)
 
+--- What an extension runs that reads files with the ending `lzf`, and says `word`.
+local function reader(word)
+  return ('paw.formats.register({ name = "%s", extensions = { ".LZF" }, import = function() return "%s read it" end })'):format(
+    word,
+    word
+  )
+end
+
+for _, case in ipairs({
+  { "a name", '"lzf"' },
+  { "a list of names", '{ "lzf" }' },
+  { "an ending with a dot in capitals", '{ { "lazyone", extensions = { ".LZF" }, import = true } }' },
+}) do
+  test("a format trigger is " .. case[1], function()
+    T.start()
+    paw.ext.use(extension("lazyone", "return { format = " .. case[2] .. " }", reader("one")))
+    eq(paw.ext.loaded.lazyone, nil, "it waits")
+    T.write_file(T.scratch .. "/one.lzf", "a file")
+    T.keys(":open! " .. T.scratch .. "/one.lzf<CR>")
+    eq(T.last_message(), "one read it", "its extension opens the file")
+  end)
+end
+
+test("an extension that fails to load leaves the file to another one of the same ending", function()
+  T.start()
+  paw.ext.use(extension("lazyafail", 'return { format = "lzf" }', 'error("broken on purpose")'))
+  paw.ext.use(extension("lazygood", 'return { format = { { "zgood", extensions = { "lzf" } } } }', reader("good")))
+  T.write_file(T.scratch .. "/one.lzf", "a file")
+  local said = {}
+  for _ = 1, 2 do
+    local before = #paw.ui.messages()
+    T.keys(":open! " .. T.scratch .. "/one.lzf<CR>")
+    for i = before + 1, #paw.ui.messages() do
+      said[#said + 1] = paw.ui.messages()[i].text:match("^extension lazyafail failed") or paw.ui.messages()[i].text
+    end
+  end
+  eq(
+    table.concat(said, " | "),
+    "extension lazyafail failed | good read it | good read it",
+    "the broken one says so once, and the other opens the file each time"
+  )
+end)
+
 test("an extension that loads without the format that its manifest names says so", function()
   T.start()
   paw.ext.use(extension("lazynone", 'return { format = { { "nof", import = true } } }', "paw.lazy_none = nil"))

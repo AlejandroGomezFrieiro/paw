@@ -715,6 +715,101 @@ for _, case in ipairs({
   end)
 end
 
+--- A voice in another count of `divisions` to a quarter, as programs write
+--- one: each duration to the nearest. Returns it and how much it counts.
+local function counted(voice, divisions)
+  local count = 0
+  local text = voice:gsub("<note>.-</note>", function(note)
+    return (
+      note:gsub("<duration>(%d+)", function(exact)
+        local rounded = math.floor(exact * divisions / 720720 + 0.5)
+        if not note:find("<chord/>", 1, true) then count = count + rounded end
+        return "<duration>" .. rounded
+      end)
+    )
+  end)
+  return text, count
+end
+
+--- A file of two voices made from the seed: tuplets of each size, eighths,
+--- quarters, chords and grace notes, a beat each, in a count of `divisions`
+--- to a quarter.
+local function random_file(seed, divisions)
+  local state = seed
+  local function pick(n)
+    state = (state * 16807) % 2147483647
+    return state % n + 1
+  end
+  local kinds = {
+    function(voice) return N(({ "C5", "E5", "Bb4" })[pick(3)], 1, { voice = voice }) end,
+    function(voice) return N("G4", 0.5, { voice = voice }) .. N("r", 0.5, { voice = voice }) end,
+    function(voice) return N("D4", 0.5, { head = SMALL, voice = voice }) .. N("F4", 1, { voice = voice }) end,
+    function(voice) return N("C4", 1, { voice = voice }) .. N("+E4", 1, { voice = voice }) end,
+  }
+  for _, t in ipairs({
+    { 3, 2, 0.5 },
+    { 5, 4, 0.25 },
+    { 7, 4, 0.25 },
+    { 9, 8, 0.125 },
+    { 11, 8, 0.125 },
+    { 13, 8, 0.125 },
+  }) do
+    local sign = "<voice>%d</voice>"
+    kinds[#kinds + 1] = function(voice) return (run(t[1], t[2], t[3]):gsub(sign:format(1), sign:format(voice))) end
+  end
+  local bars = {}
+  for i = 1, 3 do
+    local voices = {}
+    for voice = 1, 2 do
+      local beats = {}
+      for beat = 1, 4 do
+        beats[beat] = kinds[pick(#kinds)](voice)
+      end
+      voices[voice] = table.concat(beats)
+    end
+    local first, count = counted(voices[1], divisions)
+    bars[i] = first .. "<backup><duration>" .. count .. "</duration></backup>" .. counted(voices[2], divisions)
+  end
+  local text = score_xml({ "Flute" }, { part_xml("P1", "", bars) })
+  return (text:gsub("<divisions>%d+", "<divisions>" .. divisions))
+end
+
+for _, divisions in ipairs({ 480, 960, 10080, 24, 481 }) do
+  test("musicxml: a file that counts " .. divisions .. " to a quarter opens as one that counts exactly", function()
+    for _, seed in ipairs({ 11, 12, 13 }) do
+      local text = random_file(seed, 720720)
+      local _, want = open_text("exact", text)
+      local notes = #paw.parts()[1]:clips()[1]:notes()
+      eq(notes, select(2, text:gsub("<pitch>", "")), "each note of the file plays")
+      local left_out, scores = open_text("counted", random_file(seed, divisions))
+      eq(scores[1], want[1], "the score of seed " .. seed)
+      eq(#paw.parts()[1]:clips()[1]:notes(), notes, "and its notes")
+      eq(left_out, nil, "nothing left out")
+    end
+  end)
+end
+
+test("musicxml: notes that overlap in a voice are named, and those before and after them kept", function()
+  local over = "<backup><duration>360360</duration></backup>"
+  local left_out, scores = open_text(
+    "over",
+    score_xml({ "Flute" }, { part_xml("P1", "", { N("C5", 1) .. over .. N("D5", 1) .. N("E5", 2) .. N("r", 0.5) }) })
+  )
+  eq(left_out, "1 note overlapping others in their voice", "the note that starts inside another")
+  eq(scores[1]:match("s1v1.*"), "s1v1: C5/1:4  r/1:8  E5~/1:8  E5/1:4.  r/1:8", "the others")
+end)
+
+test("musicxml: a bar of a length that no time signature has opens in the first that holds it", function()
+  local odd = N("D5", 1):gsub("<duration>%d+", "<duration>730720")
+  local bars = { N("C5", 4), odd, N("E5", 4) }
+  local _, scores = open_text("odd", score_xml({ "Flute" }, { part_xml("P1", "", bars) }))
+  eq(
+    scores[1]:match("m1.*"),
+    "m1 meter 4/4\n  s1v1: C5/1:1\nm2 meter 17/64\n  s1v1: D5~/1:64  D5/1:4\nm3 meter 4/4\n  s1v1: E5/1:1",
+    "three bars"
+  )
+end)
+
 local KEY = "<key><fifths>%d</fifths></key>"
 local CLARINET = KEY:format(2) .. "<transpose><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose>"
 local VIOLIN = KEY:format(0)
@@ -752,6 +847,63 @@ for _, case in ipairs({
       eq(written.Violin, case[2][2] and "0 C" or nil, "the violin in C")
     end
   )
+end
+
+test("musicxml: a key change inside a bar goes to the next, and the song keeps its first key", function()
+  local change = "<attributes>" .. KEY:format(3) .. "</attributes>"
+  local bars = { N("C5", 2) .. change .. N("D5", 2), N("E5", 4) }
+  local left_out, scores = open_text("inside", score_xml({ "Flute" }, { part_xml("P1", KEY:format(0), bars) }))
+  eq((require("notation").key()), 0, "the song is in C")
+  eq(left_out, "1 key change inside a bar (moved to the next)", "what the message says")
+  eq(
+    scores[1]:match("m1.*"),
+    "m1 meter 4/4 key 0 C major\n  s1v1: C5/1:2  D5/1:2\nm2 key 3 A major\n  s1v1: E5/1:1",
+    "the key of the second bar"
+  )
+end)
+
+for _, case in ipairs({
+  { "alone keeps its notes", "", "1 tablature stave (written as notes)", "treble8" },
+  {
+    "that says the notes again is left out",
+    N("C5", 4) .. BACK,
+    "1 tablature stave (the staff above has their notes)",
+    "treble",
+  },
+}) do
+  test("musicxml: a tablature staff " .. case[1], function()
+    local clef = '<clef number="%d"><sign>%s</sign></clef>'
+    local staves = case[2] == "" and clef:format(1, "TAB")
+      or "<staves>2</staves>" .. clef:format(1, "G") .. clef:format(2, "TAB")
+    local text = score_xml(
+      { "Guitar" },
+      { part_xml("P1", "", { case[2] .. N("C5", 4, { staff = case[2] == "" and 1 or 2 }) }) }
+    ):gsub("<clef>.-</clef>", staves)
+    local left_out, scores = open_text("tab", text)
+    eq(left_out, case[3], "what the message says")
+    eq(scores[1], "origin 0\nstaff 1 " .. case[4] .. "\nm1 meter 4/4\n  s1v1: C5/1:1", "the score")
+  end)
+end
+
+for _, case in ipairs({
+  { "beside a tenor is a singer", { "Tenore", "Basso" }, "", "53 53" },
+  { "with words is a singer", { "Violini", "Basso" }, "<lyric><text>la</text></lyric>", "41 53" },
+  { "beside violins is a string bass", { "Violini", "Basso" }, "", "41 33" },
+}) do
+  test("musicxml: a part named Basso " .. case[1] .. " in the file of the score", function()
+    local text = score_xml(case[2], {
+      part_xml("P1", "", { N("C5", 4) }),
+      part_xml("P2", "", { N("C3", 4, { tail = case[3] }) }),
+    })
+    open_text("bass", text)
+    local out = T.scratch .. "/bass-" .. case[4]:gsub(" ", "-") .. ".musicxml"
+    paw.commands.exec("staff.export " .. out)
+    local programs = {}
+    for program in T.read_file(out):gmatch("<midi%-program>(%d+)") do
+      programs[#programs + 1] = program
+    end
+    eq(table.concat(programs, " "), case[4], "their programs of General MIDI")
+  end)
 end
 
 test("musicxml: a song opens in the key that most of its parts have", function()
@@ -839,6 +991,24 @@ local LEFT_OUT = {
   {
     attributes("<transpose><chromatic>-2</chromatic><diatonic>-1</diatonic></transpose>"),
     "1 change of a part's transposition (written at its first)",
+  },
+  { attributes("<transpose><chromatic>0</chromatic><double/></transpose>"), "1 <double>" },
+  {
+    attributes(
+      "<time><beats>4</beats><beat-type>4</beat-type><interchangeable><beats>2</beats><beat-type>2</beat-type></interchangeable></time>"
+    ),
+    "1 <interchangeable>",
+  },
+  {
+    N("C5", 2) .. attributes("<time><beats>4</beats><beat-type>4</beat-type></time>")
+      :gsub("whole", "half")
+      :gsub("2882880", "1441440"),
+    "1 time signature inside a bar (moved to the next)",
+  },
+  { direction("<rehearsal>A</rehearsal><rehearsal>B</rehearsal>") .. N("C5", 4), "1 second rehearsal mark of a bar" },
+  {
+    N("C5", 2) .. direction("<rehearsal>A</rehearsal>") .. N("C5", 2),
+    "1 rehearsal mark inside a bar (written at its start)",
   },
   { barline("<bar-style>dashed</bar-style>"), "1 barline of style dashed" },
   { barline("<bar-style>light-light</bar-style>", "middle"), "1 barline inside a bar" },

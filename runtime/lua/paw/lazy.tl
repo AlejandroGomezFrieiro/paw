@@ -100,6 +100,21 @@ local function as_key(item: string | contracts.KeyTrigger): contracts.KeyTrigger
   return item
 end
 
+--- A format trigger as a record. One that names no side can do both: what
+--- the format does is known after the load.
+local function as_format(item: string | contracts.FormatTrigger): contracts.FormatTrigger
+  local f: contracts.FormatTrigger = item is string and {item} or item as contracts.FormatTrigger
+  local both = not f.import and not f.export
+  return {
+    f[1],
+    desc = f.desc,
+    extensions = f.extensions or {f[1]},
+    project = f.project,
+    import = f.import or both,
+    export = f.export or both,
+  }
+end
+
 --- The triggers of `manifest`, with each field that `spec` gives in place
 --- of the manifest's.
 local function triggers_of(manifest: contracts.Manifest, spec: contracts.Triggers): Triggers
@@ -139,7 +154,15 @@ local function triggers_of(manifest: contracts.Manifest, spec: contracts.Trigger
     end
   end
   out.view = list_of(field(function(t: contracts.Triggers): string | {string} return t.view end))
-  out.format = field(function(t: contracts.Triggers): {contracts.FormatTrigger} return t.format end) or {}
+  out.format = {}
+  local format = field(function(t: contracts.Triggers): string | {string | contracts.FormatTrigger} return t.format end)
+  if format is string then
+    out.format[1] = as_format(format)
+  elseif format then
+    for _, item in ipairs(format) do
+      out.format[#out.format + 1] = as_format(item)
+    end
+  end
   return out
 end
 
@@ -224,16 +247,18 @@ local function typed_again(key: string, ctx: contracts.KeyContext): string
 end
 
 --- One side of the stub of the format `f`: it loads the extension `name`,
---- then the format that takes the file now does the work.
+--- then the format that takes the file now does the work, which is another
+--- extension's when the load failed.
 local function format_side(name: string, f: contracts.FormatTrigger, side: FormatsModule.Side): function(
   string, FormatsModule.Options
 ): FormatsModule.Result
   return function(path: string, opts: FormatsModule.Options): FormatsModule.Result
     local entry = load_waiting(name, "format " .. f[1])
-    if not (entry and entry.ok) then
+    local loaded = entry and entry.ok
+    local real = paw.formats.for_path(path, side)
+    if not loaded and (not real or real.last) then
       return false
     end
-    local real = paw.formats.for_path(path, side)
     if not real then
       error(name .. " loaded, and it has no format `" .. f[1] .. "`", 0)
     end
@@ -321,13 +346,13 @@ local function install(w: Waiting)
     end
   end
   for _, f in ipairs(w.triggers.format) do
-    paw.formats.registry:put(
-      f[1],
+    paw.formats.register(
       {
         name = f[1],
         desc = f.desc or description,
-        extensions = f.extensions or {f[1]},
+        extensions = f.extensions,
         project = f.project,
+        last = w.failed,
         import = f.import and format_side(name, f, "import") or nil,
         export = f.export and format_side(name, f, "export") or nil,
       },

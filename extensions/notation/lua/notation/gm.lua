@@ -3,6 +3,7 @@
 --- percussion staff.
 ---
 ---   gm.program("Violini II")     -- 40, counted from 0; nil for a name it does not know
+---   gm.program("Basso", true)    -- 52: a singer
 ---   gm.drum("Gran cassa")        -- 36: the MIDI note of a drum by its name, or nil
 ---   gm.written(42)               -- { step = 4, octave = 5, head = "x" }: a closed hat on the staff
 ---   gm.at(4, 5, "x")             -- 42: the drum that stands there, or nil
@@ -22,12 +23,12 @@ local PROGRAMS = {
   [19] = "organ organo orgel orgue",
   [21] = "accordion fisarmonica",
   [24] = "guitar chitarra gitarre guitare",
-  [32] = "bass basso",
+  [32] = "bass basso basse",
   [33] = "bass_guitar electric_bass",
   [40] = "violin violini violine violon",
   [41] = "viola viole bratsche alto_viola",
   [42] = "cello celli violoncello violoncelli violoncelle",
-  [43] = "contrabass contrabbasso contrabbassi double_bass kontrabass contrebasse",
+  [43] = "contrabass contrabbasso contrabbassi bassi double_bass kontrabass contrebasse",
   [46] = "harp arpa harfe harpe",
   [47] = "timpani pauken timbales",
   [48] = "strings archi streicher cordes",
@@ -89,7 +90,10 @@ local function by_word(sounds)
   return out
 end
 
-local program_of, drum_of = by_word(PROGRAMS), by_word(DRUMS)
+--- The voices whose part stands beside a bass in a score.
+local VOICES = { "soprano sopran alto alt contralto mezzo tenor tenore ténor baritone baritono bariton" }
+
+local program_of, drum_of, voice_of = by_word(PROGRAMS), by_word(DRUMS), by_word(VOICES)
 
 --- The sound of the longest word that stands in a name as a word.
 local function find(sounds, name)
@@ -104,10 +108,21 @@ local function find(sounds, name)
   return best
 end
 
-function M.program(name) return find(program_of, name) end
+local VOICE, BASS = 52, 32
+
+--- The program of the instrument that a name names. A part that `sings` is a
+--- voice where its name does not tell: "Basso" names a singer and a string bass.
+function M.program(name, sings)
+  local program = find(program_of, name)
+  if sings and (not program or program == BASS) then return VOICE end
+  return program
+end
+
+--- Whether a name is that of a voice of a choir or a scene, "Tenore".
+function M.is_voice(name) return find(voice_of, name) ~= nil end
 function M.drum(name) return find(drum_of, name) end
 
--- Where each drum stands in a treble clef, and its notehead.
+--- Where each drum stands in a treble clef, and its notehead.
 local PLACES = {
   [35] = "F4",
   [36] = "F4",
@@ -132,7 +147,7 @@ local PLACES = {
   [57] = "A5x",
   [59] = "F5x",
 }
--- The drum meant by a place that several stand at.
+--- The drum meant by a place that several stand at.
 local FIRST = { [36] = true, [38] = true, [42] = true, [49] = true, [51] = true, [37] = true }
 local STEPS = { C = 0, D = 1, E = 2, F = 3, G = 4, A = 5, B = 6 }
 

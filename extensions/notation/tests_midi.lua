@@ -81,6 +81,35 @@ local function spelled(view, clip, pitch, start)
   end
 end
 
+test("midi: a played note that is respelled keeps its rhythm", function()
+  local view, clip = song({
+    { pitch = 60, start = 0.012, length = 0.9 },
+    { pitch = 61, start = 1.0313, length = 0.93 },
+    { pitch = 64, start = 1.985, length = 0.95 },
+    { pitch = 65, start = 3.013, length = 0.9 },
+  })
+  eq(written(view), "q C4 q C#4 q E4 q F4", "as it was played")
+  view:set(35, 1)
+  keys("g~in")
+  eq(written(view), "q C4 q Db4 q E4 q F4", "respelled")
+  eq(played(clip), "C4@0.012+0.9 C#4@1.0313+0.93 E4@1.985+0.95 F4@3.013+0.9", "and played as before")
+end)
+
+test("midi: a note keeps the place notation wrote it at, until part of a beat moves it", function()
+  local view, clip = song(nil, 8)
+  keys("i=32c=4d<Esc>")
+  eq(written(view), "t C4 s.~ D4 e~ D4 t D4 tr sr er hr | R", "written across the beats")
+  for _, row in ipairs({
+    { 1, "t C4 tr sr er tr s.~ D4 e~ D4 t D4 tr sr er qr | R" },
+    { 0.02, "t C4 tr sr er sr e.~ D4 s D4 e.r qr | R" },
+  }) do
+    local start = clip:notes()[2].start + row[1]
+    api.clip_notes_edit(clip.id, { set = { { index = 2, start = start } }, remove = {}, add = {} })
+    paw.flush()
+    eq(written(view), row[2], "moved by " .. row[1])
+  end
+end)
+
 -- The owner's question ---------------------------------------------------------------------------
 
 test(

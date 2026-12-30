@@ -330,6 +330,10 @@ end
 --- Whether notation wrote the notes `a` and `b` in one voice of one staff.
 local function in_its_voice(a, b) return a.own.staff == b.own.staff and (a.own.voice or 1) == (b.own.voice or 1) end
 
+--- Whether a grace note `a` leads to `b`: notation writes one a 32nd long up
+--- to its note, which starts after the note before in a tuplet of 9 or more.
+local function leads_to(a, b) return a.len > 0.13 or b.s > a.e - 1e-3 end
+
 -- Orders, made once.
 local function by_pitch(a, b) return a.pitch < b.pitch or (a.pitch == b.pitch and a.index < b.index) end
 local function by_first(a, b) return a.first < b.first end
@@ -480,15 +484,16 @@ function M.transcribe(notes, ctx)
     if forced ~= false and (forced or (set.grace or 0) > 0 and not a.exact and a.len <= gmax and not in_strum) then
       for j = i + 1, #items do
         local b = items[j]
-        if b.s - a.s > (forced and 1 or gmax) or (a.grace_of and b.s > a.grace_of.s + EPS) then break end
+        local found = a.grace_of
+        if b.s - a.s > (forced and 1 or gmax) or (found and leads_to(a, found) and b.s > found.s + EPS) then break end
         if
           b.s > a.s + EPS
           and (forced or b.pitch ~= a.pitch)
-          and (not a.grace_of or in_its_voice(a, b))
+          and (not found or in_its_voice(a, b) or (leads_to(a, b) and not leads_to(a, found)))
           and (forced or (a.e <= b.s + 0.6 * gmax and b.len > 2 * a.len and not in_run(items, i, b, ms(set.chord))))
         then
           a.grace_of = b
-          if not forced or in_its_voice(a, b) then break end
+          if not forced or (in_its_voice(a, b) and leads_to(a, b)) then break end
         end
       end
     end
@@ -606,8 +611,6 @@ function M.transcribe(notes, ctx)
     end
     ratio = detect_swing(onsets, beats)
   end
-  -- A note on the swung place of its beat is written straight, wherever
-  -- notation wrote it.
   for _, gr in ipairs(groups) do
     if ratio and gr.place and not gr.tuplet then
       local b = beat_at(gr.place)

@@ -2076,7 +2076,7 @@ local record contracts
     event: string | {string}
     kind: string | {string | KindTrigger}
     view: string | {string}
-    format: {FormatTrigger}
+    format: string | {string | FormatTrigger}
     lazy: boolean
   end
 
