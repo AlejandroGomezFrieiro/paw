@@ -68,7 +68,8 @@ end
 --- Phoneme `p` of `note` as a message names it: `u +5 ms`.
 local function phoneme_said(s: Singer, note: types.Note, p: Phoneme): string
   local ms = controls.phoneme_ms(s, note, p)
-  return ms ~= 0 and string.format("%s %+d ms", p.phoneme, ms) or p.phoneme
+  local name = controls.phoneme_name(s, note, p.phoneme)
+  return ms ~= 0 and string.format("%s %+d ms", name, ms) or name
 end
 
 --- The phoneme lane of the window of the roll that has the keys, or nil.
@@ -95,7 +96,11 @@ local function phonemes_along(ctx: Context): types.RollLaneAlong
     local list, waits = controls.phonemes(s, note)
     for i, p in ipairs(list) do
       out[#out + 1] = {
-        beat = beat_of(note, p), text = p.phoneme, style = waits and "Faint" or ctx.hue.fg, note = note.id, index = i
+        beat = beat_of(note, p),
+        text = controls.phoneme_name(s, note, p.phoneme),
+        style = waits and "Faint" or ctx.hue.fg,
+        note = note.id,
+        index = i,
       }
     end
   end
@@ -284,23 +289,24 @@ local function shift(dir: integer): contracts.KeyFn
   end
 end
 
---- `c`: type the phoneme at the cursor; words apart by spaces become
---- phonemes of their own at its place.
+--- `c`: type the phoneme at the cursor; words apart by spaces or commas
+--- become phonemes of their own at its place.
 local function type_phoneme()
   local h, why = here(true)
   if not h then
     return paw.notify(why, "warn")
   end
   local typed = h.list[h.at]
+  local shown = controls.phoneme_name(h.singer, h.note, typed.phoneme)
   paw.ui.input(
-    {prompt = string.format("phoneme (%s): ", typed.phoneme), text = typed.phoneme},
+    {prompt = string.format("phoneme (%s): ", shown), text = shown},
     function(text: string)
       local out: {Phoneme} = {}
       for k, p in ipairs(h.list) do
         if k ~= h.at then
           out[#out + 1] = p
         else
-          for w in text:gmatch("%S+") do
+          for _, w in ipairs(controls.typed_phonemes(h.singer, h.note, text)) do
             out[#out + 1] = {phoneme = w, tick = typed.tick}
           end
         end
@@ -327,7 +333,9 @@ local function restore()
     list = own
   end
   local p = list[math.min(h.at, #list)]
-  keep(h, list, "phoneme " .. p.phoneme .. " as " .. h.singer.name .. " sings it")
+  keep(
+    h, list, "phoneme " .. controls.phoneme_name(h.singer, h.note, p.phoneme) .. " as " .. h.singer.name .. " sings it"
+  )
 end
 
 local map = paw.keymap.set

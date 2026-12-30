@@ -433,11 +433,32 @@ local function compose(group, first)
     sc._frame = nil
   end
   local out = base
-  out.owners = {}
+  out.owners, out.held = {}, {}
   for mi in ipairs(base.score.measures) do
     out.owners[mi] = group[owners[mi] or 1].clip
+    out.held[mi] = owners[mi] ~= nil
   end
   return out
+end
+
+--- Barlines, repeats, endings and key changes belong to the whole score:
+--- what one instrument has at a bar, every instrument has there. Where two
+--- differ, the one higher in the score decides. The scores are at concert
+--- pitch.
+local function share_bars(parts)
+  for mi in ipairs(parts[1] and parts[1].score.measures or {}) do
+    for _, key in ipairs({ "barline", "repeat_start", "volta", "key" }) do
+      local value
+      for _, p in ipairs(parts) do
+        local m = p.score.measures[mi]
+        value = value or (m and m[key])
+      end
+      for _, p in ipairs(value and parts or {}) do
+        local m = p.score.measures[mi]
+        if m then m[key] = value end
+      end
+    end
+  end
 end
 
 --- Each instrument's score, all on one timeline and as many bars long
@@ -469,6 +490,9 @@ local function scores(list, written)
     local p = compose(group, first)
     parts[i] = p
     p.entry = list[i]
+  end
+  share_bars(parts)
+  for i, p in ipairs(parts) do
     for mi in ipairs(p.score.measures) do
       D.touch(p.score, mi)
     end
@@ -676,6 +700,18 @@ local function put_cue(layout, cue, source)
   end
 end
 
+--- Give a source's score the clef and key changes of the part it cues in,
+--- which its player reads.
+local function read_as(source, part)
+  local staff = part.staves[1].id
+  for i, m in ipairs(source.measures) do
+    local own = part.measures[i]
+    local clef = own and own.clef and own.clef[staff]
+    m.key, m.clef = own and own.key, clef and { [source.staves[1].id] = clef } or nil
+    D.touch(source, i)
+  end
+end
+
 -- Laying out ------------------------------------------------------------------------------------
 
 --- The bar numbers a part asks to start a system at, as measure indices.
@@ -719,6 +755,7 @@ function P.part_layout(part_id, opts)
       local sc = D.copy(concert[si].score)
       if not opts.concert and entry.transpose then P.transpose_score(sc, entry.transpose, concert[si].fifths) end
       sc.staves = { { id = sc.staves[1].id, clef = layout.staves[1] } }
+      read_as(sc, parts[mine].score)
       local source =
         L.layout(sc, { length = (D.origin(sc) + D.frame(sc).finish) / D.Q, fifths = layout.fifths, number = number })
       source.cue_name = src.short
@@ -766,13 +803,33 @@ end
 --- Two instruments of one name, one staff each on the same clef ("Flute 1"
 --- and "Flute 2"), share a staff in a condensed score.
 local function base_name(e) return (e.name:gsub("%s+%d+%s*$", ""):gsub("%s+[IV]+%s*$", "")) end
-local function pairs_with(a, b, la, lb)
-  return a.family == b.family
-    and base_name(a) == base_name(b)
-    and base_name(a) ~= a.name
-    and #la.staves == 1
-    and #lb.staves == 1
-    and la.staves[1] == lb.staves[1]
+local function pairs_with(a, b) return a.family == b.family and base_name(a) == base_name(b) and base_name(a) ~= a.name end
+
+--- Whether the scores of two players are one staff each on the same clef in
+--- every bar. In a bar where one of them has no clip, only the other reads:
+--- they then get the clef change of the other too.
+local function one_staff(a, b)
+  local sa, sb = a.score, b.score
+  if #sa.staves ~= 1 or #sb.staves ~= 1 then return false end
+  local ka, kb = sa.staves[1].id, sb.staves[1].id
+  local ca, cb = sa.staves[1].clef, sb.staves[1].clef
+  local given = {}
+  for mi, ma in ipairs(sa.measures) do
+    local mb = sb.measures[mi]
+    local na, nb = ma.clef and ma.clef[ka], mb.clef and mb.clef[kb]
+    if a.held[mi] and not b.held[mi] then
+      nb = na
+    elseif b.held[mi] and not a.held[mi] then
+      na = nb
+    end
+    ca, cb = na or ca, nb or cb
+    if ca ~= cb then return false end
+    given[mi] = na or nb
+  end
+  for mi, clef in pairs(given) do
+    sa.measures[mi].clef, sb.measures[mi].clef = { [ka] = clef }, { [kb] = clef }
+  end
+  return true
 end
 
 --- Whether two staves' events in a bar are the same: rhythm and pitches.
@@ -887,6 +944,19 @@ function P.condense(la, lb, split)
   return out
 end
 
+--- Put staff `k` of an instrument's measure in a measure of the score, as
+--- its staff `at`: what is written on it and its own clef, `clef` unless the
+--- measure has another.
+local function put_staff(measure, at, m, k, clef)
+  measure.staves[at] = m.staves[k]
+  measure.clefs[at] = m.clefs and m.clefs[k] or clef
+  local change = m.clef_change and m.clef_change[k]
+  if change then
+    measure.clef_change = measure.clef_change or {}
+    measure.clef_change[at] = change
+  end
+end
+
 --- The full score at concert pitch: every instrument's staves in order,
 --- named, bracketed by family. `opts.condensed` puts two players of an
 --- instrument on one staff; `opts.parts`, `opts.from` and `opts.to` say
@@ -902,7 +972,13 @@ function P.score_layout(opts)
   if #list == 0 then return nil, opts.parts and "none of those parts has MIDI" or "no part has MIDI" end
   local parts, first = scores(list, false)
   local number = first_number(first)
-  local layouts = {}
+  local layouts, paired, after = {}, {}, 0
+  for i, p in ipairs(parts) do
+    local b = opts.condensed and i > after and parts[i + 1]
+    if b and pairs_with(list[i], list[i + 1]) and one_staff(p, b) then
+      paired[i], after = true, i + 1
+    end
+  end
   for i, p in ipairs(parts) do
     layouts[i] = lay(p, number)
   end
@@ -912,7 +988,7 @@ function P.score_layout(opts)
   local i = 1
   while i <= #list do
     local a, b = list[i], list[i + 1]
-    if opts.condensed and b and pairs_with(a, b, layouts[i], layouts[i + 1]) then
+    if paired[i] then
       local base = base_name(a)
       local na, nb = a.name:match("(%S+)%s*$"), b.name:match("(%S+)%s*$")
       units[#units + 1] = {
@@ -943,7 +1019,10 @@ function P.score_layout(opts)
   }, { __index = top })
   out.measures = {}
   for mi, m in ipairs(top.measures) do
-    out.measures[mi] = setmetatable({ staves = {}, marks = {}, rehearsal = m.rehearsal }, { __index = m })
+    out.measures[mi] = setmetatable(
+      { staves = {}, marks = {}, rehearsal = m.rehearsal, clefs = {}, clef_change = false },
+      { __index = m }
+    )
   end
   local run
   for _, u in ipairs(units) do
@@ -952,7 +1031,7 @@ function P.score_layout(opts)
       out.staves[base + k] = clef
       out.parts[base + k] = u.parts[1]
       for mi, m in ipairs(u.layout.measures) do
-        out.measures[mi].staves[base + k] = m.staves[k]
+        put_staff(out.measures[mi], base + k, m, k, clef)
       end
     end
     local count = #u.layout.staves
@@ -997,14 +1076,18 @@ function P.score_layout(opts)
       condensed = condensed,
     }
     if count == 2 then out.braces[#out.braces + 1] = { base + 1, base + 2 } end
-    -- A family's barlines run through it, and a bracket goes over it.
+    -- A family's barlines run through it, and a bracket goes over two or
+    -- more of its instruments.
     local family = u.entry.family
     if run and run.family == family then
       run.span[2] = base + count
+      if not run.bracket and family <= #P.FAMILIES then
+        run.bracket = true
+        out.brackets[#out.brackets + 1] = run.span
+      end
     else
       run = { family = family, span = { base + 1, base + count } }
       out.spans[#out.spans + 1] = run.span
-      if family <= #P.FAMILIES then out.brackets[#out.brackets + 1] = run.span end
     end
   end
   out.start_beat = first
@@ -1029,7 +1112,8 @@ end
 
 --- What the view shows instead of its clip: `view.parts` is `{ kind =
 --- "score" | "part", part, condensed }`. Made again when a clip, a part
---- or the song changes.
+--- or the song changes, with the one before it, which a preview taken back
+--- and an undo show again.
 function P.view_layout(v)
   local shown = v.parts
   -- A score that follows the scope shows the parts of the scope of the window.
@@ -1050,19 +1134,28 @@ function P.view_layout(v)
   -- edited or undone since, it is the one made last.
   local quick = table.concat(stamp, ":") .. ":" .. tostring(p.edits) .. ":" .. tostring(api.undo_current())
   if v.score_cache and v.score_cache.quick == quick then return v.score_cache.layout end
+  local finish = 0
   for _, t in ipairs(paw.parts()) do
     local tt = t:get()
     stamp[#stamp + 1] = tt.id .. "/" .. tostring(tt.name) .. "/" .. serial(tt.meta)
     for _, c in ipairs(t:clips()) do
       local g = c:get()
-      stamp[#stamp + 1] = g.id .. "/" .. tostring(g.stamp) .. "/" .. g.start .. "/" .. g.length
+      finish = math.max(finish, g.start + g.length)
+      stamp[#stamp + 1] = table.concat({ g.id, tostring(g.stamp), g.start, g.length, serial(view.own(g)) }, "/")
     end
   end
-  stamp[#stamp + 1] = serial(p.meta) .. tostring(p.tempo) .. tostring(p.sig_num) .. tostring(p.sig_den)
+  stamp[#stamp + 1] = serial(p.meta) .. tostring(p.tempo) .. tostring((view.key()))
+  stamp[#stamp + 1] = serial(view.bars(0, finish))
   stamp = table.concat(stamp, ":")
-  if v.score_cache and v.score_cache.stamp == stamp then
-    v.score_cache.quick = quick
-    return v.score_cache.layout
+  local last, before = v.score_cache, v.score_cache and v.score_cache.before
+  if last and last.stamp == stamp then
+    last.quick = quick
+    return last.layout
+  end
+  if before and before.stamp == stamp then
+    last.before = nil
+    v.score_cache = { stamp = stamp, layout = before.layout, quick = quick, before = last }
+    return before.layout
   end
 
   local layout, err
@@ -1076,7 +1169,8 @@ function P.view_layout(v)
     v.parts = nil
     return nil
   end
-  v.score_cache = { stamp = stamp, layout = layout, quick = quick }
+  if last then last.before = nil end
+  v.score_cache = { stamp = stamp, layout = layout, quick = quick, before = last }
   return layout
 end
 

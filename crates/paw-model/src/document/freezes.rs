@@ -9,19 +9,19 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 
 use super::Document;
-use crate::model::freeze::{self, Replaces};
+use crate::model::freeze::{self, Replaces, Spot};
 use crate::model::provenance::Provenance;
 use crate::model::{ClipContent, ClipLane, Id, LaneId, Part, TakeId};
 
 impl Document {
-    /// Put the clip of `file` at `place` (start and length in beats) on
+    /// Put the clip of `file` at `spot` on
     /// the lane `Freeze` of part `part`, with `made` as the provenance of
     /// its take: it replaces `replaces` from now on. A freeze of the same
     /// part or block before goes. The lane is made when the part has
     /// none. The clip goes first in the list of the part, so that where
     /// it covers another clip, the other clip is the one at the cursor.
     /// Gives the name of what is frozen.
-    pub fn freeze_put(&mut self, part: Id, replaces: Replaces, file: PathBuf, place: (f64, f64), made: Provenance) -> Result<String> {
+    pub fn freeze_put(&mut self, part: Id, replaces: Replaces, file: PathBuf, spot: Spot, made: Provenance) -> Result<String> {
         let t = self.project.part(part).with_context(|| format!("no part {part}: it is gone"))?;
         let name = self.frozen_name(t, replaces)?;
         let lane = freeze::freeze_take(t);
@@ -38,7 +38,7 @@ impl Document {
             if let Some(lane) = new_lane {
                 t.add_clip_lane(lane);
             }
-            let clip = freeze::freeze_clip(id, file, place.0, place.1, made);
+            let clip = freeze::freeze_clip(id, file, spot, made);
             t.clips.insert(0, Arc::new(crate::model::Clip { take: Some(take), ..clip }));
             p.found_clip(id, part, 0);
             Ok(())

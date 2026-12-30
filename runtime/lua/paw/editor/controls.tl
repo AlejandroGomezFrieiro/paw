@@ -301,6 +301,32 @@ function M.phonemes(s: Singer, note: types.Note): {Phoneme}, boolean
   return M.split(s, note)
 end
 
+--- The name that the editors show for the phoneme `name` of `note`.
+function M.phoneme_name(s: Singer, note: types.Note, name: string): string
+  local control = M.controls(s, "phonemes")[1]
+  if not (control and control.short) then
+    return name
+  end
+  local ok, short = pcall(control.short, name, note, s.clip) as (boolean, string)
+  return ok and short or name
+end
+
+--- The names of the phonemes that a typed text gives for `note`, apart by
+--- spaces or commas, as the singer names them. The text can be that of the
+--- note line (`phonemes_text`).
+function M.typed_phonemes(s: Singer, note: types.Note, text: string): {string}
+  local control = M.controls(s, "phonemes")[1]
+  local out: {string} = {}
+  for word in (text:gsub("^ph%s+", ""):gsub("%b()%s*$", "")):gmatch("[^%s,]+") do
+    out[#out + 1] = word
+    if control and control.full then
+      local ok, full = pcall(control.full, word, note, s.clip) as (boolean, string)
+      out[#out] = ok and full or word
+    end
+  end
+  return out
+end
+
 --- How far phoneme `p` of `note` starts from the note, in milliseconds
 --- at the tempo of the song there, rounded.
 function M.phoneme_ms(s: Singer, note: types.Note, p: Phoneme): integer
@@ -324,9 +350,9 @@ function M.phonemes_text(s: Singer, note: types.Note, list: {Phoneme}): string
   end
   local names, moved: {string}, {string} = {}, {}
   for i, p in ipairs(list) do
-    names[i] = p.phoneme
+    names[i] = M.phoneme_name(s, note, p.phoneme)
     if p.tick ~= 0 then
-      moved[#moved + 1] = p.phoneme .. " " .. ms_text(M.phoneme_ms(s, note, p))
+      moved[#moved + 1] = names[i] .. " " .. ms_text(M.phoneme_ms(s, note, p))
     end
   end
   local text = "ph " .. table.concat(names, " ")
@@ -405,12 +431,17 @@ local function record_field(s: Singer, c: Control): Field
     names[#names + 1] = name
   end
   table.sort(names)
-  local function changed(note: types.Note, field: string, value: number | boolean): types.Meta
+  local function changed(note: types.Note, values: types.Meta, switch: boolean): types.Meta
     local now: types.Meta = {}
     for k, v in pairs(get(note)) do
       now[k] = v
     end
-    now[field] = value
+    for k, v in pairs(values) do
+      now[k] = v
+    end
+    if switch ~= nil then
+      now[c.toggle] = switch or nil
+    end
     return M.with(s, note, c.key, now)
   end
   local function on(note: types.Note): boolean
@@ -418,7 +449,9 @@ local function record_field(s: Singer, c: Control): Field
   end
   return {
     key = c.key,
-    label = string.format("%s: %s, or name=value", label_of(c), c.toggle and "on or off" or table.concat(names, ", ")),
+    label = string.format(
+      "%s: %s, or name=value, apart by commas", label_of(c), c.toggle and "on or off" or table.concat(names, ", ")
+    ),
     text = function(note: types.Note): string
       local parts: {string} = {label_of(c)}
       if c.toggle then
@@ -433,41 +466,46 @@ local function record_field(s: Singer, c: Control): Field
       return table.concat(parts, " ")
     end,
     parse = function(text: string, note: types.Note): objects.NoteChangeInput, string
-      text = text:match("^%s*(.-)%s*$")
-      if c.toggle and (text == "on" or text == "off") then
-        return {meta = changed(note, c.toggle, text == "on" or nil)}
+      local values: types.Meta = {}
+      local switch: boolean = nil
+      for word in text:gmatch("[^%s,]+") do
+        local name, value = word:match("^(%w+)=(.+)$")
+        local number = value and tonumber((value:gsub("[%a%%]+$", "")))
+        if c.toggle and (word == "on" or word == "off") then
+          switch = word == "on"
+        elseif name and c.fields[name] and number then
+          values[name] = number
+        else
+          return nil,
+            string.format(
+              "%s takes %sname=value, with a name of %s",
+              label_of(c),
+              c.toggle and "on, off or " or "",
+              table.concat(names, ", ")
+            )
+        end
       end
-      local name, value = text:match("^(%w+)%s*=%s*(.-)$")
-      local number = value and tonumber((value:gsub("%a+$", "")))
-      if not (name and c.fields[name] and number) then
-        return nil,
-          string.format(
-            "%s takes %sname=value, with a name of %s",
-            label_of(c),
-            c.toggle and "on, off or " or "",
-            table.concat(names, ", ")
-          )
-      end
-      return {meta = changed(note, name, number)}
+      return {meta = changed(note, values, switch)}
     end,
     toggle = c.toggle
       and function(note: types.Note): objects.NoteChangeInput
-        return {meta = changed(note, c.toggle, not on(note) or nil)}
+        return {meta = changed(note, {}, not on(note))}
       end or nil,
   }
 end
 
 --- The field of the note line for the phonemes: what the note keeps, or
---- what the producer sings for its lyric. `c` types them, apart by spaces.
+--- what the producer sings for its lyric. `c` types them, apart by spaces
+--- or commas.
 local function phonemes_field(s: Singer): Field
   return {
     key = "phonemes",
-    label = "the phonemes of the lyric, apart by spaces: k u",
+    label = "the phonemes of the lyric, apart by spaces or commas: k,u",
     text = function(note: types.Note): string return M.phonemes_text(s, note, (M.phonemes(s, note))) end,
     parse = function(text: string, note: types.Note): objects.NoteChangeInput, string
       local list: {Phoneme} = {}
       local was = M.phonemes(s, note)
-      for word in (text:gsub("^ph%s+", "")):gmatch("%S+") do
+      for _, word in ipairs(M.typed_phonemes(s, note, text)) do
         list[#list + 1] = {phoneme = word, tick = was[#list + 1] and was[#list + 1].tick or 0}
       end
       if #list == 0 then

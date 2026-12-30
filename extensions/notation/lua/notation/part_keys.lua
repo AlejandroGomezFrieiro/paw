@@ -404,7 +404,7 @@ command("staff.export", function(ctx)
   else
     jobs[1] = { part = shown_part(), path = path }
   end
-  local wrote, pages = {}, 0
+  local wrote, pages, note = {}, 0, nil
   for _, job in ipairs(jobs) do
     local layout, err
     if job.score then
@@ -413,22 +413,15 @@ command("staff.export", function(ctx)
       layout, err = P.part_layout(job.part)
     end
     if not layout then return paw.notify(err or "nothing to write", "warn") end
-    local ok, files, n = pcall(page.export, layout, job.path, ext, heading(layout.part_name))
+    local ok, files, n, said = pcall(page.export, layout, job.path, ext, heading(layout.part_name))
     if not ok then return paw.notify("could not write " .. job.path .. ": " .. tostring(files), "error") end
     for _, f in ipairs(files) do
       wrote[#wrote + 1] = f
     end
-    pages = pages + n
+    pages, note = pages + n, note or said
   end
-  paw.notify(
-    "wrote "
-      .. (#jobs == 1 and (jobs[1].score and "the score" or "the part") or (#jobs .. " parts"))
-      .. " to "
-      .. table.concat(wrote, ", ")
-      .. ", "
-      .. pages
-      .. (pages == 1 and " page" or " pages")
-  )
+  local written = #jobs == 1 and (jobs[1].score and "the score" or "the part") or (#jobs .. " parts")
+  paw.notify(page.wrote(written, wrote, pages, note))
   return wrote, pages
 end, {
   desc = "Write the part shown (or the score) as engraved pages: `part.export flute.pdf`, `part.export parts.pdf all` (a file for each part), `part.export score.pdf score`; `part.export score.musicxml` every part, transposed, in one file",

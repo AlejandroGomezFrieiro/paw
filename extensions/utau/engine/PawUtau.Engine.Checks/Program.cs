@@ -179,6 +179,54 @@ foreach (var (what, volumes, dynamics, asks) in new (string, float[], float[]?, 
     Check(sounds.Needs(alone) == Supply.Send, "a place that left the layout and came back gets its sound again");
 }
 
+{
+    var model = new SungTones(new[] { 0f, 1000f }, new[] { 69f, 69f }, null);
+    var written = Enumerable.Repeat(6900f, 201).ToArray();
+    var notes = new[] { new NoteVibrato(480, 480, at => at < 0.5f ? 0 : 60) };
+    var vibrato = PitchCurve.Vibrato(first: 480, points: 201, notes);
+    var sung = PitchCurve.Over(model, written, leading: 0, vibrato);
+    Check(sung[20] == 6900 && sung[60] == 6960 && sung[120] == 6900,
+        $"the vibrato of a note is sung over the pitch model, on its note only, not {sung[20]}, {sung[60]}, {sung[120]}");
+    Check(PitchCurve.Vibrato(960, 40, notes) == null, "a phrase whose notes have no vibrato gets none");
+    var drawn = PitchCurve.Difference(written.Select(c => c + 10).ToArray(), written);
+    Check(PitchCurve.Over(model, written, 0, drawn, vibrato)[60] == 6970, "the drawn pitch adds to the vibrato");
+    var breath = new SungTones(new[] { 0f, 100f, 1000f }, new[] { 60f, 60f, 60f }, new[] { false, true, true });
+    Check(PitchCurve.Over(breath, written, 0, vibrato)[0] == 6900, "where the model sings no pitch, the note gives it");
+}
+
+{
+    Func<string, string> With(string name, string value) => option => option == name ? value : "";
+    string plain = SoundOptions.Key(_ => "");
+    foreach (var (name, value, again) in new[]
+    {
+        ("pitchmode", "manual", true), ("pitchshift", "20", true), ("unison", "4", true), ("unison_pitch", "8", true),
+        ("language", "en", false),
+    })
+        Check(SoundOptions.Key(With(name, value)) != plain == again, $"a change of {name} {(again ? "sings the track again" : "keeps its sound")}");
+}
+
+{
+    var dictionary = new Dictionary<string, string[]>
+    {
+        ["uno"] = new[] { "u", "n", "o" }, ["ad"] = new[] { "a", "d" }, ["amore"] = new[] { "a", "m", "o", "r", "e" },
+        ["aiuto"] = new[] { "a", "i", "u", "t", "o" }, ["love"] = new[] { "l", "a", "v" }, ["sempre"] = new[] { "s", "e", "m", "p", "r", "e" },
+    };
+    foreach (var (what, pieces, expected) in new (string, WordPiece[], string)[]
+    {
+        ("u- of uno", new[] { new WordPiece(1, new[] { "u", "no" }) }, "u"),
+        ("no_ad", new[] { new WordPiece(2, new[] { "u", "no" }), new WordPiece(1, new[] { "ad" }) }, "n o a d"),
+        ("no_a- of amore", new[] { new WordPiece(2, new[] { "u", "no" }), new WordPiece(1, new[] { "a", "mo", "re" }) }, "n o a"),
+        ("iu of aiuto", new[] { new WordPiece(2, new[] { "a", "iu", "to" }) }, "i u"),
+        ("pre of sempre", new[] { new WordPiece(2, new[] { "sem", "pre" }) }, "m p r e"),
+        ("ve of love", new[] { new WordPiece(2, new[] { "lo", "ve" }) }, "v"),
+        ("a word with no phonemes", new[] { new WordPiece(1, new[] { "xyz" }) }, "nothing"),
+    })
+    {
+        var got = WordPhonemes.Of(pieces, dictionary.GetValueOrDefault, p => "aeiou".Contains(p));
+        Check((got == null ? "nothing" : string.Join(' ', got)) == expected, $"{what} sings {expected}, not {string.Join(' ', got ?? new[] { "nothing" })}");
+    }
+}
+
 foreach (var failure in failures) Console.Error.WriteLine($"FAIL: {failure}");
 Console.WriteLine(failures.Count == 0 ? "engine: all checks pass" : $"engine: {failures.Count} checks fail");
 return failures.Count == 0 ? 0 : 1;

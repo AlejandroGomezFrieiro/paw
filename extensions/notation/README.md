@@ -191,7 +191,7 @@ Note input follows the note input of MuseScore in how it works, and the keys
 are the keys of paw. Insert mode (`i`, `a`, or a double click) is the note
 input of MuseScore. A letter enters that note in the nearest octave and
 steps on, and a capital adds it to the chord. `Alt-2` to `Alt-8` add an
-interval above, `t` enters triplets, `~` ties, and `R` repeats the chord.
+interval above, `t` enters triplets until you press it again, `~` ties, and `R` repeats the chord.
 The note to enter shows where it would go.
 
 When you leave insert mode, paw says
@@ -200,7 +200,7 @@ the middle of the keys that the instrument plays, on a key that sounds,
 when the articulations extension knows them.
 
 You choose durations as the piano roll's step input does: `=` and a
-value (`=4` a quarter, `=8` an eighth, `=4.` a dotted quarter), and the
+value (`=4` a quarter, `=8` an eighth, `=4.` a dotted quarter, `=4..` a double dotted one), and the
 value stays until you type another. Digits before a key are its count, as
 everywhere in paw: `4d` enters four D notes. The keys of the piano roll
 move pitches (`Ctrl-a` `Ctrl-x` a semitone, `Alt-k` `Alt-j` a step of the key, `}` `{` an octave). The arrows

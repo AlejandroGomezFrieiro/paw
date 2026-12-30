@@ -32,6 +32,8 @@ public sealed class MirrorResult
     public HashSet<string> RemovedParts = new();
     /// <summary>Parts whose trackId changed: the scheduler has to forget the old track assignment.</summary>
     public HashSet<string> MovedParts = new();
+    /// <summary>The tracks whose options now give the same phrases another sound (<see cref="SoundOptions"/>).</summary>
+    public HashSet<string> ResungTracks = new();
     public bool TempoChanged;
     public List<(uint code, string msg)> Errors = new();
     /// <summary>The tracks that sing with a phonemizer that a test of their voicebank chose (<see cref="PhonemizerProbe"/>).</summary>
@@ -43,6 +45,7 @@ sealed class TrackEntry
     public string Id = "";
     public UTrack Track = null!;
     public string ConfigKey = "";
+    public string SoundKey = "";
     public bool Muted;   // from TrackInfo.Muted: muted tracks are not rendered (nothing audible to wait for)
     public int KeyShift;          // track option keyshift (semitones, -12..12): sung tones = written + this (Phase 5 A6)
     public int PitchShift;        // track option pitchshift (cents, -50..50): added to the sung pitch at render time
@@ -553,6 +556,9 @@ public sealed class ProjectMirror
                 foreach (var pe in parts.Values.Where(p => p.TrackId == te.Id)) res.TouchedParts.Add(pe.Id);
             }
         }
+        string sound = SoundOptions.Key(k => Option(cfg, k));
+        if (sound != te.SoundKey) res.ResungTracks.Add(te.Id);
+        te.SoundKey = sound;
         te.AiPitch = Option(cfg, "pitchmode") != "manual";
         AiPitchFlags[te.Id] = te.AiPitch;   // read by the render worker thread
         var uni = UnisonSettings.Parse(k => Option(cfg, k));

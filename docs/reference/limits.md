@@ -366,6 +366,10 @@ The limits page lists what paw does not do, and the known limits of what it does
   mix stays live (`:bounce` also renders the fader).
   - A send from a part inside a frozen group to a part outside it is not
     heard while the group is frozen.
+  - On a part of the song, the file of a freeze has no sound that other
+    parts send to it, and no side-chain from after the fader of another
+    part. If the part is a return row with devices, the subproject plays
+    past the devices while the row is frozen.
   - paw does not render a frozen part again when the tempo changes.
   - A freeze renders in the background, but paw makes the plugins that
     don't load in a helper process before the render starts. A part with
@@ -403,9 +407,10 @@ The limits page lists what paw does not do, and the known limits of what it does
     its own tempo, `za` draws the parts at the tempo of the song, so only
     the start of the block is at its right place. Enter the subproject
     with `znn` to edit it.
-  - `:freeze` on a part inside a subproject makes the part silent, and a
-    frozen return row adds no sound of its subproject to its file. Freeze
-    the block instead. `:bounce` works on both.
+  - `:freeze` on a part inside a subproject is refused when the file would
+    lose sound, for example with a side-chain from another part
+    ([Frozen parts](freezing.md#frozen-parts-inside-a-subproject)). Freeze
+    a block that plays all of the subproject instead.
   - `:bounce` on a part of a subproject that plays in more than one place
     renders the place that plays the most of the part. When one block
     plays only the start of the subproject and another block only the

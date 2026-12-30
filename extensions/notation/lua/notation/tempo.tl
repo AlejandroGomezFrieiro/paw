@@ -470,18 +470,21 @@ local function is_of(p: types.TempoPoint, s: Sign): boolean
   return near(p.beat, s.at) or point_at(s.points as {types.TempoPoint}, p.beat) ~= nil
 end
 
---- Add the words for the points that stay on the map when a held sign `s`
---- goes: what plays there, and the commands that take it away. `map` is the
+--- Add the words for the points that stay on the map when a sign `s` goes:
+--- those of a held sign, or a ramp of the user that the sign covered. They
+--- say what plays there, and the commands that take it away. `map` is the
 --- map before the edit, `now` the map after it, and `after` the signs after
 --- it. A point a tick before the next one ends a ramp, and nobody hears it.
 local function stay_words(out: {string}, s: Sign, map: {types.TempoPoint}, now: {types.TempoPoint}, after: {Sign})
-  local start = point_at(map, s.at)
-  local finish = not s.kept and start and start.ramp and map[index_at(map, s.at) + 1]
+  local kept = s.held and s.kept
+  local source = s.held and map or now
+  local start = point_at(source, s.at)
+  local finish = not kept and start and start.ramp and source[index_at(source, s.at) + 1]
   local what, how: string, {string} = nil, {}
   for i, p in ipairs(now) do
     local own = near(p.beat, s.at) or finish and near(p.beat, finish.beat)
-    for _, w in ipairs(s.kept and s.kept.points or {}) do
-      own = own or near(p.beat, w.beat + s.start - s.kept.start)
+    for _, w in ipairs(kept and kept.points or {}) do
+      own = own or near(p.beat, w.beat + s.start - kept.start)
     end
     for _, sign in ipairs(after) do
       own = own and not is_of(p, sign)
@@ -570,7 +573,7 @@ local function retime(before: {Sign}, after: {Sign}): string
   end
   local words: {string} = {}
   for _, s in ipairs(before) do
-    if s.held and not stays[s.key] then
+    if not stays[s.key] then
       stay_words(words, s, map, out, after)
     end
   end
@@ -683,23 +686,33 @@ local function tempo_marks(marks: {Mark}): {string: number}
   return out
 end
 
+--- Add the beats of the marks of `a` that are not in `b` to `out`.
+local function add_changed(out: {number}, a: {string: number}, b: {string: number})
+  for key, at in pairs(a) do
+    if not b[key] then
+      out[#out + 1] = at
+    end
+  end
+end
+
 --- After an edit of the marks of a clip, which were `marks` before it:
---- write the tempo that the edited marks say, in the same undo step. Gives
---- the words of `retime`.
+--- write the tempo that the edited marks say, in the same undo step. A mark
+--- at the beat of an edited one goes from the other clips. Gives the words of
+--- `retime`.
 function M.follow(clip: paw.Clip, marks: {Mark}): string
   local c = clip:get()
   local was, now = tempo_marks(marks), tempo_marks(M.marks(c))
-  local before: {Sign}
-  for key, at in pairs(now) do
-    if not was[key] then
-      before = before or all_signs(c.id, marks)
-      take(c.start + at, c.id)
-    end
+  local changed: {number} = {}
+  add_changed(changed, was, now)
+  add_changed(changed, now, was)
+  if #changed == 0 then
+    return nil
   end
-  for key in pairs(was) do
-    before = before or not now[key] and all_signs(c.id, marks) or nil
+  local before = all_signs(c.id, marks)
+  for _, at in ipairs(changed) do
+    take(c.start + at, c.id)
   end
-  return before and retime(before, all_signs()) or nil
+  return retime(before, all_signs())
 end
 
 return M

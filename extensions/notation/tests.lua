@@ -20,6 +20,25 @@ test("notation: notes are written as values, ties, rests, chords and accidentals
   local cases = {
     { { N(60, 0, 1.5), N(62, 1.5, 0.5), N(64, 2, 2) }, nil, "q. C4 e D4 h E4", "dotted quarter, eighth, half" },
     {
+      { N(60, 0, 1.75), N(62, 1.75, 0.25), N(64, 2, 2) },
+      nil,
+      "q.. C4 s D4 h E4",
+      "double dotted quarter, 16th, half",
+    },
+    { { N(60, 0, 3.5), N(62, 3.5, 0.5) }, nil, "h.. C4 e D4", "double dotted half" },
+    {
+      { N(60, 0, 1), N(62, 1, 1.75), N(64, 2.75, 1.25) },
+      nil,
+      "q C4 q~ D4 e. D4 s~ E4 q E4",
+      "no double dot hides the middle of a 4/4 bar",
+    },
+    {
+      { N(60, 0, 1.75), N(62, 1.75, 1.25) },
+      { length = 3, num = 6, den = 8 },
+      "q.~ C4 s C4 s~ D4 q D4",
+      "nor the second beat of 6/8",
+    },
+    {
       { N(67, 3, 2), N(65, 5, 3) },
       { length = 8 },
       "hr qr q~ G4 | q G4 q~ F4 h F4",
@@ -487,7 +506,7 @@ local function song(notes, length)
   paw.flush()
   paw.keymap.set_mode("n")
   view:edit(clip)
-  view.value, view.dot = 1, false
+  view.value, view.dots = 1, 0
   return view, clip, part
 end
 
@@ -553,6 +572,26 @@ for _, case in ipairs({
   { "=8cd<Esc>", "C4@0+0.5 D4@0.5+0.5", "=8: the value of the next notes" },
   { "=8c<Esc>i=2d<Esc>", "C4@0+0.5 D4@0.5+2", "the value stays over a new insert, and = changes only the next notes" },
   { "=4.c<Esc>", "C4@0+1.5", "a dot after the number" },
+  { "=4..c=16d<Esc>", "C4@0+1.75 D4@1.75+0.25", "two dots" },
+  {
+    "t=8cde=4c<Esc>",
+    "C4@0+0.333333 D4@0.333333+0.333333 E4@0.666667+0.333333 C4@1+0.666667",
+    "t goes on through each value",
+  },
+  { "t=8cdet=4c<Esc>", "C4@0+0.333333 D4@0.333333+0.333333 E4@0.666667+0.333333 C4@1+1", "and ends with t" },
+  {
+    "=8tcde=4c<Esc>",
+    "C4@0+0.333333 D4@0.333333+0.333333 E4@0.666667+0.333333 C4@1+1",
+    "the t of =8t is for that value",
+  },
+  {
+    "t=8cdt=4e<Esc>",
+    "C4@0+0.333333 D4@0.333333+0.333333 E4@0.666667+0.333333",
+    "a tuplet that is begun is filled first",
+  },
+  { "t=8crd<Esc>", "C4@0+0.333333 D4@0.666667+0.333333", "a rest in a tuplet leaves its notes" },
+  { "t=8cd~c<Esc>", "C4@0+0.333333 D4@0.333333+0.666667 C4@1+0.333333", "~ holds a note on in its tuplet" },
+  { "t=4ct<Esc>0i=8d<Esc>", "D4@0+0.333333", "a short plain value at the start of a tuplet goes in it" },
   { "=84d<Esc>", "D4@0+0.5 D4@0.5+0.5 D4@1+0.5 D4@1.5+0.5", "the digits after a value are the count of the next key" },
   { "3e<Esc>", "E4@0+1 E4@1+1 E4@2+1", "a count before a letter enters that many" },
   { "c2.<Esc>", "C4@0+1 C4@1+1 C4@2+1", ". enters the last chord again, as many as the count" },
@@ -1006,8 +1045,10 @@ local function m(kind, x, y, button, mods)
   api.undo_checkpoint()
 end
 
---- The screen cell of a beat and staff step in the terminal view, after a snapshot.
-local function cell(view, beat, step)
+--- The screen cell of a beat and staff step in the terminal view, after a
+--- snapshot: on the first staff, or on `staff`.
+local function cell(view, beat, step, staff)
+  staff = staff or 1
   local model = require("notation.model")
   local rect
   for _, r in ipairs(paw.ui.rects) do
@@ -1019,7 +1060,7 @@ local function cell(view, beat, step)
       local mm = placed.m
       if beat >= mm.start and beat < mm.start + mm.length then
         return rect.x + placed.x + math.floor(model.x_of(mm, beat) + 0.5),
-          rect.y + sys.row_of(1, step - model.CLEF_BOTTOM[g.staves[1]])
+          rect.y + sys.row_of(staff, step - model.CLEF_BOTTOM[g.staves[staff]])
       end
     end
   end
@@ -1277,8 +1318,10 @@ local function pointer(kind, x, y, extra)
   api.undo_checkpoint()
 end
 
---- Where a beat and staff step are in the window, after a paint.
-local function spot(view, beat, step)
+--- Where a beat and staff step are in the window, after a paint: on the
+--- first staff, or on `staff`.
+local function spot(view, beat, step, staff)
+  staff = staff or 1
   local model = require("notation.model")
   local engrave = require("notation.engrave")
   local gui = view.gui
@@ -1288,9 +1331,9 @@ local function spot(view, beat, step)
     for _, placed in ipairs(sys.measures) do
       local m = placed.m
       if beat >= m.start and beat < m.start + m.length then
-        local pos = step - model.CLEF_BOTTOM[layout.staves[1]]
+        local pos = step - model.CLEF_BOTTOM[layout.staves[staff]]
         return placed.x + model.x_of(placed.p, beat) - (view.galley and gui.hscroll or 0),
-          engrave.y_of(eng.style, sys, 1, pos) + gui.area.top - gui.scroll
+          engrave.y_of(eng.style, sys, staff, pos) + gui.area.top - gui.scroll
       end
     end
   end
@@ -1303,7 +1346,7 @@ local frontends = {
     return {
       view = view,
       clip = clip,
-      at = function(beat, step) return cell(view, beat, step) end,
+      at = function(beat, step, staff) return cell(view, beat, step, staff) end,
       click = function(x, y, mods)
         m("down", x, y, "left", mods)
         m("up", x, y, "left", mods)
@@ -1327,7 +1370,7 @@ local frontends = {
     return {
       view = view,
       clip = clip,
-      at = function(beat, step) return spot(view, beat, step) end,
+      at = function(beat, step, staff) return spot(view, beat, step, staff) end,
       click = function(x, y, mods)
         pointer("down", x, y, { shift = mods == "S" or nil })
         pointer("up", x, y)
@@ -1365,6 +1408,17 @@ for _, name in ipairs({ "terminal", "window" }) do
     eq(require("paw.menu").is_open(), true, "a right click opens a menu")
     keys("<CR>")
     eq(notes_of(clip), "", "its first entry deletes the note")
+  end)
+
+  test("notation " .. name .. ": a click in insert mode enters on the staff clicked", function()
+    local f = frontends[name]({ N(76, 0, 4), N(43, 0, 4) })
+    keys("i")
+    f.repaint()
+    f.click(f.at(1, 35, 2))
+    keys("<Esc>")
+    local model = require("notation.model")
+    eq(model.text(f.view:layout(), 1), "w E5", "the upper staff as it was")
+    eq(model.text(f.view:layout(), 2), "q G2 q C4 hr", "a C4 over the lower staff")
   end)
 
   test("notation " .. name .. ": Shift-click extends a selection, a drag on the paper selects a block", function()

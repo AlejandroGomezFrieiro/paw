@@ -1,4 +1,4 @@
-// Per-note payload: what the extension sends of each note (lua/utau/payload.lua is the other side). Map with short string keys in canonical order: v id ly po tu pp vb ph ex, then unknown keys.
+// Per-note payload: what the extension sends of each note (lua/utau/payload.lua is the other side). Map with short string keys in canonical order: v id ly wd po tu pp vb ph ex, then unknown keys.
 using System.Buffers;
 using System.Text;
 using MessagePack;
@@ -16,6 +16,7 @@ public sealed class PhonemeOverride
     public float PreutterDelta, OverlapDelta, AttackTimeDelta, ReleaseTimeDelta;
 }
 public sealed class Expression { public string Abbr = ""; public float Value; public int Index = -1; }
+public sealed class SungWord { public int Index; public string[] Syllables = Array.Empty<string>(); }
 public sealed class UnknownEntry { public string Key = ""; public byte[] Raw = Array.Empty<byte>(); }
 
 public sealed class NotePayload
@@ -26,6 +27,9 @@ public sealed class NotePayload
     public uint Version = CurrentVersion;
     public uint Id;
     public string Lyric = "";
+    /// <summary>The words that the note sings a syllable of, when the lyric joins several: the syllable (from 1) and the
+    /// syllables of the word.</summary>
+    public List<SungWord> Words = new();
     public string PhonemizerOverride = "";
     public int Tuning;
     public bool HasPitch, SnapFirst = true;
@@ -41,6 +45,7 @@ public sealed class NotePayload
         var buf = new ArrayBufferWriter<byte>();
         var w = new MessagePackWriter(buf);
         uint entries = 3;
+        if (Words.Count > 0) entries++;
         if (PhonemizerOverride.Length > 0) entries++;
         if (Tuning != 0) entries++;
         if (HasPitch) entries++;
@@ -52,6 +57,18 @@ public sealed class NotePayload
         w.Write("v"); w.Write(Version);
         w.Write("id"); w.Write(Id);
         w.Write("ly"); w.Write(Lyric);
+        if (Words.Count > 0)
+        {
+            w.Write("wd");
+            w.WriteArrayHeader(Words.Count);
+            foreach (var word in Words)
+            {
+                w.WriteArrayHeader(2);
+                w.Write(word.Index);
+                w.WriteArrayHeader(word.Syllables.Length);
+                foreach (var syllable in word.Syllables) w.Write(syllable);
+            }
+        }
         if (PhonemizerOverride.Length > 0) { w.Write("po"); w.Write(PhonemizerOverride); }
         if (Tuning != 0) { w.Write("tu"); w.Write(Tuning); }
         if (HasPitch)
@@ -106,6 +123,20 @@ public sealed class NotePayload
                     case "v": payload.Version = r.ReadUInt32(); break;
                     case "id": payload.Id = r.ReadUInt32(); break;
                     case "ly": payload.Lyric = r.ReadString() ?? ""; break;
+                    case "wd":
+                    {
+                        int c = r.ReadArrayHeader();
+                        for (int k = 0; k < c; k++)
+                        {
+                            int m = r.ReadArrayHeader();
+                            if (m < 2) return false;
+                            var word = new SungWord { Index = r.ReadInt32(), Syllables = new string[r.ReadArrayHeader()] };
+                            for (int q = 0; q < word.Syllables.Length; q++) word.Syllables[q] = r.ReadString() ?? "";
+                            for (int q = 2; q < m; q++) r.Skip();
+                            payload.Words.Add(word);
+                        }
+                        break;
+                    }
                     case "po": payload.PhonemizerOverride = r.ReadString() ?? ""; break;
                     case "tu": payload.Tuning = r.ReadInt32(); break;
                     case "pp":
