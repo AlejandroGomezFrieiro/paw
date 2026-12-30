@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30T14:35:00Z'
+updated_date: '2026-12-30T15:00:00Z'
 labels:
   - agent:builder
   - extensions
@@ -40,3 +41,9 @@ From the copyist's review (2026-12-30), debug build, load 7 to 18: a note in ins
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+From the opera scene (2026-12-30): :25,44 s1,s19 notation.transpose -2 was stopped after 2 s with 47 of 368 notes moved, while the arrange view moves the same notes in 69 ms. A command that is stopped must change nothing. A dynamic on six staves takes 2 s.
+<!-- SECTION:NOTES:END -->

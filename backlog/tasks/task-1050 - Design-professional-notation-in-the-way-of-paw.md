@@ -1,9 +1,10 @@
 ---
 id: TASK-1050
 title: 'Design: professional notation in the way of paw'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-30T14:35:00Z'
+updated_date: '2026-12-30T14:36:00Z'
 labels:
   - agent:builder
   - architecture
