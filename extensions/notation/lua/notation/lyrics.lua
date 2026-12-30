@@ -46,7 +46,7 @@ local function follow(out, line, ev, text)
       out.links[#out.links + 1] = { kind = "hyphen", a = before.ev, b = ev, staff = line.staff, verse = line.verse }
     elseif before and before.to then
       out.links[#out.links + 1] =
-        { kind = "extender", a = before.ev, b = before.to, staff = line.staff, verse = line.verse }
+        { kind = "extender", a = before.ev, b = before.to, after = ev, staff = line.staff, verse = line.verse }
     end
     line.last = { ev = ev, hyphen = hyphen, holds = holds, sung = true }
     local shown = out.shown[ev] or {}

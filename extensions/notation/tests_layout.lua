@@ -259,6 +259,11 @@ test("notation layout: systems break balanced: none stretched past the bound, no
     last = last + widths[i]
   end
   eq((10 + last) / 100 >= breaks.LONELY, true, "the last line is not lonely")
+  -- A bar is not left alone beside full lines, and one more goes on a line
+  -- that its least widths fit.
+  eq(lines({ 60, 30, 30, 30, 30, 30, 30 }, pre, 130), "1 4")
+  eq(lines({ 32, 32, 32, 32 }, pre, 100), "1 3")
+  eq(lines({ 32, 32, 32, 32 }, pre, 100, { least = { 28, 28, 28, 28 }, joins = { [3] = true } }), "1 4")
   -- What the score asks: a break, a join, a number to a line.
   eq(lines({ 30, 30, 30, 30 }, pre, 100, { breaks = { [2] = true } }), "1 2")
   eq(breaks.lines({ 30, 30, 30, 30 }, pre, 100, { joins = { [3] = true } })[2] ~= 3, true)

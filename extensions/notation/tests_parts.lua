@@ -160,11 +160,11 @@ test("a part's pages turn where it rests", function()
   local engrave, page = require("notation.engrave"), require("notation.page")
   -- A long part with a bar of rest every eleventh, where it can turn.
   local notes = {}
-  for b = 0, 159 do
+  for b = 0, 259 do
     if b % 11 ~= 10 then bar(notes, b, 48) end
   end
   local part = paw.add_part({ name = "Violoncello" })
-  part:add_clip({ start = 0, length = 160 * 4, name = "cello", notes = notes })
+  part:add_clip({ start = 0, length = 260 * 4, name = "cello", notes = notes })
   paw.flush()
   local layout = P.part_layout(part.id)
   local st =

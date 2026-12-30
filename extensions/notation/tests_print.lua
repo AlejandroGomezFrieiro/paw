@@ -342,8 +342,8 @@ test("notation print: hyphens and lines say how a word is sung, and its signs ar
 end)
 
 test("notation print: a hyphen is in the middle between two syllables, more of them in a wide gap", function()
-  for _, case in ipairs({ { "C5/8 C5/8 r/2.", 1, 1 }, { "C5/8 E5/8 E5/8 E5/8 E5/8 E5/8 C5/4", 2, 4 } }) do
-    local words = case[2] == 1 and { "ma-", "re" } or { "ma-", "", "", "", "", "", "re" }
+  for _, case in ipairs({ { "C5/8 C5/8 r/2.", 1, 1 }, { "C5/8 " .. ("E5/16 "):rep(12) .. "C5/8", 2, 4 } }) do
+    local words = case[2] == 1 and { "ma-", "re" } or { "ma-", "", "", "", "", "", "", "", "", "", "", "", "", "re" }
     local layout = page_of({ case[1] }, { words = words })
     local boxes, _, st = engraved(layout)
     local first, second
@@ -669,4 +669,137 @@ test("notation print: lyrics of two voices, and a verse that goes on alone, are 
     tops[box.text] = box[3]
   end
   eq(tops.two - tops.one >= 13, true, "verse 2 under verse 1, where its own note is high")
+end)
+
+--- The room from each head to the next in the first system, in staff
+--- spaces, and what is engraved.
+local function steps(bars, width)
+  local boxes, eng = engraved(page_of(bars), width)
+  local out, before = {}, nil
+  for _, head in ipairs(named(boxes, "notehead")) do
+    local middle = (head[2] + head[4]) / 2
+    out[#out + 1] = before and (middle - before) / SPACE
+    before = middle
+  end
+  return out, eng
+end
+
+test(
+  "notation print: a quarter takes 3.5 staff spaces, and each value the ratio of the style more than its half",
+  function()
+    local room = steps({ "C5/2 C5/4 C5/8 C5/8" }, 4000)
+    for i, want in ipairs({ 3.5 * 1.45, 3.5, 3.5 / 1.45 }) do
+      T.near(room[i], want, 0.1, "after note " .. i)
+    end
+  end
+)
+
+test("notation print: a bar of sixteenths takes its room from the calm bars of its line", function()
+  local calm, busy = "C5/4 C5/4 C5/4 C5/4", ("C#5/16 C5/16 "):rep(8)
+  local bars = { calm, busy, calm, calm }
+  local loose, eng = steps(bars, 1160)
+  eq(#eng.systems, 1, "one line")
+  local tight
+  tight, eng = steps(bars, 1000)
+  eq(#eng.systems, 1, "one line when it is squeezed")
+  T.near(tight[1], tight[21], 0.15, "a quarter has the same room in each bar")
+  eq(tight[1] < loose[1] - 0.3, true, "the quarters give way")
+  T.near(tight[5], loose[5], 0.1, "the sixteenths have only the room that their signs need")
+  local boxes = engraved(page_of(bars), 1000)
+  eq(least_room(boxes, "accidental", "notehead") >= 0.1, true, "and no sign touches a head")
+end)
+
+test("notation print: signs on one line under a staff keep their notes apart", function()
+  local layout = page_of({ ("C5/16 "):rep(16) })
+  layout.measures[1].marks = {}
+  for i = 0, 3 do
+    table.insert(layout.measures[1].marks, { kind = "dyn", at = i / 4, value = "sfz", staff = 1 })
+    table.insert(layout.measures[1].marks, { kind = "chord", at = 2 + i / 4, value = "F#maj7", staff = 1 })
+  end
+  local _, eng = engraved(layout, 1600)
+  for _, kind in ipairs({ "dyn", "chord" }) do
+    local before
+    for _, item in ipairs(eng.systems[1].marks) do
+      if item.kind == kind then
+        eq(not before or item.box[1] > before, true, kind .. " at " .. item.at)
+        before = item.box[3]
+      end
+    end
+    eq(before ~= nil, true, kind .. " placed")
+  end
+end)
+
+test("notation print: a tempo in the last bar of a line stays inside the page", function()
+  local layout = page_of({ "C5/1", "C5/1", "C5/1", "C5/4 r/2." })
+  layout.measures[4].marks = { { kind = "tempo", at = 12, value = "Andante molto cantabile q=72", staff = 1 } }
+  local _, eng = engraved(layout, 600)
+  local found
+  for _, sys in ipairs(eng.systems) do
+    for _, item in ipairs(sys.marks) do
+      if item.kind == "tempo" then
+        found = true
+        eq(item.box[3] <= 600, true, "ends at " .. item.box[3])
+      end
+    end
+  end
+  eq(found, true, "the tempo is placed")
+end)
+
+--- Bars of a length of 4 with the events of each staff, `{ start, length }`,
+--- in columns: each reaches one unit to both sides, or `reach`.
+local function columns(staves, force, reach)
+  T.extension("notation")
+  local spacing = require("notation.spacing")
+  local bar = { start = 0, length = 4, staves = {} }
+  for k, evs in ipairs(staves) do
+    bar.staves[k] = {}
+    for i, ev in ipairs(evs) do
+      bar.staves[k][i] = { start = ev[1], length = ev[2], reach = reach and reach[k] }
+    end
+  end
+  local springs = spacing.measure(bar, {
+    lead = 2,
+    from = 0,
+    stop = 0,
+    gap = 1,
+    tail = 0,
+    least = 0,
+    unit = function(beats) return 10 * beats ^ 0.5 end,
+    reach = function(ev) return 1, ev.reach or 1 end,
+  })
+  local xs = {}
+  spacing.place(springs, force or 1, xs)
+  return xs, springs, spacing
+end
+
+test("notation spacing: values that cross on two staves take the room of the shorter ones", function()
+  local third = 1 / 3
+  local triplets, eighths = {}, {}
+  for i = 0, 11 do
+    triplets[i + 1] = { i * third, third }
+  end
+  for i = 0, 7 do
+    eighths[i + 1] = { i / 2, 0.5 }
+  end
+  local alone, both = columns({ triplets }), columns({ triplets, eighths })
+  T.near(both[#both], alone[#alone], 0.01, "the bar is as wide as its triplets")
+end)
+
+test("notation spacing: a wide sign pushes only what is on its own staff", function()
+  local quarters = { { 0, 1 }, { 1, 1 }, { 2, 2 } }
+  local xs = columns({ quarters, { { 0, 4 } } }, 1, { [2] = 25 })
+  T.near(xs[2] - xs[1], 10, 0.01, "the quarter of the other staff stays")
+  xs = columns({ quarters, { { 0, 2 }, { 2, 2 } } }, 1, { [2] = 25 })
+  T.near(xs[3] - xs[1], 27, 0.01, "the next note of its staff goes on")
+end)
+
+test("notation spacing: a line gets the width that it is given, and no less than its signs need", function()
+  local xs, busy, spacing = columns({ { { 0, 1 }, { 1, 3 } } }, 1, { 15 })
+  T.near(xs[2] - xs[1], 17, 0.01, "the signs of the busy bar")
+  local _, calm = columns({ { { 0, 4 } } })
+  for _, width in ipairs({ 42, 55, 200 }) do
+    local force = spacing.fit({ busy, calm }, width)
+    T.near((spacing.place(busy, force)) + (spacing.place(calm, force)), width, 0.02, "a line " .. width .. " wide")
+  end
+  eq(spacing.fit({ busy, calm }, 5), 0, "no force makes it narrower than its signs")
 end)

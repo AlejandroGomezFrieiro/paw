@@ -97,6 +97,8 @@ these:
 | `staff-spread`, `system-spread` | 4 spaces, 3 times | the most room that a full page adds between two staves, and how much more of it goes between two systems |
 | `staff-distance`, `family-distance` | 3.5 and 1.5 spaces | the least room between two staves, and what two families of instruments have more |
 | `tight-staff-distance` | 2 spaces | the least room between two staves of a system that is too tall for the page |
+| `note-spacing` | 3.5 spaces | the room of a quarter note, before its line is stretched to the width of the page |
+| `note-spacing-ratio` | 1.45 | how much more room a note takes that is twice as long |
 | `text-face` | `serif` | `serif`, or `sans` for the face of the screen |
 
 The other options are the distances between bars, notes, signs and syllables,

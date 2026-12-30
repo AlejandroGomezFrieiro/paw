@@ -660,7 +660,6 @@ The limits page lists what paw does not do, and the known limits of what it does
     the lanes under the roll.
 - Engraved notation does not have:
   - Page breaks of your own (pages fill as systems come).
-  - The engraving options as a buffer to edit (staff size, spacing, font).
   - Articulations inside a slur.
   - Systems whose skylines interlock.
   - Skylines in the cell view of the terminal: there, marks keep fixed rows.

@@ -830,9 +830,7 @@ notes of a chord tie up, and its lower notes tie down. A longer tie rises a
 little more, to a maximum of 0.6 of a space. Slurs are rounder.
 
 Ties and slurs are thicker in the middle. The accidentals of a chord stand
-in columns. Accidentals (also in parentheses), grace notes and arpeggios
-get more room only where the spacing of the notes leaves too little. They
-then stand half a space clear of the note before. A tuplet under a beam of its
+in columns. A tuplet under a beam of its
 own has only its number, past the beam. All other tuplets have a bracket
 from the first head to the last, clear of the stems and what is on them.
 
@@ -905,14 +903,28 @@ rise, each for what is near it. When one slur is inside another, the placer
 places the inner slur first. A slur over a system break has two parts, and
 the second part starts after the clef and key.
 
+A quarter note takes 3.5 staff spaces, and a value twice as long takes 1.45
+times the room (the options `note-spacing` and `note-spacing-ratio` of the
+[style](style.md)). Where the values of two staves cross, the shorter ones
+set the room. The notes also stand as far apart as their signs need:
+accidentals, dots, flags, grace notes and arpeggios on one staff, the
+syllables of a verse, the dynamics under a staff and the chord symbols over
+it. Signs on two staves never push each other.
+
+A system gets its width from the room between its notes and never from the
+room that signs need. So a quarter is as wide in each bar of a system, and a
+bar with many signs takes its room from the calm bars beside it. Words at the
+end of a system, such as a tempo, move left to stay on the page.
+
 The breaker divides measures into systems over the whole clip at once
 (`notation.breaks`). It does not fill one system at a time, but finds a
 total fit, as Knuth and Plass describe.
 
 The cost of a system grows with the square of how far its bars stretch, so
-all systems share the stretch. No
+all systems share the stretch. The bars can also move together a little, to
+0.85 of the room between notes, when one more bar then fits. No
 system stretches past twice the own width of its bars while another way
-exists. A bar stands alone on the last system only when all other ways are
+exists. A bar stands alone on a system only when all other ways are
 worse. Every system but the last fills the width, and the last does too
 when it is three quarters full.
 
@@ -1478,8 +1490,14 @@ ink calls of the engraver
 letters of a kind of text in the style of the score are in `st.letters`, for
 example `st.letters.chord`.
 What it draws is the shape of the mark.
-`notation.breaks.lines(widths, prefix, width, { breaks, joins, per })` is
-the line breaker alone.
+
+`notation.breaks.lines(widths, prefix, width, { least, breaks, joins, per })`
+is the line breaker alone, and `notation.spacing` gives the notes of a bar
+their places.
+
+A kind of mark that shares its line with others has a `row`, and
+`reach(st, mark)` gives how far one reaches left and right of its beat: the
+notes under two of them then stand far enough apart.
 
 `layout.score.events` are the written chords (`start`, `length`, `staff`,
 `voice`, `notes` with the `index` and `offset` of each played note,

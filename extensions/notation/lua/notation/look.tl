@@ -160,6 +160,27 @@ local rows: {Group} = {
   {
     title = "Bars and notes",
     options = {
+      {
+        key = "note-spacing",
+        value = 3.5,
+        unit = "spaces",
+        about = "The room of a quarter note, before its line is stretched to the width of the page",
+        least = 1,
+      },
+      {
+        key = "note-spacing-ratio",
+        value = 1.45,
+        unit = "times",
+        about = "How much more room a note takes that is twice as long",
+        least = 1,
+        most = 2,
+      },
+      {
+        key = "note-clearance",
+        value = 0.35,
+        unit = "spaces",
+        about = "The least room between a note and the signs of the next one",
+      },
       {key = "bar-start", value = 1.5, unit = "spaces", about = "From a barline to the first note"},
       {key = "bar-end", value = 0.9, unit = "spaces", about = "From the last note's room to the barline"},
       {
@@ -243,6 +264,7 @@ local rows: {Group} = {
       {key = "finger-size", value = 1.4, unit = "spaces", about = "The numbers of the fingers"},
       {key = "chord-size", value = 2.1, unit = "spaces", about = "Chord symbols"},
       letters("chord-letters", "roman", "Chord symbols"),
+      {key = "chord-distance", value = 0.8, unit = "spaces", about = "The least room between two chord symbols"},
       {key = "rehearsal-size", value = 2.2, unit = "spaces", about = "Rehearsal marks"},
       letters("rehearsal-letters", "bold", "Rehearsal marks"),
       {key = "ending-size", value = 1.7, unit = "spaces", about = "The number of an ending"},
@@ -253,7 +275,7 @@ local rows: {Group} = {
     options = {
       {key = "lyric-size", value = 1.9, unit = "spaces", about = "Lyrics"},
       letters("lyric-letters", "roman", "Lyrics"),
-      {key = "lyric-distance", value = 0.5, unit = "spaces", about = "The least room between two syllables"},
+      {key = "lyric-distance", value = 0.8, unit = "spaces", about = "The least room between two syllables"},
       {key = "hyphen-width", value = 0.6, unit = "spaces", about = "The hyphen between two syllables"},
       {key = "hyphen-distance", value = 9, unit = "spaces", about = "Between the hyphens of a long gap", least = 1},
       {
