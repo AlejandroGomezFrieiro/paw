@@ -535,7 +535,7 @@ test("notation print: the terminal has the same hyphens and one line for a held 
   paw.flush()
   view:edit(clip)
   paw.ui.focus("notation")
-  T.expect_screen("lyrics", 100, 40, { rows = { 3, 11 }, cols = { 1, 82 }, styles = false })
+  T.expect_screen("lyrics", 100, 40, { rows = { 2, 11 }, cols = { 1, 82 }, styles = false })
 end)
 
 --- A score of 24 parts in the page view. Gives its clips, and what shows:

@@ -4,7 +4,7 @@ title: 'Notation: every sign is a row of one table, typed in one popover for its
 status: To Do
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T16:45:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - agent:builder
   - extensions
@@ -32,6 +32,7 @@ Bundle 1 of the design of professional notation. ADR 0286. Design part 1, 3, 8. 
 - [ ] #3 One test types each row, undoes it, finds it in cells, and reads it back from MusicXML.
 - [ ] #4 `]a`, `+ -`, `} {`, `x` and `K` work on a sign.
 - [ ] #5 The cursor and note entry are right under an octave line.
+- [ ] #6 After an export and an open, a grace note keeps its slur to its main note, and stacked grace notes keep their order
 <!-- AC:END -->
 
 ## Definition of Done
@@ -50,4 +51,6 @@ Bundle 1 of the design of professional notation. ADR 0286. Design part 1, 3, 8. 
 
 <!-- SECTION:NOTES:BEGIN -->
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
+
+AC 6 is from the import and export work (2026-12-30): the file c-piano loses the slur, and three test files play stacked grace notes in a different order.
 <!-- SECTION:NOTES:END -->

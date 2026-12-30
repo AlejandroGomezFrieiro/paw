@@ -15,18 +15,18 @@ the source of truth, and the list below is the map:
 - The skill `architecture`: the target design (kinds, templates,
   modifiers). Use it before an extension needs a new part of the core.
 - `docs/reference/extensions.md`: layout, manifests and versions, what an
-  extension owns and `:ext.unload`, views in the graphical window, health
-  checks, what the core gives an extension (devices, part kinds, native
-  engines, Nix build). `docs/reference/pictures.md`: strips,
+  extension owns and `:ext.unload`. It also has views in the graphical
+  window, health checks and what the core gives an extension (devices, part
+  kinds, native engines, Nix build). `docs/reference/pictures.md`: strips,
   pictures of pixels (`paw.canvas.image`, `buf:image`) and `paw.plot`.
-- `docs/reference/scripting.md` and the `lua-*.md` pages beside it: the API by area; `docs/reference/events.md` (every hook, one
+- `docs/reference/scripting.md` and the `lua-*.md` pages beside it: the API by area. See also `docs/reference/events.md` (every hook, one
   table) and buffer types / text buffer kinds.
 - `docs/reference/api.md` (`:help paw.<name>`): every public function, generated.
-  `runtime/meta/paw.lua` is the LuaLS meta file (not in git; the tests
-  and `tools/apidoc.sh` make it): point LuaLS's `workspace.library` at
+  `runtime/meta/paw.lua` is the LuaLS meta file. Git does not keep it: the
+  tests and `tools/apidoc.sh` make it. Point LuaLS's `workspace.library` at
   `runtime/meta` to get completion while writing.
-- `docs/reference/key-rule.md`, `docs/reference/grammar.md` and `docs/reference/keys.md`: the keys a user expects;
-  `runtime/lua/paw/keyrule.tl`: the key rule your keys must follow.
+- `docs/reference/key-rule.md`, `docs/reference/grammar.md` and `docs/reference/keys.md`: the keys a user expects.
+  `runtime/lua/paw/keyrule.tl` is the key rule your keys must follow.
 - A bundled extension close to what you want, as a model (below).
 
 The manual's contents are `docs/README.md`, by kind (tutorials, how-to,
@@ -43,17 +43,16 @@ remove what your extension adds. An extension's README follows
    extension or program that made a derived lane. An extension never owns
    the data of a source lane (today: the notes and clips of a part).
    Keep extension data in `meta` (note/clip/part/project), under keys that
-   you declare with `paw.meta.define`, or in files; the
-   project must open, play and edit without the extension (notation and
-   articulations are the models: notation is a *view* over MIDI). A kind
+   you declare with `paw.meta.define`, or in files. The project must open,
+   play and edit without the extension. Notation and articulations are the
+   models: notation is a *view* over MIDI. A kind
    of clip saves what it compiles, so its clips play without it. Lanes of
    each kind do not exist yet: the target design is in the skill
-   `architecture`, where the container is a *part*. The API still says
-   *part*; use the API names.
-2. **The key rule.** `h j k l w b e 0 ^ $ gg G` only move; `+ -` and
-   `Ctrl-a`/`Ctrl-x` change the main value, `[ ]` the second (no key starts
-   with `[` or `]`; the lists are `)x` `(x`); `< >` are time;
-   `K` describes; `Esc` cancels and stays. A view's own keys go on
+   `architecture`. The container is a *part*, in the API too.
+2. **The key rule.** `h j k l w b e 0 ^ $ gg G` only move. `+ -` and
+   `Ctrl-a`/`Ctrl-x` change the main value, `} {` the second (no key starts
+   with `}` or `{`). `]x` and `[x` go to the next and the previous item of a
+   list. `< >` are time. `K` describes. `Esc` cancels and stays. A view's own keys go on
    `<localleader>` (backslash), **never** `<leader>` for one view's keys.
    A key on `<leader>` that works from every view goes in a domain:
    `<leader>` + noun + verb (`<leader>ma` measures the mix, `<leader>pu` the
@@ -62,22 +61,22 @@ remove what your extension adds. An extension's README follows
    `tests/fixtures/keys_walk.lua` fails on a leader key outside a domain.
    Motions are declared `motion = true` so operators and visual mode work.
    A musical object of the piano roll is a text object
-   (`paw.keymap.textobject`), not a new selection key: return the region of
-   its notes, with `notes` (note ids by clip id) when other notes lie
-   between them, as `require("paw.note_objects").region(notes)` makes it.
+   (`paw.keymap.textobject`), not a new selection key. Return the region of
+   its notes, as `require("paw.note_objects").region(notes)` makes it. Give
+   `notes` (note ids by clip id) when other notes lie between them.
    The core objects are in `docs/reference/grammar.md` ("Objects of the
    piano roll"). Do not map their letters again.
    `tests/keys_constitution.lua` and `paw.keyrule.broken()` check it.
 3. **Terminal first, both frontends from one code path.** Draw views in
-   cells with `buf:text`/`buf:fill`; the window renders the same scene (see
+   cells with `buf:text`/`buf:fill`. The window renders the same scene (see
    `docs/reference/extensions.md`, "Views in the graphical window"). For pixels, use
    strips (`buf:strip`, `paw.plot.*`) under the cells, with the cell drawing
-   as the fallback; for a picture of pixels, `buf:image` (half blocks where
-   there are no pictures). Never write a second window-only UI.
+   as the fallback. For a picture of pixels, use `buf:image` (half blocks
+   where there are no pictures). Never write a second window-only UI.
 4. **Everything undoable, everything said.** Edits go through the API so they
-   are undo steps (one per user action); every action gives feedback
-   (`paw.notify`) and every failure a clear message, not a stack trace.
-5. **Fast keys.** A key handler stays well under 100 ms on large projects;
+   are undo steps (one per user action). Every action gives feedback
+   (`paw.notify`). Every failure gives a clear message, not a stack trace.
+5. **Fast keys.** A key handler stays well under 100 ms on large projects.
    Lua that runs away is stopped after 2 s (`paw.opt.lua_limit`).
 
 ## Write it in Teal
@@ -92,10 +91,10 @@ with the Lua cached in `~/.cache/paw/lang`. No build step. Read
   names it): `paw.api` (from `crates/paw-core/src/api/`), and the
   runtime's modules already in Teal (`paw.music`, `paw.attr`, `paw.regex`, `paw.harmony.read`, ...) with
   their real types. The modules still in Lua type what their doc comments
-  give (`--- @type ...`, collected in `runtime/types/paw/partial.d.tl`):
-  the functions that register a view, a buffer type, a text kind, a part
-  kind, a role, a picker, a status component, a query field, a grep source
-  and a health check. The rest of paw is `paw.Untyped`: callable and
+  give (`--- @type ...`, collected in `runtime/types/paw/partial.d.tl`).
+  These are the functions that register a view, a buffer type, a text kind,
+  a part kind and a role. They also register a picker, a status component, a
+  query field, a grep source and a health check. The rest of paw is `paw.Untyped`: callable and
   usable with an index, and you cast what you keep (`x as integer`).
 - The tables you give paw have types in `paw.contracts`
   (runtime/lua/paw/contracts.tl): `local record V is paw.contracts.View`,
@@ -107,7 +106,7 @@ with the Lua cached in `~/.cache/paw/lang`. No build step. Read
   event payload (`paw.on("project.saved", function(p: Saved) ... end)`) and
   each `meta` entry of yours (`note.meta.fingering as Fingering`).
 - Check: `nix develop -c tools/tlcheck.sh`, or `paw.lang.check(files)` in
-  paw; `tools/tlcheck.sh` and the flake check `teal` run it over every `.tl` file.
+  paw. `tools/tlcheck.sh` and the flake check `teal` run it over every `.tl` file.
   The loader checks each file alone, without the types of paw: a file with
   type errors loads with no message, and `:checkhealth teal` lists the errors.
 - `manifest.lua` stays Lua. Devices in `devices/*.lua` stay Lua (FFI, the
@@ -150,13 +149,15 @@ way. `paw.ext.use(path)` in `init.lua` or `:ext.load <name>` loads one.
   `package.loaded`: that name is for the runtime.
 - With triggers, the extension waits for its first use: `cmd`, `keys`,
   `event`, `kind` (a key of any registry: `{ registry = "pickers", key =
-  "x" }`), `view`, and `lazy = false`. paw puts a stub for each command,
-  key and view. The first use loads the extension and runs the command
-  or the key again as one undo step. Give each stub a `desc`.
+  "x" }`), `view`, `format` (`{ { "musicxml", extensions = { "mxl" },
+  import = true } }`), and `lazy = false`. paw puts a stub for each
+  command, key, view and format. The first use loads the extension and
+  runs the command or the key again as one undo step. Give each stub a
+  `desc`.
 - Do not give triggers to an extension that must run before its first
-  use: an extension that sends MIDI while the song plays, an extension
-  of devices that a project needs when it opens, or an extension that
-  watches each save.
+  use. Examples are an extension that sends MIDI while the song plays, and
+  one that watches each save. Another is an extension of devices that a
+  project needs when it opens.
 - The page "Extensions" of the reference (sections "Load on first use"
   and "Manifests and versions") gives the full reference.
 

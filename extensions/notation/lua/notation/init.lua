@@ -747,8 +747,9 @@ end
 --- What `K` shows before the part: the note under the cursor as it is
 --- written, and the MIDI note it is.
 function view:describe()
+  local bar = self:describe_bar()
   local note, _, written = self:note()
-  if not note then return nil end
+  if not note then return #bar > 0 and bar or nil end
   local ev = self:event_at(self.beat, self.step)
   local how = {}
   local value = ev and model.NAMES[ev.base]
@@ -782,7 +783,25 @@ function view:describe()
       tostring(note.id)
     ),
     "",
+    unpack(bar),
   }
+end
+
+--- The signs over the cursor's bar in full, for `K`: the page can cut them.
+function view:describe_bar()
+  local F = self:frame()
+  local m = F and F.layout and self:measure_at(self.beat + F.off, F.layout)
+  if not m then return {} end
+  local out = {}
+  if m.rehearsal then out[#out + 1] = "  rehearsal mark [" .. m.rehearsal .. "]" end
+  if m.volta then out[#out + 1] = "  ending " .. m.volta .. "." end
+  for _, mk in ipairs(m.marks or {}) do
+    if mk.kind == "tempo" then out[#out + 1] = "  tempo " .. view.tempo_label(mk) end
+  end
+  if #out == 0 then return out end
+  table.insert(out, 1, { text = "Bar  " .. m.number, style = "Title" })
+  out[#out + 1] = ""
+  return out
 end
 
 --- The pitch the cursor stands for: the note's there, or the key's at that line or space.

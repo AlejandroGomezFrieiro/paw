@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T16:45:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - agent:builder
   - extensions
@@ -31,6 +31,7 @@ Bundle 3 of the design of professional notation. ADR 0286. Bars go in and out on
 - [ ] #2 Segno, coda, D.S., D.C. and fine are typed in `\b`.
 - [ ] #3 `:bar.insert` and `:bar.delete` act on all staves in one undo step.
 - [ ] #4 Pickup and free bars number right.
+- [ ] #5 After an export and an open, a pickup bar stays a pickup bar, and no bar gets a double barline that the file did not have
 <!-- AC:END -->
 
 ## Definition of Done
@@ -49,4 +50,6 @@ Bundle 3 of the design of professional notation. ADR 0286. Bars go in and out on
 
 <!-- SECTION:NOTES:BEGIN -->
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
+
+AC 5: two files of the round trip give a pickup back as a full bar, and b-vocal gets a double barline on bar 2 (2026-12-30).
 <!-- SECTION:NOTES:END -->

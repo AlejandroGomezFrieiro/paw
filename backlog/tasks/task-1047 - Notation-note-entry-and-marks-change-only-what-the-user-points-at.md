@@ -1,10 +1,10 @@
 ---
 id: TASK-1047
 title: 'Notation: note entry and marks change only what the user points at'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-30T14:35:00Z'
-updated_date: '2026-12-30T15:35:00Z'
+updated_date: '2026-12-30T20:26:00Z'
 labels:
   - agent:builder
   - extensions
@@ -45,4 +45,6 @@ From the copyist's review (2026-12-30). (1) On a grand staff, i=2a''g<Esc> puts 
 
 <!-- SECTION:NOTES:BEGIN -->
 Built; in review. Point 8 (u and the cursor) stays as it is: in every view u leaves the cursor.
+
+Merged with 1048 in wave-notation-1 (on main since 2026-12-30).
 <!-- SECTION:NOTES:END -->

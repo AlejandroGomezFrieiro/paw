@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T16:45:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - agent:builder
   - extensions
@@ -50,4 +50,6 @@ Bundle 5 of the design of professional notation. ADR 0291. PaintOp::Text gets a 
 
 <!-- SECTION:NOTES:BEGIN -->
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
+
+Why this comes early (design part 7): the opera score on A4 at 7 mm has 22 of 30 pages with a system that is too tall. The terminal must also say the staff size: today only the window and the export say it.
 <!-- SECTION:NOTES:END -->

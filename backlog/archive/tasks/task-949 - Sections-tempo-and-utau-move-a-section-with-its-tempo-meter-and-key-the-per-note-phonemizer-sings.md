@@ -4,7 +4,7 @@ title: 'Sections and tempo: move a section with its tempo, meter, key and region
 status: To Do
 assignee: []
 created_date: '2026-12-19T13:46:00Z'
-updated_date: '2026-12-22T07:18:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - agent:builder
   - sections
@@ -54,4 +54,6 @@ Design done and accepted 2026-12-19: backlog/docs/designs/sections-tempo-utau.md
 After wave 3: TASK-964 fixed the section length by its own meter and the second region of one name on conversion; TASK-965 fixed the language warning of item 4 (one warning per part with the command). Left: items 1, 2, 3 (a section moves with its tempo, meter and key; :tempo.move; remove a key change), 4 (the per-note phonemizer sings), 5, 6 and 7. TASK-946 (in progress) covers non-ASCII lyrics.
 
 2026-12-22 board clean-up: this ticket is items 1, 2, 3 and 7 now. The utau items 4 and 5 went to TASK-981 (milestone utau). Item 6 is done (TASK-957's wave and TASK-973), and items 8, 9 and 10 are in TASK-964, 973 and 981. It does not wait for TASK-973 any more.
+
+Archived 2026-12-30: each item that was left is on main. A section move takes tempo, meter, key and region (:section.move!, sections README), :tempo.move and :key.remove exist (tempo.md, harmony.md), and a touch ride goes on between keys (option touch_ride).
 <!-- SECTION:NOTES:END -->
