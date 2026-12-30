@@ -217,14 +217,16 @@ end
 
 --- A note head drawn over the page, at a staff step and beat, with its
 --- ledger lines: the caret's note to enter, a suggestion, a dragged note.
---- `beat` is the page's; the staff is the open clip's at `step`, in the
---- score where the clip is a staff of it (`F`, `view:frame`).
-local function lone_head(g, eng, layout, beat, step, colour, base, area, accidental, F)
+--- `beat` is the page's; `within` is the staff of the open clip (by the line
+--- of `step` when nil), in the score where the clip is a staff of it (`F`,
+--- `view:frame`).
+local function lone_head(g, eng, layout, beat, step, colour, base, area, accidental, F, within)
   local st = eng.style
-  local sys, x = at_beat(eng, beat)
+  local sys, x, placed = at_beat(eng, beat)
   if not sys then return end
-  local staff = (F and F.base or 0) + view:staff_of_step(step)
-  local pos = step + (F and F.dstep or 0) - model.CLEF_BOTTOM[layout.staves[staff]]
+  local staff = (F and F.base or 0) + (within or view:staff_of_step(step))
+  local clef = placed.m.clefs and placed.m.clefs[staff] or layout.staves[staff]
+  local pos = step + (F and F.dstep or 0) - model.CLEF_BOTTOM[clef]
   local dx = view.galley and -gui.hscroll or 0
   local dy = area.top - gui.scroll
   local y = engrave.y_of(st, sys, staff, pos) + dy
@@ -467,9 +469,9 @@ end
 --- would be entered there (half transparent), or its note tinted.
 local function draw_caret(g, eng, layout, area, under_index, inserting, F)
   local st = eng.style
-  local beat, step = view.beat, view.step
+  local beat, step, staff = view.beat, view.step, view:cursor_staff()
   if gui.hover and inserting then
-    beat, step = gui.hover.beat, gui.hover.step
+    beat, step, staff = gui.hover.beat, gui.hover.step, gui.hover.staff
   end
   local sys, x = at_beat(eng, beat + F.off)
   if not sys then return end
@@ -500,7 +502,8 @@ local function draw_caret(g, eng, layout, area, under_index, inserting, F)
       base,
       area,
       gui.accidental,
-      F
+      F,
+      staff
     )
   end
 end
@@ -654,8 +657,8 @@ local function bar_groups(g, name, colour)
   values[#values + 1] = {
     w = 30,
     label = "dot",
-    on = view.dot,
-    action = function() view.dot = not view.dot end,
+    on = view.dots > 0,
+    action = function() view.dots = view.dots > 0 and 0 or 1 end,
     draw = function(cx, cy, ink2) icon(g, "augmentationDot", floor(cx - 2), floor(cy), ink2) end,
   }
   values[#values + 1] = { w = 44, label = "rest", on = gui.rest, action = function() gui.rest = not gui.rest end }
@@ -762,14 +765,9 @@ function view:status_text()
   end
   self:layout()
   if paw.keymap.mode == "i" then
-    return "click the staff to enter a "
-      .. (self.dot and "dotted " or "")
-      .. model.NAMES[self.value]
-      .. " there · letters enter notes · Esc ends"
+    return "click the staff to enter a " .. self:value_name() .. " there · letters enter notes · Esc ends"
   end
-  if gui.rest then
-    return "rest: click the staff to clear a " .. model.NAMES[self.value] .. (self.dot and " dotted" or "") .. " there"
-  end
+  if gui.rest then return "rest: click the staff to clear a " .. self:value_name() .. " there" end
   return "click a note to choose it, drag it to move it · double click enters notes there · right click for more · Ctrl+wheel zooms"
 end
 
@@ -858,7 +856,7 @@ function view:paint(g, ctx)
   if ctx.focused then draw_caret(g, eng, layout, area, under_index, paw.keymap.mode == "i", F) end
   local drag = gui.drag
   if drag and drag.moved and drag.to_beat then
-    lone_head(g, eng, layout, drag.to_beat + F.off, drag.to_step, alpha(st.accent, 0.8), 1, area, nil, F)
+    lone_head(g, eng, layout, drag.to_beat + F.off, drag.to_step, alpha(st.accent, 0.8), 1, area, nil, F, drag.to_staff)
   end
   if gui.box then
     local b = gui.box
@@ -939,14 +937,15 @@ function view:locate(x, y, fine, activate)
         end
       end
       local pos = floor((engrave.y_of(st, sys, staff, 0) - py) / (st.sp / 2) + 0.5)
-      local step = model.CLEF_BOTTOM[layout.staves[staff]] + pos
-      local beat, measure
+      local clef, beat, measure = layout.staves[staff], nil, nil
       for _, placed in ipairs(sys.measures) do
         local m = placed.m
         if px >= placed.x and px < placed.x + placed.p.width then
           beat, measure = self:snap(m, model.t_of(placed.p, px - placed.x) - m.start, fine) + m.start, m
+          clef = m.clefs and m.clefs[staff] or clef
         end
       end
+      local step = model.CLEF_BOTTOM[clef] + pos
       if not self:onto_staff(F, staff, nil, activate, beat) then return nil end
       F = self:frame()
       return {
@@ -978,8 +977,8 @@ end
 
 --- Enter a note of the chosen value at a place, as a click in insert mode does.
 function view:enter_at(at)
+  self.beat, self.step, self.staff = max(0, at.beat), at.step, at.staff
   local length = self:entry_length()
-  self.beat, self.step = max(0, at.beat), at.step
   if gui.rest then return self:rest(max(0, at.beat), length, at.staff) end
   local fifths = view.key()
   local pitch, spell
@@ -1031,11 +1030,11 @@ function view:menu_items(on_note, at)
 end
 
 --- Move a written note (the one the clip's note at `index` plays) to a
---- line or space and a beat, as a drag of it does: up or down the staff it
+--- line or space of a staff (`staff`) and a beat, as a drag of it does: up or down the staff it
 --- keeps its distance from the key (a sharp stays a sharp); in time it is
 --- written there in its voice, as long as it was, over what that voice has
 --- there (a note of a chord leaves the chord, and goes where a voice is free).
-function view:move_note(index, note, step, beat)
+function view:move_note(index, note, step, beat, staff_index)
   local clip = self:editable()
   if not clip then return end
   local D = require("notation.doc")
@@ -1066,7 +1065,7 @@ function view:move_note(index, note, step, beat)
       D.remove_note(sc, id)
     end
     local t = math.max(0, D.from_beats(beat) - D.origin(sc))
-    local staff = #sc.staves == 2 and sc.staves[self:staff_of_step(step)].id or entry.staff
+    local staff = (sc.staves[staff_index] or { id = entry.staff }).id
     if was then
       was.notes = { moved }
       view.drop(sc, was, t, len, staff, entry.voice)
@@ -1075,7 +1074,7 @@ function view:move_note(index, note, step, beat)
       return false
     end
   end)
-  self:set(step, beat)
+  self:set(step, beat, staff_index)
   if pitch and pitch ~= note.pitch then self:audition(pitch) end
 end
 
@@ -1114,7 +1113,7 @@ function view:pointer(e)
   if e.kind == "hover" then
     gui.gesture = nil
     local at = self:locate(e.x, e.y, e.alt)
-    gui.hover = inserting and at and at.beat and { beat = at.beat, step = at.step } or nil
+    gui.hover = inserting and at and at.beat and { beat = at.beat, step = at.step, staff = at.staff } or nil
     return
   end
   local in_page = not chrome or e.y < gui.size.h - INFO
@@ -1126,22 +1125,22 @@ function view:pointer(e)
       local F = self:frame()
       self:onto_staff(F, hd.staff, hd.player, true, nil, hd.clip)
       F = self:frame()
-      hd = util.merge(hd, { start = hd.start - F.off, step = hd.step - F.dstep })
+      hd = util.merge(hd, { start = hd.start - F.off, step = hd.step - F.dstep, staff = hd.staff - F.base })
     end
     local at = self:locate(e.x, e.y, e.alt, true)
     if self:readonly() then return end
     if e.button == "right" then
       if hd then
-        self:set(hd.step, max(0, hd.start))
+        self:set(hd.step, max(0, hd.start), hd.staff)
       elseif at and at.beat then
-        self:set(at.step, at.beat)
+        self:set(at.step, at.beat, at.staff)
       end
       return context_menu(self, hd, at, e)
     end
     if e.kind == "double" then
       -- Enter notes from here. A frontend may say so before the second
       -- click's own `down`, which is not a click in insert mode.
-      if at and at.beat then self:set(at.step, at.beat) end
+      if at and at.beat then self:set(at.step, at.beat, at.staff) end
       self.last, self.chord = nil, nil
       gui.gesture = { x = e.x, y = e.y }
       paw.keymap.set_mode("i")
@@ -1158,15 +1157,15 @@ function view:pointer(e)
       -- Stretch a selection from the cursor to here.
       if paw.keymap.mode ~= "x" then paw.keymap.visual_start("v") end
       if hd then
-        self:set(hd.step, max(0, hd.start))
+        self:set(hd.step, max(0, hd.start), hd.staff)
       elseif at and at.beat then
-        self:set(at.step, at.beat)
+        self:set(at.step, at.beat, at.staff)
       end
       return
     end
     if paw.keymap.mode == "x" then paw.keymap.set_mode("n") end
     if hd then
-      self:set(hd.step, max(0, hd.start))
+      self:set(hd.step, max(0, hd.start), hd.staff)
       local note = self:clip():notes()[hd.index]
       if note then self:audition(note.pitch) end
       -- A drag moves it on the grid, from where it was taken.
@@ -1180,7 +1179,7 @@ function view:pointer(e)
         moved = false,
       }
     elseif at and at.beat then
-      self:set(at.step, at.beat)
+      self:set(at.step, at.beat, at.staff)
       gui.box = { x0 = e.x, y0 = e.y, x1 = e.x, y1 = e.y, at = at }
     end
     return
@@ -1194,7 +1193,7 @@ function view:pointer(e)
         paw.keymap.visual_start("b")
       end
       local at = self:locate(e.x, e.y, true)
-      if b.started and at and at.beat then self:set(at.step, at.beat) end
+      if b.started and at and at.beat then self:set(at.step, at.beat, at.staff) end
     elseif e.kind == "up" then
       gui.box = nil
     end
@@ -1206,13 +1205,13 @@ function view:pointer(e)
     local at = self:locate(e.x, e.y, true)
     if at and at.beat then
       drag.to_beat = max(0, drag.start + at.beat - drag.from_beat)
-      drag.to_step = at.step
+      drag.to_step, drag.to_staff = at.step, at.staff
       drag.moved = drag.moved or at.step ~= drag.from_step or abs(at.beat - drag.from_beat) > EPS
     end
   elseif e.kind == "up" then
     gui.drag = nil
     if not (drag.moved and drag.to_beat and drag.note) then return end
-    self:move_note(drag.index, drag.note, drag.to_step, drag.to_beat)
+    self:move_note(drag.index, drag.note, drag.to_step, drag.to_beat, drag.to_staff)
   end
 end
 

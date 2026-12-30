@@ -24,7 +24,7 @@ view.zoom = 1 -- how wide the terminal spaces notes: 1 gives a sixteenth three c
 local function key_positions(fifths, clef) return model.key_positions(fifths, clef) end
 view.key_positions = key_positions
 
-local room_for_changes, draw_directions, draw_lyrics
+local room_for_changes, draw_directions, draw_syllables, draw_links
 
 --- Whether the staff is drawn dense: lines on rows, spaces between them.
 --- ASCII has no half blocks to put a head between two rows.
@@ -146,6 +146,45 @@ room_for_changes = function(layout)
   end
 end
 
+--- Room for the syllables: each clear of the next one on its line of the
+--- staff (`notation.lyrics`), and of the barline.
+local function room_for_lyrics(layout)
+  local shown = lyrics.of(layout).shown
+  if next(shown) == nil then return end
+  for _, m in ipairs(layout.measures) do
+    local words = {}
+    for staff, evs in ipairs(m.staves) do
+      for _, ev in ipairs(evs) do
+        for verse, syllable in pairs(shown[ev] or {}) do
+          words[#words + 1] =
+            { start = ev.start, line = staff * (lyrics.LINES + 1) + verse, wide = api.str_width(syllable.text) }
+        end
+      end
+    end
+    if #words > 0 then
+      table.sort(words, function(a, b) return a.start < b.start end)
+      local slots, reach, extra, k = m.slots, {}, 0, 1
+      for _, slot in ipairs(slots) do
+        slot.x = slot.x + extra
+        local x, short, first = floor(slot.x + 0.5), 0, k
+        while words[k] and words[k].start < slot.t + EPS do
+          short = math.max(short, (reach[words[k].line] or 0) - x)
+          k = k + 1
+        end
+        extra, slot.x = extra + short, slot.x + short
+        for i = first, k - 1 do
+          reach[words[i].line] = math.max(reach[words[i].line] or 0, x + short + words[i].wide + 1)
+        end
+      end
+      m.width = m.width + extra
+      for _, x in pairs(reach) do
+        local short = math.max(0, x - m.width)
+        slots[#slots].x, m.width = slots[#slots].x + short, m.width + short
+      end
+    end
+  end
+end
+
 local ORN = { trill = "tr", mordent = "∿", prall = "∿", turn = "∾", turn_inverted = "∾", tremolo = "≡" }
 local ORN_ASCII = { trill = "tr", mordent = "~", prall = "~", turn = "S", turn_inverted = "S", tremolo = "///" }
 
@@ -241,31 +280,26 @@ draw_directions = function(buf, layout, m, inside, o)
     for _, ev in ipairs(m.staves[s] or {}) do
       local src = ev.source
       if ev.kind == "note" and src then
-        local art = src.art or {}
         local top = ev.notes[#ev.notes].pos
         local above = math.max(top + 2 * R.step, (ev.stem or 0) > 0 and top + 6 * R.step or 10)
-        local fermata = art.fermata or art.fermata_long or art.fermata_short
         if src.orn then
           buf:text(o.xt(ev.start), R.above(above), (ascii and ORN_ASCII or ORN)[src.orn] or src.orn, ink)
           above = above + 2
         end
-        if fermata then buf:text(o.xt(ev.start), R.above(above), ascii and "U" or "⌒", ink) end
+        if ev.fermata then buf:text(o.xt(ev.start), R.above(above), ascii and "U" or "⌒", ink) end
       end
     end
   end
 end
 
 --- The lyrics of a system's staff `shown` (as the layout counts them), a
---- row for each verse from `row`: a syllable at its note, the hyphens
---- between two of a word, and a line after one that holds over notes.
-draw_lyrics = function(buf, layout, sys, shown, row)
+--- row for each verse from `row` to `bottom`, in two parts: here what links
+--- the syllables, a hyphen between two of a word and a line after one that
+--- holds over notes, and in `draw_syllables` each syllable at its note.
+draw_links = function(buf, layout, sys, shown, row, bottom)
   local sung = lyrics.of(layout)
-  for _, placed in ipairs(sys.measures) do
-    for _, ev in ipairs(layout.measures[placed.m.index].staves[shown] or {}) do
-      for verse, syllable in pairs(sung.shown[ev] or {}) do
-        buf:text(x_in(sys, ev.measure, ev.start), row + verse - 1, syllable.text, "Normal")
-      end
-    end
+  local function put(x, verse, text)
+    if row + verse - 1 <= bottom then buf:text(x, row + verse - 1, text, "Normal") end
   end
   local first, last = sys.measures[1], sys.measures[#sys.measures]
   for _, link in ipairs(sung.links) do
@@ -276,15 +310,26 @@ draw_lyrics = function(buf, layout, sys, shown, row)
       x1 = x1 and x1 + ((link.open or link.kind == "extender") and 1 or -1) or sys.width - 1
       if link.kind == "extender" then
         for x = x0, x1 do
-          buf:text(x, row + link.verse - 1, "_", "Normal")
+          put(x, link.verse, "_")
         end
       else
         local wide = x1 - x0 + 1
         local count = wide > 0 and math.max(1, floor(wide / 12 + 0.5)) or 0
         for i = 1, count do
-          buf:text(x0 + floor(wide * (i - 0.5) / count), row + link.verse - 1, "-", "Normal")
+          put(x0 + floor(wide * (i - 0.5) / count), link.verse, "-")
         end
       end
+    end
+  end
+end
+
+--- The syllables of the events `evs`, each at its column (`xt`), over the
+--- stems and beams that go down as far: see `draw_links`.
+draw_syllables = function(buf, layout, evs, xt, row, bottom)
+  local shown = lyrics.of(layout).shown
+  for _, ev in ipairs(evs) do
+    for verse, syllable in pairs(shown[ev] or {}) do
+      if row + verse - 1 <= bottom then buf:text(xt(ev.start), row + verse - 1, syllable.text, "Normal") end
     end
   end
 end
@@ -313,6 +358,8 @@ function view:render(buf, ctx)
   local F = self:frame()
   local layout = F.layout
   model.space(layout, { lead = 2, acc = 1, grace = 2, tail = 1, unit = unit })
+  room_for_lyrics(layout)
+  local sung = lyrics.of(layout).shown
   room_for_changes(layout)
   self.caret_cell = nil
   local fifths, stored = view.key()
@@ -328,7 +375,12 @@ function view:render(buf, ctx)
     local full = layout
     local measures = {}
     for i, m in ipairs(full.measures) do
-      measures[i] = setmetatable({ staves = { m.staves[only] } }, { __index = m })
+      local change = m.clef_change and m.clef_change[only]
+      measures[i] = setmetatable({
+        staves = { m.staves[only] },
+        clefs = m.clefs and { m.clefs[only] },
+        clef_change = change and { change } or false,
+      }, { __index = m })
     end
     layout = setmetatable({ staves = { full.staves[only] }, measures = measures }, { __index = full })
   end
@@ -361,7 +413,7 @@ function view:render(buf, ctx)
   -- In a transposed part, the name as written.
   local wf = fifths + F.dfifths
   local here = written and model.name(written) or model.name(model.spell(model.key_pitch(self.step + F.dstep, wf), wf))
-  local value = (model.NAMES[self.value] or "?") .. (self.dot and " dotted" or "")
+  local value = self:value_name()
   local clip = self:clip()
   local keyname = view.key_name(fifths, stored, clip and clip.start)
   local extra = (
@@ -508,6 +560,10 @@ function view:render(buf, ctx)
     for s in ipairs(layout.staves) do
       rows[s] = cells.rows(band(s) + margin + lines - 1, dense)
     end
+    --- The first verse's row under a staff: over the dynamics, but for the two
+    --- staves of a piano and staves with one row between them, which have no
+    --- row for both.
+    local function lyric_row(s) return band(s) + staff_rows - ((staves == 2 or margin < 2) and 1 or 2) end
     local function row_of(s, pos) return rows[s].above(pos) end
     geometry.systems[si] = { top = top, measures = sys.measures, row_of = row_of, rows = rows, width = sys.width }
     local y0, y1 = row_of(1, 8), row_of(staves, 0)
@@ -591,9 +647,7 @@ function view:render(buf, ctx)
     end
 
     for s in ipairs(layout.staves) do
-      if s == 1 or F.multi then
-        draw_lyrics(buf, F.layout, sys, only or s, band(s) + staff_rows - (staves == 2 and 1 or 2))
-      end
+      draw_links(buf, F.layout, sys, only or s, lyric_row(s), h - 1)
     end
 
     for pi, placed in ipairs(sys.measures) do
@@ -906,19 +960,19 @@ function view:render(buf, ctx)
             end
           end
         end
-        -- Tuplets: the number over (or under) its notes.
         local tuplets = {}
         for _, ev in ipairs(evs) do
           if ev.tuplet then
             local tp = tuplets[ev.tuplet] or { events = {}, up = 0 }
             tp.events[#tp.events + 1] = ev
             if ev.kind == "note" then tp.up = tp.up + ((ev.stem or 1) > 0 and 1 or -1) end
+            tp.sung = tp.sung or sung[ev] ~= nil
             tuplets[ev.tuplet] = tp
           end
         end
         for span, tp in pairs(tuplets) do
           local x0, x1 = xt(tp.events[1].start), xt(tp.events[#tp.events].start)
-          local up = tp.up >= 0
+          local up = tp.sung or tp.up >= 0
           local edge_pos = up and 10 or -2
           for _, ev in ipairs(tp.events) do
             for _, n in ipairs(ev.notes or {}) do
@@ -951,6 +1005,9 @@ function view:render(buf, ctx)
             end
           end
         end
+      end
+      for s in ipairs(layout.staves) do
+        draw_syllables(buf, F.layout, m.staves[s], xt, lyric_row(s), h - 1)
       end
       -- Dynamics, hairpins and text; repeat signs at the barlines.
       -- Under the first staff (between a grand staff's two); in a low
@@ -1002,7 +1059,10 @@ function view:render(buf, ctx)
       end
       for st in ipairs(layout.staves) do
         local R = rows[st]
-        for _, at in ipairs({ m.repeat_start and { mx, 1 } or nil, m.repeat_end and { bx, -1 } or nil }) do
+        local signs = {}
+        if m.repeat_start then signs[1] = { mx, 1 } end
+        if m.repeat_end then signs[#signs + 1] = { bx, -1 } end
+        for _, at in ipairs(signs) do
           for y = R.above(8), R.above(0) do
             buf:text(at[1], y, G.repeat_bar, bar_style)
           end
@@ -1045,8 +1105,7 @@ function view:render(buf, ctx)
     local beat, cstep, s = self.beat + F.off, self.step + F.dstep, nil
     local hover = view.cell_hover
     if inserting and hover and hover.from_beat == self.beat and hover.from_step == self.step then
-      beat, cstep, s, under =
-        hover.beat + F.off, hover.step + F.dstep, only and 1 or F.base + self:staff_of_step(hover.step), nil
+      beat, cstep, s, under = hover.beat + F.off, hover.step + F.dstep, only and 1 or F.base + hover.staff, nil
     end
     for _, sys in ipairs(geometry.systems) do
       for _, placed in ipairs(sys.measures) do
@@ -1100,11 +1159,8 @@ end
 function view:snap(m, rel, fine)
   local grid = self:layout().grid
   if fine then return util.clamp(floor(rel / grid + 0.5) * grid, 0, m.length - grid) end
-  return model.snap(
-    m.meter,
-    rel,
-    self.value * (self:entry_tuplet() and self:entry_tuplet()[2] / self:entry_tuplet()[1] or 1)
-  )
+  local tp = self:chosen_tuplet()
+  return model.snap(m.meter, rel, self.value * (tp and tp[2] / tp[1] or 1))
 end
 
 --- What is at a cell of the view: the line or space, the beat there
@@ -1187,7 +1243,7 @@ function view:on_mouse(e)
   if e.kind == "move" then
     view.cell_hover = inserting
         and at
-        and { beat = at.beat, step = at.step, from_beat = self.beat, from_step = self.step }
+        and { beat = at.beat, step = at.step, staff = at.staff, from_beat = self.beat, from_step = self.step }
       or nil
     hint(self, at)
     return
@@ -1195,7 +1251,7 @@ function view:on_mouse(e)
   if e.kind ~= "down" or not at then return end
   view.cell_hover = nil
   if e.button == "right" then
-    self:set(at.step, at.beat)
+    self:set(at.step, at.beat, at.staff)
     return paw.ui.menu(self:menu_items(at.note ~= nil, at), { x = e.x + (e.view_x or 0), y = e.y + (e.view_y or 0) })
   end
   if e.button ~= "left" then return end
@@ -1205,16 +1261,16 @@ function view:on_mouse(e)
     return
   end
   if e.double then
-    self:set(at.step, at.beat)
+    self:set(at.step, at.beat, at.staff)
     self.last, self.chord = nil, nil
     return paw.keymap.set_mode("i")
   end
   if paw.mouse.has(e, "S") then
     if paw.keymap.mode ~= "x" then paw.keymap.visual_start("v") end
-    return self:set(at.step, at.beat)
+    return self:set(at.step, at.beat, at.staff)
   end
   if paw.keymap.mode == "x" then paw.keymap.set_mode("n") end
-  self:set(at.step, at.beat)
+  self:set(at.step, at.beat, at.staff)
   local clip = self:clip()
   local note = at.note and clip:notes()[at.note]
   if note then
@@ -1225,16 +1281,16 @@ function view:on_mouse(e)
       drag = function(d)
         local there = self:cell_at(d.x, d.y, true)
         if not (d.moved and there) then return end
-        to = { step = there.step, beat = there.beat }
-        self:set(to.step, to.beat)
+        to = there
+        self:set(to.step, to.beat, to.staff)
         hint(self, there)
       end,
       up = function()
         if to and (to.step ~= at.step or math.abs(to.beat - at.beat) > EPS) then
-          self:move_note(at.note, note, to.step, to.beat)
+          self:move_note(at.note, note, to.step, to.beat, to.staff)
         end
       end,
-      cancel = function() self:set(at.step, at.beat) end,
+      cancel = function() self:set(at.step, at.beat, at.staff) end,
     })
   end
   -- A drag on the paper selects a block.
@@ -1243,7 +1299,7 @@ function view:on_mouse(e)
       local there = self:cell_at(d.x, d.y, true)
       if not (d.moved and there) then return end
       if paw.keymap.mode ~= "x" then paw.keymap.visual_start("b") end
-      self:set(there.step, there.beat)
+      self:set(there.step, there.beat, there.staff)
     end,
   })
 end

@@ -6,9 +6,9 @@ local util = paw.util
 local model = require("notation.model")
 local view = require("notation")
 local keymap, edit = paw.keymap, paw.edit
-local map, command = keymap.set, paw.command
+local map = keymap.set
 
-local EPS = 1e-6
+local command = view.command
 
 -- Commands --------------------------------------------------------------------------------
 
@@ -239,8 +239,7 @@ command("notation.repeat", function(ctx)
   local which = tostring(ctx.args[1] or "")
   -- Over a range: its first bar's start and its last bar's end.
   local region = ranged(ctx)
-  local first = view:measure_at(region and math.max(0, region.c0) or view.beat)
-  local last = region and view:measure_at(math.max(region.c0, region.c1 - EPS)) or first
+  local first, last = view:measures_of(region or { c0 = view.beat, c1 = view.beat })
   local from, to = first.start, last.start + last.length
   if which == "start" then
     marks.put(clip, { at = from, kind = "repeat", value = "start" })
@@ -653,23 +652,31 @@ local function each_count(fn)
   end
 end
 nmap("<CR>", function() view:toggle_note() end, "Add a note of the chosen value, or take away the one here")
-local function insert()
+--- Start to enter notes on the staff of the cursor, in the voice of the
+--- note it is on, if it is on one. `opts.after`: from the end of that note.
+--- `opts.push`: later music moves along. `opts.repitch`: new pitches for the
+--- notes there.
+local function insert(opts)
   if not view:editable() then return end
-  -- Entry goes into the voice of the note the cursor is on, if it is on one.
-  view.last, view.chord, view.voice = nil, nil, view:cursor_voice()
-  view.push, view.repitch, view.grace, view.pending_grace = nil, nil, nil, nil
+  view:keep_staff()
+  view.last, view.chord, view.begun, view.voice = nil, nil, nil, view:cursor_voice()
+  view.push, view.repitch, view.grace, view.pending_grace = opts.push, opts.repitch, nil, nil
   view.reading, view.count = nil, nil
-  keymap.set_mode("i")
-end
-nmap("i", insert, "Enter notes by letter name (a to g)")
-nmap("a", function()
   local note, index = view:note()
-  if note then
+  if opts.after and note then
     local _, finish = view:written_span(index)
     view:set(nil, finish)
   end
-  insert()
-end, "Enter notes after this one")
+  keymap.set_mode("i")
+end
+nmap("i", function() insert({}) end, "Enter notes by letter name (a to g)")
+nmap("a", function() insert({ after = true }) end, "Enter notes after this one")
+nmap("I", function() insert({ push = true }) end, "Enter notes, pushing later music along (push-insert)")
+nmap(
+  "R",
+  function() insert({ repitch = true }) end,
+  "Re-pitch: letters change the notes there in turn, the rhythm stays"
+)
 nmap("x", function() view:delete() end, "Delete the note")
 nmap("X", function() view:delete_chord() end, "Delete the chord: every note it stands for")
 -- `L` `H` move in time, as they move a note in the piano roll and a clip in
@@ -755,7 +762,7 @@ local VALUES = { [2] = 0.125, [3] = 0.25, [4] = 0.5, [5] = 1, [6] = 2, [7] = 4 }
 for digit = 2, 7 do
   nmap("g" .. digit, function() view:choose(VALUES[digit]) end, "Enter " .. model.NAMES[VALUES[digit]] .. " notes")
 end
-nmap("gd", function() view.dot = not view.dot end, "Dotted values on or off, for entering")
+nmap("gd", function() view.dots = view.dots > 0 and 0 or 1 end, "Dotted values on or off, for entering")
 nmap("gh", function() view:audition() end, "Hear the pitch under the cursor")
 nmap("gR", function() paw.cmd("notation.raw") end, "Raw view: every note as played, or interpreted again")
 nmap("zS", function() paw.cmd("notation.parts") end, "Every part over this stretch as a score, or this clip alone")
@@ -917,21 +924,22 @@ end, "Down an octave")
 local VALUE_HELP = "= takes a note value: 1 2 4 8 16 32, then . for a dot or t for a triplet"
 
 --- The value of the note value `text` as the notation writes it: its
---- base in beats, whether it is dotted, whether a triplet. Nil when the
---- notation has no such value (a 64th, two dots).
+--- base in beats, its dots, whether a triplet. Nil when the notation has no
+--- such value (a 64th).
 local function written_value(text)
   local n, dots, triplet = text:match("^(%d+)(%.*)(t?)$")
   local base = n and 4 / tonumber(n)
-  if not (base and model.NAMES[base] and #dots <= 1) then return nil end
-  return base, #dots == 1, triplet ~= ""
+  if not (base and model.NAMES[base]) then return nil end
+  return base, #dots, triplet ~= ""
 end
 
---- Enter with the value of `text`, when the notation writes it.
+--- Enter with the value of `text`, when the notation writes it. Its `t` is
+--- for that value: the triplets of the key `t` go on through every value.
 local function choose_value(text)
-  local base, dotted, triplet = written_value(text)
+  local base, dots, triplet = written_value(text)
   if not base then return false end
   view:choose(base)
-  view.dot, view.triplets = dotted, triplet
+  view.dots, view.triplet_value = dots, triplet
   if triplet then view.tuplet = nil end
   return true
 end
@@ -948,7 +956,7 @@ local function end_reading()
   end
   if value == "" or not choose_value(value) then
     paw.notify(
-      value == "" and VALUE_HELP or ("the notation writes values from a whole note to a 32nd, with one dot: =" .. value),
+      value == "" and VALUE_HELP or ("the notation writes values from a whole note to a 32nd: =" .. value),
       "warn"
     )
     return false
@@ -993,7 +1001,7 @@ end
 imap(
   "=",
   function() view.reading = "" end,
-  "The value of the next notes and rests: =4 a quarter, =8. dotted, =8t triplet"
+  "The value of the next notes and rests: =4 a quarter, =8. dotted, =8.. double dotted, =8t triplet"
 )
 for digit = 1, 9 do
   map(
@@ -1053,14 +1061,14 @@ imap("v", function()
   paw.notify("entering in voice " .. view.voice)
 end, "Enter in the other voice (1 or 2) of the staff")
 imap("t", function()
-  view.triplets, view.tuplet = not (view.triplets or view.tuplet), nil
+  view.triplets, view.triplet_value, view.tuplet = not view:chosen_tuplet(), false, nil
   paw.notify(view.triplets and "entering triplets" or "entering plain values")
 end, "Enter triplets, or plain values again")
 imap("R", times(function() view:repeat_chord() end), "Enter the last chord again and step on")
 imap("<Left>", function(count) view:step_on(-count) end, "Step back")
 imap("<Right>", function(count) view:step_on(count) end, "Step on")
-imap("<Up>", function() view:move(1) end, "Up a line or space")
-imap("<Down>", function() view:move(-1) end, "Down a line or space")
+imap("<Up>", function(count) view:move(0, count) end, "Up a line or space")
+imap("<Down>", function(count) view:move(0, -count) end, "Down a line or space")
 
 -- What modal editing works on: rows are pitches, counting upwards.
 view.grid = {
@@ -1294,8 +1302,9 @@ do
   sop("c", function(region, ctx)
     local sel = region.score
     local voice = sel and sel.voice or view:cursor_voice()
+    local staff = view:cursor_staff()
     P.delete_region(region, ctx.register)
-    if region.kind ~= "line" then view:set(nil, region.c0) end
+    view:set(nil, region.kind ~= "line" and region.c0 or nil, staff)
     view.last, view.chord, view.voice = nil, nil, voice
     view.push, view.repitch, view.grace, view.pending_grace = nil, nil, nil, nil
     keymap.set_mode("i")
@@ -1425,6 +1434,7 @@ do
     local sc = O.score()
     if not (letter and sc) then return end
     last_find = { key = key, dir = dir, till = till }
+    local staff = view:cursor_staff()
     local it, note, list = O.find_letter(sc, letter, dir, count)
     if not it then return end
     local land = it
@@ -1432,7 +1442,7 @@ do
       land = O.neighbour(list, it, -dir)
       if not land then return end
     end
-    view:set(land == it and D.diatonic(note) or near_step(land.ev, view.step), O.beat(sc, land.s))
+    view:set(land == it and D.diatonic(note) or near_step(land.ev, view.step), O.beat(sc, land.s), staff)
     -- An operator reaches over the note found (f), or up to it (t): the
     -- operator this motion is for, not one typed later.
     O.reach = dir > 0 and { at = O.beat(sc, land.s), to = O.beat(sc, till and it.s or it.e) } or nil
@@ -1460,24 +1470,20 @@ do
     return function(ctx)
       local sc = O.score()
       local it = sc and O.phrase_start(sc, dir, ctx.count)
-      if it then view:set(near_step(it.ev, view.step), O.beat(sc, it.s)) end
+      if it then view:set(near_step(it.ev, view.step), O.beat(sc, it.s), view:cursor_staff()) end
     end
   end
   nmap("]f", phrase(1), "The next phrase: a note after a rest", motion)
   nmap("[f", phrase(-1), "The previous phrase", motion)
-  local MIDDLE = { treble = 41, bass = 29, treble8 = 34 }
   --- To a staff and voice: the cursor onto its note at the cursor's beat
   --- nearest the cursor's line, else the middle of its staff.
   local function go_voice(sc, cur, to)
     view.voice = to.voice
     local it = O.item_at(sc, to.staff, to.voice, cur.t)
-    local step = it and it.ev.kind == "chord" and near_step(it.ev, view.step)
-    if not step and to.staff ~= cur.staff then
-      local st = sc.staves[D.staff_index(sc, to.staff)]
-      step = MIDDLE[st.clef] or 41
-    end
-    view:set(step or nil, nil)
     local si = D.staff_index(sc, to.staff)
+    local step = it and it.ev.kind == "chord" and near_step(it.ev, view.step)
+    if not step and to.staff ~= cur.staff then step = view.staves.landing(view, si) end
+    view:set(step or nil, nil, si)
     paw.notify("voice " .. to.voice .. (#sc.staves > 1 and (si == 1 and ", upper staff" or ", lower staff") or ""))
   end
   local function voices(dir)
@@ -1497,31 +1503,30 @@ do
   end
   nmap("]v", voices(1), "The next voice (then the next staff's)", motion)
   nmap("[v", voices(-1), "The previous voice", motion)
-  local function staves(dir)
-    return function(ctx)
-      local sc = O.score()
-      if not sc then return end
-      local cur = O.cursor(sc)
-      local si = cur.staff_index + dir * (ctx.count or 1)
-      -- In a score, on past the instrument's staves into the next one's.
-      if (si < 1 or si > #sc.staves) and view.staves.staff(dir, ctx.count) then return end
-      si = util.clamp(si, 1, #sc.staves)
-      if si == cur.staff_index then return end
-      go_voice(sc, cur, { staff = sc.staves[si].id, voice = 1 })
-    end
+  local function go_staff(dir, count)
+    local sc = O.score()
+    if not sc then return end
+    local cur = O.cursor(sc)
+    local si = cur.staff_index + dir * count
+    -- In a score, on past the instrument's staves into the next one's.
+    if (si < 1 or si > #sc.staves) and view.staves.staff(dir, count) then return end
+    si = util.clamp(si, 1, #sc.staves)
+    if si == cur.staff_index then return end
+    go_voice(sc, cur, { staff = sc.staves[si].id, voice = 1 })
   end
-  nmap("<C-j>", staves(1), "The staff below (in a score, on into the next instrument)", linewise)
-  nmap("<C-k>", staves(-1), "The staff above (in a score, on into the instrument before)", linewise)
+  for lhs, to in pairs({
+    ["<C-j>"] = { 1, "The staff below (in a score, on into the next instrument)" },
+    ["<C-k>"] = { -1, "The staff above (in a score, on into the instrument before)" },
+  }) do
+    nmap(lhs, function(ctx) go_staff(to[1], ctx.count or 1) end, to[2], linewise)
+    imap(lhs, function(count)
+      go_staff(to[1], count)
+      view.last, view.chord = nil, nil
+      paw.step.refresh()
+    end, to[2] .. ": entering goes on there")
+  end
 
   -- Entry modes.
-  local function enter_mode(push, repitch)
-    if not view:editable() then return end
-
-    view.last, view.chord, view.voice = nil, nil, view:cursor_voice()
-    view.push, view.repitch, view.grace, view.pending_grace = push, repitch, nil, nil
-    view.reading, view.count = nil, nil
-    keymap.set_mode("i")
-  end
   function view:mode_name()
     if self.repitch then return "REPITCH", "RPT" end
     if self.push then return "PUSH", "PSH" end
@@ -1529,8 +1534,6 @@ do
   -- What a played key does in these modes (notation.step): the pitch, not a letter.
   function view:repitch_pitch(pitch, add) P.repitch_enter(nil, add, pitch) end
   function view:grace_pitch(pitch) P.grace_enter(nil, pitch) end
-  nmap("I", function() enter_mode(true, nil) end, "Enter notes, pushing later music along (push-insert)")
-  nmap("R", function() enter_mode(nil, true) end, "Re-pitch: letters change the notes there in turn, the rhythm stays")
   nmap("r", function(ctx)
     if ctx.char and LETTERS[ctx.char:lower()] then P.repitch_letter(sounding(ctx.char):lower(), ctx.count) end
   end, "Re-pitch the note to a letter, keeping its rhythm: rd", { char = true })
@@ -1578,13 +1581,13 @@ do
     { view = "notation", mode = "i", char = true, desc = "Paste a register at the cursor and step past it: <C-r>a" }
   )
   imap("<C-t>", function()
-    local tp = view:entry_tuplet()
+    local tp = view:chosen_tuplet()
     paw.ui.input({ prompt = "tuplet (3, 5, 5:4, off): ", text = tp and (tp[1] .. ":" .. tp[2]) or "3" }, function(text)
       keymap.set_mode("i")
       local a, n = text:match("^%s*(%d+)%s*:?%s*(%d*)%s*$")
       a, n = tonumber(a), tonumber(n)
       if not a or a < 2 then
-        view.tuplet, view.triplets = nil, false
+        view.tuplet, view.triplets, view.triplet_value = nil, false, false
         return paw.notify("entering plain values")
       end
       if not n then
@@ -1594,7 +1597,7 @@ do
         end
         if a == 2 then n = 3 end
       end
-      view.tuplet, view.triplets = { a, n }, false
+      view.tuplet, view.triplets, view.triplet_value = { a, n }, false, false
       paw.notify("entering " .. a .. " in the time of " .. n)
     end)
   end, "Enter a tuplet: 3, 5, 5:4, 2:3 (off for plain values)")

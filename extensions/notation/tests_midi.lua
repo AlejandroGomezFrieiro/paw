@@ -18,7 +18,7 @@ local function song(notes, length)
   paw.keymap.set_mode("n")
   view:edit(clip)
   paw.ui.focus("notation")
-  view.value, view.dot, view.voice, view.triplets = 1, false, 1, false
+  view.value, view.dots, view.voice, view.triplets = 1, 0, 1, false
   api.undo_checkpoint()
   return view, clip, part
 end
@@ -569,7 +569,8 @@ test(
       marks = { { kind = "dynamic", at = 4, value = "p" } },
     }
     local opts = { length = length, offset = 0, bars = bars, fifths = -1, tempo = 100, grid = 0.25 }
-    local function score(memo)
+    local plain
+    local function score(memo, again)
       table.sort(
         notes,
         function(a, b)
@@ -578,7 +579,8 @@ test(
         end
       )
       midi.memo = memo
-      local sc = midi.derive(notes, own, opts)
+      local sc, _, kept = midi.derive(notes, own, opts, again and plain)
+      plain = memo and kept or plain
       midi.memo = true
       local out = {}
       for k, v in pairs(sc) do
@@ -620,6 +622,9 @@ test(
       local memo = score(true)
       edits = edits + 1
       eq(memo == score(false), true, "after edit " .. round .. " (" .. what .. ")")
+      own.marks[1].at, own.marks[1].id = rnd(math.floor(length)), "k" .. (5000 + round)
+      own.bars = { { at = bars[rnd(64) + 1].start, barline = "||", key = { fifths = rnd(7), name = "D major" } } }
+      eq(score(true, true) == score(false), true, "a sign and a mark after edit " .. round .. ", the music kept")
     end
     local per = (midi.stats.measures - written) / edits
     eq(per < 4, true, string.format("each edit wrote %.1f of 64 measures again", per))

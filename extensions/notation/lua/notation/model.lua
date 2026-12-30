@@ -195,6 +195,8 @@ local function split_in(out, a, b, node, rest)
       if dots == 1 and not rest and on_child_boundary(node, a + base) then return emit(out, a, b) end
     end
   end
+  local double = not base and not rest and on_child_boundary(node, a) and M.value_of(len, 2)
+  if double and on_child_boundary(node, a + double) then return emit(out, a, b) end
   local children = node.children
   if not children then
     -- Below the smallest division: the largest values that fit.
