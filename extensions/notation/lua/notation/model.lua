@@ -471,6 +471,12 @@ local function tuplet_spans(m, bounds, user, staff, voice)
   local bar = { start = m.start, num = m.meter.num, den = m.meter.den }
   local beats = score_layer.beats_of(bar)
   local said = {}
+  local function in_said(x)
+    for _, sp in ipairs(spans) do
+      if sp.user and x > sp.s - 1e-4 and x < sp.e + 1e-4 then return true end
+    end
+    return false
+  end
   for _, tp in ipairs(user or {}) do
     local mine = (not tp.staff or tp.staff == staff) and (not tp.voice or tp.voice == voice)
     if mine and tp.start < m.start + m.length - EPS and tp.start + tp.length > m.start + EPS then
@@ -488,7 +494,7 @@ local function tuplet_spans(m, bounds, user, staff, voice)
     local fits5, fits6, fits7, sixths, halves = true, true, true, false, true
     local inner, on_eighth = 0, false
     for _, x in ipairs(bounds) do
-      if x > b.s + EPS and x < b.e - EPS then
+      if x > b.s + EPS and x < b.e - EPS and not in_said(x) then
         local rel = x - b.s
         inner = inner + 1
         if multiple(rel, b.len / 3) then

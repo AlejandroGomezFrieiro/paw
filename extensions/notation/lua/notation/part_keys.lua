@@ -359,7 +359,7 @@ function P.musicxml(path)
   local list = P.instruments()
   if #list == 0 then error("no part has MIDI", 0) end
   -- Each made of every clip of its part.
-  local parts = P.scores(list)
+  local parts = P.scores(list, false, true)
   local groups = 0
   for i, p in ipairs(parts) do
     local e = list[i]

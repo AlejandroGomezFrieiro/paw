@@ -74,6 +74,21 @@ local function put_tempo_map(file, at)
   paw.tempo.set_points(keep_t, keep_s)
 end
 
+--- What a part keeps of its part of the file in `meta.notation`: its
+--- staves, what it is written at, and its short name where it is not the
+--- one that paw gives.
+local function notation_of(file, xpart)
+  local P = require("notation.parts")
+  local sc = xpart.score
+  local out = { clef = #sc.staves == 2 and "grand" or sc.staves[1].clef }
+  if xpart.transpose then
+    out.transpose = P.spec(-xpart.transpose.diatonic, -xpart.transpose.chromatic)
+    if not out.transpose then mx.skip(file, "transpositions of more than two octaves (written at concert pitch)") end
+  end
+  if xpart.short and xpart.short ~= P.short(xpart.name) then out.part = { short = xpart.short } end
+  return out
+end
+
 --- A part for each part of the score below `index` (nil: at the end), each with a
 --- MIDI clip of what the part plays whose first bar starts at beat `at`,
 --- with what its score says kept as notation data. The part keeps the
@@ -88,10 +103,7 @@ local function add_parts(file, at, index, name)
     local part = paw.add_part({ name = xpart.name, index = index and index + i or nil })
     if xpart.drums then part:add_device("drums") end
     local meta = part.meta or {}
-    meta.notation = util.merge(
-      type(meta.notation) == "table" and meta.notation or {},
-      { clef = #sc.staves == 2 and "grand" or sc.staves[1].clef }
-    )
+    meta.notation = util.merge(type(meta.notation) == "table" and meta.notation or {}, notation_of(file, xpart))
     part.meta = meta
     local controls = xpart.program and { { start = 0, type = "program", program = xpart.program, value = 0 } } or nil
     local clip = part:add_clip({
@@ -123,6 +135,21 @@ local function add_markers(file, at)
   end
 end
 
+--- The key that most parts of a file start in, or nil: a part with no
+--- signature of its own (timpani, horns) does not give the song its key.
+local function key_of(file)
+  local times, best = {}, nil
+  for _, part in ipairs(file.parts) do
+    local first = part.score.measures[1]
+    local name = first and first.key and first.key.name
+    if name then
+      times[name] = (times[name] or 0) + 1
+      if not best or times[name] > times[best] then best = name end
+    end
+  end
+  return best
+end
+
 local function read(path)
   local file, why = mx.read(path)
   if not file then error(why, 0) end
@@ -139,8 +166,8 @@ function F.open(path)
   local meta = api.project_get().meta or {}
   meta.title, meta.composer = file.title, file.composer
   api.project_set("meta", meta)
-  local first = file.parts[1].score.measures[1]
-  if first and first.key and first.key.name then pcall(paw.harmony.set_key, first.key.name) end
+  local key = key_of(file)
+  if key then pcall(paw.harmony.set_key, key) end
   put_tempo_map(file, 0)
   local parts, notes = add_parts(file, 0, nil, stem(path))
   add_markers(file, 0)
@@ -178,15 +205,14 @@ end
 
 -- Taking scores out ---------------------------------------------------------------------------
 
---- The score of a clip: what its notes are written as.
-local function score_of_clip(clip) return view.score_of(clip:get()) end
-
---- Whether a part plays the drum kit.
-local function drums(part)
-  for _, d in ipairs(part:devices()) do
-    if d.kind == "drums" or d.kind == "sampler" then return true end
-  end
-  return false
+--- The score of a clip: what its notes are written as. `one_staff` puts
+--- the notes of a drum part, high and low, on one staff.
+local function score_of_clip(clip, one_staff)
+  local c = clip:get()
+  if not one_staff or view.part_clef(c.part) then return view.score_of(c) end
+  local opts = view.layout_opts(c)
+  opts.clef = "treble"
+  return require("notation.midi").derive(view.notes_of(c), view.own(c), opts)
 end
 
 --- The MIDI program a clip's controls set first, or nil.
@@ -200,15 +226,17 @@ end
 --- Parts for the clips (one a part), on one timeline: a part whose first
 --- bar starts later than the first part's has empty bars before it, and
 --- every part as many bars as the longest. Returns the parts, and how
---- many bars could not be lined up.
-function F.parts(clips)
+--- many bars could not be lined up. `for_file`: as a file has them, a drum
+--- part on one percussion staff.
+function F.parts(clips, for_file)
   local fifths = view.key()
   local _, stored = view.key()
   local key_name = stored and stored.root and (stored.root .. " " .. (stored.scale or "major")) or nil
   local parts, first = {}, math.huge
   for _, clip in ipairs(clips) do
     local c = clip:get()
-    local sc = D.copy(score_of_clip(clip))
+    local drums = paw.harmony.is_drums(clip:part().id)
+    local sc = D.copy(score_of_clip(clip, for_file and drums))
     local beat = c.start + D.origin(sc) / D.Q
     parts[#parts + 1] = {
       name = clip:part().name,
@@ -217,7 +245,7 @@ function F.parts(clips)
       fifths = fifths,
       key_name = key_name,
       program = program(clip),
-      drums = drums(clip:part()),
+      drums = drums,
     }
     first = math.min(first, beat)
   end
@@ -227,7 +255,7 @@ function F.parts(clips)
     local f = D.frame(sc)
     local bar = f.lengths[1] or D.W
     local pad = math.floor((p.beat - first) * D.Q / bar + EPS)
-    if math.abs((p.beat - first) * D.Q - pad * bar) > 1 then off = off + 1 end
+    if math.abs((p.beat - first) * D.Q - pad * bar) > D.Q / 1e4 then off = off + 1 end
     if pad > 0 then
       -- The empty bars take the first bar's time signature and key.
       local m1 = sc.measures[1]
@@ -254,7 +282,7 @@ end
 --- `title`, `composer`. Returns how many parts went in.
 function F.export(path, clips, opts)
   opts = opts or {}
-  local parts = F.parts(clips)
+  local parts = F.parts(clips, true)
   local ext = (path:match("%.(%w+)$") or ""):lower()
   local text
   if ext == "ly" then

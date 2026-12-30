@@ -25,9 +25,9 @@
 --             lyric (verse 1), lyrics? = { [n] = text } for verses after it ("" where none)
 --
 -- Durations are fractions of a whole note, `dur` the undotted value. Inside
--- this module time is counted in ticks, whole numbers of 1/40320 of a whole
+-- this module time is counted in ticks, whole numbers of 1/5765760 of a whole
 -- note, which divides every value from a whole note to a 128th in duplets,
--- triplets, quintuplets and septuplets, so nothing drifts. A voice's events
+-- triplets, nonuplets and tuplets of 5, 7, 11 and 13, so nothing drifts. A voice's events
 -- fill its measure in order; a voice 1 with no events is a whole bar's rest,
 -- and a voice 2 that is only rests is no voice at all. `v` on a measure is a
 -- token that changes when the measure does, for the caches by measure.
@@ -35,7 +35,7 @@ local model = require("notation.model")
 
 local M = {}
 
-local W = 40320 -- ticks in a whole note
+local W = 5765760 -- ticks in a whole note
 local Q = W / 4 -- in a quarter, a beat
 M.W, M.Q = W, Q
 

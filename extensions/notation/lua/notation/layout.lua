@@ -35,7 +35,7 @@ local function shown(score, length)
   local meter = f.meters[f.count] or { 4, 4 }
   local at = f.count > 0 and f.finish or 0
   if count == f.count then
-    while origin + at < D.from_beats(length) - 1 do
+    while origin + at < D.from_beats(length) - D.Q / 1e4 do
       count = count + 1
       starts[count], lengths[count], meters[count] = at, meter[1] * D.W / meter[2], meter
       at = at + lengths[count]

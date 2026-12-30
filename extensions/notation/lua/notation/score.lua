@@ -108,6 +108,50 @@ local function exact(x)
 end
 M.exact = exact
 
+local WRITTEN = 32 -- places of a written beat: 128th notes
+-- How far from its place a written note may start, in beats: a tuplet of 11
+-- or 13 does not divide the ticks of a score.
+local WRITTEN_SLACK = 1e-3
+
+--- The place of the grid of `1 / parts` of a beat that `x` is on, or nil.
+local function on_grid(x, parts)
+  local place = floor(x * parts + 0.5) / parts
+  return abs(x - place) < WRITTEN_SLACK and place or nil
+end
+
+--- The user's tuplets by the beats of the clip that they reach into.
+local function tuplets_by_beat(tuplets)
+  local out = {}
+  for _, tp in ipairs(tuplets or {}) do
+    if not tp.plain then
+      for beat = floor(tp.start - WRITTEN_SLACK), floor(tp.start + tp.length + WRITTEN_SLACK) do
+        out[beat] = out[beat] or {}
+        table.insert(out[beat], tp)
+      end
+    end
+  end
+  return out
+end
+
+--- The place that notation writes a note of its own at (`own`, the note's
+--- `meta.notation`) that starts or ends at `t`: a place in the user's tuplet
+--- of its voice (then the tuplet is the second value), or on the grid of
+--- 128th notes. Nil for a time that no value of the score gives: the note
+--- was played, or moved since.
+local function written_place(t, own, tuplets)
+  for _, tp in ipairs(tuplets[floor(t)] or {}) do
+    local inside = t >= tp.start - WRITTEN_SLACK and t <= tp.start + tp.length + WRITTEN_SLACK
+    local mine = (not tp.staff or not own.staff or tp.staff == own.staff)
+      and (not tp.voice or tp.voice == (own.voice or 1))
+    if inside and mine then
+      local ratio = tp.normal and tp.n / tp.normal or 1
+      local place = on_grid((t - tp.start) * ratio, WRITTEN)
+      if place then return tp.start + place / ratio, tp end
+    end
+  end
+  return on_grid(t, WRITTEN)
+end
+
 -- Candidate grids for a beat, with their complexity: the number of parts
 -- the beat is divided into; a triplet's (3, 6, and in compound metre the
 -- duplet's and quadruplet's) or another tuplet's, written in the time of
@@ -262,6 +306,21 @@ local function in_run(items, i, b, win)
   return false
 end
 
+local STRUM = { up = 1, down = -1 }
+
+--- The arpeggio sign of the notes `xs` of a chord `c`: where notation said
+--- one for a note of its onset, that of the notes in `xs`, so that one hand
+--- rolls alone; else that of what was played.
+local function arpeggio_of(c, xs)
+  if not c.group.said_strum then return c.arpeggio end
+  for _, x in ipairs(xs) do
+    if STRUM[x.own.strum] then return STRUM[x.own.strum] end
+  end
+end
+
+--- Whether notation wrote the notes `a` and `b` in one voice of one staff.
+local function in_its_voice(a, b) return a.own.staff == b.own.staff and (a.own.voice or 1) == (b.own.voice or 1) end
+
 -- Orders, made once.
 local function by_pitch(a, b) return a.pitch < b.pitch or (a.pitch == b.pitch and a.index < b.index) end
 local function by_first(a, b) return a.first < b.first end
@@ -341,6 +400,7 @@ function M.transcribe(notes, ctx)
   end
 
   -- The notes, with what the user has said about each.
+  local said_tuplets = tuplets_by_beat(ctx.tuplets)
   local items = {}
   for index, n in ipairs(notes) do
     local own = n.meta and type(n.meta.notation) == "table" and n.meta.notation or {}
@@ -353,8 +413,16 @@ function M.transcribe(notes, ctx)
       -- long as notation made it.
       local written = tonumber(own.len) and tonumber(own.sounding) and abs(n.length - own.sounding) < 1e-6 and own.len
         or nil
+      local place, place_end, tuplet
+      if own.letter ~= nil and not own.grace then
+        place, tuplet = written_place(n.start, own, said_tuplets)
+        place_end = place and (written and place + written or written_place(n.start + n.length, own, said_tuplets))
+      end
       items[#items + 1] = {
         index = index,
+        place = place,
+        place_end = place_end,
+        tuplet = tuplet,
         pitch = n.pitch,
         s = n.start,
         e = n.start + n.length,
@@ -385,6 +453,9 @@ function M.transcribe(notes, ctx)
       a.exact = was[i] and (a.own.letter ~= nil or was[i - 1] or was[i + 1]) or false
     end
   end
+  for _, a in ipairs(items) do
+    a.exact = a.exact or a.place_end ~= nil
+  end
 
   -- Grace notes: short, just before a longer note of another pitch, and
   -- let go by the time it sounds.
@@ -400,14 +471,15 @@ function M.transcribe(notes, ctx)
     if forced ~= false and (forced or (set.grace or 0) > 0 and not a.exact and a.len <= gmax and not in_strum) then
       for j = i + 1, #items do
         local b = items[j]
-        if b.s - a.s > (forced and 1 or gmax) then break end
+        if b.s - a.s > (forced and 1 or gmax) or (a.grace_of and b.s > a.grace_of.s + EPS) then break end
         if
           b.s > a.s + EPS
-          and b.pitch ~= a.pitch
+          and (forced or b.pitch ~= a.pitch)
+          and (not a.grace_of or in_its_voice(a, b))
           and (forced or (a.e <= b.s + 0.6 * gmax and b.len > 2 * a.len and not in_run(items, i, b, ms(set.chord))))
         then
           a.grace_of = b
-          break
+          if not forced or in_its_voice(a, b) then break end
         end
       end
     end
@@ -428,7 +500,7 @@ function M.transcribe(notes, ctx)
   for _, x in ipairs(items) do
     if not x.grace_of then
       local joins = false
-      if g and not g.pitches[x.pitch] then
+      if g and not g.pitches[x.pitch] and not (x.place and g.place and abs(x.place - g.place) > EPS) then
         if x.s - g.first <= win + EPS then
           joins = true
         elseif (set.strum or 0) > 0 and x.s - g.last <= gap_s and x.s - g.first <= span_s then
@@ -448,8 +520,17 @@ function M.transcribe(notes, ctx)
         g.items[#g.items + 1] = x
         g.pitches[x.pitch] = true
         g.last, g.last_pitch = x.s, x.pitch
+        g.place, g.tuplet = g.place or x.place, g.tuplet or x.tuplet
       else
-        g = { items = { x }, pitches = { [x.pitch] = true }, first = x.s, last = x.s, last_pitch = x.pitch }
+        g = {
+          items = { x },
+          pitches = { [x.pitch] = true },
+          first = x.s,
+          last = x.s,
+          last_pitch = x.pitch,
+          place = x.place,
+          tuplet = x.tuplet,
+        }
         groups[#groups + 1] = g
       end
       x.group = g
@@ -490,6 +571,7 @@ function M.transcribe(notes, ctx)
       for _, x in ipairs(gr.items) do
         if x.own.strum then strum = x.own.strum end
       end
+      gr.said_strum = strum
       if strum == "up" then
         gr.arpeggio = 1
       elseif strum == "down" then
@@ -511,9 +593,17 @@ function M.transcribe(notes, ctx)
   elseif set.swing == "auto" then
     local onsets = {}
     for _, gr in ipairs(groups) do
-      onsets[#onsets + 1] = gr.first
+      if not gr.tuplet then onsets[#onsets + 1] = gr.first end
     end
     ratio = detect_swing(onsets, beats)
+  end
+  -- A note on the swung place of its beat is written straight, wherever
+  -- notation wrote it.
+  for _, gr in ipairs(groups) do
+    if ratio and gr.place and not gr.tuplet then
+      local b = beat_at(gr.place)
+      if not b.compound and abs((gr.place - b.s) / b.len - ratio) < 0.03 then gr.place = nil end
+    end
   end
 
   -- The user's tuplets, and beats said to be plain: written on their grids.
@@ -533,6 +623,12 @@ function M.transcribe(notes, ctx)
 
   local finest = set.finest or 0.25
 
+  --- Whether a group is written in beat `b` or before it.
+  local function reaches(gr, b, margin, drift_of, bi)
+    if gr.place then return gr.place < b.e - EPS end
+    return gr.first - drift_of(bi, gr.first) < b.e - margin
+  end
+
   --- One pass over the beats: each beat's onsets written on its best grid,
   --- with `drift_of(bi, t)` how far behind the grid the player is at `t`.
   --- `after(bi, res, count)` hears how far off the beat's onsets were.
@@ -544,7 +640,7 @@ function M.transcribe(notes, ctx)
     for bi, b in ipairs(beats) do
       local margin = b.len / 8
       local list = {}
-      while groups[gi] and groups[gi].first - drift_of(bi, groups[gi].first) < b.e - margin do
+      while groups[gi] and reaches(groups[gi], b, margin, drift_of, bi) do
         list[#list + 1] = groups[gi]
         gi = gi + 1
       end
@@ -598,6 +694,10 @@ function M.transcribe(notes, ctx)
           -- How far the player is from the grid.
           local swung_q = b.s + (ratio and not b.compound and k / best_d == 0.5 and ratio or k / best_d) * b.len
           local off = gr.first - swung_q
+          if gr.place then
+            gr.q = math.max(origin, gr.place)
+            off = gr.first - gr.place
+          end
           if abs(off - drift_of(bi, gr.first)) < 0.4 * b.len / math.max(1, best_d / 2) then
             res = res + off - drift_of(bi, gr.first)
             count = count + 1
@@ -780,7 +880,7 @@ function M.transcribe(notes, ctx)
   -- Each note's written release.
   for _, c in ipairs(chords) do
     for _, x in ipairs(c.items) do
-      x.rel = (x.written and c.q + x.written) or (x.exact and x.e) or warp(x.e)
+      x.rel = (x.written and c.q + x.written) or x.place_end or (x.exact and x.e) or warp(x.e)
     end
   end
 
@@ -863,7 +963,7 @@ function M.transcribe(notes, ctx)
       end
       for v, xs in pairs(by_voice) do
         out_chords[#out_chords + 1] =
-          { q = c.q, staff = s, voice = v, items = xs, arpeggio = c.arpeggio, group = c.group }
+          { q = c.q, staff = s, voice = v, items = xs, arpeggio = arpeggio_of(c, xs), group = c.group }
       end
     end
   end
