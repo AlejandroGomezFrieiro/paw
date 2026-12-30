@@ -7,6 +7,7 @@
 ---
 --- Written in Teal (paw/lang.tl): paw compiles it as it loads.
 local signs = require("notation.signs")
+local values = require("notation.sign_value")
 
 local type Sign = signs.Sign
 local type Shown = signs.Shown
@@ -21,6 +22,11 @@ end
 
 local record Event
   kind: string
+  --- The rest of a whole bar, which is in the middle of it.
+  whole: boolean
+  --- The chord is of a lower voice, whose signs go under the staff.
+  under: boolean
+  rest_marks: {string: string}
   start: number
   length: number
   base: number
@@ -71,7 +77,9 @@ end
 --- A sign that `notation.skyline` places: over a chord, or a line of a staff.
 local record Item
   sign: Sign
-  value: string
+  shown: Shown
+  --- Whether a sign over a chord goes under it.
+  below: boolean
   ghost: boolean
   x: number
   x1: number
@@ -86,8 +94,10 @@ local record Found
   at: number
   staff: integer
   sign: Sign
-  value: string
+  shown: Shown
   event: string
+  id: string
+  below: boolean
   order: number
   lift: number
   ghost: boolean
@@ -142,7 +152,7 @@ function M.signature(ev: Event): string
   end
   local out: {string} = {}
   for i, one in ipairs(list) do
-    out[i] = one.sign.name .. "=" .. tostring(one.value) .. "@" .. one.away
+    out[i] = table.concat({one.sign.name, one.value or "", one.second or "", one.away}, "=")
   end
   return table.concat(out, "+")
 end
@@ -283,22 +293,23 @@ end
 function M.collect(m: Measure, sp: number, add: function(Found))
   for staff, evs in ipairs(m.staves) do
     for _, ev in ipairs(evs) do
-      if ev.kind == "note" then
-        for _, one in ipairs(shown(ev)) do
-          if one.sign.page.at == "over" then
-            add(
-              {
-                at = ev.start,
-                staff = staff,
-                sign = one.sign,
-                value = one.value,
-                event = ev.late_of or ev.source and ev.source.id,
-                order = 11 + (one.sign.page.order or 50) / 20,
-                lift = one.away * sp / 2,
-                ghost = m.ghost,
-              }
-            )
-          end
+      for _, one in ipairs(shown(ev)) do
+        local mark = ev.rest_marks and ev.rest_marks[one.sign.name]
+        if one.sign.page.at == "over" then
+          add(
+            {
+              at = ev.start + (ev.whole and ev.length / 2 or 0),
+              staff = staff,
+              sign = one.sign,
+              shown = one,
+              event = not mark and (ev.late_of or ev.source and ev.source.id) or nil,
+              id = mark,
+              below = ev.under,
+              order = 11 + (one.sign.page.order or 50) / 20,
+              lift = one.away * sp / 2,
+              ghost = m.ghost,
+            }
+          )
         end
       end
     end
@@ -313,19 +324,38 @@ end
 --- up, or the name of a sign whose row is gone.
 function M.over(out: Ink, st: Style, item: Item)
   local page, colour = item.sign.page, colour_of(st, item)
+  local second = values.glyph(item.sign.second, item.shown.second)
+  local name = page.glyph
+  if item.below and name and st.font.glyphs[(name:gsub("Above$", "Below"))] then
+    name = name:gsub("Above$", "Below")
+  end
   if page.digits then
     local y = 0.0
-    for digit in (item.value or ""):gmatch("%d") do
-      local name = page.digits .. digit
-      local bb = box(st, name)
-      out:glyph(st, round(item.x - (bb[1] + bb[3]) / 2 * st.sp), round(y + bb[2] * st.sp), name, colour)
+    for digit in (item.shown.value or ""):gmatch("%d") do
+      local number = page.digits .. digit
+      local bb = box(st, number)
+      out:glyph(st, round(item.x - (bb[1] + bb[3]) / 2 * st.sp), round(y + bb[2] * st.sp), number, colour)
       y = y - (bb[4] - bb[2] + 0.25) * st.sp
     end
-  elseif page.glyph then
-    out:glyph(st, round(item.x - width(st, page.glyph) / 2), 0, page.glyph, colour)
+  elseif name then
+    local bb = box(st, name)
+    out:glyph(st, round(item.x - (bb[1] + bb[3]) / 2 * st.sp), 0, name, colour)
+    if second then
+      local small = box(st, second)
+      local size = 0.7
+      local x = item.x - (small[1] + small[3]) / 2 * size * st.sp
+      out:glyph(st, round(x), round(-(bb[4] + 0.2 - small[2] * size) * st.sp), second, colour, size)
+    end
   else
     out:text(round(item.x), -item.words, item.sign.name, colour, item.words, false)
   end
+end
+
+--- The room that a line needs from the head at its start to the one at its end: its
+--- glyph, a stroke, and what ends it.
+function M.least(st: Style, one: Shown): number
+  local page = one.sign.page
+  return width(st, page.glyph) + width(st, page.stop) + 1.2 * st.sp
 end
 
 --- Draw a line of a staff from `item.x` to `item.x1`: its glyph (in brackets
@@ -346,6 +376,12 @@ function M.line(out: Ink, st: Style, item: Item)
       y = -(bb[2] + bb[4]) / 2 * s * size
     end
     x = x + ((bb[3] - bb[1]) * size + 0.3) * s
+    local second = item.starts and values.glyph(item.sign.second, item.shown.second)
+    if second then
+      local small = box(st, second)
+      out:glyph(st, round(x - small[1] * 0.7 * s), 0, second, colour, 0.7)
+      x = x + ((small[3] - small[1]) * 0.7 + 0.3) * s
+    end
   end
   if page.hook and not page.glyph and item.starts then
     out:path({"M", x, y, "L", x, y + (above and 1 or -1) * 0.9 * s}, colour, pen)
@@ -380,21 +416,21 @@ end
 function M.slope(
   out: Ink,
   st: Style,
-  sign: Sign,
+  one: Shown,
   from: {number},
   to: {number},
   words: number,
   text_width: function(string, number): number,
   colour: string
 )
-  local s = st.sp
+  local s, sign = st.sp, one.sign
   local x0, y0, x1, y1 = from[1], from[2], to[1], to[2]
   if sign.page.stroke == "wiggle" then
     out:path(wave(x0, y0, x1, y1, 0.4 * s, 0.2 * s), colour, max(1, 0.13 * s))
   else
     out:path({"M", x0, y0, "L", x1, y1}, colour, max(1, 0.13 * s))
   end
-  local text = sign.page.text
+  local text = sign.page.text and signs.words(one)
   if text and x1 - x0 > text_width(text, words) + s then
     local x = (x0 + x1 - text_width(text, words)) / 2
     out:text(round(x), round(min(y0, y1) - 1.3 * words - 0.2 * s), text, colour, words, false)

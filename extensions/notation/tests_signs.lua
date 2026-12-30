@@ -63,81 +63,121 @@ local function kept(score)
   local function beat(ref) return ref and string.format("%g", midi.at_of(score, frame, ref) / D.Q) or "" end
   D.each(score, function(ev, _, _, _, at)
     for _, shown in ipairs(ev.kind == "chord" and signs.of(ev) or {}) do
-      out[#out + 1] = string.format("%g %s %s", at / D.Q, shown.sign.name, shown.value or "")
+      local second = shown.second and shown.sign.name:find("trill") and " " .. shown.second or ""
+      out[#out + 1] = string.format("%g %s %s", at / D.Q, shown.sign.name, shown.value or "") .. second
     end
   end)
   for _, mark in ipairs(score.marks) do
-    out[#out + 1] = table.concat({ beat(mark.from), mark.kind, mark.value or "", beat(mark.to) }, " ")
+    local set = mark.set or {}
+    local parts = { beat(mark.from), mark.kind, mark.value or "", beat(mark.to) }
+    for _, more in ipairs({ set.value or "", set.second or "", set.frame or "", set.away or "", mark.to_staff or "" }) do
+      if more ~= "" then parts[#parts + 1] = more end
+    end
+    out[#out + 1] = table.concat(parts, " ")
   end
   table.sort(out)
   return table.concat(out, "; ")
 end
 
---- What the engraved page draws: how many of each glyph, text and shape.
+--- The name of each character of the music font.
+local GLYPHS = {}
+for name, char in pairs(paw.api.smufl("Bravura").glyphs) do
+  if not GLYPHS[char] or name < GLYPHS[char] then GLYPHS[char] = name end
+end
+
+--- What the engraved page draws: how many of each glyph, text and path.
 local function page()
   local out = {}
   for _, op in ipairs(paw.canvas.paint("notation", 900, 500, { glyphs = true }).ops) do
-    local what = op[1] .. (op[1] == "g" and op[5] or op[1] == "t" and op[4] or "")
+    local what = op[1] == "g" and (GLYPHS[op[5]] or op[5]) or op[1] == "t" and '"' .. op[4] .. '"' or op[1]
     out[what] = (out[what] or 0) + 1
   end
   return out
 end
 
---- Whether a page draws a thing that another one does not, or more of it.
-local function draws_more(now, before)
+--- The glyphs, texts and paths that a page draws more than another one, by name.
+local function added(now, before)
+  local out = {}
   for what, count in pairs(now) do
-    if count > (before[what] or 0) then return true end
+    local drawn = what ~= "r" and not what:find("played at", 1, true)
+    if drawn and count > (before[what] or 0) then out[#out + 1] = what end
   end
-  return false
+  table.sort(out)
+  return table.concat(out, " ")
 end
 
 --- The popover of each kind of sign.
-local POPOVER = { note = "a", span = "L", dynamic = "d", technique = "p" }
+local POPOVER = { note = "a", dynamic = "d", technique = "p" }
+local function popover(sign) return sign.form == "span" and "L" or POPOVER[sign.owner] or POPOVER[sign.family] end
 
 local WAYS = {}
 for _, way in ipairs({ "notes", "curve", "controller", "tempo", "articulation", "makes", "nothing" }) do
   WAYS[way] = true
 end
 
+--- What each sign is on the page and in the files: its name, its glyph of SMuFL, its
+--- MusicXML and its LilyPond, read against their manuals. A new row has a line there,
+--- and no code writes the file.
+local function expected_signs()
+  local out = {}
+  for line in assert(paw.fs.read("extensions/notation/fixtures/signs.txt")):gmatch("[^\n]+") do
+    out[line:match("^%S+")] = line
+  end
+  return out
+end
+
 test("signs: each row is typed, drawn in cells, undone, and read again from its file", function()
   local view, clip = song()
   local _, signs = T.extension("notation", "notation.signs")
+  local files = require("notation.sign_files")
   local mx, lily = require("notation.musicxml"), require("notation.lilypond")
   local empty, state = {}, api.undo_current()
   for _, ascii in ipairs({ false, true }) do
     paw.opt.ascii = ascii
     empty[ascii] = cells()
   end
-  local bare = page()
+  local bare, expected, rows = page(), expected_signs(), {}
   for _, sign in ipairs(signs.list()) do
     local what = sign.name .. ": "
     for _, word in ipairs(sign.words) do
-      eq((signs.named(word, sign.place)) == sign, true, what .. "`" .. word .. "` is its word only")
+      eq(signs.named(word, sign) == sign, true, what .. "`" .. word .. "` is its word only")
     end
     eq(WAYS[sign.plays.way], true, what .. "a way to play it")
-    keys("<localleader>" .. (POPOVER[sign.place] or POPOVER[sign.family]) .. sign.words[1] .. "<CR>")
+    keys("<localleader>" .. popover(sign) .. sign.words[1] .. "<CR>")
     local score = view.score_of(clip:get())
     local written = kept(score)
     eq(written:find(sign.text or sign.name, 1, true) ~= nil or sign.keep ~= nil, true, what .. "written: " .. written)
+    local shown = signs.with(sign)
     for _, ascii in ipairs({ false, true }) do
       paw.opt.ascii = ascii
-      local form = ascii and (sign.cell.ascii .. (sign.cell.ascii_fill or ""))
-        or sign.cell.sign .. (sign.cell.fill or "")
-      local drawn = signs.filled(form, sign.value and tostring(sign.value.usual))
+      local drawn = signs.cell(shown, ascii) .. (ascii and sign.cell.ascii_fill or sign.cell.fill or "")
       local now = cells(80, sign.octaves == -2 and 40 or 24)
       eq(count_of(now, drawn) > count_of(empty[ascii], drawn), true, what .. "`" .. drawn .. "` in the cells\n" .. now)
     end
-    eq(draws_more(page(), bare), true, what .. "drawn on the page")
     local text = mx.write({ { name = "Lead", score = score } }, {})
     local again = assert(mx.parse(text))
     eq(kept(again.parts[1].score), written, what .. "read again from MusicXML")
     eq(mx.skipped_text(again), nil, what .. "with nothing left out")
-    local _, after = signs.lily(sign, sign.value and tostring(sign.value.usual))
     local source = lily.write({ { name = "Lead", score = score } }, {})
-    eq(source:find(after, 1, true) ~= nil and (after ~= "" or sign.lily.before ~= nil), true, what .. "in LilyPond")
+    local forms = {}
+    for _, stop in ipairs(sign.form == "span" and { false, true } or { false }) do
+      for _, form in ipairs({ files.lily(shown, stop) }) do
+        if form ~= "" then
+          forms[#forms + 1] = form
+          eq(source:find(form:gsub("%s+$", ""), 1, true) ~= nil, true, what .. "`" .. form .. "` in LilyPond\n" .. source)
+        end
+      end
+    end
+    local element = sign.xml and sign.xml.parent .. " " .. files.xml(shown) or "-"
+    if sign.form == "span" then element = element .. " " .. files.xml(shown, nil, true) end
+    local line = table.concat({ sign.name, added(page(), bare), element, table.concat(forms, " ") }, " | ")
+    rows[#rows + 1] = line
     keys("u")
     eq(api.undo_current(), state, what .. "one u undoes it")
     eq(kept(view.score_of(clip:get())), "", what .. "and nothing of it is left")
+  end
+  for _, line in ipairs(rows) do
+    eq(line, expected[line:match("^%S+")], "the page, MusicXML and LilyPond, as fixtures/signs.txt has them")
   end
 end)
 
@@ -221,7 +261,8 @@ test("signs: a sign with no row keeps its name, shows it, and x takes it away", 
   local view, clip = song()
   local signs = require("notation.signs")
   signs.registry:put("growl", {
-    place = "note",
+    form = "point",
+    owner = "note",
     family = "string",
     words = { "growl" },
     says = "growl",

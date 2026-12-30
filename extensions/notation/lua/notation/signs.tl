@@ -3,6 +3,25 @@
 ---
 --- Written in Teal (paw/lang.tl): paw compiles it as it loads.
 local signs = require("notation.sign_table")
+local type values = require("notation.sign_value")
+
+--- The accidental of a trill, for the note that is played with the written one.
+local ACCIDENTAL: values.Value = {
+  kind = "word",
+  what = "accidental",
+  choices = {
+    {word = "flat", also = {"b"}, glyph = "accidentalFlat", sign = "♭", ascii = "b", lily = "\\flat"},
+    {
+      word = "natural", also = {"n", "nat"}, glyph = "accidentalNatural", sign = "♮", ascii = "=", lily = "\\natural"
+    },
+    {word = "sharp", also = {"#"}, glyph = "accidentalSharp", sign = "♯", ascii = "#", lily = "\\sharp"},
+  },
+}
+
+--- How many times as long as written a note with a pause lasts.
+local function hold(usual: number): values.Value
+  return {kind = "number", what = "times as long", least = 1, most = 8, step = 0.25, usual = usual}
+end
 
 -- On a note: how it is attacked and held --------------------------------------------------------
 
@@ -12,7 +31,8 @@ signs.rows(
   {
     {
       name = "staccato",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "articulation",
       words = {"staccato", "stacc", "."},
       says = "staccato, short",
@@ -26,7 +46,8 @@ signs.rows(
     },
     {
       name = "spiccato",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "articulation",
       words = {"spiccato", "spicc", "stroke"},
       says = "spiccato, a short stroke of the bow",
@@ -39,7 +60,8 @@ signs.rows(
     },
     {
       name = "portato",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "articulation",
       words = {"portato", "mezzo staccato"},
       says = "portato, long notes with a small gap",
@@ -52,7 +74,8 @@ signs.rows(
     },
     {
       name = "staccatissimo",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "articulation",
       words = {"staccatissimo", "wedge"},
       says = "staccatissimo, very short",
@@ -65,7 +88,8 @@ signs.rows(
     },
     {
       name = "tenuto",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "articulation",
       words = {"tenuto", "ten", "-"},
       says = "tenuto, held to its full length",
@@ -78,7 +102,8 @@ signs.rows(
     },
     {
       name = "soft_accent",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "articulation",
       words = {"soft accent", "<>"},
       says = "soft accent, a small swell",
@@ -91,7 +116,8 @@ signs.rows(
     },
     {
       name = "accent",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "articulation",
       words = {"accent", ">"},
       says = "accent, louder",
@@ -105,7 +131,8 @@ signs.rows(
     },
     {
       name = "marcato",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "articulation",
       words = {"marcato", "marc", "^"},
       says = "marcato, a strong accent",
@@ -119,7 +146,8 @@ signs.rows(
     },
     {
       name = "unstress",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "articulation",
       words = {"unstress", "unstressed"},
       says = "unstressed, a weak syllable",
@@ -131,7 +159,8 @@ signs.rows(
     },
     {
       name = "stress",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "articulation",
       words = {"stress", "stressed"},
       says = "stressed, a strong syllable",
@@ -146,20 +175,23 @@ signs.rows(
 
     {
       name = "trill",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "ornament",
       words = {"tr", "trill"},
       says = "trill",
       ladder = "ornament",
+      second = ACCIDENTAL,
       page = {at = "over", glyph = "ornamentTrill", order = 20},
-      cell = {sign = "tr", ascii = "tr"},
-      xml = {parent = "ornaments", element = "trill-mark"},
-      lily = {after = "\\trill"},
+      cell = {sign = "tr{2}", ascii = "tr{2}"},
+      xml = {parent = "ornaments", element = "trill-mark", second = "accidental-mark"},
+      lily = {after = "\\trill", after_second = '^\\markup { \\musicglyph "scripts.trill" \\raise #0.6 \\teeny {2} }'},
       plays = {way = "makes"},
     },
     {
       name = "mordent",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "ornament",
       words = {"mordent", "mord"},
       says = "mordent, the note below and back",
@@ -172,7 +204,8 @@ signs.rows(
     },
     {
       name = "prall",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "ornament",
       words = {"prall", "inverted mordent", "short trill"},
       says = "inverted mordent, the note above and back",
@@ -185,7 +218,8 @@ signs.rows(
     },
     {
       name = "turn",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "ornament",
       words = {"turn"},
       says = "turn, the notes above and below",
@@ -198,7 +232,8 @@ signs.rows(
     },
     {
       name = "turn_inverted",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "ornament",
       words = {"inverted turn"},
       says = "inverted turn, the notes below and above",
@@ -211,7 +246,8 @@ signs.rows(
     },
     {
       name = "turn_up",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "ornament",
       words = {"vertical turn"},
       says = "vertical turn",
@@ -223,7 +259,8 @@ signs.rows(
     },
     {
       name = "haydn",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "ornament",
       words = {"haydn"},
       says = "ornament of Haydn, between a turn and a mordent",
@@ -236,12 +273,13 @@ signs.rows(
     },
     {
       name = "tremolo",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "ornament",
       words = {"trem", "tremolo"},
       pattern = "^trem%s*([1-5])$",
       says = "tremolo, with 1 to 5 strokes",
-      value = {least = 1, most = 5, usual = 3},
+      value = {kind = "number", what = "tremolo", least = 1, most = 5, usual = 3},
       page = {
         at = "stem",
         values = {"tremolo1", "tremolo2", "tremolo3", "tremolo4", "tremolo5"},
@@ -257,11 +295,14 @@ signs.rows(
 
     {
       name = "fermata_very_short",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "ornament",
       words = {"fermata very short"},
       says = "a very short pause",
       ladder = "fermata",
+      second = hold(1.25),
+      rest = true,
       page = {at = "over", glyph = "fermataVeryShortAbove", order = 40, late = true},
       cell = {sign = "∧∧", ascii = "AA"},
       xml = {parent = "notations", element = "fermata", text = "double-angled"},
@@ -270,11 +311,14 @@ signs.rows(
     },
     {
       name = "fermata_short",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "ornament",
       words = {"fermata short", "short fermata"},
       says = "a short pause",
       ladder = "fermata",
+      second = hold(1.5),
+      rest = true,
       page = {at = "over", glyph = "fermataShortAbove", order = 40, late = true},
       cell = {sign = "∧", ascii = "A"},
       xml = {parent = "notations", element = "fermata", text = "angled"},
@@ -283,11 +327,14 @@ signs.rows(
     },
     {
       name = "fermata",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "ornament",
       words = {"fermata", "pause"},
       says = "a pause, held",
       ladder = "fermata",
+      second = hold(1.75),
+      rest = true,
       page = {at = "over", glyph = "fermataAbove", order = 40, late = true},
       cell = {sign = "⌒", ascii = "U"},
       xml = {parent = "notations", element = "fermata", text = "", any = true},
@@ -296,11 +343,14 @@ signs.rows(
     },
     {
       name = "fermata_long",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "ornament",
       words = {"fermata long", "long fermata"},
       says = "a long pause",
       ladder = "fermata",
+      second = hold(2.5),
+      rest = true,
       page = {at = "over", glyph = "fermataLongAbove", order = 40, late = true},
       cell = {sign = "⊓", ascii = "M"},
       xml = {parent = "notations", element = "fermata", text = "square"},
@@ -309,11 +359,14 @@ signs.rows(
     },
     {
       name = "fermata_very_long",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "ornament",
       words = {"fermata very long"},
       says = "a very long pause",
       ladder = "fermata",
+      second = hold(3.5),
+      rest = true,
       page = {at = "over", glyph = "fermataVeryLongAbove", order = 40, late = true},
       cell = {sign = "⊓⊓", ascii = "MM"},
       xml = {parent = "notations", element = "fermata", text = "double-square"},
@@ -322,29 +375,33 @@ signs.rows(
     },
     {
       name = "breath",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "breath",
       words = {"breath", "breathe", ","},
       says = "a breath after the note",
       ladder = "breath",
+      rest = true,
       page = {at = "gap", glyph = "breathMarkComma", late = true},
       cell = {sign = ",", ascii = ","},
       xml = {parent = "articulations", element = "breath-mark", text = "comma", any = true},
-      lily = {after = " \\breathe"},
+      lily = {later = "\\breathe"},
       plays = {way = "notes"},
     },
     {
       name = "caesura",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "breath",
       words = {"caesura", "railroad", "//"},
       says = "a caesura, a silence of all after the note",
       ladder = "breath",
+      rest = true,
       page = {at = "gap", glyph = "caesura", late = true},
       cell = {sign = "//", ascii = "//"},
       xml = {parent = "articulations", element = "caesura", text = "normal", any = true},
       lily = {
-        after = " \\once \\override BreathingSign.text = \\markup { \\musicglyph \"scripts.caesura.straight\" } \\breathe",
+        later = "\\once \\override BreathingSign.text = \\markup { \\musicglyph \"scripts.caesura.straight\" } \\breathe",
       },
       plays = {way = "tempo"},
     },
@@ -353,7 +410,8 @@ signs.rows(
 
     {
       name = "down_bow",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "bow",
       words = {"down", "down bow", "n"},
       says = "down bow",
@@ -366,7 +424,8 @@ signs.rows(
     },
     {
       name = "up_bow",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "bow",
       words = {"up", "up bow", "v"},
       says = "up bow",
@@ -379,7 +438,8 @@ signs.rows(
     },
     {
       name = "harmonic",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "string",
       words = {"harm", "harmonic", "o"},
       says = "natural harmonic",
@@ -392,7 +452,8 @@ signs.rows(
     },
     {
       name = "open_string",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "string",
       words = {"open", "open string"},
       says = "open string",
@@ -405,7 +466,8 @@ signs.rows(
     },
     {
       name = "thumb",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "string",
       words = {"thumb"},
       says = "thumb position",
@@ -418,7 +480,8 @@ signs.rows(
     },
     {
       name = "snap",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "string",
       words = {"snap", "bartok"},
       says = "snap pizzicato, the string hits the board",
@@ -430,7 +493,8 @@ signs.rows(
     },
     {
       name = "stopped",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "string",
       words = {"stopped", "+", "left hand pizz"},
       says = "stopped (horn), or left hand pizzicato (strings)",
@@ -442,12 +506,13 @@ signs.rows(
     },
     {
       name = "finger",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "finger",
       words = {"finger"},
       pattern = "^f?%s*([0-5]+)$",
       says = "finger number, one for each note of a chord from the lowest: f3, f135",
-      value = {least = 0, most = 5, usual = 1, digits = true},
+      value = {kind = "number", what = "finger", least = 0, most = 5, usual = 1, digits = true},
       page = {at = "over", digits = "fingering", order = 10},
       cell = {sign = "{}", ascii = "{}"},
       xml = {parent = "technical", element = "fingering", text = "{}"},
@@ -456,12 +521,13 @@ signs.rows(
     },
     {
       name = "string_number",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "finger",
       words = {"string"},
       pattern = "^s%a*%s*([1-9]+)$",
       says = "the string to play on, one for each note of a chord from the lowest: s1, s12",
-      value = {least = 1, most = 9, usual = 1, digits = true},
+      value = {kind = "number", what = "string", least = 1, most = 9, usual = 1, digits = true},
       page = {at = "over", digits = "guitarString", order = 11},
       cell = {sign = "({})", ascii = "({})"},
       xml = {parent = "technical", element = "string", text = "{}"},
@@ -470,7 +536,8 @@ signs.rows(
     },
     {
       name = "double_tongue",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "wind",
       words = {"double tongue", "tk"},
       says = "double tongue",
@@ -482,7 +549,8 @@ signs.rows(
     },
     {
       name = "triple_tongue",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "wind",
       words = {"triple tongue", "ttk"},
       says = "triple tongue",
@@ -494,7 +562,8 @@ signs.rows(
     },
     {
       name = "fall",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "wind",
       words = {"fall", "falloff"},
       says = "fall, the pitch drops at the end",
@@ -502,12 +571,13 @@ signs.rows(
       page = {at = "after", glyph = "brassFallLipShort", late = true},
       cell = {sign = "↘", ascii = "\\"},
       xml = {parent = "articulations", element = "falloff"},
-      lily = {after = "\\bendAfter #-4"},
+      lily = {after = "\\bendAfter #-4 "},
       plays = {way = "articulation", articulation = "fall"},
     },
     {
       name = "doit",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "wind",
       words = {"doit"},
       says = "doit, the pitch rises at the end",
@@ -515,12 +585,13 @@ signs.rows(
       page = {at = "after", glyph = "brassDoitShort", late = true},
       cell = {sign = "↗", ascii = "/"},
       xml = {parent = "articulations", element = "doit"},
-      lily = {after = "\\bendAfter #4"},
+      lily = {after = "\\bendAfter #4 "},
       plays = {way = "articulation", articulation = "doit"},
     },
     {
       name = "scoop",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "wind",
       words = {"scoop"},
       says = "scoop, up into the note",
@@ -532,7 +603,8 @@ signs.rows(
     },
     {
       name = "plop",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "wind",
       words = {"plop"},
       says = "plop, down into the note",
@@ -547,7 +619,8 @@ signs.rows(
 
     {
       name = "arpeggio_down",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "arpeggio",
       words = {"arp down"},
       says = "arpeggio from the highest note down",
@@ -561,7 +634,8 @@ signs.rows(
     },
     {
       name = "arpeggio",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "arpeggio",
       words = {"arp", "arpeggio"},
       says = "arpeggio, from the lowest note up",
@@ -575,7 +649,8 @@ signs.rows(
     },
     {
       name = "arpeggio_up",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "arpeggio",
       words = {"arp up"},
       says = "arpeggio from the lowest note up, with an arrow",
@@ -589,7 +664,8 @@ signs.rows(
     },
     {
       name = "arpeggio_bracket",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "arpeggio",
       words = {"arp bracket", "not arpeggiated"},
       says = "bracket, the notes at once and not one by one",
@@ -603,7 +679,8 @@ signs.rows(
     },
     {
       name = "head_x",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "head",
       words = {"x", "x head"},
       says = "x head, a sound with no clear pitch",
@@ -616,7 +693,8 @@ signs.rows(
     },
     {
       name = "head_diamond",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "head",
       words = {"diamond", "diamond head"},
       says = "diamond head, where a finger touches for a harmonic",
@@ -629,7 +707,8 @@ signs.rows(
     },
     {
       name = "head_slash",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "head",
       words = {"slash", "slash head"},
       says = "slash head, a rhythm with free notes",
@@ -645,7 +724,8 @@ signs.rows(
     },
     {
       name = "head_triangle",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "head",
       words = {"triangle", "triangle head"},
       says = "triangle head, the highest note there is",
@@ -661,7 +741,8 @@ signs.rows(
     },
     {
       name = "head_circle_x",
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "head",
       words = {"circle x", "circled x"},
       says = "x in a circle",
@@ -684,7 +765,8 @@ local function octave_line(name: string, octaves: integer, words: {string}, says
   signs.put(
     name,
     {
-      place = "span",
+      form = "span",
+      owner = "staff",
       family = "octave",
       words = words,
       says = says,
@@ -706,7 +788,7 @@ local function octave_line(name: string, octaves: integer, words: {string}, says
         attributes = string.format('type="%s" size="%s"', up and "down" or "up", size),
         stop = string.format('type="stop" size="%s"', size),
       },
-      lily = {before = "\\ottava #" .. lily .. " ", stop_after = " \\ottava #0"},
+      lily = {before = "\\ottava #" .. lily .. " ", stop_later = "\\ottava #0"},
       plays = {way = "nothing"},
     }
   )
@@ -723,7 +805,8 @@ signs.rows(
   {
     {
       name = "pedal",
-      place = "span",
+      form = "span",
+      owner = "staff",
       family = "pedal",
       words = {"ped", "pedal"},
       says = "sustain pedal, down to the end of the line",
@@ -748,7 +831,8 @@ signs.rows(
     },
     {
       name = "pedal_line",
-      place = "span",
+      form = "span",
+      owner = "staff",
       family = "pedal",
       words = {"ped line", "pedal line"},
       says = "sustain pedal, drawn as a bracket",
@@ -766,7 +850,8 @@ signs.rows(
     },
     {
       name = "pedal_bracket",
-      place = "span",
+      form = "span",
+      owner = "staff",
       family = "pedal",
       words = {"ped bracket", "pedal bracket"},
       says = "sustain pedal, drawn as a bracket with no word",
@@ -784,26 +869,34 @@ signs.rows(
     },
     {
       name = "trill_line",
-      place = "span",
+      form = "span",
+      owner = "staff",
       family = "ornament",
       words = {"tr~", "trill line"},
       says = "trill, with a wave to the end of the line",
       mark = "line",
       page = {at = "line", glyph = "ornamentTrill", stroke = "wiggle", side = "above"},
-      cell = {sign = "tr", ascii = "tr", fill = "~", stop = "~", ascii_fill = "~", ascii_stop = "~"},
+      second = ACCIDENTAL,
+      cell = {sign = "tr{2}", ascii = "tr{2}", fill = "~", stop = "~", ascii_fill = "~", ascii_stop = "~"},
       xml = {
         parent = "ornaments",
         element = "wavy-line",
         attributes = 'type="start"',
         stop = 'type="stop"',
         with = "trill-mark",
+        second = "accidental-mark",
       },
-      lily = {after = "\\startTrillSpan", stop_after = "\\stopTrillSpan"},
+      lily = {
+        after = "\\startTrillSpan",
+        after_second = "^\\markup { \\teeny {2} } \\startTrillSpan",
+        stop_after = "\\stopTrillSpan",
+      },
       plays = {way = "makes"},
     },
     {
       name = "glissando",
-      place = "span",
+      form = "span",
+      owner = "staff",
       family = "glissando",
       words = {"gliss", "glissando"},
       says = "glissando, a wave from note to note",
@@ -823,7 +916,8 @@ signs.rows(
     },
     {
       name = "portamento",
-      place = "span",
+      form = "span",
+      owner = "staff",
       family = "glissando",
       words = {"slide", "port", "portamento"},
       says = "slide, a straight line from note to note",
@@ -842,7 +936,8 @@ signs.rows(
     },
     {
       name = "dim",
-      place = "span",
+      form = "span",
+      owner = "staff",
       family = "hairpin",
       words = {">", "dim", "diminuendo", "decresc"},
       says = "diminuendo to the next dynamic",
@@ -856,7 +951,8 @@ signs.rows(
     },
     {
       name = "cresc",
-      place = "span",
+      form = "span",
+      owner = "staff",
       family = "hairpin",
       words = {"<", "cresc", "crescendo"},
       says = "crescendo to the next dynamic",
@@ -870,7 +966,8 @@ signs.rows(
     },
     {
       name = "slur",
-      place = "span",
+      form = "span",
+      owner = "staff",
       family = "slur",
       words = {"slur", "("},
       says = "slur, the notes joined in one breath or bow",
@@ -887,12 +984,13 @@ signs.rows(
 -- Dynamics ---------------------------------------------------------------------------------------
 
 --- A dynamic: what it does to the notes from here on, or to those at its beat.
-local function dynamic(name: string, says: string, glyph: string, plays: signs.Plays, more?: signs.Xml)
-  local xml = more or {parent = "dynamics", element = name}
+--- With `script`, LilyPond has no word for it.
+local function dynamic(name: string, says: string, glyph: string, plays: signs.Plays, script?: boolean)
   signs.put(
     name,
     {
-      place = "beat",
+      form = "point",
+      owner = "staff",
       family = "dynamic",
       words = {name},
       says = says,
@@ -900,14 +998,14 @@ local function dynamic(name: string, says: string, glyph: string, plays: signs.P
       mark = "dynamic",
       page = {at = "dynamic", glyph = glyph, side = "below"},
       cell = {sign = name, ascii = name},
-      xml = xml,
-      lily = {after = "\\" .. name},
+      xml = {parent = "dynamics", element = name},
+      lily = {after = script and '-#(make-dynamic-script "' .. name .. '")' or "\\" .. name},
       plays = plays,
     }
   )
 end
 
-dynamic("pppppp", "as soft as can be", "dynamicPPPPPP", {way = "notes", level = 6})
+dynamic("pppppp", "as soft as can be", "dynamicPPPPPP", {way = "notes", level = 6}, true)
 dynamic("ppppp", "nearly nothing", "dynamicPPPPP", {way = "notes", level = 10})
 dynamic("pppp", "extremely soft", "dynamicPPPP", {way = "notes", level = 16})
 dynamic("ppp", "very very soft", "dynamicPPP", {way = "notes", level = 25})
@@ -920,23 +1018,26 @@ dynamic("ff", "very loud", "dynamicFF", {way = "notes", level = 112})
 dynamic("fff", "very very loud", "dynamicFFF", {way = "notes", level = 124})
 dynamic("ffff", "extremely loud", "dynamicFFFF", {way = "notes", level = 127})
 dynamic("fffff", "louder still", "dynamicFFFFF", {way = "notes", level = 127})
-dynamic("ffffff", "as loud as can be", "dynamicFFFFFF", {way = "notes", level = 127})
-dynamic("rf", "reinforced", "dynamicRinforzando1", {way = "notes", add = 18})
+dynamic("ffffff", "as loud as can be", "dynamicFFFFFF", {way = "notes", level = 127}, true)
+dynamic("rf", "reinforced", "dynamicRinforzando1", {way = "notes", add = 18}, true)
 dynamic("rfz", "reinforced", "dynamicRinforzando2", {way = "notes", add = 18})
 dynamic("fz", "forced", "dynamicForzando", {way = "notes", add = 24})
 dynamic("sf", "a sudden accent", "dynamicSforzando1", {way = "notes", add = 24})
 dynamic("sfz", "a sudden accent", "dynamicSforzato", {way = "notes", add = 30})
-dynamic("sffz", "a strong sudden accent", "dynamicSforzatoFF", {way = "notes", add = 36})
+dynamic("sffz", "a strong sudden accent", "dynamicSforzatoFF", {way = "notes", add = 36}, true)
 dynamic("fp", "loud, then at once soft", "dynamicFortePiano", {way = "curve", moment = 96, after = "p"})
-dynamic("pf", "soft, then at once loud", "dynamicPF", {way = "curve", moment = 52, after = "f"})
+dynamic("pf", "soft, then at once loud", "dynamicPF", {way = "curve", moment = 52, after = "f"}, true)
 dynamic("sfp", "accent, then at once soft", "dynamicSforzandoPiano", {way = "curve", add = 30, after = "p"})
-dynamic("sfpp", "accent, then at once very soft", "dynamicSforzandoPianissimo", {way = "curve", add = 30, after = "pp"})
-dynamic("sfzp", "accent, then at once soft", "dynamicSforzatoPiano", {way = "curve", add = 30, after = "p"})
+dynamic(
+  "sfpp", "accent, then at once very soft", "dynamicSforzandoPianissimo", {way = "curve", add = 30, after = "pp"}, true
+)
+dynamic("sfzp", "accent, then at once soft", "dynamicSforzatoPiano", {way = "curve", add = 30, after = "p"}, true)
 signs.rows(
   {
     {
       name = "niente",
-      place = "beat",
+      form = "point",
+      owner = "staff",
       family = "dynamic",
       words = {"niente", "n"},
       says = "nothing, silence",
@@ -961,7 +1062,8 @@ local function technique(name: string, text: string, says: string, plays: signs.
   signs.put(
     name,
     {
-      place = "beat",
+      form = "point",
+      owner = "staff",
       family = "technique",
       words = words,
       says = says,

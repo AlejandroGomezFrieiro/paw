@@ -85,14 +85,15 @@ local function octave_lines(score, ids)
       local from, to = frame.index[mk.from.measure], frame.index[mk.to.measure]
       if from and to then
         out[#out + 1] = {
+          sign = sign,
           staff = ids[mk.staff] or 1,
-          from = frame.starts[from] + D.ticks(mk.from.at),
+          at = frame.starts[from] + D.ticks(mk.from.at),
           to = frame.starts[to] + D.ticks(mk.to.at),
-          octaves = sign.octaves,
         }
       end
     end
   end
+  signs.end_octaves(out)
   return out
 end
 
@@ -100,7 +101,7 @@ end
 --- tick, or nil.
 local function octaves_at(lines, staff, tick)
   for _, line in ipairs(lines) do
-    if line.staff == staff and tick >= line.from and tick < line.to then return line.octaves end
+    if line.staff == staff and tick >= line.at and tick < line.to then return line.sign.octaves end
   end
 end
 
@@ -108,8 +109,8 @@ end
 local function octaves_key(lines, from, to)
   local out = {}
   for _, line in ipairs(lines) do
-    if line.from < to and line.to > from then
-      out[#out + 1] = table.concat({ line.staff, line.from, line.to, line.octaves }, ",")
+    if line.at < to and line.to > from then
+      out[#out + 1] = table.concat({ line.staff, line.at, line.to, line.sign.octaves }, ",")
     end
   end
   return table.concat(out, ";")

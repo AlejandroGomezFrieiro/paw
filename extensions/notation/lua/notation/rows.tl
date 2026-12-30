@@ -141,7 +141,7 @@ end
 
 --- The highest and the lowest position that the signs of a chord take.
 local function reach(ev: Event, step: integer): integer, integer
-  local low, high = ev.notes[1].pos, ev.notes[#ev.notes].pos
+  local low, high = sign_cells.extent(ev)
   if not sign_cells.drawn(ev) then
     return low, high
   end
@@ -219,10 +219,13 @@ function M.needs(o: Span): {Staff}
     for s, events in ipairs(m.staves) do
       local staff = out[s]
       for _, ev in ipairs(events) do
-        if ev.kind == "note" and ev.notes and #ev.notes > 0 then
+        local sounds = ev.kind == "note" and ev.notes and #ev.notes > 0
+        if sounds or sign_cells.drawn(ev) then
           local low, high = reach(ev, step)
           staff.low = math.max(staff.low, rows_of(-low, step))
           staff.high = math.max(staff.high, rows_of(high - 8, step))
+        end
+        if sounds then
           if s == #out and (ev.stem or 0) < 0 and (ev.base or 1) < 4 then
             staff.stems = math.max(staff.stems, rows_of(math.min(o.stem - ev.notes[1].pos, -4), step))
           end

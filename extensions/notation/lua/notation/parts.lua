@@ -747,7 +747,7 @@ local function resting(m)
   end
   for _, evs in ipairs(m.staves) do
     for _, ev in ipairs(evs) do
-      if ev.kind ~= "rest" then return false end
+      if ev.kind ~= "rest" or ev.art then return false end
     end
   end
   return true

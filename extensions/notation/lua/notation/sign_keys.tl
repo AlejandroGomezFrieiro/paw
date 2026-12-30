@@ -1,7 +1,7 @@
 --- The sign under the cursor. `]a` and `[a` go to the next and the previous
 --- sign of the staff, and the keys that change a note then change that sign:
---- `+` `-` its value, `}` `{` its distance from the staff, `x` takes it away and
---- `K` describes it. The cursor stays on the note of the sign, and each other
+--- `+` `-` its first value, `}` `{` its second one, or its distance from the staff
+--- when it has no second one, `x` takes it away and `K` describes it. The cursor stays on the note of the sign, and each other
 --- motion returns to the notes.
 ---
 --- It loads after `notation.marks`, which is in Lua.
@@ -10,13 +10,12 @@
 local signs = require("notation.signs")
 
 local type Sign = signs.Sign
+local type Shown = signs.Shown
 local type Kept = signs.Kept
 
 --- A sign of the layout: of a chord, by the id of its event, or a mark.
 local record Entry
-  sign: Sign
-  value: string
-  away: integer
+  shown: Shown
   at: number
   --- Its place among the signs of one beat.
   rank: integer
@@ -39,11 +38,11 @@ end
 
 local record Link
   id: string
-  sign: Sign
-  away: integer
+  shown: Shown
 end
 
 local record Event
+  rest_marks: {string: string}
   kind: string
   start: number
   notes: {Note}
@@ -59,8 +58,7 @@ local record Mark
   value: string
   at: number
   staff: integer
-  sign: Sign
-  away: integer
+  shown: Shown
 end
 
 local record Measure
@@ -80,7 +78,7 @@ end
 local record ScoreMark
   id: string
   value: string
-  away: integer
+  set: signs.Setting
 end
 
 local record Score
@@ -103,6 +101,7 @@ local record View
   sign_here: function(View): Entry
   sign_go: function(View, integer)
   sign_change: function(View, integer)
+  sign_second: function(View, integer)
   sign_move: function(View, integer)
   sign_delete: function(View)
   sign_lines: function(View): {string | {string: string}}
@@ -126,7 +125,7 @@ local function before(a: Entry, b: Entry): boolean
 end
 
 local function same(a: Entry, b: Entry): boolean
-  return a.mark == b.mark and a.event == b.event and (a.mark ~= nil or a.sign.name == b.sign.name)
+  return a.mark == b.mark and a.event == b.event and (a.mark ~= nil or a.shown.sign.name == b.shown.sign.name)
 end
 
 --- The signs of a staff of a layout, in the order that `]a` goes.
@@ -137,9 +136,7 @@ local function entries_of(layout: Layout, staff: integer): {Entry}
       if ev.kind == "note" and ev.source and not ev.notes[1].tied then
         for _, shown in ipairs(signs.of(ev.source as signs.Event)) do
           out[#out + 1] = {
-            sign = shown.sign,
-            value = shown.value,
-            away = shown.away,
+            shown = shown,
             at = ev.start,
             rank = #out,
             step = ev.notes[#ev.notes].step,
@@ -147,13 +144,19 @@ local function entries_of(layout: Layout, staff: integer): {Entry}
           }
         end
       end
+      for _, shown in ipairs(ev.rest_marks and signs.of(ev as signs.Event) or {}) do
+        local mark = ev.rest_marks[shown.sign.name]
+        if mark then
+          out[#out + 1] = {shown = shown, at = ev.start, rank = #out, mark = mark}
+        end
+      end
       for _, link in ipairs(ev.links or {}) do
-        out[#out + 1] = {sign = link.sign, away = link.away or 0, at = ev.start, rank = #out, mark = link.id}
+        out[#out + 1] = {shown = link.shown, at = ev.start, rank = #out, mark = link.id}
       end
     end
     for _, mk in ipairs(m.marks or {}) do
-      if mk.sign and mk.id and (mk.staff == nil or mk.staff == staff) then
-        out[#out + 1] = {sign = mk.sign, value = mk.value, away = mk.away or 0, at = mk.at, rank = #out, mark = mk.id}
+      if mk.shown and mk.id and (mk.staff == nil or mk.staff == staff) then
+        out[#out + 1] = {shown = mk.shown, at = mk.at, rank = #out, mark = mk.id}
       end
     end
   end
@@ -169,7 +172,7 @@ end
 --- Whether the cursor is on a sign of a chord of the layout.
 function view:on_sign(ev: Event, sign: Sign): boolean
   local on = self.sign
-  if not on or not on.event or on.sign.name ~= sign.name then
+  if not on or not on.event or on.shown.sign.name ~= sign.name then
     return false
   end
   return on.event == (ev.late_of or ev.source and ev.source.id)
@@ -191,12 +194,14 @@ function view:sign_here(): Entry
   return self.sign
 end
 
---- The name of a sign with its value, for a message.
-local function name_of(entry: Entry): string
-  if entry.sign.value and entry.value then
-    return entry.sign.words[1] .. " " .. entry.value
+--- The name of a sign with its values, for a message.
+local function name_of(shown: Shown): string
+  local sign = shown.sign
+  local name = sign.value and shown.value and sign.words[1] .. " " .. shown.value or sign.says
+  if sign.second and shown.second then
+    name = name .. ", " .. sign.second.what .. " " .. shown.second
   end
-  return entry.sign.says
+  return name
 end
 
 --- Put the cursor on a sign, and its note under it.
@@ -209,7 +214,7 @@ end
 function view:sign_go(by: integer)
   local on = self:sign_here()
   local list = entries_of(self:layout(), self:cursor_staff())
-  local from: Entry = on or {at = self.beat, rank = -1, sign = nil}
+  local from: Entry = on or {at = self.beat, rank = -1}
   local target: Entry
   local left = math.abs(by)
   for i = by > 0 and 1 or #list, by > 0 and #list or 1, by > 0 and 1 or -1 do
@@ -224,7 +229,7 @@ function view:sign_go(by: integer)
     return
   end
   go(target)
-  paw.notify(name_of(target))
+  paw.notify(name_of(target.shown))
 end
 
 --- Say that the cursor is on no sign.
@@ -237,9 +242,9 @@ local function again(line: string)
   paw.keymap.repeat_as(paw.keymap.parse(":" .. line .. "<CR>"))
 end
 
---- Change the sign under the cursor in the score. `chord` and `mark` get the
---- event or the mark that has it, and `mark` gives false to take the mark away.
-local function rewrite(entry: Entry, chord: function(signs.Event), mark: function(ScoreMark): boolean)
+--- Put a sign in the place of the one under the cursor, or take that one away
+--- with nil.
+local function rewrite(entry: Entry, shown: Shown)
   view:write(
     function(sc: Score): boolean
       if entry.event then
@@ -247,13 +252,20 @@ local function rewrite(entry: Entry, chord: function(signs.Event), mark: functio
         if not ev then
           return false
         end
-        chord(ev)
+        signs.set(ev, entry.shown.sign, false)
+        if shown then
+          signs.write(ev, shown)
+        end
         D.touch(sc, measure)
         return true
       end
       local kept: {ScoreMark} = {}
       for _, mk in ipairs(sc.marks) do
-        if mk.id ~= entry.mark or mark(mk) then
+        if mk.id == entry.mark and shown then
+          mk.value = shown.sign.mark ~= "slur" and (shown.sign.text or shown.sign.name) or nil
+          mk.set = signs.setting(shown)
+        end
+        if mk.id ~= entry.mark or shown then
           kept[#kept + 1] = mk
         end
       end
@@ -263,75 +275,63 @@ local function rewrite(entry: Entry, chord: function(signs.Event), mark: functio
   )
 end
 
---- The value of a sign `by` steps on, or nil and why there is none.
-local function value_on(entry: Entry, by: integer): string, string
-  local values = entry.sign.value
-  local number = math.floor(tonumber(entry.value) or 0)
-  if values.digits and #entry.value > 1 then
-    return nil, "more than one number: type the new ones, as in \\af35"
-  end
-  local new = number + by
-  if new < values.least or new > values.most then
-    return nil, name_of(entry) .. " is the last one"
-  end
-  return tostring(new)
-end
-
---- Change the main value of the sign under the cursor: the next or the previous
---- sign of its ladder, or its number.
-function view:sign_change(by: integer)
-  local entry = self:sign_here()
+--- Change the sign under the cursor as `change` says, and say with `name` what it is
+--- then. `line` is the command that `.` does again.
+local function changed(
+  by: integer, line: string, change: (function(Shown, integer): Shown, string), name: function(Shown): string
+)
+  local entry = view:sign_here()
   if not entry then
     none()
     return
   end
-  again("notation.sign-change " .. by)
-  local sign, value = entry.sign, entry.value
-  if sign.value then
-    local new, why = value_on(entry, by)
-    if not new then
-      paw.notify(why, "warn")
-      return
-    end
-    value = new
-  elseif not sign.ladder then
-    paw.notify(sign.words[1] .. " has no other value: x takes it away", "warn")
+  again(line .. " " .. by)
+  local shown, why = change(entry.shown, by)
+  if not shown then
+    paw.notify(why, "warn")
     return
-  else
-    sign = signs.step(sign, by)
-    if not sign then
-      paw.notify(name_of(entry) .. " is the last of its kind", "warn")
-      return
-    end
   end
-  rewrite(
-    entry,
-    function(ev: signs.Event) signs.set(ev, sign, true, value, entry.away) end,
-    function(mk: ScoreMark): boolean mk.value = sign.text or sign.name; return true end
-  )
-  self.sign = {sign = sign, value = value, event = entry.event, mark = entry.mark}
-  paw.notify(name_of(self:sign_here() or entry))
+  rewrite(entry, shown)
+  view.sign = {shown = shown, event = entry.event, mark = entry.mark}
+  local now = view:sign_here()
+  paw.notify(name(now and now.shown or shown))
+end
+
+--- Change the first value of the sign under the cursor: its number or its word,
+--- else the next or the previous sign of its ladder.
+function view:sign_change(by: integer)
+  changed(by, "notation.sign-change", signs.change, name_of)
+end
+
+--- Move a sign `by` half spaces up from its place.
+local function moved(shown: Shown, by: integer): Shown, string
+  if shown.sign.keep or shown.sign.page.at == "head" then
+    return nil, shown.sign.words[1] .. " stays beside its notes"
+  end
+  local out = signs.with(shown.sign, shown as signs.Setting)
+  out.away = shown.away + by
+  return out, nil
+end
+
+--- A sign and how far it is from its usual place, for a message.
+local function placed(shown: Shown): string
+  return name_of(shown) .. (shown.away == 0 and ": in its usual place" or string.format(": %+d", shown.away))
 end
 
 --- Move the sign under the cursor `by` half spaces up from its place.
 function view:sign_move(by: integer)
+  changed(by, "notation.sign-move", moved, placed)
+end
+
+--- Change the second value of the sign under the cursor, or move the sign when it
+--- has none.
+function view:sign_second(by: integer)
   local entry = self:sign_here()
-  if not entry then
-    none()
-    return
+  if entry and entry.shown.sign.second then
+    changed(by, "notation.sign-second", signs.change_second, name_of)
+  else
+    self:sign_move(by)
   end
-  again("notation.sign-move " .. by)
-  if entry.sign.keep or entry.sign.page.at == "head" then
-    paw.notify(entry.sign.words[1] .. " stays beside its notes", "warn")
-    return
-  end
-  local away = entry.away + by
-  rewrite(
-    entry,
-    function(ev: signs.Event) signs.set(ev, entry.sign, true, entry.value, away) end,
-    function(mk: ScoreMark): boolean mk.away = away ~= 0 and away or nil; return true end
-  )
-  paw.notify(name_of(entry) .. (away == 0 and ": in its usual place" or string.format(": %+d", away)))
 end
 
 --- Take the sign under the cursor away. The cursor is on its note then.
@@ -342,9 +342,9 @@ function view:sign_delete()
     return
   end
   again("notation.sign-delete")
-  rewrite(entry, function(ev: signs.Event) signs.set(ev, entry.sign, false) end, function(): boolean return false end)
+  rewrite(entry, nil)
   self.sign = nil
-  paw.notify(name_of(entry) .. " taken away")
+  paw.notify(name_of(entry.shown) .. " taken away")
 end
 
 --- What `K` shows of the sign under the cursor.
@@ -353,11 +353,12 @@ function view:sign_lines(): {string | {string: string}}
   if not entry then
     return nil
   end
-  local out: {string | {string: string}} = {{text = "Sign  " .. entry.sign.words[1], style = "Title"}}
-  for _, line in ipairs(signs.describe(entry.sign, entry.value, entry.away)) do
+  local out: {string | {string: string}} = {{text = "Sign  " .. entry.shown.sign.words[1], style = "Title"}}
+  for _, line in ipairs(signs.describe(entry.shown)) do
     out[#out + 1] = "  " .. line
   end
-  out[#out + 1] = "  + - change it, } { move it, x takes it away"
+  local second = entry.shown.sign.second
+  out[#out + 1] = "  + - change it, } { " .. (second and "change " .. second.what or "move it") .. ", x takes it away"
   out[#out + 1] = ""
   return out
 end
@@ -385,6 +386,18 @@ view.command(
   }
 )
 view.command(
+  "notation.sign-second",
+  function(ctx: Context)
+    local by = number_of(ctx, ":notation.sign-second 1")
+    if by and not view:readonly() then
+      view:sign_second(by)
+    end
+  end,
+  {
+    desc = "Change the second value of the sign under the cursor, how long a fermata holds or the accidental of a trill, or move a sign that has none: `notation.sign-second 1` (`}`), `-1` (`{`)",
+  }
+)
+view.command(
   "notation.sign-move",
   function(ctx: Context)
     local by = number_of(ctx, ":notation.sign-move 2")
@@ -393,7 +406,7 @@ view.command(
     end
   end,
   {
-    desc = "Move the sign under the cursor up by half spaces: `notation.sign-move 1` (`}`), `-1` (`{`)",
+    desc = "Move the sign under the cursor up by half spaces, also one with a second value: `notation.sign-move 1`, `-1` down",
   }
 )
 view.command(

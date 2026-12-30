@@ -192,6 +192,18 @@ local function room_for_lyrics(layout)
   end
 end
 
+--- Room for the dynamics and the lines of each staff: each dynamic clear of the
+--- next one, and each line as long as its sign and its end.
+local function room_for_marks(layout)
+  local function wide(mk)
+    if mk.kind == "line" then return sign_cells.least(mk.shown) end
+    return 0, api.str_width(mk.value) + (mk.subito and 5 or 0)
+  end
+  for _, m in ipairs(layout.measures) do
+    if #(m.marks or {}) > 0 then model.make_room(m, model.mark_needs(m, wide, 1)) end
+  end
+end
+
 --- What a measure says besides its notes, in cells: clef and key changes
 --- at its start, double and final barlines, chord symbols over the staff.
 --- `inside`: not the system's first measure (whose clef and key the system's
@@ -331,6 +343,7 @@ local function space(layout)
   end
   model.space(layout, { lead = 2, acc = 1, grace = 2, tail = 1, unit = unit, signs = sign_cells.room, head = 3 })
   room_for_lyrics(layout)
+  room_for_marks(layout)
   room_for_changes(layout)
   room_for_header(layout)
   spaced.key, spaced.slots, spaced.widths = key, {}, {}
@@ -881,6 +894,23 @@ function view:render(buf, ctx)
           b.tip = tip
         end
 
+        -- The signs of a chord or a rest whose first column is `x`. Returns the last
+        -- column free on its left.
+        local function draw_signs(ev, x, left, right)
+          return sign_cells.draw(buf, ev, {
+            x = x,
+            right = right,
+            left = left,
+            next = xt(ev.start + ev.length),
+            step = step,
+            above = R.above,
+            below = R.below,
+            style = function(shown)
+              if shown.sign.gone then return "Error" end
+              return ctx.focused and self:on_sign(ev, shown.sign) and "RollCursor" or note_style
+            end,
+          })
+        end
         for ei, ev in ipairs(evs) do
           local ex = xt(ev.start)
           if ev.kind == "rest" and ev.multirest then
@@ -926,6 +956,7 @@ function view:render(buf, ctx)
                 note_style
               )
             end
+            if signs.drawn(ev) then draw_signs(ev, rx, rx - 1, rx + 2) end
           else
             local hollow = (ev.base or 1) >= 2
             -- Heads, ledger lines and accidentals; a second's upper head beside the stem.
@@ -1006,21 +1037,7 @@ function view:render(buf, ctx)
             for _, n in ipairs(ev.notes) do
               if n.acc then left = ex - 2 end
             end
-            if signs.drawn(ev) then
-              left = sign_cells.draw(buf, ev, {
-                x = ex,
-                right = ex + 2 + (ev.dots > 0 and 1 or 0),
-                left = left,
-                next = xt(ev.start + ev.length),
-                step = step,
-                above = R.above,
-                below = R.below,
-                style = function(shown)
-                  if shown.sign.gone then return "Error" end
-                  return ctx.focused and self:on_sign(ev, shown.sign) and "RollCursor" or note_style
-                end,
-              })
-            end
+            if signs.drawn(ev) then left = draw_signs(ev, ex, left, ex + 2 + (ev.dots > 0 and 1 or 0)) end
             if ev.grace then
               for gi = #ev.grace, 1, -1 do
                 local gn = ev.grace[gi]
@@ -1107,9 +1124,13 @@ function view:render(buf, ctx)
             local over = (ev.stem or 1) < 0
             local y = over and R.above(top_pos + 2)
               or R.below(math.min(ev.notes[1].pos, last_ev.notes and last_ev.notes[1].pos or 0) - 2)
-            if link.sign.page.at == "slope" then
+            local across = last_ev.staff ~= ev.staff
+            local there = rows[s + last_ev.staff - ev.staff]
+            if link.shown.sign.page.at == "slope" or across then
               local from, to = ev.notes[#ev.notes].pos, last_ev.notes[#last_ev.notes].pos
-              sign_cells.slope(buf, link.sign, x0, row(from), x1 or sys.width, row(to), style)
+              local y1 = there and there.above(to) or row(from)
+              local shape = link.shown.sign.page.at == "slope" and link.shown or nil
+              sign_cells.slope(buf, shape, x0, row(from), x1 or sys.width, y1, style)
             elseif (x1 or sys.width) > x0 + 1 then
               arc(buf, over and G.tie_over or G.tie_under, x0, (x1 or sys.width), y, style, not x1)
             end
@@ -1183,7 +1204,7 @@ function view:render(buf, ctx)
             or ctx.focused and self:on_mark(mk.id) and "RollCursor"
             or mk.ghost and "ExGhost"
             or note_style
-          buf:text(x0, y, sign_cells.line(mk.sign, x1 - x0 + 1, starts, pi == 1, ends), style)
+          buf:text(x0, y, sign_cells.line(mk.shown, x1 - x0 + 1, starts, pi == 1, ends), style)
         end
       end
       -- A hairpin from an earlier bar runs on through this one.

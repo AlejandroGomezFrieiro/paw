@@ -179,7 +179,7 @@ end
 
 --- The name of the dynamic that a word stands for, or nil.
 local function dynamic_of(word)
-  local sign = signs.named(word, "beat", { dynamic = true })
+  local sign = signs.named(word, signs.DYNAMIC)
   return sign and sign.name
 end
 
@@ -963,11 +963,15 @@ function W.technique(ctx)
   if not need_clip() then return end
   local text = words(ctx)
   local a, b, ranged = span(ctx)
-  local sign = signs.named(text, "beat", { technique = true })
-  if sign then text = sign.text end
-  view:write(
-    function(sc) put_mark(sc, a, "technique", (text ~= "" and text ~= "off") and { value = text } or false) end
-  )
+  local sign, set, why = signs.typed(text, signs.TECHNIQUE)
+  if why then return paw.notify(why, "warn") end
+  local shown = sign and signs.with(sign, set)
+  local fields = text ~= "" and text ~= "off" and { value = text }
+  if shown then
+    text = signs.words(shown)
+    fields = { value = sign.text, set = signs.setting(shown) }
+  end
+  view:write(function(sc) put_mark(sc, a, "technique", fields) end)
   marks.tell({ kind = "technique", text = text, from = a, to = ranged and b or nil, clip = view:clip() })
   paw.notify(text ~= "" and text ~= "off" and text or "no technique here")
 end

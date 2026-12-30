@@ -507,6 +507,25 @@ local function dynamic_glyph(mk)
   local sign = mk.sign or signs.of_mark(mk)
   return sign and sign.page.glyph
 end
+
+--- How far a dynamic goes left and right of the middle of its head, in px, with the
+--- word after it: its letters are centred there, by their optical middle where the
+--- font gives one.
+local function dynamic_reach(st, mk)
+  local name = dynamic_glyph(mk)
+  local left, right
+  if name then
+    local found = glyph(st, name)
+    local bb, optical = found.bbox, found.anchors and found.anchors.opticalCenter
+    local middle = optical and optical[1] or (bb[1] + bb[3]) / 2
+    left, right = (middle - bb[1]) * st.sp, (bb[3] - middle) * st.sp
+  else
+    left = text_width(tostring(mk.value), text_size(st, "dynamic_size"), true) / 2
+    right = left
+  end
+  if mk.subito then right = right + 0.4 * st.sp + text_width("subito", text_size(st, "subito_size"), false) end
+  return left, right
+end
 local CLEF_GLYPH = {
   treble = { "gClef", 2 },
   treble8 = { "gClef8vb", 2 },
@@ -861,6 +880,13 @@ local function spaced(m, st, spread, before, shown)
     unit = function(d) return s * spread * (1.15 + 1.6 * sqrt(d / 0.25)) end,
     room = function(ev) return room(st, ev, columns and columns[ev], shown[ev]) end,
   })
+  if #(m.marks or {}) > 0 then
+    local function wide(mk)
+      if mk.kind == "line" then return sign_page.least(st, mk.shown) end
+      return dynamic_reach(st, mk)
+    end
+    model.make_room(p, model.mark_needs(p, wide, 0.6 * s))
+  end
   -- A multi-measure rest is as wide as a bar of a few notes, whatever it counts.
   if m.multirest then p.width = max(p.width, 9 * s) end
   return p
@@ -1656,12 +1682,12 @@ skyline.kind("dyn", {
     local s = st.sp
     local name = dynamic_glyph(item)
     local colour = item.sign and item.sign.gone and st.problem or item.ghost and st.accent or st.ink
-    local x = round(item.x - gwidth(st, "noteheadBlack") / 2)
+    local x = round(item.x - dynamic_reach(st, item))
     if name then
-      out:glyph(st, x, 0, name, colour)
+      out:glyph(st, round(x - glyph(st, name).bbox[1] * s), 0, name, colour)
       x = x + round(gwidth(st, name))
     else
-      out:text(round(item.x), round(-1.3 * s), item.value, colour, text_size(st, "dynamic_size"), true)
+      out:text(x, round(-1.3 * s), item.value, colour, text_size(st, "dynamic_size"), true)
       x = x + round(text_width(item.value, text_size(st, "dynamic_size"), true))
     end
     if item.subito then
@@ -1845,7 +1871,7 @@ end
 
 -- The signs over their chords, and the lines of a staff.
 skyline.kind("sign", {
-  side = "above",
+  side = function(item) return item.below and "below" or "above" end,
   pad = 0.4,
   collect = sign_page.collect,
   ink = function(out, st, item)
@@ -1973,8 +1999,15 @@ local function spanners(layout)
     for k, evs in ipairs(m.staves) do
       for _, ev in ipairs(evs) do
         for _, link in ipairs(ev.links or {}) do
-          slurs[#slurs + 1] =
-            { a = ev, b = link.to, staff = k, sign = link.sign, grace = link.grace, id = link.id, away = link.away }
+          slurs[#slurs + 1] = {
+            a = ev,
+            b = link.to,
+            staff = k,
+            to_staff = k + (link.to.staff or k) - (ev.staff or k),
+            shown = link.shown,
+            grace = link.grace,
+            id = link.id,
+          }
         end
       end
     end
@@ -1996,7 +2029,7 @@ local function spanners(layout)
       niente = hp.niente,
       ghost = hp.ghost,
       id = hp.id,
-      away = hp.away,
+      shown = hp.shown,
     }
   end
   return slurs, hairpins
@@ -2076,6 +2109,53 @@ local function fit_slur(st, sky, x0, y0, x1, y1, d)
   return y0 + d * (lift0 + more), y1 + d * (lift1 + more), bow
 end
 
+--- Where a line between two chords goes on a system: the head at its start and the
+--- one at its end, each `{ x, staff, pos }`. A part that goes on in another
+--- system runs to the edge at the height of its head. Nil when it has no part here.
+local function between_heads(st, sys, sl, where)
+  local s = st.sp
+  local function head_of(ev, right, staff)
+    local placed = where[ev.measure]
+    if not placed then return nil end
+    local half = gwidth(st, HEAD_GLYPH(ev.base)) / 2 + 0.25 * s
+    local x = placed.x + model.x_of(placed.p, ev.start) + shift_of(placed.p, ev)
+    local first = ev.notes[#ev.notes]
+    if right then return { x = x + half + dots_width(st, ev), staff = staff, pos = first.pos } end
+    local sign = first.acc and gwidth(st, ACC_GLYPH[first.acc]) + 0.2 * s or 0
+    return { x = x - half - sign, staff = staff, pos = first.pos }
+  end
+  local from, to = head_of(sl.a, true, sl.staff), head_of(sl.b, false, sl.to_staff)
+  if not from and not to then return nil end
+  from = from or { x = sys.signs + 0.5 * s, staff = to.staff, pos = to.pos }
+  to = to or { x = sys.width - 0.3 * s, staff = from.staff, pos = from.pos }
+  if to.x - from.x < 0.6 * s then return nil end
+  return from, to
+end
+
+--- Keep a slur or a slide to another staff: the staves have no places yet, so
+--- `E.system_ink` draws it.
+local function place_crossing(st, sys, sl, where)
+  local from, to = between_heads(st, sys, sl, where)
+  if from then
+    sys.marks[#sys.marks + 1] =
+      { kind = "crossing", ink = ink(), staff = sl.staff, dy = 0, id = sl.id, from = from, to = to, shown = sl.shown }
+  end
+end
+
+--- Draw a slur or a slide to another staff, in the frame of the staff that it
+--- starts on.
+local function crossing_ink(st, sys, item)
+  local s, out = st.sp, ink()
+  local function y_of(one) return sys.staff_top[one.staff] - sys.staff_top[item.staff] + staff_y(st, one.pos) end
+  local x0, y0, x1, y1 = item.from.x, y_of(item.from), item.to.x, y_of(item.to)
+  if item.shown.sign.page.at == "slope" then
+    sign_page.slope(out, st, item.shown, { x0, y0 }, { x1, y1 }, text_size(st, "technique_size"), text_width, st.ink)
+  else
+    arc(out, x0, y0, x1, y1, min(2 * s, 0.6 * s + (x1 - x0) * 0.08), -1, st.slur_end, st.slur_mid, st.ink, 1 / 3)
+  end
+  item.ink = out
+end
+
 --- Place a slur's part on a system, against the skyline of its staff,
 --- and add it there. A slur that starts on a system before begins after
 --- the clef and key; one that ends on a system after runs to the end.
@@ -2090,6 +2170,11 @@ local function place_slur(st, layout, sys, sl, where)
     if at then return placed.x + at.x, at.y + d * 0.6 * s end
     local hw = gwidth(st, HEAD_GLYPH(ev.base))
     local cx = round(placed.x + model.x_of(placed.p, ev.start) - hw / 2) + hw / 2 + shift_of(placed.p, ev)
+    -- From a grace note it goes to the head, beside a stem that goes down.
+    if sl.grace then
+      local beside = (ev.stem or 0) < 0 and 0.15 * s or 0
+      return cx - beside, staff_y(st, ev.notes[1].pos) + d * 0.75 * s
+    end
     local top, bottom = sky:over(cx - hw / 2, cx + hw / 2, true)
     return cx, d < 0 and top - 0.35 * s or bottom + 0.35 * s
   end
@@ -2120,31 +2205,13 @@ local function place_slur(st, layout, sys, sl, where)
   }
 end
 
---- Draw a line between the heads of two chords on a system: a part of it that
---- goes on in another system runs to the edge at the height of its head.
+--- Draw a line between the heads of two chords on a system.
 local function place_slope(st, sys, sl, where)
-  local s = st.sp
-  local function head_of(ev, right)
-    local placed = where[ev.measure]
-    if not placed then return nil end
-    local half = gwidth(st, HEAD_GLYPH(ev.base)) / 2 + 0.25 * s
-    local x = placed.x + model.x_of(placed.p, ev.start) + shift_of(placed.p, ev)
-    local first = ev.notes[#ev.notes]
-    if right then return x + half + dots_width(st, ev), staff_y(st, first.pos) end
-    return x - half - (first.acc and gwidth(st, ACC_GLYPH[first.acc]) + 0.2 * s or 0), staff_y(st, first.pos)
-  end
-  local x0, y0 = head_of(sl.a, true)
-  local x1, y1 = head_of(sl.b, false)
-  if not x0 and not x1 then return end
-  if not x0 then
-    x0, y0 = sys.signs + 0.5 * s, y1
-  elseif not x1 then
-    x1, y1 = sys.width - 0.3 * s, y0
-  end
-  if x1 - x0 < 0.6 * s then return end
+  local from, to = between_heads(st, sys, sl, where)
+  if not from then return end
   local out = ink()
-  local size = text_size(st, "technique_size")
-  sign_page.slope(out, st, sl.sign, { x0, y0 }, { x1, y1 }, size, text_width, st.ink)
+  local a, b = { from.x, staff_y(st, from.pos) }, { to.x, staff_y(st, to.pos) }
+  sign_page.slope(out, st, sl.shown, a, b, text_size(st, "technique_size"), text_width, st.ink)
   sys.skies[sl.staff]:shape(out.shape)
   sys.marks[#sys.marks + 1] = { kind = "line", ink = out, staff = sl.staff, dy = 0, id = sl.id }
 end
@@ -2221,7 +2288,9 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
     return a.a.start < b.a.start
   end)
   for _, sl in ipairs(here) do
-    if sl.sign and sl.sign.page.at == "slope" then
+    if sl.to_staff ~= sl.staff then
+      place_crossing(st, sys, sl, where)
+    elseif sl.shown.sign.page.at == "slope" then
       place_slope(st, sys, sl, where)
     else
       place_slur(st, layout, sys, sl, where)
@@ -2232,7 +2301,7 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
   local function add(item)
     local spec = skyline.kinds[item.kind]
     if not spec then return end
-    item.lift = item.lift or (item.away or 0) * s / 2
+    item.lift = item.lift or (item.shown and item.shown.away or 0) * s / 2
     item.staff = item.staff or (spec.staff == "last" and staves) or spec.staff or 1
     item.x = item.x or (item.at and x_on(st, sys, item.at))
     if not item.x or not sys.skies[item.staff] then return end
@@ -2277,24 +2346,22 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
         starts = starts,
         ends = ends,
         sign = mk.sign,
+        shown = mk.shown,
         staff = mk.staff,
         ghost = mk.ghost,
         id = mk.id,
-        away = mk.away,
       })
     end
   end
   -- Hairpins over the system, those begun on a system before too; clear
   -- of a dynamic at either end.
-  local dyn_w = gwidth(st, "dynamicForte")
   for _, hp in ipairs(hairpins) do
     if hp.to and hp.to > from + EPS and hp.at < to - EPS then
       local x = hp.at >= from - EPS and x_on(st, sys, hp.at) or (sys.signs + 0.5 * s)
       local x1 = hp.to <= to + EPS and x_on(st, sys, hp.to, true) or (sys.width - 0.6 * s)
       for _, dyn in ipairs(dynamics) do
-        local dl = dyn.x - gwidth(st, "noteheadBlack") / 2
-        local name = dynamic_glyph(dyn)
-        local dr = dl + (name and gwidth(st, name) or dyn_w)
+        local dl, dr = dynamic_reach(st, dyn)
+        dl, dr = dyn.x - dl, dyn.x + dr
         if abs(dyn.at - hp.at) < EPS then x = max(x, dr + 0.4 * s) end
         if abs(dyn.at - hp.to) < EPS then x1 = min(x1, dl - 0.4 * s) end
       end
@@ -2309,7 +2376,7 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
           niente = hp.niente,
           ghost = hp.ghost,
           id = hp.id,
-          away = hp.away,
+          shown = hp.shown,
         })
       end
     end
@@ -2849,6 +2916,7 @@ function E.system_ink(st, layout, sys, eng)
   end
   -- What was placed against the skylines, each where its staff is.
   for _, item in ipairs(sys.marks or {}) do
+    if item.kind == "crossing" then crossing_ink(st, sys, item) end
     offset(item.ink, item.kind == "number" and out or spans, sys.staff_top[item.staff] - sy + item.dy)
   end
   return out, spans

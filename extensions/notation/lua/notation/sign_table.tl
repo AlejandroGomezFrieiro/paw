@@ -1,33 +1,53 @@
 --- The table of the signs of a score. A sign is one row
---- (`notation.signs`): its words, its place, its form on the page and
+--- (`notation.signs`): its words, its form, what has it, its look on the page and
 --- in cells, its MusicXML and LilyPond, and what it plays. The commands,
 --- the popovers, the page, the cells, the import and the export read the
 --- rows, so a new sign is a new row, and no other file names one.
+--- `notation.sign_value` tells of the values of a sign, and
+--- `notation.sign_files` of the files.
 ---
---- A sign is kept in one of these places:
+--- Where a sign is kept comes from its owner:
 ---
----   note    a key of `event.art` of its chord. Its value is true, a text (a
----           finger) or a number (the strokes of a tremolo), or a table
----           `{ value, away }` when the sign is moved from its place.
----   beat    a mark of a staff `{ kind, value, from, staff }`
----   span    a mark of a staff `{ kind, value, from, to, staff }`
----   bar     a sign at a barline, which all staves share
----   staff   a sign of a whole staff
+---   note    a key of `event.art` of its chord: true, its value, or a
+---           `Setting` (a second value, a distance, the frame of a text)
+---   staff   a mark of the score `{ kind, value, from, to?, staff?, to_staff?,
+---           set? }`: `value` the name, `set` a `Setting`, `to` for a span,
+---           `to_staff` where it ends on another staff
+---   song    a mark of the song (`paw.marks`), kept once for all parts, of the
+---           kind `score.<name>` with `meta.notation = { value, second, frame,
+---           length }`: `length` in beats for a span. The song moves its marks
+---           with its sections, so the end has no place of its own.
+---
+--- A sign of a note that a rest can have too (`rest`) is there a mark of the
+--- staff of the kind `sign`.
 ---
 --- The table is a registry of paw, so an extension adds rows with
 --- `signs.registry:put(name, row)`. A row that goes leaves the data of its
 --- signs: `unknown` gives the row that stands in for it.
 ---
 --- Written in Teal (paw/lang.tl): paw compiles it as it loads.
+local values = require("notation.sign_value")
 local type Registry = require("paw.registry")
 
---- Where a sign belongs.
-local enum Place
-  "note"
-  "beat"
+--- Whether a sign is at one place or goes from one place to another.
+local enum Form
+  "point"
   "span"
-  "bar"
+end
+
+--- What has a sign: a chord, the staves of a part, or the song, whose signs are
+--- drawn on all staves.
+local enum Owner
+  "note"
   "staff"
+  "song"
+end
+
+--- The rows that a popover or a command takes.
+local record Scope
+  form: Form
+  owner: Owner
+  families: {string: boolean}
 end
 
 --- Where the page and the cells draw a sign: on the free side of a head,
@@ -89,7 +109,8 @@ local record Page
   digits: string
   --- The glyph of each value, for a sign whose value is a number.
   values: {string}
-  --- The words at the start of a line, or of a sign of words.
+  --- The words at the start of a line, or of a sign of words. `{}` stands for
+  --- the value.
   text: string
   stroke: Stroke
   --- A line ends with a hook to its staff.
@@ -107,7 +128,8 @@ local record Page
   bracket: boolean
 end
 
---- The form of a sign in cells, and with `ascii`. `{}` stands for its value.
+--- The form of a sign in cells, and with `ascii`. `{}` stands for its value and
+--- `{2}` for its second one.
 local record Cell
   sign: string
   ascii: string
@@ -123,19 +145,22 @@ local record Cell
   ascii_stop: string
 end
 
---- The MusicXML of a sign.
+--- The MusicXML of a sign. In the attributes and in the text, `{}` stands for
+--- the value and `{2}` for the second one.
 local record Xml
   --- The element that holds it: `articulations`, `technical`, `ornaments`,
   --- `notations`, `note` or `dynamics` for a sign on a note or a beat,
-  --- and `direction` for a line of a staff.
+  --- `direction` for a line or a text of a staff, and `barline`.
   parent: string
   element: string
   --- Its attributes as text, those of the start for a line.
   attributes: string
   --- The attributes of the end of a line.
   stop: string
-  --- What the element holds. `{}` stands for the value.
+  --- What the element holds.
   text: string
+  --- The element after this one that holds the second value.
+  second: string
   --- Other elements that are read as this sign with nothing lost, and those
   --- that it is only the nearest sign to.
   also: {string}
@@ -148,12 +173,20 @@ local record Xml
 end
 
 --- The LilyPond of a sign: what is before and after its note, and for a line
---- before and after the note of its end. `{}` stands for the value.
+--- before and after the note of its end. `{}` stands for the value and `{2}`
+--- for the second one.
 local record Lily
   before: string
   after: string
+  --- What takes the place of `after` when the sign has a second value.
+  after_second: string
+  --- What comes after the note and all that is on it: LilyPond has it as an
+  --- event of its own.
+  later: string
   stop_before: string
   stop_after: string
+  --- What comes after the last note of a line and all that is on it.
+  stop_later: string
   values: {string}
 end
 
@@ -181,17 +214,6 @@ local record Plays
   articulation: string
 end
 
---- The values that a sign can have.
-local record Value
-  --- A number from `least` to `most`.
-  least: integer
-  most: integer
-  --- The value when none is typed.
-  usual: integer
-  --- The value is a text of digits, one for each note.
-  digits: boolean
-end
-
 --- A dynamic of one moment (`Plays`).
 local record Moment
   add: integer
@@ -209,12 +231,14 @@ end
 local record Sign
   --- The key of the row.
   name: string
-  place: Place
+  form: Form
+  owner: Owner
   --- The filter of a popover that lists it.
   family: string
   --- What a person types, the usual word first.
   words: {string}
-  --- What a person types with a value: a pattern with one capture.
+  --- What a person types with a value, beside a word and the value (`trem 2`): a
+  --- pattern with one capture.
   pattern: string
   --- What the completion and `K` say.
   says: string
@@ -222,7 +246,13 @@ local record Sign
   ladder: string
   --- A key of the view that writes the sign at once.
   key: string
-  value: Value
+  --- The first value: `+` `-` change it, or go along the ladder when there is
+  --- none.
+  value: values.Value
+  --- The second value: `}` `{` change it. Without one they move the sign.
+  second: values.Value
+  --- A rest can have the sign.
+  rest: boolean
   keep: Keep
   --- The kind of the mark, and its value when it is not the name.
   mark: string
@@ -240,19 +270,15 @@ local record Sign
   gone: boolean
 end
 
---- The value of a sign that is moved from its usual place.
-local record Moved
-  value: boolean | string | number
-  away: integer
-end
-
 --- A value of `event.art`.
-local type Kept = boolean | string | number | Moved
+local type Kept = boolean | string | number | values.Setting
 
---- A sign that a chord shows.
+--- A sign that the score has, with its values as text.
 local record Shown
   sign: Sign
   value: string
+  second: string
+  frame: values.Frame
   away: integer
 end
 
@@ -271,18 +297,12 @@ end
 local record Mark
   kind: string
   value: string
+  set: values.Setting
 end
 
 local record Candidate
   text: string
   desc: string
-end
-
---- An element of a MusicXML file.
-local record Element
-  name: string
-  text: string
-  attr: {string: string}
 end
 
 local record S
@@ -293,9 +313,18 @@ local record S
   type Plays = Plays
   type Xml = Xml
   type Kept = Kept
-  type Place = Place
+  type Scope = Scope
+  type Setting = values.Setting
+  type Frame = values.Frame
   type Candidate = Candidate
   registry: Registry.Registry<Sign>
+  --- The signs of a note, the lines of a staff, and those with a popover of
+  --- their own.
+  NOTE: Scope
+  LINE: Scope
+  DYNAMIC: Scope
+  TECHNIQUE: Scope
+  ORNAMENT: Scope
   --- The kinds of mark that hold signs.
   KINDS: {string: boolean}
   --- The sign of a detached note that no mark was written for.
@@ -308,7 +337,12 @@ local record S
 end
 
 S.levels, S.moments, S.pushes = {}, {}, {}
-S.KINDS = {dynamic = true, hairpin = true, slur = true, technique = true, line = true}
+S.KINDS = {dynamic = true, hairpin = true, slur = true, technique = true, line = true, sign = true}
+S.NOTE = {form = "point", owner = "note"}
+S.LINE = {form = "span", owner = "staff"}
+S.DYNAMIC = {form = "point", owner = "staff", families = {dynamic = true}}
+S.TECHNIQUE = {form = "point", owner = "staff", families = {technique = true}}
+S.ORNAMENT = {form = "point", owner = "note", families = {ornament = true, breath = true}}
 
 --- What is made from the rows, and thrown away when a row changes.
 local record Index
@@ -362,6 +396,16 @@ local function mark_key(kind: string, value: string): string
   return kind .. ":" .. value
 end
 
+--- The key of a word in the index: a word has one sign for each form and owner.
+local function word_key(form: Form, owner: Owner, word: string): string
+  return form .. ":" .. owner .. ":" .. word
+end
+
+--- A word with no dot at its end, so that `pizz` is `pizz.`.
+local function undotted(word: string): string
+  return #word > 1 and word:gsub("%.$", "") or word
+end
+
 local function build(): Index
   local out: Index = {list = {}, word = {}, mark = {}, element = {}, ladder = {}, kept = {}, elements = {}}
   for name, sign in pairs(S.registry:entries()) do
@@ -375,7 +419,7 @@ local function build(): Index
   table.sort(out.list, by_serial)
   for _, sign in ipairs(out.list) do
     for _, word in ipairs(sign.words) do
-      local key = mark_key(sign.place, word:lower())
+      local key = word_key(sign.form, sign.owner, word:lower())
       out.word[key] = out.word[key] or sign
     end
     if sign.mark then
@@ -405,6 +449,15 @@ local function build(): Index
       if sign.xml.with then
         out.elements[sign.xml.with] = true
       end
+      if sign.xml.second then
+        out.elements[sign.xml.second] = true
+      end
+    end
+  end
+  for _, sign in ipairs(out.list) do
+    for _, word in ipairs(sign.words) do
+      local key = word_key(sign.form, sign.owner, undotted(word:lower()))
+      out.word[key] = out.word[key] or sign
     end
   end
   return out
@@ -421,7 +474,8 @@ function S.unknown(name: string): Sign
     or {
       name = name,
       gone = true,
-      place = "note",
+      form = "point",
+      owner = "note",
       family = "gone",
       words = {name},
       says = "a sign with no row: the extension that adds it is not loaded",
@@ -438,16 +492,32 @@ function S.get(name: string): Sign
   return S.registry:get(name)
 end
 
---- Every row, in the order of the table: of the places and the families
---- given, or all.
-function S.list(places?: {Place: boolean}, families?: {string: boolean}): {Sign}
+local function inside(scope: Scope, sign: Sign): boolean
+  return not scope
+    or sign.form == scope.form
+      and sign.owner == scope.owner
+      and (not scope.families or scope.families[sign.family] == true)
+end
+
+--- Every row, in the order of the table: those of a scope, or all.
+function S.list(scope?: Scope): {Sign}
   local out: {Sign} = {}
   for _, sign in ipairs(rows().list) do
-    if (not places or places[sign.place]) and (not families or families[sign.family]) then
+    if inside(scope, sign) then
       out[#out + 1] = sign
     end
   end
   return out
+end
+
+--- The rows that have an element of MusicXML under a parent.
+function S.with_element(parent: string, element: string): {Sign}
+  return rows().element[mark_key(parent, element)] or {}
+end
+
+--- Whether a row has an element of MusicXML.
+function S.reads(name: string): boolean
+  return rows().elements[name] == true
 end
 
 --- The rows that have a key of the view, in the order of the table.
@@ -461,28 +531,107 @@ function S.with_key(): {Sign}
   return out
 end
 
---- The value that a sign has when none is typed, as text, or nil.
-local function usual(sign: Sign): string
-  return sign.value and sign.value.usual and tostring(sign.value.usual) or nil
+--- The row that has a word, or nil.
+local function by_word(text: string, scope: Scope): Sign
+  local known = rows().word
+  local sign = known[word_key(scope.form, scope.owner, text)]
+    or known[word_key(scope.form, scope.owner, undotted(text))]
+  return sign and inside(scope, sign) and sign or nil
 end
 
---- The row that a person typed, and its value as text, or nil. `families`
---- keeps the search to the filter of a popover.
-function S.named(typed: string, place: Place, families?: {string: boolean}): Sign, string
-  local text = typed:lower()
-  local sign = rows().word[mark_key(place, text)]
-  if sign and (not families or families[sign.family]) then
-    return sign, usual(sign)
+--- Read the values that come after the word of a sign, or nil and what they can be.
+local function values_of(sign: Sign, text: string): values.Setting, string
+  local first, second = sign.value, sign.second
+  if first then
+    local value, frame = values.parse(first, text)
+    if value then
+      return {value = value, frame = frame}, nil
+    end
+  end
+  if second then
+    local before, last = text:match("^(.-)%s*(%S+)$")
+    local out: values.Setting = {value = values.usual(first)}
+    if first and before ~= "" then
+      out.value, out.frame = values.parse(first, before)
+    end
+    out.second = (values.parse(second, first and last or text))
+    if out.second and (out.value or not first) then
+      return out, nil
+    end
+  end
+  return nil, sign.words[1] .. " takes " .. values.range(first or second)
+end
+
+--- The sign that a person typed, with its values: a word (`trill`), a word and its
+--- values (`trill flat`, `fermata 2`), or a short form (`f3`). Else nil, and why when
+--- the word is known.
+function S.typed(typed: string, scope: Scope): Sign, values.Setting, string
+  local text = typed:match("^%s*(.-)%s*$")
+  local lower = text:lower()
+  local sign = by_word(lower, scope)
+  if sign then
+    return sign, {value = values.usual(sign.value)}, nil
   end
   for _, row in ipairs(rows().list) do
-    if row.place == place and row.pattern and (not families or families[row.family]) then
-      local value = text:match(row.pattern)
-      if value then
-        return row, value
+    local value = row.pattern and inside(scope, row) and lower:match(row.pattern)
+    if value then
+      return row, {value = value}, nil
+    end
+  end
+  local at = #lower
+  while at > 1 do
+    at = at - 1
+    local row = lower:sub(at + 1, at + 1) == " " and by_word(lower:sub(1, at), scope)
+    if row and (row.value or row.second) then
+      local set, why = values_of(row, text:sub(at + 2):match("^%s*(.-)$"))
+      return set and row or nil, set, why
+    end
+  end
+  return nil, nil, nil
+end
+
+--- The row of a word that a person typed, or nil.
+function S.named(typed: string, scope: Scope): Sign
+  return (S.typed(typed, scope))
+end
+
+--- How many letters apart two words are: one for each letter that is
+--- missing, added, changed, or in the place of its neighbour.
+local function distance(a: string, b: string): integer
+  local rows_of: {{integer}} = {}
+  for i = 0, #a do
+    rows_of[i] = {[0] = i}
+    for j = 1, #b do
+      if i == 0 then
+        rows_of[i][j] = j
+      else
+        local cost = a:sub(i, i) == b:sub(j, j) and 0 or 1
+        local best = math.min(rows_of[i - 1][j] + 1, rows_of[i][j - 1] + 1, rows_of[i - 1][j - 1] + cost)
+        if i > 1 and j > 1 and a:sub(i, i) == b:sub(j - 1, j - 1) and a:sub(i - 1, i - 1) == b:sub(j, j) then
+          best = math.min(best, rows_of[i - 2][j - 2] + 1)
+        end
+        rows_of[i][j] = best
       end
     end
   end
-  return nil, nil
+  return rows_of[#a][#b]
+end
+
+--- The word of a sign that is nearest to one that no sign has, or nil when none is
+--- near: one letter in three can be wrong.
+function S.nearest(typed: string, scope: Scope): string
+  local lower = typed:lower()
+  local best: string = nil
+  local least = math.floor(#lower / 3) + 1
+  for _, sign in ipairs(S.list(scope)) do
+    for _, word in ipairs(sign.words) do
+      local away = #word > 2 and distance(lower, word:lower()) or least
+      if away < least then
+        best, least = word, away
+      end
+    end
+  end
+  return best
 end
 
 --- Whether a word of a text starts with `start`.
@@ -495,20 +644,35 @@ local function has_word(text: string, start: string): boolean
   return false
 end
 
---- The completion of a popover over the rows of a place (and of some families):
---- those with a word that starts with what is typed.
-function S.candidates(place: Place, families?: {string: boolean}): function(string): {Candidate}
+--- The sign with each word that its value can have, for the completion.
+local function add_values(out: {Candidate}, sign: Sign, text: string)
+  for _, word in ipairs(sign.words) do
+    for _, of in ipairs({sign.value or sign.second, sign.value and sign.second}) do
+      for _, one in ipairs(of.choices or {}) do
+        local whole = word .. " " .. one.word
+        if #text > #word and whole:sub(1, #text) == text then
+          out[#out + 1] = {text = whole, desc = sign.says .. ", " .. (of.what or "") .. " " .. one.word}
+        end
+      end
+    end
+  end
+end
+
+--- The completion of a popover over the rows of a scope: those with a word that
+--- starts with what is typed.
+function S.candidates(scope: Scope): function(string): {Candidate}
   return function(typed: string): {Candidate}
     local text = typed:lower():match("^%s*(.-)%s*$")
     local first: {Candidate} = {}
     local rest: {Candidate} = {}
-    for _, sign in ipairs(S.list({[place] = true}, families)) do
+    for _, sign in ipairs(S.list(scope)) do
       local mine = {text = sign.words[1], desc = sign.says}
       if sign.words[1]:sub(1, #text) == text then
         first[#first + 1] = mine
       elseif has_word(table.concat(sign.words, " ") .. " " .. sign.says .. " " .. sign.family, text) then
         rest[#rest + 1] = mine
       end
+      add_values(rest, sign, text)
     end
     for _, candidate in ipairs(rest) do
       first[#first + 1] = candidate
@@ -549,28 +713,49 @@ end
 
 -- Signs of a chord -----------------------------------------------------------------------------
 
---- The value and the distance of a sign as `event.art` keeps it.
-local function read(kept: Kept): string, integer
-  local away = 0
-  if kept is Moved then
-    kept, away = kept.value, kept.away or 0
+--- What a score keeps of a sign, as a setting.
+local function read(kept: Kept): values.Setting
+  if kept is boolean or kept == nil then
+    return {}
+  elseif kept is string or kept is number then
+    return {value = kept as (string | number)}
   end
-  if kept is boolean then
-    return nil, away
-  end
-  return tostring(kept), away
+  return kept as values.Setting
 end
 
---- What `event.art` keeps for a value and a distance.
-local function written(sign: Sign, value: string, away: integer): Kept
-  local kept: boolean | string | number = true
-  if sign.value and value then
-    kept = sign.value.digits and value or math.floor(tonumber(value))
+--- What a score keeps for a setting: nil when a sign has only its name.
+local function setting(sign: Sign, set: values.Setting): values.Setting
+  local out: values.Setting = {
+    value = values.kept(sign.value, values.text(set.value)),
+    second = values.kept(sign.second, values.text(set.second)),
+    frame = sign.value and sign.value.kind == "text" and set.frame ~= sign.value.frame and set.frame or nil,
+    away = set.away ~= 0 and set.away or nil,
+  }
+  if sign.second and out.second == sign.second.usual then
+    out.second = nil
   end
-  if away and away ~= 0 then
-    return {value = kept, away = away}
+  return next(out as {string: string}) and out or nil
+end
+
+--- What `event.art` keeps for a setting: only a value is a value.
+local function written(sign: Sign, set: values.Setting): Kept
+  local out = setting(sign, set)
+  if not out then
+    return true
   end
-  return kept
+  return (out.second or out.frame or out.away) and out or out.value
+end
+
+--- A sign with its values as text, the usual ones where none is given.
+function S.with(sign: Sign, set?: values.Setting): Shown
+  set = set or {}
+  return {
+    sign = sign,
+    value = values.text(set.value) or values.usual(sign.value),
+    second = values.text(set.second) or values.usual(sign.second),
+    frame = set.frame or sign.value and sign.value.frame,
+    away = set.away or 0,
+  }
 end
 
 local function by_order(a: Shown, b: Shown): boolean
@@ -582,9 +767,7 @@ local function by_order(a: Shown, b: Shown): boolean
 end
 
 local function add(out: {Shown}, name: string, kept: Kept)
-  local sign = S.get(name) or S.unknown(name)
-  local value, away = read(kept)
-  out[#out + 1] = {sign = sign, value = value or usual(sign), away = away}
+  out[#out + 1] = S.with(S.get(name) or S.unknown(name), read(kept))
 end
 
 --- The signs that an event of the score has, the nearest to the staff first. An
@@ -671,7 +854,7 @@ function S.gate(art: {string: Kept}): number
 end
 
 --- Whether an event of the score has a sign, with a value when one is given.
-function S.has(ev: Event, sign: Sign, value?: string): boolean
+function S.has(ev: Event, sign: Sign, set?: values.Setting): boolean
   if sign.keep then
     return ev.arpeggio == sign.keep.value
   end
@@ -679,45 +862,65 @@ function S.has(ev: Event, sign: Sign, value?: string): boolean
   if not kept then
     return false
   end
-  return value == nil or (read(kept) or usual(sign)) == value
+  return not set or S.with(sign, read(kept)).value == S.with(sign, set).value
 end
 
---- Put a sign on an event of the score, in place of the others of its ladder,
---- or take it away with `on` false. A value and a distance that are not given
---- stay as they are.
-function S.set(ev: Event, sign: Sign, on: boolean, value?: string, away?: integer)
+--- A setting with the fields of another one over its own.
+local function over(set: values.Setting, more: values.Setting): values.Setting
+  more = more or {}
+  return {
+    value = more.value or set.value,
+    second = more.second or set.second,
+    frame = more.frame or set.frame,
+    away = more.away or set.away,
+  }
+end
+
+--- Put a sign on an event of the score as it is shown, in place of the others of
+--- its ladder.
+function S.write(ev: Event, shown: Shown)
+  local sign = shown.sign
   if sign.keep then
-    ev.arpeggio = on and sign.keep.value or nil
+    ev.arpeggio = sign.keep.value
     return
   end
   local art: {string: Kept} = {}
   for name, kept in pairs(ev.art or {}) do
     local other = S.get(name)
-    local excluded = on and sign.ladder and other and other.ladder == sign.ladder
-    if name ~= sign.name and not excluded then
+    if not (sign.ladder and other and other.ladder == sign.ladder) then
       art[name] = kept
     end
   end
+  art[sign.name] = written(sign, shown as values.Setting)
+  ev.art = art
+end
+
+--- Put a sign on an event of the score, or take it away with `on` false. The
+--- fields of the setting that are not given stay as they are.
+function S.set(ev: Event, sign: Sign, on: boolean, set?: values.Setting)
   if on then
-    local was_value, was_away = read(ev.art and ev.art[sign.name])
-    if not (ev.art and ev.art[sign.name]) then
-      was_value, was_away = nil, 0
-    end
-    art[sign.name] = written(sign, value or was_value, away or was_away)
+    S.write(ev, S.with(sign, over(read(ev.art and ev.art[sign.name]), set)))
+  elseif sign.keep then
+    ev.arpeggio = nil
+  elseif ev.art then
+    ev.art[sign.name] = nil
+    ev.art = next(ev.art) and ev.art or nil
   end
-  ev.art = next(art) and art or nil
 end
 
 --- Put a sign that a file has on an event, beside the others that it has. The
 --- digits of a sign with one for each note come after those that are there.
-function S.keep(ev: Event, sign: Sign, value: string)
+function S.keep(ev: Event, sign: Sign, set: values.Setting)
   if sign.keep then
     ev.arpeggio = ev.arpeggio or sign.keep.value
     return
   end
   local was = sign.value and sign.value.digits and ev.art and ev.art[sign.name]
+  if was then
+    set = over(set, {value = values.text(read(was).value) .. values.text(set.value)})
+  end
   ev.art = ev.art or {}
-  ev.art[sign.name] = written(sign, was and tostring((read(was))) .. value or value, 0)
+  ev.art[sign.name] = written(sign, set)
 end
 
 --- The names of the signs of notes that a chord carries, for a message and for `:select`.
@@ -753,12 +956,63 @@ function S.of_mark(mk: Mark): Sign
   end
   if not S.KINDS[kind] then
     return nil
+  elseif kind == "sign" then
+    return S.get(value) or S.unknown(value)
   end
   local sign = rows().mark[mark_key(kind, tostring(value))]
   if sign or kind == "technique" then
     return sign
   end
   return S.unknown(tostring(value))
+end
+
+--- The sign of a mark with its values, or nil for a mark that is no sign.
+function S.mark(mk: Mark): Shown
+  local sign = S.of_mark(mk)
+  return sign and S.with(sign, mk.set) or nil
+end
+
+--- What a mark keeps for the values of a sign (`mark.set`), or nil.
+function S.setting(shown: Shown): values.Setting
+  return setting(shown.sign, shown as values.Setting)
+end
+
+--- What a mark of the song (`paw.marks`) keeps of a sign: its values, and how many
+--- beats it lasts when it is a span.
+local record SongSetting is values.Setting
+  length: number
+end
+
+local record SongMeta
+  notation: SongSetting
+end
+
+--- The fields of a mark of the song that notation reads and writes.
+local record SongMark
+  kind: string
+  meta: SongMeta
+end
+
+local SONG = "score."
+
+--- The fields of the mark of the song for a sign, for `paw.marks.set`. A span has
+--- its `length` in beats.
+function S.song_mark(shown: Shown, length?: number): SongMark
+  local set = setting(shown.sign, shown as values.Setting) or {}
+  local kept: SongSetting =
+    {value = set.value, second = set.second, frame = set.frame, away = set.away, length = length}
+  return {kind = SONG .. shown.sign.name, meta = {notation = kept}}
+end
+
+--- The sign of a mark of the song and its length in beats, or nil for a mark that
+--- is no sign.
+function S.of_song(mark: SongMark): Shown, number
+  if not mark.kind or mark.kind:sub(1, #SONG) ~= SONG then
+    return nil, nil
+  end
+  local name = mark.kind:sub(#SONG + 1)
+  local kept = mark.meta and mark.meta.notation or {}
+  return S.with(S.get(name) or S.unknown(name), kept), kept.length
 end
 
 --- A line of a layout, in beats.
@@ -776,6 +1030,19 @@ end
 
 local record Layout
   measures: {Measure}
+end
+
+--- End each octave line of a staff where the next one starts: a note has one written
+--- place. The list is in any order, and its places are of one kind.
+function S.end_octaves(list: {Line})
+  for _, line in ipairs(list) do
+    for _, later in ipairs(line.sign and line.sign.octaves and list or {}) do
+      local other = later.sign and later.sign.octaves and later.staff == line.staff
+      if other and later.at > line.at and later.at < line.to then
+        line.to = later.at
+      end
+    end
+  end
 end
 
 local lines_of = setmetatable({} as {Layout: {Line}}, {__mode = "k"})
@@ -810,19 +1077,85 @@ end
 
 -- Text -----------------------------------------------------------------------------------------
 
---- A form of a row with its value in it.
-function S.filled(form: string, value: string): string
-  if not value then
+--- A form of a row with its values in it.
+function S.filled(form: string, value: string, second?: string): string
+  if not form:find("{", 1, true) then
     return form
   end
-  return (form:gsub("{}", function(): string return value or "" end))
+  return (
+    form:gsub(
+      "{(2?)}", function(which: string): string return (which == "2" and second or which == "" and value) or "" end
+    )
+  )
+end
+
+--- A form of a row in cells, with its values in it.
+function S.cell_form(shown: Shown, form: string, ascii: boolean): string
+  local sign = shown.sign
+  return S.filled(
+    form,
+    values.cell(sign.value, shown.value, shown.frame, ascii),
+    values.cell(sign.second, shown.second, "none", ascii)
+  )
+end
+
+--- The name of a sign with the values that are not the usual ones, for a message.
+function S.title(shown: Shown): string
+  local sign = shown.sign
+  local set = setting(sign, shown as values.Setting) or {}
+  local name = #sign.words[1] > 1 and sign.words[1] or sign.words[2] or sign.words[1]
+  for _, value in ipairs({sign.value and shown.value or "", set.second and shown.second or ""}) do
+    name = value ~= "" and name .. " " .. value or name
+  end
+  return name
+end
+
+--- The words of a sign of words, with its value: what the page writes.
+function S.words(shown: Shown): string
+  local sign = shown.sign
+  return S.filled(sign.page.text or sign.text or sign.words[1], shown.value or "", shown.second)
 end
 
 --- A sign of a chord in cells.
 function S.cell(shown: Shown, ascii: boolean, hollow?: boolean): string
   local cell = shown.sign.cell
   local form = ascii and (hollow and cell.ascii_hollow or cell.ascii) or hollow and cell.hollow or cell.sign
-  return S.filled(form, shown.value)
+  return S.cell_form(shown, form, ascii)
+end
+
+-- Changes --------------------------------------------------------------------------------------
+
+--- The sign `by` steps on with its first value: its number or its word, else the
+--- next sign of its ladder. Or nil, and why there is none.
+function S.change(shown: Shown, by: integer): Shown, string
+  local sign = shown.sign
+  local out = S.with(sign, shown as values.Setting)
+  if sign.value then
+    local new, why = values.step(sign.value, shown.value, by)
+    out.value = new
+    return new and out or nil, why
+  elseif not sign.ladder then
+    return nil, sign.words[1] .. " has no other value: x takes it away"
+  end
+  out.sign = S.step(sign, by)
+  if not out.sign then
+    return nil, sign.says .. " is the last of its kind"
+  end
+  if not out.sign.second or out.sign.second ~= sign.second then
+    out.second = values.usual(out.sign.second)
+  end
+  return out, nil
+end
+
+--- The sign `by` steps on with its second value, or nil and why there is none.
+function S.change_second(shown: Shown, by: integer): Shown, string
+  local new, why = values.step(shown.sign.second, shown.second, by)
+  if not new then
+    return nil, why
+  end
+  local out = S.with(shown.sign, shown as values.Setting)
+  out.second = new ~= "" and new or nil
+  return out, nil
 end
 
 --- What `K` says of what a sign plays.
@@ -836,9 +1169,13 @@ local WAYS: {Way: string} = {
   nothing = "for the reader: plays nothing",
 }
 
---- A sign in lines, for `K`: what it is, its value, what it plays, and its keys.
-function S.describe(sign: Sign, value?: string, away?: integer): {string}
-  local out = {sign.says .. (sign.value and value and (": " .. value) or "")}
+--- A sign in lines, for `K`: what it is, its values, what it plays, and its keys.
+function S.describe(shown: Shown): {string}
+  local sign = shown.sign
+  local out = {sign.says .. (sign.value and shown.value and (": " .. shown.value) or "")}
+  if sign.second and shown.second then
+    out[#out + 1] = sign.second.what .. ": " .. shown.second
+  end
   local plays = sign.plays
   if plays.level then
     out[#out + 1] = "notes from here play at velocity " .. plays.level
@@ -849,163 +1186,10 @@ function S.describe(sign: Sign, value?: string, away?: integer): {string}
   else
     out[#out + 1] = WAYS[plays.way]
   end
-  if away and away ~= 0 then
-    out[#out + 1] = string.format("%d half spaces from its usual place", away)
+  if shown.away ~= 0 then
+    out[#out + 1] = string.format("%d half spaces from its usual place", shown.away)
   end
   return out
-end
-
--- MusicXML -------------------------------------------------------------------------------------
-
---- The attributes of a text such as `type="down" size="8"`.
-local function attributes(text: string): {string: string}
-  local out: {string: string} = {}
-  for key, value in (text or ""):gmatch('([%w%-]+)="([^"]*)"') do
-    out[key] = value
-  end
-  return out
-end
-
---- The text of an element, with nothing for the usual one.
-local function said_by(text: string): string
-  local said = (text or ""):match("^%s*(.-)%s*$")
-  return said == "normal" and "" or said
-end
-
---- How well an element of a file agrees with a row: nil when it says something
---- else, and more for each thing that both say.
-local function agrees(sign: Sign, element: Element): integer
-  local score = 0
-  for key, value in pairs(attributes(sign.xml.attributes)) do
-    local said = element.attr[key]
-    if said and said ~= value then
-      return nil
-    end
-    score = score + (said and 10 or -1)
-  end
-  local text = said_by(element.text)
-  local own = sign.xml.text
-  if own and own:find("{}", 1, true) then
-    return score
-  end
-  if text ~= "" and own and said_by(own) ~= text then
-    return nil
-  end
-  return score + (said_by(own) == text and 10 or 0)
-end
-
---- The row of an element of MusicXML under `parent`, its value, and whether
---- the row is only the nearest one, or nil when no row has the element.
-function S.read(parent: string, element: Element): Sign, string, boolean
-  local best: Sign = nil
-  local usual_one: Sign = nil
-  local most = -math.huge
-  for _, sign in ipairs(rows().element[mark_key(parent, element.name)] or {}) do
-    local score = agrees(sign, element)
-    if score and score > most then
-      best, most = sign, score
-    end
-    local kind = attributes(sign.xml.attributes).type
-    local other_line = sign.place == "span" and element.attr.type and element.attr.type ~= kind
-    usual_one = usual_one or sign.xml.any and not other_line and sign or nil
-  end
-  local sign = best or usual_one
-  if not sign then
-    return nil
-  end
-  local near = best == nil
-  for _, other in ipairs(sign.xml.near or {}) do
-    near = near or other == element.name
-  end
-  local value: string = nil
-  if sign.value then
-    value = (element.text or ""):match("%d+")
-    local number = tonumber(value)
-    if sign.value.digits then
-      near, value = near or value == nil, value or usual(sign)
-    elseif not number or number < sign.value.least or number > sign.value.most then
-      near, value = near or number ~= nil, usual(sign)
-    end
-  end
-  return sign, value, near
-end
-
---- Whether a row has an element of MusicXML.
-function S.reads(name: string): boolean
-  return rows().elements[name] == true
-end
-
---- The element of a sign as MusicXML. `more` is attributes beside those of
---- its row, and `stop` gives the end of a line.
-function S.xml(sign: Sign, value?: string, more?: string, stop?: boolean): string
-  local own = stop and sign.xml.stop or sign.xml.attributes
-  local head = "<" .. sign.xml.element .. (own and (" " .. own) or "") .. (more and more ~= "" and (" " .. more) or "")
-  local text = not stop and sign.xml.text
-  if not text or text == "" then
-    return head .. "/>"
-  end
-  return head .. ">" .. S.filled(text, value) .. "</" .. sign.xml.element .. ">"
-end
-
---- The elements of the signs of a chord in the `<notations>` of its note `i` of
---- `count`, the lowest first, and its `<notehead>` or nil. A sign goes on the
---- first note, but an arpeggio and a head go on each, and digits one on each.
-function S.notations(ev: Event, i: integer, count: integer): {string}, string
-  local parents: {string} = {}
-  local held: {string: {string}} = {}
-  local head: string = nil
-  local list = S.of(ev)
-  for _, shown in ipairs(list) do
-    local sign = shown.sign
-    local digits = sign.value and sign.value.digits and (shown.value or "")
-    local values: {string} = {}
-    if digits then
-      for digit in digits:sub(i, i == count and -1 or i):gmatch(".") do
-        values[#values + 1] = digit
-      end
-    elseif i == 1 or sign.keep then
-      values[1] = shown.value or ""
-    end
-    if sign.xml and sign.xml.parent == "note" then
-      head = S.xml(sign, shown.value)
-    elseif sign.xml then
-      for _, value in ipairs(values) do
-        local parent = sign.xml.parent
-        if not held[parent] then
-          held[parent] = {}
-          parents[#parents + 1] = parent
-        end
-        table.insert(held[parent], S.xml(sign, value))
-      end
-    end
-  end
-  local out: {string} = {}
-  for _, parent in ipairs(parents) do
-    local inside = table.concat(held[parent])
-    out[#out + 1] = parent == "notations" and inside or "<" .. parent .. ">" .. inside .. "</" .. parent .. ">"
-  end
-  return out, head
-end
-
---- The `<dynamics>` of a dynamic mark. One with no row says its name.
-function S.dynamics(mk: Mark): string
-  local sign = S.of_mark(mk)
-  local inside = sign.xml and S.xml(sign)
-    or "<other-dynamics>" .. sign.name:gsub("&", "&amp;"):gsub("<", "&lt;") .. "</other-dynamics>"
-  return "<dynamics>" .. inside .. "</dynamics>"
-end
-
--- LilyPond -------------------------------------------------------------------------------------
-
---- What a sign of a chord writes before and after its note in LilyPond: its
---- words over the note when its row gives nothing.
-function S.lily(sign: Sign, value: string): string, string
-  local lily = sign.lily
-  if not lily then
-    return "", '^"' .. sign.words[1] .. '"'
-  end
-  local after = lily.values and lily.values[tonumber(value) as integer] or lily.after or ""
-  return S.filled(lily.before or "", value), S.filled(after, value)
 end
 
 return S

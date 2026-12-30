@@ -906,7 +906,8 @@ function M.spell_all(layout)
 end
 
 --- Spell a note of a measure, with `state` (the bar's alterations so far),
---- `reminded` and `before` (what the bar before left altered).
+--- `reminded` and `before` (what the bar before left altered), by the written line
+--- or space.
 local function spell_note(n, tied, fifths, bottom, state, reminded, before)
   local sp
   local want = n.meta and n.meta.notation
@@ -921,16 +922,18 @@ local function spell_note(n, tied, fifths, bottom, state, reminded, before)
   n.letter, n.alter, n.octave, n.step = sp.letter, sp.alter, sp.octave, sp.step
   n.pos = sp.step - bottom - 7 * (n.octaves or 0)
   if not tied then
-    local current = state[sp.step]
+    -- The reader remembers the line or space, so an octave line has its own.
+    local place = sp.step - 7 * (n.octaves or 0)
+    local current = state[place]
     if current == nil then current = M.key_alter(sp.letter, fifths) end
     if sp.alter ~= current then
       n.acc = sp.alter
-    elseif before[sp.step] and not reminded[sp.step] and state[sp.step] == nil then
+    elseif before[place] and not reminded[place] and state[place] == nil then
       -- The bar before altered this note: say it is back.
       n.acc, n.courtesy = sp.alter, true
     end
-    state[sp.step] = sp.alter
-    reminded[sp.step] = true
+    state[place] = sp.alter
+    reminded[place] = true
   end
 end
 
@@ -946,7 +949,7 @@ local function sign_both(events)
       at, heads = ev.start, {}
     end
     for _, n in ipairs(ev.notes or {}) do
-      local other = heads[n.step]
+      local other = heads[n.pos]
       if other and other.alter ~= n.alter then
         for _, head in ipairs({ other, n }) do
           if not head.tied then
@@ -954,7 +957,7 @@ local function sign_both(events)
           end
         end
       end
-      heads[n.step] = n
+      heads[n.pos] = n
     end
   end
 end
@@ -1113,6 +1116,7 @@ function M.stems_and_beams(layout)
           end
         end
         for _, ev in ipairs(list) do
+          ev.under = two and v % 2 == 0 or nil
           if ev.kind == "note" then
             ev.flags = M.flags(ev.base or 1)
             if ev.base and ev.base >= 4 then
@@ -1196,6 +1200,59 @@ function M.space(layout, o)
     if room and last then width = math.max(width, slots[#keys].x + right[last] + o.gap + (o.stop or 0)) end
     m.slots, m.width = slots, width
   end
+end
+
+--- Move the beats of a spaced measure apart so that what is written along the staff
+--- fits: each of `needs` (`{ t, to, room }`) starts at `t` and takes `room` up to
+--- the beat `to`, which can be the end of the measure.
+function M.make_room(m, needs)
+  table.sort(needs, function(a, b) return a.t < b.t end)
+  for _, need in ipairs(needs) do
+    local short = need.room - (M.x_of(m, need.to) - M.x_of(m, need.t))
+    if short > 0 then
+      local last, first = m.slots[1], nil
+      for _, slot in ipairs(m.slots) do
+        if slot.t < need.to - EPS then
+          last = slot
+        else
+          first = first or slot
+        end
+      end
+      if first then
+        local share = (need.to - math.max(last.t, need.t)) / math.max(EPS, first.t - last.t)
+        local more = short / math.max(0.01, math.min(1, share))
+        for _, slot in ipairs(m.slots) do
+          if slot.t >= first.t then slot.x = slot.x + more end
+        end
+        m.width = m.width + more
+      end
+    end
+  end
+end
+
+--- What the dynamics and the lines of a measure need along the staff, for
+--- `make_room`. `wide(mk)` gives how far a dynamic goes left and right of its
+--- beat, or for a line the least length between its two ends.
+function M.mark_needs(m, wide, gap)
+  local needs, last = {}, {}
+  local stop = m.start + m.length
+  for _, mk in ipairs(m.marks or {}) do
+    if mk.kind == "dyn" then
+      local staff = mk.staff or 1
+      local left, right = wide(mk)
+      local before = last[staff]
+      if before and mk.at > before.t + EPS then
+        needs[#needs + 1] = { t = before.t, to = mk.at, room = before.right + gap + left }
+      end
+      last[staff] = { t = mk.at, right = right }
+    elseif mk.kind == "line" and mk.to > mk.at + EPS and mk.to <= stop + EPS then
+      needs[#needs + 1] = { t = mk.at, to = mk.to, room = wide(mk) }
+    end
+  end
+  for _, one in pairs(last) do
+    needs[#needs + 1] = { t = one.t, to = stop, room = one.right }
+  end
+  return needs
 end
 
 --- Where a beat falls across a spaced measure.

@@ -9,6 +9,7 @@ local view = require("notation")
 local D = require("notation.doc")
 local midi = require("notation.midi")
 local signs = require("notation.signs")
+local sign_files = require("notation.sign_files")
 
 local M = {}
 local EPS = 1e-6
@@ -42,11 +43,11 @@ end
 -- The marks written in the score, for `:select`, `:vimgrep` and the pickers.
 paw.query.marks:put("notation", function(note) return { art = signs.names(M.art_of(note)) } end)
 
---- Write a sign (a row of `notation.signs`, with a value or without) on
+--- Write a sign (a row of `notation.signs`, with its values `set` or without) on
 --- chords of the score, by their event ids (the chord under the cursor's, a
 --- selection's), or take it away with `want` false. With `want` nil it is
 --- toggled: on for all unless all have it. Returns whether it is on.
-function M.write(sign, value, ids, want)
+function M.write(sign, set, ids, want)
   if #ids == 0 then return nil end
   local on
   local clip = view:clip()
@@ -60,10 +61,10 @@ function M.write(sign, value, ids, want)
     if #evs == 0 then return false end
     on = want or false
     for _, x in ipairs(evs) do
-      if want == nil and not signs.has(x.ev, sign, value) then on = true end
+      if want == nil and not signs.has(x.ev, sign, set) then on = true end
     end
     for _, x in ipairs(evs) do
-      signs.set(x.ev, sign, on, value)
+      signs.set(x.ev, sign, on, set)
       D.touch(sc, x.mi)
     end
   end)
@@ -179,12 +180,13 @@ end
 
 --- Marks of the score as the layout draws them: `{ at, kind = "dyn" |
 --- "cresc" | "dim" | "text" | "tempo" | "chord" | "technique" | "line",
---- value, to, sign, id, away }` in clip beats, and what goes from note to
---- note, slurs and slides: `{ from, to, staff, sign, grace }`. `marks` are the
+--- value, to, sign, shown, id }` in clip beats (`shown` the sign with its values),
+--- what goes from note to note, slurs and slides: `{ from, to, staff, to_staff,
+--- shown, grace }`, and the signs of rests: `{ at, staff, shown }`. `marks` are the
 --- score's (`score.marks`) with `beat(ref)` their places, or a clip's
 --- `meta.notation.marks` (in beats) for a layout made without a score.
 local function drawn(list, beat, staff_of)
-  local marks, slurs = {}, {}
+  local marks, slurs, rests = {}, {}, {}
   -- What a popover would write is drawn as a ghost until it is written.
   local ghost = view.ghost and view.ghost.marks or {}
   for _, mk in ipairs(list) do
@@ -209,20 +211,25 @@ local function drawn(list, beat, staff_of)
           to = to,
           staff = staff_of(mk.staff),
           grace = mk.grace,
-          sign = signs.of_mark(mk),
+          to_staff = mk.to_staff and staff_of(mk.to_staff),
+          shown = signs.mark(mk),
           id = mk.id,
-          away = mk.away,
         }
+      elseif mk.kind == "sign" then
+        rests[#rests + 1] = { at = at, staff = staff_of(mk.staff), shown = signs.mark(mk), id = mk.id }
       end
       local new = marks[first + 1]
       if new then
-        new.sign, new.id, new.away = signs.of_mark(mk), mk.id, mk.away
+        new.shown, new.id = signs.mark(mk), mk.id
+        new.sign = new.shown and new.shown.sign
+        if new.sign and new.sign.value and new.kind == "technique" then new.value = signs.words(new.shown) end
         new.ghost = mk.id and ghost[mk.id] or nil
       end
     end
   end
   table.sort(marks, function(a, b) return a.at < b.at end)
-  return marks, slurs
+  signs.end_octaves(marks)
+  return marks, slurs, rests
 end
 
 --- Whether the score draws a mark that another extension gives over a note.
@@ -297,14 +304,57 @@ end
 --- MusicXML of a layout.
 local function is_wedge(mk) return mk.sign ~= nil and mk.sign.mark == "hairpin" end
 
+--- The signs of an event of its own, as a copy to put more on: a score's events are
+--- laid out once and kept.
+local function own_art(layout, ev)
+  if not layout.doc or ev.own_art == nil then ev.own_art = ev.art or false end
+  return util.merge(ev.own_art or {}, {})
+end
+
+--- Put the signs of rests on what a staff has at their beat: the event that
+--- starts there, else the one that lasts over it. `ev.rest_marks` gives the
+--- marks by the name of the sign.
+local function decorate_rests(layout, rests)
+  for _, rest in ipairs(rests) do
+    local found
+    for _, m in ipairs(layout.measures) do
+      for _, ev in ipairs(m.staves[rest.staff] or {}) do
+        local starts = math.abs(ev.start - rest.at) < EPS
+        local over = ev.start < rest.at + EPS and ev.start + ev.length > rest.at + EPS
+        local better = starts and not (found and math.abs(found.start - rest.at) < EPS and found.kind == "rest")
+        if better or over and not found then found = ev end
+      end
+    end
+    if found then
+      local name = rest.shown.sign.name
+      local art = found.rest_marks and found.art or own_art(layout, found)
+      art[name] = signs.setting(rest.shown) or true
+      found.art = art
+      found.rest_marks = found.rest_marks or {}
+      found.rest_marks[name] = rest.id
+    end
+  end
+end
+
 --- Put the marks on a layout's measures and events, for drawing and export:
 --- `ev.art`, `ev.lyric`, `ev.slurs` ("start", "stop"), `m.marks`,
 --- `m.directions` (MusicXML), `m.repeat_start`, `m.repeat_end`.
 function M.decorate(layout, clip)
   local c = clip:get()
-  local marks, slurs = marks_of(layout, c)
+  local marks, slurs, rests = marks_of(layout, c)
   -- What other extensions draw over the notes and along the score.
   local extras = others_marks(clip)
+  -- A score's events are kept, so what was put on them before is taken off first.
+  for _, m in ipairs(layout.doc and layout.measures or {}) do
+    for _, evs in ipairs(m.staves) do
+      for _, ev in ipairs(evs) do
+        if ev.own_art ~= nil then
+          ev.art, ev.own_art = ev.own_art or nil, nil
+        end
+        ev.rest_marks = nil
+      end
+    end
+  end
   for _, mk in ipairs(extras and extras.marks or {}) do
     marks[#marks + 1] = mk
   end
@@ -316,9 +366,10 @@ function M.decorate(layout, clip)
       if mk.at >= m.start - EPS and mk.at < e - EPS then
         m.marks[#m.marks + 1] = mk
         if mk.kind == "dyn" then
-          m.directions[#m.directions + 1] = { start = mk.at, xml = "<dynamics>" .. signs.xml(mk.sign) .. "</dynamics>" }
+          m.directions[#m.directions + 1] =
+            { start = mk.at, xml = "<dynamics>" .. sign_files.xml(mk.shown) .. "</dynamics>" }
         elseif is_wedge(mk) then
-          m.directions[#m.directions + 1] = { start = mk.at, xml = signs.xml(mk.sign) }
+          m.directions[#m.directions + 1] = { start = mk.at, xml = sign_files.xml(mk.shown) }
         elseif mk.kind == "text" or mk.kind == "technique" or (mk.kind == "tempo" and not mk.bpm) then
           m.directions[#m.directions + 1] =
             { start = mk.at, xml = "<words>" .. tostring(mk.value):gsub("&", "&amp;"):gsub("<", "&lt;") .. "</words>" }
@@ -326,7 +377,7 @@ function M.decorate(layout, clip)
         if mk.kind == "repeat" and mk.value == "start" then m.repeat_start = true end
       end
       if is_wedge(mk) and mk.to and mk.to > m.start + EPS and mk.to <= e + EPS then
-        m.directions[#m.directions + 1] = { start = math.min(mk.to, e), xml = signs.xml(mk.sign, nil, nil, true) }
+        m.directions[#m.directions + 1] = { start = math.min(mk.to, e), xml = sign_files.xml(mk.shown, nil, true) }
       end
       if mk.kind == "repeat" and mk.value == "end" and math.abs(mk.at - e) < 1e-3 then m.repeat_end = true end
       if
@@ -361,9 +412,7 @@ function M.decorate(layout, clip)
       for _, evs in ipairs(m.staves) do
         for _, ev in ipairs(evs) do
           if ev.kind == "note" and not ev.notes[1].tied then
-            -- A score's events are laid out once: what they had of their own is kept apart.
-            if not layout.doc or ev.own_art == nil then ev.own_art = ev.art or false end
-            local art = util.merge(ev.own_art or {}, {})
+            local art = own_art(layout, ev)
             for _, n in ipairs(ev.notes) do
               for k in pairs(extras.art[n.pitch .. "@" .. string.format("%.3f", ev.start)] or {}) do
                 art[k] = true
@@ -375,6 +424,7 @@ function M.decorate(layout, clip)
       end
     end
   end
+  decorate_rests(layout, rests)
   -- Slurs: from the first note at or after their start to the last before
   -- their end. A score's measures are laid out once and kept, so what was
   -- put on their events before is taken off first.
@@ -390,17 +440,26 @@ function M.decorate(layout, clip)
   for _, sl in ipairs(slurs) do
     local first, last
     for _, m in ipairs(layout.measures) do
-      for _, ev in ipairs(m.staves[sl.staff] or {}) do
-        if ev.kind == "note" and not ev.notes[1].tied and ev.start >= sl.from - EPS and ev.start <= sl.to + EPS then
-          if not first and (not sl.grace or ev.grace) then first = ev end
-          last = ev
+      local function each(staff, found)
+        for _, ev in ipairs(m.staves[staff] or {}) do
+          local free = ev.kind == "note" and not ev.notes[1].tied
+          if free and ev.start >= sl.from - EPS and ev.start <= sl.to + EPS then found(ev) end
         end
+      end
+      each(sl.staff, function(ev)
+        if not first and (not sl.grace or ev.grace) then first = ev end
+        if not sl.to_staff then last = ev end
+      end)
+      if sl.to_staff then
+        each(sl.to_staff, function(ev)
+          if first and ev.start > first.start + EPS then last = ev end
+        end)
       end
     end
     if first and last and (first ~= last or sl.grace) then
       first.links = first.links or {}
-      table.insert(first.links, { to = last, sign = sl.sign, grace = sl.grace, id = sl.id, away = sl.away })
-      if sl.sign.mark == "slur" and first ~= last then
+      table.insert(first.links, { to = last, shown = sl.shown, grace = sl.grace, id = sl.id, to_staff = sl.to_staff })
+      if sl.shown.sign.mark == "slur" and first ~= last then
         first.slurs = first.slurs or {}
         table.insert(first.slurs, "start")
         last.slurs = last.slurs or {}

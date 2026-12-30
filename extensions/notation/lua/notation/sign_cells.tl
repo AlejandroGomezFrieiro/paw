@@ -16,6 +16,10 @@ end
 local record Event
   kind: string
   notes: {Note}
+  --- The chord is of a lower voice, whose signs go under the staff.
+  under: boolean
+  --- How far a rest is moved from the middle line.
+  shift: integer
   stem: integer
   base: number
   arpeggio: string
@@ -40,7 +44,7 @@ local record Mark
   at: number
   to: number
   sign: Sign
-  away: integer
+  shown: Shown
 end
 
 local record Look
@@ -85,22 +89,39 @@ function M.drawn(ev: Event): boolean
   return signs.drawn(ev as signs.Event)
 end
 
+--- The lowest and the highest position of a chord or a rest.
+function M.extent(ev: Event): integer, integer
+  if ev.notes and #ev.notes > 0 then
+    return ev.notes[1].pos, ev.notes[#ev.notes].pos
+  end
+  local middle = 4 + (ev.shift or 0)
+  return middle - 2, middle + 2
+end
+
 --- The signs of a chord that stand over it or under it, with their positions: those
---- of the free side of its heads from the heads out, then those over the staff.
+--- of the free side of its heads from the heads out, then those over the staff, or
+--- under it for a lower voice.
 function M.places(ev: Event, step: integer): {Place}
   local out: {Place} = {}
-  local low, high = ev.notes[1].pos, ev.notes[#ev.notes].pos
+  local low, high = M.extent(ev)
   local up = (ev.stem or 1) > 0
   local near = up and low - 2 or high + 2
-  local over = math.max(high + 2 * step, (ev.stem or 0) > 0 and high + 6 * step or 10)
+  local stem = ev.stem or 0
+  local out_there = ev.under and math.min(low - 2 * step, stem < 0 and low - 6 * step or -2)
+    or math.max(high + 2 * step, stem > 0 and high + 6 * step or 10)
   for _, shown in ipairs(signs.shown(ev as signs.Event)) do
     local at = shown.sign.page.at
     if at == "near" then
       out[#out + 1] = {shown = shown, pos = near + (up and -shown.away or shown.away), under = up}
       near = near + (up and -step or step)
+      if up and ev.under then
+        out_there = math.min(out_there, near)
+      elseif not up and not ev.under then
+        out_there = math.max(out_there, near)
+      end
     elseif at == "over" or at == "stem" then
-      out[#out + 1] = {shown = shown, pos = over + shown.away}
-      over = over + 2
+      out[#out + 1] = {shown = shown, pos = out_there + shown.away, under = ev.under}
+      out_there = out_there + (ev.under and -2 or 2)
     elseif at == "gap" then
       out[#out + 1] = {shown = shown, pos = 10 + shown.away}
     end
@@ -122,11 +143,11 @@ end
 --- Draw the signs of a chord, but for its heads. Returns the last column that is
 --- free on its left.
 function M.draw(canvas: Canvas, ev: Event, spot: Spot): integer
-  local low, high = ev.notes[1].pos, ev.notes[#ev.notes].pos
+  local low, high = M.extent(ev)
   local left = spot.left
   local rolled = signs.arpeggio(ev.arpeggio)
   if rolled then
-    local shown: Shown = {sign = rolled, away = 0}
+    local shown = signs.with(rolled)
     local style = spot.style(shown)
     for pos = low, high do
       canvas:text(left, spot.above(pos), cell(shown), style)
@@ -189,10 +210,10 @@ end
 --- What a line draws in `room` columns: its sign where it `starts`, the sign in
 --- brackets where it goes on in a new system (`again`), and its end where it
 --- `ends`.
-function M.line(sign: Sign, room: integer, starts: boolean, again: boolean, ends: boolean): string
+function M.line(shown: Shown, room: integer, starts: boolean, again: boolean, ends: boolean): string
   local ascii = paw.opt.ascii as boolean
-  local form = sign.cell
-  local name = ascii and form.ascii or form.sign
+  local form = shown.sign.cell
+  local name = signs.cell(shown, ascii)
   local head = starts and name or again and name ~= "" and "(" .. name .. ")" or ""
   local stop = ends and (ascii and form.ascii_stop or form.stop) or ""
   local width = paw.api.str_width as (function(string): integer)
@@ -203,14 +224,28 @@ function M.line(sign: Sign, room: integer, starts: boolean, again: boolean, ends
   return head .. fill:rep(math.max(0, room - width(head) - width(stop))) .. stop
 end
 
+--- The columns that a line needs from its start to its end: its sign, a stroke and
+--- what ends it.
+function M.least(shown: Shown): integer
+  local ascii = paw.opt.ascii as boolean
+  local form = shown.sign.cell
+  local width = paw.api.str_width as (function(string): integer)
+  return width(signs.cell(shown, ascii)) + width(ascii and form.ascii_stop or form.stop or "") + 1
+end
+
 --- The strokes that lean the other way in a line that goes down.
 local LEAN: {string: string} = {["╱"] = "╲", ["/"] = "\\"}
 
 --- Draw a line from the note at column `x0` and row `y0` to the one at `x1` and
---- `y1`, one character of its text in each column between the two heads.
-function M.slope(canvas: Canvas, sign: Sign, x0: integer, y0: integer, x1: integer, y1: integer, style: Style)
+--- `y1`, one character of its text in each column between the two heads. With no
+--- sign it is the line of a slur between two staves.
+function M.slope(canvas: Canvas, shown: Shown, x0: integer, y0: integer, x1: integer, y1: integer, style: Style)
   local from, to = x0 + 2, x1 - 1
-  local stroke = paw.opt.ascii and sign.cell.ascii_fill or sign.cell.fill
+  local ascii = paw.opt.ascii as boolean
+  local stroke = ascii and "." or "·"
+  if shown then
+    stroke = ascii and shown.sign.cell.ascii_fill or shown.sign.cell.fill
+  end
   if y1 > y0 then
     stroke = LEAN[stroke] or stroke
   end

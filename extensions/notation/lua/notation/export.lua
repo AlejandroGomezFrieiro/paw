@@ -4,6 +4,7 @@
 local model = require("notation.model")
 local syllables = require("notation.syllables")
 local signs = require("notation.signs")
+local sign_files = require("notation.sign_files")
 local M = {}
 
 local DIVISIONS = 24 -- per quarter: a 32nd is three, a triplet sixteenth two
@@ -69,10 +70,15 @@ local function ly_events(evs, meter_of_m)
       words[#words + 1] = string.format("\\tuplet %d/%d {", t.n, math.floor(t.n / t.ratio + 0.5))
       open = t
     end
-    if ev.whole then
-      words[#words + 1] = "R1*" .. meter_of_m.num .. "/" .. meter_of_m.den
-    elseif ev.kind == "rest" then
-      words[#words + 1] = "r" .. ly_value(ev)
+    if ev.kind == "rest" then
+      local own, last = "", ""
+      for _, one in ipairs(signs.of(ev)) do
+        local _, after, later = sign_files.lily(one)
+        own, last = own .. after, last .. later
+      end
+      local silence = ev.whole and "R1*" .. meter_of_m.num .. "/" .. meter_of_m.den or "r" .. ly_value(ev)
+      words[#words + 1] = silence .. own
+      if last ~= "" then words[#words + 1] = last end
     else
       if ev.grace then
         local g = {}
@@ -86,16 +92,17 @@ local function ly_events(evs, meter_of_m)
         pitches[i] = ly_pitch(n) .. ((n.acc and n.courtesy) and "?" or "")
       end
       local tie = ev.notes[1].tie and "~" or ""
-      local marks = ""
+      local marks, last = "", ""
       for _, one in ipairs(signs.of(ev)) do
-        local before, after = signs.lily(one.sign, one.value)
+        local before, after, later = sign_files.lily(one)
         if before ~= "" then words[#words + 1] = (before:gsub("%s+$", "")) end
-        marks = marks .. after
+        marks, last = marks .. after, last .. later
       end
       words[#words + 1] = (#pitches > 1 and ("<" .. table.concat(pitches, " ") .. ">") or pitches[1])
         .. ly_value(ev)
         .. tie
         .. marks
+      if last ~= "" then words[#words + 1] = last end
     end
   end
   if open then words[#words + 1] = "}" end
@@ -323,6 +330,9 @@ function M.musicxml(layout, opts)
             if evs[k + 1] == nil or evs[k + 1].tuplet ~= ev.tuplet then tnot[#tnot + 1] = '<tuplet type="stop"/>' end
           end
           if ev.kind == "rest" then
+            for _, x in ipairs((sign_files.notations(ev, 1, 1))) do
+              tnot[#tnot + 1] = x
+            end
             if ev.whole then
               w(
                 '      <note><rest measure="yes"/><duration>'
@@ -331,6 +341,7 @@ function M.musicxml(layout, opts)
                   .. voice
                   .. "</voice>"
                   .. staff
+                  .. (#tnot > 0 and ("<notations>" .. table.concat(tnot) .. "</notations>") or "")
                   .. "</note>"
               )
             else
@@ -413,7 +424,7 @@ function M.musicxml(layout, opts)
                   nots[#nots + 1] = '<slur type="' .. sl .. '"/>'
                 end
               end
-              for _, x in ipairs((signs.notations(ev, i, #ev.notes))) do
+              for _, x in ipairs((sign_files.notations(ev, i, #ev.notes))) do
                 nots[#nots + 1] = x
               end
               if n.string then

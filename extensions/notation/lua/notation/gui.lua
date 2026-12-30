@@ -515,7 +515,7 @@ end
 local function sign_box(sys, on, first, last)
   for _, item in ipairs(sys.marks) do
     local same = on.mark and item.id == on.mark
-      or on.event and item.event == on.event and item.sign.name == on.sign.name
+      or on.event and item.event == on.event and item.sign.name == on.shown.sign.name
     if same and item.staff >= first and item.staff <= last then
       local l, t, r, b = skyline.bounds(item.ink.shape)
       if l then return { l, t + item.dy, r, b + item.dy }, item.staff end
@@ -524,7 +524,7 @@ local function sign_box(sys, on, first, last)
   for _, placed in ipairs(on.event and sys.measures or {}) do
     for staff = first, last do
       for _, kept in ipairs(placed.inks and placed.inks[staff].signs or {}) do
-        if kept.event == on.event and kept.name == on.sign.name then
+        if kept.event == on.event and kept.name == on.shown.sign.name then
           local box = kept.box
           return { box[1] + placed.x, box[2], box[3] + placed.x, box[4] }, staff
         end

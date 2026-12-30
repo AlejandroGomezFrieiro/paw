@@ -10,6 +10,7 @@
 local D = require("notation.doc")
 local syllables = require("notation.syllables")
 local signs = require("notation.signs")
+local sign_files = require("notation.sign_files")
 
 local M = {}
 
@@ -155,7 +156,7 @@ local function part_text(part, pi, first_part)
     if it then
       local id = it.ev.id
       if mk.kind == "dynamic" then
-        local _, after = signs.lily(signs.of_mark(mk))
+        local _, after = sign_files.lily(signs.mark(mk))
         add(post, id, after)
         if mk.subito then add(post, id, '_\\markup { \\italic "subito" }') end
       elseif mk.kind == "hairpin" then
@@ -165,7 +166,9 @@ local function part_text(part, pi, first_part)
         local stop = e and event_at(top, e, true)
         if stop and stop ~= it then add(post, stop.ev.id, lily.stop_after) end
       elseif mk.kind == "text" or mk.kind == "technique" then
-        add(post, id, "^\\markup { \\italic " .. quote(mk.value or "") .. " }")
+        local shown = signs.mark(mk)
+        local words = shown and shown.sign.value and sign_files.words(shown) or "\\italic " .. quote(mk.value or "")
+        add(post, id, "^\\markup { " .. words .. " }")
       elseif mk.kind == "chord" then
         add(post, id, "^\\markup { " .. quote(mk.value or "") .. " }")
       elseif mk.kind == "tempo" then
@@ -207,15 +210,31 @@ local function part_text(part, pi, first_part)
             end
             if a and b and (a ~= b or grace or sign.page.at == "line") then
               local start = (grace or a).ev.id
-              if sign.lily.before then add(pre, start, sign.lily.before) end
-              if sign.lily.after then add(post, start, sign.lily.after) end
-              if sign.lily.stop_after then add(sign.octaves and closing or post, b.ev.id, sign.lily.stop_after) end
+              local shown = signs.mark(mk)
+              local before, after, later = sign_files.lily(shown)
+              local _, stop, after_all = sign_files.lily(shown, true)
+              for tbl, text in pairs({ [pre] = before, [post] = after, [closing] = later }) do
+                if text ~= "" then add(tbl, start, text) end
+              end
+              if stop ~= "" then add(post, b.ev.id, stop) end
+              if after_all ~= "" then add(closing, b.ev.id, after_all) end
               break
             end
           end
         end
       end
     end
+  end
+  local rest_signs = sign_files.on_rests(sc)
+  --- The signs that were put on a rest: what follows its value, and what comes
+  --- after all that is on it.
+  local function rest_text(key)
+    local own, last = "", ""
+    for _, one in ipairs(rest_signs[key] and signs.of(rest_signs[key]) or {}) do
+      local _, after, later = sign_files.lily(one)
+      own, last = own .. after, last .. later
+    end
+    return own, last
   end
   for _, voice in ipairs(voices) do
     local words = {}
@@ -273,7 +292,10 @@ local function part_text(part, pi, first_part)
       end
       local items = by_measure[mi]
       if not items or #items == 0 then
-        w(voice.v == 1 and ("R1*" .. meter[1] .. "/" .. meter[2]) or ("s1*" .. meter[1] .. "/" .. meter[2]))
+        local silence = voice.v == 1 and "R1*" or "s1*"
+        local own, later = rest_text(mi .. ":" .. voice.id)
+        w(silence .. meter[1] .. "/" .. meter[2] .. own)
+        if later ~= "" then w(later) end
       else
         local open_tuplet, graces = nil, {}
         for _, it in ipairs(items) do
@@ -314,7 +336,9 @@ local function part_text(part, pi, first_part)
                 w(x)
               end
               if ev.kind == "rest" then
-                w("r" .. value(ev) .. table.concat(post[ev.id] or {}))
+                local own, later = rest_text(ev.id)
+                w("r" .. value(ev) .. own .. table.concat(post[ev.id] or {}))
+                if later ~= "" then w(later) end
               else
                 local ps = {}
                 local all_tied = #ev.notes > 0
@@ -325,12 +349,15 @@ local function part_text(part, pi, first_part)
                 local after = {}
                 for _, one in ipairs(signs.of(ev)) do
                   local digits = one.sign.value and one.sign.value.digits and one.value
-                  local before, behind = signs.lily(one.sign, digits and digits:sub(#ps, -1) or one.value)
+                  local rest_of = digits and signs.with(one.sign, { value = digits:sub(#ps, -1) }) or one
+                  local before, behind, later = sign_files.lily(rest_of)
                   for i = 1, digits and #ps > 1 and #digits or 0 do
-                    ps[math.min(i, #ps)] = ps[math.min(i, #ps)] .. select(2, signs.lily(one.sign, digits:sub(i, i)))
+                    ps[math.min(i, #ps)] = ps[math.min(i, #ps)]
+                      .. select(2, sign_files.lily(signs.with(one.sign, { value = digits:sub(i, i) })))
                     behind = ""
                   end
                   if before ~= "" then w((before:gsub("%s+$", ""))) end
+                  if later ~= "" then add(closing, ev.id, later) end
                   -- The strokes of a tremolo are a part of the length of the note.
                   table.insert(after, one.sign.page.at == "stem" and 1 or #after + 1, behind)
                 end
@@ -339,10 +366,12 @@ local function part_text(part, pi, first_part)
                 text = text .. strokes
                 if #ev.notes == 1 and ev.notes[1].tie then text = text .. "~" end
                 if ev.beam == "break" then text = text .. "\\noBeam" end
-                w(text .. table.concat(after) .. table.concat(post[ev.id] or {}))
+                local own, last = rest_text(ev.id)
+                w(text .. table.concat(after) .. own .. table.concat(post[ev.id] or {}))
                 for _, x in ipairs(closing[ev.id] or {}) do
-                  w((x:gsub("^%s+", "")))
+                  w(x)
                 end
+                if last ~= "" then w(last) end
               end
             end
           end

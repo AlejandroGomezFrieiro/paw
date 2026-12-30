@@ -762,7 +762,7 @@ function view:describe()
   if ev then how[#how + 1] = "voice " .. (ev.voice or 1) end
   local names = {}
   for _, shown in ipairs(ev and signs.shown(ev) or {}) do
-    names[#names + 1] = shown.sign.words[1] .. (shown.sign.value and " " .. shown.value or "")
+    names[#names + 1] = signs.title(shown)
   end
   if #names > 0 then how[#how + 1] = table.concat(names, ", ") end
   local dynamic

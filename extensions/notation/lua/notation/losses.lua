@@ -9,6 +9,7 @@
 --- bar, a voice past the fourth), it counts itself. The elements of the signs
 --- are those of the rows of `notation.signs`.
 local signs = require("notation.signs")
+local sign_files = require("notation.sign_files")
 local xml = paw.xml
 
 local M = {}
@@ -78,7 +79,7 @@ local RULES = {
     if el.attr["print-object"] == "no" and not xml.child(el, "rest") then return "hidden notes (shown)" end
   end,
   notehead = function(el)
-    if shape(el) ~= "normal" and not signs.read("note", el) then return "noteheads of other shapes" end
+    if shape(el) ~= "normal" and not sign_files.read("note", el) then return "noteheads of other shapes" end
     if el.attr.parentheses == "yes" then return "noteheads in brackets" end
   end,
   stem = function(el)
@@ -129,20 +130,21 @@ local RULES = {
   end,
 }
 
-local function walk(el, count)
+local function walk(el, count, bar)
   for _, c in ipairs(el.children) do
     local name = c.name
+    if name == "measure" then bar = c.attr.number end
     if KEPT[name] or signs.reads(name) then
       local said = RULES[name] and RULES[name](c, el)
-      if said then count(said) end
+      if said then count(said, bar) end
       local parts = PARTS[name]
       for _, child in ipairs(parts and c.children or {}) do
-        if not parts[child.name] then count("<" .. child.name .. ">") end
+        if not parts[child.name] then count("<" .. child.name .. ">", bar) end
       end
       local cue = name == "note" and xml.child(c, "cue")
-      if not (parts or WHOLE[name] or cue) then walk(c, count) end
+      if not (parts or WHOLE[name] or cue) then walk(c, count, bar) end
     elseif name ~= "staff-lines" and not LOOK[name] and not AFTER[c.attr.type or ""] then
-      count("<" .. name .. ">")
+      count("<" .. name .. ">", bar)
     end
   end
 end

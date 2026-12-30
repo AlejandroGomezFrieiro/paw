@@ -229,7 +229,7 @@ local HAIRPIN_ITEMS = {
 
 --- The dynamics of the table, and the forms that join them with a hairpin.
 local function dynamics()
-  local marks, hairpins = signs.candidates("beat", { dynamic = true }), W.list_of(HAIRPIN_ITEMS)
+  local marks, hairpins = signs.candidates(signs.DYNAMIC), W.list_of(HAIRPIN_ITEMS)
   return function(text)
     local out = marks(text)
     for _, item in ipairs(hairpins(text)) do
@@ -466,7 +466,7 @@ P.define({
   counted = true,
   prompt = "sign ",
   label = "Write a sign",
-  complete = signs.candidates("note"),
+  complete = signs.candidates(signs.NOTE),
   hint = "up  harm  f3  breath  fall  (Tab lists all)",
 })
 P.define({
@@ -476,7 +476,7 @@ P.define({
   counted = true,
   prompt = "line ",
   label = "Write a line",
-  complete = signs.candidates("span"),
+  complete = signs.candidates(signs.LINE),
   hint = "8va  ped  gliss  tr~",
 })
 P.define({
@@ -486,7 +486,7 @@ P.define({
   counted = true,
   prompt = "ornament ",
   label = "Write an ornament",
-  complete = signs.candidates("note", { ornament = true, breath = true }),
+  complete = signs.candidates(signs.ORNAMENT),
   hint = "tr  mordent  turn  fermata",
 })
 P.define({
@@ -495,7 +495,7 @@ P.define({
   command = "notation.tech",
   prompt = "technique ",
   label = "Write a playing technique",
-  complete = signs.candidates("beat", { technique = true }),
+  complete = signs.candidates(signs.TECHNIQUE),
   hint = "pizz.  arco  con sord.",
 })
 

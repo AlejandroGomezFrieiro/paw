@@ -182,7 +182,7 @@ end
 
 command("notation.dyn", function(ctx)
   local value = tostring(ctx.args[1] or ""):match("^%s*(.-)%s*$")
-  local sign = signs.named(value, "beat", { dynamic = true })
+  local sign = signs.named(value, signs.DYNAMIC)
   local level = sign and signs.levels[sign.name]
   if level and view:clip() then
     marks.put(view:clip(), { at = (mark_span(ctx)), kind = "dyn", value = sign.name })
@@ -192,7 +192,7 @@ command("notation.dyn", function(ctx)
 end, {
   range = true,
   raw = true,
-  complete = signs.candidates("beat", { dynamic = true }),
+  complete = signs.candidates(signs.DYNAMIC),
   desc = "A dynamic at the cursor (or the start of the range), which sets how loud the notes from there play: `notation.dyn mf`; `sfz`, `fp`, `p subito`; a hairpin to the next dynamic `<`, `>`, or `mp<f` over the range",
 })
 
@@ -776,13 +776,13 @@ nmap("<A-k>", function(ctx) view:transpose_steps(ctx.count or 1) end, "Move the 
 nmap("<A-j>", function(ctx) view:transpose_steps(-(ctx.count or 1)) end, "Move the note down a step of the key")
 nmap(
   "}",
-  on_sign("sign_move", 1, function(ctx) view:transpose_octaves(ctx.count or 1) end),
+  on_sign("sign_second", 1, function(ctx) view:transpose_octaves(ctx.count or 1) end),
   "Move the note up an octave; a sign, up from its place",
   { role = "second+" }
 )
 nmap(
   "{",
-  on_sign("sign_move", -1, function(ctx) view:transpose_octaves(-(ctx.count or 1)) end),
+  on_sign("sign_second", -1, function(ctx) view:transpose_octaves(-(ctx.count or 1)) end),
   "Move the note down an octave; a sign, down from its place",
   { role = "second-" }
 )
