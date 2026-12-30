@@ -9,6 +9,7 @@
 
 use std::collections::HashSet;
 
+use anyhow::anyhow;
 use mlua::LuaSerdeExt;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -75,6 +76,19 @@ impl From<Notice> for NoticeOut {
     }
 }
 
+/// What a rearrange moves.
+#[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(rename = "RearrangeCarry")]
+enum CarryKind {
+    /// The clips, the lanes, the marks, the regions, the key changes and
+    /// the tempo map.
+    #[default]
+    All,
+    /// The clips and the lanes only.
+    Parts,
+}
+
 /// The plan of `paw.api.time_rearrange`.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -92,7 +106,16 @@ struct RearrangePlan {
     /// What moves: `all` (the default), or `parts` for the clips and the
     /// lanes only.
     #[serde(default)]
-    carry: Carry,
+    carry: CarryKind,
+    /// The parts that move, with the carry `parts`: the other parts stay as
+    /// they are. None is every part of the timeline, with its master.
+    #[serde(default)]
+    parts: Option<Vec<Id>>,
+    /// For a move: the one of the two `pieces` that moves. A region that an
+    /// edge cuts then does not stop the plan. It gets shorter where these
+    /// beats leave it, and longer where they land inside it.
+    #[serde(default)]
+    taken: Option<Piece>,
     /// The name of the undo step.
     #[serde(default)]
     label: Option<String>,
@@ -287,9 +310,10 @@ functions! {
     /// Rearrange the time of a timeline by `plan`, as one undo step named
     /// `plan.label`: the time from `plan.from` to `plan.to` goes, and the
     /// pieces of the old time take its place in a row (`paw.time.rearrange`).
-    /// Nothing changes when a piece edge cuts a region, or when the song
-    /// has no key before its first key change and the plan puts a stretch
-    /// with no key where a key is: the result names it in `refused`.
+    /// Nothing changes when a piece edge cuts a region and the plan has no
+    /// `taken`, or when the song has no key before its first key change and
+    /// the plan puts a stretch with no key where a key is: the result names
+    /// it in `refused`.
     /// @type function(plan: types.RearrangePlan): types.Rearranged
     fn time_rearrange(_, sh, plan: Data<RearrangePlan>) -> RearrangedOut {
         let input = plan.0;
@@ -300,13 +324,21 @@ functions! {
             }
             None => Timeline { nest: None, time: WindowTime::default() },
         };
-        let plan = rearrange::Plan::new(input.from, input.to, input.pieces).lua()?;
+        let carry = match (input.carry, input.parts) {
+            (CarryKind::Parts, parts) => Carry::Parts(parts),
+            (CarryKind::All, None) => Carry::All,
+            (CarryKind::All, Some(_)) => return Err(anyhow!("a rearrange of some parts cannot carry the time: use carry = \"parts\"")).lua(),
+        };
+        let mut plan = rearrange::Plan::new(input.from, input.to, input.pieces).lua()?;
+        if let Some(taken) = input.taken {
+            plan = plan.taking(taken).lua()?;
+        }
         let mut session = sh.session.borrow_mut();
         if let Some(label) = input.label {
             session.doc.undo_label(None);
             session.doc.undo_label(Some(label));
         }
-        let result = session.rearrange(&plan, input.carry, timeline).lua()?;
+        let result = session.rearrange(&plan, &carry, timeline).lua()?;
         Ok(RearrangedOut::new(&plan, result))
     }
     /// The beats from the start of the first piece of a register of pieces

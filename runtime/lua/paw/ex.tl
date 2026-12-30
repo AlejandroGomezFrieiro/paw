@@ -1621,6 +1621,67 @@ local function ripple_notes(clips: {integer}, from: number, by: number)
   end
 end
 
+--- What a range with `!` on named parts says: the way to edit the music
+--- without its time.
+local TIME_STAYS = ". The tempo, meter, key, marks and regions do not move"
+
+--- Every part of the timeline that the window shows: of the song, or of the
+--- subproject.
+local function timeline_parts(): {integer}
+  local nest = paw.scope.nest()
+  return api.part_list({nest = nest and nest.id or nil})
+end
+
+--- Whether `!` takes the time itself with the music of `r`: the range names
+--- no part and covers every part of the timeline.
+local function takes_time(r: Range): boolean
+  return not r.part_range and #time_parts(r) == #timeline_parts()
+end
+
+--- How long a region is, in bars when it starts and ends on bar lines.
+local function region_length(beat: number, length: number): string
+  local finish = beat + length
+  local first, last = paw.time.bar_of(beat + EPS), paw.time.bar_of(finish + EPS)
+  local whole = math.abs(paw.time.bar_start(first) - beat) < EPS and math.abs(paw.time.bar_start(last) - finish) < EPS
+  return whole and util.amount(last - first, "bar") or util.amount(length, "beat")
+end
+
+--- The regions of the timeline that the window shows that are not as long
+--- as they were in `before`, as the end of a message: ". Verse is 3 bars
+--- now".
+local function resized_words(before: {types.Region}): string
+  local was: {integer: number} = {}
+  for _, region in ipairs(before) do
+    was[region.id] = region.length
+  end
+  local out: {string} = {}
+  for _, region in ipairs(paw.regions.list()) do
+    if was[region.id] and math.abs(was[region.id] - region.length) > EPS then
+      out[#out + 1] = (region.name ~= "" and region.name or "a region")
+        .. " is "
+        .. region_length(region.beat, region.length)
+    end
+  end
+  return #out > 0 and ". " .. util.listed(out, 3) .. " now" or ""
+end
+
+--- Take the time of `r` out of its parts and close the gap. Gives the end
+--- of the message.
+local function close_time(r: Range): string
+  local parts = time_parts(r)
+  local time_goes = takes_time(r) or bang_ripple() == "all"
+  local left = paw.edit.arrange.left_words(time_goes and timeline_parts() or parts, {r.from, r.to})
+  local regions_before = paw.regions.list()
+  for _, id in ipairs(parts) do
+    paw.edit.arrange.clear(id, r.from, r.to)
+    paw.edit.arrange.ripple(id, r.to, r.from - r.to)
+  end
+  if time_goes then
+    paw.edit.arrange.ripple_timeline(parts, r.to, r.from - r.to, "all")
+  end
+  return (time_goes and resized_words(regions_before) or TIME_STAYS) .. left
+end
+
 local function delete_or_yank(ctx: Context, yank_only: boolean)
   local r = range_of(ctx, ".")
   if r.items then
@@ -1652,18 +1713,17 @@ local function delete_or_yank(ctx: Context, yank_only: boolean)
     rows[i] = paw.edit.arrange.copy(id, r.from, r.to)
   end
   keep({kind = "range", length = r.to - r.from, rows = rows}, ctx, yank_only)
-  if not yank_only then
-    for _, id in ipairs(parts) do
-      paw.edit.arrange.clear(id, r.from, r.to)
-      if bang(ctx) then
-        paw.edit.arrange.ripple(id, r.to, r.from - r.to)
-      end
-    end
-    if bang(ctx) then
-      paw.edit.arrange.ripple_timeline(parts, r.to, r.from - r.to, bang_ripple())
-    end
+  if yank_only then
+    return paw.notify("yanked " .. M.describe(r))
   end
-  paw.notify(string.format("%s %s", yank_only and "yanked" or (bang(ctx) and "took out" or "emptied"), M.describe(r)))
+  if bang(ctx) then
+    local words = M.describe(r)
+    return paw.notify("took out " .. words .. close_time(r))
+  end
+  for _, id in ipairs(parts) do
+    paw.edit.arrange.clear(id, r.from, r.to)
+  end
+  paw.notify("emptied " .. M.describe(r))
 end
 
 --- The place `co` and `m` take things to: an address's start.
@@ -1688,6 +1748,63 @@ local record Moving
   finish: number
 end
 
+--- The plan that puts the time of `r` in front of what starts at `at`. A
+--- move changes the length of a region that an edge cuts.
+local function plan_to(r: Range, at: number, move: boolean): types.RearrangePlan
+  local piece = {from = r.from, to = r.to}
+  if not move then
+    return {from = at, to = at, pieces = {piece}}
+  end
+  if at < r.from then
+    return {from = at, to = r.to, pieces = {piece, {from = at, to = r.from}}, taken = piece}
+  end
+  return {from = r.from, to = at, pieces = {{from = r.to, to = at}, piece}, taken = piece}
+end
+
+--- Move or copy the time of `r` to `at` and make room for it there: the
+--- music of the parts with their automation, and the time itself when the
+--- range takes it (`takes_time`).
+local function place_time(ctx: Context, r: Range, at: number, move: boolean)
+  local words = M.describe(r)
+  if move and (math.abs(at - r.from) < EPS or math.abs(at - r.to) < EPS) then
+    return paw.notify("nothing moved: the place is at the edge of " .. words)
+  end
+  local time_goes = takes_time(r)
+  local others_move = not move and not time_goes and bang_ripple() == "all"
+  local parts = time_parts(r)
+  local left = others_move and paw.edit.arrange.left_words(timeline_parts(), {at})
+    or paw.edit.arrange.left_words(parts, {r.from, r.to, at})
+  local plan = plan_to(r, at, move)
+  plan.carry = time_goes and "all" or "parts"
+  plan.parts = not time_goes and parts or nil
+  local regions_before = paw.regions.list()
+  local report, refused = paw.time.rearrange(plan)
+  if refused then
+    fail(
+      "cannot %s %s: %s. To take only the clips and the automation, name the parts: `:t* %s%s %s`",
+      move and "move" or "copy",
+      words,
+      refused,
+      r.text or ".",
+      ctx.name,
+      arg_text(ctx)
+    )
+  end
+  local rest = time_goes and resized_words(regions_before) or TIME_STAYS
+  if others_move then
+    paw.edit.arrange.ripple_timeline(parts, at, r.to - r.from, "all")
+    rest = ". The rest of the song made room" .. resized_words(regions_before)
+  end
+  for _, piece in ipairs(report.pieces) do
+    if math.abs(piece.from - r.from) < EPS then
+      local place = M.describe(finish_range({from = piece.at, to = piece.at + r.to - r.from}))
+      paw.notify(
+        string.format("%s %s, now %s: %s%s%s", move and "moved" or "copied", words, place, piece.words, rest, left)
+      )
+    end
+  end
+end
+
 local function copy_or_move(ctx: Context, move: boolean)
   local r = range_of(ctx, ".")
   local name = move and "m" or "co"
@@ -1706,8 +1823,7 @@ local function copy_or_move(ctx: Context, move: boolean)
     end
     -- In a narrowed window N counts its parts: below the Nth of them. The
     -- place counts among the parts of the song, or of the subproject.
-    local nest = paw.scope.nest()
-    local place = api.part_list({nest = nest and nest.id or nil})
+    local place = timeline_parts()
     local seen = scoped()
     if #seen < #place and n > 0 then
       local id = seen[math.min(n, #seen)]
@@ -1741,7 +1857,6 @@ local function copy_or_move(ctx: Context, move: boolean)
     return paw.notify(string.format("%s %s", move and "moved" or "copied", util.amount(#snaps, "part")))
   end
   local at = destination(text, name)
-  local len = r.to - r.from
   if move and at > r.from + EPS and at < r.to - EPS then
     fail("`%s`: the place is inside the range moved", text)
   end
@@ -1783,32 +1898,19 @@ local function copy_or_move(ctx: Context, move: boolean)
       string.format("%s %s to %s", move and "moved" or "copied", util.amount(#items, "note"), paw.time.format(at))
     )
   end
-  local parts = time_parts(r)
-  for _, id in ipairs(parts) do
+  if bang(ctx) then
+    return place_time(ctx, r, at, move)
+  end
+  for _, id in ipairs(time_parts(r)) do
     local snaps = paw.edit.arrange.copy(id, r.from, r.to)
-    local target = at
     if move then
       paw.edit.arrange.clear(id, r.from, r.to)
-      if bang(ctx) then
-        paw.edit.arrange.ripple(id, r.to, -len)
-        if target >= r.to - EPS then
-          target = target - len
-        end
-      end
     end
-    if bang(ctx) then
-      paw.edit.arrange.clear(id, target, target)
-      paw.edit.arrange.ripple(id, target, len)
-    else
-      paw.edit.arrange.clear(id, target, target + len)
-    end
+    paw.edit.arrange.clear(id, at, at + r.to - r.from)
     for _, snap in ipairs(snaps) do
-      snap.start = target + snap.start
+      snap.start = at + snap.start
       paw.restore_clip(snap, id)
     end
-  end
-  if bang(ctx) and not move then
-    paw.edit.arrange.ripple_timeline(parts, at, len, bang_ripple())
   end
   paw.notify(string.format("%s %s to %s", move and "moved" or "copied", M.describe(r), paw.time.format(at)))
 end

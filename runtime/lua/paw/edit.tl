@@ -220,6 +220,34 @@ function A.ripple_timeline(parts: {integer}, from: number, by: number, mode?: ty
   return api.arrange_ripple_timeline(win and win.id or 0, parts, from, by, mode or A.ripple_mode())
 end
 
+--- What stays behind when an edit of time cuts the clips of `parts` at the
+--- beats `edges`, as the end of a message, or "" when nothing does. The
+--- core does not know the times in the data that extensions keep on a clip
+--- (its `meta`, such as the marks of a score), so a piece cut from the
+--- clip does not get it. Ask before the edit.
+function A.left_words(parts: {integer}, edges: {number}): string
+  local count = 0
+  for _, part in ipairs(parts) do
+    for _, c in ipairs(api.clip_list(part)) do
+      local cut = false
+      for _, edge in ipairs(edges) do
+        cut = cut or (edge > c.start + EPS and edge < c.start + c.length - EPS)
+      end
+      if cut and c.meta and next(c.meta) then
+        count = count + 1
+      end
+    end
+  end
+  if count == 0 then
+    return ""
+  end
+  return string.format(
+    ". What extensions store on %s, such as the marks of a score, did not go to the pieces cut from %s",
+    util.amount(count, "clip"),
+    count == 1 and "it" or "them"
+  )
+end
+
 --- The clips of a part that start inside a region, or all of them for
 --- whole parts. With `only`, the clips of that set alone.
 local function starting_in(part: integer, region: Region, only?: {integer: boolean}): {types.Clip}

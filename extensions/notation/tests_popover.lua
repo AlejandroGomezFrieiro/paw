@@ -52,6 +52,26 @@ local function velocities(clip)
   return table.concat(out, " ")
 end
 
+--- Write a tempo mark `fields` in a clip at a beat, or take it away, as an
+--- edit of the score does, with no page to draw.
+local tempo_marks_put = 0
+local function put_tempo(clip, at, fields)
+  tempo_marks_put = tempo_marks_put + 1
+  local tempo = require("notation.tempo")
+  local before = tempo.marks(clip:get())
+  local list = fields and { { id = "t" .. tempo_marks_put, kind = "tempo", at = at } } or {}
+  for k, v in pairs(fields or {}) do
+    list[1][k] = v
+  end
+  for _, mk in ipairs(before) do
+    if mk.at ~= at then list[#list + 1] = mk end
+  end
+  table.sort(list, function(a, b) return a.at < b.at end)
+  api.clip_set(clip.id, { meta = { notation = { marks = list } } })
+  if not fields then tempo.yield(at, clip.id) end
+  tempo.follow(clip, before)
+end
+
 -- The framework ---------------------------------------------------------------------------------
 
 test("popover: Enter writes the dynamic at the cursor as one undo step", function()
@@ -300,6 +320,389 @@ test("popover: a tempo mark plays, rit. slows to the end of the selection, a tem
   keys("u")
   eq(paw.tempo.at(2), 132, "undone with the mark")
 end)
+
+--- The changes of the tempo, as `beat:bpm`, with `>` for a ramp.
+local function tempo_text()
+  local out = {}
+  for i, p in ipairs(paw.tempo.points()) do
+    out[i] = string.format("%.3g:%.4g%s", p.beat, p.bpm, p.ramp and ">" or "")
+  end
+  return table.concat(out, " ")
+end
+
+test(
+  "popover: a rit. ends at the next tempo mark, which keeps its tempo, and at the end of its bar with none",
+  function()
+    local view = song(T.notes(C_MAJOR), 32)
+    keys(":tempo 100 at 3<CR>")
+    for _, row in ipairs({
+      { ":2notation.tempo rit.<CR>", "0:120 4:120> 8:96 8:100", "the change of bar 3 keeps its tempo" },
+      { ":3notation.tempo off<CR>", "0:120 4:120> 8:96 8:100", "a flag of the song is no mark of the page" },
+      { ":3notation.tempo Largo q=50<CR>", "0:120 4:120> 8:50", "a slower mark is where the rit. goes" },
+      { ":3notation.tempo a tempo<CR>", "0:120 4:120> 8:96 8:120", "a tempo goes back to the tempo before the rit." },
+      { ":2,4notation.tempo accel.<CR>", "0:120 4:120> 8:144 8:120", "a stretch past the next mark ends there" },
+      {
+        ":3notation.tempo off<CR>",
+        "0:120 4:120> 8:144 8:100",
+        "without its mark, bar 3 has the change of the song again",
+      },
+      { ":2notation.tempo off<CR>", "0:120 8:100", "off takes the ramp and its end" },
+      { ":7notation.tempo Largo q=50<CR>", "0:120 8:100 24:50", "a mark further on" },
+      {
+        ":3,4notation.tempo accel.<CR>",
+        "0:120 8:100> 16:120 24:50",
+        "a ramp ends with its range before the next mark",
+      },
+      { "vlll<localleader>taccel.<CR>", "0:120 8:100> 12:120 24:50", "or with the selection" },
+      { ":3notation.tempo off<CR>", "0:120 8:100 24:50", "and off leaves the change of the song" },
+      { ":2notation.tempo Misterioso<CR>", "0:120 8:100 24:50", "words with no tempo change none" },
+      { ":7notation.tempo off<CR>", "0:120 8:100", "the end of the song" },
+      { "<localleader>trit.<CR>", "0:120 8:100> 12:80", "with no mark after it, a rit. ends with its bar" },
+      { "u", "0:120 8:100", "one undo takes the mark and its ramp" },
+    }) do
+      view:set(nil, 8)
+      keys(row[1])
+      eq(tempo_text(), row[2], row[1] .. ": " .. row[3])
+    end
+  end
+)
+
+--- Make the marks of a clip as those of a file, which say no points.
+local function forget(clip)
+  local meta = paw.util.copy(clip.meta)
+  for _, m in ipairs(meta.notation.marks) do
+    m.wrote = nil
+  end
+  clip.meta = meta
+end
+
+test("popover: the commands that off names take the ramp away", function()
+  local _, clip = song(T.notes(C_MAJOR), 64)
+  for _, bar in ipairs({ 1, 3 }) do
+    keys(":" .. bar .. "notation.tempo rit.<CR>")
+    forget(clip)
+    keys(":" .. bar .. "notation.tempo off<CR>")
+    for line in paw.ui.message.text:gmatch("`(:[^`]+)`") do
+      keys(line .. "<CR>")
+    end
+    for _, p in ipairs(paw.tempo.points()) do
+      eq({ p.bpm, p.ramp }, { 120, false }, "bar " .. bar .. ", the tempo at beat " .. p.beat)
+    end
+  end
+end)
+
+test("popover: an edit of a tempo mark leaves the tempo that the user changed, and says which mark keeps it", function()
+  local KEEPS = " keeps the tempo that you gave it"
+  local LARGO = { ":5notation.tempo Largo q=50<CR>" }
+  local RIT = { ":3notation.tempo rit.<CR>", ":5notation.tempo a tempo<CR>" }
+  for _, row in ipairs({
+    { RIT, ":tempo 100 at 4<CR>", ":12notation.tempo Andante q=80<CR>", "0:120 8:120> 12:100 16:120 44:80" },
+    {
+      RIT,
+      ":tempo 100 at 4<CR>",
+      ":1notation.tempo Vivo q=140<CR>",
+      "0:140 8:120> 12:100 16:140",
+      "the rit. at 3.1.00" .. KEEPS .. "; the a tempo at 5.1.00 goes from 120 to 140",
+    },
+    {
+      RIT,
+      ":tempo 90 at 5<CR>",
+      ":1notation.tempo Vivo q=140<CR>",
+      "0:140 8:140> 12:112 16:90",
+      "the a tempo at 5.1.00" .. KEEPS,
+    },
+    {
+      { ":1,3notation.tempo accel.<CR>" },
+      ":tempo 100 at 2<CR>",
+      ":3notation.tempo a tempo<CR>",
+      "0:120> 4:144 4:100 8:120",
+    },
+    {
+      LARGO,
+      ":tempo 56 at 5<CR>",
+      ":12notation.tempo Andante q=80<CR>",
+      "0:120 16:56 44:80",
+    },
+    { LARGO, ":tempo 56 at 5<CR>", ":5notation.tempo Largo q=50<CR>", "0:120 16:50" },
+    { LARGO, ":tempo 56 at 5<CR>", ":5notation.tempo off<CR>", "0:120 16:56" },
+    {
+      RIT,
+      ":tempo 100 at 4<CR>",
+      ":3notation.tempo off<CR>",
+      "0:120 8:120> 12:100 16:100",
+      "the ramp 120 to 100 stays: `:tempo.ramp 3.1 off` and `:tempo.remove 4.1` take it away"
+        .. "; the a tempo at 5.1.00 goes from 120 to 100",
+    },
+    {
+      RIT,
+      ":tempo.ramp 3 off<CR>",
+      ":3notation.tempo Largo q=50<CR>",
+      "0:120 8:50 12:96 16:96",
+      "the tempo 96 at 4.1.00 stays: `:tempo.remove 4.1` takes it away; the a tempo at 5.1.00 goes from 120 to 96",
+    },
+    {
+      {},
+      ":tempo.ramp 1<CR>:tempo 90 at 3<CR>:1notation.tempo Largo q=50<CR>",
+      ":1notation.tempo off<CR>",
+      "0:120> 8:90",
+      "the ramp 120 to 90 stays: `:tempo.ramp 1.1 off` and `:tempo.remove 3.1` take it away",
+    },
+    {
+      RIT,
+      forget,
+      ":3notation.tempo off<CR>",
+      "0:120 8:120> 12:96 16:120",
+      "the ramp 120 to 96 stays: `:tempo.ramp 3.1 off` and `:tempo.remove 4.1` take it away"
+        .. "; the a tempo at 5.1.00 keeps the tempo that the song has there",
+    },
+    {
+      RIT,
+      forget,
+      ":1notation.tempo Vivo q=140<CR>",
+      "0:140 8:120> 12:96 16:120",
+      "the rit. at 3.1.00 and 1 more tempo mark keep the tempo that the song has there",
+    },
+  }) do
+    local _, clip = song(T.notes(C_MAJOR), 64)
+    for _, line in ipairs(row[1]) do
+      keys(line)
+    end
+    local change = row[2] == forget and "a file with no record, " or row[2]
+    if row[2] == forget then
+      forget(clip)
+    else
+      keys(row[2])
+    end
+    keys(row[3])
+    eq(tempo_text(), row[4], change .. row[3])
+    eq(paw.ui.message.text:match("; (.*)"), row[5], change .. row[3] .. " says")
+  end
+end)
+
+test("popover: a sign that each clip gets leaves the tempo marks of the clips and the tempo", function()
+  local view, clip = song(T.notes(C_MAJOR), 64)
+  local low = paw.add_part({ name = "Low" }):add_clip({ start = 0, length = 64 })
+  view:edit(low)
+  keys(":2notation.tempo rit.<CR>:3notation.tempo a tempo<CR>")
+  keys("<Esc>:9<CR>v<localleader>taccel.<CR>:tempo 100 at 2<CR>")
+  local tempo, marks = tempo_text(), low.meta.notation.marks
+  view:edit(clip)
+  for _, line in ipairs({ ":2notation.key D<CR>", ":3notation.bar ||<CR>", ":2notation.key off<CR>" }) do
+    keys(line)
+    eq(tempo_text(), tempo, line)
+    eq(low.meta.notation.marks, marks, line .. " and the marks")
+    eq(paw.ui.message.text:find("tempo", 1, true), nil, line .. " says nothing of a tempo")
+  end
+  keys(":1notation.tempo Vivo q=140<CR>")
+  eq(
+    paw.ui.message.text:match("; (.*)"),
+    "the rit. at 2.1.00 keeps the tempo that you gave it; the a tempo at 3.1.00 goes from 120 to 140",
+    "an edit in one clip knows the marks of the other"
+  )
+  keys(":3notation.tempo off<CR>")
+  eq(#low.meta.notation.marks, 2, "off takes the mark that the page shows from the other clip")
+end)
+
+test("popover: the tempo of a clip that moved goes with it at the next edit of a tempo mark", function()
+  for _, row in ipairs({
+    { "a move", function(clip) clip.start = 16 end, "0:120 24:50 48:80" },
+    {
+      "a copy keeps the tempo of its source",
+      function(clip) clip:duplicate({ start = 32 }) end,
+      "0:120 8:50 40:50 48:80",
+    },
+    {
+      "time that comes before it moves the tempo with it",
+      function() paw.time.rearrange({ from = 0, to = 0, pieces = { { from = 32, to = 40 } } }) end,
+      "0:50 8:120 16:50 48:80",
+    },
+    {
+      "a tempo that the user changed stays where it is",
+      function(clip)
+        paw.tempolane.add(8, 56)
+        clip.start = 16
+      end,
+      "0:120 8:56 24:50 48:80",
+    },
+    {
+      "a change of the user at the new place stays",
+      function(clip)
+        paw.tempolane.add(24, 70)
+        clip.start = 16
+      end,
+      "0:120 24:70 48:80",
+      "the Largo q=50 at 7.1.00 keeps the tempo that you gave it",
+    },
+  }) do
+    local view, clip = song(T.notes(C_MAJOR), 16)
+    keys(":3notation.tempo Largo q=50<CR>")
+    row[2](clip)
+    view:edit(paw.add_part({ name = "Low" }):add_clip({ start = 0, length = 64 }))
+    keys(":13notation.tempo Andante q=80<CR>")
+    eq(tempo_text(), row[3], row[1])
+    eq(paw.ui.message.text:match("; (.*)"), row[4], row[1] .. ", and the message")
+  end
+end)
+
+test(
+  "popover: in any order of edits, each tempo mark plays, and an edit changes only what depends on its mark",
+  function()
+    local TEXTS = { "Allegro q=132", "Largo", "rit.", "accel.", "a tempo", "a tempo", "Misterioso", "off" }
+    load()
+    local parse, tempo = require("notation.write").parse_tempo, require("notation.tempo")
+    local BARS = 8
+    local clips, id
+    local function printed()
+      local out = {}
+      for _, clip in ipairs(clips) do
+        for _, mk in ipairs(tempo.marks(clip:get())) do
+          out[#out + 1] = mk
+        end
+      end
+      table.sort(out, function(a, b) return a.at < b.at end)
+      return out
+    end
+    --- The marks play what the page prints, when the user changed no tempo.
+    local function check_page(what)
+      local steady, list = 120, printed()
+      for i, mk in ipairs(list) do
+        local said, plays, after = what .. ": " .. mk.value .. " at " .. mk.at, paw.tempo.at(mk.at), list[i + 1]
+        local last = paw.tempo.at(after and after.at - 1e-3 or BARS * 4)
+        if mk.bpm then steady = mk.bpm end
+        if mk.bpm or mk.change == "a tempo" then
+          T.near(plays, steady, 1e-6, said)
+          T.near(last, steady, 1e-6, said .. " holds")
+        elseif mk.change then
+          eq(
+            (mk.change == "rit." and plays / last or last / plays) > 1.15,
+            true,
+            said .. ": " .. plays .. " to " .. last
+          )
+        end
+      end
+    end
+    local function heard()
+      local out = {}
+      for i = 0, BARS * 8 do
+        out[i] = paw.tempo.at(i / 2 + 0.25)
+      end
+      return out
+    end
+    --- The stretch that a mark at `at` can change: from the ramp before it,
+    --- to the next mark with a tempo of its own.
+    local function reach(at)
+      local from, to = at, BARS * 4 + 4
+      for _, mk in ipairs(printed()) do
+        if mk.at < at then
+          from = (mk.change == "rit." or mk.change == "accel.") and mk.at or at
+        elseif mk.at > at and mk.bpm then
+          return from, mk.at
+        end
+      end
+      return from, to
+    end
+    for seed = 1, 30 do
+      fresh()
+      id = seed * 7919
+      local function pick(n)
+        id = (id * 1103515245 + 12345) % 2147483648
+        return math.floor(id / 65536) % n + 1
+      end
+      clips = {}
+      for i = 1, 2 do
+        clips[i] = paw.add_part({ name = "Part " .. i }):add_clip({ start = 0, length = BARS * 4 })
+      end
+      local by_hand, done = {}, "seed " .. seed .. ":"
+      local function drawn(beat, bpm)
+        by_hand[beat] = bpm
+        return bpm
+      end
+      for _ = 1, 16 do
+        local at, edit = (pick(BARS) - 1) * 4, seed % 2 == 0 and pick(3) or 3
+        if edit == 1 then
+          done = done .. " :tempo at " .. at
+          paw.tempolane.add(at, drawn(at, 60 + pick(100)))
+        elseif edit == 2 then
+          done = done .. " curve from " .. at + 3
+          by_hand[at + 4] = nil
+          local points = {
+            { beat = at + 3, bpm = drawn(at + 3, 60 + pick(100)), ramp = true },
+            { beat = at + 6, bpm = drawn(at + 6, 60 + pick(100)) },
+          }
+          for _, p in ipairs(paw.tempolane.points()) do
+            if p.beat < at + 3 or p.beat > at + 6 then points[#points + 1] = p end
+          end
+          paw.tempolane.set_points(points)
+        else
+          local text = TEXTS[pick(#TEXTS)]
+          local fields = text ~= "off" and parse(text) or nil
+          if fields then
+            fields = { value = text, bpm = fields.bpm, change = fields.change }
+            if fields.change and fields.change ~= "a tempo" and pick(3) == 1 then
+              fields.to = math.min(BARS, at / 4 + pick(3)) * 4
+            end
+          end
+          done = done .. " " .. text .. (fields and fields.to and " to " .. fields.to or "") .. " at " .. at
+          local from, to = reach(at)
+          local before = heard()
+          put_tempo(clips[pick(2)], at, fields)
+          if fields and (fields.bpm or fields.change == "a tempo") then by_hand[at] = nil end
+          for i, bpm in pairs(heard()) do
+            local beat = i / 2 + 0.25
+            if beat < from or beat > to then T.near(bpm, before[i], 1e-6, done .. ": beat " .. beat .. " stays") end
+          end
+          for beat, bpm in pairs(by_hand) do
+            T.near(paw.tempo.at(beat), bpm, 1e-6, done .. ": the change of the user at beat " .. beat)
+          end
+          if seed % 2 == 1 then check_page(done) end
+        end
+      end
+      for bar = 1, BARS do
+        put_tempo(clips[1], (bar - 1) * 4)
+      end
+      if seed % 2 == 1 then eq(tempo_text(), "0:120", done .. ": with no mark, no change is left") end
+    end
+  end
+)
+
+test(
+  "popover: inside a subproject, a tempo mark and a time signature write the time that the subproject plays",
+  function()
+    for _, row in ipairs({
+      { own = true, song = "120", nest = "60 > 48 | 3/4" },
+      { own = false, song = "120 > 96 | 3/4" },
+    }) do
+      fresh()
+      local view = load()
+      local part = paw.add_part({ name = "Cue" })
+      local nest = api.nest_add({ name = "Cue", length = 16 })
+      local inner = api.part_add({ name = "Lead", nest = nest })
+      local clip = api.clip_add(inner, { start = 0, length = 16, notes = T.notes(C_MAJOR) })
+      api.clip_add(part.id, { nest = nest, start = 16 })
+      paw.cursor.set_part(part.id)
+      paw.cursor.set_beat(16)
+      if row.own then keys(":nest.time own 60<CR>") end
+      keys("znn")
+      view:edit(paw.clip(clip))
+      keys(":2notation.tempo rit.<CR>")
+      keys(":3notation.meter 3/4<CR>")
+      local own = api.nest_get(nest)
+      local function text(tempos, meters)
+        local out = {}
+        for i, p in ipairs(tempos) do
+          out[i] = string.format("%g", p.bpm)
+        end
+        local last = meters and meters[#meters]
+        return table.concat(out, " > ", #out > 1 and 2 or 1)
+          .. (last and #meters > 1 and " | " .. last.num .. "/" .. last.den or "")
+      end
+      local map = api.tempo_points()
+      eq(text(map.tempos, map.signatures), row.song, "the song")
+      if row.own then eq(text(own.tempo.points, own.meter.changes), row.nest, "the subproject") end
+      keys("<Esc>")
+    end
+  end
+)
 
 test("popover: a time signature writes the bars again, the music where it was", function()
   local view, clip = song(T.notes(C_MAJOR))

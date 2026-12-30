@@ -323,6 +323,12 @@ local moved = {
   { name = "a block is muted", changed = "blocks", edit = "~" },
   { name = "a block is removed", changed = "blocks", edit = "dic" },
   { name = "a block is put in another place", changed = "blocks", edit = "yic0p" },
+  { name = "the bars of a block move with !", changed = "blocks", edit = ":5,8m! 12<CR>" },
+  {
+    name = "bars with a tempo move before a block with !",
+    changed = "tempo, blocks",
+    edit = ":tempo 90 at 17<CR>:17,18m! 1<CR>",
+  },
   { name = "the tempo of the song", changed = "tempo", edit = ":tempo 90<CR>" },
   { name = "a subproject gets its own tempo", changed = "tempo, blocks", edit = ":nest.time own<CR>:tempo 70<CR>" },
 }

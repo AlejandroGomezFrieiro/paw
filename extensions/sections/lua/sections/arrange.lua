@@ -55,15 +55,17 @@ end
 
 --- Rearrange the time by `plan` as one undo step named `label`, with the
 --- carry `all` or `parts`. Gives the report of the piece that starts at
---- `from` in the old time, or an error in words.
+--- `from` in the old time and the words of what stays with a cut clip, or
+--- an error in words.
 local function rearrange(plan, s, how)
   plan.carry, plan.label = how.carry, how.label
+  local left = paw.edit.arrange.left_words(paw.scope.parts(), { plan.from, plan.to, s.start, s.finish })
   local report = paw.time.rearrange(plan)
   if report.refused then error(refusal(s, report.refused, how.verb, how.bang), 0) end
   for _, piece in ipairs(report.pieces) do
-    if math.abs(piece.from - s.start) < EPS then return piece end
+    if math.abs(piece.from - s.start) < EPS then return piece, left end
   end
-  return report.pieces[1]
+  return report.pieces[1], left
 end
 
 --- How a move, a repeat or a delete is done and named: `parts` moves the
@@ -127,26 +129,28 @@ function M.move(which, opts)
   local plan = place_plan(s, place)
   if not plan then return s, s.name .. " is there already" end
   local how = how_of("move", "section.move", s, opts.parts)
-  local piece = rearrange(plan, s, how)
+  local piece, left = rearrange(plan, s, how)
   local start = place < s.start and place or place - (s.finish - s.start)
   local moved = { name = s.name, start = start, finish = start + s.finish - s.start }
   if opts.parts then
     return S.at(start),
       string.format(
-        "moved the clips and lanes of %s %s: %s. The tempo, meter, key, marks and regions do not move.",
+        "moved the clips and lanes of %s %s: %s. The tempo, meter, key, marks and regions do not move%s",
         s.name,
         where,
-        piece.words
+        piece.words,
+        left
       )
   end
   return S.at(start),
     string.format(
-      "moved %s %s, now %s: %s%s",
+      "moved %s %s, now %s: %s%s%s",
       s.name,
       where,
       bars(moved.start, moved.finish),
       piece.words,
-      not_whole_bars(moved)
+      not_whole_bars(moved),
+      left
     )
 end
 
@@ -156,9 +160,10 @@ function M.duplicate(which, parts)
   local s = S.need(which)
   local length = s.finish - s.start
   local how = how_of("repeat", "section.duplicate", s, parts)
-  local piece = rearrange({ from = s.finish, to = s.finish, pieces = { { from = s.start, to = s.finish } } }, s, how)
+  local piece, left =
+    rearrange({ from = s.finish, to = s.finish, pieces = { { from = s.start, to = s.finish } } }, s, how)
   local text = string.format("repeated %s after itself, %s: %s", s.name, bars(s.finish, s.finish + length), piece.words)
-  return S.at(s.finish), text .. not_whole_bars(s)
+  return S.at(s.finish), text .. not_whole_bars(s) .. left
 end
 
 --- What a part holds in a register value of a stretch, as clips.
@@ -316,7 +321,8 @@ function M.delete(which, register, parts)
   local span = bars(s.start, s.finish)
   local removed = parts and "" or removed_words(s)
   local length = length_words(s.start, s.finish)
-  rearrange({ from = s.start, to = s.finish, pieces = {} }, s, how_of("delete", "section.delete", s, parts))
+  local _, left =
+    rearrange({ from = s.start, to = s.finish, pieces = {} }, s, how_of("delete", "section.delete", s, parts))
   local text = string.format(
     "deleted %s, %s,%s into register %s: %s, and the song after it moved %s earlier",
     s.name,
@@ -326,7 +332,7 @@ function M.delete(which, register, parts)
     counted(value),
     length
   )
-  return value, text
+  return value, text .. left
 end
 
 --- Put copies of clips on a part, each `{ snap, use }` with the number of
@@ -418,9 +424,9 @@ end
 function M.copy(which, at, where)
   local s = S.need(which)
   local how = how_of("copy", nil, s)
-  local piece = rearrange({ from = at, to = at, pieces = { { from = s.start, to = s.finish } } }, s, how)
+  local piece, left = rearrange({ from = at, to = at, pieces = { { from = s.start, to = s.finish } } }, s, how)
   local text = string.format("copied %s %s, now %s: %s", s.name, where, bars(at, at + s.finish - s.start), piece.words)
-  return S.at(at), text
+  return S.at(at), text .. left
 end
 
 M.counted = counted

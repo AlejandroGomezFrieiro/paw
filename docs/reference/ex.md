@@ -47,10 +47,10 @@ Without a range, most commands take the bar of the cursor (`.`), in the same way
 
 | Command | Effect |
 | --- | --- |
-| `:5,8d`, `:5,8d!`, `:t2d` | Empties bars 5 to 8 of every part, and cuts clips at the edges. `d!` removes the time and closes the gap, and moves the automation after it, and with `paw.opt.ripple = "all"` every part, the marks and the tempo changes too. A range of parts alone deletes the parts. The deleted music goes to the register (`:5,8d a` to register `a`), for `p`. In the piano roll: the notes. |
+| `:5,8d`, `:5,8d!`, `:t2d` | Empties bars 5 to 8 of every part, and cuts clips at the edges. `d!` removes the time and closes the gap ([The time of a range](#the-time-of-a-range)). A range of parts alone deletes the parts. The deleted music goes to the register (`:5,8d a` to register `a`), for `p`. In the piano roll: the notes. |
 | `:5,8y`, `:5,8y a` | Copies them to the register. |
-| `:5,8co 17`, `:5,8co! 17` | Copies bars 5 to 8 to bar 17, over the music there. `co!` makes room, as `d!` closes it. `:t2 co 4` copies part 2 below part 4 (`0` for the top). |
-| `:5,8m 17`, `:5,8m! 17` | Moves them. `m!` closes the gap that they leave and makes room where they go. |
+| `:5,8co 17`, `:5,8co! 17` | Copies bars 5 to 8 to bar 17, over the music there. `co!` makes room there and copies the time too ([The time of a range](#the-time-of-a-range)). `:t2 co 4` copies part 2 below part 4 (`0` for the top). |
+| `:5,8m 17`, `:5,8m! 17` | Moves them. `m!` moves the time too: it closes the gap that they leave and makes room where they go ([The time of a range](#the-time-of-a-range)). |
 | `:5,8>`, `:5,8>>`, `:5,8< 3` | Moves the clips that start there a grid step later, two steps later, three steps earlier. In the piano roll: the notes, by its grid. |
 | `:5,8j` | Joins the MIDI clips on each part into one. |
 | `:5,8loop`, `:'<,'>loop` | Sets the playback loop to bars 5 to 8, or to the selection, and turns looping on. `:loop off` and `:loop on` turn looping off and on, and `:loop` alone toggles it. |
@@ -71,6 +71,42 @@ Without a range, most commands take the bar of the cursor (`.`), in the same way
 | `:selection.split how` | Splits the ranges of the selection: `bar`, `2bar`, a note value (`1/8`), or a pattern of steps (`x.`). On a selection of things, a pattern keeps the members by their order. `Alt-S` in visual mode does the same. |
 | `:selection.primary` | Keeps only the primary member of the selection. |
 | `:'<,'>select query` | Selects the things in the selection that the query finds. `s` in visual mode does the same. |
+
+### The time of a range
+
+With `!`, the commands `d`, `co` and `m` edit the time of the song and the
+music in it. What belongs to the time depends on whether the range names
+parts.
+
+| Range | What goes with `d!`, `co!` and `m!` |
+| --- | --- |
+| Bars alone (`:5,8m! 17`) | The clips and the automation of every part and of the master part, the tempo, the time signature, the key, the marks and the regions. The bars start at their new place with the tempo, the time signature and the key that they had, and the music after them goes on with its own. |
+| Parts and bars (`:t2 5,8m! 17`) | The clips and the automation of those parts. The tempo, the time signature, the key, the marks and the regions do not move, and the message tells you so. |
+
+- To move the music of every part without its time, name all the parts with
+  `:t* 5,8m! 17`.
+- A selection of rows and bars counts as bars alone when it covers every
+  part, and in a window narrowed to some of the parts, a range takes only
+  those parts.
+- The place of `m!` and `co!` is counted before the edit, so `:5,8m! 17` puts
+  the bars in front of the music that starts at bar 17. The message gives the
+  new place and what moved, such as `moved bars 5–8, now bars 13–16: 14
+  clips on 9 parts, 2 marks and 1 region, with 78 bpm and A minor`.
+- A region that is wholly in the bars goes with them. When only some of its
+  bars are taken, `m!` and `d!` make the region shorter. When `m!` or `co!`
+  puts bars inside a region, the region gets longer. The message names each
+  region that changed, for example `Verse is 3 bars now`.
+- When an edge of the edit is inside a tempo ramp, the bars keep the tempo
+  that they had. The ramp ends at the edge, and its other part starts with the
+  tempo that it had there.
+- The loop range stays where it is.
+- With `paw.opt.ripple = "all"`, `d!` and `co!` on some parts also remove the
+  time from the rest of the song, or make room in it.
+- When a clip is cut, only its first piece keeps the data that extensions
+  store on the clip, such as the marks of a score. The message counts these
+  clips.
+- Without `!`, the commands edit the clips only, and the automation, the tempo
+  and the marks stay where they are.
 
 ## Adjusting the last command
 

@@ -124,19 +124,6 @@ fn the_bridge_brings_its_tempo_meter_key_and_region_to_its_new_place() {
 }
 
 #[test]
-fn a_ramp_that_a_piece_edge_cuts_starts_the_piece_at_the_tempo_of_that_beat() {
-    let mut p = Project { tempo: 60.0, tempo_ramp: true, ..Project::default() };
-    p.tempo_changes = vec![TempoChange { beat: 16.0, bpm: 180.0, ramp: false }];
-    p.refresh_tempo();
-    let at_8 = p.tempo_map().tempo(8.0);
-
-    p.rearrange_time(&plan(0.0, 16.0, &[(8.0, 16.0)])).expect("no region");
-
-    let first = p.tempo_points()[0];
-    assert!((first.bpm - at_8).abs() < 1e-9 && first.ramp, "the piece starts at the tempo of beat 8 and ramps on: {first:?} against {at_8}");
-}
-
-#[test]
 fn a_piece_that_is_not_whole_bars_long_makes_a_bar_start_at_its_end() {
     let rows: [(&str, Plan, &[f64]); 2] = [
         ("whole bars", plan(8.0, 48.0, &[(8.0, 40.0)]), &[0.0]),
@@ -192,6 +179,32 @@ fn a_region_moves_with_its_piece_a_parent_changes_its_length_and_a_cut_one_stops
         });
         assert_eq!(got, want, "{name}");
     }
+}
+
+#[test]
+fn a_region_that_a_move_cuts_loses_the_beats_that_leave_and_gets_those_that_land_inside() {
+    let later = |taken: (f64, f64), place: f64| plan(taken.0, place, &[(taken.1, place), taken]).taking(Piece { from: taken.0, to: taken.1 });
+    let earlier = |taken: (f64, f64), place: f64| plan(place, taken.1, &[taken, (place, taken.0)]).taking(Piece { from: taken.0, to: taken.1 });
+    let rows = [
+        ("beats leave its start", later((4.0, 10.0), 16.0), (8.0, 12.0), (4.0, 6.0)),
+        ("beats leave its middle", later((4.0, 8.0), 16.0), (2.0, 12.0), (2.0, 8.0)),
+        ("beats leave its end", later((4.0, 8.0), 16.0), (0.0, 6.0), (0.0, 4.0)),
+        ("beats land inside", later((4.0, 8.0), 16.0), (12.0, 20.0), (8.0, 20.0)),
+        ("some leave and all land inside", later((4.0, 10.0), 16.0), (8.0, 20.0), (4.0, 20.0)),
+        ("beats land inside from later", earlier((16.0, 24.0), 8.0), (4.0, 10.0), (4.0, 18.0)),
+        ("beats leave its end to earlier", earlier((16.0, 24.0), 8.0), (12.0, 20.0), (20.0, 24.0)),
+        ("it is whole in the beats", later((4.0, 10.0), 16.0), (4.0, 6.0), (10.0, 12.0)),
+        ("it holds them and their place", later((4.0, 10.0), 16.0), (4.0, 16.0), (4.0, 16.0)),
+        ("it is after their place", later((4.0, 10.0), 16.0), (16.0, 20.0), (16.0, 20.0)),
+    ];
+    for (name, plan, (start, end), want) in rows {
+        let markings = Markings { regions: vec![region(1, start, end - start, "R")], ..Markings::default() };
+        let (got, _) = markings.rearranged(&plan.expect(name), None).expect(name);
+        let got: Vec<(f64, f64)> = got.regions.iter().map(|r| (r.beat, r.beat + r.length)).collect();
+        assert_eq!(got, [want], "{name}");
+    }
+    let error = delete_b().taking(Piece { from: 8.0, to: 16.0 }).expect_err("a delete moves nothing");
+    assert_eq!(error.to_string(), "a move takes one of two spans that change places, not beats 8 to 16");
 }
 
 fn lane(points: &[(f64, f64)]) -> Lane {

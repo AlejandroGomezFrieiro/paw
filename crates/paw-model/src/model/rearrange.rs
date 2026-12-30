@@ -12,11 +12,15 @@
 use std::fmt;
 
 use anyhow::{Result, bail};
-use paw_types::tempo::EPS;
+use paw_types::tempo::{EPS, TPQ};
 use paw_types::{SigPoint, TempoMap, TempoPoint};
 use serde::{Deserialize, Serialize};
 
 use super::{Id, KeyChange, Lane, Mark, Markings, Nest, NestMeter, NestTempo, Project, Region, Segment, SigChange, TempoChange};
+
+/// How long before a cut the end of a ramp is, in beats: one tick, because
+/// two tempo changes cannot be at one beat.
+const TICK: f64 = 1.0 / TPQ as f64;
 
 /// A span of the old time that a plan puts in its row.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -75,6 +79,7 @@ pub struct Plan {
     from: f64,
     to: f64,
     pieces: Vec<Piece>,
+    taken: Option<Piece>,
 }
 
 impl Plan {
@@ -95,7 +100,25 @@ impl Plan {
         if pieces.is_empty() && to - from <= EPS {
             bail!("the rearrange changes nothing: it has no pieces and no time to delete");
         }
-        Ok(Self { from, to, pieces })
+        Ok(Self { from, to, pieces, taken: None })
+    }
+
+    /// The same plan as a move of the span `taken`, one of its two pieces,
+    /// to the other side of the other one. A region that an edge cuts then
+    /// does not stop the plan: it gets shorter where these beats leave it,
+    /// and longer where they land inside it.
+    ///
+    /// # Errors
+    ///
+    /// The plan does not change the places of two spans, or `taken` is not
+    /// one of them.
+    pub fn taking(self, taken: Piece) -> Result<Self> {
+        let same = |a: f64, b: f64| (a - b).abs() < EPS;
+        let swaps = matches!(self.pieces[..], [a, b] if same(b.from, self.from) && same(b.to, a.from) && same(a.to, self.to));
+        if !swaps || !self.pieces.contains(&taken) {
+            bail!("a move takes one of two spans that change places, not beats {} to {}", taken.from, taken.to);
+        }
+        Ok(Self { taken: Some(taken), ..self })
     }
 
     pub fn from(&self) -> f64 {
@@ -152,13 +175,19 @@ impl Plan {
         ends.zip(starts)
     }
 
+    /// The time changes at the seam: the first span does not end where the
+    /// next one starts.
+    fn is_broken((end, start): (f64, f64)) -> bool {
+        (end - start).abs() >= EPS
+    }
+
     /// The beats where the session cuts the clips: each beat of the time
     /// that goes, its two ends included, where the time changes. The time
     /// changes at a seam where the first span does not end where the next
     /// starts. A clip across a seam where the time goes on stays whole.
     pub fn cuts(&self) -> Vec<f64> {
         let within = |beat: f64| beat >= self.from - EPS && beat <= self.to + EPS;
-        let broken = self.seams().filter(|(end, start)| (end - start).abs() >= EPS);
+        let broken = self.seams().filter(|&seam| Self::is_broken(seam));
         let mut cuts: Vec<f64> = broken.flat_map(|(end, start)| [end, start]).filter(|&beat| within(beat)).collect();
         cuts.sort_by(f64::total_cmp);
         cuts.dedup_by(|a, b| (*a - *b).abs() < EPS);
@@ -188,6 +217,14 @@ pub trait Held: Clone {
     fn value_at(&self, beat: f64, next: Option<&Self>) -> Self::Value {
         let _ = (beat, next);
         self.value()
+    }
+
+    /// The point that ends the stretch of this point just before a cut at
+    /// `beat`, when the stretch goes to the value of `next` and `then`
+    /// follows the cut. None when the stretch only holds its value.
+    fn end_at_cut(&self, beat: f64, next: Option<&Self>, then: Option<&Self::Value>) -> Option<Self> {
+        let _ = (beat, next, then);
+        None
     }
 
     fn same(a: &Self::Value, b: &Self::Value) -> bool {
@@ -237,6 +274,16 @@ impl Held for TempoChange {
             }
             _ => self.value(),
         }
+    }
+
+    /// A ramp goes to the next change, so one that a cut goes through needs
+    /// an end of its own, with the tempo that it has there. A ramp with no
+    /// change after it holds its tempo, and must not go to one that the cut
+    /// puts there.
+    fn end_at_cut(&self, beat: f64, next: Option<&Self>, then: Option<&Tempo>) -> Option<Self> {
+        let end = beat - TICK;
+        let goes_on = then.is_some_and(|then| (then.bpm - self.value_at(beat, next).bpm).abs() < EPS);
+        (self.ramp && end > self.beat + EPS && !goes_on).then(|| Self { beat: end, bpm: self.value_at(end, next).bpm, ramp: false })
     }
 
     fn same(a: &Tempo, b: &Tempo) -> bool {
@@ -298,7 +345,7 @@ impl Held for KeyChange {
 
 /// The value of a held list at `beat`: the value of the last point at or
 /// before it, else `first`.
-fn held_value<P: Held>(points: &[P], first: Option<&P::Value>, beat: f64) -> Option<P::Value> {
+pub(super) fn held_value<P: Held>(points: &[P], first: Option<&P::Value>, beat: f64) -> Option<P::Value> {
     let i = points.partition_point(|p| p.beat() <= beat + EPS);
     match i.checked_sub(1) {
         Some(i) => Some(points[i].value_at(beat, points.get(i + 1))),
@@ -306,27 +353,37 @@ fn held_value<P: Held>(points: &[P], first: Option<&P::Value>, beat: f64) -> Opt
     }
 }
 
+/// The end of the stretch that goes on at `beat`, where a cut is and
+/// `then` follows ([`Held::end_at_cut`]).
+pub(super) fn end_at_cut<P: Held>(points: &[P], beat: f64, then: Option<&P::Value>) -> Option<P> {
+    let i = points.partition_point(|p| p.beat() < beat - EPS);
+    points[..i].last()?.end_at_cut(beat, points.get(i), then)
+}
+
 /// A held list after the plan: each piece starts with a point of the
 /// value in effect at its old start, and keeps the points inside it.
 /// After the last piece, a point of the value at the old `to` keeps the
 /// rest of the timeline as it was. Each of these new points that repeats
 /// the point before it, or `first` (the value before the first point),
-/// goes. `points` are in order of beat.
+/// goes. A ramp that a cut goes through ends at the cut with the value
+/// that it has there. `points` are in order of beat.
 pub fn rearrange_held<P: Held>(points: &[P], first: Option<&P::Value>, plan: &Plan) -> Vec<P> {
-    let moved = |p: &P, beat: f64| {
+    let moved = |p: &P, by: f64| {
         let mut p = p.clone();
-        p.set_beat(beat);
+        p.set_beat(p.beat() + by);
         p
     };
     let mut out: Vec<(P, bool)> = points.iter().filter(|p| plan.is_before(p.beat())).map(|p| (p.clone(), false)).collect();
-    for placed in plan.placed() {
-        let Piece { from, to } = placed.piece;
-        out.extend(held_value(points, first, from).map(|value| (P::with_value(placed.at, value), true)));
-        let inner = points.iter().filter(|p| p.beat() > from + EPS && p.beat() < to - EPS);
-        out.extend(inner.map(|p| (moved(p, placed.beat(p.beat())), false)));
+    let spans = plan.placed().map(|placed| (placed.piece.to, placed.at)).chain(std::iter::once((f64::INFINITY, plan.end())));
+    for ((end, start), (to, at)) in plan.seams().zip(spans) {
+        let value = held_value(points, first, start);
+        if Plan::is_broken((end, start)) {
+            out.extend(end_at_cut(points, end, value.as_ref()).map(|p| (moved(&p, at - end), false)));
+        }
+        out.extend(value.map(|value| (P::with_value(at, value), true)));
+        let inner = points.iter().filter(|p| p.beat() > start + EPS && p.beat() < to - EPS);
+        out.extend(inner.map(|p| (moved(p, at - start), false)));
     }
-    out.extend(held_value(points, first, plan.to).map(|value| (P::with_value(plan.end(), value), true)));
-    out.extend(points.iter().filter(|p| p.beat() > plan.to + EPS).map(|p| (moved(p, p.beat() + plan.by()), false)));
     let mut kept: Vec<P> = Vec::with_capacity(out.len());
     for (point, made) in out {
         let repeats = match kept.last() {
@@ -429,9 +486,33 @@ enum Fate {
     Goes,
     /// A piece edge at this beat cuts it.
     Cut(f64),
+    /// It goes to this place with this length, because beats left it or
+    /// landed inside it ([`Plan::taking`]).
+    Resized { beat: f64, length: f64 },
 }
 
 fn fate(plan: &Plan, start: f64, end: f64) -> Fate {
+    match (fate_whole(plan, start, end), plan.taken) {
+        (Fate::Cut(_), Some(taken)) => resized(plan, taken, start, end),
+        (fate, _) => fate,
+    }
+}
+
+/// A region that a move of the beats `taken` cuts: it keeps its other beats,
+/// and gets the taken ones when they land inside it.
+fn resized(plan: &Plan, taken: Piece, start: f64, end: f64) -> Fate {
+    let place = if (taken.from - plan.from).abs() < EPS { plan.to } else { plan.from };
+    let by = taken.length();
+    let first = if taken.holds(start) { taken.to } else { start };
+    let leaves = (end.min(taken.to) - start.max(taken.from)).max(0.0);
+    let comes = if start < place - EPS && end > place + EPS { by } else { 0.0 };
+    let closes = if first >= taken.to - EPS { by } else { 0.0 };
+    let opens = if first >= place - EPS { by } else { 0.0 };
+    Fate::Resized { beat: first - closes + opens, length: end - start - leaves + comes }
+}
+
+/// The fate of a region that no beats leave and that none land in.
+fn fate_whole(plan: &Plan, start: f64, end: f64) -> Fate {
     let holds = start <= plan.from + EPS && end >= plan.to - EPS;
     if grows_over_insert(plan, start, end) {
         return Fate::Holds;
@@ -554,6 +635,7 @@ impl Markings {
                 Fate::Stays => Some((r.beat, r.length)),
                 Fate::Follows => Some((r.beat + plan.by(), r.length)),
                 Fate::Holds => Some((r.beat, r.length + plan.by())).filter(|&(_, length)| length > EPS),
+                Fate::Resized { beat, length } => Some((*beat, *length)),
                 Fate::Inside | Fate::Goes | Fate::Cut(_) => None,
             })
             .collect();

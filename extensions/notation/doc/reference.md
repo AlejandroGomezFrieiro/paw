@@ -82,7 +82,7 @@ that notation keeps:
 | a dynamic, a hairpin | the velocities of the notes it reaches (to the next dynamic), a hairpin ramps them (to its end, or to a dynamic written inside it, where it is drawn to end), `sfz` `fp` and other marks of that kind at their place |
 | an accent, a marcato | 20, 30 louder |
 | a staccato, staccatissimo, tenuto, fermata | half, a quarter of its written length, all of it |
-| a tempo mark, a time signature | the song's tempo map, its signature from that bar |
+| a tempo mark, a time signature | the song's tempo map ([Tempo marks](#tempo-marks)), its signature from that bar |
 
 A mark writes the MIDI when you write the mark, and after that the MIDI is
 free. In the piano roll, you can give a note marked `f` another velocity, or
@@ -622,7 +622,7 @@ last popover again, with what you typed in it.
 | Keys | Popover | Accepts | Writes |
 | --- | --- | --- | --- |
 | `\d` | dynamics | `mp`, `sfz`, `fp`, `p subito`, `mp<f`, `<`, `>`, `niente<`, `off` | a dynamic at the cursor (the start of the selection); a hairpin over the selection, or to the next dynamic when there is no selection, and the dynamic it reaches. `sfz` `sf` `fz` `rfz` accent the notes there, `fp` `sfp` are loud there and soft after |
-| `\t` | tempo | `Allegro q=132`, `q.=60`, `Andante`, `rit.`, `accel.`, `a tempo`, `off` | a tempo mark, and a point of the song's tempo map: `rit.` and `accel.` ramp a fifth slower or faster to the end of the selection (or the bar), `a tempo` returns to the last tempo marked; a word alone has its tempo (Allegro 132) |
+| `\t` | tempo | `Allegro q=132`, `q.=60`, `Andante`, `rit.`, `accel.`, `a tempo`, `off` | a tempo mark, and the tempo of the song from there ([Tempo marks](#tempo-marks)); a word alone has its tempo (Allegro 132) |
 | `\m` | time signature | `6/8`, `3/4`, `3+3+2/8`, `C`, `¢` | the song's signature from the cursor's bar: every note stays where it is and is written in the new bars, tied over the new barlines; a grouping (`3+3+2/8`) and `C` `¢` kept with the clip |
 | `\k` | key | `Eb`, `f#m` (a small letter is minor), `D dorian`, `off` | a key signature from the cursor's bar, for every part of the song, or of the subproject that you are in; in the song, when no part begins before that bar, the project's key too |
 | `\C` | clef | `treble`, `bass`, `alto`, `tenor`, `treble8`, `bass8` | a clef change at the cursor's bar on its staff (for both players of a staff that two share); in the first bar of the part, the part's clef |
@@ -637,6 +637,47 @@ last popover again, with what you typed in it.
 | `\o` | ornaments | `tr`, `mordent`, `prall`, `turn`, `fermata`, `trem`, `off` | on the chord, or each chord of the selection; a fermata holds its note's whole value, and it is drawn over the last note when the chord is tied |
 | `\p` | playing techniques | `pizz.`, `arco`, `con sord.`, `sul pont.` | text at the cursor (written only) |
 | `\.` | the last popover again | | with what was typed in it |
+
+### Tempo marks
+
+A tempo mark writes the tempo of the song, so the song plays what the page
+prints. When you write, change or delete a tempo mark, paw changes the tempo
+at that mark in the same undo step. It also changes the marks that depend on
+it: a ramp that ends or starts at the mark, and an `a tempo` that goes back to
+its tempo. The tempo everywhere else stays as it is. The order in which you
+write the marks makes no difference.
+
+| Mark | Tempo |
+| --- | --- |
+| `Allegro q=132`, `Andante` | The tempo holds from the mark. |
+| `rit.`, `accel.` | The tempo ramps from the mark to a fifth slower or faster. With a selection or a range (`:5,8notation.tempo rit.`), the ramp ends with it. Without one, it ends at the next tempo mark, or at the end of its bar when no mark comes after it. |
+| `a tempo` | The tempo goes back to the tempo from before the `rit.` or `accel.`. |
+| Words with no tempo (`Misterioso`) | The tempo goes on, and a ramp before the words ends there. |
+| `off` | The mark goes, with the tempo that it wrote. A tempo that you changed, and the tempo of a mark from an older project or from a file, stays in the song. |
+
+- A ramp never goes past the next tempo mark or the next tempo change of the
+  song, and that mark or change keeps its own tempo. When the next tempo is
+  slower than the end of a `rit.`, or faster than the end of an `accel.`, the
+  ramp goes to that tempo.
+- A beat of the score has one tempo mark. If another instrument has a tempo
+  mark on the same beat, the new mark replaces it.
+- Tempo changes from `:tempo` and curves that you draw stay where they are. A
+  mark on the same beat covers such a change, and the change comes back when
+  you delete the mark.
+- If you change the tempo at a mark with `:tempo`, the mark keeps its text and
+  your tempo plays. An edit of another mark never writes over it. When your
+  change is on a mark that depends on the edited mark, the message names it,
+  for example `the rit. at 3.1.00 keeps the tempo that you gave it`. To play
+  the tempo of the text again, write the mark again.
+- The marks of an older project or of a file can have a tempo that paw did not
+  write from them. An edit of another mark leaves that tempo, and the message
+  says that the mark `keeps the tempo that the song has there`.
+- When `off` leaves a ramp or a tempo in the song, the message gives its values
+  and the commands that take it away, for example `:tempo.ramp 3.1 off` and
+  `:tempo.remove 4.1`. An `a tempo` further on can then play another tempo. The
+  message names it with its old and its new tempo.
+- When you move a clip in the arrange view, the tempo of its marks stays
+  behind. The next edit of a tempo mark moves it to the new place of the clip.
 
 The letters are the letters of Dorico, where the letter of Dorico is not a
 note name. They are on the local leader (`\`), not on the leader (`<Space>`), so

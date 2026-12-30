@@ -1942,6 +1942,27 @@ test("inside a subproject with its own tempo, :tempo sets its tempo and the stat
   eq(T.screen(W, H):find("own tempo", 1, true) ~= nil, true, "the status line")
 end)
 
+test("inside a subproject with its own tempo, m! on bars takes its tempo along, and the song's stays", function()
+  local b = cue()
+  paw.add_part({ name = "Outside" })
+  paw.cursor.set_part(b.row)
+  paw.cursor.set_beat(16)
+  keys(":nest.time own 60<CR>")
+  keys("znn")
+  keys(":tempo 90 at 2<CR>")
+  keys(":tempo 60 at 3<CR>")
+  keys(":2m! 4<CR>")
+  local function tempos(points)
+    local out = {}
+    for i, p in ipairs(points) do
+      out[i] = string.format("%g@%g", p.bpm, p.beat)
+    end
+    return table.concat(out, " ")
+  end
+  eq(tempos(api.nest_get(b.nest).tempo.points), "60@0 90@8 60@12", "the tempo of the subproject")
+  eq(tempos(api.tempo_points().tempos), "120@0", "the tempo of the song")
+end)
+
 test("inside a subproject with its own tempo, the tempo lane shows its tempo, not the song's", function()
   local b = cue()
   paw.cursor.set_part(b.row)

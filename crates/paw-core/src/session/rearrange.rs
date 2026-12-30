@@ -8,28 +8,25 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use anyhow::{Result, anyhow};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use anyhow::{Result, anyhow, bail};
 use serde_json::json;
 
 use super::{ClipSnapshot, EPS, Session, Timeline};
 use crate::events::{KernelEvent, Rearranged};
+use crate::model::freeze::freeze_of;
 use crate::model::rearrange::{Carried, Placed, Plan, Refusal};
 use crate::model::{Id, Markings};
 use crate::rows::WindowTime;
 
 /// What a rearrange moves.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-#[schemars(rename = "RearrangeCarry")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Carry {
     /// The clips, the lanes, the marks, the regions, the key changes and
     /// the tempo map.
-    #[default]
     All,
-    /// The clips and the lanes only.
-    Parts,
+    /// The clips and the lanes only: of these parts, or of each part of the
+    /// timeline.
+    Parts(Option<Vec<Id>>),
 }
 
 /// What one piece put at its new place.
@@ -62,16 +59,22 @@ impl Session {
     /// the [`Refusal`] of the plan (a region that a piece edge cuts, a
     /// stretch with no key that would take one) stops it before anything
     /// changes, and is the result. Else gives what each piece moved.
-    pub(crate) fn rearrange(&mut self, plan: &Plan, carry: Carry, timeline: Timeline) -> Result<std::result::Result<Vec<PieceMoved>, Refusal>> {
-        if carry == Carry::All
+    ///
+    /// # Errors
+    ///
+    /// A part of [`Carry::Parts`] that is not on the timeline.
+    pub(crate) fn rearrange(&mut self, plan: &Plan, carry: &Carry, timeline: Timeline) -> Result<std::result::Result<Vec<PieceMoved>, Refusal>> {
+        let parts = self.chosen_parts(carry, timeline)?;
+        if *carry == Carry::All
             && let Err(refusal) = self.refusal_of(plan, timeline)?
         {
             return Ok(Err(refusal));
         }
         let nest = timeline.nest.map(|n| n.0);
-        self.doc.emit(KernelEvent::Rearranged(Rearranged { from: plan.from(), to: plan.to(), pieces: plan.pieces().to_vec(), nest }));
+        let only = if let Carry::Parts(only) = carry { only.clone() } else { None };
+        self.doc.emit(KernelEvent::Rearranged(Rearranged { from: plan.from(), to: plan.to(), pieces: plan.pieces().to_vec(), parts: only, nest }));
         let mut moved = vec![PieceMoved::default(); plan.pieces().len()];
-        for part in self.parts_of(timeline) {
+        for part in parts {
             let counts = self.rearrange_clips(part, plan, timeline.time)?;
             for (moved, count) in moved.iter_mut().zip(counts) {
                 moved.clips += count;
@@ -79,7 +82,7 @@ impl Session {
             }
             self.rearrange_lanes(part, plan)?;
         }
-        if carry == Carry::All {
+        if *carry == Carry::All {
             let carried = self.doc.edit(|p| match timeline.nest {
                 Some(id) => p.nest_mut(id).ok_or_else(|| anyhow!("no subproject {}", id.0))?.rearrange(plan).map_err(|cut| anyhow!("{cut}")),
                 None => p.rearrange_time(plan).map_err(|cut| anyhow!("{cut}")),
@@ -105,6 +108,17 @@ impl Session {
         Ok(markings.refusal(plan, key.as_ref()))
     }
 
+    /// The parts that a rearrange moves: those of the carry, else each part
+    /// of the timeline.
+    fn chosen_parts(&self, carry: &Carry, timeline: Timeline) -> Result<Vec<Id>> {
+        let parts = self.parts_of(timeline);
+        let Carry::Parts(Some(only)) = carry else { return Ok(parts) };
+        if let Some(stray) = only.iter().find(|id| !parts.contains(id)) {
+            bail!("no part {stray} on this timeline");
+        }
+        Ok(parts.into_iter().filter(|id| only.contains(id)).collect())
+    }
+
     /// The parts of the timeline: the song's with its master, or the parts
     /// of the nest with the master of the nest.
     fn parts_of(&self, timeline: Timeline) -> Vec<Id> {
@@ -117,7 +131,7 @@ impl Session {
     /// Cut the clips of `part` at the edges of the plan in the time that
     /// goes, then move, copy and remove them by the plan. A clip that one
     /// piece holds whole keeps its id. Gives the count of clips of each
-    /// piece.
+    /// piece, without the clip of a freeze, which the user does not see.
     fn rearrange_clips(&mut self, part: Id, plan: &Plan, time: WindowTime) -> Result<Vec<usize>> {
         for cut in plan.cuts() {
             self.arrange_clear(part, (cut, cut), None, time)?;
@@ -137,7 +151,9 @@ impl Session {
 
     /// How the plan uses each clip of `part`, read before anything moves.
     fn clip_uses(&self, part: Id, plan: &Plan, time: WindowTime) -> Result<ClipUses> {
-        let clips: Vec<(Id, f64, f64)> = self.doc.clips_in_order(part)?.iter().map(|c| (c.id, c.start, c.start + c.length)).collect();
+        let in_order = self.doc.clips_in_order(part)?;
+        let clips: Vec<(Id, f64, f64)> = in_order.iter().map(|c| (c.id, c.start, c.start + c.length)).collect();
+        let freezes: HashSet<Id> = in_order.iter().filter(|c| freeze_of(c).is_some()).map(|c| c.id).collect();
         let mut uses = ClipUses::default();
         let mut used = HashSet::new();
         for placed in plan.placed() {
@@ -146,7 +162,7 @@ impl Session {
             let (inner_from, inner_to) = (placed.piece.from.max(plan.from()), placed.piece.to.min(plan.to()));
             let inner = clips.iter().filter(|&&(_, start, _)| start >= inner_from - EPS && start < inner_to - EPS);
             for &(id, start, end) in inner {
-                count += 1;
+                count += usize::from(!freezes.contains(&id));
                 if used.insert(id) {
                     uses.moves.push((id, placed.beat(start)));
                 } else if let Some(mut snap) = self.clip_piece(id, (start, end), true, time)? {
