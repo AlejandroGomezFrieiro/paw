@@ -126,11 +126,14 @@ function view:engrave(layout, width, st, top)
   local geo = view.page and page.geometry(layout, st.sp, st.whole and st.cell, page.staff_size(layout))
   -- The layout is compared as a table, not by its address in a string: once
   -- the layout is collected, a new one can have the same address.
-  local place = table.concat({ st.base_key, width, tostring(view.galley), view.spread, top or 0 }, ":")
+  local place =
+    table.concat({ st.base_key, width, tostring(view.galley), tostring(geo ~= nil), view.spread, top or 0 }, ":")
   local key = table.concat({ place, st.key, geo and geo.key or "" }, ":")
   local plan = geo and page.plan(layout)
   local same = gui.eng and gui.eng_layout == layout
   if same and gui.eng_key == key and gui.eng_plan == plan then return gui.eng end
+  -- While the pages of a new look are laid, the pages before are shown.
+  if same and plan and gui.eng_plan == plan and gui.eng_place == place then return gui.eng end
   --- Engrave the systems and keep them.
   local function make(pause)
     -- The staves' ink is kept across layouts while the style draws it in one way.
@@ -140,7 +143,7 @@ function view:engrave(layout, width, st, top)
     engrave.sweep(cache)
     local eng
     if geo then
-      eng = page.systems(layout, st, geo, width, { cache = cache, plan = plan })
+      eng = page.systems(layout, st, geo, width, { cache = cache, plan = plan, pause = pause })
     else
       eng = engrave.systems(layout, st, {
         width = width,
@@ -153,13 +156,7 @@ function view:engrave(layout, width, st, top)
     end
     gui.eng, gui.eng_layout, gui.eng_key, gui.eng_plan, gui.eng_place = eng, layout, key, plan, place
   end
-  if
-    same
-    and not geo
-    and not gui.eng_plan
-    and gui.eng_place == place
-    and #layout.measures * #layout.staves > gui.AT_ONCE
-  then
+  if same and gui.eng_place == place and #layout.measures * #layout.staves > gui.AT_ONCE then
     later.ask(JOB, key, function(pause)
       make(pause)
       api.ui_redraw()

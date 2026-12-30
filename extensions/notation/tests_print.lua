@@ -574,12 +574,19 @@ local function pages_shown()
   return clips, shown, function() return told(page.fitted(view:frame().layout)) end, page
 end
 
+--- Let the pages be laid, and then what the window shows of them.
+local function rest(shown)
+  T.settle()
+  shown()
+  T.settle()
+end
+
 test("notation print: the page view has the systems, the pages and the staff of the printed pages", function()
   local clips, shown, printed = pages_shown()
   for _, sheet in ipairs({ "a4", "letter", "a3" }) do
     styled({ paper = sheet })
     shown()
-    T.settle()
+    rest(shown)
     eq(shown(), printed(), sheet .. " in the terminal")
     local seen, eng, words = shown(true)
     eq(seen, printed(), sheet .. " in the window")
@@ -590,7 +597,7 @@ test("notation print: the page view has the systems, the pages and the staff of 
   end
   styled({ paper = "a4" })
   shown()
-  T.settle()
+  rest(shown)
   for i = 1, 24 do
     clips[i]:add_note(T.note(91, 4, 4))
   end
@@ -623,7 +630,7 @@ test("notation print: an edit in the page view fits no pages again, and the staf
   paw.flush()
   eq({ shown():match("^%S+ mm"), fits }, { tall:match("^%S+ mm"), 1 }, "the undo waits for no fit")
   T.advance(page.REST)
-  T.settle()
+  rest(shown)
   page.fitted = fitted
   eq(shown(), printed(), "the pages are those of the paper again")
   eq(shown():match("^%S+ mm"), start:match("^%S+ mm"), "with the staff of the start")
@@ -634,17 +641,19 @@ test(
   function()
     local _, shown, printed = pages_shown()
     local before, layout = shown(), require("notation"):frame().layout
+    local _, drawn = shown()
     styled({ paper = "a3" })
     eq(shown(), before, "the pages before, in the turn of the key")
+    eq(select(2, shown()) == drawn, true, "engraved once")
     eq(require("notation"):frame().layout == layout, true, "the notes are not laid out again")
     styled({ paper = "letter" })
     eq(shown(), before, "a second change while the pages of the first are laid")
-    T.settle()
+    rest(shown)
     local letter = shown()
     eq({ letter, letter ~= before }, { printed(), true }, "then the pages of the last change")
     styled({ paper = "letter", ["bar-start"] = 12 })
     eq(shown(), letter, "a change that keeps the height of the staff")
-    T.settle()
+    rest(shown)
     local wide = shown()
     eq({ wide, wide ~= letter }, { printed(), true }, "has pages of its own too")
   end
