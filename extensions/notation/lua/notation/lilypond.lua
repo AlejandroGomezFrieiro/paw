@@ -8,6 +8,7 @@
 --
 --   lilypond.write(parts, opts)   -- parts = { { name, score, fifths, key_name } }; opts: title, composer
 local D = require("notation.doc")
+local syllables = require("notation.syllables")
 
 local M = {}
 
@@ -359,36 +360,14 @@ local function part_text(part, pi, first_part)
     voice.text = table.concat(words, " ")
     -- Lyrics, a verse at a time, a syllable to each chord not tied into.
     voice.verses = {}
-    local most = 0
-    for _, it in ipairs(voice.seq) do
-      if it.ev.kind == "chord" and not it.ev.grace then
-        if it.ev.lyric and it.ev.lyric ~= "" then most = math.max(most, 1) end
-        for k, text in ipairs(it.ev.lyrics or {}) do
-          if text ~= "" then most = math.max(most, k + 1) end
-        end
-      end
-    end
-    for verse = 1, most do
+    local chords = syllables.chords(sc, voice.id, voice.v)
+    for verse = 1, syllables.verses(chords) do
+      local line = syllables.line(chords, verse)
       local syl = {}
-      for _, it in ipairs(voice.seq) do
-        local ev = it.ev
-        if
-          ev.kind == "chord"
-          and not ev.grace
-          and not tied_in[ev.id]
-          and not (cut > 0 and it.mi == 1 and it.s < cut)
-        then
-          local text = verse == 1 and ev.lyric or (ev.lyrics or {})[verse - 1]
-          if not text or text == "" then
-            syl[#syl + 1] = "_"
-          elseif text:sub(-1) == "-" then
-            syl[#syl + 1] = quote(text:sub(1, -2)) .. " --"
-          elseif text:sub(-1) == "_" then
-            syl[#syl + 1] = quote(text:sub(1, -2)) .. " __"
-          else
-            syl[#syl + 1] = quote(text)
-          end
-        end
+      for i in ipairs(chords) do
+        local s = line[i]
+        syl[i] = s and s.words and quote(table.concat(s.words, "~")) .. (s.hyphen and " --" or s.held and " __" or "")
+          or "_"
       end
       voice.verses[verse] = table.concat(syl, " ")
     end

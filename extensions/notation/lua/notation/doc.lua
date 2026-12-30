@@ -25,9 +25,9 @@
 --             lyric (verse 1), lyrics? = { [n] = text } for verses after it ("" where none)
 --
 -- Durations are fractions of a whole note, `dur` the undotted value. Inside
--- this module time is counted in ticks, whole numbers of 1/40320 of a whole
+-- this module time is counted in ticks, whole numbers of 1/5765760 of a whole
 -- note, which divides every value from a whole note to a 128th in duplets,
--- triplets, quintuplets and septuplets, so nothing drifts. A voice's events
+-- triplets, nonuplets and tuplets of 5, 7, 11 and 13, so nothing drifts. A voice's events
 -- fill its measure in order; a voice 1 with no events is a whole bar's rest,
 -- and a voice 2 that is only rests is no voice at all. `v` on a measure is a
 -- token that changes when the measure does, for the caches by measure.
@@ -35,7 +35,8 @@ local model = require("notation.model")
 
 local M = {}
 
-local W = 40320 -- ticks in a whole note
+--- Ticks in a whole note.
+local W = 5765760
 local Q = W / 4 -- in a quarter, a beat
 M.W, M.Q = W, Q
 
@@ -196,6 +197,26 @@ function M.locate(score, t)
   local over = t - f.finish
   local k = floor(over / len)
   return f.count + 1 + k, over - k * len
+end
+
+--- Half a tick of the cursor and of a saved clip, in ticks of the score.
+local HALF_TICK = math.ceil(Q / paw.timegrid.TPQ / 2)
+
+--- The place of a beat of the clip in ticks from measure 1. The cursor and a saved clip count
+--- in ticks that most tuplets do not fit, so a beat of theirs is up to half
+--- a tick away from the note that it is of: its place is the note's.
+function M.place(score, beat)
+  local t = M.from_beats(beat) - M.origin(score)
+  local mi, at = M.locate(score, t)
+  local m = t >= 0 and score.measures[mi]
+  for _, entry in ipairs(m and m.voices or {}) do
+    local edge = 0
+    for i = 0, #entry.events do
+      edge = edge + (i > 0 and M.length(entry.events[i]) or 0)
+      if abs(edge - at) <= HALF_TICK then return t + edge - at end
+    end
+  end
+  return t
 end
 
 function M.staff_index(score, id)

@@ -54,7 +54,7 @@ only the bars that changed.
 
 | Kept | Where | What |
 | --- | --- | --- |
-| on each note | `note.meta.notation` | its spelling (`letter`, `alter`, and the `pitch` it was spelled for: a note given another pitch in the roll gets its spelling from the key again), `voice`, `staff` of a grand staff, `grace` (`acciaccatura`, `appoggiatura`), `strum`, `chord`, `beam`, the articulations of its chord (`art`), `orn`ament and `stem`, `lyrics` of verses after the first (the first is the note's `lyric` field, which the `utau` extension sings too), and `len` with `sounding`: how long it is written while it is as long as notation made it (a staccato) |
+| on each note | `note.meta.notation` | its spelling (`letter`, `alter`, and the `pitch` it was spelled for: a note given another pitch in the roll gets its spelling from the key again), `voice`, `staff` of a grand staff, `grace` (`acciaccatura`, `appoggiatura`), `strum`, `chord`, `beam`, the articulations of its chord (`art`), `orn`ament and `stem`, `lyrics` of verses after the first (the first is the note's `lyric` field, which the `utau` extension sings too), `at`: where notation wrote it, in beats of the clip (see [How written notes keep their place](#how-written-notes-keep-their-place)), and `len` with `sounding`: how long it is written while it is as long as notation made it (a staccato) |
 | with the clip | `clip.meta.notation`, in beats of the clip | `version`, how all this is laid out (1; a clip without one keeps it as before versions were written); the transcription's `settings`; `tuplets` written (or a stretch said to be plain); `marks` (dynamics, hairpins, slurs, text, tempo marks, chord symbols, playing techniques); `bars` (barlines, repeats, endings, rehearsal marks, key and clef changes, the beats' grouping); `layout` (system breaks, bars to a system); `staves`, the clefs it was written on where its notes would now choose others |
 | with the part | `part.meta.notation` | its clef, its tablature |
 | with the song | the tempo map, the signatures | what tempo marks and time signatures say |
@@ -128,6 +128,27 @@ which played notes it stands for. The written chords, with the data that
 notation keeps, are the score (`notation.midi`). The data that the score does
 not show stays in the notes as played, and it is the offset of each note
 from its written place, its real length and its velocity.
+
+### How written notes keep their place
+
+A note that you write in notation, or that comes from a file, keeps its
+written place (`notation.places`). The rules in the next part, for example
+for swing, drift, grace notes and staccato, are only for notes that were
+played.
+
+- When notes move together, they keep their rhythm. They move together when
+  you split or trim the clip, move or paste a phrase, or make it longer or
+  shorter by a ratio of small numbers such as 2 or 2/3. If their new place
+  has no value of its own, they go on the page at the nearest 32nd.
+- A small change of the time is part of how the notes play, and the page does
+  not show it. Small is less than a 32nd, and off the grid of 32nds. An
+  example is a nudge by hand, a groove, or a paste that lands a little late.
+- When you move one note alone by 32nds, notation writes it at its new
+  place. When you move it alone by any other amount from a 32nd on, notation
+  reads it as a played note.
+- The next change that you make in notation keeps the new places.
+
+### How played notes are written
 
 - Chords and strums: onsets within 35 ms are one chord, in any order.
   A strum or a roll is one chord too, written where it starts. In a strum,
@@ -792,8 +813,9 @@ say how they are sung:
 
 | Sign in a lyric | What the page shows |
 | --- | --- |
-| `twin-`, then `kle` | a hyphen in the middle between the two syllables, and more of them when the gap is wide |
-| `-`, `+`, `+~` or `_` alone | one line from the syllable before to the last note that holds it, or the hyphens of a word that goes on |
+| `twin-`, then `kle` | a hyphen in the middle between the two syllables, also over notes that have no lyric, and more of them when the gap is wide |
+| `-`, `+`, `+~`, `+*` or `_` alone | one line from the syllable before to the last note that holds it, or the hyphens of a word that goes on |
+| a syllable on a tied note | the line too, up to the last note of the tie |
 | `te_` | the line too, over the notes after it that have no lyric |
 | `la_e` | two words sung on one note, joined by a tie: `la‿e` |
 | `la[l a]` | `la`: the text in `[ ]` is for a singer |
@@ -1093,32 +1115,55 @@ paw reads the following items into the score:
 - chords and rests with their written values from `<type>`, dots, and
   tuplets (`<time-modification>`, split where the file starts or stops a
   tuplet)
-- the length from `<duration>` where a note has no type
+- the length from `<duration>` where a note has no type, or a type that
+  doesn't fit it (a file counts in whole numbers, so the notes of a tuplet
+  are a little too long or too short in it, and paw goes by their values)
 - ties, grace notes (slashed or not) and spellings
 - key, clef and time signature changes (a clef at the end of a bar is the
-  clef of the next bar, as MuseScore writes it)
+  clef of the next bar, as MuseScore writes it, and a key or a time
+  signature inside a bar goes to the next bar)
 - a pickup (the origin of the score), and a bar of another length (it gets
-  a time signature of its own)
+  a time signature of its own, the first that holds the bar)
 - barlines, repeats and endings, rehearsal marks, and tempo marks (the
   text, the metronome mark and `<sound tempo>`)
 - dynamics (`p` with `subito`, `n` as niente), hairpins (niente too),
   slurs, text and playing techniques
 - chord symbols (the `text` of `<kind>`, else its kind and degrees, the
   bass, N.C.)
-- articulations, fermatas, ornaments, arpeggios, and lyrics in verses with
-  hyphens and extenders
+- articulations, fermatas, ornaments and arpeggios
+- lyrics in verses, with their hyphens (each note that a syllable holds gets
+  a `-`, up to the next syllable, the end of its line or a rest, and
+  `_` joins two words on one note)
 - system breaks, and beams where the file breaks a beam that the meter
-  would join.
+  would join
+- bars under a measure repeat sign, with the notes that they repeat
+  written out
+- a tablature staff as notes, unless another staff of the part has the same
+  notes.
 
-paw writes a transposing part at concert pitch. It counts by element what
-the score cannot hold, and tells you:
+A transposing part plays at concert pitch, and the part keeps its
+transposition, so `\Pp` shows it as it is written. The name and the short
+name of the part come from the file.
+
+paw counts what it leaves out or changes, and the message names each kind:
 `opened song.mxl: 412 notes on 3 parts; left out: 12 <fingering>, 2 <pedal>`.
+An element that notation doesn't know has its name in the file between
+angle brackets. The message also names what paw writes in another way, for
+example `1 nested tuplet (written as one)`. It says nothing about the look
+of the page or about hints for a player: positions, stem directions,
+courtesy accidentals, fonts, sizes, and the volume and pan of a part.
+
+An unpitched note plays the drum that the file gives by its MIDI note. If
+the file gives none, paw takes the drum from the name of its instrument,
+then from the name of the part, and then from its place on the staff.
+Notation has no percussion clef yet, so the notes show at the pitches of
+their MIDI notes in the treble clef.
 
 `:open` names the project after the file and gives it no file of its own
 (`:w` asks where to save it). It also takes the following items:
 
 - the title and composer, for the page view
-- the key
+- the key that most parts start in, at concert pitch
 - the tempo map of the song, from the tempo marks, and its time
   signatures, from the bars
 - a mark of the song at each rehearsal mark
@@ -1133,7 +1178,16 @@ so what the transcription writes its own way (a tie that the meter does not
 need) returns as the transcription writes it.
 
 MusicXML also carries the decisions of the page (accidentals, stems,
-beams), and the channel and program of each part. LilyPond has the staves,
+beams). Every part has the barlines, repeats and endings of the score, and
+its channel and MIDI program. The program is the one in the clip of the
+part, or the General MIDI program that fits the name of the part
+(`Violini I` is 41). A line goes after a syllable that a tie or more
+notes hold, by the same signs as on [the page](#the-engraved-page). A part named `Basso` or `Bass` is a voice when it has
+words or stands beside a soprano, an alto, a tenor or a baritone, and
+an acoustic bass otherwise. A drum part goes out on channel 10 as unpitched notes
+on a percussion staff, with a drum for each note.
+
+LilyPond has the staves,
 voices, `\partial`, `\tuplet`, grace notes, `\key`, `\clef`, `\time` and
 barlines. It also has `\repeat` endings as volta brackets, `\mark`,
 `\tempo`, dynamics and hairpins, and slurs, and it has text and chord symbols
@@ -1295,7 +1349,7 @@ require("notation.export").lilypond(layout, { title = "tune" })   -- a transcrip
 
 -- MusicXML and LilyPond of scores.
 local mx = require("notation.musicxml")
-local file = mx.read("song.mxl")    -- { title, composer, parts = { { name, score, program, drums, tempos } }, skipped }
+local file = mx.read("song.mxl")    -- { title, composer, parts = { { name, short, transpose, score, program, drums, tempos } }, skipped }
 local text = mx.write({ { name = "Piano", score = file.parts[1].score } }, { title = file.title })
 require("notation.lilypond").write({ { name = "Piano", score = sc } }, { title = "tune" })
 require("notation.files").open("song.musicxml")   -- or .import(path, { start = 8, tempo = true })
@@ -1400,7 +1454,8 @@ The following items are not done yet, starting with the score and the parts:
 - D.C., D.S., segno and coda
 - endings and repeats that play (they are only written), and trills and
   other ornaments that play (they are only written)
-- percussion clefs
+- percussion clefs, noteheads of other shapes, slashes and repeat signs of
+  a bar
 - what MusicXML and LilyPond leave out (see
   [Limits](../../../docs/reference/limits.md))
 - room of its own for a mark in the terminal when the panel is low

@@ -7,6 +7,7 @@ local record Triggers
   event: {string}
   kind: {contracts.KindTrigger}
   view: {string}
+  format: {contracts.FormatTrigger}
 end
 local record Waiting
   name: string

@@ -222,6 +222,19 @@ function P.interval(spec)
   }
 end
 
+--- What a part says (see `P.interval`) to be written `steps` and `semis`
+--- above how it sounds, or nil when no word of that kind says it.
+function P.spec(steps, semis)
+  for letter in pairs(LETTER) do
+    for _, acc in ipairs({ "", "b", "#" }) do
+      for _, rest in ipairs({ "", " up", " octave", " up octave" }) do
+        local iv = P.interval(letter .. acc .. rest)
+        if iv and iv.steps == steps and iv.semis == semis then return iv.name end
+      end
+    end
+  end
+end
+
 --- The interval a printed part is written at: its `meta.notation.transpose`,
 --- else "in Bb" (or A, F, Eb...) in its name.
 function P.transposition(part_id)
@@ -463,9 +476,10 @@ end
 
 --- Each instrument's score, all on one timeline and as many bars long
 --- (`notation.files`' parts), made of every clip of its part (see
---- `compose`): concert pitch, or as each is written with `written`. Each
---- score is a copy, its measures laid out afresh.
-local function scores(list, written)
+--- `compose`): concert pitch, or as each is written with `written`, and as
+--- a file has them with `for_file`. Each score is a copy, its measures laid
+--- out afresh.
+local function scores(list, written, for_file)
   local clips, of = {}, {}
   for i, e in ipairs(list) do
     one_clef(e)
@@ -474,7 +488,7 @@ local function scores(list, written)
       of[#clips] = i
     end
   end
-  local all = view.files.parts(clips)
+  local all = view.files.parts(clips, for_file)
   local first = math.huge
   for _, p in ipairs(all) do
     first = math.min(first, p.beat)

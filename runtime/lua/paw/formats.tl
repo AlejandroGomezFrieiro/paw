@@ -106,6 +106,8 @@ local record M
     extensions: {string}
     --- True when a file holds a whole project: then `:w song.rpp` writes one too.
     project: boolean
+    --- Optional: true when each other format of the same ending goes before it.
+    last: boolean
     --- Optional: true when the file is of this format, whatever its ending.
     detect: function(path: string): boolean
     --- Optional: read the file.
@@ -148,8 +150,9 @@ end
 M.registry = registry.new("formats", "file formats", {changed = help_changed})
 
 --- Register a format of files (see the top of paw/formats.tl). A format
---- of the same name is replaced. Returns the name.
-function M.register(spec: Format): string
+--- of the same name is replaced. `owner` is the extension that it goes
+--- away with, by default the one that registers it. Returns the name.
+function M.register(spec: Format, owner?: string): string
   assert(type(spec) == "table" and type(spec.name) == "string" and spec.name ~= "", "a format has a name")
   assert(spec.import or spec.export, "a format reads files (`import`), writes them (`export`), or both")
   local f: Format = {
@@ -157,11 +160,12 @@ function M.register(spec: Format): string
     desc = spec.desc,
     extensions = lower(spec.extensions),
     project = spec.project,
+    last = spec.last,
     detect = spec.detect,
     import = spec.import,
     export = spec.export,
   }
-  M.registry:put(spec.name, f)
+  M.registry:put(spec.name, f, owner)
   return spec.name
 end
 
@@ -202,7 +206,7 @@ function M.for_path(path: string, side: M.Side): Format
           return f
         end
       end
-      if not by_ext then
+      if not by_ext or (by_ext.last and not f.last) then
         for _, e in ipairs(f.extensions) do
           if e == ext then
             by_ext = f

@@ -461,6 +461,54 @@ test("grammar: / and // enter grace notes, Ctrl-t a tuplet", function()
   eq(written(view):find("5{s C4 s D4 s E4 s F4 s G4}", 1, true) ~= nil, true, "Ctrl-t 5: a quintuplet")
 end)
 
+for _, case in ipairs({
+  {
+    "note 4 of 5",
+    "i=16<C-t><C-u>5<CR>cdefg<Esc>03w",
+    "5{s C4 s D4 s E4 s A4 s G4} qr hr | R",
+    "5{s C4 s D4 s E4 s [A4]F4 s G4} qr hr | R",
+    "100 100 100 112 112",
+  },
+  {
+    "note 2 of 7",
+    "i=16<C-t><C-u>7<CR>cdefgab<Esc>01w",
+    "7{s C4 s A3 s E4 s F4 s G4 s A4 s B4} qr hr | R",
+    "7{s C4 s [A3]D4 s E4 s F4 s G4 s A4 s B4} qr hr | R",
+    "100 112 112 112 112 112 112",
+  },
+  {
+    "note 5 of 7",
+    "i=16<C-t><C-u>7<CR>cdefgab<Esc>04w",
+    "7{s C4 s D4 s E4 s F4 s A4 s A4 s B4} qr hr | R",
+    "7{s C4 s D4 s E4 s F4 s [A4]G4 s A4 s B4} qr hr | R",
+    "100 100 100 100 112 112 112",
+  },
+  {
+    "note 4 of 11",
+    "i=32<C-t><C-u>11<CR>cdefgabcdef<Esc>03w",
+    "11{t C4 t D4 t E4 t A4 t G4 t A4 t B4 t C5 t D5 t E5 t F5} qr hr | R",
+    "11{t C4 t D4 t E4 t [A4]F4 t G4 t A4 t B4 t C5 t D5 t E5 t F5} qr hr | R",
+    "100 100 100 112 112 112 112 112 112 112 112",
+  },
+}) do
+  test("grammar: an edit at " .. case[1] .. " in a tuplet is on that note", function()
+    local view = song()
+    keys(case[2] .. "Ra<Esc>")
+    eq(written(view), case[3], "R puts the note in its place")
+    view = song()
+    keys(case[2] .. "i/a<Esc>")
+    eq(written(view), case[4], "a grace note stands before it")
+    local clip
+    view, clip = song()
+    keys(case[2] .. "\\d ff<CR>")
+    local loud = {}
+    for _, n in ipairs(clip:notes()) do
+      loud[#loud + 1] = n.velocity
+    end
+    eq(table.concat(loud, " "), case[5], "a dynamic is loud from it on")
+  end)
+end
+
 test("grammar: Tab takes the suggestion shown as ghost notes", function()
   local view, clip = song("c")
   paw.complete.show(

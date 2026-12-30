@@ -44,6 +44,7 @@ local record M
     desc: string
     extensions: {string}
     project: boolean
+    last: boolean
     detect: function(path: string): boolean
     import: function(path: string, opts: Options): Result
     export: function(path: string, opts: Options): Result
@@ -52,7 +53,7 @@ local record M
   registry: registry.Registry<Format>
 
   show_losses: function(title: string, losses: {Loss})
-  register: function(spec: Format): string
+  register: function(spec: Format, owner?: string): string
   unregister: function(name: string)
   get: function(name: string): Format
   list: function(): {Format}

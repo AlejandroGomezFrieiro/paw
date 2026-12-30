@@ -9,12 +9,14 @@
 --   kind   keys of        { "drums", { registry = "pickers", key = "film" } }
 --          registries     (a name alone: a kind of part or of clip)
 --   view   views          { "undotree" }
+--   format formats        { { "musicxml", extensions = { "musicxml" }, import = true, desc = "..." } }
 --   lazy   false loads it now, true waits even with no trigger
 --
 -- An extension with a trigger waits, unless `lazy` is false. While it
 -- waits, each trigger is a stub in the registry of its kind, owned by the
 -- extension: a command in `paw.commands.specs`, a key in the keymap with
--- `ext` set, a view in `paw.ui.views`, a hook. The lists of commands and
+-- `ext` set, a view in `paw.ui.views`, a format in
+-- `paw.formats.registry`, a hook. The lists of commands and
 -- keys, completion and which-key show the stubs with their descriptions.
 -- The first use takes all the stubs of the extension away, loads it, and
 -- then runs what was typed again: the command line, or the keys with
@@ -33,6 +35,7 @@ local api = require("paw.api")
 local events = require("paw.events")
 local type contracts = require("paw.contracts")
 local registry = require("paw.registry")
+local type FormatsModule = require("paw.formats")
 local type KeymapModule = require("paw.keymap")
 
 --- The triggers of one extension, each as a list.
@@ -42,6 +45,7 @@ local record Triggers
   event: {string}
   kind: {contracts.KindTrigger}
   view: {string}
+  format: {contracts.FormatTrigger}
 end
 
 --- An extension that waits for a trigger: where it is, its manifest, its
@@ -96,6 +100,21 @@ local function as_key(item: string | contracts.KeyTrigger): contracts.KeyTrigger
   return item
 end
 
+--- A format trigger as a record. One that names no side can do both: what
+--- the format does is known after the load.
+local function as_format(item: string | contracts.FormatTrigger): contracts.FormatTrigger
+  local f: contracts.FormatTrigger = item is string and {item} or item as contracts.FormatTrigger
+  local both = not f.import and not f.export
+  return {
+    f[1],
+    desc = f.desc,
+    extensions = f.extensions or {f[1]},
+    project = f.project,
+    import = f.import or both,
+    export = f.export or both,
+  }
+end
+
 --- The triggers of `manifest`, with each field that `spec` gives in place
 --- of the manifest's.
 local function triggers_of(manifest: contracts.Manifest, spec: contracts.Triggers): Triggers
@@ -135,11 +154,20 @@ local function triggers_of(manifest: contracts.Manifest, spec: contracts.Trigger
     end
   end
   out.view = list_of(field(function(t: contracts.Triggers): string | {string} return t.view end))
+  out.format = {}
+  local format = field(function(t: contracts.Triggers): string | {string | contracts.FormatTrigger} return t.format end)
+  if format is string then
+    out.format[1] = as_format(format)
+  elseif format then
+    for _, item in ipairs(format) do
+      out.format[#out.format + 1] = as_format(item)
+    end
+  end
   return out
 end
 
 local function any_trigger(t: Triggers): boolean
-  return #t.cmd + #t.keys + #t.event + #t.kind + #t.view > 0
+  return #t.cmd + #t.keys + #t.event + #t.kind + #t.view + #t.format > 0
 end
 
 --- The triggers of a waiting extension in words, for `:extensions`,
@@ -166,6 +194,9 @@ function M.describe(name: string): {string}
   end
   for _, v in ipairs(t.view) do
     out[#out + 1] = "view " .. v
+  end
+  for _, f in ipairs(t.format) do
+    out[#out + 1] = "format " .. f[1]
   end
   if #out == 0 then
     out[1] = ":ext.load " .. name
@@ -213,6 +244,26 @@ local function typed_again(key: string, ctx: contracts.KeyContext): string
     prefix = prefix .. tostring(ctx.count)
   end
   return prefix .. key
+end
+
+--- One side of the stub of the format `f`: it loads the extension `name`,
+--- then the format that takes the file now does the work, which is another
+--- extension's when the load failed.
+local function format_side(name: string, f: contracts.FormatTrigger, side: FormatsModule.Side): function(
+  string, FormatsModule.Options
+): FormatsModule.Result
+  return function(path: string, opts: FormatsModule.Options): FormatsModule.Result
+    local entry = load_waiting(name, "format " .. f[1])
+    local loaded = entry and entry.ok
+    local real = paw.formats.for_path(path, side)
+    if not loaded and (not real or real.last) then
+      return false
+    end
+    if not real then
+      error(name .. " loaded, and it has no format `" .. f[1] .. "`", 0)
+    end
+    return real[side](path, opts)
+  end
 end
 
 --- Put the stubs of the extension `w` in the registries, each owned by it.
@@ -294,6 +345,20 @@ local function install(w: Waiting)
       kind_index[at] = name
     end
   end
+  for _, f in ipairs(w.triggers.format) do
+    paw.formats.register(
+      {
+        name = f[1],
+        desc = f.desc or description,
+        extensions = f.extensions,
+        project = f.project,
+        last = w.failed,
+        import = f.import and format_side(name, f, "import") or nil,
+        export = f.export and format_side(name, f, "export") or nil,
+      },
+      name
+    )
+  end
   w.hooks = {}
   for _, event in ipairs(w.triggers.event) do
     -- The handlers of the extension for this event come after the load,
@@ -327,6 +392,7 @@ local function take_away(w: Waiting)
   -- The entries of the registries that it owns now are its stubs.
   paw.commands.specs:unload(name)
   paw.ui.views:unload(name)
+  paw.formats.registry:unload(name)
   for _, k in ipairs(w.triggers.keys) do
     pcall(paw.keymap.del, k[1], {mode = modes_of(k) as {KeymapModule.Mode}, view = k.view})
   end
@@ -447,7 +513,7 @@ local function path_of(which: string): string
 end
 
 --- Use an extension as lazy.nvim does: it loads on its first command, key,
---- event, kind or view (`spec`, then its manifest), or now when it has no
+--- event, kind, view or file of a format (`spec`, then its manifest), or now when it has no
 --- trigger or `spec.lazy` is false. `which` is a path or the name of a
 --- bundled extension. `why` says what loads it now ("at start"). Gives the
 --- entry of `paw.ext.loaded` when it loaded, or nil when it waits.

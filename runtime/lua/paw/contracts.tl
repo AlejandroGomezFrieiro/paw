@@ -3279,9 +3279,24 @@ local record contracts
     key: string
   end
 
+  --- A format of files that loads an extension that waits, when paw
+  --- opens, imports or writes a file with one of its endings: the name of
+  --- the format first (`{ "musicxml", desc = "MusicXML scores", extensions =
+  --- { "musicxml", "mxl" }, import = true, export = true }`). `import`,
+  --- `export` and `project` say what the format does, as in
+  --- `paw.formats.register`. Without `import` and `export`, and for a name
+  --- alone, it does both.
+  record FormatTrigger is {string}
+    desc: string
+    extensions: {string}
+    import: boolean
+    export: boolean
+    project: boolean
+  end
+
   --- When an extension loads (`paw.ext.use`, and the fields of a
-  --- manifest): on its first command, key, event, kind or view. A kind as
-  --- a name alone is a kind of part or of clip. An extension with a
+  --- manifest): on its first command, key, event, kind, view or file of a
+  --- format. A kind as a name alone is a kind of part or of clip. An extension with a
   --- trigger waits for it, unless `lazy` is false. Each field is one value
   --- or a list.
   interface Triggers
@@ -3290,6 +3305,7 @@ local record contracts
     event: string | {string}
     kind: string | {string | KindTrigger}
     view: string | {string}
+    format: string | {string | FormatTrigger}
     lazy: boolean
   end
 

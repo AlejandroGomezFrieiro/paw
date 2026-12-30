@@ -359,7 +359,7 @@ function P.musicxml(path)
   local list = P.instruments()
   if #list == 0 then error("no part has MIDI", 0) end
   -- Each made of every clip of its part.
-  local parts = P.scores(list)
+  local parts = P.scores(list, false, true)
   local groups = 0
   for i, p in ipairs(parts) do
     local e = list[i]
@@ -390,7 +390,7 @@ command("staff.export", function(ctx)
   if ext == "musicxml" or ext == "xml" or ext == "mxl" then
     local ok, n = pcall(P.musicxml, path)
     if not ok then return paw.notify("could not write " .. path .. ": " .. tostring(n), "error") end
-    return paw.notify("wrote " .. n .. " parts to " .. path)
+    return paw.notify("wrote " .. n .. " part" .. (n == 1 and "" or "s") .. " to " .. path)
   end
   if not kinds[ext] then return paw.notify("export a .pdf, .svg, .png, .musicxml or .mxl", "warn") end
   local shown = view.parts and view.parts.kind

@@ -1064,7 +1064,7 @@ function view:move_note(index, note, step, beat, staff_index)
       end
       D.remove_note(sc, id)
     end
-    local t = math.max(0, D.from_beats(beat) - D.origin(sc))
+    local t = math.max(0, D.place(sc, beat))
     local staff = (sc.staves[staff_index] or { id = entry.staff }).id
     if was then
       was.notes = { moved }

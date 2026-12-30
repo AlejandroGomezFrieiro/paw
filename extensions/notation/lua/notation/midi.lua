@@ -12,6 +12,8 @@
 --     strum, chord, beam     an arpeggio sign, notes made one chord, a beam broken before it
 --     art, orn, stem         its chord's articulations, ornament, stem
 --     lyrics                 verses after the first (the first is the note's `lyric`)
+--     at                     where notation wrote it, in beats of the clip:
+--                            `notation.places` tells what its start says then
 --     len, sounding          written `len` beats long while it is `sounding` beats long
 --     wrote                  what marks wrote: { velocity = { { v, from }, ... }, length = { v, from } },
 --                            each velocity a mark wrote over the one before
@@ -127,7 +129,7 @@ end
 --- A beat of the clip as a place in the score: `{ measure, at }`, the
 --- measure made if need be.
 function M.ref(sc, beat)
-  local mi, at = D.locate(sc, D.from_beats(beat) - D.origin(sc))
+  local mi, at = D.locate(sc, D.place(sc, beat))
   D.ensure(sc, mi)
   return { measure = sc.measures[mi].id, at = D.ratio(at) }, mi
 end
@@ -576,7 +578,7 @@ local function put_clip_part(sc, own)
   end
   local f = D.frame(sc)
   for _, b in ipairs(bars) do
-    local mi, at = D.locate(sc, D.from_beats(b.at) - D.origin(sc))
+    local mi, at = D.locate(sc, D.place(sc, b.at))
     if b.close then
       -- A repeat closing where a bar starts: the barline before it.
       if at == 0 and sc.measures[mi - 1] then sc.measures[mi - 1].barline = ":|" end
@@ -599,7 +601,7 @@ local function put_clip_part(sc, own)
   if type(own.layout) == "table" then
     sc.layout = { breaks = {}, per_system = own.layout.per_system }
     for _, br in ipairs(own.layout.breaks or {}) do
-      local mi = D.locate(sc, D.from_beats(br.at) - D.origin(sc))
+      local mi = D.locate(sc, D.place(sc, br.at))
       if sc.measures[mi] then
         sc.layout.breaks[#sc.layout.breaks + 1] = { id = D.id(sc, "l"), measure = sc.measures[mi].id, kind = br.kind }
       end
@@ -1008,6 +1010,26 @@ local function with_decisions(own, d)
   return out
 end
 
+--- Keep the places that a derived score read its notes at, when the notes
+--- have moved since notation wrote them: `at` on each note, and the tuplets
+--- with the clip.
+function M.settle(clip_id, score)
+  local tr = score._transcribed
+  if not (tr and tr.settled) then return end
+  local set = {}
+  for i, n in ipairs(api.clip_notes(clip_id)) do
+    local now = tr.settled[i]
+    if now and now.at ~= n.meta.notation.at then
+      set[#set + 1] = { index = i, meta = util.merge(n.meta, { notation = util.merge(n.meta.notation, now) }) }
+    end
+  end
+  if #set > 0 then api.clip_notes_edit(clip_id, { set = set, remove = {}, add = {} }) end
+  local meta = api.clip_get(clip_id).meta or {}
+  if tr.tuplets and #tr.tuplets > 0 then
+    api.clip_set(clip_id, "meta", util.merge(meta, { notation = util.merge(meta.notation, { tuplets = tr.tuplets }) }))
+  end
+end
+
 --- Write a score's change as MIDI: the score was `before` (derived from the
 --- clip) and an edit made it `after`. Only notes whose written form or
 --- decisions changed are touched. `own` is what the clip keeps for notation,
@@ -1102,6 +1124,7 @@ function M.sync(clip_id, before, after, own, fixed)
       local ds = (oa + w.s) - (ob + b.s)
       if ds ~= 0 then
         change.start, any = math.max(0, n.start + ds / Q), true
+        if own_n.at then meta_now.at = own_n.at + ds / Q end
       end
       local length = n.length
       if w.len ~= b.len then
@@ -1181,7 +1204,10 @@ function M.sync(clip_id, before, after, own, fixed)
     local meta = { notation = meta_n }
     -- A grace note before the clip's first beat starts before the clip.
     local start = (oa + w.s) / Q
-    if not w.grace then start = math.max(0, start) end
+    if not w.grace then
+      start = math.max(0, start)
+      meta_n.at = start
+    end
     add[#add + 1] = {
       id = k,
       pitch = w.pitch,

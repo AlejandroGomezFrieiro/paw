@@ -39,7 +39,7 @@ function O.score()
 end
 
 --- Ticks from measure 1 of a beat of the clip, and back.
-function O.ticks(sc, beat) return D.from_beats(beat) - D.origin(sc) end
+function O.ticks(sc, beat) return D.place(sc, beat) end
 function O.beat(sc, t) return (D.origin(sc) + t) / D.Q end
 
 --- Where the cursor is in a score: `{ t, staff (id), staff_index, voice,

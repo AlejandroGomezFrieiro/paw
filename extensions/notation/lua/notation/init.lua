@@ -820,7 +820,11 @@ function view:set(step, beat, staff)
     self.staff = nil
   end
   if step then self.step = util.clamp(step, 0, 74) end
-  if beat then self.beat = paw.timegrid.beat(paw.timegrid.tick(util.clamp(beat, 0, clip.length))) end
+  if beat then
+    beat = paw.timegrid.beat(paw.timegrid.tick(util.clamp(beat, 0, clip.length)))
+    local layout = self:layout()
+    self.beat = (D.origin(layout.doc) + D.place(layout.doc, beat)) / D.Q
+  end
   api.ui_redraw()
 end
 
@@ -981,6 +985,7 @@ end
 --- undoable step with whatever else this turn changes.
 function view.store(clip, before, sc)
   sc._frame = nil
+  midi.settle(clip.id, before)
   local c = clip:get()
   local named = midi.sync(clip.id, before, sc, view.own(c), view.part_clef(c.part))
   local f = D.frame(sc)
@@ -1035,7 +1040,7 @@ function view:write_in(clip, fn)
 end
 
 --- The measure and ticks into it of a beat of the clip.
-local function where(sc, beat) return D.locate(sc, D.from_beats(beat) - D.origin(sc)) end
+local function where(sc, beat) return D.locate(sc, D.place(sc, beat)) end
 view.where = where
 
 --- A note spelled as the key has it, or as `sp` (a model spelling) says.
@@ -1197,8 +1202,6 @@ local function join_chord(sc, eid, note)
 end
 view.join_chord = join_chord
 
-view.join_chord = join_chord
-
 --- The chord of a voice starting exactly at `at` ticks into measure `mi`.
 local function chord_at(sc, mi, staff, v, at)
   local m = sc.measures[mi]
@@ -1337,7 +1340,7 @@ end
 function view:clear(sc, beat, length, staff_index, v)
   local staff = (sc.staves[staff_index or 1] or sc.staves[1]).id
   v = v or self.voice or 1
-  local t, finish = D.from_beats(beat) - D.origin(sc), D.from_beats(beat + length) - D.origin(sc)
+  local t, finish = D.place(sc, beat), D.place(sc, beat + length)
   while t < finish do
     local mi, at = D.locate(sc, t)
     D.ensure(sc, mi)
@@ -1610,6 +1613,7 @@ function view:retranscribe(from, to)
   local clip = self:editable()
   if not clip then return 0 end
   if midi.migrate(clip.id) then self.cache = nil end
+  midi.settle(clip.id, view.score_of(clip:get()))
   local set = {}
   local list = written_in(clip, from, to)
   for _, x in ipairs(list) do
