@@ -3486,6 +3486,10 @@ local record schema
     keeps: {string: FieldHold}
     --- The field of the length in beats, in place of an end.
     length: string
+    --- The fields that are the extension's own record of an item, and say
+    --- nothing of what the item is. Two items that differ only in these are
+    --- one item at a join, and the first keeps its record.
+    own: {string}
     --- The field of the end, in beats of the clip.
     to: string
   end

@@ -125,9 +125,8 @@ proptest! {
     #[test]
     fn a_cut_and_a_join_give_the_items_of_the_start(score in score(0, 32), at in beat(1, 31)) {
         let times = times();
-        let (mut left, mut right) = (meta(score.clone()), meta(score.clone()));
-        times.cut(&mut left, (0.0, at), LENGTH);
-        times.cut(&mut right, (at, LENGTH), LENGTH);
+        let whole = meta(score.clone());
+        let (mut left, right) = (times.piece(&whole, (0.0, at), LENGTH), times.piece(&whole, (at, LENGTH), LENGTH));
         prop_assert_eq!(says(&right["score"], 0.0), says(&score, at), "what holds at the cut, in the right piece");
         times.join(&mut left, at, &right, at);
         prop_assert!(same_items(&left["score"], &score), "joined: {:#}", left["score"]);

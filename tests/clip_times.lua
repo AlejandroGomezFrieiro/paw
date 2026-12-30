@@ -51,10 +51,10 @@ local function sign_text(s)
   return string.format("%s@%g%s", s.value or s.kind, s.at, s.to and string.format("-%g", s.to) or "")
 end
 
---- The clips of a part with their signs, in timeline order.
-local function layout(part)
+--- Clips with their signs, in timeline order.
+local function clips_text(clips)
   local out = {}
-  for _, c in ipairs(api.clip_list(part.id)) do
+  for _, c in ipairs(clips) do
     local own = c.meta and c.meta.clip_times or {}
     local words = { string.format("%g+%g%s:", c.start, c.length, own.color and " " .. own.color or "") }
     for _, s in ipairs(own.signs or {}) do
@@ -64,6 +64,8 @@ local function layout(part)
   end
   return table.concat(out, " | ")
 end
+
+local function layout(part) return clips_text(api.clip_list(part.id)) end
 
 local function trim(edge, by, slip)
   return function(part) paw.frontend.act.trim_clips(part:clips()[1].id, edge, by, true, slip) end
@@ -128,18 +130,35 @@ for _, loaded in ipairs({ true, false }) do
   end
 end
 
-test("a project that is saved and opened without the extension still moves the signs of its clips", function()
-  song(true)
+test("a paw that never had the extension moves the signs of the clips of a saved project", function()
+  song()
   local path = T.scratch .. "/clip-times"
   keys(":w " .. path .. "<CR>")
-  T.start()
-  keys(":e! " .. path .. "<CR>")
-  T.settle()
-  local part = paw.parts()[1]
-  paw.cursor.set_part(part)
-  paw.cursor.set_beat(8)
-  keys("S")
-  eq(layout(part), EDITS[1][3], "the clips and their signs")
+  local script = T.scratch .. "/clip-times.lua"
+  T.write_file(
+    script,
+    string.format(
+      [[
+        paw.keymap.feed(":e! %s<CR>")
+        paw.flush()
+        paw.cursor.set_beat(8)
+        paw.keymap.feed("S")
+        for _, clip in ipairs(paw.api.clip_list(paw.parts()[1].id)) do
+          print("SIGNS " .. paw.json.encode({ clip }))
+        end
+      ]],
+      path
+    )
+  )
+  local bin = assert(os.getenv("PAW_TEST_BIN"), "tests/tools/env.sh sets PAW_TEST_BIN") .. "/paw"
+  local other =
+    io.popen("'" .. bin .. "' --clean --no-plugins --no-listen --audio null -l '" .. script .. "' 2>/dev/null")
+  local clips = {}
+  for line in other:read("*a"):gmatch("SIGNS ([^\n]+)") do
+    clips[#clips + 1] = paw.json.decode(line)[1]
+  end
+  other:close()
+  eq(clips_text(clips), EDITS[1][3], "the clips and their signs")
 end)
 
 test("a trim of a linked clip moves the signs of each clip of the link, as it moves their notes", function()

@@ -401,8 +401,9 @@ pub struct KindBook {
     clips: Kinds<ClipFamily, ClipSpec>,
     parts: Kinds<PartFamily, DataSpec>,
     metas: Kinds<MetaFamily, DataSpec>,
-    /// The times that each `meta` key declared. They stay when the key goes,
-    /// so that an edit moves them after its extension is unloaded.
+    /// The times that each `meta` key declared, none for a key that is
+    /// defined with none. They stay when the key goes, so that an edit moves
+    /// them after its extension is unloaded.
     pub(super) meta_times: MetaTimes,
     templates: Kinds<TemplateFamily, TemplateMeta>,
     producers: Kinds<ProducerFamily, ProducerSpec>,
@@ -536,7 +537,7 @@ impl KindBook {
             }
             FamilyName::Meta => {
                 let given = spec.map(|spec| read::<DataSpec>(family, name, spec)).transpose()?;
-                let times = given.as_ref().and_then(|spec| spec.times.clone());
+                let times = given.as_ref().map(|spec| spec.times.clone().unwrap_or_default());
                 if let Some(times) = &times {
                     times.check().with_context(|| format!("the meta key `{name}`"))?;
                 }
@@ -771,6 +772,23 @@ mod tests {
         owners.dedup();
         assert_eq!(owners, ["paw.streams", "paw.clips", "paw.modifiers"], "only the kinds of the core, which Lua does not put");
         assert!(book.put("lane", "x", None, None).is_err(), "an unknown family");
+    }
+
+    #[test]
+    fn the_times_of_a_meta_key_are_those_of_its_last_definition() {
+        let mut book = KindBook::default();
+        let times = json!({ "marks": { "at": "at" } });
+        book.put("meta", "score", Some(json!({ "title": "Score", "times": times })), None).unwrap();
+        let saved = book.meta_times.clone();
+        let known = |book: &KindBook| {
+            let mut all = saved.clone();
+            all.learn(&book.meta_times);
+            all.get("score").is_some()
+        };
+        book.put("meta", "score", None, None).unwrap();
+        assert!(known(&book), "its extension is unloaded");
+        book.put("meta", "score", Some(json!({ "title": "Score" })), None).unwrap();
+        assert!(!known(&book), "a version that keeps no times");
     }
 
     #[test]

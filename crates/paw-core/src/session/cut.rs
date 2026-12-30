@@ -104,11 +104,11 @@ impl Session {
             fields.meta.clone_from(&c.clip.meta);
         } else if !c.clip.meta.is_empty() {
             let times = self.doc.meta_times();
-            fields.meta = times.declared(&c.clip.meta);
             if c.clip.looped {
+                fields.meta = times.declared(&c.clip.meta);
                 times.shift(&mut fields.meta, moved.shift);
             } else {
-                times.cut(&mut fields.meta, (a - c.start(), b - c.start()), c.clip.length);
+                fields.meta = times.piece(&c.clip.meta, (a - c.start(), b - c.start()), c.clip.length);
             }
         }
         match (&c.clip.content, &c.notes) {

@@ -1,5 +1,5 @@
 ---
-source: crates/paw-core/src/session/folder.rs
+source: crates/paw-core/src/session/folder/tests.rs
 expression: "crate::golden::folder_text(dir.path())"
 ---
 == .gitattributes (23 bytes)
@@ -53,7 +53,7 @@ send #s1 level=-9dB
     "1"
   ]
 }
-== parts/Lead/lanes/Notes/takes/1/take.json (698 bytes)
+== parts/Lead/lanes/Notes/takes/1/take.json (870 bytes)
 {
   "clips": [
     {
@@ -64,7 +64,17 @@ send #s1 level=-9dB
       "id": 30,
       "length": 16.0,
       "link": "melody",
-      "meta": {},
+      "meta": {
+        "score": {
+          "marks": [
+            {
+              "at": 0,
+              "kind": "slur",
+              "to": 2
+            }
+          ]
+        }
+      },
       "muted": false,
       "name": "melody",
       "start": 8.0
@@ -142,7 +152,7 @@ strip #32
   "meta": {},
   "name": "Reverb"
 }
-== project.toml (247 bytes)
+== project.toml (309 bytes)
 name = "untitled"
 parts = [
     "Lead",
@@ -152,6 +162,11 @@ sig_den = 4
 sig_num = 4
 tempo = 112.0
 version = 2
+
+[meta_times.score.marks]
+at = "at"
+own = ["wrote"]
+to = "to"
 
 [transport]
 loop_enabled = false

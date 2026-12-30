@@ -189,7 +189,7 @@ pub fn placed_clip(clip: &Clip, zero: f64, (from, to): (f64, f64), id: Id, times
     };
     let cut = first - start;
     if !clip.looped {
-        times.cut(&mut copy.meta, (cut, end - start), clip.length);
+        copy.meta.extend(times.piece(&clip.meta, (cut, end - start), clip.length));
     }
     if cut > EPS {
         if clip.looped {

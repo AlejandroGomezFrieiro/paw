@@ -106,10 +106,7 @@ impl Session {
     /// between two of its beats.
     pub(crate) fn clip_meta_piece(&self, id: Id, span: (f64, f64)) -> Result<Map<String, Value>> {
         let clip = self.doc.project.need_clip(id)?;
-        let times = self.doc.meta_times();
-        let mut meta = times.declared(&clip.meta);
-        times.cut(&mut meta, span, clip.length);
-        Ok(meta)
+        Ok(self.doc.meta_times().piece(&clip.meta, span, clip.length))
     }
 
     /// Move what clip `id` keeps in `meta` at a time, as its notes moved:

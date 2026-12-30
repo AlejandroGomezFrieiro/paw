@@ -15,7 +15,8 @@
 //! [`KeyTimes::put_back`] turns an edit of the shown items into the kept
 //! ones.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::borrow::Borrow;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
@@ -79,6 +80,11 @@ pub struct ListTimes {
     /// The fields that hold until the next item that has them.
     #[serde(default, skip_serializing_if = "is_default")]
     keeps: BTreeMap<String, FieldHold>,
+    /// The fields that are the extension's own record of an item, and say
+    /// nothing of what the item is. Two items that differ only in these are
+    /// one item at a join, and the first keeps its record.
+    #[serde(default, skip_serializing_if = "is_default")]
+    own: BTreeSet<String>,
 }
 
 /// The times of one key of `meta`: each list of items by its path in the
@@ -212,19 +218,42 @@ impl ListTimes {
         }
     }
 
+    /// Whether two items say the same, wherever they are and whatever the
+    /// extension recorded of each.
+    fn says_same(&self, a: &Value, b: &Value) -> bool {
+        let says = |item: &Value| -> Option<Map<String, Value>> {
+            let times = [Some(&self.at), self.to.as_ref(), self.length.as_ref()];
+            let said = |field: &String| !self.own.contains(field) && !times.contains(&Some(field));
+            Some(item.as_object()?.iter().filter(|(field, _)| said(field)).map(|(field, value)| (field.clone(), value.clone())).collect())
+        };
+        match (says(a), says(b)) {
+            (Some(a), Some(b)) => same(&Value::Object(a), &Value::Object(b)),
+            _ => same(a, b),
+        }
+    }
+
+    /// Whether two items start at one place.
+    fn start_together(&self, a: &Value, b: &Value) -> bool {
+        (self.start(a) - self.start(b)).abs() <= EPS
+    }
+
+    fn end(&self, item: &Value) -> f64 {
+        self.span(item).map_or(f64::NEG_INFINITY, |span| span.end)
+    }
+
     fn sort(&self, items: &mut [Value]) {
         items.sort_by(|a, b| self.start(a).total_cmp(&self.start(b)));
     }
 
     /// The last item of each row that holds, of those that start before
     /// `at`: its place in `items` by its row.
-    fn held_at(&self, items: &[Value], at: f64) -> HashMap<String, usize> {
+    fn held_at<V: Borrow<Value>>(&self, items: &[V], at: f64) -> HashMap<String, usize> {
         let mut held: HashMap<String, usize> = HashMap::new();
         let Some(holds) = &self.holds else { return held };
-        for (i, item) in items.iter().enumerate() {
+        for (i, item) in items.iter().map(Borrow::borrow).enumerate() {
             let Some(row) = self.span(item).filter(|span| span.start < at - EPS).and_then(|_| holds.row(item)) else { continue };
             let last = held.entry(row).or_insert(i);
-            if self.start(item) >= self.start(&items[*last]) {
+            if self.start(item) >= self.start(items[*last].borrow()) {
                 *last = i;
             }
         }
@@ -233,14 +262,21 @@ impl ListTimes {
 
     /// What `items` that start before `at` say there of the field `field`,
     /// and the places of the items that say it.
-    fn field_at(&self, items: &[Value], field: &str, hold: FieldHold, at: f64) -> Option<(Value, HashSet<usize>)> {
+    fn field_at<V: Borrow<Value>>(
+        &self,
+        items: &[V],
+        field: &str,
+        hold: FieldHold,
+        at: f64,
+    ) -> Option<(Value, HashSet<usize>)> {
         let mut past: Vec<(usize, &Value)> = items
             .iter()
+            .map(Borrow::borrow)
             .enumerate()
             .filter(|(_, item)| self.span(item).is_some_and(|span| span.start < at - EPS))
             .filter_map(|(i, item)| Some((i, item.get(field).filter(|value| !value.is_null())?)))
             .collect();
-        past.sort_by(|a, b| self.start(&items[a.0]).total_cmp(&self.start(&items[b.0])));
+        past.sort_by(|a, b| self.start(items[a.0].borrow()).total_cmp(&self.start(items[b.0].borrow())));
         match hold {
             FieldHold::Whole => past.last().map(|(i, value)| ((*value).clone(), HashSet::from([*i]))),
             FieldHold::Each => {
@@ -255,36 +291,67 @@ impl ListTimes {
         }
     }
 
-    /// Drop the items that start before 0 and say nothing from 0 on: those
-    /// that end there, and those that a later one replaced.
-    fn drop_past(&self, items: &mut Vec<Value>) {
-        let mut kept: HashSet<usize> = self.held_at(items, 0.0).into_values().collect();
-        for (field, hold) in &self.keeps {
-            kept.extend(self.field_at(items, field, *hold, 0.0).into_iter().flat_map(|(_, from)| from));
+    /// The items of the piece of a clip `length` long from beat `from` to beat
+    /// `to`, from the start of the piece. Of the items that start before the
+    /// piece, those that end there and those that a later one replaced say
+    /// nothing in it, and stay out.
+    fn piece(&self, items: &[Value], (from, to): (f64, f64), length: f64) -> Vec<Value> {
+        let within = |item: &&Value| to >= length - EPS || self.start(item) < to - EPS;
+        let kept: Vec<&Value> = items.iter().filter(within).collect();
+        if from <= EPS {
+            return kept.into_iter().cloned().collect();
         }
-        let mut i = 0;
-        items.retain(|item| {
-            let past = self.span(item).is_some_and(|span| span.start < -EPS && span.end <= EPS);
-            i += 1;
-            !past || kept.contains(&(i - 1))
-        });
+        let mut says: HashSet<usize> = self.held_at(&kept, from).into_values().collect();
+        for (field, hold) in &self.keeps {
+            says.extend(self.field_at(&kept, field, *hold, from).into_iter().flat_map(|(_, said)| said));
+        }
+        let ended = |item: &Value| self.span(item).is_some_and(|span| span.start < from - EPS && span.end <= from + EPS);
+        let speaks = |(i, item): (usize, &Value)| (says.contains(&i) || !ended(item)).then(|| item.clone());
+        let mut out: Vec<Value> = kept.into_iter().enumerate().filter_map(speaks).collect();
+        self.map(&mut out, |s| Span { start: s.start - from, end: s.end - from });
+        out
+    }
+
+    /// The item of `items`, of a clip that ends at `length`, that `item` of the
+    /// next clip goes on: both say the same, the first goes on over its clip's
+    /// end, and `item` starts before its own clip. They start at one place, or
+    /// the clips touch: then bars were taken out between them, or put in.
+    fn goes_on(&self, items: &[Value], item: &Value, length: f64, touch: bool, taken: &HashSet<usize>) -> Option<usize> {
+        let ones = || {
+            items
+                .iter()
+                .enumerate()
+                .filter(|(i, mine)| !taken.contains(i) && self.end(mine) > length + EPS && self.says_same(mine, item))
+        };
+        let together = ones().find(|(_, mine)| self.start_together(mine, item));
+        together.or_else(|| ones().next().filter(|_| touch)).map(|(i, _)| i)
     }
 
     /// Join `next`, in beats from `by`, to `items` of a clip `length` long.
     fn join(&self, items: &mut Vec<Value>, length: f64, mut next: Vec<Value>, by: f64) {
         self.map(&mut next, |s| Span { start: s.start + by, end: s.end + by });
-        items.retain(|item| self.start(item) <= length + EPS);
+        let touch = (by - length).abs() <= EPS;
         let (past, mut own): (Vec<Value>, Vec<Value>) =
             next.into_iter().partition(|item| self.start(item) < by - EPS);
         let held = self.held_at(&past, by);
+        items.retain(|item| {
+            let start = self.start(item);
+            let row = || self.holds.as_ref().and_then(|holds| holds.row(item));
+            let said = || row().is_some_and(|row| held.contains_key(&row) || self.replaced(&own, &row, by));
+            start <= length + EPS && !(touch && start >= by - EPS && said())
+        });
         let mut whole: HashSet<usize> = HashSet::new();
         let mut seam: Vec<Value> = Vec::new();
         for (i, item) in past.iter().enumerate() {
             let span = self.span(item);
             if span.is_none_or(|span| span.end > by + EPS) {
-                match items.iter().position(|mine| same(mine, item)) {
-                    Some(mine) => drop(whole.insert(mine)),
-                    None => seam.push(item.clone()),
+                let Some(mine) = self.goes_on(items, item, length, touch, &whole) else {
+                    seam.push(item.clone());
+                    continue;
+                };
+                whole.insert(mine);
+                if let (Some(span), Some(first)) = (span, self.span(&items[mine])) {
+                    self.set_span(&mut items[mine], Span { end: span.end, ..first });
                 }
             } else if held.iter().any(|(row, last)| *last == i && !self.replaced(&own, row, by) && !self.level_is(items, row, item, by)) {
                 seam.push(item.clone());
@@ -297,7 +364,10 @@ impl ListTimes {
             }
         }
         self.join_fields(items, &mut own, &past, by);
-        own.retain(|item| !items.iter().any(|mine| same(mine, item)));
+        let twice = |mine: &Value, item: &Value| {
+            self.start_together(mine, item) && (self.end(mine) - self.end(item)).abs() <= EPS && self.says_same(mine, item)
+        };
+        own.retain(|item| !items.iter().any(|mine| twice(mine, item)));
         items.append(&mut seam);
         items.append(&mut own);
         self.sort(items);
@@ -441,6 +511,11 @@ impl ListTimes {
             }
         }
         for item in &mut after {
+            let past = item.get(PAST).and_then(Value::as_f64);
+            let holds = self.holds.as_ref().is_some_and(|holds| holds.row(item).is_some());
+            if let (Some(start), Some(span), false) = (past, self.span(item).filter(|span| span.end > from + EPS && (span.start - from).abs() <= EPS), holds) {
+                self.set_span(item, Span { start, ..span });
+            }
             if let Value::Object(item) = item {
                 item.remove(PAST);
             }
@@ -508,6 +583,35 @@ impl KeyTimes {
         }
     }
 
+    /// The part of `value` for a piece of a clip `length` long. Only what the
+    /// piece keeps is copied.
+    fn piece(&self, value: &Value, span: (f64, f64), length: f64) -> Value {
+        let mut out = self.bare(value, "");
+        for (path, times) in &self.0 {
+            if let (Some(items), Some(list)) = (list_at(value, path), list_mut(&mut out, path)) {
+                *list = times.piece(items, span, length);
+            }
+        }
+        out
+    }
+
+    /// A copy of `value`, which is at `path`, with each declared list empty.
+    fn bare(&self, value: &Value, path: &str) -> Value {
+        let Value::Object(map) = value else { return value.clone() };
+        let entry = |(word, value): (&String, &Value)| {
+            let at = if path.is_empty() { word.clone() } else { format!("{path}.{word}") };
+            let copy = if self.0.contains_key(&at) && value.is_array() {
+                Value::Array(Vec::new())
+            } else if self.0.keys().any(|list| list.strip_prefix(&at).is_some_and(|rest| rest.starts_with('.'))) {
+                self.bare(value, &at)
+            } else {
+                value.clone()
+            };
+            (word.clone(), copy)
+        };
+        Value::Object(map.iter().map(entry).collect())
+    }
+
     /// `value` as the clip shows it from beat `from` (its start, or the
     /// start of the bar that it starts in) to `length`: with no item that
     /// says nothing there. An item that started before and still holds is at
@@ -526,7 +630,8 @@ impl KeyTimes {
     /// [`KeyTimes::shown`] gave of `value`. An item that the edit left as it
     /// was shown keeps its true place, and so does an item that was not
     /// shown. An item from before the clip that the edit took away or
-    /// changed is gone, with those that it replaced.
+    /// changed is gone, with those that it replaced. One that goes on into the
+    /// clip keeps its true start when the edit changed another thing of it.
     #[must_use]
     pub fn put_back(&self, value: &Value, mut after: Value, from: f64, length: f64) -> Value {
         for (path, times) in &self.0 {
@@ -553,10 +658,13 @@ impl MetaTimes {
         self.0.insert(key.to_owned(), Arc::new(times));
     }
 
-    /// Take the times of each key of `other`, in place of its own.
+    /// Take the times of each key of `other`, in place of its own. A key that
+    /// `other` knows to have none has none.
     pub fn learn(&mut self, other: &Self) {
         for (key, times) in &other.0 {
-            if self.0.get(key) != Some(times) {
+            if times.0.is_empty() {
+                self.0.remove(key);
+            } else if self.0.get(key) != Some(times) {
                 self.0.insert(key.clone(), times.clone());
             }
         }
@@ -580,22 +688,20 @@ impl MetaTimes {
     /// The entries of `meta` whose key declares its times.
     #[must_use]
     pub fn declared(&self, meta: &Map<String, Value>) -> Map<String, Value> {
-        meta.iter().filter(|(key, _)| self.0.contains_key(*key)).map(|(key, value)| (key.clone(), value.clone())).collect()
+        self.of(meta).map(|(key, value, _)| (key.clone(), value.clone())).collect()
     }
 
-    /// Cut the times of the `meta` of a clip `length` long to those of its
-    /// piece from beat `from` to beat `to`. A piece that keeps an edge of the
-    /// clip keeps what lies past the edge.
-    pub fn cut(&self, meta: &mut Map<String, Value>, (from, to): (f64, f64), length: f64) {
-        self.each(meta, |times, items| {
-            if to < length - EPS {
-                items.retain(|item| times.start(item) < to - EPS);
-            }
-            if from > EPS {
-                times.map(items, |s| Span { start: s.start - from, end: s.end - from });
-                times.drop_past(items);
-            }
-        });
+    /// The entries of `meta` whose key declares its times, with the times.
+    fn of<'a>(&'a self, meta: &'a Map<String, Value>) -> impl Iterator<Item = (&'a String, &'a Value, &'a KeyTimes)> {
+        meta.iter().filter_map(|(key, value)| Some((key, value, self.get(key)?)))
+    }
+
+    /// The entries of `meta` whose key declares its times, for the piece of a
+    /// clip `length` long from beat `from` to beat `to`. A piece that keeps an
+    /// edge of the clip keeps what lies past the edge.
+    #[must_use]
+    pub fn piece(&self, meta: &Map<String, Value>, span: (f64, f64), length: f64) -> Map<String, Value> {
+        self.of(meta).map(|(key, value, times)| (key.clone(), times.piece(value, span, length))).collect()
     }
 
     /// Move the times of `meta` by `by` beats.
@@ -644,7 +750,7 @@ mod tests {
 
     fn times() -> MetaTimes {
         let score: KeyTimes = serde_json::from_value(json!({
-            "marks": { "at": "at", "to": "to", "holds": { "items": { "kind": ["dynamic"], "value": ["p", "f", "ff"] }, "by": "staff" } },
+            "marks": { "at": "at", "to": "to", "holds": { "items": { "kind": ["dynamic"], "value": ["p", "f", "ff"] }, "by": "staff" }, "own": ["wrote"] },
             "bars": { "at": "at", "keeps": { "key": "whole", "clef": "each" } },
             "layout.breaks": { "at": "at" },
         }))
@@ -661,10 +767,8 @@ mod tests {
 
     fn cut(value: Value, at: f64, length: f64) -> (Map<String, Value>, Map<String, Value>) {
         let times = times();
-        let (mut left, mut right) = (meta(value.clone()), times.declared(&meta(value)));
-        times.cut(&mut left, (0.0, at), length);
-        times.cut(&mut right, (at, length), length);
-        (left, right)
+        let whole = meta(value);
+        (times.piece(&whole, (0.0, at), length), times.piece(&whole, (at, length), length))
     }
 
     #[test]
@@ -705,7 +809,7 @@ mod tests {
                 ],
             })
         );
-        assert_eq!((left.get("other"), right.get("other")), (Some(&json!({ "at": 1 })), None), "a key that declares no times");
+        assert_eq!((left.get("other"), right.get("other")), (None, None), "a key that declares no times is in no piece");
     }
 
     #[test]
@@ -730,14 +834,12 @@ mod tests {
             times().join(&mut mine, 4.0, &meta(next), 4.0);
             mine["score"].clone()
         };
-        let slurs = [json!({ "kind": "slur", "at": 3, "to": 4 }), json!({ "kind": "slur", "at": 4, "to": 5 })];
         let one = joined(next("p", 1));
         assert_eq!(
             one["marks"],
             json!([
                 { "kind": "dynamic", "value": "p", "at": 0 },
-                slurs[0],
-                slurs[1],
+                { "kind": "slur", "at": 3, "to": 5 },
                 { "kind": "text", "value": "dolce", "at": 5 },
             ])
         );
@@ -748,6 +850,33 @@ mod tests {
         let level = |value: &str, at: u8| json!({ "kind": "dynamic", "value": value, "at": at });
         assert_eq!(levels, [level("p", 0), level("f", 4)]);
         assert_eq!(other["bars"][1], json!({ "at": 4, "key": { "fifths": -2 } }), "the clef is the same");
+    }
+
+    #[test]
+    fn two_pieces_of_one_item_are_one_item_after_a_join() {
+        let rit = |at: i32, to: i32| json!({ "id": "k1", "kind": "tempo", "value": "rit.", "at": at, "to": to });
+        let with = |mut item: Value, field: &str, value: Value| {
+            item[field] = value;
+            item
+        };
+        let level = |value: &str, at: i32| json!({ "kind": "dynamic", "value": value, "at": at });
+        let recorded = with(rit(2, 10), "wrote", json!({ "at": 2 }));
+        for (what, first, next, by, joined) in [
+            ("a cut", vec![recorded.clone()], vec![rit(-6, 2)], 8.0, vec![recorded]),
+            ("bars taken out between", vec![rit(2, 14)], vec![rit(-8, 4)], 8.0, vec![rit(2, 12)]),
+            ("another end in the next", vec![rit(2, 10)], vec![rit(-6, 5)], 8.0, vec![rit(2, 13)]),
+            ("clips that do not touch", vec![rit(2, 14)], vec![rit(-8, 4)], 9.0, vec![rit(2, 8), rit(9, 13)]),
+            ("another value", vec![rit(2, 10)], vec![with(rit(-6, 2), "value", json!("accel."))], 8.0, vec![
+                rit(2, 8),
+                with(rit(8, 10), "value", json!("accel.")),
+            ]),
+            ("a level at the end of the first", vec![level("p", 0), level("f", 8)], vec![level("p", -8)], 8.0, vec![level("p", 0)]),
+            ("a level that only the first says", vec![level("f", 8)], vec![], 8.0, vec![level("f", 8)]),
+        ] {
+            let mut mine = meta(json!({ "marks": first }));
+            times().join(&mut mine, 8.0, &meta(json!({ "marks": next })), by);
+            assert_eq!(mine["score"]["marks"], json!(joined), "{what}");
+        }
     }
 
     #[test]
@@ -785,6 +914,11 @@ mod tests {
         let now = score.put_back(&kept, louder, 0.0, 8.0);
         assert_eq!(now["marks"][1], json!({ "kind": "dynamic", "value": "f", "at": 0 }), "written by the user now");
         assert_eq!(now["marks"].as_array().map(Vec::len), Some(5), "the ff and the p from before are gone");
+
+        let mut shorter = shown.clone();
+        shorter["marks"][1]["to"] = json!(1);
+        let now = score.put_back(&kept, shorter, 0.0, 8.0);
+        assert_eq!(now["marks"][2], json!({ "kind": "slur", "at": -2, "to": 1 }), "a slur with another end keeps its start");
 
         let mut bare = shown;
         bare["marks"] = json!([]);

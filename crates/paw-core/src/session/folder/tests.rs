@@ -238,12 +238,38 @@ pub(super) fn linked_song() -> Project {
     song
 }
 
+/// Give the first clip of the first part a mark over beat 1 under the key
+/// `score`, which declares its times, as `plain`, which no clip has, does.
+fn mark_melody(song: &mut Project) {
+    let list = json!({ "marks": { "at": "at", "to": "to", "own": ["wrote"] } });
+    song.meta_times = serde_json::from_value(json!({ "score": list, "plain": list })).unwrap();
+    let clip = Arc::make_mut(&mut Arc::make_mut(&mut song.parts[0]).clips[0]);
+    clip.meta.insert("score".into(), json!({ "marks": [{ "kind": "slur", "at": 0, "to": 2 }] }));
+}
+
+/// A project that is read knows the times that an extension declared, with
+/// no extension: a cut moves the marks.
+#[test]
+fn the_files_of_a_project_keep_the_times_that_the_keys_of_its_clips_declare() {
+    let mut song = linked_song();
+    mark_melody(&mut song);
+    let dir = tempfile::tempdir().unwrap();
+    let first = layout(&song, &json!({}), None, &SaveFolder::on_disk(dir.path(), &Home::default())).unwrap();
+    commit(dir.path(), &first, CommitScope::default(), &OwnWrites::default()).unwrap();
+    let read = read(&Home::default(), dir.path()).unwrap().project;
+    let clip = &read.parts[0].clips[0];
+    let right = read.meta_times.piece(&clip.meta, (1.0, clip.length), clip.length);
+    assert_eq!(right["score"], json!({ "marks": [{ "kind": "slur", "at": -1, "to": 1 }] }));
+    assert!(read.meta_times.get("plain").is_none(), "a key that no clip has");
+}
+
 /// Two parts of the demo song: a synth with two linked clips, a lane of
 /// automation and a send, and the effect part that the send feeds.
 #[test]
 fn a_project_folder_has_the_files_of_the_golden_file() {
     let mut song = linked_song();
     song.meta.insert("composer".into(), json!("paw"));
+    mark_melody(&mut song);
     let transport = serde_json::to_value(crate::session::Transport::default()).unwrap();
     let screen = json!({ "tabs": [{ "view": "arrange" }] });
     let dir = tempfile::tempdir().unwrap();
