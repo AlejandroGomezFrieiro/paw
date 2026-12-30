@@ -188,18 +188,19 @@ function M.line(sign: Sign, room: integer, starts: boolean, again: boolean, ends
   return head .. fill:rep(math.max(0, room - width(head) - width(stop))) .. stop
 end
 
+--- The strokes that lean the other way in a line that goes down.
+local LEAN: {string: string} = {["╱"] = "╲", ["/"] = "\\"}
+
 --- Draw a line from the note at column `x0` and row `y0` to the one at `x1` and
 --- `y1`, one character of its text in each column between the two heads.
 function M.slope(canvas: Canvas, sign: Sign, x0: integer, y0: integer, x1: integer, y1: integer, style: Style)
   local from, to = x0 + 2, x1 - 1
-  local text = M.line(sign, to - from + 1, to - from > 6, false, true)
-  local x = from
-  for char in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-    if x > to then
-      break
-    end
-    canvas:text(x, math.floor(y0 + (y1 - y0) * (x - from + 1) / (to - from + 2) + 0.5), char, style)
-    x = x + 1
+  local stroke = paw.opt.ascii and sign.cell.ascii_fill or sign.cell.fill
+  if y1 > y0 then
+    stroke = LEAN[stroke] or stroke
+  end
+  for x = from, to do
+    canvas:text(x, math.floor(y0 + (y1 - y0) * (x - from + 1) / (to - from + 2) + 0.5), stroke, style)
   end
 end
 

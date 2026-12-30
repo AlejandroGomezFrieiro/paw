@@ -544,7 +544,10 @@ local function read(kept: Kept): string, integer
   if kept is Moved then
     kept, away = kept.value, kept.away or 0
   end
-  return kept is boolean and nil or tostring(kept), away
+  if kept is boolean then
+    return nil, away
+  end
+  return tostring(kept), away
 end
 
 --- What `event.art` keeps for a value and a distance.

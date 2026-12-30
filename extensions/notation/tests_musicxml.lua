@@ -333,7 +333,7 @@ local function describe(sc)
   for _, mk in ipairs(sc.marks or {}) do
     local parts = { mk.kind, beat(midi.at_of(sc, f, mk.from)) }
     if mk.to then parts[#parts + 1] = "to " .. beat(midi.at_of(sc, f, mk.to)) end
-    for _, k in ipairs({ "value", "subito", "niente", "bpm", "change" }) do
+    for _, k in ipairs({ "value", "subito", "niente", "bpm", "change", "grace" }) do
       if mk[k] ~= nil then parts[#parts + 1] = k .. "=" .. tostring(mk[k]) end
     end
     if mk.staff then parts[#parts + 1] = "staff " .. tostring(index[mk.staff]) end
@@ -923,6 +923,44 @@ for _, case in ipairs({
     local left_out, scores = open_text("tab", text)
     eq(left_out, case[3], "what the message says")
     eq(scores[1], "origin 0\nstaff 1 " .. case[4] .. "\nm1 meter 4/4\n  s1v1: C5/1:1", "the score")
+  end)
+end
+
+local function slurred(kind) return { head = SMALL, tail = '<notations><slur type="' .. kind .. '"/></notations>' } end
+
+--- Each row: a bar whose grace notes start with other notes of its rhythm, and
+--- what the score has, after an export and another open too.
+for _, case in ipairs({
+  {
+    "the grace notes of quick notes, each before its own note",
+    N("C5", 0.25) .. (N("E5", 0.25, { head = SMALL }) .. N("G5", 0.25, { head = SMALL }) .. N("D5", 0.25)) .. (N(
+      "A5",
+      0.25,
+      { head = SMALL }
+    ) .. N("F5", 0.25, { head = SMALL }) .. N("E5", 0.25)) .. N("F5", 0.25) .. N("G5", 2) .. N("A5", 1),
+    "D5/1:16  A5/1:8 gacciaccatura  F5/1:8 gacciaccatura  E5/1:16",
+  },
+  {
+    "the slur from a grace note to its own note",
+    N("D5", 0.5, slurred("start")) .. N("C5", 4, { tail = '<notations><slur type="stop"/></notations>' }),
+    "mark slur 0 to 0 grace=true staff 1",
+  },
+  {
+    "the slur over two grace notes and their note",
+    N("C5", 2)
+      .. N("E5", 0.5, slurred("start"))
+      .. N("D5", 0.5, { head = SMALL })
+      .. N("C5", 2, { tail = '<notations><slur type="stop"/></notations>' }),
+    "mark slur 2 to 2 grace=true staff 1",
+  },
+}) do
+  test("musicxml: an export and :open keep " .. case[1], function()
+    local _, scores = open_text("grace", score_xml({ "Flute" }, { part_xml("P1", KEY:format(0), { case[2] }) }))
+    eq(scores[1]:find(case[3], 1, true) ~= nil, true, "opened:\n" .. scores[1])
+    local out = T.scratch .. "/grace-again.musicxml"
+    paw.commands.exec("staff.export " .. out)
+    local _, again = open_text("grace-again", T.read_file(out))
+    eq(again[1], scores[1], "opened again")
   end)
 end
 

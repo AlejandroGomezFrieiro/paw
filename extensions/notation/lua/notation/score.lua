@@ -282,6 +282,19 @@ local function in_its_voice(a, b) return a.own.staff == b.own.staff and (a.own.v
 --- to its note, which starts after the note before in a tuplet of 9 or more.
 local function leads_to(a, b) return a.len > 0.13 or b.s > a.e - 1e-3 end
 
+--- The note that a grace note leads to, by the place in its run that notation
+--- wrote it at: the other grace notes of a quick stretch can start with a
+--- main note, and the main notes with a grace note. Nil when none is there.
+local function main_of(items, i)
+  local a = items[i]
+  local at = a.s + (a.own.lead or 1) * a.len
+  for j = i + 1, #items do
+    local b = items[j]
+    if b.s > at + 1e-3 then return nil end
+    if b.s > at - 1e-3 and not b.own.grace and in_its_voice(a, b) then return b end
+  end
+end
+
 -- Orders, made once.
 local function by_pitch(a, b) return a.pitch < b.pitch or (a.pitch == b.pitch and a.index < b.index) end
 local function by_first(a, b) return a.first < b.first end
@@ -420,7 +433,10 @@ function M.transcribe(notes, ctx)
       if a.s - items[k].s > math.max(ms(set.strum), ms(set.chord)) then break end
       if items[k].e > a.s then in_strum = true end
     end
-    if
+    local main = forced and main_of(items, i)
+    if main then
+      a.grace_of = main
+    elseif
       forced ~= false
       and (forced or (set.grace or 0) > 0 and not a.exact and not a.place and a.len <= gmax and not in_strum)
     then

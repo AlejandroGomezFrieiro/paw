@@ -9,6 +9,8 @@
 --     letter, alter, pitch   its spelling, while the note has that pitch
 --     voice, staff           its voice (1 to 4), its staff of a grand staff
 --     grace                  "acciaccatura" or "appoggiatura": a grace note
+--     lead                   the place of a grace note in the run before its note, counted back
+--                            from it (none: 1, the last)
 --     strum, chord, beam     an arpeggio sign, notes made one chord, a beam broken before it
 --     art, stem              its chord's signs by name (`notation.signs`), its stem
 --     lyrics                 verses after the first (the first is the note's `lyric`)
@@ -66,7 +68,7 @@ local GRACE = Q / 8 -- a grace note sounds a 32nd before its note
 
 -- The keys of a note's `meta.notation` that the score decides.
 local DECIDED =
-  { "letter", "alter", "pitch", "voice", "staff", "grace", "strum", "chord", "beam", "art", "stem", "lyrics" }
+  { "letter", "alter", "pitch", "voice", "staff", "grace", "lead", "strum", "chord", "beam", "art", "stem", "lyrics" }
 
 local function clamp_vel(v) return math.max(1, math.min(127, math.floor(v + 0.5))) end
 
@@ -170,6 +172,7 @@ function M.written(sc, from, to)
                 voice = v,
                 ev = g.ev,
                 grace = g.ev.grace,
+                lead = #graces - j + 1,
                 mi = g.mi,
                 note = n,
               }
@@ -214,7 +217,9 @@ function M.decisions(sc, written)
       local ev, note = w.ev, w.note
       local d = { voice = w.voice, letter = note.step, alter = note.alter, pitch = w.pitch }
       if two then d.staff = D.staff_index(sc, w.staff) end
-      if ev.grace then d.grace = ev.grace end
+      if ev.grace then
+        d.grace, d.lead = ev.grace, w.lead > 1 and w.lead or nil
+      end
       d.strum = ev.arpeggio
       d.art = ev.art and next(ev.art) and util.merge(ev.art, {}) or nil
       d.stem = ev.stem
@@ -243,6 +248,7 @@ local function decided_alike(a, b)
     and a.note.step == b.note.step
     and a.note.alter == b.note.alter
     and ea.grace == eb.grace
+    and a.lead == b.lead
     and ea.arpeggio == eb.arpeggio
     and ea.stem == eb.stem
     and ea.beam == eb.beam
@@ -1147,6 +1153,9 @@ function M.sync(clip_id, before, after, own, fixed)
         change.length, any = length, true
         wrote.length = { v = length, from = from }
         meta_now.len, meta_now.sounding = w.len / Q, length
+        -- A played note is where it is written from now on: how long it
+        -- sounds tells its value no more.
+        if math.abs(n.start - (oa + w.s) / Q) < 1 / 8 then meta_now.at = meta_now.at or (oa + w.s) / Q end
       elseif gb and not ga then
         local was = wrote.length
         if was and math.abs(was.v - n.length) < EPS then

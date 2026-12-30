@@ -193,7 +193,10 @@ end
 
 --- The name of a sign with its value, for a message.
 local function name_of(entry: Entry): string
-  return entry.sign.says .. (entry.sign.value and entry.value and " " .. entry.value or "")
+  if entry.sign.value and entry.value then
+    return entry.sign.words[1] .. " " .. entry.value
+  end
+  return entry.sign.says
 end
 
 --- Put the cursor on a sign, and its note under it.
