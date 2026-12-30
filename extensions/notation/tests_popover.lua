@@ -505,6 +505,25 @@ test("popover: lyrics go note by note with Space, hyphens and a second verse", f
   eq(shown:find("men", 1, true) ~= nil, true, "drawn:\n" .. shown)
 end)
 
+--- The keys typed after the prompt of a lyric, and the lyrics of the notes.
+local HOLDS = {
+  { "u--no<Space>la<CR>", "u- | - | no | la | ." },
+  { "la<Space>_-mi<CR>", "la | - | - | mi | ." },
+  { "u-no_ad_<Space>la<CR>", "u- | no_ad | la | . | ." },
+}
+
+test("popover: - alone, and _ on an empty line, hold the vowel, and _ in a syllable joins two words", function()
+  for _, row in ipairs(HOLDS) do
+    local view = song(T.notes(C_MAJOR), 8)
+    keys("<localleader>l" .. row[1])
+    local words = {}
+    for _, ev in ipairs(require("notation.model").events(view:layout())) do
+      if #words < 5 and ev.source then words[#words + 1] = ev.source.lyric or "." end
+    end
+    eq(table.concat(words, " | "), row[2], row[1])
+  end
+end)
+
 test("popover: chord symbols with Space to the next beat and Tab from what sounds", function()
   local view, clip = song({ T.note(60, 0, 2), T.note(64, 0, 2), T.note(67, 0, 2) }, 4)
   keys("<localleader>qCmaj7<Space>G/B<CR>")

@@ -582,7 +582,7 @@ last popover again, with what you typed in it.
 | `\X` | text | `dolce`, `Solo` | text over the staff |
 | `\r` | rehearsal mark | `A`, `Intro`; Enter alone writes the next letter | a boxed mark at the bar, and a mark of the same name in the song |
 | `\q` | chord symbols | `Cmaj7`, `G/B`, `F#m7b5`, `N.C.` | over the staff; `Space` writes it and goes to the next beat, the prompt still open; `Tab` offers first what the notes there sound (`paw.harmony`) |
-| `\l` | lyrics | a syllable; `Space` the next note, `-` a hyphen, `_` an extender; `verse=2 ` first for verse 2 | under the note at the caret, and on to the next of its voice |
+| `\l` | lyrics | a syllable; `Space` the next note, `-` a hyphen, or on an empty line a held vowel (as `_` does there), `_` between two words that one note sings, as in `no_ad`; `verse=2 ` first for verse 2 | under the note at the caret, and on to the next of its voice |
 | `\i` | intervals | `3`, `-6`, `8`, `m3`, `M6`, `P5` | a note that far above the top (below the lowest) note of each chord of the selection, in the key |
 | `\3` | tuplets | `3`, `5`, `5:4`, `7:8`, `off` | the beat at the cursor (or the selection) as that tuplet; on a tuplet, `off` gives plain values again; in insert mode, the notes entered next |
 | `\v` | voice | `1` to `4` | the voice of the notes that you enter; with a selection, its chords moved into it |

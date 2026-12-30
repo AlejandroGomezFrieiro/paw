@@ -9,7 +9,7 @@
 --   notation.bar      ||, |., |:, :|, :|:, 1., 2., off
 --   notation.rehearsal A (or nothing: the next letter); also a mark of the song
 --   notation.chord    Cmaj7, G/B, N.C., off
---   notation.lyric    a syllable, "-" after it a hyphen, "_" an extender; verse=2
+--   notation.lyric    a syllable, "-" after it a hyphen, "-" alone a held vowel; verse=2
 --   notation.orn      tr, mordent, turn, fermata, off
 --   notation.tech     pizz., arco, con sord., off
 --   notation.interval 3, -6, 8, m3, P5
@@ -667,7 +667,8 @@ W.chord_from = chord_from
 
 --- Put a syllable under the chord at the cursor (`text` "" takes it away),
 --- in a verse. A syllable ending in "-" is joined to the next by a hyphen,
---- one ending in "_" held under the notes after it.
+--- and "-" alone holds the vowel of the note before. A "_" joins two words
+--- on one note, so one at the start or the end of the text goes.
 function W.lyric(ctx)
   if not need_clip() then return end
   local text = words(ctx)
@@ -676,6 +677,8 @@ function W.lyric(ctx)
     verse = math.max(1, tonumber(n))
     return ""
   end)
+  if text:match("^_+$") then text = "-" end
+  text = text:gsub("^_+", ""):gsub("_+$", "")
   local ev = chord_from(view.beat)
   if not (ev and ev.start <= view.beat + EPS) then return paw.notify("no note here for a syllable", "warn") end
   local id = ev.source.id
