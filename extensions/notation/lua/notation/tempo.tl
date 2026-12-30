@@ -230,6 +230,19 @@ local function hold_points(map: {types.TempoPoint}, at: number, bpm: number, ram
   return out
 end
 
+--- The map without the points of a held sign. A sign with no record has
+--- the point at its beat. The map keeps the point at its start.
+local function map_around(map: {types.TempoPoint}, s: Sign): {types.TempoPoint}
+  if not s.held then
+    return map
+  end
+  local out = without(map, s.kept and s.kept.points or {{beat = s.at}})
+  if not out[1] or out[1].beat > map[1].beat + NEAR then
+    table.insert(out, 1, map[1])
+  end
+  return out
+end
+
 --- Go through the signs in the order of their beats: set what each one says
 --- on the map with the signs before it, and put the points that `write`
 --- gives for it and the sign after it on the map. `steady` is the tempo from
@@ -237,10 +250,7 @@ end
 local function each_says(map: {types.TempoPoint}, signs: {Sign}, write: function(Sign, Sign): {Point})
   local steady, ramp: number, number
   for k, s in ipairs(signs) do
-    local around = s.held and s.kept and without(map, s.kept.points) or map
-    if #around == 0 then
-      around = map
-    end
+    local around = map_around(map, s)
     if ramps(s) then
       steady = steady or tempo_at(around, s.at)
       s.says = ramp_points(around, signs, k, steady)
@@ -398,17 +408,100 @@ local function keep(signs: {Sign})
   end
 end
 
---- The words for the signs that the edit reaches and that stay as the user
---- changed them, or nil.
-local function left_words(left: {Sign}): string
-  if #left == 0 then
-    return nil
+local function bpm_text(bpm: number): string
+  return string.format("%g", paw.util.round(bpm, 0.1))
+end
+
+--- Add "the rit. at 3.1.00 <one>" to `out` for the first of the signs, or
+--- "the rit. at 3.1.00 and 2 more tempo marks <more>" for all of them.
+local function add_words(out: {string}, signs: {Sign}, one: string, more: string)
+  if #signs == 0 then
+    return
   end
-  local first = "the " .. left[1].value .. " at " .. paw.tempo.place_text(left[1].at)
-  if #left == 1 then
-    return first .. " keeps the tempo that you gave it"
+  local first = "the " .. signs[1].value .. " at " .. paw.tempo.place_text(signs[1].at)
+  if #signs == 1 then
+    out[#out + 1] = first .. " " .. one
+  else
+    out[#out + 1] = first .. " and " .. paw.util.amount(#signs - 1, "more tempo mark") .. " " .. more
   end
-  return first .. " and " .. paw.util.amount(#left - 1, "more tempo mark") .. " keep the tempo that you gave them"
+end
+
+--- Add the words for the signs that the edit reaches and that write nothing.
+local function left_words(out: {string}, left: {Sign})
+  local changed, unknown: {Sign}, {Sign} = {}, {}
+  for _, s in ipairs(left) do
+    local list = s.kept and changed or unknown
+    list[#list + 1] = s
+  end
+  add_words(out, changed, "keeps the tempo that you gave it", "keep the tempo that you gave them")
+  add_words(out, unknown, "keeps the tempo that the song has there", "keep the tempo that the song has there")
+end
+
+--- Add the words for each `a tempo` that has another tempo after the edit.
+local function moved_words(out: {string}, after: {Sign}, was: {string: Sign})
+  local moved: {Sign} = {}
+  local from, to: number, number
+  for _, s in ipairs(after) do
+    local old = was[s.key]
+    local a, b = old and old.points[#old.points], s.points[#s.points]
+    if s.change == "a tempo" and a and b and not near(a.bpm, b.bpm) then
+      moved[#moved + 1] = s
+      from, to = from or a.bpm, to or b.bpm
+    end
+  end
+  if #moved > 0 then
+    add_words(out, moved, "goes from " .. bpm_text(from) .. " to " .. bpm_text(to), "change their tempo")
+  end
+end
+
+--- A command that acts on the change at a beat, as the user types it.
+local function typed(name: string, beat: number, rest: string): string
+  local place = paw.tempo.place_text(beat)
+  local short = place:match("^(%d+%.%d+)%.00$")
+  if short then
+    return "`:" .. name .. " " .. short .. rest .. "`"
+  end
+  return "`:" .. name .. rest .. "` at " .. place
+end
+
+--- Whether a point of the map is of a sign: at its beat, or one that it
+--- wrote.
+local function is_of(p: types.TempoPoint, s: Sign): boolean
+  return near(p.beat, s.at) or point_at(s.points as {types.TempoPoint}, p.beat) ~= nil
+end
+
+--- Add the words for the points that stay on the map when a held sign `s`
+--- goes: what plays there, and the commands that take it away. `map` is the
+--- map before the edit, `now` the map after it, and `after` the signs after
+--- it. A point a tick before the next one ends a ramp, and nobody hears it.
+local function stay_words(out: {string}, s: Sign, map: {types.TempoPoint}, now: {types.TempoPoint}, after: {Sign})
+  local start = point_at(map, s.at)
+  local finish = not s.kept and start and start.ramp and map[index_at(map, s.at) + 1]
+  local what, how: string, {string} = nil, {}
+  for i, p in ipairs(now) do
+    local own = near(p.beat, s.at) or finish and near(p.beat, finish.beat)
+    for _, w in ipairs(s.kept and s.kept.points or {}) do
+      own = own or near(p.beat, w.beat + s.start - s.kept.start)
+    end
+    for _, sign in ipairs(after) do
+      own = own and not is_of(p, sign)
+    end
+    local next_point = now[i + 1]
+    if own and p.ramp and next_point then
+      what = string.format("the ramp %s to %s", bpm_text(p.bpm), bpm_text(next_point.bpm))
+      how[#how + 1] = typed("tempo.ramp", p.beat, " off")
+    elseif own and not near(p.beat, s.at) and not (next_point and next_point.beat < p.beat + 2 * TICK) then
+      what = what or "the tempo " .. bpm_text(p.bpm) .. " at " .. paw.tempo.place_text(p.beat)
+      how[#how + 1] = typed("tempo.remove", p.beat, "")
+    end
+  end
+  if what then
+    out[#out + 1] = what
+      .. " stays: "
+      .. table.concat(how, " and ")
+      .. (#how == 1 and " takes" or " take")
+      .. " it away"
+  end
 end
 
 --- Hold each sign of `after` whose points the user changed, and each sign
@@ -439,7 +532,9 @@ local function reaches(s: Sign, old: Sign, after_it: Sign): boolean
 end
 
 --- Write the tempo after an edit that made the signs `before` into `after`.
---- Gives the words for the signs that stay as the user changed them.
+--- Gives the words for what the user does not see at the edited sign, or nil:
+--- the points that stay when a sign goes, the signs that keep their tempo,
+--- and each `a tempo` that has another one.
 local function retime(before: {Sign}, after: {Sign}): string
   local map = paw.tempolane.points()
   local was: {string: Sign} = {}
@@ -469,7 +564,19 @@ local function retime(before: {Sign}, after: {Sign}): string
   )
   paw.tempolane.set_points(out)
   keep(after)
-  return left_words(left)
+  local stays: {string: boolean} = {}
+  for _, s in ipairs(after) do
+    stays[s.key] = true
+  end
+  local words: {string} = {}
+  for _, s in ipairs(before) do
+    if s.held and not stays[s.key] then
+      stay_words(words, s, map, out, after)
+    end
+  end
+  left_words(words, left)
+  moved_words(words, after, was)
+  return #words > 0 and table.concat(words, "; ") or nil
 end
 
 --- Whether the page shows a mark of clip `c` at a beat: the beat is in the
@@ -559,7 +666,7 @@ end
 
 --- Take the tempo marks at a beat of the window's time from the clips that
 --- are not the clip `id`, with the tempo that they wrote. Gives the words
---- for the marks that stay as the user changed them, or nil.
+--- of `retime`.
 function M.yield(beat: number, id: integer): string
   local before = all_signs()
   return take(beat, id) and retime(before, all_signs()) or nil
@@ -578,7 +685,7 @@ end
 
 --- After an edit of the marks of a clip, which were `marks` before it:
 --- write the tempo that the edited marks say, in the same undo step. Gives
---- the words for the marks that stay as the user changed them, or nil.
+--- the words of `retime`.
 function M.follow(clip: paw.Clip, marks: {Mark}): string
   local c = clip:get()
   local was, now = tempo_marks(marks), tempo_marks(M.marks(c))

@@ -605,7 +605,7 @@ write the marks makes no difference.
 | `rit.`, `accel.` | The tempo ramps from the mark to a fifth slower or faster. With a selection or a range (`:5,8notation.tempo rit.`), the ramp ends with it. Without one, it ends at the next tempo mark, or at the end of its bar when no mark comes after it. |
 | `a tempo` | The tempo goes back to the tempo from before the `rit.` or `accel.`. |
 | Words with no tempo (`Misterioso`) | The tempo goes on, and a ramp before the words ends there. |
-| `off` | The mark goes, with the tempo that it wrote. |
+| `off` | The mark goes, with the tempo that it wrote. A tempo that you changed, and the tempo of a mark from an older project or from a file, stays in the song. |
 
 - A ramp never goes past the next tempo mark or the next tempo change of the
   song, and that mark or change keeps its own tempo. When the next tempo is
@@ -621,6 +621,13 @@ write the marks makes no difference.
   change is on a mark that depends on the edited mark, the message names it,
   for example `the rit. at 3.1.00 keeps the tempo that you gave it`. To play
   the tempo of the text again, write the mark again.
+- The marks of an older project or of a file can have a tempo that paw did not
+  write from them. An edit of another mark leaves that tempo, and the message
+  says that the mark `keeps the tempo that the song has there`.
+- When `off` leaves a ramp or a tempo in the song, the message gives its values
+  and the commands that take it away, for example `:tempo.ramp 3.1 off` and
+  `:tempo.remove 4.1`. An `a tempo` further on can then play another tempo. The
+  message names it with its old and its new tempo.
 - When you move a clip in the arrange view, the tempo of its marks stays
   behind. The next edit of a tempo mark moves it to the new place of the clip.
 

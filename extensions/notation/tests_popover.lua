@@ -367,6 +367,30 @@ test(
   end
 )
 
+--- Make the marks of a clip as those of a file, which say no points.
+local function forget(clip)
+  local meta = paw.util.copy(clip.meta)
+  for _, m in ipairs(meta.notation.marks) do
+    m.wrote = nil
+  end
+  clip.meta = meta
+end
+
+test("popover: the commands that off names take the ramp away", function()
+  local _, clip = song(T.notes(C_MAJOR), 64)
+  for _, bar in ipairs({ 1, 3 }) do
+    keys(":" .. bar .. "notation.tempo rit.<CR>")
+    forget(clip)
+    keys(":" .. bar .. "notation.tempo off<CR>")
+    for line in paw.ui.message.text:gmatch("`(:[^`]+)`") do
+      keys(line .. "<CR>")
+    end
+    for _, p in ipairs(paw.tempo.points()) do
+      eq({ p.bpm, p.ramp }, { 120, false }, "bar " .. bar .. ", the tempo at beat " .. p.beat)
+    end
+  end
+end)
+
 test("popover: an edit of a tempo mark leaves the tempo that the user changed, and says which mark keeps it", function()
   local KEEPS = " keeps the tempo that you gave it"
   local LARGO = { ":5notation.tempo Largo q=50<CR>" }
@@ -378,7 +402,7 @@ test("popover: an edit of a tempo mark leaves the tempo that the user changed, a
       ":tempo 100 at 4<CR>",
       ":1notation.tempo Vivo q=140<CR>",
       "0:140 8:120> 12:100 16:140",
-      "the rit. at 3.1.00" .. KEEPS,
+      "the rit. at 3.1.00" .. KEEPS .. "; the a tempo at 5.1.00 goes from 120 to 140",
     },
     {
       RIT,
@@ -401,15 +425,50 @@ test("popover: an edit of a tempo mark leaves the tempo that the user changed, a
     },
     { LARGO, ":tempo 56 at 5<CR>", ":5notation.tempo Largo q=50<CR>", "0:120 16:50" },
     { LARGO, ":tempo 56 at 5<CR>", ":5notation.tempo off<CR>", "0:120 16:56" },
+    {
+      RIT,
+      ":tempo 100 at 4<CR>",
+      ":3notation.tempo off<CR>",
+      "0:120 8:120> 12:100 16:100",
+      "the ramp 120 to 100 stays: `:tempo.ramp 3.1 off` and `:tempo.remove 4.1` take it away"
+        .. "; the a tempo at 5.1.00 goes from 120 to 100",
+    },
+    {
+      RIT,
+      ":tempo.ramp 3 off<CR>",
+      ":3notation.tempo Largo q=50<CR>",
+      "0:120 8:50 12:96 16:96",
+      "the tempo 96 at 4.1.00 stays: `:tempo.remove 4.1` takes it away; the a tempo at 5.1.00 goes from 120 to 96",
+    },
+    {
+      RIT,
+      forget,
+      ":3notation.tempo off<CR>",
+      "0:120 8:120> 12:96 16:120",
+      "the ramp 120 to 96 stays: `:tempo.ramp 3.1 off` and `:tempo.remove 4.1` take it away"
+        .. "; the a tempo at 5.1.00 keeps the tempo that the song has there",
+    },
+    {
+      RIT,
+      forget,
+      ":1notation.tempo Vivo q=140<CR>",
+      "0:140 8:120> 12:96 16:120",
+      "the rit. at 3.1.00 and 1 more tempo mark keep the tempo that the song has there",
+    },
   }) do
-    song(T.notes(C_MAJOR), 64)
+    local _, clip = song(T.notes(C_MAJOR), 64)
     for _, line in ipairs(row[1]) do
       keys(line)
     end
-    keys(row[2])
+    local change = row[2] == forget and "a file with no record, " or row[2]
+    if row[2] == forget then
+      forget(clip)
+    else
+      keys(row[2])
+    end
     keys(row[3])
-    eq(tempo_text(), row[4], row[2] .. row[3])
-    eq(paw.ui.message.text:match("; (.*)"), row[5], row[2] .. row[3] .. " says")
+    eq(tempo_text(), row[4], change .. row[3])
+    eq(paw.ui.message.text:match("; (.*)"), row[5], change .. row[3] .. " says")
   end
 end)
 
