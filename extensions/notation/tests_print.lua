@@ -5,6 +5,7 @@
 local T = ...
 local test, eq = T.test, T.eq
 local paw = require("paw")
+local api = paw.api
 
 local STEP = { C = 0, D = 1, E = 2, F = 3, G = 4, A = 5, B = 6 }
 local SPACE = 10
@@ -174,6 +175,7 @@ test("notation print: two voices share a head only when it is the same for both"
     { "C5/4 r/2.", "C5/8 r/8 r/2.", 1 },
     { "C5/2 r/2", "C5/4 r/2.", 2 },
     { "C5/4. r/8 r/2", "C5/4 r/2.", 2 },
+    { "C#5/4 r/2.", "C5/4 r/2.", 2 },
   }) do
     local columns = {}
     for _, head in ipairs(named(engraved(page_of({ { case[1], case[2] } })), "notehead")) do
@@ -184,6 +186,57 @@ test("notation print: two voices share a head only when it is the same for both"
       count = count + 1
     end
     eq(count, case[3], "columns of heads of " .. case[1] .. " over " .. case[2])
+  end
+end)
+
+test("notation print: a second in a chord of one voice is clear of the heads and signs of the other voice", function()
+  for _, case in ipairs({
+    { "E5/2 r/2", "C5+D5/2 r/2" },
+    { "F5/2 r/2", "D5+E5/2 r/2" },
+    { "A5/2 r/2", "F5+G5/2 r/2" },
+    { "F#5+A5/2 r/2", "F5+G#5/2 r/2" },
+    { "C6/2 r/2", "C#5+D5/2 r/2" },
+  }) do
+    local name = case[1] .. " over " .. case[2]
+    local boxes = engraved(page_of({ case }))
+    eq(least_room(boxes, "notehead", "notehead") > -0.2, true, "only a second shares the stem in " .. name)
+    eq(least_room(boxes, "accidental", "accidental") >= 0, true, "the signs of " .. name)
+    eq(least_room(boxes, "accidental", "notehead") >= 0, true, "signs and heads of " .. name)
+  end
+end)
+
+test("notation print: the upper head of a second is the right one, with the stem up or down", function()
+  for _, chord in ipairs({ "F4+G4", "D5+E5" }) do
+    local heads = named(engraved(page_of({ chord .. "/2 r/2" })), "notehead")
+    table.sort(heads, function(a, b) return a[3] < b[3] end)
+    eq(heads[1][2] > heads[2][2], true, chord)
+  end
+end)
+
+test("notation print: a dot is beside the head of its own voice, one for each dotted note", function()
+  for _, case in ipairs({
+    { "C5/2. r/4", "C5/2 r/2", "head dot head" },
+    { "C5/2 r/2", "C5/2. r/4", "head head dot" },
+    { "E5/2. r/4", "D5/2 r/2", "head dot head" },
+    { "C5/2. r/4", "B4/2. r/4", "head head dot dot" },
+    { "C5/2. r/4", "C5/2. r/4", "head head dot" },
+  }) do
+    local marks, places = {}, {}
+    local boxes = engraved(page_of({ { case[1], case[2] } }))
+    for _, head in ipairs(named(boxes, "notehead")) do
+      marks[#marks + 1] = { head[2], "head" }
+    end
+    for _, dot in ipairs(named(boxes, "augmentationDot")) do
+      marks[#marks + 1] = { dot[2], "dot" }
+      eq(places[dot[3]], nil, "no dot on another in " .. case[1] .. " over " .. case[2])
+      places[dot[3]] = true
+    end
+    table.sort(marks, function(a, b) return a[1] < b[1] end)
+    local seen = {}
+    for i, mark in ipairs(marks) do
+      seen[i] = mark[2]
+    end
+    eq(table.concat(seen, " "), case[3], case[1] .. " over " .. case[2])
   end
 end)
 
@@ -427,8 +480,12 @@ test("notation print: the staff gets smaller until a system fits its page, and p
     { 4, "a4", 7, nil },
     { 24, "a4", 5, "the staff is 5 mm high, so that a system of 24 staves fits" },
     { 40, "a3", 4.5, "the staff is 4.5 mm high" },
-    { 60, "a4", 3.5, "notation_sheet=a3" },
-    { 60, "a3", 3.5, ":staff.condense" },
+    { 38, "a4", 3.5, "margin: a system of 38 staves is taller than the page" },
+    { 40, "a4", 3.5, "the lowest staff is cut: a system of 40 staves" },
+    { 40, "a4", 3.5, "notation_sheet=a3, or put two players on a staff with :staff.condense" },
+    { 60, "a4", 3.5, "the lowest 21 staves are cut: a system of 60 staves" },
+    { 60, "a4", 3.5, "mm too. Put two players on a staff with :staff.condense, or print the parts" },
+    { 60, "a3", 3.5, "mm too. Put two players" },
   }) do
     local staves, sheet, mm, says = unpack(case)
     paw.opt.notation_sheet = sheet
@@ -445,8 +502,11 @@ test("notation print: the staff gets smaller until a system fits its page, and p
       "what is said: " .. tostring(note and note.text)
     )
     local text, level = page.wrote("'x'", files, 1, note)
-    eq(level, staves == 60 and "warn" or nil, "the level of: " .. text)
+    eq(level, mm == 3.5 and "warn" or nil, "the level of: " .. text)
   end
+  local crossed = { s = 10, geometry = { height = 200 }, pages = { { y = 0 } } }
+  crossed.systems = { { page = 1, staff_top = { 60, 160, 170 } } }
+  eq(page.cut(crossed), 1, "a staff that the edge crosses is cut, one that ends at the edge is not")
 end)
 
 test("notation print: the terminal has the same hyphens and one line for a held syllable", function()
@@ -464,40 +524,107 @@ test("notation print: the terminal has the same hyphens and one line for a held 
   T.expect_screen("lyrics", 100, 40, { rows = { 3, 11 }, cols = { 1, 82 }, styles = false })
 end)
 
-test(
-  "notation print: the page view keeps the size of the staff while systems fit, and makes it smaller when one does not",
-  function()
-    T.fresh()
-    local view = T.extension("notation")
-    local page = require("notation.page")
-    T.after(function()
-      view.page, view.parts = false, nil
-    end)
-    local clips = {}
-    for i = 1, 24 do
-      clips[i] = paw.add_part({ name = "Part " .. i }):add_clip({ start = 0, length = 8, notes = { T.note(67, 0, 4) } })
-    end
-    paw.flush()
-    view:edit(clips[1])
-    paw.ui.focus("notation")
-    T.keys("zSzp")
-    local function shown()
-      for _ = 1, 2 do
-        paw.canvas.paint("notation", 1053, 900, { cell = { w = 7.8, h = 17 } })
-      end
-      return page.staff_size(view:frame().layout), view.gui.engraved, view.gui.key_text
-    end
-    local before, _, words = shown()
-    eq({ before, words:find("staff 5 mm", 1, true) ~= nil }, { 5, true }, "one size for the score, named: " .. words)
-    for i = 1, 24 do
-      clips[i]:add_note(T.note(91, 4, 4))
-    end
-    paw.flush()
-    local after, eng = shown()
-    eq(after < before, true, "smaller for the taller system: " .. after)
-    for _, sys in ipairs(eng.systems) do
-      local sheet = eng.pages[sys.page]
-      eq(sys.y + sys.height <= sheet.y + eng.geometry.height - eng.geometry.margin + 17, true, "on its page")
-    end
+--- A score of 24 parts in the page view. Gives its clips, and what shows:
+--- the size of the staff, and the first bar of each system, `|` between
+--- pages; `printed()` gives the same of the pages that an export writes.
+local function pages_shown()
+  T.fresh()
+  local view = T.extension("notation")
+  local page = require("notation.page")
+  T.after(function()
+    view.page, view.parts = false, nil
+  end)
+  local clips = {}
+  for i = 1, 24 do
+    clips[i] = paw.add_part({ name = "Part " .. i }):add_clip({ start = 0, length = 64, notes = { T.note(67, 0, 4) } })
   end
-)
+  paw.flush()
+  view:edit(clips[1])
+  paw.ui.focus("notation")
+  T.keys("zSzp")
+  local function told(eng)
+    local out = { eng.geometry.staff_mm .. " mm:" }
+    for i, sheet in ipairs(eng.pages) do
+      if i > 1 then out[#out + 1] = "|" end
+      for _, sys in ipairs(sheet.systems) do
+        out[#out + 1] = sys.measures[1].m.number
+      end
+    end
+    return table.concat(out, " ")
+  end
+  local function shown(window)
+    paw.canvas.paint("notation", 1053, 900, { cell = { w = 7.8, h = 17 }, surface = not window })
+    return told(view.gui.engraved), view.gui.engraved, view.gui.key_text
+  end
+  return clips, shown, function() return told(page.fitted(view:frame().layout)) end, page
+end
+
+test("notation print: the page view has the systems, the pages and the staff of the printed pages", function()
+  local clips, shown, printed = pages_shown()
+  for _, sheet in ipairs({ "a4", "letter", "a3" }) do
+    paw.opt.notation_sheet = sheet
+    eq(shown(), printed(), sheet .. " in the terminal")
+    local seen, eng, words = shown(true)
+    eq(seen, printed(), sheet .. " in the window")
+    local mm = "staff " .. eng.geometry.staff_mm .. " mm"
+    eq(words:find(mm, 1, true) ~= nil, eng.geometry.staff_mm < 7, mm .. " named in: " .. words)
+  end
+  paw.opt.notation_sheet = "a4"
+  for i = 1, 24 do
+    clips[i]:add_note(T.note(91, 4, 4))
+  end
+  paw.flush()
+  eq(shown(), printed(), "smaller at once for a taller system")
+end)
+
+test("notation print: an edit in the page view fits no pages again, and the staff grows when edits rest", function()
+  local clips, shown, printed, page = pages_shown()
+  local start, fits, fitted = shown(), 0, page.fitted
+  T.after(function() page.fitted = fitted end)
+  page.fitted = function(...)
+    fits = fits + 1
+    return fitted(...)
+  end
+  for i = 1, 3 do
+    clips[2]:add_note(T.note(72, 4 * i, 1))
+    paw.flush()
+    shown()
+  end
+  eq(fits, 0, "fits while notes are written")
+  api.undo_checkpoint()
+  for i = 1, 24 do
+    clips[i]:add_note(T.note(91, 20, 4))
+  end
+  paw.flush()
+  local tall = shown()
+  eq({ tall ~= start, fits }, { true, 1 }, "a taller system: " .. tall)
+  api.undo()
+  paw.flush()
+  eq({ shown():match("^%S+ mm"), fits }, { tall:match("^%S+ mm"), 1 }, "the undo waits for no fit")
+  T.advance(page.REST)
+  T.settle()
+  page.fitted = fitted
+  eq(shown(), printed(), "the pages are those of the paper again")
+  eq(shown(), start, "and those of the start")
+end)
+
+test("notation print: lyrics of two voices, and a verse that goes on alone, are on lines of their own", function()
+  local layout = page_of({ { "C5/2 D5/2", "E4/2 F4/2" } }, { words = { "la", "le" } })
+  local under = layout.measures[1].staves[1]
+  for _, ev in ipairs(under) do
+    if ev.voice == 2 then ev.lyric = "bass" end
+  end
+  local tops = {}
+  for _, box in ipairs(named(engraved(layout), "text")) do
+    tops[box.text] = box[3]
+  end
+  eq(tops.la, tops.le, "one line for a voice")
+  eq(tops.bass - tops.la >= 13, true, "the second voice under it")
+
+  layout = page_of({ "C4/2 C6/2" }, { words = { "one" } })
+  layout.measures[1].staves[1][2].source = { lyrics = { "two" } }
+  for _, box in ipairs(named(engraved(layout), "text")) do
+    tops[box.text] = box[3]
+  end
+  eq(tops.two - tops.one >= 13, true, "verse 2 under verse 1, where its own note is high")
+end)

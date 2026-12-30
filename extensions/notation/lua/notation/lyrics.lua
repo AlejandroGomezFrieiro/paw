@@ -10,6 +10,10 @@
 --- in `[ ]` beside a syllable is for the singer.
 local M = {}
 
+--- The most lines of lyrics under a staff: four verses of two voices.
+M.LINES = 8
+local VERSES = 4
+
 local HOLD = { ["-"] = true, ["--"] = true, ["+"] = true, ["+~"] = true, ["_"] = true, ["__"] = true }
 
 --- What is printed of a lyric, or nil for one that only holds; and whether
@@ -67,8 +71,54 @@ local function finish(out, line)
   end
 end
 
+--- Whether two voices of a bar sing words of their own in a verse.
+local function two_texts(evs, verse)
+  local by_voice, voices = {}, {}
+  for _, ev in ipairs(evs) do
+    local text = ev.notes and written(ev, verse)
+    if text then
+      local voice = ev.voice or 1
+      if not by_voice[voice] then
+        by_voice[voice] = {}
+        voices[#voices + 1] = voice
+      end
+      table.insert(by_voice[voice], ev.start .. text)
+    end
+  end
+  local first = voices[1] and table.concat(by_voice[voices[1]], " ")
+  for _, voice in ipairs(voices) do
+    if table.concat(by_voice[voice], " ") ~= first then return true end
+  end
+  return false
+end
+
+--- How many lines down the words of each voice of a staff start: under
+--- those of the voices before it, where two voices sing words of their own
+--- in one bar.
+local function voice_lines(layout, staff)
+  local apart, most = false, {}
+  for _, m in ipairs(layout.measures) do
+    local evs = m.staves[staff] or {}
+    for verse = 1, VERSES do
+      for _, ev in ipairs(evs) do
+        local voice = ev.voice or 1
+        if ev.notes and written(ev, verse) and verse > (most[voice] or 0) then most[voice] = verse end
+      end
+      apart = apart or two_texts(evs, verse)
+    end
+  end
+  local down, from = {}, 0
+  for voice = 1, 4 do
+    down[voice] = math.min(from, M.LINES - VERSES)
+    if apart then from = from + (most[voice] or 0) end
+  end
+  return down
+end
+
 local kept = setmetatable({}, { __mode = "k" })
---- A layout's lyrics: `shown[event][verse]` = `{ text, hyphen, melisma }`
+--- A layout's lyrics, by the line that they are printed on (a verse; the
+--- verses of a second voice come after those of the first where both sing
+--- words of their own): `shown[event][verse]` = `{ text, hyphen, melisma }`
 --- (`melisma`: it holds over more notes), and `links`, what is drawn from
 --- a syllable to a later event: `{ kind, a, b, staff, verse, open }`,
 --- `kind` "hyphen" (to the next syllable; `open`: to the last note that
@@ -77,12 +127,15 @@ local kept = setmetatable({}, { __mode = "k" })
 function M.of(layout)
   if kept[layout] then return kept[layout] end
   local out = { shown = {}, links = {} }
-  local lines, order = {}, {}
+  local lines, order, down = {}, {}, {}
+  for staff = 1, #layout.staves do
+    down[staff] = voice_lines(layout, staff)
+  end
   local function line_of(staff, voice, verse)
     local key = staff * 1000 + voice * 10 + verse
     local line = lines[key]
     if not line then
-      line = { staff = staff, verse = verse }
+      line = { staff = staff, verse = verse + (down[staff][voice] or 0) }
       lines[key] = line
       order[#order + 1] = line
     end
@@ -92,7 +145,7 @@ function M.of(layout)
     for staff, evs in ipairs(m.staves) do
       for _, ev in ipairs(evs) do
         local voice = ev.voice or 1
-        for verse = 1, 4 do
+        for verse = 1, VERSES do
           local text = ev.notes and written(ev, verse)
           local line = text and line_of(staff, voice, verse) or lines[staff * 1000 + voice * 10 + verse]
           if line and ev.notes then

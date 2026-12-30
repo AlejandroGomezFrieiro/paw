@@ -96,11 +96,13 @@ local function style_for(ctx, layout)
     paper = ctx.bg or c.surface,
     accent = c.select,
     whole_cells = ctx.surface and true or false,
+    printed = view.page,
   }
   if view.page and paw.opt.notation_paper == "white" then
     o.ink, o.paper = "#000000", "#ffffff"
   end
-  local key = table.concat({ o.space, cell.w, cell.h, o.ink, o.paper, tostring(o.whole_cells) }, ":")
+  local key =
+    table.concat({ o.space, cell.w, cell.h, o.ink, o.paper, tostring(o.whole_cells), tostring(o.printed) }, ":")
   styles[key] = styles[key] or engrave.style(o)
   gui.last_space = o.space
   return styles[key]
@@ -120,8 +122,7 @@ function view:engrave(layout, width, st, top)
   engrave.sweep(gui.measures)
   local eng
   if geo then
-    eng = page.systems(layout, st, geo, width, gui.measures)
-    if page.outgrown(layout, eng) then api.ui_redraw() end
+    eng = page.systems(layout, st, geo, width, { cache = gui.measures, plan = page.plan(layout) })
   else
     eng = engrave.systems(
       layout,

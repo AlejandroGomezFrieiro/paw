@@ -636,7 +636,9 @@ popover opens under the row of dynamics, so a dynamic that it previews
 stays in sight.
 
 Lyrics are under the staff, a row for each verse, with the same hyphens and
-lines as on the engraved page: `fiam - ma____`.
+lines as on the engraved page: `fiam - ma____`. When two voices of a staff
+sing words of their own, the rows of the second voice are under those of the
+first.
 
 At the usual zoom, the staff is dense. Each line has a row and each space
 is between two rows, so a staff takes five rows, and a grand staff takes
@@ -696,9 +698,11 @@ from the first head to the last, clear of the stems and what is on them.
 With two voices on a staff, a rest moves out of the way of the notes of the
 other voice. A bar where only one voice has notes shows no rests of the
 other, and its stems go as if the voice were alone on the staff. Two voices
-share a head only when it is the same for both. In other cases, such as a
-half note and a quarter on one line, the head of the lower voice stands to the
-right. The accidentals of both voices stand in the same columns.
+share a head only when it is the same for both: the same pitch, the same kind
+of head and the same dots. In other cases, such as a half note and a quarter
+on one line, or C sharp and C, the head of the lower voice stands to the
+right. The dots of a voice are after its own heads, and each dotted note has
+one. The accidentals of both voices stand in the same columns.
 
 A new time signature, a new key and the dots of a repeat have room of their
 own between the barline and the first note. An accent (`>` or `^`) is outside
@@ -792,11 +796,15 @@ the staves of the score are smaller, in steps of half a millimeter, down to
 says it too: `the staff is 6 mm high, so that a system of 19 staves fits on
 the page`.
 
-When a system is too tall for a staff of 3.5 mm, the export writes
-the pages and gives a warning that names what helps: larger paper, fewer
-parts, or two players on a staff (`:staff.condense`). While you edit in
-the page view, the staves get smaller when a system stops fitting, but they
-get larger again only when you export or show another score.
+When a system is too tall for a staff of 3.5 mm, the export writes the pages
+and gives a warning. It says how many staves are cut, and what helps: a larger
+paper if the score fits on it, two players on a staff (`:staff.condense`), or
+the parts.
+
+The page view has the same systems, on the same pages, as the export, and its
+text is as small beside the staff as on paper. While you edit, the staves get
+smaller at once when a system stops fitting. They get larger again when you
+have not edited for a moment.
 
 Pages have margins. The first page has the title of the project
 (`meta.title`, else its name) and the composer (`meta.composer`) at the
@@ -1257,6 +1265,9 @@ skyline.kind("chord", {
   side = "above",                -- or "below", or function(item) return ... end
   pad = 0.6,                     -- staff spaces clear of what is there already
   row = "chords",                -- optional: a row's marks on a system share one line
+  stack = "words",               -- optional, with `row` and side "below": the rows of a stack stay
+                                 -- in their order, each at least `step(st)` px under the one before
+  step = function(st) return 2 * st.sp end,
   staff = 1,                     -- optional: default the mark's `staff`, else 1; "last" the lowest
   ink = function(ink, st, item)  -- draw at item.x, its line at y 0; the placer moves it clear
     ink:text(item.x, 0, item.value, st.ink, math.floor(1.4 * st.sp), true)

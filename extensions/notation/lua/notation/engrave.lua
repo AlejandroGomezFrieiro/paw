@@ -61,7 +61,8 @@ E.mix = mix
 
 --- What the page is drawn with. `o`: `space` (staff space in px), `cell`
 --- (`{ w, h }`), `ink`, `paper`, `accent`, `font`, `whole_cells` (measure
---- widths and system heights in whole cells).
+--- widths and system heights in whole cells), `printed` (small text keeps
+--- its size on paper, and does not get larger to stay legible).
 function E.style(o)
   local sp = o.space
   local font = smufl.font(o.font)
@@ -75,6 +76,7 @@ function E.style(o)
     font = font,
     cell = o.cell,
     whole = o.whole_cells,
+    printed = o.printed,
     line = px(d.staffLineThickness),
     stem = px(d.stemThickness),
     ledger = px(d.legerLineThickness),
@@ -98,7 +100,10 @@ function E.style(o)
     faint = mix(o.ink, o.paper, 0.45),
     muted = mix(o.ink, o.paper, 0.3),
   }
-  st.key = table.concat({ sp, o.cell.w, o.cell.h, o.ink, o.paper, font.name, tostring(o.whole_cells) }, ":")
+  st.key = table.concat(
+    { sp, o.cell.w, o.cell.h, o.ink, o.paper, font.name, tostring(o.whole_cells), tostring(o.printed) },
+    ":"
+  )
   return st
 end
 
@@ -183,8 +188,11 @@ E.text_width = text_width
 --- The height of a text from its top to its baseline, of its size.
 local BASELINE = 0.97
 
---- A size of `notation.look` in pixels, for text that stays legible.
-local function text_size(st, name, least) return max(least or 0, round(look[name] * st.sp)) end
+--- A size of `notation.look` in pixels, at least `least` on a screen.
+local function text_size(st, name, least)
+  local size = round(look[name] * st.sp)
+  return st.printed and size or max(least or 0, size)
+end
 
 --- The size lyrics are set in.
 local function lyric_size(st) return text_size(st, "lyric_size", 10) end
@@ -542,16 +550,39 @@ local function accidentals(st, notes)
   return at, edge - ACC_COLUMN_GAP * st.sp
 end
 
---- Which of a chord's heads go on the other side of the stem (a second up
---- from its neighbour does), and whether any does.
+--- Which of a chord's heads go on the other side of the stem, and whether
+--- any does: the upper head of a second is always the right one, so they
+--- are counted from the foot of a stem up and from the top of a stem down.
 local function seconds(ev)
   local shifted, any = {}, false
-  for i, n in ipairs(ev.notes) do
-    local prev = ev.notes[i - 1]
-    shifted[i] = prev and n.step - prev.step == 1 and not shifted[i - 1] or false
+  local notes, down = ev.notes, (ev.stem or 1) < 0
+  local from, to, step = 1, #notes, 1
+  if down then
+    from, to, step = #notes, 1, -1
+  end
+  for i = from, to, step do
+    local before = notes[i - step]
+    shifted[i] = before and abs(notes[i].step - before.step) == 1 and not shifted[i - step] or false
     any = any or shifted[i]
   end
   return shifted, any
+end
+
+--- The staff position of the dot of each note of a chord, from the top
+--- down: in the space of its head, or over the line of its head, or in the
+--- next space under it that no other dot has. `taken` holds the positions
+--- that are taken, and gets these.
+local function dot_places(notes, taken)
+  local places = {}
+  for i = #notes, 1, -1 do
+    local pos = notes[i].pos
+    local at = pos % 2 == 0 and pos + 1 or pos
+    while taken[at] do
+      at = at - 2
+    end
+    taken[at], places[notes[i]] = true, at
+  end
+  return places
 end
 
 --- How far a syllable reaches left and right of the middle of its note: it
@@ -564,25 +595,153 @@ local function syllable_reach(st, syllable)
   return half, w - half
 end
 
---- Whether two chords of two voices that start together cannot stand on
---- one line: heads that touch, that cross, or a shared head that is not
---- the same for both.
-local function heads_clash(upper, lower)
-  local same = upper.base == lower.base or (upper.base or 1) < 2 and (lower.base or 1) < 2
-  for _, a in ipairs(upper.notes) do
-    for _, b in ipairs(lower.notes) do
-      if abs(a.pos - b.pos) == 1 or (a.pos == b.pos and not (same and upper.dots == lower.dots)) then return true end
+--- How wide the dots of an event are, from its heads.
+local function dots_width(st, ev)
+  if ev.dots == 0 then return 0 end
+  return (0.35 + 0.5 * (ev.dots - 1)) * st.sp + gwidth(st, "augmentationDot")
+end
+
+--- What a chord draws around the time of its place, as boxes: `x0` and
+--- `x1` in px from the middle of its heads, `low` and `high` in staff
+--- positions, a little inside the ink, so that what only touches is
+--- clear. Heads have their `note`; the stem goes on without an end. With
+--- `dotted`, the dots after the heads too.
+local function chord_boxes(st, ev, dotted)
+  local hw, dir = gwidth(st, HEAD_GLYPH(ev.base)), ev.stem or 1
+  local shifted, any = seconds(ev)
+  local side, half = hw - st.stem, hw / 2
+  local boxes = { left = -half, right = half }
+  for i, n in ipairs(ev.notes) do
+    local x = shifted[i] and side * dir or 0
+    boxes[i] = { note = n, x0 = x - half, x1 = x + half, low = n.pos - 0.9, high = n.pos + 0.9 }
+  end
+  if any then boxes[dir > 0 and "right" or "left"] = dir * (half + side) end
+  if ev.stem and dir > 0 then
+    boxes[#boxes + 1] = { x0 = half - st.stem, x1 = half, low = ev.notes[1].pos + 1, high = math.huge }
+  elseif ev.stem then
+    boxes[#boxes + 1] = { x0 = -half, x1 = st.stem - half, low = -math.huge, high = ev.notes[#ev.notes].pos - 1 }
+  end
+  if dotted and ev.dots > 0 then
+    for _, at in pairs(dot_places(ev.notes, {})) do
+      boxes[#boxes + 1] =
+        { x0 = boxes.right, x1 = boxes.right + dots_width(st, ev) + 0.2 * st.sp, low = at - 0.4, high = at + 0.4 }
     end
   end
-  return lower.notes[#lower.notes].pos > upper.notes[1].pos
+  return boxes
+end
+
+--- Whether two notes of two voices that start together can be one head:
+--- the same pitch, the same kind of head and the same dots.
+local function one_head(a, b, upper, lower)
+  return a.pos == b.pos
+    and a.alter == b.alter
+    and HEAD_GLYPH(upper.base) == HEAD_GLYPH(lower.base)
+    and upper.dots == lower.dots
+end
+
+--- How far right the heads of an event go to be clear of the events of
+--- the voices before it at the same place (`{ ev, boxes, shift }`).
+local function clear_shift(st, ev, boxes, before)
+  local gap, shift, moved = look.voice_distance * st.sp, 0, true
+  while moved do
+    moved = false
+    for _, other in ipairs(before) do
+      for _, a in ipairs(other.boxes) do
+        for _, b in ipairs(boxes) do
+          local shared = shift == other.shift and a.note and b.note and one_head(a.note, b.note, other.ev, ev)
+          local x0, x1 = a.x0 + other.shift, a.x1 + other.shift
+          if
+            not shared
+            and a.low < b.high
+            and b.low < a.high
+            and b.x0 + shift < x1 + gap - EPS
+            and x0 < b.x1 + shift + gap - EPS
+          then
+            shift, moved = round(x1 + gap - b.x0 + 0.5), true
+          end
+        end
+      end
+    end
+  end
+  return shift
+end
+
+--- Whether the dots of all the events of a place can stand in one column
+--- after all the heads: each voice has as many, and no two voices have a
+--- head on one line or in one space that is not the same head.
+local function dots_together(slot)
+  for i, ev in ipairs(slot) do
+    if ev.dots ~= slot[1].dots then return false end
+    for k = 1, i - 1 do
+      for _, a in ipairs(slot[k].notes) do
+        for _, b in ipairs(ev.notes) do
+          if a.pos == b.pos and not one_head(a, b, slot[k], ev) then return false end
+        end
+      end
+    end
+  end
+  return true
+end
+
+--- The columns of the events of several voices that start together:
+--- `voice_columns` tells what each gets.
+local function place_columns(st, slot, out)
+  table.sort(slot, function(a, b) return a.voice < b.voice end)
+  local together = dots_together(slot)
+  local placed, notes, left, right = {}, {}, 0, 0
+  for i, ev in ipairs(slot) do
+    local boxes = chord_boxes(st, ev, not together)
+    local shift = clear_shift(st, ev, boxes, placed)
+    local half = gwidth(st, HEAD_GLYPH(ev.base)) / 2
+    placed[i] = { ev = ev, boxes = boxes, shift = shift }
+    left, right = min(left, shift + boxes.left + half), max(right, shift + boxes.right)
+    out[ev] = { shift = shift, acc = {}, dots = 0, dot = {} }
+  end
+  local taken, order = {}, {}
+  for i, at in ipairs(placed) do
+    local col, own = out[at.ev], {}
+    for _, n in ipairs(at.ev.notes) do
+      local same, twin
+      for k = 1, i - 1 do
+        for _, other in ipairs(placed[k].ev.notes) do
+          same = same or placed[k].shift == at.shift and one_head(other, n, placed[k].ev, at.ev)
+          twin = twin or other.pos == n.pos and other.acc == n.acc and n.acc
+        end
+      end
+      if not same then own[#own + 1] = n end
+      if twin then
+        col.acc[n] = false
+      else
+        notes[#notes + 1] = n
+        order[n] = #notes
+      end
+    end
+    col.dot = dot_places(own, together and taken or {})
+    if together then col.dots = right - at.shift - at.boxes.right end
+  end
+  table.sort(notes, function(a, b)
+    if a.pos ~= b.pos then return a.pos < b.pos end
+    return order[a] < order[b]
+  end)
+  local acc_at, acc_room = accidentals(st, notes)
+  for i, n in ipairs(notes) do
+    for _, ev in ipairs(slot) do
+      if out[ev].acc[n] == nil then out[ev].acc[n] = acc_at[i] end
+    end
+  end
+  for _, ev in ipairs(slot) do
+    out[ev].left, out[ev].acc_room = -left, acc_room
+  end
 end
 
 --- The columns of a place in a bar where more than one voice starts notes
 --- on a staff: by event, how far right its heads go (`shift`), how far
---- right of its heads its dots begin (`dots`), and the accidentals of all
---- the voices together (`acc`, by note, as `accidentals` gives them, false
---- for one that an upper voice has already; `acc_room`). Nil for a bar
---- with one voice.
+--- right of them its dots begin (`dots`) and the staff position of each
+--- (`dot`, by note, nil for a head that an upper voice has already), how
+--- far the heads of all the voices go left of the place (`left`), and the
+--- accidentals of all of them together (`acc`, by note, as `accidentals`
+--- gives them, false for one that an upper voice has already;
+--- `acc_room`). Nil for a bar with one voice.
 local function voice_columns(st, m)
   local out
   for _, evs in ipairs(m.staves) do
@@ -604,41 +763,7 @@ local function voice_columns(st, m)
     for _, slot in ipairs(order) do
       if #slot > 1 then
         out = out or {}
-        table.sort(slot, function(a, b) return a.voice < b.voice end)
-        local notes, furthest = {}, 0
-        for i, ev in ipairs(slot) do
-          local col = { shift = 0, acc = {} }
-          for k = 1, i - 1 do
-            if heads_clash(slot[k], ev) then
-              local reach = gwidth(st, HEAD_GLYPH(slot[k].base)) + look.voice_distance * st.sp
-              if select(2, seconds(slot[k])) then reach = reach + gwidth(st, "noteheadBlack") end
-              col.shift = max(col.shift, round(out[slot[k]].shift + reach))
-            end
-          end
-          out[ev] = col
-          furthest = max(furthest, col.shift)
-          for _, n in ipairs(ev.notes) do
-            local twin
-            for _, other in ipairs(notes) do
-              twin = twin or (other.pos == n.pos and other.acc == n.acc and n.acc)
-            end
-            if twin then
-              col.acc[n] = false
-            else
-              notes[#notes + 1] = n
-            end
-          end
-        end
-        table.sort(notes, function(a, b) return a.pos < b.pos end)
-        local at, acc_room = accidentals(st, notes)
-        for i, n in ipairs(notes) do
-          for _, ev in ipairs(slot) do
-            if out[ev].acc[n] == nil then out[ev].acc[n] = at[i] end
-          end
-        end
-        for _, ev in ipairs(slot) do
-          out[ev].dots, out[ev].acc_room = furthest - out[ev].shift, acc_room
-        end
+        place_columns(st, slot, out)
       end
     end
   end
@@ -685,15 +810,15 @@ local function room(st, ev, col, sung)
   elseif signs then
     acc = select(2, accidentals(st, ev.notes))
   end
-  local left = hw / 2 + (dir < 0 and side or 0) + acc
-  local right = hw / 2 + (dir > 0 and side or 0) + (col and max(col.shift, col.dots) or 0)
+  local left = hw / 2 + (col and col.left or dir < 0 and side or 0) + acc
+  local right = hw / 2 + (dir > 0 and side or 0) + (col and col.shift + (ev.dots > 0 and col.dots or 0) or 0)
   if ev.arpeggio or ev.grace then left = left + 0.4 * s end
   if ev.arpeggio then left = left + 1.1 * s end
   for _, gn in ipairs(ev.grace or {}) do
     left = left + gwidth(st, "noteheadBlack", look.grace_size) + 0.5 * s
     if gn.acc then left = left + gwidth(st, ACC_GLYPH[gn.acc], look.grace_size) + 0.15 * s end
   end
-  if ev.dots > 0 then right = right + (0.35 + 0.5 * (ev.dots - 1)) * s + gwidth(st, "augmentationDot") end
+  right = right + dots_width(st, ev)
   if ev.stem and dir > 0 and not ev.beam and (ev.flags or 0) > 0 then
     right = max(right, hw / 2 - st.stem + gwidth(st, FLAG_GLYPH[min(4, ev.flags)] .. "Up"))
   end
@@ -754,8 +879,6 @@ end
 
 -- Systems ------------------------------------------------------------------------------------
 
---- Between the signs of a key signature, in staff spaces.
-local KEY_GAP = 0.12
 local SHARP_POS = { 8, 5, 9, 6, 3, 7, 4 }
 local FLAT_POS = { 4, 7, 3, 6, 2, 5, 1 }
 E.SHARP_POS, E.FLAT_POS = SHARP_POS, FLAT_POS
@@ -787,7 +910,9 @@ local function prefix(st, layout, i, left)
   local signs = x - 0.8 * s
   local fifths = layout.measures[i].fifths or layout.fifths
   if fifths ~= 0 then
-    x = x + abs(fifths) * (gwidth(st, fifths > 0 and "accidentalSharp" or "accidentalFlat") + KEY_GAP * s) + 0.6 * s
+    x = x
+      + abs(fifths) * (gwidth(st, fifths > 0 and "accidentalSharp" or "accidentalFlat") + look.key_sign_distance * s)
+      + 0.6 * s
     signs = x - 0.6 * s
   end
   if meter_changes(layout, i) then
@@ -1078,7 +1203,8 @@ local function staff_ink(st, m, p, staff)
       else
         acc_at, acc_room = accidentals(st, ev.notes)
       end
-      local acc_left = hx - shift - ((any_shift and dir < 0) and side or 0)
+      local acc_left = hx - shift - (col and round(col.left) or (any_shift and dir < 0) and side or 0)
+      local dot_at = col and col.dot or ev.dots > 0 and dot_places(ev.notes, {}) or {}
       for i, n in ipairs(ev.notes) do
         local nx = hx + (shifted[i] and (dir > 0 and side or -side) or 0)
         local ny = Y(n.pos)
@@ -1109,8 +1235,8 @@ local function staff_ink(st, m, p, staff)
             out:glyph(st, round(ax), round(ny), name, colour, k)
           end
         end
-        for d = 1, ev.dots do
-          local dy = n.pos % 2 == 0 and Y(n.pos + 1) or ny
+        for d = 1, dot_at[n] and ev.dots or 0 do
+          local dy = Y(dot_at[n])
           local dx = hx
             + hw
             + (col and col.dots or 0)
@@ -1195,7 +1321,7 @@ local function staff_ink(st, m, p, staff)
         if b then
           tip = b.line.at(sx + st.stem / 2)
         else
-          local len = (3.5 * s + ((ev.flags or 0) >= 2 and (ev.flags - 1) * 0.5 * s or 0)) * k
+          local len = (look.stem_length * s + ((ev.flags or 0) >= 2 and (ev.flags - 1) * 0.5 * s or 0)) * k
           if tremolo(ev) and (ev.flags or 0) > 0 then len = max(len, (tremolo_room(st) + TREMOLO_FLAG) * s) end
           -- A stem reaches the middle line at least; a cue's keeps its own length.
           local mid = not ev.cue and Y(4) or nil
@@ -1360,7 +1486,7 @@ local function frame_ink(st, layout, sys, placed)
           for _, n in ipairs(ev.notes) do
             if n.string and not n.tied then
               local label = tostring(n.fret)
-              local size = max(9, round(1.25 * s))
+              local size = text_size(st, "finger_size", 9)
               local fw = round((#label * 0.62 + 0.25) * size)
               local fx, fy = model.x_of(p, ev.start), ty(n.string)
               out:rect(round(fx - fw / 2), round(fy - size * 0.45), fw, round(size * 0.9), st.paper)
@@ -1507,13 +1633,21 @@ local function lyric_ink(out, st, item)
   end
 end
 
-skyline.kind("lyric", { side = "below", pad = 0.6, row = "lyrics", ink = lyric_ink })
--- The verses after the first, each a line under the one before.
-for verse = 2, 4 do
-  skyline.kind(
-    "verse" .. verse,
-    { order = 20 + verse / 10, side = "below", pad = 0.3, row = "verse" .. verse, ink = lyric_ink }
-  )
+local function lyric_step(st) return lyric_size(st) + 0.3 * st.sp end
+skyline.kind(
+  "lyric",
+  { side = "below", pad = 0.6, row = "lyrics", stack = "lyrics", step = lyric_step, ink = lyric_ink }
+)
+for line = 2, lyrics.LINES do
+  skyline.kind("verse" .. line, {
+    order = 20 + line / 10,
+    side = "below",
+    pad = 0.3,
+    row = "verse" .. line,
+    stack = "lyrics",
+    step = lyric_step,
+    ink = lyric_ink,
+  })
 end
 
 -- Dynamics and hairpins are one row along the system: a dynamic's glyph
@@ -1532,10 +1666,12 @@ skyline.kind("dyn", {
       out:glyph(st, x, 0, name, colour)
       x = x + round(gwidth(st, name))
     else
-      out:text(round(item.x), round(-1.3 * s), item.value, colour, round(1.6 * s), true)
-      x = x + round(text_width(item.value, round(1.6 * s), true))
+      out:text(round(item.x), round(-1.3 * s), item.value, colour, text_size(st, "dynamic_size"), true)
+      x = x + round(text_width(item.value, text_size(st, "dynamic_size"), true))
     end
-    if item.subito then out:text(x + round(0.4 * s), round(-1.2 * s), "subito", colour, round(1.2 * s), false) end
+    if item.subito then
+      out:text(x + round(0.4 * s), round(-1.2 * s), "subito", colour, text_size(st, "subito_size"), false)
+    end
   end,
 })
 
@@ -1768,8 +1904,8 @@ function E.change_signs(st, m, before)
     local from, to = m.key_from or 0, m.fifths or 0
     local cancels = (to == 0 or (from ~= 0 and (from > 0) ~= (to > 0))) and abs(from) or 0
     x = x
-      + cancels * (gwidth(st, "accidentalNatural") + KEY_GAP * s)
-      + abs(to) * (gwidth(st, to > 0 and "accidentalSharp" or "accidentalFlat") + KEY_GAP * s)
+      + cancels * (gwidth(st, "accidentalNatural") + look.key_sign_distance * s)
+      + abs(to) * (gwidth(st, to > 0 and "accidentalSharp" or "accidentalFlat") + look.key_sign_distance * s)
       + look.sign_distance * s
   end
   if before.meter ~= m.meter then
@@ -1821,7 +1957,7 @@ function E.change_ink(st, layout, sys, placed)
     local x = at.key
     local function sign(name, pos)
       out:glyph(st, round(x), round(Y(staff, pos)), name, colour)
-      x = x + gwidth(st, name) + KEY_GAP * s
+      x = x + gwidth(st, name) + look.key_sign_distance * s
     end
     if fifths == 0 or (from ~= 0 and (from > 0) ~= (fifths > 0)) then
       for _, pos in ipairs(model.key_positions(from, clef)) do
@@ -2245,24 +2381,112 @@ local function paginate(systems, pg, y0, set_y, grid)
 end
 E.paginate = paginate
 
+--- The skyline of each staff of a system (the staff, its clef and its
+--- measures) and the marks placed against them.
+local function dress(st, layout, cache, sys, spans)
+  local s, staves = st.sp, #layout.staves
+  local staff_h, first, sys_left = 4 * s, sys.first, sys.left
+  local reach = sys.width + 4 * s
+  sys.skies = {}
+  for k2 = 1, staves do
+    local sky = skyline.new(reach, 0, staff_h + st.line)
+    local fm = layout.measures[first]
+    local cg = CLEF_GLYPH[fm.clefs and fm.clefs[k2] or layout.staves[k2]] or CLEF_GLYPH.treble
+    local bb = glyph(st, cg[1]).bbox
+    local cy = staff_y(st, cg[2])
+    sky:box(sys_left, cy - bb[4] * s, sys.signs, cy - bb[2] * s)
+    local name = layout.names and layout.names[k2]
+    if name and name ~= "" then
+      local size = text_size(st, "instrument_name_size", 10)
+      sky:box(sys_left, -2.4 * s + 0.2 * size, sys_left + #name * 0.56 * size, -2.4 * s + 1.2 * size)
+    end
+    for _, placed in ipairs(sys.measures) do
+      sky:merge(staff_sky(st, E.staff(cache, st, placed.m, placed.p, k2), placed.p.width), placed.x)
+    end
+    sys.skies[k2] = sky
+  end
+  place_marks(st, layout, sys, sys_left, spans.slurs, spans.hairpins)
+end
+
+--- The staves of a system as far apart as their skylines need.
+local function stack(st, layout, sys)
+  local s, staves, tab = st.sp, #layout.staves, layout.tab
+  local staff_h, reach = 4 * s, sys.width + 4 * s
+  local rel = {}
+  local top1 = sys.skies[1]:over(0, reach)
+  rel[1] = round(max(look.system_top * s, -top1 + look.system_top_clearance * s))
+  for k2 = 2, staves do
+    rel[k2] = round(
+      rel[k2 - 1]
+        + max(
+          staff_h + look.staff_distance * s,
+          skyline.distance(sys.skies[k2 - 1], sys.skies[k2], look.staff_clearance * s)
+        )
+    )
+  end
+  local _, low = sys.skies[staves]:over(0, reach)
+  local bottom = rel[staves] + max(staff_h + look.system_foot * s, low + look.system_foot_clearance * s)
+  if tab then
+    sys.tab_line = round(1.5 * s)
+    sys.tab_rel = round(rel[staves] + max(staff_h + 3 * s, low + 1.5 * s))
+    bottom = sys.tab_rel + (tab.strings - 1) * sys.tab_line + s
+  end
+  sys.rel, sys.height = rel, bottom
+end
+
+--- Systems where a plan has them (`E.systems`' result for the same layout
+--- in another staff space), its pages from `y0` down, `pg.height` tall and
+--- `pg.gap` apart. A system starts on a whole `row`; its staves are where
+--- the plan has them, to a pixel. Returns the pages and their end.
+local function follow(systems, plan, k, pg, y0, set_y, row)
+  local pages = {}
+  for i, planned in ipairs(plan.pages) do
+    local top = y0 + (i - 1) * (pg.height + pg.gap)
+    local page = { y = top, systems = {}, at = top + (planned.at - planned.y) * k }
+    pages[i] = page
+    for _, from in ipairs(planned.systems) do
+      local sys = systems[from.index]
+      local y = top + (from.y - planned.y) * k
+      local at = floor(y / row + EPS) * row
+      sys.rel = {}
+      for staff, rel in ipairs(from.rel) do
+        sys.rel[staff] = round(rel * k + y - at)
+      end
+      if from.tab_rel then
+        sys.tab_rel, sys.tab_line = round(from.tab_rel * k + y - at), round(from.tab_line * k)
+      end
+      sys.page, sys.height = i, ceil((y + from.height * k - at) / row - EPS) * row
+      local before = page.systems[#page.systems]
+      if before then before.height = min(before.height, at - before.y) end
+      page.systems[#page.systems + 1] = sys
+      set_y(sys, at)
+    end
+  end
+  return pages, y0 + #pages * (pg.height + pg.gap) - pg.gap
+end
+
 --- Measures broken into systems (`notation.breaks`), each system spread
 --- to the width, its marks placed against its staves' skylines and its
 --- staves as far apart as those need. `o`: `width` (where systems end),
 --- `x` (where they start, 0), `top`, `galley`, `spread`, `cache` (where
 --- staves' ink is kept, `gui.measures`), `page` (`{ height, margin,
---- header, gap }` to lay the systems on pages). Returns `{ systems, total,
---- left, s, style, pages, cache }`; each system has `y`, `height`, `x0` (where
---- its measures start), `signs` (where its clef, key and time end),
---- `width`, `staff_top[st]`, the tab staff's `tab_top`, `skies[st]`,
---- `marks` (what is placed: `{ kind, ink, staff, dy }`) and `measures`
---- (`{ m, p, x }`: the measure, its spacing, where it starts).
+--- header, gap }` to lay the systems on pages), `plan` (this function's
+--- result for the same layout on pages in another staff space: the same
+--- systems on the same pages), `watch(sys, i)` (called for each system when
+--- its height is known: true stops, and nothing is returned). Returns
+--- `{ systems, total, left, s, style, pages, cache }`; each system has `y`,
+--- `height`, `x0` (where its measures start), `signs` (where its clef, key
+--- and time end), `width`, `staff_top[st]`, the tab staff's `tab_top`,
+--- `skies[st]`, `marks` (what is placed: `{ kind, ink, staff, dy }`) and
+--- `measures` (`{ m, p, x }`: the measure, its spacing, where it starts).
+--- With a plan, `skies` and `marks` come with the system's ink.
 function E.systems(layout, st, o)
   local s = st.sp
   local cw = st.whole and st.cell.w or 1
   local ch = st.whole and st.cell.h or 1
   local function cols(v) return ceil(v / cw - EPS) * cw end
   local function rows(v) return ceil(v / ch - EPS) * ch end
-  local cache = o.cache or { generation = 0 }
+  local cache, plan = o.cache or { generation = 0 }, o.plan
   local staves = #layout.staves
   -- Room at the left for a grand staff's brace, and a score's names and
   -- brackets: the full names on the first system, the short ones after.
@@ -2278,23 +2502,31 @@ function E.systems(layout, st, o)
   local n = #layout.measures
   local function begins(i) return cols((prefix(st, layout, i, left_of(i)))) end
   local starts = { 1 }
-  if not o.galley then
+  if plan then
+    starts = plan.starts
+  elseif not o.galley then
     local widths = {}
     for i = 1, n do
       widths[i] = spaced_of[i].width
     end
     starts = breaks.lines(widths, begins, width - cw, asked(layout))
   end
-  local slurs, hairpins = spanners(layout)
+  local spans = {}
+  spans.slurs, spans.hairpins = spanners(layout)
   local systems = {}
-  local staff_h = 4 * s
-  local tab = layout.tab
   for k, first in ipairs(starts) do
     local x0 = begins(first)
     local sys_left = left_of(first)
     local _, signs = prefix(st, layout, first, sys_left)
-    local sys =
-      { measures = {}, x0 = x0, signs = signs, first = first, layout_measures = layout.measures, left = sys_left }
+    local sys = {
+      index = k,
+      measures = {},
+      x0 = x0,
+      signs = signs,
+      first = first,
+      layout_measures = layout.measures,
+      left = sys_left,
+    }
     local x = x0
     for j = first, (starts[k + 1] or n + 1) - 1 do
       local p = spaced_of[j]
@@ -2305,8 +2537,9 @@ function E.systems(layout, st, o)
     end
     -- Every system is spread to the full width, as on a page, but a last
     -- one under three quarters full; each barline on a whole cell column.
-    local target = x
-    if not o.galley and (starts[k + 1] or x - x0 >= 0.75 * (width - cw - x0)) then target = width - cw end
+    sys.filled = not o.galley and (starts[k + 1] ~= nil or x - x0 >= 0.75 * (width - cw - x0))
+    if plan then sys.filled = plan.systems[k].filled end
+    local target = sys.filled and width - cw or x
     local factor = (target - x0) / max(1, x - x0)
     local at, natural = x0, x0
     for _, placed in ipairs(sys.measures) do
@@ -2317,49 +2550,12 @@ function E.systems(layout, st, o)
       at = right
     end
     sys.width = at
-    -- Each staff's skyline: the staff, its clef, its measures.
-    local reach = at + 4 * s
-    sys.skies = {}
-    for k2 = 1, staves do
-      local sky = skyline.new(reach, 0, staff_h + st.line)
-      local fm = layout.measures[first]
-      local cg = CLEF_GLYPH[fm.clefs and fm.clefs[k2] or layout.staves[k2]] or CLEF_GLYPH.treble
-      local bb = glyph(st, cg[1]).bbox
-      local cy = staff_y(st, cg[2])
-      sky:box(sys_left, cy - bb[4] * s, signs, cy - bb[2] * s)
-      local name = layout.names and layout.names[k2]
-      if name and name ~= "" then
-        local size = text_size(st, "instrument_name_size", 10)
-        sky:box(sys_left, -2.4 * s + 0.2 * size, sys_left + #name * 0.56 * size, -2.4 * s + 1.2 * size)
-      end
-      for _, placed in ipairs(sys.measures) do
-        sky:merge(staff_sky(st, E.staff(cache, st, placed.m, placed.p, k2), placed.p.width), placed.x)
-      end
-      sys.skies[k2] = sky
+    if not plan then
+      dress(st, layout, cache, sys, spans)
+      stack(st, layout, sys)
+      sys.height = rows(sys.height)
+      if o.watch and o.watch(sys, k) then return nil end
     end
-    place_marks(st, layout, sys, sys_left, slurs, hairpins)
-    -- The staves as far apart as their skylines need.
-    local rel = {}
-    local top1 = sys.skies[1]:over(0, reach)
-    rel[1] = round(max(2.5 * s, -top1 + 0.6 * s))
-    for k2 = 2, staves do
-      rel[k2] = round(
-        rel[k2 - 1]
-          + max(
-            staff_h + look.staff_distance * s,
-            skyline.distance(sys.skies[k2 - 1], sys.skies[k2], look.staff_clearance * s)
-          )
-      )
-    end
-    local _, low = sys.skies[staves]:over(0, reach)
-    local bottom = rel[staves] + max(staff_h + 2 * s, low + 1.0 * s)
-    if tab then
-      sys.tab_line = round(1.5 * s)
-      sys.tab_rel = round(rel[staves] + max(staff_h + 3 * s, low + 1.5 * s))
-      bottom = sys.tab_rel + (tab.strings - 1) * sys.tab_line + s
-    end
-    sys.rel = rel
-    sys.height = rows(bottom)
     systems[#systems + 1] = sys
   end
   local function set_y(sys, y)
@@ -2372,7 +2568,9 @@ function E.systems(layout, st, o)
   end
   local y = o.top or 0
   local pages
-  if o.page and not o.galley then
+  if plan then
+    pages, y = follow(systems, plan, s / plan.s, o.page, y, set_y, ch)
+  elseif o.page and not o.galley then
     o.page.turn = o.page.turn
       or (
         layout.turns
@@ -2388,7 +2586,17 @@ function E.systems(layout, st, o)
       y = y + sys.height
     end
   end
-  return { systems = systems, total = y, left = left, s = s, style = st, pages = pages, cache = cache }
+  return {
+    systems = systems,
+    starts = starts,
+    spans = spans,
+    total = y,
+    left = left,
+    s = s,
+    style = st,
+    pages = pages,
+    cache = cache,
+  }
 end
 
 -- What starts and spans a system -------------------------------------------------------------
@@ -2494,6 +2702,7 @@ end
 --- inside it, ties across barlines, and what is placed against the
 --- skylines: slurs, dynamics, hairpins, text, lyrics and the rest).
 function E.system_ink(st, layout, sys, eng)
+  if not sys.marks then dress(st, layout, eng.cache, sys, eng.spans) end
   local s, out, spans = st.sp, ink(), ink()
   local colour = st.ink
   local nstaves = #layout.staves
@@ -2526,7 +2735,7 @@ function E.system_ink(st, layout, sys, eng)
       local name = fifths > 0 and "accidentalSharp" or "accidentalFlat"
       for _, pos in ipairs(model.key_positions(fifths, clef)) do
         out:glyph(st, round(x), round(Y(staff, pos)), name, colour)
-        x = x + gwidth(st, name) + 0.12 * s
+        x = x + gwidth(st, name) + look.key_sign_distance * s
       end
       x = x + 0.6 * s
     end
