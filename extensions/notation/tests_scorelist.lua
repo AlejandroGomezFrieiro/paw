@@ -177,6 +177,13 @@ test("a name that two instruments have is the one of its neighbours", function()
   end
 end)
 
+test("a part that is alone with a name of two instruments is written by its notes", function()
+  local _, P = start()
+  T.keys("<Esc>:part.add Bassi<CR>")
+  give_music("Bassi")
+  eq(score_text(P), "Bassi treble", "the notes are high")
+end)
+
 test("the list is changed as text: a line is a staff, and a change of it is a change of the part", function()
   for _, case in ipairs({
     { "moved", "ggddp", "Viole | Violini | Violoncelli", "the staves have a new order" },
