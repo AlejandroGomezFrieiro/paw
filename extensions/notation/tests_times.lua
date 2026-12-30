@@ -102,6 +102,7 @@ end)
 
 test("a clip after a change of the meter has its signs in its own bars", function()
   song({ ":timesig 3/4 at 3", unpack(LINES) })
+  eq(page(), WHOLE, "before")
   paw.cursor.set_beat(17)
   keys("S")
   eq(page(), WHOLE, "cut at bar 6")
@@ -148,8 +149,10 @@ test("bars that move take the signs that hold in them", function()
   local _, clip = song(LINES)
   local before = clip.meta.notation
   for _, row in ipairs({
-    { ":3,4m! 8<CR>", "1:p 2:slur-2 3:cresc-5 3:key 2 3:slur-3 5:dolce 5:f 6:p 6:slur-7 7:cresc-7 8:f 8:||" },
+    { ":3,4m! 8<CR>", "1:p 2:slur-3 3:cresc-5 3:key 2 5:dolce 5:f 6:p 6:slur-7 7:cresc-7 8:f 8:||" },
     { ":7,8m! 5<CR>", "1:p 2:slur-4 3:key 2 4:cresc-4 5:dolce 5:f 6:|| 7:cresc-8 7:p 7:slur-7" },
+    { ":3,4d!<CR>", "1:p 2:slur-3 3:cresc-5 3:key 2 5:dolce 5:f 6:||" },
+    { ":5d!<CR>", "1:p 2:slur-4 3:key 2 4:cresc-6 6:dolce 6:f 7:||" },
     { ":3,6d!<CR>", "1:p 2:slur-2 3:dolce 3:f 3:key 2 4:||" },
   }) do
     keys(row[1])
@@ -160,15 +163,38 @@ test("bars that move take the signs that hold in them", function()
   end
 end)
 
+--- The tempo lane: "beat:bpm" for each point, with "/" for one that slopes.
+local function tempo()
+  local out = {}
+  for _, p in ipairs(paw.tempolane.points()) do
+    out[#out + 1] = string.format("%g:%g%s", p.beat, p.bpm, p.ramp and "/" or "")
+  end
+  return table.concat(out, " ")
+end
+
+test("a rit. that was cut is one rit. after a join, and follows the tempo before it", function()
+  local after = {}
+  for i, cut in ipairs({ false, true }) do
+    local part, clip, view = song({ ":2notation.tempo Largo q=60", ":3,5notation.tempo rit." })
+    if cut then
+      paw.cursor.set_beat(16)
+      keys("S")
+      view:edit(part:clips()[2])
+    end
+    keys(":6notation.tempo Allegro q=140<CR>")
+    if cut then
+      paw.ui.focus("arrange")
+      keys("0J")
+    end
+    view:edit(clip)
+    keys(":2notation.tempo Lento q=40<CR>")
+    after[i] = { tempo(), page() }
+  end
+  eq(after[2], after[1], "as in a clip that was not cut")
+end)
+
 test("a tempo mark in a clip that is cut writes the tempo once", function()
   local part, _, view = song({ ":2notation.tempo Largo q=60", ":3,5notation.tempo rit.", ":6notation.tempo a tempo" })
-  local function tempo()
-    local out = {}
-    for _, p in ipairs(paw.tempolane.points()) do
-      out[#out + 1] = string.format("%g:%g%s", p.beat, p.bpm, p.ramp and "/" or "")
-    end
-    return table.concat(out, " ")
-  end
   local before = tempo()
   paw.cursor.set_beat(10)
   keys("S")

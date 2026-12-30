@@ -24,6 +24,7 @@ local view = require("notation")
 local D = require("notation.doc")
 local L = require("notation.layout")
 local midi = require("notation.midi")
+local model = require("notation.model")
 local times = require("notation.times")
 
 local floor, abs = math.floor, math.abs
@@ -293,10 +294,17 @@ end
 
 -- The instruments and their scores ---------------------------------------------------------------
 
+--- Whether the notation keeps signs with a clip: a cut can leave a clip
+--- that has no note and has a dynamic or a tempo mark.
+local function has_signs(c)
+  local own = times.kept(c)
+  return next(own.marks or {}) ~= nil or next(own.bars or {}) ~= nil or next(own.slurs or {}) ~= nil
+end
+
 --- Every instrument of the score in its order: each part with a MIDI
 --- clip with notes, `{ id, part, clips, clip, name, short, family, rank,
---- order, transpose, group }`, `clips` its MIDI clips with notes in the
---- order they start, `clip` the first. `opts.parts` (ids) keeps those
+--- order, transpose, group }`, `clips` its MIDI clips with notes or signs in
+--- the order they start, `clip` the first with notes. `opts.parts` (ids) keeps those
 --- parts alone; `opts.from`, `opts.to` (beats of the song) take each
 --- part's clips that reach into that stretch.
 function P.instruments(opts)
@@ -310,16 +318,18 @@ function P.instruments(opts)
   end
   local out = {}
   for order, part in ipairs(paw.parts()) do
-    local clips = {}
+    local clips, clip = {}, nil
     if not wanted or wanted[part.id] then
       for _, c in ipairs(part:clips()) do
         local g = c:get()
         local inside = not opts.from or (g.start < opts.to and g.start + g.length > opts.from)
-        if g.kind == "midi" and g.note_count > 0 and inside then clips[#clips + 1] = c end
+        if g.kind == "midi" and (g.note_count > 0 or has_signs(g)) and inside then clips[#clips + 1] = c end
       end
       table.sort(clips, function(a, b) return a:get().start < b:get().start end)
+      for _, c in ipairs(clips) do
+        clip = clip or c:get().note_count > 0 and c or nil
+      end
     end
-    local clip = clips[1]
     if clip then
       local t = part:get()
       local own = P.own(t.id)
@@ -359,24 +369,26 @@ local function find(list, id)
 end
 
 --- A part's clips written on staves of one shape: where its clips would
---- choose different clefs (one high, one low), all of them on a grand
---- staff (`view.part_clefs`, which the view's own layouts take too).
+--- choose different clefs, all of them on the staves that their notes
+--- together choose, a grand staff for one high and one low
+--- (`view.part_clefs`, which the view's own layouts take too).
 local function one_clef(e)
   view.part_clefs[e.id] = nil
   if #e.clips < 2 then return end
-  local seen
+  local shapes, pitches = {}, {}
   for _, clip in ipairs(e.clips) do
-    local sc = view.score_of(clip:get())
-    local shape = {}
-    for k, st in ipairs(sc.staves) do
+    local c, shape = clip:get(), {}
+    for k, st in ipairs(view.score_of(c).staves) do
       shape[k] = tostring(st.clef)
     end
-    shape = table.concat(shape, "+")
-    if seen and shape ~= seen then
-      view.part_clefs[e.id] = "grand"
-      return
+    shapes[table.concat(shape, "+")] = true
+    for _, n in ipairs(view.notes_of(c)) do
+      pitches[#pitches + 1] = n.pitch
     end
-    seen = shape
+  end
+  if next(shapes) and next(shapes, (next(shapes))) then
+    local clefs = model.choose_clef(pitches)
+    view.part_clefs[e.id] = #clefs == 2 and "grand" or clefs[1]
   end
 end
 
@@ -412,50 +424,157 @@ local function level_before(marks, index, mi, staff)
   return level
 end
 
---- One score of a part's clips, each aligned on the timeline (their
---- `notation.files` parts): each measure from the clip that plays then (the
---- one starting latest, where clips overlap, or the first one that starts in
---- the measure), with its marks; a measure no clip plays is a bar of rest. `owners[mi]` is the clip of measure mi. What
---- a cut left in two clips, a slur or a level that holds, is there once.
-local function compose(group, first)
-  local base = group[1]
-  local owners = {}
-  local f = D.frame(base.score)
-  for mi in ipairs(base.score.measures) do
+--- The clip of each measure, by its place in `group`: the one that plays
+--- then (the one starting latest, where clips overlap, and one with notes
+--- before one with none), or the first one that starts in the measure. A
+--- measure that no clip plays has none.
+local function owners_of(group, first)
+  local owners, f = {}, D.frame(group[1].score)
+  for mi in ipairs(group[1].score.measures) do
     local at = first + f.starts[mi] / D.Q
     local finish, later = at + f.lengths[mi] / D.Q, nil
     for k, p in ipairs(group) do
       local c = p.clip:get()
-      if at >= c.start - EPS and at < c.start + c.length - EPS then owners[mi] = k end
+      local plays = at >= c.start - EPS and at < c.start + c.length - EPS
+      if plays and (not owners[mi] or c.note_count > 0) then owners[mi] = k end
       if c.start > at and c.start < finish - EPS then later = later or k end
     end
     owners[mi] = owners[mi] or later
   end
+  return owners
+end
+
+--- Whether the item of the bar where the page of a clip starts says `field`
+--- itself: what holds there from a bar before is not kept at that place.
+local function said_at_start(c, field, staff)
+  local from = times.page(c)
+  for _, b in ipairs(times.kept(c).bars or {}) do
+    if abs(b.at - from) < 1e-3 and b[field] and (not staff or b[field][staff] or b[field][tostring(staff)]) then
+      return true
+    end
+  end
+  return false
+end
+
+--- Take the key and the clefs that a clip only holds from before it off its
+--- first measure `mi`, where the score `sc` has them in force already.
+local function drop_held(sc, mi, c)
+  local m = sc.measures[mi]
+  local key
+  for i = 1, mi - 1 do
+    key = sc.measures[i].key or key
+  end
+  if m.key and key and m.key.fifths == key.fifths and not said_at_start(c, "key") then m.key = nil end
+  for k, st in ipairs(sc.staves) do
+    local clef = st.clef
+    for i = 1, mi - 1 do
+      clef = sc.measures[i].clef and sc.measures[i].clef[st.id] or clef
+    end
+    if m.clef and m.clef[st.id] == clef and not said_at_start(c, "clef", k) then m.clef[st.id] = nil end
+  end
+  if m.clef and not next(m.clef) then m.clef = nil end
+end
+
+--- The marks of a group of clips in the score `sc`, whose measures are
+--- taken from them. `placed(ref, k)` gives a place in the score of clip `k`
+--- as one of `sc`, and whether the clip says what is there. What a cut left in
+--- two clips, a slur or a level that holds, is there once.
+local function join_marks(group, sc, first, placed)
+  local marks, index = {}, {}
+  for mi, m in ipairs(sc.measures) do
+    index[m.id] = mi
+  end
+  -- The spans of the clip before by their ids, with the beat of the song
+  -- where each starts. When bars were taken out between two clips that touch,
+  -- the pieces of a span start at two beats, and the first goes on to the end
+  -- of its clip.
+  local before, reached = {}, nil
+  for k, p in ipairs(group) do
+    local c, mine = p.clip:get(), {}
+    local start = c.start
+    local touches = reached and abs(reached - start) < 1e-3
+    reached = start + c.length
+    local after = group[k + 1] and abs(group[k + 1].clip:get().start - reached) < 1e-3
+    local function beat_of(ref) return start + (midi.beat_of(p.score, ref) or 0) - (p.beat - first) end
+    -- A span that ends where the next clip starts has its end there. The page
+    -- of the clip alone stops it just before.
+    local function end_of(mk, at)
+      for _, own in ipairs(after and times.kept(c).marks or {}) do
+        if own.id == mk.id and own.to and abs(own.at + start - at) < 1e-3 and abs(own.to - c.length) < EPS then
+          local mi, ticks = D.locate(sc, D.from_beats(reached - first))
+          if sc.measures[mi] then return { measure = sc.measures[mi].id, at = D.ratio(ticks) } end
+        end
+      end
+      return (placed(mk.to, k))
+    end
+    for _, mk in ipairs(p.score.marks or {}) do
+      local from, owned = nil, false
+      if mk.from then
+        from, owned = placed(mk.from, k)
+      end
+      local at = mk.to and (mk.past and start + mk.past or beat_of(mk.from))
+      local to = mk.to and end_of(mk, at)
+      local span = to and { at = at, goes_on = beat_of(mk.to) > reached - 2e-3 }
+      local one = mk.past and to and before[mk.id]
+      local held = mk.past
+        and mk.kind == "dynamic"
+        and level_before(marks, index, index[from.measure], mk.staff) == level_of(mk)
+      if
+        one
+        and one.mark.kind == mk.kind
+        and one.mark.value == mk.value
+        and (abs(one.at - at) < 1e-3 or touches and one.goes_on)
+      then
+        one.mark.to = to
+        span.mark = one.mark
+      elseif owned and not held then
+        local copy = k == 1 and mk or D.copy(mk)
+        copy.id = k == 1 and mk.id or "c" .. k .. "." .. tostring(mk.id)
+        copy.from, copy.to = from, to
+        marks[#marks + 1] = copy
+        if span then span.mark = copy end
+      end
+      if span and span.mark then mine[mk.id] = span end
+    end
+    before = mine
+  end
+  return marks
+end
+
+--- One score of a part's clips, each aligned on the timeline (their
+--- `notation.files` parts): each measure from its clip (`owners_of`), with
+--- its marks; a measure no clip plays is a bar of rest. `owners[mi]` is the
+--- clip of measure mi.
+local function compose(group, first)
+  local base = group[1]
+  local owners = owners_of(group, first)
   if #group > 1 then
     local sc = base.score
-    local marks, index, places = {}, {}, {}
+    for _, p in ipairs(group) do
+      if p.clip:get().note_count > 0 then
+        sc.staves = p.score.staves
+        break
+      end
+    end
+    local places = {}
     for k, p in ipairs(group) do
       places[k] = {}
       for mi, m in ipairs(p.score.measures) do
         places[k][m.id] = mi
       end
     end
-    for mi, m in ipairs(sc.measures) do
-      index[m.id] = mi
-    end
-    for mi, k in pairs(owners) do
-      if k > 1 then
-        local src = group[k].score
-        local m = D.copy(src.measures[mi])
-        own_ids(m, "c" .. k .. ".")
-        sc.measures[mi] = m
-        index[m.id] = mi
+    for mi = 1, #sc.measures do
+      local k = owners[mi]
+      if k and k > 1 then
+        sc.measures[mi] = D.copy(group[k].score.measures[mi])
+        own_ids(sc.measures[mi], "c" .. k .. ".")
+        if owners[mi - 1] ~= k then drop_held(sc, mi, group[k].clip:get()) end
       end
     end
-    -- A place in the score of clip `k`, in this one: the measures taken and
-    -- their events have new ids. Also whether its measure is the clip's, or
-    -- of no clip: a level can stand at the end of the last bar.
-    local function placed(ref, k)
+    sc._frame = nil
+    -- The measures taken and their events have new ids. A place in a measure
+    -- of no clip is of clip `k`: a level can stand at the end of the last bar.
+    sc.marks = join_marks(group, sc, first, function(ref, k)
       local mi = places[k][ref.measure]
       if not mi then return ref, true end
       local mine = (owners[mi] or k) == k
@@ -463,41 +582,7 @@ local function compose(group, first)
       local out = { measure = sc.measures[mi].id, at = ref.at }
       if owners[mi] == k and ref.event then out.event = "c" .. k .. "." .. ref.event end
       return out, mine
-    end
-    -- The spans of the clip before by their ids, and the beat of the song
-    -- where each starts: a cut leaves a piece of one in both clips.
-    local before = {}
-    for k, p in ipairs(group) do
-      local start, mine = p.clip:get().start, {}
-      for _, mk in ipairs(p.score.marks or {}) do
-        local from, owned = nil, false
-        if mk.from then
-          from, owned = placed(mk.from, k)
-        end
-        local to = mk.to and placed(mk.to, k)
-        local at = to and start + (mk.past or midi.beat_of(p.score, mk.from) or 0)
-        local first = mk.past and to and before[mk.id]
-        if first and first.mark.kind == mk.kind and first.mark.value == mk.value and math.abs(first.at - at) < 1e-3 then
-          first.mark.to = to
-          mine[mk.id] = first
-        elseif
-          owned
-          and not (
-            mk.past
-            and mk.kind == "dynamic"
-            and level_before(marks, index, index[from.measure], mk.staff) == level_of(mk)
-          )
-        then
-          local copy = k == 1 and mk or D.copy(mk)
-          copy.id = k == 1 and mk.id or "c" .. k .. "." .. tostring(mk.id)
-          copy.from, copy.to = from, to
-          marks[#marks + 1] = copy
-          if to then mine[mk.id] = { mark = copy, at = at } end
-        end
-      end
-      before = mine
-    end
-    sc.marks = marks
+    end)
     sc._frame = nil
   end
   local out = base

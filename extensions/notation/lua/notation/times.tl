@@ -44,6 +44,9 @@ end
 
 local NEAR = 1e-6
 
+--- How many clips the last shown data is kept of: those of a large score.
+local SHOWN_KEPT = 256
+
 M.HELD = {"pppp", "ppp", "pp", "p", "mp", "mf", "f", "ff", "fff", "ffff", "niente", "fp", "sfp"}
 
 paw.meta.define(
@@ -51,7 +54,9 @@ paw.meta.define(
   {
     title = "What a score writes: its marks, bars, clefs and settings",
     times = {
-      marks = {at = "at", to = "to", holds = {items = {kind = {"dynamic"}, value = M.HELD}, by = "staff"}},
+      marks = {
+        at = "at", to = "to", own = {"wrote"}, holds = {items = {kind = {"dynamic"}, value = M.HELD}, by = "staff"}
+      },
       bars = {at = "at", keeps = {key = "whole", clef = "each"}},
       slurs = {at = "from", to = "to"},
       ["layout.breaks"] = {at = "at"},
@@ -82,7 +87,41 @@ local function inside(list: {Item}, from: number, to: number): boolean
   return true
 end
 
---- What the page of a clip shows of what the notation keeps with it.
+--- Whether two values are the same all through.
+local function same<T>(a: T, b: T): boolean
+  if a == b then
+    return true
+  end
+  if type(a) ~= "table" or type(b) ~= "table" then
+    return false
+  end
+  local mine, other = a as {string: string}, b as {string: string}
+  for k, v in pairs(mine) do
+    if not same(v, other[k]) then
+      return false
+    end
+  end
+  for k in pairs(other) do
+    if mine[k] == nil then
+      return false
+    end
+  end
+  return true
+end
+
+--- What the page of a clip showed last, of what the notation kept with it then.
+local record Shown
+  kept: types.Meta
+  from: number
+  to: number
+  own: types.Meta
+end
+
+local shown_of: {integer: Shown} = {}
+local shown_count = 0
+
+--- What the page of a clip shows of what the notation keeps with it. The
+--- caller must not change it.
 function M.own(c: types.Clip): types.Meta
   local kept = M.kept(c)
   local lists = kept as Lists
@@ -91,7 +130,22 @@ function M.own(c: types.Clip): types.Meta
     and inside(lists.bars, from, to)
     and inside(lists.slurs, from, to)
     and inside(lists.layout and lists.layout.breaks, from, to)
-  return whole and kept or paw.api.meta_shown("notation", kept, from, to) or kept
+  if whole then
+    return kept
+  end
+  local last = shown_of[c.id]
+  if last and last.from == from and last.to == to and same(last.kept, kept) then
+    return last.own
+  end
+  if not last then
+    if shown_count >= SHOWN_KEPT then
+      shown_of, shown_count = {}, 0
+    end
+    shown_count = shown_count + 1
+  end
+  local own = paw.api.meta_shown("notation", kept, from, to) or kept
+  shown_of[c.id] = {kept = kept, from = from, to = to, own = own}
+  return own
 end
 
 --- What to keep with a clip after an edit made `after` of what its page

@@ -164,7 +164,8 @@ the notes. They also stay when this extension isn't loaded.
 
 - When you cut a clip with `S`, or move, copy or delete bars with `:m!`,
   `:co!` and `:d!`, each piece keeps its own marks. A slur or a hairpin over
-  the cut goes on in the next clip, and the full score draws it once.
+  the cut goes on in the next clip, and the full score draws it once. When
+  you delete bars in the middle of a slur or a hairpin, it gets shorter.
 - The dynamic, the key and the clef that hold at the cut also hold in the
   right clip. Its page shows them in its first bar. The full score shows the
   dynamic only where it differs from the one before, for example after you
@@ -174,7 +175,12 @@ the notes. They also stay when this extension isn't loaded.
 - Bars that only have the key of the song take the key of the bars before
   them in the full score. If you move such bars after a change of the key,
   write their key with `\k`.
-- `J` joins the clips, and the marks are as they were before the cut.
+- `J` joins the clips, and the marks are as they were before the cut. A slur,
+  a hairpin or a tempo mark that you changed in only one of the clips becomes
+  two marks. A dynamic at the end of the first clip gives way to the one that
+  the next clip starts with.
+- A clip with marks and no notes, such as bars of rest that you cut off,
+  still prints its marks in the full score.
 - A trim keeps the marks outside the clip, as it keeps the notes there. They
   come back when you make the clip longer. A stretch moves the marks by the
   same ratio as the notes.
