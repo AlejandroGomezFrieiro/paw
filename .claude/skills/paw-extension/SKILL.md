@@ -150,9 +150,11 @@ way. `paw.ext.use(path)` in `init.lua` or `:ext.load <name>` loads one.
   `package.loaded`: that name is for the runtime.
 - With triggers, the extension waits for its first use: `cmd`, `keys`,
   `event`, `kind` (a key of any registry: `{ registry = "pickers", key =
-  "x" }`), `view`, and `lazy = false`. paw puts a stub for each command,
-  key and view. The first use loads the extension and runs the command
-  or the key again as one undo step. Give each stub a `desc`.
+  "x" }`), `view`, `format` (`{ { "musicxml", extensions = { "mxl" },
+  import = true } }`), and `lazy = false`. paw puts a stub for each
+  command, key, view and format. The first use loads the extension and
+  runs the command or the key again as one undo step. Give each stub a
+  `desc`.
 - Do not give triggers to an extension that must run before its first
   use: an extension that sends MIDI while the song plays, an extension
   of devices that a project needs when it opens, or an extension that
