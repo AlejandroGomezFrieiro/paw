@@ -1,0 +1,59 @@
+1 staves, 50 bars, 714 notes in each
+1 read the notes from the kernel        4.87 M      97.4 k/bar/staff  (4.87 to 4.87 M)      0.7 ms
+2 transcribe the notes                 56.47 M    1129.5 k/bar/staff  (53.66 to 105.13 M)     28.4 ms
+3 notes to score, nothing kept         72.22 M    1444.4 k/bar/staff  (66.83 to 80.24 M)     13.8 ms
+4 notes to score, one note changed     67.50 M    1349.9 k/bar/staff  (65.27 to 68.41 M)     34.9 ms
+5 score to laid out parts, all         58.87 M    1177.5 k/bar/staff  (44.47 to 80.90 M)     36.9 ms
+6 engrave: spacing, systems, skyline     92.82 M    1856.5 k/bar/staff  (86.79 to 378.14 M)     56.4 ms
+7 the same with the ink kept           17.94 M     358.7 k/bar/staff  (15.61 to 19.93 M)      9.2 ms
+8 all the ink as drawing               45.48 M     909.7 k/bar/staff  (42.03 to 166.25 M)     50.1 ms
+  drawing ops	3664	pages	3
+9 one frame of cells                   76.30 M    1526.1 k/bar/staff  (64.53 to 99.95 M)     23.1 ms
+10 edit key and frame of cells        219.20 M    4383.9 k/bar/staff  (191.69 to 250.62 M)     56.0 ms
+11 write MusicXML                      69.92 M    1398.4 k/bar/staff  (40.36 to 143.46 M)     27.3 ms
+12 read MusicXML                        0.11 M       2.1 k/bar/staff  (0.11 to 0.11 M)      0.1 ms
+1 staves, 200 bars, 2937 notes in each
+1 read the notes from the kernel       19.57 M      97.9 k/bar/staff  (19.57 to 19.58 M)      2.5 ms
+2 transcribe the notes                237.52 M    1187.6 k/bar/staff  (231.23 to 260.83 M)     54.8 ms
+3 notes to score, nothing kept        301.62 M    1508.1 k/bar/staff  (294.54 to 315.62 M)     94.4 ms
+4 notes to score, one note changed    295.02 M    1475.1 k/bar/staff  (294.08 to 300.50 M)     72.5 ms
+5 score to laid out parts, all        152.18 M     760.9 k/bar/staff  (139.76 to 179.05 M)     56.6 ms
+6 engrave: spacing, systems, skyline    325.94 M    1629.7 k/bar/staff  (284.18 to 1131.10 M)     89.0 ms
+7 the same with the ink kept           58.58 M     292.9 k/bar/staff  (56.57 to 66.38 M)     16.3 ms
+8 all the ink as drawing              184.89 M     924.4 k/bar/staff  (182.89 to 229.57 M)     36.2 ms
+  drawing ops	15222	pages	11
+9 one frame of cells                  106.73 M     533.7 k/bar/staff  (70.90 to 112.57 M)     33.9 ms
+10 edit key and frame of cells        428.73 M    2143.6 k/bar/staff  (426.13 to 513.50 M)    163.7 ms
+11 write MusicXML                     176.66 M     883.3 k/bar/staff  (134.77 to 354.99 M)    130.3 ms
+12 read MusicXML                        0.36 M       1.8 k/bar/staff  (0.36 to 0.36 M)      0.4 ms
+5 staves, 50 bars, 714 notes in each
+1 read the notes from the kernel       24.20 M      96.8 k/bar/staff  (24.20 to 24.20 M)      2.5 ms
+2 transcribe the notes                260.45 M    1041.8 k/bar/staff  (256.79 to 325.00 M)     45.6 ms
+3 notes to score, nothing kept        331.85 M    1327.4 k/bar/staff  (327.02 to 358.78 M)     57.9 ms
+4 notes to score, one note changed     64.54 M     258.1 k/bar/staff  (64.36 to 65.80 M)     26.0 ms
+5 score to laid out parts, all        178.19 M     712.8 k/bar/staff  (170.83 to 535.39 M)     61.9 ms
+6 engrave: spacing, systems, skyline    337.16 M    1348.6 k/bar/staff  (261.08 to 1295.24 M)    111.3 ms
+7 the same with the ink kept           48.44 M     193.7 k/bar/staff  (47.99 to 50.14 M)     11.6 ms
+8 all the ink as drawing              213.20 M     852.8 k/bar/staff  (206.05 to 515.70 M)     71.4 ms
+  drawing ops	17720	pages	20
+9 one frame of cells                   87.82 M     351.3 k/bar/staff  (75.33 to 102.43 M)     28.1 ms
+10 edit key and frame of cells        363.98 M    1455.9 k/bar/staff  (335.79 to 598.60 M)    153.1 ms
+11 write MusicXML                     195.89 M     783.6 k/bar/staff  (168.20 to 333.56 M)     93.4 ms
+12 read MusicXML                        0.42 M       1.7 k/bar/staff  (0.42 to 0.42 M)      0.4 ms
+20 staves, 50 bars, 714 notes in each
+1 read the notes from the kernel       96.19 M      96.2 k/bar/staff  (96.18 to 96.24 M)     16.9 ms
+2 transcribe the notes               1099.84 M    1099.8 k/bar/staff  (1099.68 to 1181.55 M)    225.9 ms
+3 notes to score, nothing kept       1418.42 M    1418.4 k/bar/staff  (1417.61 to 1470.17 M)    474.1 ms
+4 notes to score, one note changed     64.03 M      64.0 k/bar/staff  (63.84 to 65.16 M)     25.5 ms
+5 score to laid out parts, all       3485.64 M    3485.6 k/bar/staff  (3479.82 to 3719.48 M)   1068.7 ms
+6 engrave: spacing, systems, skyline   1089.26 M    1089.3 k/bar/staff  (992.97 to 2742.18 M)    252.9 ms
+7 the same with the ink kept          183.68 M     183.7 k/bar/staff  (181.78 to 184.77 M)     74.4 ms
+8 all the ink as drawing              753.66 M     753.7 k/bar/staff  (752.35 to 818.00 M)    201.6 ms
+  drawing ops	70430	pages	20
+9 one frame of cells                  130.23 M     130.2 k/bar/staff  (106.64 to 146.38 M)     37.5 ms
+10 edit key and frame of cells       3507.49 M    3507.5 k/bar/staff  (3457.82 to 3579.94 M)   1060.2 ms
+11 write MusicXML                    1917.85 M    1917.8 k/bar/staff  (1911.08 to 2131.34 M)    692.7 ms
+12 read MusicXML                        1.55 M       1.6 k/bar/staff  (1.55 to 1.72 M)      3.8 ms
+10 edit key and frame of cells       3463.65 M    3463.7 k/bar/staff  (3460.00 to 3475.29 M)    297.7 ms
+11 write MusicXML                    1920.56 M    1920.6 k/bar/staff  (1918.03 to 2296.34 M)    232.8 ms
+12 read MusicXML                     9231.69 M    9231.7 k/bar/staff  (9089.01 to 9342.03 M)    697.7 ms
