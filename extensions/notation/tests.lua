@@ -1235,7 +1235,11 @@ test("notation terminal: a grand staff fits in eighteen rows; zoomed in, every l
     true,
     "from the treble's top line to the bass's bottom one in fourteen rows or fewer"
   )
-  eq(g.staff_rows * 2 <= 18, true, "the whole system, with room for ledger lines and stems, in eighteen")
+  eq(
+    sys.bands[2].top + sys.bands[2].height <= 18,
+    true,
+    "the whole system, with room for ledger lines and stems, in eighteen"
+  )
   eq(rows[sys.row_of(1, 8)][1], "⎧", "a brace before the system")
   -- The keys zoom the window's page too.
   T.after(function()

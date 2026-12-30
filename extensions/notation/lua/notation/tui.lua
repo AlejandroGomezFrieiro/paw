@@ -13,6 +13,7 @@ local cells = require("notation.cells")
 local breaks = require("notation.breaks")
 local engrave = require("notation.engrave")
 local lyrics = require("notation.lyrics")
+local rows_of_staff = require("notation.rows")
 local view = require("notation")
 
 local floor = math.floor
@@ -35,22 +36,25 @@ local function unit(d)
   return 1 + math.max(2, floor(2 * view.zoom * math.sqrt(d / 0.25) + 0.5))
 end
 
---- How the panel is divided: rows above and below each staff (`lines` rows
---- for its own lines), the rows of a system, and how many systems fit.
-local function rows_for(height, staves, extra, lines, most)
-  local best
-  extra = extra or 0
-  for margin = most, 1, -1 do
-    local per = staves * (lines + 2 * margin) + (type(extra) == "function" and extra(margin) or extra)
-    -- The last system may lose a little of the room under it.
-    local systems = floor((height + margin - 1) / per)
+--- How the panel is divided: the rows kept above and below each staff
+--- (`most` at most), and how many of the `count` systems fit.
+--- `system(margin, i)` gives the rows of system `i` and those of its end
+--- that the panel can cut.
+local function rows_for(height, most, count, system)
+  local margin, systems
+  for try = most, 1, -1 do
+    local used, fit = 0, 0
+    while fit < count do
+      local per, spare = system(try, fit + 1)
+      if used + per - spare > height then break end
+      used, fit = used + per, fit + 1
+    end
     -- More systems win; between as many, more room above and below.
-    if systems >= 1 and (not best or systems > best[3]) and (margin >= 3 or not best) then
-      best = { margin, per, systems }
+    if fit >= 1 and (not systems or fit > systems) and (try >= 3 or not systems) then
+      margin, systems = try, fit
     end
   end
-  if best then return best[1], best[2], best[3] end
-  return 1, staves * (lines + 2) + (type(extra) == "function" and extra(1) or extra), 1
+  return margin or 1, systems or 1
 end
 
 --- Systems `width` wide from the one that holds measure `first`: broken
@@ -198,8 +202,8 @@ draw_directions = function(buf, layout, m, inside, o)
   local ascii = paw.opt.ascii
   -- Over the first staff: the bar number's row for endings, rehearsal
   -- marks and tempo; the row under it for chord symbols and techniques.
-  local top_row = o.top + math.max(0, o.margin - 2)
-  local text_row = top_row + (o.margin > 1 and 1 or 0)
+  local top_row = o.top + math.max(0, o.text - 1)
+  local text_row = o.top + o.text
   -- After a start repeat's barline and dots.
   local x = o.mx + (m.repeat_start and 2 or 0)
   local before = layout.measures[m.index - 1]
@@ -264,15 +268,10 @@ draw_directions = function(buf, layout, m, inside, o)
     elseif mk.kind == "technique" then
       buf:text(mx, text_row, mk.value, style or { fg = o.colour, italic = true })
     elseif mk.kind == "dyn" and mk.subito then
-      buf:text(
-        mx + #mk.value + 1,
-        math.min(o.band(1) + o.staff_rows - 1, o.bottom),
-        "sub.",
-        style or { fg = o.colour, italic = true }
-      )
+      buf:text(mx + #mk.value + 1, o.dynamics(mk), "sub.", style or { fg = o.colour, italic = true })
     elseif (mk.kind == "cresc" or mk.kind == "dim") and mk.niente then
       local at = mk.kind == "cresc" and mx or (mk.to >= m.start + m.length - EPS and o.bx - 1 or o.xt(mk.to))
-      buf:text(at, math.min(o.band(1) + o.staff_rows - 1, o.bottom), "o", style or ink)
+      buf:text(at, o.dynamics(mk), "o", style or ink)
     end
   end
   for s in ipairs(layout.staves) do
@@ -470,28 +469,7 @@ function view:render(buf, ctx)
     end
   end
   local stem_len = dense and 6 or 5
-  -- Notes low under the last staff, their stems down, take rows of their
-  -- own under it, so that they do not run into the next system.
-  local below = 0
-  if not tab then
-    for _, m in ipairs(layout.measures) do
-      for _, ev in ipairs(m.staves[staves] or {}) do
-        if ev.kind == "note" then
-          local low = math.huge
-          for _, n in ipairs(ev.notes or {}) do
-            low = math.min(low, n.pos)
-          end
-          if (ev.stem or 0) < 0 and (ev.base or 1) < 4 then low = math.min(low - stem_len, 4) end
-          below = math.max(below, math.ceil(-low / step))
-        end
-      end
-    end
-  end
-  local extra = tab and (tab.strings + 1 + math.max(0, tab_room - 1))
-    or function(margin) return math.max(0, below - margin) end
-  local margin, per, systems = rows_for(h - 1, staves, extra, lines, dense and (staves == 2 and 2 or 3) or 4)
-  if tab then tab_room = math.max(0, tab_room - margin) end
-  local staff_rows = lines + 2 * margin
+  local sings = lyrics.of(F.layout)
   -- Columns: a brace before a grand staff, the system's left edge, the
   -- clef, the key, the time.
   local edge = staves == 2 and 1 or 0
@@ -516,11 +494,48 @@ function view:render(buf, ctx)
   local _, cursor_measure = self:measure_at(self:follow_beat() + F.off, layout)
   if cursor_measure < self.first then self.first = cursor_measure end
   self.first = util.clamp(self.first, 1, #layout.measures)
-  local rows_out, last = pack(layout, self.first, w, systems, prefix)
+  -- The systems from `first` that the panel shows, the rows of each
+  -- (`notation.rows`), and the last measure in them.
+  local function fit(first)
+    local out = pack(layout, first, w, floor(h / lines) + 1, prefix)
+    local needs = {}
+    for i, sys in ipairs(out) do
+      needs[i] = rows_of_staff.needs({
+        layout = layout,
+        from = sys.measures[1].m.index,
+        to = sys.measures[#sys.measures].m.index,
+        shown = sings.shown,
+        links = sings.links,
+        before = only and only - 1 or 0,
+        step = step,
+        stem = stem_len,
+        by_staff = F.multi and not only,
+      })
+    end
+    local function system(margin, i)
+      local bands = rows_of_staff.bands(needs[i], margin, lines, staves == 2)
+      local last = bands[#bands]
+      local more = tab and tab.strings + 1 + math.max(0, tab_room - 1)
+        or math.max(0, needs[i][staves].stems - last.under)
+      local spare = tab and margin - 1 or rows_of_staff.spare(needs[i], bands, margin)
+      return last.top + last.height + more, spare, bands
+    end
+    local margin, count = rows_for(h - 1, dense and (staves == 2 and 2 or 3) or 4, #out, system)
+    local shown = { margin = margin }
+    for i = 1, count do
+      local per, spare, bands = system(margin, i)
+      out[i].per, out[i].spare, out[i].bands = per, spare, bands
+      shown[i] = out[i]
+    end
+    local rows = shown[#shown].measures
+    return shown, rows[#rows].m.index
+  end
+  local rows_out, last = fit(self.first)
   while cursor_measure > last and self.first < cursor_measure do
     self.first = self.first + 1
-    rows_out, last = pack(layout, self.first, w, systems, prefix)
+    rows_out, last = fit(self.first)
   end
+  if tab then tab_room = math.max(0, tab_room - rows_out.margin) end
 
   local note_style = { fg = colour }
   -- In a score, the other staves dimmed or in their parts' colours
@@ -542,7 +557,7 @@ function view:render(buf, ctx)
   local faint_ink = { fg = paw.draw.mix(colour, "#101216", 0.3) }
   local clef_style = { fg = colour, bold = true }
   local staff_style, bar_style = "Faint", "Dim"
-  local geometry = { systems = {}, margin = margin, staff_rows = staff_rows, staves = layout.staves, dense = dense }
+  local geometry = { systems = {}, staves = layout.staves, dense = dense }
   self.geometry = geometry
   local playhead = paw.time.local_beat(api.transport_get().position) - F.start
   local chosen = ctx.focused and paw.selection.get()
@@ -551,21 +566,57 @@ function view:render(buf, ctx)
     regions[i] = member.region
   end
 
+  -- The rows that a system taller than the panel shows: see `notation.rows`.
+  local vtop
+  local tops = {}
+  do
+    local own = only and 1 or F.base + self:cursor_staff()
+    local unit = not only and F.multi and layout.units[F.unit]
+    local at, index, top = self:follow_beat() + F.off, 1, 0
+    for si, sys in ipairs(rows_out) do
+      tops[si], top = top, top + sys.per
+      for _, placed in ipairs(sys.measures) do
+        if placed.m.index == cursor_measure then index = si end
+      end
+    end
+    local m = layout.measures[cursor_measure]
+    local clef = m.clefs and m.clefs[own] or layout.staves[own]
+    local pos = self.step + F.dstep - model.CLEF_BOTTOM[clef]
+    local bands = rows_out[index].bands
+    local head_row = tops[index] + bands[own].top + bands[own].above
+    local R = cells.rows(head_row + lines - 1, dense)
+    local shown = ctx.focused and at >= 0
+    if self.held ~= own then self.held = nil end
+    vtop = rows_of_staff.scroll({
+      bands = bands,
+      lines = lines,
+      total = #rows_out == 1 and rows_out[1].per - rows_out[1].spare or 0,
+      height = h - 1,
+      first = unit and unit.first or 1,
+      last = unit and unit.last or staves,
+      staff = own,
+      cursor = shown and floor(R.above(pos)) or head_row,
+      foot = shown and math.ceil(R.below(pos)) or head_row,
+      from = self.vtop or 0,
+      context = not self.held,
+    })
+    self.vtop = vtop
+  end
+
   for si, sys in ipairs(rows_out) do
-    local top = 1 + (si - 1) * per
-    -- Each staff's rows: its band from `band(s)` for `staff_rows`, its
-    -- bottom line `margin + lines - 1` rows into the band.
-    local function band(s) return top + (s - 1) * staff_rows end
+    local top = 1 + tops[si] - vtop
+    local bands, per = sys.bands, sys.per
+    local stave_rows = bands[#bands].top + bands[#bands].height
+    -- Each staff's rows: its band from `band(s)`, as `notation.rows` gives it.
+    local function band(s) return top + bands[s].top end
     local rows = {}
     for s in ipairs(layout.staves) do
-      rows[s] = cells.rows(band(s) + margin + lines - 1, dense)
+      rows[s] = cells.rows(band(s) + bands[s].above + lines - 1, dense)
     end
-    --- The first verse's row under a staff: over the dynamics, but for the two
-    --- staves of a piano and staves with one row between them, which have no
-    --- row for both.
-    local function lyric_row(s) return band(s) + staff_rows - ((staves == 2 or margin < 2) and 1 or 2) end
+    local function lyric_row(s) return band(s) + bands[s].words end
     local function row_of(s, pos) return rows[s].above(pos) end
-    geometry.systems[si] = { top = top, measures = sys.measures, row_of = row_of, rows = rows, width = sys.width }
+    geometry.systems[si] =
+      { top = top, measures = sys.measures, row_of = row_of, rows = rows, width = sys.width, bands = bands }
     local y0, y1 = row_of(1, 8), row_of(staves, 0)
     -- Rows a line runs along, for the barlines to join.
     local line_row = {}
@@ -598,8 +649,9 @@ function view:render(buf, ctx)
       if clef == "treble8" or clef == "bass8" then buf:text(edge + 1, R.above(-4), "8", clef_style) end
       if layout.names and layout.names[s] ~= "" then buf:text(edge + 1, band(s), layout.names[s], "Dim") end
       -- A score's instrument names: in full on the first system, short after.
+      -- Scrolled past its first staff, a name is on the next one in sight.
       for _, l in ipairs(layout.labels or {}) do
-        if l.first == s then
+        if s >= l.first and s <= l.last and band(s) >= 1 and (s == l.first or band(s - 1) < 1) then
           buf:text(edge + 1, band(s), (sys.measures[1].m.index == 1 and l.full or l.short) or "", "Dim")
         end
       end
@@ -633,7 +685,7 @@ function view:render(buf, ctx)
       end
     end
     -- Tablature under the staves: a row for each string, the highest first.
-    local tab_top = top + staves * staff_rows + tab_room
+    local tab_top = top + stave_rows + tab_room
     if tab then
       for i = 1, tab.strings do
         buf:fill(2, tab_top + i - 1, sys.width - 2, 1, G.line, staff_style)
@@ -658,11 +710,11 @@ function view:render(buf, ctx)
       -- Barline after, the bar's number over the measure.
       local bx = mx + m.width
       barline(bx, pi == #sys.measures and G.last or G.join)
-      buf:text(mx, top + math.max(0, margin - 2), tostring(m.number), "Faint")
+      buf:text(mx, top + math.max(0, bands[1].text - 1), tostring(m.number), "Faint")
       if placed ~= sys.measures[1] and meter_changes(m.index) then
         buf:text(
           mx + 1 + #tostring(m.number),
-          top + math.max(0, margin - 2),
+          top + math.max(0, bands[1].text - 1),
           m.meter.num .. "/" .. m.meter.den,
           "Bright"
         )
@@ -674,7 +726,7 @@ function view:render(buf, ctx)
         local x1 = selection.c1 >= m.start + m.length - EPS and bx or xt(math.min(selection.c1, m.start + m.length))
         if selection.c1 > m.start and selection.c0 < m.start + m.length and x1 > x0 then
           for s, clef in ipairs(layout.staves) do
-            local ya, yb = band(s), band(s) + staff_rows - 1
+            local ya, yb = band(s), band(s) + bands[s].height - 1
             local pitches = self:selected_staff(selection, F, only and F.base + 1 or s)
             if pitches and (pitches[1] > 0 or pitches[2] < 127) then
               local bottom = model.CLEF_BOTTOM[m.clefs and m.clefs[s] or clef]
@@ -1010,11 +1062,10 @@ function view:render(buf, ctx)
         draw_syllables(buf, F.layout, m.staves[s], xt, lyric_row(s), h - 1)
       end
       -- Dynamics, hairpins and text; repeat signs at the barlines.
-      -- Under the first staff (between a grand staff's two); in a low
-      -- panel, on the last row there is. In a score, under the staff the
-      -- mark is on.
-      local function band_of(mk) return band(F.multi and not only and util.clamp(mk.staff or 1, 1, staves) or 1) end
-      local function dyn_row_of(mk) return math.min(band_of(mk) + staff_rows - 1, h - 1) end
+      -- Under the first staff (between a grand staff's two). In a score,
+      -- under the staff the mark is on.
+      local function staff_of(mk) return F.multi and not only and util.clamp(mk.staff or 1, 1, staves) or 1 end
+      local function dyn_row_of(mk) return band(staff_of(mk)) + bands[staff_of(mk)].dynamics end
       -- A hairpin from an earlier bar runs on through this one.
       for k = m.index - 1, 1, -1 do
         for _, mk in ipairs(layout.measures[k].marks or {}) do
@@ -1051,7 +1102,7 @@ function view:render(buf, ctx)
         elseif mk.kind == "text" then
           buf:text(
             mxp,
-            band_of(mk) + math.max(0, margin - 2) + (margin > 1 and 1 or 0),
+            band(staff_of(mk)) + bands[staff_of(mk)].text,
             tostring(mk.value),
             mk.ghost and note_style or { fg = colour, italic = true }
           )
@@ -1080,14 +1131,12 @@ function view:render(buf, ctx)
         bx = bx,
         xt = xt,
         rows = rows,
-        band = band,
-        staff_rows = staff_rows,
-        margin = margin,
+        text = bands[1].text,
+        dynamics = dyn_row_of,
         G = G,
         note_style = note_style,
         colour = colour,
         bar_style = bar_style,
-        bottom = h - 1,
         top = top,
       })
 
@@ -1124,7 +1173,11 @@ function view:render(buf, ctx)
           -- panel when the system fills it. Under the row of dynamics too,
           -- which is what a dynamic's popover previews.
           local last = sys.rows[#sys.rows]
-          local under_marks = math.max(last.above(0) + 3, sys.top + geometry.staff_rows)
+          local band = sys.bands[s]
+          local whole = sys.bands[#sys.bands]
+          local under_marks = whole.top + whole.height < h
+              and math.max(last.above(0) + 3, sys.top + sys.bands[1].height)
+            or sys.top + band.top + band.height
           self.caret_cell = { x = (ctx.x or 0) + cx, y = (ctx.y or 0) + math.min(h - 1, math.max(1, under_marks)) }
           local style = inserting and "InsertCursor" or "RollCursor"
           if chosen then
@@ -1180,8 +1233,8 @@ function view:cell_at(x, y, fine, activate)
         for s, clef in ipairs(g.staves or layout.staves) do
           local R = sys.rows[s]
           local pos = R.pos_of(y)
-          local reach = g.margin * R.step
-          if pos >= -reach - 1 and pos <= 8 + reach + 1 then
+          local band = sys.bands[s]
+          if y >= sys.top + band.top and y < sys.top + band.top + band.height then
             local step = model.CLEF_BOTTOM[m.clefs and m.clefs[s] or clef] + pos
             local at = { step = step, beat = m.start + self:snap(m, model.t_of(m, x - placed.x) - m.start, fine) }
             local staff = g.staves and #g.staves == 1 and F.base + 1 or s
@@ -1255,6 +1308,9 @@ function view:on_mouse(e)
     return paw.ui.menu(self:menu_items(at.note ~= nil, at), { x = e.x + (e.view_x or 0), y = e.y + (e.view_y or 0) })
   end
   if e.button ~= "left" then return end
+  -- A click does not scroll to show the staves beside the one clicked, so
+  -- that a drag or a second click lands where the pointer is.
+  self.held = F.base + at.staff
   if inserting then
     -- The second press of a double click enters nothing more.
     if not e.double then self:enter_at(at) end

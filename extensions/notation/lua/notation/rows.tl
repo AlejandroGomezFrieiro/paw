@@ -1,0 +1,335 @@
+--- The rows of the staff in cells: what each staff of a system gets, and
+--- which rows of a system a low panel shows. A position is a staff step
+--- from the bottom line of its staff; a row is one row of the panel.
+---
+--- Written in Teal (paw/lang.tl): paw compiles it as it loads.
+
+local record Art
+  staccato: boolean
+  tenuto: boolean
+  accent: boolean
+  marcato: boolean
+end
+
+local record Note
+  pos: integer
+end
+
+local record Source
+  orn: string
+end
+
+local record Event
+  kind: string
+  notes: {Note}
+  stem: integer
+  base: number
+  staccato: boolean
+  fermata: boolean
+  art: Art
+  source: Source
+end
+
+local record Mark
+  kind: string
+  staff: integer
+  to: number
+end
+
+local record Measure
+  start: number
+  staves: {{Event}}
+  marks: {Mark}
+end
+
+local record Label
+  first: integer
+  last: integer
+end
+
+local record Layout
+  staves: {string}
+  measures: {Measure}
+  names: {string}
+  labels: {Label}
+end
+
+local record Syllable
+  text: string
+end
+
+--- What joins a syllable to a later note (`notation.lyrics`).
+local record Link
+  a: {string: integer}
+  b: {string: integer}
+  staff: integer
+  verse: integer
+end
+
+--- What one staff needs beside its five lines.
+local record Staff
+  --- Rows of heads and signs above the top line, and below the bottom one.
+  high: integer
+  low: integer
+  --- Rows of text above the highest of them: bar numbers, marks, a name.
+  text: integer
+  --- Lines of lyrics.
+  words: integer
+  --- Whether dynamics or hairpins go under it.
+  dynamics: boolean
+  --- Rows under the last staff that the stems which go down take.
+  stems: integer
+end
+
+--- The rows of one staff in its system: `top` from the system's first
+--- row, `above` the top line, `under` the bottom one.
+local record Band
+  top: integer
+  height: integer
+  above: integer
+  under: integer
+  --- The row of the bottom line's text mark row, from `top`.
+  text: integer
+  --- The rows of the first verse and of the dynamics, from `top`.
+  words: integer
+  dynamics: integer
+end
+
+local record M
+  type Layout = Layout
+  type Staff = Staff
+  type Band = Band
+  type Syllable = Syllable
+  type Link = Link
+  type Event = Event
+end
+
+local function rows_of(steps: integer, step: integer): integer
+  return math.max(0, (steps + step - 1) // step)
+end
+
+--- The highest and the lowest position that the signs of a chord take.
+local function reach(ev: Event, step: integer): integer, integer
+  local low, high = ev.notes[1].pos, ev.notes[#ev.notes].pos
+  local up = (ev.stem or 1) > 0
+  local signs = 0
+  local art = ev.art or {} as Art
+  if ev.staccato or art.staccato then
+    signs = signs + 1
+  end
+  if art.tenuto then
+    signs = signs + 1
+  end
+  if art.accent then
+    signs = signs + 1
+  end
+  if art.marcato then
+    signs = signs + 1
+  end
+  local top = high
+  if signs > 0 then
+    if up then
+      low = low - 2 - (signs - 1) * step
+    else
+      high = high + 2 + (signs - 1) * step
+    end
+  end
+  local orn = ev.source and ev.source.orn
+  if orn or ev.fermata then
+    local over = math.max(top + 2 * step, (ev.stem or 0) > 0 and top + 6 * step or 10)
+    if orn and ev.fermata then
+      over = over + 2
+    end
+    high = math.max(high, over)
+  end
+  return low, high
+end
+
+--- The measures of a system, and how its layout is read.
+local record Span
+  layout: Layout
+  --- The first and the last measure.
+  from: integer
+  to: integer
+  --- The lyrics by event and what links them (`notation.lyrics`).
+  shown: {Event: {integer: Syllable}}
+  links: {Link}
+  --- The staves of the score before the first one of this layout.
+  before: integer
+  --- The staff steps of one row, and the length of a stem.
+  step: integer
+  stem: integer
+  --- Whether a mark goes under the staff that it is on.
+  by_staff: boolean
+end
+
+--- What each staff of a system needs.
+function M.needs(o: Span): {Staff}
+  local layout, step = o.layout, o.step
+  local out: {Staff} = {}
+  for s = 1, #layout.staves do
+    out[s] = {high = 0, low = 0, text = s == 1 and 1 or 0, words = 0, dynamics = false, stems = 0}
+  end
+  local function staff_of(mk: Mark): integer
+    return o.by_staff and math.max(1, math.min(mk.staff or 1, #out)) or 1
+  end
+  local start = layout.measures[o.from].start
+  for k = 1, o.from - 1 do
+    for _, mk in ipairs(layout.measures[k].marks or {}) do
+      if (mk.kind == "cresc" or mk.kind == "dim") and mk.to > start then
+        out[staff_of(mk)].dynamics = true
+      end
+    end
+  end
+  for _, link in ipairs(o.links) do
+    local staff = out[link.staff - o.before]
+    if staff and link.a.measure <= o.to and link.b.measure >= o.from then
+      staff.words = math.max(staff.words, link.verse)
+    end
+  end
+  for k = o.from, o.to do
+    local m = layout.measures[k]
+    for s, events in ipairs(m.staves) do
+      local staff = out[s]
+      for _, ev in ipairs(events) do
+        if ev.kind == "note" and ev.notes and #ev.notes > 0 then
+          local low, high = reach(ev, step)
+          staff.low = math.max(staff.low, rows_of(-low, step))
+          staff.high = math.max(staff.high, rows_of(high - 8, step))
+          if s == #out and (ev.stem or 0) < 0 and (ev.base or 1) < 4 then
+            staff.stems = math.max(staff.stems, rows_of(math.min(o.stem - ev.notes[1].pos, -4), step))
+          end
+          for verse in pairs(o.shown[ev] or {}) do
+            staff.words = math.max(staff.words, verse)
+          end
+        end
+      end
+    end
+    for _, mk in ipairs(m.marks or {}) do
+      local on = staff_of(mk)
+      if mk.kind == "dyn" or mk.kind == "cresc" or mk.kind == "dim" then
+        out[on].dynamics = true
+      elseif mk.kind == "chord" or mk.kind == "technique" then
+        out[1].text = 2
+      elseif mk.kind == "text" then
+        out[on].text = math.max(out[on].text, on == 1 and 2 or 1)
+      end
+    end
+  end
+  for s = 1, #out do
+    if (layout.names and layout.names[s] and layout.names[s] ~= "") then
+      out[s].text = math.max(out[s].text, 1)
+    end
+  end
+  for _, label in ipairs(layout.labels or {}) do
+    for s = label.first, math.min(label.last, #out) do
+      out[s].text = math.max(out[s].text, 1)
+    end
+  end
+  return out
+end
+
+--- The bands of the staves of a system, one under the other: `lines` rows
+--- for the five lines, at least `margin` rows above and below them, and a
+--- row for each thing that a staff has. `grand` is a system of two staves,
+--- where the words and the dynamics of the first are between them.
+function M.bands(needs: {Staff}, margin: integer, lines: integer, grand: boolean): {Band}
+  local out: {Band} = {}
+  local top = 0
+  for s, staff in ipairs(needs) do
+    local under_the_words = staff.words + (staff.dynamics and 1 or 0)
+    local above = math.max(margin, staff.high + staff.text)
+    local under = math.max(margin, staff.low + under_the_words)
+    local words = under - under_the_words
+    if not staff.dynamics and not grand and margin >= 2 and words > staff.low then
+      words = words - 1
+    end
+    out[s] = {
+      top = top,
+      height = above + lines + under,
+      above = above,
+      under = under,
+      text = math.max(0, above - staff.high - 1),
+      words = above + lines + words,
+      dynamics = above + lines + under - 1,
+    }
+    top = top + above + lines + under
+  end
+  return out
+end
+
+--- The rows at the end of the last staff that hold nothing, so that the
+--- panel can cut them: less than a margin.
+function M.spare(needs: {Staff}, bands: {Band}, margin: integer): integer
+  local last, band = needs[#needs], bands[#bands]
+  local used = last.low + last.words + (last.dynamics and 1 or 0)
+  return math.max(0, math.min(margin - 1, band.under - used))
+end
+
+--- What the vertical scroll of a system is made from. Rows count from the
+--- system's first one.
+local record Scroll
+  bands: {Band}
+  lines: integer
+  --- The rows of the system, and of the panel.
+  total: integer
+  height: integer
+  --- The staves of the cursor's instrument, the cursor's staff, and the
+  --- first and the last row of the cursor.
+  first: integer
+  last: integer
+  staff: integer
+  cursor: integer
+  foot: integer
+  --- The row that the panel started at.
+  from: integer
+  --- Whether the staves beside the cursor's are wanted on the screen too.
+  context: boolean
+end
+
+--- The first row of a system that the panel shows. As in Vim, it moves
+--- only as far as it must, and the panel starts at the top of a staff. It
+--- keeps the cursor's instrument on the screen, else the cursor's staff,
+--- else its five lines, then one staff above and below where they fit, and
+--- always the row of the cursor.
+function M.scroll(o: Scroll): integer
+  local bands, height = o.bands, o.height
+  local from = 0
+  if o.total > height then
+    local function low(s: integer): integer
+      return bands[s].top
+    end
+    local function high(s: integer): integer
+      return bands[s].top + bands[s].height
+    end
+    local first, last = o.first, o.last
+    if high(last) - low(first) > height then
+      first, last = o.staff, o.staff
+    end
+    local lo, hi = low(first), high(last)
+    if hi - lo > height then
+      lo = lo + bands[o.staff].above
+      hi = lo + o.lines
+    elseif o.context then
+      local a, b = math.max(1, first - 1), math.min(#bands, last + 1)
+      if high(b) - low(a) <= height then
+        lo, hi = low(a), high(b)
+      elseif high(b) - low(first) <= height then
+        hi = high(b)
+      elseif high(last) - low(a) <= height then
+        lo = low(a)
+      end
+    end
+    from = math.max(math.min(o.from, lo), hi - height)
+    for _, band in ipairs(bands) do
+      if band.top >= from and band.top <= lo then
+        from = band.top
+        break
+      end
+    end
+    from = math.max(0, math.min(from, lo))
+  end
+  return math.max(math.min(from, o.cursor), o.foot - height + 1)
+end
+
+return M

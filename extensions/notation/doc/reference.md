@@ -721,10 +721,9 @@ their number, over the notes when they have syllables. Notes move apart so
 that no syllable runs into the next one of its row, and a stem or a beam
 never covers a word. Dynamics and hairpins are under the staff (between the
 two staves of a grand staff). A hairpin continues over barlines to its end.
-Notes low under the last staff, with their stems down, get rows of their
-own under it, so nothing goes into the next system. The prompt of a
-popover opens under the row of dynamics, so a dynamic that it previews
-stays in sight.
+The prompt of a popover opens under the staves, or under the staff of the
+cursor when the panel scrolls, so a dynamic that it previews stays in
+sight.
 
 Lyrics are under the staff, a row for each verse, with the same hyphens and
 lines as on the engraved page: `fiam - ma____`. When two voices of a staff
@@ -736,12 +735,12 @@ is between two rows, so a staff takes five rows, and a grand staff takes
 eighteen, with room for two ledger lines and the stems. A head in a space
 covers the rows on each side (`▄▄` over `▀▀`, an open one `╭╮` over `╰╯`).
 `zi` spreads the staff to a row for every line and space, nine for each
-staff, which is easier to read, and the pointer can reach the spaces.
+staff, which is easier to read, and the pointer can reach the spaces. `zo`
+returns to the dense staff.
 
-`zo` returns to the dense staff. A panel too low for both staves of a grand
-staff shows the staff of the cursor. With `paw.opt.ascii`, the staff is
-open and in plain ASCII (`-` `|` `+`, heads `@@` and `()`, `#` `b` `n`, the
-treble clef `&`, the bass clef `?:`, a C clef `B`). A clef or key that
+With `paw.opt.ascii`, the staff is open and in
+plain ASCII (`-` `|` `+`, heads `@@` and `()`, `#` `b` `n`, the treble
+clef `&`, the bass clef `?:`, a C clef `B`). A clef or key that
 changes inside a system shows at the bar, and the clef is smaller.
 Naturals cancel the old signs of a key.
 
@@ -749,6 +748,33 @@ The accidentals `♯ ♭ ♮` are the one exception to the common set, because
 Fira Code and JetBrains Mono do not have all of them. Terminals then take
 them from a font that has them (DejaVu Sans Mono or Noto Sans Mono, which
 nearly every system has), and they stay one cell wide.
+
+### The rows of a staff
+
+Each staff of a system gets the rows that it needs, so no sign covers a
+note or a syllable. A staff has its lines, and rows above and below them
+for ledger lines and stems. Above the lines, it gets more rows for notes
+that go higher, and then for its bar numbers, its marks and the name of
+its instrument. Below the lines, the order from the top is the low notes,
+a row for each verse of lyrics, and one row for dynamics and hairpins.
+Stems that go down from the last staff get rows too.
+
+When more than one system fits in the panel, paw shows them one under the
+other. In a panel that is lower than one system, it keeps the rows of each
+staff and scrolls up and down, as Vim scrolls a file:
+
+- The staff of the cursor is always on the screen. When the panel is lower
+  than one staff, its five lines are. The row of the cursor is always on
+  the screen too.
+- Both staves of a grand staff stay together when they fit.
+- One staff above and one below stay in sight when they fit, so you see
+  what comes next.
+- The view moves only when it must, and it starts at the top of a staff.
+- A click on a staff that is wholly in sight does not scroll.
+
+A name of an instrument that would be above the panel is written on its
+first staff that is in sight. A panel too low for both staves of a grand
+staff shows only the staff of the cursor.
 
 ## The engraved page
 
