@@ -810,7 +810,7 @@ function P.part_layout(part_id, opts)
   -- "Clarinet in B♭" over the part, unless its name says so already.
   local key = entry.transpose and entry.transpose.name:match("^%S+"):gsub("^(%u)b$", "%1♭"):gsub("^(%u)#$", "%1♯")
   layout.part_name = entry.name .. ((key and not entry.name:find(" in ", 1, true)) and (" in " .. key) or "")
-  layout.start_beat = first
+  layout.start_beat, layout.look_of = first, part_id
   return layout
 end
 

@@ -92,7 +92,13 @@ test("notation: a page of a few tall systems keeps them close, not spread over t
     systems[i] = { height = 400, rel = { 0, 200 } }
   end
   local pg = { height = 1200, gap = 20, margin = 50, header = 0 }
-  local pages = E.paginate(systems, pg, 0, function(sys, y) sys.y = y end, { space = 10, row = 1 })
+  local pages = E.paginate(
+    systems,
+    pg,
+    0,
+    function(sys, y) sys.y = y end,
+    { space = 10, row = 1, look = require("notation.style").defaults }
+  )
   eq(#pages, 2, "two systems on the first page, the third on the next")
   local gap = systems[2].y - (systems[1].y + systems[1].height)
   eq({ gap, systems[1].rel[2], systems[3].rel[2] }, { 120, 240, 200 }, "a little room is added, none on the last page")

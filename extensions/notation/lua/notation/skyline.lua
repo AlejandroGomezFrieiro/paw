@@ -33,7 +33,7 @@
 --
 -- `ink` draws the mark with its origin at `item.x` (the x of `item.at` on
 -- the page) and its line at y 0, using the engraver's ink (`ink:glyph(st,
--- x, y, name, colour, scale)`, `ink:text(x, y, text, colour, size, bold,
+-- x, y, name, colour, scale)`, `ink:text(x, y, text, colour, size, letters,
 -- align, width)`, `ink:rect(...)`, `ink:path(...)`); what it draws is its
 -- shape, and the placer moves it up or down until it is clear. `item` has
 -- the mark's fields, `x`, `x1` (the x of `to`, where there is one on this

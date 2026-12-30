@@ -351,11 +351,12 @@ test("notation print: a hyphen is in the middle between two syllables, more of t
       if box.text == "ma" then first = box end
       if box.text == "re" then second = box end
     end
-    local left = first[2] + require("notation.engrave").text_width("ma", 1.3 * st.sp)
+    local size = st.look.lyric_size * st.sp
+    local left = first[2] + require("notation.engrave").text_width("ma", size, st.letters.lyric)
     local hyphens, sum = 0, 0
     for _, box in ipairs(named(boxes, "rect")) do
       local middle = (box[2] + box[4]) / 2
-      if box[3] > first[3] and box[5] < first[3] + 1.3 * st.sp and middle > left and middle < second[2] then
+      if box[3] > first[3] and box[5] < first[3] + size and middle > left and middle < second[2] then
         hyphens, sum = hyphens + 1, sum + middle
       end
     end
@@ -481,46 +482,46 @@ test("notation print: the first bar has no number, a later system has one", func
   eq({ numbers[1], numbers[2] }, { 0, eng.systems[2].first })
 end)
 
-test("notation print: the staff gets smaller until a system fits its page, and paw says so", function()
+--- Give the score the values of a style, as one undo step.
+local function styled(values)
+  local style = require("notation.style")
+  style.put({ kind = "score" }, values)
+  api.undo_checkpoint()
+end
+
+test("notation print: a tall system closes up, then the staff gets smaller, and no staff is cut", function()
+  T.fresh()
   local page = select(2, T.extension("notation", "notation.page"))
-  local function score_of(staves)
+  for _, case in ipairs({
+    { 4, "a4", 7, false },
+    { 18, "a4", 7, true },
+    { 24, "a4", 5.6, true, "the staff is 5.6 mm high, so that a system of 24 staves fits on the page" },
+    { 30, "a4", 4.5, true, "the staff is 4.5 mm high, so that a system of 30 staves fits on the page" },
+    { 45, "a4", 3.1, true, "too small to read. Use larger paper with :score.style paper=a3, or put two players" },
+    { 90, "a4", 1.5, true, "too small to read. Put two players on a staff with :staff.condense" },
+    { 45, "a3", 4.5, true, "the staff is 4.5 mm high" },
+  }) do
+    local staves, paper, mm, closer, says = unpack(case)
     local clefs = {}
     for i = 1, staves do
       clefs[i] = "treble"
     end
-    return page_of({ "C5/1", "C5/1" }, { clefs = clefs })
-  end
-  for _, case in ipairs({
-    { 4, "a4", 7, nil },
-    { 24, "a4", 5, "the staff is 5 mm high, so that a system of 24 staves fits" },
-    { 40, "a3", 4.5, "the staff is 4.5 mm high" },
-    { 38, "a4", 3.5, "margin: a system of 38 staves is taller than the page" },
-    { 40, "a4", 3.5, "the lowest staff is cut: a system of 40 staves" },
-    { 40, "a4", 3.5, "notation_sheet=a3, or put two players on a staff with :staff.condense" },
-    { 60, "a4", 3.5, "the lowest 21 staves are cut: a system of 60 staves" },
-    { 60, "a4", 3.5, "mm too. Put two players on a staff with :staff.condense, or print the parts" },
-    { 60, "a3", 3.5, "mm too. Put two players" },
-  }) do
-    local staves, sheet, mm, says = unpack(case)
-    paw.opt.notation_sheet = sheet
-    local layout = score_of(staves)
-    local path = T.scratch .. "/print-fit.svg"
-    local files, _, note = page.export(layout, path, "svg", { title = "Fit" })
-    for _, file in ipairs(files) do
-      os.remove(file)
+    styled({ paper = paper })
+    local layout = page_of({ "C5/1", "C5/1" }, { clefs = clefs })
+    local path = T.scratch .. "/print-fit.pdf"
+    local files, _, note = page.export(layout, path, "pdf", { title = "Fit" })
+    os.remove(path)
+    local eng = page.plan(layout)
+    local geo, what = eng.geometry, staves .. " staves on " .. paper
+    eq({ geo.staff_mm, (eng.systems[1].tight or 0) > 0 }, { mm, closer }, "the staff, and if it closes up: " .. what)
+    for _, sys in ipairs(eng.systems) do
+      local foot = sys.staff_top[staves] + 4 * eng.style.sp - eng.pages[sys.page].y
+      eq(foot <= geo.height - geo.margin, true, "the lowest staff is on the page: " .. what)
     end
-    eq(page.staff_size(layout), mm, staves .. " staves on " .. sheet)
-    eq(
-      note and note.text:find(says or "?", 1, true) ~= nil or false,
-      says ~= nil,
-      "what is said: " .. tostring(note and note.text)
-    )
     local text, level = page.wrote("'x'", files, 1, note)
-    eq(level, mm == 3.5 and "warn" or nil, "the level of: " .. text)
+    eq(text:find(says or "1 page$", 1, says ~= nil) ~= nil, true, "what is said: " .. text)
+    eq(level, mm < 3.5 and "warn" or nil, "the level of: " .. text)
   end
-  local crossed = { s = 10, geometry = { height = 200 }, pages = { { y = 0 } } }
-  crossed.systems = { { page = 1, staff_top = { 60, 160, 170 } } }
-  eq(page.cut(crossed), 1, "a staff that the edge crosses is cut, one that ends at the edge is not")
 end)
 
 test("notation print: the terminal has the same hyphens and one line for a held syllable", function()
@@ -576,14 +577,16 @@ end
 test("notation print: the page view has the systems, the pages and the staff of the printed pages", function()
   local clips, shown, printed = pages_shown()
   for _, sheet in ipairs({ "a4", "letter", "a3" }) do
-    paw.opt.notation_sheet = sheet
+    styled({ paper = sheet })
     eq(shown(), printed(), sheet .. " in the terminal")
     local seen, eng, words = shown(true)
     eq(seen, printed(), sheet .. " in the window")
-    local mm = "staff " .. eng.geometry.staff_mm .. " mm"
-    eq(words:find(mm, 1, true) ~= nil, eng.geometry.staff_mm < 7, mm .. " named in: " .. words)
+    local names = { a4 = "A4", letter = "Letter", a3 = "A3" }
+    local size = names[sheet] .. ", staff " .. eng.geometry.staff_mm .. " mm"
+    eq(words:find(size, 1, true) ~= nil, true, size .. " named in: " .. words)
+    eq(T.screen(120, 40):find(size, 1, true) ~= nil, true, size .. " in the title of the terminal")
   end
-  paw.opt.notation_sheet = "a4"
+  styled({ paper = "a4" })
   for i = 1, 24 do
     clips[i]:add_note(T.note(91, 4, 4))
   end
@@ -619,7 +622,7 @@ test("notation print: an edit in the page view fits no pages again, and the staf
   T.settle()
   page.fitted = fitted
   eq(shown(), printed(), "the pages are those of the paper again")
-  eq(shown(), start, "and those of the start")
+  eq(shown():match("^%S+ mm"), start:match("^%S+ mm"), "with the staff of the start")
 end)
 
 test("notation print: lyrics of two voices, and a verse that goes on alone, are on lines of their own", function()

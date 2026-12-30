@@ -1,0 +1,552 @@
+--- The style of a score: the values of the options of the look
+--- (`notation.look`), from the nearest of four levels. They are paw's own
+--- values, the style of the user (`paw.opt.notation_style` names a template
+--- of the kind `notation.style`), the song (`meta.notation.style` of the
+--- project) and one part (`meta.notation.part.style`).
+---
+--- The score reads the level `score`. A printed part reads the look of the
+--- score too, then the level `parts`, then its own, but the options of a
+--- sheet of paper (its size, the height of the staves) never come from the
+--- score.
+---
+---   style.look()        the values that the score is drawn with
+---   style.look(part)    the values that a printed part is drawn with
+---   style.parse(text)   the levels of a text of a style, or its errors
+local type contracts = require("paw.contracts")
+local look = require("notation.look")
+
+local api, util, templates = paw.api, paw.util, paw.templates
+local user_style = paw.option.define("notation_style", "")
+
+local type Value = number | string
+local type Option = look.Option
+
+--- Values by the key of their option.
+local type Values = {string: Value}
+
+--- The values that the engraver reads, by the name of their option
+--- (`staff_size`), and `stamp`, a number that is the same for the same
+--- values.
+local type Look = {string: Value}
+
+--- What a style says, level by level: `part` has the values of single
+--- parts, by the name of the part.
+local record Sheet
+  score: Values
+  parts: Values
+  part: {string: Values}
+end
+
+--- What a style is set for: the score, every printed part, or one part.
+local record Target
+  kind: string
+  part: integer
+end
+
+--- A line of the text of a style. `section` starts the lines of `parts` or
+--- of the part named `part`.
+local record Line
+  key: string
+  value: Value
+  section: string
+  part: string
+end
+
+--- A line of a text that is not right.
+local record Problem
+  line: integer
+  message: string
+end
+
+--- A sheet of paper, in millimetres.
+local record Paper
+  width: number
+  height: number
+  --- Its name on the screen.
+  name: string
+end
+
+local record M
+  type Paper = Paper
+  type Values = Values
+  type Look = Look
+  type Sheet = Sheet
+  type Target = Target
+  type Line = Line
+  type Problem = Problem
+  --- The height of a staff that `auto` starts from, in mm.
+  STANDARD: number
+  --- The sheets by the word of the option `paper`.
+  PAPERS: {string: Paper}
+  --- The kind of template that a file of a style is.
+  KIND: string
+  --- paw's own values.
+  defaults: Look
+end
+
+M.STANDARD, M.KIND = 7, "notation.style"
+M.PAPERS = {
+  a4 = {width = 210, height = 297, name = "A4"},
+  letter = {width = 215.9, height = 279.4, name = "Letter"},
+  a3 = {width = 297, height = 420, name = "A3"},
+}
+
+-- Values ---------------------------------------------------------------------------
+
+local function trim(text: string): string
+  return (text:match("^%s*(.-)%s*$"))
+end
+
+--- `values` in a table of their own.
+local function copy<V>(values: {string: V}): {string: V}
+  return util.merge(values, {})
+end
+
+local function plain(v: number): string
+  return (string.format("%.3f", v):gsub("0+$", ""):gsub("%.$", ""))
+end
+
+--- A value as the text of a style has it: `7 mm`, `auto`.
+function M.show(option: Option, value: Value): string
+  if value is number then
+    return plain(value) .. (option.unit == "word" and "" or " " .. option.unit)
+  end
+  return value as string
+end
+
+--- What an option takes, in words: `2 to 20 mm, or auto`.
+function M.takes(option: Option): string
+  local words = option.choices and table.concat(option.choices, ", ")
+  if option.unit == "word" then
+    return words
+  end
+  return plain(option.least) .. " to " .. plain(option.most) .. " " .. option.unit .. (words and ", or " .. words or "")
+end
+
+--- The value of a text, or nil and what is wrong with it.
+function M.read(option: Option, text: string): Value, string
+  text = trim(text)
+  for _, word in ipairs(option.choices or {}) do
+    if word == text then
+      return word
+    end
+  end
+  local digits, unit = text:match("^([%d.]+)%s*(%a*)$")
+  local n = tonumber(digits)
+  local counts = option.unit ~= "word" and n and (unit == "" or unit == option.unit)
+  if counts and n >= option.least and n <= option.most then
+    return n
+  end
+  return nil, string.format("`%s` takes %s, not `%s`", option.key, M.takes(option), text)
+end
+
+--- The value `by` steps up from `value`: the next choice of words, or the
+--- number and `by` times the step of the option, inside its limits.
+function M.step(option: Option, value: Value, by: integer): Value
+  if option.unit == "word" then
+    local at = 1
+    for i, word in ipairs(option.choices) do
+      if word == value then
+        at = i
+      end
+    end
+    return option.choices[math.tointeger(util.clamp(at + by, 1, #option.choices))]
+  end
+  local from = value is number and value or M.STANDARD
+  local to = math.floor((from + by * option.step) * 1000 + 0.5) / 1000
+  return util.clamp(to, option.least, option.most)
+end
+
+--- `value` and `by` more, or nil and what is wrong.
+function M.add(option: Option, value: Value, by: number): Value, string
+  if option.unit == "word" or not by then
+    return nil, string.format("`%s` takes %s, not a sum", option.key, M.takes(option))
+  end
+  local from = value is number and value or M.STANDARD
+  return M.read(option, plain(from + by))
+end
+
+-- Levels ----------------------------------------------------------------------------
+
+local project_field = api.project_get as function(string): {string: any}
+local part_field = api.part_get as function(integer, string): {string: any}
+local edit_count = api.project_get as function(string): integer
+
+local function own_table(meta: {string: any}, key: string): {string: any}
+  local value = meta and meta[key]
+  return value is {string: any} and value or {}
+end
+
+local function values_of(value: any): Values
+  return value is Values and value or {}
+end
+
+--- What the song says for the score and for every part.
+local function song(): {string: any}
+  return own_table(own_table(project_field("meta"), "notation"), "style")
+end
+
+--- The values that the song has at a target: its own level alone.
+function M.own(target: Target): Values
+  if target.kind == "part" then
+    local ok, meta = pcall(part_field, target.part, "meta")
+    local kept = ok and own_table(own_table(own_table(meta, "notation"), "part"), "style") or {}
+    return copy(values_of(kept))
+  end
+  return copy(values_of(song()[target.kind]))
+end
+
+--- `values`, or nil for none: an empty level is not kept.
+local function kept(values: {string: any}): {string: any}
+  return next(values) and values or nil
+end
+
+--- Put `values` as what the song has at a target. The caller ends the undo
+--- step.
+function M.put(target: Target, values: Values)
+  local held = target.kind == "part" and part_field(target.part, "meta") or project_field("meta")
+  local meta = copy(held or {})
+  local notation = copy(own_table(meta, "notation"))
+  local field = target.kind == "part" and "part" or "style"
+  local level = copy(own_table(notation, field))
+  level[target.kind == "part" and "style" or target.kind] = kept(values as {string: any})
+  notation[field] = kept(level)
+  meta.notation = kept(notation)
+  if target.kind == "part" then
+    api.part_set(target.part, {meta = meta})
+  else
+    api.project_set({meta = meta})
+  end
+end
+
+-- The text --------------------------------------------------------------------------
+
+--- What a line of the text says, an empty line for one with a comment
+--- only, or nil and what is wrong.
+function M.line(text: string): Line, string
+  local said = trim((text:gsub("^#.*$", ""):gsub("%s#.*$", "")))
+  if said == "" then
+    return {}
+  end
+  if said == "[parts]" then
+    return {section = "parts"}
+  end
+  local name = said:match('^%[part%s+"(.*)"%]$')
+  if name then
+    return {section = "part", part = name}
+  end
+  if said:sub(1, 1) == "[" then
+    return nil, 'a section is `[parts]` or `[part "Violin I"]`'
+  end
+  local key, value = said:match("^([%w-]+)%s*=%s*(.-)$")
+  if not key then
+    return nil, "a line is `option = value`"
+  end
+  local option = look.find(key)
+  if not option then
+    return nil, "no option `" .. key .. "`"
+  end
+  local read, why = M.read(option, value)
+  if read == nil then
+    return nil, why
+  end
+  return {key = key, value = read}
+end
+
+--- The levels that a text says, and each line that is wrong.
+function M.parse(text: string): Sheet, {Problem}
+  local sheet: Sheet = {score = {}, parts = {}, part = {}}
+  local problems: {Problem} = {}
+  local level = sheet.score
+  local n = 0
+  for each in (text .. "\n"):gmatch("([^\n]*)\n") do
+    n = n + 1
+    local line, why = M.line(each)
+    if not line then
+      problems[#problems + 1] = {line = n, message = why}
+    elseif line.section == "parts" then
+      level = sheet.parts
+    elseif line.section then
+      sheet.part[line.part] = sheet.part[line.part] or {}
+      level = sheet.part[line.part]
+    elseif line.key then
+      level[line.key] = line.value
+    end
+  end
+  return sheet, problems
+end
+
+--- A line of the text with its comment.
+function M.row(option: Option, value: Value, comment: string): string
+  return string.format("%-24s= %-11s # %s", option.key, M.show(option, value), comment)
+end
+
+--- The lines of the values of a level, in the order of the options.
+local function rows_of(values: Values): {string}
+  local out: {string} = {}
+  for _, option in ipairs(look.options) do
+    if values[option.key] ~= nil then
+      out[#out + 1] = M.row(option, values[option.key], option.about)
+    end
+  end
+  return out
+end
+
+--- The text of a style: only what it says, not paw's own values.
+function M.text(sheet: Sheet): string
+  local out = rows_of(sheet.score)
+  local function section(head: string, values: Values)
+    if next(values) then
+      out[#out + 1] = ""
+      out[#out + 1] = head
+      for _, row in ipairs(rows_of(values)) do
+        out[#out + 1] = row
+      end
+    end
+  end
+  section("[parts]", sheet.parts)
+  local names: {string} = {}
+  for name in pairs(sheet.part) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    section('[part "' .. name .. '"]', sheet.part[name])
+  end
+  return table.concat(out, "\n") .. "\n"
+end
+
+-- Styles in files --------------------------------------------------------------------
+
+--- The parts of the song by name. Of two parts of one name, the first.
+function M.parts_by_name(): {string: integer}
+  local out: {string: integer} = {}
+  for _, id in ipairs(api.part_list({all = true})) do
+    local name = api.part_get(id).name
+    out[name] = out[name] or id
+  end
+  return out
+end
+
+--- What the song says, as a style: its own levels and those of its parts.
+function M.captured(): Sheet
+  local sheet: Sheet = {score = M.own({kind = "score"}), parts = M.own({kind = "parts"}), part = {}}
+  for name, id in pairs(M.parts_by_name()) do
+    local values = M.own({kind = "part", part = id})
+    if next(values) then
+      sheet.part[name] = values
+    end
+  end
+  return sheet
+end
+
+--- Give the song the levels of `sheet` in place of its own. A part that the
+--- style does not name keeps nothing of its own.
+function M.apply(sheet: Sheet)
+  M.put({kind = "score"}, sheet.score)
+  M.put({kind = "parts"}, sheet.parts)
+  for name, id in pairs(M.parts_by_name()) do
+    local target: Target = {kind = "part", part = id}
+    local values = sheet.part[name] or {}
+    if next(values) or next(M.own(target)) then
+      M.put(target, values)
+    end
+  end
+end
+
+templates.define(
+  M.KIND,
+  {
+    title = "style of a score",
+    ending = "style",
+    views = {"notation"},
+    capture = function(): Sheet return M.captured() end,
+    make = function(sheet: Sheet): contracts.TemplateMade
+      M.apply(sheet)
+      api.undo_checkpoint()
+      return {message = "the song has the style: `:score.style` shows it"}
+    end,
+    encode = function(sheet: Sheet): string
+      return "# The style of a score: `:help score.style`\n" .. M.text(sheet)
+    end,
+    decode = function(text: string): Sheet, integer
+      local sheet, problems = M.parse(text)
+      if problems[1] then
+        error("line " .. problems[1].line .. ": " .. problems[1].message, 0)
+      end
+      return sheet, 1
+    end,
+  } as contracts.TemplateKind<Sheet>
+)
+
+local empty: Sheet = {score = {}, parts = {}, part = {}}
+--- The name of the user's style that failed last: it is said once.
+local said: string
+
+--- The style that `paw.opt.notation_style` names, empty for none.
+local function user(): Sheet
+  local name = user_style:get()
+  if name == "" then
+    said = nil
+    return empty
+  end
+  local entry = templates.find(M.KIND, name)
+  local ok, sheet = pcall(function(): Sheet return templates.read(entry) as Sheet end)
+  if entry and ok then
+    said = nil
+    return sheet
+  end
+  if said ~= name then
+    said = name
+    paw.notify(
+      entry and "the style `" .. name .. "` does not read: " .. tostring(sheet)
+        or "no style `" .. name .. "`: `:score.style.save " .. name .. "` makes one",
+      "warn"
+    )
+  end
+  return empty
+end
+
+-- The values that win -----------------------------------------------------------------
+
+--- One place that gives values: its name in words, and `sheet`, whether
+--- its options of a sheet of paper count.
+local record Level
+  from: string
+  values: Values
+  sheet: boolean
+end
+
+local paws: Values = {}
+for _, option in ipairs(look.options) do
+  paws[option.key] = option.value
+end
+
+--- The levels that a target reads, the nearest last. The last one is what
+--- the song has at the target itself.
+local function levels(target: Target): {Level}
+  local mine = user()
+  local named = "your style `" .. user_style:get() .. "`"
+  local score = M.own({kind = "score"})
+  local out: {Level} = {{from = "paw", values = paws, sheet = true}}
+  if target.kind == "score" then
+    out[2] = {from = named, values = mine.score, sheet = true}
+    out[3] = {from = "the song", values = score, sheet = true}
+    return out
+  end
+  out[2] = {from = named .. ", for the score", values = mine.score, sheet = false}
+  out[3] = {from = named .. ", for every part", values = mine.parts, sheet = true}
+  if target.kind == "part" then
+    local own = mine.part[api.part_get(target.part).name] or {}
+    out[#out + 1] = {from = named .. ", for this part", values = own, sheet = true}
+  end
+  out[#out + 1] = {from = "the score", values = score, sheet = false}
+  out[#out + 1] = {from = "every part of the song", values = M.own({kind = "parts"}), sheet = true}
+  if target.kind == "part" then
+    out[#out + 1] = {from = "this part", values = M.own(target), sheet = true}
+  end
+  return out
+end
+
+local function gives(level: Level, option: Option): boolean
+  return level.values[option.key] ~= nil and (level.sheet or not option.sheet)
+end
+
+--- The value of each option from the first `count` levels.
+local function resolve(list: {Level}, count: integer): Values
+  local out: Values = {}
+  for i = 1, count do
+    for _, option in ipairs(look.options) do
+      if gives(list[i], option) then
+        out[option.key] = list[i].values[option.key]
+      end
+    end
+  end
+  return out
+end
+
+--- What each option of a target is with nothing of its own there.
+function M.inherited(target: Target): Values
+  local list = levels(target)
+  return resolve(list, #list - 1)
+end
+
+--- What each option of a target is.
+function M.values(target: Target): Values
+  local list = levels(target)
+  return resolve(list, #list)
+end
+
+--- Where the value of an option comes from, in words.
+function M.source(target: Target, option: Option): string
+  local from: string
+  for _, level in ipairs(levels(target)) do
+    if gives(level, option) then
+      from = level.from
+    end
+  end
+  return from
+end
+
+--- Set options of a target: a value that it would have anyway is not kept
+--- there. The caller ends the undo step.
+function M.set(target: Target, values: Values)
+  local without = M.inherited(target)
+  local own = M.own(target)
+  for key, value in pairs(values) do
+    if value == without[key] then
+      own[key] = nil
+    else
+      own[key] = value
+    end
+  end
+  M.put(target, own)
+end
+
+--- A short stamp for each text of values that was seen.
+local stamps: {string: integer} = {}
+local stamped = 0
+
+local function look_of(values: Values): Look
+  local out: Look = {}
+  local stamp: {string} = {}
+  for i, option in ipairs(look.options) do
+    out[option.name] = values[option.key]
+    stamp[i] = tostring(values[option.key])
+  end
+  local text = table.concat(stamp, " ")
+  if not stamps[text] then
+    stamped = stamped + 1
+    stamps[text] = stamped
+  end
+  out.stamp = stamps[text]
+  return out
+end
+
+M.defaults = look_of(paws)
+
+--- The looks made since the last edit, by part (0 for the score), and what
+--- they were made from.
+local made: {integer: Look} = {}
+local made_from: string
+
+--- Forget the looks: a file of a style changed.
+function M.forget()
+  made_from = nil
+end
+
+--- The look of a printed part, or of the score without `part`. Every row
+--- of the engraver reads it, so it is made once after each edit.
+function M.look(part?: integer): Look
+  local from = edit_count("edits") .. ":" .. api.undo_current() .. ":" .. user_style:get()
+  if from ~= made_from then
+    made, made_from = {}, from
+  end
+  local key = part or 0
+  if not made[key] then
+    made[key] = look_of(M.values(part and {kind = "part", part = part} or {kind = "score"}))
+  end
+  return made[key]
+end
+
+return M

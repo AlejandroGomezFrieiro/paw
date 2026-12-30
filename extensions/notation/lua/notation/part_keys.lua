@@ -18,6 +18,7 @@ local api = paw.api
 local view = require("notation")
 local P = require("notation.parts")
 local page = require("notation.page")
+local texts = require("notation.texts")
 local keymap, command = paw.keymap, paw.command
 
 local EPS = 1e-6
@@ -64,6 +65,7 @@ local function shown_part()
   local clip = view:clip() or view.target()
   return clip and clip:get().part
 end
+require("notation.style_buffer").part_here = shown_part
 
 --- An instrument by its name (or the start of it, any case) or its place
 --- in the score.
@@ -347,10 +349,7 @@ end, {
 
 local function safe(text) return (tostring(text):gsub("[^%w%-_]+", "_")) end
 
-local function heading(part)
-  local title, composer = page.heading(view:clip() and view:clip():get().name)
-  return { title = title, composer = composer, part = part }
-end
+local function heading(part) return texts.of(view:clip() and view:clip():get().name, part) end
 
 --- Every part as MusicXML: written as each is played (with what takes it
 --- to concert pitch), the families bracketed.
@@ -440,6 +439,11 @@ key("N", "staff.prev", "The previous part")
 key("o", "part off", "Back to the clip alone")
 key("b", "staff.break", "In the part: a system starts at this bar, or not")
 key("j", "staff.join", "In the part: this bar on the system before, or not")
+key(
+  "y",
+  function() paw.commands.exec(view.parts and view.parts.kind == "part" and "staff.style" or "score.style") end,
+  "The style of the score, or of the part shown, as text"
+)
 key("e", function() keymap.feed(":staff.export ") end, "Export the part or score: a PDF, or MusicXML")
 
 return P

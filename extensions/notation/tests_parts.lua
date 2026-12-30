@@ -169,7 +169,7 @@ test("a part's pages turn where it rests", function()
   local layout = P.part_layout(part.id)
   local st =
     engrave.style({ space = 10, cell = { w = 1, h = 1 }, ink = "#000000", paper = "#ffffff", accent = "#000000" })
-  local geo = page.geometry(10)
+  local geo = page.geometry(layout, 10, nil, 7)
   local eng = page.systems(layout, st, geo, geo.width)
   T.ok(#eng.pages >= 3, "a part of several pages")
   -- Laid out without regard to turns, a page would end mid-phrase.

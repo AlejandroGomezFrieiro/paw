@@ -2,74 +2,83 @@
 -- margins, the title and composer at the head of the first, page numbers
 -- on the others (Dorico's Engrave and Print modes, in a small way). `zp`
 -- shows the score so, `:notation.export score.pdf` (or `.svg`) writes it.
+-- The paper and all sizes come from the style (`notation.style`).
 --
 -- A page's size is kept in staff spaces: an A4 sheet with a staff 7 mm
 -- high (Gould's size for most parts) is 120 spaces wide, so the page
 -- scales with the staff, and on the screen the staff space is the largest
--- whose page fits the width (unless zoomed). The staff is smaller when a
--- system of the score is taller than the page (`P.fitted`).
+-- whose page fits the width (unless zoomed). When a system of the score is
+-- taller than the page, its staves first move together
+-- (`engrave.systems`), and then the staff of the whole score gets smaller
+-- (`P.fitted`): no staff is cut.
 --
 -- The pages are laid out once, in a style of their own (`P.plan`): the
 -- export draws them, and the page view follows them in the pixels and
 -- cells of the screen, so both have the same systems on the same pages.
 local api = paw.api
 local engrave = require("notation.engrave")
-local look = require("notation.look").values
+local style = require("notation.style")
+local texts = require("notation.texts")
 
-local floor, max, min, round = math.floor, math.max, math.min, function(v) return math.floor(v + 0.5) end
+local ceil, floor, max, min, round =
+  math.ceil, math.floor, math.max, math.min, function(v) return math.floor(v + 0.5) end
 
 local P = {}
 
---- Sheets, width and height in millimetres.
-P.SIZES = { a4 = { 210, 297 }, letter = { 215.9, 279.4 }, a3 = { 297, 420 } }
 --- How long edits rest before the page view tries a larger staff again,
 --- in milliseconds.
 P.REST = 400
+--- The steps from one height of the staff to the next that is tried, and
+--- the least height, in millimetres. The least one holds a system of more
+--- than a hundred staves on A4.
+P.STEP, P.LEAST = 0.1, 1
 --- Between pages on the screen, in pixels.
 P.GAP = 16
 
 paw.option.define("notation_paper", "white") -- the page view's paper: "white", or "theme" for the theme's colours
-paw.option.define("notation_sheet", "a4") -- the page view's and the PDF's sheet: "a4", "letter" or "a3"
 
---- The pages' geometry for a staff space `sp` in px (and a cell, for whole
---- cells), with a staff `staff_mm` high on `sheet` (the option's, if not
---- given): `width`, `height`, `margin`, `header` (more room above the
---- first page's music, for the title), `gap`.
-function P.geometry(sp, cell, staff_mm, sheet)
-  staff_mm, sheet = staff_mm or look.staff_size, sheet or paw.opt.notation_sheet
-  local size = P.SIZES[sheet] or P.SIZES.a4
+--- The style of what a layout shows: a printed part has its own.
+local function look_of(layout) return style.look(layout.look_of) end
+P.look_of = look_of
+
+--- The room over the first page's music, in staff spaces: `page-header`, or
+--- what the texts at its head take.
+local function header(look, part)
+  local _, height = texts.block(look, texts.of("title", part))
+  return max(look.page_header, height)
+end
+
+--- The pages' geometry for a layout in a staff space `sp` in px (and a
+--- cell, for whole cells), with a staff `staff_mm` high on the paper of its
+--- style, or on `paper`: `width`, `height`, `margin`, `header` (more room
+--- above the first page's music, for its texts), `gap`.
+function P.geometry(layout, sp, cell, staff_mm, paper)
+  local look = look_of(layout)
+  paper = paper or look.paper
+  local size, head = style.PAPERS[paper], header(look, layout.part_name)
   local px = 4 * sp / staff_mm
   local cw, ch = cell and cell.w or 1, cell and cell.h or 1
-  local function cols(v) return math.ceil(v / cw) * cw end
-  local function rows(v) return math.ceil(v / ch) * ch end
+  local function cols(v) return ceil(v / cw) * cw end
+  local function rows(v) return ceil(v / ch) * ch end
   return {
-    width = cols(size[1] * px),
-    height = rows(size[2] * px),
+    width = cols(size.width * px),
+    height = rows(size.height * px),
     margin = cols(look.page_margin * px),
-    header = rows(look.page_header * sp),
+    header = rows(head * sp),
     gap = rows(P.GAP),
     staff_mm = staff_mm,
-    key = table.concat({ sp, cw, ch, sheet, staff_mm }, ":"),
+    paper = paper,
+    key = table.concat({ sp, cw, ch, paper, staff_mm, head, look.stamp }, ":"),
   }
 end
 
 --- The largest staff space of the zoom's steps whose page fits `width` px.
-function P.space_for(width, staff_mm)
-  local best = engrave.STEPS[1]
+function P.space_for(layout, width)
+  local best, mm = engrave.STEPS[1], P.staff_size(layout)
   for _, s in ipairs(engrave.STEPS) do
-    if P.geometry(s, nil, staff_mm).width + 2 * P.GAP <= width then best = s end
+    if P.geometry(layout, s, nil, mm).width + 2 * P.GAP <= width then best = s end
   end
   return best
-end
-
---- What heads the score: the project's title (its `meta.title`, else its
---- name, else the clip's) and composer (`meta.composer`).
-function P.heading(clip_name)
-  local p = api.project_get()
-  local meta = type(p.meta) == "table" and p.meta or {}
-  local named = p.name and p.name ~= "" and p.name ~= "untitled" and p.name
-  local title = meta.title or named or clip_name or ""
-  return tostring(title), tostring(meta.composer or "")
 end
 
 --- The systems of a layout on pages `geo` across a view `width` px wide,
@@ -94,9 +103,10 @@ function P.systems(layout, st, geo, width, o)
   return eng
 end
 
-local plain
-local function print_style()
-  plain = plain
+--- The style of printed pages for each look, a staff space of ten pixels.
+local printed = setmetatable({}, { __mode = "k" })
+local function print_style(look)
+  printed[look] = printed[look]
     or engrave.style({
       space = 10,
       cell = { w = 1, h = 1 },
@@ -105,61 +115,42 @@ local function print_style()
       accent = "#000000",
       whole_cells = false,
       printed = true,
+      look = look,
     })
-  return plain
+  return printed[look]
 end
 
---- The pages of a layout with a staff `mm` high on `sheet`. When a system
---- is taller than its page and a smaller staff can help, nothing, and how
---- many times the room of the page it takes. `pause` is called between
---- systems.
-local function lay(layout, mm, sheet, cache, pause)
-  local geo = P.geometry(print_style().sp, nil, mm, sheet)
+--- The pages of a layout with a staff `mm` high on `paper` (the style's,
+--- if not given), and nothing when a system is taller than its page with
+--- its staves as close as they go, and how many times the room of the page
+--- it takes. `pause` is called between systems.
+local function lay(layout, mm, paper, cache, pause)
+  local st = print_style(look_of(layout))
+  local geo = P.geometry(layout, st.sp, nil, mm, paper)
   geo.gap = 0
-  local full
+  local full = 0
   local function too_tall(sys, i)
     if pause then pause() end
-    full = sys.height / (geo.height - 2 * geo.margin - (i == 1 and geo.header or 0))
-    return full > 1 and mm > look.smallest_staff_size
+    full = (sys.height + (i == 1 and geo.header or 0)) / (geo.height - 2 * geo.margin)
+    return full > 1 and mm > P.LEAST
   end
-  return P.systems(layout, print_style(), geo, geo.width, { cache = cache, watch = too_tall }), full
+  return P.systems(layout, st, geo, geo.width, { cache = cache, watch = too_tall }), full
 end
+
+--- The height of a staff that a style asks for, in millimetres.
+local function asked_size(look) return look.staff_size == "auto" and style.STANDARD or look.staff_size end
 
 --- The pages of a layout with the largest staff that makes each system fit
---- on its page, one size for the whole score: from `staff_size` down in
---- steps to `smallest_staff_size`, where a system can still be too tall
---- (`P.cut`). `sheet` is the option's, if not given. The size is
---- `geometry.staff_mm` of the result.
-function P.fitted(layout, sheet, pause)
-  local mm, step = look.staff_size, look.staff_size_step
+--- on its page, one size for the whole score, from the size that the style
+--- asks for down in steps of `STEP`. `paper` is the style's, if not given.
+--- The size is `geometry.staff_mm` of the result.
+function P.fitted(layout, paper, pause)
+  local mm = asked_size(look_of(layout))
   while true do
-    local eng, full = lay(layout, mm, sheet, { generation = 0 }, pause)
+    local eng, full = lay(layout, mm, paper, { generation = 0 }, pause)
     if eng then return eng end
-    mm = max(look.smallest_staff_size, min(mm - step, floor(mm / full / step) * step))
+    mm = max(P.LEAST, min(mm - P.STEP, floor(mm / full / P.STEP) * P.STEP))
   end
-end
-
---- The systems of pages that are taller than the room of their page.
-function P.overfull(eng)
-  local geo, out = eng.geometry, {}
-  for _, sys in ipairs(eng.systems) do
-    if sys.y + sys.height > eng.pages[sys.page].y + geo.height - geo.margin + 1 then out[#out + 1] = sys end
-  end
-  return out
-end
-
---- How many staves of a system the end of its page cuts off, the most of
---- any system.
-function P.cut(eng)
-  local most = 0
-  for _, sys in ipairs(eng.systems) do
-    local foot, count = eng.pages[sys.page].y + eng.geometry.height, 0
-    for _, top in ipairs(sys.staff_top) do
-      if top + 4 * eng.s > foot then count = count + 1 end
-    end
-    most = max(most, count)
-  end
-  return most
 end
 
 --- The pages kept: of which `layout` (and its `key`), the result `eng`,
@@ -169,9 +160,9 @@ local kept = {}
 --- Try a larger staff when the edits rest, a system between two keys, and
 --- show the pages again if one fits.
 local function settle_later()
-  local from, sheet, eng = kept.eng, paw.opt.notation_sheet, nil
+  local from, eng = kept.eng, nil
   local work = coroutine.wrap(function()
-    eng = P.fitted(kept.layout, sheet, coroutine.yield)
+    eng = P.fitted(kept.layout, nil, coroutine.yield)
     return true
   end)
   paw.slices("notation.pages", function()
@@ -186,12 +177,23 @@ local function settle_later()
   end, { after = P.REST })
 end
 
+--- What the pages that are kept depend on, besides the music.
+local function pages_key(layout)
+  local look = look_of(layout)
+  return table.concat({
+    look.stamp,
+    header(look, layout.part_name),
+    #layout.staves,
+    table.concat(layout.parts or {}, ","),
+  }, ":")
+end
+
 --- The pages of a layout as they are printed. An edit keeps the size of
 --- the staff, so that only what it changed is engraved again. The staff
 --- gets smaller at once when a system does not fit, and larger when the
 --- edits rest. With `settled`, the staff is the largest that fits now.
 function P.plan(layout, settled)
-  local key = table.concat({ paw.opt.notation_sheet, #layout.staves, table.concat(layout.parts or {}, ",") }, ":")
+  local look, key = look_of(layout), pages_key(layout)
   if kept.layout == layout and kept.key == key and (kept.settled or not settled) then return kept.eng end
   local eng
   if kept.key == key and not settled then
@@ -200,7 +202,7 @@ function P.plan(layout, settled)
     engrave.sweep(cache)
     eng = lay(layout, kept.eng.geometry.staff_mm, nil, cache)
   end
-  local largest = not eng or eng.geometry.staff_mm == look.staff_size
+  local largest = not eng or eng.geometry.staff_mm == asked_size(look)
   eng = eng or P.fitted(layout)
   if settled and kept.layout ~= layout then return eng end
   kept = { layout = layout, key = key, eng = eng, settled = largest }
@@ -212,119 +214,98 @@ end
 --- with.
 function P.staff_size(layout) return P.plan(layout).geometry.staff_mm end
 
---- The page view's words for a staff that is smaller than `staff_size`,
---- and for staves that the page cuts off.
-function P.small_staff(layout)
-  local eng = P.plan(layout)
-  local mm, cut = eng.geometry.staff_mm, P.cut(eng)
-  if mm >= look.staff_size then return "" end
-  return string.format(
-    "  ·  staff %g mm%s",
-    mm,
-    cut > 0 and ", " .. cut .. (cut == 1 and " staff cut" or " staves cut") or ""
-  )
+--- The page view's words for the paper, the height of the staff and the
+--- face of the letters. With `later`, an edit lays no page: the size is the
+--- one before until the edits rest.
+function P.size_text(layout, later)
+  local eng
+  if later and kept.key == pages_key(layout) then
+    eng = kept.eng
+    if kept.layout ~= layout then
+      paw.slices("notation.size", function()
+        if P.plan(layout) ~= eng then api.ui_redraw() end
+        return true
+      end, { after = P.REST })
+    end
+  end
+  local geo = (eng or P.plan(layout)).geometry
+  return string.format("%s, staff %g mm, %s", style.PAPERS[geo.paper].name, geo.staff_mm, look_of(layout).text_face)
 end
 
---- The smallest sheet, taller than the option's, that a layout fits on.
-local function sheet_that_fits(layout)
-  local now, best = P.SIZES[paw.opt.notation_sheet] or P.SIZES.a4, nil
-  for name, size in pairs(P.SIZES) do
-    if size[2] > now[2] and (not best or size[2] < P.SIZES[best][2]) and #P.overfull(P.fitted(layout, name)) == 0 then
+--- The smallest paper, taller than the style's, on which the staff of a
+--- layout is not too small to read.
+local function larger_paper(layout, look)
+  local papers, best = style.PAPERS, nil
+  for name, paper in pairs(papers) do
+    if
+      paper.height > papers[look.paper].height
+      and (not best or paper.height < papers[best].height)
+      and P.fitted(layout, name).geometry.staff_mm >= look.smallest_staff_size
+    then
       best = name
     end
   end
   return best
 end
 
---- What a writer of pages says when the staff is not `staff_size` high, or
---- when a system does not fit on the sheet, and whether it is a warning.
+--- What a writer of pages says when the staff is smaller than the style
+--- asks for, and whether it is a warning: the staff is too small to read.
 local function size_note(layout, eng)
+  local look = look_of(layout)
   local staves, mm = #layout.staves, eng.geometry.staff_mm
-  if #P.overfull(eng) > 0 then
-    local sheet, cut = sheet_that_fits(layout), P.cut(eng)
-    return string.format(
-      "%s: a system of %d staves is taller than the page, with a staff of %g mm too. %s",
-      cut == 1 and "the lowest staff is cut"
-        or cut > 1 and "the lowest " .. cut .. " staves are cut"
-        or "the lowest staves are in the margin",
-      staves,
-      mm,
-      (sheet and "Use larger paper with :set notation_sheet=" .. sheet .. ", or put" or "Put")
-        .. " two players on a staff with :staff.condense, or print the parts with :staff.export parts.pdf all"
-    ),
-      true
-  end
-  if mm < look.staff_size then
-    return string.format("the staff is %g mm high, so that a system of %d staves fits on the page", mm, staves), false
-  end
+  if mm >= asked_size(look) then return nil end
+  local note = string.format("the staff is %g mm high, so that a system of %d staves fits on the page", mm, staves)
+  if mm >= look.smallest_staff_size then return note, false end
+  local paper = larger_paper(layout, look)
+  return note
+    .. ", and it is too small to read. "
+    .. (paper and "Use larger paper with :" .. (layout.look_of and "staff" or "score") .. ".style paper=" .. paper .. ", or put" or "Put")
+    .. " two players on a staff with :staff.condense, or print the parts with :staff.export parts.pdf all",
+    true
 end
 
---- The paper of the pages from `first` to `last` into drawing ops, moved
---- by `dx, dy`: each sheet, the title and composer on the first, the
---- number on the others.
+--- The paper of the pages into drawing ops, moved by `dx, dy`: each sheet,
+--- the texts at the head and the foot of the first, the number on the
+--- others. `opts`: `heading` (`notation.texts`), `shadow`, `only` (one
+--- page) and `heights` (of each page).
 function P.paper(out, eng, dx, dy, opts)
   local st, geo = eng.style, eng.geometry
-  local s = st.sp
-  local title, composer = opts.title or "", opts.composer or ""
+  local s, look, letters, heading = st.sp, st.look, st.letters, opts.heading
+  local room = geo.width - 2 * geo.margin
   for i, page in ipairs(eng.pages) do
     if not opts.only or opts.only == i then
       local x, y = eng.page_x + dx, page.y + dy
       local height = opts.heights and opts.heights[i] or geo.height
+      local places = { left = x + geo.margin, center = x + geo.width / 2, right = x + geo.width - geo.margin }
+      --- A line of text that gets smaller when it is wider than `most`.
+      local function put(text, at, size, how, align, most)
+        local wide = engrave.text_width(text, size, how)
+        out[#out + 1] =
+          engrave.text_op(places[align], at, text, st.ink, size * min(1, most / wide), how, align, most + 1)
+      end
       if opts.shadow then out[#out + 1] = { "r", x + 3, y + 3, geo.width, height, "#00000040", "", 1, 0 } end
       out[#out + 1] = { "r", x, y, geo.width, height, st.paper, "", 1, 0 }
       if i == 1 then
-        out[#out + 1] = {
-          "t",
-          x + geo.width / 2,
-          y + geo.margin,
-          title,
-          st.ink,
-          round(look.title_size * s),
-          1,
-          "center",
-          geo.width - 2 * geo.margin,
-        }
-        if composer ~= "" then
-          out[#out + 1] = {
-            "t",
-            x + geo.width - geo.margin,
-            y + geo.margin + round(4.2 * s),
-            composer,
-            st.ink,
-            round(look.composer_size * s),
-            0,
-            "right",
-            geo.width / 2,
-          }
+        for _, line in ipairs((texts.block(look, heading))) do
+          put(
+            line.text,
+            y + geo.margin + round(line.at * s),
+            round(line.size * s),
+            letters[line.letters:gsub("-", "_")],
+            line.align,
+            line.align == "center" and room or room / 2 - s
+          )
         end
-        -- A part names its instrument at the top left, as parts are printed.
-        if opts.part and opts.part ~= "" then
-          out[#out + 1] = {
-            "t",
-            x + geo.margin,
-            y + geo.margin + round(4.2 * s),
-            opts.part,
-            st.ink,
-            round(look.part_name_size * s),
-            1,
-            "left",
-            geo.width / 2,
-          }
+        if heading.copyright then
+          local size = round(look.copyright_size * s)
+          put(heading.copyright, y + height - round(geo.margin / 2) - size, size, letters.roman, "center", room)
         end
       else
         -- Even pages' numbers at the left, odd ones' at the right.
-        local right = i % 2 == 1
-        out[#out + 1] = {
-          "t",
-          right and x + geo.width - geo.margin or x + geo.margin,
-          y + round(geo.margin / 2),
-          tostring(i),
-          st.ink,
-          round(look.page_number_size * s),
-          0,
-          right and "right" or "left",
-          100,
-        }
+        local size = round(look.page_number_size * s)
+        put(tostring(i), y + round(geo.margin / 2), size, letters.roman, i % 2 == 1 and "right" or "left", room)
+        local name = heading.part or heading.title
+        if name and name ~= "" then put(name, y + round(geo.margin / 2), size, letters.italic, "center", room / 2) end
       end
     end
   end
@@ -347,41 +328,35 @@ function P.music(out, eng, layout, dx, dy, only)
   end
 end
 
---- Write a layout's pages to `path` as "pdf" (every page), "svg" (a file
---- for each page, numbered after the first) or "png" (the first page): on
---- white paper in black, on the sheet `notation_sheet`, as `P.plan` lays
---- them. The last page ends under its last system instead of at the
---- foot of the sheet. `heading`: `title`, `composer`, and `part` (a part's
---- instrument). Returns the files written, the number of pages, and what
---- to tell the user about the size of the staff: `{ text, warn }`, or nil.
+--- Write a layout's pages to `path` as "pdf" (one file) or as "svg" or
+--- "png" (a file for each page, numbered after the first): on white paper
+--- in black, as `P.plan` lays them. A picture of the last page ends under
+--- its last system instead of at the foot of the sheet. `heading` is
+--- `texts.of(...)`. Returns the files written, the number of pages, and
+--- what to tell the user about the size of the staff: `{ text, warn }`, or
+--- nil.
 function P.export(layout, path, format, heading)
   local eng = P.plan(layout, true)
   local geo = eng.geometry
   local pages = {}
   for i, page in ipairs(eng.pages) do
     local height = geo.height
-    if i == #eng.pages and #page.systems > 0 then height = math.min(height, page.at - page.y + geo.margin) end
+    if i == #eng.pages and #page.systems > 0 and format ~= "pdf" then
+      height = min(height, page.at - page.y + geo.margin)
+    end
     local ops = {}
-    P.paper(
-      ops,
-      eng,
-      0,
-      -page.y,
-      { only = i, title = heading.title, composer = heading.composer, part = heading.part, heights = { [i] = height } }
-    )
+    P.paper(ops, eng, 0, -page.y, { only = i, heading = heading, heights = { [i] = height } })
     P.music(ops, eng, layout, 0, -page.y, i)
     pages[i] = { ops = ops, width = geo.width, height = height }
   end
-  local size = P.SIZES[paw.opt.notation_sheet] or P.SIZES.a4
   -- Points to a pixel: the sheet's width in points over its width in pixels.
-  local scale = size[1] / 25.4 * 72 / geo.width
+  local scale = style.PAPERS[geo.paper].width / 25.4 * 72 / geo.width
   local written = {}
   if format == "pdf" then
     api.canvas_export(path, "pdf", pages, scale)
     written[1] = path
   else
     for i, page in ipairs(pages) do
-      if format == "png" and i > 1 then break end
       local file = i == 1 and path or path:gsub("(%.%w+)$", "-" .. i .. "%1")
       api.canvas_export(file, format, { page })
       written[#written + 1] = file
@@ -397,7 +372,7 @@ function P.wrote(what, files, pages, note)
   local text = "wrote "
     .. what
     .. " to "
-    .. table.concat(files, ", ")
+    .. (#files > 3 and files[1] .. " to " .. files[#files]:match("[^/]*$") or table.concat(files, ", "))
     .. ", "
     .. pages
     .. (pages == 1 and " page" or " pages")

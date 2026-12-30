@@ -9,9 +9,9 @@
 -- A file opens as `paw.midifile` opens a MIDI file: a project of its own
 -- with no file (saving asks for a name, never writing over the score), the
 -- song's tempo map from the tempo marks (each mark's `sound tempo`), its
--- time signatures from the bars, a mark at each rehearsal mark, the
--- title and composer in the project's `meta`, and the key that most parts
--- start in. A part keeps its clef, its transposition and its short name. A
+-- time signatures from the bars, a mark at each rehearsal mark, the texts
+-- of its head in the project's `meta` (`notation.texts`), and the key that
+-- most parts start in. A part keeps its clef, its transposition and its short name. A
 -- part on channel 10 or in a percussion clef gets the drum kit; a part's
 -- MIDI program goes in its clip as a program change. What could not be kept
 -- is counted and said.
@@ -20,6 +20,7 @@ local util = paw.util
 local view = require("notation")
 local D = require("notation.doc")
 local mx = require("notation.musicxml")
+local texts = require("notation.texts")
 
 local F = {}
 
@@ -164,9 +165,7 @@ function F.open(path)
   local file = read(path)
   api.project_new()
   api.project_set("name", stem(path))
-  local meta = api.project_get().meta or {}
-  meta.title, meta.composer = file.title, file.composer
-  api.project_set("meta", meta)
+  texts.put(file.texts)
   local key = key_of(file)
   if key then pcall(paw.harmony.set_key, key) end
   put_tempo_map(file, 0)
@@ -280,7 +279,7 @@ function F.parts(clips, for_file)
 end
 
 --- Write the clips as a MusicXML (or .mxl, or LilyPond) file. `opts`:
---- `title`, `composer`. Returns how many parts went in.
+--- the texts of the head (`notation.texts`). Returns how many parts went in.
 function F.export(path, clips, opts)
   opts = opts or {}
   local parts = F.parts(clips, true)
@@ -348,7 +347,7 @@ end, {
 -- its parts in at the cursor (`tempo=yes`: its tempo marks too), `:open`
 -- makes a new project of it, `:export song.musicxml` writes the first
 -- clip of each part. LilyPond is written only.
-local function heading() return require("notation.page").heading(paw.project.get().name or "score") end
+local function heading() return texts.of("score") end
 
 paw.formats.register({
   name = "musicxml",
@@ -362,8 +361,7 @@ paw.formats.register({
     return "opened " .. F.said(path, F.open(path)) .. " (`:w` asks where to save it)"
   end,
   export = function(path)
-    local title, composer = heading()
-    local n = F.export(path, F.all_clips(), { title = title, composer = composer })
+    local n = F.export(path, F.all_clips(), heading())
     return string.format("wrote %d part%s to %s", n, n == 1 and "" or "s", path)
   end,
 })
@@ -373,8 +371,7 @@ paw.formats.register({
   desc = "LilyPond scores",
   extensions = { "ly" },
   export = function(path)
-    local title, composer = heading()
-    local n = F.export(path, F.all_clips(), { title = title, composer = composer })
+    local n = F.export(path, F.all_clips(), heading())
     return string.format("wrote %d part%s to %s", n, n == 1 and "" or "s", path)
   end,
 })

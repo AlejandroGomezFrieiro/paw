@@ -620,7 +620,9 @@ The limits page lists what paw does not do, and the known limits of what it does
     `:open` and `:import` do.
   - A score read from a file goes out again as the transcription of the
     clip.
-  - MusicXML carries no multi-measure rests or cues.
+  - MusicXML carries no multi-measure rests or cues, and of the style of a
+    score only the paper and the staff size, which paw writes and does not
+    read.
   - LilyPond output writes chord symbols as text, not `ChordNames`.
 - The grammar for music in notation:
   - `!` does not run a snippet (snippets expand in the piano roll). It does

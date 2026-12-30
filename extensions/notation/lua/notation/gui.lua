@@ -22,6 +22,7 @@ local util = paw.util
 local model = require("notation.model")
 local engrave = require("notation.engrave")
 local page = require("notation.page")
+local texts = require("notation.texts")
 local view = require("notation")
 
 local c = paw.canvas.palette
@@ -66,7 +67,7 @@ local function alpha(colour, a) return colour .. string.format("%02x", floor(a *
 --- a window; in the page view, the largest whose page fits the width.
 local function space_for(ctx, layout)
   if view.space then return view.space end
-  if view.page then return page.space_for(ctx.width or 800, page.staff_size(layout)) end
+  if view.page then return page.space_for(layout, ctx.width or 800) end
   if not ctx.surface then return 12 end
   local want, best = (ctx.cell and ctx.cell.h or 27) / 3, engrave.STEPS[1]
   for _, s in ipairs(engrave.STEPS) do
@@ -97,12 +98,15 @@ local function style_for(ctx, layout)
     accent = c.select,
     whole_cells = ctx.surface and true or false,
     printed = view.page,
+    look = page.look_of(layout),
   }
   if view.page and paw.opt.notation_paper == "white" then
     o.ink, o.paper = "#000000", "#ffffff"
   end
-  local key =
-    table.concat({ o.space, cell.w, cell.h, o.ink, o.paper, tostring(o.whole_cells), tostring(o.printed) }, ":")
+  local key = table.concat(
+    { o.space, cell.w, cell.h, o.ink, o.paper, tostring(o.whole_cells), tostring(o.printed), o.look.stamp },
+    ":"
+  )
   styles[key] = styles[key] or engrave.style(o)
   gui.last_space = o.space
   return styles[key]
@@ -111,7 +115,7 @@ end
 --- The systems of a layout for a style and width, kept until either
 --- changes: wrapped, in the galley, or on pages.
 function view:engrave(layout, width, st, top)
-  local geo = view.page and page.geometry(st.sp, st.whole and st.cell, page.staff_size(layout))
+  local geo = view.page and page.geometry(layout, st.sp, st.whole and st.cell, page.staff_size(layout))
   -- The layout is compared as a table, not by its address in a string: once
   -- the layout is collected, a new one can have the same address.
   local key = table.concat({ st.key, width, tostring(view.galley), view.spread, top or 0, geo and geo.key or "" }, ":")
@@ -182,8 +186,8 @@ local function page_ink(g, eng, layout, area)
   local dy = area.top - gui.scroll
   if eng.pages then
     local clip = view:clip()
-    local title, composer = page.heading(clip and clip:get().name)
-    page.paper(out, eng, 0, dy, { shadow = true, title = title, composer = composer, part = layout.part_name })
+    local heading = texts.of(clip and clip:get().name, layout.part_name)
+    page.paper(out, eng, 0, dy, { shadow = true, heading = heading })
   end
   for _, sys in ipairs(eng.systems) do
     if sys.y + sys.height + dy > area.top and sys.y + dy < area.bottom then
@@ -903,7 +907,7 @@ function view:paint(g, ctx)
       .. (view.raw_view() and "  ·  raw" or "")
       .. (view.galley and "  ·  galley" or "")
       .. (view.page and (view.parts and view.parts.check and "  ·  pages, to check" or "  ·  pages") or "")
-      .. (view.page and page.small_staff(layout) or "")
+      .. (view.page and "  ·  " .. page.size_text(layout) or "")
     local iy = h - INFO
     g:rect(0, iy, w, INFO, { fill = c.control })
     g:text(12, iy + 6, self:status_text(), { color = c.text_2, width = w - 260 })
