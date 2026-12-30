@@ -507,6 +507,15 @@ function view.notes_of(c)
   return hit and hit.notes or api.clip_notes(c.id)
 end
 
+--- How many beats after its written place (less than 0: before it) each note
+--- of a clip plays that is far from it, by the note's place, as the page
+--- drawn last read them.
+function view.far_of(clip_id)
+  local hit = derived[clip_id]
+  local tr = hit and hit.score._transcribed
+  return tr and tr.far or {}
+end
+
 --- What the part keeps for notation (its clef, its tablature).
 function view.part_meta(part_id)
   local ok, t = pcall(api.part_get, part_id)
@@ -775,6 +784,7 @@ function view:describe()
   return {
     { text = "Note  " .. model.name(written), style = "Title" },
     "  written " .. table.concat(how, ", "),
+    "  " .. self:describe_lateness(note, written),
     string.format(
       "  played at %s, %g beats long, velocity %d (MIDI note %d, n%s)",
       paw.time.format(c.start + note.start),
@@ -786,6 +796,29 @@ function view:describe()
     "",
     unpack(bar),
   }
+end
+
+--- How far a note plays from where it is written, for `K`: in time and in
+--- beats, and the keys that bring the two together.
+function view:describe_lateness(note, written)
+  local c = self:clip():get()
+  local late = 0
+  local function look(list, start)
+    for _, n in ipairs(list or {}) do
+      if n.index == written.index then late = note.start - start end
+    end
+  end
+  for _, ev in ipairs((view.score_of(c)._transcribed or {}).events or {}) do
+    look(ev.notes, ev.start)
+  end
+  if math.abs(late) < 5e-4 then return "plays where it is written" end
+  return string.format(
+    "plays %.0f ms (%.2f beat) %s its written place, %s: `=` plays it there, `g=` writes it as it plays",
+    math.abs(paw.time.seconds(late, c.start + note.start - late)) * 1000,
+    math.abs(late),
+    late > 0 and "after" or "before",
+    paw.time.format(c.start + note.start - late)
+  )
 end
 
 --- The signs over the cursor's bar in full, for `K`: the page can cut them.
@@ -1588,11 +1621,18 @@ end
 function view:quantize(from, to, low, high)
   local clip = self:editable()
   if not clip then return 0 end
+  midi.settle(clip.id, view.score_of(clip:get()))
   local set = {}
   for _, x in ipairs(written_in(clip, from, to, low, high)) do
-    local length = math.max(1 / 64, x.w.len / D.Q * (midi.gate(x.w.ev.art) or 1))
+    local gate = midi.gate(x.w.ev.art)
+    local length = math.max(1 / 64, x.w.len / D.Q * (gate or 1))
     if math.abs(x.note.start - x.at) > EPS or math.abs(x.note.length - length) > EPS then
-      set[#set + 1] = { index = x.index, start = math.max(0, x.at), length = length }
+      set[#set + 1] = {
+        index = x.index,
+        start = math.max(0, x.at),
+        length = length,
+        meta = midi.as_written(x.note, gate and length),
+      }
     end
   end
   if #set > 0 then api.clip_notes_edit(clip.id, { set = set, remove = {}, add = {} }) end
@@ -1600,28 +1640,28 @@ function view:quantize(from, to, low, high)
   return #set
 end
 
---- Make the notes written from `from` to `to` (clip beats), `low` to `high`
---- (pitches), all optional, play as the marks along the clip say: the
---- dynamic's loudness, the hairpin's ramp, an accent's push, a staccato's
---- length. For MIDI that has drifted from them (the piano roll was used
---- since). A MIDI edit, one undo step. Returns how many notes changed.
-function view:apply_marks(from, to, low, high)
-  local clip = self:editable()
+--- Change the notes written from `from` to `to` (clip beats), `low` to `high`
+--- (pitches), all optional, as `fn(res, list)` says (`midi.marked`,
+--- `midi.evened`). A MIDI edit, one undo step. Returns how many changed.
+local function by_marks(fn, from, to, low, high)
+  local clip = view:editable()
   if not clip then return 0 end
   local list, sc = written_in(clip, from, to, low, high)
-  local res = midi.resolve(sc)
-  local set = {}
-  for _, x in ipairs(list) do
-    local change = midi.marked(res, x.w, x.note)
-    if change then
-      change.index = x.index
-      set[#set + 1] = change
-    end
-  end
+  local set = fn(midi.resolve(sc), list)
   if #set > 0 then api.clip_notes_edit(clip.id, { set = set, remove = {}, add = {} }) end
   paw.ui.poke()
   return #set
 end
+
+--- Make the notes play as the marks along the clip say: each phrase at the
+--- level of its dynamic, with its differences, the hairpin's ramp, a
+--- staccato's length. For MIDI that has drifted from them (the piano roll was
+--- used since). The notes are chosen as for `quantize`.
+function view:apply_marks(from, to, low, high) return by_marks(midi.marked, from, to, low, high) end
+
+--- Make the notes equal: each as loud as its marks say, with no difference of
+--- its own. The notes are chosen as for `quantize`.
+function view:even(from, to, low, high) return by_marks(midi.evened, from, to, low, high) end
 
 --- Write again from the playing: forget what notation decided about the
 --- notes written from `from` to `to` (clip beats; all of them without):

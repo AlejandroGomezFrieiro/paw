@@ -224,6 +224,7 @@ local DYNAMIC_ITEMS = {
   { "f>p", "f, diminuendo to p over the selection" },
   { "niente<", "crescendo from nothing" },
   { ">niente", "diminuendo to nothing" },
+  { "even", "the notes as loud as each other, at the dynamic" },
   { "off", "take the dynamic here away" },
 }
 
@@ -490,7 +491,7 @@ P.define({
   command = "notation.apply-marks",
   prompt = "apply marks ",
   label = "Apply the marks to the notes",
-  hint = "<CR>: the notes play as the dynamics and articulations say",
+  hint = "<CR>: each phrase at its dynamic, with its accents; staccato and tenuto as long as they say",
   empty = true,
   at_once = true,
 })

@@ -121,6 +121,19 @@ local function ledgers(buf, G, R, x, pos, style)
   end
 end
 
+--- How late a chord of the clip `id` (or its own) plays when a note of it is
+--- far from its written place, or nil.
+local function lateness(ev, id)
+  local far = view.far_of(ev.clip or id)
+  if not next(far) then return nil end
+  local most
+  for _, n in ipairs(ev.notes) do
+    local late = not n.tied and n.index and far[n.index]
+    if late and math.abs(late) > math.abs(most or 0) then most = late end
+  end
+  return most
+end
+
 --- An arc from column `x0` to `x1` on row `y` (ties and slurs); `open`
 --- when it goes on into the next system.
 local function arc(buf, set, x0, x1, y, style, open)
@@ -1019,14 +1032,16 @@ function view:render(buf, ctx)
               local up = (ev.stem or 1) > 0
               local p = up and ev.notes[1].pos - 2 or ev.notes[#ev.notes].pos + 2
               local art = ev.art or {}
+              local late = lateness(ev, c.id)
               for _, mark in ipairs({
+                { late, late and (late > 0 and G.late or G.early), faint_ink },
                 { ev.staccato or art.staccato, G.staccato },
                 { art.tenuto, G.tenuto },
                 { art.accent, ">" },
                 { art.marcato, "^" },
               }) do
                 if mark[1] then
-                  buf:text(ex, up and R.below(p) or R.above(p), mark[2], note_style)
+                  buf:text(ex, up and R.below(p) or R.above(p), mark[2], mark[3] or note_style)
                   p = p + (up and -step or step)
                 end
               end

@@ -37,6 +37,7 @@ local record M
   ghost: function(c: types.Clip, n: types.Note, made: boolean): string
   copy: function(stack: Stack): Stack
   find: function(stack: Stack, kind: string): types.Modifier, integer
+  render: function(id: integer, count?: integer): types.Rendered
 end
 
 return M

@@ -31,6 +31,7 @@ local type CommandArg = contracts.CommandArg
 local type Candidates = {string | contracts.CompleteCandidate}
 local api = paw.api
 local songmaster = require("paw.songmaster")
+local written = require("paw.written")
 local util = paw.util
 local command, map = paw.command, paw.keymap.set
 local cursor, transport = paw.cursor, paw.transport
@@ -1809,7 +1810,14 @@ local function shift_notes(clip: Target, region: Region, steps: integer, only: O
     by = math.max(by, -paw.timegrid.tick(first))
   end
   edit.roll.each(
-    clip, region, function(n: Note) n.start = paw.timegrid.beat(math.max(0, paw.timegrid.tick(n.start) + by)) end, only
+    clip,
+    region,
+    function(n: Note)
+      local start = paw.timegrid.beat(math.max(0, paw.timegrid.tick(n.start) + by))
+      n.meta = written.goes(n, paw.timegrid.beat(by), start)
+      n.start = start
+    end,
+    only
   )
   if region.kind ~= "line" and on_primary(ctx) then
     roll:set_tick(roll.tick + by)
@@ -1849,7 +1857,9 @@ pop(
         if finish <= start then
           finish = paw.motion.edge(start, 1, 1, g)
         end
-        n.start, n.length = paw.timegrid.beat(start - base), paw.timegrid.beat(finish - start)
+        local to, length = paw.timegrid.beat(start - base), paw.timegrid.beat(finish - start)
+        n.meta = written.plays(n, to, length)
+        n.start, n.length = to, length
       end,
       only
     )
@@ -2089,7 +2099,13 @@ local function resize(dir: integer): function(KeyContext)
     if to <= start then
       return paw.notify("the note is as short as the grid lets it be", "warn")
     end
-    roll:change(function(n: Note) n.length = paw.timegrid.beat(to - start) end)
+    roll:change(
+      function(n: Note)
+        local length = paw.timegrid.beat(to - start)
+        n.meta = written.ends(n, paw.timegrid.beat(to - roll:origin()), length)
+        n.length = length
+      end
+    )
   end
 end
 pmap("<A-l>", resize(1), "Lengthen the note to the next grid line")
@@ -2108,7 +2124,9 @@ local function move_note(dir: integer): function(KeyContext)
     local moved = roll:change(
       function(n: Note)
         by = math.max(by, -paw.timegrid.tick(n.start))
-        n.start = paw.timegrid.beat(paw.timegrid.tick(n.start) + by)
+        local to = paw.timegrid.beat(paw.timegrid.tick(n.start) + by)
+        n.meta = written.goes(n, paw.timegrid.beat(by), to)
+        n.start = to
       end
     )
     if moved then
@@ -2445,7 +2463,9 @@ local function resize_region(dir: integer): RollOp
         local finish = origin + paw.timegrid.tick(offset + n.start + n.length)
         local to = paw.motion.edge(finish, dir, ctx.count or 1, g)
         if to > start then
-          n.length = paw.timegrid.beat(to - start)
+          local length = paw.timegrid.beat(to - start)
+          n.meta = written.ends(n, paw.timegrid.beat(to - origin) - offset, length)
+          n.length = length
         end
       end,
       only

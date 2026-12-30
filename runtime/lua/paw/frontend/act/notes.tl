@@ -8,6 +8,7 @@ local options = require("paw.options")
 local selection = require("paw.selection")
 local util = require("paw.util")
 local transform = require("paw.notes")
+local written = require("paw.written")
 local type types = require("paw.types")
 local type objects = require("paw.objects")
 local type contracts = require("paw.contracts")
@@ -422,12 +423,12 @@ local function grabbed_portions(clip: integer, map: {integer: {integer}}): {Port
 end
 
 --- A note with its fields laid over: a copy.
-local function note_with(n: types.Note, start: number, pitch: integer): objects.NoteInput
+local function note_with(n: types.Note, start: number, pitch: integer, meta: types.Meta): objects.NoteInput
   local out: objects.NoteInput = {}
   for k, v in pairs(n as {string: Value}) do
     (out as {string: Value})[k] = v
   end
-  out.start, out.pitch = start, pitch
+  out.start, out.pitch, out.meta = start, pitch, meta
   return out
 end
 
@@ -452,7 +453,9 @@ function A.drag_notes(
     return
   end
   local portions = grabbed_portions(clip, grabbed(clip, index))
+  local plays = free or not opt.snap
   local by = snap_note(held.start + dbeat, free) - held.start
+  local late = held.start - written.place(held)
   local up = math.floor((dpitch or 0) + 0.5)
   -- Nothing leaves its clip or the keyboard.
   for _, portion in ipairs(portions) do
@@ -488,10 +491,11 @@ function A.drag_notes(
       local n = portion.notes[place]
       local moved: Wanted = {start = n.start + by, pitch = moved_pitch(n.pitch)}
       wanted[#wanted + 1] = moved
+      local meta = plays and written.plays(n, moved.start) or written.goes(n, by + late, moved.start)
       if copy then
-        add[#add + 1] = note_with(n, moved.start, moved.pitch)
+        add[#add + 1] = note_with(n, moved.start, moved.pitch, meta)
       else
-        set[#set + 1] = {index = place, start = moved.start, pitch = moved.pitch}
+        set[#set + 1] = {index = place, start = moved.start, pitch = moved.pitch, meta = meta}
       end
     end
     portion.clip:edit_notes({set = set, add = add})
@@ -518,7 +522,9 @@ function A.stretch_notes(clip: integer, index: integer, dstart?: number, dlength
     return
   end
   local portions = grabbed_portions(clip, grabbed(clip, index))
-  local least = (free or not opt.snap) and 1 / 64 or grid()
+  local plays = free or not opt.snap
+  local least = plays and 1 / 64 or grid()
+  local late = held.start - written.place(held)
   -- The grabbed note's end lands on the grid; the others change by as much.
   if dstart and dstart ~= 0 then
     dstart = snap_note(held.start + dstart, free) - held.start
@@ -540,7 +546,15 @@ function A.stretch_notes(clip: integer, index: integer, dstart?: number, dlength
       local start = util.clamp(n.start + dstart, 0, stop - least)
       local length = math.max(least, math.min(stop + dlength, portion.length) - start)
       wanted[#wanted + 1] = {start = start, pitch = n.pitch}
-      set[#set + 1] = {index = place, start = start, length = length}
+      local meta: types.Meta
+      if plays then
+        meta = written.plays(n, start, length)
+      else
+        meta = dstart ~= 0 and written.goes(n, start - n.start + late, start) or n.meta
+        local finish = dlength ~= 0 and start + length or written.finish(n)
+        meta = written.ends({start = start, length = n.length, meta = meta}, finish, length)
+      end
+      set[#set + 1] = {index = place, start = start, length = length, meta = meta}
     end
     portion.clip:edit_notes({set = set})
     after[portion.id] = wanted
@@ -583,7 +597,9 @@ function A.move_note(clip: integer, index: integer, start: number, pitch: intege
   pitch = util.clamp(pitch, 0, 127) as integer
   local c = played(clip)
   local before = c:note(index)
-  local at = c:set_note(index, {start = note_snap(start, grid()), pitch = pitch})
+  local to = note_snap(start, grid())
+  local meta = before and written.goes(before, to - written.place(before), to)
+  local at = c:set_note(index, {start = to, pitch = pitch, meta = meta})
   if before and before.pitch ~= pitch then
     c:part():play_note(pitch, before.velocity, 120)
   end
@@ -591,7 +607,10 @@ function A.move_note(clip: integer, index: integer, start: number, pitch: intege
 end
 
 function A.resize_note(clip: integer, index: integer, length: number)
-  paw.clip(clip):set_note(index, {length = math.max(grid(), note_snap(length, grid()))})
+  local c = paw.clip(clip)
+  local note = c:note(index)
+  length = math.max(grid(), note_snap(length, grid()))
+  c:set_note(index, {length = length, meta = note and written.ends(note, note.start + length, length)})
 end
 
 --- How hard a note is played; with the note among the chosen, all of them.
@@ -772,7 +791,9 @@ function A.quantize_notes(clip: integer, strength?: number): integer
     )
     for i, place in ipairs(places) do
       local n = moved[i]
-      set[i] = {index = place, start = n.start, length = n.length}
+      set[i] = {
+        index = place, start = n.start, length = n.length, meta = written.plays(notes[place], n.start, n.length)
+      }
       wanted[i] = {start = n.start, pitch = n.pitch}
     end
     if #set > 0 then

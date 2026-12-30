@@ -95,17 +95,19 @@ test("midi: a played note that is respelled keeps its rhythm", function()
   eq(played(clip), "C4@0.012+0.9 C#4@1.0313+0.93 E4@1.985+0.95 F4@3.013+0.9", "and played as before")
 end)
 
-test("midi: a note keeps the place notation wrote it at, until part of a beat moves it", function()
+test("midi: a note keeps the place notation wrote it at, until a move by a beat or to a sixteenth", function()
   local view, clip = song(nil, 8)
   keys("i=32c=4d<Esc>")
   eq(written(view), "t C4 s.~ D4 e~ D4 t D4 tr sr er hr | R", "written across the beats")
+  local start = clip:notes()[2].start
   for _, row in ipairs({
+    { 0.2, "t C4 s.~ D4 e~ D4 t D4 tr sr er hr | R" },
+    { 0.9, "t C4 s.~ D4 e~ D4 t D4 tr sr er hr | R" },
     { 1, "t C4 tr sr er tr s.~ D4 e~ D4 t D4 tr sr er qr | R" },
-    { 0.03125, "t C4 tr sr er sr e.~ D4 s D4 e.r qr | R" },
-    { 0.02, "t C4 tr sr er sr e.~ D4 s D4 e.r qr | R" },
+    { 1.125, "t C4 tr sr er sr e.~ D4 s D4 e.r qr | R" },
+    { 1.6, "t C4 tr sr er er tr s.~ D4 e~ D4 t D4 s.r qr | R" },
   }) do
-    local start = clip:notes()[2].start + row[1]
-    api.clip_notes_edit(clip.id, { set = { { index = 2, start = start } }, remove = {}, add = {} })
+    api.clip_notes_edit(clip.id, { set = { { index = 2, start = start + row[1] } }, remove = {}, add = {} })
     paw.flush()
     eq(written(view), row[2], "moved by " .. row[1])
   end
@@ -617,10 +619,10 @@ test(
       "a dynamic: the velocities of the notes it reaches, no others"
     )
     eq(clip:notes()[#clip:notes()].velocity, 96, "f")
-    -- The roll changes one of them; taking the f away leaves that one.
+    -- The roll makes one of them 16 softer; it stays so without the f.
     local a4 = id_at(clip, "A4", 5)
     for i, n in ipairs(clip:notes()) do
-      if n.id == a4 then clip:set_note(i, { velocity = 33 }) end
+      if n.id == a4 then clip:set_note(i, { velocity = 80 }) end
     end
     api.undo_checkpoint()
     before = snapshot(clip)
@@ -631,7 +633,7 @@ test(
     for _, n in ipairs(clip:notes()) do
       v[n.id] = n.velocity
     end
-    eq(v[a4], 33, "the velocity the roll gave after the f is kept")
+    eq(v[a4], 36, "the difference that the roll gave after the f is kept")
     eq(v[id_at(clip, "B#4", 6)] or v[id_at(clip, "C5", 6)], 52, "the others are as before the f: the p again")
     eq(v[id_at(clip, "F4", 7)], 100, "and the copy's own 100")
     eq(v[id_at(clip, "G5", 6)], paw.opt.velocity, "and the drawn note's")
@@ -725,7 +727,7 @@ test(
 -- Marks write MIDI -------------------------------------------------------------------------------
 
 test(
-  "midi: marks write MIDI when they are written; the roll's edits after are kept; taking one away puts back only untouched notes",
+  "midi: marks write MIDI when they are written; the roll's edits after are kept; taking one away takes off what it added",
   function()
     local view, clip = song(nil, 8)
     keys("icdefgabc<Esc>")
@@ -776,14 +778,13 @@ test(
     eq(played(clip):match("D4@1%+[%d.]+"), "D4@1+0.75", "taking the staccato away leaves the roll's length")
     keys("g>")
     eq(clip:notes()[2].velocity, 52, "and the accent's 20 come off a velocity still as the accent left it")
-    -- The roll's own velocity is not overwritten by taking a mark away.
     view:set(37, 2)
     keys("g>")
     clip:set_note(3, { velocity = 40 })
     api.undo_checkpoint()
     view:set(37, 2)
     keys("g>")
-    eq(clip:notes()[3].velocity, 40, "an accent taken away from a note the roll changed since leaves it")
+    eq(clip:notes()[3].velocity, 20, "an accent taken away from a note that the roll changed takes its 20 off")
   end
 )
 

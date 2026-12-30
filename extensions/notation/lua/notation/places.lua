@@ -1,37 +1,51 @@
 --- Where the notes that notation or a file wrote stand on the page. Such a
---- note keeps its place in `meta.notation.at`, in beats of the clip of that
---- time. What happens to the notes later tells how they are read:
+--- note keeps its written place in `meta.notation.at`, in beats of the clip of
+--- that time, and in `from` the start that it had there when that is another
+--- one: how late it is played. What a command did with the note since then is
+--- in `by` (it moved the note so far on the page) and in `from` and `held` (it
+--- changed how the note plays). `paw.written` keeps these three. What is left,
+--- the start less `from`, tells the rest:
 ---
 --- - Notes that go on together (the clip is split or trimmed, or a stretch is
----   moved, pasted or made longer) share one shift. They keep their rhythm,
----   from the nearest place that a written note can have.
+---   pasted or made longer) share one shift. They keep their rhythm, from the
+---   nearest place that a written note can have.
 --- - A shift that is on no grid, less than an eighth of a beat from where the
 ---   notes were (in the clip or in the song) or from a move by half beats, is
 ---   how they are played: a nudge by hand, a groove. It does not show.
---- - A note that goes alone to the grid of 32nds is written there, and one
----   that goes less than an eighth of a beat off it stays where it was.
---- - Any other note was played, and has no place.
+--- - A note that goes alone by whole quarter beats, or to a 16th of the bar an
+---   eighth of a beat away or more, was moved there.
+--- - A note that goes alone by any other amount stays where it was written, up
+---   to a beat or half of its written length away. A note that is played
+---   farther away goes on by half beats.
 ---
 --- It keeps its written length too, in `len` (and in `sounding`, how long
---- notation made it when that is not the same). A note that is played a
---- little shorter or longer is still that value. One that is made another
---- written value is that one, and any other length was played.
+--- notation made it when that is not the same, and in `held`, how long it
+--- plays at that length). A note that is played a little shorter or longer is
+--- still that value. One that is made another written value is that one, and
+--- any other length was played.
 ---
 ---   local r = places.read(notes, tuplets, bars)
 ---   r.notes[i]    -- { place, place_end, written, tuplet } of note i
 ---   r.tuplets     -- the tuplets that the notes are in now
 ---   r.settled     -- by note, what its `meta.notation` keeps from now on
----                 -- (`at`, and with it `len` and `sounding`); nil when no
----                 -- note went anywhere or was made another value
+---                 -- (`M.KEPT`); nil when no note went anywhere or was made
+---                 -- another value
+---   r.far         -- how late each note plays that is far from its place
 local M = {}
 
 local floor, abs = math.floor, math.abs
+
+--- The fields of `meta.notation` that keep where and how long a note is
+--- written.
+M.KEPT = { "at", "from", "by", "len", "sounding", "held" }
 
 --- The parts of a beat that a written place is on: 128th notes; and those
 --- that one note can be moved by.
 local WRITTEN, MOVED = 32, 8
 --- How far from its place a written note may be played, in beats.
 local NUDGE = 1 / 8
+--- How far from its place a note may be played before it was moved, in beats.
+local FAR = 1
 --- How many times its written length a note may be played long, and still be
 --- the same value: with a length of its own, and with one of a written value,
 --- which is a value itself from there on. A note that starts where it is
@@ -40,8 +54,12 @@ local PLAYED, HELD = { 2 / 3, 3 / 2 }, { 0.79, 1.13 }
 --- How far from its place a written note may start, in beats: a saved clip
 --- keeps whole ticks, and a tuplet of 11 or 13 has none of them.
 local SLACK = 1e-3
+--- How far apart two times are that a clip can tell.
+local EPS = 1e-6
 --- How far apart two shifts may be that are one, for the same reason.
 local SAME = 1e-4
+--- A tick and a little: a note is on a line only when a hand put it there.
+local TICK = 2e-5
 
 --- How far `x` is from the grid of `1 / parts` of a beat.
 local function off_grid(x, parts) return x - floor(x * parts + 0.5) / parts end
@@ -90,24 +108,28 @@ local function by_start(a, b)
   return a.at < b.at
 end
 
---- The notes that have a place, in time: `{ i, note, own, at, s }`.
+--- The notes that have a place, in time: `{ i, note, own, at, from, by, s }`.
 local function written_notes(notes)
   local out = {}
   for i, n in ipairs(notes) do
     local own = n.meta and type(n.meta.notation) == "table" and n.meta.notation
     local at = own and not own.grace and tonumber(own.at)
-    if at then out[#out + 1] = { i = i, note = n, own = own, at = at, s = n.start } end
+    if at then
+      local x = { i = i, note = n, own = own, at = at, s = n.start }
+      x.from, x.by = tonumber(own.from) or at, tonumber(own.by) or 0
+      out[#out + 1] = x
+    end
   end
   table.sort(out, by_start)
   return out
 end
 
---- How many times longer most of the notes are apart than they were written:
+--- How many times longer most of the notes are apart than they played before:
 --- 1, or a ratio of small numbers that a stretch of them gave.
 local function scale_of(list)
   local slopes = {}
   for i = 2, #list do
-    local apart = list[i].at - list[i - 1].at
+    local apart = list[i].from - list[i - 1].from
     if abs(apart) > SLACK then slopes[#slopes + 1] = (list[i].s - list[i - 1].s) / apart end
   end
   if #slopes < 2 then return 1 end
@@ -118,7 +140,7 @@ local function scale_of(list)
     if scale > 0 and abs(middle - scale) < 2e-3 * scale then
       local like = 0
       for i = 2, #list do
-        local apart, now = list[i].at - list[i - 1].at, list[i].s - list[i - 1].s
+        local apart, now = list[i].from - list[i - 1].from, list[i].s - list[i - 1].s
         if abs(apart) > SLACK and abs(now - scale * apart) < SAME then like = like + 1 end
       end
       return 2 * like > #slopes and scale or 1
@@ -142,7 +164,7 @@ local function group(list, scale)
     return g
   end
   for _, x in ipairs(list) do
-    x.group = group_of(x.s - scale * x.at)
+    x.group = group_of(x.s - scale * x.from)
   end
   local last
   for i, x in ipairs(list) do
@@ -194,18 +216,58 @@ local function nudge_of(shift, line, bars_at)
   end
 end
 
+--- Split the groups by how far a command moved their notes on the page (`by`),
+--- each with the shift of its written places.
+local function by_move(groups, scale)
+  local out = {}
+  for _, g in ipairs(groups) do
+    local parts = {}
+    for _, x in ipairs(g.notes) do
+      local key = floor(x.by / SAME + 0.5)
+      local part = parts[key]
+      if not part then
+        part = { shift = g.shift + scale * x.by, played = g.shift, by = scale * x.by, notes = {} }
+        parts[key], out[#out + 1] = part, part
+      end
+      table.insert(part.notes, x)
+      x.group = part
+    end
+  end
+  return out
+end
+
+--- The one shift that notes which all went their own way are near: the clip
+--- was cut after they were nudged. Zero when most of them are not near one.
+local function shared(list, scale, phase)
+  if #list < 3 then return 0 end
+  local shifts = {}
+  for i, x in ipairs(list) do
+    shifts[i] = x.s - scale * x.from
+  end
+  table.sort(shifts)
+  local middle = shifts[floor((#shifts + 1) / 2)]
+  if abs(middle) < NUDGE then return 0 end
+  local near = 0
+  for _, shift in ipairs(shifts) do
+    if abs(shift - middle) < NUDGE then near = near + 1 end
+  end
+  return 2 * near > #list and middle - off_grid(middle - phase, MOVED) or 0
+end
+
 --- Where a group of notes goes so that each has a written place. Its `shift`
 --- stays when the grid of 64ths or that of `sixths` has the notes. If not,
 --- it is without its nudge, or goes to the nearest 32nd. A tuplet starts on
 --- the grid of 32nds. The bars start at `bars_at` in the clip. When less
 --- than half of the `count` written notes have the shift, and it is small,
---- it is a nudge on any grid: played notes agree by chance now and then.
+--- it is a nudge on any grid: played notes agree by chance now and then. Of
+--- notes that a command moved, only the rest of the shift can be a nudge.
 local function settle(g, scale, bars_at, starts, count)
   -- Notes made longer or shorter by thirds are on both grids.
   g.sixths = scale ~= 1 and 24 or nil
   local phase = off_grid(bars_at, MOVED)
   local line = scale * line_of(g.notes, starts)
-  if 2 * #g.notes <= count and abs(g.shift - phase + line) < NUDGE then
+  if g.by ~= 0 then g.shift = g.shift - (nudge_of(g.played, line, bars_at) or 0) end
+  if g.by == 0 and 2 * #g.notes <= count and abs(g.shift - phase + line) < NUDGE then
     g.shift = phase - line
     return
   end
@@ -220,7 +282,7 @@ local function settle(g, scale, bars_at, starts, count)
   if on_sixths then
     g.sixths = 6
   else
-    g.shift = g.shift - (nudge_of(g.shift, line, bars_at) or nearest)
+    g.shift = g.shift - (g.by == 0 and nudge_of(g.shift, line, bars_at) or nearest)
   end
 end
 
@@ -323,11 +385,12 @@ local function within(x, range) return x > range[1] and x < range[2] end
 --- length that it was written with, and its `len` and `sounding`. A note that
 --- notation made shorter keeps these two, for its sign to be read by. `at` is
 --- where the note was written, `place_of` gives the written place of a time.
+--- The last value is whether the note plays that length as it is written.
 local function ending(n, own, scale, at, place, place_of)
   local len, sounding = tonumber(own.len), tonumber(own.sounding)
   if not len then return place_of(at + n.length) end
   len, sounding = scale * len, sounding and scale * sounding
-  local ratio = n.length / (sounding or len)
+  local ratio = n.length / (own.held and scale * own.held or sounding or len)
   if abs(ratio - 1) < SAME then return place + len, true, len, sounding end
   local finish = place_of(at + n.length)
   local drawn = scale == 1 and abs(n.start - at) < SAME and abs(off_grid(n.length, 2)) < SAME
@@ -338,17 +401,32 @@ local function ending(n, own, scale, at, place, place_of)
   return nil, false, len, sounding
 end
 
---- The places of notes that are all where they were written, and what they
---- keep when one was made another value; or nil.
+--- How late the note `n` plays when it is an eighth of a beat or more from
+--- its place, or nil.
+local function far_from(n, place)
+  local late = n.start - place
+  return abs(late) >= NUDGE - SAME and late or nil
+end
+
+--- What a note keeps from now on, that is written at `at` for `len` and plays
+--- where `n` does. Its length is `known` when `len` says it.
+local function keep(n, at, len, sounding, known, held)
+  local late = abs(n.start - at) > EPS and n.start or nil
+  if known then held = abs(n.length - (sounding or len)) > EPS and n.length or nil end
+  return { at = at, from = late, len = len, sounding = sounding, held = held }
+end
+
+--- The places of notes that no one moved since they were written, and what
+--- they keep when one was made another value; or nil.
 local function unmoved(notes, tuplets, phase)
   if abs(phase) >= SAME then return nil end
   local out, now_in = {}, by_beat(tuplets)
-  local settled, changed = {}, false
+  local settled, changed, far = {}, false, {}
   for i, n in ipairs(notes) do
     local own = n.meta and type(n.meta.notation) == "table" and n.meta.notation
     local at = own and not own.grace and tonumber(own.at)
     if at then
-      if abs(n.start - at) >= SAME then return nil end
+      if own.by or abs(n.start - (own.from or at)) >= SAME then return nil end
       local place, tuplet = place_at(at, own, now_in, 0)
       if not place then return nil end
       local finish, held, len, sounding = ending(
@@ -360,11 +438,24 @@ local function unmoved(notes, tuplets, phase)
         function(t) return (place_at(t, own, now_in, 0)) end
       )
       out[i] = { place = place, place_end = finish, written = held and len or nil, tuplet = tuplet }
-      settled[i] = { at = at, len = len, sounding = sounding }
-      changed = changed or (len and abs(len - own.len) > SAME) or false
+      far[i] = far_from(n, place)
+      local new = len and abs(len - own.len) > SAME
+      settled[i] = keep(n, at, len, sounding, new, own.held)
+      changed = changed or new or false
     end
   end
-  return out, changed and settled or nil
+  return out, changed and settled or nil, far
+end
+
+--- Where a note that went alone is written, near notes that went `shift` on:
+--- the rules at the top of this file. `len` is its written length now.
+local function alone_at(x, scale, near, phase, len)
+  local at = scale * (x.at + x.by) + near
+  local went = x.s - scale * x.from - near
+  if abs(went) < NUDGE then return at end
+  if abs(off_grid(went, 4)) < TICK or abs(off_grid(at + went - phase, 4)) < TICK then return at + went end
+  if abs(went) < math.max(FAR, len / 2) then return at end
+  return at + went - off_grid(went, 2)
 end
 
 --- Read where the notes of a clip are written, with the tuplets kept beside
@@ -372,13 +463,14 @@ end
 function M.read(notes, tuplets, bars)
   local phase = off_grid(bars[1].start, MOVED)
   local out = { tuplets = tuplets }
-  out.notes, out.settled = unmoved(notes, tuplets, phase)
+  out.notes, out.settled, out.far = unmoved(notes, tuplets, phase)
   if out.notes then return out end
-  out.notes = {}
+  out.notes, out.far = {}, {}
   local list = written_notes(notes)
   if #list == 0 then return out end
   local scale = scale_of(list)
-  local groups = group(list, scale)
+  local together = group(list, scale)
+  local groups = by_move(together, scale)
   local of, starts = {}, {}
   local then_in = by_beat(tuplets)
   for _, x in ipairs(list) do
@@ -397,8 +489,9 @@ function M.read(notes, tuplets, bars)
   local all = add_told(list, of, tuplets, lines)
   begin()
   -- Notes that all go their own way are beside the place where they were.
-  local still = { shift = 0, notes = #groups == 0 and list or {} }
-  settle(still, scale, bars[1].start, starts, #list)
+  local still = { shift = 0, by = 0, notes = #groups == 0 and list or {} }
+  if #groups == 0 then still.shift = shared(list, scale, phase) end
+  if still.shift == 0 then settle(still, scale, bars[1].start, starts, #list) end
   for _, g in ipairs(groups) do
     settle(g, scale, bars[1].start, starts, #list)
   end
@@ -406,19 +499,20 @@ function M.read(notes, tuplets, bars)
   local now_in = by_beat(out.tuplets)
   local settled, changed = {}, out.tuplets ~= tuplets or scale ~= 1
   for _, x in ipairs(list) do
-    local place, tuplet, at
     local n, own, g = x.note, x.own, x.group
-    local near = x.near or still
-    local off = off_grid(x.s - phase, MOVED)
-    g = x.alone and near or g
-    at = scale * x.at + g.shift
-    if not x.alone or abs(x.s - at) < NUDGE then
-      place, tuplet = place_at(at, own, now_in, phase, g.sixths)
-    elseif abs(off) < SLACK then
-      place = x.s - off
-      at = place
+    local at
+    if x.alone then
+      g = x.near and x.near.notes[1].group or still
+      at = alone_at(x, scale, g.shift - g.by, phase, scale * (tonumber(own.len) or 0))
+    else
+      at = scale * x.at + g.shift
     end
-    local len, sounding = tonumber(own.len), tonumber(own.sounding)
+    local place, tuplet = place_at(at, own, now_in, phase, g.sixths)
+    if not place and (x.alone or x.by ~= 0) then
+      at = at - off_grid(at - phase, MOVED)
+      place = at
+    end
+    local len, sounding, known = tonumber(own.len), tonumber(own.sounding), false
     if place then
       local finish, held
       finish, held, len, sounding = ending(
@@ -430,9 +524,12 @@ function M.read(notes, tuplets, bars)
         function(t) return (place_at(t, own, now_in, phase, g.sixths)) end
       )
       out.notes[x.i] = { place = place, place_end = finish, written = held and len or nil, tuplet = tuplet }
-      changed = changed or (len and abs(len - scale * own.len) > SAME) or false
+      out.far[x.i] = far_from(n, place)
+      local new = len and abs(len - scale * own.len) > SAME
+      known = len and (held or new)
+      changed = changed or new or false
     end
-    settled[x.i] = { at = at, len = len, sounding = sounding }
+    settled[x.i] = keep(n, at, len, sounding, known, own.held and scale * own.held)
     changed = changed or abs(at - x.at) > SAME
   end
   if changed then out.settled = settled end

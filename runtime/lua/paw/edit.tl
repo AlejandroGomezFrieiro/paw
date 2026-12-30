@@ -25,6 +25,7 @@ local api = require("paw.api")
 local util = require("paw.util")
 local options = require("paw.options")
 local transform = require("paw.notes")
+local written = require("paw.written")
 local modifiers = require("paw.modifiers")
 local timegrid = require("paw.timegrid")
 local motion = require("paw.motion")
@@ -424,7 +425,8 @@ function A.quantize(region: Region, only?: {integer: boolean})
       api.clip_set(c.id, {start = timegrid.beat(start), length = timegrid.beat(finish - start)})
       if c.kind == "midi" then
         local snap: transform.QuantizeOptions = {time_grid = note_lines, offset = timegrid.beat(start)}
-        api.clip_set_notes(c.id, transform.quantize(api.clip_notes(c.id), snap))
+        local notes = api.clip_notes(c.id)
+        api.clip_set_notes(c.id, written.played(notes, transform.quantize(notes, snap)))
       end
     end
   end

@@ -1055,7 +1055,13 @@ function M.transcribe(notes, ctx)
     end
     events[#events + 1] = ev
   end
-  return { events = events, swing = ratio, tuplets = written_at.tuplets, settled = written_at.settled }
+  return {
+    events = events,
+    swing = ratio,
+    tuplets = written_at.tuplets,
+    settled = written_at.settled,
+    far = written_at.far,
+  }
 end
 
 --- The raw view: every note rounded to `grid`, notes starting together a

@@ -195,13 +195,13 @@ command("notation.dyn", function(ctx)
   local value = tostring(ctx.args[1] or ""):match("^%s*(.-)%s*$")
   if marks.DYNAMICS[value] and view:clip() then
     marks.put(view:clip(), { at = (mark_span(ctx)), kind = "dyn", value = value })
-    return paw.notify(value .. ": notes from here as loud as " .. marks.DYNAMICS[value])
+    return paw.notify(value .. ": notes from here around " .. marks.DYNAMICS[value] .. ", their differences kept")
   end
   require("notation.write").dynamic(ctx)
 end, {
   range = true,
   raw = true,
-  desc = "A dynamic at the cursor (or the start of the range), which sets how loud the notes from there play: `notation.dyn mf`; `sfz`, `fp`, `p subito`; a hairpin to the next dynamic `<`, `>`, or `mp<f` over the range",
+  desc = "A dynamic at the cursor (or the start of the range), which sets how loud the phrase from there plays and keeps the differences of its notes: `notation.dyn mf`; `sfz`, `fp`, `p subito`; a hairpin to the next dynamic `<`, `>`, or `mp<f` over the range; `even` makes the notes as loud as each other",
 })
 
 for _, kind in ipairs({ "cresc", "dim" }) do
@@ -292,7 +292,7 @@ command("notation.apply-marks", function(ctx)
   )
 end, {
   range = true,
-  desc = "Make the clip's notes (or the range's) play as the marks say: dynamics and hairpins set the velocity, staccato and tenuto the length. For MIDI that was changed since in the piano roll",
+  desc = "Make the clip's notes (or the range's) play as the marks say: each phrase goes to the level of its dynamic and keeps its differences, staccato and tenuto set the length. For MIDI that was changed since in the piano roll. `:notation.dyn even` makes the notes equal",
 })
 
 command("notation.retranscribe", function(ctx)

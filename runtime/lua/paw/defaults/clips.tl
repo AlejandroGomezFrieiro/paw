@@ -674,7 +674,7 @@ local function render(ctx: Context, unlink: boolean)
   if c.link then
     api.clip_unlink(clip.id)
   end
-  local done = api.clip_render(clip.id, to)
+  local done = paw.modifiers.render(clip.id, to)
   paw.notify(
     string.format(
       "%s: rendered %d modifiers into its notes: %d notes%s",

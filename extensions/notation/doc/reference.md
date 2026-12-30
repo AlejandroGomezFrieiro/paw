@@ -54,8 +54,8 @@ only the bars that changed.
 
 | Kept | Where | What |
 | --- | --- | --- |
-| on each note | `note.meta.notation` | its spelling (`letter`, `alter`, and the `pitch` it was spelled for: a note given another pitch in the roll gets its spelling from the key again), `voice`, `staff` of a grand staff, `grace` (`acciaccatura`, `appoggiatura`), `strum`, `chord`, `beam`, the articulations of its chord (`art`), `orn`ament and `stem`, `lyrics` of verses after the first (the first is the note's `lyric` field, which the `utau` extension sings too), `at`: where notation wrote it, in beats of the clip (see [How written notes keep their place](#how-written-notes-keep-their-place)), `len`: how long it is written, and `sounding`: how long notation made it, when that is not the same (a staccato) |
-| with the clip | `clip.meta.notation`, in beats of the clip | `version`, how all this is laid out (1; a clip without one keeps it as before versions were written); the transcription's `settings`; `tuplets` written (or a stretch said to be plain); `marks` (dynamics, hairpins, slurs, text, tempo marks, chord symbols, playing techniques); `bars` (barlines, repeats, endings, rehearsal marks, key and clef changes, the beats' grouping); `layout` (system breaks, bars to a system); `staves`, the clefs it was written on where its notes would now choose others |
+| on each note | `note.meta.notation` | its spelling (`letter`, `alter`, and the `pitch` it was spelled for: a note given another pitch in the roll gets its spelling from the key again), `voice`, `staff` of a grand staff, `grace` (`acciaccatura`, `appoggiatura`), `strum`, `chord`, `beam`, the articulations of its chord (`art`), `orn`ament and `stem`, `lyrics` of verses after the first (the first is the note's `lyric` field, which the `utau` extension sings too), `at`: where notation wrote it, in beats of the clip (see [How written notes keep their place](#how-written-notes-keep-their-place)), `len`: how long it is written, `sounding`: how long notation made it, when that is not the same (a staccato), and `from`, `by` and `held`: the start that plays at the written place, how far a command moved the note on the page since then, and the length that plays |
+| with the clip | `clip.meta.notation`, in beats of the clip | `version`, how all this is laid out (1; a clip without one keeps it as before versions were written); the transcription's `settings`; `tuplets` written (or a stretch said to be plain); `marks` (dynamics, hairpins, slurs, text, tempo marks, chord symbols, playing techniques), where a dynamic and a hairpin keep `around`, the loudness of the phrase that they move; `bars` (barlines, repeats, endings, rehearsal marks, key and clef changes, the beats' grouping); `layout` (system breaks, bars to a system); `staves`, the clefs it was written on where its notes would now choose others |
 | with the part | `part.meta.notation` | its clef, its tablature |
 | with the song | the tempo map, the signatures | what tempo marks and time signatures say |
 
@@ -79,7 +79,7 @@ that notation keeps:
 | a chord moved, lengthened, dotted | its notes moved or made longer by the written amount, whatever their played lengths |
 | a note or chord deleted, a bar taken out | the notes gone; the notes after a bar taken out moved earlier |
 | a voice, a staff, a beam, an arpeggio sign, an ornament, a lyric | nothing in the MIDI: kept on the notes |
-| a dynamic, a hairpin | the velocities of the notes it reaches (to the next dynamic), a hairpin ramps them (to its end, or to a dynamic written inside it, where it is drawn to end), `sfz` `fp` and other marks of that kind at their place |
+| a dynamic, a hairpin | the velocities of the notes it reaches (to the next dynamic), which move together and keep their differences (see [Loudness](#loudness)), a hairpin ramps them (to its end, or to a dynamic written inside it, where it is drawn to end), `sfz` `fp` and other marks of that kind at their place |
 | an accent, a marcato | 20, 30 louder |
 | a staccato, staccatissimo, tenuto, fermata | half, a quarter of its written length, all of it |
 | a tempo mark, a time signature | the song's tempo map ([Tempo marks](#tempo-marks)), its signature from that bar |
@@ -88,16 +88,42 @@ A mark writes the MIDI when you write the mark, and after that the MIDI is
 free. In the piano roll, you can give a note marked `f` another velocity, or
 a staccato note another length, and the mark stays as a label.
 
-When you remove a mark, paw puts back what the mark wrote on each note that
-is still as the mark left it, and it does not change a note that changed
-after the mark. When you remove a dynamic, its notes get the loudness of the
-dynamic before it again. A slur, text, a repeat sign or a playing technique
-writes nothing.
+When you remove a dynamic, a hairpin or an accent, paw takes off what the
+mark added to each velocity, so a phrase has the velocities that you played
+again, with the changes that you made to them since. When you remove a
+staccato or a tenuto, a note that is still as long as the mark made it gets
+its length back. A slur, text, a repeat sign or a playing technique writes
+nothing.
+
+### Loudness
+
+<!-- tags: notation-loudness -->
+
+A dynamic says how loud a phrase is, and the notes of the phrase keep their
+differences. The levels are `pppp` 16, `ppp` 25, `pp` 38, `p` 52, `mp` 66,
+`mf` 80, `f` 96, `ff` 112, `fff` 124 and `ffff` 127.
+
+- The middle note of the phrase gets the level, and each other note is as
+  much louder or softer than it as before. The phrase is the notes from the
+  dynamic to the next one.
+- A dynamic that replaces another one starts from the velocities that you
+  played, so two dynamics don't add up, and `p`, then `f`, then `p` gives the
+  first result again.
+- A velocity stops at 1 and at 127. The note keeps its own loudness beside
+  it, and gets it back when a softer or a louder mark allows it.
+- A hairpin with no dynamic before it starts from the loudness of the phrase.
+- A note that you enter is exactly at the level.
+- Notes that you record or import don't change until you write a mark.
+
+`:notation.dyn even` makes the notes as loud as each other. It works on the
+notes of the range or the selection, or else on the notes that the dynamic at
+the cursor reaches. In the popover, type `\deven`.
 
 | | |
 | --- | --- |
 | `:notation.quantize`, `=` | quantize to the notation: each note starts where it is written and lasts as long as written (or as marked) |
-| `:notation.apply-marks`, `g@` | make the notes play as the marks say again, after the piano roll changed them: dynamics and hairpins set the velocity, staccato and tenuto the length |
+| `:notation.apply-marks`, `g@` | make the notes play as the marks say again, after the piano roll changed them: each phrase goes to the level of its dynamic and keeps its differences, and staccato and tenuto set the length |
+| `:notation.dyn even`, `\deven` | make the notes as loud as each other, at the level that the marks say |
 | `:notation.retranscribe`, `g=` | forget what notation decided about the notes (spellings, voices, hands, tuplets): written again from how they play |
 
 An older version of this extension kept the score of a clip written in
@@ -140,12 +166,27 @@ played.
   you split or trim the clip, move or paste a phrase, or make it longer or
   shorter by a ratio of small numbers such as 2 or 2/3. If their new place
   has no value of its own, they go on the page at the nearest 32nd.
-- A small change of the time is part of how the notes play, and the page does
-  not show it. Small is less than a 32nd, and off the grid of 32nds. An
-  example is a nudge by hand, a groove, or a paste that lands a little late.
-- When you move one note alone by 32nds, notation writes it at its new
-  place. When you move it alone by any other amount from a 32nd on, notation
-  reads it as a played note.
+- A command that moves notes by the grid moves them on the page too. In the
+  piano roll, these are `L` `H`, `>` `<`, `Alt-l` `Alt-h`, `:m`, `:>` `:<`,
+  and a drag that snaps to the grid.
+- A command for the feel changes only how the notes play. Examples are `=`
+  in the piano roll, `:quantize`, a drag with `Shift` or with snap off, the humanize, strum,
+  legato, staccato, quantize and swing operators of the `musicops` extension,
+  the swing of the drum grid, and `:clip.render` of a clip with such
+  modifiers. A note that then plays a beat or more from its place, and at least
+  half of its written length, was moved: notation writes it nearer to where it
+  plays, by half beats.
+- Any other change, for example one of a script or of `:note.set`, is read by
+  its amount. A note that goes alone by whole quarter beats, or to a 16th an
+  eighth of a beat away or more, was moved there. By any other amount, the
+  note stays at its written place.
+- A note that plays an eighth of a beat or more from its written place has a
+  sign beside its head, which is `»` when it plays late and `«` when it plays
+  early (`}` and `{` in ASCII). On the engraved page, the sign is a faint arrow
+  over the head, and it isn't printed. `K` says how far the note plays from its
+  place, in milliseconds and in beats.
+- `=` plays the notes where they are written, and `g=` writes them again from
+  how they play.
 - A small change of the length does not show either. The note keeps its written
   value while it sounds between two thirds and one and a half times as long,
   for example when you hold it into the next note.
@@ -155,6 +196,11 @@ played.
   it is written and then lasts whole half beats.
 - Any other length is read as the length of a played note.
 - The next change that you make in notation keeps the new places and values.
+- A modifier of the clip changes what plays and not the page, and the clips of
+  a link show one page.
+- A project that you saved before notation kept written lengths opens with the
+  places as they were, and reads each length from how the note plays. The first
+  edit of a note in notation keeps its written length.
 
 ### How played notes are written
 
@@ -340,7 +386,7 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `zs` | start a system at the cursor's bar; again, let the bar go where it fits |
 | `zj` | keep the cursor's bar on the system before; again, let it go where it fits |
 | `:notation.bars-per-system 4` | that many bars on every system; without a number, as they fit |
-| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force) and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part |
+| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force), how far it plays from its written place, and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part |
 | `\n` | back to the window before |
 | `:q` `ZZ` `Ctrl-w c` | close the view |
 | `Esc` | stay: drop a count, an operator or a selection; with nothing to drop, stop a recording and keep the take |
@@ -571,8 +617,8 @@ repeat and an ending, because there is no bar for them yet.
 | `:staff.bars-per-system 4` | in the part shown, that many bars to every system; without a number, as they fit |
 
 `:notation.dyn mf` puts a dynamic at the cursor (`ppp` to `fff`, `off`), and
-it sets the velocities of the notes from there to the next dynamic to its
-loudness. `:notation.cresc` and `:notation.dim` put a hairpin over the
+it moves the velocities of the notes from there to the next dynamic to its
+level, and keeps their differences (see [Loudness](#loudness)). `:notation.cresc` and `:notation.dim` put a hairpin over the
 selection or range, or to the end of the bar, and the hairpin ramps the
 velocities to the next dynamic.
 
@@ -586,10 +632,11 @@ and a tenuto all of it. An accent makes a note 20 louder, and a marcato 30.
 Each mark writes the MIDI when you write the mark, and after that the notes
 are free to change (see [MIDI is the truth](#midi-is-the-truth)).
 
-A note that you enter, move or paste in notation gets the loudness that the
+A note that you enter or paste in notation gets the loudness that the
 marks ask for where it lands, which is the dynamic in force, the ramp of a
-hairpin there, or the push of an accent. A note that stays under the same
-marks keeps its velocity, and a note that no edit touched never changes, so
+hairpin there, or the push of an accent. A note that you move to another
+dynamic gets its level and keeps its own difference. A note that stays under
+the same marks keeps its velocity, and a note that no edit touched never changes, so
 a notation edit at one place leaves a piano roll edit at another place
 alone.
 
@@ -600,8 +647,7 @@ a motion or selection (`g@ib`, `vjg@`) does the same with a prompt. While
 the prompt is open, you hear the change, and the page shows it in the
 accent color. `Enter` writes it, and `Esc` leaves nothing.
 
-A second run has no effect (an accent does not add twice). When you remove
-a mark after that, the note gets back what it had before.
+A second run has no effect (an accent does not add twice).
 
 ## Popovers
 

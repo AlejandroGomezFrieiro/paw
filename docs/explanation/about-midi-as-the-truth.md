@@ -32,11 +32,30 @@ paw does not use that design. The notes belong to nobody, so any view or
 extension edits them, and nothing asks for permission or refuses. A score
 is a view of the notes. An edit in the
 score is an edit of the MIDI, so a note that you enter is a MIDI note at
-the written place with the written length. A dynamic sets the velocities of
-the notes when you write it.
+the written place with the written length. A dynamic moves the velocities of
+the notes to its level when you write it, and the notes keep the differences
+that a player gave them.
 
 After you write it, the MIDI is free to change. The piano roll can give a
 note marked `f` a different velocity, and the mark stays as a label.
+
+## What is written and what plays
+
+A score is an abstract version of the song. A player who reads two quarters
+never plays them exactly one beat apart, and nobody wants to read the
+difference. So a note has two times. The MIDI holds the time that plays, and
+the note keeps the written time beside it, in the data of the notation
+extension. A nudge, a groove or a humanize changes only the first one.
+
+The two times can disagree on purpose, so paw must know which one an edit
+means. The command says it. A step of the grid moves the note in both, and a
+command for the feel changes only how the note plays. For a change that says
+nothing, for example a change by a script, notation reads the amount. The
+score shows a sign beside a note that plays far from where it is written, so
+the page never hides a large difference.
+
+The MIDI stays the truth of the sound. Without the written time, a clip plays
+the same, and notation writes it from how it plays.
 
 ## Data that MIDI cannot hold
 

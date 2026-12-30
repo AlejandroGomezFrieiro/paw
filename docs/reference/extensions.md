@@ -155,6 +155,7 @@ A registry holds entries by name and records which extension put each entry ther
 | `paw.modifier_kinds.kinds` | kinds of modifier |
 | `paw.nest.kinds` | kinds of subproject |
 | `paw.meta.keys` | the keys of `meta` that a module declares |
+| `paw.written.keys` | the keys of `note.meta` that keep the written time of a note (`paw.written.define`) |
 | `paw.ui.roles` | roles |
 | `paw.pick.sources` | picker sources |
 | `paw.status.components` | status line components |

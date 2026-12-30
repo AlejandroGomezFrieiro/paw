@@ -954,7 +954,7 @@ test("marks: dynamics set the loudness, hairpins ramp it, slurs join the notes",
   for i, n in ipairs(clip:notes()) do
     v[i] = n.velocity
   end
-  eq(v[1] .. " " .. v[2], "96 96", "f: the notes from there as loud as f")
+  eq(v[1] .. " " .. v[2], "96 106", "f: the notes from there around f, and their differences kept")
   eq(view.score_of(clip:get()).marks[1].value, "f", "the dynamic is written in the score")
   view:set(42, 0)
   paw.cmd("notation.dyn", { "p" })
@@ -1260,7 +1260,7 @@ test("notation terminal: the staff is drawn only in characters the common monosp
   T.extension("notation", "notation.model")
   -- Checked against DejaVu Sans Mono, JetBrains Mono, Fira Code and Noto
   -- Sans Mono; the accidentals are the one exception (cells.lua says why).
-  local common = "─━│┆┌┐└┘├┤┬┳┴┻┼║╭╮╯╰╱╲╵╷╸╺▀▄█●·–•⎧⎨⎩⎪"
+  local common = "─━│┆┌┐└┘├┤┬┳┴┻┼║╭╮╯╰╱╲╵╷╸╺▀▄█●·–•⎧⎨⎩⎪«»"
     .. "♯♭♮"
   local seen = {}
   local function walk(v)
@@ -1515,7 +1515,7 @@ test("notation window: it engraves notes, stems, beams and the clef with the mus
   eq(glyphs[0xE050], 1, "a treble clef")
   eq(
     table.concat(layers, " "),
-    "ink selection ghost diagnostic caret playhead",
+    "ink selection ghost far diagnostic caret playhead",
     "the page's ink, then what moves over it, as layers"
   )
   eq(cuts >= 1, true, "and where a frontend may cut it at a barline")

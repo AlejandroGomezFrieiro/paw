@@ -64,6 +64,8 @@ M.unicode = {
   hairpin = "─",
   staccato = "·",
   tenuto = "–",
+  late = "»",
+  early = "«",
 }
 
 M.ascii = {
@@ -109,6 +111,8 @@ M.ascii = {
   hairpin = "-",
   staccato = ".",
   tenuto = "_",
+  late = "}",
+  early = "{",
 }
 
 --- The characters in use.

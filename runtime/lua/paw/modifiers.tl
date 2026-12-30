@@ -17,6 +17,7 @@
 local api = require("paw.api")
 local music = require("paw.music")
 local objects = require("paw.objects")
+local written = require("paw.written")
 local type types = require("paw.types")
 
 local type Stack = {types.Modifier}
@@ -410,6 +411,51 @@ function M.find(stack: Stack, kind: string): types.Modifier, integer
     end
   end
   return nil, nil
+end
+
+--- The built-in kinds that move a note to another place of the music. The
+--- others change how a note plays there.
+local MOVES: {string: boolean} = {delay = true, arpeggiate = true}
+
+--- Whether the first `count` entries of `stack` keep the written time of the
+--- notes. What a kind of an extension means is not known.
+local function only_plays(stack: Stack, count: integer): boolean
+  for i = 1, count do
+    local m = stack[i]
+    if not m.off and (MOVES[m.kind] or not builtins()[m.kind]) then
+      return false
+    end
+  end
+  return true
+end
+
+--- Put the result of the first `count` entries of the clip `id` (all of them
+--- when nil) into its notes, as `paw.api.clip_render` does. The notes keep
+--- their written time (`paw.written`) when the entries only change how they
+--- play.
+function M.render(id: integer, count?: integer): types.Rendered
+  local c = api.clip_get(id)
+  local stack = c.modifiers or {}
+  local keeps = next(written.keys:entries()) and only_plays(stack, math.min(count or #stack, #stack))
+  local before = keeps and api.clip_notes(id)
+  local done = api.clip_render(id, count)
+  if before then
+    local set: {types.NoteChange} = {}
+    local after = api.clip_notes(id)
+    local metas: {integer: types.Meta} = {}
+    for i, n in ipairs(after) do
+      metas[i] = n.meta
+    end
+    for i, n in ipairs(written.played(before, after)) do
+      if n.meta ~= metas[i] then
+        set[#set + 1] = {index = i, meta = n.meta}
+      end
+    end
+    if #set > 0 then
+      api.clip_notes_edit(id, {set = set, remove = {}, add = {}})
+    end
+  end
+  return done
 end
 
 return M

@@ -48,6 +48,7 @@ local type QfModule = require("paw.qf")
 local type EditModule = require("paw.edit")
 local type UiModule = require("paw.ui")
 local editor = require("paw.editor")
+local written = require("paw.written")
 local render = require("paw.render")
 
 local EPS = consts.RANGE_EPS
@@ -1612,7 +1613,8 @@ local function ripple_notes(clips: {integer}, from: number, by: number)
     local notes = api.clip_notes(id)
     for place, n in ipairs(notes) do
       if c.start + n.start >= from - EPS then
-        set[#set + 1] = {index = place, start = math.max(0, n.start + by)}
+        local start = math.max(0, n.start + by)
+        set[#set + 1] = {index = place, start = start, meta = written.goes(n, start - n.start, start)}
       end
     end
     if #set > 0 then
@@ -1873,7 +1875,7 @@ local function copy_or_move(ctx: Context, move: boolean)
       per[item.clip.id] = per[item.clip.id] or {set = {}, add = {}, clip = item.clip, finish = item.clip.length}
       local e = per[item.clip.id]
       if move then
-        e.set[#e.set + 1] = {index = item.place, start = start}
+        e.set[#e.set + 1] = {index = item.place, start = start, meta = written.goes(n, delta, start)}
       else
         e.add[#e.add + 1] = {
           start = start,
@@ -1881,7 +1883,7 @@ local function copy_or_move(ctx: Context, move: boolean)
           pitch = n.pitch,
           velocity = n.velocity,
           lyric = n.lyric,
-          meta = n.meta,
+          meta = written.goes(n, delta, start),
           attr = n.attr,
         }
       end
@@ -1945,7 +1947,9 @@ local function shift(ctx: Context, dir: integer)
   local changes: {Changed} = {}
   for i, item in ipairs(items) do
     if item.kind == "note" then
-      changes[i] = {item = item, change = {start = math.max(0, item.note.start + steps * editor.step())}}
+      local start = math.max(0, item.note.start + steps * editor.step())
+      local meta = written.goes(item.note, start - item.note.start, start)
+      changes[i] = {item = item, change = {start = start, meta = meta ~= item.note.meta and meta or nil}}
     else
       changes[i] = {item = item, change = {start = math.max(0, item.clip.start + steps * timegrid.step())}}
     end
@@ -2613,37 +2617,41 @@ local function lines_between(g: timegrid.Grid, first: number, final: number): {n
   end
 end
 
+--- Snap the notes `items` as `snap_notes` does, and give how many moved. A
+--- note that keeps a written place keeps it (`paw.written`).
+local function snap_items(items: {Item}, g: timegrid.Grid, strength: number): integer
+  local starts, offsets: {number}, {number} = {}, {}
+  for i, item in ipairs(items) do
+    starts[i], offsets[i] = item.note.start, item.at - item.note.start
+  end
+  local changes: {Changed} = {}
+  for i, start in ipairs(transform.snap_all(starts, offsets, {time_grid = g, strength = strength})) do
+    local item = items[i]
+    if start ~= item.note.start then
+      local meta = written.plays(item.note, start)
+      changes[#changes + 1] = {item = item, change = {start = start, meta = meta ~= item.note.meta and meta or nil}}
+    end
+  end
+  M.apply(changes)
+  return #changes
+end
+
 --- Snap the notes of range `r` to the lines of grid `g`, `strength` of the
 --- way (0 to 1), as one edit. On the song's grid, so that clips that start
 --- off it still line up. Gives the count of the notes and of those that
---- moved. A range of matches has its notes in Lua already; any other range
---- has them found and moved in the kernel, with no table for each note:
---- there can be thousands. Nil, with a warning, when the range holds no
---- note.
+--- moved. A range of matches has its notes in Lua already, and notes that can
+--- keep a written place need it kept. Any other range has them found and
+--- moved in the kernel, with no table for each note: there can be thousands.
+--- Nil, with a warning, when the range holds no note.
 local function snap_notes(r: Range, g: timegrid.Grid, strength: number): integer, integer
-  if r.items then
+  if r.items or next(written.keys:entries()) then
     local items = M.items(r, "note")
     if #items == 0 then
       no_notes(r)
       return nil
     end
     commands.about(util.amount(#items, "note"))
-    local starts, offsets: {number}, {number} = {}, {}
-    for i, item in ipairs(items) do
-      starts[i], offsets[i] = item.note.start, item.at - item.note.start
-    end
-    local snapped = transform.snap_all(starts, offsets, {time_grid = g, strength = strength})
-    local moved: types.NoteColumns = {clip = {}, place = {}, start = {}}
-    for i, item in ipairs(items) do
-      if snapped[i] ~= item.note.start then
-        local n = #moved.clip + 1
-        moved.clip[n], moved.place[n], moved.start[n] = item.clip.id, item.place, snapped[i]
-      end
-    end
-    if #moved.clip > 0 then
-      api.notes_set(moved)
-    end
-    return #items, #moved.clip
+    return #items, snap_items(items, g, strength)
   end
   local chosen = note_selection(r)
   local span = api.note_span(chosen)

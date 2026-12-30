@@ -266,7 +266,11 @@ function E.swing(clip, rows, region, amount, step)
     local at = origin + n.start
     local offbeat = math.floor(at / (2 * step) + EPS) * 2 * step + step
     local within = at - offbeat
-    if within > -EPS and within < 0.75 * step + EPS then n.start = offbeat + by - origin end
+    if within > -EPS and within < 0.75 * step + EPS then
+      local start = offbeat + by - origin
+      n.meta = paw.written.plays(n, start)
+      n.start = start
+    end
   end)
 end
 

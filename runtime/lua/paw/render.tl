@@ -848,7 +848,7 @@ local function stack_take(id: integer, count: integer): Made
   api.clip_take_new(
     id, before and before.list[before.active].name or c.name, string.format("%s stack %d", c.name, count)
   )
-  local rendered = api.clip_render(id, count)
+  local rendered = paw.modifiers.render(id, count)
   local now = takes.of(id)
   local list: {types.TakeData} = {}
   for i, entry in ipairs(now.list) do

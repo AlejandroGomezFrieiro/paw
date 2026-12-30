@@ -127,22 +127,22 @@ test(
   "apply-marks: MIDI that drifted plays as the marks say again, in one undo step; a range and the selection limit it",
   function()
     local view, clip = dynamics(true)
-    clip:set_note(1, { velocity = 10 })
-    clip:set_note(3, { velocity = 11 })
-    clip:set_note(5, { velocity = 12 })
+    for i, v in ipairs({ 82, 82, 112, 82, 12 }) do
+      clip:set_note(i, { velocity = v })
+    end
     api.undo_checkpoint()
-    eq(vel(clip), "10 52 11 52 12", "drifted in the roll")
     paw.commands.exec("1notation.apply-marks")
     api.undo_checkpoint()
-    eq(vel(clip), "52 52 52 52 12", "a range of bars: bar 1 only")
+    eq(vel(clip), "52 52 82 52 12", "a range of bars: bar 1 only, its accent kept")
     keys("u")
-    eq(vel(clip), "10 52 11 52 12", "one undo step")
+    eq(vel(clip), "82 82 112 82 12", "one undo step")
     view:set(35, 2)
     keys("vl:notation.apply-marks<CR>")
-    eq(vel(clip), "10 52 52 52 12", "the selection: its two notes (the second was right already)")
+    eq(vel(clip), "82 82 82 52 12", "the selection: its two notes")
+    keys("u")
     paw.cmd("notation.apply-marks")
     api.undo_checkpoint()
-    eq(vel(clip), "52 52 52 52 96", "with no range, the whole clip")
+    eq(vel(clip), "52 52 82 52 96", "with no range, the whole clip, each phrase at its own dynamic")
     local before = vel(clip)
     paw.cmd("notation.apply-marks")
     eq(vel(clip), before, "again: nothing more to do")
@@ -150,7 +150,7 @@ test(
 )
 
 test(
-  "apply-marks: articulations set the length, an accent is not added twice, and taking the mark away puts back what was there",
+  "apply-marks: articulations set the length, and the notes made even are at their dynamic, an accent over it once",
   function()
     local view, clip = song(1)
     keys("icdef<Esc>")
@@ -161,18 +161,20 @@ test(
     api.undo_checkpoint()
     eq(clip:notes()[2].length, 0.5, "staccato")
     eq(clip:notes()[2].velocity, 100, "and an accent on the mf")
-    clip:set_note(2, { velocity = 20, length = 1 })
+    clip:set_note(2, { velocity = 90, length = 1 })
     api.undo_checkpoint()
     paw.cmd("notation.apply-marks")
     api.undo_checkpoint()
     eq(clip:notes()[2].length, 0.5, "the staccato's length again")
-    eq(clip:notes()[2].velocity, 100, "the accent on the mf again")
-    paw.cmd("notation.apply-marks")
-    eq(clip:notes()[2].velocity, 100, "not twice")
+    eq(clip:notes()[2].velocity, 90, "10 softer than the accent says, as it was played")
+    for _ = 1, 2 do
+      keys("\\deven<CR>")
+      eq(vel(clip), "80 100 80 80", "even")
+    end
     eq(lengths(clip), "1 0.5 1 1", "the other notes keep their lengths")
     view:set(36, 1)
     keys("g>")
-    eq(clip:notes()[2].velocity, 20, "taking the accent away puts back what the note had before the marks were applied")
+    eq(vel(clip), "80 80 80 80", "without the accent")
   end
 )
 
@@ -180,21 +182,22 @@ test(
   "apply-marks: g@ asks first, hears and shows the change while it is open, and Esc leaves nothing; Enter writes it",
   function()
     local view, clip = dynamics(true)
-    clip:set_note(2, { velocity = 5 })
-    clip:set_note(5, { velocity = 6 })
+    for i, v in ipairs({ 22, 22, 62, 22, 6 }) do
+      clip:set_note(i, { velocity = v })
+    end
     api.undo_checkpoint()
     local before, state = vel(clip), api.undo_current()
     view:set(35, 0)
     keys("g@ib")
     eq(require("notation.popover").active(), true, "the prompt is open")
-    eq(vel(clip), "52 52 52 52 6", "the bar's notes are heard as the marks say")
+    eq(vel(clip), "52 52 92 52 6", "the bar's notes are heard as the marks say")
     eq(view.ghost ~= nil, true, "and shown")
     keys("<Esc>")
     eq(require("notation.popover").active(), false, "Esc closes it")
     eq(vel(clip), before, "and leaves the notes as they were")
     eq(api.undo_current(), state, "with no step of its own")
     keys("g@ib<CR>")
-    eq(vel(clip), "52 52 52 52 6", "Enter writes it, over the bar only")
+    eq(vel(clip), "52 52 92 52 6", "Enter writes it, over the bar only")
     keys("u")
     eq(vel(clip), before, "one undo step")
     view:set(35, 4)
@@ -202,6 +205,6 @@ test(
     eq(require("notation.popover").active(), true, "on a selection too")
     keys("<CR>")
     eq(clip:notes()[5].velocity, 96, "the selected note")
-    eq(clip:notes()[2].velocity, 5, "and the rest as they were")
+    eq(clip:notes()[2].velocity, 22, "and the rest as they were")
   end
 )
