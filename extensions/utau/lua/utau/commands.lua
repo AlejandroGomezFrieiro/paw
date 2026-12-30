@@ -622,9 +622,18 @@ command("utau.ai_pitch", function(ctx)
   if not part then return end
   local on = on_off(ctx.args[1], renderer.option(part, "pitchmode") ~= "manual")
   renderer.ai_pitch(part, on)
+  local singer = utau.find_singer(utau.config(part).singer or "")
+  if on and singer and singer.sings_pitch == false then
+    return paw.notify(
+      "AI pitch is on, but "
+        .. singer.name
+        .. " has no pitch model: the voice sings the notes, their vibrato and the drawn pitch",
+      "warn"
+    )
+  end
   paw.notify(
-    "AI pitch "
-      .. (on and "on (the renderer's pitch model sings, drawn pitch on top)" or "off (the notes and drawn pitch alone)")
+    on and "AI pitch on (the pitch model of the voice sings, with the vibrato and the drawn pitch on top)"
+      or "AI pitch off (the voice sings the notes, their vibrato and the drawn pitch alone)"
   )
 end, { desc = "AI pitch on or off for the vocal part (DiffSinger and other renderers with a pitch model)" })
 

@@ -507,9 +507,13 @@ P.define({
   command = "notation.lyric",
   prompt = "lyric ",
   label = "Write a lyric",
-  hint = "syllables, Space next, - hyphen",
+  hint = "syllables, Space next, - hyphen or held vowel, _ joins two words",
   on_key = function(key, text, state)
-    local ending = (key == "-" and "-") or (key == "_" and "_") or ((key == "<Space>" or key == " ") and "") or nil
+    local empty = text:gsub("^verse=%d+%s+", "") == ""
+    local ending = (key == "-" and "-")
+      or (key == "_" and empty and "-")
+      or ((key == "<Space>" or key == " ") and "")
+      or nil
     if not ending then return nil end
     -- `verse=2` and a space: the verse, then its syllables.
     if text:match("^verse=%d+$") and ending == "" then return text .. " " end

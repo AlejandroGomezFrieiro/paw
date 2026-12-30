@@ -2474,7 +2474,9 @@ local record contracts
   --- - The `phonemes` are the phoneme row: `split(lyric)` gives the
   ---   phonemes that the producer sings for a lyric. `of(note, clip)`,
   ---   when given, gives them in the context of the phrase of the note,
-  ---   and true while they are not ready.
+  ---   and true while they are not ready. `short(name, note, clip)`, when
+  ---   given, is the name that the editors show for a phoneme, and
+  ---   `full(typed, note, clip)` the name of a typed one.
   record ProducerControl
     key: string
     kind: ProducerControlKind
@@ -2493,6 +2495,8 @@ local record contracts
     param: string
     split: function(lyric: string): {Phoneme}
     of: function(note: types.Note, clip: types.Clip): {Phoneme}, boolean
+    short: function(name: string, note: types.Note, clip: types.Clip): string
+    full: function(typed: string, note: types.Note, clip: types.Clip): string
   end
 
   --- A kind of producer (`paw.producers.define`): what makes a derived

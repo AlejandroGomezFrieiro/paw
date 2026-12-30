@@ -42,6 +42,8 @@ public sealed class RenderScheduler : IDisposable
         public double StartSec { get; init; }
         public double EndSec;
         public RenderPhrase Phrase = null!;
+        /// <summary>The cents of the vibrato of its notes at each point of its pitch, or null for none.</summary>
+        public float[]? Vibrato;
         public UVoicePart Part = null!;
     }
 
@@ -74,6 +76,7 @@ public sealed class RenderScheduler : IDisposable
         public ulong Hash;
         public UVoicePart Part = null!;
         public RenderPhrase Phrase = null!;
+        public float[]? Vibrato;
         public double StartSec, EndSec;
         public byte Quality = PawUtau.Protocol.Quality.Final;
         public ulong Seq;
@@ -212,14 +215,24 @@ public sealed class RenderScheduler : IDisposable
             renders.CancelWaiting(job => job.TrackId == trackId && job.PartId == partId && !JobStillWanted(tr, job));
             Monitor.PulseAll(gate);
         }
+        var vibratos = VibratosOf(part);
         Task.Run(() =>
         {
             // Blocks this pool thread, never the pump: the phrase builder posts its result to the pump.
             if (!OuInternals.WaitPhraseSource(part, TimeSpan.FromSeconds(30)))
                 Log.Warning("phrase build for part {Part} did not finish in time", partId);
-            ApplyPartPhrases(trackId, partId, token, part, OuInternals.PhrasesOf(part), seq);
+            ApplyPartPhrases(trackId, partId, token, part, OuInternals.PhrasesOf(part), vibratos, seq);
         });
     }
+
+    /// <summary>The vibratos of the notes of a part as they are now (on the pump, which changes the notes).</summary>
+    static NoteVibrato[] VibratosOf(UVoicePart part) => part.notes.Where(n => n.vibrato.length > 0).Select(n =>
+    {
+        var note = n.Clone();
+        float period = (float)(note.vibrato.period / n.DurationMs);
+        return new NoteVibrato(part.position + note.position, note.duration,
+            at => (note.vibrato.Evaluate(at, period, note).Y - note.AdjustedTone) * 100);
+    }).ToArray();
 
     public void RemovePart(string partId)
     {
@@ -334,14 +347,15 @@ public sealed class RenderScheduler : IDisposable
     }
 
     // ---- phrase snapshots --------------------------------------------------------------------------------------------------
-    void ApplyPartPhrases(string trackId, string partId, long token, UVoicePart part, RenderPhrase[] phrases, ulong seq)
+    void ApplyPartPhrases(string trackId, string partId, long token, UVoicePart part, RenderPhrase[] phrases,
+        NoteVibrato[] vibratos, ulong seq)
     {
         var now = new List<PhraseEntry>(phrases.Length);
         foreach (var p in phrases)
             now.Add(new PhraseEntry
             {
                 PartId = partId, Hash = p.hash, StartSec = p.Layout.StartMs / 1000.0, EndSec = p.Layout.EndMs / 1000.0,
-                Phrase = p, Part = part,
+                Phrase = p, Part = part, Vibrato = PitchCurve.Vibrato(p.position - p.leading, p.pitches?.Length ?? 0, vibratos),
             });
 
         lock (gate)
@@ -416,7 +430,7 @@ public sealed class RenderScheduler : IDisposable
         if (!force && renders.Holds(tr.Id, e.Hash, quality)) return;
         var job = new RenderJob
         {
-            TrackId = tr.Id, PartId = e.PartId, Hash = e.Hash, Part = e.Part, Phrase = e.Phrase,
+            TrackId = tr.Id, PartId = e.PartId, Hash = e.Hash, Part = e.Part, Phrase = e.Phrase, Vibrato = e.Vibrato,
             StartSec = e.StartSec, EndSec = e.EndSec, Quality = quality, Seq = tr.Seq,
             IsDs = OuInternals.RendererOf(e.Phrase).SingerType == USingerType.DiffSinger,
         };
@@ -507,7 +521,7 @@ public sealed class RenderScheduler : IDisposable
         var sw = System.Diagnostics.Stopwatch.StartNew();
         bool ai = AiPitchFor?.Invoke(job.TrackId) ?? false;
         int shift = PitchShiftFor?.Invoke(job.TrackId) ?? 0;
-        var phrase = AiPitch.Shifted(AiPitch.WithTimbre(job.Phrase, ai ? AiPitch.Apply(renderer, job.Phrase) : job.Phrase), shift);
+        var phrase = AiPitch.Shifted(AiPitch.WithTimbre(job.Phrase, ai ? AiPitch.Apply(renderer, job.Phrase, job.Vibrato) : job.Phrase), shift);
         long aiMs = sw.ElapsedMilliseconds;
         bool audible = PhraseVolume.AsksForSound(
             phrase.phones.Select(p => new PhoneVolume(p.position - p.leading + phrase.leading, p.end + phrase.leading, p.volume)),
@@ -529,7 +543,7 @@ public sealed class RenderScheduler : IDisposable
         if (uni == null || job.Quality != Quality.Final) return new Sung(samples, 1, phrase);
         var swU = System.Diagnostics.Stopwatch.StartNew();
         var mixed = Unison.Mix(uni, samples, (int)SampleRate,
-            v => AiPitch.Detuned(AiPitch.Shifted(AiPitch.WithTimbre(job.Phrase, ai ? AiPitch.Apply(renderer, job.Phrase, v) : job.Phrase), shift), Unison.Voice(uni, v).Cents, v),
+            v => AiPitch.Detuned(AiPitch.Shifted(AiPitch.WithTimbre(job.Phrase, ai ? AiPitch.Apply(renderer, job.Phrase, job.Vibrato, v) : job.Phrase), shift), Unison.Voice(uni, v).Cents, v),
             p => FreshRender.Shared(() => RenderWith(renderer, p, job, progress, isDs && steps > 0 ? steps : 0, cts))?.samples,
             () => job.Cancelled || cts.IsCancellationRequested);
         if (mixed == null) return null;

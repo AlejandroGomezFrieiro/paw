@@ -24,8 +24,10 @@ function M.props(note) return note.meta and type(note.meta.utau) == "table" and 
 
 local PH_FIELDS = { { "phoneme", 1 }, { "offset", 2 }, { "pre", 4 }, { "ovl", 8 }, { "atk", 16 }, { "rel", 32 } }
 
---- The msgpack map the engine reads for one note.
-function M.encode(id, lyric, props)
+--- The msgpack map the engine reads for one note. `pieces` are the words
+--- of the note that the engine takes apart (`utau.sung`): `wd` gives, for
+--- each word, the place of the syllable of this note and the syllables.
+function M.encode(id, lyric, props, pieces)
   local entries, out = {}, {}
   local function add(key, value)
     entries[#entries + 1] = true
@@ -34,6 +36,9 @@ function M.encode(id, lyric, props)
   add("v", mp.uint(1))
   add("id", mp.uint(id))
   add("ly", mp.str(lyric))
+  if pieces then
+    add("wd", mp.list(pieces, function(p) return mp.array(2) .. mp.uint(p.index) .. mp.list(p.syllables, mp.str) end))
+  end
   if type(props.po) == "string" and props.po ~= "" then add("po", mp.str(props.po)) end
   if tonumber(props.tu) and props.tu ~= 0 then add("tu", mp.int(props.tu)) end
   if type(props.pp) == "table" and type(props.pp.pts) == "table" and #props.pp.pts > 0 then
