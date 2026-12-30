@@ -3,6 +3,7 @@ local api = paw.api
 local notes = require("utau.notes")
 local shapes = require("utau.shapes")
 local kana = require("utau.kana")
+local sung = require("utau.sung")
 
 local M = {}
 
@@ -13,7 +14,7 @@ local function trim(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "
 -- A sung syllable, as opposed to a rest, an extender or a breath.
 local function syllable(text)
   local t = trim(text)
-  return t ~= "" and not notes.is_rest(t) and t ~= "+" and t ~= "-" and t ~= "+~" and t ~= "br"
+  return t ~= "" and not notes.is_rest(t) and not sung.is_hold(t) and t ~= "br"
 end
 
 local function lyric_op(fn)
@@ -68,10 +69,11 @@ M.OPS = {
     end,
   },
   {
-    id = "dash_to_plus",
-    name = 'Dash to plus ("-" -> "+")',
+    id = "plus_to_dash",
+    name = 'Signs of OpenUtau for a held vowel to paw\'s ("+", "+~" -> "-")',
     lyric = function(text)
-      if trim(text) == "-" then return "+" end
+      local t = trim(text)
+      if t ~= "-" and sung.is_hold(t) then return "-" end
     end,
   },
   { id = "lowercase", name = "Lowercase lyrics", lyric = function(text) return text:lower() end },

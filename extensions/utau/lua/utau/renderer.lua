@@ -12,6 +12,7 @@ local api = paw.api
 local utau = require("utau")
 local proto = require("utau.proto")
 local json = require("utau.json")
+local sung = require("utau.sung")
 local engine = utau.engine
 
 local M = {
@@ -171,7 +172,7 @@ function M.timing(clip_id, take, which, range)
   local notes = require("utau.notes")
   return notes.change_props(clip_id, function(props, note, index)
     local lyric = note.lyric
-    if lyric == "R" or lyric == "r" or lyric == "+" or lyric == "-" then return false end
+    if lyric == "R" or lyric == "r" or sung.is_hold(lyric) then return false end
     local offset = take and take > 0 and M.timing_offset(index, take, range) or nil
     if offset == 0 then offset = nil end
     local ph, found, changed = {}, false, false

@@ -271,36 +271,59 @@ test("utau: a vocal part is a kind of part: made, shown, described and opened as
 end)
 
 --- The lyric that the engine reads for each note, for a phonemizer of
---- words and one of syllables. A row gives the lyrics of the notes, a beat
---- each: `.` is a note with no lyric, and `|` a rest of two beats, which
---- ends a phrase.
+--- words, one of words that takes them apart, and one of syllables. A row
+--- gives the lyrics of the notes, a beat each: `.` is a note with no lyric,
+--- and `|` a rest of two beats, which ends a phrase. A note whose words the
+--- engine takes apart shows each word with the place of its syllable.
 local PAYLOAD = {
-  { "twin- kle", "twinkle +", "twin kle" },
-  { "twin- - kle", "twinkle + +", "twin + kle" },
-  { "la -", "la +", "la +" },
-  { "dón- de_es- tás", "dóndeestás + +", "dón dees tás" },
-  { "my dar- | ling", "my dar ling", "my dar ling" },
-  { "twin- R kle", "twin R kle", "twin R kle" },
-  { "read[r iy d] me", "read[r iy d] me", "read[r iy d] me" },
-  { "さ く ら", "さ く ら", "さ く ら" },
-  { "la . la", "la a la", "la a la" },
+  { "twin- kle", "twinkle +", "twinkle +", "twin kle" },
+  { "twin- - kle", "twinkle +~ +", "twinkle +~ +", "twin + kle" },
+  { "twin- . kle", "twinkle +~ +", "twinkle +~ +", "twin + kle" },
+  { "la - _ +~", "la +~ +~ +~", "la +~ +~ +~", "la + + +" },
+  {
+    "u- no_ad - la",
+    "unoad + +~ la",
+    "u<u.no:1> noad<u.no:2,ad:1> +~ la",
+    "u noad + la",
+  },
+  {
+    "dón- de_es- tás",
+    "dóndeestás + +",
+    "dón<dón.de:1> dees<dón.de:2,es.tás:1> tás<es.tás:2>",
+    "dón dees tás",
+  },
+  { "u- no[n] ad", "uno[n] + ad", "u<u.no:1> no[n] ad", "u no[n] ad" },
+  { "my dar- | ling", "my dar ling", "my dar ling", "my dar ling" },
+  { "twin- R kle", "twin R kle", "twin R kle", "twin R kle" },
+  { "read[r iy d] me", "read[r iy d] me", "read[r iy d] me", "read[r iy d] me" },
+  { "さ く ら", "さ く ら", "さ く ら", "さ く ら" },
+  { "la . la", "la a la", "la a la", "la a la" },
 }
 
-test("utau: the payload gives a phonemizer of words each word with +, and one of syllables each syllable", function()
+test("utau: a held vowel is +~ and a syllable + for a phonemizer of words, and _ keeps two words apart", function()
   load()
   local sung = require("utau.sung")
   for _, row in ipairs(PAYLOAD) do
-    for mode, want in pairs({ words = row[2], syllables = row[3] }) do
+    for i, reads in ipairs({ { mode = "words" }, { mode = "words", apart = true }, { mode = "syllables" } }) do
       local notes, at = {}, 0
       for word in row[1]:gmatch("%S+") do
         if word == "|" then
           at = at + 2
         else
-          notes[#notes + 1] = { start = at, length = 1, lyric = word ~= "." and word or nil, mode = mode }
+          local lyric = word ~= "." and word or nil
+          notes[#notes + 1] = { start = at, length = 1, lyric = lyric, mode = reads.mode, apart = reads.apart }
           at = at + 1
         end
       end
-      eq(table.concat(sung.lyrics(notes, 0.5, "a"), " "), want, row[1] .. " for a phonemizer of " .. mode)
+      local lyrics, pieces = sung.lyrics(notes, 0.5, "a")
+      for n, list in pairs(pieces) do
+        local words = {}
+        for k, piece in ipairs(list) do
+          words[k] = table.concat(piece.syllables, ".") .. ":" .. piece.index
+        end
+        lyrics[n] = lyrics[n] .. "<" .. table.concat(words, ",") .. ">"
+      end
+      eq(table.concat(lyrics, " "), row[i + 1], row[1] .. " for reader " .. i)
     end
   end
 end)
@@ -308,6 +331,8 @@ end)
 --- The mode of a phonemizer: by the language that the engine lists, else
 --- by its name.
 local MODES = {
+  { "OpenUtau.Core.DiffSinger.DiffSingerItalianPhonemizer", {}, "words apart" },
+  { "OpenUtau.Core.DiffSinger.DiffSingerJapanesePhonemizer", {}, "syllables" },
   { "OpenUtau.Plugin.Builtin.JapaneseVCVPhonemizer", {}, "syllables" },
   { "OpenUtau.Plugin.Builtin.ArpasingPhonemizer", {}, "words" },
   { "Some.Kana", { { id = "Some.Kana", language = "ja" } }, "syllables" },
@@ -319,7 +344,8 @@ test("utau: a phonemizer reads words or syllables by its language, else by its n
   load()
   local sung = require("utau.sung")
   for _, row in ipairs(MODES) do
-    eq(sung.mode(row[1], row[2]), row[3], row[1] .. " reads " .. row[3])
+    local reads = sung.mode(row[1], row[2]) .. (sung.apart(row[1], row[2]) and " apart" or "")
+    eq(reads, row[3], row[1] .. " reads " .. row[3])
   end
 end)
 
@@ -648,6 +674,63 @@ test("utau: a note whose phonemes the voicebank lacks, or that gets none, is a p
     "phonemes: `we` sings `ja/w ja/e`, which the voicebank does not have",
     "phonemes: `now` sings nothing: the phonemizer gives it no phonemes",
   }, "one entry for each note that does not sing")
+end)
+
+--- The phonemes that the engine sings on the notes C4 D4 E4 for a lyric, note
+--- by note between `|`, and the notes and vowels that no phoneme sings.
+local VOWELS = {
+  { "u- no_ad u", "it/u | it/n it/o it/d | it/u", { "2 a" } },
+  { "u- no_ad u", "it/u | it/n it/o it/a it/d | it/u", {} },
+  { "u- - no", "it/u it/n it/o | |", {} },
+  { "u- - no", "it/u it/n | |", { "3 o" } },
+  { "love is mi-", "en/l en/ah en/v | en/ih en/z | en/m en/ay", {} },
+  { "no[n]_ad la la", "it/n it/d | it/l it/a | it/l it/a", {} },
+  { "br mm la", "AP | it/m | it/l it/a", {} },
+}
+
+test("utau: a vowel of the lyric that no phoneme sings is a problem at its note", function()
+  local part, clip = lead_in_roll()
+  fake_engine()
+  T.after(function() utau.phonemes[clip.id] = nil end)
+  utau.configure(part.id, { phonemizer = "OpenUtau.Core.DiffSinger.DiffSingerItalianPhonemizer" })
+  for _, row in ipairs(VOWELS) do
+    T.keys(":lyrics " .. row[1] .. "<CR>")
+    T.settle()
+    local notes, id = {}, 0
+    for sounds in (row[2] .. "|"):gmatch("([^|]*)|") do
+      id = id + 1
+      notes[id] = { id = id, phonemes = {} }
+      for name in sounds:gmatch("%S+") do
+        table.insert(notes[id].phonemes, { phoneme = name, alias = "", start = (id - 1) * 480, flags = 0 })
+      end
+    end
+    utau.engine.handlers.Phonemes({ vpart = tostring(clip.id), seq = 1000000, notes = notes })
+    T.settle()
+    local got = {}
+    for _, d in ipairs(paw.diagnostic.get(clip.id)) do
+      if d.rule == "vowel" then got[#got + 1] = d.notes[1] .. " " .. d.message:match("the `(.-)`") end
+    end
+    eq(got, row[3], row[1] .. " sung as " .. row[2])
+  end
+end)
+
+test("utau: a note that holds the vowel of a note before a short gap touches it for the engine", function()
+  local _, clip = lead_in_roll()
+  clip:edit_notes({
+    set = {
+      { index = 1, lyric = "la", length = 0.75 },
+      { index = 2, lyric = "-", length = 0.75 },
+      { index = 3, lyric = "la" },
+    },
+  })
+  T.settle()
+  local spans = {}
+  for _, v in ipairs(utau.snapshot().vparts) do
+    for i, n in ipairs(v.notes) do
+      spans[i] = n.pos .. "+" .. n.dur
+    end
+  end
+  eq(spans, { "0+480", "480+360", "960+480" }, "the first note ends where the held one starts")
 end)
 
 --- What the engine says when a phrase of the clip `clip` of `part` did
@@ -2183,6 +2266,28 @@ test("utau: a vocal part exported to .ustx imports back the same", function()
     )
   end
 end, { tier = "release" })
+
+test("utau: an import writes the word of a + of OpenUtau syllable by syllable, and a +~ as a held vowel", function()
+  load()
+  local import = require("utau.import")
+  for _, row in ipairs({
+    { "twinkle + star", "twin- kle star" },
+    { "twinkle +~ + +", "twin- - kle -" },
+    { "corazón + + +", "co- ra- zón -" },
+    { "nylon +", "ny- lon" },
+    { "молоко + +", "мо- ло- ко" },
+    { "la +", "la -" },
+    { "さ + R +~", "さ - R -" },
+    { "read[r iy d] +", "read[r iy d] -" },
+    { "+ la", "- la" },
+  }) do
+    local list = {}
+    for lyric in row[1]:gsub("%[.-%]", function(s) return (s:gsub(" ", "~")) end):gmatch("%S+") do
+      list[#list + 1] = lyric:find("[", 1, true) and lyric:gsub("~", " ") or lyric
+    end
+    eq(table.concat(import.lyrics(list), " "), row[2], row[1])
+  end
+end)
 
 test("utau: a clip exports to UTAU's .ust and to MIDI with lyrics", function()
   local part, clip = rich()

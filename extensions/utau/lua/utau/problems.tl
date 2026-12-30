@@ -7,6 +7,7 @@
 local type DiagnosticModule = require("paw.diagnostic")
 local type types = require("paw.types")
 local sung = require("utau.sung")
+local vowels = require("utau.vowels")
 
 local type Published = DiagnosticModule.Published
 
@@ -27,6 +28,7 @@ end
 local record SentNote
   id: integer
   payload: string
+  offsets: {sung.Override}
 end
 
 local record SentVpart
@@ -214,11 +216,11 @@ local function has_error(list: {EnginePhoneme}): boolean
   return false
 end
 
---- Whether a note sent to the engine holds the word of the note before it
---- (`+`), so that it has no phonemes of its own.
-local function holds(note: SentNote): boolean
+--- Whether a note sent to the engine goes on with the note before it
+--- (`+`, `+~`), so that it has no phonemes of its own.
+local function goes_on(note: SentNote): boolean
   local ok, decoded = pcall(mp.decode, note.payload, 1) as (boolean, Payload)
-  return ok and decoded and (decoded.ly or ""):sub(1, 1) == "+"
+  return ok and decoded and sung.continues(decoded.ly or "")
 end
 
 --- The diagnostic of a note whose own phonemizer the engine does not
@@ -297,7 +299,7 @@ local function phoneme_problems(
       local message: string
       if got.fallback and got.fallback[sent.id] then
         out[#out + 1] = fallback_problem(part, sent.id, lyric, meta and meta.utau and meta.utau.po or "")
-      elseif #list == 0 and not holds(sent) then
+      elseif #list == 0 and not goes_on(sent) then
         message = lyric .. " sings nothing: the phonemizer gives it no phonemes"
       elseif has_error(list) then
         message = string.format("%s sings `%s`, which %s does not have", lyric, names(list), singer)
@@ -309,6 +311,82 @@ local function phoneme_problems(
           rule = "phonemes",
           source = "utau",
           message = message,
+        }
+      end
+    end
+  end
+end
+
+--- The texts that a note and the notes that go on with it sing, each with
+--- the place of its note, and the phonemes that sing them. `clear` is false
+--- when the user wrote phonemes on one of the notes, or one has a problem.
+local record Sung
+  texts: {string}
+  places: {integer}
+  phonemes: {EnginePhoneme}
+  clear: boolean
+end
+
+--- What the engine sings for the notes of `vpart`, group by group.
+local function groups_of(notes: {types.Note}, vpart: SentVpart, got: ClipPhonemes, flagged: {integer: boolean}): {Sung}
+  local out: {Sung} = {}
+  for _, sent in ipairs(vpart.notes) do
+    local note = notes[sent.id]
+    if #out == 0 or not goes_on(sent) then
+      out[#out + 1] = {texts = {}, places = {}, phonemes = {}, clear = true}
+    end
+    local group = out[#out]
+    local lyric = note and note.lyric or ""
+    local list = got.notes[sent.id] or {}
+    for _, p in ipairs(list) do
+      group.phonemes[#group.phonemes + 1] = p
+    end
+    for _, o in ipairs(sent.offsets or {}) do
+      group.clear = group.clear and o.phoneme == nil
+    end
+    group.clear = group.clear and not flagged[sent.id] and not lyric:find("[", 1, true) and not has_error(list)
+    for text in lyric:gmatch("[^_%-]+") do
+      group.texts[#group.texts + 1] = text
+      group.places[#group.places + 1] = sent.id
+    end
+  end
+  return out
+end
+
+--- The diagnostics of the vowels of the lyrics that no phoneme sings, each
+--- at its note, for the phonemizers whose phonemes are single sounds
+--- (`sung.apart`).
+local function vowel_problems(
+  config: Config, clip: integer, notes: {types.Note}, flagged: {integer: boolean}, out: {Published}
+)
+  local got = utau.phonemes[clip]
+  local vpart = utau.sent_vpart(clip)
+  if not got or not vpart or utau.phonemizing(clip) then
+    return
+  end
+  for _, group in ipairs(groups_of(notes, vpart, got, flagged)) do
+    local first = notes[group.places[1]]
+    local meta = first and first.meta as NoteMeta
+    local id = first and utau.note_phonemizer(config, meta and meta.utau or {})
+    if first and group.clear and #group.phonemes > 0 and sung.apart(id, utau.phonemizers) then
+      local sounds: {string} = {}
+      for i, p in ipairs(group.phonemes) do
+        sounds[i] = p.phoneme
+      end
+      for _, lost in ipairs(vowels.lost(group.texts, sounds)) do
+        local place = group.places[lost.index]
+        out[#out + 1] = {
+          notes = {place},
+          severity = "warning",
+          rule = "vowel",
+          source = "utau",
+          message = string.format(
+            "no phoneme sings the `%s` of %s (the phonemes are `%s`): write them in the lyric, for example %s",
+            lost.vowel,
+            quoted(notes[place].lyric),
+            names(group.phonemes),
+            quoted("no[n o a]")
+          ),
         }
       end
     end
@@ -407,6 +485,7 @@ local function clip_problems(part: integer, config: Config, clip: integer): {Pub
   word_problems(part, config, notes, flagged, out)
   local singer = config.singer and utau.find_singer(config.singer)
   phoneme_problems(part, clip, notes, flagged, singer and singer.name or "the voicebank", out)
+  vowel_problems(config, clip, notes, flagged, out)
   silent_problems(clip, notes, out)
   return out
 end

@@ -171,7 +171,7 @@ local function audition(clip: integer, note: types.Note)
   local at = c.start + note.start
   local ms = (paw.api.tempo_seconds(at + note.length) - paw.api.tempo_seconds(at)) * 1000
   local lyric = sung.lyrics({{start = 0, length = 1, lyric = note.lyric, mode = "syllables"}}, 0, "")[1]
-  if lyric == "" or lyric == "+" then
+  if lyric == "" or sung.continues(lyric) then
     lyric = nil
   end
   local audition_module = package.loaded["utau.audition"] as Audition

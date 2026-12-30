@@ -8,11 +8,16 @@
 --- OpenUtau's phonemizers read one of two forms:
 ---   words       a phonemizer that finds the phonemes of a whole word
 ---               (English, Spanish): the first note of a word gets the
----               word, and each other note of the word gets `+`
+---               word, and each other note of the word gets `+`, which
+---               takes the next syllable. A `-` alone becomes `+~`,
+---               which holds the vowel and takes no syllable
 ---   syllables   a phonemizer that reads one syllable on each note
----               (Japanese, Chinese, Korean): each note gets its syllable
---- In both forms a `-` alone becomes `+`, and a word does not go across a
---- phrase break: the syllables on each side are two words.
+---               (Japanese, Chinese, Korean): each note gets its
+---               syllable, and a `-` alone becomes `+`
+--- A word does not go across a phrase break: the syllables on each side
+--- are two words. A phonemizer that takes words apart (`M.apart`) gets the
+--- syllables of a word with a `_` or a `[ ]` note by note, with their
+--- words beside them (`M.Piece`), so that each word keeps its own sounds.
 local record M
   enum Mode
     "words"
@@ -26,6 +31,14 @@ local record M
     length: number
     lyric: string
     mode: Mode
+    apart: boolean
+  end
+
+  --- What a note sings of one word: the syllable `index` of the word
+  --- that `syllables` make.
+  record Piece
+    index: integer
+    syllables: {string}
   end
 
   --- A phonemizer as the engine lists it: `id` is the name of its type,
@@ -291,8 +304,24 @@ function M.mode(id: string, list: {M.Phonemizer}): M.Mode
   return SYLLABLE_LANGUAGES[M.language(id, list)] and "syllables" or "words"
 end
 
-local function is_hold(lyric: string): boolean
-  return lyric == "-" or lyric == "+"
+--- Whether the phonemizer `id` takes the words of a note apart: the engine
+--- finds the phonemes of each word (`WordPhonemes` of the engine) for the
+--- phonemizers of DiffSinger that read words.
+function M.apart(id: string, list: {M.Phonemizer}): boolean
+  return M.family(id):match("([^.]+)$") == "DiffSinger" and M.mode(id, list) == "words"
+end
+
+--- Whether the lyric `sent` to the engine goes on with the note before it.
+function M.continues(sent: string): boolean
+  return sent:sub(1, 1) == "+"
+end
+
+--- The signs of a held vowel: `-` of paw, and those of OpenUtau.
+local HOLDS: {string: boolean} = {["-"] = true, ["+"] = true, ["+~"] = true, ["+*"] = true, ["_"] = true}
+
+--- Whether `lyric` only holds the vowel of the note before it.
+function M.is_hold(lyric: string): boolean
+  return HOLDS[lyric] == true
 end
 
 local function is_rest(lyric: string): boolean
@@ -309,33 +338,73 @@ local function bare(lyric: string): string
   return (lyric:gsub("%-$", ""):gsub("_", ""))
 end
 
---- The notes of one word of a phrase, by their place in the list.
+--- The notes of one word of a phrase, by their place in the list, with
+--- the lyric of each.
 local record Word
   places: {integer}
-  syllables: {string}
+  lyrics: {string}
+end
+
+--- The words of the notes of `word`, note by note: a `_` ends one word and
+--- starts the next on the same note. A note with `[ ]` sings the phonemes
+--- of its lyric, and gets no pieces.
+local function pieces(word: Word): {{M.Piece}}
+  local out: {{M.Piece}} = {}
+  local syllables: {string}
+  for i, lyric in ipairs(word.lyrics) do
+    local list: {M.Piece} = {}
+    for text in (lyric:gsub("%[.*%]", ""):gsub("%-$", "") .. "_"):gmatch("([^_]*)_") do
+      if #list > 0 or not syllables then
+        syllables = {}
+      end
+      if text ~= "" then
+        syllables[#syllables + 1] = text
+        list[#list + 1] = {index = #syllables, syllables = syllables}
+      end
+    end
+    out[i] = lyric:find("[", 1, true) and {} or list
+  end
+  return out
+end
+
+--- Whether the words of `word` must be taken apart: it has two words on
+--- one note, or phonemes of its own on one of its notes.
+local function must_split(word: Word): boolean
+  for _, lyric in ipairs(word.lyrics) do
+    if lyric:find("[^_]_[^_]") or (#word.lyrics > 1 and lyric:find("[", 1, true)) then
+      return true
+    end
+  end
+  return false
 end
 
 --- The lyric that the engine reads for each note of `notes` (in time
 --- order), in the same order. A rest (`R`) stays, and a note with no
---- lyric sings `default`. A gap of more than `rest` beats is a phrase
---- break.
-function M.lyrics(notes: {M.Note}, rest: number, default: string): {string}
+--- lyric sings `default`, but in a word that goes on (`u-`) it holds the
+--- vowel. A gap of more than `rest` beats is a phrase break. The second
+--- list gives the pieces of the notes whose words the engine takes apart.
+function M.lyrics(notes: {M.Note}, rest: number, default: string): {string}, {integer: {M.Piece}}
   local out: {string} = {}
+  local parts: {integer: {M.Piece}} = {}
   local word: Word
   local function close()
     if not word then
       return
     end
-    local first = word.places[1]
-    if notes[first].mode == "words" then
-      out[first] = table.concat(word.syllables)
-      for i = 2, #word.places do
-        out[word.places[i]] = "+"
+    local first = notes[word.places[1]]
+    local texts: {string} = {}
+    for i, lyric in ipairs(word.lyrics) do
+      texts[i] = bare(lyric)
+    end
+    if first.apart and must_split(word) then
+      for i, list in ipairs(pieces(word)) do
+        parts[word.places[i]] = #list > 0 and list or nil
       end
-    else
-      for i, place in ipairs(word.places) do
-        out[place] = word.syllables[i]
-      end
+    elseif first.mode == "words" then
+      texts = {table.concat(texts)}
+    end
+    for i, place in ipairs(word.places) do
+      out[place] = texts[i] or "+"
     end
     word = nil
   end
@@ -349,22 +418,21 @@ function M.lyrics(notes: {M.Note}, rest: number, default: string): {string}
     if is_rest(lyric) then
       close()
       out[i] = lyric
-    elseif is_hold(lyric) then
-      out[i] = "+"
+    elseif M.is_hold(lyric) or (lyric == "" and word) then
+      out[i] = note.mode == "words" and "+~" or "+"
     elseif lyric == "" then
-      close()
       out[i] = default
     else
-      word = word or {places = {}, syllables = {}}
+      word = word or {places = {}, lyrics = {}}
       word.places[#word.places + 1] = i
-      word.syllables[#word.syllables + 1] = bare(lyric)
+      word.lyrics[#word.lyrics + 1] = lyric
       if not goes_on(lyric) then
         close()
       end
     end
   end
   close()
-  return out
+  return out, parts
 end
 
 --- The overrides that make the engine sing the phonemes `kept` of a note
