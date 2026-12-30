@@ -587,8 +587,8 @@ last popover again, with what you typed in it.
 | `\t` | tempo | `Allegro q=132`, `q.=60`, `Andante`, `rit.`, `accel.`, `a tempo`, `off` | a tempo mark, and a point of the song's tempo map: `rit.` and `accel.` ramp a fifth slower or faster to the end of the selection (or the bar), `a tempo` returns to the last tempo marked; a word alone has its tempo (Allegro 132) |
 | `\m` | time signature | `6/8`, `3/4`, `3+3+2/8`, `C`, `¢` | the song's signature from the cursor's bar: every note stays where it is and is written in the new bars, tied over the new barlines; a grouping (`3+3+2/8`) and `C` `¢` kept with the clip |
 | `\k` | key | `Eb`, `f#m` (a small letter is minor), `D dorian`, `off` | a key signature from the cursor's bar; in the first bar, the project's key too |
-| `\C` | clef | `treble`, `bass`, `alto`, `tenor`, `treble8`, `bass8` | a clef change at the cursor's bar on its staff; in the first bar, the part's clef |
-| `\b` | barlines, repeats, endings | `\|\|`, `\|.`, `\|:`, `:\|`, `:\|:`, `1.`, `2.`, `off` | at the cursor's barline (the one before the bar when the cursor is at its start, else after it); an ending over the bars of the selection |
+| `\C` | clef | `treble`, `bass`, `alto`, `tenor`, `treble8`, `bass8` | a clef change at the cursor's bar on its staff (for both players of a staff that two share); in the first bar of the part, the part's clef |
+| `\b` | barlines, repeats, endings | `\|\|`, `\|.`, `\|:`, `:\|`, `:\|:`, `1.`, `2.`, `off` | at the cursor's barline (the one before the bar when the cursor is at its start, else after it); an ending over the bars of the selection; `off` takes away each sign of the bar or the selection, and the one of the barline before the cursor, and names what it took away |
 | `\X` | text | `dolce`, `Solo` | text over the staff |
 | `\r` | rehearsal mark | `A`, `Intro`; Enter alone writes the next letter | a boxed mark at the bar, and a mark of the same name in the song |
 | `\q` | chord symbols | `Cmaj7`, `G/B`, `F#m7b5`, `N.C.` | over the staff; `Space` writes it and goes to the next beat, the prompt still open; `Tab` offers first what the notes there sound (`paw.harmony`) |
@@ -1083,9 +1083,14 @@ the left of the staves, in full on the first system and short after
 marks once, from the part that has them. The full score is at concert
 pitch.
 
+Barlines, repeats, endings and key changes belong to the whole score. When
+you write one on any staff, every staff of the score and every part shows
+it, and it replaces the one that another staff has there. A clef change is
+only for its own staff.
+
 With `:staff.condense`, two players of one instrument share a staff,
 `Flute 1.2`. They are two parts with one name and different numbers
-(`Flute 1` and `Flute 2`), on the same clef.
+(`Flute 1` and `Flute 2`), on the same clef in every bar.
 
 Where they play the same notes, the staff has the notes once, with `a2` over
 them. Where one

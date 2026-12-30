@@ -153,6 +153,51 @@ test("every edit in a score goes to the staff under the cursor, as an ordinary M
   eq(((clips["Violoncello"]:get().meta.notation or {}).marks or {})[1], nil, "and not the cello's")
 end)
 
+test("a repeat written on one instrument is on the page of the score, and off on another takes it away", function()
+  local view, clips = quartet()
+  view:activate(clips["Violoncello"].id)
+  view:set(nil, 2)
+  keys("<localleader>b:|<CR>")
+  eq(view:frame().layout.measures[1].barline, ":|", "the cello's repeat is the score's")
+  view:activate(clips["Flute 1"].id)
+  keys("<localleader>boff<CR>")
+  eq(view:frame().layout.measures[1].barline, nil, "taken away from the flute's staff")
+  eq(T.last_message(), "taken away: the end repeat of bar 1", "and named")
+  keys("u")
+  eq(view:frame().layout.measures[1].barline, ":|", "one undo brings it back")
+end)
+
+test("a key or a barline written on one staff of the score replaces the one of another staff", function()
+  local view, clips = quartet()
+  local function bar() return view:frame().layout.measures[2] end
+  for _, name in ipairs({ "Flute 1", "Violoncello" }) do
+    view:activate(clips[name].id)
+    view:set(nil, 6)
+    local flute = name == "Flute 1"
+    keys("<localleader>k" .. (flute and "D" or "Eb") .. "<CR><localleader>b" .. (flute and "||" or ":|") .. "<CR>")
+  end
+  eq(bar().fifths, -3, "the key written last")
+  eq(bar().barline, ":|", "the barline written last")
+  view:activate(clips["Flute 1"].id)
+  view:set(nil, 6)
+  keys("<localleader>koff<CR>")
+  eq(bar().fifths, 0, "off on any staff takes it away")
+end)
+
+test("a clef change on a condensed staff is for both players", function()
+  local view, clips = quartet()
+  paw.commands.exec("staff.condense on")
+  T.after(function() view.parts = nil end)
+  view:set(nil, 4)
+  keys("<localleader>Calto<CR>")
+  eq(#view:frame().layout.staves, 5, "the flutes still share a staff")
+  eq(view:frame().layout.measures[2].clef_change[1], "alto", "which changes clef at bar 2")
+  keys("u")
+  for _, name in ipairs({ "Flute 1", "Flute 2" }) do
+    eq(view.score_of(clips[name]:get()).measures[2].clef, nil, name .. ": one undo takes it back")
+  end
+end)
+
 test("Ctrl-j in insert mode goes on entering in the instrument below, and one undo takes both back", function()
   local view, clips = quartet()
   local flutes = names(clips["Flute 1"]) .. " / " .. names(clips["Flute 2"])

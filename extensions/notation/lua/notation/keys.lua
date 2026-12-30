@@ -239,8 +239,7 @@ command("notation.repeat", function(ctx)
   local which = tostring(ctx.args[1] or "")
   -- Over a range: its first bar's start and its last bar's end.
   local region = ranged(ctx)
-  local first = view:measure_at(region and math.max(0, region.c0) or view.beat)
-  local last = region and view:measure_at(math.max(region.c0, region.c1 - EPS)) or first
+  local first, last = view:measures_of(region or { c0 = view.beat, c1 = view.beat })
   local from, to = first.start, last.start + last.length
   if which == "start" then
     marks.put(clip, { at = from, kind = "repeat", value = "start" })

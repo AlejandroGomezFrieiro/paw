@@ -523,6 +523,17 @@ function view:follow_beat()
   return self.beat
 end
 
+--- The first and the last measure of a region, whose end is not in it.
+function view:measures_of(region)
+  local first, a = self:measure_at(math.max(0, region.c0))
+  local list = self:layout().measures
+  local last = first
+  for i = a + 1, #list do
+    if list[i].start < region.c1 - EPS then last = list[i] end
+  end
+  return first, last
+end
+
 --- The measure a beat of the clip is in.
 function view:measure_at(beat, layout)
   layout = layout or self:layout()

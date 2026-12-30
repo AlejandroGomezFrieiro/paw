@@ -553,6 +553,30 @@ do
   end
 end
 
+--- The staff under the cursor when it is a condensed one (of
+--- `layout.units`), else nil.
+function S.condensed_unit()
+  local F = view:frame()
+  local u = F and F.multi and F.layout.units[F.unit]
+  return u and u.condensed and u or nil
+end
+
+--- Run `fn()` on the clip under the cursor, and first on the other player's
+--- when the staff is condensed: for what belongs to the staff, which both
+--- players read.
+function S.each_player(fn)
+  local u = S.condensed_unit()
+  if not u then return fn() end
+  local other = S.clip_at(u, 3 - view:frame().player, S.song())
+  view.mirroring = true
+  local ok, err = pcall(function()
+    S.within(other, fn)
+    fn()
+  end)
+  view.mirroring = nil
+  if not ok then error(err, 0) end
+end
+
 -- Showing a score -------------------------------------------------------------------------------
 
 --- Show a score of `parts` (all of them when nil) in the view, named

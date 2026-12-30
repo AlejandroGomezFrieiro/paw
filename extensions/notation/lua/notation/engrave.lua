@@ -1435,6 +1435,14 @@ for verse = 2, 4 do
   })
 end
 
+--- Where the clef and key that change at a measure's start begin: after
+--- the dots of a start repeat.
+local function change_left(st, m)
+  local gap = 0.4 * st.sp
+  if not m.repeat_start then return gap end
+  return st.thick + st.bar_gap + st.bar + st.dot_gap + gwidth(st, "repeatDot") + gap
+end
+
 --- Room at a measure's start for the clef and key that change there.
 function E.change_room(st, m)
   local w = 0
@@ -1443,6 +1451,7 @@ function E.change_room(st, m)
     local n = max(1, abs(m.fifths or 0), m.key_from and abs(m.key_from) or 0)
     w = w + n * (gwidth(st, "accidentalSharp") + 0.12 * st.sp) + 0.6 * st.sp
   end
+  if w > 0 then w = w + change_left(st, m) - 0.4 * st.sp end
   return w
 end
 
@@ -1458,7 +1467,7 @@ function E.change_ink(st, layout, sys, placed)
   local nstaves = #layout.staves
   local function Y(staff, pos) return sys.staff_top[staff] - sys.y + staff_y(st, pos) end
   local inside = sys.measures[1] ~= placed
-  local x = 0.4 * s
+  local x = change_left(st, m)
   if m.clef_change and inside then
     for staff, clef in pairs(m.clef_change) do
       local cg = CLEF_GLYPH[clef] or CLEF_GLYPH.treble

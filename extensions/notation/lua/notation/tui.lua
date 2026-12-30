@@ -299,7 +299,12 @@ function view:render(buf, ctx)
     local full = layout
     local measures = {}
     for i, m in ipairs(full.measures) do
-      measures[i] = setmetatable({ staves = { m.staves[only] } }, { __index = m })
+      local change = m.clef_change and m.clef_change[only]
+      measures[i] = setmetatable({
+        staves = { m.staves[only] },
+        clefs = m.clefs and { m.clefs[only] },
+        clef_change = change and { change } or false,
+      }, { __index = m })
     end
     layout = setmetatable({ staves = { full.staves[only] }, measures = measures }, { __index = full })
   end

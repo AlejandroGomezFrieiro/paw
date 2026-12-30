@@ -394,6 +394,40 @@ test("popover: barlines, repeats and endings", function()
   eq(score_of(clip).measures[4].volta, 2, "a second ending")
 end)
 
+--- The signs of a clip's bars: "1:|" a barline of bar 1, "|:2" a start
+--- repeat, "2.3" bar 3 in the second ending.
+local function signs(clip)
+  local out = {}
+  for i, m in ipairs(score_of(clip).measures) do
+    if m.repeat_start then out[#out + 1] = "|:" .. i end
+    if m.volta then out[#out + 1] = m.volta .. "." .. i end
+    if m.barline then out[#out + 1] = i .. m.barline end
+  end
+  return table.concat(out, " ")
+end
+
+--- Each row: the keys on five empty bars, the signs after, and what is said last.
+for _, case in ipairs({
+  { ":2<CR>vab\\b1.<CR>", "1.2", "first ending" },
+  { ":2<CR>v2ab\\b1.<CR>", "1.2 1.3", "first ending" },
+  { ":2,3notation.bar 2.<CR>", "2.2 2.3", "second ending" },
+  { ":3<CR>\\b:|<CR>:3<CR>\\boff<CR>", "", "taken away: the end repeat of bar 2" },
+  {
+    ":2<CR>vab\\b1.<CR>:3<CR>\\b:|:<CR>:2<CR>vab\\boff<CR>",
+    "|:3",
+    "taken away: ending 1 of bar 2, the end repeat of bar 2",
+  },
+  { ":3<CR>\\b:|:<CR>:3<CR>\\b|<CR>", "", "taken away: the end repeat of bar 2, the start repeat of bar 3" },
+  { ":3<CR>\\boff<CR>", "", "plain barlines here already" },
+}) do
+  test("popover: barlines and endings go on the bars chosen: " .. case[1], function()
+    local _, clip = song(nil, 20)
+    keys((case[1]:gsub("\\", "<localleader>")))
+    eq(signs(clip), case[2], "the signs of the bars")
+    eq(T.last_message(), case[3], "what is said")
+  end)
+end
+
 test("popover: text, rehearsal marks with song markers, techniques", function()
   local view, clip = song(T.notes(C_MAJOR), 16)
   keys("<localleader>Xdolce<CR>")
