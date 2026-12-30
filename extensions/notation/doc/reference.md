@@ -340,7 +340,7 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `zs` | start a system at the cursor's bar; again, let the bar go where it fits |
 | `zj` | keep the cursor's bar on the system before; again, let it go where it fits |
 | `:notation.bars-per-system 4` | that many bars on every system; without a number, as they fit |
-| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force) and the MIDI note it is, then the clip and the part |
+| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force) and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part |
 | `\n` | back to the window before |
 | `:q` `ZZ` `Ctrl-w c` | close the view |
 | `Esc` | stay: drop a count, an operator or a selection; with nothing to drop, stop a recording and keep the take |
@@ -729,10 +729,9 @@ their number, over the notes when they have syllables. Notes move apart so
 that no syllable runs into the next one of its row, and a stem or a beam
 never covers a word. Dynamics and hairpins are under the staff (between the
 two staves of a grand staff). A hairpin continues over barlines to its end.
-Notes low under the last staff, with their stems down, get rows of their
-own under it, so nothing goes into the next system. The prompt of a
-popover opens under the row of dynamics, so a dynamic that it previews
-stays in sight.
+The prompt of a popover opens under the staves, or under the staff of the
+cursor when the panel scrolls, so a dynamic that it previews stays in
+sight.
 
 Lyrics are under the staff, a row for each verse, with the same hyphens and
 lines as on the engraved page: `fiam - ma____`. When two voices of a staff
@@ -744,12 +743,12 @@ is between two rows, so a staff takes five rows, and a grand staff takes
 eighteen, with room for two ledger lines and the stems. A head in a space
 covers the rows on each side (`▄▄` over `▀▀`, an open one `╭╮` over `╰╯`).
 `zi` spreads the staff to a row for every line and space, nine for each
-staff, which is easier to read, and the pointer can reach the spaces.
+staff, which is easier to read, and the pointer can reach the spaces. `zo`
+returns to the dense staff.
 
-`zo` returns to the dense staff. A panel too low for both staves of a grand
-staff shows the staff of the cursor. With `paw.opt.ascii`, the staff is
-open and in plain ASCII (`-` `|` `+`, heads `@@` and `()`, `#` `b` `n`, the
-treble clef `&`, the bass clef `?:`, a C clef `B`). A clef or key that
+With `paw.opt.ascii`, the staff is open and in
+plain ASCII (`-` `|` `+`, heads `@@` and `()`, `#` `b` `n`, the treble
+clef `&`, the bass clef `?:`, a C clef `B`). A clef or key that
 changes inside a system shows at the bar, and the clef is smaller.
 Naturals cancel the old signs of a key.
 
@@ -757,6 +756,49 @@ The accidentals `♯ ♭ ♮` are the one exception to the common set, because
 Fira Code and JetBrains Mono do not have all of them. Terminals then take
 them from a font that has them (DejaVu Sans Mono or Noto Sans Mono, which
 nearly every system has), and they stay one cell wide.
+
+### The rows of a staff
+
+Each staff of a system gets the rows that it needs, so no sign covers a
+note or a syllable. A staff has its lines, and rows above and below them
+for ledger lines and stems. Above the lines, it gets more rows for notes
+that go higher, and then for its bar numbers, its marks and the name of
+its instrument. Below the lines, the order from the top is the low notes,
+a row for each verse of lyrics, and one row for dynamics and hairpins.
+Stems that go down from the last staff get rows too.
+
+When more than one system fits in the panel, paw shows them one under the
+other. In a panel that is lower than one system, it keeps the rows of each
+staff and scrolls up and down, as Vim scrolls a file:
+
+- The cursor is always on the screen, and so is its staff. When the panel is
+  lower than one staff, its five lines are. The one exception is a cursor
+  that is very far above or below its staff. When the panel cannot show both,
+  the view follows the cursor.
+- Both staves of a grand staff stay together when they fit.
+- One staff above and one below stay in sight when they fit, so you see
+  what comes next.
+- The view moves only when it must, and it starts at the top of a staff.
+- A click on a staff that is wholly in sight does not scroll.
+- When the view scrolls past the row of bar numbers, that row stays at the
+  top of the panel. A panel that cannot hold the staff of the cursor and one
+  more row does not keep it.
+
+On the row of bar numbers, each thing comes after the one before: the bar
+number, a new time signature, a rehearsal mark, an ending, and the tempo.
+A bar number stands at its bar or it is not drawn. It never moves to
+another bar. A bar is as wide as its number and the shortest form of each
+of its signs need.
+
+A sign can run on into the next bar when that bar has no sign of its own.
+A sign that is too long for its place loses text, and `…` (`~` in ASCII)
+stands for what it loses. A tempo keeps its metronome mark (`♩=120`) before
+its words, and before the words of a rehearsal mark. A sign with no room at
+all is the `…` alone. `K` on the bar gives each sign in full.
+
+A name of an instrument that would be above the panel is written on its
+first staff that is in sight. A panel too low for both staves of a grand
+staff shows only the staff of the cursor.
 
 ## The engraved page
 
