@@ -94,14 +94,36 @@ local function notation_of(file, xpart, read)
   return out
 end
 
---- Keep the order that the file has its parts in, when a score would have
---- another.
-local function keep_order(parts)
-  local wanted, now = {}, {}
-  for i, part in ipairs(parts) do
-    wanted[i], now[i] = part.id, roster.score()[i].id
+--- The instrument of each part of the file: what its name says, and a voice
+--- for another name with words under its notes, as that of a character.
+local function instruments_of(file)
+  local names = {}
+  for i, xpart in ipairs(file.parts) do
+    names[i] = xpart.name
   end
-  if table.concat(wanted, " ") ~= table.concat(now, " ") then roster.keep_order(wanted) end
+  local read = instruments.read_all(names)
+  for i, xpart in ipairs(file.parts) do
+    if not read[i] and mx.has_words(xpart.score) then read[i] = { row = instruments.get("voice") } end
+  end
+  return read
+end
+
+--- Keep the order that the file has its parts in, in the places that a score
+--- gives them.
+local function keep_order(parts)
+  local new, at, moved = {}, 0, false
+  for _, part in ipairs(parts) do
+    new[part.id] = true
+  end
+  local order = roster.order()
+  for i, id in ipairs(order) do
+    if new[id] then
+      at = at + 1
+      moved = moved or parts[at].id ~= id
+      order[i] = parts[at].id
+    end
+  end
+  if moved then roster.keep_order(order) end
 end
 
 --- A part for each part of the score below `index` (nil: at the end), each with a
@@ -110,11 +132,7 @@ end
 --- part's staves (its clef, or a grand staff). Returns the parts and how
 --- many notes they play.
 local function add_parts(file, at, index, name)
-  local parts, notes, names, before = {}, 0, {}, #api.part_list()
-  for i, xpart in ipairs(file.parts) do
-    names[i] = xpart.name
-  end
-  local read = instruments.read_all(names)
+  local parts, notes, read = {}, 0, instruments_of(file)
   for i, xpart in ipairs(file.parts) do
     local sc = xpart.score
     local f = D.frame(sc)
@@ -136,7 +154,7 @@ local function add_parts(file, at, index, name)
     notes = notes + #clip:notes()
     parts[#parts + 1] = part
   end
-  if before == 0 then keep_order(parts) end
+  keep_order(parts)
   view.cache = nil
   return parts, notes
 end

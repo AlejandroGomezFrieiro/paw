@@ -53,6 +53,8 @@ local record M
   --- Whether a part has a staff in the score when it is not hidden:
   --- `notation.parts` gives it.
   has_staff: function(seat: Seat): boolean
+  --- Put the notation view on the staff of a part: `notation.parts` gives it.
+  open: function(part: integer)
 end
 
 --- The clefs that a line can give, by their words, and their words.

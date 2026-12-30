@@ -1292,8 +1292,13 @@ function P.view_layout(v)
   return layout
 end
 
-require("notation.staff_list").has_staff = function(seat)
+local staff_list = require("notation.staff_list")
+staff_list.has_staff = function(seat)
   return seat.own.hidden or not (paw.groups and paw.groups.is_group(seat.id)) and clips_of(seat, {}) ~= nil
+end
+staff_list.open = function(part)
+  local own = P.instruments({ parts = { part } })[1]
+  if own then view:edit(own.clip) end
 end
 
 view.parts_of = P

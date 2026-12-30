@@ -99,6 +99,12 @@ local function paint(
   lbuf: contracts.LayoutBuffer
 )
   local lines = (lbuf as paw.textbuf.TextBuffer).state.text
+  if text == "" and lines:count() == 1 then
+    buf:text(
+      x + 1, y, util.fit("a name on each line: 2 Flauti, Horn in F, Violin I, Isolde (soprano)", width - 1), "Dim"
+    )
+    return
+  end
   local hidden = text:find("^%s*#") ~= nil
   buf:text(x, y, util.fit(text, width), hidden and "Dim" or "PartName")
   local at = math.max(sheet_of(lines).widest, 22) + 2
@@ -218,6 +224,7 @@ local function open(_: contracts.TextContext, line: contracts.TextLine<Staff>)
   local part = line and line.id as integer
   if part and roster.of(part) then
     paw.cursor.set_part(part)
+    staff_list.open(part)
   end
   paw.commands.exec("score all")
 end

@@ -2413,13 +2413,9 @@ local function part_xml(w, part, pid, divisions, g, bars)
   w("  </part>")
 end
 
---- Whether part `i` of a score is a singer's: it has words, or stands beside
---- a voice.
-local function sings(parts, i)
-  for _, beside in ipairs({ parts[i - 1] or false, parts[i + 1] or false }) do
-    if beside and instruments.is_voice(beside.name) then return true end
-  end
-  for _, m in ipairs(parts[i].score.measures) do
+--- Whether a score has a word under a note.
+function M.has_words(score)
+  for _, m in ipairs(score.measures) do
     for _, entry in ipairs(m.voices) do
       for _, ev in ipairs(entry.events) do
         if ev.lyric or ev.lyrics then return true end
@@ -2427,6 +2423,15 @@ local function sings(parts, i)
     end
   end
   return false
+end
+
+--- Whether part `i` of a score is a singer's: it has words, or stands beside
+--- a voice.
+local function sings(parts, i)
+  for _, beside in ipairs({ parts[i - 1] or false, parts[i + 1] or false }) do
+    if beside and instruments.is_voice(beside.name) then return true end
+  end
+  return M.has_words(parts[i].score)
 end
 
 --- The `<score-instrument>` and `<midi-instrument>` of a part: its MIDI
