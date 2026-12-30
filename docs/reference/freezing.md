@@ -46,8 +46,8 @@ A frozen part plays a rendered file instead of its clips and devices. The device
 - A block that is frozen holds the sound of the parts in it. A frozen part does not play its file there.
 - The clip of the file is at the first place of the part, with the sound that plays there.
 - The file has the sound of the time when it was made. A send that you add later from another part to a frozen part is not heard, and `K` still says `frozen, up to date`, because the sends of other parts are not in the key. The same is true for a send from a part inside a frozen group to a part outside it. `:unfreeze` plays the part live with the send.
-- A change of only the meter does not make a freeze rest. `K` says that the file is stale, and the file plays.
-- paw refuses a freeze that would lose sound, says why, and the part plays live. The table gives the cases. For the block of the subproject, use a block that plays all of it. If the subproject has a stem row for each part, type `:nest.outputs master` on its row in the song first, because a frozen stem block does not have the side-chains and sends between the parts.
+- A change of only the meter, or a change of tempo at the end of a block, does not make a freeze rest. `K` says that the file is stale, and the file plays. An echo that follows the tempo, or a device that follows the bars, keeps its old sound until you type `:freeze`.
+- paw refuses a freeze that would lose sound, says why, and the part plays live. The table gives the cases. For the block of the subproject, use a block that plays all of it. If the subproject has a stem row for each part, type `:nest.outputs master` on its row in the song first, because a frozen stem block does not have the side-chains and sends between the parts. The command removes the stem rows with their faders and devices, so the mix of the rows goes away. `u` brings them back.
 
 | Case | What to do |
 | --- | --- |
