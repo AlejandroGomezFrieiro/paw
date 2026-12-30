@@ -26,6 +26,11 @@ If the sound has a long tail, add `tail=6` for six seconds after the end.
 If you change the tempo, type `:freeze` again, because paw does not
 render the file again by itself.
 
+If the part is inside a subproject, enter the subproject with `znn`
+first. When you later move a block of the subproject, or change the tempo,
+the part plays live again and paw says so. Type `:freeze` again when the
+blocks are at their places.
+
 To stop a freeze that still renders, type `:unfreeze`. To play the part
 live again right after the freeze, press `u`.
 

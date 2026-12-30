@@ -2683,6 +2683,10 @@ local record schema
   record FreezeKey
     --- The automation and state lanes.
     automation: string
+    --- For a part inside a subproject: the beats of the song at which live
+    --- blocks play it, and its own beats there. Empty for a part of the
+    --- song and for a block.
+    blocks: string
     --- The clips that play, with their content and how they play it.
     clips: string
     --- The devices, with their values, saved states and plugin versions.
@@ -2696,7 +2700,7 @@ local record schema
 
   --- What `paw.api.freeze_state` gives: what a freeze was made from, what
   --- it would be made from now, and the groups that differ, in the order of
-  --- `clips`, `devices`, `automation`, `mix` and `tempo`.
+  --- `clips`, `devices`, `automation`, `mix`, `tempo` and `blocks`.
   record FreezeState
     changed: {string}
     --- The file that plays in place of what was frozen.
@@ -2706,6 +2710,10 @@ local record schema
     --- For a block: the blocks that it was rendered through, from the song
     --- to the block.
     path: {integer}
+    --- True when the file does not play, because the blocks of the
+    --- subproject play the part at other places than when it was made: the
+    --- part plays live.
+    resting: boolean
   end
 
   --- The sections of the state of a part when it is the part of the cursor:

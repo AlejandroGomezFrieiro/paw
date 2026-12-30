@@ -44,7 +44,7 @@ mod standalone;
 mod time;
 pub use standalone::Standalone;
 pub use time::{Timing, timed_lane};
-pub use place::{Pace, Place, Span};
+pub use place::{Blocks, Pace, Place, Span};
 pub use placed::{Instance, Placed, passes};
 
 /// The most nests inside each other: a song clip places a nest at depth 1.

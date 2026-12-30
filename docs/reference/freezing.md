@@ -34,6 +34,32 @@ A frozen part plays a rendered file instead of its clips and devices. The device
 - A change of tempo does not render the file again, so `K` says the file is stale. `:freeze` on a stale part renders it again. On a part that is up to date, it says so and renders nothing.
 - The vocal freeze of `extensions/utau` is a different function, because it waits for the voice synthesis.
 
+## Frozen parts inside a subproject
+
+`:freeze` works on a part inside a subproject, with the window in the subproject and the cursor on the part. The rules above apply, with these additions.
+
+- The file starts with the song and holds the part at each place where a block plays it. Each place has the tempo, the meter and the offset of its block, and the part of the subproject that the block plays. The sound that rings on after a block is in the file too.
+- The file plays only while the blocks play the part where they did when the file was made. If you move, cut, mute, add or remove such a block, or if you change the tempo there, the freeze rests and the part plays live. paw says so one time, for example `Bass plays live: its place in the song changed since its freeze (blocks). :freeze renders it again`. An undo that puts the blocks back makes the file play again.
+- `K` on a part whose freeze rests says `live:` and the reason. The piece `blocks` in the reason means the blocks that play the part. `:unfreeze` removes a freeze that rests, also when no block plays the part.
+- When several freezes begin to rest at one time, paw names at most three parts, each with its subproject, and the count of the others.
+- A file from an older paw has no places, and it can be silent. The part plays live, and paw says so when the project opens. `:freeze` renders the file again. The same is true for a frozen part of a project that you add as a subproject.
+- A block that is frozen holds the sound of the parts in it. A frozen part does not play its file there.
+- The clip of the file is at the first place of the part, with the sound that plays there.
+- The file has the sound of the time when it was made. A send that you add later from another part to a frozen part is not heard, and `K` still says `frozen, up to date`, because the sends of other parts are not in the key. The same is true for a send from a part inside a frozen group to a part outside it. `:unfreeze` plays the part live with the send.
+- A change of only the meter, or a change of tempo at the end of a block, does not make a freeze rest. `K` says that the file is stale, and the file plays. An echo that follows the tempo, or a device that follows the bars, keeps its old sound until you type `:freeze`.
+- paw refuses a freeze that would lose sound, says why, and the part plays live. The table gives the cases. For the block of the subproject, use a block that plays all of it. If the subproject has a stem row for each part, type `:nest.outputs master` on its row in the song first, because a frozen stem block does not have the side-chains and sends between the parts. The command removes the stem rows with their faders and devices, so the mix of the rows goes away. `u` brings them back.
+
+| Case | What to do |
+| --- | --- |
+| No block plays the part. | Put a block of the subproject in the song, or unmute one. |
+| Each block that plays the part is frozen. | Unfreeze a block first. |
+| Another part sends to the part, or to a part inside the group. | Freeze the block of the subproject. |
+| A part inside the group sends to a part outside it. | Freeze the block of the subproject. |
+| The part, or a part inside the group, plays a block that is not frozen. | Freeze the block of the subproject, or first freeze the block that the part plays. |
+| A device of the part listens to another part as its side-chain. | Freeze the block of the subproject. |
+| A device plays a further output from the part into another part, or from another part into it. | Freeze the block of the subproject. |
+| The part has no devices and plays through the devices of a stem row. | Freeze the row. |
+
 ## Frozen blocks of subprojects
 
 `:freeze` and `:unfreeze` with the cursor on a block of a subproject freeze the block, and not the part. See [Subprojects](subprojects.md#freeze-a-block) for the commands.
@@ -57,12 +83,13 @@ A frozen part plays a rendered file instead of its clips and devices. The device
 | `paw.freeze.unfreeze(part)` | Unfreeze it. |
 | `paw.freeze.cancel(part)` | Stop the render of a freeze of the part. True when one ran. |
 | `paw.freeze.state(part)` | `"frozen"`, `"held"` or nil. |
-| `paw.freeze.describe(part)` | What `K` says of the freeze: `"frozen, up to date"`, `"frozen, stale: Drums changed since: devices"`, or nil for a part that plays live. |
+| `paw.freeze.describe(part)` | What `K` says of the freeze: `"frozen, up to date"`, `"frozen, stale: Drums changed since: devices"`, the reason why a freeze rests, or nil for a part that plays live. |
+| `paw.freeze.resting(part)` | True when the part is in a subproject and plays live because its blocks changed since the freeze. |
 | the `freeze` option of a render | `paw.render(path, { freeze = id })` renders what a freeze of `id` renders. |
 | `paw.freeze.freeze_block(clip, { tail = 2, through = { block } })` | Freeze the block with the clip id `clip`, or render a stale one again. For a block inside a subproject, `through` gives the blocks that place it in the song. `wait` is as for a part. |
 | `paw.freeze.unfreeze_block(clip)` | Unfreeze it. |
 | `paw.freeze_block.frozen(clip)` | True while the block plays a file. |
-| `paw.api.freeze_state(part, block)` | `{ file, path, key, now, changed }` of the freeze of a part or a block: the file, the key that it was made from, the key of now, and the pieces that differ. |
+| `paw.api.freeze_state(part, block)` | `{ file, path, key, now, changed, resting }` of the freeze of a part or a block: the file, the key that it was made from, the key of now, the pieces that differ, and if the freeze rests. |
 | `paw.freeze_block.describe(clip)` | What `K` says of the freeze: `"frozen, up to date"`, `"frozen, stale: Ballad changed since: clips"`, or nil. |
 | the `block` option of a render | `paw.render(path, { block = clip })` renders what a freeze of the block renders. With `through = { block }`, a block inside a subproject is rendered through those blocks. |
 

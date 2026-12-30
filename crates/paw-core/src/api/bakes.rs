@@ -54,6 +54,10 @@ functions! {
     /// "held" for a part whose sound is in a frozen part that it feeds.
     /// Nil when it plays live.
     fn freeze_played(_, sh, id: Id) -> Option<&'static str> { Ok(sh.session.borrow().freeze_played(id)) }
+    /// The parts inside subprojects whose freeze rests: they play live,
+    /// because the blocks play them at other places in the song than when
+    /// the file was made.
+    fn freeze_resting(_, sh) -> Vec<Id> { Ok(sh.session.borrow().freeze_resting()) }
     /// What the freeze of part `part`, or of block `block`, was made
     /// from (`key`), what it would be made from now (`now`), and the
     /// groups that differ (`changed`). Nil when it is not frozen.

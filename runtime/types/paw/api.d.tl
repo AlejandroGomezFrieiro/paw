@@ -254,6 +254,7 @@ local record api
    freeze_apply: function(key: string): string
    freeze_played: function(id: integer): string
    freeze_remove: function(part?: integer, block?: integer): string
+   freeze_resting: function(): {integer}
    freeze_stale: function(): {string}
    freeze_state: function(part?: integer, block?: integer): types.FreezeState
    frontend_bump: function()

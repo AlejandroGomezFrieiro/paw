@@ -14,6 +14,7 @@ local record M
   state: function(part: integer | objects.Part): string
   frozen: function(part: integer | objects.Part): boolean
   holder: function(part: integer | objects.Part): integer
+  resting: function(part: integer | objects.Part): boolean
   describe: function(part: integer | objects.Part): string
   render_opts: function(part: integer, opts?: Options): RenderOpts
   freeze: function(part: integer | objects.Part, opts?: Options): string

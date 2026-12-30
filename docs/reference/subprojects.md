@@ -327,6 +327,10 @@ The rules are the rules of a frozen part, in
 subproject. While a frozen block is stale, the status line says
 `stale: Ballad`.
 
+You can also freeze one part inside the subproject. Its file plays while
+the blocks of the subproject stay where they are, as
+[Frozen parts](freezing.md#frozen-parts-inside-a-subproject) tells.
+
 ## Save a view as a subproject
 
 | Keys or command | Effect |
