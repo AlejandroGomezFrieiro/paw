@@ -64,7 +64,7 @@ local function pitches(evs)
   return table.concat(out, " ")
 end
 
-test("the full score orders instruments as an orchestra does, a bracket over each family", function()
+test("the full score orders instruments as an orchestra does, a bracket over a family of two or more", function()
   local _, P = quartet()
   local names = {}
   for i, e in ipairs(P.instruments()) do
@@ -79,7 +79,7 @@ test("the full score orders instruments as an orchestra does, a bracket over eac
   eq(#layout.staves, 4, "a staff each")
   eq(layout.labels[1].full .. " / " .. layout.labels[1].short, "Flute 1 / Fl. 1", "a full name and a short one")
   eq(layout.labels[3].short, "Cl.", "the clarinet's short name")
-  eq(#layout.brackets, 2, "two families bracketed")
+  eq(#layout.brackets, 1, "no bracket for the cello, alone in its family")
   eq(layout.brackets[1][1] .. "-" .. layout.brackets[1][2], "1-3", "the woodwinds' bracket")
   eq(#layout.spans, 2, "the barlines stop between the families")
   eq(pitches(layout.measures[1].staves[3]), "C4 D4 E4 F4", "the score is at concert pitch")

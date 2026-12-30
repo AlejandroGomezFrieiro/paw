@@ -252,18 +252,19 @@ end
 --- What putting `syllables` on the notes of `clip` changes: syllable n
 --- goes on note n in time order (`ordered`). A note after the last
 --- syllable holds the vowel (`-`), and a syllable after the last note
---- waits. A note keeps its lyric when its syllable shows it the same,
---- so a note with no lyric keeps none for a `-` of the text.
+--- waits. A `-` before the first syllable has no vowel to hold, so a note
+--- with no lyric keeps none there.
 function M.place(clip: objects.Clip, syllables: {string}): M.Placed
   local notes, places = M.ordered(clip)
   local placed: M.Placed = {changes = {}, waiting = {}, held = 0, syllables = #syllables, notes = #notes}
+  local sounds = #syllables == 0
   for i, note in ipairs(notes) do
     local want = syllables[i] or HOLD
-    local now = syllables[i] and M.shown(note) or note.lyric
+    sounds = sounds or want ~= HOLD
     if not syllables[i] then
       placed.held = placed.held + 1
     end
-    if want ~= now then
+    if want ~= note.lyric and (sounds or want ~= M.shown(note)) then
       placed.changes[#placed.changes + 1] = {index = places[i], lyric = want}
     end
   end

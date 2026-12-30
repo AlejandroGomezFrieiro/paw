@@ -1,4 +1,4 @@
--- The paw-utau-engine wire protocol, version 1.2, written down by engine/PawUtau.Protocol/Messages.cs.
+-- The paw-utau-engine wire protocol, version 1.3, written down by engine/PawUtau.Protocol/Messages.cs.
 --
 -- A frame is a little-endian u32 length, a type byte and a msgpack array
 -- whose fields are positional. Frames of type 0x80 and up carry a binary
@@ -8,7 +8,7 @@ local mp = require("utau.msgpack")
 
 local M = {}
 
-M.VERSION = 0x00010002
+M.VERSION = 0x00010003
 M.TICKS = 480
 
 --- What each minor version adds, as the words of what an engine of an
@@ -17,6 +17,8 @@ M.ADDED = {
   [1] = "Notes with their own phonemizer sing with the part's, and a phrase whose audio did not arrive stays silent.",
   [2] = "A phrase that comes twice in a part sounds only at its first place, "
     .. "and a note that the phonemizer refuses gives no reason.",
+  [3] = "The vibrato of a note is lost while a pitch model sings, a change of `:utau.ai_pitch` is not heard, "
+    .. "and a note with syllables of two words can lose a vowel.",
 }
 
 --- The major and the minor version of a protocol version number.
@@ -317,7 +319,10 @@ end
 
 decode[T.SingerList] = function(a)
   return each(a[1], function(s)
-    local singer = named({ "id", "name", "type", "image", "location", "author", "colors", "subbanks", "phonemizer" }, s)
+    local singer = named(
+      { "id", "name", "type", "image", "location", "author", "colors", "subbanks", "phonemizer", "sings_pitch" },
+      s
+    )
     singer.subbanks = each(singer.subbanks, function(b) return named({ "color", "prefix", "suffix" }, b) end)
     return singer
   end)

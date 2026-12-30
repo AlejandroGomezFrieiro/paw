@@ -133,46 +133,6 @@ local function record_a_moment()
   return recorded
 end
 
---- The largest id in a table of the project, at any depth.
-local function max_id(t)
-  local most = 0
-  for k, v in pairs(t) do
-    if k == "id" and type(v) == "number" then
-      most = math.max(most, v)
-    elseif type(v) == "table" then
-      most = math.max(most, max_id(v))
-    end
-  end
-  return most
-end
-
---- Give part `name` one more clip lane: a copy of its first lane of
---- `kind`, named `lane_name`, with new ids and the arm `arm`. The project
---- with the new lane is put in place, and the part is given.
-local function add_lane(name, kind, lane_name, arm)
-  api.undo_checkpoint()
-  local project = api.undo_project()
-  for _, p in ipairs(project.parts) do
-    if p.name == name then
-      for _, lane in ipairs(p.lanes) do
-        if lane.kind == kind then
-          local copy = api.json_decode(api.json_encode(lane))
-          local id = max_id(project) + 1
-          copy.id, copy.name, copy.active = id, lane_name, id + 1
-          copy.takes = { { id = id + 1, name = "1" } }
-          copy.arm = arm
-          p.lanes[#p.lanes + 1] = copy
-          break
-        end
-      end
-    end
-  end
-  api.project_replace(project)
-  paw.flush()
-  api.undo_checkpoint()
-  return paw.part(name)
-end
-
 --- A part named Duo with two armed audio lanes, Audio on input 1 and
 --- Room on input 2, and the cursor on its row.
 local function duo()
@@ -181,7 +141,7 @@ local function duo()
   local part = paw.add_part({ name = "Duo" })
   part.input = "1"
   part.armed = true
-  part = add_lane("Duo", "audio", "Room", { armed = true, input = "2" })
+  part = T.add_clip_lane("Duo", "audio", "Room", { armed = true, input = "2" })
   paw.cursor.set_part(part)
   return part
 end
@@ -245,7 +205,7 @@ end)
 test("a second armed MIDI lane says that it records nothing, at r and at R", function()
   T.start()
   paw.ui.focus("arrange")
-  local part = add_lane(T.tone("Keys", 4).name, "midi", "Keys 2")
+  local part = T.add_clip_lane(T.tone("Keys", 4).name, "midi", "Keys 2")
   paw.cursor.set_part(part)
   keys("<leader>aa")
   T.after(function() paw.lanes.open(part, false) end)
@@ -325,7 +285,7 @@ end)
 test("a project put in place with an audio input on a MIDI lane rests that arm and says so", function()
   T.start()
   local messages = #paw.ui.messages()
-  local part = add_lane(T.tone("Keys", 4).name, "midi", "Keys 2", { armed = true, input = "1" })
+  local part = T.add_clip_lane(T.tone("Keys", 4).name, "midi", "Keys 2", { armed = true, input = "1" })
   eq(lanes(part), "Notes: Keys 2:", "the arm of the second MIDI lane is at rest")
   eq(part:get().heard.audio, nil, "the strip hears no audio")
   local warned = false

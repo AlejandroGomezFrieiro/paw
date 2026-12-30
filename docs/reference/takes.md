@@ -126,7 +126,7 @@ the fields of its kind:
 | `record` | `fields`, the values by name with their units, and `toggle`, the name of its switch. |
 | `choice` | `choices(part)`, which gives the names that a note can choose, for example the languages. A typed text that isn't a whole name means the names that `find(part, text)` gives, when the control has it, and else the names that hold the text in any case. It must mean one name. |
 | `param` | `param`, the name of a parameter of a device of the part. The note line shows its value where the note starts, and the piano roll shows its lane under the notes. |
-| `phonemes` | `split(lyric)`, which gives the phonemes of a lyric, each `{ phoneme = "k", tick = -5120 }`, with its start in ticks of `paw.timegrid` (61440 to a beat) from the start of the note. `of(note, clip)`, when it's given, gives the phonemes of the note in the context of its phrase, and `true` while they aren't ready. |
+| `phonemes` | `split(lyric)`, which gives the phonemes of a lyric, each `{ phoneme = "k", tick = -5120 }`, with its start in ticks of `paw.timegrid` (61440 to a beat) from the start of the note. `of(note, clip)`, when it's given, gives the phonemes of the note in the context of its phrase, and `true` while they aren't ready. `short(name, note, clip)`, when it's given, is the name that the editors show for a phoneme, and `full(typed, note, clip)` is the name of a typed phoneme. |
 
 `label` names a control in the roll, and is its `key` when not given.
 

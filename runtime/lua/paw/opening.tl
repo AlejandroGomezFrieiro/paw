@@ -12,9 +12,11 @@ local cursor = paw.cursor
 local type Part = ObjectsModule.Part
 local type Clip = ObjectsModule.Clip
 
---- What `import_audio` takes: the part (or its id) and the beat.
+--- What `import_audio` takes: the part (or its id), a lane of that part
+--- for sound (its first lane when absent) and the beat.
 local record ImportOptions
   part: number | string
+  lane: integer
   start: number
 end
 
@@ -87,8 +89,9 @@ local function cue_marks(path: string, clip: Clip): integer, integer, integer
 end
 
 --- Bring a sound file into the project: on a new part named after the
---- file (or on `opts.part`), at the cursor (or `opts.start`). Each cue
---- point of the file becomes a mark of the kind `cue`, up to a limit.
+--- file (or on `opts.part`, and `opts.lane` of it), at the cursor (or
+--- `opts.start`). Each cue point of the file becomes a mark of the kind
+--- `cue`, up to a limit.
 --- With `paw.opt.copy_imports`, the project plays a copy in its own
 --- `media` folder.
 --- Returns the clip, how many marks the cue points made, how many points
@@ -106,7 +109,12 @@ function M.import_audio(path: string, opts?: ImportOptions): Clip, integer, inte
     part = paw.add_part({name = name, index = cursor.index() and cursor.index() + 1 or nil})
     made = part
   end
-  local input: ObjectsModule.ClipInput = {start = opts.start or cursor.beat, file = path, name = name}
+  local input: ObjectsModule.ClipInput = {
+    start = opts.start or cursor.beat,
+    file = path,
+    name = name,
+    lane = opts.lane,
+  }
   local ok, clip = pcall(part.add_clip, part, input) as (boolean, Clip)
   if not ok then
     if made then

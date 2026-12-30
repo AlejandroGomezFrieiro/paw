@@ -22,6 +22,9 @@
 --     side = "above",      -- or "below", or function(item) -> "above" | "below"
 --     pad = 0.6,           -- staff spaces clear of what is there already
 --     row = "chords",      -- optional: a row's marks on a system share one line
+--     stack = "lyrics",    -- optional, with `row` and side "below": each row
+--                          -- of a stack is at least `step(st)` px under the
+--                          -- row of the order before
 --     staff = 1,           -- optional: the staff it goes on (default the
 --                          -- mark's `staff`, else 1); "last" for the lowest
 --     ink = function(ink, st, item) ... end,
@@ -192,6 +195,7 @@ function K.place(items, skies, st, new_ink)
     if a.staff ~= b.staff then return a.staff < b.staff end
     return a.x < b.x
   end)
+  local stacked = {}
   -- Items of one order are placed together: a row's at once, the rest one
   -- after another from the left, each clear of those before.
   local i = 1
@@ -217,6 +221,7 @@ function K.place(items, skies, st, new_ink)
           rows[key] = rows[key] or {}
           table.insert(rows[key], item)
           if #rows[key] == 1 then rows[#rows + 1] = rows[key] end
+          rows[key].stack = spec.stack and spec.stack .. ":" .. item.staff
         else
           singles[#singles + 1] = item
         end
@@ -234,6 +239,11 @@ function K.place(items, skies, st, new_ink)
       for _, item in ipairs(row) do
         local d = need(item)
         if not dy or (item.side == "above" and d < dy) or (item.side ~= "above" and d > dy) then dy = d end
+      end
+      if row.stack then
+        local over = stacked[row.stack]
+        dy = over and max(dy, over + row[1].spec.step(st)) or dy
+        stacked[row.stack] = dy
       end
       for _, item in ipairs(row) do
         item.dy = dy

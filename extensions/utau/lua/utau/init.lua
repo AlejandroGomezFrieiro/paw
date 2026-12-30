@@ -277,9 +277,32 @@ function M.note_phonemizer(config, props)
   return singer and singer.phonemizer or ""
 end
 
---- The mode of the phonemizer that sings a note of the part with `config`
---- and the note's properties `props` (see utau.sung).
-local function mode_of(config, props) return sung.mode(M.note_phonemizer(config, props), M.phonemizers) end
+--- The note `note` of the part with `config` as utau.sung reads it: its
+--- place, its lyric, and how its phonemizer reads the lyric.
+local function sung_note(config, note)
+  local id = M.note_phonemizer(config, payload.props(note))
+  return {
+    start = note.start,
+    length = note.length,
+    lyric = note.lyric,
+    mode = sung.mode(id, M.phonemizers),
+    apart = sung.apart(id, M.phonemizers),
+  }
+end
+
+--- The tick of the clip where the engine ends the note `index` of `list`,
+--- in ticks of OpenUtau. A note that goes on in the next one ends where the
+--- next one starts, as OpenUtau holds a vowel only over notes that touch. A
+--- rest of more than `rest` beats is silent, and nothing goes on after it.
+local function stop_tick(list, lyrics, index, rest)
+  local note, after = list[index], list[index + 1]
+  local stop = note.start + note.length
+  local touches = after
+    and after.start > note.start
+    and not sung.breaks(after.start - stop, rest)
+    and sung.continues(lyrics[index + 1])
+  return round((touches and after.start or stop) * TICKS)
+end
 
 --- The properties that the engine reads for a note: `ph` comes from the
 --- phonemes that the piano roll keeps (`phonemes`), when there are some.
@@ -347,17 +370,12 @@ function M.snapshot()
         local list = api.clip_notes(clip.id)
         local read = {}
         for index, note in ipairs(list) do
-          read[index] = {
-            start = note.start,
-            length = note.length,
-            lyric = note.lyric,
-            mode = mode_of(config, payload.props(note)),
-          }
+          read[index] = sung_note(config, note)
         end
-        local lyrics = sung.lyrics(read, paw.opt.phrase_rest, default_lyric)
+        local lyrics, pieces = sung.lyrics(read, paw.opt.phrase_rest, default_lyric)
         if guess then
           for _, lyric in pairs(lyrics) do
-            if lyric ~= "+" and lyric ~= "-" and lyric ~= "R" and lyric ~= "r" then guess[#guess + 1] = lyric end
+            if not sung.continues(lyric) and lyric ~= "R" and lyric ~= "r" then guess[#guess + 1] = lyric end
           end
         end
         local own = M.own[clip.id] or {}
@@ -365,7 +383,7 @@ function M.snapshot()
           local lyric = lyrics[index]
           if note.start >= 0 and note.start < clip.length and lyric ~= "R" and lyric ~= "r" then
             local pos = round(note.start * TICKS)
-            local stop = math.min(round((note.start + note.length) * TICKS), vpart.dur)
+            local stop = math.min(stop_tick(list, lyrics, index, paw.opt.phrase_rest), vpart.dur)
             local key = M.note_key(pos, note.pitch)
             local props = sung_props(payload.props(note), own[key])
             vpart.ids[key] = index
@@ -375,7 +393,7 @@ function M.snapshot()
               dur = math.max(1, stop - pos),
               tone = note.pitch,
               offsets = props.ph,
-              payload = payload.encode(index, lyric, props),
+              payload = payload.encode(index, lyric, props, pieces[index]),
             }
           end
         end

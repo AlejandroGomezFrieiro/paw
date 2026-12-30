@@ -17,8 +17,10 @@ local function load()
   return utau
 end
 
---- Skip unless the engine runs and has the test voicebank.
-local function need_singer()
+--- Skip unless the engine runs and has the voicebank `singer`, or the test
+--- voicebank.
+local function need_singer(singer)
+  singer = singer or SINGER
   load()
   -- The voicebanks are read where PAW_UTAU_OPENUTAU_DIR says, never from
   -- a home folder the test did not name.
@@ -30,8 +32,8 @@ local function need_singer()
   if not utau.wait(function() return #utau.singers > 0 end, 60) then
     return "skipped: paw-utau-engine did not start: " .. tostring(utau.engine.reason)
   end
-  if not utau.find_singer(SINGER) or utau.find_singer(SINGER).id ~= SINGER then
-    return "skipped: voicebank " .. SINGER .. " is not installed"
+  if not utau.find_singer(singer) or utau.find_singer(singer).id ~= singer then
+    return "skipped: voicebank " .. singer .. " is not installed"
   end
 end
 
@@ -271,36 +273,59 @@ test("utau: a vocal part is a kind of part: made, shown, described and opened as
 end)
 
 --- The lyric that the engine reads for each note, for a phonemizer of
---- words and one of syllables. A row gives the lyrics of the notes, a beat
---- each: `.` is a note with no lyric, and `|` a rest of two beats, which
---- ends a phrase.
+--- words, one of words that takes them apart, and one of syllables. A row
+--- gives the lyrics of the notes, a beat each: `.` is a note with no lyric,
+--- and `|` a rest of two beats, which ends a phrase. A note whose words the
+--- engine takes apart shows each word with the place of its syllable.
 local PAYLOAD = {
-  { "twin- kle", "twinkle +", "twin kle" },
-  { "twin- - kle", "twinkle + +", "twin + kle" },
-  { "la -", "la +", "la +" },
-  { "dón- de_es- tás", "dóndeestás + +", "dón dees tás" },
-  { "my dar- | ling", "my dar ling", "my dar ling" },
-  { "twin- R kle", "twin R kle", "twin R kle" },
-  { "read[r iy d] me", "read[r iy d] me", "read[r iy d] me" },
-  { "さ く ら", "さ く ら", "さ く ら" },
-  { "la . la", "la a la", "la a la" },
+  { "twin- kle", "twinkle +", "twinkle +", "twin kle" },
+  { "twin- - kle", "twinkle +~ +", "twinkle +~ +", "twin + kle" },
+  { "twin- . kle", "twinkle +~ +", "twinkle +~ +", "twin + kle" },
+  { "la - _ +~", "la +~ +~ +~", "la +~ +~ +~", "la + + +" },
+  {
+    "u- no_ad - la",
+    "unoad + +~ la",
+    "u<u.no:1> noad<u.no:2,ad:1> +~ la",
+    "u noad + la",
+  },
+  {
+    "dón- de_es- tás",
+    "dóndeestás + +",
+    "dón<dón.de:1> dees<dón.de:2,es.tás:1> tás<es.tás:2>",
+    "dón dees tás",
+  },
+  { "u- no[n] ad", "uno[n] + ad", "u<u.no:1> no[n] ad", "u no[n] ad" },
+  { "my dar- | ling", "my dar ling", "my dar ling", "my dar ling" },
+  { "twin- R kle", "twin R kle", "twin R kle", "twin R kle" },
+  { "read[r iy d] me", "read[r iy d] me", "read[r iy d] me", "read[r iy d] me" },
+  { "さ く ら", "さ く ら", "さ く ら", "さ く ら" },
+  { "la . la", "la a la", "la a la", "la a la" },
 }
 
-test("utau: the payload gives a phonemizer of words each word with +, and one of syllables each syllable", function()
+test("utau: a held vowel is +~ and a syllable + for a phonemizer of words, and _ keeps two words apart", function()
   load()
   local sung = require("utau.sung")
   for _, row in ipairs(PAYLOAD) do
-    for mode, want in pairs({ words = row[2], syllables = row[3] }) do
+    for i, reads in ipairs({ { mode = "words" }, { mode = "words", apart = true }, { mode = "syllables" } }) do
       local notes, at = {}, 0
       for word in row[1]:gmatch("%S+") do
         if word == "|" then
           at = at + 2
         else
-          notes[#notes + 1] = { start = at, length = 1, lyric = word ~= "." and word or nil, mode = mode }
+          local lyric = word ~= "." and word or nil
+          notes[#notes + 1] = { start = at, length = 1, lyric = lyric, mode = reads.mode, apart = reads.apart }
           at = at + 1
         end
       end
-      eq(table.concat(sung.lyrics(notes, 0.5, "a"), " "), want, row[1] .. " for a phonemizer of " .. mode)
+      local lyrics, pieces = sung.lyrics(notes, 0.5, "a")
+      for n, list in pairs(pieces) do
+        local words = {}
+        for k, piece in ipairs(list) do
+          words[k] = table.concat(piece.syllables, ".") .. ":" .. piece.index
+        end
+        lyrics[n] = lyrics[n] .. "<" .. table.concat(words, ",") .. ">"
+      end
+      eq(table.concat(lyrics, " "), row[i + 1], row[1] .. " for reader " .. i)
     end
   end
 end)
@@ -308,6 +333,8 @@ end)
 --- The mode of a phonemizer: by the language that the engine lists, else
 --- by its name.
 local MODES = {
+  { "OpenUtau.Core.DiffSinger.DiffSingerItalianPhonemizer", {}, "words apart" },
+  { "OpenUtau.Core.DiffSinger.DiffSingerJapanesePhonemizer", {}, "syllables" },
   { "OpenUtau.Plugin.Builtin.JapaneseVCVPhonemizer", {}, "syllables" },
   { "OpenUtau.Plugin.Builtin.ArpasingPhonemizer", {}, "words" },
   { "Some.Kana", { { id = "Some.Kana", language = "ja" } }, "syllables" },
@@ -319,7 +346,8 @@ test("utau: a phonemizer reads words or syllables by its language, else by its n
   load()
   local sung = require("utau.sung")
   for _, row in ipairs(MODES) do
-    eq(sung.mode(row[1], row[2]), row[3], row[1] .. " reads " .. row[3])
+    local reads = sung.mode(row[1], row[2]) .. (sung.apart(row[1], row[2]) and " apart" or "")
+    eq(reads, row[3], row[1] .. " reads " .. row[3])
   end
 end)
 
@@ -448,6 +476,31 @@ test(
     eq(sent_lyrics(clip), "twin kle star", "a note with a phonemizer of syllables starts a word of syllables")
   end
 )
+
+--- Two notes of a beat with a rest between them, the lyric of the second, and
+--- the ticks that the engine gets for the first: a lyric that goes on fills
+--- a rest up to `paw.opt.phrase_rest`, and a longer one is silent.
+local RESTS = {
+  { 0, "-", 480 },
+  { 0.4, "-", 672 },
+  { 0.5, "-", 720 },
+  { 0.6, "-", 480 },
+  { 4, "-", 480 },
+  { 0.5, "mor", 720 },
+  { 4, "mor", 480 },
+}
+
+test("utau: a held vowel fills a short rest, and a rest that ends the phrase is silent", function()
+  local _, clip = lead_in_roll()
+  paw.opt.phrase_rest = 0.5
+  for _, row in ipairs(RESTS) do
+    clip:set_notes({
+      { pitch = 60, start = 0, length = 1, lyric = "a-" },
+      { pitch = 60, start = 1 + row[1], length = 1, lyric = row[2] },
+    })
+    eq(utau.snapshot().vparts[1].notes[1].dur, row[3], row[2] .. " after a rest of " .. row[1])
+  end
+end)
 
 test("utau: \\w with no note at the cursor takes the typed text, changes nothing and says why", function()
   local _, clip = lead_in_roll()
@@ -648,6 +701,166 @@ test("utau: a note whose phonemes the voicebank lacks, or that gets none, is a p
     "phonemes: `we` sings `ja/w ja/e`, which the voicebank does not have",
     "phonemes: `now` sings nothing: the phonemizer gives it no phonemes",
   }, "one entry for each note that does not sing")
+end)
+
+--- The phonemes that the engine sings on the notes C4 D4 E4 for a lyric, note
+--- by note between `|`, and the notes and vowels that no phoneme sings.
+local VOWELS = {
+  { "u- no_ad u", "it/u | it/n it/o it/d | it/u", { "2 a" } },
+  { "u- no_ad u", "it/u | it/n it/o it/a it/d | it/u", {} },
+  { "u- - no", "it/u it/n it/o | |", {} },
+  { "u- - no", "it/u it/n | |", { "3 o" } },
+  { "love is mi-", "en/l en/ah en/v | en/ih en/z | en/m en/ay", {} },
+  { "no[n]_ad la la", "it/n it/d | it/l it/a | it/l it/a", {} },
+  { "br mm la", "AP | it/m | it/l it/a", {} },
+  { "lit- tle la", "it/l it/i it/t it/l | | it/l it/a", { "2 e" } },
+  { "lit- tle la", "en/l en/ih en/t en/l | | en/l en/aa", {}, "English" },
+  { "mi_a- mor la_al", "it/m it/j it/a | it/m it/o it/r | it/l it/a it/l", {} },
+  { "cuo- re_è gli_oc", "it/k it/w it/o | it/r it/E | it/L it/O it/k", {} },
+  { "la_ha e- u-", "es/l es/a | es/e | es/w", {}, "Spanish" },
+}
+
+test("utau: a vowel of the lyric that no phoneme sings is a problem at its note", function()
+  local part, clip = lead_in_roll()
+  fake_engine()
+  T.after(function() utau.phonemes[clip.id] = nil end)
+  for _, row in ipairs(VOWELS) do
+    local phonemizer = "OpenUtau.Core.DiffSinger.DiffSinger" .. (row[4] or "Italian") .. "Phonemizer"
+    utau.configure(part.id, { phonemizer = phonemizer })
+    T.keys(":lyrics " .. row[1] .. "<CR>")
+    T.settle()
+    local notes, id = {}, 0
+    for sounds in (row[2] .. "|"):gmatch("([^|]*)|") do
+      id = id + 1
+      notes[id] = { id = id, phonemes = {} }
+      for name in sounds:gmatch("%S+") do
+        table.insert(notes[id].phonemes, { phoneme = name, alias = "", start = (id - 1) * 480, flags = 0 })
+      end
+    end
+    utau.engine.handlers.Phonemes({ vpart = tostring(clip.id), seq = 1000000, notes = notes })
+    T.settle()
+    local got = {}
+    for _, d in ipairs(paw.diagnostic.get(clip.id)) do
+      if d.rule == "vowel" then got[#got + 1] = d.notes[1] .. " " .. d.message:match("the `(.-)`") end
+    end
+    eq(got, row[3], row[1] .. " sung as " .. row[2])
+  end
+end)
+
+--- The clip of `lead_in_roll` as the Italian voice of a DiffSinger engine
+--- sings "u- no ad": `it/u`, `it/n it/o`, `en/ae it/d`.
+local function italian_in_roll()
+  local part, clip = lead_in_roll()
+  fake_engine()
+  local listed = utau.phonemizers
+  T.after(function()
+    utau.phonemizers, utau.phonemes[clip.id] = listed, nil
+  end)
+  utau.phonemizers = {
+    { id = "OpenUtau.Core.DiffSinger.DiffSingerItalianPhonemizer", name = "DiffSinger Italian", language = "IT" },
+    { id = "OpenUtau.Core.DiffSinger.DiffSingerSpanishPhonemizer", name = "DiffSinger Spanish", language = "ES" },
+  }
+  utau.configure(part.id, { phonemizer = utau.phonemizers[1].id })
+  T.keys(":lyrics u- no ad<CR>")
+  T.settle()
+  utau.engine.handlers.Phonemes({
+    vpart = tostring(clip.id),
+    seq = 1000000,
+    notes = {
+      { id = 1, phonemes = { { phoneme = "it/u", alias = "", start = 0, flags = 0 } } },
+      {
+        id = 2,
+        phonemes = {
+          { phoneme = "it/n", alias = "", start = 440, flags = 0 },
+          { phoneme = "it/o", alias = "", start = 480, flags = 0 },
+        },
+      },
+      {
+        id = 3,
+        phonemes = {
+          { phoneme = "en/ae", alias = "", start = 960, flags = 0 },
+          { phoneme = "it/d", alias = "", start = 1400, flags = 0 },
+        },
+      },
+    },
+  })
+  T.settle()
+  T.keys("0w")
+  return clip
+end
+
+--- What the README's `:note.set` commands keep in the second note.
+local README_SETS = {
+  ["vb=on,depth=40"] = { vb = { on = true, depth = 40 } },
+  ["po=Spanish"] = { po = "OpenUtau.Core.DiffSinger.DiffSingerSpanishPhonemizer" },
+  ["po=DiffSingerSpanishPhonemizer"] = { po = "OpenUtau.Core.DiffSinger.DiffSingerSpanishPhonemizer" },
+  ["phonemes=k,u"] = { phonemes = { { phoneme = "it/k", tick = -40 * 128 }, { phoneme = "it/u", tick = 0 } } },
+}
+
+test("utau: each :note.set of the README runs as it is written", function()
+  local clip = italian_in_roll()
+  local seen = {}
+  for given in T.read_file("extensions/utau/README.md"):gmatch("`:note%.set ([^`]*[^=`])`") do
+    if not seen[given] then
+      seen[given] = true
+      T.keys(":note.set " .. given .. "<CR>")
+      eq(clip:notes()[2].meta and clip:notes()[2].meta.utau, README_SETS[given], ":note.set " .. given)
+      T.keys("u")
+    end
+  end
+  for given in pairs(README_SETS) do
+    eq(seen[given], true, "the README has :note.set " .. given)
+  end
+end)
+
+test("utau: the phoneme row leaves out the language of the phonemizer, and a typed name gets it", function()
+  local clip = italian_in_roll()
+  T.keys("]p")
+  local screen = T.screen(120, 40)
+  eq(screen:find("it/", 1, true), nil, "no language on the screen")
+  eq(screen:find("en/ae", 1, true) ~= nil, true, "a sound of another language keeps its name")
+  for typed, kept in pairs({ m = "it/m", ["it/m"] = "it/m", ["en/ah"] = "en/ah", SP = "SP" }) do
+    T.keys("c<C-u>" .. typed .. "<CR>")
+    eq(clip:notes()[2].meta.utau.phonemes[1].phoneme, kept, "the name kept for " .. typed)
+    T.keys("u")
+  end
+end)
+
+--- What `:utau.ai_pitch on` says for a voice with and without a pitch model.
+local AI_PITCH = {
+  [true] = "AI pitch on (the pitch model of the voice sings, with the vibrato and the drawn pitch on top)",
+  [false] = "AI pitch is on, but Milk has no pitch model: the voice sings the notes, their vibrato and the drawn pitch",
+}
+
+test("utau: :utau.ai_pitch says when the voice has no pitch model", function()
+  local part = lead_in_roll()
+  local singers = utau.singers
+  T.after(function() utau.singers = singers end)
+  utau.configure(part.id, { singer = "Milk" })
+  for sings, message in pairs(AI_PITCH) do
+    utau.singers = { { id = "Milk", name = "Milk", type = "utau", sings_pitch = sings } }
+    T.keys(":utau.ai_pitch on<CR>")
+    eq(paw.ui.message.text, message, "a voice with sings_pitch " .. tostring(sings))
+  end
+end)
+
+test("utau: a note that holds the vowel of a note before a short gap touches it for the engine", function()
+  local _, clip = lead_in_roll()
+  clip:edit_notes({
+    set = {
+      { index = 1, lyric = "la", length = 0.75 },
+      { index = 2, lyric = "-", length = 0.75 },
+      { index = 3, lyric = "la" },
+    },
+  })
+  T.settle()
+  local spans = {}
+  for _, v in ipairs(utau.snapshot().vparts) do
+    for i, n in ipairs(v.notes) do
+      spans[i] = n.pos .. "+" .. n.dur
+    end
+  end
+  eq(spans, { "0+480", "480+360", "960+480" }, "the first note ends where the held one starts")
 end)
 
 --- What the engine says when a phrase of the clip `clip` of `part` did
@@ -1526,21 +1739,23 @@ local HELLOS = {
   {
     0x00010000,
     "ready",
-    "utau: the engine at /old/paw-utau-engine speaks protocol 1.0, and this extension needs 1.2. "
+    "utau: the engine at /old/paw-utau-engine speaks protocol 1.0, and this extension needs 1.3. "
       .. "Notes with their own phonemizer sing with the part's, and a phrase whose audio did not arrive stays silent. "
       .. "A phrase that comes twice in a part sounds only at its first place, "
       .. "and a note that the phonemizer refuses gives no reason. "
+      .. "The vibrato of a note is lost while a pitch model sings, a change of `:utau.ai_pitch` is not heard, "
+      .. "and a note with syllables of two words can lose a vowel. "
       .. "Build the engine again (nix build .#utau-engine) "
       .. "or set utau_engine to a new one.",
   },
   {
     0x00020000,
     "failed",
-    "utau: the engine at /old/paw-utau-engine speaks protocol 2.0, and this extension speaks 1.2. "
+    "utau: the engine at /old/paw-utau-engine speaks protocol 2.0, and this extension speaks 1.3. "
       .. "Build the engine again (nix build .#utau-engine) or set utau_engine to a new one.",
   },
-  { 0x00010002, "ready", "before" },
   { 0x00010003, "ready", "before" },
+  { 0x00010004, "ready", "before" },
 }
 
 test("utau: an engine of an older protocol runs with a warning, and one of another major is refused", function()
@@ -2183,6 +2398,29 @@ test("utau: a vocal part exported to .ustx imports back the same", function()
     )
   end
 end, { tier = "release" })
+
+test("utau: an import writes the word of a + of OpenUtau syllable by syllable, and a +~ as a held vowel", function()
+  load()
+  local import = require("utau.import")
+  for _, row in ipairs({
+    { "twinkle + star", "twin- kle star" },
+    { "twinkle +~ + +", "twin- - kle -" },
+    { "corazón + + +", "co- ra- zón -" },
+    { "nylon +", "ny- lon" },
+    { "молоко + +", "мо- ло- ко" },
+    { "la +", "la -" },
+    { "さ + R +~", "さ - R -" },
+    { "read[r iy d] +", "read[r iy d] -" },
+    { "+ la", "- la" },
+    { "love + maybe + noche +", "lo- ve may- be no- che" },
+  }) do
+    local list = {}
+    for lyric in row[1]:gsub("%[.-%]", function(s) return (s:gsub(" ", "~")) end):gmatch("%S+") do
+      list[#list + 1] = lyric:find("[", 1, true) and lyric:gsub("~", " ") or lyric
+    end
+    eq(table.concat(import.lyrics(list), " "), row[2], row[1])
+  end
+end)
 
 test("utau: a clip exports to UTAU's .ust and to MIDI with lyrics", function()
   local part, clip = rich()

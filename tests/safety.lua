@@ -1180,6 +1180,185 @@ test("takes in media/ that no clip refers to are offered on open", function()
   eq(#paw.autosave.orphan_takes(), 0, "and is no longer offered")
 end)
 
+--- Save a project with what `build` adds to it, record one take from beat
+--- 4, and open the project again without that take. Returns what `build`
+--- gives.
+local function lost_takes(dir, build)
+  local path = T.scratch .. "/" .. dir .. "/song"
+  os.execute("mkdir -p '" .. T.scratch .. "/" .. dir .. "'")
+  T.start()
+  local made = build()
+  paw.project.save(path)
+  os.execute("find '" .. path .. "' -type f -exec touch -d '1 hour ago' {} +")
+  T.keys("gg0")
+  paw.transport.position = 4
+  T.keys("R")
+  T.until_beat(5)
+  T.keys("<Space><Space>")
+  T.until_recorded()
+  paw.project.new()
+  paw.project.load(path)
+  paw.flush()
+  return made
+end
+
+local function armed(part, input)
+  part.input, part.armed = input or "1", true
+  return part
+end
+
+--- The name of a take file with 1 for the number of its take, which
+--- counts the takes of the session.
+local function first_take(name) return (name:gsub("%-take%d+(%-?%d*)%.wav$", "-take1%1.wav")) end
+
+--- The number that `:recover` has for the take file `name`.
+local function choice_of(name)
+  for i, choice in ipairs(paw.autosave.choices()) do
+    if choice.take and first_take(choice.path) == name then return i end
+  end
+  error(":recover does not offer " .. name)
+end
+
+--- Each clip of the project as `part/lane@beat`, by file name.
+local function placed()
+  local out = {}
+  for _, id in ipairs(api.part_list({ all = true })) do
+    local lane_of = {}
+    for _, lane in ipairs(paw.lanes.clip_lanes(id)) do
+      for _, take in ipairs(lane.takes) do
+        lane_of[take.id] = lane.name
+      end
+    end
+    for _, clip in ipairs(api.clip_list(id)) do
+      if clip.file then
+        local where = string.format("%s/%s@%g", api.part_get(id).name, lane_of[clip.take], clip.start)
+        out[first_take(clip.file:match("([^/]+)$"))] = where
+      end
+    end
+  end
+  return out
+end
+
+test("a take that :recover adds from its file comes back on the part and lane that recorded it", function()
+  T.with_test_input(function()
+    lost_takes("take-names", function()
+      for _, name in ipairs({ "Lead Vox", "Voz Ñandú", "AC/DC", "???", "Solo-take1", "...", "Drums" }) do
+        armed(paw.add_part({ name = name }))
+      end
+      T.add_clip_lane("Drums", "audio", "Overhead", { armed = true, input = "2" })
+      local nest = api.nest_add({ name = "Ballad", length = 32 })
+      armed(paw.part(api.part_add({ name = "Choir", nest = nest })))
+      api.clip_add(paw.add_part({ name = "Ballad" }).id, { nest = nest, start = 32 })
+    end)
+    local parts = #api.part_list({ all = true })
+    local rows = {
+      { "Lead-Vox-take1.wav", "Lead Vox/Audio@0", "on part “Lead Vox”. It is at the start of the song" },
+      { "Voz-Ñandú-take1.wav", "Voz Ñandú/Audio@0", "on part “Voz Ñandú”." },
+      { "AC-DC-take1.wav", "AC/DC/Audio@0", "on part “AC/DC”." },
+      { "----take1.wav", "???/Audio@0", "on part “???”." },
+      { "Solo-take1-take1.wav", "Solo-take1/Audio@0", "on part “Solo-take1”." },
+      { "unnamed-take1.wav", ".../Audio@0", "on part “...”." },
+      { "Drums-take1.wav", "Drums/Audio@0", "on part “Drums”." },
+      { "Drums-Overhead-take1.wav", "Drums/Overhead@0", "on lane “Drums/Overhead”." },
+      { "Choir-take1.wav", "Choir/Audio@0", "on part “Choir”. It is at the start of the subproject" },
+    }
+    for _, row in ipairs(rows) do
+      local file, want, said = row[1], row[2], row[3]
+      T.keys(":recover " .. choice_of(file) .. "<CR>")
+      eq(placed()[file], want, "where " .. file .. " went")
+      T.ok(T.said(said), "the message of " .. file .. ": " .. paw.ui.messages()[#paw.ui.messages()].text)
+    end
+    eq(#api.part_list({ all = true }), parts, "no new part")
+    eq(paw.autosave.choices(), {}, "no take is offered a second time")
+    T.ok(T.said("because paw does not know where it began"), "why it is not where it was played")
+  end)
+end)
+
+test("a take whose name fits two parts, or none, says which part it went to and why", function()
+  T.with_test_input(function()
+    lost_takes("take-doubt", function()
+      for _, name in ipairs({ "Lead Vox", "Lead-Vox", "Bass", "Keys" }) do
+        armed(paw.add_part({ name = name }))
+      end
+    end)
+    paw.parts()[3].name = "Sub"
+    paw.parts()[4]:remove()
+    api.undo_checkpoint()
+    local two = "on part “Lead Vox”, one of 2 parts that give this file name (“Lead Vox”, “Lead-Vox”)."
+    local none = "on the new part “%s”, because no part now gives this file name."
+    local rows = {
+      { "Lead-Vox-take1.wav", "Lead Vox/Audio@0", two },
+      { "Bass-take1.wav", "%s/Audio@0", none },
+      { "Keys-take1.wav", "%s/Audio@0", none },
+    }
+    for _, row in ipairs(rows) do
+      local file, want, said = row[1], row[2], row[3]
+      local parts, number = #paw.parts(), choice_of(file)
+      local stem = paw.autosave.choices()[number].path:gsub("%.wav$", "")
+      want, said = want:format(stem), said:format(stem)
+      T.keys(":recover " .. number .. "<CR>")
+      eq(placed()[file], want, "where " .. file .. " went")
+      T.ok(T.said(said), "the message of " .. file .. ": " .. paw.ui.messages()[#paw.ui.messages()].text)
+      T.keys("u")
+      eq({ #paw.parts(), placed()[file] }, { parts }, "one u takes back the part and the clip of " .. file)
+      T.keys("<C-r>")
+    end
+  end)
+end)
+
+test("of parts or lanes with one file name, the message says which got the take", function()
+  T.with_test_input(function()
+    lost_takes("take-alike", function()
+      paw.add_part({ name = "Keys" })
+      for _, name in ipairs({ "Keys", "Pad", "Pad", "Duo" }) do
+        armed(paw.add_part({ name = name }))
+      end
+      T.add_clip_lane("Duo", "audio", "Mic 1", { armed = true, input = "1" })
+      T.add_clip_lane("Duo", "audio", "Mic-1", { armed = true, input = "2" })
+      local nest = api.nest_add({ name = "Ballad", length = 32 })
+      for _, name in ipairs({ "one", "two" }) do
+        api.part_add({ name = name, nest = nest })
+      end
+      armed(paw.part(api.part_add({ name = "Pad", nest = nest })))
+      api.clip_add(paw.add_part({ name = "row" }).id, { nest = nest, start = 32 })
+    end)
+    local keys =
+      "“Keys” (part 2), one of 2 parts that give this file name (“Keys” (part 2), “Keys” (part 1))."
+    local pads = "“Pad” (part 3), one of 3 parts that give this file name "
+      .. "(“Pad” (part 3), “Pad” (part 4), “Pad” (part 3 of the subproject Ballad))."
+    local mics = "“Duo/Mic 1”, one of 2 lanes that give this file name (“Duo/Mic 1”, “Duo/Mic-1”)."
+    local rows = {
+      { "Keys-take1.wav", 2, "on part " .. keys },
+      { "Pad-take1.wav", 3, "on part " .. pads },
+      { "Duo-Mic-1-take1.wav", 5, "on lane " .. mics },
+    }
+    for _, row in ipairs(rows) do
+      local file, part, said = row[1], row[2], row[3]
+      T.keys(":recover " .. choice_of(file) .. "<CR>")
+      eq(#paw.parts()[part]:clips(), 1, "the part that " .. file .. " went to")
+      T.ok(T.said(said), "the message of " .. file .. ": " .. paw.ui.messages()[#paw.ui.messages()].text)
+    end
+  end)
+end)
+
+test("a part with a very long name records a take, and the file comes back on it", function()
+  T.with_test_input(function()
+    local long = string.rep("é", 150)
+    T.start()
+    armed(paw.add_part({ name = long }))
+    T.keys("gg0R")
+    T.until_beat(1)
+    T.keys("<Space><Space>")
+    T.until_recorded()
+    local clip = paw.parts()[1]:clips()[1]
+    T.ok(clip, "the take is a clip")
+    local file = clip:get().file
+    T.keys("u")
+    T.eq(#paw.parts()[1]:clips(), 0, "without its clip")
+    eq(api.project_take_owners(file:match("([^/]+)$"))[1].name, long, "the reader finds the part of " .. file)
+  end)
+end)
+
 test("a copy of an older paw names the file of its take, and :recover brings it in", function()
   for _, saved in ipairs({ false, true }) do
     local dir, path = changed_project("older-take-" .. tostring(saved))

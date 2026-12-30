@@ -1,11 +1,13 @@
 --- The syllables under the chords of a voice, as a singer reads them: `u-`
 --- goes on at the next note, `-` alone holds the vowel of the note before,
 --- and `no_ad` is two words on one note. A tied note has one syllable, on
---- its first chord.
+--- its first chord. The signs of a lyric are read by `notation.lyrics`, as
+--- the page shows them.
 ---
 ---   local chords = syllables.chords(score, staff, 1)
 ---   for i, s in pairs(syllables.line(chords, 1)) do ... end
 local D = require("notation.doc")
+local lyrics = require("notation.lyrics")
 
 local M = {}
 
@@ -98,21 +100,27 @@ end
 --- word, over a tie. A held note has `hold`, with `first` when no syllable
 --- is before it and `last` when a chord without one is after it.
 function M.line(chords, verse)
-  local out = {}
+  local out, going = {}, false
   for i, c in ipairs(chords) do
     local text = M.at(c.ev, verse)
     local after = chords[i + 1]
     after = after and after.joined and { text = M.at(after.ev, verse) } or nil
-    if text == M.HOLD then
-      out[i] = { hold = true, first = not (c.joined and out[i - 1]), last = after ~= nil and not after.text }
-    elseif text and text:find("[^_]") then
-      local hyphen = text:sub(-1) == "-"
+    local word, hyphen, holds
+    if text then
+      word, hyphen, holds = lyrics.syllable(text)
+    end
+    going = c.joined and going
+    if word then
+      going = hyphen or holds
       local words = {}
-      for word in (hyphen and text:sub(1, -2) or text):gmatch("[^_]+") do
-        words[#words + 1] = word
+      for one in word:gsub("‿", "_"):gmatch("[^_]+") do
+        words[#words + 1] = one
       end
-      local held = after ~= nil and after.text == M.HOLD
+      local held = after ~= nil and (after.text and not lyrics.syllable(after.text) or not after.text and going)
       out[i] = { words = words, hyphen = hyphen, held = held or (#c.tied > 0 and not hyphen) }
+    elseif text then
+      local last = after ~= nil and not after.text and not going
+      out[i] = { hold = true, first = not (going or c.joined and out[i - 1]), last = last }
     end
   end
   return out

@@ -85,7 +85,8 @@ test(":lyrics puts the syllables on the notes in time order, the rest wait or th
     { "twin-kle lit-tle", "twin- kle lit- tle", "4 syllables on 4 notes" },
     { "my dar-ling", "my dar- ling -", "3 syllables on 4 notes: 1 note holds the vowel" },
     { "a b c d e-f", "a b c d | e- f", "6 syllables on 4 notes: 2 wait for a note" },
-    { "a + b c", "a . b c", "4 syllables on 4 notes" },
+    { "a + b c", "a - b c", "4 syllables on 4 notes" },
+    { "- a - b", ". a - b", "4 syllables on 4 notes" },
   }) do
     local clip = song()
     T.keys(":lyrics " .. row[1] .. "<CR>")

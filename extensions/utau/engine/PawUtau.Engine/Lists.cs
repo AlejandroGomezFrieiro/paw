@@ -47,9 +47,27 @@ static class Lists
                     .Select(b => new Subbank { Color = b.Color ?? "", Prefix = b.Prefix ?? "", Suffix = b.Suffix ?? "" })
                     .ToArray(),
                 DefaultPhonemizer = ProjectMirror.DefaultPhonemizerFor(s)?.type.FullName ?? s.DefaultPhonemizer ?? "",
+                SingsPitch = SingsPitch(s),
             })
             .ToArray();
         conn.Send(new SingerList { Singers = singers });
+    }
+
+    /// <summary>Whether a pitch model sings a voice: that of its renderer, which for DiffSinger is a part of the voicebank
+    /// that some do not have.</summary>
+    public static bool SingsPitch(USinger singer)
+    {
+        try
+        {
+            if (singer.SingerType == USingerType.DiffSinger)
+                return File.Exists(Path.Join(singer.Location, "dspitch", "dsconfig.yaml"));
+            return Renderers.GetOrCreate(Renderers.GetDefaultRenderer(singer.SingerType))?.SupportsRenderPitch == true;
+        }
+        catch (Exception e)
+        {
+            Log.Debug("singer {Singer}: its renderer is not known: {Message}", singer.Id, e.Message);
+            return false;
+        }
     }
 
     public static void SendRenderers(IEngineConnection conn)

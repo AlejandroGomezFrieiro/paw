@@ -121,6 +121,9 @@ end
 function P.lay(sc, staff, v, t0, entries, length, keep)
   P.clear(sc, staff, v, t0, t0 + length)
   local list = merged(entries)
+  for _, n in ipairs(list[1] and list[#list].notes or {}) do
+    n.tie = nil
+  end
   local graces = {}
   local k = 1
   while k <= #list do
@@ -180,12 +183,13 @@ function P.lay(sc, staff, v, t0, entries, length, keep)
   D.fix_ties(sc, staff, v, math.max(1, m0 - 1), D.locate(sc, t0 + math.max(0, length - 1)))
 end
 
---- Write one chord entry `len` ticks long at `t`, tied over barlines.
+--- Write one chord entry `len` ticks long at `t`, tied over barlines, its
+--- own ties kept.
 function P.put(sc, staff, v, t, len, e, keep)
   local mi, at = D.locate(sc, t)
   local notes = {}
   for i, n in ipairs(e.notes) do
-    notes[i] = { id = keep and n.id or nil, step = n.step, alter = n.alter, octave = n.octave }
+    notes[i] = { id = keep and n.id or nil, step = n.step, alter = n.alter, octave = n.octave, held = n.tie }
   end
   return D.put_chord(
     sc,
@@ -784,12 +788,58 @@ function P.yank(region, register)
   paw.notify("yanked " .. counted(#value.notes, "note"))
 end
 
---- Delete a region, keeping it in a register.
+--- How long a clip is without the measures of `sel`, when no note comes
+--- after them. Nil for any other selection and when all the measures of the
+--- clip are chosen. Nil and why when they stay: a note comes after them, or
+--- something else than notes plays from there on, a loop or a controller.
+local function length_without(sc, sel, clip)
+  local c = clip:get()
+  if not sel.measures then return nil end
+  if c.loop then return nil, "the clip loops" end
+  local f = D.frame(sc)
+  local numbers = view:layout().measures
+  local a, b = sel.measures[1], sel.measures[2]
+  local length = c.length
+  local control = view.controls_end(c)
+  if control and control >= O.beat(sc, f.starts[a]) - 1e-6 then
+    local bar = view.where(sc, math.min(control, length - 1e-6))
+    return nil, string.format("bar %d holds a controller", numbers[bar].number)
+  end
+  local finish = math.min(length, O.beat(sc, f.starts[b] + f.lengths[b]))
+  if a == 1 and finish >= length - 1e-6 then return nil end
+  for i = b + 1, #sc.measures do
+    for _, entry in ipairs(sc.measures[i].voices or {}) do
+      for _, ev in ipairs(entry.events) do
+        if ev.kind == "chord" then return nil, string.format("bar %d holds a note", numbers[i].number) end
+      end
+    end
+  end
+  return length - finish + O.beat(sc, f.starts[a])
+end
+
+--- Delete a region, keeping it in a register. Bars at the end of a clip go
+--- with their time, and the clip is that much shorter.
 function P.delete_region(region, register)
+  local clip = view:clip()
+  local length, why, was
   P.on(region, function(sc, sel)
     paw.keymap.setreg(P.value(sc, P.fragment(sc, sel)), register)
+    length, why = length_without(sc, sel, clip)
+    for _, it in ipairs(O.items(sc, sel)) do
+      was = was or it.ev.kind == "chord"
+    end
     P.delete(sc, sel)
   end)
+  if not length then
+    if why and not was then paw.notify("the empty bars stay: " .. why, "warn") end
+    return
+  end
+  api.clip_set(clip.id, "length", length)
+  view.cache = nil
+  local measures = view:layout().measures
+  local last = measures[#measures]
+  view:set(nil, math.min(view.beat, last.start))
+  paw.notify("the clip ends after bar " .. last.number)
 end
 
 --- Paste a register at the cursor (`before`), or after the note under it;
@@ -851,14 +901,24 @@ end
 
 -- Entry modes -----------------------------------------------------------------------------------------
 
---- Push-insert: what a voice has from `t` on moves `len` ticks later.
-function P.push_on(sc, staff, v, t, len)
+--- Push-insert: what a voice has from `t` on moves `len` ticks later. With
+--- `head` (ticks from measure 1), `t` is in a tuplet that starts there: the
+--- notes that leave it stay a tuplet, with rests for those that do not.
+function P.push_on(sc, staff, v, t, len, head)
   local f = D.frame(sc)
-  local sel = { from = t, to = f.finish, staff = staff, voice = v }
-  local frag = P.fragment(sc, sel)
+  local from = head or t
+  local frag = P.fragment(sc, { from = from, to = f.finish, staff = staff, voice = v })
   if not frag.lines[1] then return end
+  local entries = {}
+  for _, e in ipairs(frag.lines[1].entries) do
+    if from + e.at >= t then
+      entries[#entries + 1] = e
+    elseif not e.grace then
+      entries[#entries + 1] = { at = e.at, len = e.len, kind = "rest", dur = e.dur, dots = e.dots, tuplet = e.tuplet }
+    end
+  end
   P.clear(sc, staff, v, t, f.finish)
-  P.lay(sc, staff, v, t + len, frag.lines[1].entries, frag.length, true)
+  P.lay(sc, staff, v, from + len, entries, frag.length, true)
 end
 view.push_on = P.push_on
 
@@ -1004,7 +1064,7 @@ function P.grace_enter(letter, pitch)
   local ok = P.on(nil, function(sc)
     local mi, at = view.where(sc, view.beat)
     D.ensure(sc, mi)
-    if P.put_grace(sc, mi, view:staff_id(sc, sp.pitch), view.voice or 1, at, kind, sp) then return true end
+    if P.put_grace(sc, mi, view:entry_staff(sc), view.voice or 1, at, kind, sp) then return true end
     view.pending_grace = { kind = kind, sp = sp, beat = view.beat }
     paw.notify("the " .. kind .. " goes in before the note entered here next")
     return false

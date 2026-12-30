@@ -254,6 +254,7 @@ local record api
    freeze_apply: function(key: string): string
    freeze_played: function(id: integer): string
    freeze_remove: function(part?: integer, block?: integer): string
+   freeze_resting: function(): {integer}
    freeze_stale: function(): {string}
    freeze_state: function(part?: integer, block?: integer): types.FreezeState
    frontend_bump: function()
@@ -612,6 +613,7 @@ local record api
    project_set: function(key: string, value: nil)
    project_shelve: function()
    project_shelved: function(): boolean
+   project_take_owners: function(file: string): {types.TakeOwner}
    project_takes_left: function(): {string}
    project_unshelve: function()
    quit: function(code?: integer)

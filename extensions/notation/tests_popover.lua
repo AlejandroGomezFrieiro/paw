@@ -25,7 +25,7 @@ local function song(notes, length)
   paw.flush()
   paw.keymap.set_mode("n")
   view:edit(clip)
-  view.value, view.dot, view.voice, view.triplets, view.tuplet = 1, false, 1, false, nil
+  view.value, view.dots, view.voice, view.triplets, view.tuplet = 1, 0, 1, false, nil
   -- The popovers' histories outlive a test: each test starts with them empty.
   for name in pairs(paw.cmdline.history.all()) do
     if name:find("^notation%.") then paw.cmdline.history.set(name, {}) end
@@ -394,6 +394,87 @@ test("popover: barlines, repeats and endings", function()
   eq(score_of(clip).measures[4].volta, 2, "a second ending")
 end)
 
+--- The signs of a clip's bars: "1:|" a barline of bar 1, "|:2" a start
+--- repeat, "2.3" bar 3 in the second ending.
+local function signs(clip)
+  local out = {}
+  for i, m in ipairs(score_of(clip).measures) do
+    if m.repeat_start then out[#out + 1] = "|:" .. i end
+    if m.volta then out[#out + 1] = m.volta .. "." .. i end
+    if m.barline then out[#out + 1] = i .. m.barline end
+  end
+  return table.concat(out, " ")
+end
+
+--- Each row: the keys on five empty bars, the signs after, and what is said last.
+for _, case in ipairs({
+  { ":2<CR>vab\\b1.<CR>", "1.2", "first ending" },
+  { ":2<CR>v2ab\\b1.<CR>", "1.2 1.3", "first ending" },
+  { ":2,3notation.bar 2.<CR>", "2.2 2.3", "second ending" },
+  { ":3<CR>\\b:|<CR>:3<CR>\\boff<CR>", "", "taken away: the end repeat of bar 2" },
+  {
+    ":2<CR>vab\\b1.<CR>:3<CR>\\b:|:<CR>:2<CR>vab\\boff<CR>",
+    "|:3",
+    "taken away: ending 1 of bar 2, the end repeat of bar 2",
+  },
+  { ":3<CR>\\b:|:<CR>:3<CR>\\b|<CR>", "", "taken away: the end repeat of bar 2, the start repeat of bar 3" },
+  { ":3<CR>\\boff<CR>", "", "plain barlines here already" },
+}) do
+  test("popover: barlines and endings go on the bars chosen: " .. case[1], function()
+    local _, clip = song(nil, 20)
+    keys((case[1]:gsub("\\", "<localleader>")))
+    eq(signs(clip), case[2], "the signs of the bars")
+    eq(T.last_message(), case[3], "what is said")
+  end)
+end
+
+--- What one change made of a clip and the song: "bars" the signature of
+--- each bar, then the count of the marks and bars the clip keeps.
+local function kept(clip)
+  local own = (clip:get().meta or {}).notation or {}
+  local sig = paw.time.signature_at(clip:get().start + clip:get().length - 1)
+  return string.format("%d/%d %d %d", sig, select(2, paw.time.signature_at(0)), #(own.marks or {}), #(own.bars or {}))
+end
+
+--- Each row: the keys on a clip of three bars, and what they say: nothing
+--- goes on another bar.
+for _, case in ipairs({
+  { ":25notation.meter 3/4<CR>", "bar 25 is outside the clip, which has bars 1 to 3" },
+  { ":25notation.key D<CR>", "bar 25 is outside the clip, which has bars 1 to 3" },
+  { ":25notation.tempo q=60<CR>", "bar 25 is outside the clip, which has bars 1 to 3" },
+  { ":25notation.dyn p<CR>", "bar 25 is outside the clip, which has bars 1 to 3" },
+  { ":25notation.text dolce<CR>", "bar 25 is outside the clip, which has bars 1 to 3" },
+  { ":25<CR>\\m3/4<CR>", "bar 4 is past the end of the clip: enter notes there first" },
+  { ":25<CR>\\kD<CR>", "bar 4 is past the end of the clip: enter notes there first" },
+  { ":25<CR>\\Calto<CR>", "bar 4 is past the end of the clip: enter notes there first" },
+  { ":25<CR>\\b|:<CR>", "bar 4 is past the end of the clip: enter notes there first" },
+  { ":25<CR>\\rB<CR>", "bar 4 is past the end of the clip: enter notes there first" },
+}) do
+  test("popover: a mark past the end of the clip is refused: " .. case[1], function()
+    local _, clip = song(T.notes(C_MAJOR), 12)
+    keys((case[1]:gsub("\\", "<localleader>")))
+    eq(T.last_message(), case[2], "why")
+    eq(kept(clip), "4/4 0 0", "nothing is written")
+  end)
+end
+
+--- C5 and E5 held from bar 2 to the end of bar 3, after a quarter.
+local HELD = { T.note(60, 0, 1), T.note(72, 4, 8), T.note(76, 4, 8) }
+
+--- Each row: the keys, for a chord that a tie holds in bar 3.
+for _, typed in ipairs({ ":3<CR>\\ofermata<CR>", ":3notation.orn fermata<CR>", ":3<CR>v\\ofermata<CR>" }) do
+  test("popover: a fermata on a held chord goes over its last tied note: " .. typed, function()
+    local view = song(HELD, 12)
+    keys((typed:gsub("\\", "<localleader>")))
+    eq(T.last_message(), "fermata on 1 chord", "what is said")
+    local at = {}
+    for _, ev in ipairs(require("notation.model").events(view:layout())) do
+      if ev.fermata then at[#at + 1] = ev.start .. ev.fermata end
+    end
+    eq(at, { "8fermata" }, "where it is drawn")
+  end)
+end
+
 test("popover: text, rehearsal marks with song markers, techniques", function()
   local view, clip = song(T.notes(C_MAJOR), 16)
   keys("<localleader>Xdolce<CR>")
@@ -483,6 +564,28 @@ test("popover: a selection into another voice", function()
   eq(view.voice, 2, "and entering there")
 end)
 
+--- Each row: the keys on C4 at beat 0, a rest, and D4 and E4 at beats 2 and
+--- 3, then the syllables by their beats, and what is said last.
+for _, case in ipairs({
+  { "l\\lla <CR>", "2:la", nil },
+  { "l\\lla lo<CR>", "2:la 3:lo", nil },
+  { "2l\\lverse=2 la lo <CR>", "2:/la 3:/lo", nil },
+  { "3l\\lla lo<CR>", "3:la", "no note is left for a syllable: Esc ends" },
+  { "4l\\lla <Esc>", "", "no note from here on for a syllable" },
+}) do
+  test("popover: a syllable goes to a note or is refused: " .. case[1], function()
+    local view = song({ T.note(60, 0, 1), T.note(62, 2, 1), T.note(64, 3, 1) }, 8)
+    keys((case[1]:gsub("\\", "<localleader>")))
+    local sung = {}
+    for _, ev in ipairs(require("notation.model").events(view:layout())) do
+      local second = ev.source and ev.source.lyrics and "/" .. ev.source.lyrics[1] or ""
+      if ev.lyric or second ~= "" then sung[#sung + 1] = ev.start .. ":" .. (ev.lyric or "") .. second end
+    end
+    eq(table.concat(sung, " "), case[2], "the syllables")
+    if case[3] then eq(T.last_message(), case[3], "what is said") end
+  end)
+end
+
 test("popover: lyrics go note by note with Space, hyphens and a second verse", function()
   local view, clip = song(T.notes(C_MAJOR), 8)
   keys("<localleader>lHal-le-lu<Space>jah<CR>")
@@ -503,6 +606,25 @@ test("popover: lyrics go note by note with Space, hyphens and a second verse", f
   -- Tall enough for the lyrics under the staff whatever other panels are open.
   local shown = table.concat(api.ui_snapshot(140, 110), "\n")
   eq(shown:find("men", 1, true) ~= nil, true, "drawn:\n" .. shown)
+end)
+
+--- The keys typed after the prompt of a lyric, and the lyrics of the notes.
+local HOLDS = {
+  { "u--no<Space>la<CR>", "u- | - | no | la | ." },
+  { "la<Space>_-mi<CR>", "la | - | - | mi | ." },
+  { "u-no_ad_<Space>la<CR>", "u- | no_ad | la | . | ." },
+}
+
+test("popover: - alone, and _ on an empty line, hold the vowel, and _ in a syllable joins two words", function()
+  for _, row in ipairs(HOLDS) do
+    local view = song(T.notes(C_MAJOR), 8)
+    keys("<localleader>l" .. row[1])
+    local words = {}
+    for _, ev in ipairs(require("notation.model").events(view:layout())) do
+      if #words < 5 and ev.source then words[#words + 1] = ev.source.lyric or "." end
+    end
+    eq(table.concat(words, " | "), row[2], row[1])
+  end
 end)
 
 test("popover: chord symbols with Space to the next beat and Tab from what sounds", function()

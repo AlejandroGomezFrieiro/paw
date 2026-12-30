@@ -100,6 +100,7 @@ public static class Bootstrap
         var sw = Stopwatch.StartNew();
         OuInternals.SelfCheck();
         AiPitch.SelfCheck();
+        WordG2p.SelfCheck();
 
         // 1. scratch DataPath: symlinks to the user's banks, OUR prefs.json (Preferences.Save() can never touch the user's OpenUtau prefs).
         PrepareDataDir(o);

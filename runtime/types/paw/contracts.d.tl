@@ -1597,6 +1597,8 @@ local record contracts
     param: string
     split: function(lyric: string): {Phoneme}
     of: function(note: types.Note, clip: types.Clip): {Phoneme}, boolean
+    short: function(name: string, note: types.Note, clip: types.Clip): string
+    full: function(typed: string, note: types.Note, clip: types.Clip): string
   end
 
   record ProducerKind is Kind

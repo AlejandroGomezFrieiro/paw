@@ -893,7 +893,31 @@ local function write_measures(tr, o, keep, next_id, by_id)
       end
     end
   end
-  return score, tokens
+  return score, tokens, bars
+end
+
+--- The highest number in the ids of the marks kept with a clip, or 0.
+local function mark_top(own)
+  local top = 0
+  for _, mk in ipairs(own.marks or {}) do
+    top = math.max(top, tonumber(tostring(mk.id or ""):match("(%d+)$")) or 0)
+  end
+  return top
+end
+
+--- Put what is kept with the clip on its written measures, and mark each by
+--- its content. The transcription itself (`written.tr`) stays with the score,
+--- for what reads it from the layout (`layout.score`).
+local function finish(sc, own, written)
+  sc._transcribed = written.tr
+  sc.layout = { breaks = {} }
+  put_clip_part(sc, own)
+  for i, m in ipairs(sc.measures) do
+    m.v = token_of(m, written.tokens[i])
+  end
+  sc.rev = D.token()
+  sc._frame = nil
+  return sc
 end
 
 --- The score of a clip: transcribed from its notes (`notes`, as the clip
@@ -901,7 +925,19 @@ end
 --- clip (`own`). `opts` are the layout's (`view.layout_opts`). Every
 --- written note's id is its MIDI note's (`n41` writes note 41), every
 --- chord's its first note's, so the same notes give the same score.
-function M.derive(notes, own, opts)
+--- `plain` is what this gave last for the same notes, `own.tuplets` and
+--- `opts`: the music is then not transcribed again, and only what is kept
+--- with the clip is put on it. Returns the score, the notes by their ids
+--- there, and `plain` for the next time.
+function M.derive(notes, own, opts, plain)
+  if plain then
+    local sc = D.new(plain.bars, plain.staves)
+    sc.next = math.max(sc.next, plain.next, mark_top(own) + 1)
+    for i, voices in ipairs(plain.voices) do
+      sc.measures[i].id, sc.measures[i].voices = "m" .. i, voices
+    end
+    return finish(sc, own, plain), plain.by_id, plain
+  end
   local tr, o = model.transcription(notes, util.merge(opts, { stems = false }))
   local keep, top = {}, 0
   local by_id = {}
@@ -915,29 +951,25 @@ function M.derive(notes, own, opts)
       named = false
     end
   end
-  for _, mk in ipairs(own.marks or {}) do
-    local k = tonumber(tostring(mk.id or ""):match("(%d+)$"))
-    if k then top = math.max(top, k) end
-  end
-  local sc, tokens
+  local next_note = top + 1
+  top = math.max(top, mark_top(own))
+  local sc, tokens, bars
   if M.memo and named then
-    sc, tokens = write_measures(tr, o, keep, top + 1, by_id)
+    sc, tokens, bars = write_measures(tr, o, keep, top + 1, by_id)
+  end
+  local again = sc and { bars = bars, staves = o.staves, next = next_note, tr = tr, by_id = by_id, tokens = tokens }
+  if again then
+    again.voices = {}
+    for i, m in ipairs(sc.measures) do
+      again.voices[i] = m.voices
+    end
   end
   if not sc then
     sc = L.import(model.engrave_score(tr, o), { keep = keep, next = top + 1 })
     D.each(sc, function(ev) put_note_part(ev, by_id) end)
     tokens = {}
   end
-  -- The transcription itself, for what reads it from the layout (`layout.score`).
-  sc._transcribed = tr
-  sc.layout = { breaks = {} }
-  put_clip_part(sc, own)
-  for i, m in ipairs(sc.measures) do
-    m.v = token_of(m, tokens[i])
-  end
-  sc.rev = D.token()
-  sc._frame = nil
-  return sc, by_id
+  return finish(sc, own, { tr = tr, tokens = tokens }), by_id, again
 end
 
 --- Mark a derived score's measures by their content again, after a change.

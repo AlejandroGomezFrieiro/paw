@@ -48,7 +48,7 @@ function O.beat(sc, t) return (D.origin(sc) + t) / D.Q end
 function O.cursor(sc)
   local layout = view:layout()
   local ev, n = view:event_at(view.beat, view.step)
-  local si = (ev and n and ev.staff) or view:staff_of_step(view.step, layout)
+  local si = view:cursor_staff(layout)
   local st = sc.staves[si] or sc.staves[1]
   return {
     t = math.max(0, O.ticks(sc, view.beat)),

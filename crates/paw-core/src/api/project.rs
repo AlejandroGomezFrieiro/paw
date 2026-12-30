@@ -8,7 +8,7 @@ use std::sync::Arc;
 use crate::events::{PackEnded, PackProgress};
 use crate::model::{Id, Project};
 use crate::session::folder::{ChangedOutside, LeftOut, Orphan};
-use crate::session::{BackupQueued, ChangedFile, PackPlan, Generations, OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, SafetyCopyListing, TakesToCopy, list_safety_copies, recovery_note};
+use crate::session::{BackupQueued, ChangedFile, PackPlan, Generations, OpenOpts, ProjectFileView, ProjectPatch, RecoveryNote, SafetyCopyListing, TakeOwner, TakesToCopy, list_safety_copies, recovery_note, take_owners};
 
 use super::typed::{Bytes, Data, Many, Raw, hand_value};
 use super::{LuaResult, field_to_lua, patch, to_lua};
@@ -167,6 +167,12 @@ functions! {
     /// file that could not be read.
     fn project_takes_left(_, sh) -> Vec<PathBuf> {
         Ok(sh.session.borrow().takes_left().to_vec())
+    }
+    /// The parts that can have recorded the take file `file` (a name, no
+    /// folder): those whose takes get files with that name, in the order of
+    /// the project. Empty when the name is of no take, or of no part now.
+    fn project_take_owners(_, sh, file: String) -> Vec<TakeOwner> {
+        Ok(take_owners(&sh.session.borrow().doc.project, &file))
     }
     /// The safety copies in the folder `dir`, each with its note and its
     /// older copies, and the files whose note cannot be read. Reads only

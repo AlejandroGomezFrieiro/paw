@@ -75,6 +75,14 @@ rebind = function(staves, sm)
   end
 end
 
+--- The fermata a chord has, by its kind, or nil. A chord and what its ties
+--- join has it drawn on the last of them (`ev.fermata`), where the hold is.
+local function fermata_of(ev)
+  for _, kind in ipairs({ "fermata", "fermata_short", "fermata_long" }) do
+    if ev.kind == "note" and ev.art and ev.art[kind] then return kind end
+  end
+end
+
 --- The page's layout of a score. `opts`: `length` (the clip's, in beats),
 --- `fifths`, `grid`, `number` (the bar number of the first measure).
 --- Measures, staves and events as `notation.model.layout` returns them;
@@ -140,11 +148,11 @@ function M.layout(score, opts)
       if ids[e.staff] and #e.events > 0 then entries[#entries + 1] = e end
     end
     for s = 1, #staves do
-      local has1 = false
+      local written = false
       for _, e in ipairs(entries) do
-        if ids[e.staff] == s and e.voice == 1 then has1 = true end
+        written = written or ids[e.staff] == s
       end
-      if not has1 then
+      if not written then
         local ev = add(m, s, 1, { kind = "rest", dur = { 1, 1 }, dots = 0, id = "" }, 0, lengths[i])
         ev.whole, ev.base = true, 4
       end
@@ -300,6 +308,7 @@ function M.layout(score, opts)
     end
   end
   for _, line in pairs(lines) do
+    local held
     for k, ev in ipairs(line) do
       local nxt = line[k + 1]
       ev.next = nil
@@ -320,6 +329,13 @@ function M.layout(score, opts)
           if n.tie and not (ev.next and ev.next.notes) then n.tie = nil end
         end
       end
+      held = fermata_of(ev) or held
+      local on = false
+      for _, n in ipairs(ev.notes or {}) do
+        on = on or n.tie ~= nil
+      end
+      ev.fermata = not on and held or nil
+      if not on then held = nil end
     end
   end
   local result = {

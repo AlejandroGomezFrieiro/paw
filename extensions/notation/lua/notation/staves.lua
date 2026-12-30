@@ -90,6 +90,7 @@ local function landing(self, staff)
   end
   return best or middle
 end
+S.landing = landing
 
 --- Make another clip the open one, the active staff, keeping the cursor
 --- where it is in the song. The cursor goes onto `opts.step`, else onto
@@ -107,7 +108,7 @@ function view:activate(id, opts)
   end
   local layout = self:layout()
   local staff = opts.staff == "last" and layout and #layout.staves or tonumber(opts.staff) or 1
-  self.step = opts.step or landing(self, staff)
+  self.step, self.staff = opts.step or landing(self, staff), staff
   api.ui_redraw()
 end
 
@@ -153,7 +154,7 @@ function S.go_staff(staff)
   local within = staff - u.first + 1
   if k == F.unit then
     -- Within the instrument: its other staff (a grand staff's hands).
-    if within ~= view:cursor_staff() then view:set(landing(view, within), nil) end
+    if within ~= view:cursor_staff() then view:set(landing(view, within), nil, within) end
     return
   end
   view:activate(S.clip_at(u, 1, S.song()), { staff = within })
@@ -336,14 +337,14 @@ end
 --- song; then the view as it was.
 function S.within(id, fn)
   if id == view.clip_id then return fn() end
-  local kept = { view.clip_id, view.beat, view.step, view.voice, view.cache, view.last, view.chord }
+  local kept = { view.clip_id, view.beat, view.step, view.voice, view.cache, view.last, view.chord, view.staff }
   local from = view:clip()
   local song = from and (from:get().start + view.beat) or 0
-  view.clip_id, view.cache = id, nil
+  view.clip_id, view.cache, view.staff = id, nil, nil
   local c = view:clip():get()
   view.beat = util.clamp(song - c.start, 0, c.length)
   local ok, err = pcall(fn)
-  view.clip_id, view.beat, view.step, view.voice, view.cache, view.last, view.chord = unpack(kept)
+  view.clip_id, view.beat, view.step, view.voice, view.cache, view.last, view.chord, view.staff = unpack(kept, 1, 8)
   if not ok then error(err, 0) end
 end
 
@@ -489,7 +490,7 @@ do
     self:set(self.step + dstep, self.beat + dbeat)
     if self.step ~= was then self:audition() end
   end
-  function view:set(step, beat)
+  function view:set(step, beat, staff)
     local F = beat and self.parts and self:frame()
     local clip = self:clip()
     if F and F.multi and clip then
@@ -499,11 +500,11 @@ do
         if id ~= c.id then
           local start = api.clip_get(id).start
           self.clip_id, self.cache, self.chord, self.last = id, nil, nil, nil
-          return set(self, step, c.start + beat - start)
+          return set(self, step, c.start + beat - start, staff)
         end
       end
     end
-    return set(self, step, beat)
+    return set(self, step, beat, staff)
   end
 
   --- On from a clip's last note (back from its first) into the next
@@ -550,6 +551,30 @@ do
     end
     return write(self, fn)
   end
+end
+
+--- The staff under the cursor when it is a condensed one (of
+--- `layout.units`), else nil.
+function S.condensed_unit()
+  local F = view:frame()
+  local u = F and F.multi and F.layout.units[F.unit]
+  return u and u.condensed and u or nil
+end
+
+--- Run `fn()` on the clip under the cursor, and first on the other player's
+--- when the staff is condensed: for what belongs to the staff, which both
+--- players read.
+function S.each_player(fn)
+  local u = S.condensed_unit()
+  if not u then return fn() end
+  local other = S.clip_at(u, 3 - view:frame().player, S.song())
+  view.mirroring = true
+  local ok, err = pcall(function()
+    S.within(other, fn)
+    fn()
+  end)
+  view.mirroring = nil
+  if not ok then error(err, 0) end
 end
 
 -- Showing a score -------------------------------------------------------------------------------

@@ -2683,6 +2683,10 @@ local record schema
   record FreezeKey
     --- The automation and state lanes.
     automation: string
+    --- For a part inside a subproject: the beats of the song at which live
+    --- blocks play it, and its own beats there. Empty for a part of the
+    --- song and for a block.
+    blocks: string
     --- The clips that play, with their content and how they play it.
     clips: string
     --- The devices, with their values, saved states and plugin versions.
@@ -2696,7 +2700,7 @@ local record schema
 
   --- What `paw.api.freeze_state` gives: what a freeze was made from, what
   --- it would be made from now, and the groups that differ, in the order of
-  --- `clips`, `devices`, `automation`, `mix` and `tempo`.
+  --- `clips`, `devices`, `automation`, `mix`, `tempo` and `blocks`.
   record FreezeState
     changed: {string}
     --- The file that plays in place of what was frozen.
@@ -2706,6 +2710,10 @@ local record schema
     --- For a block: the blocks that it was rendered through, from the song
     --- to the block.
     path: {integer}
+    --- True when the file does not play, because the blocks of the
+    --- subproject play the part at other places than when it was made: the
+    --- part plays live.
+    resting: boolean
   end
 
   --- The sections of the state of a part when it is the part of the cursor:
@@ -6817,6 +6825,24 @@ local record schema
     rendered: TakeProvenance
   end
 
+  --- A part that can have recorded a take file.
+  record TakeOwner
+    --- The audio lane whose takes get a file of this name. Nil when no
+    --- audio lane does, and only the name of the part gives the file name.
+    lane: integer
+    --- `Part/Lane`, when the file name has the name of the lane.
+    lane_label: string
+    --- The name of the part.
+    name: string
+    --- The place of the part among the parts of the song, or of its
+    --- subproject, from 1, as `:t3` counts.
+    number: integer
+    part: integer
+    --- The name of the subproject that the part is inside. Nil for a part
+    --- of the song.
+    subproject: string
+  end
+
   --- How a producer made a derived take.
   record TakeProvenance
     --- The clips whose content the producer read, in order.
@@ -7992,6 +8018,7 @@ local record schema
     type TakeContent = TakeContent
     type TakeData = TakeData
     type TakeEntry = TakeEntry
+    type TakeOwner = TakeOwner
     type TakeProvenance = TakeProvenance
     type TakesData = TakesData
     type TakesToCopy = TakesToCopy

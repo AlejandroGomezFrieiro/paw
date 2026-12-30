@@ -6,7 +6,7 @@ namespace PawUtau.Protocol;
 
 public static class Proto
 {
-    public const uint Major = 1, Minor = 2;
+    public const uint Major = 1, Minor = 3;
     public const uint Version = (Major << 16) | Minor;
     public const uint MaxFrameBytes = 256u * 1024u * 1024u;
     public const int TicksPerQuarter = 480;
@@ -265,6 +265,7 @@ public interface IMessage { byte Type { get; } }
     [Key(0)] public string Id = ""; [Key(1)] public string Name = ""; [Key(2)] public string SingerType = ""; [Key(3)] public string ImagePath = "";
     [Key(4)] public string Location = ""; [Key(5)] public string Author = ""; [Key(6)] public string[] VoiceColors = Array.Empty<string>();
     [Key(7)] public Subbank[] Subbanks = Array.Empty<Subbank>(); [Key(8)] public string DefaultPhonemizer = "";
+    [Key(9)] public bool SingsPitch;
 }
 [MessagePackObject] public sealed class SingerList : IMessage
 {

@@ -18,7 +18,7 @@ local function song(notes, length)
   paw.keymap.set_mode("n")
   view:edit(clip)
   paw.ui.focus("notation")
-  view.value, view.dot, view.voice, view.triplets = 1, false, 1, false
+  view.value, view.dots, view.voice, view.triplets = 1, 0, 1, false
   api.undo_checkpoint()
   return view, clip, part
 end
@@ -353,9 +353,11 @@ test(
     local before = snapshot(clip)
     view:set(41, 6)
     keys("<C-a>")
+    local wrote = { id_at(clip, "C5", 6), id_at(clip, "D4", 1.25), id_at(clip, "F4", 7) }
+    table.sort(wrote)
     eq(
       changed(before, snapshot(clip)),
-      "7 17 21",
+      table.concat(wrote, " "),
       "a note sharpened: that note, and the places of the two that the roll moved"
     )
     eq(spelled(view, clip, "C5", 6), "B#4", "spelled as sharpened")
@@ -778,7 +780,8 @@ test(
       marks = { { kind = "dynamic", at = 4, value = "p" } },
     }
     local opts = { length = length, offset = 0, bars = bars, fifths = -1, tempo = 100, grid = 0.25 }
-    local function score(memo)
+    local plain
+    local function score(memo, again)
       table.sort(
         notes,
         function(a, b)
@@ -787,7 +790,8 @@ test(
         end
       )
       midi.memo = memo
-      local sc = midi.derive(notes, own, opts)
+      local sc, _, kept = midi.derive(notes, own, opts, again and plain)
+      plain = memo and kept or plain
       midi.memo = true
       local out = {}
       for k, v in pairs(sc) do
@@ -829,6 +833,9 @@ test(
       local memo = score(true)
       edits = edits + 1
       eq(memo == score(false), true, "after edit " .. round .. " (" .. what .. ")")
+      own.marks[1].at, own.marks[1].id = rnd(math.floor(length)), "k" .. (5000 + round)
+      own.bars = { { at = bars[rnd(64) + 1].start, barline = "||", key = { fifths = rnd(7), name = "D major" } } }
+      eq(score(true, true) == score(false), true, "a sign and a mark after edit " .. round .. ", the music kept")
     end
     local per = (midi.stats.measures - written) / edits
     eq(per < 4, true, string.format("each edit wrote %.1f of 64 measures again", per))
@@ -854,19 +861,43 @@ test("the score of a whole part plays a note whole across an inner edge of a com
   )
 end)
 
-test("a part written as MusicXML keeps the notes that a syllable holds", function()
-  local function sung(pitch, start, length, lyric)
-    return { pitch = pitch, start = start, length = length, velocity = 80, lyric = lyric }
-  end
-  song({ sung(60, 0, 1, "ca-"), sung(62, 1, 1, "-"), sung(64, 2, 1, "ra"), sung(65, 3, 2, "mi") }, 8)
-  local path = T.scratch .. "/sung.musicxml"
-  paw.cmd("notation.export", { path, "part" })
-  local file = assert(io.open(path))
-  local text = file:read("*a")
-  file:close()
-  local out = {}
-  for syllabic, word, line in text:gmatch("<syllabic>(%w+)</syllabic><text>(%w+)</text>(.-)</lyric>") do
-    out[#out + 1] = syllabic .. ":" .. word .. line
-  end
-  eq(table.concat(out, " "), "begin:ca<extend/> end:ra single:mi<extend/>")
-end)
+--- What a clip sings (`.` a note with no lyric, `r` a rest), the lyrics that
+--- its part has as MusicXML, and what the file sings when paw reads it.
+for _, row in ipairs({
+  { "ca- - ra mi", "begin:ca<extend/> end:ra single:mi", "ca- - ra mi" },
+  { "fiam- . . ma", "begin:fiam<extend/> end:ma", "fiam- - - ma" },
+  { "te + +~ sol", "single:te<extend/> single:sol", "te - - sol" },
+  { "te_ . . sol", "single:te<extend/> single:sol", "te - - sol" },
+  { "te . . sol", "single:te single:sol", "te . . sol" },
+  { "te_ . r .", "single:te<extend/>", "te - ." },
+  { "no_ad la[la] +* _", "single:no single:ad single:la<extend/>", "no_ad la - -" },
+}) do
+  test("a part as MusicXML sings what the page shows: " .. row[1], function()
+    local notes, beat = {}, 0
+    for word in row[1]:gmatch("%S+") do
+      if word ~= "r" then
+        local lyric = word ~= "." and word or nil
+        notes[#notes + 1] = { pitch = 60 + beat, start = beat, length = 1, velocity = 80, lyric = lyric }
+      end
+      beat = beat + 1
+    end
+    song(notes, 4)
+    local path = T.scratch .. "/sung.musicxml"
+    paw.cmd("notation.export", { path, "part" })
+    local file = assert(io.open(path))
+    local text = file:read("*a"):gsub("<elision>‿</elision>", "</lyric>")
+    file:close()
+    local out = {}
+    for syllabic, word, line in text:gmatch("<syllabic>(%w+)</syllabic><text>(%w+)</text>(.-)</lyric>") do
+      out[#out + 1] = syllabic .. ":" .. word .. line
+    end
+    eq(table.concat(out, " "), row[2], "the file")
+    paw.cmd("open!", { path })
+    paw.flush()
+    local sung = {}
+    for i, n in ipairs(paw.parts()[1]:clips()[1]:notes()) do
+      sung[i] = n.lyric or "."
+    end
+    eq(table.concat(sung, " "), row[3], "read again")
+  end)
+end

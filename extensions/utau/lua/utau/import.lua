@@ -6,6 +6,8 @@ local api = paw.api
 local engine = require("utau.engine")
 local utau = require("utau")
 local shapes = require("utau.shapes")
+local sung = require("utau.sung")
+local vowels = require("utau.vowels")
 
 local M = {}
 
@@ -29,12 +31,35 @@ for _, abbr in ipairs(utau.CURVES) do
   CURVES[abbr] = true
 end
 
---- The lyric of paw for the lyric of a note of OpenUtau. OpenUtau's `+`
---- (and `+~`, `+*`) goes on with the note before: paw keeps it as `-`
---- alone, which the payload gives back as `+`.
-function M.lyric(lyric)
-  if type(lyric) == "string" and lyric:match("^%+[~*]?$") then return "-" end
-  return lyric
+--- The lyrics of paw for the lyrics `list` of the notes of OpenUtau, in
+--- order. OpenUtau writes a word on its first note, and each `+` after it
+--- takes the next syllable: paw writes each syllable on its note. A `+~` or
+--- `+*` holds the vowel, which paw writes `-`, and so does a `+` that no
+--- syllable is left for.
+function M.lyrics(list)
+  local out = {}
+  local places = {}
+  local function close()
+    if #places > 1 then
+      for i, lyric in ipairs(vowels.spread(out[places[1]], #places)) do
+        out[places[i]] = lyric
+      end
+    end
+    places = {}
+  end
+  for i, lyric in ipairs(list) do
+    if lyric == "+" and #places > 0 then
+      places[#places + 1] = i
+    elseif sung.is_hold(lyric) then
+      out[i] = "-"
+    else
+      close()
+      out[i] = lyric
+      places = { i }
+    end
+  end
+  close()
+  return out
 end
 
 --- Add the parts of a converted project after the existing ones. Returns the
@@ -86,8 +111,12 @@ function M.add(project, opts)
     local lanes = {}
     for _, vpart in ipairs(t.parts or {}) do
       local start = offset + vpart.pos / resolution
-      local notes = {}
-      for _, n in ipairs(vpart.notes or {}) do
+      local notes, written = {}, {}
+      for i, n in ipairs(vpart.notes or {}) do
+        written[i] = tostring(n.lyric or "")
+      end
+      local lyrics = M.lyrics(written)
+      for i, n in ipairs(vpart.notes or {}) do
         local props = {}
         for _, key in ipairs({ "tu", "po", "pp", "ex", "ph" }) do
           props[key] = n[key]
@@ -98,7 +127,7 @@ function M.add(project, opts)
           start = n.pos / resolution,
           length = n.dur / resolution,
           velocity = 100,
-          lyric = M.lyric(n.lyric),
+          lyric = lyrics[i] ~= "" and lyrics[i] or nil,
           meta = next(props) and { utau = props } or nil,
         }
       end
