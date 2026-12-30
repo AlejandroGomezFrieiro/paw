@@ -592,7 +592,11 @@ function S.show(parts, label, opts)
       if e.id == under then clip = e.clip end
     end
   end
-  if not clip then return paw.notify(parts and "none of those parts has MIDI" or "no part has MIDI", "warn") end
+  if not clip then
+    local none = #paw.api.part_list() == 0 and "no parts yet: `:score.staves` takes the names of the instruments"
+      or "no part has MIDI"
+    return paw.notify(parts and "none of those parts has MIDI" or none, "warn")
+  end
   if not view:clip() or view:clip().id ~= clip.id then view:edit(clip) end
   view.parts = {
     kind = "score",

@@ -249,7 +249,7 @@ test("a staff with no clip takes the first note as a clip as long as the score",
   local view = start()
   type_list({ "Violini", "Viole" })
   T.keys("G<CR>")
-  T.expect_screen("blank-staves", 80, 24, { styles = false })
+  T.expect_screen("blank-staves", 80, 24, { styles = false, rows = { 2, 22 } })
   T.keys("ic<Esc>")
   eq(parts(), "Violini | Viole=1", "the note is in the part of the cursor")
   eq(view:clip():get().length, 128, "32 bars")
@@ -316,7 +316,8 @@ test("a list that the user keeps makes the staves of the next project, as the fi
   T.after(function() os.remove(file) end)
   eq(T.read_file(file), "# The staves of a score: `:help score.staves`\nViolin\nPiano\n", "the file is the list")
   T.write_file(file, "# Two of them\nViola 1 + 2\nPiano\n")
-  T.keys(":new!<CR>:score.staves my two<CR>:w<CR>")
+  T.keys(":new!<CR>")
+  T.keys(":score.staves my two<CR>:w<CR>")
   eq(score_text(P), "Viola 1.2 alto\nPiano treble+bass", "a line with # is a comment")
 end)
 

@@ -2614,7 +2614,8 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
     local tab = st.kind.complete and "<Tab> completes" or "fields are two spaces apart"
     text, style = "<Esc> leaves insert mode · " .. tab, "Dim"
   elseif modified and not st.kind.scratch then
-    text, style = "`:w` shows what will change and applies it · `:e!` throws the changes away · `u` undoes", "Dim"
+    local writes = st.kind.direct and "`:w` applies the changes" or "`:w` shows what will change and applies it"
+    text, style = writes .. " · `:e!` throws the changes away · `u` undoes", "Dim"
   else
     text, style =
       st.kind.hint or "edit the lines and `:w` · `dd` deletes, `yyp` copies, `cw` renames, <C-a> adds 1", "Dim"
