@@ -40,8 +40,9 @@ It also has these keys:
 | `u`, `Ctrl-r` | undo, redo: first the changes of the text, then the changes of the project |
 
 While the text has no change that waits for `:w`, `+` and `-` change the
-song at once, so you see the page change at each press. When the text has such
-a change, they change only the text.
+song at once, so you see the page change at each press. In the page view of a
+long score, the old pages stay for a moment while paw lays the new ones. When
+the text has a change that waits, `+` and `-` change only the text.
 
 A line that paw can't read stops `:w`. The cursor goes to the line, the
 message says what the option takes, and nothing changes. When you delete the

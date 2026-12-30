@@ -154,7 +154,8 @@ function P.fitted(layout, paper, pause)
 end
 
 --- The pages kept: of which `layout` (and its `key`), the result `eng`,
---- and whether its staff is the largest that fits (`settled`).
+--- and whether its staff is the largest that fits (`settled`). `coming`
+--- names the look whose pages are laid now, between two keys.
 local kept = {}
 
 --- Try a larger staff when the edits rest, a system between two keys, and
@@ -188,13 +189,47 @@ local function pages_key(layout)
   }, ":")
 end
 
+--- Whether two layouts have the same staves and the same number of bars, so
+--- that the pages of one can stand for those of the other.
+local function same_bars(a, b)
+  return a ~= nil
+    and #a.measures == #b.measures
+    and #a.staves == #b.staves
+    and a.part_name == b.part_name
+    and table.concat(a.parts or {}, ",") == table.concat(b.parts or {}, ",")
+end
+
+--- Lay the pages of a layout in a new look, a system between two keys, and
+--- show them when they are ready.
+local function lay_later(layout, key)
+  if kept.coming == key and kept.coming_layout == layout then return end
+  kept.coming, kept.coming_layout = key, layout
+  local from, eng = kept, nil
+  local work = coroutine.wrap(function()
+    eng = P.fitted(layout, nil, coroutine.yield)
+    return true
+  end)
+  paw.slices("notation.pages", function()
+    if kept ~= from then return true end
+    if not work() then return false end
+    kept = { layout = layout, key = key, eng = eng, settled = true }
+    api.ui_redraw()
+    return true
+  end)
+end
+
 --- The pages of a layout as they are printed. An edit keeps the size of
 --- the staff, so that only what it changed is engraved again. The staff
 --- gets smaller at once when a system does not fit, and larger when the
---- edits rest. With `settled`, the staff is the largest that fits now.
+--- edits rest. A change of the look shows the pages before until the new
+--- ones are ready. With `settled`, the staff is the largest that fits now.
 function P.plan(layout, settled)
   local look, key = look_of(layout), pages_key(layout)
   if kept.layout == layout and kept.key == key and (kept.settled or not settled) then return kept.eng end
+  if not settled and kept.key ~= key and same_bars(kept.layout, layout) then
+    lay_later(layout, key)
+    return kept.eng
+  end
   local eng
   if kept.key == key and not settled then
     local cache = kept.eng.cache

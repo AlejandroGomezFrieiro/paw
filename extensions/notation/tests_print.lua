@@ -578,6 +578,8 @@ test("notation print: the page view has the systems, the pages and the staff of 
   local clips, shown, printed = pages_shown()
   for _, sheet in ipairs({ "a4", "letter", "a3" }) do
     styled({ paper = sheet })
+    shown()
+    T.settle()
     eq(shown(), printed(), sheet .. " in the terminal")
     local seen, eng, words = shown(true)
     eq(seen, printed(), sheet .. " in the window")
@@ -587,6 +589,8 @@ test("notation print: the page view has the systems, the pages and the staff of 
     eq(T.screen(120, 40):find(size, 1, true) ~= nil, true, size .. " in the title of the terminal")
   end
   styled({ paper = "a4" })
+  shown()
+  T.settle()
   for i = 1, 24 do
     clips[i]:add_note(T.note(91, 4, 4))
   end
@@ -624,6 +628,21 @@ test("notation print: an edit in the page view fits no pages again, and the staf
   eq(shown(), printed(), "the pages are those of the paper again")
   eq(shown():match("^%S+ mm"), start:match("^%S+ mm"), "with the staff of the start")
 end)
+
+test(
+  "notation print: a change of the style shows the pages before until the new ones are laid between two keys",
+  function()
+    local _, shown, printed = pages_shown()
+    local before = shown()
+    styled({ paper = "a3" })
+    eq(shown(), before, "the pages before, in the turn of the key")
+    styled({ paper = "letter" })
+    eq(shown(), before, "a second change while the pages of the first are laid")
+    T.settle()
+    eq(shown(), printed(), "then the pages of the last change")
+    eq(shown() ~= before, true, "which are others: " .. before)
+  end
+)
 
 test("notation print: lyrics of two voices, and a verse that goes on alone, are on lines of their own", function()
   local layout = page_of({ { "C5/2 D5/2", "E4/2 F4/2" } }, { words = { "la", "le" } })
