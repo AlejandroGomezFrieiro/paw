@@ -5,10 +5,10 @@
 --- The signs are those of `paw.lyrics`, and what notation and singer
 --- engines write: a `-` at the end goes on at the next syllable (`twin-`,
 --- `kle`) and holds over notes with no lyric before it; a `-`, `+`, `+~`,
---- `+*` or `_` alone holds the syllable before; a `_`
---- at the end holds over the notes with no lyric after it (as MusicXML
---- gives a melisma); a `_` between letters puts two words on one note; text
---- in `[ ]` beside a syllable is for the singer.
+--- `+*` or `_` alone holds the syllable before; a `_` at the end holds over
+--- the notes with no lyric after it (as MusicXML gives a melisma), and any
+--- syllable holds over the ties of its note; a `_` between letters puts two
+--- words on one note; text in `[ ]` beside a syllable is for the singer.
 local M = {}
 
 --- The most lines of lyrics under a staff: four verses of two voices.
@@ -52,7 +52,7 @@ local function follow(out, line, ev, text)
     local shown = out.shown[ev] or {}
     shown[line.verse] = { text = word, hyphen = hyphen }
     out.shown[ev] = shown
-  elseif line.last and line.last.sung and (text or line.last.holds or line.last.hyphen) then
+  elseif line.last and line.last.sung and (text or line.last.holds or line.last.hyphen or ev.notes[1].tied) then
     line.last.to = ev
     out.shown[line.last.ev][line.verse].melisma = true
   end

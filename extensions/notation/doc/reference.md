@@ -774,6 +774,7 @@ say how they are sung:
 | --- | --- |
 | `twin-`, then `kle` | a hyphen in the middle between the two syllables, also over notes that have no lyric, and more of them when the gap is wide |
 | `-`, `+`, `+~`, `+*` or `_` alone | one line from the syllable before to the last note that holds it, or the hyphens of a word that goes on |
+| a syllable on a tied note | the line too, up to the last note of the tie |
 | `te_` | the line too, over the notes after it that have no lyric |
 | `la_e` | two words sung on one note, joined by a tie: `la‿e` |
 | `la[l a]` | `la`: the text in `[ ]` is for a singer |

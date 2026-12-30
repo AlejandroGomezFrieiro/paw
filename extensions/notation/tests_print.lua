@@ -12,11 +12,11 @@ local SPACE = 10
 
 --- A voice from text: notes between spaces, each `C5/4` (its value under
 --- the slash), `C5+E5/2.` (a chord, dotted), `C#5/8` or `r/4` (a rest); `~` after
---- it is a tremolo, `>` an accent, `*` a staccato. `words` gives the
+--- it is a tremolo, `>` an accent, `*` a staccato, `=` a tie. `words` gives the
 --- lyrics, one for each note, "" for none.
 local function voice(text, words, serial)
   local events, k = {}, 0
-  for heads, value, dots, signs in text:gmatch("(%S-)/(%d+)(%.*)([~>*]*)") do
+  for heads, value, dots, signs in text:gmatch("(%S-)/(%d+)(%.*)([~>*=]*)") do
     k = k + 1
     local ev = { id = serial .. "e" .. k, kind = "rest", dur = { 1, tonumber(value) }, dots = #dots }
     if heads ~= "r" then
@@ -27,6 +27,7 @@ local function voice(text, words, serial)
           step = STEP[letter],
           alter = sign == "#" and 1 or sign == "b" and -1 or 0,
           octave = tonumber(octave),
+          tie = signs:find("=", 1, true) and true,
         }
       end
       ev.art = { accent = signs:find(">", 1, true) and true, staccato = signs:find("*", 1, true) and true }
@@ -319,6 +320,8 @@ test("notation print: hyphens and lines say how a word is sung, and its signs ar
     { { "fiam-", "-", "-", "ma" }, "fiam - ma" },
     { { "fiam-", "", "", "ma" }, "fiam - ma" },
     { { "not-", "te", "-", "-" }, "not - te _4" },
+    { { "not-", "te-", "-", "-" }, "not - te -" },
+    { { "not-", "te-", "", "" }, "not - te -" },
     { { "te", "+", "+", "sol" }, "te _3 sol" },
     { { "te", "+~", "+~", "sol" }, "te _3 sol" },
     { { "te", "_", "_", "_" }, "te _4" },
@@ -333,6 +336,9 @@ test("notation print: hyphens and lines say how a word is sung, and its signs ar
   local layout = page_of({ "C5/4 C5/4 r/4 C5/4" }, { words = { "te_", "", "" } })
   local _, eng = engraved(layout)
   eq(printed(layout, eng, eng.systems[1]), "te _2", "a rest ends the line")
+  layout = page_of({ "C5/4 C5/2= C5/4" }, { words = { "te", "mio" } })
+  _, eng = engraved(layout)
+  eq(printed(layout, eng, eng.systems[1]), "te mio _3", "a line over a tie")
 end)
 
 test("notation print: a hyphen is in the middle between two syllables, more of them in a wide gap", function()
