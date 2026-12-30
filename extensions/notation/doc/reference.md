@@ -341,8 +341,10 @@ does not touch other voices or other staves.
 
 A clip on a single staff becomes a grand staff only when you put the cursor
 more than three ledger lines under or over the staff, press `i` and enter a
-note there, for example a bass under a melody. The notes then go on the new
-staff. In all other cases, the notes stay on the one staff, on ledger lines,
+note there, for example a bass under a melody. The ledger lines are those of
+the page, so in a transposed part paw counts from the written note, and a
+staff where you changed the clef stays one staff. The notes then go on the
+new staff. In all other cases, the notes stay on the one staff, on ledger lines,
 and replace what the voice had there. For example, the letters `g e a a` on
 a sketch of C4 D4 E4 F4 replace all four notes, and a low key of a MIDI
 controller does not add a staff.
@@ -357,7 +359,7 @@ controller does not add a staff.
 | `'` `,` | the last note entered an octave up, down |
 | `Alt-2` … `Alt-8` | add a second … an octave above the last note entered, in the key, to its chord (`C` `Alt-3` `Alt-3` is a C major triad) |
 | `~` | hold the last note entered on by the chosen value, tied where it crosses a beat or a barline, and step on |
-| `t` | enter triplets of the chosen value (a triplet of rests is made where there is none, and filled), or plain values again; `=` and another value keeps the triplets. A tuplet that you started is filled first: a value too long for the rest of it is made shorter to fit |
+| `t` | enter triplets of the chosen value (a triplet of rests is made where there is none, and filled), or plain values again; `=` and another value keeps the triplets. A tuplet that you started is filled first: a value too long for the rest of it is made shorter to fit. A plain value at the start of a tuplet that is already there goes into it when the value is shorter than the whole tuplet |
 | `Ctrl-j` `Ctrl-k` | go on entering on the staff below, above (with a count, that many staves), and in a score in the next instrument |
 | `v` | enter in the other voice (1 or 2); `:notation.voice 3` chooses any of four. A clip that you open starts in voice 1 |
 | `R` | enter the last chord (or note) again here, and step on, as `.` |
@@ -391,7 +393,7 @@ set in one undo step. A set holds the notes of the clip of one staff.
 | note `n` | the note under the cursor | with the notes its ties join |
 | chord `h` | the chord (`3ih` three) | with its grace notes and ties |
 | beat `.` | the beat, in the cursor's voice (`2i.` two) | the beat in every staff and voice |
-| bar `b` | what the bar holds, every staff and voice (`2ib`) | the bar itself: `dab` takes it out and the music closes up (with no note after it, the clip gets shorter by the bar), `yab` then `p` or `P` puts it in after or before the cursor's bar |
+| bar `b` | what the bar holds, every staff and voice (`2ib`) | the bar itself: `dab` takes it out and the music closes up (with no note after it, the clip gets shorter by the bar, unless the clip loops or a controller plays from there on), `yab` then `p` or `P` puts it in after or before the cursor's bar |
 | phrase `p` | the notes under the cursor's slur, else between the rests around it (`2ip`) | with the rests after it |
 | voice `v` | the cursor's voice in the bar (`2iv`) | the voice through the score |
 | staff `s` | every voice of the staff in the bar | the staff through the score |
@@ -426,8 +428,10 @@ chord, in the score, the piano roll and the arrange view.
 
 `i` writes over what is there in its voice, and MuseScore and Dorico do the
 same by default. `I` pushes later music in the voice along by what you
-enter, over barlines, which is the Insert of Dorico. During entry, `Insert`
-toggles between the two modes.
+enter, over barlines, which is the Insert of Dorico. In the middle of a
+tuplet, the notes after the cursor go on in a tuplet of their own, one tuplet
+later, and the next notes that you enter fill the rests between. During
+entry, `Insert` toggles between the two modes.
 
 `r` and a letter change the note under the cursor to the nearest pitch of
 that name, and keep its rhythm. On a chord, they change the top note.
@@ -526,7 +530,7 @@ repeat and an ending, because there is no bar for them yet.
 | `:notation.tech pizz.` | a playing technique, written: `pizz.`, `arco`, `con sord.`, `off` |
 | `:notation.bar :\|` | a barline at the cursor or the range's end: `\|\|`, `\|.`, `\|:`, `:\|`, `:\|:`; endings `1.` `2.` over the range; `off` |
 | `:notation.meter 6/8` | the time signature from the cursor's bar, the music written again in its bars (`3+3+2/8`, `C`) |
-| `:notation.trim` | take the empty bars from the end of the clip; in the full score, of every staff, up to the last bar that holds something on any staff |
+| `:notation.trim` | take the empty bars from the end of the clip; in the full score, of every staff, up to the last bar that holds something on any staff. A controller holds its bar, and a clip that loops keeps its length |
 | `:notation.rehearsal` | a rehearsal mark at the cursor's bar (the next letter), and a mark of the song with that name |
 | `:notation.chord Cmaj7` | a chord symbol at the cursor (`G/B`, `N.C.`, `off`) |
 | `:notation.lyric la-` | a syllable under the note at the cursor; `verse=2` for the second verse |
@@ -1095,13 +1099,15 @@ marks once, from the part that has them. The full score is at concert
 pitch.
 
 Barlines, repeats, endings and key changes belong to the whole score. When
-you write one on any staff, every staff of the score and every part shows
-it, and it replaces the one that another staff has there. A clef change is
-only for its own staff.
+you write one on any staff, paw writes it in every MIDI clip of the song that
+holds the bar, also in the clips that the view does not show. It replaces the
+one that was there, and `off` takes it away from all of them. A clef change
+is only for its own staff.
 
 With `:staff.condense`, two players of one instrument share a staff,
 `Flute 1.2`. They are two parts with one name and different numbers
-(`Flute 1` and `Flute 2`), on the same clef in every bar.
+(`Flute 1` and `Flute 2`), on the same clef in every bar. In a bar where only
+one of them has a clip, the clef of that player counts.
 
 Where they play the same notes, the staff has the notes once, with `a2` over
 them. Where one

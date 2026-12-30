@@ -184,6 +184,84 @@ test("a key or a barline written on one staff of the score replaces the one of a
   eq(bar().fifths, 0, "off on any staff takes it away")
 end)
 
+--- The quartet with keys typed at bar 2 while only the clip of `name` holds
+--- that bar: its sign is then in that clip alone, as in older projects.
+local function signed(name, typed)
+  local view, clips, parts = quartet()
+  for other, clip in pairs(clips) do
+    if other ~= name then clip.length = 4 end
+  end
+  view:edit(clips[name])
+  keys(":2<CR>" .. typed)
+  for _, clip in pairs(clips) do
+    clip.length = 16
+  end
+  T.after(function() view.parts = nil end)
+  return view, clips, parts
+end
+
+--- Each row: the instrument that has the sign and the keys of it, the part
+--- that is shown, the keys at bar 2, and the key, barline and message after.
+for _, case in ipairs({
+  { "Violoncello", "<localleader>b:|<CR>", "Flute 1", "l<localleader>boff<CR>", 0, nil },
+  { "Flute 1", "l<localleader>b:|<CR>", "Violoncello", "l<localleader>b||<CR>", 0, "||" },
+  { "Flute 1", "<localleader>kD<CR>", "Violoncello", "<localleader>kEb<CR>", -3, nil },
+  { "Violoncello", "<localleader>kD<CR>", "Flute 1", "<localleader>koff<CR>", 0, nil },
+}) do
+  test("a part view changes the sign of " .. case[1] .. ": " .. case[4], function()
+    local view, clips = signed(case[1], case[2])
+    view:edit(clips[case[3]])
+    paw.commands.exec("part " .. case[3])
+    keys(":2<CR>" .. case[4])
+    local bar = view:frame().layout.measures[2]
+    eq(bar.fifths or 0, case[5], "the key of the page")
+    eq(bar.barline, case[6], "the barline of the page")
+  end)
+end
+
+test("a key stays in the score when the part that it was written on is deleted", function()
+  local view, clips, parts = signed("Violoncello", "<localleader>kD<CR>")
+  view:edit(clips["Flute 1"])
+  keys(":2<CR><localleader>kEb<CR>")
+  parts["Flute 1"]:remove()
+  paw.flush()
+  view:edit(clips["Violoncello"])
+  eq(view:layout().measures[2].fifths, -3, "the cello alone")
+  paw.commands.exec("score all")
+  eq(view:frame().layout.measures[2].fifths, -3, "the score")
+end)
+
+for _, case in ipairs({
+  { ":3<CR><localleader>boff<CR>", 2 },
+  { ":1,4notation.bar off<CR>", 3 },
+}) do
+  test("off takes a sign from a clip that does not hold the first bar: " .. case[1], function()
+    local view, clips, parts = quartet()
+    clips["Violoncello"].length = 8
+    parts["Violoncello"]:add_clip({ start = 8, length = 8, notes = line(48, 2) })
+    paw.flush()
+    view:activate(clips["Flute 1"].id)
+    keys(":" .. case[2] .. "<CR>l<localleader>b:|<CR>")
+    eq(view:frame().layout.measures[case[2]].barline, ":|", "the end repeat")
+    keys(case[1])
+    eq(view:frame().layout.measures[case[2]].barline, nil, "taken away")
+    eq(T.last_message(), "taken away: the end repeat of bar " .. case[2], "and named")
+    eq(view.score_of(clips["Violoncello"]:get()).measures[2].barline, nil, "from the first clip of the cello")
+  end)
+end
+
+test("two players share a staff with a clef change where only one has a clip", function()
+  local view, clips = quartet()
+  clips["Flute 2"].length = 8
+  paw.commands.exec("staff.condense on")
+  T.after(function() view.parts = nil end)
+  view:activate(clips["Flute 1"].id)
+  view:set(nil, 8)
+  keys("<localleader>Calto<CR>")
+  eq(#view:frame().layout.staves, 5, "the flutes still share a staff")
+  eq(view:frame().layout.measures[3].clef_change[1], "alto", "which changes clef at bar 3")
+end)
+
 test("trim takes the empty bars from the end of every staff of the score", function()
   local view, clips = quartet()
   clips["Violoncello"].length = 32
@@ -359,6 +437,8 @@ test("the pages to check before export are read only, and say so", function()
   keys("x")
   eq(count(clips["Flute 1"]), 16, "x deletes nothing")
   T.ok((paw.ui.message and paw.ui.message.text or ""):find("to check before export", 1, true), "and says why")
+  paw.commands.exec("notation.bar ||")
+  eq(view:frame().layout.measures[1].barline, nil, "a barline is not written")
   keys("zp")
   keys("x")
   eq(count(clips["Flute 1"]), 15, "zp back to editing")

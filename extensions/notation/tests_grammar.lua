@@ -131,6 +131,26 @@ for _, case in ipairs({
   end)
 end
 
+--- Each row: what else than notes plays in a clip of five bars with notes
+--- in the first two, the keys and the length of the clip after them.
+for _, case in ipairs({
+  { "a controller", ":5<CR>dab", 20 },
+  { "a controller", ":notation.trim<CR>", 16 },
+  { "a loop", ":5<CR>dab", 20 },
+  { "a loop", ":notation.trim<CR>", 20 },
+}) do
+  test("grammar: " .. case[1] .. " past the last note keeps its time: " .. case[2], function()
+    local view, clip = song("cdef=1g", 20)
+    if case[1] == "a loop" then
+      paw.api.clip_set(clip.id, { loop = true, loop_length = 8 })
+    else
+      paw.api.clip_set_controls(clip.id, { { start = 13, type = "cc", number = 1, value = 0.5 } })
+    end
+    keys("<Esc>" .. (case[1] == "a controller" and case[2]:gsub("5", "4") or case[2]))
+    eq(view:clip():get().length, case[3], "the beats of the clip")
+  end)
+end
+
 test("grammar: il is the slur's notes, al the slur too, and g( slurs over a motion", function()
   local view = song("cdef")
   view:set(C4, 0)

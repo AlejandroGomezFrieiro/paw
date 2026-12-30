@@ -785,13 +785,16 @@ function P.yank(region, register)
 end
 
 --- How long a clip is without the measures of `sel`, when no note comes
---- after them. Nil when one does, for any other selection, and when all the
---- measures of the clip are chosen.
+--- after them. Nil when one does, for any other selection, when all the
+--- measures of the clip are chosen, and when something else than notes
+--- plays from there on: a loop, or a controller.
 local function length_without(sc, sel, clip)
-  if not sel.measures then return nil end
+  local c = clip:get()
+  if not sel.measures or c.loop then return nil end
   local f = D.frame(sc)
   local a, b = sel.measures[1], sel.measures[2]
-  local length = clip:get().length
+  local length = c.length
+  if (view.controls_end(c) or -1) >= O.beat(sc, f.starts[a]) - 1e-6 then return nil end
   local finish = math.min(length, O.beat(sc, f.starts[b] + f.lengths[b]))
   if a == 1 and finish >= length - 1e-6 then return nil end
   for i = b + 1, #sc.measures do
@@ -882,14 +885,24 @@ end
 
 -- Entry modes -----------------------------------------------------------------------------------------
 
---- Push-insert: what a voice has from `t` on moves `len` ticks later.
-function P.push_on(sc, staff, v, t, len)
+--- Push-insert: what a voice has from `t` on moves `len` ticks later. With
+--- `head` (ticks from measure 1), `t` is in a tuplet that starts there: the
+--- notes that leave it stay a tuplet, with rests for those that do not.
+function P.push_on(sc, staff, v, t, len, head)
   local f = D.frame(sc)
-  local sel = { from = t, to = f.finish, staff = staff, voice = v }
-  local frag = P.fragment(sc, sel)
+  local from = head or t
+  local frag = P.fragment(sc, { from = from, to = f.finish, staff = staff, voice = v })
   if not frag.lines[1] then return end
+  local entries = {}
+  for _, e in ipairs(frag.lines[1].entries) do
+    if from + e.at >= t then
+      entries[#entries + 1] = e
+    elseif not e.grace then
+      entries[#entries + 1] = { at = e.at, len = e.len, kind = "rest", dur = e.dur, dots = e.dots, tuplet = e.tuplet }
+    end
+  end
   P.clear(sc, staff, v, t, f.finish)
-  P.lay(sc, staff, v, t + len, frag.lines[1].entries, frag.length, true)
+  P.lay(sc, staff, v, from + len, entries, frag.length, true)
 end
 view.push_on = P.push_on
 

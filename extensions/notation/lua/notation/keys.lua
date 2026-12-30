@@ -8,7 +8,7 @@ local view = require("notation")
 local keymap, edit = paw.keymap, paw.edit
 local map = keymap.set
 
-local function command(name, fn, opts) paw.command(name, opts.range and view.on_bars(fn) or fn, opts) end
+local command = view.command
 
 -- Commands --------------------------------------------------------------------------------
 
@@ -661,7 +661,7 @@ nmap("<CR>", function() view:toggle_note() end, "Add a note of the chosen value,
 local function insert(opts)
   if not view:editable() then return end
   view:keep_staff()
-  view.last, view.chord, view.voice = nil, nil, view:cursor_voice()
+  view.last, view.chord, view.begun, view.voice = nil, nil, nil, view:cursor_voice()
   view.push, view.repitch, view.grace, view.pending_grace = opts.push, opts.repitch, nil, nil
   view.reading, view.count = nil, nil
   local note, index = view:note()
@@ -1069,8 +1069,8 @@ end, "Enter triplets, or plain values again")
 imap("R", times(function() view:repeat_chord() end), "Enter the last chord again and step on")
 imap("<Left>", function(count) view:step_on(-count) end, "Step back")
 imap("<Right>", function(count) view:step_on(count) end, "Step on")
-imap("<Up>", function() view:move(1) end, "Up a line or space")
-imap("<Down>", function() view:move(-1) end, "Down a line or space")
+imap("<Up>", function(count) view:move(0, count) end, "Up a line or space")
+imap("<Down>", function(count) view:move(0, -count) end, "Down a line or space")
 
 -- What modal editing works on: rows are pitches, counting upwards.
 view.grid = {

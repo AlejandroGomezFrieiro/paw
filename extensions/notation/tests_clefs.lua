@@ -218,6 +218,7 @@ end)
 test("clef changes: a score in cells draws the change on the staff that has it", function()
   T.start()
   local view = T.extension("notation")
+  view.value, view.dots = 1, 0
   local clips = {}
   for _, spec in ipairs({ { "Flute", { { 72, 74 }, { 76, 77 } } }, { "Violoncello", { { 48, 50 }, { 59, 57 } } } }) do
     clips[#clips + 1] =
@@ -234,6 +235,7 @@ end)
 test("clef changes: a low panel draws the change of the staff it shows", function()
   T.start()
   local view = T.extension("notation")
+  view.value, view.dots = 1, 0
   local notes = bars({ { 48, 50 }, { 60, 62 } })
   for _, n in ipairs(bars({ { 72, 74 }, { 76, 77 } })) do
     notes[#notes + 1] = n

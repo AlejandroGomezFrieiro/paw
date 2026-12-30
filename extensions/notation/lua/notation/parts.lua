@@ -433,9 +433,10 @@ local function compose(group, first)
     sc._frame = nil
   end
   local out = base
-  out.owners = {}
+  out.owners, out.held = {}, {}
   for mi in ipairs(base.score.measures) do
     out.owners[mi] = group[owners[mi] or 1].clip
+    out.held[mi] = owners[mi] ~= nil
   end
   return out
 end
@@ -799,28 +800,36 @@ function P.part_layout(part_id, opts)
   return layout
 end
 
---- Whether two instruments of one staff each are on the same clef in every bar.
-local function same_clefs(la, lb)
-  for i, ma in ipairs(la.measures) do
-    local mb = lb.measures[i]
-    local a = ma.clefs and ma.clefs[1] or la.staves[1]
-    local b = mb and mb.clefs and mb.clefs[1] or lb.staves[1]
-    if mb and a ~= b then return false end
-  end
-  return true
-end
-
 --- Two instruments of one name, one staff each on the same clef ("Flute 1"
 --- and "Flute 2"), share a staff in a condensed score.
 local function base_name(e) return (e.name:gsub("%s+%d+%s*$", ""):gsub("%s+[IV]+%s*$", "")) end
-local function pairs_with(a, b, la, lb)
-  return a.family == b.family
-    and base_name(a) == base_name(b)
-    and base_name(a) ~= a.name
-    and #la.staves == 1
-    and #lb.staves == 1
-    and la.staves[1] == lb.staves[1]
-    and same_clefs(la, lb)
+local function pairs_with(a, b) return a.family == b.family and base_name(a) == base_name(b) and base_name(a) ~= a.name end
+
+--- Whether the scores of two players are one staff each on the same clef in
+--- every bar. In a bar where one of them has no clip, only the other reads:
+--- they then get the clef change of the other too.
+local function one_staff(a, b)
+  local sa, sb = a.score, b.score
+  if #sa.staves ~= 1 or #sb.staves ~= 1 then return false end
+  local ka, kb = sa.staves[1].id, sb.staves[1].id
+  local ca, cb = sa.staves[1].clef, sb.staves[1].clef
+  local given = {}
+  for mi, ma in ipairs(sa.measures) do
+    local mb = sb.measures[mi]
+    local na, nb = ma.clef and ma.clef[ka], mb.clef and mb.clef[kb]
+    if a.held[mi] and not b.held[mi] then
+      nb = na
+    elseif b.held[mi] and not a.held[mi] then
+      na = nb
+    end
+    ca, cb = na or ca, nb or cb
+    if ca ~= cb then return false end
+    given[mi] = na or nb
+  end
+  for mi, clef in pairs(given) do
+    sa.measures[mi].clef, sb.measures[mi].clef = { [ka] = clef }, { [kb] = clef }
+  end
+  return true
 end
 
 --- Whether two staves' events in a bar are the same: rhythm and pitches.
@@ -963,7 +972,13 @@ function P.score_layout(opts)
   if #list == 0 then return nil, opts.parts and "none of those parts has MIDI" or "no part has MIDI" end
   local parts, first = scores(list, false)
   local number = first_number(first)
-  local layouts = {}
+  local layouts, paired, after = {}, {}, 0
+  for i, p in ipairs(parts) do
+    local b = opts.condensed and i > after and parts[i + 1]
+    if b and pairs_with(list[i], list[i + 1]) and one_staff(p, b) then
+      paired[i], after = true, i + 1
+    end
+  end
   for i, p in ipairs(parts) do
     layouts[i] = lay(p, number)
   end
@@ -973,7 +988,7 @@ function P.score_layout(opts)
   local i = 1
   while i <= #list do
     local a, b = list[i], list[i + 1]
-    if opts.condensed and b and pairs_with(a, b, layouts[i], layouts[i + 1]) then
+    if paired[i] then
       local base = base_name(a)
       local na, nb = a.name:match("(%S+)%s*$"), b.name:match("(%S+)%s*$")
       units[#units + 1] = {

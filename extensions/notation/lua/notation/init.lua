@@ -233,6 +233,15 @@ function view.settings_of(c)
   return set
 end
 
+--- Where the last controller of a clip is, in its beats, or nil.
+function view.controls_end(c)
+  local last
+  for _, control in ipairs(c.control_count > 0 and api.clip_controls(c.id) or {}) do
+    last = math.max(last or 0, control.start)
+  end
+  return last
+end
+
 --- Keep something with the clip, under `meta.notation`: `fn(own)` changes
 --- a copy, which is written back as one undoable edit.
 function view.keep(clip, fn)
@@ -504,24 +513,56 @@ end
 --- The tuplet notes are entered in, `{ actual, normal }`, or nil.
 function view:chosen_tuplet() return self.tuplet or ((self.triplets or self.triplet_value) and { 3, 2 }) or nil end
 
---- The tuplet that a note entered at the cursor goes in, as `D.tuplet_at`
---- gives it, and the cursor's ticks in its measure: the one the cursor is in,
---- which entering fills and does not break. At its start, only when what is
---- entered is of its kind, or plain and shorter than all of it.
+--- Whether a voice is silent from `t` for `len` ticks (from measure 1).
+local function silent(sc, staff, v, t, len)
+  for _, it in ipairs(D.sequence(sc, staff, v)) do
+    if it.ev.kind == "chord" and not it.ev.grace and it.s < t + len and it.e > t then return false end
+  end
+  return true
+end
+
+--- The tuplet that rests entered just before began (`view.begun`), which a
+--- score of silence does not keep, when the ticks `at` of measure `mi` are in
+--- it and it is still silent.
+function view:begun_span(sc, mi, staff, v, at)
+  local b = self.begun
+  if not (b and b.clip == self.clip_id and b.staff == staff and b.voice == v) then return nil end
+  local from, s = view.where(sc, b.beat)
+  local span = { s = s, e = s + b.width, tuplet = { actual = b.actual, normal = b.normal } }
+  if from ~= mi or at <= s or at >= span.e then return nil end
+  return silent(sc, staff, v, D.frame(sc).starts[mi] + s, b.width) and span or nil
+end
+
+--- The tuplet that a note entered at a beat of a staff goes in, as
+--- `D.tuplet_at` gives it, and the ticks of the beat in its measure: the one
+--- that is there, which entering fills and does not break. At its start,
+--- only when what is entered is of its kind, or plain and shorter than all
+--- of it. Entering that pushes goes in at the start only over its rests.
+function view:span_at(sc, beat, staff)
+  local v = self.voice or 1
+  local mi, at = view.where(sc, beat)
+  if not sc.measures[mi] then return nil, at end
+  local span = D.tuplet_at(sc, mi, staff, v, at) or self:begun_span(sc, mi, staff, v, at)
+  if not span or at > span.s then return span, at end
+  local value, chosen = D.from_beats(self:written_length()), self:chosen_tuplet()
+  local fits
+  if chosen then
+    fits = chosen[1] == span.tuplet.actual and chosen[2] == span.tuplet.normal
+  else
+    fits = value < span.e - span.s
+  end
+  if fits and self.push then
+    local _, len = D.tuplet_room(span, at, value)
+    fits = silent(sc, staff, v, D.frame(sc).starts[mi] + at, len)
+  end
+  return fits and span or nil, at
+end
+
+--- The tuplet at the cursor that notes are entered in (`span_at`).
 function view:entry_span()
   local layout = paw.keymap.mode == "i" and self:layout()
   local sc = layout and layout.doc
-  if not sc then return nil end
-  local mi, at = self.where(sc, self.beat)
-  if not sc.measures[mi] then return nil end
-  local span = D.tuplet_at(sc, mi, self:entry_staff(sc), self.voice or 1, at)
-  if not span or at > span.s then return span, at end
-  local chosen = self:chosen_tuplet()
-  if chosen then
-    local same = chosen[1] == span.tuplet.actual and chosen[2] == span.tuplet.normal
-    return same and span or nil, at
-  end
-  return D.from_beats(self:written_length()) < span.e - span.s and span or nil, at
+  if sc then return self:span_at(sc, self.beat, self:entry_staff(sc)) end
 end
 
 --- The tuplet that is entered at the cursor, `{ actual, normal }`: the one it
@@ -587,6 +628,10 @@ function view.on_bars(fn)
     )
   end
 end
+
+--- Add an Ex command of notation. One that takes a range works on the clip
+--- that holds the bars of the range (`view.on_bars`).
+function view.command(name, fn, opts) paw.command(name, opts.range and view.on_bars(fn) or fn, opts) end
 
 --- The first and the last measure of a region, whose end is not in it.
 function view:measures_of(region)
@@ -952,6 +997,11 @@ function view.now_id(id) return view.renamed and view.renamed[id] or id end
 function view:write(fn)
   local clip = self:editable()
   if not clip then return end
+  return self:write_in(clip, fn)
+end
+
+--- Change the score of any clip, as `write` does with the open one.
+function view:write_in(clip, fn)
   -- A clip kept as a score the old way is kept as MIDI and notation data
   -- first, in the same step.
   if midi.migrate(clip.id) then self.cache = nil end
@@ -1140,14 +1190,6 @@ local function chord_at(sc, mi, staff, v, at)
   end
 end
 
---- Whether a voice is silent from `t` for `len` ticks (from measure 1).
-local function silent(sc, staff, v, t, len)
-  for _, it in ipairs(D.sequence(sc, staff, v)) do
-    if it.ev.kind == "chord" and not it.ev.grace and it.s < t + len and it.e > t then return false end
-  end
-  return true
-end
-
 --- A note added by its sound, as the piano roll adds one: it joins a chord
 --- of the same start and length, else fills silence in voice 1, else in
 --- voice 2, 3 or 4, on the staff its pitch belongs to. Returns its id, or
@@ -1181,13 +1223,23 @@ end
 --- a bass). The cursor goes on to the new staff. Only the line of the cursor
 --- makes a staff: a note that `continues` a line, a key of a controller far
 --- from the cursor and an octave on the last note stay on ledger lines.
-function view:make_room(sc, pitch, continues)
+--- `mi` is the measure. The lines are those of the page: of the clef in force
+--- there and of the written pitch. Where another clef than the staff's own is
+--- in force, the user chose it, and it stays one staff.
+function view:make_room(sc, mi, note, continues)
   if #sc.staves ~= 1 or continues then return end
   local clip = self:clip()
   if not clip or view.part_clef(clip:get().part) then return end
   local clef = sc.staves[1].clef
-  local under = clef == "treble" and pitch < 53 and self.step < 31
-  local over = clef == "bass" and pitch > 67 and self.step > 39
+  for i = mi, 1, -1 do
+    local change = sc.measures[i].clef and sc.measures[i].clef[sc.staves[1].id]
+    if change and change ~= clef then return end
+    if change then break end
+  end
+  local up = self:frame().dstep
+  local written, line = D.diatonic(note) + up, self.step + up
+  local under = clef == "treble" and written < 31 and line < 31
+  local over = clef == "bass" and written > 39 and line > 39
   if not (under or over) then return end
   local upper = under and sc.staves[1] or { id = D.id(sc, "s"), clef = "treble" }
   local lower = over and sc.staves[1] or { id = D.id(sc, "s"), clef = "bass" }
@@ -1205,6 +1257,28 @@ function view:entry_staff(sc)
   return (sc.staves[kept] or sc.staves[1]).id
 end
 
+--- The tuplet that is entered at a beat of a staff: the one that is there
+--- (`span_at`, or nil) and its kind, `{ actual, normal }` (nil for plain
+--- values of `len` ticks). When entering pushes, what comes later in the
+--- voice moves along first, so that nothing is written over: rests of a
+--- tuplet are filled, and a tuplet moves what follows by all of its length.
+function view:make_way(sc, beat, staff, len)
+  local span, at = self:span_at(sc, beat, staff)
+  local tp = span and { span.tuplet.actual, span.tuplet.normal } or self:chosen_tuplet()
+  if not (self.push and view.push_on) then return span, tp end
+  local v, start = self.voice or 1, D.frame(sc).starts[(view.where(sc, beat))]
+  local value = D.from_beats(self:written_length())
+  if not span then
+    view.push_on(sc, staff, v, start + at, tp and value * tp[2] or len)
+  else
+    local _, room = D.tuplet_room(span, at, value)
+    if not silent(sc, staff, v, start + at, room) then
+      view.push_on(sc, staff, v, start + at, span.e - span.s, start + span.s)
+    end
+  end
+  return span, tp
+end
+
 --- Write a note at the cursor's beat (or `beat`), `length` beats long, in
 --- the entry voice of the cursor's staff: what was written there in that
 --- voice gives way (in no other voice or staff). With `chord`, it joins the chord the
@@ -1214,19 +1288,17 @@ end
 function view:put(sc, note, beat, length, chord, continues)
   local mi, at = where(sc, beat)
   D.ensure(sc, mi)
-  self:make_room(sc, D.pitch(note), continues)
+  self:make_room(sc, mi, note, continues)
   local staff = self:entry_staff(sc)
   local v = self.voice or 1
   if chord then
     local ev = chord_at(sc, mi, staff, v, at)
     if ev then return join_chord(sc, ev.id, note) end
   end
-  -- Entering that pushes: what comes later in the voice moves along first.
-  if self.push and view.push_on then view.push_on(sc, staff, v, D.frame(sc).starts[mi] + at, D.from_beats(length)) end
-  local tp = self:entry_tuplet()
+  local span, tp = self:make_way(sc, beat, staff, D.from_beats(length))
   if tp then
     local value = D.from_beats(self:written_length())
-    local ev, why = D.put_tuplet_chord(sc, mi, staff, v, at, value, tp[1], tp[2], { note })
+    local ev, why = D.put_tuplet_chord(sc, mi, staff, v, at, value, tp[1], tp[2], { note }, span)
     if not ev then return nil, why end
     return ev.notes[1].id
   end
@@ -1285,14 +1357,24 @@ end
 --- Clear a stretch of one staff (by its index) in the entry voice: a rest written there.
 function view:rest(beat, length, staff)
   self:write(function(sc)
-    if self.push and view.push_on then
-      view.push_on(
-        sc,
-        (sc.staves[staff or 1] or sc.staves[1]).id,
-        self.voice or 1,
-        D.from_beats(beat) - D.origin(sc),
-        D.from_beats(length)
-      )
+    D.ensure(sc, (where(sc, beat)))
+    local id = (sc.staves[staff or 1] or sc.staves[1]).id
+    local span, tp = self:make_way(sc, beat, id, D.from_beats(length))
+    if tp and not span then
+      local mi, at = where(sc, beat)
+      local width = D.from_beats(self:written_length()) * tp[2]
+      if at + width <= D.frame(sc).lengths[mi] then
+        self.begun = {
+          clip = self.clip_id,
+          staff = id,
+          voice = self.voice or 1,
+          beat = beat,
+          width = width,
+          actual = tp[1],
+          normal = tp[2],
+        }
+        length = width / D.Q
+      end
     end
     self:clear(sc, beat, length, staff)
   end)
@@ -2109,15 +2191,14 @@ function view:tie_last()
     local value = D.from_beats(self:written_length())
     local mi, at = D.locate(sc, t)
     D.ensure(sc, mi)
-    local span = D.tuplet_at(sc, mi, entry.staff, entry.voice, at)
-    local tp = span and at > span.s and { span.tuplet.actual, span.tuplet.normal } or self:chosen_tuplet()
     local len
+    local span, tp = self:make_way(sc, (D.origin(sc) + t) / D.Q, entry.staff, value)
     local notes = {}
     for i, n in ipairs(tail.ev.notes) do
       notes[i] = { step = n.step, alter = n.alter, octave = n.octave }
     end
     if tp then
-      local put, why = D.put_tuplet_chord(sc, mi, entry.staff, entry.voice, at, value, tp[1], tp[2], notes)
+      local put, why = D.put_tuplet_chord(sc, mi, entry.staff, entry.voice, at, value, tp[1], tp[2], notes, span)
       if not put then
         paw.notify(why, "warn")
         return false
