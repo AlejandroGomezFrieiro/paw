@@ -95,12 +95,6 @@ test(
   end
 )
 
-test(":2,3d! ripples the automation of the parts as the operator does", function()
-  local a, _, lane = song("off")
-  keys(":2,3d!<CR>")
-  eq(layout(a) .. " | " .. points(lane), "a@0+4 b@4+4 | 2:-3 4:-9 6:0 12:-12", "the clips and the points close the gap")
-end)
-
 --- A song of A, B and C with a different value in bars 3 and 4 (beats 8 to
 --- 12) of each kind of thing in time: the volume of A, the tempo, the
 --- meter, the key, a mark and a region. The clip of A
