@@ -511,7 +511,8 @@ for the controls.
 
 The Ex commands `:s`, `:g` and `:d` over notes change the notes of the clip
 as they do in the piano roll, and the score shows the change. `:%s/c4/db4/g` raises
-the C4s a semitone, spelled as the key has it. `:g/e4/d` deletes the E4s.
+the C4s a semitone, spelled as the key has it. `:g/e4/d` deletes the E4s, and
+`:g/e4/notation.sign up` puts an up bow on their chords.
 
 The following keys work on the written chord under the cursor. Its notes
 move and get longer by the written amount, whatever their played lengths:

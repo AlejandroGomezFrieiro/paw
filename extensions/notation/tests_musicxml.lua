@@ -928,17 +928,25 @@ end
 
 local function slurred(kind) return { head = SMALL, tail = '<notations><slur type="' .. kind .. '"/></notations>' } end
 
+local function small(...)
+  local out = {}
+  for i, name in ipairs({ ... }) do
+    out[i] = N(name, 0.25, { head = SMALL })
+  end
+  return table.concat(out)
+end
+
 --- Each row: a bar whose grace notes start with other notes of its rhythm, and
 --- what the score has, after an export and another open too.
 for _, case in ipairs({
   {
     "the grace notes of quick notes, each before its own note",
-    N("C5", 0.25) .. (N("E5", 0.25, { head = SMALL }) .. N("G5", 0.25, { head = SMALL }) .. N("D5", 0.25)) .. (N(
-      "A5",
-      0.25,
-      { head = SMALL }
-    ) .. N("F5", 0.25, { head = SMALL }) .. N("E5", 0.25)) .. N("F5", 0.25) .. N("G5", 2) .. N("A5", 1),
-    "D5/1:16  A5/1:8 gacciaccatura  F5/1:8 gacciaccatura  E5/1:16",
+    N("C5", 0.25) .. small("E5", "G5", "B4") .. N("D5", 0.25) .. small("A5", "F5", "+C5") .. N("E5", 0.25) .. N(
+      "F5",
+      0.25
+    ) .. N("G5", 2) .. N("A5", 1),
+    "s1v1: C5/1:16  E5/1:8 gacciaccatura  G5/1:8 gacciaccatura  B4/1:8 gacciaccatura  "
+      .. "D5/1:16  A5/1:8 gacciaccatura  C5+F5/1:8 gacciaccatura  E5/1:16",
   },
   {
     "the slur from a grace note to its own note",

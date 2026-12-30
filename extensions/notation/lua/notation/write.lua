@@ -87,10 +87,17 @@ local function past_end(ctx)
   return true
 end
 
---- The chords (score event ids) a command works on: the region's, or the
---- chord under the cursor.
+--- The chords (score event ids) a command works on: those of the notes that
+--- `:g` found in the clip, the region's, or the chord under the cursor.
 local function chords(ctx)
   local clip = view:editable()
+  if clip and ctx and ctx.range and ctx.range.items then
+    local places = {}
+    for _, item in ipairs(paw.ex.items(ctx.range, "note")) do
+      if item.clip.id == clip.id then places[#places + 1] = item.place end
+    end
+    return view:events_of(places)
+  end
   local r = region(ctx)
   if r and clip then
     local _, places = paw.edit.roll.notes(clip, r)

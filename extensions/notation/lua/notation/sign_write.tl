@@ -351,4 +351,8 @@ view.command(
   }
 )
 
+for _, name in ipairs({"notation.sign", "notation.orn"}) do
+  paw.commands.get(name).items = true
+end
+
 return M

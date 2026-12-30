@@ -161,6 +161,9 @@ for _, case in ipairs({
   { { "\\Lgliss<CR>" }, "0 line glissando 1", nil, "" },
   { { "vlg(", "]ax" }, "", nil, "0 slur  1.999" },
   { { ":2notation.sign breath<CR>" }, "4 breath ; 5 breath ; 6 breath ; 7 breath ", nil, "" },
+  { { "\\aup<CR>", "]ax", "l." }, "", "the cursor is on no sign: ]a goes to the next one" },
+  { { ":g/b4/notation.sign up<CR>" }, "0 up_bow ; 2 up_bow ; 4 up_bow ; 6 up_bow ", "up on 4 chords", "" },
+  { { "qa\\aup<CR>wq", "2@a" }, "0 up_bow ; 1 up_bow ; 2 up_bow " },
   { { "\\aup<CR>", "\\aoff<CR>" }, "", nil, "0 up_bow " },
   { { "\\aup<CR>", "]alx" }, "0 up_bow ", nil, "0 up_bow " },
 }) do
@@ -293,7 +296,13 @@ for _, line in ipairs({ { "8va", 1 }, { "8vb", -1 } }) do
     eq(cells(80, 40), low, "k and j come back to the same place")
     local head = view:layout().measures[1].staves[1][1].notes[1]
     eq(view.step, head.step, "the cursor is on the note as it sounds")
-    keys("2lid<Esc>")
+    keys("2l")
+    eq(
+      cells(80, 40):find("▄▄[ ─]+▄▄[ ─]+▄▄") ~= nil,
+      true,
+      "drawn in the row of the notes\n" .. cells(80, 40)
+    )
+    keys("id<Esc>")
     local pitch
     for _, n in ipairs(clip:notes()) do
       if n.start == 2 then pitch = n.pitch end
