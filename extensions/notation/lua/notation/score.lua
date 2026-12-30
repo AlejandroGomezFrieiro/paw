@@ -27,6 +27,8 @@
 --
 -- Notes drawn exactly on the grid (in the piano roll, say) are written as
 -- they are: the interpretation is for what was played.
+local places = require("notation.places")
+
 local M = {}
 
 local EPS = 1e-6
@@ -107,59 +109,6 @@ local function exact(x)
   return abs(v - floor(v + 0.5)) < 1e-3
 end
 M.exact = exact
-
---- The places of a written beat: 128th notes.
-local WRITTEN = 32
---- How far from its place a written note may start, in beats: a saved clip
---- keeps whole ticks, and a tuplet of 11 or 13 has none of them.
-local WRITTEN_SLACK = 1e-3
-
---- Whether a note that starts at `t` is where notation wrote it (`own`, its
---- `meta.notation`), or whole beats from there.
-local function is_placed(t, own)
-  if own.grace or not tonumber(own.at) then return false end
-  local moved = t - own.at
-  return abs(moved - floor(moved + 0.5)) < 1e-5
-end
-
---- The place of the grid of `1 / parts` of a beat that `x` is on, or nil.
-local function on_grid(x, parts)
-  local place = floor(x * parts + 0.5) / parts
-  return abs(x - place) < WRITTEN_SLACK and place or nil
-end
-
---- The user's tuplets by the beats of the clip that they reach into.
-local function tuplets_by_beat(tuplets)
-  local out = {}
-  for _, tp in ipairs(tuplets or {}) do
-    if not tp.plain then
-      for beat = floor(tp.start - WRITTEN_SLACK), floor(tp.start + tp.length + WRITTEN_SLACK) do
-        out[beat] = out[beat] or {}
-        table.insert(out[beat], tp)
-      end
-    end
-  end
-  return out
-end
-
---- The place that notation writes a note of its own at (`own`, the note's
---- `meta.notation`) that starts or ends at `t`: a place in the user's tuplet
---- of its voice (then the tuplet is the second value), or on the grid of
---- 128th notes. Nil for a time that no value of the score gives: the note
---- was played, or moved since.
-local function written_place(t, own, tuplets)
-  for _, tp in ipairs(tuplets[floor(t)] or {}) do
-    local inside = t >= tp.start - WRITTEN_SLACK and t <= tp.start + tp.length + WRITTEN_SLACK
-    local mine = (not tp.staff or not own.staff or tp.staff == own.staff)
-      and (not tp.voice or tp.voice == (own.voice or 1))
-    if inside and mine then
-      local ratio = tp.normal and tp.n / tp.normal or 1
-      local place = on_grid((t - tp.start) * ratio, WRITTEN)
-      if place then return tp.start + place / ratio, tp end
-    end
-  end
-  return on_grid(t, WRITTEN)
-end
 
 -- Candidate grids for a beat, with their complexity: the number of parts
 -- the beat is divided into; a triplet's (3, 6, and in compound metre the
@@ -413,7 +362,7 @@ function M.transcribe(notes, ctx)
   end
 
   -- The notes, with what the user has said about each.
-  local said_tuplets = tuplets_by_beat(ctx.tuplets)
+  local written_at = places.read(notes, ctx.tuplets, bars)
   local items = {}
   for index, n in ipairs(notes) do
     local own = n.meta and type(n.meta.notation) == "table" and n.meta.notation or {}
@@ -421,21 +370,12 @@ function M.transcribe(notes, ctx)
     -- grace note leading to the first beat.
     local from = own.grace and math.max(-0.5, origin - 0.5) or 0
     if n.start >= from and n.start >= origin - 0.25 - (own.grace and 0.25 or 0) and n.start < finish - EPS then
-      -- Notation made the note shorter (or longer) than it is written, as
-      -- a staccato plays: written as long as it says, while the note is as
-      -- long as notation made it.
-      local written = tonumber(own.len) and tonumber(own.sounding) and abs(n.length - own.sounding) < 1e-6 and own.len
-        or nil
-      local place, place_end, tuplet
-      if is_placed(n.start, own) then
-        place, tuplet = written_place(n.start, own, said_tuplets)
-        place_end = place and (written and place + written or written_place(n.start + n.length, own, said_tuplets))
-      end
+      local at = written_at.notes[index] or {}
       items[#items + 1] = {
         index = index,
-        place = place,
-        place_end = place_end,
-        tuplet = tuplet,
+        place = at.place,
+        place_end = at.place_end,
+        tuplet = at.tuplet,
         pitch = n.pitch,
         s = n.start,
         e = n.start + n.length,
@@ -444,8 +384,8 @@ function M.transcribe(notes, ctx)
         meta = n.meta,
         lyric = n.lyric,
         own = own,
-        written = written,
-        exact = exact(n.start) and (written ~= nil or exact(n.start + n.length)),
+        written = at.written,
+        exact = exact(n.start) and (at.written ~= nil or exact(n.start + n.length)),
       }
     end
   end
@@ -481,7 +421,10 @@ function M.transcribe(notes, ctx)
       if a.s - items[k].s > math.max(ms(set.strum), ms(set.chord)) then break end
       if items[k].e > a.s then in_strum = true end
     end
-    if forced ~= false and (forced or (set.grace or 0) > 0 and not a.exact and a.len <= gmax and not in_strum) then
+    if
+      forced ~= false
+      and (forced or (set.grace or 0) > 0 and not a.exact and not a.place and a.len <= gmax and not in_strum)
+    then
       for j = i + 1, #items do
         local b = items[j]
         local found = a.grace_of
@@ -607,20 +550,14 @@ function M.transcribe(notes, ctx)
   elseif set.swing == "auto" then
     local onsets = {}
     for _, gr in ipairs(groups) do
-      if not gr.tuplet then onsets[#onsets + 1] = gr.first end
+      if not gr.place then onsets[#onsets + 1] = gr.first end
     end
     ratio = detect_swing(onsets, beats)
-  end
-  for _, gr in ipairs(groups) do
-    if ratio and gr.place and not gr.tuplet then
-      local b = beat_at(gr.place)
-      if not b.compound and abs((gr.place - b.s) / b.len - ratio) < 0.03 then gr.place = nil end
-    end
   end
 
   -- The user's tuplets, and beats said to be plain: written on their grids.
   local forced = {}
-  for _, tp in ipairs(ctx.tuplets or {}) do
+  for _, tp in ipairs(written_at.tuplets or {}) do
     for bi, b in ipairs(beats) do
       if b.s >= tp.start - EPS and b.e <= tp.start + tp.length + EPS then
         if tp.plain then
@@ -664,7 +601,8 @@ function M.transcribe(notes, ctx)
         local sw = (not b.compound) and ratio or nil
         local us = {}
         for i, gr in ipairs(list) do
-          us[i] = unswing(((gr.first - drift_of(bi, gr.first)) - b.s) / b.len, sw)
+          us[i] = gr.place and (gr.place - b.s) / b.len
+            or unswing(((gr.first - drift_of(bi, gr.first)) - b.s) / b.len, sw)
         end
         local cands = {}
         if forced[bi] then
@@ -999,10 +937,12 @@ function M.transcribe(notes, ctx)
       local nxt = seq[i + 1]
       local q_next = nxt and nxt.q or math.huge
       local rel, played, all_exact, marked = -math.huge, 0, true, false
+      local guess_short = set.staccato
       for _, x in ipairs(c.items) do
         rel = max(rel, x.rel)
         played = max(played, x.e - x.s)
         if not x.exact then all_exact = false end
+        if x.place then guess_short = false end
         if type(x.own.art) == "table" and x.own.art.staccato and not x.written then marked = true end
       end
       local beat, beat_i = beat_at(c.q)
@@ -1024,7 +964,7 @@ function M.transcribe(notes, ctx)
         local gap = q_next - rel
         if q_next < math.huge and (set.gap or 0) > 0 and gap <= (set.gap or 0) * ioi + EPS then
           e = q_next
-        elseif q_next < math.huge and set.staccato and ioi <= beat_len + EPS and (rel - c.q) <= 0.55 * ioi then
+        elseif q_next < math.huge and guess_short and ioi <= beat_len + EPS and (rel - c.q) <= 0.55 * ioi then
           e = q_next
           c.staccato = true
         else
@@ -1040,7 +980,7 @@ function M.transcribe(notes, ctx)
             best, best_cost = nearer(k * beat_len / 2, k % 2 == 0 and 0 or 0.05, c.q, q_next, played_w, best, best_cost)
           end
           e = c.q + (best or g0)
-          if set.staccato and q_next < math.huge and played_w <= 0.55 * (e - c.q) and (e - c.q) <= beat_len + EPS then
+          if guess_short and q_next < math.huge and played_w <= 0.55 * (e - c.q) and (e - c.q) <= beat_len + EPS then
             c.staccato = true
           end
           e = min(e, q_next)
@@ -1109,7 +1049,7 @@ function M.transcribe(notes, ctx)
     end
     events[#events + 1] = ev
   end
-  return { events = events, swing = ratio }
+  return { events = events, swing = ratio, tuplets = written_at.tuplets, settled = written_at.settled }
 end
 
 --- The raw view: every note rounded to `grid`, notes starting together a

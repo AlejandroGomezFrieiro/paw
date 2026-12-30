@@ -121,6 +121,171 @@ test("midi: a note that a key moves keeps its place with it", function()
   eq(moved.meta.notation.at, 0.5, "its place")
 end)
 
+-- Notes that go on together --------------------------------------------------------------------------
+
+local RUNS = "i=8c=32defg=16ab=8c=4d<Esc>"
+local SEVEN = "i=16<C-t><C-u>7<CR>cdefgab<C-t><C-u>off<CR>=4c<Esc>"
+local DOTS = "i=8.c=16d=8.e=16f<Esc>"
+
+local function split(at)
+  return function(_, part)
+    paw.cursor.set_part(part.id)
+    paw.cursor.set_beat(at)
+    paw.commands.exec("clip.split")
+    paw.flush()
+    return part:clips()[2]
+  end
+end
+local function trim(at)
+  return function(clip) paw.frontend.act.trim_clips(clip.id, "start", at, true) end
+end
+local function ex(line)
+  return function() paw.commands.exec(line) end
+end
+local function stretch(by)
+  return function(clip)
+    local notes = clip:notes()
+    for _, n in ipairs(notes) do
+      n.start, n.length = n.start * by, n.length * by
+    end
+    clip:set_notes(notes)
+  end
+end
+local function paste(at)
+  return function(clip, part)
+    local other = part:add_clip({ start = 8, length = 8, notes = {} })
+    local notes = clip:notes()
+    for _, n in ipairs(notes) do
+      n.id, n.start = nil, n.start + at
+    end
+    other:set_notes(notes)
+    return other
+  end
+end
+
+--- A phrase typed in notation, what happens to all of its notes together,
+--- and the page then.
+for _, row in ipairs({
+  { "split in a beat", RUNS, split(0.5), "er t D4 t E4 t F4 t G4 s A4 s B4 e C5 q D5 qr | R" },
+  { "split a sixteenth in", RUNS, split(0.25), "er t D4 t E4 t F4 t G4 s A4 s B4 e C5 q D5 qr | R" },
+  { "split at a third", RUNS, split(1 / 3), "er t D4 t E4 t F4 t G4 s A4 s B4 e C5 q D5 qr | R" },
+  { "split off the grid", RUNS, split(0.37), "er t D4 t E4 t F4 t G4 s A4 s B4 e C5 q D5 qr | R" },
+  { "trimmed", RUNS, trim(0.37), "er t D4 t E4 t F4 t G4 s A4 s B4 e C5 q D5 qr | R" },
+  { "a sixteenth later", RUNS, ex("%> 1"), "sr e C4 t D4 t E4 t F4 t G4 s A4 s B4 s~ C5 s C5 e.~ D5 s D5 e.r | R" },
+  {
+    "a triplet eighth later",
+    RUNS,
+    ex("%> 1.33333333"),
+    "s.r e C4 t D4 t E4 t F4 t G4 s A4 s B4 t~ C5 s. C5 t~ D5 e~ D5 s. D5 tr er | R",
+  },
+  {
+    "eighths, a triplet eighth later",
+    "i=8cdef<Esc>",
+    ex("%> 1.33333333"),
+    "6{er e. C4 s~ D4} 6{e D4 e. E4 s~ F4} 3{e F4 qr} qr | R",
+  },
+  { "pasted off the grid", RUNS, paste(1.02), "qr e C4 t D4 t E4 t F4 t G4 s A4 s B4 e C5 q D5 | R" },
+  { "twice as long", RUNS, stretch(2), "q C4 s D4 s E4 s F4 s G4 e A4 e B4 q C5 | h D5 hr" },
+  { "two thirds as long", RUNS, stretch(2 / 3), "3{e C4 t D4 t E4 t F4 t G4 s A4 s B4} 3{e C5 q D5} hr | R" },
+  { "a septuplet, split in it", SEVEN, split(0.5), "7{qr s G4 s A4 s B4} q C5 hr | R" },
+  { "a septuplet, split off the grid", SEVEN, split(0.37), "7{e.r s F4 s G4 s A4 s B4} q C5 hr | R" },
+  {
+    "a septuplet, an eighth later",
+    SEVEN,
+    ex("%> 2"),
+    "er 7{s C4 s D4 s E4 s F4 s G4 s A4 s B4} e~ C5 e C5 er qr | R",
+  },
+  {
+    "a septuplet, a 64th later",
+    SEVEN,
+    ex("%> 0.25"),
+    "tr 7{s C4 s D4 s E4 s F4 s G4 s A4 s B4} s.~ C5 e~ C5 t C5 tr sr er qr | R",
+  },
+  { "a septuplet, pasted", SEVEN, paste(1), "qr 7{s C4 s D4 s E4 s F4 s G4 s A4 s B4} q C5 qr | R" },
+  { "a septuplet, twice as long", SEVEN, stretch(2), "7{e C4 e D4 e E4 e F4 e G4 e A4 e B4} h C5 | R" },
+  { "a dotted rhythm, split at a third", DOTS, split(1 / 3), "e.r s D4 e. E4 s F4 hr | R" },
+  { "a staccato, twice as long", "i=4cde<Esc>bg'", stretch(2), "h C4 h D4 | h E4' hr" },
+  {
+    "a clip a little late",
+    RUNS,
+    function(clip) api.clip_set(clip.id, { start = 0.02 }) end,
+    "e C4 t D4 t E4 t F4 t G4 s A4 s B4 e C5 q D5 qr | R | R",
+  },
+}) do
+  test("midi: written notes keep their rhythm: " .. row[1], function()
+    local view, clip, part = song(nil, 8)
+    keys(row[2])
+    api.undo_checkpoint()
+    clip = row[3](clip, part) or clip
+    paw.flush()
+    view:edit(clip)
+    eq(written(view), row[4], "the page")
+    view:set(35, 0)
+    paw.cmd("notation.dyn", { "f" })
+    paw.flush()
+    eq(written(view), row[4], "and after a mark is written")
+  end)
+end
+
+local function sounds(index, length)
+  return function(clip)
+    api.clip_notes_edit(clip.id, { set = { { index = index, length = length } }, remove = {}, add = {} })
+  end
+end
+
+--- A phrase typed in notation and how it is played then: no guess of what
+--- was played goes on the page.
+for _, row in ipairs({
+  {
+    "a dotted rhythm is no swing",
+    "i=8.c=16d=8.e=16f=8.g=16a=8.b=16c<Esc>",
+    function() end,
+    "e. C4 s D4 e. E4 s F4 e. G4 s A4 e. B4 s C5 | R",
+  },
+  { "a short note is no staccato", "icdef<Esc>", sounds(2, 0.3), "q C4 e D4 er q E4 q F4 | R" },
+  {
+    "a very short note is no grace note",
+    "i=32c=4defg<Esc>",
+    sounds(1, 0.1),
+    "t C4 s.~ D4 e~ D4 t D4 s.~ E4 e~ E4 t E4 s.~ F4 e~ F4 t F4 s.~ G4 e~ G4 | t G4 tr sr er qr hr",
+  },
+  {
+    "a short note that moved by thirds is no staccato",
+    "i=8cdef<Esc>",
+    function(clip)
+      paw.commands.exec("%> 1.33333333")
+      sounds(2, 0.2)(clip)
+    end,
+    "6{er e. C4 s D4} 6{er e. E4 s~ F4} 3{e F4 qr} qr | R",
+  },
+  {
+    "a dotted rhythm makes no swing of what is played after it",
+    "i=8.c=16d=8.e=16f=8.g=16a=8.b=16c<Esc>",
+    function(clip)
+      local played = { { pitch = 60, start = 4.01, length = 0.7 }, { pitch = 62, start = 4.76, length = 0.22 } }
+      api.clip_notes_edit(clip.id, { set = {}, remove = {}, add = played })
+    end,
+    "e. C4 s D4 e. E4 s F4 e. G4 s A4 e. B4 s C5 | e. C4 s D4 qr hr",
+  },
+  {
+    "a note after a bar that is read again keeps its place",
+    "i=2.c=4de<Esc>",
+    function(_, view)
+      paw.commands.exec("%> 0.25")
+      view:retranscribe(0, 4)
+    end,
+    "h. C4 q~ D4 | ? D4 t.~ E4 s~ E4 e E4 qr hr",
+  },
+}) do
+  test("midi: " .. row[1] .. " when notation wrote it", function()
+    local view, clip = song(nil, 8)
+    keys(row[2])
+    row[3](clip, view)
+    paw.flush()
+    eq(written(view), row[4], "the page")
+  end)
+end
+
 -- The owner's question ---------------------------------------------------------------------------
 
 test(
@@ -188,7 +353,11 @@ test(
     local before = snapshot(clip)
     view:set(41, 6)
     keys("<C-a>")
-    eq(changed(before, snapshot(clip)), tostring(id_at(clip, "C5", 6)), "a note sharpened: that note and no other")
+    eq(
+      changed(before, snapshot(clip)),
+      "7 17 21",
+      "a note sharpened: that note, and the places of the two that the roll moved"
+    )
     eq(spelled(view, clip, "C5", 6), "B#4", "spelled as sharpened")
     before = snapshot(clip)
     view:set(nil, 4)

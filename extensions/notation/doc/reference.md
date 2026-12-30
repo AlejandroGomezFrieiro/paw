@@ -54,7 +54,7 @@ only the bars that changed.
 
 | Kept | Where | What |
 | --- | --- | --- |
-| on each note | `note.meta.notation` | its spelling (`letter`, `alter`, and the `pitch` it was spelled for: a note given another pitch in the roll gets its spelling from the key again), `voice`, `staff` of a grand staff, `grace` (`acciaccatura`, `appoggiatura`), `strum`, `chord`, `beam`, the articulations of its chord (`art`), `orn`ament and `stem`, `lyrics` of verses after the first (the first is the note's `lyric` field, which the `utau` extension sings too), `at`: where notation wrote it, in beats of the clip (when you move the note by part of a beat elsewhere, notation reads it as a played note), and `len` with `sounding`: how long it is written while it is as long as notation made it (a staccato) |
+| on each note | `note.meta.notation` | its spelling (`letter`, `alter`, and the `pitch` it was spelled for: a note given another pitch in the roll gets its spelling from the key again), `voice`, `staff` of a grand staff, `grace` (`acciaccatura`, `appoggiatura`), `strum`, `chord`, `beam`, the articulations of its chord (`art`), `orn`ament and `stem`, `lyrics` of verses after the first (the first is the note's `lyric` field, which the `utau` extension sings too), `at`: where notation wrote it, in beats of the clip (see [How written notes keep their place](#how-written-notes-keep-their-place)), and `len` with `sounding`: how long it is written while it is as long as notation made it (a staccato) |
 | with the clip | `clip.meta.notation`, in beats of the clip | `version`, how all this is laid out (1; a clip without one keeps it as before versions were written); the transcription's `settings`; `tuplets` written (or a stretch said to be plain); `marks` (dynamics, hairpins, slurs, text, tempo marks, chord symbols, playing techniques); `bars` (barlines, repeats, endings, rehearsal marks, key and clef changes, the beats' grouping); `layout` (system breaks, bars to a system); `staves`, the clefs it was written on where its notes would now choose others |
 | with the part | `part.meta.notation` | its clef, its tablature |
 | with the song | the tempo map, the signatures | what tempo marks and time signatures say |
@@ -128,6 +128,24 @@ which played notes it stands for. The written chords, with the data that
 notation keeps, are the score (`notation.midi`). The data that the score does
 not show stays in the notes as played, and it is the offset of each note
 from its written place, its real length and its velocity.
+
+### How written notes keep their place
+
+A note that you write in notation, or that comes from a file, keeps its
+written place (`notation.places`). The rules in the next part, for example
+for swing, drift, grace notes and staccato, are only for notes that were
+played.
+
+- When notes move together, they keep their rhythm. This is true when you
+  split or trim the clip, move or paste a phrase, or make it longer or
+  shorter by a simple ratio such as 2 or 2/3. If their new place has no
+  value of its own, they go on the page at the nearest 32nd.
+- When you move one note alone by 32nds, notation writes it at its new
+  place. When you move it alone by any other amount, notation reads it as a
+  played note.
+- The next change that you make in notation keeps the new places.
+
+### How played notes are written
 
 - Chords and strums: onsets within 35 ms are one chord, in any order.
   A strum or a roll is one chord too, written where it starts. In a strum,

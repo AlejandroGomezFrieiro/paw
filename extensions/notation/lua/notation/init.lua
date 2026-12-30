@@ -823,6 +823,7 @@ end
 --- undoable step with whatever else this turn changes.
 function view.store(clip, before, sc)
   sc._frame = nil
+  midi.settle(clip.id, before)
   local c = clip:get()
   local named = midi.sync(clip.id, before, sc, view.own(c), view.part_clef(c.part))
   local f = D.frame(sc)
@@ -1404,6 +1405,7 @@ function view:retranscribe(from, to)
   local clip = self:editable()
   if not clip then return 0 end
   if midi.migrate(clip.id) then self.cache = nil end
+  midi.settle(clip.id, view.score_of(clip:get()))
   local set = {}
   local list = written_in(clip, from, to)
   for _, x in ipairs(list) do

@@ -12,8 +12,8 @@
 --     strum, chord, beam     an arpeggio sign, notes made one chord, a beam broken before it
 --     art, orn, stem         its chord's articulations, ornament, stem
 --     lyrics                 verses after the first (the first is the note's `lyric`)
---     at                     where notation wrote it, in beats of the clip: it is
---                            written there while it starts there
+--     at                     where notation wrote it, in beats of the clip:
+--                            `notation.places` tells what its start says then
 --     len, sounding          written `len` beats long while it is `sounding` beats long
 --     wrote                  what marks wrote: { velocity = { { v, from }, ... }, length = { v, from } },
 --                            each velocity a mark wrote over the one before
@@ -974,6 +974,26 @@ local function with_decisions(own, d)
     out[k] = d[k]
   end
   return out
+end
+
+--- Keep the places that a derived score read its notes at, when the notes
+--- have moved since notation wrote them: `at` on each note, and the tuplets
+--- with the clip.
+function M.settle(clip_id, score)
+  local tr = score._transcribed
+  if not (tr and tr.settled) then return end
+  local set = {}
+  for i, n in ipairs(api.clip_notes(clip_id)) do
+    local now = tr.settled[i]
+    if now and now.at ~= n.meta.notation.at then
+      set[#set + 1] = { index = i, meta = util.merge(n.meta, { notation = util.merge(n.meta.notation, now) }) }
+    end
+  end
+  if #set > 0 then api.clip_notes_edit(clip_id, { set = set, remove = {}, add = {} }) end
+  local meta = api.clip_get(clip_id).meta or {}
+  if tr.tuplets and #tr.tuplets > 0 then
+    api.clip_set(clip_id, "meta", util.merge(meta, { notation = util.merge(meta.notation, { tuplets = tr.tuplets }) }))
+  end
 end
 
 --- Write a score's change as MIDI: the score was `before` (derived from the

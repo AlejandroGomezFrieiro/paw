@@ -483,11 +483,20 @@ local function tuplet_spans(m, bounds, user, staff, voice)
       end
     end
   end
+  -- A tuplet of the user that is not on the beats is no reason for others.
+  local rest = {}
+  for _, x in ipairs(bounds) do
+    local inside = false
+    for _, sp in ipairs(spans) do
+      inside = inside or (x > sp.s - EPS and x < sp.e + EPS)
+    end
+    if not inside then rest[#rest + 1] = x end
+  end
   for bi, b in ipairs(beats) do
     local need, fits3, fits2, fits4 = false, true, true, true
     local fits5, fits6, fits7, sixths, halves = true, true, true, false, true
     local inner, on_eighth = 0, false
-    for _, x in ipairs(bounds) do
+    for _, x in ipairs(rest) do
       if x > b.s + EPS and x < b.e - EPS then
         local rel = x - b.s
         inner = inner + 1
@@ -648,7 +657,7 @@ function M.transcription(notes, opts)
       staves = staves,
       fifths = fifths,
       grid = opts.grid or settings.grid or 0.25,
-      tuplets = settings.mode ~= "raw" and opts.tuplets or nil,
+      tuplets = sc.tuplets,
       stems = opts.stems,
     }
 end

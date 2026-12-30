@@ -815,6 +815,12 @@ for _, case in ipairs({
   end)
 end
 
+test("musicxml: a file of dotted rhythms opens as it is written, not as swing", function()
+  local bar = (N("C5", 0.75, { as = "eighth" }) .. N("D5", 0.25)):rep(4):gsub("<type>eighth</type>", "%0<dot/>")
+  local _, scores = open_text("dots", score_xml({ "Flute" }, { part_xml("P1", "", { bar }) }))
+  eq(scores[1]:match("s1v1: (.*)"), ("C5/1:8.  D5/1:16  "):rep(4):sub(1, -3))
+end)
+
 test("musicxml: notes that overlap in a voice are named, and those before and after them kept", function()
   local over = "<backup><duration>360360</duration></backup>"
   local left_out, scores = open_text(
