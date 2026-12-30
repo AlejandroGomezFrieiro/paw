@@ -82,7 +82,7 @@ pub struct WrittenChange {
     #[serde(default)]
     pub longer: Option<f64>,
     #[serde(default)]
-    pub louder: Option<f64>,
+    pub louder: Option<i64>,
 }
 
 impl WrittenChange {
@@ -93,7 +93,7 @@ impl WrittenChange {
 
     /// Whether it changes the time of a note at `start` for `length` beats.
     fn moves(&self, start: f64, length: f64) -> bool {
-        self.start != start || self.length != length || self.by.is_some() || self.longer.is_some()
+        (self.start - start).abs() > EPS || (self.length - length).abs() > EPS || self.by.is_some() || self.longer.is_some()
     }
 }
 
@@ -223,9 +223,9 @@ impl KindBook {
         for (key, fields) in self.written_keys() {
             if let Some(louder) = change.louder
                 && let Some(seen) = fields.velocity.as_ref().and_then(|field| meta.get_mut(key)?.get_mut(field))
-                && let Some(velocity) = seen.as_f64()
+                && let Some(velocity) = seen.as_i64()
             {
-                *seen = ((velocity + louder).round() as i64).into();
+                *seen = (velocity + louder).into();
                 any = true;
             }
             if change.moves(start, length)
@@ -296,7 +296,7 @@ mod tests {
             ("a cut clip", &quarter, (0.0, 1.0), json!({ "start": 0.1, "length": 1.0 }), json!({ "at": 1.0, "from": 1.1, "len": 1.0 })),
             ("something moved it", &quarter, (1.06, 1.0), json!({ "start": 1.56, "length": 1.0, "by": 0.5 }), quarter.clone()),
             ("something made it shorter", &quarter, (1.0, 0.4), json!({ "start": 1.0, "length": 0.9, "longer": 0.5 }), quarter.clone()),
-            ("louder", &json!({ "loud": 52, "push": -48 }), (1.0, 1.0), json!({ "start": 1.0, "length": 1.0, "louder": 5.0 }), json!({ "loud": 57, "push": -48 })),
+            ("louder", &json!({ "loud": 52, "push": -48 }), (1.0, 1.0), json!({ "start": 1.0, "length": 1.0, "louder": 5 }), json!({ "loud": 57, "push": -48 })),
         ];
         for (what, own, was, given, want) in rows {
             let mut meta = meta(own);
