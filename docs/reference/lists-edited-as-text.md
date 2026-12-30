@@ -30,7 +30,7 @@ All keys of the text work as in Vim, and the list below names the main groups.
 - the motions `h` `j` `k` `l`, `w` `b` `e`, `W` `B` `E`, `0` `^` `$`, `f` `t` `F` `T` `;` `,`, `gg` `G`.
 - the operators `d` `c` `y` `gu` `gU` `g~`, with every motion, counts and registers.
 - `x` `X` `s` `S` `C` `D` `Y` `r` `~` `J` `p` `P`.
-- insert mode with `i` `a` `I` `A` `o` `O`. `Tab` types the two spaces between fields.
+- insert mode with `i` `a` `I` `A` `o` `O`. `Tab` types the two spaces between fields. In a buffer that completes words, such as the style of a score, `Tab` or `Ctrl-n` puts the next word that fits, and `Shift-Tab` or `Ctrl-p` the one before. The bottom line shows the words.
 - `v`, `V` and `Ctrl-v` selections. `I` and `A` type on every line of a block.
 - `u` and `Ctrl-r` undo and redo the text, and `.` repeats the last change. `:undo` and `:redo` undo and redo the project, as in every other window.
 

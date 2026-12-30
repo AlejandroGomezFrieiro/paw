@@ -154,6 +154,14 @@ local record Block
   append: boolean
 end
 
+--- The words that `<Tab>` goes through in insert mode. The word `at` is
+--- in the line now, and 0 is the text that the user typed.
+local record Completion
+  words: {string}
+  typed: string
+  at: integer
+end
+
 --- Insert mode under way: the window, the buffer, and a block insert.
 local record Insert
   win: integer
@@ -162,6 +170,8 @@ local record Insert
   --- The grab of the keys that insert mode holds, nil while `<C-o>` runs
   --- one normal command.
   grab: GrabModule.Grab
+  --- The completion that the last key went through, nil after another key.
+  completion: Completion
 end
 
 --- The cells of a line (`M.cells`).
@@ -516,6 +526,7 @@ end
 --- A kind also has the fields of a buffer type, next to the text:
 --- `keymaps`, `motions`, `textobjects` and `operators` (see
 --- `paw.layout.powers`. Their `ctx` has `buf`, `kind`, `args` and `target`).
+--- `complete(ctx, before, row)` gives the words that `<Tab>` puts.
 --- `describe(ctx)` is for `K`, and `status(ctx, line)` is for the `view`
 --- component of the status line. Its keys are in key scope
 --- `textbuf.<name>`, before the keys of the text.
@@ -1155,6 +1166,54 @@ local function insert_finish()
   changed(buf)
 end
 
+--- The words that begin with `typed`, then those that hold it, in the
+--- order that the kind gives them.
+local function matching(words: {string}, typed: string): {string}
+  local first, others: {string}, {string} = {}, {}
+  local want = typed:lower()
+  for _, word in ipairs(words) do
+    local at = word:lower():find(want, 1, true)
+    if at == 1 then
+      first[#first + 1] = word
+    elseif at then
+      others[#others + 1] = word
+    end
+  end
+  return table.move(others, 1, #others, #first + 1, first)
+end
+
+--- Put the next word of the completion (or the one before, `by` -1) at the
+--- cursor. False when the kind of the buffer has no completion.
+local function complete_word(win: Window, buf: TextBuffer, by: integer): boolean
+  local kind = buf.state.kind
+  if not kind.complete then
+    return false
+  end
+  local now = ins.completion
+  if not now then
+    local cursor = api.textbuf_cursor(win.id)
+    local before = split(buf.state.text:line(cursor.row), cursor.col)
+    local given = kind.complete(ctx_of(buf), before, cursor.row)
+    local _, typed = split(before, given.from)
+    now = {words = matching(given.words, typed), typed = typed, at = 0}
+    if #now.words == 0 then
+      paw.notify(typed == "" and "nothing to complete here" or "nothing completes `" .. typed .. "`", "warn")
+      return true
+    end
+    ins.completion = now
+  end
+  local shown = now.words[now.at] or now.typed
+  now.at = math.tointeger((now.at + by) % (#now.words + 1))
+  for _ = 1, width(shown) do
+    edit(win, buf, {kind = "type", key = "<BS>"})
+  end
+  edit(win, buf, {kind = "paste", text = now.words[now.at] or now.typed})
+  return true
+end
+
+--- What each key of insert mode does to a completion.
+local COMPLETES: {string: integer} = {["<Tab>"] = 1, ["<C-n>"] = 1, ["<S-Tab>"] = -1, ["<C-p>"] = -1}
+
 insert_key = function(key: string, pasted?: boolean)
   local win = ins and win_by_id(ins.win)
   local buf = ins and layout.buffers[ins.buf] as TextBuffer
@@ -1165,6 +1224,10 @@ insert_key = function(key: string, pasted?: boolean)
     ins = nil
     return
   end
+  if COMPLETES[key] and not pasted and complete_word(win, buf, COMPLETES[key]) then
+    return
+  end
+  ins.completion = nil
   if pasted then
     edit(win, buf, {kind = "paste", text = key})
     return
@@ -1332,6 +1395,23 @@ end
 --- Undo `n` changes of the text, or redo them.
 function M.undo(redo: boolean, n?: integer)
   edit_here({kind = "undo", redo = redo, count = n or 1}, false)
+end
+
+--- Undo or redo as `M.undo` does while the text has a change left, and
+--- then the project: for the keys of a kind whose `:w` applies at once, so
+--- that `u` after `:w` takes back what it did.
+function M.undo_through(redo: boolean, n?: integer)
+  local _, buf = M.here()
+  if not buf then
+    return
+  end
+  local state_of = api.textbuf_state(buf.id)
+  local left = redo and state_of.redos or state_of.undos
+  if left > 0 then
+    M.undo(redo, n)
+  else
+    commands.exec((n or 1) .. (redo and "redo" or "undo"))
+  end
 end
 
 -- Text objects ------------------------------------------------------------------------
@@ -2393,6 +2473,30 @@ local function paint_line(
   end
 end
 
+--- The words of a completion along the row `y`, the one in the line in the
+--- colours of a selection. The row starts at that word when they are too many.
+local function draw_words(canvas: Buf, y: integer, completion: Completion)
+  local function room(from: integer): integer
+    local used = 1
+    for i = from, completion.at do
+      used = used + width(completion.words[i]) + 2
+    end
+    return used
+  end
+  local first = 1
+  while first < completion.at and room(first) > canvas.width do
+    first = first + 1
+  end
+  local x = 1
+  for i = first, #completion.words do
+    if x < canvas.width then
+      local style = i == completion.at and "Visual" or "Dim"
+      canvas:text(x, y, clip(completion.words[i], canvas.width - x), style)
+    end
+    x = x + width(completion.words[i]) + 2
+  end
+end
+
 local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
   local buf = ctx.buf as TextBuffer
   local st = buf and buf.state
@@ -2489,8 +2593,11 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
   elseif st.conflict then
     text, style =
       "the project changed since this was read: `:e!` reads it again, `:w!` applies your changes over it", "Warn"
+  elseif mode == "i" and ins and ins.win == win.id and ins.completion then
+    return draw_words(canvas, H - 1, ins.completion)
   elseif mode == "i" then
-    text, style = "<Esc> leaves insert mode · fields are two spaces apart", "Dim"
+    local tab = st.kind.complete and "<Tab> completes" or "fields are two spaces apart"
+    text, style = "<Esc> leaves insert mode · " .. tab, "Dim"
   elseif modified and not st.kind.scratch then
     text, style = "`:w` shows what will change and applies it · `:e!` throws the changes away · `u` undoes", "Dim"
   else
