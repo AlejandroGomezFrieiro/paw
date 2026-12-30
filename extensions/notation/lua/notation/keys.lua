@@ -468,12 +468,10 @@ command("notation.export", function(ctx)
   if engraved[ext] then
     -- The engraved pages, as the page view shows them.
     local title, composer = require("notation.page").heading(name)
-    local ok, written, pages =
+    local ok, written, pages, note =
       pcall(require("notation.page").export, layout, path, ext, { title = title, composer = composer })
     if not ok then return paw.notify("could not write " .. path .. ": " .. tostring(written), "error") end
-    return paw.notify(
-      "wrote " .. what .. " to " .. table.concat(written, ", ") .. ", " .. pages .. (pages == 1 and " page" or " pages")
-    )
+    return paw.notify(require("notation.page").wrote(what, written, pages, note))
   end
   local text
   if path:match("%.ly$") then

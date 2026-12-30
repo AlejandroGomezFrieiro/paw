@@ -64,9 +64,9 @@ local function alpha(colour, a) return colour .. string.format("%02x", floor(a *
 --- The staff space for a paint: the zoom's, or about a third of a cell's
 --- height on a terminal's surface (a staff in a cell and a half), 12 px in
 --- a window; in the page view, the largest whose page fits the width.
-local function space_for(ctx)
+local function space_for(ctx, layout)
   if view.space then return view.space end
-  if view.page then return page.space_for(ctx.width or 800) end
+  if view.page then return page.space_for(ctx.width or 800, page.staff_size(layout)) end
   if not ctx.surface then return 12 end
   local want, best = (ctx.cell and ctx.cell.h or 27) / 3, engrave.STEPS[1]
   for _, s in ipairs(engrave.STEPS) do
@@ -87,10 +87,10 @@ function gui.zoom(dir)
 end
 
 local styles = {}
-local function style_for(ctx)
+local function style_for(ctx, layout)
   local cell = ctx.cell or { w = 8, h = 17 }
   local o = {
-    space = space_for(ctx),
+    space = space_for(ctx, layout),
     cell = cell,
     ink = ctx.fg or c.text,
     paper = ctx.bg or c.surface,
@@ -109,7 +109,7 @@ end
 --- The systems of a layout for a style and width, kept until either
 --- changes: wrapped, in the galley, or on pages.
 function view:engrave(layout, width, st, top)
-  local geo = view.page and page.geometry(st.sp, st.whole and st.cell)
+  local geo = view.page and page.geometry(st.sp, st.whole and st.cell, page.staff_size(layout))
   -- The layout is compared as a table, not by its address in a string: once
   -- the layout is collected, a new one can have the same address.
   local key = table.concat({ st.key, width, tostring(view.galley), view.spread, top or 0, geo and geo.key or "" }, ":")
@@ -121,6 +121,7 @@ function view:engrave(layout, width, st, top)
   local eng
   if geo then
     eng = page.systems(layout, st, geo, width, gui.measures)
+    if page.outgrown(layout, eng) then api.ui_redraw() end
   else
     eng = engrave.systems(
       layout,
@@ -826,7 +827,7 @@ function view:paint(g, ctx)
   -- The clip's staff, or the score it is a staff of (`view:frame`).
   local F = self:frame()
   local layout = F.layout
-  local st = style_for(ctx)
+  local st = style_for(ctx, layout)
   local rows
   if chrome then
     rows = bar_rows(bar_groups(g, data.name, colour), w)
@@ -903,6 +904,7 @@ function view:paint(g, ctx)
       .. (view.raw_view() and "  ·  raw" or "")
       .. (view.galley and "  ·  galley" or "")
       .. (view.page and (view.parts and view.parts.check and "  ·  pages, to check" or "  ·  pages") or "")
+      .. (view.page and page.small_staff(layout) or "")
     local iy = h - INFO
     g:rect(0, iy, w, INFO, { fill = c.control })
     g:text(12, iy + 6, self:status_text(), { color = c.text_2, width = w - 260 })
