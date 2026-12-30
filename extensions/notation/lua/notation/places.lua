@@ -5,7 +5,11 @@
 --- - Notes that go on together (the clip is split or trimmed, or a stretch is
 ---   moved, pasted or made longer) share one shift. They keep their rhythm,
 ---   from the nearest place that a written note can have.
---- - A note that goes alone to the grid of 32nds is written there.
+--- - A shift that is on no grid, less than an eighth of a beat from where the
+---   notes were (in the clip or in the song) or from a move by half beats, is
+---   how they are played: a nudge by hand, a groove. It does not show.
+--- - A note that goes alone to the grid of 32nds is written there, and one
+---   that goes less than an eighth of a beat off it stays where it was.
 --- - Any other note was played, and has no place.
 ---
 ---   local r = places.read(notes, tuplets, bars)
@@ -21,6 +25,8 @@ local floor, abs = math.floor, math.abs
 --- The parts of a beat that a written place is on: 128th notes; and those
 --- that one note can be moved by.
 local WRITTEN, MOVED = 32, 8
+--- How far from its place a written note may be played, in beats.
+local NUDGE = 1 / 8
 --- How far from its place a written note may start, in beats: a saved clip
 --- keeps whole ticks, and a tuplet of 11 or 13 has none of them.
 local SLACK = 1e-3
@@ -151,24 +157,52 @@ local function group(list, scale)
   return groups
 end
 
---- Where a group of notes goes so that each has a written place: its `shift`
---- to the nearest 32nd, when neither the grid of 64ths nor that of `sixths`
---- has them. A tuplet starts on the grid of 32nds.
-local function settle(g, scale, phase, starts)
-  local nearest, on_sixths = nil, true
+--- Where the grid was when `notes` were written: how far most of them (or
+--- the tuplets that `starts` puts them in) are from the 32nds of the clip,
+--- and 0 when they do not agree.
+local function line_of(notes, starts)
+  local count = {}
+  for _, x in ipairs(notes) do
+    local off = off_grid(starts[x] or x.at, MOVED)
+    local key = floor(off / SLACK + 0.5)
+    count[key] = (count[key] or 0) + 1
+    if 2 * count[key] > #notes then return off end
+  end
+  return 0
+end
+
+--- How far notes with the shift `shift` are played from their written place,
+--- or nil when they went somewhere else. They were written on the 32nds at
+--- `line`. In this order: they stayed in the clip, they stayed in the song
+--- (its start was cut), or they went by half beats.
+local function nudge_of(shift, line, bars_at)
+  local here = off_grid(bars_at, MOVED) - line
+  local moves = { shift - here, off_grid(shift + line - off_grid(bars_at, 2), 2), off_grid(shift - here, 2) }
+  for _, by in ipairs(moves) do
+    if abs(by) < NUDGE then return abs(off_grid(by, 2 * MOVED)) >= SLACK and by or nil end
+  end
+end
+
+--- Where a group of notes goes so that each has a written place. Its `shift`
+--- stays when the grid of 64ths or that of `sixths` has the notes. If not,
+--- it is without its nudge, or goes to the nearest 32nd. A tuplet starts on
+--- the grid of 32nds. The bars start at `bars_at` in the clip.
+local function settle(g, scale, bars_at, starts)
   -- Notes made longer or shorter by thirds are on both grids.
   g.sixths = scale ~= 1 and 24 or nil
-  for _, x in ipairs(g.notes) do
+  local phase = off_grid(bars_at, MOVED)
+  local nearest, on_sixths = 0, true
+  for i, x in ipairs(g.notes) do
     local t = scale * (starts[x] or x.at) + g.shift - phase
     local off = off_grid(t, MOVED)
-    if not nearest or abs(off) < abs(nearest) then nearest = off end
+    if i == 1 or abs(off) < abs(nearest) then nearest = off end
     if abs(off_grid(t, starts[x] and MOVED or 2 * MOVED)) < SLACK then return end
     if starts[x] or abs(off_grid(t, 6)) >= SLACK then on_sixths = false end
   end
   if on_sixths then
     g.sixths = 6
   else
-    g.shift = g.shift - nearest
+    g.shift = g.shift - (nudge_of(g.shift, scale * line_of(g.notes, starts), bars_at) or nearest)
   end
 end
 
@@ -219,19 +253,6 @@ local function add_told(list, of, tuplets, lines)
     table.insert(out, i, tp)
   end
   return out
-end
-
---- Where the grid was when the notes of a group were written: how far most
---- of them are from the 32nds of the clip, and 0 when they do not agree.
-local function line_of(g, of)
-  local count = {}
-  for _, x in ipairs(g.notes) do
-    local off = off_grid(x.at, MOVED)
-    local key = floor(off / SLACK + 0.5)
-    count[key] = (count[key] or 0) + 1
-    if not of[x] and 2 * count[key] > #g.notes then return off end
-  end
-  return 0
 end
 
 --- The tuplet that a written note was in when it was written.
@@ -321,16 +342,23 @@ function M.read(notes, tuplets, bars)
   for _, x in ipairs(list) do
     of[x] = tuplet_of(x, then_in)
   end
+  local function begin()
+    for x, tp in pairs(of) do
+      starts[x] = not tp.plain and tp.start or nil
+    end
+  end
+  begin()
   local lines = {}
   for _, g in ipairs(groups) do
-    lines[g] = line_of(g, of)
+    lines[g] = line_of(g.notes, starts)
   end
   local all = add_told(list, of, tuplets, lines)
-  for x, tp in pairs(of) do
-    starts[x] = not tp.plain and tp.start or nil
-  end
+  begin()
+  -- Notes that all go their own way are beside the place where they were.
+  local still = { shift = 0, notes = #groups == 0 and list or {} }
+  settle(still, scale, bars[1].start, starts)
   for _, g in ipairs(groups) do
-    settle(g, scale, phase, starts)
+    settle(g, scale, bars[1].start, starts)
   end
   if all then out.tuplets = moved_tuplets(all, groups, scale, of) end
   local now_in = by_beat(out.tuplets)
@@ -339,13 +367,17 @@ function M.read(notes, tuplets, bars)
     local place, tuplet, at
     local n, own, g = x.note, x.own, x.group
     local len, sounding, written = lengths_of(n, own, scale)
-    if x.alone then
-      local off = off_grid(x.s - phase, MOVED)
-      if abs(off) < SLACK then place = x.s - off end
-      at = place or (x.near and scale * x.at + x.near.shift) or x.at
+    local near = x.near or still
+    local off = off_grid(x.s - phase, MOVED)
+    if x.alone and abs(off) < SLACK then
+      place = x.s - off
+      at = place
     else
+      g = x.alone and near or g
       at = scale * x.at + g.shift
-      place, tuplet = place_at(at, own, now_in, phase, g.sixths)
+      if not x.alone or abs(x.s - at) < NUDGE then
+        place, tuplet = place_at(at, own, now_in, phase, g.sixths)
+      end
     end
     settled[x.i] = { at = at, len = len, sounding = sounding }
     changed = changed or abs(at - x.at) > SAME

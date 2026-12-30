@@ -140,9 +140,12 @@ played.
   you split or trim the clip, move or paste a phrase, or make it longer or
   shorter by a ratio of small numbers such as 2 or 2/3. If their new place
   has no value of its own, they go on the page at the nearest 32nd.
+- A small change of the time is part of how the notes play, and the page does
+  not show it. Small is less than a 32nd, and off the grid of 32nds. An
+  example is a nudge by hand, a groove, or a paste that lands a little late.
 - When you move one note alone by 32nds, notation writes it at its new
-  place. When you move it alone by any other amount, notation reads it as a
-  played note.
+  place. When you move it alone by any other amount from a 32nd on, notation
+  reads it as a played note.
 - The next change that you make in notation keeps the new places.
 
 ### How played notes are written

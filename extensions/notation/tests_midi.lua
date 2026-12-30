@@ -163,6 +163,30 @@ local function paste(at)
   end
 end
 
+--- Notes `from` to `to` of a clip, or those of the beats `on` (of 4), played
+--- `by` beats later.
+local function nudge(by, from, to, on)
+  return function(clip)
+    local set = {}
+    for i, n in ipairs(clip:notes()) do
+      local late = not on or on[math.floor(n.start) % 4 + 1]
+      if late and i >= (from or 1) and i <= (to or i) then set[#set + 1] = { index = i, start = n.start + by } end
+    end
+    api.clip_notes_edit(clip.id, { set = set, remove = {}, add = {} })
+  end
+end
+--- The notes each played a little early or late (0.01 beat).
+local function loosen(clip)
+  local set = {}
+  for i, n in ipairs(clip:notes()) do
+    set[i] = { index = i, start = math.max(0, n.start + ((i * 7) % 5 - 2) * 0.01) }
+  end
+  api.clip_notes_edit(clip.id, { set = set, remove = {}, add = {} })
+end
+local SONG = "i=8cdefgabc=4d=8ef=2g<Esc>"
+local AS_TYPED = "e C4 e D4 e E4 e F4 e G4 e A4 e B4 e C5 | q D5 e E5 e F5 h G5"
+local BACKBEAT = { false, true, false, true }
+
 --- A phrase typed in notation, what happens to all of its notes together,
 --- and the page then.
 for _, row in ipairs({
@@ -204,6 +228,66 @@ for _, row in ipairs({
   { "a septuplet, pasted", SEVEN, paste(1), "qr 7{s C4 s D4 s E4 s F4 s G4 s A4 s B4} q C5 qr | R" },
   { "a septuplet, twice as long", SEVEN, stretch(2), "7{e C4 e D4 e E4 e F4 e G4 e A4 e B4} h C5 | R" },
   { "a dotted rhythm, split at a third", DOTS, split(1 / 3), "e.r s D4 e. E4 s F4 hr | R" },
+  { "nudged by 0.07", SONG, nudge(0.07), AS_TYPED },
+  { "nudged by 0.1", SONG, nudge(0.1), AS_TYPED },
+  { "played early", SONG, nudge(-0.1, 2), AS_TYPED },
+  { "three notes nudged", SONG, nudge(0.1, 3, 5), AS_TYPED },
+  { "one note nudged", SONG, nudge(0.1, 4, 4), AS_TYPED },
+  { "a groove, the beats 2 and 4 late", SONG, nudge(0.08, nil, nil, BACKBEAT), AS_TYPED },
+  { "a paste that lands late", SONG, paste(0.08), AS_TYPED },
+  { "a paste a bar later that lands late", "i=8.c=16d=2e<Esc>", paste(4.08), "R | e. C4 s D4 q~ E4 q E4 qr" },
+  { "runs nudged", RUNS, nudge(0.08), "e C4 t D4 t E4 t F4 t G4 s A4 s B4 e C5 q D5 qr | R" },
+  { "a note of a chord nudged", "iCEgde<Esc>", nudge(0.1, 2, 2), "q <C4 E4 G4> q D4 q E4 qr | R" },
+  {
+    "runs that play out of order",
+    RUNS,
+    function(clip)
+      nudge(0.09, 2, 2)(clip)
+      nudge(-0.07, 3, 3)(clip)
+      nudge(-0.08, 6, 6)(clip)
+      nudge(0.1, 5, 5)(clip)
+    end,
+    "e C4 t D4 t E4 t F4 t G4 s A4 s B4 e C5 q D5 qr | R",
+  },
+  { "a septuplet, nudged", SEVEN, nudge(0.08), "7{s C4 s D4 s E4 s F4 s G4 s A4 s B4} q C5 hr | R" },
+  { "a septuplet, loosened", SEVEN, loosen, "7{s C4 s D4 s E4 s F4 s G4 s A4 s B4} q C5 hr | R" },
+  {
+    "a dotted rhythm, loosened",
+    "i=8.c=16d=8.e=16f=8.g=16a=8.b=16c<Esc>",
+    loosen,
+    "e. C4 s D4 e. E4 s F4 e. G4 s A4 e. B4 s C5 | R",
+  },
+  {
+    "split off the grid, then nudged",
+    RUNS,
+    function(clip, part)
+      local right = split(0.37)(clip, part)
+      nudge(0.08)(right)
+      return right
+    end,
+    "er t D4 t E4 t F4 t G4 s A4 s B4 e C5 q D5 qr | R",
+  },
+  {
+    "a septuplet, split off the grid, marked, then nudged",
+    SEVEN,
+    function(clip, part)
+      local right = split(0.37)(clip, part)
+      require("notation"):edit(right)
+      paw.cmd("notation.dyn", { "p" })
+      nudge(0.08)(right)
+      return right
+    end,
+    "7{e.r s F4 s G4 s A4 s B4} q C5 hr | R",
+  },
+  {
+    "a bar later and a little late, in a clip that starts on a sixteenth",
+    "i=8cdef<Esc>",
+    function(clip)
+      api.clip_set(clip.id, { start = 0.25 })
+      nudge(4.08)(clip)
+    end,
+    "R | sr e C4 s~ D4 s D4 e E4 s~ F4 s F4 e.r qr | R",
+  },
   { "a staccato, twice as long", "i=4cde<Esc>bg'", stretch(2), "h C4 h D4 | h E4' hr" },
   {
     "a clip a little late",
@@ -226,6 +310,20 @@ for _, row in ipairs({
     eq(written(view), row[4], "and after a mark is written")
   end)
 end
+
+test("midi: a nudge stays in how the notes play, and an edit keeps the places that were written", function()
+  local view, clip = song(nil, 8)
+  keys("i=8.c=16d=4e<Esc>")
+  nudge(0.1)(clip)
+  view:set(35, 0)
+  paw.cmd("notation.dyn", { "f" })
+  paw.flush()
+  local out = {}
+  for _, n in ipairs(clip:notes()) do
+    out[#out + 1] = ("%g plays at %g"):format(n.meta.notation.at, math.floor(n.start * 1e6 + 0.5) / 1e6)
+  end
+  eq(table.concat(out, ", "), "0 plays at 0.1, 0.75 plays at 0.85, 1 plays at 1.1")
+end)
 
 local function sounds(index, length)
   return function(clip)
@@ -866,6 +964,9 @@ end)
 for _, row in ipairs({
   { "ca- - ra mi", "begin:ca<extend/> end:ra single:mi", "ca- - ra mi" },
   { "fiam- . . ma", "begin:fiam<extend/> end:ma", "fiam- - - ma" },
+  { "fiam- - . ma", "begin:fiam<extend/> end:ma", "fiam- - - ma" },
+  { "fiam- . - ma", "begin:fiam<extend/> end:ma", "fiam- - - ma" },
+  { "fiam- r - .", 'begin:fiam <extend type="stop"/>', "fiam- - ." },
   { "te + +~ sol", "single:te<extend/> single:sol", "te - - sol" },
   { "te_ . . sol", "single:te<extend/> single:sol", "te - - sol" },
   { "te . . sol", "single:te single:sol", "te . . sol" },
@@ -885,11 +986,11 @@ for _, row in ipairs({
     local path = T.scratch .. "/sung.musicxml"
     paw.cmd("notation.export", { path, "part" })
     local file = assert(io.open(path))
-    local text = file:read("*a"):gsub("<elision>‿</elision>", "</lyric>")
+    local text = file:read("*a"):gsub("<elision>‿</elision>", '</lyric><lyric number="1">')
     file:close()
     local out = {}
-    for syllabic, word, line in text:gmatch("<syllabic>(%w+)</syllabic><text>(%w+)</text>(.-)</lyric>") do
-      out[#out + 1] = syllabic .. ":" .. word .. line
+    for lyric in text:gmatch('<lyric number="1">(.-)</lyric>') do
+      out[#out + 1] = lyric:gsub("<syllabic>(%w+)</syllabic><text>(%w+)</text>", "%1:%2")
     end
     eq(table.concat(out, " "), row[2], "the file")
     paw.cmd("open!", { path })
