@@ -363,10 +363,12 @@ tb.kind(
     describe = describe,
     complete = complete,
     keymaps = {
-      ["+"] = {step(1), desc = "The next value: a step more, or the next word", mode = {"n", "x"}},
-      ["-"] = {step(-1), desc = "The value before: a step less, or the word before", mode = {"n", "x"}},
-      ["<C-a>"] = {step(1), desc = "As `+`", mode = {"n", "x"}},
-      ["<C-x>"] = {step(-1), desc = "As `-`", mode = {"n", "x"}},
+      ["+"] = {step(1), desc = "The next value: a step more, or the next word", role = "main+", mode = {"n", "x"}},
+      ["-"] = {
+        step(-1), desc = "The value before: a step less, or the word before", role = "main-", mode = {"n", "x"}
+      },
+      ["<C-a>"] = {step(1), desc = "As `+`", role = "main+", mode = {"n", "x"}},
+      ["<C-x>"] = {step(-1), desc = "As `-`", role = "main-", mode = {"n", "x"}},
       ["u"] = {through(false), desc = "Undo a change of the text, then of the project", repeatable = false},
       ["<C-r>"] = {through(true), desc = "Redo a change of the text, then of the project", repeatable = false},
     },

@@ -1291,8 +1291,10 @@ part is always current.
 | `:staff.break`, `\Pb`; `:staff.join`, `\Pj` | in the part: a system starts at the cursor's bar; the bar stays on the system before; again, as it fits |
 | `:staff.bars-per-system 4` | in the part: that many bars to a system |
 | `:staff.name Flute 1 \| Fl. 1` | the names the score and the part give the instrument, in full and short |
-| `:score.style`, `:staff.style`, `\Py` | the style of the score, or of the part, as text to edit ([The style of a score](style.md)) |
 | `:staff.export flute.pdf`, `\Pe` | the part shown (or the score) as engraved pages; `all` a file for each part, `score` the full score; `.musicxml` or `.mxl` every part in one file |
+
+The [style of a part](style.md) gives its paper, its staff size, its distances and
+its letters, and `\Py` opens it.
 
 You edit the score and the parts as you read them: see
 [The score](#scores). Only their pages for a check before export
