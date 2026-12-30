@@ -643,7 +643,8 @@ function M.transcribe(notes, ctx)
 
   --- One pass over the beats: each beat's onsets written on its best grid,
   --- with `drift_of(bi, t)` how far behind the grid the player is at `t`.
-  --- `after(bi, res, count)` hears how far off the beat's onsets were.
+  --- `after(bi, res, count)` hears how far off the beat's onsets were. A beat
+  --- whose notes are all where notation wrote them is written once.
   --- Returns the offsets seen: `{ t, off }` per onset that fit well.
   local tuplet_cost = 0 -- more when the rest of the part is plainly duple
   local function pass(drift_of, after)
@@ -651,14 +652,20 @@ function M.transcribe(notes, ctx)
     local gi = 1
     for bi, b in ipairs(beats) do
       local margin = b.len / 8
-      local list = {}
+      local list, placed = {}, true
       while groups[gi] and reaches(groups[gi], b, margin, drift_of, bi) do
         list[#list + 1] = groups[gi]
+        placed = placed and groups[gi].place ~= nil
         gi = gi + 1
       end
-      if #list > 0 then
+      local settled = placed and #list > 0 and b.d
+      if #list > 0 and not settled then
         -- Where in the beat an onset is, the drift and the swing taken out.
         local sw = (not b.compound) and ratio or nil
+        local us = {}
+        for i, gr in ipairs(list) do
+          us[i] = unswing(((gr.first - drift_of(bi, gr.first)) - b.s) / b.len, sw)
+        end
         local cands = {}
         if forced[bi] then
           for _, d in ipairs(forced[bi]) do
@@ -684,8 +691,8 @@ function M.transcribe(notes, ctx)
         for _, c in ipairs(cands) do
           local d, cost = c[1], c[2]
           local used = {}
-          for _, gr in ipairs(list) do
-            local u = unswing(((gr.first - drift_of(bi, gr.first)) - b.s) / b.len, sw)
+          for i = 1, #list do
+            local u = us[i]
             local k = math.max(0, math.min(d, floor(u * d + 0.5)))
             local err = (u - k / d) * b.len
             local den = d / gcd(k, d)
@@ -699,9 +706,8 @@ function M.transcribe(notes, ctx)
         end
         b.d = best_d
         local res, count = 0, 0
-        for _, gr in ipairs(list) do
-          local u = unswing(((gr.first - drift_of(bi, gr.first)) - b.s) / b.len, sw)
-          local k = math.max(0, math.min(best_d, floor(u * best_d + 0.5)))
+        for i, gr in ipairs(list) do
+          local k = math.max(0, math.min(best_d, floor(us[i] * best_d + 0.5)))
           gr.q = math.max(origin, b.s + k / best_d * b.len)
           -- How far the player is from the grid.
           local swung_q = b.s + (ratio and not b.compound and k / best_d == 0.5 and ratio or k / best_d) * b.len
@@ -717,7 +723,7 @@ function M.transcribe(notes, ctx)
           end
         end
         if after then after(bi, res, count) end
-      else
+      elseif not settled then
         b.d = 1
         if after then after(bi, 0, 0) end
       end
