@@ -612,6 +612,7 @@ local record api
    project_set: function(key: string, value: nil)
    project_shelve: function()
    project_shelved: function(): boolean
+   project_take_owners: function(file: string): {types.TakeOwner}
    project_takes_left: function(): {string}
    project_unshelve: function()
    quit: function(code?: integer)

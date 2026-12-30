@@ -637,21 +637,61 @@ local function exiting()
 end
 events.on(events.exit, exiting)
 
---- Import an orphaned take. It goes on the part that it was recorded for,
---- if a part has the name that it starts with. If not, it goes on a new
---- part. It goes at the start of the song.
-function M.import_take(file: string): objects.Clip
-  local name = file:match("([^/]+)%-take%d+[%-%d]*%.wav$")
-  local part: objects.Part
-  for _, t in ipairs(paw.parts()) do
-    if name and t.name:gsub("[^%w%-_]", "_") == name then
-      part = t
+--- The name of a part, or `Part/Lane`, as a message has it. When another
+--- part of `owners` has the same, the number of the part tells them apart,
+--- with its subproject for a part in one.
+local function called(owner: types.TakeOwner, owners: {types.TakeOwner}): string
+  local label = owner.lane_label or owner.name
+  for _, other in ipairs(owners) do
+    if other.part ~= owner.part and (other.lane_label or other.name) == label then
+      local of = owner.subproject and string.format(" of the subproject %s", owner.subproject) or ""
+      return string.format("“%s” (part %d%s)", label, owner.number, of)
     end
   end
-  local clip = paw.import_audio(file, {start = 0, part = part and part.id})
+  return string.format("“%s”", label)
+end
+
+--- What the message of an import says of the part that got the take.
+--- `owners` are who can have recorded the file, and `made` is the name of
+--- the part that got it when there is none.
+local function taken_by(owners: {types.TakeOwner}, made: string): string
+  local first = owners[1]
+  if not first then
+    return string.format("on the new part “%s”, because no part now gives this file name", made)
+  end
+  local on = string.format("on %s %s", first.lane_label and "lane" or "part", called(first, owners))
+  if #owners == 1 then
+    return on
+  end
+  local names: {string} = {}
+  local seen: {integer: boolean} = {}
+  local many = "parts"
+  for i, owner in ipairs(owners) do
+    names[i] = called(owner, owners)
+    if seen[owner.part] then
+      many = "lanes"
+    end
+    seen[owner.part] = true
+  end
+  return string.format("%s, one of %d %s that give this file name (%s)", on, #owners, many, table.concat(names, ", "))
+end
+
+--- Import an orphaned take. It goes to the first of those that the kernel
+--- says the name of the file is from, which is a lane when one gives the
+--- name. It goes on a new part when there is none. A take file
+--- does not hold the beat where it began, so it goes at beat 0.
+function M.import_take(file: string): objects.Clip
+  local name = file:match("([^/]+)$")
+  local owners = api.project_take_owners(name)
+  local owner = owners[1]
+  local clip = paw.import_audio(file, {start = 0, part = owner and owner.part, lane = owner and owner.lane})
   paw.notify(
     string.format(
-      "imported the take %s: %.1f beats on part “%s”", file:match("([^/]+)$"), clip.length, clip:part().name
+      "imported the take %s: %.1f beats %s. It is at the start of the %s, because paw does not know where it began",
+      name,
+      clip.length,
+      taken_by(owners, clip:part().name),
+      owner and owner.subproject and "subproject" or "song"
     )
   )
   return clip

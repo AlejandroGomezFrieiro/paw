@@ -171,6 +171,46 @@ return function(T)
     if not ok then error(err, 0) end
   end
 
+  --- The largest id in a table of the project, at any depth.
+  local function max_id(t)
+    local most = 0
+    for k, v in pairs(t) do
+      if k == "id" and type(v) == "number" then
+        most = math.max(most, v)
+      elseif type(v) == "table" then
+        most = math.max(most, max_id(v))
+      end
+    end
+    return most
+  end
+
+  --- Give part `name` one more clip lane: a copy of its first lane of
+  --- `kind`, named `lane_name`, with new ids and the arm `arm`. The project
+  --- with the new lane is put in place, and the part is given.
+  function T.add_clip_lane(name, kind, lane_name, arm)
+    api.undo_checkpoint()
+    local project = api.undo_project()
+    for _, p in ipairs(project.parts) do
+      if p.name == name then
+        for _, lane in ipairs(p.lanes) do
+          if lane.kind == kind then
+            local copy = api.json_decode(api.json_encode(lane))
+            local id = max_id(project) + 1
+            copy.id, copy.name, copy.active = id, lane_name, id + 1
+            copy.takes = { { id = id + 1, name = "1" } }
+            copy.arm = arm
+            p.lanes[#p.lanes + 1] = copy
+            break
+          end
+        end
+      end
+    end
+    api.project_replace(project)
+    paw.flush()
+    api.undo_checkpoint()
+    return paw.part(name)
+  end
+
   --- Move the clock until no clip of the project waits for its stretched file.
   function T.until_stretched()
     T.advance_until(function()
