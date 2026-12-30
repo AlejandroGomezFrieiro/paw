@@ -760,6 +760,7 @@ mod tests {
                 { "kind": "dynamic", "value": "p", "at": -6 },
                 { "kind": "slur", "at": -2, "to": 2 },
                 { "kind": "text", "value": "dolce", "at": 1 },
+                { "kind": "slur", "at": 6, "to": 10 },
                 { "kind": "text", "value": "late", "at": 20 },
             ],
             "bars": [{ "at": -8, "key": { "fifths": 1 }, "clef": ["bass", "alto"] }, { "at": -4, "clef": { "2": "tenor" } }],
@@ -772,6 +773,7 @@ mod tests {
                     { "kind": "dynamic", "value": "p", "at": 0, "past": -6 },
                     { "kind": "slur", "at": 0, "to": 2, "past": -2 },
                     { "kind": "text", "value": "dolce", "at": 1 },
+                    { "kind": "slur", "at": 6, "to": 7.999 },
                 ],
                 "bars": [{ "at": 0, "past": -4, "key": { "fifths": 1 }, "clef": { "1": "bass", "2": "tenor" } }],
             })
@@ -782,7 +784,7 @@ mod tests {
         louder["marks"][0]["value"] = json!("f");
         let now = score.put_back(&kept, louder, 0.0, 8.0);
         assert_eq!(now["marks"][1], json!({ "kind": "dynamic", "value": "f", "at": 0 }), "written by the user now");
-        assert_eq!(now["marks"].as_array().map(Vec::len), Some(4), "the ff and the p from before are gone");
+        assert_eq!(now["marks"].as_array().map(Vec::len), Some(5), "the ff and the p from before are gone");
 
         let mut bare = shown;
         bare["marks"] = json!([]);
