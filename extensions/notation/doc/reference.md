@@ -1430,7 +1430,8 @@ two staves has a brace.
 The names are at the left of the staves, in full on the first system and short after
 (`Fl. 1`, `Cl.`, `Vc.`). The score shows tempo marks once, and rehearsal
 marks once, from the part that has them. The full score is at concert
-pitch.
+pitch. A double bass has an 8 below its bass clef there, so its notes stand
+at the same places as in its part. The part has the bass clef alone.
 
 Barlines, repeats, endings and key changes belong to the whole score. When
 you write one on any staff, paw writes it in every MIDI clip of the song that
@@ -1608,7 +1609,8 @@ is drawn on each staff: notes and rests with their start, value (`base`,
 
 The following items are not done yet, starting with the score and the parts:
 
-- a score written transposed (the score is at concert pitch)
+- a score written transposed (the score is at concert pitch, so a piccolo
+  or a celesta stands an octave above the notes of its part)
 - in a transposed part, a key or clef from a popover as written (it is the
   sounding key or clef), and `:s` by written pitches (it uses sounding
   pitches)

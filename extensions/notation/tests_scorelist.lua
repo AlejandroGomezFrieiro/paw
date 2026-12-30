@@ -118,7 +118,7 @@ Grenvil bass]
 Violini II treble
 Viole alto
 Violoncelli bass
-Contrabbassi bass in C octave]]=],
+Contrabbassi bass8 in C octave]]=],
     "clefs, transpositions and brackets"
   )
   for _, part in ipairs(paw.parts()) do
@@ -145,7 +145,7 @@ test("a name reads in five languages, by its short form, with its key and its nu
     ["Vla."] = "alto 0",
     ["Tenor"] = "treble8 0",
     ["Mezzosoprano"] = "treble 0",
-    ["Kontrabass"] = "bass 12",
+    ["Kontrabass"] = "bass8 12",
     ["Pauken"] = "bass 0",
     ["Orgue"] = "treble bass 0",
   }) do
@@ -164,9 +164,9 @@ end)
 test("a name that two instruments have is the one of its neighbours", function()
   local _, P = start()
   for _, case in ipairs({
-    { { "Violons I", "Violons II", "Altos", "Violoncelles", "Contrebasses" }, "treble treble alto bass bass" },
+    { { "Violons I", "Violons II", "Altos", "Violoncelles", "Contrebasses" }, "treble treble alto bass bass8" },
     { { "Sopranos", "Altos", "Ténors", "Basses" }, "treble treble treble8 bass" },
-    { { "Violini", "Viole", "Violoncelli", "Bassi" }, "treble alto bass bass" },
+    { { "Violini", "Viole", "Violoncelli", "Bassi" }, "treble alto bass bass8" },
     { { "Soprani", "Contralti", "Tenori", "Bassi" }, "treble treble treble8 bass" },
   }) do
     T.start()
@@ -210,6 +210,16 @@ test("the list is changed as text: a line is a staff, and a change of it is a ch
     eq(parts(), before, case[1] .. ": one u")
     eq(lines(), "Violini | Viole | Violoncelli", case[1] .. ": the list after u")
   end
+end)
+
+test("a new key in the name of a staff takes the place of the key that `:staff.transpose` gave it", function()
+  local _, P = start()
+  type_list({ "Clarinetto in Sib" })
+  T.keys("<CR>:staff.transpose F<CR>:score.staves<CR>")
+  eq(score_text(P), "Clarinetto in Sib treble in F", "what the part keeps")
+  T.keys("ccClarinetto in La<Esc>:w<CR>")
+  eq(said(), "Clarinetto in Sib is Clarinetto in La now (treble clef, in A)", "what :w says")
+  eq(score_text(P), "Clarinetto in La treble in A", "the staff")
 end)
 
 test("a staff with music is deleted only after a yes", function()
@@ -263,6 +273,23 @@ test("a staff with no clip takes the first note as a clip as long as the score",
   eq(parts(), "Violini | Viole=1", "redo")
   T.keys(":score.staves<CR>gg<CR>ig<Esc>")
   eq(parts(), "Violini=1 | Viole=1", "<CR> on another line goes to its staff")
+end)
+
+test("the first letter on a blank staff is a note in the middle of the staff, as it sounds", function()
+  for name, pitch in pairs({ Flauto = 72, Viole = 60, Tenore = 60, Violoncelli = 48, Contrabbassi = 36 }) do
+    start()
+    type_list({ name })
+    T.keys("<CR>ic<Esc>")
+    eq(part_named(name):clips()[1]:notes()[1].pitch, pitch, name)
+  end
+end)
+
+test("a double bass has an 8 below its clef in the score, which is at concert pitch", function()
+  local _, P = start()
+  type_list({ "Violoncelli", "Contrabbassi" })
+  eq(P.score_layout().staves, { "bass", "bass8" }, "the staves of the score")
+  T.keys("<CR>:part Contrabbassi<CR>")
+  eq(P.part_layout(part_named("Contrabbassi").id).staves, { "bass" }, "the part is as its player reads it")
 end)
 
 local model_keys = dofile("tests/tools/model_keys.lua")(T)

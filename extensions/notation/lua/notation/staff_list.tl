@@ -407,6 +407,8 @@ local function keep_role(part: integer, role: Role, before: Seat)
   local row = role.read and role.read.row
   if row and row ~= (before and before.row) then
     own.instrument, own.clef, own.transpose = row.id, nil, nil
+  elseif row and role.read.key ~= before.key then
+    own.transpose = nil
   end
   own.clef = role.player.clef or own.clef
   own.hidden = role.hidden
@@ -553,7 +555,7 @@ function M.plan(lines: {Line}, items: {Item}): {contracts.PlanStep}
     local seat = role.part and roster.of(role.part)
     if seat then
       local row = role.read and role.read.row
-      local other = row and seat.row and row ~= seat.row
+      local other = row and seat.row and (row ~= seat.row or role.read.key ~= seat.key)
       local renamed = name_of(seat) ~= role.player.name
       local clef = role.player.clef and role.player.clef ~= seat.own.clef
       local text: string

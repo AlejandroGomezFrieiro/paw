@@ -560,6 +560,20 @@ local function scores(list, written, for_file)
 end
 P.scores = scores
 
+--- The clef of a staff at concert pitch. A part that sounds an octave lower
+--- than its bass clef says, as a double bass, keeps its places on the staff
+--- and gets an 8 below the clef.
+function P.concert_clef(transpose, clef)
+  local octave = transpose and transpose.steps == 7 and transpose.semis == 12
+  return octave and clef == "bass" and "bass8" or clef
+end
+
+local function at_concert(p, transpose)
+  for i, staff in ipairs(p.score.staves) do
+    p.score.staves[i] = util.merge(staff, { clef = P.concert_clef(transpose, staff.clef) })
+  end
+end
+
 --- Every part of the score in its order, as the writers of files take them:
 --- made of all its clips, with its names and the bracket of its family.
 --- With `written`, each is as it is played, with what takes it to concert
@@ -574,6 +588,8 @@ function P.file_parts(written)
     if written and e.transpose then
       p.transpose = e.transpose
       p.fifths = (p.fifths or 0) + P.transpose_score(p.score, e.transpose, p.fifths)
+    else
+      at_concert(p, e.transpose)
     end
     local family = instruments.families[e.family]
     local first = not (list[i - 1] and list[i - 1].family == e.family)
@@ -1083,6 +1099,9 @@ function P.score_layout(opts)
   local list = P.instruments(opts)
   if #list == 0 then return nil, opts.parts and "none of those parts has MIDI" or "no part has MIDI" end
   local parts, first = scores(list, false)
+  for i, p in ipairs(parts) do
+    at_concert(p, list[i].transpose)
+  end
   local number = first_number(first)
   local layouts, paired, after = {}, {}, 0
   for i, p in ipairs(parts) do
