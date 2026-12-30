@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30T16:40:00Z'
-updated_date: '2026-12-30T20:31:00Z'
+updated_date: '2026-12-30T22:02:00Z'
 labels:
   - extensions
   - agent:builder
@@ -47,4 +47,6 @@ From TASK-1048 (2026-12-30): split_hands in score.lua decides for each note, so 
 
 <!-- SECTION:NOTES:BEGIN -->
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
+
+From the work on cut clips (2026-12-31): 34 of 93 cuts of the harp at a barline change the drawn score, because the hand is chosen from the notes near it. A hand kept on the note cures it. Test: S at each barline of the harp in an opera score gives the same page.
 <!-- SECTION:NOTES:END -->
