@@ -635,6 +635,9 @@ own under it, so nothing goes into the next system. The prompt of a
 popover opens under the row of dynamics, so a dynamic that it previews
 stays in sight.
 
+Lyrics are under the staff, a row for each verse, with the same hyphens and
+lines as on the engraved page: `fiam - ma____`.
+
 At the usual zoom, the staff is dense. Each line has a row and each space
 is between two rows, so a staff takes five rows, and a grand staff takes
 eighteen, with room for two ledger lines and the stems. A head in a space
@@ -691,8 +694,34 @@ own has only its number, past the beam. All other tuplets have a bracket
 from the first head to the last, clear of the stems and what is on them.
 
 With two voices on a staff, a rest moves out of the way of the notes of the
-other voice. A lyric gets the room that it needs: paw spaces its note so
-that syllables do not touch.
+other voice. A bar where only one voice has notes shows no rests of the
+other, and its stems go as if the voice were alone on the staff. Two voices
+share a head only when it is the same for both. In other cases, such as a
+half note and a quarter on one line, the head of the lower voice stands to the
+right. The accidentals of both voices stand in the same columns.
+
+A new time signature, a new key and the dots of a repeat have room of their
+own between the barline and the first note. An accent (`>` or `^`) is outside
+the staff, and a dot or a line is in one of its spaces, clear of the heads and
+the ledger lines.
+
+The strokes of a tremolo cross the stem, and the stem of a
+note with a flag gets longer for them. On a whole note, they are over or under
+the head.
+
+A lyric gets the room that it needs: paw spaces its note so
+that syllables do not touch. paw prints the words, and never the signs that
+say how they are sung:
+
+| Sign in a lyric | What the page shows |
+| --- | --- |
+| `twin-`, then `kle` | a hyphen in the middle between the two syllables, and more of them when the gap is wide |
+| `-`, `+`, `+~` or `_` alone | one line from the syllable before to the last note that holds it, or the hyphens of a word that goes on |
+| `te_` | the line too, over the notes after it that have no lyric |
+| `la_e` | two words sung on one note, joined by a tie: `la‿e` |
+| `la[l a]` | `la`: the text in `[ ]` is for a singer |
+
+A line or a hyphen that does not end on its system goes on in the next one.
 
 A placer puts the items outside the staff. Each staff of a system has a
 skyline (`notation.skyline`), which is the outline of its notes, stems,
@@ -702,6 +731,11 @@ first. The items are slurs, the bar number, lyrics, dynamics and hairpins,
 text, and the kinds that other features add (chord symbols, rehearsal
 marks, tempo text). Each item is clear of all the items before it, and then
 becomes part of the outline.
+
+The first bar has no number. Flats and sharps in chord
+symbols and in the names of instruments are signs of the music font: `Bb7`
+shows a flat. The bracket of an ending is one piece over all its bars, with a
+hook at its end where the music goes back.
 
 The dynamics and hairpins of a system stand on one line along it (the
 magnetic layout of Sibelius). The line is under the staff, or over it on a
@@ -749,13 +783,28 @@ The page is systems wrapped down the screen. With `zg`, it is one long
 system that scrolls sideways (the galley). The galley keeps the start of
 the system at the left. While the song plays, it keeps the playhead a third
 of the way across. With `zp` (the page view), the systems are on sheets of
-paper. The paper is A4, or US letter with the option `notation_sheet`, at
-1.75 mm to the staff space (a staff 7 mm high).
+paper. The option `notation_sheet` chooses the paper: `"a4"`, `"letter"` or
+`"a3"`.
+
+A staff is 7 mm high. When a system of a score is taller than the page, all
+the staves of the score are smaller, in steps of half a millimeter, down to
+3.5 mm. The info line shows the size (`staff 6 mm`), and the export
+says it too: `the staff is 6 mm high, so that a system of 19 staves fits on
+the page`.
+
+When a system is too tall for a staff of 3.5 mm, the export writes
+the pages and gives a warning that names what helps: larger paper, fewer
+parts, or two players on a staff (`:staff.condense`). While you edit in
+the page view, the staves get smaller when a system stops fitting, but they
+get larger again only when you export or show another score.
 
 Pages have margins. The first page has the title of the project
 (`meta.title`, else its name) and the composer (`meta.composer`) at the
 head. The other pages have page numbers. A system that does not fit starts
-the next page, and the systems of a full page spread over it. The paper is
+the next page. The systems of a page that is more than half full, and the
+staves in them, spread over it, except on the last page.
+
+The paper is
 white with black ink, unless the option `notation_paper` is `"theme"`: then
 the page keeps the colors of the theme. The staff space is the largest
 whose page fits the width, unless you zoom.
@@ -1066,9 +1115,11 @@ from the name of the group of the part (a group "Strings" or "Flutes",
 see `paw.groups`), else from the name of the part. A part whose name
 tells no family comes after, in the order of the parts.
 
-Each family has a bracket. Its barlines go through the bracket and stop at
-the next family. An instrument of two staves has a brace. The names are at
-the left of the staves, in full on the first system and short after
+A line at the left joins all the staves of a system. A family of two or more
+instruments has a bracket. The barlines of a family go through its staves and
+stop at the next family. An instrument of two staves has a brace.
+
+The names are at the left of the staves, in full on the first system and short after
 (`Fl. 1`, `Cl.`, `Vc.`). The score shows tempo marks once, and rehearsal
 marks once, from the part that has them. The full score is at concert
 pitch.
@@ -1277,6 +1328,9 @@ On the engraved page, these are not done:
 - systems that interlock (the band of each system holds all of its ink)
 - in the cell view, marks placed against skylines (the cell view puts its
   marks on fixed rows)
+- words in a serif font, and words of expression in italics
+- a beam over the two staves of a grand staff
+- a warning of a new key or time at the end of the system before
 - text in a PDF that you can search (the text is outlines).
 
 Of the transcription and playback, these are not done:

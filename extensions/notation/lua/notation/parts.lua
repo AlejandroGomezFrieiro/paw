@@ -997,14 +997,18 @@ function P.score_layout(opts)
       condensed = condensed,
     }
     if count == 2 then out.braces[#out.braces + 1] = { base + 1, base + 2 } end
-    -- A family's barlines run through it, and a bracket goes over it.
+    -- A family's barlines run through it, and a bracket goes over two or
+    -- more of its instruments.
     local family = u.entry.family
     if run and run.family == family then
       run.span[2] = base + count
+      if not run.bracket and family <= #P.FAMILIES then
+        run.bracket = true
+        out.brackets[#out.brackets + 1] = run.span
+      end
     else
       run = { family = family, span = { base + 1, base + count } }
       out.spans[#out.spans + 1] = run.span
-      if family <= #P.FAMILIES then out.brackets[#out.brackets + 1] = run.span end
     end
   end
   out.start_beat = first

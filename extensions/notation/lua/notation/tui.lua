@@ -12,6 +12,7 @@ local model = require("notation.model")
 local cells = require("notation.cells")
 local breaks = require("notation.breaks")
 local engrave = require("notation.engrave")
+local lyrics = require("notation.lyrics")
 local view = require("notation")
 
 local floor = math.floor
@@ -23,7 +24,7 @@ view.zoom = 1 -- how wide the terminal spaces notes: 1 gives a sixteenth three c
 local function key_positions(fifths, clef) return model.key_positions(fifths, clef) end
 view.key_positions = key_positions
 
-local room_for_changes, draw_directions
+local room_for_changes, draw_directions, draw_lyrics
 
 --- Whether the staff is drawn dense: lines on rows, spaces between them.
 --- ASCII has no half blocks to put a head between two rows.
@@ -151,8 +152,8 @@ local ORN_ASCII = { trill = "tr", mordent = "~", prall = "~", turn = "S", turn_i
 --- What a measure says besides its notes, in cells: clef and key changes
 --- at its start, double and final barlines and endings, rehearsal marks,
 --- tempo, chord symbols and techniques over the staff, ornaments and
---- fermatas over chords, the lyrics of later verses. `inside`: not the
---- system's first measure (whose clef and key the system's start says).
+--- fermatas over chords. `inside`: not the system's first measure (whose
+--- clef and key the system's start says).
 draw_directions = function(buf, layout, m, inside, o)
   local G, ink = o.G, o.note_style
   local ascii = paw.opt.ascii
@@ -249,11 +250,39 @@ draw_directions = function(buf, layout, m, inside, o)
           above = above + 2
         end
         if fermata then buf:text(o.xt(ev.start), R.above(above), ascii and "U" or "⌒", ink) end
-        if s == 1 then
-          for verse, text in ipairs(src.lyrics or {}) do
-            local y = o.band(1) + o.staff_rows - (#layout.staves == 2 and 1 or 2) + verse
-            if text ~= "" and y <= o.bottom then buf:text(o.xt(ev.start), y, text, "Normal") end
-          end
+      end
+    end
+  end
+end
+
+--- The lyrics of a system's staff `shown` (as the layout counts them), a
+--- row for each verse from `row`: a syllable at its note, the hyphens
+--- between two of a word, and a line after one that holds over notes.
+draw_lyrics = function(buf, layout, sys, shown, row)
+  local sung = lyrics.of(layout)
+  for _, placed in ipairs(sys.measures) do
+    for _, ev in ipairs(layout.measures[placed.m.index].staves[shown] or {}) do
+      for verse, syllable in pairs(sung.shown[ev] or {}) do
+        buf:text(x_in(sys, ev.measure, ev.start), row + verse - 1, syllable.text, "Normal")
+      end
+    end
+  end
+  local first, last = sys.measures[1], sys.measures[#sys.measures]
+  for _, link in ipairs(sung.links) do
+    local a, b = link.a, link.b
+    if link.staff == shown and a.measure <= last.m.index and b.measure >= first.m.index then
+      local x0, x1 = x_in(sys, a.measure, a.start), x_in(sys, b.measure, b.start)
+      x0 = x0 and x0 + api.str_width(sung.shown[a][link.verse].text) or first.x
+      x1 = x1 and x1 + ((link.open or link.kind == "extender") and 1 or -1) or sys.width - 1
+      if link.kind == "extender" then
+        for x = x0, x1 do
+          buf:text(x, row + link.verse - 1, "_", "Normal")
+        end
+      else
+        local wide = x1 - x0 + 1
+        local count = wide > 0 and math.max(1, floor(wide / 12 + 0.5)) or 0
+        for i = 1, count do
+          buf:text(x0 + floor(wide * (i - 0.5) / count), row + link.verse - 1, "-", "Normal")
         end
       end
     end
@@ -561,6 +590,12 @@ function view:render(buf, ctx)
       end
     end
 
+    for s in ipairs(layout.staves) do
+      if s == 1 or F.multi then
+        draw_lyrics(buf, F.layout, sys, only or s, band(s) + staff_rows - (staves == 2 and 1 or 2))
+      end
+    end
+
     for pi, placed in ipairs(sys.measures) do
       local m, mx = placed.m, placed.x
       -- What a popover would write is drawn as a ghost until Enter.
@@ -791,9 +826,6 @@ function view:render(buf, ctx)
                   p = p + (up and -step or step)
                 end
               end
-            end
-            if ev.lyric and s == 1 then
-              buf:text(ex, band(1) + staff_rows - (staves == 2 and 1 or 2), ev.lyric, "Normal")
             end
             -- The stem, at the heads' right side going up and their left
             -- going down, from the head furthest along it to its tip.

@@ -140,11 +140,11 @@ function M.layout(score, opts)
       if ids[e.staff] and #e.events > 0 then entries[#entries + 1] = e end
     end
     for s = 1, #staves do
-      local has1 = false
+      local written = false
       for _, e in ipairs(entries) do
-        if ids[e.staff] == s and e.voice == 1 then has1 = true end
+        written = written or ids[e.staff] == s
       end
-      if not has1 then
+      if not written then
         local ev = add(m, s, 1, { kind = "rest", dur = { 1, 1 }, dots = 0, id = "" }, 0, lengths[i])
         ev.whole, ev.base = true, 4
       end

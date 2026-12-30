@@ -1019,10 +1019,8 @@ function M.stems_and_beams(layout)
         voices[ev.voice] = voices[ev.voice] or {}
         table.insert(voices[ev.voice], ev)
       end
-      local two = false
-      for v in pairs(voices) do
-        if v > 1 then two = true end
-      end
+      local first = next(voices)
+      local two = first ~= nil and next(voices, first) ~= nil
       for v, list in pairs(voices) do
         local forced = two and (v == 1 and 1 or -1) or nil
         -- Runs of beamable notes inside one beat group.
@@ -1136,7 +1134,7 @@ function M.space(layout, o)
     for i, k in ipairs(keys) do
       if room then
         local before = keys[i - 1]
-        x = math.max(x, (before and slots[i - 1].x + right[before] or 0) + o.gap + left[k])
+        x = math.max(x, (before and slots[i - 1].x + right[before] or o.from or 0) + o.gap + left[k])
       end
       if acc[k] then x = x + o.acc end
       if graces[k] then x = x + (o.grace or o.acc) * graces[k] end
@@ -1148,7 +1146,7 @@ function M.space(layout, o)
     local width = x + o.tail
     -- What stands right of the last event (a lyric) stays inside the measure.
     local last = keys[#keys]
-    if room and last then width = math.max(width, slots[#keys].x + right[last] + o.gap) end
+    if room and last then width = math.max(width, slots[#keys].x + right[last] + o.gap + (o.stop or 0)) end
     m.slots, m.width = slots, width
   end
 end
