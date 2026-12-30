@@ -1,0 +1,68 @@
+MOCK-UPS. paw does not draw these screens yet.
+
+=== 1. A new score: `:score.new` (a text buffer, `:w` makes the score)
+
+ paw://score/new                                                     [+]
+   1 title     Scene I
+   2 composer
+   3 key       A minor
+   4 meter     4/4
+   5 tempo     72 Andante
+   6 bars      32
+   7
+   8 Flauto 1 + Flauto 2          Flute · 2 players, 1 staff · template: Flute
+   9 Clarinetto in Si♭            Clarinet in B♭ · written up a tone · template: Clarinet
+  10 Timpani                      Timpani · bass clef · template: Timpani
+  11 Isolde (soprano)             Soprano · sings: choose a voice with \V
+  12 Pianoforte                   Piano · 2 staves · template: Grand
+  13 Violino I                    Violin · bracket: strings · template: Violin
+  14 Violon~                      ? no instrument `Violon~`: Violoncello, Violone
+ ~
+ INSERT·text  ln 14   <Tab> an instrument  :w makes 7 staves  Esc normal
+
+ (the words at the right are drawn by paw, they are not in the text)
+
+=== 2. A sign under the cursor: `]a`, then `+`
+
+          1  ∨    ⟦∏⟧               2
+    ╭╮       │     │
+ ┌──│╯──────▄▄───♯▄▄───
+ down bow, sign 2 of 14   + - another sign  } { nearer, farther  x take away  K more
+
+=== 3. Repeats that do not play yet, and the same bars written out
+
+ ▌ aria  Soprano  E5  12.1.00           repeats do not play: :score.unfold
+
+ :score.unfold
+ wrote out 1 repeat and D.S. al Coda: 32 bars became 58, in 18 parts
+
+ ▌ aria  Soprano  E5  12.1.00  second time (bar 28 of the song)
+        9  𝄋           10            11   To Coda 𝄌   12        :║
+
+=== 4. The style: `:score.style` (a text buffer, `:w` applies it)
+
+ paw://score/style                                                    [+]
+   1 # the page
+   2 paper            a4                a3 a4 letter tabloid, or 200x280 mm
+   3 staff-size       5.0 mm          * a system of 18 parts fits (1849 of 2168)
+   4 margin           13 mm
+   5 hide-empty       on              * not on the first page
+   6
+   7 # text
+   8 text-face        serif
+   9 stage            italic
+  10 names            full, then short
+  11
+  12 [part "Violin I"]                   its own page
+  13 staff-size       7.0 mm
+ ~
+ NORMAL·text  ln 3   K what it is  + - change  * changed from paw's own
+
+=== 5. Opera: name, stage direction, breath, one melisma, recitative
+
+  Recit.                                       (She lifts the lamp.)
+          1 ISOLDE        ,          2                  ⌢
+    ╭╮       │      │                  │
+ ┌──│╯───────│──────│────┬─────────────│──────()──╮──────()─┐
+ ├─╭╯───────▄▄─────██────┼────────────▄▄──────────╯─────────┤
+   An  -    co  -  ra è            notte ______

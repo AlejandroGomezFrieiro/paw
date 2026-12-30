@@ -1,9 +1,10 @@
 ---
 id: TASK-1046
 title: 'Notation: an import and an export keep the music, or say what they left out'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-30T14:35:00Z'
+updated_date: '2026-12-30T14:36:00Z'
 labels:
   - agent:builder
   - extensions
