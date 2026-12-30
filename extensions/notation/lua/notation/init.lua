@@ -861,7 +861,8 @@ function view:write(fn)
   if result ~= false then
     local marks = tempo.marks(clip:get())
     view.store(clip, before, sc)
-    tempo.follow(clip, marks)
+    self.tempo_left = tempo.follow(clip, marks)
+    if self.tempo_left then paw.notify(self.tempo_left) end
   end
   paw.ui.poke()
   return result

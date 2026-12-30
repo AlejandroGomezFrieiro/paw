@@ -542,7 +542,7 @@ The limits page lists what paw does not do, and the known limits of what it does
 ## Notation and articulations
 
 - Notation:
-  - A tempo mark writes the tempo of the song when you edit the tempo marks in the score. If you move or cut its clip in the arrange view, the tempo stays where it was until the next edit of a tempo mark. A tempo that you change with `:tempo` does not change the text of a mark.
+  - A tempo mark writes the tempo of the song when you edit the tempo marks in the score. If you move its clip in the arrange view, the tempo stays where it was until the next edit of a tempo mark, which moves it. If you delete its clip, the tempo stays in the song, and `:tempo` changes it. A tempo that you change with `:tempo` does not change the text of a mark.
   - Repeats and endings are written, not unfolded.
   - Trills, mordents, turns and tremolos are written, not played. A fermata
     holds the whole value of its note, but it does not stop the time.

@@ -298,17 +298,20 @@ end
 local function bpm_text(beat) return string.format("%g", util.round(paw.time.tempo_at(beat), 0.1)) end
 
 --- Write a tempo sign, or take it away. `notation.tempo` writes the tempo
---- map that the signs of the score say (`view:write` follows them).
+--- that the sign says in the tempo map (`view:write` does it).
 function W.tempo(ctx)
   if not need_clip() then return end
   local clip = view:clip()
   local start = clip:get().start
   local text = words(ctx)
   local a, b, ranged = span(ctx)
+  local left
+  local function say(message) paw.notify(message .. (left and "; " .. left or "")) end
   if text == "off" then
-    tempo.yield(start + a, clip.id)
+    left = tempo.yield(start + a, clip.id)
     view:write(function(sc) put_mark(sc, a, "tempo", false) end)
-    return paw.notify("no tempo mark here: " .. bpm_text(start + a) .. " beats a minute")
+    left = left or view.tempo_left
+    return say("no tempo mark here: " .. bpm_text(start + a) .. " beats a minute")
   end
   local t, why = W.parse_tempo(text)
   if not t then return paw.notify(why, "warn") end
@@ -317,16 +320,17 @@ function W.tempo(ctx)
     local to = ramps and ranged and marks.ref(sc, b) or nil
     put_mark(sc, a, "tempo", { value = t.text, bpm = t.bpm, change = t.change, to = to })
   end)
+  left = view.tempo_left
   local now = bpm_text(start + a)
-  if t.bpm then return paw.notify(t.text .. ": " .. now .. " beats a minute from here") end
-  if t.change == "a tempo" then return paw.notify("a tempo: " .. now .. " beats a minute") end
+  if t.bpm then return say(t.text .. ": " .. now .. " beats a minute from here") end
+  if t.change == "a tempo" then return say("a tempo: " .. now .. " beats a minute") end
   if not ramps then
-    return paw.notify(
+    return say(
       t.text .. " has no tempo of its own: " .. now .. " beats a minute goes on (`" .. t.text .. " q=120` sets one)"
     )
   end
   local last = tempo.ramp_end(start + a)
-  paw.notify(
+  say(
     string.format(
       "%s: %s to %g beats a minute, up to %s",
       t.change,

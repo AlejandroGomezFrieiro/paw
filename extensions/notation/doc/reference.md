@@ -592,11 +592,12 @@ last popover again, with what you typed in it.
 
 ### Tempo marks
 
-The tempo marks of all the instruments make the tempo of the song, and the
-song plays what the page prints. When you write, change or delete a tempo
-mark, paw writes the changes of the tempo that belong to the marks again, in
-the same undo step. The order in which you write the marks makes no
-difference.
+A tempo mark writes the tempo of the song, so the song plays what the page
+prints. When you write, change or delete a tempo mark, paw changes the tempo
+at that mark in the same undo step. It also changes the marks that depend on
+it: a ramp that ends or starts at the mark, and an `a tempo` that goes back to
+its tempo. The tempo everywhere else stays as it is. The order in which you
+write the marks makes no difference.
 
 | Mark | Tempo |
 | --- | --- |
@@ -612,11 +613,16 @@ difference.
   ramp goes to that tempo.
 - A beat of the score has one tempo mark. If another instrument has a tempo
   mark on the same beat, the new mark replaces it.
-- Tempo changes from `:tempo` stay where they are, and a mark on the same
-  beat replaces them. If you change the tempo at a mark with `:tempo`, the
-  mark keeps its text, and the next edit of a tempo mark writes the tempo of
-  the text again.
-- The mark at the start of the song leaves its tempo when you delete it.
+- Tempo changes from `:tempo` and curves that you draw stay where they are. A
+  mark on the same beat covers such a change, and the change comes back when
+  you delete the mark.
+- If you change the tempo at a mark with `:tempo`, the mark keeps its text and
+  your tempo plays. An edit of another mark never writes over it. When your
+  change is on a mark that depends on the edited mark, the message names it,
+  for example `the rit. at 3.1.00 keeps the tempo that you gave it`. To play
+  the tempo of the text again, write the mark again.
+- When you move a clip in the arrange view, the tempo of its marks stays
+  behind. The next edit of a tempo mark moves it to the new place of the clip.
 
 The letters are the letters of Dorico, where the letter of Dorico is not a
 note name. They are on the local leader (`\`), not on the leader (`<Space>`), so
