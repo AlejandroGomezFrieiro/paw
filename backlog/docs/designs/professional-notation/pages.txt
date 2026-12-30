@@ -1,0 +1,7 @@
+a4 staff 7.0 mm: 30 pages, 30 systems, tallest 1845 of 1548, 22 too tall
+a4 staff 5.0 mm: 19 pages, 19 systems, tallest 1849 of 2168, 0 too tall
+a4 staff 4.0 mm: 14 pages, 14 systems, tallest 1899 of 2710, 0 too tall
+a3 staff 7.0 mm: 18 pages, 18 systems, tallest 1859 of 2250, 0 too tall
+a3 staff 6.0 mm: 15 pages, 15 systems, tallest 1925 of 2626, 0 too tall
+a3 staff 5.0 mm: 12 pages, 12 systems, tallest 1926 of 3152, 0 too tall
+lyrics left first rel layout_measures marks x0 measures staff_top y width height page signs skies
