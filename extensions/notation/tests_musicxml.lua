@@ -754,6 +754,15 @@ for _, case in ipairs({
   )
 end
 
+test("musicxml: a song opens in the key that most of its parts have", function()
+  local parts = {}
+  for i, fifths in ipairs({ 0, -3, -3 }) do
+    parts[i] = part_xml("P" .. i, KEY:format(fifths), { N("C5", 4) })
+  end
+  open_text("most", score_xml({ "Timpani", "Violin", "Viola" }, parts))
+  eq((require("notation").key()), -3, "not the key of the timpani, which have none of their own")
+end)
+
 local function direction(kind) return "<direction><direction-type>" .. kind .. "</direction-type></direction>" end
 local function notation(sign, value) return N("C5", value or 4, { tail = "<notations>" .. sign .. "</notations>" }) end
 local function attributes(sign) return "<attributes>" .. sign .. "</attributes>" .. N("C5", 4) end
@@ -991,22 +1000,24 @@ test("musicxml: a drum part goes out on a percussion staff, and comes back as th
   })
   paw.flush()
   local out = T.scratch .. "/drums-out.musicxml"
-  paw.commands.exec("staff.export " .. out)
-  local text = T.read_file(out)
-  eq(text:find("<sign>percussion</sign>", 1, true) ~= nil, true, "a percussion clef")
-  eq(text:find("<pitch>", 1, true), nil, "no note with a pitch")
-  local places = {}
-  for note in text:gmatch("<note.-</note>") do
-    places[#places + 1] = note:match("<display%-step>(.-)<")
-      .. note:match("<display%-octave>(.-)<")
-      .. (note:match("<notehead>(.-)<") or "")
+  for _, export in ipairs({ "staff.export " .. out, "notation.export " .. out .. " all" }) do
+    paw.commands.exec(export)
+    local text = T.read_file(out)
+    eq(text:find("<sign>percussion</sign>", 1, true) ~= nil, true, "a percussion clef")
+    eq(text:find("<pitch>", 1, true), nil, "no note with a pitch")
+    local places = {}
+    for note in text:gmatch("<note.-</note>") do
+      places[#places + 1] = note:match("<display%-step>(.-)<")
+        .. note:match("<display%-octave>(.-)<")
+        .. (note:match("<notehead>(.-)<") or "")
+    end
+    eq(table.concat(places, " "), "G5x C5 E4", "a hat, a snare, and a triangle on the lowest line")
+    local pitches = {}
+    for _, ev in ipairs(assert(mx.read(out)).parts[1].score.measures[1].voices[1].events) do
+      pitches[#pitches + 1] = require("notation.doc").pitch(ev.notes[1])
+    end
+    eq(table.concat(pitches, " "), "42 38 81", "the same drums")
   end
-  eq(table.concat(places, " "), "G5x C5 E4", "a hat, a snare, and a triangle on the lowest line")
-  local pitches = {}
-  for _, ev in ipairs(assert(mx.read(out)).parts[1].score.measures[1].voices[1].events) do
-    pitches[#pitches + 1] = require("notation.doc").pitch(ev.notes[1])
-  end
-  eq(table.concat(pitches, " "), "42 38 81", "the same drums")
 end)
 
 test("musicxml: a score is the first thing that a session opens, before notation loads", function()

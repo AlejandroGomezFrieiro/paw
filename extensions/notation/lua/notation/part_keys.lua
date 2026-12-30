@@ -390,7 +390,7 @@ command("staff.export", function(ctx)
   if ext == "musicxml" or ext == "xml" or ext == "mxl" then
     local ok, n = pcall(P.musicxml, path)
     if not ok then return paw.notify("could not write " .. path .. ": " .. tostring(n), "error") end
-    return paw.notify("wrote " .. n .. " parts to " .. path)
+    return paw.notify("wrote " .. n .. " part" .. (n == 1 and "" or "s") .. " to " .. path)
   end
   if not kinds[ext] then return paw.notify("export a .pdf, .svg, .png, .musicxml or .mxl", "warn") end
   local shown = view.parts and view.parts.kind
