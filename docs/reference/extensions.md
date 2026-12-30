@@ -155,7 +155,6 @@ A registry holds entries by name and records which extension put each entry ther
 | `paw.modifier_kinds.kinds` | kinds of modifier |
 | `paw.nest.kinds` | kinds of subproject |
 | `paw.meta.keys` | the keys of `meta` that a module declares |
-| `paw.written.keys` | the keys of `note.meta` that keep the written time of a note (`paw.written.define`) |
 | `paw.ui.roles` | roles |
 | `paw.pick.sources` | picker sources |
 | `paw.status.components` | status line components |
@@ -269,6 +268,8 @@ Before an extension runs, paw loads what it requires (first from beside it, then
 `optional` names the extensions that the extension uses when they are there, with the versions it works with, in the same form as `requires`. When both load from one folder, or are both packaged, the optional extension loads first. An optional extension that isn't there, or that waits for its first use, isn't an error, and a loaded one of another version gives a warning. You can unload an optional extension while the other extension stays loaded, so the extension must work without it. The bundled extensions articulations, interop, musicops and tutor name their optional extensions.
 
 The fields `cmd`, `keys`, `event`, `kind`, `view` and `lazy` give the triggers that the extension waits for, as [Load on first use](#load-on-first-use) describes.
+
+`meta` lists the keys of `meta` that the extension keeps, as `{ "notation", title = "...", version = 1, written = { ... } }`. paw knows them from the start, also while the extension waits for its first use. `written` names the fields that hold the written time of a note (see [Project objects in Lua](lua-objects.md)).
 
 `needs` lists the features of the build that the extension uses. `paw.api.build()` gives what the running build has, as `{ vm, features }`. `vm` is the Lua that runs the code, `luajit` on Linux and `lua52` in the web build.
 

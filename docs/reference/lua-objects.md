@@ -58,7 +58,21 @@ A note also has an id, `note.id`, and the id stays with the note through every e
 
 `note.meta` and `clip.meta` are tables for data that MIDI cannot hold, e.g., the letter name of a pitch or the phonemes of a sung note. Each extension writes under a key of its own (`meta.notation`, `meta.utau`) and declares the key with `paw.meta.define(key, spec)`. The core keeps `meta` with the note through moves, copies, undo and project files, and it does not read the contents. A key that no loaded extension declares stays as it is, and `:checkhealth meta` lists it.
 
-An extension that writes notes on a page can keep the written time of a note in its key of `note.meta`, beside the time that the note plays. It names the fields with `paw.written.define(key, { at = "at", by = "by", from = "from", length = "len", sounding = "sounding", held = "held" })`. A command that changes notes then says what it did, and the core changes these fields: `paw.written.plays(note, start, length)` for a change of how the note plays, `paw.written.goes(note, by, start)` for a step of the grid, and `paw.written.ends(note, finish, length)` for a new end. Each of them gives the new `meta` of the note. `paw.written.played(before, after)` does it for a list of notes, by their ids. A command that doesn't call them leaves the fields as they are.
+An extension that writes notes on a page can keep the written time of a note in its key of `note.meta`, beside the time that the note plays. It names the fields in its manifest (`meta`, see [Load on first use](extensions.md#load-on-first-use)), so that paw knows them before the extension loads, or with `written` in `paw.meta.define`.
+
+A command that changes notes says what it did, and the core changes these fields. Each of these functions gives the new `meta` of the note:
+
+| Call | What the command did |
+| --- | --- |
+| `paw.written.plays(note, start, length)` | only how the note plays changed |
+| `paw.written.goes(note, by, start)` | the note moved by `by` beats on the page too |
+| `paw.written.ends(note, longer, length)` | the note is written `longer` beats longer |
+| `paw.written.put(note, start)` | a paste put the note at `start` |
+| `paw.written.varies(note, velocity)` | the note plays a little louder or softer |
+
+`paw.written.played(before, after)` gives the notes of a list that plays anew, by their ids. `paw.written.moved(before, change)` calls `change(notes, page)` two times, with the notes as they play and with the notes as they are written, for a command that makes other music of them.
+
+A command that doesn't call them leaves the fields as they are, and paw then doesn't know where the note is written. So a command first calls `paw.written.settle(clip)`. If something moved a note of the clip and said nothing, paw sends the event `notes.unsettled` with the `clip`, and the extension writes the fields again. `settle` returns true when it sent the event: get the notes of the clip after it.
 
 A note's lyric is a field of the note, `note.lyric`, which is plain text. MIDI files keep it as a lyric event.
 
