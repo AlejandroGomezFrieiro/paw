@@ -48,8 +48,8 @@ local record M
   type Staff = Staff
   type Item = Item
   type Line = Line
-  --- The language that most names of the score are in.
-  language: function(): string
+  --- The language that most names are in, English for none.
+  language: function(names: {string}): string
   --- Whether a part has a staff in the score when it is not hidden:
   --- `notation.parts` gives it.
   has_staff: function(seat: Seat): boolean
@@ -112,8 +112,8 @@ end
 
 local function unknown(name: string): string
   local near = instruments.near(name)
-  local own = string.format("a name of your own names one after it: `%s (viola)`", name)
-  return string.format("no instrument `%s`: %s", name, #near > 0 and table.concat(near, ", ") .. "? Or " .. own or own)
+  local likely = #near > 0 and table.concat(near, ", ") .. "? Or " or ""
+  return string.format("no instrument `%s`: %s`%s (viola)` for a name of your own", name, likely, name)
 end
 
 local function player_of(text: string): Player, string
@@ -161,26 +161,17 @@ function M.parse(text: string): Staff, string
   return out
 end
 
---- The names of the project's instruments in the order of a score, each
---- with its reading by the names beside it.
-local function readings(seats: {Seat}): {integer: instruments.Reading}
+--- A line for each staff of the score, and for each hidden part.
+function M.rows(): {Item}
+  local seats, with = roster.score()
   local names: {string} = {}
   for i, seat in ipairs(seats) do
     names[i] = name_of(seat)
   end
-  return instruments.read_all(names)
-end
-
---- A line for each staff of the score, and for each hidden part.
-function M.rows(): {Item}
-  local seats, with = roster.score()
-  local read = readings(seats)
-  local language = M.language()
-  local place: {integer: integer} = {}
+  local read, language = instruments.read_all(names), M.language(names)
   local texts: {integer: string} = {}
   for i, seat in ipairs(seats) do
-    local name = name_of(seat)
-    place[seat.id] = i
+    local name = names[i]
     if seat.said and not (read[i] and read[i].row == seat.row) then
       name = string.format("%s (%s)", name, instruments.word(seat.row, language))
     elseif not seat.sure and seat.own.clef then
@@ -207,12 +198,12 @@ function M.rows(): {Item}
   return out
 end
 
-function M.language(): string
+function M.language(names: {string}): string
   local count: {string: integer} = {}
   local best = "en"
-  for _, seat in ipairs((roster.score())) do
-    local read = instruments.read(name_of(seat))
-    if read then
+  for _, name in ipairs(names) do
+    local read = instruments.read(name)
+    if read and read.language ~= "" then
       count[read.language] = (count[read.language] or 0) + 1
       if count[read.language] > (count[best] or 0) then
         best = read.language

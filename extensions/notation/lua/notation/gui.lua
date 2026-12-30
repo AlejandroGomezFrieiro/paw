@@ -23,6 +23,7 @@ local model = require("notation.model")
 local engrave = require("notation.engrave")
 local page = require("notation.page")
 local view = require("notation")
+local blank = require("notation.blank")
 
 local c = paw.canvas.palette
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
@@ -325,10 +326,10 @@ local function draw_selection(g, eng, layout, F, selection, area)
   for _, part in ipairs(parts) do
     local u = F.multi and layout.units[part.unit]
     for _, id in ipairs(part.clips) do
-      local c = api.clip_get(id)
+      local c = blank.get(id)
       local shift = c.start - F.start
       local region = util.merge(part.region, { c0 = part.region.c0 - shift, c1 = part.region.c1 - shift })
-      local _, places = paw.edit.roll.notes(paw.clip(id), region)
+      local _, places = paw.edit.roll.notes(blank.open(id), region)
       for _, h in ipairs(heads_of(places, u and u.first, u and u.last, id)) do
         tint(g, eng, h, st.accent)
       end

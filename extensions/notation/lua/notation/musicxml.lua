@@ -2470,7 +2470,7 @@ end
 --- `{ { name, score, fifths (the key where the score says none), program, drums } }`
 --- (a part with `drums` goes on a percussion staff),
 --- and for a full score each part's `short` name, `transpose` (the
---- interval it is written at, `notation.parts`), `group` (`{ name, number }`
+--- interval it is written at, `notation.parts`), `group` (`{ name, number, through }`
 --- on a family's first part: a bracket from it) and `group_end` (that
 --- number, on the family's last part);
 --- `opts`: `title`, `composer`.
@@ -2503,7 +2503,9 @@ function M.write(parts, opts)
           .. p.group.number
           .. '"><group-name>'
           .. esc(p.group.name)
-          .. "</group-name><group-symbol>bracket</group-symbol><group-barline>yes</group-barline></part-group>"
+          .. "</group-name><group-symbol>bracket</group-symbol><group-barline>"
+          .. (p.group.through and "yes" or "no")
+          .. "</group-barline></part-group>"
       )
     end
     w(

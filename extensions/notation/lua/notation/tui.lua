@@ -453,7 +453,7 @@ function view:render(buf, ctx)
   local lines = dense and 5 or 9 -- rows from the top line to the bottom one
   -- A grand staff in a panel too low for both staves: the cursor's staff alone.
   local only
-  if #layout.staves == 2 and h - 1 < 2 * (lines + 2 * (dense and 2 or 1)) then
+  if not F.multi and #layout.staves == 2 and h - 1 < 2 * (lines + 2 * (dense and 2 or 1)) then
     only = F.base + self:cursor_staff()
     local full = layout
     local measures = {}

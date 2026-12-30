@@ -55,7 +55,7 @@ local record Row
 end
 
 --- What a name says: the instrument, the key that it is in (`Bb`, nil for
---- none), and the language of the name. With `shared`, other instruments
+--- none), and the language of the name, "" when it is one of `also`. With `shared`, other instruments
 --- have the same name.
 local record Reading
   row: Row
@@ -1068,7 +1068,7 @@ local function make_index(): Index
       end
     end
     for text in (row.also or ""):gmatch("[^,]+") do
-      put(row, "en", (text:match("^%s*(.-)%s*$")), false)
+      put(row, "", (text:match("^%s*(.-)%s*$")), false)
     end
   end
   return made
@@ -1393,44 +1393,63 @@ local function distance(a: string, b: string, most: integer): integer
   return math.min(row[#b], most)
 end
 
---- The names of the table that are most like a text, the nearest first.
+--- A name that is like a text, and how many letters differ.
+local record Near
+  far: integer
+  place: integer
+  name: Name
+end
+
+--- The names of the table that are most like a text, one for an instrument,
+--- the nearest first.
 function M.near(text: string): {string}
-  local words = core_of(fold(text))
-  local want = table.concat(words, " ")
-  local found: {{integer | string}} = {}
-  local seen: {string: boolean} = {}
+  local want = table.concat((core_of(fold(text))), " ")
+  local found: {Near} = {}
   local most = math.max(1, #want // 3)
   for i, name in ipairs(index().written) do
     local key = fold(name.text)
     local starts = #want > 1 and key:sub(1, #want) == want
     local far = starts and 1 or distance(want, key, most + 1)
-    if far <= most and not seen[key] then
-      seen[key] = true
-      found[#found + 1] = {far, i, name.text}
+    if far <= most then
+      found[#found + 1] = {far = far, place = i, name = name}
     end
   end
   table.sort(
-    found,
-    function(a: {integer | string}, b: {integer | string}): boolean
-      local x, y = a as {integer}, b as {integer}
-      return x[1] < y[1] or x[1] == y[1] and x[2] < y[2]
-    end
+    found, function(a: Near, b: Near): boolean return a.far < b.far or a.far == b.far and a.place < b.place end
   )
   local out: {string} = {}
-  for i = 1, math.min(3, #found) do
-    out[i] = found[i][3] as string
+  local seen: {Row: boolean} = {}
+  for _, near in ipairs(found) do
+    if #out < 3 and not seen[near.name.row] then
+      seen[near.name.row] = true
+      out[#out + 1] = near.name.text
+    end
   end
   return out
 end
 
---- Every name that is not a short one, those of `language` first.
-function M.words(language: string): {string}
-  local out, others: {string}, {string} = {}, {}
+--- Every name that is not a short one: those of `language`, then those of
+--- the other languages, then those of `also`, each in the order of a score.
+--- With `shortest`, a shorter name comes before a longer one of its group:
+--- what a few letters most likely mean ("Corn": Corno, Corno inglese).
+function M.words(language: string, shortest: boolean): {string}
+  local groups: {{string}} = {{}, {}, {}}
   for _, name in ipairs(index().written) do
-    local list = name.language == language and out or others
-    list[#list + 1] = name.text
+    local group = groups[name.language == language and 1 or name.language == "" and 3 or 2]
+    group[#group + 1] = name.text
   end
-  return table.move(others, 1, #others, #out + 1, out)
+  local out: {string} = {}
+  for _, group in ipairs(groups) do
+    if shortest then
+      local place: {string: integer} = {}
+      for i, name in ipairs(group) do
+        place[name] = place[name] or i
+      end
+      table.sort(group, function(a: string, b: string): boolean return #a < #b or #a == #b and place[a] < place[b] end)
+    end
+    table.move(group, 1, #group, #out + 1, out)
+  end
+  return out
 end
 
 --- A short name: that of the instrument in the language of the name, with

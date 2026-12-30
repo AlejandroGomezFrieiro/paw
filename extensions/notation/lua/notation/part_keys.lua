@@ -395,34 +395,8 @@ local function heading(part)
   return { title = title, composer = composer, part = part }
 end
 
---- Every part as MusicXML: written as each is played (with what takes it
---- to concert pitch), the families bracketed.
-function P.musicxml(path)
-  local mx = require("notation.musicxml")
-  local list = P.instruments()
-  if #list == 0 then error("no part has MIDI", 0) end
-  -- Each made of every clip of its part.
-  local parts = P.scores(list, false, true)
-  local groups = 0
-  for i, p in ipairs(parts) do
-    local e = list[i]
-    p.name, p.short, p.transpose = e.name, e.short, e.transpose
-    if e.transpose then p.fifths = (p.fifths or 0) + P.transpose_score(p.score, e.transpose, p.fifths) end
-    local before, after = list[i - 1], list[i + 1]
-    if e.family <= #P.FAMILIES then
-      if not (before and before.family == e.family) then
-        groups = groups + 1
-        p.group = { name = P.FAMILIES[e.family]:gsub("^%l", string.upper), number = groups }
-      end
-      if not (after and after.family == e.family) then p.group_end = groups end
-    end
-  end
-  local text = mx.write(parts, heading())
-  if path:lower():match("%.mxl$") then text = mx.mxl(text, (path:match("([^/]+)%.%w+$") or "score")) end
-  local ok, err = paw.util.write_file(path, text)
-  if not ok then error(err, 0) end
-  return #parts
-end
+--- Every part of the score as MusicXML. Returns how many.
+function P.musicxml(path) return view.files.export(path, nil, heading()) end
 
 command("staff.export", function(ctx)
   local path, what = ctx.args[1] and tostring(ctx.args[1]), ctx.args[2]

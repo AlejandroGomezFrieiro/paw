@@ -59,6 +59,15 @@ local function sheet_of(text: paw.textbuf.Text): Sheet
   return sheet
 end
 
+--- The language of the names in the buffer.
+local function language(text: paw.textbuf.Text): string
+  local names: {string} = {}
+  for _, staff in pairs(sheet_of(text).staves) do
+    names[#names + 1] = staff[1].instrument
+  end
+  return staff_list.language(names)
+end
+
 --- What stands dim beside a line: how its staff is written.
 local function beside(row: integer, text: paw.textbuf.Text): string
   local all = sheet_of(text)
@@ -116,9 +125,13 @@ local function describe(): contracts.Description
   local staff, text, row = here()
   if not staff then
     local _, why = staff_list.parse(text:line(row))
-    return {title = "A line of the score", why or "a name on each line is a staff: `2 Flauti`, `Isolde (soprano)`"}
+    return {
+      title = "A line of the score",
+      only = true,
+      why or "a name on each line is a staff: `2 Flauti`, `Isolde (soprano)`",
+    }
   end
-  local out: contracts.Description = {title = staff[1].name}
+  local out: contracts.Description = {title = staff[1].name, only = true}
   local read = sheet_of(text).read[row]
   if not read then
     out[1] = "Its name says no instrument: the notes decide the clef"
@@ -127,7 +140,7 @@ local function describe(): contracts.Description
   end
   local instrument = read.row
   out[1] = instruments.name(instrument) .. ", of the " .. instrument.family
-  out[2] = staff_list.written(instrument, read.key)
+  out[2] = (staff_list.written(instrument, read.key):gsub("^%l", string.upper))
   local low, high = instruments.range_of(instrument)
   if low then
     out[3] = "Sounds from " .. note_name(low) .. " to " .. note_name(high)
@@ -150,7 +163,8 @@ local function complete(_: contracts.TextContext, before: string, _: integer): c
       from, rest = from + #taken, rest:sub(#taken + 1)
     end
   end
-  return {from = utf8.len(before:sub(1, from)) or from, words = instruments.words(staff_list.language())}
+  local _, _, text = tb.here()
+  return {from = utf8.len(before:sub(1, from)) or from, words = instruments.words(language(text), rest ~= "")}
 end
 
 --- Put the lines of a region in the order of a score.
@@ -213,7 +227,7 @@ tb.kind(
   {
     pattern = "^paw://score/staves$",
     direct = true,
-    hint = "<Tab> completes · `==` score order · `K` explains · `:w` applies · <CR> the score",
+    hint = "<Tab> completes · `==` score order · `K` explains · `:w` applies · <CR> score",
     title = function(): string return "Staves of the score" end,
     read = function(): {Item}, string return staff_list.rows() end,
     format = function(item: Item): {string} return {item.text} end,

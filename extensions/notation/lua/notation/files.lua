@@ -20,6 +20,8 @@ local util = paw.util
 local view = require("notation")
 local D = require("notation.doc")
 local mx = require("notation.musicxml")
+local instruments = require("notation.instruments")
+local roster = require("notation.roster")
 
 local F = {}
 
@@ -76,18 +78,30 @@ local function put_tempo_map(file, at)
 end
 
 --- What a part keeps of its part of the file in `meta.notation`: its
---- staves, what it is written at, and its short name where it is not the
---- one that paw gives.
-local function notation_of(file, xpart)
+--- instrument (`read` says it), its staves, what it is written at, and its
+--- short name where it is not the one that paw gives. The file is right
+--- where the instrument would be written in another way.
+local function notation_of(file, xpart, read)
   local P = require("notation.parts")
   local sc = xpart.score
-  local out = { clef = #sc.staves == 2 and "grand" or sc.staves[1].clef }
+  local out = { clef = #sc.staves == 2 and "grand" or sc.staves[1].clef, instrument = read and read.row.id }
   if xpart.transpose then
     out.transpose = P.spec(-xpart.transpose.diatonic, -xpart.transpose.chromatic)
     if not out.transpose then mx.skip(file, "transpositions of more than two octaves (written at concert pitch)") end
   end
+  if not out.transpose and read and instruments.written(read.row, read.key) then out.transpose = "off" end
   if xpart.short and xpart.short ~= P.short(xpart.name) then out.part = { short = xpart.short } end
   return out
+end
+
+--- Keep the order that the file has its parts in, when a score would have
+--- another.
+local function keep_order(parts)
+  local wanted, now = {}, {}
+  for i, part in ipairs(parts) do
+    wanted[i], now[i] = part.id, roster.score()[i].id
+  end
+  if table.concat(wanted, " ") ~= table.concat(now, " ") then roster.keep_order(wanted) end
 end
 
 --- A part for each part of the score below `index` (nil: at the end), each with a
@@ -96,7 +110,11 @@ end
 --- part's staves (its clef, or a grand staff). Returns the parts and how
 --- many notes they play.
 local function add_parts(file, at, index, name)
-  local parts, notes = {}, 0
+  local parts, notes, names, before = {}, 0, {}, #api.part_list()
+  for i, xpart in ipairs(file.parts) do
+    names[i] = xpart.name
+  end
+  local read = instruments.read_all(names)
   for i, xpart in ipairs(file.parts) do
     local sc = xpart.score
     local f = D.frame(sc)
@@ -104,7 +122,8 @@ local function add_parts(file, at, index, name)
     local part = paw.add_part({ name = xpart.name, index = index and index + i or nil })
     if xpart.drums then part:add_device("drums") end
     local meta = part.meta or {}
-    meta.notation = util.merge(type(meta.notation) == "table" and meta.notation or {}, notation_of(file, xpart))
+    meta.notation =
+      util.merge(type(meta.notation) == "table" and meta.notation or {}, notation_of(file, xpart, read[i]))
     part.meta = meta
     local controls = xpart.program and { { start = 0, type = "program", program = xpart.program, value = 0 } } or nil
     local clip = part:add_clip({
@@ -117,6 +136,7 @@ local function add_parts(file, at, index, name)
     notes = notes + #clip:notes()
     parts[#parts + 1] = part
   end
+  if before == 0 then keep_order(parts) end
   view.cache = nil
   return parts, notes
 end
@@ -300,12 +320,13 @@ function F.parts(clips, for_file)
   return parts, off
 end
 
---- Write the clips as a MusicXML (or .mxl, or LilyPond) file. `opts`:
---- `title`, `composer`. Returns how many parts went in.
+--- Write the clips, or without them every part of the score in its order, as
+--- a MusicXML (or .mxl, or LilyPond) file. `opts`: `title`, `composer`.
+--- Returns how many parts went in.
 function F.export(path, clips, opts)
   opts = opts or {}
-  local parts = F.parts(clips, true)
   local ext = (path:match("%.(%w+)$") or ""):lower()
+  local parts = clips and F.parts(clips, true) or view.parts_of.file_parts(ext ~= "ly")
   local text
   if ext == "ly" then
     text = require("notation.lilypond").write(parts, opts)
@@ -316,22 +337,6 @@ function F.export(path, clips, opts)
   local ok, err = paw.util.write_file(path, text)
   if not ok then error(err, 0) end
   return #parts
-end
-
---- The clips `:notation.export … all` writes: on each part, its first
---- MIDI clip with notes.
-function F.all_clips()
-  local out = {}
-  for _, part in ipairs(paw.parts()) do
-    for _, clip in ipairs(part:clips()) do
-      local c = clip:get()
-      if c.kind == "midi" and c.note_count > 0 then
-        out[#out + 1] = clip
-        break
-      end
-    end
-  end
-  return out
 end
 
 -- Commands ---------------------------------------------------------------------------------------
@@ -367,8 +372,8 @@ end, {
 
 -- MusicXML is a format of `paw.formats`: `:import song.musicxml` brings
 -- its parts in at the cursor (`tempo=yes`: its tempo marks too), `:open`
--- makes a new project of it, `:export song.musicxml` writes the first
--- clip of each part. LilyPond is written only.
+-- makes a new project of it, `:export song.musicxml` writes every part of
+-- the score. LilyPond is written only.
 local function heading() return require("notation.page").heading(paw.project.get().name or "score") end
 
 paw.formats.register({
@@ -384,7 +389,7 @@ paw.formats.register({
   end,
   export = function(path)
     local title, composer = heading()
-    local n = F.export(path, F.all_clips(), { title = title, composer = composer })
+    local n = F.export(path, nil, { title = title, composer = composer })
     return string.format("wrote %d part%s to %s", n, n == 1 and "" or "s", path)
   end,
 })
@@ -395,7 +400,7 @@ paw.formats.register({
   extensions = { "ly" },
   export = function(path)
     local title, composer = heading()
-    local n = F.export(path, F.all_clips(), { title = title, composer = composer })
+    local n = F.export(path, nil, { title = title, composer = composer })
     return string.format("wrote %d part%s to %s", n, n == 1 and "" or "s", path)
   end,
 })

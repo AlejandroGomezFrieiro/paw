@@ -759,7 +759,7 @@ function W.trim()
     clips = {}
     for _, u in ipairs(F.layout.units) do
       for _, id in ipairs(u.clips) do
-        clips[#clips + 1] = paw.clip(id)
+        if id > 0 then clips[#clips + 1] = paw.clip(id) end
       end
     end
   end
@@ -773,7 +773,7 @@ function W.trim()
   local before = #F.layout.measures
   for _, clip in ipairs(clips) do
     local c = clip:get()
-    if c.start < finish - EPS and c.start + c.length > finish + EPS then
+    if c.id > 0 and c.start < finish - EPS and c.start + c.length > finish + EPS then
       paw.api.clip_set(c.id, "length", finish - c.start)
     end
   end

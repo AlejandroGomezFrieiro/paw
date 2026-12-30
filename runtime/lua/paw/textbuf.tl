@@ -25,6 +25,7 @@ local api = require("paw.api")
 local messages = require("paw.messages")
 local util = require("paw.util")
 local events = require("paw.events")
+local kernel_events = require("paw.events.kernel")
 local commands = require("paw.commands")
 local registry = require("paw.registry")
 local selection = require("paw.selection")
@@ -771,6 +772,18 @@ local function sync_all()
     end
   end
 end
+-- What was not written of another project is not for this one.
+events.on(
+  kernel_events.project_loaded,
+  function()
+    for _, buf in pairs(layout.buffers) do
+      local tb = buf as TextBuffer
+      if buf.type == "textbuf" and tb.state and tb.state.kind and not tb.state.kind.static then
+        M.reload(tb)
+      end
+    end
+  end
+)
 for _, family in ipairs({"part.*", "device.*", "project.*", "tempo.*"}) do
   events.on(events.pattern(family), sync_all)
 end
@@ -2410,12 +2423,13 @@ local sign_cache: {Text: SignCache} = setmetatable({}, {__mode = "k"} as metatab
 
 --- The signs of the rows of a text. They are made again only when the
 --- text changed (its `tick`), so a key that only moves the cursor reads no
---- line.
+--- line. An insert is one change until it ends, so while one is open they
+--- are made each time.
 local function signs(buf: TextBuffer): {Sign}
   local st = buf.state
   local tick = api.textbuf_state(st.text.buffer).tick
   local cached = sign_cache[st.text]
-  if cached and cached.tick == tick then
+  if cached and cached.tick == tick and not (ins and ins.buf == buf.id) then
     return cached.signs
   end
   local out: {Sign} = {}
@@ -2589,13 +2603,13 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
   local text, style: string, string
   if st.error then
     text, style = st.error, "Error"
+  elseif mode == "i" and ins and ins.win == win.id and ins.completion then
+    return draw_words(canvas, H - 1, ins.completion)
   elseif g and g.error then
     text, style = "line " .. s.row .. ": " .. g.error, "Error"
   elseif st.conflict then
     text, style =
       "the project changed since this was read: `:e!` reads it again, `:w!` applies your changes over it", "Warn"
-  elseif mode == "i" and ins and ins.win == win.id and ins.completion then
-    return draw_words(canvas, H - 1, ins.completion)
   elseif mode == "i" then
     local tab = st.kind.complete and "<Tab> completes" or "fields are two spaces apart"
     text, style = "<Esc> leaves insert mode · " .. tab, "Dim"

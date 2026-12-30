@@ -215,7 +215,7 @@ local function clips_of(seat, opts)
     clip = clip or c:get().note_count > 0 and c or nil
   end
   if clip then return clips, clip end
-  if not (seat.said or seat.sure and not sound) then return nil end
+  if not (seat.said or seat.own.clef or seat.sure and not sound) then return nil end
   if #clips == 0 then clips = #empty > 0 and empty or { blank.open(blank.of(seat.id)) } end
   table.sort(clips, by_start)
   return clips, clips[1]
@@ -559,6 +559,35 @@ local function scores(list, written, for_file)
   return parts, first
 end
 P.scores = scores
+
+--- Every part of the score in its order, as the writers of files take them:
+--- made of all its clips, with its names and the bracket of its family.
+--- With `written`, each is as it is played, with what takes it to concert
+--- pitch.
+function P.file_parts(written)
+  local list = P.instruments()
+  if #list == 0 then error("no part has MIDI", 0) end
+  local parts, number = scores(list, false, true), 0
+  for i, p in ipairs(parts) do
+    local e = list[i]
+    p.name, p.short = e.name, e.short
+    if written and e.transpose then
+      p.transpose = e.transpose
+      p.fifths = (p.fifths or 0) + P.transpose_score(p.score, e.transpose, p.fifths)
+    end
+    local family = instruments.families[e.family]
+    local first = not (list[i - 1] and list[i - 1].family == e.family)
+    local last = not (list[i + 1] and list[i + 1].family == e.family)
+    if family and family.bracket and not (first and last) then
+      if first then
+        number = number + 1
+        p.group = { name = family.name:gsub("^%l", string.upper), number = number, through = family.through }
+      end
+      if last then p.group_end = number end
+    end
+  end
+  return parts
+end
 
 --- A part's score laid out over the whole timeline, its marks on it. Each
 --- written note knows the note that plays it by its place among its
