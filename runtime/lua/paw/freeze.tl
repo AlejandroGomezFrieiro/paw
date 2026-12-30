@@ -112,6 +112,25 @@ local function bake_of(part: integer, block: integer): Baking
   return nil
 end
 
+--- True when the freeze of part `part` rests: the part is inside a
+--- subproject, and the blocks do not play it where they did when the file
+--- was made. The part plays live then.
+function M.resting(part: integer | objects.Part): boolean
+  local state = api.freeze_state(id_of(part), nil)
+  return state ~= nil and state.resting
+end
+
+--- Why the freeze of part `id` rests, and what to type.
+local function rest_words(id: integer): string
+  local state = api.freeze_state(id, nil)
+  local placed = state ~= nil and state.key ~= nil and state.key.blocks ~= nil
+  local why = placed
+    and string.format(
+      "its place in the song changed since its freeze (%s)", table.concat(state.changed, ", ")
+    ) or "its frozen file was not made for its place in the song"
+  return why .. ". `:freeze` renders it again"
+end
+
 --- What `K` says of a frozen part, or of a part held in one: "frozen, up
 --- to date", "frozen, stale: Drums changed since: devices", "held in
 --- Drums, which is frozen, up to date". "freezing" while its freeze
@@ -121,7 +140,10 @@ function M.describe(part: integer | objects.Part): string
   local holder = M.holder(id)
   local frozen = holder or (M.frozen(id) and id)
   if not frozen then
-    return bake_of(id, nil) and "freezing: it plays live until the file is ready" or nil
+    if bake_of(id, nil) then
+      return "freezing: it plays live until the file is ready"
+    end
+    return M.resting(id) and "live: " .. rest_words(id) or nil
   end
   local name = part_name(frozen, "name")
   local state = api.freeze_state(frozen, nil)
@@ -257,7 +279,7 @@ end
 --- file stays where it is, as undo can bring the freeze back.
 function M.unfreeze(part: integer | objects.Part)
   local id = id_of(part)
-  if not M.frozen(id) then
+  if not M.frozen(id) and not M.resting(id) then
     error(part_name(id, "name") .. " is not frozen", 0)
   end
   api.freeze_remove(id, nil)
@@ -394,10 +416,37 @@ local function edited(id: integer, part: integer, how: ItemEdit, user: boolean):
   return true
 end
 
-events.on(kernel.project_loaded, function() baking = {} end)
+--- The parts whose freeze rests and that the user was told about.
+local told_resting: {integer: boolean} = {}
+
+--- Tell of each part that began to play live because its freeze rests.
+local function tell_resting()
+  local now: {integer: boolean} = {}
+  local fresh: {string} = {}
+  local first: integer
+  for _, id in ipairs(api.freeze_resting()) do
+    now[id] = true
+    if not told_resting[id] then
+      first = first or id
+      fresh[#fresh + 1] = part_name(id, "name")
+    end
+  end
+  told_resting = now
+  if #fresh == 1 then
+    paw.notify(string.format("%s plays live: %s", fresh[1], rest_words(first)))
+  elseif #fresh > 1 then
+    paw.notify(
+      table.concat(fresh, ", ")
+        .. " play live: their place in the song is not that of their frozen files. `:freeze` renders each again"
+    )
+  end
+end
+
+events.on(kernel.project_loaded, function() baking, told_resting = {}, {}; tell_resting() end)
 events.on(
   kernel.changes,
   function(list: kernel.Changes)
+    tell_resting()
     local settled: {integer: boolean} = {}
     for i = 1, #list.name do
       local name = list.name[i]

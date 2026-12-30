@@ -10,7 +10,7 @@
 //! is a hash of the stamps (`session/freezing.rs`), so a change of a stamp
 //! is a new bake and a new entry of the bake cache.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use blake3::Hasher;
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,7 @@ use crate::model::provenance::hash_content;
 use crate::model::{ClipContent, Id, NestPlay, Part, Project};
 
 /// The groups of a key, in the order that `K` names them.
-pub(crate) const GROUPS: [&str; 5] = ["clips", "devices", "automation", "mix", "tempo"];
+pub(crate) const GROUPS: [&str; 6] = ["clips", "devices", "automation", "mix", "tempo", "blocks"];
 
 /// What a freeze was made from: a stamp of 16 hexadecimal digits for each
 /// group.
@@ -39,6 +39,11 @@ pub struct Stamps {
     pub mix: String,
     /// The tempo and the meter over what the freeze plays.
     pub tempo: String,
+    /// For a part inside a subproject: the beats of the song at which live
+    /// blocks play it, and its own beats there. Empty for a part of the
+    /// song and for a block.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub blocks: String,
 }
 
 /// What a render of a freeze plays, to make its key.
@@ -85,6 +90,7 @@ impl Stamps {
             automation: short(&automation),
             mix: short(&mix),
             tempo: tempo_of(project, scope),
+            blocks: blocks_of(project, scope),
         }
     }
 
@@ -97,6 +103,7 @@ impl Stamps {
             (&self.automation, &now.automation),
             (&self.mix, &now.mix),
             (&self.tempo, &now.tempo),
+            (&self.blocks, &now.blocks),
         ];
         GROUPS.iter().zip(pairs).filter(|(_, (a, b))| a != b).map(|(name, _)| *name).collect()
     }
@@ -190,14 +197,17 @@ fn devices_of(part: &Part, version: &dyn Fn(&str) -> Option<String>, hasher: &mu
 }
 
 /// The tempo and meter that a freeze of `scope` plays in. A part plays
-/// from the start of the song: all the points. A block plays from its
+/// from the start of the song: all the points, and the own tempo and meter
+/// of each subproject around it. A block plays from its
 /// start: the points from there, counted from there, and the own tempo
 /// and meter of each subproject of its path.
 fn tempo_of(project: &Project, scope: &Scope<'_>) -> String {
     let mut hasher = Hasher::new();
     match scope {
-        Scope::Part(_) => {
+        Scope::Part(id) => {
             hasher.update(&project.tempo_stamp().to_le_bytes());
+            let blocks: Vec<Id> = super::places::live(project, *id).into_iter().flat_map(|place| place.path).collect();
+            times_of(project, &blocks, &mut hasher);
         }
         Scope::Block { path, from, to } => {
             let map = project.tempo_map();
@@ -211,12 +221,36 @@ fn tempo_of(project: &Project, scope: &Scope<'_>) -> String {
             for s in map.signatures().filter(|s| s.beat > *from && s.beat < *to) {
                 hasher.update(&[(s.beat - from).to_bits(), u64::from(s.num), u64::from(s.den)].map(u64::to_le_bytes).concat());
             }
-            for nest in path.iter().filter_map(|id| match project.clip(*id).map(|c| &c.content) {
-                Some(ClipContent::Nest { nest, .. }) => project.nest(*nest),
-                _ => None,
-            }) {
-                hasher.update(&serde_json::to_vec(&(&nest.tempo, &nest.meter)).unwrap_or_default());
-            }
+            times_of(project, path, &mut hasher);
+        }
+    }
+    short(&hasher)
+}
+
+/// Add the own tempo and meter of each subproject that `blocks` play to
+/// `hasher`, one time each.
+fn times_of(project: &Project, blocks: &[Id], hasher: &mut Hasher) {
+    let mut seen = HashSet::new();
+    let nests = blocks.iter().filter_map(|id| match project.clip(*id)?.content {
+        ClipContent::Nest { nest, .. } => project.nest(nest),
+        _ => None,
+    });
+    for nest in nests.filter(|nest| seen.insert(nest.id)) {
+        hasher.update(&serde_json::to_vec(&(&nest.tempo, &nest.meter)).unwrap_or_default());
+    }
+}
+
+/// The blocks that play the part of `scope`, by the beats: a tempo of the
+/// song over them does not change this stamp.
+fn blocks_of(project: &Project, scope: &Scope<'_>) -> String {
+    let Scope::Part(id) = scope else { return String::new() };
+    if project.part(*id).is_none_or(|part| part.nest.is_none()) {
+        return String::new();
+    }
+    let mut hasher = Hasher::new();
+    for place in super::places::live(project, *id) {
+        for beat in [place.from, place.to, place.beat(place.from), place.beat(place.to)] {
+            let _ = beat;
         }
     }
     short(&hasher)

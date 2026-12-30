@@ -5,7 +5,7 @@ local test, eq, keys, near = T.test, T.eq, T.keys, T.near
 local nests = dofile("tests/tools/nest_song.lua")(T)
 local song, cases = nests.song, nests.cases
 
-local function said() return paw.ui.message.text end
+local said = T.message_text
 
 --- Make the song of `case`, and go with the keys into its innermost
 --- subproject, with the cursor at the moment `case.at`. Gives the part

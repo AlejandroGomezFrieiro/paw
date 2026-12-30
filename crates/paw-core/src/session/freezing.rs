@@ -36,6 +36,9 @@ use crate::events::{BakeRendered, KernelEvent as E};
 use crate::model::freeze::{self, Replaces, States};
 use crate::model::{ClipContent, Id, SourceHash};
 
+/// Why a freeze whose file is made does not play.
+const REFUSED: &str = "the freeze cannot be put in place";
+
 /// What `paw.api.bake_render` takes: a part, or a block of a subproject
 /// with the blocks that place it in the song, and the seconds after the
 /// end.
@@ -103,7 +106,10 @@ impl Session {
         let tail = ask.tail.unwrap_or(TAIL);
         let registry = &self.host.registry;
         let mut plan = match (ask.part, ask.block) {
-            (Some(part), None) => Plan::of_part(&project, registry, part, tail)?,
+            (Some(part), None) => {
+                freeze::whole::check(&project, part)?;
+                Plan::of_part(&project, registry, part, tail)?
+            }
             (None, Some(block)) => Plan::of_block(&project, block, &ask.through, tail)?,
             _ => bail!("a freeze renders a part or a block: give one of `part` and `block`"),
         };
@@ -271,13 +277,16 @@ impl Session {
         };
         match now {
             Err(_) if gone => return Ok(Applied::Gone),
-            Err(why) => return Err(why.context("the freeze cannot be put in place")),
+            Err(why) => return Err(why.context(REFUSED)),
             Ok(now) if now != taken.stamps => return Ok(Applied::Changed),
             Ok(_) => {}
         }
+        if plan.replaces == Replaces::Part {
+            freeze::whole::check(project, plan.part).context(REFUSED)?;
+        }
         let source = SourceHash::from(blake3::Hash::from_bytes(key.0));
         let made = freeze::provenance(plan.replaces, plan.params, source);
-        self.doc.freeze_put(plan.part, plan.replaces, file, (plan.start, plan.length), made)?;
+        self.doc.freeze_put(plan.part, plan.replaces, file, plan.spot, made)?;
         Ok(Applied::Frozen)
     }
 
@@ -357,6 +366,13 @@ impl Session {
             }
             names
         })
+    }
+
+    /// The parts whose freeze rests: the file has the part at other places
+    /// than the blocks of now, so the part plays live.
+    pub(crate) fn freeze_resting(&self) -> Vec<Id> {
+        let states = self.freezes.states(self.doc.changes(), || States::of(&self.doc.project));
+        states.resting.clone()
     }
 
     /// How part or block `id` plays when it is not live: `frozen`, or

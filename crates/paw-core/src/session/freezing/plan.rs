@@ -12,7 +12,8 @@ use serde_json::{Map, Value, json};
 use super::super::RenderOpts;
 use super::super::render::select_render_parts;
 use crate::model::freeze::key::{Scope, Stamps};
-use crate::model::freeze::{self, Replaces};
+use crate::model::freeze::places::{self, Places};
+use crate::model::freeze::{self, Replaces, Spot};
 use crate::model::{ClipContent, Id, Project};
 
 /// The seconds that a freeze renders after the end when none are given.
@@ -20,7 +21,7 @@ pub(in crate::session) const TAIL: f64 = 2.0;
 
 /// What `paw.api.freeze_state` gives: what a freeze was made from, what
 /// it would be made from now, and the groups that differ, in the order of
-/// `clips`, `devices`, `automation`, `mix` and `tempo`.
+/// `clips`, `devices`, `automation`, `mix`, `tempo` and `blocks`.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "FreezeState")]
 pub(crate) struct FreezeState {
@@ -32,6 +33,10 @@ pub(crate) struct FreezeState {
     pub key: Option<Stamps>,
     pub now: Option<Stamps>,
     pub changed: Vec<&'static str>,
+    /// True when the file does not play, because the blocks of the
+    /// subproject play the part at other places than when it was made: the
+    /// part plays live.
+    pub resting: bool,
 }
 
 /// What a freeze renders and keeps.
@@ -41,9 +46,8 @@ pub(in crate::session) struct Plan {
     pub part: Id,
     /// How the render plays the project.
     pub opts: RenderOpts,
-    /// Where the clip of the file goes on the part, in beats.
-    pub start: f64,
-    pub length: f64,
+    /// Where the clip of the file goes on the part.
+    pub spot: Spot,
     /// The file name in the media folder, made from the name of what is
     /// frozen.
     pub name: String,
@@ -86,12 +90,21 @@ impl Plan {
         }
         let end = project.end();
         let map = project.tempo_map();
+        let spot = if t.nest.is_some() {
+            let live = places::live(project, part);
+            params.insert(places::PARAM.into(), serde_json::to_value(Places::of(project, &live))?);
+            live.iter().min_by(|a, b| a.from.total_cmp(&b.from)).map_or_else(Spot::default, |first| {
+                let start = first.beat(first.from).max(0.0);
+                Spot { start, length: first.beat(first.to) - start, offset: map.seconds(first.song_beat(start)) }
+            })
+        } else {
+            Spot { length: map.beat(map.seconds(end) + tail), ..Spot::default() }
+        };
         Ok(Self {
             replaces: Replaces::Part,
             part,
             opts: RenderOpts { freeze: Some(part), start: 0.0, tail, bits: 32, master: false, ..RenderOpts::default() },
-            start: 0.0,
-            length: map.beat(map.seconds(end) + tail),
+            spot,
             name: format!("{}-frozen", crate::session::folder::file_name(&t.name)),
             params,
         })
@@ -130,8 +143,7 @@ impl Plan {
                 master: false,
                 ..RenderOpts::default()
             },
-            start: clip.start,
-            length: place(tail_end) - clip.start,
+            spot: Spot { start: clip.start, length: place(tail_end) - clip.start, offset: 0.0 },
             name: crate::session::folder::file_name(&name),
             params,
         })
@@ -168,5 +180,6 @@ pub(in crate::session) fn compare(project: &Project, registry: &Registry, row: I
     let through: Vec<Id> = params.get("path").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
     let now = Plan::of(project, registry, replaces, row, &through, tail).and_then(|plan| plan.stamps(project, registry, &plan.opts.through)).ok();
     let changed = key.as_ref().zip(now.as_ref()).map(|(key, now)| key.changed(now)).unwrap_or_default();
-    FreezeState { file: None, path: through, key, now, changed }
+    let resting = replaces == Replaces::Part && project.part(row).is_some_and(|part| freeze::rests(project, part));
+    FreezeState { file: None, path: through, key, now, changed, resting }
 }

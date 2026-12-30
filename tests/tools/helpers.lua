@@ -22,6 +22,9 @@ return function(T)
     return false
   end
 
+  --- The text of the message line now.
+  function T.message_text() return paw.ui.message.text end
+
   --- A mark in the list of messages: give it to `T.messages_since`.
   function T.message_mark() return paw.ui.messages()[#paw.ui.messages()] end
 

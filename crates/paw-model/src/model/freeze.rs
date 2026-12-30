@@ -19,6 +19,10 @@
 //!   subproject is rendered where the blocks of its [`block_path`] place
 //!   it in the song ([`block_alone`]).
 //!
+//! - The file of a part inside a subproject starts with the song too, and
+//!   has the part at each place where a block plays it. It plays only
+//!   while these are the places of the part ([`places`]).
+//!
 //! A muted `Freeze` lane, or a removed freeze clip, plays the part live
 //! again. The bake of the file runs through the bake scheduler
 //! (`session/freezing.rs`); the project keeps only the clip.
@@ -28,6 +32,8 @@
 //! group does to the rest of the song, when asked to.
 
 pub mod key;
+pub mod places;
+pub mod whole;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -36,7 +42,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 
 use crate::model::graph::{Role, Routes};
-use crate::model::nest::Timing;
+use crate::model::nest::{Place, Timing};
 use crate::model::provenance::Provenance;
 use crate::model::takes::{ClipTake, ClipTakes};
 use crate::model::{Clip, ClipContent, Id, NestId, NestPlay, Part, Project, SourceHash, Timebase};
@@ -114,6 +120,25 @@ pub fn frozen_file(part: &Part) -> Option<PathBuf> {
     })
 }
 
+/// Whether the freeze of `part` rests: its clip plays, but the file has the
+/// part at other places than the blocks of now ([`places`]), so the part
+/// plays live. A part that no live block plays has nothing to play.
+pub fn rests(project: &Project, part: &Part) -> bool {
+    let mut freezes = playing_freezes(part).filter(|(_, replaces)| *replaces == Replaces::Part).peekable();
+    freezes.peek().is_some()
+        && !freezes.any(|(clip, _)| places::fits(project, part, clip))
+        && (part.nest.is_none() || !places::live(project, part.id()).is_empty())
+}
+
+/// The sound file that plays in place of `part` now: that of its freeze,
+/// unless the freeze rests.
+fn playing_file(project: &Project, part: &Part) -> Option<PathBuf> {
+    playing_freezes(part).find_map(|(clip, replaces)| match (&clip.content, replaces) {
+        (ClipContent::Audio { file, .. }, Replaces::Part) if places::fits(project, part, clip) => Some(file.clone()),
+        _ => None,
+    })
+}
+
 /// The blocks of `part` that a clip of a block freeze replaces now.
 pub(crate) fn replaced_blocks(part: &Part) -> impl Iterator<Item = Id> + '_ {
     playing_freezes(part).filter_map(|(_, replaces)| match replaces {
@@ -141,17 +166,26 @@ pub fn provenance(replaces: Replaces, mut params: serde_json::Map<String, serde_
     }
 }
 
-/// The clip of a freeze: `file` from `start`, `length` beats long, on its
-/// beats, with one take that keeps `made` as `rendered`.
-pub(crate) fn freeze_clip(id: Id, file: PathBuf, start: f64, length: f64, made: Provenance) -> Clip {
+/// Where the clip of a freeze goes on its part, in beats of the part.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Spot {
+    pub start: f64,
+    pub length: f64,
+    /// The seconds of the file that are before the start.
+    pub offset: f64,
+}
+
+/// The clip of a freeze: `file` at `spot`, on its beats, with one take that
+/// keeps `made` as `rendered`.
+pub(crate) fn freeze_clip(id: Id, file: PathBuf, spot: Spot, made: Provenance) -> Clip {
     let take = ClipTake { name: PRODUCER.into(), provenance: None, rendered: Some(made), content: None };
     Clip {
         name: LANE.to_lowercase(),
-        start,
-        length,
+        start: spot.start,
+        length: spot.length,
         timebase: Some(Timebase::Beats),
         takes: Some(Arc::new(ClipTakes { active: 0, origin: None, list: vec![take] })),
-        ..Clip::new(id, ClipContent::Audio { file, offset: 0.0, gain: 0.0, edits: Vec::new() })
+        ..Clip::new(id, ClipContent::Audio { file, offset: spot.offset, gain: 0.0, edits: Vec::new() })
     }
 }
 
@@ -183,6 +217,8 @@ fn feeders(project: &Project, id: Id) -> HashSet<Id> {
 pub struct States {
     pub parts: HashMap<Id, &'static str>,
     pub blocks: HashSet<Id>,
+    /// The parts whose freeze rests ([`rests`]).
+    pub resting: Vec<Id>,
 }
 
 impl States {
@@ -196,7 +232,8 @@ impl States {
             })
             .collect();
         let blocks = project.all_parts().flat_map(|t| replaced_blocks(t)).collect();
-        Self { parts, blocks }
+        let resting = project.parts.iter().filter(|part| rests(project, part)).map(|part| part.id()).collect();
+        Self { parts, blocks, resting }
     }
 }
 
@@ -209,7 +246,7 @@ pub fn played(project: &Project, extra: &HashMap<Id, PathBuf>) -> HashMap<Id, Pl
         .parts
         .iter()
         .filter_map(|t| {
-            frozen_file(t)
+            playing_file(project, t)
                 .or_else(|| extra.get(&t.id()).cloned())
                 .map(|f| (t.id(), f))
         })
@@ -230,19 +267,48 @@ pub fn played(project: &Project, extra: &HashMap<Id, PathBuf>) -> HashMap<Id, Pl
 /// Turn a copy of the project into what freezing `id` renders: the part
 /// and the parts that feed it, as they sound before its fader, with every
 /// other part silent and the master's own processing left to the caller.
+/// A part inside a subproject sounds at each place where a live block plays
+/// it.
 /// The part itself plays live, even when it is frozen now; parts frozen
 /// inside it play their files.
+///
+/// # Errors
+///
+/// A part that has no sound of its own to freeze, with the reason.
 pub fn alone(project: &mut Project, id: Id) -> Result<()> {
     if id == project.master.id() {
         bail!("the master part cannot be frozen");
     }
     let part = project.part(id).with_context(|| format!("no part {id} to freeze"))?;
+    if project.is_root(id) {
+        bail!("{} is the mix of a subproject: freeze a block of the subproject instead", part.name);
+    }
     if part.is_folder() {
         bail!("{} is a folder, which plays nothing of its own: freeze the parts in it, or give it a bus with `:group.bus` first", part.name);
     }
-    parts_alone(project, &[id], Fader::Out, Subprojects::Silent)?;
+    let paths = freeze_paths(project, part)?;
+    parts_alone(project, &[id], Fader::Out, Subprojects::Silent { paths: &paths })?;
     project.part_mut(id).expect("checked above").clips.retain(|c| replaces(c) != Some(Replaces::Part));
     Ok(())
+}
+
+/// The paths of the live blocks that play `part`: none for a part of the
+/// song.
+fn freeze_paths(project: &Project, part: &Part) -> Result<Vec<Vec<Id>>> {
+    let Some(nest) = part.nest.and_then(|nest| project.nest(nest)) else {
+        return Ok(Vec::new());
+    };
+    let live = places::live(project, part.id());
+    if live.is_empty() {
+        if Place::sounding(project, part.id()).is_empty() {
+            bail!("no block plays {}: put a block of {} in the song first", part.name, nest.name);
+        }
+        bail!("each block that plays {} is frozen, with its sound: unfreeze a block first", part.name);
+    }
+    if let Some(row) = places::passed_to(project, part, &live).and_then(|row| project.part(row)) {
+        bail!("{} plays through the devices of {}: freeze {} instead", part.name, row.name, row.name);
+    }
+    Ok(live.into_iter().map(|place| place.path).collect())
 }
 
 /// Whether a render of parts alone hears their faders.
@@ -254,15 +320,15 @@ pub enum Fader {
     In,
 }
 
-/// What a render of parts alone does with the subprojects around and in them.
+/// What a render of parts alone does with the subprojects around and in
+/// them. Parts inside a subproject reach the song through the blocks of
+/// `paths` alone, which pass the sound on unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Subprojects<'a> {
-    /// The parts inside subprojects are silent: the engine plays them live
-    /// beside the file of a frozen part.
-    Silent,
-    /// The subprojects that the parts play sound as they are. Parts inside a
-    /// subproject reach the song through the blocks of `paths` alone, which
-    /// pass the sound on unchanged.
+    /// The subprojects that the parts play are silent: the engine plays them
+    /// live beside the file of a frozen part.
+    Silent { paths: &'a [Vec<Id>] },
+    /// The subprojects that the parts play sound as they are.
     Sound { paths: &'a [Vec<Id>] },
 }
 
@@ -292,7 +358,7 @@ pub fn parts_alone(project: &mut Project, ids: &[Id], fader: Fader, subprojects:
         heard.extend(&fed[id]);
     }
     let (within, paths) = match subprojects {
-        Subprojects::Silent => Default::default(),
+        Subprojects::Silent { paths } => (HashSet::new(), paths),
         Subprojects::Sound { paths } => (nests_within(project, &heard), paths),
     };
     let way = Way::to_parts(project, paths);
@@ -563,6 +629,7 @@ pub fn block_alone(project: &mut Project, clip: Id, through: &[Id]) -> Result<()
 /// when the part has none: a project as a freeze leaves it, for a test.
 #[cfg(any(test, feature = "test-support"))]
 pub fn freeze_on(part: &mut Part, id: Id, file: &std::path::Path, replaces: Replaces, place: (f64, f64)) {
+    let spot = Spot { start: place.0, length: place.1, offset: 0.0 };
     let take = match freeze_take(part) {
         Some(take) => take,
         None => {
@@ -578,7 +645,7 @@ pub fn freeze_on(part: &mut Part, id: Id, file: &std::path::Path, replaces: Repl
         }
     };
     let made = provenance(replaces, serde_json::Map::new(), SourceHash::from_bytes([7; 32]));
-    let clip = freeze_clip(id, file.into(), place.0, place.1, made);
+    let clip = freeze_clip(id, file.into(), spot, made);
     part.clips.push(Arc::new(Clip { take: Some(take), ..clip }));
 }
 
@@ -643,7 +710,7 @@ mod tests {
     fn a_member_listed_with_its_group_is_heard_once_inside_the_group() {
         let mut p = song();
         Arc::make_mut(&mut p.parts[1]).set_volume(-3.0);
-        parts_alone(&mut p, &[2, 1], Fader::In, Subprojects::Silent).unwrap();
+        parts_alone(&mut p, &[2, 1], Fader::In, Subprojects::Silent { paths: &[] }).unwrap();
         let violins = p.part(2).unwrap();
         assert_eq!(
             (p.output(2), violins.volume()),
