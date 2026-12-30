@@ -409,7 +409,7 @@ The limits page lists what paw does not do, and the known limits of what it does
   - `:freeze` on a part inside a subproject is refused when the file would
     lose sound, for example with a side-chain from another part
     ([Frozen parts](freezing.md#frozen-parts-inside-a-subproject)). Freeze
-    the block instead, or use `:bounce`.
+    a block that plays all of the subproject instead.
   - `:bounce` on a part of a subproject that plays in more than one place
     renders the place that plays the most of the part. When one block
     plays only the start of the subproject and another block only the

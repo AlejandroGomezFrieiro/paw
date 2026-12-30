@@ -39,12 +39,15 @@ A frozen part plays a rendered file instead of its clips and devices. The device
 `:freeze` works on a part inside a subproject, with the window in the subproject and the cursor on the part. The rules above apply, with these additions.
 
 - The file starts with the song and holds the part at each place where a block plays it. Each place has the tempo, the meter and the offset of its block, and the part of the subproject that the block plays. The sound that rings on after a block is in the file too.
-- The file plays only while the blocks play the part where they did when the file was made. If you move, cut, mute, add or remove such a block, or if a tempo moves the sound, the freeze rests and the part plays live. paw says so one time, for example `Bass plays live: its place in the song changed since its freeze (blocks). :freeze renders it again`. An undo that puts the blocks back makes the file play again.
-- `K` on a part whose freeze rests says `live:` and the reason. The piece `blocks` in the reason means the blocks that play the part. `:unfreeze` removes a freeze that rests.
+- The file plays only while the blocks play the part where they did when the file was made. If you move, cut, mute, add or remove such a block, or if you change the tempo there, the freeze rests and the part plays live. paw says so one time, for example `Bass plays live: its place in the song changed since its freeze (blocks). :freeze renders it again`. An undo that puts the blocks back makes the file play again.
+- `K` on a part whose freeze rests says `live:` and the reason. The piece `blocks` in the reason means the blocks that play the part. `:unfreeze` removes a freeze that rests, also when no block plays the part.
+- When several freezes begin to rest at one time, paw names at most three parts, each with its subproject, and the count of the others.
 - A file from an older paw has no places, and it can be silent. The part plays live, and paw says so when the project opens. `:freeze` renders the file again. The same is true for a frozen part of a project that you add as a subproject.
 - A block that is frozen holds the sound of the parts in it. A frozen part does not play its file there.
 - The clip of the file is at the first place of the part, with the sound that plays there.
-- paw refuses a freeze that would lose sound, says why, and the part plays live. The table gives the cases.
+- The file has the sound of the time when it was made. A send that you add later from another part to a frozen part is not heard, and `K` still says `frozen, up to date`, because the sends of other parts are not in the key. The same is true for a send from a part inside a frozen group to a part outside it. `:unfreeze` plays the part live with the send.
+- A change of only the meter does not make a freeze rest. `K` says that the file is stale, and the file plays.
+- paw refuses a freeze that would lose sound, says why, and the part plays live. The table gives the cases. For the block of the subproject, use a block that plays all of it. If the subproject has a stem row for each part, type `:nest.outputs master` on its row in the song first, because a frozen stem block does not have the side-chains and sends between the parts.
 
 | Case | What to do |
 | --- | --- |

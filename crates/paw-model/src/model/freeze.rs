@@ -42,7 +42,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 
 use crate::model::graph::{Role, Routes};
-use crate::model::nest::{Place, Timing};
+use crate::model::nest::{Blocks, Place, Timing};
 use crate::model::provenance::Provenance;
 use crate::model::takes::{ClipTake, ClipTakes};
 use crate::model::{Clip, ClipContent, Id, NestId, NestPlay, Part, Project, SourceHash, Timebase};
@@ -120,23 +120,41 @@ pub fn frozen_file(part: &Part) -> Option<PathBuf> {
     })
 }
 
-/// Whether the freeze of `part` rests: its clip plays, but the file has the
-/// part at other places than the blocks of now ([`places`]), so the part
-/// plays live. A part that no live block plays has nothing to play.
-pub fn rests(project: &Project, part: &Part) -> bool {
-    let mut freezes = playing_freezes(part).filter(|(_, replaces)| *replaces == Replaces::Part).peekable();
-    freezes.peek().is_some()
-        && !freezes.any(|(clip, _)| places::fits(project, part, clip))
-        && (part.nest.is_none() || !places::live(project, part.id()).is_empty())
+/// How the freeze of a part that is not muted stands.
+enum Standing {
+    /// Its file plays in place of the part.
+    Plays(PathBuf),
+    /// The file has the part at other places than the blocks of now
+    /// ([`places`]): the part plays live.
+    Rests,
 }
 
-/// The sound file that plays in place of `part` now: that of its freeze,
-/// unless the freeze rests.
-fn playing_file(project: &Project, part: &Part) -> Option<PathBuf> {
-    playing_freezes(part).find_map(|(clip, replaces)| match (&clip.content, replaces) {
-        (ClipContent::Audio { file, .. }, Replaces::Part) if places::fits(project, part, clip) => Some(file.clone()),
-        _ => None,
-    })
+/// How the freeze of `part` stands: None for a part with no freeze, and for
+/// a part that no live block plays.
+fn standing(blocks: &Blocks<'_>, part: &Part) -> Option<Standing> {
+    let mut files = playing_freezes(part)
+        .filter_map(|(clip, replaces)| match (&clip.content, replaces) {
+            (ClipContent::Audio { file, .. }, Replaces::Part) => Some((clip, file)),
+            _ => None,
+        })
+        .peekable();
+    files.peek()?;
+    let now = places::Now::of(blocks, part);
+    if let Some((_, file)) = files.find(|(clip, _)| now.are_those_of(clip)) {
+        return Some(Standing::Plays(file.clone()));
+    }
+    (!now.is_nowhere()).then_some(Standing::Rests)
+}
+
+/// Whether the freeze of `part` rests, so that the part plays live.
+pub fn rests(project: &Project, part: &Part) -> bool {
+    matches!(standing(&Blocks::of(project), part), Some(Standing::Rests))
+}
+
+/// How the freeze of each part stands that has one.
+fn standings(project: &Project) -> HashMap<Id, Standing> {
+    let blocks = Blocks::of(project);
+    project.parts.iter().filter_map(|part| Some((part.id(), standing(&blocks, part)?))).collect()
 }
 
 /// The blocks of `part` that a clip of a block freeze replaces now.
@@ -217,13 +235,14 @@ fn feeders(project: &Project, id: Id) -> HashSet<Id> {
 pub struct States {
     pub parts: HashMap<Id, &'static str>,
     pub blocks: HashSet<Id>,
-    /// The parts that play live because their freeze rests ([`rests`]).
+    /// The parts that play live because their freeze rests ([`Standing::Rests`]).
     pub resting: Vec<Id>,
 }
 
 impl States {
     pub fn of(project: &Project) -> Self {
-        let parts: HashMap<Id, &'static str> = played(project, &HashMap::new())
+        let standings = standings(project);
+        let parts: HashMap<Id, &'static str> = played_by(project, &standings, &HashMap::new())
             .into_iter()
             .filter_map(|(id, played)| match played {
                 Played::Frozen(_) => Some((id, "frozen")),
@@ -232,7 +251,8 @@ impl States {
             })
             .collect();
         let blocks = project.all_parts().flat_map(|t| replaced_blocks(t)).collect();
-        let resting = project.parts.iter().filter(|part| !parts.contains_key(&part.id()) && rests(project, part)).map(|part| part.id()).collect();
+        let rests = |id: &Id| !parts.contains_key(id) && matches!(standings.get(id), Some(Standing::Rests));
+        let resting = project.parts.iter().map(|part| part.id()).filter(rests).collect();
         Self { parts, blocks, resting }
     }
 }
@@ -241,14 +261,20 @@ impl States {
 /// project or in `extra`, or held inside a frozen part. A part frozen
 /// inside another frozen part is held.
 pub fn played(project: &Project, extra: &HashMap<Id, PathBuf>) -> HashMap<Id, Played> {
+    played_by(project, &standings(project), extra)
+}
+
+fn played_by(project: &Project, standings: &HashMap<Id, Standing>, extra: &HashMap<Id, PathBuf>) -> HashMap<Id, Played> {
     let mut out = HashMap::new();
     let frozen: HashMap<Id, PathBuf> = project
         .parts
         .iter()
         .filter_map(|t| {
-            playing_file(project, t)
-                .or_else(|| extra.get(&t.id()).cloned())
-                .map(|f| (t.id(), f))
+            let file = match standings.get(&t.id()) {
+                Some(Standing::Plays(file)) => Some(file),
+                _ => extra.get(&t.id()),
+            };
+            file.map(|file| (t.id(), file.clone()))
         })
         .collect();
     if frozen.is_empty() {
@@ -297,7 +323,7 @@ fn freeze_paths(project: &Project, part: &Part) -> Result<Vec<Vec<Id>>> {
     let Some(nest) = part.nest.and_then(|nest| project.nest(nest)) else {
         return Ok(Vec::new());
     };
-    let live = places::live(project, part.id());
+    let live = places::live(&Blocks::of(project), part.id());
     if live.is_empty() {
         if Place::sounding(project, part.id()).is_empty() {
             bail!("no block plays {}: put a block of {} in the song first", part.name, nest.name);

@@ -153,18 +153,29 @@ for _, case in ipairs(sounds) do
   end)
 end
 
+--- A part that `part` sends to, to freeze.
+local function send_into(_, part)
+  local bus = beside(part, "Bus")
+  paw.part(bus):add_device("delay", { mix = 0.9 })
+  api.part_set(part, "sends", { { target = bus, level = -6 } })
+  return bus
+end
+
+--- A part that ducks `part`.
+local function side_chain(_, part)
+  local kick = beside(part, "Kick")
+  melody(kick)
+  local duck = paw.part(part):add_device("compressor", { threshold = -40, ratio = 8 })
+  duck:set_sidechain(paw.part(kick), { pre = false })
+end
+
 local EDGE =
   "%s cannot be frozen in a subproject: %s, and the file would not have it. Freeze the block of the subproject instead"
 local refused = {
   {
     name = "a send into it",
     said = EDGE:format("Bus", "Inner 1 sends to Bus"),
-    add = function(_, part)
-      local bus = beside(part, "Bus")
-      paw.part(bus):add_device("delay", { mix = 0.9 })
-      api.part_set(part, "sends", { { target = bus, level = -6 } })
-      return bus
-    end,
+    add = send_into,
   },
   {
     name = "a send out of a member of a group",
@@ -189,12 +200,7 @@ local refused = {
   {
     name = "a side-chain",
     said = EDGE:format("Inner 1", "a device of Inner 1 listens to Kick as its side-chain"),
-    add = function(_, part)
-      local kick = beside(part, "Kick")
-      melody(kick)
-      local duck = paw.part(part):add_device("compressor", { threshold = -40, ratio = 8 })
-      duck:set_sidechain(paw.part(kick), { pre = false })
-    end,
+    add = side_chain,
   },
   {
     name = "a device with a further output",
@@ -259,6 +265,60 @@ local function told_since(mark)
 end
 
 local LIVE = "Inner 1 plays live: its place in the song changed since its freeze (%s). `:freeze` renders it again"
+--- Freeze a part of a subproject with stem rows, and then do what the
+--- message says. Gives the message, and the renders before and after.
+local function by_the_message(add)
+  local part, blocks = inside({ nests = ONE, at = AT, add = add })
+  local row = api.clip_get(blocks[1]).part
+  local function on(id)
+    paw.cursor.set_part(id)
+    paw.cursor.set_beat(18)
+  end
+  keys("zw")
+  on(row)
+  keys(":nest.outputs stems<CR>")
+  local function render() return T.render({ start = 0, ["end"] = 80, tail = 0, bits = 16 }) end
+  local before = render()
+  local stem
+  for _, id in ipairs(api.part_list()) do
+    if api.part_get(id).name == api.part_get(part).name then stem = id end
+  end
+  on(stem)
+  keys("znn")
+  T.expect_error("")
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(0)
+  freeze(part)
+  local message = said()
+  keys("zw")
+  on(stem)
+  keys(":nest.outputs master<CR>")
+  on(row)
+  keys(":freeze<CR>")
+  T.settle()
+  eq(said(), "frozen: the block of Sub 1 · its devices rest; `:unfreeze` plays them again")
+  return message, before, render()
+end
+
+local STEMS = "%s cannot be frozen in a subproject: %s, and the file would not have it. "
+  .. "Give the subproject one row with `:nest.outputs master` in the song, then freeze its block"
+local stems = {
+  {
+    name = "a side-chain",
+    said = STEMS:format("Inner 1", "a device of Inner 1 listens to Kick as its side-chain"),
+    add = side_chain,
+  },
+  { name = "a send", said = STEMS:format("Bus", "Inner 1 sends to Bus"), add = send_into },
+}
+
+for _, case in ipairs(stems) do
+  test("the refusal of a freeze under stem rows says what keeps the sound: " .. case.name, function()
+    local message, before, after = by_the_message(case.add)
+    eq(message, case.said)
+    same(before, after, "after the message is done")
+  end)
+end
+
 local moved = {
   { name = "a block is muted", changed = "blocks", edit = "~" },
   { name = "a block is removed", changed = "blocks", edit = "dic" },
@@ -367,4 +427,62 @@ test("a block that is frozen over a frozen part has its sound one time", functio
   keys(":unfreeze<CR>")
   eq(paw.freeze.state(part), "frozen", "the file of the part plays again")
   same(before, sound(), "after")
+end)
+
+--- Freeze the part inside the subproject of `inside`, and `more` others
+--- beside it. Gives the block, and a mark in the messages.
+local function frozen_many(more)
+  local part, blocks = inside({ nests = ONE, at = AT })
+  local parts = { part }
+  for i = 1, more do
+    parts[i + 1] = beside(part, "More " .. i)
+    api.clip_add(parts[i + 1], { start = 0, length = 4, notes = {} })
+  end
+  for _, id in ipairs(parts) do
+    paw.freeze.freeze(id, { wait = true })
+  end
+  paw.flush()
+  return blocks[1], T.message_mark()
+end
+
+local named = {
+  { more = 1, names = "Inner 1 in Sub 1 and More 1 in Sub 1" },
+  { more = 2, names = "Inner 1 in Sub 1, More 1 in Sub 1 and More 2 in Sub 1" },
+  { more = 4, names = "Inner 1 in Sub 1, More 1 in Sub 1, More 2 in Sub 1 and 2 more" },
+}
+for _, row in ipairs(named) do
+  test("paw names at most three of the parts whose freeze rests, out of " .. row.more + 1, function()
+    local block, mark = frozen_many(row.more)
+    api.clip_set(block, "start", 20)
+    paw.flush()
+    local told = T.messages_since(mark)
+    local why = " play live: their place in the song is not that of their frozen files. `:freeze` renders each again"
+    eq(told[#told].text, row.names .. why)
+  end)
+end
+
+test(":unfreeze takes the freeze of a part away that no block plays any more", function()
+  local part, blocks = inside({ nests = ONE, at = AT })
+  freeze(part)
+  api.clip_remove(blocks[1])
+  paw.flush()
+  keys(":unfreeze Inner 1<CR>")
+  eq(said(), "unfrozen: Inner 1")
+  eq(#api.clip_list(part), 1, "the clip of the file is gone")
+  keys("u")
+  eq(#api.clip_list(part), 2, "u brings it back")
+end)
+
+test("a frozen part that leaves its subproject plays live and says why", function()
+  local part, blocks = inside({ nests = ONE, at = AT })
+  freeze(part)
+  keys("zw")
+  paw.cursor.set_part(api.clip_get(blocks[1]).part)
+  paw.cursor.set_beat(18)
+  local mark = T.message_mark()
+  keys(":nest.promote<CR>")
+  paw.flush()
+  eq(told_since(mark), {
+    "Inner 1 plays live: its frozen file was made in a subproject. `:freeze` renders it again",
+  })
 end)

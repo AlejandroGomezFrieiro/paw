@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::places::{live, steps};
-use crate::model::nest::Place;
+use crate::model::nest::{Blocks, Place};
 use crate::model::provenance::hash_content;
 use crate::model::{ClipContent, Id, NestPlay, Part, Project};
 
@@ -112,7 +112,7 @@ impl Stamps {
 }
 
 /// The first 16 hexadecimal digits of what `hasher` holds.
-fn short(hasher: &Hasher) -> String {
+pub(super) fn short(hasher: &Hasher) -> String {
     let mut text = hasher.finalize().to_hex().to_string();
     text.truncate(16);
     text
@@ -208,7 +208,7 @@ fn tempo_of(project: &Project, scope: &Scope<'_>) -> String {
     match scope {
         Scope::Part(id) => {
             hasher.update(&project.tempo_stamp().to_le_bytes());
-            let blocks: Vec<Id> = live(project, *id).into_iter().flat_map(|place| place.path).collect();
+            let blocks: Vec<Id> = live(&Blocks::of(project), *id).into_iter().flat_map(|place| place.path).collect();
             times_of(project, &blocks, &mut hasher);
         }
         Scope::Block { path, from, to } => {
@@ -250,7 +250,7 @@ fn blocks_of(project: &Project, scope: &Scope<'_>) -> String {
         return String::new();
     }
     let beats = |place: Place| [place.from, place.to, place.beat(place.from), place.beat(place.to)].map(steps);
-    let mut places: Vec<_> = live(project, *id).into_iter().map(beats).collect();
+    let mut places: Vec<_> = live(&Blocks::of(project), *id).into_iter().map(beats).collect();
     places.sort_unstable();
     let mut hasher = Hasher::new();
     for beat in places.iter().flatten() {

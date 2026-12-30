@@ -14,6 +14,7 @@ use super::super::render::select_render_parts;
 use crate::model::freeze::key::{Scope, Stamps};
 use crate::model::freeze::places::{self, Places};
 use crate::model::freeze::{self, Replaces, Spot};
+use crate::model::nest::Blocks;
 use crate::model::{ClipContent, Id, Project};
 
 /// The seconds that a freeze renders after the end when none are given.
@@ -91,7 +92,7 @@ impl Plan {
         let end = project.end();
         let map = project.tempo_map();
         let spot = if t.nest.is_some() {
-            let live = places::live(project, part);
+            let live = places::live(&Blocks::of(project), part);
             params.insert(places::PARAM.into(), serde_json::to_value(Places::of(project, &live))?);
             live.iter().min_by(|a, b| a.from.total_cmp(&b.from)).map_or_else(Spot::default, |first| {
                 let start = first.beat(first.from).max(0.0);

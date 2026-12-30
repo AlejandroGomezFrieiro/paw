@@ -76,6 +76,8 @@ end
 
 local part_name = api.part_get as function(id: integer, key: string): string
 local part_output = api.part_get as function(id: integer, key: string): integer
+local part_nest = part_output
+local nest_name = api.nest_get as function(id: integer, key: string): string
 
 --- "frozen", "held" (its sound is in a frozen part it feeds), or nil.
 function M.state(part: integer | objects.Part): string
@@ -124,10 +126,19 @@ end
 local function rest_words(id: integer): string
   local state = api.freeze_state(id, nil)
   local placed = state ~= nil and state.key ~= nil and state.key.blocks ~= nil
-  local why = placed
-    and string.format(
-      "its place in the song changed since its freeze (%s)", table.concat(state.changed, ", ")
-    ) or "its frozen file was not made for its place in the song"
+  local why = "its frozen file was not made for its place in the song"
+  if placed and not part_nest(id, "nest") then
+    why = "its frozen file was made in a subproject"
+  elseif placed then
+    local moved: {string} = {}
+    for _, piece in ipairs(state.changed) do
+      if piece == "tempo" or piece == "blocks" then
+        moved[#moved + 1] = piece
+      end
+    end
+    local pieces = #moved > 0 and " (" .. table.concat(moved, ", ") .. ")" or ""
+    why = "its place in the song changed since its freeze" .. pieces
+  end
   return why .. ". `:freeze` renders it again"
 end
 
@@ -275,11 +286,12 @@ function M.cancel(part: integer, block: integer): boolean
   return true
 end
 
---- Play a frozen part's clips and devices again, as one undo step. The
+--- Play a frozen part's clips and devices again, as one undo step. A
+--- freeze that does not play, as when no block plays the part, goes too. The
 --- file stays where it is, as undo can bring the freeze back.
 function M.unfreeze(part: integer | objects.Part)
   local id = id_of(part)
-  if not M.frozen(id) and not M.resting(id) then
+  if not api.freeze_state(id, nil) then
     error(part_name(id, "name") .. " is not frozen", 0)
   end
   api.freeze_remove(id, nil)
@@ -419,6 +431,32 @@ end
 --- The parts whose freeze rests and that the user was told about.
 local told_resting: {integer: boolean} = {}
 
+--- The most parts that the message of the freezes that rest names.
+local MOST_NAMED = 3
+
+--- `ids` as names, each with its subproject and one time, the first few of
+--- them and then a count.
+local function named(ids: {integer}): string
+  local labels: {string} = {}
+  local seen: {string: boolean} = {}
+  local left = 0
+  for _, id in ipairs(ids) do
+    local nest = part_nest(id, "nest")
+    local label = part_name(id, "name") .. (nest and " in " .. nest_name(nest, "name") or "")
+    if #labels < MOST_NAMED and not seen[label] then
+      seen[label] = true
+      labels[#labels + 1] = label
+    elseif not seen[label] then
+      left = left + 1
+    end
+  end
+  if left > 0 then
+    return string.format("%s and %d more", table.concat(labels, ", "), left)
+  end
+  local last = table.remove(labels)
+  return #labels > 0 and table.concat(labels, ", ") .. " and " .. last or last
+end
+
 --- Tell of each part that began to play live because its freeze rests, in
 --- the change `list`: one time for a project that opens.
 local function tell_resting(list: kernel.Changes)
@@ -428,21 +466,19 @@ local function tell_resting(list: kernel.Changes)
     end
   end
   local now: {integer: boolean} = {}
-  local fresh: {string} = {}
-  local first: integer
+  local fresh: {integer} = {}
   for _, id in ipairs(api.freeze_resting()) do
     now[id] = true
     if not told_resting[id] then
-      first = first or id
-      fresh[#fresh + 1] = part_name(id, "name")
+      fresh[#fresh + 1] = id
     end
   end
   told_resting = now
   if #fresh == 1 then
-    paw.notify(string.format("%s plays live: %s", fresh[1], rest_words(first)))
+    paw.notify(string.format("%s plays live: %s", part_name(fresh[1], "name"), rest_words(fresh[1])))
   elseif #fresh > 1 then
     paw.notify(
-      table.concat(fresh, ", ")
+      named(fresh)
         .. " play live: their place in the song is not that of their frozen files. `:freeze` renders each again"
     )
   end

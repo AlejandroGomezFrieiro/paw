@@ -2,14 +2,16 @@
 //! has the part and the parts that feed it. Sound that goes between these
 //! parts and the rest of the project by another way than the output of the
 //! frozen part is not in the file, or not heard beside it. The freeze is
-//! refused then. A freeze of the block of the subproject has all of it.
+//! refused then. A freeze of a block that plays all of the subproject has
+//! it. A stem block plays one part, so its file has not.
 
 use std::collections::HashSet;
 
 use anyhow::{Result, bail};
 
-use super::{feeders, replaced_blocks};
+use super::{feeders, places, replaced_blocks};
 use crate::model::graph::Routes;
+use crate::model::nest::Blocks;
 use crate::model::{ClipContent, DeviceInst, Id, Part, Project};
 
 /// Check that a freeze of part `id` sounds as the part does live. A part of
@@ -28,7 +30,11 @@ pub fn check(project: &Project, id: Id) -> Result<()> {
     let Some(lost) = edge.send().or_else(|| edge.block()).or_else(|| edge.key()).or_else(|| edge.output()) else {
         return Ok(());
     };
-    bail!("{} cannot be frozen in a subproject: {lost}, and the file would not have it. Freeze the block of the subproject instead", main.name);
+    let instead = match places::stem_row(project, &places::live(&Blocks::of(project), id)) {
+        Some(_) => "Give the subproject one row with `:nest.outputs master` in the song, then freeze its block",
+        None => "Freeze the block of the subproject instead",
+    };
+    bail!("{} cannot be frozen in a subproject: {lost}, and the file would not have it. {instead}", main.name);
 }
 
 /// The edge between the parts that the file of `main` holds and the others.
