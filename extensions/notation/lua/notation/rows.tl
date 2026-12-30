@@ -95,12 +95,59 @@ local record Band
   under: integer
   --- The row of the text marks, over the highest note, from `top`.
   text: integer
-  --- The rows of the first verse and of the dynamics, from `top`.
+  --- The rows of the first verse and of the dynamics, from `top`, and
+  --- whether there are dynamics.
   words: integer
   dynamics: integer
+  verses: integer
+  loud: boolean
+end
+
+local enum SignKind
+  "number"
+  "meter"
+  "rehearsal"
+  "ending"
+  "tempo"
+end
+
+--- A sign on the row of bar numbers: `text` is the whole of it (of a
+--- rehearsal mark, its name), and `at` the column that it wants, or 0.
+local record Sign
+  kind: SignKind
+  text: string
+  at: integer
+end
+
+--- The number of a bar and its signs, and the columns that they have.
+local record Header
+  --- The bar's first column, the barline after it, and the column that its
+  --- signs end before.
+  mx: integer
+  bx: integer
+  limit: integer
+  --- The first column that the bars before left free.
+  free: integer
+  number: string
+  --- Columns after the number that a sign of the bar itself takes.
+  gap: integer
+  signs: {Sign}
+  --- What stands where text is cut away.
+  cut: string
+end
+
+--- What is drawn where: a number or a sign.
+local record Placed
+  x: integer
+  text: string
+  kind: SignKind
 end
 
 local record M
+  type Sign = Sign
+  type Header = Header
+  type Placed = Placed
+  type SignKind = SignKind
   type Layout = Layout
   type Staff = Staff
   type Band = Band
@@ -257,6 +304,8 @@ function M.bands(needs: {Staff}, margin: integer, lines: integer, grand: boolean
       text = math.max(0, above - staff.high - 1),
       words = above + lines + words,
       dynamics = above + lines + under - 1,
+      verses = staff.words,
+      loud = staff.dynamics,
     }
     top = top + above + lines + under
   end
@@ -299,23 +348,24 @@ end
 --- always the row of the cursor.
 function M.scroll(o: Scroll): integer
   local bands, height = o.bands, o.height
+  local function low(s: integer): integer
+    return bands[s].top
+  end
+  local function high(s: integer): integer
+    return bands[s].top + bands[s].height
+  end
+  local first, last = o.first, o.last
+  if high(last) - low(first) > height then
+    first, last = o.staff, o.staff
+  end
+  local lo, hi = low(first), high(last)
+  if hi - lo > height then
+    lo = lo + bands[o.staff].above
+    hi = lo + o.lines
+  end
   local from = 0
   if o.total > height then
-    local function low(s: integer): integer
-      return bands[s].top
-    end
-    local function high(s: integer): integer
-      return bands[s].top + bands[s].height
-    end
-    local first, last = o.first, o.last
-    if high(last) - low(first) > height then
-      first, last = o.staff, o.staff
-    end
-    local lo, hi = low(first), high(last)
-    if hi - lo > height then
-      lo = lo + bands[o.staff].above
-      hi = lo + o.lines
-    elseif o.context then
+    if o.context and lo == low(first) then
       local a, b = math.max(1, first - 1), math.min(#bands, last + 1)
       if high(b) - low(a) <= height then
         lo, hi = low(a), high(b)
@@ -355,36 +405,99 @@ function M.pinned(o: Scroll, header: integer): integer, boolean
   return under, true
 end
 
---- `text` in `room` columns, its end cut away when it is longer.
-local function cut(text: string, room: integer, sign: string): string
-  if paw.api.str_width(text) <= room then
-    return text
-  end
-  local out = ""
-  for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-    if paw.api.str_width(out .. ch) >= room then
-      break
-    end
-    out = out .. ch
-  end
-  return room > 0 and out .. sign or ""
+local function width(text: string): integer
+  return paw.api.str_width(text)
 end
 
---- A tempo in `room` columns: its words give way first, and its metronome
---- mark stays. `sign` stands where something is cut.
-function M.fit_tempo(label: string, room: integer, sign: string): string
-  if paw.api.str_width(label) <= room then
-    return label
+local function cut(text: string, room: integer, sign: string): string
+  if width(text) <= room then
+    return text
   end
+  return paw.util.cut(text, math.max(0, room - width(sign))) .. sign
+end
+
+--- The words and the metronome mark of a tempo, or nil for one with no mark.
+local function metronome(label: string): string, string
   local words, mark = label:match("^(.-)%s*(%S*=%s*[%d%.]+)%s*$")
-  if not mark then
-    return cut(label, room, sign)
+  return words, mark
+end
+
+--- A sign in `room` columns. A rehearsal mark keeps its brackets and a
+--- tempo its metronome mark, and `sign` stands where something is cut.
+local function fit(s: Sign, room: integer, sign: string): string
+  if s.kind == "rehearsal" then
+    local whole = "[" .. s.text .. "]"
+    if width(whole) <= room then
+      return whole
+    end
+    return room >= 2 + width(sign) and "[" .. cut(s.text, room - 2, sign) .. "]" or sign
   end
-  local left = room - paw.api.str_width(mark) - 1
-  if words == "" or left < 2 then
-    return cut(mark, room, sign)
+  if width(s.text) <= room or s.kind == "meter" then
+    return s.text
   end
-  return cut(words, left, sign) .. " " .. mark
+  if s.kind == "tempo" then
+    local words, mark = metronome(s.text)
+    if mark then
+      local left = room - width(mark) - 1
+      return left >= width(sign) and cut(words, left, sign) .. " " .. mark or sign .. mark
+    end
+  end
+  return cut(s.text, room, sign)
+end
+
+--- The shortest form of a sign.
+local function least(s: Sign, sign: string): string
+  if s.kind == "meter" then
+    return s.text
+  end
+  if s.kind == "tempo" then
+    local words, mark = metronome(s.text)
+    if mark then
+      return words == "" and mark or sign .. mark
+    end
+  end
+  if s.kind == "rehearsal" or width(s.text) > width(sign) then
+    return sign
+  end
+  return s.text
+end
+
+--- The columns that a bar needs for its number and the shortest form of
+--- each of its signs.
+function M.header_width(o: Header): integer
+  local need = width(o.number) + o.gap
+  for _, s in ipairs(o.signs) do
+    need = need + 1 + width(least(s, o.cut))
+  end
+  return need
+end
+
+--- Where the number of a bar and its signs go, each after the one before,
+--- and the first column that they leave free. The number stands in its own
+--- bar or not at all. A sign is cut to what the shortest forms of the
+--- signs after it leave, and is never left out.
+function M.header(o: Header): {Placed}, integer
+  local out: {Placed} = {}
+  local used = math.max(o.mx, o.free)
+  if used + width(o.number) <= o.bx then
+    out[1] = {x = used, text = o.number, kind = "number"}
+    used = used + width(o.number) + 1
+  end
+  used = math.max(used, o.mx + width(o.number) + 1 + o.gap)
+  local after = 0
+  for _, s in ipairs(o.signs) do
+    after = after + width(least(s, o.cut)) + 1
+  end
+  for _, s in ipairs(o.signs) do
+    local short = width(least(s, o.cut))
+    after = after - short - 1
+    local last = o.limit - after
+    local at = math.max(used, math.min(s.at, last - short))
+    local text = fit(s, math.max(last - at, short), o.cut)
+    table.insert(out, {x = at, text = text, kind = s.kind})
+    used = at + width(text) + 1
+  end
+  return out, used
 end
 
 return M

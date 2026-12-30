@@ -1,6 +1,7 @@
 local T = ...
 local test, eq, keys = T.test, T.eq, T.keys
 local paw = require("paw")
+local api = paw.api
 
 local HEADS = {}
 for _, glyph in ipairs({ "█", "▄", "▀" }) do
@@ -211,20 +212,36 @@ test("notation in cells: the scroll keeps the cursor's staff, or its lines in a 
     local bands = rows.bands(needs, margin, 5, #needs == 2)
     local band, height = bands[staff], 1 + pick(60)
     local line = band.top + band.above
+    needs.last, needs.context = math.min(#needs, staff + pick(2)), pick(2) == 0
+    if bands[needs.last].top + bands[needs.last].height - band.top > height then needs.last = staff end
     local from = rows.scroll({
       bands = bands,
       lines = 5,
       total = bands[#bands].top + bands[#bands].height,
       height = height,
       first = staff,
-      last = math.min(#needs, staff + pick(2)),
+      last = needs.last,
       staff = staff,
       cursor = line,
       foot = line,
       from = pick(300),
-      context = pick(2) == 0,
+      context = needs.context,
     })
     local what = string.format("seed %d case %d: %d rows from %d", seed, case, height, from)
+    local above, below = bands[math.max(1, staff - 1)], bands[math.min(#needs, needs.last + 1)]
+    if needs.context then
+      local last = bands[needs.last]
+      local bottom, end_below = last.top + last.height, below.top + below.height
+      local under = end_below - band.top <= height
+      local over = bottom - above.top <= height
+      if end_below - above.top <= height then
+        under, over = true, true
+      elseif under then
+        over = false
+      end
+      if under then eq(end_below <= from + height, true, what .. " lost the staff below") end
+      if over then eq(above.top >= from, true, what .. " lost the staff above") end
+    end
     if band.height <= height then
       eq(band.top >= from and band.top + band.height <= from + height, true, what .. " cut the staff")
     elseif height >= 5 then
@@ -275,3 +292,89 @@ test(
     T.expect_screen("long-tempo", 80, 24, { rows = { 2, 6 }, styles = false })
   end
 )
+
+test("notation in cells: each bar number is in its bar, and each sign shows its text or a sign of the cut", function()
+  local _, rows = T.extension("notation", "notation.rows")
+  local seed = 1070
+  local state = seed
+  local function pick(n)
+    state = (state * 75 + 74) % 65537
+    return state % n
+  end
+  local TEXT = { "Allegro q=120", "rit.", "q=66", "Andante cantabile q=66" }
+  local NAMES = { "A", "Development", "Introduction to the second theme" }
+  for case = 1, 400 do
+    local free, mx, number = 0, 3, 8 + pick(100)
+    local bars = {}
+    for i = 1, 7 do
+      local signs = {}
+      if pick(3) == 0 then signs[#signs + 1] = { kind = "rehearsal", text = NAMES[1 + pick(#NAMES)], at = 0 } end
+      if pick(4) == 0 then signs[#signs + 1] = { kind = "ending", text = "┌1.", at = 0 } end
+      for _ = 1, pick(3) do
+        if pick(2) == 0 then
+          signs[#signs + 1] = { kind = "tempo", text = TEXT[1 + pick(#TEXT)], at = mx + pick(30) }
+        end
+      end
+      local head = { number = tostring(number + i - 1), gap = pick(2) * 2, signs = signs, cut = "…" }
+      bars[i] = { head = head, width = math.max(rows.header_width(head), 8 + pick(30)) }
+    end
+    for i = 1, 6 do
+      local head, after_it = bars[i].head, bars[i + 1]
+      local signs = head.signs
+      local bx = mx + bars[i].width
+      head.mx, head.bx, head.free = mx, bx, free
+      head.limit = bx
+      if #after_it.head.signs == 0 and after_it.head.gap == 0 then
+        head.limit = bx + 1 + after_it.width - #after_it.head.number - 1
+      end
+      local placed
+      placed, free = rows.header(head)
+      local what = string.format("seed %d case %d bar %d", seed, case, number)
+      local k = 0
+      local after = head.free
+      for _, p in ipairs(placed) do
+        eq(p.x >= after, true, what .. ": " .. p.text .. " covers the text before it")
+        after = p.x + api.str_width(p.text)
+        if p.kind == "number" then
+          eq(p.x >= mx and after <= bx, true, what .. " is not in its bar")
+        else
+          k = k + 1
+          local sign = signs[k]
+          local shows = p.text == sign.text or p.text == "[" .. sign.text .. "]" or p.text:find("…", 1, true)
+          eq(shows ~= nil and shows ~= false, true, what .. ": " .. sign.text .. " is shown as " .. p.text)
+          local mark = sign.text:match("%S*=%S+$")
+          if mark then eq(p.text:find(mark, 1, true) ~= nil, true, what .. ": no " .. mark .. " in " .. p.text) end
+          eq(after <= head.limit, true, what .. ": " .. p.text .. " passes its limit")
+        end
+      end
+      eq(k, #signs, what .. ": every sign is there")
+      eq(placed[1].kind, "number", what .. " is drawn")
+      mx, number = bx + 1, number + 1
+    end
+  end
+end)
+
+test("notation in cells: a crowded row of bar numbers cuts its signs, and K gives them in full", function()
+  T.start()
+  local view = T.extension("notation")
+  view.value, view.dots, view.voice, view.triplets, view.tuplet = 1, 0, 1, false, nil
+  local notes = {}
+  for k = 1, 8 do
+    notes[k] = T.note(72, (k - 1) * 4, 4)
+  end
+  local clip = paw.add_part({ name = "A" }):add_clip({ start = 0, length = 32, notes = notes })
+  paw.flush()
+  paw.keymap.set_mode("n")
+  view:edit(clip)
+  view:set(nil, 0)
+  keys(":only<CR>:notation.tempo Andante cantabile q=66<CR>")
+  view:set(nil, 0)
+  keys("W:notation.tempo Allegro q=120<CR>:notation.rehearsal Introduction to the second theme<CR>")
+  keys("W:notation.rehearsal Development<CR>:notation.tempo Presto q=200<CR>")
+  T.expect_screen("crowded-row", 80, 24, { rows = { 2, 6 }, styles = false })
+  keys("BK")
+  local text = T.hover_text()
+  keys("<Esc>")
+  eq(text:find("rehearsal mark [Introduction to the second theme]", 1, true) ~= nil, true, text)
+  eq(text:find("tempo Allegro ♩=120", 1, true) ~= nil, true, text)
+end)

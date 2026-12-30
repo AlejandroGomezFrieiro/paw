@@ -340,7 +340,7 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `zs` | start a system at the cursor's bar; again, let the bar go where it fits |
 | `zj` | keep the cursor's bar on the system before; again, let it go where it fits |
 | `:notation.bars-per-system 4` | that many bars on every system; without a number, as they fit |
-| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force) and the MIDI note it is, then the clip and the part |
+| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force) and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part |
 | `\n` | back to the window before |
 | `:q` `ZZ` `Ctrl-w c` | close the view |
 | `Esc` | stay: drop a count, an operator or a selection; with nothing to drop, stop a recording and keep the take |
@@ -771,9 +771,10 @@ When more than one system fits in the panel, paw shows them one under the
 other. In a panel that is lower than one system, it keeps the rows of each
 staff and scrolls up and down, as Vim scrolls a file:
 
-- The staff of the cursor is always on the screen. When the panel is lower
-  than one staff, its five lines are. The row of the cursor is always on
-  the screen too.
+- The cursor is always on the screen, and so is its staff. When the panel is
+  lower than one staff, its five lines are. The one exception is a cursor
+  that is very far above or below its staff. When the panel cannot show both,
+  the view follows the cursor.
 - Both staves of a grand staff stay together when they fit.
 - One staff above and one below stay in sight when they fit, so you see
   what comes next.
@@ -785,9 +786,15 @@ staff and scrolls up and down, as Vim scrolls a file:
 
 On the row of bar numbers, each thing comes after the one before: the bar
 number, a new time signature, a rehearsal mark, an ending, and the tempo.
-A tempo can run on into the next bar, and the number of that bar then comes
-after it. A tempo that is longer than that loses the end of its words
-(`…`) and keeps its metronome mark, so it never covers a bar number.
+A bar number stands at its bar or it is not drawn. It never moves to
+another bar. A bar is as wide as its number and the shortest form of each
+of its signs need.
+
+A sign can run on into the next bar when that bar has no sign of its own.
+A sign that is too long for its place loses text, and `…` (`~` in ASCII)
+stands for what it loses. A tempo keeps its metronome mark (`♩=120`) before
+its words, and before the words of a rehearsal mark. A sign with no room at
+all is the `…` alone. `K` on the bar gives each sign in full.
 
 A name of an instrument that would be above the panel is written on its
 first staff that is in sight. A panel too low for both staves of a grand

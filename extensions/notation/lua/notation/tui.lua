@@ -265,48 +265,89 @@ draw_directions = function(buf, layout, m, inside, o)
   end
 end
 
---- What goes on the row of a measure's bar number, each after the one
---- before: the number, a new meter, a rehearsal mark, an ending, the tempo.
---- The row is `o.y`, and `o.free` its first free column. A tempo ends
---- before `o.limit`, so that the next bar has room for its number. Returns
---- the first column left free.
-draw_header = function(buf, layout, m, inside, o)
-  local G, ascii = o.G, paw.opt.ascii
-  local number = tostring(m.number)
-  local x = math.max(o.mx, o.free)
-  buf:text(x, o.y, number, "Faint")
-  local used = x + #number + 1
-  if o.meter then used = used + buf:text(used, o.y, m.meter.num .. "/" .. m.meter.den, "Bright") + 1 end
-  if m.repeat_start then used = math.max(used, o.mx + #number + 3) end
-  if m.rehearsal then
-    used = used
-      + buf:text(used, o.y, "[" .. m.rehearsal .. "]", m.ghost and o.ink or { fg = o.colour, bold = true })
-      + 1
+local function cut_sign() return paw.opt.ascii and "~" or "…" end
+
+--- The words of a tempo mark as the page prints them.
+function view.tempo_label(mk)
+  local note = paw.opt.ascii and "q" or "♩"
+  local label = mk.value:gsub("q(%.?)%s*=%s*", note .. "%1=")
+  if not mk.change and mk.bpm and not label:find("=") then
+    label = label .. " " .. note .. "=" .. math.floor(mk.bpm + 0.5)
   end
+  return label
+end
+
+--- What `rows.header` places for a measure: its number and its signs.
+--- `meter`: a meter that changes here is written. `inside`: an ending that
+--- goes on has no number again. `xt` gives the column of a beat.
+local function header_of(layout, m, meter, inside, xt)
+  local G = cells.glyphs()
+  local signs = {}
+  if meter then signs[1] = { kind = "meter", text = m.meter.num .. "/" .. m.meter.den, at = 0 } end
+  if m.rehearsal then signs[#signs + 1] = { kind = "rehearsal", text = m.rehearsal, at = 0 } end
   if m.volta then
-    -- The ending's number where it starts; its line over every bar of it.
     local before = layout.measures[m.index - 1]
     local label = (before and before.volta == m.volta and inside) and "" or (m.volta .. ".")
     local corner = label ~= "" and G.bracket_over[1] or G.bracket_over[2]
-    local drawn = buf:text(used, o.y, corner .. label, o.ink)
-    for vx = used + drawn, o.bx - 1 do
-      buf:text(vx, o.y, G.bracket_over[2], o.ink)
-    end
-    if label ~= "" then used = used + drawn + 1 end
+    signs[#signs + 1] = { kind = "ending", text = corner .. label, at = 0 }
   end
   for _, mk in ipairs(m.marks or {}) do
     if mk.kind == "tempo" then
-      local label = mk.value:gsub("q(%.?)%s*=%s*", (ascii and "q" or "♩") .. "%1=")
-      if not mk.change and mk.bpm and not label:find("=") then
-        label = label .. (ascii and " q=" or " ♩=") .. math.floor(mk.bpm + 0.5)
-      end
-      local at = math.max(o.xt(mk.at), used)
-      label = rows_of_staff.fit_tempo(label, o.limit - at, ascii and "~" or "…")
-      local style = (m.ghost or mk.ghost) and "ExGhost" or { fg = o.colour, bold = true }
-      used = at + buf:text(at, o.y, label, style) + 1
+      signs[#signs + 1] = { kind = "tempo", text = view.tempo_label(mk), at = xt and xt(mk.at) or 0 }
     end
   end
-  return used
+  return {
+    number = tostring(m.number),
+    gap = m.repeat_start and 2 or 0,
+    signs = signs,
+    cut = cut_sign(),
+  }
+end
+
+--- Room for the number of each bar and the shortest form of its signs.
+local function room_for_header(layout)
+  for i, m in ipairs(layout.measures) do
+    local before = layout.measures[i - 1]
+    local meter = before ~= nil and before.meter ~= m.meter
+    m.width = math.max(m.width, rows_of_staff.header_width(header_of(layout, m, meter, false)))
+  end
+end
+
+--- Draw the row of a measure's bar number (`o.y`): see `rows.header`. The
+--- signs run into the next bar (`o.following`) when it has none of its own.
+--- Returns the first column left free.
+draw_header = function(buf, layout, m, inside, o)
+  local head = header_of(layout, m, o.meter, inside, o.xt)
+  local following = o.following
+  local limit = o.width
+  if following then
+    limit = following.x - 1
+    if #header_of(layout, following.m, false, true).signs == 0 and not following.m.repeat_start then
+      limit = following.x + following.m.width - #tostring(following.m.number) - 1
+    end
+  end
+  head.mx, head.bx, head.free, head.limit = o.mx, o.bx, o.free, math.min(limit, o.width)
+  local placed, free = rows_of_staff.header(head)
+  local bold = { fg = o.colour, bold = true }
+  for _, sign in ipairs(placed) do
+    local style = m.ghost and o.ink or bold
+    if sign.kind == "number" then
+      style = "Faint"
+    elseif sign.kind == "meter" then
+      style = "Bright"
+    elseif sign.kind == "ending" then
+      style = o.ink
+    elseif sign.kind == "tempo" and m.ghost then
+      style = "ExGhost"
+    end
+    local drawn = buf:text(sign.x, o.y, sign.text, style)
+    if sign.kind == "ending" then
+      for x = sign.x + drawn, o.bx - 1 do
+        buf:text(x, o.y, o.G.bracket_over[2], o.ink)
+      end
+    end
+  end
+  return free
 end
 
 --- The lyrics of a system's staff `shown` (as the layout counts them), a
@@ -378,6 +419,7 @@ function view:render(buf, ctx)
   room_for_lyrics(layout)
   local sung = lyrics.of(layout).shown
   room_for_changes(layout)
+  room_for_header(layout)
   self.caret_cell = nil
   local fifths, stored = view.key()
   local inserting = ctx.focused and paw.keymap.mode == "i"
@@ -1172,7 +1214,8 @@ function view:render(buf, ctx)
       free = draw_header(buf, layout, m, pi > 1, {
         y = header,
         free = free,
-        limit = following and following.x + following.m.width - #tostring(following.m.number) - 1 or w,
+        following = following,
+        width = w,
         meter = pi > 1 and meter_changes(m.index),
         mx = mx,
         bx = bx,
@@ -1226,7 +1269,20 @@ function view:render(buf, ctx)
           if chosen then
             buf:fill(cx, R.above(pos), 2, 1, nil, style)
           elseif not under then
-            ledgers(buf, G, R, cx, pos, faint)
+            local taken = { [sys.header] = true, [sys.header + 1] = true }
+            for _, band in ipairs(sys.bands) do
+              local top = sys.top + band.top
+              for verse = 1, band.verses do
+                taken[top + band.words + verse - 1] = true
+              end
+              if band.loud then taken[top + band.dynamics] = true end
+            end
+            local clear = {
+              text = function(_, x, y, ...)
+                if not taken[y] then buf:text(x, y, ...) end
+              end,
+            }
+            ledgers(clear, G, R, cx, pos, faint)
             head(buf, G, R, cx, pos, (model.value_of(self:entry_length()) or 1) >= 2, style)
           elseif inserting then
             buf:fill(cx, R.above(pos), 2, 1, nil, style)
