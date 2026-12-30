@@ -373,7 +373,7 @@ local function vowel_problems(
       for i, p in ipairs(group.phonemes) do
         sounds[i] = p.phoneme
       end
-      for _, lost in ipairs(vowels.lost(group.texts, sounds)) do
+      for _, lost in ipairs(vowels.lost(group.texts, sounds, sung.language(id, utau.phonemizers))) do
         local place = group.places[lost.index]
         out[#out + 1] = {
           notes = {place},

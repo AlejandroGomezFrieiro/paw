@@ -292,11 +292,16 @@ end
 
 --- The tick of the clip where the engine ends the note `index` of `list`,
 --- in ticks of OpenUtau. A note that goes on in the next one ends where the
---- next one starts: OpenUtau holds a vowel only over notes that touch.
-local function stop_tick(list, lyrics, index)
+--- next one starts, as OpenUtau holds a vowel only over notes that touch. A
+--- rest of more than `rest` beats is silent, and nothing goes on after it.
+local function stop_tick(list, lyrics, index, rest)
   local note, after = list[index], list[index + 1]
-  local touches = after and after.start > note.start and sung.continues(lyrics[index + 1])
-  return round((touches and after.start or note.start + note.length) * TICKS)
+  local stop = note.start + note.length
+  local touches = after
+    and after.start > note.start
+    and not sung.breaks(after.start - stop, rest)
+    and sung.continues(lyrics[index + 1])
+  return round((touches and after.start or stop) * TICKS)
 end
 
 --- The properties that the engine reads for a note: `ph` comes from the
@@ -378,7 +383,7 @@ function M.snapshot()
           local lyric = lyrics[index]
           if note.start >= 0 and note.start < clip.length and lyric ~= "R" and lyric ~= "r" then
             local pos = round(note.start * TICKS)
-            local stop = math.min(stop_tick(list, lyrics, index), vpart.dur)
+            local stop = math.min(stop_tick(list, lyrics, index, paw.opt.phrase_rest), vpart.dur)
             local key = M.note_key(pos, note.pitch)
             local props = sung_props(payload.props(note), own[key])
             vpart.ids[key] = index

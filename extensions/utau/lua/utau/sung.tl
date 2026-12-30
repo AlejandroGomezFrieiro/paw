@@ -83,6 +83,7 @@ local LANGUAGE_NAMES: {{string}} = {
   {"English", "EN"},
   {"Arpasing", "EN"},
   {"Spanish", "ES"},
+  {"Italian", "IT"},
 }
 
 --- The English name of each language that OpenUtau has a phonemizer for.
@@ -316,6 +317,12 @@ function M.continues(sent: string): boolean
   return sent:sub(1, 1) == "+"
 end
 
+--- Whether a gap of `gap` beats between two notes ends a phrase, when a
+--- rest of more than `rest` beats does.
+function M.breaks(gap: number, rest: number): boolean
+  return gap > rest + EPS
+end
+
 --- The signs of a held vowel: `-` of paw, and those of OpenUtau.
 local HOLDS: {string: boolean} = {["-"] = true, ["+"] = true, ["+~"] = true, ["+*"] = true, ["_"] = true}
 
@@ -411,7 +418,7 @@ function M.lyrics(notes: {M.Note}, rest: number, default: string): {string}, {in
   local finish: number = -math.huge
   for i, note in ipairs(notes) do
     local lyric = note.lyric or ""
-    if note.start - finish > rest + EPS then
+    if M.breaks(note.start - finish, rest) then
       close()
     end
     finish = math.max(finish, note.start + note.length)

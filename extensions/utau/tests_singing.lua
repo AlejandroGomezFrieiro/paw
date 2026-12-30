@@ -320,7 +320,8 @@ test("a DiffSinger voice sings what the notes of a line show", function()
   for i, lyric in ipairs(lyrics) do
     list[i] = { pitch = 57, start = i - 1, length = i == #lyrics and 2 or 1, lyric = lyric }
   end
-  local clip = part:add_clip({ start = 0, length = 6, notes = list })
+  list[5] = { pitch = 57, start = 6, length = 1, lyric = "-" }
+  local clip = part:add_clip({ start = 0, length = 7, notes = list })
   utau.configure(part.id, {
     singer = italian,
     phonemizer = "OpenUtau.Core.DiffSinger.DiffSingerItalianPhonemizer",
@@ -335,6 +336,11 @@ test("a DiffSinger voice sings what the notes of a line show", function()
     sang[i] = table.concat(names, " ")
   end
   eq(sang, { "u", "", "n o a d", "l a" }, "the vowels that the notes show")
+  local marks = {}
+  for i, d in ipairs(paw.diagnostic.get(clip.id)) do
+    marks[i] = d.rule .. " " .. d.notes[1]
+  end
+  eq(marks, { "phonemes 5" }, "only the `-` after a rest has no vowel to hold")
 
   local function sung_with(change)
     change()
@@ -349,6 +355,7 @@ test("a DiffSinger voice sings what the notes of a line show", function()
   local vibrato = sung_with(function()
     require("utau.renderer").ai_pitch(part.id, true)
     local notes = clip:notes()
+    notes[5] = nil
     notes[4].meta = { utau = { vb = { on = true, length = 90, period = 185, depth = 80 } } }
     clip:set_notes(notes)
   end)

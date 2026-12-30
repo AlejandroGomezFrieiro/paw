@@ -196,9 +196,14 @@ extension gives each its own:
   of the singer.
 - A word doesn't go across a rest that ends a phrase
   (`paw.opt.phrase_rest`): the syllables on each side are two words.
+- A `-` or a next syllable after a shorter rest goes on without a stop, so the
+  voice sings through that rest. A rest that ends a phrase is silent. A `-`
+  after it has no vowel to hold, so the note is silent and gets a mark. Write a
+  syllable on it.
 - An import from OpenUtau splits a word over its notes, so `twinkle` `+`
-  becomes `twin-` `kle`. It writes `+~`, and a `+` with no syllable left, as
-  `-`.
+  becomes `twin-` `kle`. A silent `e` at the end of a word in English or French
+  makes no syllable, so `love` `+` becomes `love` `-`. An import writes `+~`,
+  and a `+` with no syllable left, as `-`.
 
 ### Notes that can't be sung
 
@@ -211,7 +216,7 @@ part, the message waits for them. A note is marked in these cases:
 | --- | --- |
 | `lyric-language` | The phonemizer of the note can't read its lyric: Latin letters that aren't romaji, or hangul, for a Japanese phonemizer, and kana or hangul for an English one. Words in Latin letters are marked too when the words of the clip are in Spanish and the phonemizer reads English, or the other way round. paw tells the two languages apart by accents, `ñ`, common short words, Spanish word ends such as `-mos` and `-ción`, and letters such as `th` and `w`. Each word gives a language one point, and a word with an accent or `ñ` gives Spanish two. The words of a clip are in a language when it has two points or more and the other has none. paw then marks only the words that have a point of their own, so `fade` in a Spanish line gets no mark. The message names the command that gives the notes such a phonemizer, `:note.set po=DiffSingerSpanishPhonemizer` for example, and a message names each part once. The fix (`<Space>la`) gives the part a phonemizer of the same family that reads the lyric, when the engine has one. |
 | `phonemes` | The engine sang a phoneme that the voicebank doesn't have, or gave the note no phonemes, so it sings nothing. When the phonemizer refuses the lyric, the note is an error, and the message gives the reason, for example ``  `tide` is silent, the phonemizer refuses it (Unrecognized phoneme "tide")  ``. A render or an export that hears a refused note stops, and names its bar, its lyric and the reason. |
-| `vowel` | A vowel of the lyric that no phoneme sings, for a DiffSinger phonemizer of words. The message names the vowel and the phonemes that the note sings. Write the phonemes after the lyric in brackets, as in `no_ad[n o a d]`. |
+| `vowel` | A vowel of the lyric that no phoneme sings, for a DiffSinger phonemizer of Italian or Spanish. In other languages the letters don't tell which vowels sing (`little` has one in English), so they get no such mark. The message names the vowel and the phonemes that the note sings. Write the phonemes after the lyric in brackets, as in `no_ad[n o a d]`. |
 | `silent` | You made the phrase silent, with its `dyn` curve at the minimum or with the volume of its notes at 0. The mark is on the first note of the phrase, and it isn't a problem, so the Problems list leaves it out, the part is `ready`, and a render or an export doesn't stop. When a phrase comes as silence and neither of them is the cause, the engine sings it once more, and then it fails with the rule `render`. |
 | `phonemizer` | The note asks for a phonemizer of its own (`po`) that the engine doesn't have, so the note sings with the phonemizer of the part. The message names the phonemizer that the note asked for. |
 | `render` | The engine couldn't sing the phrase. The message names the part, the bar, the lyric, the alias and the reason. When the voicebank is at fault, it also names the line of `oto.ini` and the voicebank, for example `the alias "l ah" ends before it starts (cutoff before offset), oto.ini line 212 of Milk/B4`. When the whole phrase failed, the note is its first note. When many phrases of a part fail at once, one message gives their count and the first, and `]q` goes through them. A render or an export stops when such a phrase is in its time or its tail, and its message gives the same words for the first phrase that it hears. With `missing=skip`, it plays the part without the phrases that failed. A change of the lyric, or a fix of the line in the voicebank, sings the phrase again, and the mark goes when the phrase is sung. |
@@ -424,6 +429,9 @@ each side speaks.
   phonemizer other names, in order. A name past the last phoneme isn't sung,
   so to add a phoneme, write all of them after the lyric in brackets, as in
   `no[n o]`.
+- An export writes a note with `_`, and the other notes of its words, with their
+  phonemes and without the marks. `no_ad` becomes `noad[it/n it/o it/a it/d]`,
+  and an import reads it back in that form.
 - The extension has no expression graphs and no macro lanes for them.
 - paw cannot take a part back from OpenUtau over the DAW protocol of
   OpenUtau, so `:utau.openutau` writes the file and starts OpenUtau, and

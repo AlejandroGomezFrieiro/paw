@@ -477,6 +477,31 @@ test(
   end
 )
 
+--- Two notes of a beat with a rest between them, the lyric of the second, and
+--- the ticks that the engine gets for the first: a lyric that goes on fills
+--- a rest up to `paw.opt.phrase_rest`, and a longer one is silent.
+local RESTS = {
+  { 0, "-", 480 },
+  { 0.4, "-", 672 },
+  { 0.5, "-", 720 },
+  { 0.6, "-", 480 },
+  { 4, "-", 480 },
+  { 0.5, "mor", 720 },
+  { 4, "mor", 480 },
+}
+
+test("utau: a held vowel fills a short rest, and a rest that ends the phrase is silent", function()
+  local _, clip = lead_in_roll()
+  paw.opt.phrase_rest = 0.5
+  for _, row in ipairs(RESTS) do
+    clip:set_notes({
+      { pitch = 60, start = 0, length = 1, lyric = "a-" },
+      { pitch = 60, start = 1 + row[1], length = 1, lyric = row[2] },
+    })
+    eq(utau.snapshot().vparts[1].notes[1].dur, row[3], row[2] .. " after a rest of " .. row[1])
+  end
+end)
+
 test("utau: \\w with no note at the cursor takes the typed text, changes nothing and says why", function()
   local _, clip = lead_in_roll()
   paw.ui.views:get("pianoroll"):set(72, 0)
@@ -688,14 +713,20 @@ local VOWELS = {
   { "love is mi-", "en/l en/ah en/v | en/ih en/z | en/m en/ay", {} },
   { "no[n]_ad la la", "it/n it/d | it/l it/a | it/l it/a", {} },
   { "br mm la", "AP | it/m | it/l it/a", {} },
+  { "lit- tle la", "it/l it/i it/t it/l | | it/l it/a", { "2 e" } },
+  { "lit- tle la", "en/l en/ih en/t en/l | | en/l en/aa", {}, "English" },
+  { "mi_a- mor la_al", "it/m it/j it/a | it/m it/o it/r | it/l it/a it/l", {} },
+  { "cuo- re_è gli_oc", "it/k it/w it/o | it/r it/E | it/L it/O it/k", {} },
+  { "la_ha e- u-", "es/l es/a | es/e | es/w", {}, "Spanish" },
 }
 
 test("utau: a vowel of the lyric that no phoneme sings is a problem at its note", function()
   local part, clip = lead_in_roll()
   fake_engine()
   T.after(function() utau.phonemes[clip.id] = nil end)
-  utau.configure(part.id, { phonemizer = "OpenUtau.Core.DiffSinger.DiffSingerItalianPhonemizer" })
   for _, row in ipairs(VOWELS) do
+    local phonemizer = "OpenUtau.Core.DiffSinger.DiffSinger" .. (row[4] or "Italian") .. "Phonemizer"
+    utau.configure(part.id, { phonemizer = phonemizer })
     T.keys(":lyrics " .. row[1] .. "<CR>")
     T.settle()
     local notes, id = {}, 0
@@ -2381,12 +2412,45 @@ test("utau: an import writes the word of a + of OpenUtau syllable by syllable, a
     { "さ + R +~", "さ - R -" },
     { "read[r iy d] +", "read[r iy d] -" },
     { "+ la", "- la" },
+    { "love + time + home + la", "love - time - home - la" },
+    { "loved + times + tree +", "loved - times - tree -" },
+    { "little + wanted + houses +", "lit- tle wan- ted hou- ses" },
+    { "amore + +", "a- mo- re", "IT" },
+    { "the love el amor noche +", "the love el amor noche -" },
+    { "que noche + de amor", "que no- che de amor" },
   }) do
     local list = {}
     for lyric in row[1]:gsub("%[.-%]", function(s) return (s:gsub(" ", "~")) end):gmatch("%S+") do
       list[#list + 1] = lyric:find("[", 1, true) and lyric:gsub("~", " ") or lyric
     end
-    eq(table.concat(import.lyrics(list), " "), row[2], row[1])
+    eq(table.concat(import.lyrics(list, row[3]), " "), row[2], row[1])
+  end
+end)
+
+test("utau: an import splits a word by the language of its phonemizer", function()
+  load()
+  for name, want in pairs({ Italian = "a- mo- re", English = "a- more -" }) do
+    T.fresh()
+    local notes = {}
+    for i, lyric in ipairs({ "amore", "+", "+" }) do
+      notes[i] = { lyric = lyric, tone = 60, pos = i * 480 - 480, dur = 480 }
+    end
+    local ids = require("utau.import").add({
+      tracks = {
+        {
+          name = "Lead",
+          singer = "",
+          renderer = "",
+          phonemizer = "OpenUtau.Core.DiffSinger.DiffSinger" .. name .. "Phonemizer",
+          parts = { { name = "", pos = 0, dur = 1440, notes = notes } },
+        },
+      },
+    })
+    local got = {}
+    for i, note in ipairs(paw.part(ids[1]):clips()[1]:notes()) do
+      got[i] = note.lyric
+    end
+    eq(table.concat(got, " "), want, name)
   end
 end)
 
