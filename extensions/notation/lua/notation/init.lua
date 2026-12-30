@@ -12,6 +12,7 @@ local score = require("notation.score")
 local D = require("notation.doc")
 local L = require("notation.layout")
 local midi = require("notation.midi")
+local tempo = require("notation.tempo")
 
 local EPS = 1e-6
 
@@ -857,7 +858,11 @@ function view:write(fn)
   local sc = D.copy(before, true)
   local ok, result = pcall(fn, sc, clip)
   if not ok then error(result, 0) end
-  if result ~= false then view.store(clip, before, sc) end
+  if result ~= false then
+    local marks = tempo.marks(clip:get())
+    view.store(clip, before, sc)
+    tempo.follow(clip, marks)
+  end
   paw.ui.poke()
   return result
 end

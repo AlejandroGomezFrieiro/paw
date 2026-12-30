@@ -28,6 +28,7 @@ local model = require("notation.model")
 local D = require("notation.doc")
 local midi = require("notation.midi")
 local marks = require("notation.marks")
+local tempo = require("notation.tempo")
 local keymap, command = paw.keymap, paw.command
 
 local W = {}
@@ -293,52 +294,47 @@ function W.parse_tempo(text)
   return out
 end
 
+--- The tempo at a beat of the window, for a message.
+local function bpm_text(beat) return string.format("%g", util.round(paw.time.tempo_at(beat), 0.1)) end
+
+--- Write a tempo sign, or take it away. `notation.tempo` writes the tempo
+--- map that the signs of the score say (`view:write` follows them).
 function W.tempo(ctx)
   if not need_clip() then return end
   local clip = view:clip()
-  local c = clip:get()
+  local start = clip:get().start
   local text = words(ctx)
-  local a, b = span(ctx)
+  local a, b, ranged = span(ctx)
   if text == "off" then
+    tempo.yield(start + a, clip.id)
     view:write(function(sc) put_mark(sc, a, "tempo", false) end)
-    pcall(paw.tempo.remove, c.start + a)
-    return paw.notify("no tempo mark here")
+    return paw.notify("no tempo mark here: " .. bpm_text(start + a) .. " beats a minute")
   end
   local t, why = W.parse_tempo(text)
   if not t then return paw.notify(why, "warn") end
-  local song = c.start + a
-  view:write(function(sc) put_mark(sc, a, "tempo", { value = t.text, bpm = t.bpm, change = t.change }) end)
-  -- The mark plays: the song's tempo map follows it.
-  if t.bpm then
-    paw.tempo.set(song, t.bpm)
-    return paw.notify(t.text .. ": " .. util.round(t.bpm, 0.1) .. " beats a minute from here")
+  local ramps = tempo.RAMPS[t.change] ~= nil
+  view:write(function(sc)
+    local to = ramps and ranged and marks.ref(sc, b) or nil
+    put_mark(sc, a, "tempo", { value = t.text, bpm = t.bpm, change = t.change, to = to })
+  end)
+  local now = bpm_text(start + a)
+  if t.bpm then return paw.notify(t.text .. ": " .. now .. " beats a minute from here") end
+  if t.change == "a tempo" then return paw.notify("a tempo: " .. now .. " beats a minute") end
+  if not ramps then
+    return paw.notify(
+      t.text .. " has no tempo of its own: " .. now .. " beats a minute goes on (`" .. t.text .. " q=120` sets one)"
+    )
   end
-  local now = paw.tempo.at(song)
-  if t.change == "a tempo" then
-    -- Back to the last tempo a mark said, or to what held before the change.
-    local sc = view.score_of(c)
-    local f, origin = D.frame(sc), D.origin(sc)
-    local back, at = nil, -math.huge
-    for _, mk in ipairs(sc.marks) do
-      local mt = mk.kind == "tempo" and midi.at_of(sc, f, mk.from)
-      local beat = mt and (origin + mt) / D.Q
-      if beat and beat < a - EPS and beat > at then
-        if mk.bpm then
-          back, at = mk.bpm, beat
-        elseif mk.change and mk.change ~= "a tempo" then
-          back, at = paw.tempo.at(c.start + beat - EPS), beat
-        end
-      end
-    end
-    back = back or paw.tempo.at(c.start)
-    paw.tempo.set(song, back)
-    return paw.notify("a tempo: " .. util.round(back, 0.1) .. " beats a minute")
-  end
-  -- rit. and accel. ramp to a fifth slower or faster by the end of the stretch.
-  local to = t.change == "rit." and now * 0.8 or now * 1.2
-  paw.tempo.set(song, now, { ramp = true })
-  paw.tempo.set(c.start + b, to)
-  paw.notify(string.format("%s: %g to %g beats a minute", t.change, util.round(now, 0.1), util.round(to, 0.1)))
+  local last = tempo.ramp_end(start + a)
+  paw.notify(
+    string.format(
+      "%s: %s to %g beats a minute, up to %s",
+      t.change,
+      now,
+      util.round(last.bpm, 0.1),
+      paw.tempo.place_text(last.beat)
+    )
+  )
 end
 
 -- Metre ---------------------------------------------------------------------------------------
@@ -375,7 +371,7 @@ function W.meter(ctx)
   local clip = view:clip()
   local c = clip:get()
   local beat = c.start + first.start
-  paw.tempo.set_signature(paw.time.bar_of(beat + EPS), m.num, m.den)
+  paw.tempolane.signature_set(paw.time.bar_floor(beat + EPS), m.num, m.den)
   view.cache = nil
   view:write(function(sc)
     local sm, mi = measure(sc, first.start)
