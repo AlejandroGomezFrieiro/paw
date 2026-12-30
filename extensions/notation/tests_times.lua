@@ -1,0 +1,172 @@
+-- Tests of the marks of a clip through the edits of the clip: a cut, a
+-- join, a move of bars. Loaded by tests/suite.lua.
+local T = ...
+local test, eq, keys = T.test, T.eq, T.keys
+local paw = require("paw")
+local api = paw.api
+
+local BARS = 8
+
+--- A part with a clip of eight bars of quarter notes, open as notation, with
+--- the marks that `lines` write.
+local function song(lines)
+  T.fresh()
+  if not paw.ext.loaded.notation then paw.ext.load("extensions/notation") end
+  local view = require("notation")
+  local notes = {}
+  for beat = 0, BARS * 4 - 1 do
+    notes[#notes + 1] = T.note(60 + beat % 8, beat, 1)
+  end
+  local part = paw.add_part({ name = "Lead" })
+  local clip = part:add_clip({ start = 0, length = BARS * 4, name = "tune", notes = notes })
+  paw.opt.ripple = "off"
+  paw.flush()
+  paw.keymap.set_mode("n")
+  view:edit(clip)
+  for _, line in ipairs(lines) do
+    keys(line .. "<CR>")
+  end
+  paw.ui.focus("arrange")
+  api.undo_checkpoint()
+  return part, clip, view
+end
+
+local LINES = {
+  ":1notation.dyn p",
+  ":2,5notation.slur",
+  ":3notation.key D",
+  ":4,6notation.cresc",
+  ":7notation.dyn f",
+  ":7notation.text dolce",
+  ":8notation.bar ||",
+}
+
+--- What the full score prints for its first instrument: each mark, change
+--- of the key and barline by its bar.
+local function page()
+  local P = require("notation.parts")
+  local sc = P.scores(P.instruments())[1].score
+  local index, out, key = {}, {}, 0
+  for i, m in ipairs(sc.measures) do
+    index[m.id] = i
+    if m.key and m.key.fifths ~= key then
+      key = m.key.fifths
+      out[#out + 1] = { i, "key " .. key }
+    end
+    if m.barline then out[#out + 1] = { i, m.barline } end
+  end
+  for _, mk in ipairs(sc.marks) do
+    local to = mk.to and "-" .. index[mk.to.measure] or ""
+    out[#out + 1] = { index[mk.from.measure], (mk.value or mk.kind) .. to }
+  end
+  table.sort(out, function(a, b)
+    if a[1] ~= b[1] then return a[1] < b[1] end
+    return a[2] < b[2]
+  end)
+  for i, item in ipairs(out) do
+    out[i] = item[1] .. ":" .. item[2]
+  end
+  return table.concat(out, " ")
+end
+
+--- The levels that the page of a clip alone shows: "p@0 f@12".
+local function levels(clip)
+  local sc, out = require("notation").score_of(clip:get()), {}
+  for _, mk in ipairs(sc.marks) do
+    if mk.kind == "dynamic" then out[#out + 1] = mk.value .. "@" .. require("notation.midi").beat_of(sc, mk.from) end
+  end
+  return table.concat(out, " ")
+end
+
+local WHOLE = "1:p 2:slur-5 3:key 2 4:cresc-7 7:dolce 7:f 8:||"
+
+test("a clip that S cuts prints as before, with the level that holds in the right clip", function()
+  local part, clip, view = song(LINES)
+  local before = clip.meta.notation
+  eq(page(), WHOLE, "before")
+  for _, beat in ipairs({ 8, 16, 18 }) do
+    paw.cursor.set_beat(beat)
+    keys("S")
+    local bars = {}
+    for i, c in ipairs(part:clips()) do
+      bars[i] = #view.score_of(c:get()).measures
+    end
+    eq(bars, { math.ceil(beat / 4), BARS - math.floor(beat / 4) }, "the bars on the page of each clip")
+    eq(page(), WHOLE, "cut at beat " .. beat)
+    eq(levels(part:clips()[2]):match("^%S+"), beat == 18 and "p@-2" or "p@0", "the level in the right clip")
+    keys("0J")
+    eq(page(), WHOLE, "joined again")
+    eq(clip.meta.notation, before, "the marks of the start")
+  end
+end)
+
+test("a clip after a change of the meter has its signs in its own bars", function()
+  song({ ":timesig 3/4 at 3", unpack(LINES) })
+  paw.cursor.set_beat(17)
+  keys("S")
+  eq(page(), WHOLE, "cut at bar 6")
+end)
+
+test("a clip that starts inside a bar is on the page from that bar to the level at its end", function()
+  local part = song({ ":1notation.dyn p" })
+  local clip = part:add_clip({ start = 34, length = 6, notes = { T.note(60, 0, 2), T.note(62, 2, 4) } })
+  local function level(id, value, at) return { id = id, kind = "dynamic", value = value, at = at } end
+  api.clip_set(clip.id, "meta", { notation = { marks = { level("k1", "f", 0), level("k2", "pp", 6) } } })
+  paw.flush()
+  eq(page(), "1:p 9:f 11:pp", "the levels")
+end)
+
+test("an edit of the marks of a clip that was cut keeps what comes from the clip before", function()
+  for _, row in ipairs({
+    { ":5notation.text sotto", "1:p 2:slur-5 3:key 2 4:cresc-7 5:sotto 7:dolce 7:f 8:||" },
+    { ":5notation.dyn mf", "1:p 2:slur-5 3:key 2 4:cresc-7 5:mf 7:dolce 7:f 8:||" },
+    { ":7notation.dyn off", "1:p 2:slur-5 3:key 2 4:cresc-7 7:dolce 8:||" },
+    { ":5notation.key off", "1:p 2:slur-5 3:key 2 4:cresc-7 7:dolce 7:f 8:||" },
+  }) do
+    local part, _, view = song(LINES)
+    paw.cursor.set_beat(16)
+    keys("S")
+    view:edit(part:clips()[2])
+    keys(row[1] .. "<CR>")
+    eq(page(), row[2], row[1])
+    paw.ui.focus("arrange")
+    keys("0J")
+    eq(page(), row[2], row[1] .. ", and J")
+  end
+end)
+
+test("bars that move take the signs that hold in them", function()
+  local _, clip = song(LINES)
+  local before = clip.meta.notation
+  for _, row in ipairs({
+    { ":3,4m! 8<CR>", "1:p 2:slur-2 3:cresc-5 3:key 2 3:slur-3 5:dolce 5:f 6:p 6:slur-7 7:cresc-7 8:f 8:||" },
+    { ":7,8m! 5<CR>", "1:p 2:slur-4 3:key 2 4:cresc-4 5:dolce 5:f 6:|| 7:cresc-8 7:p 7:slur-7" },
+    { ":3,6d!<CR>", "1:p 2:slur-2 3:dolce 3:f 3:key 2 4:||" },
+  }) do
+    keys(row[1])
+    eq(page(), row[2], row[1])
+    keys("u")
+    eq(page(), WHOLE, row[1] .. " and u")
+    eq(clip.meta.notation, before, "the marks after u")
+  end
+end)
+
+test("a tempo mark in a clip that is cut writes the tempo once", function()
+  local part, _, view = song({ ":2notation.tempo Largo q=60", ":3,5notation.tempo rit.", ":6notation.tempo a tempo" })
+  local function tempo()
+    local out = {}
+    for _, p in ipairs(paw.tempolane.points()) do
+      out[#out + 1] = string.format("%g:%g%s", p.beat, p.bpm, p.ramp and "/" or "")
+    end
+    return table.concat(out, " ")
+  end
+  local before = tempo()
+  paw.cursor.set_beat(16)
+  keys("S")
+  view:edit(part:clips()[2])
+  keys(":8notation.tempo Presto q=180<CR>")
+  eq(tempo(), before .. " 28:180", "the marks before keep their tempo")
+  view:edit(part:clips()[1])
+  keys(":3notation.tempo off<CR>")
+  eq(tempo(), "0:120 4:60 20:60 28:180", "the rit. of both halves goes")
+end)

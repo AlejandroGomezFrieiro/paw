@@ -13,6 +13,7 @@ local D = require("notation.doc")
 local L = require("notation.layout")
 local midi = require("notation.midi")
 local tempo = require("notation.tempo")
+local times = require("notation.times")
 
 local EPS = 1e-6
 
@@ -221,11 +222,9 @@ function view.tempo_at(beat)
   return api.project_get("tempo")
 end
 
---- What the notation keeps with a clip: `{ settings, tuplets, marks }`.
-function view.own(c)
-  local meta = c and c.meta
-  return type(meta) == "table" and type(meta.notation) == "table" and meta.notation or {}
-end
+--- What the notation keeps with a clip, as its page shows it: `{ settings,
+--- tuplets, marks }` (`notation.times`).
+view.own = times.own
 
 --- The transcription's settings for a clip: the defaults under its own.
 function view.settings_of(c)

@@ -23,6 +23,8 @@ local util = paw.util
 local view = require("notation")
 local D = require("notation.doc")
 local L = require("notation.layout")
+local midi = require("notation.midi")
+local times = require("notation.times")
 
 local floor, abs = math.floor, math.abs
 local EPS = 1e-6
@@ -390,57 +392,110 @@ local function own_ids(m, prefix)
   end
 end
 
+--- The level that a dynamic says from then on: an fp says p.
+local function level_of(mk)
+  local moment = midi.MOMENTS[mk.value]
+  return moment and moment.after or midi.DYNAMICS[mk.value] and mk.value or nil
+end
+
+--- The level that holds on a staff before measure `mi`, of `marks` in
+--- measures with the places `index`.
+local function level_before(marks, index, mi, staff)
+  local level, last = nil, -1
+  for _, mk in ipairs(marks) do
+    local at = mk.kind == "dynamic" and mk.staff == staff and mk.from and index[mk.from.measure]
+    local place = at and at < mi and level_of(mk) and at * D.W * 64 + D.ticks(mk.from.at or { 0, 1 })
+    if place and place >= last then
+      level, last = level_of(mk), place
+    end
+  end
+  return level
+end
+
 --- One score of a part's clips, each aligned on the timeline (their
 --- `notation.files` parts): each measure from the clip that plays then (the
---- one starting latest, where clips overlap), with its marks; a measure no
---- clip plays is a bar of rest. `owners[mi]` is the clip of measure mi.
+--- one starting latest, where clips overlap, or the first one that starts in
+--- the measure), with its marks; a measure no clip plays is a bar of rest. `owners[mi]` is the clip of measure mi. What
+--- a cut left in two clips, a slur or a level that holds, is there once.
 local function compose(group, first)
   local base = group[1]
   local owners = {}
   local f = D.frame(base.score)
   for mi in ipairs(base.score.measures) do
-    local at = first + (D.origin(base.score) + f.starts[mi]) / D.Q
+    local at = first + f.starts[mi] / D.Q
+    local finish, later = at + f.lengths[mi] / D.Q, nil
     for k, p in ipairs(group) do
       local c = p.clip:get()
       if at >= c.start - EPS and at < c.start + c.length - EPS then owners[mi] = k end
+      if c.start > at and c.start < finish - EPS then later = later or k end
     end
+    owners[mi] = owners[mi] or later
   end
   if #group > 1 then
     local sc = base.score
-    local taken, marks, index = {}, {}, {}
+    local marks, index, places = {}, {}, {}
+    for k, p in ipairs(group) do
+      places[k] = {}
+      for mi, m in ipairs(p.score.measures) do
+        places[k][m.id] = mi
+      end
+    end
     for mi, m in ipairs(sc.measures) do
       index[m.id] = mi
-    end
-    for _, mk in ipairs(sc.marks or {}) do
-      local mi = mk.from and index[mk.from.measure]
-      if not mi or (owners[mi] or 1) == 1 then marks[#marks + 1] = mk end
     end
     for mi, k in pairs(owners) do
       if k > 1 then
         local src = group[k].score
         local m = D.copy(src.measures[mi])
-        local old = m.id
         own_ids(m, "c" .. k .. ".")
         sc.measures[mi] = m
-        taken[old .. "@" .. k] = m.id
+        index[m.id] = mi
       end
     end
-    -- The marks of the measures taken, pointing at them under their new ids.
-    for k = 2, #group do
-      for _, mk in ipairs(group[k].score.marks or {}) do
-        local from = mk.from and taken[tostring(mk.from.measure) .. "@" .. k]
-        if from then
-          local copy = D.copy(mk)
-          copy.id = "c" .. k .. "." .. tostring(mk.id)
-          copy.from.measure = from
-          if copy.from.event then copy.from.event = "c" .. k .. "." .. copy.from.event end
-          if copy.to and copy.to.measure then
-            copy.to.measure = taken[tostring(copy.to.measure) .. "@" .. k] or copy.to.measure
-            if copy.to.event then copy.to.event = "c" .. k .. "." .. copy.to.event end
-          end
+    -- A place in the score of clip `k`, in this one: the measures taken and
+    -- their events have new ids. Also whether its measure is the clip's, or
+    -- of no clip: a level can stand at the end of the last bar.
+    local function placed(ref, k)
+      local mi = places[k][ref.measure]
+      if not mi then return ref, true end
+      local mine = (owners[mi] or k) == k
+      if mine and k == 1 then return ref, true end
+      local out = { measure = sc.measures[mi].id, at = ref.at }
+      if owners[mi] == k and ref.event then out.event = "c" .. k .. "." .. ref.event end
+      return out, mine
+    end
+    -- The spans of the clip before by their ids, and the beat of the song
+    -- where each starts: a cut leaves a piece of one in both clips.
+    local before = {}
+    for k, p in ipairs(group) do
+      local start, mine = p.clip:get().start, {}
+      for _, mk in ipairs(p.score.marks or {}) do
+        local from, owned = nil, false
+        if mk.from then
+          from, owned = placed(mk.from, k)
+        end
+        local to = mk.to and placed(mk.to, k)
+        local at = to and start + (mk.past or midi.beat_of(p.score, mk.from) or 0)
+        local first = mk.past and to and before[mk.id]
+        if first and first.mark.kind == mk.kind and first.mark.value == mk.value and math.abs(first.at - at) < 1e-3 then
+          first.mark.to = to
+          mine[mk.id] = first
+        elseif
+          owned
+          and not (
+            mk.past
+            and mk.kind == "dynamic"
+            and level_before(marks, index, index[from.measure], mk.staff) == level_of(mk)
+          )
+        then
+          local copy = k == 1 and mk or D.copy(mk)
+          copy.id = k == 1 and mk.id or "c" .. k .. "." .. tostring(mk.id)
+          copy.from, copy.to = from, to
           marks[#marks + 1] = copy
+          if to then mine[mk.id] = { mark = copy, at = at } end
         end
       end
+      before = mine
     end
     sc.marks = marks
     sc._frame = nil
@@ -1155,7 +1210,7 @@ function P.view_layout(v)
     for _, c in ipairs(t:clips()) do
       local g = c:get()
       finish = math.max(finish, g.start + g.length)
-      stamp[#stamp + 1] = table.concat({ g.id, tostring(g.stamp), g.start, g.length, serial(view.own(g)) }, "/")
+      stamp[#stamp + 1] = table.concat({ g.id, tostring(g.stamp), g.start, g.length, serial(times.kept(g)) }, "/")
     end
   end
   stamp[#stamp + 1] = serial(p.meta) .. tostring(p.tempo) .. tostring((view.key()))
