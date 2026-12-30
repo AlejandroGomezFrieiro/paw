@@ -3,9 +3,10 @@ id: TASK-1048
 title: >-
   Notation: the engraved page has no collision, and lyrics, tremolo and text
   look as in print
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-30T14:35:00Z'
+updated_date: '2026-12-30T15:00:00Z'
 labels:
   - agent:builder
   - extensions
@@ -41,3 +42,9 @@ From the copyist's review (2026-12-30), beside MuseScore Studio 4.7. Severe: a t
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+From the opera scene (2026-12-30): when a system is taller than the page, the PDF cuts off the lowest staves with no message (18 parts: no cellos, no basses). Never cut a staff: a smaller staff for that system or page, and a message. The harp is cut between the hands note by note. A melisma prints a line of underscores, one under each note, and must be one extender line. Stage directions are bold and must be italic.
+<!-- SECTION:NOTES:END -->
