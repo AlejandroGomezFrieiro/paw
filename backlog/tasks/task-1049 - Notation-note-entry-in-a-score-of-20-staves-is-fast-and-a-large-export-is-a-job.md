@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30T14:35:00Z'
-updated_date: '2026-12-30T15:10:00Z'
+updated_date: '2026-12-30T18:37:00Z'
 labels:
   - agent:builder
   - extensions
@@ -48,4 +48,16 @@ From the copyist's review (2026-12-30), debug build, load 7 to 18: a note in ins
 From the opera scene (2026-12-30): :25,44 s1,s19 notation.transpose -2 was stopped after 2 s with 47 of 368 notes moved, while the arrange view moves the same notes in 69 ms. A command that is stopped must change nothing. A dynamic on six staves takes 2 s.
 
 Cause, measured by the design (2026-12-30): the view keeps 8 derived scores (derived_count > 8 in notation's init.lua), so a score of more staves makes all of them again at each key. One key in 20 staves of 200 bars is 20,402 M instructions, and 3,389 M with 64 kept. Keep one for each staff on the screen, and engrave only the pages that show. Memory: 20 staves of 200 bars, engraved, use 564 MiB of the 1 GiB of the Lua heap.
+
+From a review (2026-12-30): a key change in the opera score (18 parts) takes 421 ms after the shared signs are redrawn on each staff, one run.
+
+Measured 2026-12-30 in the opera score (18 clips, busy machine): a key change 484 to 1177 ms, a barline 457 to 1299 ms, u about 240 ms, now that the shared signs go into each clip. The limit is 100 ms.
+
+TASK-1047 (a5aa360d6c2571) made a key change about 10 times cheaper. Left: P.score_layout lays out all bars of all staves again for one changed bar (its report, part After the review).
+
+Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
+
+TASK-1047 at a5aa360d6c2571 in the opera score (busy machine, compare the columns only): a key change 394 to 1048 ms, main 167 to 450; a barline 127 to 1340, main 110 to 336. Still over 100 ms. Also: I=8 with a quintuplet or septuplet moves the later music by 4 beats and not 2.
+
+No test proves that a rest of a freeze is told one time over two changes (TASK-1051, 2026-12-30).
 <!-- SECTION:NOTES:END -->

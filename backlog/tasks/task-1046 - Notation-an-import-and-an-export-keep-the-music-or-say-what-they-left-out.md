@@ -1,10 +1,10 @@
 ---
 id: TASK-1046
 title: 'Notation: an import and an export keep the music, or say what they left out'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-30T14:35:00Z'
-updated_date: '2026-12-30T14:36:00Z'
+updated_date: '2026-12-30T20:25:00Z'
 labels:
   - agent:builder
   - extensions
@@ -42,3 +42,11 @@ From the copyist's review (2026-12-30). (1) A transposing part first in a MusicX
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Built; in review.
+
+On main in merge 87cf473ed69036 (2026-12-30), set Done by tools/board-sync.sh.
+<!-- SECTION:NOTES:END -->
