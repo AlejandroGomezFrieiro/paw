@@ -449,18 +449,6 @@ test("sections: a delete counts the length of the section in bars of its own met
   )
 end)
 
-test("sections: a move counts the clips whose data of extensions does not go with the pieces cut from them", function()
-  bridge_song()
-  local long = paw.add_part({ name = "Score" }):add_clip({ start = 0, length = 60 })
-  api.clip_set(long.id, "meta", { score = { marks = 1 } })
-  keys(":section.move Bridge before=Breakdown<CR>")
-  eq(
-    paw.ui.message.text:match("What extensions store.*"),
-    "What extensions store on 1 clip, such as the marks of a score, did not go to the pieces cut from it",
-    paw.ui.message.text
-  )
-end)
-
 test("sections: a region that crosses an edge of a move stops it with a message that names the region", function()
   local S, a = bridge_song()
   paw.regions.add(40, 8, "Build")

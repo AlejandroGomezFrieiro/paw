@@ -32,6 +32,7 @@ use paw_types::tempo::EPS;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
+use super::meta_times::MetaTimes;
 use super::sections::Sections;
 use super::{Clip, ClipContent, Control, Id, Lane, Markings, Note, Notes, Project, SigChange, TempoChange, Part};
 
@@ -172,7 +173,8 @@ impl Route {
 /// the id `id`. None when nothing of it is inside the window, or when it is
 /// cut at its start and cannot be: a looped clip, an audio clip, a custom
 /// clip's sound. A nest clip cut at its start starts later in its nest.
-pub fn placed_clip(clip: &Clip, zero: f64, from: f64, to: f64, id: Id) -> Option<Clip> {
+/// `times` cuts what the `meta` of the clip says at a time.
+pub fn placed_clip(clip: &Clip, zero: f64, (from, to): (f64, f64), id: Id, times: &MetaTimes) -> Option<Clip> {
     let start = zero + clip.start;
     let end = (start + clip.length).min(to);
     let first = start.max(from);
@@ -186,6 +188,9 @@ pub fn placed_clip(clip: &Clip, zero: f64, from: f64, to: f64, id: Id) -> Option
         ..clip.clone()
     };
     let cut = first - start;
+    if !clip.looped {
+        copy.meta.extend(times.piece(&clip.meta, (cut, end - start), clip.length));
+    }
     if cut > EPS {
         if clip.looped {
             return None;

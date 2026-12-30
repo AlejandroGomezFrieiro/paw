@@ -120,9 +120,6 @@ local function song_in_time()
   paw.harmony.set_key("C major", 12)
   paw.marks.add(9, { name = "riff" })
   paw.regions.add(8, 4, "Bridge")
-  for _, clip in ipairs({ parts[1]:clips()[2], parts[2]:clips()[1] }) do
-    api.clip_set(clip.id, "meta", { score = { marks = 1 } })
-  end
   paw.flush()
   api.undo_checkpoint()
   return parts
@@ -139,39 +136,32 @@ local function in_time(parts)
   return table.concat(out, " | ")
 end
 
---- Each row: the keys, the song after them and the message. `left` is true
---- when the clip of B is cut, which the end of the message says.
-local LEFT = ". What extensions store on 1 clip, such as the marks of a score, did not go to the pieces cut from it"
+--- Each row: the keys, the song after them and the message.
 local BANG = {
   {
     ":3,4m! 6<CR>",
     "a@0+8 b@12+4 | long@0+8 long@8+4 long@12+4 | 0:0 12:0 12:-9 16:-9 16:0 | mark riff@13 region Bridge@12+4 tempo 60@12 tempo 120@16 sig 2/4@12 sig 4/4@16 | C major@0 A minor@12 C major@16",
     "moved bars 3–4, now bars 4–5: 2 clips on 2 parts, 1 mark and 1 region, with 60 bpm, 2/4 and A minor",
-    left = true,
   },
   {
     "8lv2j3l:m! 6<CR>",
     "a@0+8 b@12+4 | long@0+8 long@8+4 long@12+4 | 0:0 12:0 12:-9 16:-9 16:0 | mark riff@13 region Bridge@12+4 tempo 60@12 tempo 120@16 sig 2/4@12 sig 4/4@16 | C major@0 A minor@12 C major@16",
     "moved bars 3–4 on 3 parts, now bars 4–5: 2 clips on 2 parts, 1 mark and 1 region, with 60 bpm, 2/4 and A minor",
-    left = true,
   },
   {
     ":3,4m! 2<CR>",
     "a@0+4 b@4+4 a@8+4 | long@0+4 long@4+4 long@8+4 long@12+4 | 0:0 4:0 4:-9 8:-9 8:0 | mark riff@5 region Bridge@4+4 tempo 60@4 tempo 120@8 sig 2/4@4 sig 4/4@8 | C major@0 A minor@4 C major@8",
     "moved bars 3–4, now bars 2–3: 2 clips on 2 parts, 1 mark and 1 region, with 60 bpm, 2/4 and A minor",
-    left = true,
   },
   {
     ":3,4co! 6<CR>",
     "a@0+8 b@8+4 b@16+4 | long@0+16 long@16+4 | 0:0 8:0 8:-9 12:-9 12:0 16:0 16:-9 20:-9 20:0 | mark riff@9 mark riff@17 region Bridge@8+4 region Bridge@16+4 tempo 60@8 tempo 120@12 tempo 60@16 tempo 120@20 sig 2/4@8 sig 4/4@12 sig 2/4@16 sig 4/4@20 | C major@0 A minor@8 C major@12 A minor@16 C major@20",
     "copied bars 3–4, now bars 6–7: 2 clips on 2 parts, 1 mark and 1 region, with 60 bpm, 2/4 and A minor",
-    left = true,
   },
   {
     ":3,4d!<CR>",
     "a@0+8 | long@0+8 long@8+4 | 0:0 8:-9 8:0 | tempo 120@8 sig 4/4@8 | C major@0 C major@8",
     "took out bars 3–4",
-    left = true,
   },
   {
     ":t1 3,4m! 6<CR>",
@@ -182,7 +172,6 @@ local BANG = {
     ":t* 3,4m! 2<CR>",
     "a@0+4 b@4+4 a@8+4 | long@0+4 long@4+4 long@8+4 long@12+4 | 0:0 4:0 4:-9 8:-9 8:0 | mark riff@9 region Bridge@8+4 tempo 60@8 tempo 120@12 sig 2/4@8 sig 4/4@12 | C major@0 A minor@8 C major@12",
     "moved bars 3–4 on 3 parts, now bar 2: 2 clips on 2 parts. The tempo, meter, key, marks and regions do not move",
-    left = true,
   },
   {
     ":t1 3,4co! 6<CR>",
@@ -193,7 +182,6 @@ local BANG = {
     ":t1 3,4co! 2<CR>",
     "a@0+4 b@4+4 a@8+4 b@12+4 | long@0+4 long@8+12 | 0:0 4:0 4:-9 8:-9 8:0 12:0 12:-9 16:-9 16:0 | mark riff@13 region Bridge@12+4 tempo 60@12 tempo 120@16 sig 2/4@12 sig 4/4@16 | C major@0 A minor@12 C major@16",
     "copied bars 3–4 on A, now bar 2: 1 clip on 1 part. The rest of the song made room",
-    left = true,
     ripple = "all",
   },
   {
@@ -201,13 +189,11 @@ local BANG = {
     "a@0+8 | long@0+8 long@8+4 | 0:0 8:-9 8:0 | tempo 120@8 sig 4/4@8 | C major@0 C major@8",
     "took out bars 3–4 on A",
     ripple = "all",
-    left = true,
   },
   {
     ":t* 3,4d!<CR>",
     "a@0+8 | long@0+8 long@8+4 | 0:0 8:-9 8:0 | mark riff@9 region Bridge@8+4 tempo 60@8 tempo 120@12 sig 2/4@8 sig 4/4@12 | C major@0 A minor@8 C major@12",
     "took out bars 3–4 on 3 parts. The tempo, meter, key, marks and regions do not move",
-    left = true,
   },
 }
 
@@ -219,7 +205,7 @@ for _, row in ipairs(BANG) do
     local before = in_time(parts)
     keys(row[1])
     eq(in_time(parts), row[2], "the song")
-    eq(paw.ui.message.text, row[3] .. (row.left and LEFT or ""), "the message")
+    eq(paw.ui.message.text, row[3], "the message")
     keys("u")
     eq(in_time(parts), before, "one u puts it all back")
   end)

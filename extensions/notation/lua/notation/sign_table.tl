@@ -520,6 +520,17 @@ function S.candidates(place: Place, families?: {string: boolean}): function(stri
   end
 end
 
+--- The dynamics that hold until the next one, in the order of the table.
+function S.holding(): {string}
+  local out: {string} = {}
+  for _, sign in ipairs(rows().list) do
+    if sign.plays.level or sign.plays.after then
+      out[#out + 1] = sign.name
+    end
+  end
+  return out
+end
+
 --- The signs of a ladder, the lowest first.
 function S.ladder(name: string): {Sign}
   return rows().ladder[name] or {}

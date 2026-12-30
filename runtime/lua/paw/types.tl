@@ -147,6 +147,9 @@ local record types is base.Types, schema.Types
     --- A producer kind with one input and one output that turns one type
     --- of a stream into another.
     converts: boolean
+    --- Where the data of a `meta` key holds beats of its clip, by the path
+    --- of each list.
+    times: {string: types.ListTimes}
   end
 
   --- A port of a producer kind, as the kernel keeps it: the base kind of

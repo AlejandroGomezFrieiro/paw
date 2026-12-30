@@ -130,6 +130,9 @@ impl Project {
         self.parts.push(Arc::new(mix));
         self.racks.extend(std::mem::take(&mut sub.racks));
         self.linked_notes.extend(std::mem::take(&mut sub.linked_notes));
+        let mut times = std::mem::take(&mut sub.meta_times);
+        times.learn(&self.meta_times);
+        self.meta_times = times;
         for (inner, n) in sub.nests {
             let n = Nest { source: Some(source.to_path_buf()), origin: None, ..(*n).clone() };
             self.nests.insert(inner, Arc::new(n));

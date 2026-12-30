@@ -41,7 +41,6 @@ local record A
   ripple: function(part: integer, from: number, by: number)
   ripple_mode: function(): types.RippleMode
   ripple_timeline: function(parts: {integer}, from: number, by: number, mode?: types.RippleMode): boolean
-  left_words: function(parts: {integer}, edges: {number}): string
   clips: function(region: Region, only?: {integer: boolean}): {types.Clip}
   yank: function(region: Region, only?: {integer: boolean}): Yanked
   delete: function(region: Region, only?: {integer: boolean}): Yanked
