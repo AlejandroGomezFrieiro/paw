@@ -209,8 +209,17 @@ pub(crate) fn freeze_clip(id: Id, file: PathBuf, spot: Spot, made: Provenance) -
 
 /// The parts whose outputs lead, one after another, into `id`.
 fn feeders(project: &Project, id: Id) -> HashSet<Id> {
+    feeders_by(project, &outputs(project), id)
+}
+
+/// The output of each part, made one time for the feeders of many parts.
+fn outputs(project: &Project) -> HashMap<Id, Option<Id>> {
     let routes = Routes::of(project);
-    let output: HashMap<Id, Option<Id>> = project.parts.iter().map(|t| (t.id(), project.output_with(&routes, t.id()))).collect();
+    project.parts.iter().map(|t| (t.id(), project.output_with(&routes, t.id()))).collect()
+}
+
+/// [`feeders`] with the [`outputs`] of the project.
+fn feeders_by(project: &Project, output: &HashMap<Id, Option<Id>>, id: Id) -> HashSet<Id> {
     let mut out = HashSet::new();
     for t in &project.parts {
         let mut at = output.get(&t.id()).copied().flatten();
@@ -280,10 +289,11 @@ fn played_by(project: &Project, standings: &HashMap<Id, Standing>, extra: &HashM
     if frozen.is_empty() {
         return out;
     }
+    let output = outputs(project);
     for (&id, file) in &frozen {
         out.entry(id)
             .or_insert_with(|| Played::Frozen(file.clone()));
-        for fed in feeders(project, id) {
+        for fed in feeders_by(project, &output, id) {
             out.insert(fed, Played::Held);
         }
     }
