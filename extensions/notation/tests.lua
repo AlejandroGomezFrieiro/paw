@@ -20,6 +20,25 @@ test("notation: notes are written as values, ties, rests, chords and accidentals
   local cases = {
     { { N(60, 0, 1.5), N(62, 1.5, 0.5), N(64, 2, 2) }, nil, "q. C4 e D4 h E4", "dotted quarter, eighth, half" },
     {
+      { N(60, 0, 1.75), N(62, 1.75, 0.25), N(64, 2, 2) },
+      nil,
+      "q.. C4 s D4 h E4",
+      "double dotted quarter, 16th, half",
+    },
+    { { N(60, 0, 3.5), N(62, 3.5, 0.5) }, nil, "h.. C4 e D4", "double dotted half" },
+    {
+      { N(60, 0, 1), N(62, 1, 1.75), N(64, 2.75, 1.25) },
+      nil,
+      "q C4 q~ D4 e. D4 s~ E4 q E4",
+      "no double dot hides the middle of a 4/4 bar",
+    },
+    {
+      { N(60, 0, 1.75), N(62, 1.75, 1.25) },
+      { length = 3, num = 6, den = 8 },
+      "q.~ C4 s C4 s~ D4 q D4",
+      "nor the second beat of 6/8",
+    },
+    {
       { N(67, 3, 2), N(65, 5, 3) },
       { length = 8 },
       "hr qr q~ G4 | q G4 q~ F4 h F4",
@@ -487,7 +506,7 @@ local function song(notes, length)
   paw.flush()
   paw.keymap.set_mode("n")
   view:edit(clip)
-  view.value, view.dot = 1, false
+  view.value, view.dots = 1, 0
   return view, clip, part
 end
 
@@ -553,6 +572,26 @@ for _, case in ipairs({
   { "=8cd<Esc>", "C4@0+0.5 D4@0.5+0.5", "=8: the value of the next notes" },
   { "=8c<Esc>i=2d<Esc>", "C4@0+0.5 D4@0.5+2", "the value stays over a new insert, and = changes only the next notes" },
   { "=4.c<Esc>", "C4@0+1.5", "a dot after the number" },
+  { "=4..c=16d<Esc>", "C4@0+1.75 D4@1.75+0.25", "two dots" },
+  {
+    "t=8cde=4c<Esc>",
+    "C4@0+0.333333 D4@0.333333+0.333333 E4@0.666667+0.333333 C4@1+0.666667",
+    "t goes on through each value",
+  },
+  { "t=8cdet=4c<Esc>", "C4@0+0.333333 D4@0.333333+0.333333 E4@0.666667+0.333333 C4@1+1", "and ends with t" },
+  {
+    "=8tcde=4c<Esc>",
+    "C4@0+0.333333 D4@0.333333+0.333333 E4@0.666667+0.333333 C4@1+1",
+    "the t of =8t is for that value",
+  },
+  {
+    "t=8cdt=4e<Esc>",
+    "C4@0+0.333333 D4@0.333333+0.333333 E4@0.666667+0.333333",
+    "a tuplet that is begun is filled first",
+  },
+  { "t=8crd<Esc>", "C4@0+0.333333 D4@0.666667+0.333333", "a rest in a tuplet leaves its notes" },
+  { "t=8cd~c<Esc>", "C4@0+0.333333 D4@0.333333+0.666667 C4@1+0.333333", "~ holds a note on in its tuplet" },
+  { "t=4ct<Esc>0i=8d<Esc>", "D4@0+0.333333", "a short plain value at the start of a tuplet goes in it" },
   { "=84d<Esc>", "D4@0+0.5 D4@0.5+0.5 D4@1+0.5 D4@1.5+0.5", "the digits after a value are the count of the next key" },
   { "3e<Esc>", "E4@0+1 E4@1+1 E4@2+1", "a count before a letter enters that many" },
   { "c2.<Esc>", "C4@0+1 C4@1+1 C4@2+1", ". enters the last chord again, as many as the count" },

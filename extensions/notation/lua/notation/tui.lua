@@ -145,6 +145,52 @@ room_for_changes = function(layout)
   end
 end
 
+--- How wide the widest verse under an event is, 0 with none.
+local function lyric_width(ev)
+  local wide = ev.lyric and api.str_width(ev.lyric) or 0
+  for _, text in ipairs(ev.source and ev.source.lyrics or {}) do
+    wide = math.max(wide, api.str_width(text))
+  end
+  return wide
+end
+
+--- Room for the syllables: each verse of a voice clear of the next syllable
+--- and of the barline.
+local function room_for_lyrics(layout)
+  for _, m in ipairs(layout.measures) do
+    local words
+    for _, evs in ipairs(m.staves) do
+      for _, ev in ipairs(evs) do
+        local wide = lyric_width(ev)
+        if wide > 0 then
+          words = words or {}
+          words[#words + 1] = { ev = ev, wide = wide }
+        end
+      end
+    end
+    if words then
+      table.sort(words, function(a, b) return a.ev.start < b.ev.start end)
+      local slots, reach, extra = m.slots, {}, 0
+      local k = 1
+      for _, slot in ipairs(slots) do
+        slot.x = slot.x + extra
+        while words[k] and words[k].ev.start < slot.t + EPS do
+          local staff, x = words[k].ev.staff or 1, floor(slot.x + 0.5)
+          local short = math.max(0, (reach[staff] or 0) - x)
+          extra, slot.x = extra + short, slot.x + short
+          reach[staff] = math.max(reach[staff] or 0, x + short + words[k].wide + 1)
+          k = k + 1
+        end
+      end
+      m.width = m.width + extra
+      for _, x in pairs(reach) do
+        local short = math.max(0, x - m.width)
+        slots[#slots].x, m.width = slots[#slots].x + short, m.width + short
+      end
+    end
+  end
+end
+
 local ORN = { trill = "tr", mordent = "∿", prall = "∿", turn = "∾", turn_inverted = "∾", tremolo = "≡" }
 local ORN_ASCII = { trill = "tr", mordent = "~", prall = "~", turn = "S", turn_inverted = "S", tremolo = "///" }
 
@@ -240,20 +286,16 @@ draw_directions = function(buf, layout, m, inside, o)
     for _, ev in ipairs(m.staves[s] or {}) do
       local src = ev.source
       if ev.kind == "note" and src then
-        local art = src.art or {}
         local top = ev.notes[#ev.notes].pos
         local above = math.max(top + 2 * R.step, (ev.stem or 0) > 0 and top + 6 * R.step or 10)
-        local fermata = art.fermata or art.fermata_long or art.fermata_short
         if src.orn then
           buf:text(o.xt(ev.start), R.above(above), (ascii and ORN_ASCII or ORN)[src.orn] or src.orn, ink)
           above = above + 2
         end
-        if fermata then buf:text(o.xt(ev.start), R.above(above), ascii and "U" or "⌒", ink) end
-        if s == 1 then
-          for verse, text in ipairs(src.lyrics or {}) do
-            local y = o.band(1) + o.staff_rows - (#layout.staves == 2 and 1 or 2) + verse
-            if text ~= "" and y <= o.bottom then buf:text(o.xt(ev.start), y, text, "Normal") end
-          end
+        if ev.fermata then buf:text(o.xt(ev.start), R.above(above), ascii and "U" or "⌒", ink) end
+        for verse, text in ipairs(src.lyrics or {}) do
+          local y = o.lyric_row(s) + verse
+          if text ~= "" and y <= o.bottom then buf:text(o.xt(ev.start), y, text, "Normal") end
         end
       end
     end
@@ -284,6 +326,7 @@ function view:render(buf, ctx)
   local F = self:frame()
   local layout = F.layout
   model.space(layout, { lead = 2, acc = 1, grace = 2, tail = 1, unit = unit })
+  room_for_lyrics(layout)
   room_for_changes(layout)
   self.caret_cell = nil
   local fifths, stored = view.key()
@@ -337,7 +380,7 @@ function view:render(buf, ctx)
   -- In a transposed part, the name as written.
   local wf = fifths + F.dfifths
   local here = written and model.name(written) or model.name(model.spell(model.key_pitch(self.step + F.dstep, wf), wf))
-  local value = (model.NAMES[self.value] or "?") .. (self.dot and " dotted" or "")
+  local value = self:value_name()
   local clip = self:clip()
   local keyname = view.key_name(fifths, stored, clip and clip.start)
   local extra = (
@@ -484,6 +527,9 @@ function view:render(buf, ctx)
     for s in ipairs(layout.staves) do
       rows[s] = cells.rows(band(s) + margin + lines - 1, dense)
     end
+    --- The first verse's row under a staff: over the dynamics, but for the two
+    --- staves of a piano, which have no row for both.
+    local function lyric_row(s) return band(s) + staff_rows - (staves == 2 and 1 or 2) end
     local function row_of(s, pos) return rows[s].above(pos) end
     geometry.systems[si] = { top = top, measures = sys.measures, row_of = row_of, rows = rows, width = sys.width }
     local y0, y1 = row_of(1, 8), row_of(staves, 0)
@@ -797,9 +843,7 @@ function view:render(buf, ctx)
                 end
               end
             end
-            if ev.lyric and s == 1 then
-              buf:text(ex, band(1) + staff_rows - (staves == 2 and 1 or 2), ev.lyric, "Normal")
-            end
+            if ev.lyric then buf:text(ex, lyric_row(s), ev.lyric, "Normal") end
             -- The stem, at the heads' right side going up and their left
             -- going down, from the head furthest along it to its tip.
             if ev.stem then
@@ -879,19 +923,19 @@ function view:render(buf, ctx)
             end
           end
         end
-        -- Tuplets: the number over (or under) its notes.
         local tuplets = {}
         for _, ev in ipairs(evs) do
           if ev.tuplet then
             local tp = tuplets[ev.tuplet] or { events = {}, up = 0 }
             tp.events[#tp.events + 1] = ev
             if ev.kind == "note" then tp.up = tp.up + ((ev.stem or 1) > 0 and 1 or -1) end
+            tp.sung = tp.sung or lyric_width(ev) > 0
             tuplets[ev.tuplet] = tp
           end
         end
         for span, tp in pairs(tuplets) do
           local x0, x1 = xt(tp.events[1].start), xt(tp.events[#tp.events].start)
-          local up = tp.up >= 0
+          local up = tp.sung or tp.up >= 0
           local edge_pos = up and 10 or -2
           for _, ev in ipairs(tp.events) do
             for _, n in ipairs(ev.notes or {}) do
@@ -975,7 +1019,10 @@ function view:render(buf, ctx)
       end
       for st in ipairs(layout.staves) do
         local R = rows[st]
-        for _, at in ipairs({ m.repeat_start and { mx, 1 } or nil, m.repeat_end and { bx, -1 } or nil }) do
+        local signs = {}
+        if m.repeat_start then signs[1] = { mx, 1 } end
+        if m.repeat_end then signs[#signs + 1] = { bx, -1 } end
+        for _, at in ipairs(signs) do
           for y = R.above(8), R.above(0) do
             buf:text(at[1], y, G.repeat_bar, bar_style)
           end
@@ -996,6 +1043,7 @@ function view:render(buf, ctx)
         band = band,
         staff_rows = staff_rows,
         margin = margin,
+        lyric_row = lyric_row,
         G = G,
         note_style = note_style,
         colour = colour,
@@ -1072,11 +1120,8 @@ end
 function view:snap(m, rel, fine)
   local grid = self:layout().grid
   if fine then return util.clamp(floor(rel / grid + 0.5) * grid, 0, m.length - grid) end
-  return model.snap(
-    m.meter,
-    rel,
-    self.value * (self:entry_tuplet() and self:entry_tuplet()[2] / self:entry_tuplet()[1] or 1)
-  )
+  local tp = self:chosen_tuplet()
+  return model.snap(m.meter, rel, self.value * (tp and tp[2] / tp[1] or 1))
 end
 
 --- What is at a cell of the view: the line or space, the beat there

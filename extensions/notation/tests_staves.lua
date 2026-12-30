@@ -57,7 +57,7 @@ local function quartet()
   api.undo_checkpoint()
   keymap.set_mode("n")
   view:edit(clips["Flute 1"])
-  view.value, view.dot = 1, false
+  view.value, view.dots = 1, 0
   paw.commands.exec("score all")
   api.undo_checkpoint()
   return view, clips, parts
@@ -182,6 +182,19 @@ test("a key or a barline written on one staff of the score replaces the one of a
   view:set(nil, 6)
   keys("<localleader>koff<CR>")
   eq(bar().fifths, 0, "off on any staff takes it away")
+end)
+
+test("trim takes the empty bars from the end of every staff of the score", function()
+  local view, clips = quartet()
+  clips["Violoncello"].length = 32
+  clips["Flute 1"].length = 24
+  view:set(nil, 22)
+  keys("<localleader>b||<CR>")
+  local before = #view:frame().layout.measures
+  paw.commands.exec("notation.trim")
+  local after = #view:frame().layout.measures
+  eq({ before, after }, { 8, 6 }, "the bars of the score, up to the flute's barline")
+  eq(clips["Violoncello"]:get().length, 24, "the longest staff is trimmed")
 end)
 
 test("a clef change on a condensed staff is for both players", function()

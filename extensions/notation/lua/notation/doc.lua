@@ -399,15 +399,25 @@ end
 --- gives way (a chord cut by it keeps what is before, tied; what is after
 --- is a rest), and `new` (events filling the stretch exactly, or nothing
 --- for a rest) goes in. A tuplet the stretch only partly covers becomes a
---- rest first, unless the new events are of that tuplet. Then the voice's
+--- rest first, unless the new events are of that tuplet, or silence inside it
+--- (which is written in rests of the tuplet). Then the voice's
 --- rests are merged as the metre divides the bar.
 function M.splice(score, mi, staff, v, a, b, new)
   M.ensure(score, mi)
   local f = M.frame(score)
   local meter = f.meters[mi]
   local items = M.line(score, mi, staff, v)
+  local tuplets = tuplets_of(items)
+  for _, span in pairs(new and {} or tuplets) do
+    if a >= span.s and b <= span.e and b - a < span.e - span.s then
+      new = {}
+      for _, p in ipairs(tuplet_values(a, b, span.tuplet)) do
+        new[#new + 1] = { id = M.id(score, "e"), kind = "rest", dur = p.dur, dots = p.dots, tuplet = span.tuplet }
+      end
+    end
+  end
   local inside = new and new[1] and new[1].tuplet and new[1].tuplet.id
-  for id, span in pairs(tuplets_of(items)) do
+  for id, span in pairs(tuplets) do
     local partly = span.s < b and span.e > a and not (span.s >= a and span.e <= b)
     if partly and id ~= inside then
       -- The whole tuplet becomes silence.
@@ -647,6 +657,17 @@ function M.tuplet_at(score, mi, staff, v, at)
   end
 end
 
+--- The value (ticks as written) and the length of an event of `value` ticks at
+--- `at` in a tuplet: a longer one than the tuplet has room for is cut to the
+--- longest value that fits.
+function M.tuplet_room(span, at, value)
+  local tp = span.tuplet
+  local len = floor(value * tp.normal / tp.actual + 0.5)
+  if at + len <= span.e + 1 then return value, math.min(len, span.e - at) end
+  local first = tuplet_values(at, span.e, tp)[1]
+  return M.ticks(first.dur) * (first.dots == 1 and 1.5 or 1), first.len
+end
+
 --- A note of a tuplet: in the tuplet of that kind already there, or a new
 --- one of `actual` rests in the time of `normal`, starting at `at`. `value`
 --- is the written value in ticks. Returns the event, or nil and why not.
@@ -654,7 +675,6 @@ function M.put_tuplet_chord(score, mi, staff, v, at, value, actual, normal, note
   M.ensure(score, mi)
   local f = M.frame(score)
   local span = M.tuplet_at(score, mi, staff, v, at)
-  local len = floor(value * normal / actual + 0.5)
   if not (span and span.tuplet.actual == actual and span.tuplet.normal == normal) then
     -- A new tuplet from here: the note, then rests to fill it.
     local width = value * normal
@@ -675,7 +695,8 @@ function M.put_tuplet_chord(score, mi, staff, v, at, value, actual, normal, note
     M.splice(score, mi, staff, v, at, at + width, evs)
     return ev
   end
-  local b = math.min(at + len, span.e)
+  local len
+  value, len = M.tuplet_room(span, at, value)
   local ev = {
     id = M.id(score, "e"),
     kind = "chord",
@@ -684,7 +705,7 @@ function M.put_tuplet_chord(score, mi, staff, v, at, value, actual, normal, note
     tuplet = span.tuplet,
     notes = copy_notes(score, notes),
   }
-  M.splice(score, mi, staff, v, at, b, { ev })
+  M.splice(score, mi, staff, v, at, at + len, { ev })
   return ev
 end
 

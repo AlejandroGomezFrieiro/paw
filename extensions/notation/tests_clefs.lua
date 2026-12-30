@@ -75,7 +75,6 @@ local function score()
   end
   clefs(view, clips["Clarinet in Bb"], { { 6, "bass" }, { 9, "treble" } })
   clefs(view, clips["Piano"], { { 3, "treble", "<C-j>" }, { 5, "bass", "<C-j>" } })
-  -- The cello alone says that the key is D major from bar 9.
   view:edit(clips["Violoncello"])
   keys(":9<CR><localleader>kD<CR>")
   clefs(view, clips["Violoncello"], { { 2, "tenor" }, { 4, "bass" }, { 7, "treble" }, { 10, "bass" } })

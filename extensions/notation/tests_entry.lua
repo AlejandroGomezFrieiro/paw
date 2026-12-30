@@ -24,7 +24,7 @@ local function piano()
   paw.flush()
   view:edit(clip)
   paw.cmd("notation.clef", { "grand" })
-  view.value, view.dot = 1, false
+  view.value, view.dots = 1, 0
   api.undo_checkpoint()
   return view, clip
 end

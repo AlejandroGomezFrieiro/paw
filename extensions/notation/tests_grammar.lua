@@ -17,7 +17,7 @@ local function song(typed, length)
   paw.flush()
   paw.keymap.set_mode("n")
   view:edit(clip)
-  view.value, view.dot, view.voice, view.triplets, view.tuplet = 1, false, 1, false, nil
+  view.value, view.dots, view.voice, view.triplets, view.tuplet = 1, 0, 1, false, nil
   if typed then
     view:set(35, 0)
     keys("i" .. typed .. "<Esc>")
@@ -72,7 +72,7 @@ test("grammar: the text objects ih an ab ip and counts take what they say", func
     { "CEgde", 8, E4, 0, "din", "q <C4 G4> q D4 q E4 qr | R", "din: only the E leaves the chord" },
     { "CEgde", 8, D4, 1, "d2ih", "q <C4 E4 G4> qr hr | R", "d2ih: two chords" },
     { "cc~d", 8, C4, 1, "dan", "q C4 qr qr q D4 | R", "dan: the C and the C its tie joins" },
-    { "cdefgabc", 12, C4, 0, "d2ab", "R | R | R", "d2ab: both bars out" },
+    { "cdefgabc", 12, C4, 0, "d2ab", "R", "d2ab: both bars out, with their time" },
     { "cdefgabc", 12, D4, 1, "d2i.", "q C4 qr qr q F4 | q G4 q A4 q B4 q C5 | R", "d2i.: two beats" },
     { "cdrefrg", 8, E4, 3, "dip", "q C4 q D4 hr | hr q G4 qr", "dip: the phrase E and F, over the barline" },
     { "cdrefrg", 8, C4, 0, "dap", "hr qr q E4 | q F4 qr q G4 qr", "dap: C, D and the rest after" },
@@ -101,6 +101,35 @@ test("grammar: ib empties the bar, ab takes it out and p puts it back", function
   keys("yabP")
   eq(written(view), "q G4 q A4 q B4 q C5 | q G4 q A4 q B4 q C5", "yab P: a copy before it")
 end)
+
+--- Each row: the keys on a clip of five bars with notes in the first two,
+--- the bars that are left and what is said.
+for _, case in ipairs({
+  { ":5<CR>dab", "q C4 q D4 q E4 q F4 | w G4 | R | R", "the clip ends after bar 4" },
+  { ":3<CR>d3ab", "q C4 q D4 q E4 q F4 | w G4", "the clip ends after bar 2" },
+  { ":4<CR>dab", "q C4 q D4 q E4 q F4 | w G4 | R | R", "the clip ends after bar 4" },
+  { ":1<CR>dab", "w G4 | R | R | R | R", nil },
+  { ":notation.trim<CR>", "q C4 q D4 q E4 q F4 | w G4", "3 empty bars taken from the end" },
+  {
+    ":2<CR>vab<localleader>d<lt><CR>:notation.trim<CR>",
+    "q C4 q D4 q E4 q F4 | w G4",
+    "3 empty bars taken from the end",
+  },
+  {
+    ":4<CR><localleader>b||<CR>:notation.trim<CR>",
+    "q C4 q D4 q E4 q F4 | w G4 | R",
+    "2 empty bars taken from the end",
+  },
+}) do
+  test("grammar: the last bars go with their time: " .. case[1], function()
+    local view = song("cdef=1g", 20)
+    keys("<Esc>" .. case[1])
+    eq(written(view), case[2], "the bars left")
+    if case[3] then eq(T.last_message(), case[3], "what is said") end
+    keys("u")
+    eq(view:clip():get().length, 20, "u brings the bars back")
+  end)
+end
 
 test("grammar: il is the slur's notes, al the slur too, and g( slurs over a motion", function()
   local view = song("cdef")

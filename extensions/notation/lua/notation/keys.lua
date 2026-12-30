@@ -6,9 +6,9 @@ local util = paw.util
 local model = require("notation.model")
 local view = require("notation")
 local keymap, edit = paw.keymap, paw.edit
-local map, command = keymap.set, paw.command
+local map = keymap.set
 
-local EPS = 1e-6
+local function command(name, fn, opts) paw.command(name, opts.range and view.on_bars(fn) or fn, opts) end
 
 -- Commands --------------------------------------------------------------------------------
 
@@ -764,7 +764,7 @@ local VALUES = { [2] = 0.125, [3] = 0.25, [4] = 0.5, [5] = 1, [6] = 2, [7] = 4 }
 for digit = 2, 7 do
   nmap("g" .. digit, function() view:choose(VALUES[digit]) end, "Enter " .. model.NAMES[VALUES[digit]] .. " notes")
 end
-nmap("gd", function() view.dot = not view.dot end, "Dotted values on or off, for entering")
+nmap("gd", function() view.dots = view.dots > 0 and 0 or 1 end, "Dotted values on or off, for entering")
 nmap("gh", function() view:audition() end, "Hear the pitch under the cursor")
 nmap("gR", function() paw.cmd("notation.raw") end, "Raw view: every note as played, or interpreted again")
 nmap("zS", function() paw.cmd("notation.parts") end, "Every part over this stretch as a score, or this clip alone")
@@ -926,21 +926,22 @@ end, "Down an octave")
 local VALUE_HELP = "= takes a note value: 1 2 4 8 16 32, then . for a dot or t for a triplet"
 
 --- The value of the note value `text` as the notation writes it: its
---- base in beats, whether it is dotted, whether a triplet. Nil when the
---- notation has no such value (a 64th, two dots).
+--- base in beats, its dots, whether a triplet. Nil when the notation has no
+--- such value (a 64th).
 local function written_value(text)
   local n, dots, triplet = text:match("^(%d+)(%.*)(t?)$")
   local base = n and 4 / tonumber(n)
-  if not (base and model.NAMES[base] and #dots <= 1) then return nil end
-  return base, #dots == 1, triplet ~= ""
+  if not (base and model.NAMES[base]) then return nil end
+  return base, #dots, triplet ~= ""
 end
 
---- Enter with the value of `text`, when the notation writes it.
+--- Enter with the value of `text`, when the notation writes it. Its `t` is
+--- for that value: the triplets of the key `t` go on through every value.
 local function choose_value(text)
-  local base, dotted, triplet = written_value(text)
+  local base, dots, triplet = written_value(text)
   if not base then return false end
   view:choose(base)
-  view.dot, view.triplets = dotted, triplet
+  view.dots, view.triplet_value = dots, triplet
   if triplet then view.tuplet = nil end
   return true
 end
@@ -957,7 +958,7 @@ local function end_reading()
   end
   if value == "" or not choose_value(value) then
     paw.notify(
-      value == "" and VALUE_HELP or ("the notation writes values from a whole note to a 32nd, with one dot: =" .. value),
+      value == "" and VALUE_HELP or ("the notation writes values from a whole note to a 32nd: =" .. value),
       "warn"
     )
     return false
@@ -1002,7 +1003,7 @@ end
 imap(
   "=",
   function() view.reading = "" end,
-  "The value of the next notes and rests: =4 a quarter, =8. dotted, =8t triplet"
+  "The value of the next notes and rests: =4 a quarter, =8. dotted, =8.. double dotted, =8t triplet"
 )
 for digit = 1, 9 do
   map(
@@ -1062,7 +1063,7 @@ imap("v", function()
   paw.notify("entering in voice " .. view.voice)
 end, "Enter in the other voice (1 or 2) of the staff")
 imap("t", function()
-  view.triplets, view.tuplet = not (view.triplets or view.tuplet), nil
+  view.triplets, view.triplet_value, view.tuplet = not view:chosen_tuplet(), false, nil
   paw.notify(view.triplets and "entering triplets" or "entering plain values")
 end, "Enter triplets, or plain values again")
 imap("R", times(function() view:repeat_chord() end), "Enter the last chord again and step on")
@@ -1582,13 +1583,13 @@ do
     { view = "notation", mode = "i", char = true, desc = "Paste a register at the cursor and step past it: <C-r>a" }
   )
   imap("<C-t>", function()
-    local tp = view:entry_tuplet()
+    local tp = view:chosen_tuplet()
     paw.ui.input({ prompt = "tuplet (3, 5, 5:4, off): ", text = tp and (tp[1] .. ":" .. tp[2]) or "3" }, function(text)
       keymap.set_mode("i")
       local a, n = text:match("^%s*(%d+)%s*:?%s*(%d*)%s*$")
       a, n = tonumber(a), tonumber(n)
       if not a or a < 2 then
-        view.tuplet, view.triplets = nil, false
+        view.tuplet, view.triplets, view.triplet_value = nil, false, false
         return paw.notify("entering plain values")
       end
       if not n then
@@ -1598,7 +1599,7 @@ do
         end
         if a == 2 then n = 3 end
       end
-      view.tuplet, view.triplets = { a, n }, false
+      view.tuplet, view.triplets, view.triplet_value = { a, n }, false, false
       paw.notify("entering " .. a .. " in the time of " .. n)
     end)
   end, "Enter a tuplet: 3, 5, 5:4, 2:3 (off for plain values)")

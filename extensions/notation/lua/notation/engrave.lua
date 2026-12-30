@@ -1399,9 +1399,7 @@ skyline.kind("orn", {
         if src and src.orn and ORN_GLYPH[src.orn] then
           add({ at = ev.start, staff = k, value = src.orn, ghost = m.ghost })
         end
-        for _, kind in ipairs({ "fermata", "fermata_short", "fermata_long" }) do
-          if src and src.art and src.art[kind] then add({ at = ev.start, staff = k, value = kind, ghost = m.ghost }) end
-        end
+        if ev.fermata then add({ at = ev.start, staff = k, value = ev.fermata, ghost = m.ghost }) end
       end
     end
   end,

@@ -21,7 +21,7 @@ local function song(notes, length)
   paw.flush()
   paw.keymap.set_mode("n")
   view:edit(clip)
-  view.value, view.dot, view.voice, view.triplets, view.tuplet = 1, false, 1, false, nil
+  view.value, view.dots, view.voice, view.triplets, view.tuplet = 1, 0, 1, false, nil
   api.undo_checkpoint()
   return view, clip, part
 end
@@ -246,3 +246,36 @@ test("notation: :notation.set alone lists every setting on a page, saying which 
     "one left alone, its value"
   )
 end)
+
+--- Each row: the notes, the keys typed, and the golden screen.
+for _, case in ipairs({
+  {
+    "an end repeat and a start repeat are both drawn",
+    "repeats-in-cells",
+    { T.note(72, 0, 4), T.note(74, 4, 4), T.note(76, 8, 4) },
+    ":2<CR><localleader>b:|<CR>:2<CR><localleader>b|:<CR>",
+    { 60, 16 },
+  },
+  {
+    "syllables keep clear of each other and of the barline",
+    "syllables-in-cells",
+    T.notes(C_MAJOR_HIGH, 0, 0.5),
+    "<localleader>lstrength through sung splendour night is dark so<CR>",
+    { 90, 16 },
+  },
+  {
+    "a tuplet bracket is over the notes that have syllables under them",
+    "sung-triplet-in-cells",
+    { T.note(74, 0, 1 / 3), T.note(76, 1 / 3, 1 / 3), T.note(74, 2 / 3, 1 / 3) },
+    "<localleader>lho ly night<CR>",
+    { 60, 16 },
+  },
+}) do
+  test("notation: in the cell view " .. case[1], function()
+    local view = song(case[3], 12)
+    view:set(nil, 0)
+    keys(case[4])
+    paw.commands.exec("only")
+    T.expect_screen(case[2], case[5][1], case[5][2], { rows = { 1, case[5][2] - 2 }, styles = false })
+  end)
+end

@@ -655,8 +655,8 @@ local function bar_groups(g, name, colour)
   values[#values + 1] = {
     w = 30,
     label = "dot",
-    on = view.dot,
-    action = function() view.dot = not view.dot end,
+    on = view.dots > 0,
+    action = function() view.dots = view.dots > 0 and 0 or 1 end,
     draw = function(cx, cy, ink2) icon(g, "augmentationDot", floor(cx - 2), floor(cy), ink2) end,
   }
   values[#values + 1] = { w = 44, label = "rest", on = gui.rest, action = function() gui.rest = not gui.rest end }
@@ -763,14 +763,9 @@ function view:status_text()
   end
   self:layout()
   if paw.keymap.mode == "i" then
-    return "click the staff to enter a "
-      .. (self.dot and "dotted " or "")
-      .. model.NAMES[self.value]
-      .. " there · letters enter notes · Esc ends"
+    return "click the staff to enter a " .. self:value_name() .. " there · letters enter notes · Esc ends"
   end
-  if gui.rest then
-    return "rest: click the staff to clear a " .. model.NAMES[self.value] .. (self.dot and " dotted" or "") .. " there"
-  end
+  if gui.rest then return "rest: click the staff to clear a " .. self:value_name() .. " there" end
   return "click a note to choose it, drag it to move it · double click enters notes there · right click for more · Ctrl+wheel zooms"
 end
 
@@ -979,8 +974,8 @@ end
 
 --- Enter a note of the chosen value at a place, as a click in insert mode does.
 function view:enter_at(at)
-  local length = self:entry_length()
   self.beat, self.step, self.staff = max(0, at.beat), at.step, at.staff
+  local length = self:entry_length()
   if gui.rest then return self:rest(max(0, at.beat), length, at.staff) end
   local fifths = view.key()
   local pitch, spell

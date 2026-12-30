@@ -784,12 +784,43 @@ function P.yank(region, register)
   paw.notify("yanked " .. counted(#value.notes, "note"))
 end
 
---- Delete a region, keeping it in a register.
+--- How long a clip is without the measures of `sel`, when no note comes
+--- after them. Nil when one does, for any other selection, and when all the
+--- measures of the clip are chosen.
+local function length_without(sc, sel, clip)
+  if not sel.measures then return nil end
+  local f = D.frame(sc)
+  local a, b = sel.measures[1], sel.measures[2]
+  local length = clip:get().length
+  local finish = math.min(length, O.beat(sc, f.starts[b] + f.lengths[b]))
+  if a == 1 and finish >= length - 1e-6 then return nil end
+  for i = b + 1, #sc.measures do
+    for _, entry in ipairs(sc.measures[i].voices or {}) do
+      for _, ev in ipairs(entry.events) do
+        if ev.kind == "chord" then return nil end
+      end
+    end
+  end
+  return length - finish + O.beat(sc, f.starts[a])
+end
+
+--- Delete a region, keeping it in a register. Bars at the end of a clip go
+--- with their time, and the clip is that much shorter.
 function P.delete_region(region, register)
+  local clip = view:clip()
+  local length
   P.on(region, function(sc, sel)
     paw.keymap.setreg(P.value(sc, P.fragment(sc, sel)), register)
+    length = length_without(sc, sel, clip)
     P.delete(sc, sel)
   end)
+  if not length then return end
+  api.clip_set(clip.id, "length", length)
+  view.cache = nil
+  local measures = view:layout().measures
+  local last = measures[#measures]
+  view:set(nil, math.min(view.beat, last.start))
+  paw.notify("the clip ends after bar " .. last.number)
 end
 
 --- Paste a register at the cursor (`before`), or after the note under it;

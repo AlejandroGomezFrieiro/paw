@@ -171,6 +171,9 @@ from its written place, its real length and its velocity.
   eighths in the time of three. A tuplet that you set in notation (`\3`)
   has priority over what the notes suggest. A beat that you set as
   plain has priority too.
+- Dots: a note takes one dot or two (a quarter with two dots, then a
+  sixteenth) when it starts on a division of the bar and its value
+  without the dots ends on one. Otherwise it is written as tied notes.
 - Rests merge as the meter divides the bar.
 - Notes drawn exactly on the grid (in the piano roll) are written as they
   are, because the interpretation is for played music. A played note can
@@ -347,14 +350,14 @@ controller does not add a staff.
 | Keys | |
 | --- | --- |
 | `a` … `g`, `A` … `G` | enter a note and step on (with a count, that many: `4d` four D notes); enter it and stay |
-| `=` and a value | the value of the next notes and rests, until you type another: `=1` a whole note, `=2` a half, `=4` a quarter, `=8` an eighth, `=16`, `=32`; `.` after the number dots it (`=4.`), `t` makes it a triplet (`=8t`) |
+| `=` and a value | the value of the next notes and rests, until you type another: `=1` a whole note, `=2` a half, `=4` a quarter, `=8` an eighth, `=16`, `=32`; `.` after the number dots it (`=4.`), a second `.` gives it two dots (`=4..`), `t` makes that value a triplet (`=8t`) |
 | `1` … `9` | a count for the next key: `4d` enters four D notes, `3r` three rests, `2Space` steps on two values. The digits right after a value are its count: `=8 7.` is an eighth, then the chord seven more times |
 | `.` | enter the last chord (or note) again here, and step on; with a count, that many times |
 | `+` `#`, `-` | sharpen, flatten the last note entered |
 | `'` `,` | the last note entered an octave up, down |
 | `Alt-2` … `Alt-8` | add a second … an octave above the last note entered, in the key, to its chord (`C` `Alt-3` `Alt-3` is a C major triad) |
 | `~` | hold the last note entered on by the chosen value, tied where it crosses a beat or a barline, and step on |
-| `t` | enter triplets of the chosen value (a triplet of rests is made where there is none, and filled), or plain values again |
+| `t` | enter triplets of the chosen value (a triplet of rests is made where there is none, and filled), or plain values again; `=` and another value keeps the triplets. A tuplet that you started is filled first: a value too long for the rest of it is made shorter to fit |
 | `Ctrl-j` `Ctrl-k` | go on entering on the staff below, above (with a count, that many staves), and in a score in the next instrument |
 | `v` | enter in the other voice (1 or 2); `:notation.voice 3` chooses any of four. A clip that you open starts in voice 1 |
 | `R` | enter the last chord (or note) again here, and step on, as `.` |
@@ -388,7 +391,7 @@ set in one undo step. A set holds the notes of the clip of one staff.
 | note `n` | the note under the cursor | with the notes its ties join |
 | chord `h` | the chord (`3ih` three) | with its grace notes and ties |
 | beat `.` | the beat, in the cursor's voice (`2i.` two) | the beat in every staff and voice |
-| bar `b` | what the bar holds, every staff and voice (`2ib`) | the bar itself: `dab` takes it out and the music closes up, `yab` then `p` or `P` puts it in after or before the cursor's bar |
+| bar `b` | what the bar holds, every staff and voice (`2ib`) | the bar itself: `dab` takes it out and the music closes up (with no note after it, the clip gets shorter by the bar), `yab` then `p` or `P` puts it in after or before the cursor's bar |
 | phrase `p` | the notes under the cursor's slur, else between the rests around it (`2ip`) | with the rests after it |
 | voice `v` | the cursor's voice in the bar (`2iv`) | the voice through the score |
 | staff `s` | every voice of the staff in the bar | the staff through the score |
@@ -508,6 +511,12 @@ and `:5,8notation.quantize`. The following commands take a range: `art`, `dyn`,
 one too: `tempo`, `meter`, `key`, `clef`, `bar`, `rehearsal`, `chord`,
 `lyric`, `orn`, `tech`, `interval`, `tuplet` and `voice`.
 
+A range that is outside the clip changes nothing, and paw says which bars
+the clip has. In the full score, the command goes to the clip of the same
+part that holds the bars. At the end of the clip, after its last bar,
+paw refuses a time signature, a key, a clef, a rehearsal mark, a start
+repeat and an ending, because there is no bar for them yet.
+
 | Command | |
 | --- | --- |
 | `:notation.open` | show the clip under the cursor as notation (as `:notation`) |
@@ -517,6 +526,7 @@ one too: `tempo`, `meter`, `key`, `clef`, `bar`, `rehearsal`, `chord`,
 | `:notation.tech pizz.` | a playing technique, written: `pizz.`, `arco`, `con sord.`, `off` |
 | `:notation.bar :\|` | a barline at the cursor or the range's end: `\|\|`, `\|.`, `\|:`, `:\|`, `:\|:`; endings `1.` `2.` over the range; `off` |
 | `:notation.meter 6/8` | the time signature from the cursor's bar, the music written again in its bars (`3+3+2/8`, `C`) |
+| `:notation.trim` | take the empty bars from the end of the clip; in the full score, of every staff, up to the last bar that holds something on any staff |
 | `:notation.rehearsal` | a rehearsal mark at the cursor's bar (the next letter), and a mark of the song with that name |
 | `:notation.chord Cmaj7` | a chord symbol at the cursor (`G/B`, `N.C.`, `off`) |
 | `:notation.lyric la-` | a syllable under the note at the cursor; `verse=2` for the second verse |
@@ -592,11 +602,11 @@ last popover again, with what you typed in it.
 | `\X` | text | `dolce`, `Solo` | text over the staff |
 | `\r` | rehearsal mark | `A`, `Intro`; Enter alone writes the next letter | a boxed mark at the bar, and a mark of the same name in the song |
 | `\q` | chord symbols | `Cmaj7`, `G/B`, `F#m7b5`, `N.C.` | over the staff; `Space` writes it and goes to the next beat, the prompt still open; `Tab` offers first what the notes there sound (`paw.harmony`) |
-| `\l` | lyrics | a syllable; `Space` the next note, `-` a hyphen, `_` an extender; `verse=2 ` first for verse 2 | under the note at the caret, and on to the next of its voice |
+| `\l` | lyrics | a syllable; `Space` the next note, `-` a hyphen, `_` an extender; `verse=2 ` first for verse 2 | under the note at the caret (from a rest, the next note), and on to the next of its voice; after the last note, paw takes no more syllables and says so |
 | `\i` | intervals | `3`, `-6`, `8`, `m3`, `M6`, `P5` | a note that far above the top (below the lowest) note of each chord of the selection, in the key |
 | `\3` | tuplets | `3`, `5`, `5:4`, `7:8`, `off` | the beat at the cursor (or the selection) as that tuplet; on a tuplet, `off` gives plain values again; in insert mode, the notes entered next |
 | `\v` | voice | `1` to `4` | the voice of the notes that you enter; with a selection, its chords moved into it |
-| `\o` | ornaments | `tr`, `mordent`, `prall`, `turn`, `fermata`, `trem`, `off` | on the chord, or each chord of the selection; a fermata holds its note's whole value |
+| `\o` | ornaments | `tr`, `mordent`, `prall`, `turn`, `fermata`, `trem`, `off` | on the chord, or each chord of the selection; a fermata holds its note's whole value, and it is drawn over the last note when the chord is tied |
 | `\p` | playing techniques | `pizz.`, `arco`, `con sord.`, `sul pont.` | text at the cursor (written only) |
 | `\.` | the last popover again | | with what was typed in it |
 
@@ -638,7 +648,8 @@ quarter rest is a zigzag (`╲ ╱ ╲`), an eighth rest is a `7`, and a
 sixteenth rest is two.
 
 Ties and slurs are arcs (`╰──╯`, `╭──╮`), and tuplets are a bracket with
-their number. Dynamics and hairpins are under the staff (between the two
+their number, over the notes when they have syllables. Notes move apart so
+that no syllable runs into the next one. Dynamics and hairpins are under the staff (between the two
 staves of a grand staff). A hairpin continues over barlines to its end.
 Notes low under the last staff, with their stems down, get rows of their
 own under it, so nothing goes into the next system. The prompt of a

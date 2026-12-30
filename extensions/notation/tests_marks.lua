@@ -20,7 +20,7 @@ local function song(bars)
   paw.keymap.set_mode("n")
   view:edit(clip)
   paw.ui.focus("notation")
-  view.value, view.dot, view.voice, view.triplets = 1, false, 1, false
+  view.value, view.dots, view.voice, view.triplets = 1, 0, 1, false
   api.undo_checkpoint()
   return view, clip
 end

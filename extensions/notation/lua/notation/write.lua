@@ -28,7 +28,9 @@ local model = require("notation.model")
 local D = require("notation.doc")
 local midi = require("notation.midi")
 local marks = require("notation.marks")
-local keymap, command = paw.keymap, paw.command
+local keymap = paw.keymap
+
+local function command(name, fn, opts) paw.command(name, opts.range and view.on_bars(fn) or fn, opts) end
 
 local W = {}
 local EPS = 1e-6
@@ -70,6 +72,17 @@ local function measures(ctx)
   return first, last, r ~= nil
 end
 
+--- Whether the cursor is after the last bar of the clip, where no bar is yet
+--- for what a command writes on a whole bar. Says so.
+local function past_end(ctx)
+  if region(ctx) then return false end
+  local list = view:layout().measures
+  local last = list[#list]
+  if view.beat < last.start + last.length - EPS then return false end
+  paw.notify(string.format("bar %d is past the end of the clip: enter notes there first", last.number + 1), "warn")
+  return true
+end
+
 --- The chords (score event ids) a command works on: the region's, or the
 --- chord under the cursor.
 local function chords(ctx)
@@ -80,6 +93,24 @@ local function chords(ctx)
     return view:events_of(places)
   end
   return view:chord_indices()
+end
+
+--- The chords (score event ids) that sound on into a region from before it,
+--- or at the cursor on its staff: for a mark on a note that is held there.
+local function held(ctx)
+  local r = region(ctx)
+  local staff = not r and view:cursor_staff()
+  r = r or { c0 = view.beat, c1 = view.beat + EPS }
+  local ids, seen = {}, {}
+  for _, ev in ipairs(model.events(view:layout())) do
+    local here = ev.start < r.c1 - EPS / 2 and ev.start + ev.length > r.c0 + EPS
+    if here and ev.kind == "note" and ev.source and (not staff or ev.staff == staff) then
+      local id = view:tie_head(ev, ev.source)
+      if not seen[id] then ids[#ids + 1] = id end
+      seen[id] = true
+    end
+  end
+  return ids
 end
 
 local function words(ctx)
@@ -370,6 +401,7 @@ function W.meter(ctx)
   if not need_clip() then return end
   local m, why = W.parse_meter(words(ctx))
   if not m then return paw.notify(why, "warn") end
+  if past_end(ctx) then return end
   local first = measures(ctx)
   local clip = view:clip()
   local c = clip:get()
@@ -463,6 +495,7 @@ function W.key(ctx)
   local clip = view:clip()
   -- Without a score open, the project's key, as before scores.
   if not (clip and (paw.ui.focused == "notation" or ctx.range)) then return false end
+  if past_end(ctx) then return end
   local first = measures(ctx)
   if text == "off" then
     set_key(clip:get().start + first.start, nil)
@@ -498,6 +531,7 @@ end
 function W.clef(ctx, want)
   local clip = view:clip()
   if not (clip and paw.ui.focused == "notation") then return false end
+  if past_end(ctx) then return true end
   local first = measures(ctx)
   if first.index == 1 and not follows(clip) then return false end
   local staff_index = view:cursor_staff()
@@ -577,6 +611,8 @@ function W.bar(ctx)
   if not need_clip() then return end
   local what = words(ctx)
   if not W.BARLINES[what] then return paw.notify("a barline: ||, |., |:, :|, :|:, 1., 2., off", "warn") end
+  local volta = tonumber(what:match("^(%d)%.$"))
+  if (what == "|:" or volta) and past_end(ctx) then return end
   local first, last, ranged = measures(ctx)
   -- The barline the cursor is at: before its bar when it is at the bar's
   -- start, else at the bar's end.
@@ -596,7 +632,6 @@ function W.bar(ctx)
     if #names == 0 then return paw.notify("plain barlines here already", "warn") end
     return paw.notify("taken away: " .. table.concat(names, ", "))
   end
-  local volta = tonumber(what:match("^(%d)%.$"))
   local signs = {}
   if volta then
     for k = 0, count do
@@ -622,6 +657,67 @@ function W.bar(ctx)
   paw.notify(W.BARLINES[what])
 end
 
+--- The song's beat where the last bar of a clip that holds something ends:
+--- a note, a mark, a barline, a change of key or clef. The end of its first
+--- bar when it holds nothing.
+local function content_end(clip)
+  local c = clip:get()
+  local sc = view.score_of(c)
+  local f = D.frame(sc)
+  local last = 1
+  local function hold(ref, before)
+    local t = midi.at_of(sc, f, ref)
+    if t then last = math.max(last, (D.locate(sc, math.max(0, t - before)))) end
+  end
+  for _, mk in ipairs(sc.marks) do
+    hold(mk.from, 0)
+    if mk.to then hold(mk.to, 1) end
+  end
+  for i, m in ipairs(sc.measures) do
+    local holds = m.barline or m.repeat_start or m.volta or m.rehearsal or m.key or m.clef
+    for _, entry in ipairs(m.voices or {}) do
+      for _, ev in ipairs(entry.events) do
+        holds = holds or ev.kind == "chord"
+      end
+    end
+    if holds then last = math.max(last, i) end
+  end
+  return c.start + (D.origin(sc) + f.starts[last] + f.lengths[last]) / D.Q
+end
+
+--- Take the empty bars from the end of the clip, or of the score that is
+--- shown: every clip then ends by the last bar that holds something on any
+--- staff.
+function W.trim()
+  if not need_clip() or view:readonly() then return end
+  local clips = { view:clip() }
+  local F = view:frame()
+  if F.multi then
+    clips = {}
+    for _, u in ipairs(F.layout.units) do
+      for _, id in ipairs(u.clips) do
+        clips[#clips + 1] = paw.clip(id)
+      end
+    end
+  end
+  local finish = 0
+  for _, clip in ipairs(clips) do
+    finish = math.max(finish, content_end(clip))
+  end
+  local before = #F.layout.measures
+  for _, clip in ipairs(clips) do
+    local c = clip:get()
+    if c.start < finish - EPS and c.start + c.length > finish + EPS then
+      paw.api.clip_set(c.id, "length", finish - c.start)
+    end
+  end
+  view.cache = nil
+  local gone = before - #view:frame().layout.measures
+  if gone == 0 then return paw.notify("no empty bar at the end", "warn") end
+  view:set(nil, math.min(view.beat, math.max(0, view:clip():get().length - view:layout().meter.beat)))
+  paw.notify(gone .. (gone == 1 and " empty bar" or " empty bars") .. " taken from the end")
+end
+
 local LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 function W.rehearsal(ctx)
@@ -629,6 +725,7 @@ function W.rehearsal(ctx)
   local clip = view:clip()
   local c = clip:get()
   local name = words(ctx)
+  if past_end(ctx) then return end
   local first = measures(ctx)
   local beat = c.start + math.max(0, first.start)
   local old
@@ -731,8 +828,9 @@ end
 
 -- Lyrics -----------------------------------------------------------------------------------
 
---- The chords of the cursor's staff and voice, from the cursor on: the
---- one there, and the next one. `{ ev, beat }`, from the layout.
+--- The written chord of the cursor's staff and voice that sounds at a beat,
+--- else the next one that starts: with `after`, only one that starts after
+--- the beat.
 local function chord_from(beat, after)
   local layout = view:layout()
   if not layout then return nil end
@@ -740,7 +838,13 @@ local function chord_from(beat, after)
   local voice = view:cursor_voice()
   local best
   for _, ev in ipairs(model.events(layout)) do
-    if ev.staff == staff and ev.voice == voice and ev.kind == "note" and ev.source and not ev.notes[1].tied then
+    if
+      ev.staff == staff
+      and ev.voice == voice
+      and ev.kind == "note"
+      and ev.source
+      and not (after and ev.notes[1].tied)
+    then
       local ok = after and ev.start > beat + EPS or (not after and ev.start + ev.length > beat + EPS)
       if ok and (not best or ev.start < best.start) then best = ev end
     end
@@ -761,8 +865,8 @@ function W.lyric(ctx)
     return ""
   end)
   local ev = chord_from(view.beat)
-  if not (ev and ev.start <= view.beat + EPS) then return paw.notify("no note here for a syllable", "warn") end
-  local id = ev.source.id
+  if not ev then return paw.notify("no note from here on for a syllable", "warn") end
+  local id = view:tie_head(ev, ev.source)
   view:write(function(sc)
     local mi, _, _, _, sev = D.find(sc, id)
     if not sev then return false end
@@ -808,6 +912,7 @@ function W.ornament(ctx)
   local kind = W.ORNAMENTS[text]
   if not kind then return paw.notify("an ornament: tr, mordent, prall, turn, fermata, trem, off", "warn") end
   local ids = chords(ctx)
+  if #ids == 0 then ids = held(ctx) end
   if #ids == 0 then return paw.notify("no chord here for an ornament", "warn") end
   view:write(function(sc)
     for _, id in ipairs(ids) do
@@ -1025,7 +1130,7 @@ function W.tuplet(ctx)
   if tp == nil then return paw.notify(why, "warn") end
   if W.entering or keymap.mode == "i" then
     -- Entering: the values typed next are of that tuplet.
-    view.tuplet, view.triplets = tp and { tp.actual, tp.normal } or nil, false
+    view.tuplet, view.triplets, view.triplet_value = tp and { tp.actual, tp.normal } or nil, false, false
     return paw.notify(tp and ("entering " .. tp.actual .. ":" .. tp.normal) or "entering plain values")
   end
   local a, b, ranged = span(ctx)
@@ -1124,6 +1229,9 @@ cmd(
   W.bar,
   "A barline at the cursor (or the range's end): `||`, `|.`, `|:`, `:|`, `:|:`; endings `1.` `2.` over the range; `off`"
 )
+command("notation.trim", W.trim, {
+  desc = "Take the empty bars from the end of the clip, or of the score that is shown",
+})
 cmd(
   "notation.rehearsal",
   W.rehearsal,
