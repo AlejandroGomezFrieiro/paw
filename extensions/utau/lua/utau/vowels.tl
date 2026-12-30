@@ -69,41 +69,18 @@ local function runs(text: string): {Run}
   return out
 end
 
---- The languages where an `e` at the end of a word is silent (`love`).
-local SILENT_E: {string: boolean} = {EN = true, FR = true}
-
---- Whether the last vowel of `word` is a silent `e`, as in `love`, `times`
---- and `loved`, and not as in `little`, `wanted` and `houses`.
-local function ends_silent(word: string, last: Run): boolean
-  local lower = word:lower()
-  local before, ending = lower:sub(1, last.from - 1), lower:sub(last.from):match("^e([sd]?)%p*$")
-  if not ending or before:find("[^aeiouy]l$") then
-    return false
-  elseif ending == "s" then
-    return not before:find("[szxcg]$") and not before:find("[sc]h$")
-  end
-  return ending == "" or not before:find("[td]$")
-end
-
 --- `word` over `count` notes, one syllable on each, with `-` at the end of
 --- a syllable whose word goes on. A note that no syllable is left for
 --- holds the vowel (`-`):
 ---   vowels.spread("twinkle", 3)   --> { "twin-", "kle", "-" }
 --- The consonant before a vowel goes with it, and more of them stay with
 --- the vowel before, up to the first. An `h` stays with its consonant
---- (`mo- ther`). `language` is the language of the word (`EN`), or nil. A
---- silent `e` at the end makes no syllable, and a word of no known language
---- can have one:
----   vowels.spread("love", 2, "EN")    --> { "love", "-" }
----   vowels.spread("amore", 3, "IT")   --> { "a-", "mo-", "re" }
-function M.spread(word: string, count: integer, language: string): {string}
+--- (`mo- ther`).
+function M.spread(word: string, count: integer): {string}
   local out: {string} = {}
   local found: {Run} = {}
   if not word:find("[", 1, true) then
     found = runs(word)
-  end
-  if #found > 1 and (not language or SILENT_E[language]) and ends_silent(word, found[#found]) then
-    found[#found] = nil
   end
   local from = 1
   for i = 1, math.min(count, #found) - 1 do

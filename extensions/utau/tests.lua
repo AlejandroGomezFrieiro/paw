@@ -2412,45 +2412,13 @@ test("utau: an import writes the word of a + of OpenUtau syllable by syllable, a
     { "さ + R +~", "さ - R -" },
     { "read[r iy d] +", "read[r iy d] -" },
     { "+ la", "- la" },
-    { "love + time + home + la", "love - time - home - la" },
-    { "loved + times + tree +", "loved - times - tree -" },
-    { "little + wanted + houses +", "lit- tle wan- ted hou- ses" },
-    { "amore + +", "a- mo- re", "IT" },
-    { "the love el amor noche +", "the love el amor noche -" },
-    { "que noche + de amor", "que no- che de amor" },
+    { "love + maybe + noche +", "lo- ve may- be no- che" },
   }) do
     local list = {}
     for lyric in row[1]:gsub("%[.-%]", function(s) return (s:gsub(" ", "~")) end):gmatch("%S+") do
       list[#list + 1] = lyric:find("[", 1, true) and lyric:gsub("~", " ") or lyric
     end
-    eq(table.concat(import.lyrics(list, row[3]), " "), row[2], row[1])
-  end
-end)
-
-test("utau: an import splits a word by the language of its phonemizer", function()
-  load()
-  for name, want in pairs({ Italian = "a- mo- re", English = "a- more -" }) do
-    T.fresh()
-    local notes = {}
-    for i, lyric in ipairs({ "amore", "+", "+" }) do
-      notes[i] = { lyric = lyric, tone = 60, pos = i * 480 - 480, dur = 480 }
-    end
-    local ids = require("utau.import").add({
-      tracks = {
-        {
-          name = "Lead",
-          singer = "",
-          renderer = "",
-          phonemizer = "OpenUtau.Core.DiffSinger.DiffSinger" .. name .. "Phonemizer",
-          parts = { { name = "", pos = 0, dur = 1440, notes = notes } },
-        },
-      },
-    })
-    local got = {}
-    for i, note in ipairs(paw.part(ids[1]):clips()[1]:notes()) do
-      got[i] = note.lyric
-    end
-    eq(table.concat(got, " "), want, name)
+    eq(table.concat(import.lyrics(list), " "), row[2], row[1])
   end
 end)
 

@@ -35,15 +35,13 @@ end
 --- order. OpenUtau writes a word on its first note, and each `+` after it
 --- takes the next syllable: paw writes each syllable on its note. A `+~` or
 --- `+*` holds the vowel, which paw writes `-`, and so does a `+` that no
---- syllable is left for. `language` is the language of the part's
---- phonemizer (`IT`), or nil: then the words tell it, when they can.
-function M.lyrics(list, language)
-  language = language or sung.latin_language(list)
+--- syllable is left for.
+function M.lyrics(list)
   local out = {}
   local places = {}
   local function close()
     if #places > 1 then
-      for i, lyric in ipairs(vowels.spread(out[places[1]], #places, language)) do
+      for i, lyric in ipairs(vowels.spread(out[places[1]], #places)) do
         out[places[i]] = lyric
       end
     end
@@ -110,7 +108,6 @@ function M.add(project, opts)
     if t.renderer ~= "" then config.renderer = t.renderer end
     if next(config) then utau.configure(part, config) end
     if t.mute then api.part_set(part, "mute", true) end
-    local language = sung.language(utau.note_phonemizer(config, {}), utau.phonemizers)
     local lanes = {}
     for _, vpart in ipairs(t.parts or {}) do
       local start = offset + vpart.pos / resolution
@@ -118,7 +115,7 @@ function M.add(project, opts)
       for i, n in ipairs(vpart.notes or {}) do
         written[i] = tostring(n.lyric or "")
       end
-      local lyrics = M.lyrics(written, language)
+      local lyrics = M.lyrics(written)
       for i, n in ipairs(vpart.notes or {}) do
         local props = {}
         for _, key in ipairs({ "tu", "po", "pp", "ex", "ph" }) do

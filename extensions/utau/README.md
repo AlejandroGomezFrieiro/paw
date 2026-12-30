@@ -201,9 +201,9 @@ extension gives each its own:
   after it has no vowel to hold, so the note is silent and gets a mark. Write a
   syllable on it.
 - An import from OpenUtau splits a word over its notes, so `twinkle` `+`
-  becomes `twin-` `kle`. A silent `e` at the end of a word in English or French
-  makes no syllable, so `love` `+` becomes `love` `-`. An import writes `+~`,
-  and a `+` with no syllable left, as `-`.
+  becomes `twin-` `kle`. It splits by the letters, so `love` `+` becomes `lo-`
+  `ve`, and the voice sings it as one syllable. It writes `+~`, and a `+` with
+  no syllable left, as `-`.
 
 ### Notes that can't be sung
 

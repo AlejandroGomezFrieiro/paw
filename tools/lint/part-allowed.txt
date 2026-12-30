@@ -34,7 +34,7 @@ extensions/utau/lua/utau/export.lua 4 the tracks of an OpenUtau project
 extensions/utau/lua/utau/import.lua 1 the tracks of an OpenUtau project
 extensions/utau/lua/utau/init.lua 1 the verb: to lose track
 extensions/utau/lua/utau/singer_presets.lua 1 the bridgetrack option of a singer
-extensions/utau/tests.lua 11 the tracks of an OpenUtau project
+extensions/utau/tests.lua 10 the tracks of an OpenUtau project
 runtime/lua/paw/audition.tl 3 the tracks of a MIDI file
 runtime/lua/paw/export.tl 1 the number of a track on an album (the TRACKNUMBER tag, the ID3 TRCK frame)
 runtime/lua/paw/midifile.tl 123 the tracks of a MIDI file
