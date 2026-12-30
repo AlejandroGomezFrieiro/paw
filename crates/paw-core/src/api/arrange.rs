@@ -93,6 +93,10 @@ struct RearrangePlan {
     /// lanes only.
     #[serde(default)]
     carry: Carry,
+    /// The parts that move, with the carry `parts`: the other parts stay as
+    /// they are. None is every part of the timeline, with its master.
+    #[serde(default)]
+    parts: Option<Vec<Id>>,
     /// The name of the undo step.
     #[serde(default)]
     label: Option<String>,
@@ -306,7 +310,7 @@ functions! {
             session.doc.undo_label(None);
             session.doc.undo_label(Some(label));
         }
-        let result = session.rearrange(&plan, input.carry, timeline).lua()?;
+        let result = session.rearrange(&plan, input.carry, input.parts.as_deref(), timeline).lua()?;
         Ok(RearrangedOut::new(&plan, result))
     }
     /// The beats from the start of the first piece of a register of pieces

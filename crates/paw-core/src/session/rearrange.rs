@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use anyhow::{Result, anyhow};
+use anyhow::{Result, anyhow, bail, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -61,17 +61,30 @@ impl Session {
     /// Rearrange the timeline `timeline` by the plan. With [`Carry::All`],
     /// the [`Refusal`] of the plan (a region that a piece edge cuts, a
     /// stretch with no key that would take one) stops it before anything
-    /// changes, and is the result. Else gives what each piece moved.
-    pub(crate) fn rearrange(&mut self, plan: &Plan, carry: Carry, timeline: Timeline) -> Result<std::result::Result<Vec<PieceMoved>, Refusal>> {
+    /// changes, and is the result. With `only`, just those parts move, and
+    /// the carry is [`Carry::Parts`]. Else gives what each piece moved.
+    ///
+    /// # Errors
+    ///
+    /// A part of `only` that is not on the timeline, and `only` with
+    /// [`Carry::All`]: the time of a song has no piece for some parts.
+    pub(crate) fn rearrange(
+        &mut self,
+        plan: &Plan,
+        carry: Carry,
+        only: Option<&[Id]>,
+        timeline: Timeline,
+    ) -> Result<std::result::Result<Vec<PieceMoved>, Refusal>> {
+        let parts = self.chosen_parts(carry, only, timeline)?;
         if carry == Carry::All
             && let Err(refusal) = self.refusal_of(plan, timeline)?
         {
             return Ok(Err(refusal));
         }
         let nest = timeline.nest.map(|n| n.0);
-        self.doc.emit(KernelEvent::Rearranged(Rearranged { from: plan.from(), to: plan.to(), pieces: plan.pieces().to_vec(), nest }));
+        self.doc.emit(KernelEvent::Rearranged(Rearranged { from: plan.from(), to: plan.to(), pieces: plan.pieces().to_vec(), parts: only.map(<[Id]>::to_vec), nest }));
         let mut moved = vec![PieceMoved::default(); plan.pieces().len()];
-        for part in self.parts_of(timeline) {
+        for part in parts {
             let counts = self.rearrange_clips(part, plan, timeline.time)?;
             for (moved, count) in moved.iter_mut().zip(counts) {
                 moved.clips += count;
@@ -103,6 +116,18 @@ impl Session {
             None => (&project.markings, project.key.clone()),
         };
         Ok(markings.refusal(plan, key.as_ref()))
+    }
+
+    /// The parts that a rearrange moves: those of `only`, else each part of
+    /// the timeline.
+    fn chosen_parts(&self, carry: Carry, only: Option<&[Id]>, timeline: Timeline) -> Result<Vec<Id>> {
+        let parts = self.parts_of(timeline);
+        let Some(only) = only else { return Ok(parts) };
+        ensure!(carry == Carry::Parts, "a rearrange of some parts cannot carry the time: use carry = \"parts\"");
+        if let Some(stray) = only.iter().find(|id| !parts.contains(id)) {
+            bail!("no part {stray} on this timeline");
+        }
+        Ok(parts.into_iter().filter(|id| only.contains(id)).collect())
     }
 
     /// The parts of the timeline: the song's with its master, or the parts

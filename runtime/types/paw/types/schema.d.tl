@@ -5412,6 +5412,9 @@ local record schema
     from: number
     --- The name of the undo step.
     label: string
+    --- The parts that move, with the carry `parts`: the other parts stay as
+    --- they are. None is every part of the timeline, with its master.
+    parts: {integer}
     --- The spans of the old time that take the place of the time that
     --- goes, in a row from `from`. None deletes the time.
     pieces: {RearrangePiece}

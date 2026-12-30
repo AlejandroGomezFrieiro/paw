@@ -413,7 +413,8 @@ end
 --- automation, and with `carry = "all"` (the default) its marks, regions,
 --- key changes, tempo and meter: it starts with the tempo, meter and key
 --- that were in effect at its old start. `carry = "parts"` moves the clips
---- and the automation only.
+--- and the automation only, and `plan.parts`, a list of part ids, then moves
+--- just those parts.
 ---
 --- ```lua
 --- -- Swap bars 5 to 8 and bars 9 to 12 of a song in 4/4.
@@ -440,6 +441,7 @@ function M.rearrange(plan: types.RearrangePlan): types.Rearranged, string
       to = plan.to,
       pieces = plan.pieces,
       carry = plan.carry,
+      parts = plan.parts,
       label = plan.label,
       window = window,
     }

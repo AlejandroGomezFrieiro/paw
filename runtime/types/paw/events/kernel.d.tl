@@ -319,6 +319,7 @@ local record kernel
       from: number
       to: number
       pieces: {types.RearrangePiece}
+      parts: {integer}
       nest: integer
    end
 

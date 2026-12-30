@@ -90,7 +90,8 @@ The limits page lists what paw does not do, and the known limits of what it does
   - A location list stays with the number of its window after the window closes.
   - The status bar of the graphical window does not count the entries.
 - Ex (`:5,8d`, `:%s`, `:g`):
-  - `:m!` moves the clips and the automation of the parts in the range, but not the marks or the tempo changes, also with `paw.opt.ripple = "all"`.
+  - `:m` and `:co` without `!` do not take the automation of the bars with them.
+  - A clip that `:d!`, `:co!` or `:m!` cuts keeps the data of extensions, such as the marks of a score, on its first piece only.
   - A ripple in a subproject moves its marks and its own tempo and meter. A mark of a subproject that holds a time in seconds keeps its time.
   - `:m`, `:co` and `:>` move notes as the piano roll does.
   - Notation does not keep the name of a note typed in a replacement (`:s/c4/db4/`). It spells the note by the key.
