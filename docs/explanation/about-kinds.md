@@ -47,7 +47,9 @@ part, a clip and a note each have a `meta` table, where an extension keeps
 its own data under a key, and the extension declares each key with
 `paw.meta.define(key, spec)`. `K` then names the extension that keeps a
 key, and the version of a key lets the extension move data of an older
-version.
+version. A key can also say which of its fields are beats of the clip, so
+the core can move the marks of a score with the notes, and it doesn't read
+what the marks mean.
 
 The modifier family names the entries of the modifier stack of a MIDI
 clip, e.g., `transpose` or `quantize`. The core defines nine of them, and

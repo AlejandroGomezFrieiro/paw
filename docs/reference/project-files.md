@@ -234,6 +234,10 @@ song/
   data of extensions by key. paw saves a key that no loaded extension
   declares as it read it, and `:checkhealth meta` lists such keys with the
   files that hold them.
+- `meta_times` in `project.toml` says which lists of a key hold beats of a
+  clip, for the keys that the clips use, so an edit moves them also without
+  the extension (see
+  [Times in the `meta` of a clip](lua-objects.md#times-in-the-meta-of-a-clip)).
 - A project saved by an older paw kept the kind of a part, its group and
   the lyric of a note in `meta` (`kind`, `group` and `lyric`). paw
   doesn't open such a project, and its message names the file and the

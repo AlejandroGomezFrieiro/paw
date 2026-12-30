@@ -666,6 +666,8 @@ fn lay_out(
     bare.meta = Map::new();
     bare.racks = Default::default();
     bare.linked_notes = Default::default();
+    let clips = || project.all_parts().flat_map(|part| part.clips.iter().chain(&part.cues));
+    bare.meta_times = project.meta_times.only(|key| clips().any(|clip| clip.meta.contains_key(key)));
     bare.sections = Sections::default();
     let mut head = serde_json::to_value(&bare)?;
     let map = head.as_object_mut().context("a project")?;

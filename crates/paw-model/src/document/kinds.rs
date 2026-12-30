@@ -21,6 +21,7 @@ use crate::model::graph::ClipStreams;
 use crate::model::kinds::{
     ClipFamily, Family, KindId, Kinds, MetaFamily, Owner, PartFamily, ProducerFamily, StreamFamily, TemplateFamily, Version,
 };
+use crate::model::meta_times::{KeyTimes, MetaTimes};
 use crate::model::modifiers::{BuiltinKind, ExternKind, ModImpl, ModKind, ModKinds, ModRegistry, builtin_kinds};
 
 /// The schema of the data of a kind: the words of each field, as the
@@ -137,6 +138,9 @@ pub(crate) struct DataSpec {
     version: Version,
     #[serde(default)]
     schema: Option<DataSchema>,
+    /// Where the data of a `meta` key holds times.
+    #[serde(default)]
+    times: Option<KeyTimes>,
 }
 
 /// A template kind as the kernel keeps it: its title, the version of the
@@ -397,6 +401,9 @@ pub struct KindBook {
     clips: Kinds<ClipFamily, ClipSpec>,
     parts: Kinds<PartFamily, DataSpec>,
     metas: Kinds<MetaFamily, DataSpec>,
+    /// The times that each `meta` key declared. They stay when the key goes,
+    /// so that an edit moves them after its extension is unloaded.
+    pub(super) meta_times: MetaTimes,
     templates: Kinds<TemplateFamily, TemplateMeta>,
     producers: Kinds<ProducerFamily, ProducerSpec>,
     /// The kinds of modifier: the built-in kinds of the core, which Lua
@@ -413,6 +420,7 @@ impl Default for KindBook {
             clips: core_clips(),
             parts: Kinds::default(),
             metas: Kinds::default(),
+            meta_times: MetaTimes::default(),
             templates: Kinds::default(),
             producers: Kinds::default(),
             modifiers: builtin_kinds(),
@@ -528,7 +536,15 @@ impl KindBook {
             }
             FamilyName::Meta => {
                 let given = spec.map(|spec| read::<DataSpec>(family, name, spec)).transpose()?;
-                mirror(&mut self.metas, name, given.map(|spec| (spec, owner)))
+                let times = given.as_ref().and_then(|spec| spec.times.clone());
+                if let Some(times) = &times {
+                    times.check().with_context(|| format!("the meta key `{name}`"))?;
+                }
+                mirror(&mut self.metas, name, given.map(|spec| (spec, owner)))?;
+                if let Some(times) = times {
+                    self.meta_times.put(name, times);
+                }
+                Ok(())
             }
             FamilyName::Producer => {
                 if live_converter(name).is_some() {

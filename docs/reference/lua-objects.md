@@ -66,6 +66,42 @@ clip:add_note({ pitch = 60, start = 0, lyric = "la", meta = { notation = { lette
 
 The project saves `project.meta` and `part.meta` too. See [About MIDI as the truth](../explanation/about-midi-as-the-truth.md).
 
+### Times in the `meta` of a clip
+
+When a key of `clip.meta` holds beats of the clip, its extension says where with `times`, and paw moves them with the notes. The project keeps `times` in `project.toml`, so an edit moves them also when the extension isn't loaded.
+
+```lua
+paw.meta.define("score", {
+  title = "The marks of a score",
+  times = {
+    marks = { at = "at", to = "to", holds = { items = { kind = { "dynamic" } }, by = "staff" } },
+    bars = { at = "at", keeps = { key = "whole", clef = "each" } },
+    tuplets = { at = "start", length = "length" },
+    ["layout.breaks"] = { at = "at" },
+  },
+})
+```
+
+Each entry of `times` is the path of a list in the value of the key. When a clip is cut, each piece gets a copy of the other data of the key, and a join keeps that of the first clip. A key with no `times` stays with the first piece of a clip that is cut.
+
+| Field | Meaning |
+| --- | --- |
+| `at` | The field of an item that holds its start, in beats of the clip. |
+| `to`, `length` | The field that holds its end, or its length. An item can have none. |
+| `holds` | The items that hold until the next one, such as a dynamic. `items` gives the values that each named field of such an item can have, and two items with the same values there say the same. `by` names a field, such as a staff, and the items hold separately for each value of it. |
+| `keeps` | The fields that hold until the next item that has them. `whole` replaces the value, as a key signature does. `each` replaces only the entries that the next item has, as the clefs of some staves do. |
+
+| Edit | What happens to the items |
+| --- | --- |
+| `S`, or a cut by `:d!`, `:m!`, `:co!` or `paw.time.rearrange` | Each piece gets the items that start in it. An item that goes on over the cut is in both pieces, and what holds at the cut is in the right piece too. Both keep their true start, which is below 0 in the right piece. |
+| `J` and the join of takes | The items of the next clip move to its place in the first one. An item that a cut left in both clips is one item again, so a cut and a join give the items of the start. |
+| A trim or a drag of the start, a slip | The items move with the notes. An item outside the clip stays in the data, and it comes back when you drag the edge out again. |
+| A stretch, a reverse | The items stretch and turn round with the sound or the notes. |
+
+- `paw.api.meta_shown(key, value, from, length)` gives the value as the clip shows it, without the items outside it. An item from before the clip that still holds is at `from`, with its own beat in `past`, for example `past = -4`. An item that goes on to the end stops a thousandth of a beat before it.
+- `paw.api.meta_put_back(key, value, after, from, length)` gives the value to keep after an edit of what `meta_shown` gave.
+- `paw.api.clip_move_times(id, by, scale)` moves the items of a clip, for a command that moves all its notes.
+
 ## MIDI files
 
 `paw.midifile.read` gives the contents of a file in ticks, with `ppq` ticks to a beat, in the form `{ format, ppq, parts = { { name, notes, controls } }, tempos, signatures, markers, skipped }`.

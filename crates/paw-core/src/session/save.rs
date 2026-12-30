@@ -187,15 +187,16 @@ impl Session {
     fn cut_clip(&mut self, c: &Arc<Clip>, from: f64, to: f64) -> (Vec<Arc<Clip>>, Option<Arc<Clip>>) {
         let head = c.start < from - EPS;
         let tail = c.start + c.length > to + EPS;
+        let times = self.doc.meta_times();
         let mut kept = Vec::new();
         if head {
-            kept.extend(placed_clip(c, 0.0, f64::NEG_INFINITY, from, c.id).map(Arc::new));
+            kept.extend(placed_clip(c, 0.0, (f64::NEG_INFINITY, from), c.id, &times).map(Arc::new));
         }
         let id = if head { self.doc.new_id() } else { c.id };
-        let inner = placed_clip(c, -from, 0.0, to - from, id).map(Arc::new);
+        let inner = placed_clip(c, -from, (0.0, to - from), id, &times).map(Arc::new);
         if tail {
             let id = self.doc.new_id();
-            kept.extend(placed_clip(c, 0.0, to, f64::INFINITY, id).map(Arc::new));
+            kept.extend(placed_clip(c, 0.0, (to, f64::INFINITY), id, &times).map(Arc::new));
         }
         (kept, inner)
     }
@@ -414,6 +415,7 @@ impl Session {
         let mut vcas: Vec<Id> = row.vcas().collect();
         let mut inner_routes: Vec<(Id, Option<Id>, Vec<Send>)> = Vec::new();
         let order_ids: Vec<Id> = order.iter().map(|t| t.id()).collect();
+        let times = self.doc.meta_times();
         for song_id in order_ids {
             let t = self.doc.project.part(song_id).context("no part")?.clone();
             let mut inner = (*t).clone();
@@ -424,7 +426,7 @@ impl Session {
                 inner.clips = t
                     .clips
                     .iter()
-                    .filter_map(|c| placed_clip(c, -from, 0.0, to - from, c.id).map(Arc::new))
+                    .filter_map(|c| placed_clip(c, -from, (0.0, to - from), c.id, &times).map(Arc::new))
                     .collect();
                 inner.map_curve_lanes(|l| shifted_lane(l, from));
             } else {

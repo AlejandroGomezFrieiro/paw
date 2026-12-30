@@ -123,8 +123,8 @@ matches exactly first, then without regard to case, and then by its start (`chor
   the pieces go with their sections. A MIDI note belongs to the piece that it starts in,
   and becomes shorter to fit in it, as with the built-in operators.
 - A clip that moves keeps its id and its `meta`. When a clip is cut at an
-  edge, the pieces that move do not keep its `meta`, as with the built-in
-  operators, and the message counts these clips.
+  edge, each piece keeps the marks at its beats, such as the marks of a score,
+  as with the built-in operators.
 - Automation lanes (volume, pan and device parameters, on every part and
   the master part) move with their sections. Each piece of the song takes
   the values of the lane at its edges as points, so a moved section sounds

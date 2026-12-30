@@ -169,6 +169,7 @@ impl Session {
             group.add_lane(lane, &target);
         }
         // The subproject's parts, now the place's, their clips in the song's time.
+        let times = self.doc.meta_times();
         let mut members = Vec::new();
         let mut into_group = Vec::new();
         for t in p.nest_parts(b.nest).filter(|t| t.id() != nest.master) {
@@ -183,7 +184,7 @@ impl Session {
             moved.clips = t
                 .clips
                 .iter()
-                .filter_map(|c| crate::model::nest::placed_clip(c, b.zero, b.from, b.to, c.id).map(Arc::new))
+                .filter_map(|c| crate::model::nest::placed_clip(c, b.zero, (b.from, b.to), c.id, &times).map(Arc::new))
                 .collect();
             moved.map_curve_lanes(|l| placed_lane(l, &place));
             members.push(Arc::new(moved));
@@ -302,6 +303,7 @@ impl Session {
     fn promote_per_part(&mut self, b: Block, blocks: Vec<RowBlock>) -> Result<Promoted> {
         let mut p = self.doc.project.clone();
         let gone_clips: HashSet<Id> = blocks.iter().map(|x| x.clip).collect();
+        let times = self.doc.meta_times();
         let mut rows = Vec::new();
         for RowBlock { row, part, .. } in &blocks {
             let source = p.part(*part).context("no part")?.clone();
@@ -312,7 +314,7 @@ impl Session {
                 source
                     .clips
                     .iter()
-                    .filter_map(|c| crate::model::nest::placed_clip(c, b.zero, b.from, b.to, c.id).map(Arc::new)),
+                    .filter_map(|c| crate::model::nest::placed_clip(c, b.zero, (b.from, b.to), c.id, &times).map(Arc::new)),
             );
             list.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.id.cmp(&b.id)));
             t.clips = list.into_iter().collect();
@@ -336,6 +338,7 @@ impl Session {
 mod tests {
     use super::*;
     use crate::model::Clip;
+    use crate::model::meta_times::MetaTimes;
 
     fn lane(points: &[(f64, f64)]) -> Lane {
         Lane { points: points.to_vec(), ..Lane::new(1, crate::model::LaneBase::Curve) }
@@ -354,7 +357,7 @@ mod tests {
                 { "start": 0.0, "length": 1.0, "pitch": 60, "velocity": 100 },
                 { "start": 3.0, "length": 1.0, "pitch": 62, "velocity": 100 } ] } }))
         .expect("a clip");
-        let placed = crate::model::nest::placed_clip(&clip, 32.0, 34.0, 40.0, 5).expect("inside");
+        let placed = crate::model::nest::placed_clip(&clip, 32.0, (34.0, 40.0), 5, &MetaTimes::default()).expect("inside");
         assert_eq!((placed.start, placed.length), (34.0, 2.0));
         let ClipContent::Midi { notes, .. } = &placed.content else { panic!("a MIDI clip") };
         assert_eq!(notes.iter().map(|n| (n.start, n.pitch)).collect::<Vec<_>>(), vec![(1.0, 62)]);
