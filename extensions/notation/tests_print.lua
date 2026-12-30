@@ -633,14 +633,20 @@ test(
   "notation print: a change of the style shows the pages before until the new ones are laid between two keys",
   function()
     local _, shown, printed = pages_shown()
-    local before = shown()
+    local before, layout = shown(), require("notation"):frame().layout
     styled({ paper = "a3" })
     eq(shown(), before, "the pages before, in the turn of the key")
+    eq(require("notation"):frame().layout == layout, true, "the notes are not laid out again")
     styled({ paper = "letter" })
     eq(shown(), before, "a second change while the pages of the first are laid")
     T.settle()
-    eq(shown(), printed(), "then the pages of the last change")
-    eq(shown() ~= before, true, "which are others: " .. before)
+    local letter = shown()
+    eq({ letter, letter ~= before }, { printed(), true }, "then the pages of the last change")
+    styled({ paper = "letter", ["bar-start"] = 12 })
+    eq(shown(), letter, "a change that keeps the height of the staff")
+    T.settle()
+    local wide = shown()
+    eq({ wide, wide ~= letter }, { printed(), true }, "has pages of its own too")
   end
 )
 
