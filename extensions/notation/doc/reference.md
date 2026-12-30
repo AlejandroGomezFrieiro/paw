@@ -699,9 +699,9 @@ write the marks makes no difference.
   and the commands that take it away, for example `:tempo.ramp 3.1 off` and
   `:tempo.remove 4.1`. An `a tempo` further on can then play another tempo. The
   message names it with its old and its new tempo.
-- When you move or cut a clip in the arrange view, the marks go with their
-  notes, but the tempo that they wrote in the song stays behind. The next edit
-  of a tempo mark moves it to the new place of the marks.
+- When you move a clip in the arrange view, its marks go with it, but the tempo
+  that they wrote in the song stays behind. The next edit of a tempo mark moves
+  it to the new place of the marks. `:m!` moves the tempo with the bars.
 - When you delete a clip, the tempo that its marks wrote stays in the song.
   `:tempo.remove` and `:tempo.ramp` take it away.
 

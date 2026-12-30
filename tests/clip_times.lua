@@ -128,6 +128,20 @@ for _, loaded in ipairs({ true, false }) do
   end
 end
 
+test("a project that is saved and opened without the extension still moves the signs of its clips", function()
+  song(true)
+  local path = T.scratch .. "/clip-times"
+  keys(":w " .. path .. "<CR>")
+  T.start()
+  keys(":e! " .. path .. "<CR>")
+  T.settle()
+  local part = paw.parts()[1]
+  paw.cursor.set_part(part)
+  paw.cursor.set_beat(8)
+  keys("S")
+  eq(layout(part), EDITS[1][3], "the clips and their signs")
+end)
+
 test("a trim of a linked clip moves the signs of each clip of the link, as it moves their notes", function()
   local part = song()
   keys("<Space>cl")

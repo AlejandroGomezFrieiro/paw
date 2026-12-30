@@ -41,11 +41,11 @@ local LINES = {
   ":8notation.bar ||",
 }
 
---- What the full score prints for its first instrument: each mark, change
---- of the key and barline by its bar.
-local function page()
+--- What the full score prints for an instrument, the first by default: each
+--- mark, change of the key and barline by its bar.
+local function page(instrument)
   local P = require("notation.parts")
-  local sc = P.scores(P.instruments())[1].score
+  local sc = P.scores(P.instruments())[instrument or 1].score
   local index, out, key = {}, {}, 0
   for i, m in ipairs(sc.measures) do
     index[m.id] = i
@@ -105,6 +105,13 @@ test("a clip after a change of the meter has its signs in its own bars", functio
   paw.cursor.set_beat(17)
   keys("S")
   eq(page(), WHOLE, "cut at bar 6")
+  local low = paw.add_part({ name = "Low" })
+  for _, start in ipairs({ 17, 23 }) do
+    local marks = { { id = "k1", kind = "dynamic", value = "p", at = 0 } }
+    low:add_clip({ start = start, length = 3, notes = { T.note(40, 0, 3) }, meta = { notation = { marks = marks } } })
+  end
+  paw.flush()
+  eq(page(2), "3:key 2 6:p 8:p 8:||", "an instrument that comes in at bar 6")
 end)
 
 test("a clip that starts inside a bar is on the page from that bar to the level at its end", function()
@@ -114,6 +121,8 @@ test("a clip that starts inside a bar is on the page from that bar to the level 
   api.clip_set(clip.id, "meta", { notation = { marks = { level("k1", "f", 0), level("k2", "pp", 6) } } })
   paw.flush()
   eq(page(), "1:p 9:f 11:pp", "the levels")
+  local P = require("notation.parts")
+  eq(#P.scores(P.instruments())[1].score.measures[9].voices > 0, true, "and the notes of its first bar")
 end)
 
 test("an edit of the marks of a clip that was cut keeps what comes from the clip before", function()
@@ -161,7 +170,7 @@ test("a tempo mark in a clip that is cut writes the tempo once", function()
     return table.concat(out, " ")
   end
   local before = tempo()
-  paw.cursor.set_beat(16)
+  paw.cursor.set_beat(10)
   keys("S")
   view:edit(part:clips()[2])
   keys(":8notation.tempo Presto q=180<CR>")
@@ -169,4 +178,14 @@ test("a tempo mark in a clip that is cut writes the tempo once", function()
   view:edit(part:clips()[1])
   keys(":3notation.tempo off<CR>")
   eq(tempo(), "0:120 4:60 20:60 28:180", "the rit. of both halves goes")
+  eq(page(), "2:Largo q=60 6:a tempo 8:Presto q=180", "and it is on no page")
+end)
+
+test("a tempo mark in both halves of a clip that is cut is named once", function()
+  local part, _, view = song({ ":2notation.tempo Largo q=60", ":3,5notation.tempo rit." })
+  paw.cursor.set_beat(10)
+  keys("S")
+  view:edit(part:clips()[1])
+  keys(":tempo 100 at 3<CR>:2notation.tempo Adagio q=50<CR>")
+  eq(paw.ui.message.text:match("; (.*)"), "the rit. at 3.1.00 keeps the tempo that you gave it", "the message")
 end)
