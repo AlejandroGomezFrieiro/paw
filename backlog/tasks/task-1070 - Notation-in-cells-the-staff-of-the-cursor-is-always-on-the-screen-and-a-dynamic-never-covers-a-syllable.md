@@ -3,10 +3,10 @@ id: TASK-1070
 title: >-
   Notation in cells: the staff of the cursor is always on the screen, and a
   dynamic never covers a syllable
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-30T17:12:00Z'
-updated_date: '2026-12-30T20:24:00Z'
+updated_date: '2026-12-30T20:39:00Z'
 labels:
   - bug
   - ux
@@ -46,4 +46,6 @@ From TASK-1048 (2026-12-30), seen in cells at 80x24, also on main. A score of fo
 
 <!-- SECTION:NOTES:BEGIN -->
 Review done (three rounds). Ready to merge: the staff of the cursor stays on the screen, the row of bar numbers and tempo is pinned, a text with no room ends in an ellipsis and K gives it in full. A key costs no more than before.
+
+On main in merge dca6bf7aa6e278 (2026-12-30), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

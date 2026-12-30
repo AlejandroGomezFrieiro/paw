@@ -4,7 +4,7 @@ title: Marks of a clip move with each edit that cuts, joins or moves the clip
 status: In Progress
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T19:35:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - agent:builder
   - extensions
@@ -52,4 +52,6 @@ clip.split drops the meta of the clip, so the right half loses marks, bars and t
 tempo.tl of notation (598 lines) keeps the record of the points of each mark. When the kernel moves the times in meta, look at it again: most of it can go. A deleted clip leaves the tempo of its marks (TASK-1051).
 
 From the review of the tempo work: when the kernel moves the times in meta, remove paw.edit.arrange.left_words and its uses in ex.tl and sections/arrange.lua, the last bullets of ex.md (When a clip is cut) and limits.md, and LEFT in tests/ripple.lua. When a clip with tempo marks is deleted, or cut so that a mark is on no page, the points in wrote of its marks stay in the map: take them away if they are still as written.
+
+From the import and export work (2026-12-30): after a split, a tuplet over more than one beat can be lost in the right half.
 <!-- SECTION:NOTES:END -->

@@ -4,13 +4,14 @@ title: 'Notation: in a subproject, :score all shows the parts of the subproject'
 status: To Do
 assignee: []
 created_date: '2026-12-30T16:40:00Z'
-updated_date: '2026-12-30T16:46:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - bug
   - extensions
   - agent:worker
 milestone: m-29
-dependencies: []
+dependencies:
+  - TASK-1056
 priority: medium
 ordinal: 1339000
 ---
@@ -42,4 +43,6 @@ From TASK-1047 (2026-12-30), also on main. In a subproject, :score all shows the
 
 <!-- SECTION:NOTES:BEGIN -->
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
+
+Start after TASK-1056, because both change parts.lua.
 <!-- SECTION:NOTES:END -->

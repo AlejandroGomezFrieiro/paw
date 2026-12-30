@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T16:46:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - agent:builder
   - extensions
@@ -48,4 +48,6 @@ Bundle 11 of the design of professional notation. ADR 0286. The owner first deci
 
 <!-- SECTION:NOTES:BEGIN -->
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
+
+From the engraving and import work (2026-12-30): a tremolo between two notes is not read, and its notes get their own tuplet numbers. A duplet beside a second tuplet changes its rhythm by up to 0.03 beat after a round trip.
 <!-- SECTION:NOTES:END -->

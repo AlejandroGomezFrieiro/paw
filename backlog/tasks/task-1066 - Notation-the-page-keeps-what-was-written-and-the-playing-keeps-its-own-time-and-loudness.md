@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30T16:40:00Z'
-updated_date: '2026-12-30T19:35:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - extensions
   - agent:builder
@@ -56,4 +56,6 @@ From TASK-1046, what this ticket must change: keep the start that a note had whe
 A typed dotted rhythm humanized by 0.01 beat becomes even eighths (also on main, 2026-12-30).
 
 Already built by the import work: each note that notation writes keeps at (the written place) and len (the written length) in meta.notation, and places.lua reads them. A length or a start changed by playing does not show. Left for this ticket: keep the start that the note had when at was written (a humanize after a split leaves no shared shift), a lone note 1/8 beat or more off the grid, the humanize modifier of a clip (not tested), and dynamics that keep the differences of velocity.
+
+TASK-1054 runs at the same time and moves times in meta at a cut, a join and a stretch. The written place is a time too. Test it after S, J and :m!, and use the rule of ADR 0287 if it covers note meta.
 <!-- SECTION:NOTES:END -->

@@ -4,7 +4,7 @@ title: 'Notation: opera text, and one lyric for the page and the singer'
 status: To Do
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T16:46:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - agent:builder
   - extensions
@@ -50,4 +50,6 @@ Bundle 6 of the design of professional notation. Design part 5. The lyric follow
 
 <!-- SECTION:NOTES:BEGIN -->
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
+
+Limits from the singing work (2026-12-30): anhelo splits as a- nhelo. An export to OpenUtau loses the _ of two words on one note. MuseScore writes no stop for an extender, so a line can be too long.
 <!-- SECTION:NOTES:END -->

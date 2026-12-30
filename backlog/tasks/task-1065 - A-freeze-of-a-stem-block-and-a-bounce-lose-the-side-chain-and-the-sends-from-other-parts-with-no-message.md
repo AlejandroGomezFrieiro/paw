@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30T16:27:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - bug
   - agent:builder
@@ -38,3 +39,9 @@ From the review of TASK-1038 (2026-12-30), also on main. A kick ducks a bass. A 
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Test gap from the review of the tempo work (2026-12-30): no test proves that paw tells a rest of a freeze one time over two changes. Add that test. Also from the freeze work: a change of only the meter does not make a freeze rest (a limit on the user page).
+<!-- SECTION:NOTES:END -->

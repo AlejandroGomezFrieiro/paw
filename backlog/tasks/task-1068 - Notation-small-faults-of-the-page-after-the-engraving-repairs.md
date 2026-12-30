@@ -4,7 +4,7 @@ title: 'Notation: small faults of the page after the engraving repairs'
 status: To Do
 assignee: []
 created_date: '2026-12-30T16:40:00Z'
-updated_date: '2026-12-30T16:46:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - bug
   - extensions
@@ -24,6 +24,8 @@ From the reviews of TASK-1048 (2026-12-30). 1: with 40 staves on A4 the page is 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Each of the five has a test that fails before the repair
+- [ ] #2 The message of an import is not longer than the message line, and the quickfix list names each thing that paw left out
+- [ ] #3 With I=8 before a quintuplet or a septuplet, the later music moves by 2 beats
 <!-- AC:END -->
 
 ## Definition of Done
@@ -42,4 +44,6 @@ From the reviews of TASK-1048 (2026-12-30). 1: with 40 staves on A4 the page is 
 
 <!-- SECTION:NOTES:BEGIN -->
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
+
+AC 2 and 3 are from the import and the note entry work (2026-12-30). Today :messages shows the long import message. The formats have a losses list for the quickfix list.
 <!-- SECTION:NOTES:END -->

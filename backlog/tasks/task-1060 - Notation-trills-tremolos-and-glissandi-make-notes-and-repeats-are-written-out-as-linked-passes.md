@@ -1,19 +1,15 @@
 ---
 id: TASK-1060
-title: >-
-  Notation: trills, tremolos and glissandi make notes, and repeats are written
-  out as linked passes
+title: 'Notation: trills, tremolos and glissandi make notes'
 status: To Do
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T16:46:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - agent:builder
   - extensions
 milestone: m-29
 dependencies:
-  - TASK-1054
-  - TASK-1055
   - TASK-1059
 documentation:
   - backlog/docs/designs/professional-notation.md
@@ -24,13 +20,13 @@ ordinal: 1332000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Bundle 8 of the design of professional notation. ADR 0288 decisions 5 to 8. The part on repeats waits for the owner: ADR 0289 is proposed and not accepted. It can be two tickets. A command does all of its work or none.
+First half of bundle 8 of the design of professional notation. ADR 0288 decisions 5 to 8. The repeats are a different ticket. A command does all of its work or none.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 A trill, a tremolo and a glissando sound, and the page shows one note.
-- [ ] #2 The project plays without the extension. *D.S. al Coda* is written out, played, edited in one pass and seen in the other, and undone with one `u`.
+- [ ] #2 The project with these notes plays without the extension
 <!-- AC:END -->
 
 ## Definition of Done

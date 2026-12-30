@@ -6,12 +6,13 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30T16:40:00Z'
-updated_date: '2026-12-30T16:46:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - extensions
   - agent:builder
 milestone: m-29
-dependencies: []
+dependencies:
+  - TASK-1056
 documentation:
   - backlog/docs/designs/professional-notation.md
 priority: medium
@@ -27,6 +28,7 @@ From TASK-1048 (2026-12-30): split_hands in score.lua decides for each note, so 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 The harp of the opera scene keeps each phrase in one hand, and a key moves a selection to the other staff
+- [ ] #2 A harp run keeps its hand for a beam group
 <!-- AC:END -->
 
 ## Definition of Done

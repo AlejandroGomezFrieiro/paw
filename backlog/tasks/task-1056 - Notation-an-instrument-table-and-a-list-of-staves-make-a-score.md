@@ -4,7 +4,7 @@ title: 'Notation: an instrument table and a list of staves make a score'
 status: To Do
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T16:45:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - agent:builder
   - extensions
@@ -28,9 +28,9 @@ Bundle 4 of the design of professional notation. ADR 0290. Names in English, Ita
 - [ ] #1 The composer types the list of the opera scene (18 parts, Italian names) in an empty project.
 - [ ] #2 The score has the right clefs, brackets, transposition and order.
 - [ ] #3 A viola never gets a treble clef by itself.
-- [ ] #4 A harp run keeps its hands for a beam group.
-- [ ] #5 `:score` shows empty parts, and note entry makes the clip.
-- [ ] #6 `:s1,s2 staff.condense` acts on that pair only.
+- [ ] #4 `:score` shows empty parts, and note entry makes the clip.
+- [ ] #5 `:s1,s2 staff.condense` acts on that pair only.
+- [ ] #6 An export of parts with Italian names (2 Flauti, Viole) writes them in score order
 <!-- AC:END -->
 
 ## Definition of Done
@@ -49,4 +49,6 @@ Bundle 4 of the design of professional notation. ADR 0290. Names in English, Ita
 
 <!-- SECTION:NOTES:BEGIN -->
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
+
+Today an export puts parts with Italian names last. notation/gm.lua (names to MIDI programs) can move into the instrument table. The hands of the harp are in TASK-1069 now.
 <!-- SECTION:NOTES:END -->

@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-23T18:23:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - agent:builder
 milestone: m-28
@@ -26,6 +27,7 @@ Fourth symph review, section 4, item 12. (1) :utau.phonemizer with a German phon
 - [ ] #1 A phonemizer whose language is not one of the voice gives a line that names both languages
 - [ ] #2 A missing sound file names the part, the note and the alias that asked for it; a file that no note uses goes to the log only
 - [ ] #3 The undo of a singer choice names the singer and the part
+- [ ] #4 With too little memory for the engine, paw gives the cause and does not wait until the time limit
 <!-- AC:END -->
 
 ## Definition of Done
@@ -39,3 +41,9 @@ Fourth symph review, section 4, item 12. (1) :utau.phonemizer with a German phon
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+AC 4: with too little memory the engine stays alive, writes nothing in its log and never renders (seen under the 2 GB limit of the test suite, 2026-12-30).
+<!-- SECTION:NOTES:END -->

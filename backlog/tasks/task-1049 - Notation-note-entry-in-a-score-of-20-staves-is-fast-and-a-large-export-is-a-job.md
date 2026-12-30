@@ -6,12 +6,16 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30T14:35:00Z'
-updated_date: '2026-12-30T18:37:00Z'
+updated_date: '2026-12-30T20:31:00Z'
 labels:
   - agent:builder
   - extensions
 milestone: m-29
-dependencies: []
+dependencies:
+  - TASK-1046
+  - TASK-1047
+  - TASK-1048
+  - TASK-1057
 priority: high
 type: bug
 ordinal: 1321000
@@ -57,7 +61,5 @@ TASK-1047 (a5aa360d6c2571) made a key change about 10 times cheaper. Left: P.sco
 
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
 
-TASK-1047 at a5aa360d6c2571 in the opera score (busy machine, compare the columns only): a key change 394 to 1048 ms, main 167 to 450; a barline 127 to 1340, main 110 to 336. Still over 100 ms. Also: I=8 with a quintuplet or septuplet moves the later music by 4 beats and not 2.
-
-No test proves that a rest of a freeze is told one time over two changes (TASK-1051, 2026-12-30).
+TASK-1047 at a5aa360d6c2571 in the opera score (busy machine, compare the columns only): a key change 394 to 1048 ms, main 167 to 450; a barline 127 to 1340, main 110 to 336. Still over 100 ms.
 <!-- SECTION:NOTES:END -->
