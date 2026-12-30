@@ -232,6 +232,17 @@ for _, row in ipairs({
   { "nudged by 0.1", SONG, nudge(0.1), AS_TYPED },
   { "played early", SONG, nudge(-0.1, 2), AS_TYPED },
   { "three notes nudged", SONG, nudge(0.1, 3, 5), AS_TYPED },
+  { "nudged by nearly a 64th", SONG, nudge(0.063), AS_TYPED },
+  { "two notes a 64th late", SONG, nudge(0.0625, 3, 4), AS_TYPED },
+  {
+    "three notes spread by nearly a ratio",
+    "i=8rrcde<Esc>",
+    function(clip)
+      nudge(-0.063, 1, 1)(clip)
+      nudge(0.0626, 3, 3)(clip)
+    end,
+    "qr e C4 e D4 e E4 er qr | R",
+  },
   { "one note nudged", SONG, nudge(0.1, 4, 4), AS_TYPED },
   { "a groove, the beats 2 and 4 late", SONG, nudge(0.08, nil, nil, BACKBEAT), AS_TYPED },
   { "a paste that lands late", SONG, paste(0.08), AS_TYPED },
@@ -325,6 +336,82 @@ test("midi: a nudge stays in how the notes play, and an edit keeps the places th
   eq(table.concat(out, ", "), "0 plays at 0.1, 0.75 plays at 0.85, 1 plays at 1.1")
 end)
 
+--- Each sign of a clip's page, by measure, and where its written notes are
+--- kept, as text.
+local function signs(view, clip)
+  local out = {}
+  for _, m in ipairs(view.score_of(clip:get()).measures) do
+    out[#out + 1] = m.v
+  end
+  return table.concat(out, "\n")
+end
+local function kept(clip)
+  local out = {}
+  for _, n in ipairs(clip:notes()) do
+    local own = n.meta.notation
+    out[#out + 1] = ("n%d %.4f+%.4f"):format(n.id, own.at, own.len)
+  end
+  table.sort(out)
+  return table.concat(out, " ")
+end
+
+test("midi: the notes of a typed chord that are played apart are no arpeggio", function()
+  local view, clip = song(nil, 8)
+  paw.commands.exec("tempo 30")
+  keys("iCEGb<Esc>")
+  for i = 4, 2, -1 do
+    nudge(0.033 * (i - 1), i, i)(clip)
+  end
+  paw.flush()
+  eq(written(view), "q <C4 E4 G4 B4> qr hr | R", "the page")
+  eq(view:layout().measures[1].staves[1][1].arpeggio, nil, "its sign")
+end)
+
+test("midi: how typed notes are played never shows on the page, and an edit keeps what was written", function()
+  local view, clip = song(nil, 12)
+  keys("i=8cdef=4gab=8.c=16d=4e<C-t>3<CR>=8fga<C-t>off<CR>=4CEg=2c<Esc>")
+  view.voice = 2
+  view:set(35, 8)
+  keys("i=2c=4de<Esc>")
+  local typed = {}
+  for _, n in ipairs(clip:notes()) do
+    typed[n.id] = n
+  end
+  local page, places = signs(view, clip), kept(clip)
+  local function text_of() return written(view) .. " / " .. written(view, 1, 2) end
+  local text = text_of()
+  eq(
+    text,
+    "e C4 e D4 e E4 e F4 q G4 q A4 | q B4 e. C5 s D5 q E5 3{e F5 e G5 e A5} | q <C6 E6 G6> q~ C7 q C7 qr /  |  | h C4 q D4 q E4",
+    "the phrase"
+  )
+  local seed = 0
+  local function random(from, to)
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return from + (to - from) * seed / 2147483648
+  end
+  for run = 1, 200 do
+    local set = {}
+    for i, now in ipairs(clip:notes()) do
+      local n = typed[now.id]
+      set[i] = {
+        index = i,
+        start = math.max(0, n.start + random(-0.08, 0.08)),
+        length = n.length * random(0.8, 1.1),
+        velocity = math.floor(random(40, 120)),
+      }
+    end
+    api.clip_notes_edit(clip.id, { set = set, remove = {}, add = {} })
+    paw.flush()
+    if signs(view, clip) ~= page then eq(text_of(), text, "the page of run " .. run) end
+    eq(signs(view, clip), page, "each sign of run " .. run)
+  end
+  view:set(48, 0)
+  paw.cmd("notation.dyn", { "f" })
+  paw.flush()
+  eq(kept(clip), places, "what an edit keeps")
+end)
+
 local function sounds(index, length)
   return function(clip)
     api.clip_notes_edit(clip.id, { set = { { index = index, length = length } }, remove = {}, add = {} })
@@ -341,6 +428,62 @@ for _, row in ipairs({
     "e. C4 s D4 e. E4 s F4 e. G4 s A4 e. B4 s C5 | R",
   },
   { "a short note is no staccato", "icdef<Esc>", sounds(2, 0.3), "q C4 e D4 er q E4 q F4 | R" },
+  { "a note held a little into the next", "icdef<Esc>", sounds(2, 1.2), "q C4 q D4 q E4 q F4 | R" },
+  { "a note held a little, with none after it", "icd<Esc>", sounds(2, 1.23), "q C4 q D4 hr | R" },
+  { "a note let go after two thirds", "icd<Esc>", sounds(2, 0.7), "q C4 q D4 hr | R" },
+  { "a note a 32nd shorter", "icd<Esc>", sounds(2, 0.875), "q C4 q D4 hr | R" },
+  { "a quarter made an eighth", "icdef<Esc>", sounds(2, 0.5), "q C4 e D4 er q E4 q F4 | R" },
+  { "a quarter made a half", "icd<Esc>", sounds(2, 2), "q C4 q~ D4 q D4 qr | R" },
+  { "a whole note made an eighth shorter", "i=1c<Esc>", sounds(1, 3.5), "h.. C4 er | R" },
+  { "a note much longer, off the grid", "icd<Esc>", sounds(2, 1.93), "q C4 q~ D4 q D4 qr | R" },
+  { "a staccato held a little less", "icd<Esc>0g'", sounds(1, 0.42), "q C4' q D4 hr | R" },
+  {
+    "a whole note that starts late, and lasts whole half beats",
+    "i=1c<Esc>",
+    function(clip)
+      api.clip_notes_edit(clip.id, { set = { { index = 1, start = 0.02, length = 3.5 } }, remove = {}, add = {} })
+    end,
+    "w C4 | R",
+  },
+  {
+    "a quarter made a sixteenth, marked, then held a little longer",
+    "icd<Esc>",
+    function(clip, view)
+      sounds(2, 0.25)(clip)
+      paw.flush()
+      view:set(35, 0)
+      paw.cmd("notation.dyn", { "f" })
+      paw.flush()
+      sounds(2, 0.31)(clip)
+    end,
+    "q C4 s D4 e.r hr | R",
+  },
+  { "a staccato taken away, then held a little less,", "i=2c<Esc>0g'g'", sounds(1, 1.4), "h C4 hr | R" },
+  {
+    "a staccato made longer, marked, then held a little less,",
+    "icd<Esc>0g'",
+    function(clip, view)
+      sounds(1, 0.75)(clip)
+      paw.flush()
+      view:set(35, 0)
+      paw.cmd("notation.dyn", { "f" })
+      paw.flush()
+      sounds(1, 0.7)(clip)
+    end,
+    "q C4' q D4 hr | R",
+  },
+  {
+    "an eighth that is dotted in notation, then held a little less,",
+    "i=8c<Esc>",
+    function(clip)
+      sounds(1, 0.43)(clip)
+      paw.flush()
+      keys("0g.")
+      paw.flush()
+      sounds(1, 0.6)(clip)
+    end,
+    "e. C4 sr qr hr | R",
+  },
   {
     "a very short note is no grace note",
     "i=32c=4defg<Esc>",
