@@ -1411,6 +1411,7 @@ function M.undo_through(redo: boolean, n?: integer)
     M.undo(redo, n)
   else
     commands.exec((n or 1) .. (redo and "redo" or "undo"))
+    M.sync(buf)
   end
 end
 
