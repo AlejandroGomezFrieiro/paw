@@ -17,6 +17,8 @@ local edit_count = api.project_get as function(key: string): integer
 --- What the notation keeps with a part, of what is read here.
 local record Own
   instrument: string
+  --- The key of the instrument, where its name does not give one.
+  key: string
   clef: string
   transpose: string
   hidden: boolean
@@ -31,7 +33,7 @@ local record Seat
   id: integer
   name: string
   --- Its instrument, or nil when nothing says one. `key` is the one that the
-  --- name gives.
+  --- name gives, else the one that the part keeps.
   row: instruments.Row
   key: string
   --- The part says its instrument, or its whole name is that of one alone.
@@ -84,7 +86,7 @@ local function seats_now(): {Seat}
     seat.said = row ~= nil
     seat.sure = seat.said or read[i] ~= nil and not read[i].shared
     seat.row = row or read[i] and read[i].row or guessed[i] and guessed[i].row
-    seat.key = read[i] and read[i].key or guessed[i] and guessed[i].key
+    seat.key = read[i] and read[i].key or guessed[i] and guessed[i].key or seat.own.key
     seat.family, seat.place = #instruments.families + 1, 0
     if seat.row then
       seat.place, seat.family = instruments.place(seat.row)

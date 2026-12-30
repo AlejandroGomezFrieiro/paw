@@ -175,7 +175,8 @@ function M.rows(): {Item}
   for i, seat in ipairs(seats) do
     local name = names[i]
     if seat.said and not (read[i] and read[i].row == seat.row) then
-      name = string.format("%s (%s)", name, instruments.word(seat.row, language))
+      local key = seat.own.key and " in " .. seat.own.key or ""
+      name = string.format("%s (%s%s)", name, instruments.word(seat.row, language), key)
     elseif not seat.sure and seat.own.clef then
       name = string.format("%s (%s)", name, CLEF_WORDS[seat.own.clef])
     end
@@ -410,6 +411,7 @@ local function keep_role(part: integer, role: Role, before: Seat)
   elseif row and role.read.key ~= before.key then
     own.transpose = nil
   end
+  own.key = role.player.instrument ~= role.player.name and role.read and role.read.key or nil
   own.clef = role.player.clef or own.clef
   own.hidden = role.hidden
   if before and name_of(before) ~= role.player.name then
@@ -560,7 +562,8 @@ function M.plan(lines: {Line}, items: {Item}): {contracts.PlanStep}
       local clef = role.player.clef and role.player.clef ~= seat.own.clef
       local text: string
       if renamed or other then
-        text = string.format("%s is %s now", name_of(seat), role.player.name)
+        local now = renamed and role.player.name or instruments.word(role.read.row, role.read.language)
+        text = string.format("%s is %s now", name_of(seat), now)
         if other then
           text = text .. " (" .. M.written(row, role.read.key) .. ")"
         end

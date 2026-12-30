@@ -222,6 +222,16 @@ test("a new key in the name of a staff takes the place of the key that `:staff.t
   eq(score_text(P), "Clarinetto in La treble in A", "the staff")
 end)
 
+test("the key of an instrument in parentheses is the key of the part", function()
+  local _, P = start()
+  type_list({ "Anna (Clarinet in A)", "Bruno (corno in Re)" })
+  eq(score_text(P), "Anna treble in A\nBruno treble in D", "the parts")
+  eq(lines(), "Anna (clarinet in A) | Bruno (horn in D)", "the list")
+  T.keys("ggf(C(clarinet)<Esc>:w<CR>")
+  eq(said(), "Anna is clarinet now (treble clef, in Bb)", "what :w says")
+  eq(score_text(P), "Anna treble in Bb\nBruno treble in D", "the parts after the key is gone")
+end)
+
 test("a staff with music is deleted only after a yes", function()
   start()
   type_list({ "Violini", "Viole" })

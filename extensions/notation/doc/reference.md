@@ -1198,7 +1198,7 @@ clef, in F`.
 | `Viola` | an instrument by its name |
 | `2 Flauti`, `Violini I`, `Flute 2`, `1st Violin` | the same with the number of the player or of the players, which stays in the name |
 | `Horn in F`, `Clarinetto in La`, `Klarinette in B` | an instrument in a key. `B` alone is the B flat of German scores, and `H` is B natural |
-| `Isolde (soprano)` | a name of your own, and its instrument in parentheses |
+| `Isolde (soprano)`, `Anna (Clarinet in A)` | a name of your own, and its instrument in parentheses |
 | `Lead (bass clef)` | a name of your own with a clef alone: `treble clef`, `treble clef 8`, `alto clef`, `tenor clef`, `bass clef`, `bass clef 8` or `grand staff` |
 | `Flute 1 + 2`, `Flute + Piccolo` | two parts that share a staff |
 | `# Tuba` | a part that the score does not show |
