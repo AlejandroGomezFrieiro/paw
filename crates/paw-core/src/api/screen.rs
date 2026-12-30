@@ -711,6 +711,17 @@ pub(super) fn install(lua: &Lua, api: &Table, shared: &Rc<Shared>) -> mlua::Resu
                 None => Ok(LuaValue::Nil),
             }
         }
+        /// How wide a line of text is in a drawing, for each pixel of its
+        /// size. `face` is `"sans"` (the default), `"serif"` or `"mono"`.
+        /// @return number
+        fn canvas_text_width(_, _sh, (text, face, bold, italic) => (LuaText, Option<LuaText>, Option<bool>, Option<bool>)) {
+            let name = face.as_ref().map(LuaText::to_str).transpose()?.unwrap_or_default();
+            let Some(face) = paw_raster::TextFace::find(name) else {
+                return Err(mlua::Error::runtime(format!("no face `{name}`: sans, serif or mono")));
+            };
+            let font = paw_raster::Font::text(face, bold.unwrap_or(false), italic.unwrap_or(false));
+            Ok(paw_raster::measure(font, text.to_str()?, 1.0))
+        }
         /// Write drawings (the operations of `paw.canvas.paint`) to a file:
         /// `format` "pdf" (one page for each drawing), "svg" or "png" (the first).
         /// Each page is `{ ops, width, height }` in pixels. `scale` is the points

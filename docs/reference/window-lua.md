@@ -145,7 +145,7 @@ The painter `g` has the functions below.
 | Method | Draws |
 | --- | --- |
 | `g:rect(x, y, w, h, style)` | A rectangle. |
-| `g:text(x, y, text, style)` | Text. `style` has `color`, `size`, `bold`. |
+| `g:text(x, y, text, style)` | Text. `style` has `color`, `size`, `bold`, `italic`, `align` and `face`, which is `"sans"` (the default), `"serif"` or `"mono"`. |
 | `g:line(x1, y1, x2, y2, style)` | A line. |
 | `g:poly(points, style)` | A line through the points. `style` has `color`, `width`. |
 | `g:sub(x, y, w, h)` | A painter for a part of the area. What it draws starts at its corner and is cut at its edges. A view scrolls with it. |
@@ -212,6 +212,7 @@ end
 | `paw.canvas.glyph_outline(font, codepoint)` | The outline of a glyph as a path, for a frontend that cannot draw the glyphs of a music font. |
 | `paw.api.smufl(font)` | The metadata of a SMuFL font: engraving defaults, glyph boxes and anchors, glyph names. |
 | `paw.api.canvas_export(path, format, pages)` | Writes drawings to a file. `"pdf"` writes a page for each `{ ops, width, height }`. `"svg"` and `"png"` write the first page. Glyphs and text are outlines. |
+| `paw.api.canvas_text_width(text, face, bold, italic)` | The width of a line of text in a drawing for each pixel of its size, so a text of size 14 is 14 times as wide. |
 | `paw.api.ui_view_snapshot(name, width, height)` | The cells of a view as rows of runs `{ x, w, text, fg, bg, attrs }`. |
 
 The kernel paints the view at the size of the pane or the window. The

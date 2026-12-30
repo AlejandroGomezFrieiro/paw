@@ -370,9 +370,9 @@ local record contracts
   -- Painting in pixels ---------------------------------------------------------
 
   --- How a painter draws a shape or text: `fill`, `stroke`, `color`,
-  --- `width`, `radius`, `size`, `bold`, `align` (`left`, `center`,
-  --- `right`) and, for `g:mono`, `background`, `italic`, `underline` and
-  --- `strike`. Colors are `#rrggbb` or `#rrggbbaa`.
+  --- `width`, `radius`, `size`, `bold`, `italic`, `align` (`left`,
+  --- `center`, `right`), `face` and, for `g:mono`, `background`,
+  --- `underline` and `strike`. Colors are `#rrggbb` or `#rrggbbaa`.
   record PaintStyle
     fill: string
     stroke: string
@@ -386,6 +386,8 @@ local record contracts
     underline: boolean
     strike: boolean
     align: string
+    --- The face of a text: "sans" (when nil), "serif" or "mono".
+    face: string
   end
 
   --- A painter of paw/canvas.tl: what a view's `paint` draws with.
@@ -1362,6 +1364,13 @@ local record contracts
     dry_run: boolean
   end
 
+  --- The words that can come next in a line of a text buffer: they stand
+  --- in place of what was typed from column `from` (the first is 0).
+  record TextWords
+    from: integer
+    words: {string}
+  end
+
   record TextKind<I is TextItem, F> is Powers, TextKindInfo
     name: string
     pattern: string
@@ -1390,6 +1399,10 @@ local record contracts
     first_style: string
     hint: string
     describe: function(ctx?: TextContext): Description
+    --- The words that `<Tab>` puts in insert mode, for the text of the
+    --- line `row` before the cursor. A kind without it takes `<Tab>` as
+    --- two spaces.
+    complete: function(ctx: TextContext, before: string, row: integer): TextWords
     status: function(ctx?: TextContext, line?: StatusContext): string | {Piece}
     keys: {{string}}
   end

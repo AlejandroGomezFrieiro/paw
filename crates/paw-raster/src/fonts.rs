@@ -1,17 +1,18 @@
 //! The fonts a drawing is drawn in, built into the program: three SMuFL
 //! music fonts (Leland, Bravura, Petaluma, all under the SIL Open Font
-//! License, licences beside them in `fonts/`) with their metadata, and the
-//! window's own Inter and JetBrains Mono for text.
+//! License, licences beside them in `fonts/`) with their metadata, Edwin
+//! for the text of printed music (the same license), and the window's own
+//! Inter and JetBrains Mono for the other text.
 //!
-//! The music fonts and their metadata are MuseScore's copies (tag v4.4.4,
-//! `fonts/<name>/`); the metadata is cut down to what engraving reads
+//! The music fonts, their metadata and Edwin are MuseScore's copies (tag
+//! v4.4.4, `fonts/<name>/`); the metadata is cut down to what engraving reads
 //! (`engravingDefaults`, `glyphBBoxes`, `glyphsWithAnchors`), and SMuFL's
 //! `glyphnames.json` to names and code points.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use paw_scene::paint::MusicFont;
+use paw_scene::paint::{MusicFont, TextFace};
 use serde_json::Value;
 use tiny_skia::{Path, PathBuilder, PathSegment};
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
@@ -28,9 +29,13 @@ pub enum Font {
     SansBold,
     Mono,
     MonoBold,
+    Serif,
+    SerifBold,
+    SerifItalic,
+    SerifBoldItalic,
 }
 
-const DATA: [&[u8]; 7] = [
+const DATA: [&[u8]; 11] = [
     include_bytes!("../fonts/Leland.otf"),
     include_bytes!("../fonts/Bravura.otf"),
     include_bytes!("../fonts/Petaluma.otf"),
@@ -38,6 +43,10 @@ const DATA: [&[u8]; 7] = [
     include_bytes!("../../paw-gui/fonts/Inter-SemiBold.ttf"),
     include_bytes!("../../paw-gui/fonts/JetBrainsMono-Regular.ttf"),
     include_bytes!("../../paw-gui/fonts/JetBrainsMono-Medium.ttf"),
+    include_bytes!("../fonts/Edwin-Roman.otf"),
+    include_bytes!("../fonts/Edwin-Bold.otf"),
+    include_bytes!("../fonts/Edwin-Italic.otf"),
+    include_bytes!("../fonts/Edwin-BdIta.otf"),
 ];
 
 const METADATA: [&str; 3] = [
@@ -63,6 +72,39 @@ impl Font {
             None => Some(Font::from(MusicFont::default())),
             Some(name) => MusicFont::find(name).map(Font::from),
         }
+    }
+
+    /// The font of a line of text. The sans and the mono face have no italic
+    /// font: their letters are slanted ([`Font::slant`]).
+    pub fn text(face: TextFace, bold: bool, italic: bool) -> Font {
+        match (face, bold, italic) {
+            (TextFace::Sans, false, _) => Font::Sans,
+            (TextFace::Sans, true, _) => Font::SansBold,
+            (TextFace::Mono, false, _) => Font::Mono,
+            (TextFace::Mono, true, _) => Font::MonoBold,
+            (TextFace::Serif, false, false) => Font::Serif,
+            (TextFace::Serif, true, false) => Font::SerifBold,
+            (TextFace::Serif, false, true) => Font::SerifItalic,
+            (TextFace::Serif, true, true) => Font::SerifBoldItalic,
+        }
+    }
+
+    /// The glyph of a character and the font that has it: a character that
+    /// a serif font does not have comes from the sans font of its weight.
+    pub fn glyph(self, c: char) -> Option<(Font, GlyphId)> {
+        let other = match self {
+            Font::Serif | Font::SerifItalic => Some(Font::Sans),
+            Font::SerifBold | Font::SerifBoldItalic => Some(Font::SansBold),
+            _ => None,
+        };
+        let of = |font: Font| font.face().glyph_index(c).map(|glyph| (font, glyph));
+        of(self).or_else(|| other.and_then(of))
+    }
+
+    /// How far italic text of the font leans, in ems for each em of height:
+    /// nothing for a font whose letters lean already.
+    pub(crate) fn slant(self, italic: bool) -> f32 {
+        if italic && matches!(self, Font::Sans | Font::SansBold | Font::Mono | Font::MonoBold) { 0.2 } else { 0.0 }
     }
 
     pub fn face(self) -> &'static Face<'static> {
@@ -202,6 +244,10 @@ mod tests {
             Font::SansBold,
             Font::Mono,
             Font::MonoBold,
+            Font::Serif,
+            Font::SerifBold,
+            Font::SerifItalic,
+            Font::SerifBoldItalic,
         ] {
             let face = font.face();
             let probe = if (font as usize) < 3 { '\u{E050}' } else { 'A' };
