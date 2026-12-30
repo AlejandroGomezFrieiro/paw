@@ -663,7 +663,11 @@ function view:set(step, beat)
   local clip = self:clip()
   if not clip then return end
   if step then self.step = util.clamp(step, 0, 74) end
-  if beat then self.beat = paw.timegrid.beat(paw.timegrid.tick(util.clamp(beat, 0, clip.length))) end
+  if beat then
+    beat = paw.timegrid.beat(paw.timegrid.tick(util.clamp(beat, 0, clip.length)))
+    local layout = self:layout()
+    self.beat = (D.origin(layout.doc) + D.place(layout.doc, beat)) / D.Q
+  end
   api.ui_redraw()
 end
 
@@ -863,7 +867,7 @@ function view:write(fn)
 end
 
 --- The measure and ticks into it of a beat of the clip.
-local function where(sc, beat) return D.locate(sc, D.from_beats(beat) - D.origin(sc)) end
+local function where(sc, beat) return D.locate(sc, D.place(sc, beat)) end
 view.where = where
 
 --- The id of the staff a pitch (or a step) is written on.
@@ -1148,7 +1152,7 @@ end
 function view:clear(sc, beat, length, staff_index, v)
   local staff = (sc.staves[staff_index or 1] or sc.staves[1]).id
   v = v or self.voice or 1
-  local t, finish = D.from_beats(beat) - D.origin(sc), D.from_beats(beat + length) - D.origin(sc)
+  local t, finish = D.place(sc, beat), D.place(sc, beat + length)
   while t < finish do
     local mi, at = D.locate(sc, t)
     D.ensure(sc, mi)
@@ -1193,7 +1197,7 @@ function view:rest(beat, length, staff)
         sc,
         (sc.staves[staff or 1] or sc.staves[1]).id,
         self.voice or 1,
-        D.from_beats(beat) - D.origin(sc),
+        D.place(sc, beat),
         D.from_beats(length)
       )
     end

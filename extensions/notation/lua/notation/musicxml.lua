@@ -30,8 +30,7 @@ M.extensions = { "musicxml", "mxl", "xml" }
 local W, Q = D.W, D.Q
 local floor, abs = math.floor, math.abs
 local EPS = 1e-6
--- How far a length may be from the one its value has, in ticks: files count
--- in whole divisions, which few tuplets fit.
+--- The shortest silence that is written, in ticks.
 local SLACK = Q / 256
 
 --- Whether a path names a MusicXML file, by its ending.
@@ -358,6 +357,99 @@ local function drum_pitch(note, st, count)
   return { step = sp.letter, alter = sp.alter, octave = sp.octave }
 end
 
+--- The value of a note that lasts `len` ticks in a file whose division has
+--- `tick` ticks: `dur`, `dots` and the ticks of what is written, or nil when no
+--- value fits. A file counts in whole divisions, so the length of a value that
+--- is not a whole number of them, as in most tuplets, is up to a division away
+--- from it. The note's own type is taken where it fits, else the nearest value.
+local function fitting(n, len, tick)
+  local function away(dur, dots)
+    local written = D.length({ dur = dur, dots = dots, tuplet = n.tm })
+    local off = abs(written - len)
+    local rounded = off < tick and abs(written / tick - floor(written / tick + 0.5)) > 1e-3
+    if off <= SLACK or rounded then return off, written end
+  end
+  if n.type then
+    local _, written = away(n.type, n.dots)
+    if written then return n.type, n.dots, written end
+  end
+  local best, least
+  for _, dur in pairs(TYPES) do
+    for dots = 0, 2 do
+      local off, written = away(dur, dots)
+      if off and off <= written / 8 and (not least or off < least) then
+        best, least = { dur, dots, written }, off
+      end
+    end
+  end
+  if best then return best[1], best[2], best[3] end
+end
+
+--- Say what a note is written as, `dur` and `dots`, and how long that is.
+--- `n.misfit` tells what the file said that is not kept.
+local function settle(n, tick)
+  local dur, dots, written = fitting(n, n.len, tick)
+  if not dur then
+    n.dur, n.dots, n.misfit =
+      D.ratio(int(n.len * (n.tm and n.tm.actual / n.tm.normal or 1))), 0, "values no single note shows"
+    return
+  end
+  if n.type and not n.pair and (D.ticks(n.type) ~= D.ticks(dur) or n.dots ~= dots) then
+    n.misfit = "notes whose type and duration differ (the duration kept)"
+  end
+  n.dur, n.dots, n.len = dur, dots, written
+end
+
+--- How finely a beat is divided to have a place on it.
+local function fineness(at)
+  local a, b = int(at), Q
+  while b ~= 0 do
+    a, b = b, a % b
+  end
+  return Q / a
+end
+
+--- Where a measure is read at: `raw` in the file's own count, whose rounding
+--- adds up from note to note, and `at` as the written values give it.
+local Cursor = {}
+Cursor.__index = Cursor
+
+function Cursor.new() return setmetatable({ raw = 0, at = 0, known = { [0] = 0 } }, Cursor) end
+
+--- Go past a note that the file counts as `raw` ticks and that is written
+--- as `written`.
+function Cursor:pass(raw, written)
+  self.raw, self.at = self.raw + raw, self.at + written
+  self.known[int(self.raw)] = self.known[int(self.raw)] or self.at
+end
+
+--- Move by `raw` ticks, as `<backup>` and `<forward>` do: to where a note
+--- began or ended at that count, else to the plainer place of the count and of
+--- the same way from the written place. The start of the bar is always plain.
+function Cursor:move(raw)
+  local to, way = math.max(0, self.raw + raw), math.max(0, self.at + raw)
+  self.raw = to
+  self.at = way > 0 and self.known[int(to)] or (fineness(to) < fineness(way) and to or way)
+end
+
+--- Read what value a `<note>` says it has: `type`, `dots` and `tm`, its
+--- place in a tuplet.
+local function read_value(k, n, count)
+  n.type = TYPES[xml.text(k, "type") or ""]
+  if xml.child(k, "type") and not n.type then count("<type>" .. tostring(xml.text(k, "type"))) end
+  n.dots = #xml.children(k, "dot")
+  local tm = xml.child(k, "time-modification")
+  if tm then
+    n.tm = {
+      actual = int(xml.number(tm, "actual-notes") or 1),
+      normal = int(xml.number(tm, "normal-notes") or 1),
+      normal_type = TYPES[xml.text(tm, "normal-type") or ""],
+      normal_dots = #xml.children(tm, "normal-dot"),
+    }
+    if n.tm.actual == n.tm.normal then n.tm = nil end
+  end
+end
+
 --- One `<measure>` read: its notes, directions, chord symbols, barlines and
 --- attributes, at places in ticks from its start. `st` is what holds from
 --- the measures before (divisions, staves, transposition, instruments).
@@ -371,9 +463,9 @@ local function read_measure(el, st, count)
     implicit = el.attr.implicit == "yes",
     number = el.attr.number,
   }
-  local pos, reach = 0, 0
+  local cursor, reach = Cursor.new(), 0
   local last
-  local crossing -- the voice and staff of the note before, back to the last `<backup>`
+  local crossing
   local function ticks(d) return (d or 0) * Q / st.divisions end
   for _, k in ipairs(el.children) do
     local name = k.name
@@ -433,9 +525,9 @@ local function read_measure(el, st, count)
           elseif sign == "percussion" then
             if not st.percussion then count("percussion staves (written in the treble clef)") end
             st.percussion = true
-            rec.clefs[#rec.clefs + 1] = { staff = staff, clef = "treble", t = pos }
+            rec.clefs[#rec.clefs + 1] = { staff = staff, clef = "treble", t = cursor.at }
           elseif clef then
-            rec.clefs[#rec.clefs + 1] = { staff = staff, clef = clef, t = pos }
+            rec.clefs[#rec.clefs + 1] = { staff = staff, clef = clef, t = cursor.at }
           else
             count("clefs of other kinds")
           end
@@ -444,11 +536,15 @@ local function read_measure(el, st, count)
     elseif name == "note" then
       local n =
         { staff = tonumber(xml.text(k, "staff") or "1") or 1, voice = xml.text(k, "voice") or "1", order = #rec.notes }
+      read_value(k, n, count)
       if xml.child(k, "cue") then
         count("cue notes")
         if not xml.child(k, "chord") and not xml.child(k, "grace") then
-          pos = pos + ticks(xml.number(k, "duration"))
-          reach = math.max(reach, pos)
+          local raw = ticks(xml.number(k, "duration"))
+          n.len = raw
+          settle(n, ticks(1))
+          cursor:pass(raw, n.len)
+          reach = math.max(reach, cursor.at)
         end
       else
         local grace = xml.child(k, "grace")
@@ -461,7 +557,7 @@ local function read_measure(el, st, count)
         if chord and last then
           n.start, n.chord, n.len = last.start, true, last.len
         else
-          n.start, n.len = pos, dur
+          n.start, n.len = cursor.at, dur
         end
         local rest = xml.child(k, "rest")
         if rest then
@@ -500,19 +596,6 @@ local function read_measure(el, st, count)
           end
           crossing = n
         end
-        n.type = TYPES[xml.text(k, "type") or ""]
-        if xml.child(k, "type") and not n.type then count("<type>" .. tostring(xml.text(k, "type"))) end
-        n.dots = #xml.children(k, "dot")
-        local tm = xml.child(k, "time-modification")
-        if tm then
-          n.tm = {
-            actual = int(xml.number(tm, "actual-notes") or 1),
-            normal = int(xml.number(tm, "normal-notes") or 1),
-            normal_type = TYPES[xml.text(tm, "normal-type") or ""],
-            normal_dots = #xml.children(tm, "normal-dot"),
-          }
-          if n.tm.actual == n.tm.normal then n.tm = nil end
-        end
         local tied_on = false
         for _, t in ipairs(xml.children(k, "tie")) do
           if t.attr.type == "start" then n.tie = true end
@@ -550,7 +633,6 @@ local function read_measure(el, st, count)
             elseif xn == "ornaments" then
               for _, o in ipairs(x.children) do
                 if o.name == "tremolo" and (o.attr.type == "start" or o.attr.type == "stop") then
-                  -- Each of the two notes lasts half of its value.
                   n.pair = true
                 elseif ORNAMENTS[o.name] then
                   if n.orn then count("second ornaments of a note") end
@@ -592,19 +674,22 @@ local function read_measure(el, st, count)
             n.lyrics[#n.lyrics + 1] = { verse = verse, text = text }
           end
         end
+        if not chord and not n.grace then
+          if not n.measure_rest then settle(n, ticks(1)) end
+          cursor:pass(dur, n.len)
+        end
         rec.notes[#rec.notes + 1] = n
         last = n
-        if not chord and not n.grace then pos = pos + dur end
-        reach = math.max(reach, pos, n.start + (n.len or 0))
+        reach = math.max(reach, cursor.at, n.start + n.len)
       end
     elseif name == "backup" then
       crossing = nil
-      pos = math.max(0, pos - ticks(xml.number(k, "duration")))
+      cursor:move(-ticks(xml.number(k, "duration")))
     elseif name == "forward" then
-      pos = pos + ticks(xml.number(k, "duration"))
-      reach = math.max(reach, pos)
+      cursor:move(ticks(xml.number(k, "duration")))
+      reach = math.max(reach, cursor.at)
     elseif name == "direction" then
-      local t = pos + ticks(xml.number(k, "offset") or 0)
+      local t = cursor.at + ticks(xml.number(k, "offset") or 0)
       local dir = { t = t, words = {}, dyns = {}, staff = tonumber(xml.text(k, "staff") or "1") or 1 }
       for _, dt in ipairs(xml.children(k, "direction-type")) do
         for _, x in ipairs(dt.children) do
@@ -645,13 +730,14 @@ local function read_measure(el, st, count)
     elseif name == "harmony" then
       local text = harmony_text(k, count)
       if text then
-        rec.harmonies[#rec.harmonies + 1] = { t = pos + ticks(xml.number(k, "offset") or 0), value = text }
+        rec.harmonies[#rec.harmonies + 1] = { t = cursor.at + ticks(xml.number(k, "offset") or 0), value = text }
       end
     elseif name == "barline" and k.attr.location ~= "middle" then
       rec.barlines[#rec.barlines + 1] = k
     elseif name == "sound" then
       if tonumber(k.attr.tempo or "") then
-        rec.dirs[#rec.dirs + 1] = { t = pos, words = {}, dyns = {}, tempo = tonumber(k.attr.tempo), silent = true }
+        rec.dirs[#rec.dirs + 1] =
+          { t = cursor.at, words = {}, dyns = {}, tempo = tonumber(k.attr.tempo), silent = true }
       end
     elseif name == "print" then
       if k.attr["new-system"] == "yes" or k.attr["new-page"] == "yes" then rec.new_system = true end
@@ -706,35 +792,17 @@ local function voice_maps(recs, count)
   return maps
 end
 
---- The written value of a note: `dur`, `dots`, from its type, or from how
---- long it lasts when it has no type (or one that does not fit it).
+--- The written value of a note: `dur`, `dots`, with what is not kept of it
+--- counted.
 local function value_of(n, count)
-  local dur, dots = n.type, n.dots
-  local function length(r, d)
-    local base = D.ticks(r)
-    local len, add = base, base
-    for _ = 1, d do
-      add = add / 2
-      len = len + add
-    end
-    if n.tm then len = len * n.tm.normal / n.tm.actual end
-    return len
-  end
   if n.grace then
-    if dur and (D.ticks(dur) ~= D.ticks({ 1, 8 }) or dots > 0) then
+    if n.type and (D.ticks(n.type) ~= D.ticks({ 1, 8 }) or n.dots > 0) then
       count("grace notes of other values (written as eighths)")
     end
     return { 1, 8 }, 0
   end
-  if dur and abs(length(dur, dots) - n.len) <= SLACK then return dur, dots end
-  local written = n.tm and n.len * n.tm.actual / n.tm.normal or n.len
-  local base, d = model.value_of(written / Q, 2)
-  if base then
-    if dur and not n.pair then count("notes whose type and duration differ (the duration kept)") end
-    return D.ratio(D.from_beats(base)), d
-  end
-  count("values no single note shows")
-  return D.ratio(int(written)), 0
+  if n.misfit then count(n.misfit) end
+  return n.dur, n.dots
 end
 
 --- The written values, longest first, that `parts` equal parts of `unit`
@@ -866,8 +934,7 @@ local function build_voices(sc, m, rec, staves, maps, len, meter, out)
     end)
     local evs = {}
     local open -- the tuplet being filled: { tp, filled, span }
-    local depth = 0 -- how many tuplets of the file are open
-    local nests = {} -- the outermost of them: { first, last, nested }, events by index
+    local depth, nests = 0, {}
     for _, n in ipairs(g.notes) do
       local prev = evs[#evs]
       local starts = n.tuplet_starts or 0
@@ -947,13 +1014,13 @@ local function build_voices(sc, m, rec, staves, maps, len, meter, out)
     end
     for _, it in ipairs(evs) do
       local s = int(it.start)
-      if (it.grace and s < t) or (not it.grace and s < t - SLACK) then
+      if s < t - SLACK then
         out.count("notes overlapping others in their voice")
       else
-        if s > t + (it.grace and 0 or SLACK) then rests_to(s) end
+        if s > t + SLACK then rests_to(s) end
         list[#list + 1] = it.ev
-        it.at = math.max(s, t)
-        t = it.at + D.length(it.ev)
+        it.at = t
+        t = t + D.length(it.ev)
         any = any or it.ev.kind == "chord"
         out.placed[#out.placed + 1] = it
       end
@@ -981,6 +1048,19 @@ local function write_out_repeats(recs)
       end
     end
   end
+end
+
+--- The time signature of a bar of `length` ticks, in units of `den` or finer:
+--- of the first bar that holds it where none is as long.
+local function meter_of_length(length, den)
+  local function num(d) return math.ceil((length - SLACK) * d / W) end
+  while den < 64 and abs(num(den) * W / den - length) > SLACK do
+    den = den * 2
+  end
+  while den > 1 and num(den) > 64 do
+    den = den / 2
+  end
+  return num(den), den
 end
 
 --- Read one part's measures into a score.
@@ -1052,13 +1132,8 @@ local function read_part(part_el, info, count)
         shift = nominal - int(rec.length)
         origin = -shift
       elseif not (i == #recs and rec.length < nominal) then
-        -- A bar of another length, given a time signature of its own.
-        len = int(rec.length)
-        den = meter.den
-        while (len * den) % W ~= 0 and den < 256 do
-          den = den * 2
-        end
-        num = floor(len * den / W + 0.5)
+        num, den = meter_of_length(rec.length, meter.den)
+        len = num * W / den
         count("bars of other lengths than their time signature's, given their own")
       end
     end

@@ -198,6 +198,26 @@ function M.locate(score, t)
   return f.count + 1 + k, over - k * len
 end
 
+--- Half a tick of the cursor and of a saved clip, in ticks of the score.
+local HALF_TICK = math.ceil(Q / paw.timegrid.TPQ / 2)
+
+--- The place of a beat of the clip in ticks from measure 1. The cursor and a saved clip count
+--- in ticks that most tuplets do not fit, so a beat of theirs is up to half
+--- a tick away from the note that it is of: its place is the note's.
+function M.place(score, beat)
+  local t = M.from_beats(beat) - M.origin(score)
+  local mi, at = M.locate(score, t)
+  local m = t >= 0 and score.measures[mi]
+  for _, entry in ipairs(m and m.voices or {}) do
+    local edge = 0
+    for i = 0, #entry.events do
+      edge = edge + (i > 0 and M.length(entry.events[i]) or 0)
+      if abs(edge - at) <= HALF_TICK then return t + edge - at end
+    end
+  end
+  return t
+end
+
 function M.staff_index(score, id)
   for i, s in ipairs(score.staves) do
     if s.id == id then return i end

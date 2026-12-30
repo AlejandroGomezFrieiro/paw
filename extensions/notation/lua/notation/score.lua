@@ -108,10 +108,19 @@ local function exact(x)
 end
 M.exact = exact
 
-local WRITTEN = 32 -- places of a written beat: 128th notes
--- How far from its place a written note may start, in beats: a tuplet of 11
--- or 13 does not divide the ticks of a score.
+--- The places of a written beat: 128th notes.
+local WRITTEN = 32
+--- How far from its place a written note may start, in beats: a saved clip
+--- keeps whole ticks, and a tuplet of 11 or 13 has none of them.
 local WRITTEN_SLACK = 1e-3
+
+--- Whether a note that starts at `t` is where notation wrote it (`own`, its
+--- `meta.notation`), or whole beats from there.
+local function is_placed(t, own)
+  if own.grace or not tonumber(own.at) then return false end
+  local moved = t - own.at
+  return abs(moved - floor(moved + 0.5)) < 1e-5
+end
 
 --- The place of the grid of `1 / parts` of a beat that `x` is on, or nil.
 local function on_grid(x, parts)
@@ -414,7 +423,7 @@ function M.transcribe(notes, ctx)
       local written = tonumber(own.len) and tonumber(own.sounding) and abs(n.length - own.sounding) < 1e-6 and own.len
         or nil
       local place, place_end, tuplet
-      if own.letter ~= nil and not own.grace then
+      if is_placed(n.start, own) then
         place, tuplet = written_place(n.start, own, said_tuplets)
         place_end = place and (written and place + written or written_place(n.start + n.length, own, said_tuplets))
       end
@@ -661,7 +670,7 @@ function M.transcribe(notes, ctx)
               -- Its notes are written no shorter than the finest value.
               ok = set.tuplets and b.len / c[4] >= finest - EPS
             else
-              ok = b.len / d >= (tuplet and finest * 0.66 or finest) - EPS
+              ok = d == 1 or b.len / d >= (tuplet and finest * 0.66 or finest) - EPS
               if tuplet and not set.triplets then ok = false end
             end
             if tuplet and ratio then ok = false end

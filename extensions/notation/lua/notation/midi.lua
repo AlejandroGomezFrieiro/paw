@@ -12,6 +12,8 @@
 --     strum, chord, beam     an arpeggio sign, notes made one chord, a beam broken before it
 --     art, orn, stem         its chord's articulations, ornament, stem
 --     lyrics                 verses after the first (the first is the note's `lyric`)
+--     at                     where notation wrote it, in beats of the clip: it is
+--                            written there while it starts there
 --     len, sounding          written `len` beats long while it is `sounding` beats long
 --     wrote                  what marks wrote: { velocity = { { v, from }, ... }, length = { v, from } },
 --                            each velocity a mark wrote over the one before
@@ -125,7 +127,7 @@ end
 --- A beat of the clip as a place in the score: `{ measure, at }`, the
 --- measure made if need be.
 function M.ref(sc, beat)
-  local mi, at = D.locate(sc, D.from_beats(beat) - D.origin(sc))
+  local mi, at = D.locate(sc, D.place(sc, beat))
   D.ensure(sc, mi)
   return { measure = sc.measures[mi].id, at = D.ratio(at) }, mi
 end
@@ -574,7 +576,7 @@ local function put_clip_part(sc, own)
   end
   local f = D.frame(sc)
   for _, b in ipairs(bars) do
-    local mi, at = D.locate(sc, D.from_beats(b.at) - D.origin(sc))
+    local mi, at = D.locate(sc, D.place(sc, b.at))
     if b.close then
       -- A repeat closing where a bar starts: the barline before it.
       if at == 0 and sc.measures[mi - 1] then sc.measures[mi - 1].barline = ":|" end
@@ -597,7 +599,7 @@ local function put_clip_part(sc, own)
   if type(own.layout) == "table" then
     sc.layout = { breaks = {}, per_system = own.layout.per_system }
     for _, br in ipairs(own.layout.breaks or {}) do
-      local mi = D.locate(sc, D.from_beats(br.at) - D.origin(sc))
+      local mi = D.locate(sc, D.place(sc, br.at))
       if sc.measures[mi] then
         sc.layout.breaks[#sc.layout.breaks + 1] = { id = D.id(sc, "l"), measure = sc.measures[mi].id, kind = br.kind }
       end
@@ -1068,6 +1070,7 @@ function M.sync(clip_id, before, after, own, fixed)
       local ds = (oa + w.s) - (ob + b.s)
       if ds ~= 0 then
         change.start, any = math.max(0, n.start + ds / Q), true
+        if own_n.at then meta_now.at = own_n.at + ds / Q end
       end
       local length = n.length
       if w.len ~= b.len then
@@ -1147,7 +1150,10 @@ function M.sync(clip_id, before, after, own, fixed)
     local meta = { notation = meta_n }
     -- A grace note before the clip's first beat starts before the clip.
     local start = (oa + w.s) / Q
-    if not w.grace then start = math.max(0, start) end
+    if not w.grace then
+      start = math.max(0, start)
+      meta_n.at = start
+    end
     add[#add + 1] = {
       id = k,
       pitch = w.pitch,
