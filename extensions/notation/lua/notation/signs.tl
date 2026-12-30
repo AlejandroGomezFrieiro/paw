@@ -499,7 +499,7 @@ signs.rows(
       words = {"fall", "falloff"},
       says = "fall, the pitch drops at the end",
       ladder = "leave",
-      page = {at = "after", glyph = "brassFallSmoothShort", late = true},
+      page = {at = "after", glyph = "brassFallLipShort", late = true},
       cell = {sign = "↘", ascii = "\\"},
       xml = {parent = "articulations", element = "falloff"},
       lily = {after = "\\bendAfter #-4"},
