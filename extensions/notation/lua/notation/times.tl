@@ -144,7 +144,7 @@ function M.own(c: types.Clip): types.Meta
     shown_count = shown_count + 1
   end
   local own = paw.api.meta_shown("notation", kept, from, to) or kept
-  shown_of[c.id] = {kept = kept, from = from, to = to, own = own}
+  shown_of[c.id] = {kept = paw.util.copy(kept), from = from, to = to, own = own}
   return own
 end
 

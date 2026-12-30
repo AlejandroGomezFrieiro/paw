@@ -3,10 +3,10 @@ id: TASK-1057
 title: >-
   Notation: the style of a score is a text buffer, and printed text has a serif
   face
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T20:31:00Z'
+updated_date: '2026-12-30T21:04:00Z'
 labels:
   - agent:builder
   - extensions

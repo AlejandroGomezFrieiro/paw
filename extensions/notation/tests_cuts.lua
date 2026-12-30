@@ -56,9 +56,9 @@ local function song(seed)
       if roll(1, 5) == 1 then mark("text", "dolce", i) end
       if roll(1, 6) == 1 then signs[#signs + 1] = { at = bars[i] - start, key = { fifths = roll(-3, 3) } } end
     end
-    for _, kind in ipairs({ "slur", "cresc", "dim" }) do
+    for _, span in ipairs({ { "slur" }, { "hairpin", "cresc" }, { "hairpin", "dim" } }) do
       local from = roll(first, 11)
-      mark(kind, nil, from, roll(from + 1, 12))
+      mark(span[1], span[2], from, roll(from + 1, 12))
     end
     if p == 1 then mark("tempo", "rit.", roll(1, 6), roll(7, 12)) end
     parts[p] = paw.add_part({ name = "Part " .. p })
@@ -76,13 +76,21 @@ local function song(seed)
   return parts, bars, roll
 end
 
---- The full score as MusicXML, by lines.
+--- The full score as MusicXML, by lines, the signs of one beat sorted.
 local function drawn()
   local path = T.scratch .. "/drawn.musicxml"
   require("notation.parts").musicxml(path)
-  local out = {}
+  local out, signs = {}, {}
   for line in T.read_file(path):gmatch("[^\n]+") do
-    out[#out + 1] = line
+    if line:match("^%s*<direction ") then
+      signs[#signs + 1] = line
+    else
+      table.sort(signs)
+      for _, sign in ipairs(signs) do
+        out[#out + 1] = sign
+      end
+      out[#out + 1], signs = line, {}
+    end
   end
   return out
 end

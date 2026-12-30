@@ -215,3 +215,18 @@ test("a tempo mark in both halves of a clip that is cut is named once", function
   keys(":tempo 100 at 3<CR>:2notation.tempo Adagio q=50<CR>")
   eq(paw.ui.message.text:match("; (.*)"), "the rit. at 3.1.00 keeps the tempo that you gave it", "the message")
 end)
+
+test("the page of a cut clip has the value of a mark that a script changed in the table of the clip", function()
+  local part = song(LINES)
+  paw.cursor.set_beat(8)
+  keys("S")
+  local clip = part:clips()[2]
+  eq(levels(clip), "p@0 f@16", "before")
+  local got = clip:get()
+  for _, mk in ipairs(got.meta.notation.marks) do
+    if mk.value == "p" then mk.value = "mf" end
+  end
+  clip.meta = got.meta
+  paw.flush()
+  eq(levels(clip), "mf@0 f@16", "after")
+end)
