@@ -771,6 +771,15 @@ staff and scrolls up and down, as Vim scrolls a file:
   what comes next.
 - The view moves only when it must, and it starts at the top of a staff.
 - A click on a staff that is wholly in sight does not scroll.
+- When the view scrolls past the row of bar numbers, that row stays at the
+  top of the panel. A panel that cannot hold the staff of the cursor and one
+  more row does not keep it.
+
+On the row of bar numbers, each thing comes after the one before: the bar
+number, a new time signature, a rehearsal mark, an ending, and the tempo.
+A tempo can run on into the next bar, and the number of that bar then comes
+after it. A tempo that is longer than that loses the end of its words
+(`…`) and keeps its metronome mark, so it never covers a bar number.
 
 A name of an instrument that would be above the panel is written on its
 first staff that is in sight. A panel too low for both staves of a grand

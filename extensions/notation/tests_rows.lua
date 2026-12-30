@@ -84,8 +84,15 @@ local function hidden(view, w, h)
   if not sys then return "no system shows the cursor's bar" end
   local rows = rect.h - 1
   local top, bottom = sys.top + band.top, sys.top + band.top + band.height
-  if band.height <= rows and (top < 1 or bottom > rect.h) then
+  if band.height <= rows and (top < view.geometry.first or bottom > rect.h) then
     return string.format("staff %d is in rows %d to %d of %d", s, top, bottom - 1, rows)
+  end
+  if band.height < rows then
+    local placed = sys.measures[1]
+    local row = text[rect.y + sys.header + 1] or {}
+    if sys.header < 1 or sys.header >= rect.h or row[rect.x + placed.x + 1] ~= tostring(placed.m.number):sub(1, 1) then
+      return string.format("the bar number %d is not in row %d", placed.m.number, sys.header)
+    end
   end
   for pos = 0, 8, 2 do
     local y = sys.rows[s].above(pos)
@@ -137,7 +144,7 @@ local function covered(view, w, h)
   for _, sys in ipairs(view.geometry.systems) do
     for s, band in ipairs(sys.bands) do
       local top = sys.top + band.top
-      if top >= 1 and top + band.height <= rect.h then
+      if top >= view.geometry.first and top + band.height <= rect.h then
         for _, placed in ipairs(sys.measures) do
           local m = placed.m
           for _, ev in ipairs(m.staves[s]) do
@@ -249,3 +256,22 @@ test("notation in cells: a click on a staff that is wholly in sight does not scr
   eq(view:frame().base + view:cursor_staff(), lowest, "the cursor is on the staff clicked")
   eq(view.geometry.systems[1].top, before, "and the staff did not move under the pointer")
 end)
+
+test(
+  "notation in cells: a tempo too long for its bar keeps its metronome mark and leaves the next bar number",
+  function()
+    T.start()
+    local view = T.extension("notation")
+    local notes = {}
+    for k = 1, 16 do
+      notes[k] = T.note(72, (k - 1) / 1, 1)
+    end
+    local clip = paw.add_part({ name = "Lead" }):add_clip({ start = 0, length = 16, notes = notes })
+    paw.flush()
+    paw.keymap.set_mode("n")
+    view:edit(clip)
+    view:set(nil, 0)
+    keys(":notation.tempo Andante cantabile con molto sentimento e sempre poco rubato q=66<CR>:only<CR>")
+    T.expect_screen("long-tempo", 80, 24, { rows = { 2, 6 }, styles = false })
+  end
+)

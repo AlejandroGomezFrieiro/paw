@@ -58,10 +58,15 @@ local record Syllable
   text: string
 end
 
+--- A note that a link starts or ends at.
+local record End
+  measure: integer
+end
+
 --- What joins a syllable to a later note (`notation.lyrics`).
 local record Link
-  a: {string: integer}
-  b: {string: integer}
+  a: End
+  b: End
   staff: integer
   verse: integer
 end
@@ -88,7 +93,7 @@ local record Band
   height: integer
   above: integer
   under: integer
-  --- The row of the bottom line's text mark row, from `top`.
+  --- The row of the text marks, over the highest note, from `top`.
   text: integer
   --- The rows of the first verse and of the dynamics, from `top`.
   words: integer
@@ -330,6 +335,56 @@ function M.scroll(o: Scroll): integer
     from = math.max(0, math.min(from, lo))
   end
   return math.max(math.min(from, o.cursor), o.foot - height + 1)
+end
+
+--- `scroll` for a panel that pins a row at its top when the scroll takes
+--- the row `header` of the system away. Returns the first row of the system
+--- under that row, and whether the row is pinned. The staff of the cursor
+--- comes first: a panel that cannot hold it and one more row pins nothing.
+function M.pinned(o: Scroll, header: integer): integer, boolean
+  local from = M.scroll(o)
+  if from <= header or o.bands[o.staff].height >= o.height then
+    return from, false
+  end
+  o.height = o.height - 1
+  local under = M.scroll(o)
+  o.height = o.height + 1
+  if under <= header then
+    return from, false
+  end
+  return under, true
+end
+
+--- `text` in `room` columns, its end cut away when it is longer.
+local function cut(text: string, room: integer, sign: string): string
+  if paw.api.str_width(text) <= room then
+    return text
+  end
+  local out = ""
+  for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    if paw.api.str_width(out .. ch) >= room then
+      break
+    end
+    out = out .. ch
+  end
+  return room > 0 and out .. sign or ""
+end
+
+--- A tempo in `room` columns: its words give way first, and its metronome
+--- mark stays. `sign` stands where something is cut.
+function M.fit_tempo(label: string, room: integer, sign: string): string
+  if paw.api.str_width(label) <= room then
+    return label
+  end
+  local words, mark = label:match("^(.-)%s*(%S*=%s*[%d%.]+)%s*$")
+  if not mark then
+    return cut(label, room, sign)
+  end
+  local left = room - paw.api.str_width(mark) - 1
+  if words == "" or left < 2 then
+    return cut(mark, room, sign)
+  end
+  return cut(words, left, sign) .. " " .. mark
 end
 
 return M
