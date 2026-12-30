@@ -141,6 +141,7 @@ local record M
   increment: function(n: number)
   put: function(before: boolean, register?: string, count?: integer)
   undo: function(redo: boolean, n?: integer)
+  undo_through: function(redo: boolean, n?: integer)
   exec: function(line: string): boolean
   plan: function(buf: TextBuffer): {contracts.PlanStep}, string, contracts.TextError
   apply: function(buf: TextBuffer, steps: {contracts.PlanStep}): boolean, string
