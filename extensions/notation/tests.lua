@@ -1006,8 +1006,10 @@ local function m(kind, x, y, button, mods)
   api.undo_checkpoint()
 end
 
---- The screen cell of a beat and staff step in the terminal view, after a snapshot.
-local function cell(view, beat, step)
+--- The screen cell of a beat and staff step in the terminal view, after a
+--- snapshot: on the first staff, or on `staff`.
+local function cell(view, beat, step, staff)
+  staff = staff or 1
   local model = require("notation.model")
   local rect
   for _, r in ipairs(paw.ui.rects) do
@@ -1019,7 +1021,7 @@ local function cell(view, beat, step)
       local mm = placed.m
       if beat >= mm.start and beat < mm.start + mm.length then
         return rect.x + placed.x + math.floor(model.x_of(mm, beat) + 0.5),
-          rect.y + sys.row_of(1, step - model.CLEF_BOTTOM[g.staves[1]])
+          rect.y + sys.row_of(staff, step - model.CLEF_BOTTOM[g.staves[staff]])
       end
     end
   end
@@ -1277,8 +1279,10 @@ local function pointer(kind, x, y, extra)
   api.undo_checkpoint()
 end
 
---- Where a beat and staff step are in the window, after a paint.
-local function spot(view, beat, step)
+--- Where a beat and staff step are in the window, after a paint: on the
+--- first staff, or on `staff`.
+local function spot(view, beat, step, staff)
+  staff = staff or 1
   local model = require("notation.model")
   local engrave = require("notation.engrave")
   local gui = view.gui
@@ -1288,9 +1292,9 @@ local function spot(view, beat, step)
     for _, placed in ipairs(sys.measures) do
       local m = placed.m
       if beat >= m.start and beat < m.start + m.length then
-        local pos = step - model.CLEF_BOTTOM[layout.staves[1]]
+        local pos = step - model.CLEF_BOTTOM[layout.staves[staff]]
         return placed.x + model.x_of(placed.p, beat) - (view.galley and gui.hscroll or 0),
-          engrave.y_of(eng.style, sys, 1, pos) + gui.area.top - gui.scroll
+          engrave.y_of(eng.style, sys, staff, pos) + gui.area.top - gui.scroll
       end
     end
   end
@@ -1303,7 +1307,7 @@ local frontends = {
     return {
       view = view,
       clip = clip,
-      at = function(beat, step) return cell(view, beat, step) end,
+      at = function(beat, step, staff) return cell(view, beat, step, staff) end,
       click = function(x, y, mods)
         m("down", x, y, "left", mods)
         m("up", x, y, "left", mods)
@@ -1327,7 +1331,7 @@ local frontends = {
     return {
       view = view,
       clip = clip,
-      at = function(beat, step) return spot(view, beat, step) end,
+      at = function(beat, step, staff) return spot(view, beat, step, staff) end,
       click = function(x, y, mods)
         pointer("down", x, y, { shift = mods == "S" or nil })
         pointer("up", x, y)
@@ -1365,6 +1369,17 @@ for _, name in ipairs({ "terminal", "window" }) do
     eq(require("paw.menu").is_open(), true, "a right click opens a menu")
     keys("<CR>")
     eq(notes_of(clip), "", "its first entry deletes the note")
+  end)
+
+  test("notation " .. name .. ": a click in insert mode enters on the staff clicked", function()
+    local f = frontends[name]({ N(76, 0, 4), N(43, 0, 4) })
+    keys("i")
+    f.repaint()
+    f.click(f.at(1, 35, 2))
+    keys("<Esc>")
+    local model = require("notation.model")
+    eq(model.text(f.view:layout(), 1), "w E5", "the upper staff as it was")
+    eq(model.text(f.view:layout(), 2), "q G2 q C4 hr", "a C4 over the lower staff")
   end)
 
   test("notation " .. name .. ": Shift-click extends a selection, a drag on the paper selects a block", function()

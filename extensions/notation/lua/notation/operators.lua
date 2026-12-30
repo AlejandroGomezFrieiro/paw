@@ -1004,7 +1004,7 @@ function P.grace_enter(letter, pitch)
   local ok = P.on(nil, function(sc)
     local mi, at = view.where(sc, view.beat)
     D.ensure(sc, mi)
-    if P.put_grace(sc, mi, view:staff_id(sc, sp.pitch), view.voice or 1, at, kind, sp) then return true end
+    if P.put_grace(sc, mi, view:entry_staff(sc), view.voice or 1, at, kind, sp) then return true end
     view.pending_grace = { kind = kind, sp = sp, beat = view.beat }
     paw.notify("the " .. kind .. " goes in before the note entered here next")
     return false

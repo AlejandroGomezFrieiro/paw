@@ -878,7 +878,7 @@ local function make_tuplet(a, b, actual, normal)
   local layout = view:layout()
   local ev = view:event_at(view.beat, view.step)
   local v = ev and ev.voice or view.voice or 1
-  local staff_index = ev and ev.staff or view:staff_of_step(view.step, layout)
+  local staff_index = ev and ev.staff or view:cursor_staff(layout)
   return view:write(function(sc)
     local staff = (sc.staves[staff_index] or sc.staves[1]).id
     local mi, at = view.where(sc, a)

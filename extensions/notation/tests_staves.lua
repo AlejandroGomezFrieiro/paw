@@ -153,6 +153,17 @@ test("every edit in a score goes to the staff under the cursor, as an ordinary M
   eq(((clips["Violoncello"]:get().meta.notation or {}).marks or {})[1], nil, "and not the cello's")
 end)
 
+test("Ctrl-j in insert mode goes on entering in the instrument below, and one undo takes both back", function()
+  local view, clips = quartet()
+  local flutes = names(clips["Flute 1"]) .. " / " .. names(clips["Flute 2"])
+  view:set(nil, 0)
+  keys("i=1a<Left><C-j>g<Esc>")
+  eq(names(clips["Flute 1"]):sub(1, 9), "A4@0 C5@4", "the letter before it")
+  eq(names(clips["Flute 2"]):sub(1, 9), "G4@0 G4@4", "the letter after it")
+  keys("u")
+  eq(names(clips["Flute 1"]) .. " / " .. names(clips["Flute 2"]), flutes, "both back")
+end)
+
 test(
   "a block over staves (Ctrl-v, Ctrl-j) deletes, moves and transposes on each staff's clip, one undo step",
   function()

@@ -1013,8 +1013,7 @@ function view:render(buf, ctx)
     local beat, cstep, s = self.beat + F.off, self.step + F.dstep, nil
     local hover = view.cell_hover
     if inserting and hover and hover.from_beat == self.beat and hover.from_step == self.step then
-      beat, cstep, s, under =
-        hover.beat + F.off, hover.step + F.dstep, only and 1 or F.base + self:staff_of_step(hover.step), nil
+      beat, cstep, s, under = hover.beat + F.off, hover.step + F.dstep, only and 1 or F.base + hover.staff, nil
     end
     for _, sys in ipairs(geometry.systems) do
       for _, placed in ipairs(sys.measures) do
@@ -1155,7 +1154,7 @@ function view:on_mouse(e)
   if e.kind == "move" then
     view.cell_hover = inserting
         and at
-        and { beat = at.beat, step = at.step, from_beat = self.beat, from_step = self.step }
+        and { beat = at.beat, step = at.step, staff = at.staff, from_beat = self.beat, from_step = self.step }
       or nil
     hint(self, at)
     return
@@ -1163,7 +1162,7 @@ function view:on_mouse(e)
   if e.kind ~= "down" or not at then return end
   view.cell_hover = nil
   if e.button == "right" then
-    self:set(at.step, at.beat)
+    self:set(at.step, at.beat, at.staff)
     return paw.ui.menu(self:menu_items(at.note ~= nil, at), { x = e.x + (e.view_x or 0), y = e.y + (e.view_y or 0) })
   end
   if e.button ~= "left" then return end
@@ -1173,16 +1172,16 @@ function view:on_mouse(e)
     return
   end
   if e.double then
-    self:set(at.step, at.beat)
+    self:set(at.step, at.beat, at.staff)
     self.last, self.chord = nil, nil
     return paw.keymap.set_mode("i")
   end
   if paw.mouse.has(e, "S") then
     if paw.keymap.mode ~= "x" then paw.keymap.visual_start("v") end
-    return self:set(at.step, at.beat)
+    return self:set(at.step, at.beat, at.staff)
   end
   if paw.keymap.mode == "x" then paw.keymap.set_mode("n") end
-  self:set(at.step, at.beat)
+  self:set(at.step, at.beat, at.staff)
   local clip = self:clip()
   local note = at.note and clip:notes()[at.note]
   if note then
@@ -1193,16 +1192,16 @@ function view:on_mouse(e)
       drag = function(d)
         local there = self:cell_at(d.x, d.y, true)
         if not (d.moved and there) then return end
-        to = { step = there.step, beat = there.beat }
-        self:set(to.step, to.beat)
+        to = there
+        self:set(to.step, to.beat, to.staff)
         hint(self, there)
       end,
       up = function()
         if to and (to.step ~= at.step or math.abs(to.beat - at.beat) > EPS) then
-          self:move_note(at.note, note, to.step, to.beat)
+          self:move_note(at.note, note, to.step, to.beat, to.staff)
         end
       end,
-      cancel = function() self:set(at.step, at.beat) end,
+      cancel = function() self:set(at.step, at.beat, at.staff) end,
     })
   end
   -- A drag on the paper selects a block.
@@ -1211,7 +1210,7 @@ function view:on_mouse(e)
       local there = self:cell_at(d.x, d.y, true)
       if not (d.moved and there) then return end
       if paw.keymap.mode ~= "x" then paw.keymap.visual_start("b") end
-      self:set(there.step, there.beat)
+      self:set(there.step, there.beat, there.staff)
     end,
   })
 end

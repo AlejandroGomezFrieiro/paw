@@ -86,6 +86,20 @@ test(
 )
 
 test(
+  "notation step input: a low key goes on the staff of the cursor, and takes nothing from the other",
+  done(function()
+    local view = song()
+    paw.cmd("notation.clef", { "grand" })
+    keys("i=1<C-j>c<C-k><Left>")
+    play(48)
+    keys("<Esc>")
+    local model = require("notation.model")
+    eq(model.text(view:layout(), 1), "w C3 | R", "the key played, on the upper staff")
+    eq(model.text(view:layout(), 2), "w C3 | R", "the lower staff as it was")
+  end)
+)
+
+test(
   "notation step input: in R a key changes the pitch of the next note and the rhythm stays",
   done(function()
     local view, clip = song("cde")

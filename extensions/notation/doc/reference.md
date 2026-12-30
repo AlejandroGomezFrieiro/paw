@@ -318,22 +318,31 @@ Note entry (`i`) works as in other notation programs. A letter `c` to
 The note goes in the octave nearest the note before (within a fourth), and
 the key alters it. A capital letter stays, to build a chord (`CEg`).
 
-Notes go into a voice of the staff that the note is written on. The voice is
-the voice of the note under the cursor when you press `i`, and otherwise it
-is the chosen voice, which is 1 unless `v` or `:notation.voice` sets
-another.
+Notes go on the staff of the cursor, whatever their pitch. On a grand
+staff, a note that you take an octave down with the right hand stays on the
+upper staff, on ledger lines. `Ctrl-j` and `Ctrl-k` go to the staff below
+and above while you enter notes, and in a score they go on into the next
+instrument. In normal mode, the line of the cursor decides which staff of a
+grand staff it is on, and middle C is the lowest line of the upper staff.
+After `Ctrl-j`, `Ctrl-k`, a click or note entry, the cursor keeps its staff
+until you move it to another line.
+
+The voice is the voice of the note under the cursor when you press `i`, and
+otherwise it is the chosen voice, which is 1 unless `v` or `:notation.voice`
+sets another.
 
 Notes replace what that voice had there. If a note cuts into a chord, the
 chord keeps the part before, and the remainder becomes a rest. A note
 longer than what is left of the bar gets a tie over the barline. Note entry
 does not touch other voices or other staves.
 
-On a single staff, a note more than three ledger lines under or over the
-staff makes a grand staff, and the note goes on the new staff, for example a
-bass under a melody. The grand staff appears only for the first note after `i`, from the
-cursor line. The notes that follow it stay on the staff of the note before,
-on ledger lines, and replace what the voice had there. For example, the
-letters `g e a a` on a sketch of C4 D4 E4 F4 replace all four notes.
+A clip on a single staff becomes a grand staff only when you put the cursor
+more than three ledger lines under or over the staff, press `i` and enter a
+note there, for example a bass under a melody. The notes then go on the new
+staff. In all other cases, the notes stay on the one staff, on ledger lines,
+and replace what the voice had there. For example, the letters `g e a a` on
+a sketch of C4 D4 E4 F4 replace all four notes, and a low key of a MIDI
+controller does not add a staff.
 
 | Keys | |
 | --- | --- |
@@ -346,6 +355,7 @@ letters `g e a a` on a sketch of C4 D4 E4 F4 replace all four notes.
 | `Alt-2` … `Alt-8` | add a second … an octave above the last note entered, in the key, to its chord (`C` `Alt-3` `Alt-3` is a C major triad) |
 | `~` | hold the last note entered on by the chosen value, tied where it crosses a beat or a barline, and step on |
 | `t` | enter triplets of the chosen value (a triplet of rests is made where there is none, and filled), or plain values again |
+| `Ctrl-j` `Ctrl-k` | go on entering on the staff below, above (with a count, that many staves), and in a score in the next instrument |
 | `v` | enter in the other voice (1 or 2); `:notation.voice 3` chooses any of four. A clip that you open starts in voice 1 |
 | `R` | enter the last chord (or note) again here, and step on, as `.` |
 | `r` `0` | a rest: clear the chosen value and step on (`0` after a digit is a digit of the count) |
