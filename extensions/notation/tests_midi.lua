@@ -232,6 +232,7 @@ for _, row in ipairs({
   { "nudged by 0.1", SONG, nudge(0.1), AS_TYPED },
   { "played early", SONG, nudge(-0.1, 2), AS_TYPED },
   { "three notes nudged", SONG, nudge(0.1, 3, 5), AS_TYPED },
+  { "nudged by nearly a 64th", SONG, nudge(0.063), AS_TYPED },
   { "two notes a 64th late", SONG, nudge(0.0625, 3, 4), AS_TYPED },
   {
     "three notes spread by nearly a ratio",
