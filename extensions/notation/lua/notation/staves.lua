@@ -20,6 +20,7 @@ local api = paw.api
 local util = paw.util
 local keymap = paw.keymap
 local view = require("notation")
+local blank = require("notation.blank")
 local model = require("notation.model")
 local P = require("notation.parts")
 
@@ -98,7 +99,7 @@ S.landing = landing
 --- staff, or "last"), else onto its middle line.
 function view:activate(id, opts)
   opts = opts or {}
-  local old, new = self:clip(), paw.clip(id)
+  local old, new = self:clip(), blank.open(id)
   if not (old and new) then return end
   if old.id ~= id then
     local song = old:get().start + self.beat
@@ -126,7 +127,7 @@ function S.clip_at(u, player, song)
   local ids = u.players[player] or u.players[1]
   local best
   for _, id in ipairs(ids) do
-    if api.clip_get(id).start <= song + EPS then best = id end
+    if blank.get(id).start <= song + EPS then best = id end
   end
   return best or ids[1]
 end
@@ -292,7 +293,7 @@ function S.split(F, region)
     for _, p in ipairs(players) do
       local found = false
       for _, id in ipairs(u.players[p] or {}) do
-        local c = api.clip_get(id)
+        local c = blank.get(id)
         local a = c.start - F.start
         if region.kind == "line" or (a < region.c1 - EPS and a + c.length > region.c0 + EPS) then
           clips[#clips + 1] = id
@@ -350,7 +351,7 @@ end
 
 --- A region of the score in a clip's own beats.
 local function into_clip(F, region, id)
-  local c = api.clip_get(id)
+  local c = blank.get(id)
   local shift = c.start - F.start
   return util.merge(region, { c0 = math.max(0, region.c0 - shift), c1 = math.max(0, region.c1 - shift) })
 end
@@ -498,7 +499,7 @@ do
       if beat < -EPS or beat > c.length - EPS then
         local id = S.clip_at(F.layout.units[F.unit], F.player, c.start + beat)
         if id ~= c.id then
-          local start = api.clip_get(id).start
+          local start = blank.get(id).start
           self.clip_id, self.cache, self.chord, self.last = id, nil, nil, nil
           return set(self, step, c.start + beat - start, staff)
         end
@@ -584,9 +585,12 @@ end
 function S.show(parts, label, opts)
   opts = opts or {}
   local clip = view:clip() or view.target()
-  if not clip then
-    local list = P.instruments({ parts = parts })
+  if not clip or clip.kind ~= "midi" then
+    local list, under = P.instruments({ parts = parts }), paw.cursor.part_id()
     clip = list[1] and list[1].clip
+    for _, e in ipairs(list) do
+      if e.id == under then clip = e.clip end
+    end
   end
   if not clip then return paw.notify(parts and "none of those parts has MIDI" or "no part has MIDI", "warn") end
   if not view:clip() or view:clip().id ~= clip.id then view:edit(clip) end
@@ -630,7 +634,7 @@ local function shown_message(F)
       .. count
       .. (count == 1 and " instrument" or " instruments")
       .. ", editing "
-      .. api.part_get(api.clip_get(view.clip_id).part).name
+      .. api.part_get(blank.get(view.clip_id).part).name
       .. "; <C-j> <C-k> ]] [[ move between staves"
   )
 end

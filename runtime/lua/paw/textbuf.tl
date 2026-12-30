@@ -518,7 +518,7 @@ end
 --- `readonly` (the message for a change) cannot change. A kind with
 --- `scratch` (the message for `:w`) is never written, and `:q` closes it
 --- with its changes. A `direct` kind applies its plan at `:w` with no
---- float to confirm it. `gutter = false`
+--- float to confirm it, except a plan that deletes something. `gutter = false`
 --- removes the line numbers. paw does not read a `static` kind again when
 --- the project changes. `paint(canvas, x, y, text, kind, width, row, buf)`
 --- draws a line in place of the usual colors.
@@ -2355,7 +2355,7 @@ function M.write(buf: TextBuffer, force: boolean)
     M.reload(buf)
     return paw.notify(direct and err or "nothing to change: " .. buf.name .. " read again")
   end
-  if direct then
+  if direct and #losses == 0 then
     local ok, failed = M.apply(buf, steps)
     local said: {string} = {}
     for _, s in ipairs(shown) do

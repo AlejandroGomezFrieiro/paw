@@ -1,0 +1,1529 @@
+--- The table of instruments: what a score knows of each one. A row has its
+--- names in five languages, its family, its clefs, how it is written, its
+--- range and its sound in General MIDI. The place of a row in the table is
+--- its place in a score. No other file of the extension names an instrument.
+---
+---   instruments.read("Horn in F")     its row, and the key F; nil for a name that it does not know
+---   instruments.guess("Lead Violin")  the row of the longest name in a text, or nil
+---   instruments.near("Violla")        the names that are most like it: Viola, Viole, Violin
+---   instruments.short("Violini I")    "Vl. I"
+---   instruments.add({ id = "ocarina", family = "woodwinds", en = "Ocarina/Ocarinas/Oc.", clefs = {"treble"} })
+---
+--- The names of a language are one, many and short, with `/` between them.
+
+--- A family of a score, in the order of an orchestra. A `bracket` stands
+--- before two or more of its staves, and its barlines go `through` them.
+local record Family
+  name: string
+  bracket: boolean
+  through: boolean
+end
+
+--- An instrument.
+local record Row
+  id: string
+  family: string
+  --- Its names: one, many, short.
+  en: string
+  it: string
+  de: string
+  fr: string
+  es: string
+  --- Other names that find it, with a comma between them.
+  also: string
+  --- The clef of each staff. Nil: the notes decide.
+  clefs: {string}
+  --- How it is written, as `:staff.transpose` takes it, when its name has no
+  --- key. Nil for an instrument that is written as it sounds.
+  written: string
+  --- The keys in which it sounds above what is written ("D Eb"), and those
+  --- in which it sounds an octave below the nearest place.
+  up: string
+  down: string
+  --- Its lowest and highest note as they sound ("G3 A7").
+  range: string
+  --- Its program of General MIDI, counted from 0.
+  program: integer
+  --- Its note on the channel of the drums, and where it stands on a staff in
+  --- a treble clef ("C5", with an `x` for that notehead).
+  drum: integer
+  place: string
+  --- It plays the drum kit.
+  kit: boolean
+  --- A note sounds until it ends. Other instruments fade.
+  sustains: boolean
+end
+
+--- What a name says: the instrument, the key that it is in (`Bb`, nil for
+--- none), and the language of the name. With `shared`, other instruments
+--- have the same name.
+local record Reading
+  row: Row
+  key: string
+  language: string
+  shared: boolean
+end
+
+--- A name of an instrument as it is written.
+local record Name
+  row: Row
+  language: string
+  text: string
+end
+
+--- The names by their folded form, those that are not short in the order of
+--- the table, and the place of each row.
+local record Index
+  names: {string: {Name}}
+  long: {string}
+  written: {Name}
+  place: {Row: integer}
+  id: {string: Row}
+end
+
+--- Where a drum stands on the staff.
+local record Place
+  step: integer
+  octave: integer
+  head: string
+end
+
+local record M
+  type Reading = Reading
+  type Family = Family
+  type Row = Row
+  type Place = Place
+  --- The families and the instruments in the order of a score.
+  families: {Family}
+  rows: {Row}
+  --- The languages of the names.
+  languages: {string}
+end
+
+M.languages = {"en", "it", "de", "fr", "es"}
+
+M.families = {
+  {name = "woodwinds", bracket = true, through = true},
+  {name = "brass", bracket = true, through = true},
+  {name = "percussion", bracket = true, through = true},
+  {name = "keyboards", bracket = false, through = false},
+  {name = "voices", bracket = true, through = false},
+  {name = "strings", bracket = true, through = true},
+}
+
+--- The rows, family by family in the order of a score.
+local ROWS: {string: {Row}} = {
+  woodwinds = {
+    {
+      id = "piccolo",
+      en = "Piccolo/Piccolos/Picc.",
+      it = "Ottavino/Ottavini/Ott.",
+      de = "Piccoloflöte/Piccoloflöten/Picc.",
+      fr = "Petite flûte/Petites flûtes/P. Fl.",
+      es = "Flautín/Flautines/Flín.",
+      also = "flauto piccolo, piccolo flute, kleine flöte, flautim",
+      clefs = {"treble"},
+      written = "C up octave",
+      range = "D5 C8",
+      program = 72,
+      sustains = true,
+    },
+    {
+      id = "flute",
+      en = "Flute/Flutes/Fl.",
+      it = "Flauto/Flauti/Fl.",
+      de = "Flöte/Flöten/Fl.",
+      fr = "Flûte/Flûtes/Fl.",
+      es = "Flauta/Flautas/Fl.",
+      also = "große flöte, grande flûte, traverso, querflöte",
+      clefs = {"treble"},
+      range = "C4 D7",
+      program = 73,
+      sustains = true,
+    },
+    {
+      id = "alto-flute",
+      en = "Alto flute/Alto flutes/A. Fl.",
+      it = "Flauto contralto/Flauti contralti/Fl. c.",
+      de = "Altflöte/Altflöten/A.-Fl.",
+      fr = "Flûte alto/Flûtes alto/Fl. a.",
+      es = "Flauta alto/Flautas alto/Fl. a.",
+      also = "flute in g, flauto in sol, flûte en sol, flauto alto",
+      clefs = {"treble"},
+      written = "G",
+      range = "G3 G6",
+      program = 73,
+      sustains = true,
+    },
+    {
+      id = "bass-flute",
+      en = "Bass flute/Bass flutes/B. Fl.",
+      it = "Flauto basso/Flauti bassi/Fl. b.",
+      de = "Bassflöte/Bassflöten/B.-Fl.",
+      fr = "Flûte basse/Flûtes basses/Fl. b.",
+      es = "Flauta baja/Flautas bajas/Fl. b.",
+      clefs = {"treble"},
+      written = "C octave",
+      range = "C3 C6",
+      program = 73,
+      sustains = true,
+    },
+    {
+      id = "recorder",
+      en = "Recorder/Recorders/Rec.",
+      it = "Flauto dolce/Flauti dolci/Fl. d.",
+      de = "Blockflöte/Blockflöten/Bfl.",
+      fr = "Flûte à bec/Flûtes à bec/Fl. à b.",
+      es = "Flauta dulce/Flautas dulces/Fl. d.",
+      clefs = {"treble"},
+      range = "C4 G6",
+      program = 74,
+      sustains = true,
+    },
+    {
+      id = "oboe",
+      en = "Oboe/Oboes/Ob.",
+      it = "Oboe/Oboi/Ob.",
+      de = "Oboe/Oboen/Ob.",
+      fr = "Hautbois/Hautbois/Hb.",
+      es = "Oboe/Oboes/Ob.",
+      also = "hautb",
+      clefs = {"treble"},
+      range = "Bb3 A6",
+      program = 68,
+      sustains = true,
+    },
+    {
+      id = "oboe-damore",
+      en = "Oboe d'amore/Oboes d'amore/Ob. d'am.",
+      it = "Oboe d'amore/Oboi d'amore/Ob. d'am.",
+      de = "Oboe d'amore/Oboen d'amore/Ob. d'am.",
+      fr = "Hautbois d'amour/Hautbois d'amour/Hb. d'am.",
+      es = "Oboe de amor/Oboes de amor/Ob. am.",
+      clefs = {"treble"},
+      written = "A",
+      range = "G#3 C#6",
+      program = 68,
+      sustains = true,
+    },
+    {
+      id = "english-horn",
+      en = "English horn/English horns/E. Hn.",
+      it = "Corno inglese/Corni inglesi/C. ingl.",
+      de = "Englischhorn/Englischhörner/E. H.",
+      fr = "Cor anglais/Cors anglais/C. A.",
+      es = "Corno inglés/Cornos ingleses/C. I.",
+      also = "englisch horn, c i",
+      clefs = {"treble"},
+      written = "F",
+      range = "E3 A5",
+      program = 69,
+      sustains = true,
+    },
+    {
+      id = "clarinet",
+      en = "Clarinet/Clarinets/Cl.",
+      it = "Clarinetto/Clarinetti/Cl.",
+      de = "Klarinette/Klarinetten/Kl.",
+      fr = "Clarinette/Clarinettes/Cl.",
+      es = "Clarinete/Clarinetes/Cl.",
+      also = "clar",
+      clefs = {"treble"},
+      written = "Bb",
+      up = "D Eb",
+      range = "D3 Bb6",
+      program = 71,
+      sustains = true,
+    },
+    {
+      id = "basset-horn",
+      en = "Basset horn/Basset horns/Bst. Hn.",
+      it = "Corno di bassetto/Corni di bassetto/C. bass.",
+      de = "Bassetthorn/Bassetthörner/Bsth.",
+      fr = "Cor de basset/Cors de basset/C. bas.",
+      es = "Corno di bassetto/Cornos di bassetto/C. bass.",
+      clefs = {"treble"},
+      written = "F",
+      range = "F2 C6",
+      program = 71,
+      sustains = true,
+    },
+    {
+      id = "bass-clarinet",
+      en = "Bass clarinet/Bass clarinets/B. Cl.",
+      it = "Clarinetto basso/Clarinetti bassi/Cl. b.",
+      de = "Bassklarinette/Bassklarinetten/B.-Kl.",
+      fr = "Clarinette basse/Clarinettes basses/Cl. b.",
+      es = "Clarinete bajo/Clarinetes bajos/Cl. b.",
+      also = "clarone",
+      clefs = {"treble"},
+      written = "Bb octave",
+      range = "Bb1 Bb5",
+      program = 71,
+      sustains = true,
+    },
+    {
+      id = "bassoon",
+      en = "Bassoon/Bassoons/Bsn.",
+      it = "Fagotto/Fagotti/Fg.",
+      de = "Fagott/Fagotte/Fg.",
+      fr = "Basson/Bassons/Bn.",
+      es = "Fagot/Fagotes/Fg.",
+      also = "fag",
+      clefs = {"bass"},
+      range = "Bb1 Eb5",
+      program = 70,
+      sustains = true,
+    },
+    {
+      id = "contrabassoon",
+      en = "Contrabassoon/Contrabassoons/Cbsn.",
+      it = "Controfagotto/Controfagotti/Cfg.",
+      de = "Kontrafagott/Kontrafagotte/Kfg.",
+      fr = "Contrebasson/Contrebassons/Cbn.",
+      es = "Contrafagot/Contrafagotes/Cfg.",
+      also = "double bassoon",
+      clefs = {"bass"},
+      written = "C octave",
+      range = "Bb0 Bb3",
+      program = 70,
+      sustains = true,
+    },
+    {
+      id = "soprano-sax",
+      en = "Soprano saxophone/Soprano saxophones/S. Sax.",
+      it = "Sassofono soprano/Sassofoni soprani/Sax. s.",
+      de = "Sopransaxophon/Sopransaxophone/S.-Sax.",
+      fr = "Saxophone soprano/Saxophones sopranos/Sax. s.",
+      es = "Saxofón soprano/Saxofones sopranos/Sax. s.",
+      also = "soprano sax, sax soprano, sopransax",
+      clefs = {"treble"},
+      written = "Bb",
+      range = "Ab3 E6",
+      program = 64,
+      sustains = true,
+    },
+    {
+      id = "alto-sax",
+      en = "Alto saxophone/Alto saxophones/A. Sax.",
+      it = "Sassofono contralto/Sassofoni contralti/Sax. c.",
+      de = "Altsaxophon/Altsaxophone/A.-Sax.",
+      fr = "Saxophone alto/Saxophones altos/Sax. a.",
+      es = "Saxofón alto/Saxofones altos/Sax. a.",
+      also = "alto sax, sax alto, altsax, sax contralto",
+      clefs = {"treble"},
+      written = "Eb",
+      range = "Db3 A5",
+      program = 65,
+      sustains = true,
+    },
+    {
+      id = "tenor-sax",
+      en = "Tenor saxophone/Tenor saxophones/T. Sax.",
+      it = "Sassofono tenore/Sassofoni tenori/Sax. t.",
+      de = "Tenorsaxophon/Tenorsaxophone/T.-Sax.",
+      fr = "Saxophone ténor/Saxophones ténors/Sax. t.",
+      es = "Saxofón tenor/Saxofones tenores/Sax. t.",
+      also = "tenor sax, sax tenore, sax ténor, sax tenor, tenorsax",
+      clefs = {"treble"},
+      written = "Bb octave",
+      range = "Ab2 E5",
+      program = 66,
+      sustains = true,
+    },
+    {
+      id = "baritone-sax",
+      en = "Baritone saxophone/Baritone saxophones/Bar. Sax.",
+      it = "Sassofono baritono/Sassofoni baritoni/Sax. bar.",
+      de = "Baritonsaxophon/Baritonsaxophone/Bar.-Sax.",
+      fr = "Saxophone baryton/Saxophones barytons/Sax. bar.",
+      es = "Saxofón barítono/Saxofones barítonos/Sax. bar.",
+      also = "baritone sax, bari sax, sax baritono, sax baryton, baritonsax",
+      clefs = {"treble"},
+      written = "Eb octave",
+      range = "C2 A4",
+      program = 67,
+      sustains = true,
+    },
+    {
+      id = "saxophone",
+      en = "Saxophone/Saxophones/Sax.",
+      it = "Sassofono/Sassofoni/Sax.",
+      de = "Saxophon/Saxophone/Sax.",
+      fr = "Saxophone/Saxophones/Sax.",
+      es = "Saxofón/Saxofones/Sax.",
+      also = "saxes, saxofono",
+      clefs = {"treble"},
+      written = "Eb",
+      range = "Db3 A5",
+      program = 65,
+      sustains = true,
+    },
+    {
+      id = "woodwinds",
+      en = "Woodwinds/Woodwinds/Ww.",
+      it = "Legni/Legni/Lg.",
+      de = "Holzbläser/Holzbläser/Hbl.",
+      fr = "Bois/Bois/Bois",
+      es = "Maderas/Maderas/Mad.",
+      also = "winds, fiati, bläser, vents, vientos",
+      program = 73,
+      sustains = true,
+    },
+  },
+  brass = {
+    {
+      id = "horn",
+      en = "Horn/Horns/Hn.",
+      it = "Corno/Corni/Cor.",
+      de = "Horn/Hörner/Hr.",
+      fr = "Cor/Cors/Cor",
+      es = "Trompa/Trompas/Tpa.",
+      also = "french horn, waldhorn",
+      clefs = {"treble"},
+      written = "F",
+      down = "C",
+      range = "B1 F5",
+      program = 60,
+      sustains = true,
+    },
+    {
+      id = "trumpet",
+      en = "Trumpet/Trumpets/Tpt.",
+      it = "Tromba/Trombe/Tr.",
+      de = "Trompete/Trompeten/Trp.",
+      fr = "Trompette/Trompettes/Tp.",
+      es = "Trompeta/Trompetas/Tpt.",
+      clefs = {"treble"},
+      written = "Bb",
+      up = "D Eb E F",
+      range = "E3 C6",
+      program = 56,
+      sustains = true,
+    },
+    {
+      id = "cornet",
+      en = "Cornet/Cornets/Cnt.",
+      it = "Cornetta/Cornette/Ctta.",
+      de = "Kornett/Kornette/Korn.",
+      fr = "Cornet à pistons/Cornets à pistons/C. à p.",
+      es = "Corneta/Cornetas/Cta.",
+      also = "cornets, cornet",
+      clefs = {"treble"},
+      written = "Bb",
+      up = "Eb",
+      range = "E3 Bb5",
+      program = 56,
+      sustains = true,
+    },
+    {
+      id = "flugelhorn",
+      en = "Flugelhorn/Flugelhorns/Flg.",
+      it = "Flicorno/Flicorni/Flic.",
+      de = "Flügelhorn/Flügelhörner/Flgh.",
+      fr = "Bugle/Bugles/Bug.",
+      es = "Fliscorno/Fliscornos/Flisc.",
+      clefs = {"treble"},
+      written = "Bb",
+      range = "E3 Bb5",
+      program = 56,
+      sustains = true,
+    },
+    {
+      id = "trombone",
+      en = "Trombone/Trombones/Tbn.",
+      it = "Trombone/Tromboni/Trb.",
+      de = "Posaune/Posaunen/Pos.",
+      fr = "Trombone/Trombones/Tbn.",
+      es = "Trombón/Trombones/Tbn.",
+      also = "trbn, tenor trombone, trombone tenore",
+      clefs = {"bass"},
+      range = "E2 D5",
+      program = 57,
+      sustains = true,
+    },
+    {
+      id = "bass-trombone",
+      en = "Bass trombone/Bass trombones/B. Tbn.",
+      it = "Trombone basso/Tromboni bassi/Trb. b.",
+      de = "Bassposaune/Bassposaunen/B.-Pos.",
+      fr = "Trombone basse/Trombones basses/Tbn. b.",
+      es = "Trombón bajo/Trombones bajos/Tbn. b.",
+      clefs = {"bass"},
+      range = "Bb0 Bb4",
+      program = 57,
+      sustains = true,
+    },
+    {
+      id = "euphonium",
+      en = "Euphonium/Euphoniums/Euph.",
+      it = "Eufonio/Eufoni/Euf.",
+      de = "Euphonium/Euphonien/Euph.",
+      fr = "Euphonium/Euphoniums/Euph.",
+      es = "Bombardino/Bombardinos/Bomb.",
+      also = "baritone horn, baritone, bombardino",
+      clefs = {"bass"},
+      range = "E2 Bb4",
+      program = 58,
+      sustains = true,
+    },
+    {
+      id = "tuba",
+      en = "Tuba/Tubas/Tba.",
+      it = "Tuba/Tube/Tba.",
+      de = "Tuba/Tuben/Tba.",
+      fr = "Tuba/Tubas/Tba.",
+      es = "Tuba/Tubas/Tba.",
+      also = "basso tuba, bass tuba, cimbasso, basstuba",
+      clefs = {"bass"},
+      range = "D1 F4",
+      program = 58,
+      sustains = true,
+    },
+    {
+      id = "brass",
+      en = "Brass/Brass/Br.",
+      it = "Ottoni/Ottoni/Ott.",
+      de = "Blechbläser/Blechbläser/Blbl.",
+      fr = "Cuivres/Cuivres/Cuiv.",
+      es = "Metales/Metales/Met.",
+      program = 61,
+      sustains = true,
+    },
+  },
+  percussion = {
+    {
+      id = "timpani",
+      en = "Timpani/Timpani/Timp.",
+      it = "Timpani/Timpani/Timp.",
+      de = "Pauken/Pauken/Pk.",
+      fr = "Timbales/Timbales/Timb.",
+      es = "Timbales/Timbales/Timb.",
+      also = "kettledrums, timpano, pauke",
+      clefs = {"bass"},
+      range = "D2 C4",
+      program = 47,
+    },
+    {
+      id = "percussion",
+      en = "Percussion/Percussion/Perc.",
+      it = "Percussioni/Percussioni/Perc.",
+      de = "Schlagwerk/Schlagwerk/Schl.",
+      fr = "Percussions/Percussions/Perc.",
+      es = "Percusión/Percusión/Perc.",
+      also = "percussione",
+      kit = true,
+    },
+    {
+      id = "drum-kit",
+      en = "Drums/Drums/Dr.",
+      it = "Batteria/Batterie/Batt.",
+      de = "Schlagzeug/Schlagzeuge/Schlzg.",
+      fr = "Batterie/Batteries/Batt.",
+      es = "Batería/Baterías/Bat.",
+      also = "drum kit, drum set, drumset, drum, kit",
+      kit = true,
+    },
+    {
+      id = "snare-drum",
+      en = "Snare drum/Snare drums/S. D.",
+      it = "Tamburo/Tamburi/Tro.",
+      de = "Kleine Trommel/Kleine Trommeln/Kl. Tr.",
+      fr = "Caisse claire/Caisses claires/C. cl.",
+      es = "Caja/Cajas/Caja",
+      also = "snare, side drum, rullante, tamburo militare",
+      kit = true,
+      drum = 38,
+      place = "C5",
+    },
+    {
+      id = "bass-drum",
+      en = "Bass drum/Bass drums/B. D.",
+      it = "Gran cassa/Gran casse/G. C.",
+      de = "Große Trommel/Große Trommeln/Gr. Tr.",
+      fr = "Grosse caisse/Grosses caisses/G. c.",
+      es = "Bombo/Bombos/Bo.",
+      also = "kick, kick drum, grancassa, cassa",
+      kit = true,
+      drum = 36,
+      place = "F4",
+    },
+    {
+      id = "cymbals",
+      en = "Cymbal/Cymbals/Cym.",
+      it = "Piatto/Piatti/Ptti.",
+      de = "Becken/Becken/Beck.",
+      fr = "Cymbale/Cymbales/Cymb.",
+      es = "Plato/Platos/Pl.",
+      also = "crash, crash cymbal",
+      kit = true,
+      drum = 49,
+      place = "A5x",
+    },
+    {
+      id = "triangle",
+      en = "Triangle/Triangles/Tri.",
+      it = "Triangolo/Triangoli/Trg.",
+      de = "Triangel/Triangeln/Trgl.",
+      fr = "Triangle/Triangles/Trg.",
+      es = "Triángulo/Triángulos/Tri.",
+      kit = true,
+      drum = 81,
+    },
+    {
+      id = "tambourine",
+      en = "Tambourine/Tambourines/Tamb.",
+      it = "Tamburello/Tamburelli/Tbll.",
+      de = "Schellentrommel/Schellentrommeln/Schtr.",
+      fr = "Tambour de basque/Tambours de basque/T. de b.",
+      es = "Pandereta/Panderetas/Pand.",
+      also = "tamburin, tamburo basco",
+      kit = true,
+      drum = 54,
+    },
+    {
+      id = "tam-tam",
+      en = "Tam-tam/Tam-tams/T.-t.",
+      it = "Tam-tam/Tam-tam/T.-t.",
+      de = "Tamtam/Tamtams/Tt.",
+      fr = "Tam-tam/Tam-tams/T.-t.",
+      es = "Tam-tam/Tam-tams/T.-t.",
+      also = "gong, china",
+      kit = true,
+      drum = 52,
+      place = "A5x",
+    },
+    {
+      id = "wood-block",
+      en = "Wood block/Wood blocks/W. B.",
+      it = "Blocco di legno/Blocchi di legno/Bl. l.",
+      de = "Holzblock/Holzblöcke/Hbl.",
+      fr = "Bloc de bois/Blocs de bois/Bl. b.",
+      es = "Caja china/Cajas chinas/C. ch.",
+      also = "woodblock, temple block",
+      kit = true,
+      drum = 76,
+    },
+    {
+      id = "glockenspiel",
+      en = "Glockenspiel/Glockenspiels/Glock.",
+      it = "Campanelli/Campanelli/Cnli.",
+      de = "Glockenspiel/Glockenspiele/Glsp.",
+      fr = "Jeu de timbres/Jeux de timbres/J. t.",
+      es = "Lira/Liras/Lira",
+      also = "orchestra bells",
+      clefs = {"treble"},
+      written = "C up 2 octaves",
+      range = "G5 C8",
+      program = 9,
+    },
+    {
+      id = "xylophone",
+      en = "Xylophone/Xylophones/Xyl.",
+      it = "Xilofono/Xilofoni/Xil.",
+      de = "Xylophon/Xylophone/Xyl.",
+      fr = "Xylophone/Xylophones/Xyl.",
+      es = "Xilófono/Xilófonos/Xil.",
+      also = "silofono",
+      clefs = {"treble"},
+      written = "C up octave",
+      range = "F4 C8",
+      program = 13,
+    },
+    {
+      id = "vibraphone",
+      en = "Vibraphone/Vibraphones/Vib.",
+      it = "Vibrafono/Vibrafoni/Vibr.",
+      de = "Vibraphon/Vibraphone/Vibr.",
+      fr = "Vibraphone/Vibraphones/Vib.",
+      es = "Vibráfono/Vibráfonos/Vib.",
+      also = "vibes",
+      clefs = {"treble"},
+      range = "F3 F6",
+      program = 11,
+    },
+    {
+      id = "marimba",
+      en = "Marimba/Marimbas/Mar.",
+      it = "Marimba/Marimbe/Mar.",
+      de = "Marimba/Marimbas/Mar.",
+      fr = "Marimba/Marimbas/Mar.",
+      es = "Marimba/Marimbas/Mar.",
+      also = "marimbaphone, marimbaphon",
+      clefs = {"treble", "bass"},
+      range = "C2 C7",
+      program = 12,
+    },
+    {
+      id = "tubular-bells",
+      en = "Tubular bells/Tubular bells/T. B.",
+      it = "Campane tubolari/Campane tubolari/Camp.",
+      de = "Röhrenglocken/Röhrenglocken/Rgl.",
+      fr = "Cloches tubulaires/Cloches tubulaires/Cl. tub.",
+      es = "Campanas tubulares/Campanas tubulares/Camp.",
+      also = "campane, glocken, cloches, campanas, chimes, bells",
+      range = "C4 F5",
+      program = 14,
+    },
+    {
+      id = "side-stick",
+      en = "Side stick/Side sticks/S. St.",
+      also = "rim, rimshot",
+      kit = true,
+      drum = 37,
+      place = "C5x",
+    },
+    {id = "clap", en = "Clap/Claps/Clap", also = "hand clap", kit = true, drum = 39, place = "C5x"},
+    {
+      id = "hi-hat",
+      en = "Hi-hat/Hi-hats/H. H.",
+      also = "hat, closed hi-hat, closed hat",
+      kit = true,
+      drum = 42,
+      place = "G5x",
+    },
+    {
+      id = "pedal-hi-hat",
+      en = "Pedal hi-hat/Pedal hi-hats/P. H.",
+      also = "pedal hat",
+      kit = true,
+      drum = 44,
+      place = "D4x",
+    },
+    {
+      id = "open-hi-hat", en = "Open hi-hat/Open hi-hats/O. H.", also = "open hat", kit = true, drum = 46, place = "G5x"
+    },
+    {id = "floor-tom", en = "Floor tom/Floor toms/F. T.", kit = true, drum = 43, place = "A4"},
+    {id = "low-tom", en = "Low tom/Low toms/L. T.", kit = true, drum = 45, place = "B4"},
+    {id = "tom", en = "Tom/Toms/Tom", also = "mid tom, tom-tom", kit = true, drum = 48, place = "D5"},
+    {id = "high-tom", en = "High tom/High toms/H. T.", kit = true, drum = 50, place = "E5"},
+    {id = "ride", en = "Ride/Rides/Ride", also = "ride cymbal", kit = true, drum = 51, place = "F5x"},
+    {id = "ride-bell", en = "Ride bell/Ride bells/R. B.", kit = true, drum = 53, place = "F5x"},
+    {id = "splash", en = "Splash/Splashes/Spl.", kit = true, drum = 55, place = "A5x"},
+    {id = "cowbell", en = "Cowbell/Cowbells/Cow.", kit = true, drum = 56},
+    {id = "vibraslap", en = "Vibraslap/Vibraslaps/Vsl.", kit = true, drum = 58},
+    {id = "maracas", en = "Maracas/Maracas/Mrcs.", kit = true, drum = 70},
+    {id = "guiro", en = "Guiro/Guiros/Gro.", kit = true, drum = 73},
+    {id = "claves", en = "Claves/Claves/Clv.", kit = true, drum = 75},
+    {id = "mute-triangle", en = "Mute triangle/Mute triangles/M. Tri.", kit = true, drum = 80},
+  },
+  keyboards = {
+    {
+      id = "harp",
+      en = "Harp/Harps/Hp.",
+      it = "Arpa/Arpe/Arpa",
+      de = "Harfe/Harfen/Hrf.",
+      fr = "Harpe/Harpes/Hp.",
+      es = "Arpa/Arpas/Arp.",
+      clefs = {"treble", "bass"},
+      range = "B0 G#7",
+      program = 46,
+    },
+    {
+      id = "guitar",
+      en = "Guitar/Guitars/Gtr.",
+      it = "Chitarra/Chitarre/Chit.",
+      de = "Gitarre/Gitarren/Git.",
+      fr = "Guitare/Guitares/Guit.",
+      es = "Guitarra/Guitarras/Guit.",
+      also = "acoustic guitar, classical guitar, electric guitar",
+      clefs = {"treble8"},
+      range = "E2 E6",
+      program = 24,
+    },
+    {
+      id = "bass-guitar",
+      en = "Bass guitar/Bass guitars/B. Gtr.",
+      it = "Basso elettrico/Bassi elettrici/B. el.",
+      de = "E-Bass/E-Bässe/E.-B.",
+      fr = "Basse électrique/Basses électriques/B. él.",
+      es = "Bajo eléctrico/Bajos eléctricos/B. el.",
+      also = "electric bass, bassgitarre",
+      clefs = {"bass8"},
+      range = "E1 G4",
+      program = 33,
+    },
+    {
+      id = "celesta",
+      en = "Celesta/Celestas/Cel.",
+      it = "Celesta/Celeste/Cel.",
+      de = "Celesta/Celesten/Cel.",
+      fr = "Célesta/Célestas/Cél.",
+      es = "Celesta/Celestas/Cel.",
+      clefs = {"treble", "bass"},
+      written = "C up octave",
+      range = "C4 C8",
+      program = 8,
+    },
+    {
+      id = "piano",
+      en = "Piano/Pianos/Pno.",
+      it = "Pianoforte/Pianoforti/Pf.",
+      de = "Klavier/Klaviere/Klav.",
+      fr = "Piano/Pianos/Pno",
+      es = "Piano/Pianos/Pno.",
+      also = "grand piano",
+      clefs = {"treble", "bass"},
+      range = "A0 C8",
+      program = 0,
+    },
+    {
+      id = "harpsichord",
+      en = "Harpsichord/Harpsichords/Hpd.",
+      it = "Clavicembalo/Clavicembali/Clav.",
+      de = "Cembalo/Cembali/Cemb.",
+      fr = "Clavecin/Clavecins/Clav.",
+      es = "Clavecín/Clavecines/Clav.",
+      clefs = {"treble", "bass"},
+      range = "F1 F6",
+      program = 6,
+    },
+    {
+      id = "organ",
+      en = "Organ/Organs/Org.",
+      it = "Organo/Organi/Org.",
+      de = "Orgel/Orgeln/Org.",
+      fr = "Orgue/Orgues/Org.",
+      es = "Órgano/Órganos/Órg.",
+      clefs = {"treble", "bass"},
+      range = "C2 C7",
+      program = 19,
+      sustains = true,
+    },
+    {
+      id = "accordion",
+      en = "Accordion/Accordions/Acc.",
+      it = "Fisarmonica/Fisarmoniche/Fis.",
+      de = "Akkordeon/Akkordeons/Akk.",
+      fr = "Accordéon/Accordéons/Acc.",
+      es = "Acordeón/Acordeones/Acor.",
+      clefs = {"treble", "bass"},
+      range = "E1 A6",
+      program = 21,
+      sustains = true,
+    },
+    {
+      id = "keyboard",
+      en = "Keyboard/Keyboards/Kbd.",
+      it = "Tastiera/Tastiere/Tast.",
+      de = "Keyboard/Keyboards/Keyb.",
+      fr = "Clavier/Claviers/Clav.",
+      es = "Teclado/Teclados/Tecl.",
+      program = 0,
+    },
+    {
+      id = "synth",
+      en = "Synthesizer/Synthesizers/Syn.",
+      it = "Sintetizzatore/Sintetizzatori/Sint.",
+      de = "Synthesizer/Synthesizer/Synth.",
+      fr = "Synthétiseur/Synthétiseurs/Synth.",
+      es = "Sintetizador/Sintetizadores/Sint.",
+      also = "synth",
+      program = 80,
+      sustains = true,
+    },
+  },
+  voices = {
+    {
+      id = "soprano",
+      en = "Soprano/Sopranos/S.",
+      it = "Soprano/Soprani/S.",
+      de = "Sopran/Soprane/S.",
+      fr = "Soprano/Sopranos/S.",
+      es = "Soprano/Sopranos/S.",
+      also = "treble, trebles, sop",
+      clefs = {"treble"},
+      range = "B3 C6",
+      program = 52,
+      sustains = true,
+    },
+    {
+      id = "mezzo-soprano",
+      en = "Mezzo-soprano/Mezzo-sopranos/Mez.",
+      it = "Mezzosoprano/Mezzosoprani/Msopr.",
+      de = "Mezzosopran/Mezzosoprane/Mez.",
+      fr = "Mezzo-soprano/Mezzo-sopranos/Mez.",
+      es = "Mezzosoprano/Mezzosopranos/Mez.",
+      also = "mezzo",
+      clefs = {"treble"},
+      range = "A3 A5",
+      program = 52,
+      sustains = true,
+    },
+    {
+      id = "alto",
+      en = "Alto/Altos/A.",
+      it = "Contralto/Contralti/C.",
+      de = "Alt/Alte/A.",
+      fr = "Contralto/Contraltos/A.",
+      es = "Contralto/Contraltos/A.",
+      also = "alti, countertenor, controtenore",
+      clefs = {"treble"},
+      range = "F3 F5",
+      program = 52,
+      sustains = true,
+    },
+    {
+      id = "tenor",
+      en = "Tenor/Tenors/T.",
+      it = "Tenore/Tenori/T.",
+      de = "Tenor/Tenöre/T.",
+      fr = "Ténor/Ténors/T.",
+      es = "Tenor/Tenores/T.",
+      clefs = {"treble8"},
+      range = "B2 C5",
+      program = 52,
+      sustains = true,
+    },
+    {
+      id = "baritone",
+      en = "Baritone/Baritones/Bar.",
+      it = "Baritono/Baritoni/Bar.",
+      de = "Bariton/Baritone/Bar.",
+      fr = "Baryton/Barytons/Bar.",
+      es = "Barítono/Barítonos/Bar.",
+      clefs = {"bass"},
+      range = "F2 A4",
+      program = 52,
+      sustains = true,
+    },
+    {
+      id = "bass-voice",
+      en = "Bass voice/Basses/B.",
+      it = "Basso cantante/Bassi/B.",
+      de = "Bassstimme/Bässe/B.",
+      fr = "Basse/Basses/B.",
+      es = "Bajo/Bajos/B.",
+      also = "bass, basso, basso profondo, basse chantante, bajo cantante",
+      clefs = {"bass"},
+      range = "E2 E4",
+      program = 52,
+      sustains = true,
+    },
+    {
+      id = "voice",
+      en = "Voice/Voices/V.",
+      it = "Voce/Voci/V.",
+      de = "Singstimme/Singstimmen/Sgst.",
+      fr = "Voix/Voix/V.",
+      es = "Voz/Voces/V.",
+      also = "vocals, vocal, voc, canto, chant, gesang, stimme, singer, lead vocal",
+      clefs = {"treble"},
+      range = "G3 C6",
+      program = 52,
+      sustains = true,
+    },
+    {
+      id = "choir",
+      en = "Choir/Choirs/Ch.",
+      it = "Coro/Cori/Coro",
+      de = "Chor/Chöre/Ch.",
+      fr = "Chœur/Chœurs/Ch.",
+      es = "Coro/Coros/Coro",
+      also = "chorus",
+      clefs = {"treble", "bass"},
+      range = "E2 C6",
+      program = 52,
+      sustains = true,
+    },
+  },
+  strings = {
+    {
+      id = "violin",
+      en = "Violin/Violins/Vln.",
+      it = "Violino/Violini/Vl.",
+      de = "Violine/Violinen/Vl.",
+      fr = "Violon/Violons/Vl.",
+      es = "Violín/Violines/Vln.",
+      also = "vni, vno, geige, geigen, fiddle",
+      clefs = {"treble"},
+      range = "G3 A7",
+      program = 40,
+      sustains = true,
+    },
+    {
+      id = "viola",
+      en = "Viola/Violas/Vla.",
+      it = "Viola/Viole/Vle.",
+      de = "Bratsche/Bratschen/Br.",
+      fr = "Alto/Altos/Alt.",
+      es = "Viola/Violas/Vla.",
+      also = "va, violen, alto viola",
+      clefs = {"alto"},
+      range = "C3 E6",
+      program = 41,
+      sustains = true,
+    },
+    {
+      id = "cello",
+      en = "Violoncello/Violoncellos/Vc.",
+      it = "Violoncello/Violoncelli/Vc.",
+      de = "Violoncello/Violoncelli/Vc.",
+      fr = "Violoncelle/Violoncelles/Vc.",
+      es = "Violonchelo/Violonchelos/Vc.",
+      also = "cello, cellos, celli, vcl, vlc, violoncelo, violoncelos",
+      clefs = {"bass"},
+      range = "C2 A5",
+      program = 42,
+      sustains = true,
+    },
+    {
+      id = "double-bass",
+      en = "Double bass/Double basses/Cb.",
+      it = "Contrabbasso/Contrabbassi/Cb.",
+      de = "Kontrabass/Kontrabässe/Kb.",
+      fr = "Contrebasse/Contrebasses/Cb.",
+      es = "Contrabajo/Contrabajos/Cb.",
+      also = "contrabass, contrabasses, string bass, upright bass, bass, basses, basso, bassi, violone, d b",
+      clefs = {"bass"},
+      written = "C octave",
+      range = "E1 G4",
+      program = 43,
+      sustains = true,
+    },
+    {
+      id = "strings",
+      en = "Strings/Strings/Str.",
+      it = "Archi/Archi/Ar.",
+      de = "Streicher/Streicher/Str.",
+      fr = "Cordes/Cordes/Crd.",
+      es = "Cuerdas/Cuerdas/Crd.",
+      program = 48,
+      sustains = true,
+    },
+  },
+}
+
+--- The letters with an accent, small and capital, by what stands for them.
+local ACCENTS: {string: string} = {
+  a = "àáâãäåÀÁÂÃÄÅ",
+  c = "çÇ",
+  e = "èéêëÈÉÊË",
+  i = "ìíîïÌÍÎÏ",
+  n = "ñÑ",
+  o = "òóôõöÒÓÔÕÖ",
+  oe = "œŒ",
+  ss = "ß",
+  u = "ùúûüÙÚÛÜ",
+  b = "♭",
+  ["#"] = "♯",
+  [" "] = "’‘–",
+}
+local LETTER = "[%z\1-\127\194-\244][\128-\191]*"
+local plain: {string: string} = {}
+for to, letters in pairs(ACCENTS) do
+  for letter in letters:gmatch(LETTER) do
+    plain[letter] = to
+  end
+end
+
+--- A name in small letters with no accent, its words with one space
+--- between them.
+local function fold(text: string): string
+  local out = text:gsub("[\194-\244][\128-\191]*", plain):lower():gsub("[%s%.,;:'\"_/()-]+", " ")
+  return (out:gsub("^ ", ""):gsub(" $", ""))
+end
+
+--- One, many and short.
+local function forms(names: string): string, string, string
+  return names:match("^([^/]*)/([^/]*)/(.*)$")
+end
+
+local function names_of(row: Row, language: string): string
+  return (row as {string: string})[language]
+end
+
+local function make_index(): Index
+  local made: Index = {names = {}, long = {}, written = {}, place = {}, id = {}}
+  local function put(row: Row, language: string, text: string, brief: boolean)
+    local key = fold(text)
+    local list = made.names[key]
+    if not list then
+      list = {}
+      made.names[key] = list
+      if #key > 2 and not brief then
+        made.long[#made.long + 1] = key
+      end
+    end
+    for _, name in ipairs(list) do
+      if name.row == row then
+        return
+      end
+    end
+    local name: Name = {row = row, language = language, text = text}
+    list[#list + 1] = name
+    if not brief then
+      made.written[#made.written + 1] = name
+    end
+  end
+  for i, row in ipairs(M.rows) do
+    made.place[row], made.id[row.id] = i, row
+    for _, language in ipairs(M.languages) do
+      local names = names_of(row, language)
+      if names then
+        local one, many, short = forms(names)
+        put(row, language, one, false)
+        put(row, language, many, false)
+        put(row, language, short, true)
+      end
+    end
+    for text in (row.also or ""):gmatch("[^,]+") do
+      put(row, "en", (text:match("^%s*(.-)%s*$")), false)
+    end
+  end
+  return made
+end
+
+local kept: Index
+local function index(): Index
+  kept = kept or make_index()
+  return kept
+end
+
+M.rows = {}
+for _, family in ipairs(M.families) do
+  for _, row in ipairs(ROWS[family.name]) do
+    row.family = family.name
+    M.rows[#M.rows + 1] = row
+  end
+end
+
+--- Put an instrument in the table, after the others of its family. A row
+--- with the id of one that is there takes its place.
+function M.add(row: Row)
+  local place = 0
+  for _, family in ipairs(M.families) do
+    if family.name == row.family then
+      place = #M.rows + 1
+    end
+  end
+  if not row.id or place == 0 or not (row.en and forms(row.en)) then
+    error("an instrument has an `id`, a `family` of `instruments.families` and its names, `en = \"Lute/Lutes/Lt.\"`", 2)
+  end
+  local last = false
+  for i, other in ipairs(M.rows) do
+    if other.id == row.id then
+      M.rows[i], kept = row, nil
+      return
+    end
+    if other.family == row.family then
+      place, last = i + 1, true
+    elseif not last then
+      place = #M.rows + 1
+    end
+  end
+  table.insert(M.rows, place, row)
+  kept = nil
+end
+
+--- The instrument of an id, or nil.
+function M.get(id: string): Row
+  return id and index().id[id]
+end
+
+--- The name of one of an instrument in a language, English when it has none.
+function M.name(row: Row, language?: string): string
+  local one = forms(language and names_of(row, language) or row.en)
+  return one
+end
+
+--- The name of an instrument as a word of a sentence: a German one keeps its
+--- capital.
+function M.word(row: Row, language?: string): string
+  local name = M.name(row, language)
+  return language == "de" and name or (name:gsub("^%u", string.lower))
+end
+
+--- Whether two names differ only in capitals, accents and points.
+function M.same(a: string, b: string): boolean
+  return fold(a) == fold(b)
+end
+
+--- The place of an instrument in a score, and that of its family.
+function M.place(row: Row): integer, integer
+  for i, family in ipairs(M.families) do
+    if family.name == row.family then
+      return index().place[row], i
+    end
+  end
+  return index().place[row], #M.families + 1
+end
+
+local NOTES: {string: integer} = {C = 0, D = 2, E = 4, F = 5, G = 7, A = 9, B = 11}
+
+--- The lowest and the highest note of an instrument, or nil.
+function M.range_of(row: Row): integer, integer
+  local ends: {integer} = {}
+  for letter, sign, octave in (row.range or ""):gmatch("(%u)([#b]?)(%d)") do
+    local pitch = NOTES[letter] + (math.tointeger(tonumber(octave)) + 1) * 12
+    ends[#ends + 1] = pitch + (sign == "#" and 1 or sign == "b" and -1 or 0)
+  end
+  return ends[1], ends[2]
+end
+
+--- The keys as the languages write them, folded. A `b` is the German name
+--- of B flat, the key of clarinets and trumpets: B natural is `h`.
+local KEYS: {string: string} = {
+  h = "B", es = "Eb", as = "Ab", des = "Db", ges = "Gb", fis = "F#", cis = "C#", gis = "G#", dis = "D#", ut = "C"
+}
+local SYLLABLES: {string: string} = {
+  ["do"] = "C",
+  re = "D",
+  mi = "E",
+  fa = "F",
+  sol = "G",
+  la = "A",
+  si = "B",
+  c = "C",
+  d = "D",
+  e = "E",
+  f = "F",
+  g = "G",
+  a = "A",
+  b = "B",
+}
+for name, letter in pairs(SYLLABLES) do
+  KEYS[name] = name == "b" and "Bb" or letter
+  KEYS[name .. "b"] = letter .. "b"
+  KEYS[name .. "#"] = letter .. "#"
+end
+local SIGNS: {string: string} = {
+  flat = "b", bemolle = "b", bemol = "b", b = "b", sharp = "#", diesis = "#", diese = "#", sostenido = "#", ["#"] = "#"
+}
+
+--- The key at word `i`, and the place after it. Nil for none.
+local function key_at(words: {string}, i: integer): string, integer
+  local letter, sign = SYLLABLES[words[i] or ""], SIGNS[words[i + 1] or ""]
+  if letter and sign then
+    return letter .. sign, i + 2
+  end
+  return KEYS[words[i] or ""], i + 1
+end
+
+local BEFORE_KEY: {string: boolean} = {["in"] = true, en = true, em = true}
+--- The words of a name that tell players apart and not instruments.
+local PLAYERS: {string: boolean} = {
+  i = true,
+  ii = true,
+  iii = true,
+  iv = true,
+  v = true,
+  vi = true,
+  vii = true,
+  viii = true,
+  e = true,
+  ["and"] = true,
+  und = true,
+  et = true,
+  y = true,
+  ["&"] = true,
+  ["+"] = true,
+  solo = true,
+  soli = true,
+  sola = true,
+  tutti = true,
+  div = true,
+  first = true,
+  second = true,
+  primo = true,
+  secondo = true,
+  primi = true,
+  secondi = true,
+  prima = true,
+  seconda = true,
+}
+
+local function is_player(word: string): boolean
+  return PLAYERS[word] or word:match("^%d+%a?%a?%a?$") ~= nil or word:match("^a%d$") ~= nil
+end
+
+--- The words of a folded name without those of its key and its players,
+--- and the key that `in` stands before.
+local function core_of(folded: string): {string}, string
+  local words: {string} = {}
+  for word in folded:gmatch("%S+") do
+    words[#words + 1] = word
+  end
+  local out: {string} = {}
+  local key: string
+  local i = 1
+  while i <= #words do
+    local found, after: string, integer = nil, i + 1
+    if BEFORE_KEY[words[i]] then
+      found, after = key_at(words, i + 1)
+    end
+    if found then
+      key = key or found
+      while key_at(words, after) and not is_player(words[after]) do
+        after = select(2, key_at(words, after)) as integer
+      end
+      i = after
+    else
+      if not is_player(words[i]) then
+        out[#out + 1] = words[i]
+      end
+      i = i + 1
+    end
+  end
+  return out, key
+end
+
+--- The instrument of a name that several have, when nothing beside it says
+--- which one is meant.
+local USUAL: {string: string} = {
+  bass = "double-bass", basses = "double-bass", basso = "double-bass", bassi = "double-bass", baritone = "baritone"
+}
+
+--- The name that is meant of those with one folded form: of the family
+--- `beside`, else the usual one.
+local function meant(key: string, beside: string): Name, boolean
+  local list = index().names[key]
+  if not list then
+    return nil, false
+  end
+  for _, name in ipairs(list) do
+    if name.row.family == beside then
+      return name, #list > 1
+    end
+  end
+  for _, name in ipairs(list) do
+    if name.row.id == USUAL[key] then
+      return name, true
+    end
+  end
+  return list[1], #list > 1
+end
+
+--- What a name says, or nil when the table does not have it. `beside` is
+--- the family of its neighbour in a score: after a tenor, a bass sings.
+function M.read(text: string, beside?: string): Reading
+  local folded = fold(text):gsub(" a %d$", "")
+  local name, shared = meant(folded, beside)
+  local key: string
+  if not name then
+    local words, said = core_of(folded)
+    key = said
+    name, shared = meant(table.concat(words, " "), beside)
+    if not name and not key then
+      local first, from = key_at(words, 1)
+      if first then
+        key = first
+        name, shared = meant(table.concat(words, " ", from), beside)
+      end
+      for length = 2, 1, -1 do
+        local last, after = key_at(words, math.max(#words - length + 1, 1))
+        if not name and last and after == #words + 1 then
+          key = last
+          name, shared = meant(table.concat(words, " ", 1, #words - length), beside)
+        end
+      end
+    end
+  end
+  if not name or key and not (name.row.written or key == "C" or name.row.id == "timpani") then
+    return nil
+  end
+  return {row = name.row, key = key, language = name.language, shared = shared}
+end
+
+--- The instrument of the longest name that stands in a text as words, for a
+--- part that the user named freely ("Lead Violin 2"), or nil.
+function M.guess(text: string, beside?: string): Reading
+  local read = M.read(text, beside)
+  if read then
+    return read
+  end
+  local held = " " .. fold(text):gsub("%d+", " ") .. " "
+  local best: string
+  for _, key in ipairs(index().long) do
+    local longer = not best or #key > #best
+    if longer and (held:find(" " .. key .. " ", 1, true) or held:find(" " .. key .. "s ", 1, true)) then
+      best = key
+    end
+  end
+  if best then
+    local name, shared = meant(best, beside)
+    return {row = name.row, language = name.language, shared = shared}
+  end
+end
+
+--- What each name of a list says. A name that several instruments have is
+--- read by the names before and after it: the bass after a tenor sings, and
+--- the one after a cello is a string bass. With `loose`, a name is guessed.
+function M.read_all(names: {string}, loose?: boolean): {integer: Reading}
+  local read = loose and M.guess or M.read
+  local out: {integer: Reading} = {}
+  for i, name in ipairs(names) do
+    out[i] = read(name)
+  end
+  for i, name in ipairs(names) do
+    if out[i] and out[i].shared then
+      local before, after = out[i - 1], out[i + 1]
+      local first = before and read(name, before.row.family)
+      if first and first.row.family == before.row.family then
+        out[i] = {row = first.row, key = first.key, language = first.language}
+      elseif after and not after.shared then
+        local second = read(name, after.row.family)
+        if second.row.family == after.row.family then
+          out[i] = {row = second.row, key = second.key, language = second.language}
+        end
+      end
+    end
+  end
+  return out
+end
+
+--- How many letters differ between two names, or `most` when more do.
+local function distance(a: string, b: string, most: integer): integer
+  if math.abs(#a - #b) >= most then
+    return most
+  end
+  local row: {integer} = {}
+  for j = 0, #b do
+    row[j] = j
+  end
+  for i = 1, #a do
+    local corner = row[0]
+    row[0] = i
+    for j = 1, #b do
+      local cost = corner + (a:byte(i) == b:byte(j) and 0 or 1)
+      corner = row[j]
+      row[j] = math.min(cost, corner + 1, row[j - 1] + 1)
+    end
+  end
+  return math.min(row[#b], most)
+end
+
+--- The names of the table that are most like a text, the nearest first.
+function M.near(text: string): {string}
+  local words = core_of(fold(text))
+  local want = table.concat(words, " ")
+  local found: {{integer | string}} = {}
+  local seen: {string: boolean} = {}
+  local most = math.max(1, #want // 3)
+  for i, name in ipairs(index().written) do
+    local key = fold(name.text)
+    local starts = #want > 1 and key:sub(1, #want) == want
+    local far = starts and 1 or distance(want, key, most + 1)
+    if far <= most and not seen[key] then
+      seen[key] = true
+      found[#found + 1] = {far, i, name.text}
+    end
+  end
+  table.sort(
+    found,
+    function(a: {integer | string}, b: {integer | string}): boolean
+      local x, y = a as {integer}, b as {integer}
+      return x[1] < y[1] or x[1] == y[1] and x[2] < y[2]
+    end
+  )
+  local out: {string} = {}
+  for i = 1, math.min(3, #found) do
+    out[i] = found[i][3] as string
+  end
+  return out
+end
+
+--- Every name that is not a short one, those of `language` first.
+function M.words(language: string): {string}
+  local out, others: {string}, {string} = {}, {}
+  for _, name in ipairs(index().written) do
+    local list = name.language == language and out or others
+    list[#list + 1] = name.text
+  end
+  return table.move(others, 1, #others, #out + 1, out)
+end
+
+--- A short name: that of the instrument in the language of the name, with
+--- the number of the players. An unknown name gives its first letters.
+function M.short(text: string): string
+  local count, after = text:match("^%s*(%d+)%s"), text:match("%s+(%d+)%s*$") or text:match("%s+([IVX]+)%s*$")
+  local read = M.guess(text)
+  local short: string
+  if read then
+    local _, _, brief = forms(names_of(read.row, read.language) or read.row.en)
+    short = brief
+  else
+    local word = text:match("^%s*(%S+)") or ""
+    if #word <= 4 then
+      return text
+    end
+    short = word:match("^" .. LETTER:rep(3)) .. "."
+  end
+  return (count and count .. " " or "") .. short .. (after and " " .. after or "")
+end
+
+--- How an instrument in a key is written, as `:staff.transpose` takes it.
+--- Nil when it is written as it sounds.
+function M.written(row: Row, key: string): string
+  if not row.written or not key then
+    return row.written
+  end
+  local rest = row.written:match("^%S+(.*)$")
+  local function has(keys: string): boolean
+    return keys ~= nil and (" " .. keys .. " "):find(" " .. key .. " ", 1, true) ~= nil
+  end
+  if rest == "" then
+    rest = has(row.up) and " up" or has(row.down) and " octave" or ""
+  end
+  return key .. rest
+end
+
+local VOICES = "voices"
+
+--- The program of General MIDI of a name, counted from 0. A part that
+--- `sings` is a voice: "Basso" is the name of a singer and of a string bass.
+function M.program(text: string, sings?: boolean): integer
+  local read = M.guess(text, sings and VOICES or nil)
+  return read and read.row.program or sings and index().id.voice.program or nil
+end
+
+--- Whether a name is that of a singer.
+function M.is_voice(text: string): boolean
+  local read = M.guess(text)
+  return read ~= nil and read.row.family == VOICES
+end
+
+--- The MIDI note of a drum by its name, or nil.
+function M.drum(text: string): integer
+  local read = text and M.guess(text)
+  return read and read.row.drum
+end
+
+--- Where the drums stand that have no row of their own.
+local PLACES: {integer: string} = {[35] = "F4", [40] = "C5", [41] = "G4", [47] = "C5", [57] = "A5x", [59] = "F5x"}
+--- The drum that is meant by a place where several stand.
+local FIRST: {integer: boolean} = {[36] = true, [37] = true, [38] = true, [42] = true, [49] = true, [51] = true}
+local STEPS: {string: integer} = {C = 0, D = 1, E = 2, F = 3, G = 4, A = 5, B = 6}
+
+local drums: {integer: Place} = {}
+local standing: {string: integer} = {}
+
+local function put_drum(pitch: integer, place: string)
+  local letter, octave, head = place:match("^(%u)(%d)(x?)$")
+  drums[pitch] = {step = STEPS[letter], octave = math.tointeger(tonumber(octave)), head = head ~= "" and head or nil}
+  local key = STEPS[letter] .. ":" .. octave .. ":" .. head
+  if not standing[key] or FIRST[pitch] then
+    standing[key] = pitch
+  end
+end
+for pitch, place in pairs(PLACES) do
+  put_drum(pitch, place)
+end
+for _, row in ipairs(M.rows) do
+  if row.place then
+    put_drum(row.drum, row.place)
+  end
+end
+
+--- Where a drum stands on the staff. One with no place stands on the lowest
+--- line.
+function M.drum_place(pitch: integer): Place
+  return drums[pitch] or {step = 2, octave = 4}
+end
+
+--- The drum that stands at a place with a notehead ("x" or nil), or nil.
+function M.drum_at(step: integer, octave: integer, head: string): integer
+  return standing[step .. ":" .. octave .. ":" .. (head or "")]
+end
+
+return M

@@ -880,6 +880,11 @@ local record contracts
     dry_run: boolean
   end
 
+  record TextWords
+    from: integer
+    words: {string}
+  end
+
   record TextKind<I is TextItem, F> is Powers, TextKindInfo
     name: string
     pattern: string
@@ -908,6 +913,7 @@ local record contracts
     first_style: string
     hint: string
     describe: function(ctx?: TextContext): Description
+    complete: function(ctx: TextContext, before: string, row: integer): TextWords
     status: function(ctx?: TextContext, line?: StatusContext): string | {Piece}
     keys: {{string}}
   end
@@ -1980,6 +1986,7 @@ local record contracts
     paths: PathCompleter
     label: string
     range: boolean
+    whole: boolean
     ext: string
     adjust: {AdjustParam}
     args: string

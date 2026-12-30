@@ -59,6 +59,7 @@ local record Spec
   paths: contracts.PathCompleter
   label: string
   range: boolean
+  whole: boolean
   alias_of: string
   ext: string
   ex: boolean
@@ -199,6 +200,7 @@ function M.define<C is Context>(name: string, run: function(C): (Result), opts?:
       paths = opts.paths,
       label = opts.label,
       range = opts.range,
+      whole = opts.whole,
       adjust = opts.adjust,
       args = opts.args,
       ext = opts.ext or M.owner(),
@@ -226,6 +228,7 @@ function M.alias(alias: string, target: string)
       paths = spec.paths,
       label = spec.label,
       range = spec.range,
+      whole = spec.whole,
       adjust = spec.adjust,
       opens = spec.opens,
       alias_of = target,

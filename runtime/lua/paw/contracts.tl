@@ -1354,12 +1354,20 @@ local record contracts
     hint: string
     --- `:w` applies the plan at once, with no float to confirm it, and
     --- gives the text of each step that is not quiet: for a kind whose
-    --- lines are one text that the kernel checks as a whole. A plan with
+    --- lines are one text that the kernel checks as a whole. A plan with a
+    --- step that is a `loss` still shows the float. A plan with
     --- no step gives its second value as the message.
     direct: boolean
     --- The steps change only the project: the plan runs them in a dry run
     --- first, and lists the lanes and clips that they delete.
     dry_run: boolean
+  end
+
+  --- The words that can come next in a line of a text buffer: they stand
+  --- in place of what was typed from column `from` (the first is 0).
+  record TextWords
+    from: integer
+    words: {string}
   end
 
   record TextKind<I is TextItem, F> is Powers, TextKindInfo
@@ -1390,6 +1398,10 @@ local record contracts
     first_style: string
     hint: string
     describe: function(ctx?: TextContext): Description
+    --- The words that `<Tab>` puts in insert mode, for the text of the
+    --- line `row` before the cursor. A kind without it takes `<Tab>` as
+    --- two spaces.
+    complete: function(ctx: TextContext, before: string, row: integer): TextWords
     status: function(ctx?: TextContext, line?: StatusContext): string | {Piece}
     keys: {{string}}
   end
@@ -3146,6 +3158,10 @@ local record contracts
     paths: PathCompleter
     label: string
     range: boolean
+    --- With `range`: the command runs one time on all the clips that an
+    --- address of the view names (`ctx.range.clips`), not on each clip in
+    --- turn.
+    whole: boolean
     ext: string
     adjust: {AdjustParam}
     --- What the command reads after its name, as `:help` shows it:
@@ -3239,7 +3255,9 @@ local record contracts
   --- How a view reads ranges (`paw.ex.view`): its columns as beats of the
   --- song (`song`, `col`), the clips it edits, its part, and how to go
   --- to a beat. A view of several clips may also say `clips_at(s, i)`,
-  --- the clips that an address of its own at `i` names and where it ends;
+  --- the clips that an address of its own at `i` names and where it ends
+  --- (an id below 0 is a place of the view with no clip yet, which only the
+  --- commands of the view know);
   --- `selection(region, r)`, what a selection of its grid is as a range;
   --- `each_clip(r, run)`, how a command of its own runs on its clips.
   --- How `each_clip` runs a command on a range.
