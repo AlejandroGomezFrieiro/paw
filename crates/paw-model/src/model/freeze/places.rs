@@ -8,8 +8,6 @@
 //! plays only while they are the places of now ([`fits`]). Else the part
 //! plays live.
 
-use std::collections::HashSet;
-
 use serde::{Deserialize, Serialize};
 
 use super::{Id, NestPlay, Part, Project, freeze_of, replaced_blocks};
@@ -70,19 +68,22 @@ impl Places {
 /// The places where live blocks play the part `id` of a subproject: a
 /// frozen block plays its own file, which has the part in it.
 pub fn live(project: &Project, id: Id) -> Vec<Place> {
-    let replaced: HashSet<Id> = project.all_parts().flat_map(|part| replaced_blocks(part)).collect();
-    Place::sounding(project, id)
-        .into_iter()
-        .filter(|place| place.from < place.to && (replaced.is_empty() || true))
-        .collect()
+    let frozen = |block: &Id| {
+        let row = project.find_clip(*block).and_then(|(row, _)| project.part(row));
+        row.is_some_and(|row| replaced_blocks(row).any(|id| id == *block))
+    };
+    Place::sounding(project, id).into_iter().filter(|place| place.from < place.to && !place.path.iter().any(frozen)).collect()
 }
 
 /// The row through whose devices a block plays the clips of `part`, which
 /// has no sound of its own then ([`passes`]).
 pub(super) fn passed_to(project: &Project, part: &Part, places: &[Place]) -> Option<Id> {
-    let stem = |clip: &Clip| matches!(clip.content, ClipContent::Nest { play: NestPlay::Part(_), .. });
-    let mut last = places.iter().filter_map(|place| place.path.last());
-    passes(part).then(|| last.find(|&&block| project.clip(block).is_some_and(|clip| stem(clip)))).flatten().and_then(|&block| Some(project.find_clip(block)?.0))
+    if !passes(part) {
+        return None;
+    }
+    let stem = |block: &&Id| project.clip(**block).is_some_and(|clip| matches!(clip.content, ClipContent::Nest { play: NestPlay::Part(_), .. }));
+    let block = places.iter().filter_map(|place| place.path.last()).find(stem)?;
+    Some(project.find_clip(*block)?.0)
 }
 
 /// Whether the file of the freeze that `clip` of `part` plays has the part

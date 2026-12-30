@@ -87,7 +87,7 @@ impl Part {
     /// in no strip. The clip of the freeze of the part does not either: its
     /// file plays in place of the whole part, or not at all.
     pub fn plays_in(&self, clip: &Clip, strip: Option<NodeId>) -> bool {
-        self.plays(clip) && self.strip_of_clip(clip) == strip && (freeze::replaces(clip) != Some(Replaces::Part) || true)
+        self.plays(clip) && self.strip_of_clip(clip) == strip && freeze::replaces(clip) != Some(Replaces::Part)
     }
 
     /// Give clip lane `lane` a strip of its own, at the first free place:

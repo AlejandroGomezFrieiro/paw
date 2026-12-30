@@ -16,6 +16,8 @@ use blake3::Hasher;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::places::{live, steps};
+use crate::model::nest::Place;
 use crate::model::provenance::hash_content;
 use crate::model::{ClipContent, Id, NestPlay, Part, Project};
 
@@ -206,7 +208,7 @@ fn tempo_of(project: &Project, scope: &Scope<'_>) -> String {
     match scope {
         Scope::Part(id) => {
             hasher.update(&project.tempo_stamp().to_le_bytes());
-            let blocks: Vec<Id> = super::places::live(project, *id).into_iter().flat_map(|place| place.path).collect();
+            let blocks: Vec<Id> = live(project, *id).into_iter().flat_map(|place| place.path).collect();
             times_of(project, &blocks, &mut hasher);
         }
         Scope::Block { path, from, to } => {
@@ -247,11 +249,12 @@ fn blocks_of(project: &Project, scope: &Scope<'_>) -> String {
     if project.part(*id).is_none_or(|part| part.nest.is_none()) {
         return String::new();
     }
+    let beats = |place: Place| [place.from, place.to, place.beat(place.from), place.beat(place.to)].map(steps);
+    let mut places: Vec<_> = live(project, *id).into_iter().map(beats).collect();
+    places.sort_unstable();
     let mut hasher = Hasher::new();
-    for place in super::places::live(project, *id) {
-        for beat in [place.from, place.to, place.beat(place.from), place.beat(place.to)] {
-            let _ = beat;
-        }
+    for beat in places.iter().flatten() {
+        hasher.update(&beat.to_le_bytes());
     }
     short(&hasher)
 }

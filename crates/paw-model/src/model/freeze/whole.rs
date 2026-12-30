@@ -1,6 +1,8 @@
-//! What the file of a part freeze inside a subproject cannot hold: sound
-//! that reaches the part, or that the part gives, past the outputs. The
-//! freeze is refused then, with what to do in place of it.
+//! What the file of a part freeze inside a subproject cannot hold. The file
+//! has the part and the parts that feed it. Sound that goes between these
+//! parts and the rest of the project by another way than the output of the
+//! frozen part is not in the file, or not heard beside it. The freeze is
+//! refused then. A freeze of the block of the subproject has all of it.
 
 use std::collections::HashSet;
 
@@ -8,8 +10,7 @@ use anyhow::{Result, bail};
 
 use super::{feeders, replaced_blocks};
 use crate::model::graph::Routes;
-use crate::model::nest::passes;
-use crate::model::{Clip, ClipContent, DeviceInst, Id, NestPlay, Part, Project};
+use crate::model::{ClipContent, DeviceInst, Id, Part, Project};
 
 /// Check that a freeze of part `id` sounds as the part does live. A part of
 /// the song is not checked.
@@ -21,94 +22,68 @@ pub fn check(project: &Project, id: Id) -> Result<()> {
     let Some(main) = project.part(id).filter(|part| part.nest.is_some()) else {
         return Ok(());
     };
-    let mut heard = feeders(project, id);
-    heard.insert(id);
-    let check = Check { project, main, heard };
-    check.sends()?;
-    for part in project.parts.iter().filter(|part| check.heard.contains(&part.id())) {
-        check.block(part)?;
-        check.keys(part)?;
-    }
-    check.outputs()
+    let mut held = feeders(project, id);
+    held.insert(id);
+    let edge = Edge { project, main: id, held };
+    let Some(lost) = edge.send().or_else(|| edge.block()).or_else(|| edge.key()).or_else(|| edge.output()) else {
+        return Ok(());
+    };
+    bail!("{} cannot be frozen in a subproject: {lost}, and the file would not have it. Freeze the block of the subproject instead", main.name);
 }
 
-/// A freeze of `main`, whose file has the parts `heard`.
-struct Check<'a> {
+/// The edge between the parts that the file of `main` holds and the others.
+struct Edge<'a> {
     project: &'a Project,
-    main: &'a Part,
-    heard: HashSet<Id>,
+    main: Id,
+    held: HashSet<Id>,
 }
 
-impl Check<'_> {
+impl Edge<'_> {
     fn name(&self, id: Id) -> &str {
         self.project.part(id).map_or("", |part| &part.name)
     }
 
-    /// The file has no sound of a part that sends into it.
-    fn sends(&self) -> Result<()> {
+    fn held(&self) -> impl Iterator<Item = &Part> {
+        self.project.parts.iter().filter(|part| self.held.contains(&part.id())).map(|part| &**part)
+    }
+
+    /// A send over the edge. The sends of the frozen part itself stay live.
+    fn send(&self) -> Option<String> {
         let routes = Routes::of(self.project);
-        for part in self.project.parts.iter().filter(|part| !self.heard.contains(&part.id())) {
+        self.project.parts.iter().filter(|part| part.id() != self.main).find_map(|part| {
+            let inside = self.held.contains(&part.id());
             let mut sends = routes.sends(part).into_iter().filter(|send| send.pre || !part.is_muted());
-            if let Some(send) = sends.find(|send| self.heard.contains(&send.target)) {
-                let (main, from, to) = (&self.main.name, &part.name, self.name(send.target));
-                bail!("{main} cannot be frozen in a subproject: {from} sends to {to}, and the file would not have it. Freeze {from} instead");
-            }
-        }
-        Ok(())
+            let send = sends.find(|send| self.held.contains(&send.target) != inside)?;
+            Some(format!("{} sends to {}", part.name, self.name(send.target)))
+        })
     }
 
-    /// The subproject of a block on `part` plays live beside the file, and
-    /// so past the devices of the part.
-    fn block(&self, part: &Part) -> Result<()> {
-        let plain = part.id() == self.main.id() && !part.devices().iter().any(|device| plays(device));
-        let frozen: HashSet<Id> = replaced_blocks(part).collect();
-        let lost = |clip: &&std::sync::Arc<Clip>| match clip.content {
-            ClipContent::Nest { play, .. } if !clip.muted && !frozen.contains(&clip.id) => !plain || self.is_notes(play),
-            _ => false,
-        };
-        if part.clips.iter().find(lost).is_some() {
-            let (main, row) = (&self.main.name, &part.name);
-            bail!("{main} cannot be frozen in a subproject: {row} plays a block, and the file would not have it. Freeze the block on {row} first");
-        }
-        Ok(())
+    /// A block that plays live: its subproject is not in the file.
+    fn block(&self) -> Option<String> {
+        self.held().find_map(|part| {
+            let frozen: HashSet<Id> = replaced_blocks(part).collect();
+            let live = part.clips.iter().any(|clip| matches!(clip.content, ClipContent::Nest { .. }) && !clip.muted && !frozen.contains(&clip.id));
+            live.then(|| format!("{} plays a block", part.name))
+        })
     }
 
-    /// Whether a block that plays `play` puts its clips on its row.
-    fn is_notes(&self, play: NestPlay) -> bool {
-        matches!(play, NestPlay::Part(stem) if self.project.part(stem).is_some_and(|stem| passes(stem)))
+    /// A side-chain from a part that is silent while the file is made.
+    fn key(&self) -> Option<String> {
+        self.held().find_map(|part| {
+            let mut keys = part.devices().iter().filter(|device| plays(device)).filter_map(|device| device.sidechain);
+            let key = keys.find(|key| !self.held.contains(key) && self.project.part(*key).is_some())?;
+            Some(format!("a device of {} listens to {} as its side-chain", part.name, self.name(key)))
+        })
     }
 
-    /// A part that is not in the file is silent after its fader while the
-    /// file is made, and so are the parts that feed it.
-    fn keys(&self, part: &Part) -> Result<()> {
-        for device in part.devices().iter().filter(|device| plays(device)) {
-            let Some(key) = device.sidechain.filter(|key| !self.heard.contains(key)) else { continue };
-            let Some(source) = self.project.part(key) else { continue };
-            let own = device.sidechain_pre && feeders(self.project, key).is_empty();
-            if own || (source.is_muted() && !device.sidechain_pre) {
-                continue;
-            }
-            let (main, name, source) = (&self.main.name, &part.name, &source.name);
-            bail!(
-                "{main} cannot be frozen in a subproject: a device of {name} listens to {source} as its side-chain, and the file would not have it. Freeze the block of the subproject instead"
-            );
-        }
-        Ok(())
-    }
-
-    /// The further outputs of a device rest with it.
-    fn outputs(&self) -> Result<()> {
-        for part in &self.project.parts {
-            let inside = self.heard.contains(&part.id());
+    /// A further output of a device over the edge.
+    fn output(&self) -> Option<String> {
+        self.project.parts.iter().find_map(|part| {
+            let inside = self.held.contains(&part.id());
             let mut targets = part.devices().iter().filter(|device| plays(device)).flat_map(|device| device.outputs.values());
-            if let Some(to) = targets.find(|to| self.heard.contains(to) != inside) {
-                let (main, from, to) = (&self.main.name, &part.name, self.name(*to));
-                bail!(
-                    "{main} cannot be frozen in a subproject: a device of {from} plays into {to} too, and the file would not have it. Freeze the block of the subproject instead"
-                );
-            }
-        }
-        Ok(())
+            let to = targets.find(|to| self.held.contains(to) != inside)?;
+            Some(format!("a device of {} plays into {} too", part.name, self.name(*to)))
+        })
     }
 }
 

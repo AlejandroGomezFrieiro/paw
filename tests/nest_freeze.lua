@@ -5,7 +5,7 @@ local test, eq, keys = T.test, T.eq, T.keys
 local nests = dofile("tests/tools/nest_song.lua")(T)
 local ffi = require("ffi")
 
-local said = T.message_text
+local said = T.message
 
 --- A note on each of sixteen beats, and a delay that rings on after them
 --- and hears the tempo.
@@ -79,18 +79,6 @@ local function twice(blocks)
   again(blocks[1], 48, 16)
 end
 
---- A subproject inside with a part that plays, and its block on `row`.
-local function deep(row)
-  local nest = api.nest_add({ name = "Deep", length = 16 })
-  melody(api.part_add({ name = "Deep part", nest = nest }))
-  return api.clip_add(row, { nest = nest, start = 2 })
-end
-
---- A compressor on `part` that listens to `key`.
-local function duck(part, key, pre)
-  paw.part(part):add_device("compressor", { threshold = -40, ratio = 8 }):set_sidechain(paw.part(key), { pre = pre })
-end
-
 local AT = { 18, 2 }
 local sounds = {
   { name = "two places with two tempos", song = { { 40, 60 } }, nests = ONE, at = AT, add = twice },
@@ -132,27 +120,6 @@ local sounds = {
     end,
   },
   {
-    name = "a side-chain from before the fader",
-    nests = ONE,
-    at = AT,
-    add = function(_, part)
-      local kick = beside(part, "Kick")
-      melody(kick)
-      duck(part, kick, true)
-    end,
-  },
-  {
-    name = "a row with no devices that plays a block",
-    nests = ONE,
-    at = AT,
-    add = function(_, part)
-      local row = beside(part, "Deep row")
-      api.clip_add(row, { start = 20, length = 4, notes = {} })
-      deep(row)
-      return row
-    end,
-  },
-  {
     name = "one place live and one in a frozen block",
     nests = ONE,
     at = AT,
@@ -186,10 +153,12 @@ for _, case in ipairs(sounds) do
   end)
 end
 
+local EDGE =
+  "%s cannot be frozen in a subproject: %s, and the file would not have it. Freeze the block of the subproject instead"
 local refused = {
   {
     name = "a send into it",
-    said = "Bus cannot be frozen in a subproject: Inner 1 sends to Bus, and the file would not have it. Freeze Inner 1 instead",
+    said = EDGE:format("Bus", "Inner 1 sends to Bus"),
     add = function(_, part)
       local bus = beside(part, "Bus")
       paw.part(bus):add_device("delay", { mix = 0.9 })
@@ -198,32 +167,38 @@ local refused = {
     end,
   },
   {
-    name = "a block through its devices",
-    said = "Inner 1 cannot be frozen in a subproject: Inner 1 plays a block, and the file would not have it. Freeze the block on Inner 1 first",
-    add = function(_, part) deep(part) end,
-  },
-  {
-    name = "a side-chain from after the fader",
-    said = "Inner 1 cannot be frozen in a subproject: a device of Inner 1 listens to Kick as its side-chain, and the file would not have it. Freeze the block of the subproject instead",
+    name = "a send out of a member of a group",
+    said = EDGE:format("Bus", "Inner 1 sends to Room"),
     add = function(_, part)
-      local kick = beside(part, "Kick")
-      melody(kick)
-      duck(part, kick, false)
+      local bus, room = beside(part, "Bus"), beside(part, "Room")
+      paw.part(room):add_device("delay", { mix = 1 })
+      api.part_set(part, "output", bus)
+      api.part_set(part, "sends", { { target = room, level = -6 } })
+      return bus
     end,
   },
   {
-    name = "a side-chain from a group",
-    said = "Inner 1 cannot be frozen in a subproject: a device of Inner 1 listens to Drums as its side-chain, and the file would not have it. Freeze the block of the subproject instead",
+    name = "a block on it",
+    said = EDGE:format("Inner 1", "Inner 1 plays a block"),
     add = function(_, part)
-      local kick, drums = beside(part, "Kick"), beside(part, "Drums")
+      local nest = api.nest_add({ name = "Deep", length = 16 })
+      melody(api.part_add({ name = "Deep part", nest = nest }))
+      api.clip_add(part, { nest = nest, start = 2 })
+    end,
+  },
+  {
+    name = "a side-chain",
+    said = EDGE:format("Inner 1", "a device of Inner 1 listens to Kick as its side-chain"),
+    add = function(_, part)
+      local kick = beside(part, "Kick")
       melody(kick)
-      api.part_set(kick, "output", drums)
-      duck(part, drums, true)
+      local duck = paw.part(part):add_device("compressor", { threshold = -40, ratio = 8 })
+      duck:set_sidechain(paw.part(kick), { pre = false })
     end,
   },
   {
     name = "a device with a further output",
-    said = "Inner 1 cannot be frozen in a subproject: a device of Inner 1 plays into Snare too, and the file would not have it. Freeze the block of the subproject instead",
+    said = EDGE:format("Inner 1", "a device of Inner 1 plays into Snare too"),
     add = function(_, part) paw.part(part):add_device("drums"):set_output(2, paw.part(beside(part, "Snare"))) end,
   },
   {
@@ -294,8 +269,8 @@ for _, row in ipairs(moved) do
     keys(row.edit)
     paw.flush()
     local told = {}
-    for _, text in ipairs(T.messages_since(mark)) do
-      if text:find("plays live", 1, true) then told[#told + 1] = text end
+    for _, message in ipairs(T.messages_since(mark)) do
+      if message.text:find("plays live", 1, true) then told[#told + 1] = message.text end
     end
     eq(told, { LIVE:format(row.changed) }, "told one time")
     eq(paw.freeze.state(part), nil, "it plays live")

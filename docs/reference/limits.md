@@ -407,7 +407,7 @@ The limits page lists what paw does not do, and the known limits of what it does
     the start of the block is at its right place. Enter the subproject
     with `znn` to edit it.
   - `:freeze` on a part inside a subproject is refused when the file would
-    lose sound, for example with a side-chain from after the fader
+    lose sound, for example with a side-chain from another part
     ([Frozen parts](freezing.md#frozen-parts-inside-a-subproject)). Freeze
     the block instead, or use `:bounce`.
   - `:bounce` on a part of a subproject that plays in more than one place

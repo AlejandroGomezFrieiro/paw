@@ -50,10 +50,11 @@ A frozen part plays a rendered file instead of its clips and devices. The device
 | --- | --- |
 | No block plays the part. | Put a block of the subproject in the song, or unmute one. |
 | Each block that plays the part is frozen. | Unfreeze a block first. |
-| Another part sends to the part, or to a part inside the group. | Freeze the part that sends. |
-| The part has devices and a row with a block, or a part inside the group has a block. | Freeze that block first. |
-| A device of the part listens to another part as its side-chain from after the fader, or to a group. | Freeze the block of the subproject. |
-| A device of the part plays a further output into another part, or gets one. | Freeze the block of the subproject. |
+| Another part sends to the part, or to a part inside the group. | Freeze the block of the subproject. |
+| A part inside the group sends to a part outside it. | Freeze the block of the subproject. |
+| The part, or a part inside the group, plays a block that is not frozen. | Freeze the block of the subproject, or first freeze the block that the part plays. |
+| A device of the part listens to another part as its side-chain. | Freeze the block of the subproject. |
+| A device plays a further output from the part into another part, or from another part into it. | Freeze the block of the subproject. |
 | The part has no devices and plays through the devices of a stem row. | Freeze the row. |
 
 ## Frozen blocks of subprojects

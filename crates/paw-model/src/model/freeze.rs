@@ -217,13 +217,13 @@ fn feeders(project: &Project, id: Id) -> HashSet<Id> {
 pub struct States {
     pub parts: HashMap<Id, &'static str>,
     pub blocks: HashSet<Id>,
-    /// The parts whose freeze rests ([`rests`]).
+    /// The parts that play live because their freeze rests ([`rests`]).
     pub resting: Vec<Id>,
 }
 
 impl States {
     pub fn of(project: &Project) -> Self {
-        let parts = played(project, &HashMap::new())
+        let parts: HashMap<Id, &'static str> = played(project, &HashMap::new())
             .into_iter()
             .filter_map(|(id, played)| match played {
                 Played::Frozen(_) => Some((id, "frozen")),
@@ -232,7 +232,7 @@ impl States {
             })
             .collect();
         let blocks = project.all_parts().flat_map(|t| replaced_blocks(t)).collect();
-        let resting = project.parts.iter().filter(|part| rests(project, part)).map(|part| part.id()).collect();
+        let resting = project.parts.iter().filter(|part| !parts.contains_key(&part.id()) && rests(project, part)).map(|part| part.id()).collect();
         Self { parts, blocks, resting }
     }
 }
@@ -268,8 +268,7 @@ pub fn played(project: &Project, extra: &HashMap<Id, PathBuf>) -> HashMap<Id, Pl
 /// and the parts that feed it, as they sound before its fader, with every
 /// other part silent and the master's own processing left to the caller.
 /// A part inside a subproject sounds at each place where a live block plays
-/// it.
-/// The part itself plays live, even when it is frozen now; parts frozen
+/// it. The part itself plays live, even when it is frozen now; parts frozen
 /// inside it play their files.
 ///
 /// # Errors
