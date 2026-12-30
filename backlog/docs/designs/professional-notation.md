@@ -1,7 +1,7 @@
 # Professional notation in the way of paw
 
 Design of 2026-12-30. Decisions: ADR 0286 to 0291 (proposed). Screens and
-numbers: the folder `professional-notation/` beside this page. Prototype: branch
+numbers: the folder `professional-notation/`. Prototype: branch
 `task-1050-professional-notation-design`, three commits, not for main.
 
 The goal is a score that a professional can print. It has the functions of
@@ -241,7 +241,7 @@ part keeps 7 mm. Below 3.5 mm the message names a larger paper.
 A movement, a page break and a system break are signs between bars. Empty staves
 hide from the second system on. The full score can be in C or as written.
 
-Scores use a serif face with a true italic. This needs a change of the drawing
+Scores use a serif face with a true italic. The serif face needs a change of the drawing
 operation of text, which has one sans face.
 
 ## 8. What the cells show
@@ -294,7 +294,7 @@ Instructions on a dev build, LuaJIT. A dense score has 14 notes in a bar.
 The reason for the jump: the view keeps eight derived scores
 (`init.lua`, `derived_count > 8`). A score with more staves makes all of them
 again at each key. The scene is thin and its clips are light, so it does not
-show the jump. This is a design fault, not the price of Lua. TASK-1049 has it.
+show the jump. The limit of eight is a design fault, not the price of Lua. TASK-1049 has it.
 
 **Memory** is the hard wall. 20 staves of 200 bars, engraved, use 564 MiB. The
 Lua heap has a limit of 1 GiB, and the measurement hit it: "the Lua heap is
