@@ -1,10 +1,10 @@
 ---
 id: TASK-1050
 title: 'Design: professional notation in the way of paw'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-30T14:35:00Z'
-updated_date: '2026-12-30T14:36:00Z'
+updated_date: '2026-12-30T15:10:00Z'
 labels:
   - agent:builder
   - architecture
@@ -42,3 +42,9 @@ Design the missing features of a professional score editor, before any of them i
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Design accepted (ADR 0286, 0287, 0288, 0290, 0291); ADR 0289 (repeats) waits for the owner. Twelve bundles are on the board. The prototype stays on its branch and is not for main.
+<!-- SECTION:NOTES:END -->
