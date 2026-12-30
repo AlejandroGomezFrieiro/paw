@@ -3,9 +3,10 @@ id: TASK-1052
 title: >-
   utau: the voice sings the lyric, the vibrato and the vowels that the note
   shows
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-30T15:00:00Z'
+updated_date: '2026-12-30T15:11:00Z'
 labels:
   - agent:builder
   - extensions
