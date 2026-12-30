@@ -5418,6 +5418,10 @@ local record schema
     --- The spans of the old time that take the place of the time that
     --- goes, in a row from `from`. None deletes the time.
     pieces: {RearrangePiece}
+    --- For a move: the one of the two `pieces` that moves. A region that an
+    --- edge cuts then does not stop the plan. It gets shorter where these
+    --- beats leave it, and longer where they land inside it.
+    taken: RearrangePiece
     --- The beat after the time that goes: the time after it moves by the
     --- change of length.
     to: number

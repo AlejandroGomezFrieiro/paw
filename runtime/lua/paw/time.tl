@@ -416,6 +416,11 @@ end
 --- and the automation only, and `plan.parts`, a list of part ids, then moves
 --- just those parts.
 ---
+--- `plan.taken` is for a move, a plan with two pieces that change places: it
+--- is the piece that moves. A region that an edge cuts then does not stop
+--- the plan. It gets shorter where these beats leave it, and longer where
+--- they land inside it.
+---
 --- ```lua
 --- -- Swap bars 5 to 8 and bars 9 to 12 of a song in 4/4.
 --- paw.time.rearrange({ from = 16, to = 48, pieces = { { from = 32, to = 48 }, { from = 16, to = 32 } } })
@@ -425,10 +430,10 @@ end
 --- of its `clips`, `parts`, `marks` and `regions`, the `tempo`, `meter` and
 --- `key` that it brings to its new place, and its `words`. Nothing
 --- changes, and it returns the report with `refused` and a message, when
---- a piece edge cuts a region (`refused.kind` is `"region"`), or when the
---- song has key changes but no key before the first one and the plan puts
---- a stretch with no key where a key is (`"key"`): that stretch would play
---- in a key that it never had.
+--- a piece edge cuts a region and the plan has no `taken` (`refused.kind`
+--- is `"region"`), or when the song has key changes but no key before the
+--- first one and the plan puts a stretch with no key where a key is
+--- (`"key"`): that stretch would play in a key that it never had.
 function M.rearrange(plan: types.RearrangePlan): types.Rearranged, string
   local window = plan.window
   if window == nil and paw.scope then
@@ -442,6 +447,7 @@ function M.rearrange(plan: types.RearrangePlan): types.Rearranged, string
       pieces = plan.pieces,
       carry = plan.carry,
       parts = plan.parts,
+      taken = plan.taken,
       label = plan.label,
       window = window,
     }

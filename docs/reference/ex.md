@@ -92,9 +92,14 @@ parts.
   the bars in front of the music that starts at bar 17. The message gives the
   new place and what moved, such as `moved bars 5–8, now bars 13–16: 14
   clips on 9 parts, 2 marks and 1 region, with 78 bpm and A minor`.
-- `m!` and `co!` don't cut a region. When an edge of the edit is inside a
-  region, nothing changes, and the message names the region. `d!` makes such
-  a region shorter.
+- A region that is wholly in the bars goes with them. When only some of its
+  bars are taken, `m!` and `d!` make the region shorter. When `m!` or `co!`
+  puts bars inside a region, the region gets longer. The message names each
+  region that changed, for example `Verse is 3 bars now`.
+- When an edge of the edit is inside a tempo ramp, the bars keep the tempo
+  that they had. The ramp ends at the edge, and its other part starts with the
+  tempo that it had there.
+- The loop range stays where it is.
 - With `paw.opt.ripple = "all"`, `d!` and `co!` on some parts also remove the
   time from the rest of the song, or make room in it.
 - When a clip is cut, only its first piece keeps the data that extensions

@@ -225,26 +225,60 @@ for _, row in ipairs(BANG) do
   end)
 end
 
---- Each row: a line that changes nothing, and what it says.
-local STOPPED = {
-  { ":3,4m! 5<CR>", "nothing moved: the place is at the edge of bars 3–4" },
-  {
-    ":2,3m! 6<CR>",
-    "cannot move bars 2–3: the region Bridge (bars 3 to 4) crosses the edge at 4.1.00. To take only the clips and the automation, name the parts: `:t* 2,3m! 6`",
-    fails = true,
-  },
-}
+test(":m! to the edge of its own bars changes nothing and says why", function()
+  local parts = song_in_time()
+  local before = in_time(parts)
+  keys(":3,4m! 5<CR>")
+  eq(paw.ui.message.text, "nothing moved: the place is at the edge of bars 3–4", "the message")
+  eq(in_time(parts), before, "the song")
+end)
 
-for _, row in ipairs(STOPPED) do
-  test(row[1] .. " changes nothing and says why", function()
-    local parts = song_in_time()
-    local before = in_time(parts)
-    if row.fails then T.expect_error("cannot move bars") end
-    keys(row[1])
-    eq(paw.ui.message.text, row[2], "the message")
-    eq(in_time(parts), before, "the song")
-  end)
-end
+test("! on bars makes a region shorter or longer, takes one that it holds, and the message names the change", function()
+  for _, row in ipairs({
+    { ":3,4m! 9", "Intro@0+8 Verse@8+16 Hook@16+4", "Intro is 2 bars now" },
+    { ":7,8m! 3", "Intro@0+24 Verse@24+8 Hook@8+4", "Intro is 6 bars and Verse is 2 bars now" },
+    { ":7m! 6", "Intro@0+16 Verse@16+16 Hook@20+4" },
+    { ":7,8co! 2", "Intro@0+24 Verse@24+16 Hook@4+4 Hook@32+4", "Intro is 6 bars now" },
+    { ":4,5d!", "Intro@0+12 Verse@12+12 Hook@16+4", "Intro is 3 bars and Verse is 3 bars now" },
+    {
+      ":t1 7,8co! 2",
+      "Intro@0+24 Verse@24+16 Hook@32+4",
+      "The rest of the song made room. Intro is 6 bars now",
+      ripple = "all",
+    },
+    { ":t* 3,4m! 9", "Intro@0+16 Verse@16+16 Hook@24+4", "The tempo, meter, key, marks and regions do not move" },
+  }) do
+    T.start({
+      opts = { ripple = row.ripple or "off" },
+      parts = { { name = "A", clips = { { start = 0, length = 32 } } } },
+    })
+    paw.regions.add(0, 16, "Intro")
+    paw.regions.add(16, 16, "Verse")
+    paw.regions.add(24, 4, "Hook")
+    keys(row[1] .. "<CR>")
+    local regions = {}
+    for _, name in ipairs({ "Intro", "Verse", "Hook" }) do
+      for _, r in ipairs(paw.regions.list()) do
+        if r.name == name then regions[#regions + 1] = string.format("%s@%g+%g", name, r.beat, r.length) end
+      end
+    end
+    eq(table.concat(regions, " "), row[2], row[1])
+    eq(paw.ui.message.text:match("%. (.*)"), row[3], row[1] .. " says")
+  end
+end)
+
+test(":m! of a bar of a frozen part does not count the clip of the freeze", function()
+  local note = { pitch = 60, start = 0, length = 1 }
+  local parts = T.start({ parts = { { name = "A", clips = { { start = 0, length = 16, notes = { note } } } } } })
+  parts[1]:add_device("synth")
+  paw.freeze.freeze(parts[1], { wait = true })
+  keys(":2m! 4<CR>")
+  local said = {}
+  for _, message in ipairs(paw.ui.messages()) do
+    if message.text:find("^moved") then said[#said + 1] = message.text end
+  end
+  eq(said, { "moved bar 2, now bar 3: 1 clip on 1 part" }, "the message")
+end)
 
 test("a listener of edit.ripple gets the cut and the shift of each part and of the timeline", function()
   local a, b = song("all")

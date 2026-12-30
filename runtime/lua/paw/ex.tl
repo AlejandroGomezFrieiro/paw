@@ -1638,12 +1638,40 @@ local function takes_time(r: Range): boolean
   return not r.part_range and #time_parts(r) == #timeline_parts()
 end
 
+--- How long a region is, in bars when it starts and ends on bar lines.
+local function region_length(beat: number, length: number): string
+  local finish = beat + length
+  local first, last = paw.time.bar_of(beat + EPS), paw.time.bar_of(finish + EPS)
+  local whole = math.abs(paw.time.bar_start(first) - beat) < EPS and math.abs(paw.time.bar_start(last) - finish) < EPS
+  return whole and util.amount(last - first, "bar") or util.amount(length, "beat")
+end
+
+--- The regions of the timeline that the window shows that are not as long
+--- as they were in `before`, as the end of a message: ". Verse is 3 bars
+--- now".
+local function resized_words(before: {types.Region}): string
+  local was: {integer: number} = {}
+  for _, region in ipairs(before) do
+    was[region.id] = region.length
+  end
+  local out: {string} = {}
+  for _, region in ipairs(paw.regions.list()) do
+    if was[region.id] and math.abs(was[region.id] - region.length) > EPS then
+      out[#out + 1] = (region.name ~= "" and region.name or "a region")
+        .. " is "
+        .. region_length(region.beat, region.length)
+    end
+  end
+  return #out > 0 and ". " .. util.listed(out, 3) .. " now" or ""
+end
+
 --- Take the time of `r` out of its parts and close the gap. Gives the end
 --- of the message.
 local function close_time(r: Range): string
   local parts = time_parts(r)
   local time_goes = takes_time(r) or bang_ripple() == "all"
   local left = paw.edit.arrange.left_words(time_goes and timeline_parts() or parts, {r.from, r.to})
+  local regions_before = paw.regions.list()
   for _, id in ipairs(parts) do
     paw.edit.arrange.clear(id, r.from, r.to)
     paw.edit.arrange.ripple(id, r.to, r.from - r.to)
@@ -1651,7 +1679,7 @@ local function close_time(r: Range): string
   if time_goes then
     paw.edit.arrange.ripple_timeline(parts, r.to, r.from - r.to, "all")
   end
-  return (time_goes and "" or TIME_STAYS) .. left
+  return (time_goes and resized_words(regions_before) or TIME_STAYS) .. left
 end
 
 local function delete_or_yank(ctx: Context, yank_only: boolean)
@@ -1720,16 +1748,17 @@ local record Moving
   finish: number
 end
 
---- The plan that puts the time of `r` in front of what starts at `at`.
+--- The plan that puts the time of `r` in front of what starts at `at`. A
+--- move changes the length of a region that an edge cuts.
 local function plan_to(r: Range, at: number, move: boolean): types.RearrangePlan
   local piece = {from = r.from, to = r.to}
   if not move then
     return {from = at, to = at, pieces = {piece}}
   end
   if at < r.from then
-    return {from = at, to = r.to, pieces = {piece, {from = at, to = r.from}}}
+    return {from = at, to = r.to, pieces = {piece, {from = at, to = r.from}}, taken = piece}
   end
-  return {from = r.from, to = at, pieces = {{from = r.to, to = at}, piece}}
+  return {from = r.from, to = at, pieces = {{from = r.to, to = at}, piece}, taken = piece}
 end
 
 --- Move or copy the time of `r` to `at` and make room for it there: the
@@ -1748,6 +1777,7 @@ local function place_time(ctx: Context, r: Range, at: number, move: boolean)
   local plan = plan_to(r, at, move)
   plan.carry = time_goes and "all" or "parts"
   plan.parts = not time_goes and parts or nil
+  local regions_before = paw.regions.list()
   local report, refused = paw.time.rearrange(plan)
   if refused then
     fail(
@@ -1760,10 +1790,10 @@ local function place_time(ctx: Context, r: Range, at: number, move: boolean)
       arg_text(ctx)
     )
   end
-  local rest = time_goes and "" or TIME_STAYS
+  local rest = time_goes and resized_words(regions_before) or TIME_STAYS
   if others_move then
     paw.edit.arrange.ripple_timeline(parts, at, r.to - r.from, "all")
-    rest = ". The rest of the song made room"
+    rest = ". The rest of the song made room" .. resized_words(regions_before)
   end
   for _, piece in ipairs(report.pieces) do
     if math.abs(piece.from - r.from) < EPS then
