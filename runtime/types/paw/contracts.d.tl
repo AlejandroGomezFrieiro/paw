@@ -2062,12 +2062,21 @@ local record contracts
     key: string
   end
 
+  record FormatTrigger is {string}
+    desc: string
+    extensions: {string}
+    import: boolean
+    export: boolean
+    project: boolean
+  end
+
   interface Triggers
     cmd: string | {string | CmdTrigger}
     keys: string | {string | KeyTrigger}
     event: string | {string}
     kind: string | {string | KindTrigger}
     view: string | {string}
+    format: {FormatTrigger}
     lazy: boolean
   end
 

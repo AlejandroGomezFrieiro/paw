@@ -1009,6 +1009,20 @@ test("musicxml: a drum part goes out on a percussion staff, and comes back as th
   eq(table.concat(pitches, " "), "42 38 81", "the same drums")
 end)
 
+test("musicxml: a score is the first thing that a session opens, before notation loads", function()
+  fresh()
+  paw.ext.unload("notation", { force = true })
+  T.after(load)
+  paw.ext.use("extensions/notation")
+  eq(paw.ext.loaded.notation, nil, "notation waits")
+  local path = T.scratch .. "/first.musicxml"
+  write_file(path, score_xml({ "Flute" }, { part_xml("P1", "", { N("C5", 4) }) }))
+  T.keys(":open! " .. path .. "<CR>")
+  eq(T.last_message():match("^opened first%.musicxml") ~= nil, true, T.last_message())
+  eq(paw.parts()[1].name, "Flute", "the part of the file")
+  eq(#paw.parts()[1]:clips()[1]:notes(), 1, "with its note")
+end)
+
 -- Round trips -----------------------------------------------------------------------------------
 
 for name, fixture in pairs({

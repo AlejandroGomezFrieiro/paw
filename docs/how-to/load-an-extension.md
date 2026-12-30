@@ -21,8 +21,8 @@ To have it at each start, do one of the following:
 - Link or copy the directory into `~/.config/paw/extensions`.
 
 Both ways keep paw quick to start. An extension whose manifest names its
-commands, keys or views waits until you first use one of them, and then it
-loads and does what you asked, as one step that `u` undoes. Until then, its
+commands, keys, views or file formats waits until you first use one of
+them, and then it loads and does what you asked, as one step that `u` undoes. Until then, its
 commands complete, its keys show in the key hints, and `:extensions` lists
 it with the words "waits for its first use".
 

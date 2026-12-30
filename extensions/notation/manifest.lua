@@ -27,4 +27,14 @@ return {
     { "<localleader>n", view = "pianoroll", desc = "Show this clip as notation" },
   },
   view = "notation",
+  format = {
+    {
+      "musicxml",
+      desc = "MusicXML scores (MuseScore, Dorico, Sibelius, Finale)",
+      extensions = { "musicxml", "mxl", "xml" },
+      import = true,
+      export = true,
+    },
+    { "lilypond", desc = "LilyPond scores", extensions = { "ly" }, export = true },
+  },
 }

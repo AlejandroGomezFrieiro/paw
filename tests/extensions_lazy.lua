@@ -196,20 +196,79 @@ test("a kind trigger is any key of any registry", function()
   eq(paw.ext.loaded.lazypick.loaded_by, "kind pickers lazypick", "and says so")
 end)
 
+test("a file of a format of an extension that waits loads it, and is opened, imported or written by it", function()
+  T.start()
+  local root = extension(
+    "lazyformat",
+    'return { format = { { "lazyfmt", desc = "Lazy files", extensions = { "lzf" }, import = true, export = true } } }',
+    [[
+    paw.formats.register({
+      name = "lazyfmt",
+      desc = "Files of a lazy extension",
+      extensions = { "lzf" },
+      import = function(path, opts)
+        paw.add_part({ name = opts.args.name })
+        return (opts.merge and "imported " or "opened ") .. path:match("[^/]+$")
+      end,
+      export = function(path) return "wrote " .. path:match("[^/]+$") end,
+    })
+  ]]
+  )
+  local file = T.scratch .. "/first.lzf"
+  T.write_file(file, "a lazy file")
+  for _, case in ipairs({
+    { ":import " .. file .. " name=Lead<CR>", "imported first.lzf", "Lead" },
+    { ":open! " .. file .. " name=Solo<CR>", "opened first.lzf", "Solo" },
+    { ":export " .. T.scratch .. "/new.lzf<CR>", "wrote new.lzf" },
+  }) do
+    T.fresh()
+    paw.ext.use(root)
+    eq(paw.ext.loaded.lazyformat, nil, "it waits before " .. case[1])
+    eq(paw.formats.help_text():find("Lazy files", 1, true) ~= nil, true, ":help formats lists its files")
+    T.keys(case[1])
+    eq(T.last_message(), case[2], case[1])
+    eq(paw.ext.loaded.lazyformat.loaded_by, "format lazyfmt", "the file loaded it")
+    eq(part_names(), case[3] or "", "the words after the path reach the format")
+    paw.ext.unload("lazyformat")
+    eq(paw.formats.get("lazyfmt"), nil, "the format goes with it")
+  end
+end)
+
+test("an extension that loads without the format that its manifest names says so", function()
+  T.start()
+  paw.ext.use(extension("lazynone", 'return { format = { { "nof", import = true } } }', "paw.lazy_none = nil"))
+  T.write_file(T.scratch .. "/first.nof", "a file")
+  T.keys(":open! " .. T.scratch .. "/first.nof<CR>")
+  eq(T.last_message():find("lazynone loaded, and it has no format `nof`", 1, true) ~= nil, true, T.last_message())
+end)
+
 test("an extension that waits and fails to load says so once, and its stub stays", function()
   T.start()
-  local root = extension("lazybad", 'return { cmd = "bad.go" }', 'error("broken on purpose")')
+  local root = extension(
+    "lazybad",
+    'return { cmd = "bad.go", format = { { "bad", import = true } } }',
+    'error("broken on purpose")'
+  )
   paw.ext.use(root)
-  local before = #paw.ui.messages()
-  T.keys(":bad.go<CR>")
-  eq(paw.ext.loaded.lazybad.ok, false, "it failed")
-  local said = {}
-  for i = before + 1, #paw.ui.messages() do
-    said[#said + 1] = paw.ui.messages()[i].text:match("^[^\n]*")
+  local file = T.scratch .. "/first.bad"
+  T.write_file(file, "a file")
+  for _, keys in ipairs({ ":bad.go<CR>", ":open! " .. file .. "<CR>" }) do
+    local before = #paw.ui.messages()
+    T.keys(keys)
+    eq(paw.ext.loaded.lazybad.ok, false, "it failed")
+    local said = {}
+    for i = before + 1, #paw.ui.messages() do
+      said[#said + 1] = paw.ui.messages()[i].text:match("^[^\n]*")
+    end
+    eq(#said, 1, "one message: " .. table.concat(said, " | "))
+    eq(said[1]:find("extension lazybad failed: ", 1, true) ~= nil, true, "which says which extension failed")
+    eq(
+      paw.ext.lazy.waiting.lazybad ~= nil and paw.commands.get("bad.go") ~= nil,
+      true,
+      "and waits again, with its stub"
+    )
+    eq(paw.formats.get("bad") ~= nil, true, "and the stub of its format")
   end
-  eq(#said, 1, "one message: " .. table.concat(said, " | "))
-  eq(said[1]:find("extension lazybad failed: ", 1, true) ~= nil, true, "which says which extension failed")
-  eq(paw.ext.lazy.waiting.lazybad ~= nil and paw.commands.get("bad.go") ~= nil, true, "and waits again, with its stub")
 end)
 
 test(":extensions says what loaded each extension, and what the others wait for", function()

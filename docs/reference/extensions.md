@@ -83,7 +83,7 @@ The `skills` folder holds one folder for each skill, with a `SKILL.md` in it. Wh
 | `:extensions` | lists the extensions that loaded, with the version, what loaded each one, what each registered, and the error of each extension that failed. It also lists the extensions that wait, with what each waits for |
 | `paw.ext.unload(name)`, `:ext.unload name` | unloads an extension |
 | `paw.ext.unload(name, { force = true })`, `:ext.unload! name` | unloads an extension when its devices are on parts |
-| `paw.ext.loaded[name]` | the entry of a loaded extension: `version`, `ok`, `error`, and `loaded_by`, the words that say what loaded it (`at start`, `paw.ext.use`, `:ext.load`, `:notation`, `<leader>nn`, `event project.loaded`, `kind film`, `view tutor`, `required by tutor`) |
+| `paw.ext.loaded[name]` | the entry of a loaded extension: `version`, `ok`, `error`, and `loaded_by`, the words that say what loaded it (`at start`, `paw.ext.use`, `:ext.load`, `:notation`, `<leader>nn`, `event project.loaded`, `kind film`, `view tutor`, `format musicxml`, `required by tutor`) |
 | `paw.ext.lazy.waiting[name]` | the record of an extension that waits for its first use, with its `triggers` |
 | `paw.ext.bundled()` | the names of the bundled extensions: in `extensions` of the folder that `PAW_HOME` names, else under the working directory, else in `extensions` of the `share/paw` folder beside the program or of the source tree of the program |
 | `paw.ext.provides(name)` | what an extension registered |
@@ -92,7 +92,7 @@ A command of an extension that is not loaded tells you so, instead of saying "no
 
 ### Load on first use
 
-An extension can wait until you first use it, so that paw starts faster. Its manifest, or the `spec` of `paw.ext.use`, names the triggers. Until a trigger comes, paw puts a stub in place of each command, key and view, and the extension's code doesn't run.
+An extension can wait until you first use it, so that paw starts faster. Its manifest, or the `spec` of `paw.ext.use`, names the triggers. Until a trigger comes, paw puts a stub in place of each command, key, view and file format, and the extension's code doesn't run.
 
 | Trigger | Value | The extension loads when |
 | --- | --- | --- |
@@ -101,6 +101,7 @@ An extension can wait until you first use it, so that paw starts faster. Its man
 | `event` | the name of an event, or a list of names or patterns (`"project.*"`) | paw sends the event. The handlers of the extension get the event that loaded it |
 | `kind` | a key of a registry, or a list of them. A name alone is a kind of clip or of part. `{ registry = "pickers", key = "film" }` is a key of any registry, by the `kind` of the registry | paw asks the registry for that key, for example when a project with a clip of that kind opens |
 | `view` | the name of a view, or a list of them | the view opens |
+| `format` | a list of `{ name, desc = ..., extensions = { "musicxml" }, import = true, export = true, project = true }`. `import`, `export` and `project` say what the format does, as in `paw.formats.register`. Without `extensions`, the name is the ending | `:open`, `:import`, `:edit` or `:export` gets a file with one of the endings. The format that the extension then registers opens or writes the file. Until then, `:help formats` lists it with `desc` |
 | `lazy` | `false` | at once, even when the manifest gives triggers. `true` with no trigger waits for `:ext.load` |
 
 The first use loads the extension and then does what you asked. The command runs with its range, count and arguments, and the key runs with its count and register, and both are one step that `u` undoes. If the extension fails to load, paw says why once, and the stubs stay.
