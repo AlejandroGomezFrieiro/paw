@@ -1031,8 +1031,8 @@ its channel and MIDI program. The program is the one in the clip of the
 part, or the General MIDI program that fits the name of the part
 (`Violini I` is 41). A line goes after a syllable that a tie or notes with a
 `-` hold. A part named `Basso` or `Bass` is a voice when it has
-words or stands beside a soprano, an alto, a tenor or a baritone, and a
-string bass otherwise. A drum part goes out on channel 10 as unpitched notes
+words or stands beside a soprano, an alto, a tenor or a baritone, and
+an acoustic bass otherwise. A drum part goes out on channel 10 as unpitched notes
 on a percussion staff, with a drum for each note.
 
 LilyPond has the staves,
