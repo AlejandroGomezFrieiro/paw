@@ -64,6 +64,18 @@ local RULE_CASES = {
       .. "extensions/ext/lua/view.lua:2: 1 use of a key of a list that starts with `(` or `)`, 0 allowed."
       .. " Write the key of a list as `]x` `[x`, as in Vim",
   },
+  {
+    "notetime: a new command that changes notes fails until its author says what it tells their written time",
+    "notetime",
+    "notetime",
+    {
+      ["tools/lint/notetime-allowed.txt"] = "runtime/lua/paw/a.tl 1 a new note\n",
+      ["runtime/lua/paw/a.tl"] = "clip:set_note(1, change)\napi.clip_set_notes(id, notes)\n-- clip:set_note(1)\n",
+    },
+    "runtime/lua/paw/a.tl:1: 2 uses of calls that change notes, 1 allowed. Where a call changes a start or a length,"
+      .. " first `paw.written.settle(clip)`, then give the note the `meta` of `paw.written` (plays, goes, ends, put,"
+      .. " played, moved). Then count the call in the allow-list, with what it tells",
+  },
   { "a rule that is not named is not run", "write", "reason", REASON_TREE, "" },
   {
     "an allow-list line with no reason fails",

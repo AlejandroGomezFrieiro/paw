@@ -1,0 +1,41 @@
+# The calls that change notes, for each file, with what they tell the
+# written time of the notes (paw.written; tools/lint/notetime.lua). A call
+# that changes a start or a length tells it, or its reason is here. The
+# words: goes, ends, plays and puts are the functions of paw.written.
+# `<file> <count> <reason>`.
+extensions/articulations/lua/articulations/commands.lua 1 the articulation of a note; takes key switches out
+extensions/articulations/lua/articulations/init.lua 1 the articulation of a note
+extensions/drums/lua/drums/beats.lua 1 new hits in place of the old ones
+extensions/drums/lua/drums/edit.lua 6 new hits, and hits taken out; a shift and a repeated bar go, a swing plays, a paste puts
+extensions/drums/lua/drums/grid.lua 2 new hits, and velocities
+extensions/musicops/lua/musicops/keys.lua 2 `plays` (humanize, quantize, legato, a strum) and `moves` (reverse, stretch, arpeggio) of each function
+extensions/notation/fixtures/plain_roll.lua 1 the notes of a test view
+extensions/notation/lua/notation/bench.lua 2 the notes of a measurement
+extensions/notation/lua/notation/init.lua 3 the owner of the written time: `=`, `g=`, `g@`
+extensions/notation/lua/notation/keys.lua 7 pitches and lyrics
+extensions/notation/lua/notation/midi.lua 3 the owner of the written time: the edits on the page
+extensions/pattern/lua/pattern/init.lua 1 the notes that a pattern makes anew
+extensions/utau/lua/utau/batch.lua 1 the overlaps and gaps of sung notes: they play so
+extensions/utau/lua/utau/notes.lua 1 lyrics and what a singer does
+runtime/lua/paw/address.tl 1 the fields that a line of text gives (`:cdo`, a buffer): the numbers say what they mean
+runtime/lua/paw/bounce.tl 1 takes notes out
+runtime/lua/paw/complete.tl 1 velocities, and new notes
+runtime/lua/paw/controls.tl 1 the field that a line of text gives: the numbers say what it means
+runtime/lua/paw/defaults/clips.tl 2 a split: a note that is cut ends there, the others go with the clip; velocities
+runtime/lua/paw/defaults/keys.tl 12 a move goes, `=` plays, an end that a key moves ends; the rest are pitches and velocities
+runtime/lua/paw/edit.tl 4 a quantize of clips plays; a join and a drawn bar move notes with their clip; pitches
+runtime/lua/paw/ex.tl 5 `:m`, `:co`, `:>` and a ripple go, `:quantize` plays; new notes, and notes taken out
+runtime/lua/paw/frontend/act/clips.tl 1 the notes go with the start of the clip
+runtime/lua/paw/frontend/act/notes.tl 11 a drag goes, a stretch goes and ends, the quantize of the pointer plays; velocities, and notes taken out
+runtime/lua/paw/lyrics.tl 1 lyrics
+runtime/lua/paw/modifiers.tl 1 a modifier that is put into the notes plays; one that makes other music is read by the numbers
+runtime/lua/paw/objects.tl 3 the methods of a clip that the others call
+runtime/lua/paw/pick/project.tl 1 takes notes out
+runtime/lua/paw/roll_draw.tl 1 what the pen draws again (`redrawn`)
+runtime/lua/paw/snippet.tl 2 new notes, and the notes from before a cancel
+runtime/lua/paw/stretch.tl 1 the notes go with the loop of the clip
+runtime/lua/paw/takes.tl 1 a join: the notes go with their clip
+runtime/lua/paw/views/pianoroll.tl 1 the change that a command gives
+runtime/lua/paw/views/pianoroll_lanes.tl 1 velocities
+runtime/lua/paw/views/pianoroll_note.tl 2 a step of a field goes or ends; a typed value is read by the numbers
+runtime/lua/paw/views/pianoroll_singer.tl 3 lyrics and what a singer does
