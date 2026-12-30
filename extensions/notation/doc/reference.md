@@ -136,10 +136,10 @@ written place (`notation.places`). The rules in the next part, for example
 for swing, drift, grace notes and staccato, are only for notes that were
 played.
 
-- When notes move together, they keep their rhythm. This is true when you
-  split or trim the clip, move or paste a phrase, or make it longer or
-  shorter by a simple ratio such as 2 or 2/3. If their new place has no
-  value of its own, they go on the page at the nearest 32nd.
+- When notes move together, they keep their rhythm. They move together when
+  you split or trim the clip, move or paste a phrase, or make it longer or
+  shorter by a ratio of small numbers such as 2 or 2/3. If their new place
+  has no value of its own, they go on the page at the nearest 32nd.
 - When you move one note alone by 32nds, notation writes it at its new
   place. When you move it alone by any other amount, notation reads it as a
   played note.
