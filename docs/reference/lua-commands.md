@@ -95,7 +95,7 @@ A range before the name of a command gives the command a part of the project, as
 | Range | `ctx.range` | Which commands get it |
 | --- | --- | --- |
 | `:'<,'>name` | `{ selection = set, region = ... }`: the last selection of the focused window, and the region that its members span | all |
-| `:5,8name`, `:5name`, `:%name`, `:'a,'bname`, `:.+4name` | `{ bars = { 5, 8 }, from, to }`: beats of the song, without `to` | only those made with `range = true` |
+| `:5,8name`, `:5name`, `:%name`, `:'a,'bname`, `:.+4name` | `{ bars = { 5, 8 }, from, to }`: beats of the time of the window (inside a subproject, `paw.time.song_beat` gives the beat of the song), without `to` | only those made with `range = true` |
 | `:t2,t4name`, `t*`, `t/Drums/` | adds `parts = { ids }` | `range = true`. Other commands run once on each part, with the cursor on it |
 | `:g/pattern/name` | `{ items = <the matches> }` | all |
 
@@ -107,7 +107,7 @@ paw.command("bars.color", function(ctx) local r = ctx.range end, { range = true 
 
 ### Items of a range with `paw.ex`
 
-A range holds notes, clips or parts. `paw.ex.items(range, kind)` gives the items of one kind (`"note"`, `"clip"` or `"part"`), and each item is `{ kind, part, clip, note, place, at }`, with `at` in beats of the song. A range of time alone holds the items of every part, and in the piano roll it holds the notes of the clips that the piano roll edits.
+A range holds notes, clips or parts. `paw.ex.items(range, kind)` gives the items of one kind (`"note"`, `"clip"` or `"part"`), and each item is `{ kind, part, clip, note, place, at }`, with `at` in the beats of its part, which inside a subproject are the beats of the subproject. A range of time alone holds the items of every part, and in the piano roll it holds the notes of the clips that the piano roll edits.
 
 ```lua
 paw.command("vel.half", function(ctx)

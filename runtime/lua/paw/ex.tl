@@ -48,6 +48,7 @@ local type QfModule = require("paw.qf")
 local type EditModule = require("paw.edit")
 local type UiModule = require("paw.ui")
 local editor = require("paw.editor")
+local render = require("paw.render")
 
 local EPS = consts.RANGE_EPS
 local NEAR = 1e-6 -- how near a bar line a beat may be and still count as on it
@@ -428,7 +429,25 @@ local function finish_range(r: Range): Range
   return r
 end
 
---- The last selection of the focused view as a range of the song.
+--- The stretch of time that the open selection covers, in beats of the
+--- song, or nil and why. It is the range `selection` of `paw.render`.
+function M.selected_stretch(): number, number | string
+  local region = selection.extent()
+  if not (region and region.c0 and region.c1 and region.c1 > region.c0) then
+    return nil, "nothing is selected: select a stretch of time first"
+  end
+  local spec = adapter_of(region.view or ui().focused)
+  local from, to = region.c0, region.c1
+  if spec.song then
+    from, to = spec.song(from), spec.song(to)
+  end
+  return paw.time.song_beat(from), paw.time.song_beat(to)
+end
+
+render.ranges.selection = M.selected_stretch
+
+--- The last selection of the focused view as a range of the time of the
+--- window (`paw.time.song_beat` gives the song's beats).
 function M.selection_range(): Range
   local set = selection.last()
   if not set then

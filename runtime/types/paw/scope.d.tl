@@ -23,6 +23,7 @@ local record M
   changed: events.Event<kernel.ScopeChanged>
   shown: {function(win: integer, level: Scope)}
   same: function(a: Scope, b: Scope): boolean
+  local_beat: function(song_beat: number, s?: Scope): number
   window: function(win?: Window): Window
   holder: function(win?: Window): Window
   start: function(win: Window, levels: {types.ScopeLevel})
@@ -43,7 +44,6 @@ local record M
   steady: function<T>(fn: function(): T): T
   blocks: function(s?: Scope): {integer}
   song_beat: function(beat: number, s?: Scope): number
-  local_beat: function(song_beat: number, s?: Scope): number
   origin: function(): number
   nest_time: function(path: {integer}): types.NestTime
   own_time: function(): types.NestTime

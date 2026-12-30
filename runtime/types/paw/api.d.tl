@@ -514,6 +514,7 @@ local record api
    part_chain_file: function(part: integer, file: string, refer?: boolean): integer
    part_collect: function(): integer, integer
    part_colour: function(part: integer): string
+   part_fullest_path: function(part: integer, from: number, to: number, through: {integer}): {integer}
    part_get: function(id: integer): types.Part
    part_graph_apply: function(part: integer, text: string, opts?: types.GraphApplyOptions): types.GraphApplied
    part_graph_context: function(part: integer): string

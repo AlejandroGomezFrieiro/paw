@@ -1,3 +1,4 @@
+use paw_types::{SigPoint, TempoPoint};
 use serde_json::json;
 
 use super::*;
@@ -96,14 +97,173 @@ fn a_span_of_the_song_is_cut_at_beat_0_of_the_subproject_and_follows_its_tempo()
 }
 
 /// The beats of Verse at 60 in a block of the song at 120 are 2 beats of
-/// the row each, and in a block of Bridge at 60 one.
+/// the row each, and in a block of Bridge at 60 one. Each row has the block
+/// that is gone from the song.
 #[test]
 fn a_block_shows_the_beats_of_its_subproject_at_the_pace_of_both_tempos() {
-    let mut project = nested();
-    own(&mut project, 20, &[(0.0, 60.0)]);
-    for (what, id, want) in [("in the song", 3, 8.0), ("in a subproject at the same tempo", 5, 4.0)] {
+    let rows = [
+        ("in the song", 2, 3, 8.0),
+        ("in a subproject at the same tempo", 2, 5, 4.0),
+        ("in a subproject at the same tempo that no block plays", 4, 5, 4.0),
+    ];
+    for (what, gone, id, want) in rows {
+        let mut project = nested();
+        own(&mut project, 20, &[(0.0, 60.0)]);
+        Arc::make_mut(&mut project.parts[0]).clips.retain(|clip| clip.id != gone);
         let clip = project.clip(id).expect("a block").clone();
         let pace = Pace::of(&project, &clip, 0.0, &[]).expect("a pace");
         assert_eq!((pace.after_start(4.0), pace.beat(want)), (want, 4.0), "{what}");
+    }
+}
+
+/// What a row changes in the project of [`nested`].
+type Change = fn(&mut Project);
+
+fn song_at_60(project: &mut Project) {
+    let map = TempoMap::constant(60.0, 4, 4);
+    project.retime(map);
+}
+
+/// Change the tempo of a subproject as [`crate::Document::nest_set`] does.
+fn nest_at(project: &mut Project, nest: u64, bpm: f64) {
+    let was = project.clone();
+    own(project, nest, &[(0.0, bpm)]);
+    project.keep_times(&was);
+}
+
+/// Verse has 60 bpm, and Bridge plays it in the block 5. Each row is what
+/// changes, and how many times as long the blocks 4 (of Bridge, in the
+/// song) and 5 (of Verse, in Bridge) are after it.
+#[test]
+fn a_block_plays_the_same_beats_of_its_subproject_after_a_change_of_a_tempo_around_or_in_it() {
+    let rows: [(&str, bool, Change, f64, f64); 5] = [
+        ("the song, around a Bridge that follows it", false, song_at_60, 1.0, 0.5),
+        ("the song, around a Bridge at 60", true, song_at_60, 0.5, 1.0),
+        ("Verse to 30", true, |p| nest_at(p, 10, 30.0), 1.0, 2.0),
+        ("Bridge to 120", true, |p| nest_at(p, 20, 120.0), 0.5, 2.0),
+        ("Bridge, which followed the song, to 60", false, |p| nest_at(p, 20, 60.0), 2.0, 0.5),
+    ];
+    for (what, timed, change, bridge, verse) in rows {
+        let mut project = nested();
+        own(&mut project, 10, &[(0.0, 60.0)]);
+        if timed {
+            own(&mut project, 20, &[(0.0, 60.0)]);
+        }
+        let length = |project: &Project, id| project.clip(id).expect("a block").length;
+        let before = (length(&project, 4), length(&project, 5));
+        change(&mut project);
+        let after = (length(&project, 4), length(&project, 5));
+        assert_eq!((after.0 / before.0, after.1 / before.1), (bridge, verse), "{what}");
+    }
+}
+
+/// An audio clip of 4 beats at beat 4 of Bridge, which starts at beat 128.
+/// Each row is what changes, and the start and the length of the clip
+/// after it.
+#[test]
+fn an_audio_clip_in_a_subproject_keeps_its_seconds_after_a_change_of_a_tempo() {
+    let late: Change = |p| {
+        let points = [(0.0, 120.0), (134.0, 60.0)].map(|(beat, bpm)| TempoPoint { beat, bpm, ramp: false });
+        p.retime(TempoMap::new(&points, &[SigPoint { beat: 0.0, num: 4, den: 4 }]));
+    };
+    let early: Change = |p| {
+        let points = [(0.0, 60.0), (100.0, 120.0)].map(|(beat, bpm)| TempoPoint { beat, bpm, ramp: false });
+        p.retime(TempoMap::new(&points, &[SigPoint { beat: 0.0, num: 4, den: 4 }]));
+    };
+    let rows: [(&str, bool, Change, [f64; 2]); 5] = [
+        ("the song", false, song_at_60, [2.0, 2.0]),
+        ("the song, before Bridge only", false, early, [4.0, 4.0]),
+        ("the song, in the middle of the clip", false, late, [4.0, 3.0]),
+        ("the song, around a Bridge at 60", true, song_at_60, [4.0, 4.0]),
+        ("Bridge from 60 to 30", true, |p| nest_at(p, 20, 30.0), [2.0, 2.0]),
+    ];
+    for (what, timed, change, want) in rows {
+        let mut project = nested();
+        if timed {
+            own(&mut project, 20, &[(0.0, 60.0)]);
+        }
+        let sound = ClipContent::Audio { file: "a.wav".into(), offset: 0.0, gain: Default::default(), edits: Default::default() };
+        let row = project.parts.iter_mut().find(|part| part.id() == 22).expect("Keys of Bridge");
+        Arc::make_mut(row).clips.push(Arc::new(Clip { start: 4.0, length: 4.0, ..Clip::new(6, sound) }));
+        change(&mut project);
+        let clip = project.clip(6).expect("the audio clip");
+        let far = (clip.start - want[0]).abs().max((clip.length - want[1]).abs());
+        assert!(far < 1e-9, "{what}: {} beats at {}", clip.length, clip.start);
+    }
+}
+
+fn song_with(project: &mut Project, points: &[(f64, f64)]) {
+    let points: Vec<TempoPoint> = points.iter().map(|&(beat, bpm)| TempoPoint { beat, bpm, ramp: false }).collect();
+    project.retime(TempoMap::new(&points, &[SigPoint { beat: 0.0, num: 4, den: 4 }]));
+}
+
+/// [`nested`] with Bridge in a second block, 7, at 192. The block 5 in it
+/// plays Verse, which is 16 beats long at 60, whole in both.
+fn bridge_twice() -> Project {
+    let mut project = nested();
+    block(&mut project, 0, 7, 20, 192.0);
+    own(&mut project, 10, &[(0.0, 60.0)]);
+    Arc::make_mut(project.nests.get_mut(&NestId(10)).expect("Verse")).length = 16.0;
+    project
+}
+
+/// The tempos of a song: the beat and the bpm of each.
+type Tempos = &'static [(f64, f64)];
+
+const FIRST_AT_60: Tempos = &[(0.0, 60.0), (180.0, 120.0)];
+const SECOND_AT_240: Tempos = &[(0.0, 120.0), (180.0, 240.0)];
+
+const ALL_AT_60: Tempos = &[(0.0, 60.0)];
+
+/// Each row is what it is, what changes, and the length of the block 5
+/// after it, from 32 beats at 120.
+#[test]
+fn a_block_in_a_subproject_with_two_places_follows_only_the_tempo_of_that_subproject() {
+    let rows: [(&str, Change, f64); 6] = [
+        ("the first place is slower", |p| song_with(p, FIRST_AT_60), 32.0),
+        ("the second place is faster", |p| song_with(p, SECOND_AT_240), 32.0),
+        ("both are slower", |p| song_with(p, ALL_AT_60), 32.0),
+        ("one place after the other, and both back", |p| {
+            [FIRST_AT_60, ALL_AT_60, &[(0.0, 120.0)]].iter().for_each(|to| song_with(p, to));
+        }, 32.0),
+        ("the second place is muted, and both are slower", |p| {
+            p.clip_mut(7).expect("a block").muted = true;
+            song_with(p, ALL_AT_60);
+        }, 32.0),
+        ("Bridge has its own tempo, whatever the song has", |p| {
+            nest_at(p, 20, 120.0);
+            song_with(p, FIRST_AT_60);
+            nest_at(p, 20, 60.0);
+        }, 16.0),
+    ];
+    for (what, change, want) in rows {
+        let mut project = bridge_twice();
+        change(&mut project);
+        assert_eq!(project.clip(5).expect("the block").length, want, "{what}");
+    }
+}
+
+/// The block 2 of Verse plays its beats 0 to 4, and the block 3 its beats
+/// 2 to 16. Each row is the beats that a render needs, the blocks that
+/// were entered, and the block that plays the most of them.
+#[test]
+fn the_fullest_place_of_a_part_plays_the_most_of_the_beats() {
+    let mut project = bridge_twice();
+    Arc::make_mut(&mut project.parts[0]).clips.retain(|clip| [2, 3].contains(&clip.id));
+    project.clip_mut(2).expect("a block").length = 8.0;
+    let later = project.clip_mut(3).expect("a block");
+    later.length = 28.0;
+    let ClipContent::Nest { offset, .. } = &mut later.content else { panic!("a block") };
+    *offset = 2.0;
+    let rows: [(&str, f64, f64, &[Id], Id); 5] = [
+        ("all of it", 0.0, 16.0, &[], 3),
+        ("all of it, from the short block", 0.0, 16.0, &[2], 3),
+        ("the start, which only the first plays", 0.0, 4.0, &[3], 2),
+        ("beats of both", 2.0, 4.0, &[], 2),
+        ("beats of both, from the second", 2.0, 4.0, &[3], 3),
+    ];
+    for (what, from, to, through, want) in rows {
+        let place = Place::fullest(&project, 12, from, to, through).expect("a place");
+        assert_eq!(place.path, [want], "{what}");
     }
 }

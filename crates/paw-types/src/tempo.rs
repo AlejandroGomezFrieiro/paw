@@ -52,7 +52,7 @@ pub struct SigPoint {
 }
 
 /// A stretch from one tempo point to the next.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Seg {
     beat: f64,
     seconds: f64,
@@ -63,7 +63,7 @@ struct Seg {
 }
 
 /// A stretch of bars of one signature.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Bars {
     beat: f64,
     /// Index of the bar that starts at `beat`, counting from 0.
@@ -85,7 +85,7 @@ pub struct Line {
 }
 
 /// In a file it is its tempo points and its signature points.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(from = "Points", into = "Points")]
 pub struct TempoMap {
     segs: Vec<Seg>,

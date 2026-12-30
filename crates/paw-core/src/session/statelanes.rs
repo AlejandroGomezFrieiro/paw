@@ -41,7 +41,10 @@ pub(crate) type Given = HashMap<Id, (usize, u32, usize)>;
 
 /// A state lane that has states for the main thread, with its device.
 struct MainLane<'a> {
+    /// The lane as the project has it: its address tells an edit of it.
     lane: &'a Arc<Lane>,
+    /// The lane as the engine plays it, in beats of the song.
+    played: &'a Arc<Lane>,
     device: Id,
     /// Which of its states need the main thread.
     main: &'a [bool],
@@ -58,7 +61,7 @@ fn main_lanes<'a>(project: &'a Project, map: &'a Mapper) -> Vec<MainLane<'a>> {
                 continue;
             };
             if is_active(lane) {
-                out.push(MainLane { lane, device, main });
+                out.push(MainLane { lane, played: map.played_lane(part.id(), lane), device, main });
             }
         }
     }
@@ -86,9 +89,9 @@ pub(crate) fn driven(project: &Project) -> Vec<Id> {
         .collect()
 }
 
-/// The state each active state lane of a project gives at `beat`, with its
-/// device.
-pub(crate) fn states_at(project: &Project, beat: f64) -> Vec<(Id, Arc<LaneState>)> {
+/// The state each active state lane of a project gives at the song's beat
+/// `beat`, with its device. `map` tells how the engine plays the project.
+pub(crate) fn states_at(project: &Project, map: &Mapper, beat: f64) -> Vec<(Id, Arc<LaneState>)> {
     let mut out = Vec::new();
     for part in project.all_parts() {
         if part.automation() == AutoMode::Off {
@@ -96,7 +99,7 @@ pub(crate) fn states_at(project: &Project, beat: f64) -> Vec<(Id, Arc<LaneState>
         }
         for (lane, target) in part.targeted_lanes().filter(|(l, _)| is_active(l)) {
             if let Target::State { device } = target
-                && let Some(state) = index_at(lane, beat).and_then(|i| lane.states.get(i))
+                && let Some(state) = index_at(map.played_lane(part.id(), lane), beat).and_then(|i| lane.states.get(i))
             {
                 out.push((device, state.clone()));
             }
@@ -175,7 +178,7 @@ impl Session {
         let beat = self.position();
         let mut todo = Vec::new();
         for lane in main_lanes(&self.doc.project, self.engine.mirror.map()) {
-            let Some(index) = index_at(lane.lane, beat) else {
+            let Some(index) = index_at(lane.played, beat) else {
                 continue;
             };
             let loaded = self.doc.project.device(lane.device).map_or(0, |d| d.loaded);
@@ -223,25 +226,19 @@ pub(crate) struct Stop {
     pub state: Arc<LaneState>,
 }
 
-/// The main-thread states of a render: those in force at its start, and
-/// the stops after it, in order. `frames(beat)` is the engine's frame of
-/// a beat, from the start.
+/// The stops of a render from `start` that wait for a main-thread state,
+/// in order, after the states in force at its start ([`states_at`]).
+/// `frames(beat)` is the engine's frame of a beat, from the start.
 pub(crate) fn render_stops(
     project: &Project,
     map: &Mapper,
     start: f64,
     frames: impl Fn(f64) -> u64,
-) -> (Vec<(Id, Arc<LaneState>)>, Vec<Stop>) {
-    let mut first = Vec::new();
+) -> Vec<Stop> {
     let mut stops = Vec::new();
     for lane in main_lanes(project, map) {
-        let mut at = index_at(lane.lane, start);
-        if let Some(index) = at
-            && lane.main.get(index) == Some(&true)
-        {
-            first.push((lane.device, lane.lane.states[index].clone()));
-        }
-        for &(beat, value) in &lane.lane.points {
+        let mut at = index_at(lane.played, start);
+        for &(beat, value) in &lane.played.points {
             let index = value.round().max(0.0) as usize;
             if beat <= start || at == Some(index) {
                 continue;
@@ -257,7 +254,7 @@ pub(crate) fn render_stops(
         }
     }
     stops.sort_by_key(|s| s.frame);
-    (first, stops)
+    stops
 }
 
 /// The looks in a row at which a plugin must not work to be ready: a
@@ -321,6 +318,59 @@ impl Settle {
             Settling::Late(working)
         } else {
             Settling::Working
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::Ordering;
+
+    use base64::Engine as _;
+    use serde_json::json;
+
+    use super::{BASE64, render_stops, states_at};
+    use crate::document::{ClipOpts, NestOpts, PartOpts};
+    use crate::session::fake_plugin::setup;
+
+    /// A state lane in a subproject at 60 bpm, whose block starts at beat
+    /// 16 of a song at 120: its beat 4 plays at beat 24 of the song. A
+    /// render and the transport give the plugin its states there.
+    #[test]
+    fn a_state_lane_in_a_subproject_gives_each_saved_state_where_the_song_plays_its_point() {
+        let mut s = setup();
+        let tempo = json!({ "mode": "own", "points": [{ "beat": 0.0, "bpm": 60.0, "ramp": false }] });
+        let nest = s
+            .session
+            .doc
+            .nest_add(NestOpts { tempo: Some(serde_json::from_value(tempo).unwrap()), ..NestOpts::default() })
+            .unwrap();
+        s.session.clip_add(s.part, ClipOpts { nest: Some(nest), start: 16.0, ..ClipOpts::default() }).unwrap();
+        let inner = s.session.doc.part_add(PartOpts { nest: Some(nest), ..PartOpts::default() }).unwrap();
+        let plugin = s.session.device_add(inner, "late", Default::default()).unwrap();
+        let lane = serde_json::from_value(json!({ "target": "state", "device": plugin })).unwrap();
+        let lane = s.session.lane_add(inner, lane).unwrap();
+        for (name, state) in [("low", 1), ("high", 2)] {
+            let state = json!({ "name": name, "state": BASE64.encode([state]) });
+            s.session.doc.lane_add_state(lane, serde_json::from_value(state).unwrap()).unwrap();
+        }
+        s.session.lane_set_points(lane, vec![(0.0, 0.0), (4.0, 1.0)], false).unwrap();
+        s.session.flush();
+
+        let (project, map) = (&s.session.doc.project, s.session.engine.mirror.map());
+        for (beat, want) in [(17.0, "low"), (23.0, "low"), (24.5, "high")] {
+            let names: Vec<_> = states_at(project, map, beat).iter().map(|(_, state)| state.name.clone()).collect();
+            assert_eq!(names, [want], "at beat {beat} of the song");
+        }
+        let stops: Vec<_> = render_stops(project, map, 16.0, |beat| beat as u64).iter().map(|stop| stop.frame).collect();
+        assert_eq!(stops, [24], "a render from the start of the block waits at beat 24");
+
+        for (beat, want) in [(17.0, 1), (24.5, 2)] {
+            s.session.seek(beat);
+            s.session.play();
+            s.play(1);
+            assert_eq!(s.values.held.load(Ordering::Relaxed), want, "the song plays from beat {beat}");
+            s.session.stop();
         }
     }
 }

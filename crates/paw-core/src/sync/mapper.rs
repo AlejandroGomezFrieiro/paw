@@ -14,7 +14,7 @@ use crate::model::project_graph::ProjectGraph;
 use super::domains::Domains;
 use crate::model::freeze::Played;
 use crate::model::ids::NodeId;
-use crate::model::{Clip, Id};
+use crate::model::{Clip, Id, Lane};
 
 /// A clip off the timeline as compiled for the engine.
 pub(super) struct CueEvents {
@@ -250,9 +250,11 @@ impl Mapper {
         &self.ledger.state_main
     }
 
-    /// Give a mapper the states of the state lanes of another engine.
-    pub(crate) fn set_state_main(&mut self, states: HashMap<Id, Vec<bool>>) {
-        self.ledger.state_main = states;
+    /// Lane `lane` of part `part` as the engine plays it, in beats of the
+    /// song: at each place of its nest for a part of a nest, else as it is.
+    pub(crate) fn played_lane<'a>(&'a self, part: Id, lane: &'a Arc<Lane>) -> &'a Arc<Lane> {
+        let shown = self.ledger.expanded.get(&part);
+        shown.and_then(|e| e.part.curve_lanes().find(|l| l.id == lane.id)).unwrap_or(lane)
     }
 
     /// Give the devices of part `part` that read whole clips the clips of

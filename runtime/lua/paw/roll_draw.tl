@@ -1284,31 +1284,32 @@ local MARKS: {string: MarkKind} = {
   },
   t = {
     prompt = "Tempo from here (96, or 96~ to ramp to the next): ",
-    text = function(beat: number): string return string.format("%g", paw.tempo.at(beat)) end,
+    text = function(beat: number): string return string.format("%g", paw.time.tempo_at(beat)) end,
     put = function(beat: number, text: string): boolean, string
       local bpm, ramp = text:match("^%s*([%d%.]+)%s*(~?)%s*$")
       local n = tonumber(bpm)
       if not n or n < 1 or n > 960 then
         return false, "a tempo is 1 to 960 BPM"
       end
-      paw.tempo.set(beat, n, {ramp = ramp == "~"})
+      paw.tempolane.add(beat, n)
+      paw.tempolane.ramp(beat, ramp == "~")
       return true
     end,
   },
   s = {
     prompt = "Time signature from this bar: ",
-    text = function(beat: number): string local num, den = paw.tempo.signature_at(beat); return num .. "/" .. den end,
+    text = function(beat: number): string local num, den = paw.time.signature_at(beat); return num .. "/" .. den end,
     put = function(beat: number, text: string): boolean, string
       local num, den = text:match("^%s*(%d+)%s*/%s*(%d+)%s*$")
       local a, b = math.tointeger(tonumber(num)), math.tointeger(tonumber(den))
       if not a or not b or a < 1 or b < 1 then
         return false, "a time signature is like 6/8"
       end
-      local bar = paw.tempo.bar_of(beat)
+      local bar = paw.time.bar_of(beat)
       if not paw.tempo.is_bar_line(beat) then
         bar = bar + 1
       end
-      paw.tempo.set_signature(bar, a, b)
+      paw.tempolane.signature_set(paw.time.bar_start(bar), a, b)
       return true
     end,
   },
@@ -1318,8 +1319,9 @@ local MARKS: {string: MarkKind} = {
     put = function(beat: number, text: string): boolean, string
       local d = session and session.pen[1]
       local length = d and d.length > 1e-9 and (d.start + d.length - beat)
-        or paw.tempo.bar_start(paw.tempo.bar_of(beat) + 1) - beat
-      paw.regions.add(beat, length, text)
+        or paw.time.bar_start(paw.time.bar_of(beat) + 1) - beat
+      local from = paw.time.song_beat(beat)
+      paw.regions.add(from, paw.time.song_beat(beat + length) - from, text)
       return true
     end,
   },

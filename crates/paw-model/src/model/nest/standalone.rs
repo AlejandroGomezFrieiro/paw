@@ -105,6 +105,18 @@ impl Project {
         TempoMap::new(&tempos, &sigs)
     }
 
+    /// The map that the clips of a part of `place` count their seconds in:
+    /// the song's, or that of the nest as its first block plays it. A nest
+    /// that follows the tempo and that no block plays counts in the song's.
+    pub fn clip_map(&self, place: Option<NestId>) -> Arc<TempoMap> {
+        match place.and_then(|id| self.nest(id)) {
+            Some(nest) if nest.has_own_tempo() || self.first_block(nest.id).is_some() => {
+                Arc::new(self.played_map(nest))
+            }
+            _ => self.tempo_map().clone(),
+        }
+    }
+
     /// The nests that the clips of `parts` place, and the nests inside
     /// those, all the way down.
     fn nests_below<'a>(&self, parts: impl IntoIterator<Item = &'a Part>) -> BTreeSet<NestId> {

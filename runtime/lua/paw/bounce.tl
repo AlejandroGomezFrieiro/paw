@@ -315,14 +315,19 @@ function M.parts(ids: {integer}, opts?: Options): objects.Part
       end
     end
   end
+  local blocks = api.part_fullest_path(first.id, start, finish, paw.scope.blocks())
+  local function song_beat(beat: number): number
+    return #blocks > 0 and api.nest_song_beat(blocks, beat) or beat
+  end
   local ok, err = pcall(
     render.render,
     path,
     {
       parts = ids,
       tap = tap,
-      start = start,
-      ["end"] = finish,
+      through = blocks,
+      start = song_beat(start),
+      ["end"] = song_beat(finish),
       tail = opts.tail or 2,
       bits = 32,
       missing = opts.missing,

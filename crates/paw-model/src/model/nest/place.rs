@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use paw_types::TempoMap;
+use paw_types::tempo::EPS;
 use serde::{Deserialize, Serialize};
 
 use super::{MAX_DEPTH, NestId, Timing};
@@ -39,9 +40,34 @@ impl Pace {
     /// The pace of the block `clip` at the beat `at` of the song, entered
     /// through `through` ([`Place::of`]). None for a clip that is no block.
     pub fn of(project: &Project, clip: &Clip, at: f64, through: &[Id]) -> Option<Self> {
-        let ClipContent::Nest { nest, offset, .. } = clip.content else { return None };
         let (row, _) = project.find_clip(clip.id)?;
-        let outer = Place::of(project, row, at, through).timing;
+        Self::on(project, row, clip, at, through)
+    }
+
+    /// [`Pace::of`] for a block of the part `row`, which the project need
+    /// not have yet. In a subproject that no block plays, the block has the
+    /// tempo of that subproject from its beat 0.
+    pub fn on(project: &Project, row: Id, clip: &Clip, at: f64, through: &[Id]) -> Option<Self> {
+        Self::in_place(project, row, clip, &Place::of(project, row, at, through))
+    }
+
+    /// The pace of the block `clip` of the part `row` in each place of that
+    /// part, or the one of [`Pace::on`] when no block plays the part.
+    pub(crate) fn all(project: &Project, row: Id, clip: &Clip) -> Vec<Self> {
+        let places = Place::all(project, row);
+        if places.is_empty() {
+            return Self::on(project, row, clip, 0.0, &[]).into_iter().collect();
+        }
+        places.iter().filter_map(|place| Self::in_place(project, row, clip, place)).collect()
+    }
+
+    fn in_place(project: &Project, row: Id, clip: &Clip, place: &Place) -> Option<Self> {
+        let ClipContent::Nest { nest, offset, .. } = clip.content else { return None };
+        let host = project.part(row).and_then(|part| part.nest).and_then(|nest| project.nest(nest));
+        let outer = match host {
+            Some(host) if place.path.is_empty() => host.timing(project.tempo_map(), None, 0.0, 0.0),
+            _ => place.timing.clone(),
+        };
         let inner = project.nest(nest)?.timing(project.tempo_map(), Some(&outer), clip.start, offset);
         Some(Self { outer, inner, start: clip.start, offset })
     }
@@ -101,11 +127,45 @@ impl Place {
             return place;
         }
         let away = |place: &Self| (place.from - at).max(at - place.to).max(0.0);
-        paths_to(project, nest, row, MAX_DEPTH)
+        paths_to(project, nest, row, sounds)
             .iter()
             .filter_map(|path| Self::along(project, path))
             .min_by(|a, b| b.shared(through).cmp(&a.shared(through)).then(away(a).total_cmp(&away(b))))
             .unwrap_or_else(song)
+    }
+
+    /// Every place where the part `row` sounds, one for each path of blocks
+    /// that plays it: none when no block does, and one with no blocks for a
+    /// part of the song.
+    pub fn sounding(project: &Project, row: Id) -> Vec<Self> {
+        Self::by(project, row, sounds)
+    }
+
+    /// [`Place::sounding`] with the places of muted blocks: what the user can
+    /// hear again must fit too.
+    pub(crate) fn all(project: &Project, row: Id) -> Vec<Self> {
+        Self::by(project, row, |_| true)
+    }
+
+    fn by(project: &Project, row: Id, counts: fn(&Clip) -> bool) -> Vec<Self> {
+        match project.part(row).and_then(|part| part.nest) {
+            None => vec![Self::song(project.tempo_map().clone())],
+            Some(nest) => paths_to(project, nest, row, counts).iter().filter_map(|path| Self::along(project, path)).collect(),
+        }
+    }
+
+    /// The place that plays the most of the part `row` from its beat `from`
+    /// to its beat `to`. Of places that play as much, the one that agrees
+    /// most with `through` wins, and of these the first in the song. None
+    /// when no block plays the part.
+    pub fn fullest(project: &Project, row: Id, from: f64, to: f64, through: &[Id]) -> Option<Self> {
+        let played = |place: &Self| (place.beat(place.to).min(to) - place.beat(place.from).max(from)).max(0.0);
+        let places = Self::sounding(project, row);
+        let most = places.iter().map(played).fold(0.0, f64::max);
+        places
+            .into_iter()
+            .filter(|place| played(place) >= most - EPS)
+            .min_by(|a, b| b.shared(through).cmp(&a.shared(through)).then(a.from.total_cmp(&b.from)))
     }
 
     /// The place of the part `row` in the block that plays it at the beat
@@ -116,7 +176,7 @@ impl Place {
         let Some(nest) = project.part(row)?.nest else {
             return Some(Self::song(project.tempo_map().clone()));
         };
-        paths_to(project, nest, row, MAX_DEPTH)
+        paths_to(project, nest, row, sounds)
             .iter()
             .filter_map(|path| Self::along(project, path))
             .filter(|place| place.to > at.max(place.from))
@@ -155,6 +215,11 @@ impl Place {
         self.timing.song_beat(beat)
     }
 
+    /// The beat of the part `seconds` after its beat `from`.
+    pub(crate) fn beat_after(&self, from: f64, seconds: f64) -> f64 {
+        self.beat(self.song.beat(self.song.seconds(self.song_beat(from)) + seconds))
+    }
+
     /// The tempo that the part plays at, at the beat `beat` of the song.
     pub fn tempo(&self, beat: f64) -> f64 {
         match &self.timing {
@@ -183,19 +248,29 @@ fn plays(clip: &Clip, nest: NestId, row: Option<Id>) -> bool {
     held == nest && row.is_none_or(|row| play == NestPlay::Master || play == NestPlay::Part(row))
 }
 
+/// Whether the block `clip` plays now.
+fn sounds(clip: &Clip) -> bool {
+    !clip.muted
+}
+
 /// The blocks from the song down to each block that plays the part `row`
-/// of `nest`, in the order of the parts, at most `depth` deep.
-fn paths_to(project: &Project, nest: NestId, row: Id, depth: usize) -> Vec<Vec<Id>> {
+/// of `nest`, in the order of the parts. Only the blocks that `counts`
+/// takes are on a path.
+fn paths_to(project: &Project, nest: NestId, row: Id, counts: fn(&Clip) -> bool) -> Vec<Vec<Id>> {
+    paths_within(project, nest, row, counts, MAX_DEPTH)
+}
+
+fn paths_within(project: &Project, nest: NestId, row: Id, counts: fn(&Clip) -> bool, depth: usize) -> Vec<Vec<Id>> {
     if depth == 0 {
         return Vec::new();
     }
     let mut out = Vec::new();
     for part in project.all_parts() {
-        let blocks: Vec<Id> = part.clips.iter().filter(|clip| !clip.muted && plays(clip, nest, Some(row))).map(|clip| clip.id).collect();
+        let blocks: Vec<Id> = part.clips.iter().filter(|clip| counts(clip) && plays(clip, nest, Some(row))).map(|clip| clip.id).collect();
         if blocks.is_empty() {
             continue;
         }
-        let outer = part.nest.map_or_else(|| vec![Vec::new()], |outer| paths_to(project, outer, part.id(), depth - 1));
+        let outer = part.nest.map_or_else(|| vec![Vec::new()], |outer| paths_within(project, outer, part.id(), counts, depth - 1));
         for path in outer {
             out.extend(blocks.iter().map(|&block| path.iter().copied().chain([block]).collect()));
         }
@@ -203,5 +278,7 @@ fn paths_to(project: &Project, nest: NestId, row: Id, depth: usize) -> Vec<Vec<I
     out
 }
 
+#[cfg(test)]
+mod props;
 #[cfg(test)]
 mod tests;

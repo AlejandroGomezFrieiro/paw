@@ -18,7 +18,6 @@
 -- Written in Teal (paw/lang.tl): the build compiles it to Lua.
 local api = require("paw.api")
 local type types = require("paw.types")
-local type contracts = require("paw.contracts")
 local type CommandModule = require("paw.command")
 
 --- What `paw.tempo.set` takes besides the beat and the tempo.
@@ -369,49 +368,44 @@ local function where(beat: number): string
   return paw.time.format(beat)
 end
 
-local nest_tempo = api.nest_get as function(id: integer, key: string): types.NestTempo
-
---- The subproject the window is in when it follows the song's tempo, or
---- nil: there `:tempo` changes the song's map at its place, and says so.
-local function following(): contracts.Scope
-  local nest = paw.scope and paw.scope.nest()
-  if not nest then
-    return nil
-  end
-  local ok, tempo = pcall(nest_tempo, nest.id, "tempo") as (boolean, types.NestTempo)
-  if ok and tempo and tempo.mode == "own" then
-    return nil
-  end
-  return nest
+--- The place whose tempo `:tempo` changes, as `paw.tempolane.tempo_nest`
+--- finds it: the window's own subproject (`own`), or the song or a
+--- subproject around it, whose name and map the message gives.
+local record TempoPlace
+  own: boolean
+  name: string
+  time: types.NestTime
 end
 
---- The subproject the window is in when it has a tempo of its own, or
---- nil: there `:tempo` changes its own map.
-local function owning(): contracts.Scope
-  local nest = paw.scope and paw.scope.nest()
-  if not nest then
+--- Nil when the window shows the song.
+local function tempo_place(): TempoPlace
+  local shown = paw.scope and paw.scope.nest()
+  if not shown then
     return nil
   end
-  local ok, tempo = pcall(nest_tempo, nest.id, "tempo") as (boolean, types.NestTempo)
-  if ok and tempo and tempo.mode == "own" then
-    return nest
+  local nest, path = paw.tempolane.tempo_nest()
+  if not nest then
+    return {own = false, name = "the song"}
   end
-  return nil
+  return {own = nest == shown.id, name = api.nest_get(nest).name, time = paw.scope.nest_time(path)}
 end
 
---- Where a change at a beat of the window is, for a message: in a
---- subproject that follows the song's tempo, the song's bar
---- ("the song's tempo at bar 33").
-local function changed_at(beat: number): string
-  if following() then
-    local song = paw.time.song_beat(beat)
-    if api.tempo_is_bar_line(song) then
-      return "the song's tempo at bar " .. M.bar_of(song)
-    end
-    local bar, b = api.tempo_bbt(song)
-    return string.format("the song's tempo at %d.%d", bar + 1, b + 1)
+--- Where a change at a beat of the window is, for a message: the bar of
+--- the place whose tempo it is ("the song's tempo at bar 33").
+local function changed_at(place: TempoPlace, beat: number): string
+  local at = paw.tempolane.tempo_beat(beat)
+  local bar, unit, on_bar: integer, integer, boolean
+  if place.time then
+    bar, unit = place.time:bbt(at)
+    on_bar = place.time:is_bar_line(at)
+  else
+    bar, unit = api.tempo_bbt(at)
+    on_bar = api.tempo_is_bar_line(at)
   end
-  return where(beat)
+  if on_bar then
+    return string.format("%s's tempo at bar %d", place.name, bar + 1)
+  end
+  return string.format("%s's tempo at %d.%d", place.name, bar + 1, unit + 1)
 end
 
 --- The whole map as text, for example "120 bpm 4/4 at bar 1, 90 bpm from bar 3 with a ramp, ...".
@@ -455,13 +449,16 @@ function M.commands(command: Define)
       local a = ctx.args
       local bpm = tonumber(a[1])
       if a.by then
-        bpm = paw.project.tempo + (tonumber(a.by) or 0 / 0)
+        bpm = paw.time.tempo_at(0) + (tonumber(a.by) or 0 / 0)
       end
       if not bpm and a[1] == nil and a.by == nil then
         local beat = paw.cursor.beat
         paw.notify(
           string.format(
-            "tempo is %g bpm at the start, %g at the cursor (%s)", paw.project.tempo, M.at(beat), where(beat)
+            "tempo is %g bpm at the start, %g at the cursor (%s)",
+            paw.time.tempo_at(0),
+            paw.time.tempo_at(beat),
+            where(beat)
           )
         )
         return
@@ -473,17 +470,17 @@ function M.commands(command: Define)
       -- Without a place, the tempo at the window's start: in a subproject
       -- that follows the song's tempo, the song's where it starts.
       local beat = at and M.place(at) or 0
-      local owned, follows = owning(), following()
-      if not (at or owned or follows) then
+      local place = tempo_place()
+      if not (at or place) then
         paw.project.tempo = bpm
         paw.notify(string.format("%g bpm", bpm))
         return
       end
       paw.tempolane.add(beat, bpm)
-      if owned then
+      if place and place.own then
         paw.notify(string.format("%g bpm: the subproject's own tempo%s", bpm, at and (" from " .. where(beat)) or ""))
-      elseif follows then
-        paw.notify(string.format("%g bpm: %s", bpm, changed_at(beat)))
+      elseif place then
+        paw.notify(string.format("%g bpm: %s", bpm, changed_at(place, beat)))
       else
         paw.notify(string.format("%g bpm from %s", bpm, where(beat)))
       end
@@ -493,7 +490,7 @@ function M.commands(command: Define)
       label = "Set the tempo",
       complete = function(text: string, info: CommandModule.Info): {string}
         if info.index == 1 then
-          return {tostring(math.floor(M.at(paw.cursor.beat) + 0.5))}
+          return {tostring(math.floor(paw.time.tempo_at(paw.cursor.beat) + 0.5))}
         end
         return places(text, info)
       end,

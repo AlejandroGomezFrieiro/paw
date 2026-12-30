@@ -27,7 +27,9 @@ files, MIDI files, or a project folder. For the steps, see
 `:export` writes the mix of the song to `renders/<project>.wav` in the
 folder of the project. A range before the command chooses the parts and
 the time, as it does for each command that takes a range (see
-[Ex commands](ex.md#ranges-of-time)), and the words after it choose the files:
+[Ex commands](ex.md#ranges-of-time)), and the words after it choose the files.
+Inside a subproject, the bars of the range are the bars of the subproject, and
+paw writes the stretch of the song where the window plays them:
 
 ```
 :[parts] [time] export[!] [preset] [target] [word=value ...]
@@ -89,6 +91,8 @@ replaces it with no plan.
   a group of the range gives the parts inside it.
 - `tap=pre` and `tap=post` need parts: a range of parts, or
   `each=group`, `each=part` or `each=clip`.
+- The file of a part inside a subproject has each place where the
+  subproject plays in the song, with `tap=pre` and `tap=post`.
 - A return is a part that a send reaches and that has no clips, such as
   a reverb. With `returns=in`, a return plays in the file of each part
   that sends to it, and it has no file of its own. With `returns=own`,
@@ -712,6 +716,10 @@ to the new clip, which then starts where that note starts.
 - `tap=pre` renders before the fader. The new part gets the volume, pan
   and sends of the old part, and the automation of its volume and pan, so
   the fader stays live. It takes one part.
+
+A part of a subproject that plays in more than one place is rendered in
+the place that plays the most of it. When two places play as much of it,
+the one that the window is in wins, and then the first.
 
 In Lua, `paw.bounce(part, { tap = "pre", tail = 2, name = "Pad" })`
 bounces one part, and `paw.bounce.parts({ id, ... }, opts)` bounces

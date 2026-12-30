@@ -70,7 +70,7 @@ Two more words change what `:nest.new` does with the time of the song:
   meter stays)`. Inside the subproject, the ruler, the grid and the
   status line count its meter.
 - `tempo=own` gives the subproject a tempo of its own from the start, at
-  the tempo of the song where the block starts. The message ends with
+  the tempo that plays where the block starts. The message ends with
   `its own tempo, 120 bpm`, with the tempo it took.
 - `kind=` makes a kind of subproject that an extension defines, for
   example `:nest.new Groove 2 kind=drums.pattern`. The kind adds the
@@ -112,6 +112,13 @@ block, counted from 1, so a subproject over a 6/8 section shows bars of
   because the window bar names the subproject. A subproject over a time
   with no other region shows no row of regions. The regions belong to the song, so they show where the block
   you entered through plays.
+- A region that you make, rename, move or go to inside the subproject is
+  the region at that moment of the song. For example, `:region Verse` on
+  a selection makes a region of the song over the music that you
+  selected. `ar`, `]r`, `zfar` and `:narrow` use the same place.
+- A render or an `:export` of a selection, of the loop or of a range of
+  bars inside the subproject writes what the song plays during that
+  stretch.
 - When the playhead is outside the time of the block, the status line
   gives its place in the song with `@` before it, for example `@1.1.00`,
   because the subproject has no bar there.
@@ -136,7 +143,34 @@ changes. A ritardando of the song over the block leaves its notes where
 they were in time, and each block keeps its start in the song and lasts
 as long as the subproject plays at its own tempo, so its length in beats
 of the song follows. The devices inside the subproject get its tempo and
-its bars, so a delay synced to the tempo follows the subproject.
+its bars, so a delay synced to the tempo follows the subproject. An audio
+clip inside the subproject keeps its seconds too, and changes its length
+only when the tempo of the subproject changes.
+
+A block can also be inside another subproject. Its length is then in
+beats of the subproject that holds it, and it follows the tempo of both.
+A block inside a subproject changes its length with the tempo when that
+subproject plays in one place, or has its own tempo. When the subproject
+follows the song and plays in more than one place, the block keeps its
+length in beats. The tempo can be different in each place, and then one
+length cannot be right in all of them.
+
+What a change of the tempo then does:
+
+- Where the song is faster than before, the block stops earlier in its
+  subproject, and the end of its sound is lost there. Where the song is
+  slower, the block plays further into its subproject.
+- An audio clip keeps its seconds in the first place. In a place that is
+  faster than the first one, the end of its sound is lost. In a slower
+  one, it plays more of its file.
+- When the tempo goes back to what it was, each length and each sound is
+  as it was. A length can differ if you added or removed a place of the
+  subproject in between, or used `:nest.time`. To get the lengths of
+  before, undo the edits with `u`.
+- A place whose block is muted counts too.
+
+A new block and a new audio clip are as long as the place that needs the
+most beats, so they play to their end in each place.
 
 Inside a subproject with its own tempo, the ruler counts its own bars at
 its own tempo, and the status line still gives the bar of the song in
@@ -175,6 +209,12 @@ example, in 4/4 with the block at bar 5, a change at bar 3 of the
 subproject is a change at bar 7 of the song. The tempo flags and the
 signature flags on the ruler, and the curve editor of `paw://tempo`, work
 the same way.
+
+A subproject that follows the tempo can be inside one that has its own.
+It then follows the tempo of the outer one, and so do its devices. A
+change that you make inside it goes into the tempo of the outer
+subproject, and the message names it, for example
+`90 bpm: Ballad's tempo at bar 2`.
 
 A subproject with its own meter and no tempo of its own counts its own
 bars from the start of its block, in its meter, while the song keeps its

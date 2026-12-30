@@ -715,7 +715,7 @@ end
 
 -- The time -----------------------------------------------------------------------------
 
---- A stretch of time of a render, with its name.
+--- A stretch of time of a render, in beats of the song, with its name.
 local record Span
   from: number
   to: number
@@ -753,7 +753,7 @@ local function span_of(range: Range, word: string): Span
     error("in= and a range of time say the same: give one", 0)
   end
   if timed then
-    return {from = range.from, to = range.to, when = bars_text(range)}
+    return {from = paw.time.song_beat(range.from), to = paw.time.song_beat(range.to), when = bars_text(range)}
   end
   if word and word ~= "song" then
     local resolve = render.ranges[word]
@@ -773,6 +773,17 @@ local function span_of(range: Range, word: string): Span
     }
   end
   return {when = "song"}
+end
+
+--- The same stretch in beats of the time of the window: a MIDI file
+--- counts from there.
+local function in_window(span: Span): Span
+  return {
+    from = span.from and paw.time.local_beat(span.from),
+    to = span.to and paw.time.local_beat(span.to),
+    when = span.when,
+    region = span.region,
+  }
 end
 
 --- The regions to render one by one, inside the span when it has an end.
@@ -913,11 +924,12 @@ local function items_of(
     local parts = given or paw.scope.parts()
     for _, id in ipairs(parts) do
       for _, c in ipairs(api.clip_list(id)) do
-        local inside_span = not span.to or (c.start + c.length > (span.from or 0) and c.start < span.to)
+        local from, to = paw.time.song_beat(c.start), paw.time.song_beat(c.start + c.length)
+        local inside_span = not span.to or (to > (span.from or 0) and from < span.to)
         if inside_span and not c.muted then
           out[#out + 1] = {
             unit = {id = id, name = name_of(id)},
-            span = {from = c.start, to = c.start + c.length, when = c.name ~= "" and c.name or "clip " .. c.id},
+            span = {from = from, to = to, when = c.name ~= "" and c.name or "clip " .. c.id},
           }
         end
       end
@@ -2642,7 +2654,7 @@ local function midi_files(
   if clip_word and (each or range) then
     error("`clip` is the clip at the cursor: for the clips of a range, type :'<,'>export each=clip " .. target, 0)
   end
-  local span = span_of(range, words["in"])
+  local span = in_window(span_of(range, words["in"]))
   local items, names = midi_items(clip_word, each, range, span)
   if #items == 0 then
     error("nothing to export: no part here has a MIDI clip", 0)

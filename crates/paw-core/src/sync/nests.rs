@@ -39,6 +39,7 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+use paw_engine::PlaceMap;
 use rustc_hash::FxHasher;
 
 use super::domains::{Domain, Turn};
@@ -46,42 +47,32 @@ use crate::model::nest::{Instance, Placed, Timing, passes, timed_lane};
 use crate::model::{Clip, ClipContent, Clips, Id, NestId, Project, Part};
 
 /// The time the devices of a nest's part see: where each block of the
-/// nest that plays the part is, the nest's own meter (empty: the song's),
-/// and its own tempo (empty: the song's).
+/// nest that plays the part is, and how the nest counts there.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Local {
-    places: Vec<paw_engine::Place>,
-    meter: Vec<paw_types::SigPoint>,
-    tempo: Vec<paw_types::TempoPoint>,
-}
+pub(crate) struct Local(Vec<(paw_engine::Place, PlaceMap)>);
 
 impl Local {
     /// The time of part `part` of nest `nest`, or None when the nest is
     /// not there.
     pub(super) fn of(project: &Project, nest: NestId, part: Id, placed: &Placed) -> Option<Self> {
         let held = project.nest(nest)?;
-        let places: Vec<paw_engine::Place> = placed
-            .instances
-            .get(&nest)
-            .into_iter()
-            .flatten()
-            .filter(|i| i.plays(part))
-            .map(|i| paw_engine::Place { from: i.from, to: i.to, zero: i.zero() })
+        let instances = placed.instances.get(&nest).into_iter().flatten().filter(|i| i.plays(part));
+        let places = instances
+            .map(|i| {
+                let map = match (held.map_at(project.tempo_map(), &i.timing), &i.timing) {
+                    (None, _) => PlaceMap::Song,
+                    (Some(map), Timing::Shift(_)) => PlaceMap::Meter(map),
+                    (Some(map), Timing::Warp(_)) => PlaceMap::Own(map),
+                };
+                (paw_engine::Place { from: i.from, to: i.to, zero: i.zero() }, map)
+            })
             .collect();
-        // Its own meter; with its own tempo, also the song's meter where it
-        // starts, as its beats do not line up with the song's.
-        let first = places.first().map_or(0.0, |p| p.zero);
-        let meter = match (&held.meter, held.own_map(project.tempo_map(), first)) {
-            (crate::model::NestMeter::Follow, _) if !held.has_own_tempo() => Vec::new(),
-            (_, Some(map)) => map.signatures().collect(),
-            (_, None) => Vec::new(),
-        };
-        Some(Self { places, meter, tempo: held.own_tempos() })
+        Some(Self(places))
     }
 
     /// As the engine takes it.
     pub(super) fn time(&self) -> paw_engine::LocalTime {
-        paw_engine::LocalTime::new(self.places.clone(), &self.meter).with_tempo(&self.tempo)
+        paw_engine::LocalTime::new(self.0.clone())
     }
 }
 

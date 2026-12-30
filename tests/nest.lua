@@ -401,7 +401,7 @@ test(
     local keys_part = api.part_add({ name = "Keys", nest = nest })
     local audio = api.part_add({ name = "Audio", nest = nest })
     api.clip_add(keys_part, { start = 0, length = 2, notes = { { pitch = 60, start = 0, length = 1 } } })
-    api.clip_add(audio, { file = file, start = 0, length = 8 })
+    api.clip_add(audio, { file = file, start = 0, length = 16 })
     api.clip_add(row.id, { nest = nest, start = 32 })
     paw.flush()
     api.undo_checkpoint()

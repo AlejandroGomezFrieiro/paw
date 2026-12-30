@@ -1,9 +1,10 @@
 ---
 id: TASK-1036
 title: A song opened again without a damaged part can be saved
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-24T21:03:00Z'
+updated_date: '2026-12-25T04:35:00Z'
 labels:
   - agent:builder
 milestone: m-25
@@ -20,7 +21,7 @@ Reported by a builder (2026-12-24), not examined and not seen by the orchestrato
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A test with real keys shows it on the old code, or the ticket is closed with the reason
+- [x] #1 A test with real keys shows it on the old code, or the ticket is closed with the reason
 - [ ] #2 The save works and leaves the files of the damaged part as they are
 - [ ] #3 A file that really changed outside paw after the open is still not written over
 <!-- AC:END -->
@@ -36,3 +37,9 @@ Reported by a builder (2026-12-24), not examined and not seen by the orchestrato
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Closed: not a fault (2026-12-25). With a song open, :e of the damaged song fails and the old song stays open; <CR> opens the damaged song only when the open project has no parts (runtime/lua/paw/defaults/keys.tl:1086). So :w tried to save the old song, whose part file was cut, and was right to refuse. In each of the eight cases that the builder ran, the cut file kept its bytes and the save did the right thing. The misleading pages and the key are TASK-1042.
+<!-- SECTION:NOTES:END -->

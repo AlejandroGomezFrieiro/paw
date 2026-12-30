@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use paw_engine::midi_filter::{Control, MidiFilter, Rule};
 use paw_engine::record::{Take, TakeShared, audio_capture};
-use paw_engine::GraphPlan;
+use paw_engine::{GraphPlan, PlaceMap};
 use paw_engine::{
     AudioData, AudioRegion, AutoLane, AutoTarget, Automation, ClipSet, Delay, DeviceSlot, Engine,
     EngineHandle, KeyRt, MAX_BLOCK, MAX_DEVICES, Msg, OutRt, Pool, Quality, Registry, SchedEntry, Schedule, StripMeter,
@@ -24,7 +24,7 @@ use paw_engine::{
 };
 use paw_types::chain::{Chain, SplitKinds};
 use paw_types::ids::DeviceId;
-use paw_types::{Attr, Ctl, EventKind, NoteCtl};
+use paw_types::{Attr, Ctl, EventKind, NoteCtl, TempoMap};
 
 // Not `assert_no_alloc`: it forbids only inside a closure and counts on the
 // thread that broke the rule, so it cannot mark the pool's workers for good and
@@ -371,12 +371,16 @@ fn the_audio_thread_never_allocates() {
         // Every other part has a time of its own, as a subproject's part
         // does: its devices see its bars.
         if i % 2 == 1 {
-            let blocks = vec![
-                paw_engine::Place { from: 0.0, to: 8.0, zero: 0.0 },
-                paw_engine::Place { from: 8.0, to: 64.0, zero: 6.0 },
-            ];
+            let tempo = [paw_types::TempoPoint { beat: 0.0, bpm: 90.0, ramp: false }];
             let six = [paw_types::SigPoint { beat: 0.0, num: 6, den: 8 }];
-            let time = paw_engine::LocalTime::new(blocks, if i == 3 { &six } else { &[] });
+            let count = |map: fn(TempoMap) -> PlaceMap| {
+                if i == 3 { map(TempoMap::new(&tempo, &six)) } else { PlaceMap::Song }
+            };
+            let blocks = vec![
+                (paw_engine::Place { from: 0.0, to: 8.0, zero: 0.0 }, count(PlaceMap::Meter)),
+                (paw_engine::Place { from: 8.0, to: 64.0, zero: 6.0 }, count(PlaceMap::Own)),
+            ];
+            let time = paw_engine::LocalTime::new(blocks);
             send(&mut handle, Msg::SetLocalTime { part: slot, time: Some(Box::new(time)) });
         }
         send(
@@ -509,7 +513,7 @@ fn the_audio_thread_never_allocates() {
         .collect();
     send(
         &mut handle,
-        Msg::SetTempoMap(Box::new(paw_types::TempoMap::new(&ramps, &sigs))),
+        Msg::SetTempoMap(Box::new(TempoMap::new(&ramps, &sigs))),
     );
     send(&mut handle, Msg::SetTempo(133.0));
     send(

@@ -1,7 +1,7 @@
 //! The project: its tempo map, parts, nests and linked definitions, how
 //! it reads and writes as JSON, and how its things are found by id.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use paw_types::{SigPoint, TempoMap, TempoPoint};
@@ -542,18 +542,40 @@ impl Project {
         self.map = Arc::new(map);
     }
 
-    /// Change to a new tempo map, moving audio clips as their timebase
-    /// says: each keeps its length (and fades) in seconds, and its start in
-    /// seconds or in beats. MIDI clips and automation stay on their beats.
-    /// A block of a subproject with a tempo of its own keeps its start on
-    /// its beat and its length in seconds. A mark that holds a time gets its
+    /// Change the song to a new tempo map, and keep what plays at a time on
+    /// its time ([`Project::keep_times`]). A mark that holds a time gets its
     /// beat in the new map: a mark of the song, and a mark of a nest that
     /// follows the song's tempo.
     pub(crate) fn retime(&mut self, map: TempoMap) {
-        let old = self.map.clone();
-        self.fit_own_tempo_blocks(&old, &map);
+        let was = self.clone();
+        self.markings.hold(&map);
+        self.set_tempo_map(map);
+        self.keep_times(&was);
+        self.hold_nest_marks(|n| !n.has_own_tempo());
+    }
+
+    /// Keep the sound of each clip after a change of the tempo of the song
+    /// or of a nest: `was` is the project before it. A block keeps the beats
+    /// of its nest ([`Project::fit_blocks`]). An audio clip moves as its
+    /// timebase says, in the tempo of its place ([`Project::clip_map`]): it
+    /// keeps its length (and fades) in seconds, and its start in seconds or
+    /// in beats. MIDI clips and automation stay on their beats.
+    pub(crate) fn keep_times(&mut self, was: &Project) {
+        self.fit_blocks(was);
+        let places: BTreeSet<Option<NestId>> = self.all_parts().map(|t| t.nest).collect();
+        for place in places {
+            let (old, map) = (was.clip_map(place), self.clip_map(place));
+            if !old.tempos().eq(map.tempos()) {
+                self.retime_audio(place, &old, &map);
+            }
+        }
+    }
+
+    /// Move the audio clips of the parts of `place` as their timebase says,
+    /// when the tempo of that place changes from `old` to `map`.
+    fn retime_audio(&mut self, place: Option<NestId>, old: &TempoMap, map: &TempoMap) {
         let parts = std::iter::once(&mut self.master).chain(self.parts.iter_mut());
-        for part in parts {
+        for part in parts.filter(|t| t.nest == place) {
             let audio = |c: &Arc<Clip>| matches!(c.content, ClipContent::Audio { .. });
             if !part.clips.iter().any(audio) {
                 continue;
@@ -614,9 +636,6 @@ impl Project {
                 }
             }
         }
-        self.markings.hold(&map);
-        self.set_tempo_map(map);
-        self.hold_nest_marks(|n| !n.has_own_tempo());
     }
 
     /// Whether the map was built from the fields as they are now.

@@ -21,7 +21,8 @@ return function(T)
   --- one inside the other, each with one part. `case.nests` gives them from
   --- the outside: `{ start = beat of the block, offset = beat of the
   --- subproject there, tempo = points }`. The cursor is on the row of the
-  --- block in the song. Gives the blocks.
+  --- block in the song. Gives the
+  --- blocks and the part of the innermost subproject.
   local function song(case)
     T.start({ engine = case.engine, setup = T.restore_layout })
     for _, p in ipairs(case.song or {}) do
@@ -37,7 +38,7 @@ return function(T)
     end
     paw.flush()
     paw.cursor.set_part(api.clip_get(blocks[1]).part)
-    return blocks
+    return blocks, row
   end
 
   local cases = {

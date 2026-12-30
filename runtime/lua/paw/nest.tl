@@ -386,25 +386,26 @@ local function bars_text(from: number, to: number, song?: boolean): string
   return a == b and ("bar " .. a) or string.format("bars %d-%d", a, b)
 end
 
---- Write a meter into the song's map from song beat `from` to `to`, and the
---- meter that was at `to` back after it. Changes inside go: the section has
---- one meter.
+--- Write a meter into the map that the window counts in from beat `from`
+--- to `to` of its time, and the meter that was at `to` back after it.
+--- Changes inside go: the section has one meter.
 local function write_meter(from: number, to: number, num: integer, den: integer)
-  local back_num, back_den = api.tempo_signature(to)
-  for _, s in ipairs(api.tempo_points().signatures) do
+  local lane = paw.tempolane
+  local back_num, back_den = paw.time.signature_at(to)
+  for _, s in ipairs(paw.time.signature_points()) do
     if s.beat > from + 1e-9 and s.beat < to - 1e-9 then
-      api.signature_remove(s.beat)
+      lane.signature_remove(s.beat)
     end
   end
-  api.signature_set(from, num, den)
+  lane.signature_set(from, num, den)
   local at_end = false
-  for _, s in ipairs(api.tempo_points().signatures) do
+  for _, s in ipairs(paw.time.signature_points()) do
     if math.abs(s.beat - to) < 1e-9 then
       at_end = true
     end
   end
   if not at_end and not (back_num == num and back_den == den) then
-    api.signature_set(to, back_num, back_den)
+    lane.signature_set(to, back_num, back_den)
   end
 end
 
@@ -567,7 +568,6 @@ function M.new(o: NewOptions): Made
     end
   end
   local place = paw.scope.nest()
-  local song_from = paw.time.song_beat(from)
   local meter: types.NestMeter = nil
   -- With a meter of its own apart from the song's (polymeter), the song's
   -- map and its bars after the section stay as they are.
@@ -578,12 +578,12 @@ function M.new(o: NewOptions): Made
   if o.num then
     meter = {mode = "own", changes = {{beat = 0, num = o.num, den = o.den}}}
     if not o.polymeter then
-      write_meter(song_from, song_from + (to - from), o.num, o.den)
+      write_meter(from, to, o.num, o.den)
     end
   end
   local tempo: types.NestTempo = nil
   if o.own_tempo then
-    tempo = {mode = "own", points = {{beat = 0, bpm = api.tempo_at(song_from), ramp = false}}}
+    tempo = {mode = "own", points = {{beat = 0, bpm = paw.time.tempo_at(from), ramp = false}}}
   end
   -- The words of the message: the song's bars, the meter written.
   local where = bars_text(from, to)
@@ -1602,7 +1602,7 @@ function M.promote(clip: integer, deep?: boolean): string
   if own then
     local num, den = api.tempo_signature(r.from)
     if not (num == own.num and den == own.den) then
-      write_meter(r.from, r.to, own.num, own.den)
+      paw.scope.through({}, function() write_meter(r.from, r.to, own.num, own.den) end)
       wrote = true
     end
   end
@@ -2259,7 +2259,7 @@ function M.import(folder: string): string
   -- It follows the song's tempo: say so when the folder's was another.
   local kept = n.tempo.kept
   local bpm = kept and kept[1] and kept[1].bpm
-  if bpm and math.abs(bpm - api.tempo_at(paw.time.song_beat(from))) > 1e-6 then
+  if bpm and math.abs(bpm - paw.time.tempo_at(from)) > 1e-6 then
     message = message
       .. string.format("; it plays at the song's tempo, `:nest.time own %g` gives it its own %g bpm", bpm, bpm)
   end

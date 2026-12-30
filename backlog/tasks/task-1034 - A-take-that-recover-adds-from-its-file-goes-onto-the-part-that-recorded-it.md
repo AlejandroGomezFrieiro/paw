@@ -4,6 +4,7 @@ title: A take that :recover adds from its file goes onto the part that recorded 
 status: To Do
 assignee: []
 created_date: '2026-12-24T19:57:00Z'
+updated_date: '2026-12-25T07:25:00Z'
 labels:
   - agent:worker
 milestone: m-25
@@ -36,3 +37,9 @@ Seen in a run by the reviewer of the safety copy of takes (2026-12-24), main too
 - [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
 - [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Stopped at the owner's request (2026-12-25). The work is finished and reviewed on the branch task-1034-recovered-take-part (29a4db1829b0d2). Merge checks and the plugin suite passed on the main of before; nix flake check was stopped before its end. Left: merge main, run the full checks again, land. The two texts for the architecture documentation are in the report.
+<!-- SECTION:NOTES:END -->

@@ -216,7 +216,7 @@ local function span_of(f: Fold): number, number
   if f.kind == "region" then
     local r = paw.regions and paw.regions.find({id = f.id})
     if r and r.length then
-      return r.beat, r.beat + r.length
+      return paw.regions.window_span(r)
     end
     return nil
   end
@@ -502,7 +502,7 @@ end
 local function regions_around(beat: number, win?: Window): {Fold}
   local w = paw.scope.window(win)
   local out: {Fold} = {}
-  local path = paw.regions and paw.regions.path(beat) or {}
+  local path = paw.regions and paw.regions.path(paw.time.song_beat(beat)) or {}
   for i = #path, 1, -1 do
     local r = path[i]
     if r.length then

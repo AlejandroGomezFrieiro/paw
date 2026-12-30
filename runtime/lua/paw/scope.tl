@@ -109,6 +109,7 @@ local record M
   shown: {function(win: integer, level: Scope)}
   --- True if two scope stacks have the same levels.
   same: function(a: Scope, b: Scope): boolean
+  local_beat: function(song_beat: number, s?: Scope): number
 end
 
 local opt = options.opt
@@ -641,7 +642,7 @@ local function own_span(s: Scope): number, number
   elseif s.kind == "region" then
     local m = region(s.id)
     if m then
-      return m.beat, m.beat + m.length
+      return M.local_beat(m.beat, s), M.local_beat(m.beat + m.length, s)
     end
   elseif s.from and s.to then
     return s.from, s.to
@@ -1099,7 +1100,8 @@ function M.named(which: string | integer): Scope
   local later: {RegionsModule.Region} = {}
   local from, to = M.span()
   for _, m in ipairs(paw.regions and paw.regions.list() or {}) do
-    if not from or (m.beat >= from - 1e-9 and m.beat + m.length <= to + 1e-9) then
+    local start, finish = paw.regions.window_span(m)
+    if not from or (start >= from - 1e-9 and finish <= to + 1e-9) then
       regions[#regions + 1] = m
     else
       later[#later + 1] = m
@@ -1208,7 +1210,7 @@ function M.at_cursor(): Scope
   end
   local here = M.current()
   if here and here.kind == "region" and paw.regions then
-    local path = paw.regions.path(paw.cursor.beat)
+    local path = paw.regions.path(paw.time.song_beat(paw.cursor.beat))
     for i, m in ipairs(path) do
       if m.id == here.id and path[i + 1] then
         return {kind = "region", id = path[i + 1].id}

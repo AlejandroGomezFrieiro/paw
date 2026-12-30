@@ -76,7 +76,12 @@ function M.range(scope)
     local sel = paw.selection.span(paw.selection.last())
     if not (sel and sel.view == "arrange") then error("nothing selected: select a stretch with `v` first", 0) end
     if sel.kind == "line" then return { start = 0, ["end"] = length, label = "song", kind = "mix", whole = true } end
-    return { start = sel.c0, ["end"] = sel.c1, label = "selection", kind = "mix" }
+    return {
+      start = paw.time.song_beat(sel.c0),
+      ["end"] = paw.time.song_beat(sel.c1),
+      label = "selection",
+      kind = "mix",
+    }
   elseif scope == "part" then
     local id = paw.cursor.part_id()
     if not id then error("no part under the cursor", 0) end

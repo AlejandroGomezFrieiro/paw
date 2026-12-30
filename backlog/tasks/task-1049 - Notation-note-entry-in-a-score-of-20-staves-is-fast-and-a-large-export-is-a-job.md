@@ -1,0 +1,49 @@
+---
+id: TASK-1049
+title: >-
+  Notation: note entry in a score of 20 staves is fast, and a large export is a
+  job
+status: To Do
+assignee: []
+created_date: '2026-12-30T14:35:00Z'
+updated_date: '2026-12-30T15:00:00Z'
+labels:
+  - agent:builder
+  - extensions
+milestone: m-29
+dependencies: []
+priority: high
+type: bug
+ordinal: 1321000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+From the copyist's review (2026-12-30), debug build, load 7 to 18: a note in insert mode takes 40 ms in one clip, 255 ms in 50 bars of 20 staves and 1.2 s in 200 bars. The goal is well under 100 ms. The PDF of the 200 bars says 'could not write ... ran for more than 2 s' and yet the file is complete; :staff.export all stops after 2 of 20 parts. Find what an edit does for the staves that did not change. An export shows its progress, can be cancelled, and says what it wrote.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The instructions for one entered note in 200 bars of 20 staves are less than 3 times those in one clip
+- [ ] #2 The PDF and all 20 parts of that score are written, with progress, and the message is true
+- [ ] #3 A cancelled export leaves no part of a file and says so
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+From the opera scene (2026-12-30): :25,44 s1,s19 notation.transpose -2 was stopped after 2 s with 47 of 368 notes moved, while the arrange view moves the same notes in 69 ms. A command that is stopped must change nothing. A dynamic on six staves takes 2 s.
+<!-- SECTION:NOTES:END -->

@@ -345,8 +345,9 @@ local function next_edge(beat: number): number
     consider(m.beat)
   end
   for _, r in ipairs(paw.regions.list()) do
-    consider(r.beat)
-    consider(r.beat + r.length)
+    local from, to = paw.regions.window_span(r)
+    consider(from)
+    consider(to)
   end
   return best
 end
@@ -514,7 +515,8 @@ end
 
 builtin.region = function(ctx: Context): Item, string
   local name = named(ctx.name, #paw.regions.list() + 1) or ""
-  local m = paw.regions.add(ctx.beat, ctx.length, name)
+  local from = paw.time.song_beat(ctx.beat)
+  local m = paw.regions.add(from, paw.time.song_beat(ctx.beat + ctx.length) - from, name)
   return {
     what = "region",
     id = m.id,
