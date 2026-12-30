@@ -1,8 +1,8 @@
 --- The look of a printed score: its sizes and its distances, one row each,
---- with the name that a musician gives it and its unit. The engraver and
---- the pages read `values`, and hold no size of their own. A unit is `mm`
---- on paper, `spaces` (staff spaces: a staff is four high), or `times`
---- (a part of the full size).
+--- with the name that a musician gives it, its value, its unit and what it
+--- is. The engraver and the pages read `values`; the thickness of lines
+--- comes from the music font. A unit is `mm` on paper, `spaces` (staff
+--- spaces: a staff is four high), or `times` (a part of the full size).
 local M = {}
 
 M.rows = {
