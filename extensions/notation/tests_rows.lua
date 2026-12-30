@@ -378,3 +378,135 @@ test("notation in cells: a crowded row of bar numbers cuts its signs, and K give
   eq(text:find("rehearsal mark [Introduction to the second theme]", 1, true) ~= nil, true, text)
   eq(text:find("tempo Allegro ♩=120", 1, true) ~= nil, true, text)
 end)
+
+test("notation in cells: a sign runs only into a bar that has no sign of its own", function()
+  T.start()
+  local view, rows = T.extension("notation", "notation.rows")
+  view.value, view.dots, view.voice, view.triplets, view.tuplet = 1, 0, 1, false, nil
+  local seed = 1070
+  local state = seed
+  local function pick(n)
+    state = (state * 75 + 74) % 65537
+    return state % n
+  end
+  local notes = {}
+  for k = 1, 24 do
+    notes[k] = T.note(72, (k - 1) * 4, 4)
+  end
+  local clip = paw.add_part({ name = "A" }):add_clip({ start = 0, length = 96, notes = notes })
+  paw.flush()
+  paw.keymap.set_mode("n")
+  view:edit(clip)
+  view:set(nil, 0)
+  keys(":only<CR>")
+  local NAMES = { "A", "Introduction to the second theme" }
+  local TEMPOS = { "Andante cantabile con moto q=66", "q=90" }
+  local METERS = { "3/4", "12/8", "4/4" }
+  keys(":notation.tempo " .. TEMPOS[1] .. "<CR>")
+  keys("W:notation.meter 3/4<CR>")
+  for _ = 2, 12 do
+    keys("W")
+    if pick(4) == 0 then keys(":notation.meter " .. METERS[1 + pick(#METERS)] .. "<CR>") end
+    if pick(5) == 0 then keys(":notation.rehearsal " .. NAMES[1 + pick(#NAMES)] .. "<CR>") end
+    if pick(5) == 0 then keys(":notation.tempo " .. TEMPOS[1 + pick(#TEMPOS)] .. "<CR>") end
+  end
+  local header, drawn = rows.header, {}
+  T.after(function() rows.header = header end)
+  rows.header = function(o)
+    local placed, free = header(o)
+    drawn[#drawn + 1] = { head = o, placed = placed }
+    return placed, free
+  end
+  local function signed(measures, i)
+    local m, before = measures[i], measures[i - 1]
+    if m.rehearsal or m.volta or m.repeat_start or (before and before.meter ~= m.meter) then return true end
+    for _, mk in ipairs(m.marks or {}) do
+      if mk.kind == "tempo" then return true end
+    end
+    return false
+  end
+  local checked = 0
+  for _, size in ipairs({ { 80, 24 }, { 120, 40 }, { 60, 16 } }) do
+    view.first = 1
+    view:set(nil, 0)
+    for step = 1, 14 do
+      drawn = {}
+      T.screen(size[1], size[2])
+      local measures = view:frame().layout.measures
+      for _, sys in ipairs(view.geometry.systems) do
+        for k, at in ipairs(sys.measures) do
+          local d = table.remove(drawn, 1)
+          local i = at.m.index
+          local what = string.format("seed %d %dx%d step %d bar %d", seed, size[1], size[2], step, i)
+          for _, p in ipairs(d.placed) do
+            local stop = p.x + api.str_width(p.text)
+            if p.kind == "number" then
+              eq(p.x >= d.head.mx and stop <= d.head.bx, true, what .. ": the number is not in its bar")
+            else
+              for j = k + 1, #sys.measures do
+                if stop > sys.measures[j].x then
+                  eq(
+                    signed(measures, sys.measures[j].m.index),
+                    false,
+                    what .. ": " .. p.text .. " is over a signed bar"
+                  )
+                  checked = checked + 1
+                end
+              end
+            end
+          end
+        end
+      end
+      keys("W")
+    end
+  end
+  eq(checked > 0, true, "no sign ran on: the case tests nothing")
+end)
+
+test("notation in cells: the kept rows follow each edit, undo, panel size and view", function()
+  T.start()
+  local view = T.extension("notation")
+  view.value, view.dots, view.voice, view.triplets, view.tuplet = 4, 0, 1, false, nil
+  local clips = {}
+  for i = 1, 3 do
+    local notes = {}
+    for k = 1, 16 do
+      notes[k] = T.note(72, k - 1, 1)
+    end
+    clips[i] = paw.add_part({ name = "P" .. i }):add_clip({ start = 0, length = 16, notes = notes })
+  end
+  paw.flush()
+  paw.keymap.set_mode("n")
+  view:edit(clips[1])
+  view:set(nil, 0)
+  keys(":only<CR>")
+  local size = { 80, 24 }
+  local function shown() return (T.screen(size[1], size[2]):gsub("\n[^\n]*NORMAL.*", "")) end
+  local function fresh(what)
+    local kept = shown()
+    view.cache = nil
+    eq(kept, shown(), what)
+    return kept
+  end
+  local before = fresh("at the start")
+  local function changes(what, input)
+    keys(input)
+    local after = shown()
+    eq(after ~= before, true, what .. " changed nothing")
+    before = fresh(what)
+  end
+  changes("a rehearsal mark", ":notation.rehearsal Intro<CR>")
+  changes("a lyric", ":notation.lyric Coda<CR>")
+  changes("a high note", "i<C-k><C-k>c<Esc>")
+  changes("an undo", "u")
+  changes("a meter", "W:notation.meter 3/4<CR>")
+  changes("another undo", "u")
+  size = { 120, 40 }
+  changes("a larger panel", "")
+  size = { 80, 24 }
+  changes("the first size", "")
+  changes("a score of all parts", ":score all<CR>")
+  changes("the next bar", "W")
+  changes("ascii", ":set ascii<CR>")
+  T.after(function() paw.opt.ascii = false end)
+end)

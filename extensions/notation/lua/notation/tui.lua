@@ -304,12 +304,34 @@ local function header_of(layout, m, meter, inside, xt)
   }
 end
 
+--- What is computed from a layout alone, so kept as long as the layout is:
+--- the score and its stamp make a new one (`view:frame`).
+local kept = setmetatable({}, { __mode = "k" })
+
+local function kept_of(layout)
+  local of = kept[layout]
+  if not of then
+    of = { needs = {}, header = {} }
+    kept[layout] = of
+  end
+  return of
+end
+
 --- Room for the number of each bar and the shortest form of its signs.
 local function room_for_header(layout)
+  local sign = cut_sign()
+  local need = kept_of(layout).header[sign]
+  if not need then
+    need = {}
+    for i, m in ipairs(layout.measures) do
+      local before = layout.measures[i - 1]
+      local meter = before ~= nil and before.meter ~= m.meter
+      need[i] = rows_of_staff.header_width(header_of(layout, m, meter, false))
+    end
+    kept_of(layout).header[sign] = need
+  end
   for i, m in ipairs(layout.measures) do
-    local before = layout.measures[i - 1]
-    local meter = before ~= nil and before.meter ~= m.meter
-    m.width = math.max(m.width, rows_of_staff.header_width(header_of(layout, m, meter, false)))
+    m.width = math.max(m.width, need[i])
   end
 end
 
@@ -322,7 +344,9 @@ draw_header = function(buf, layout, m, inside, o)
   local limit = o.width
   if following then
     limit = following.x - 1
-    if #header_of(layout, following.m, false, true).signs == 0 and not following.m.repeat_start then
+    if
+      #header_of(layout, following.m, following.m.meter ~= m.meter, true).signs == 0 and not following.m.repeat_start
+    then
       limit = following.x + following.m.width - #tostring(following.m.number) - 1
     end
   end
@@ -560,18 +584,24 @@ function view:render(buf, ctx)
   local function fit(first)
     local out = pack(layout, first, w, floor(h / lines) + 1, prefix)
     local needs = {}
+    local cache = kept_of(F.layout).needs
     for i, sys in ipairs(out) do
-      needs[i] = rows_of_staff.needs({
-        layout = layout,
-        from = sys.measures[1].m.index,
-        to = sys.measures[#sys.measures].m.index,
-        shown = sings.shown,
-        links = sings.links,
-        before = only and only - 1 or 0,
-        step = step,
-        stem = stem_len,
-        by_staff = F.multi and not only,
-      })
+      local from, to = sys.measures[1].m.index, sys.measures[#sys.measures].m.index
+      local key = table.concat({ from, to, only or 0, step }, ":")
+      if not cache[key] then
+        cache[key] = rows_of_staff.needs({
+          layout = layout,
+          from = from,
+          to = to,
+          shown = sings.shown,
+          links = sings.links,
+          before = only and only - 1 or 0,
+          step = step,
+          stem = stem_len,
+          by_staff = F.multi and not only,
+        })
+      end
+      needs[i] = cache[key]
     end
     local function system(margin, i)
       local bands = rows_of_staff.bands(needs[i], margin, lines, staves == 2)
