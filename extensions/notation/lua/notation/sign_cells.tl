@@ -80,6 +80,11 @@ local function cell(shown: Shown, hollow?: boolean): string
   return signs.cell(shown, paw.opt.ascii as boolean, hollow)
 end
 
+--- Whether an event draws a sign.
+function M.drawn(ev: Event): boolean
+  return signs.drawn(ev as signs.Event)
+end
+
 --- The signs of a chord that stand over it or under it, with their positions: those
 --- of the free side of its heads from the heads out, then those over the staff.
 function M.places(ev: Event, step: integer): {Place}
@@ -154,11 +159,20 @@ function M.draw(canvas: Canvas, ev: Event, spot: Spot): integer
   return left
 end
 
+--- What the signs of chords take, by the list that `signs.shown` keeps.
+local rooms: {{Shown}: {integer}} = setmetatable({}, {__mode = "k"})
+
 --- The columns that the signs of a chord take left of its heads, beside an
 --- arpeggio, and right of them.
 function M.room(ev: Event): integer, integer
+  local list = signs.shown(ev as signs.Event)
+  local known = rooms[list]
+  local form = paw.opt.ascii and 1 or 0
+  if known and known[3] == form then
+    return known[1], known[2]
+  end
   local left, right = 0, 0
-  for _, shown in ipairs(signs.shown(ev as signs.Event)) do
+  for _, shown in ipairs(list) do
     local at = shown.sign.page.at
     if at == "before" then
       left = left + 1
@@ -168,6 +182,7 @@ function M.room(ev: Event): integer, integer
       right = math.max(right, paw.api.str_width(cell(shown)) - 2)
     end
   end
+  rooms[list] = {left, right, form}
   return left, right
 end
 

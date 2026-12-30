@@ -68,6 +68,17 @@ See [Keys](doc/reference.md#keys) for the keys of insert mode.
 Each popover is an Ex command, so `:5,8notation.dyn p` does the same. See
 [Popovers](doc/reference.md#popovers).
 
+### How to write a sign on a note, and change it
+
+1. Put the cursor on the note, or select the notes.
+2. Press `\a`, type the sign (`up` for an up bow, `f3` for a finger,
+   `breath`), and press Enter. `Tab` lists the signs. For a line over the
+   notes (`8va`, `ped`, `gliss`), press `\L`.
+3. To change a sign later, press `]a` until you are on it. `+` and `-` choose
+   another sign of its kind, `}` and `{` move it, and `x` takes it away.
+
+See [Signs](doc/reference.md#signs).
+
 ### How to make the notes play as written again
 
 After you edit velocities or lengths in the piano roll, press `g@` in

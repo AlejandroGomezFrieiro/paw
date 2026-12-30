@@ -142,6 +142,9 @@ end
 --- The highest and the lowest position that the signs of a chord take.
 local function reach(ev: Event, step: integer): integer, integer
   local low, high = ev.notes[1].pos, ev.notes[#ev.notes].pos
+  if not sign_cells.drawn(ev) then
+    return low, high
+  end
   for _, place in ipairs(sign_cells.places(ev, step)) do
     low, high = math.min(low, place.pos), math.max(high, place.pos)
   end
@@ -389,7 +392,8 @@ local function width(text: string): integer
   return paw.api.str_width(text)
 end
 
-local function cut(text: string, room: integer, sign: string): string
+--- A text in at most `room` columns, with `sign` where the rest is cut away.
+function M.cut(text: string, room: integer, sign: string): string
   if width(text) <= room then
     return text
   end
@@ -410,7 +414,7 @@ local function fit(s: Sign, room: integer, sign: string): string
     if width(whole) <= room then
       return whole
     end
-    return room >= 2 + width(sign) and "[" .. cut(s.text, room - 2, sign) .. "]" or sign
+    return room >= 2 + width(sign) and "[" .. M.cut(s.text, room - 2, sign) .. "]" or sign
   end
   if width(s.text) <= room or s.kind == "meter" then
     return s.text
@@ -419,10 +423,10 @@ local function fit(s: Sign, room: integer, sign: string): string
     local words, mark = metronome(s.text)
     if mark then
       local left = room - width(mark) - 1
-      return left >= width(sign) and cut(words, left, sign) .. " " .. mark or sign .. mark
+      return left >= width(sign) and M.cut(words, left, sign) .. " " .. mark or sign .. mark
     end
   end
-  return cut(s.text, room, sign)
+  return M.cut(s.text, room, sign)
 end
 
 --- The shortest form of a sign.

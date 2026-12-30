@@ -14,7 +14,6 @@ local M = {}
 local EPS = 1e-6
 
 M.DYNAMICS = midi.DYNAMICS
-M.ORDER = midi.ORDER
 
 --- The signs a clip's note carries.
 function M.art_of(note)

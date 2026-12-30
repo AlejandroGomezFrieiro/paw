@@ -294,7 +294,7 @@ local kept = setmetatable({}, { __mode = "k" })
 local function kept_of(layout)
   local of = kept[layout]
   if not of then
-    of = { needs = {}, header = {} }
+    of = { needs = {}, header = {}, spaced = {} }
     kept[layout] = of
   end
   return of
@@ -315,6 +315,27 @@ local function room_for_header(layout)
   end
   for i, m in ipairs(layout.measures) do
     m.width = math.max(m.width, need[i])
+  end
+end
+
+--- Give each measure of a layout its columns, which do not change while the
+--- layout, the zoom and the signs of the screen are the same.
+local function space(layout)
+  local spaced = kept_of(layout).spaced
+  local key = view.zoom .. (paw.opt.ascii and " ascii" or "")
+  if spaced.key == key then
+    for i, m in ipairs(layout.measures) do
+      m.slots, m.width = spaced.slots[i], spaced.widths[i]
+    end
+    return
+  end
+  model.space(layout, { lead = 2, acc = 1, grace = 2, tail = 1, unit = unit, signs = sign_cells.room, head = 3 })
+  room_for_lyrics(layout)
+  room_for_changes(layout)
+  room_for_header(layout)
+  spaced.key, spaced.slots, spaced.widths = key, {}, {}
+  for i, m in ipairs(layout.measures) do
+    spaced.slots[i], spaced.widths[i] = m.slots, m.width
   end
 end
 
@@ -422,11 +443,8 @@ function view:render(buf, ctx)
   -- staff is the active one, drawn in full ink with a mark at its start.
   local F = self:frame()
   local layout = F.layout
-  model.space(layout, { lead = 2, acc = 1, grace = 2, tail = 1, unit = unit, signs = sign_cells.room, head = 3 })
-  room_for_lyrics(layout)
+  space(layout)
   local sung = lyrics.of(layout).shown
-  room_for_changes(layout)
-  room_for_header(layout)
   self.caret_cell = nil
   local fifths, stored = view.key()
   local inserting = ctx.focused and paw.keymap.mode == "i"
@@ -921,7 +939,10 @@ function view:render(buf, ctx)
             end
             -- Cells the heads take, by column and row, for the stem to pass by.
             local taken = { [ex] = {}, [ex + 1] = {}, [ex + 2] = {}, [ex + 3] = {} }
-            local own_head, between = sign_cells.head(ev, hollow)
+            local own_head, between
+            if ev.art then
+              own_head, between = sign_cells.head(ev, hollow)
+            end
             local boxed = dense and hollow and not own_head
             for i, n in ipairs(ev.notes) do
               local hx = ex + (shifted[i] and 2 or 0)
@@ -985,19 +1006,21 @@ function view:render(buf, ctx)
             for _, n in ipairs(ev.notes) do
               if n.acc then left = ex - 2 end
             end
-            left = sign_cells.draw(buf, ev, {
-              x = ex,
-              right = ex + 2 + (ev.dots > 0 and 1 or 0),
-              left = left,
-              next = xt(ev.start + ev.length),
-              step = step,
-              above = R.above,
-              below = R.below,
-              style = function(shown)
-                if shown.sign.gone then return "Error" end
-                return ctx.focused and self:on_sign(ev, shown.sign) and "RollCursor" or note_style
-              end,
-            })
+            if signs.drawn(ev) then
+              left = sign_cells.draw(buf, ev, {
+                x = ex,
+                right = ex + 2 + (ev.dots > 0 and 1 or 0),
+                left = left,
+                next = xt(ev.start + ev.length),
+                step = step,
+                above = R.above,
+                below = R.below,
+                style = function(shown)
+                  if shown.sign.gone then return "Error" end
+                  return ctx.focused and self:on_sign(ev, shown.sign) and "RollCursor" or note_style
+                end,
+              })
+            end
             if ev.grace then
               for gi = #ev.grace, 1, -1 do
                 local gn = ev.grace[gi]
@@ -1199,10 +1222,17 @@ function view:render(buf, ctx)
             buf:text(x1, dyn_row, ">", note_style)
           end
         elseif mk.kind == "text" or mk.kind == "technique" then
+          local room = w - mxp
+          for _, other in ipairs(m.marks) do
+            local words = other.kind == "text" or other.kind == "technique"
+            if words and other.at > mk.at + EPS and staff_of(other) == staff_of(mk) then
+              room = math.min(room, xt(other.at) - mxp - 1)
+            end
+          end
           buf:text(
             mxp,
             band(staff_of(mk)) + bands[staff_of(mk)].text,
-            tostring(mk.value),
+            rows_of_staff.cut(tostring(mk.value), room, cut_sign()),
             marked or { fg = colour, italic = true }
           )
         end

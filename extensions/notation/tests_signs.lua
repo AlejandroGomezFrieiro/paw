@@ -73,6 +73,24 @@ local function kept(score)
   return table.concat(out, "; ")
 end
 
+--- What the engraved page draws: how many of each glyph, text and shape.
+local function page()
+  local out = {}
+  for _, op in ipairs(paw.canvas.paint("notation", 900, 500, { glyphs = true }).ops) do
+    local what = op[1] .. (op[1] == "g" and op[5] or op[1] == "t" and op[4] or "")
+    out[what] = (out[what] or 0) + 1
+  end
+  return out
+end
+
+--- Whether a page draws a thing that another one does not, or more of it.
+local function draws_more(now, before)
+  for what, count in pairs(now) do
+    if count > (before[what] or 0) then return true end
+  end
+  return false
+end
+
 --- The popover of each kind of sign.
 local POPOVER = { note = "a", span = "L", dynamic = "d", technique = "p" }
 
@@ -90,6 +108,7 @@ test("signs: each row is typed, drawn in cells, undone, and read again from its 
     paw.opt.ascii = ascii
     empty[ascii] = cells()
   end
+  local bare = page()
   for _, sign in ipairs(signs.list()) do
     local what = sign.name .. ": "
     for _, word in ipairs(sign.words) do
@@ -108,6 +127,7 @@ test("signs: each row is typed, drawn in cells, undone, and read again from its 
       local now = cells(80, sign.octaves == -2 and 40 or 24)
       eq(count_of(now, drawn) > count_of(empty[ascii], drawn), true, what .. "`" .. drawn .. "` in the cells\n" .. now)
     end
+    eq(draws_more(page(), bare), true, what .. "drawn on the page")
     local text = mx.write({ { name = "Lead", score = score } }, {})
     local again = assert(mx.parse(text))
     eq(kept(again.parts[1].score), written, what .. "read again from MusicXML")
@@ -176,16 +196,19 @@ test("signs: ]a and [a go through the signs of the staff in time, and say each",
   }, "what each says")
 end)
 
-test("signs: } and { move a sign in both views, K tells of it, and a motion goes back to the note", function()
+test("signs: } and { move a sign half a space up and down", function()
   local view, clip = song()
   keys("<localleader>af3<CR>]a}}}{")
   local signs = require("notation.signs")
   local moved = signs.of(view.score_of(clip:get()).measures[1].voices[1].events[1])[1]
   eq({ moved.value, moved.away }, { "3", 2 }, "two half spaces up")
-  keys("K")
-  local text = T.hover_text()
-  eq(text:find("Sign  finger", 1, true) ~= nil, true, text)
-  keys("<Esc>]aK<Esc>l")
+end)
+
+test("signs: K tells of the sign until a motion goes back to the note", function()
+  local view = song()
+  keys("<localleader>af3<CR>]aK")
+  eq(T.hover_text():find("Sign  finger", 1, true) ~= nil, true, T.hover_text())
+  keys("<Esc>l")
   eq(view:sign_here(), nil, "a motion leaves the sign")
   keys("K")
   eq(T.hover_text():find("Sign  ", 1, true), nil, "and K is of the note")
@@ -212,6 +235,15 @@ test("signs: a sign with no row keeps its name, shows it, and x takes it away", 
   eq(cells():find("growl", 1, true) ~= nil, true, "its name is in the cells\n" .. cells())
   keys("]ax")
   eq(signs_of(view, clip), "", "x takes it away")
+end)
+
+test("signs: a technique has a cut mark where the next one leaves it no room", function()
+  local view = song()
+  keys("<localleader>pcon sord.<CR>")
+  view:set(nil, 1)
+  keys("<localleader>psul pont.<CR>")
+  local drawn = cells()
+  eq(drawn:find("con… sul pont.", 1, true) ~= nil, true, "both are read:\n" .. drawn)
 end)
 
 test("signs: a name that belongs to another popover says where it goes", function()

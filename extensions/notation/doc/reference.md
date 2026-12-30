@@ -54,8 +54,8 @@ only the bars that changed.
 
 | Kept | Where | What |
 | --- | --- | --- |
-| on each note | `note.meta.notation` | its spelling (`letter`, `alter`, and the `pitch` it was spelled for: a note given another pitch in the roll gets its spelling from the key again), `voice`, `staff` of a grand staff, `grace` (`acciaccatura`, `appoggiatura`), `strum`, `chord`, `beam`, the articulations of its chord (`art`), `orn`ament and `stem`, `lyrics` of verses after the first (the first is the note's `lyric` field, which the `utau` extension sings too), `at`: where notation wrote it, in beats of the clip (see [How written notes keep their place](#how-written-notes-keep-their-place)), `len`: how long it is written, and `sounding`: how long notation made it, when that is not the same (a staccato) |
-| with the clip | `clip.meta.notation`, in beats of the clip | `version`, how all this is laid out (1; a clip without one keeps it as before versions were written); the transcription's `settings`; `tuplets` written (or a stretch said to be plain); `marks` (dynamics, hairpins, slurs, text, tempo marks, chord symbols, playing techniques); `bars` (barlines, repeats, endings, rehearsal marks, key and clef changes, the beats' grouping); `layout` (system breaks, bars to a system); `staves`, the clefs it was written on where its notes would now choose others |
+| on each note | `note.meta.notation` | its spelling (`letter`, `alter`, and the `pitch` it was spelled for: a note given another pitch in the roll gets its spelling from the key again), `voice`, `staff` of a grand staff, `grace` (`acciaccatura`, `appoggiatura`), `strum`, `chord`, `beam`, the [signs](#signs) of its chord (`art`), `stem`, `lyrics` of verses after the first (the first is the note's `lyric` field, which the `utau` extension sings too), `at`: where notation wrote it, in beats of the clip (see [How written notes keep their place](#how-written-notes-keep-their-place)), `len`: how long it is written, and `sounding`: how long notation made it, when that is not the same (a staccato) |
+| with the clip | `clip.meta.notation`, in beats of the clip | `version`, how all this is laid out (1; a clip without one keeps it as before versions were written); the transcription's `settings`; `tuplets` written (or a stretch said to be plain); `marks` (dynamics, hairpins, slurs, the lines of a staff, text, tempo marks, chord symbols, playing techniques); `bars` (barlines, repeats, endings, rehearsal marks, key and clef changes, the beats' grouping); `layout` (system breaks, bars to a system); `staves`, the clefs it was written on where its notes would now choose others |
 | with the part | `part.meta.notation` | its clef, its tablature |
 | with the song | the tempo map, the signatures | what tempo marks and time signatures say |
 
@@ -78,10 +78,11 @@ that notation keeps:
 | a pitch, a respelling, a step of the key | the note's pitch; its spelling kept on it |
 | a chord moved, lengthened, dotted | its notes moved or made longer by the written amount, whatever their played lengths |
 | a note or chord deleted, a bar taken out | the notes gone; the notes after a bar taken out moved earlier |
-| a voice, a staff, a beam, an arpeggio sign, an ornament, a lyric | nothing in the MIDI: kept on the notes |
+| a voice, a staff, a beam, an arpeggio sign, an ornament, a bowing, a finger, a head of another shape, a lyric | nothing in the MIDI: kept on the notes |
 | a dynamic, a hairpin | the velocities of the notes it reaches (to the next dynamic), a hairpin ramps them (to its end, or to a dynamic written inside it, where it is drawn to end), `sfz` `fp` and other marks of that kind at their place |
 | an accent, a marcato | 20, 30 louder |
-| a staccato, staccatissimo, tenuto, fermata | half, a quarter of its written length, all of it |
+| a staccato, a portato, a spiccato, a staccatissimo | the note is a half, three quarters, about a third or a quarter of its written length |
+| a tenuto, a fermata | all of its written length |
 | a tempo mark, a time signature | the song's tempo map ([Tempo marks](#tempo-marks)), its signature from that bar |
 
 A mark writes the MIDI when you write the mark, and after that the MIDI is
@@ -91,8 +92,8 @@ a staccato note another length, and the mark stays as a label.
 When you remove a mark, paw puts back what the mark wrote on each note that
 is still as the mark left it, and it does not change a note that changed
 after the mark. When you remove a dynamic, its notes get the loudness of the
-dynamic before it again. A slur, text, a repeat sign or a playing technique
-writes nothing.
+dynamic before it again. A slur, an octave line, a pedal, text, a repeat
+sign or a playing technique writes nothing.
 
 | | |
 | --- | --- |
@@ -321,6 +322,7 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `]z` `[z` | the next and the previous clip of the part, as notation |
 | `Enter` | add a note of the chosen value at the cursor, or take away the one there |
 | `x` | delete the note under the cursor |
+| `]a` `[a` | go to the next, the previous sign on the staff ([Signs](#signs)). `+` `-` `}` `{` `x` and `K` are for the sign then, until you move |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | sharpen, flatten it (a semitone, spelled with a sharp or a flat); a count first is how many |
 | `Alt-k` `Alt-j` | move it up, down a step of the key |
 | `}` `{` | move it up, down an octave |
@@ -526,7 +528,7 @@ move and get longer by the written amount, whatever their played lengths:
 | `gs` | arpeggio sign up, down, none; on a selection, the chords one chord (a strum) |
 | `gG` | the chord a grace note of the next (its time goes to the chord before), or the chord's grace notes become notes again |
 | `gb` | break the beam before the chord, or join it |
-| `g'` `g>` `g_` `g^` | staccato, accent, tenuto, marcato on the chord (or a selection), and played so |
+| `g'` `g>` `g_` `g^` | staccato, accent, tenuto, marcato on the chord (or a selection), and played so. Again, the sign goes. The other signs are in the popover `\a` ([Signs](#signs)) |
 | `g(` | on a selection: a slur, the notes played legato (it is the slur operator: `g(ip`) |
 | `Alt-l` `Alt-h` | on a selection: each chord longer, shorter by the chosen value |
 | `gR` `zS` | the raw view; several parts |
@@ -541,7 +543,7 @@ in front, as in Vim. `:'<,'>` is the last selection (what
 `:` types from visual mode), `:5,8` is bars 5 to 8, and `:5` is bar 5.
 Examples are `:5,8notation.transpose 2`, `:'<,'>notation.slur`,
 `:9notation.dyn p`, `:1,4notation.repeat` (both signs around bars 1 to 4)
-and `:5,8notation.quantize`. The following commands take a range: `art`, `dyn`,
+and `:5,8notation.quantize`. The following commands take a range: `sign`, `line`, `dyn`,
 `cresc`, `dim`, `slur`, `text`, `repeat`, `quantize`, `apply-marks`,
 `retranscribe` and `transpose`. The commands that the popovers run take
 one too: `tempo`, `meter`, `key`, `clef`, `bar`, `rehearsal`, `chord`,
@@ -557,8 +559,12 @@ repeat and an ending, because there is no bar for them yet.
 | --- | --- |
 | `:notation.open` | show the clip under the cursor as notation (as `:notation`) |
 | `:notation.value eighth` | the value of the notes that you enter (`g2` … `g7`) |
-| `:notation.art accent` | staccato, accent, tenuto or marcato on the chord or the range |
-| `:notation.orn tr` | an ornament: `tr`, `mordent`, `prall`, `turn`, `fermata`, `trem`, `off` |
+| `:notation.sign up` | a sign on the chord or the range ([Signs](#signs)): `accent`, `up`, `f3`, `breath`, `fall`. `count=4` at the end is for the next four chords, and `off` takes the signs away |
+| `:notation.line 8va` | a line of the staff over the range, or to the end of the bar: `8va`, `ped`, `gliss`, `tr~`. `count=4` goes over the next four chords, and `off` takes the lines away |
+| `:notation.sign-change 1` | the next sign of its kind in place of the sign under the cursor, or a number one higher (`+`); `-1` the one before (`-`) |
+| `:notation.sign-move 1` | the sign under the cursor half a space up (`}`); `-1` down (`{`) |
+| `:notation.sign-delete` | take the sign under the cursor away (`x`) |
+| `:notation.orn tr` | an ornament or a pause: `tr`, `mordent`, `prall`, `turn`, `trem`, `fermata`, `breath`, `off` |
 | `:notation.tech pizz.` | a playing technique, written: `pizz.`, `arco`, `con sord.`, `off` |
 | `:notation.bar :\|` | a barline at the cursor or the range's end: `\|\|`, `\|.`, `\|:`, `:\|`, `:\|:`; endings `1.` `2.` over the range; `off` |
 | `:notation.meter 6/8` | the time signature from the cursor's bar, the music written again in its bars (`3+3+2/8`, `C`) |
@@ -570,7 +576,7 @@ repeat and an ending, because there is no bar for them yet.
 | `:notation.tuplet 3` | the beat or the range as a tuplet (`5:4`); on a tuplet, `off` gives plain values; in insert mode, enter in it (`off` plain) |
 | `:staff.bars-per-system 4` | in the part shown, that many bars to every system; without a number, as they fit |
 
-`:notation.dyn mf` puts a dynamic at the cursor (`ppp` to `fff`, `off`), and
+`:notation.dyn mf` puts a dynamic at the cursor (`pppppp` to `ffffff`, `off`), and
 it sets the velocities of the notes from there to the next dynamic to its
 loudness. `:notation.cresc` and `:notation.dim` put a hairpin over the
 selection or range, or to the end of the bar, and the hairpin ramps the
@@ -602,6 +608,55 @@ accent color. `Enter` writes it, and `Esc` leaves nothing.
 
 A second run has no effect (an accent does not add twice). When you remove
 a mark after that, the note gets back what it had before.
+
+## Signs
+
+<!-- tags: notation-signs -->
+
+A sign is a row of one table, which gives its words, its form in cells and
+on the page, its MusicXML and LilyPond, and what it plays. You type a sign by
+its word in the popover for its place: `\a` for a sign on a chord, `\L` for a
+line over notes, `\d` for a dynamic and `\p` for a playing technique. `Tab`
+lists the words with their meaning, and a few letters are enough to find one.
+
+| Signs | Popover | Words |
+| --- | --- | --- |
+| articulations | `\a` | `staccato`, `spiccato`, `portato`, `staccatissimo`, `tenuto`, `soft accent`, `accent`, `marcato`, `stress`, `unstress` |
+| ornaments | `\a`, `\o` | `tr`, `mordent`, `prall`, `turn`, `inverted turn`, `vertical turn`, `haydn`, `trem` with its strokes (`trem2`) |
+| pauses | `\a`, `\o` | `fermata` (also `short`, `long`, `very short`, `very long` after it), `breath`, `caesura` |
+| strings | `\a` | `down`, `up` (a bow), `harm`, `open`, `thumb`, `snap`, `stopped`, `finger` and its number (`f3`, or `f135` for a chord), `string` and its number |
+| wind | `\a` | `double tongue`, `triple tongue`, `fall`, `doit`, `scoop`, `plop` |
+| arpeggios | `\a` | `arp`, `arp up`, `arp down`, `arp bracket` |
+| heads | `\a` | `x`, `diamond`, `slash`, `triangle`, `circle x` |
+| lines | `\L` | `8va`, `8vb`, `15ma`, `15mb`, `ped`, `ped line`, `ped bracket`, `tr~`, `gliss`, `slide` |
+| dynamics | `\d` | `pppppp` to `ffffff`, `sf`, `sfz`, `sffz`, `fz`, `rf`, `rfz`, `fp`, `pf`, `sfp`, `niente` |
+
+A sign replaces the other sign of its kind on the chord, for example an up bow
+replaces a down bow. To take a sign away, go to it and press `x`, or type `off`
+in its popover.
+
+`]a` and `[a` go to the next and the previous sign on the staff of the cursor,
+and a count goes further. The message names the sign, and the sign has the
+color of the cursor. The keys are then for the sign:
+
+| Keys | |
+| --- | --- |
+| `+` `-` | the next, the previous sign of its kind (a staccato, a spiccato, a portato), or a number one higher, one lower |
+| `}` `{` | half a space of the staff up, down from its usual place |
+| `x` | take it away |
+| `K` | what it is, what it plays and how to change it |
+| `.` | do the last change of a sign again, on the sign under the cursor |
+
+A motion returns to the notes.
+
+Under an octave line, the notes are drawn an octave away and sound where they
+sounded. The cursor, a click and the letters of insert mode go by the staff as
+it is drawn.
+
+An extension adds a sign with `require("notation.signs").put(name, row)`, and
+the sign is in the popover, in the cells, on the page and in the files. When
+the extension is gone, a score that has the sign keeps it and shows its name in
+the color of an error.
 
 ## Popovers
 
@@ -642,7 +697,9 @@ last popover again, with what you typed in it.
 | `\i` | intervals | `3`, `-6`, `8`, `m3`, `M6`, `P5` | a note that far above the top (below the lowest) note of each chord of the selection, in the key |
 | `\3` | tuplets | `3`, `5`, `5:4`, `7:8`, `off` | the beat at the cursor (or the selection) as that tuplet; on a tuplet, `off` gives plain values again; in insert mode, the notes entered next |
 | `\v` | voice | `1` to `4` | the voice of the notes that you enter; with a selection, its chords moved into it |
-| `\o` | ornaments | `tr`, `mordent`, `prall`, `turn`, `fermata`, `trem`, `off` | on the chord, or each chord of the selection; a fermata holds its note's whole value, and it is drawn over the last note when the chord is tied |
+| `\a` | signs | `up`, `harm`, `f3`, `breath`, `fall`, `x`, `arp up`, `off`, and each other [sign](#signs) of a chord | on the chord, or on each chord of the selection |
+| `\L` | lines | `8va`, `8vb`, `15ma`, `15mb`, `ped`, `ped line`, `gliss`, `slide`, `tr~`, `slur`, `<`, `>`, `off` | a line of the staff over the selection, or to the end of the bar; `gliss`, `slide` and `slur` go to the next chord |
+| `\o` | ornaments | `tr`, `mordent`, `prall`, `turn`, `fermata`, `trem`, `breath`, `off` | the ornaments and the pauses of `\a`; a fermata holds its note's whole value, and it is drawn over the last note when the chord is tied |
 | `\p` | playing techniques | `pizz.`, `arco`, `con sord.`, `sul pont.` | text at the cursor (written only) |
 | `\.` | the last popover again | | with what was typed in it |
 
@@ -980,8 +1037,8 @@ In the window, the toolbar has the following controls:
 - the value (whole to 32nd), the dot, rests, and the accidental of the
   notes that you enter (flat, natural, sharp, or none for the accidental of
   the key)
-- marks on the chord under the cursor (staccato, accent, tenuto, slur,
-  triplet, second voice)
+- marks on the chord under the cursor (staccato, accent, tenuto, marcato,
+  slur, triplet, second voice)
 - marks at the cursor (p, mf, f, crescendo, diminuendo)
 - the zoom.
 
@@ -1180,7 +1237,10 @@ paw reads the following items into the score:
   slurs, text and playing techniques
 - chord symbols (the `text` of `<kind>`, else its kind and degrees, the
   bass, N.C.)
-- articulations, fermatas, ornaments and arpeggios
+- articulations, fermatas, breaths, ornaments and arpeggios
+- bowings, fingers, strings, harmonics, mutes and tonguing, the four
+  slides of a brass player (`fall`, `doit`, `scoop`, `plop`), and heads that are a cross, a diamond, a slash or a triangle
+- octave lines, pedals, glissandi, slides and the line of a trill
 - lyrics in verses, with their hyphens (each note that a syllable holds gets
   a `-`, up to the next syllable, the end of its line or a rest, and
   `_` joins two words on one note)
@@ -1196,7 +1256,7 @@ transposition, so `\Pp` shows it as it is written. The name and the short
 name of the part come from the file.
 
 paw counts what it leaves out or changes, and the message names each kind:
-`opened song.mxl: 412 notes on 3 parts; left out: 12 <fingering>, 2 <pedal>`.
+`opened song.mxl: 412 notes on 3 parts; left out: 12 <segno>, 2 <harp-pedals>`.
 An element that notation doesn't know has its name in the file between
 angle brackets. The message also names what paw writes in another way, for
 example `1 nested tuplet (written as one)`. It says nothing about the look
@@ -1241,8 +1301,8 @@ LilyPond has the staves,
 voices, `\partial`, `\tuplet`, grace notes, `\key`, `\clef`, `\time` and
 barlines. It also has `\repeat` endings as volta brackets, `\mark`,
 `\tempo`, dynamics and hairpins, and slurs, and it has text and chord symbols
-as markup, articulations, ornaments, and `\noBeam` for a beam broken by
-hand. The lyrics are under their voice (`--`, `__`).
+as markup, the signs of a chord, octave lines and pedals, and `\noBeam`
+for a beam broken by hand. The lyrics are under their voice (`--`, `__`).
 
 `:notation.export lead.ly part` writes every MIDI clip of the part on one
 timeline, as the views draw them. Without a path, the file has the name of
@@ -1471,7 +1531,7 @@ the line breaker alone.
 
 `layout.score.events` are the written chords (`start`, `length`, `staff`,
 `voice`, `notes` with the `index` and `offset` of each played note,
-`grace`, `arpeggio`, `staccato`). `layout.measures[i].staves[s]` lists what
+`grace`, `arpeggio`, `detached`, and its signs in `art`). `layout.measures[i].staves[s]` lists what
 is drawn on each staff: notes and rests with their start, value (`base`,
 `dots`), `tuplet`, `voice`, ties, accidentals, stems and beams.
 
@@ -1504,8 +1564,7 @@ The following items are not done yet, starting with the score and the parts:
 - D.C., D.S., segno and coda
 - endings and repeats that play (they are only written), and trills and
   other ornaments that play (they are only written)
-- percussion clefs, noteheads of other shapes, slashes and repeat signs of
-  a bar
+- percussion clefs, and repeat signs of a bar
 - what MusicXML and LilyPond leave out (see
   [Limits](../../../docs/reference/limits.md))
 - room of its own for a mark in the terminal when the panel is low

@@ -599,6 +599,11 @@ end
 
 local NONE: {Shown} = {}
 
+--- Whether an event of a layout draws a sign, which most do not.
+function S.drawn(ev: Event): boolean
+  return ev.art ~= nil or ev.late ~= nil or ev.detached == true or ev.arpeggio ~= nil
+end
+
 --- The signs that an event of a layout draws, the nearest to the staff first: a sign
 --- that waits for the last of tied notes is on that one (`ev.late`).
 function S.shown(ev: Event): {Shown}
@@ -796,6 +801,9 @@ end
 
 --- A form of a row with its value in it.
 function S.filled(form: string, value: string): string
+  if not value then
+    return form
+  end
   return (form:gsub("{}", function(): string return value or "" end))
 end
 

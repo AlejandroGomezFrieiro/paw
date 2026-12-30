@@ -179,6 +179,7 @@ tesseract
 svg
 Steinberg
 (?i)staccatissimo
+(?i)portato
 sord
 Sixel
 (?i)sidechains?

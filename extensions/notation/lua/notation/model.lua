@@ -1161,9 +1161,10 @@ function M.space(layout, o)
           end
           if ev.arpeggio then acc[key] = true end
           if ev.grace then graces[key] = math.max(graces[key] or 0, #ev.grace) end
-          if o.signs and ev.notes then
+          if o.signs and ev.notes and signs.drawn(ev) then
             local l, r = o.signs(ev)
-            left[key], right[key] = math.max(left[key] or 0, l), math.max(right[key] or 0, r)
+            if l > 0 then left[key] = math.max(left[key] or 0, l) end
+            if r > 0 then right[key] = math.max(right[key] or 0, r) end
           end
         end
       end
