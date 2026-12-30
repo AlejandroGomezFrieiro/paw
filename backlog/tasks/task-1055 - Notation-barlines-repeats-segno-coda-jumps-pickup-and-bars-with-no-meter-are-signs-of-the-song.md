@@ -1,0 +1,45 @@
+---
+id: TASK-1055
+title: >-
+  Notation: barlines, repeats, segno, coda, jumps, pickup and bars with no meter
+  are signs of the song
+status: To Do
+assignee: []
+created_date: '2026-12-30T15:10:00Z'
+labels:
+  - agent:builder
+  - extensions
+milestone: m-29
+dependencies:
+  - TASK-1053
+documentation:
+  - backlog/docs/designs/professional-notation.md
+priority: high
+ordinal: 1327000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Bundle 3 of the design of professional notation. ADR 0286. Bars go in and out on all staves with :bar.insert and :bar.delete. A command does all of its work or none.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Barlines and repeats are the same in each part and in MusicXML.
+- [ ] #2 Segno, coda, D.S., D.C. and fine are typed in `\b`.
+- [ ] #3 `:bar.insert` and `:bar.delete` act on all staves in one undo step.
+- [ ] #4 Pickup and free bars number right.
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 Each acceptance criterion is met, and the notes give its evidence
+- [ ] #2 Tests: each change of behavior has a test (real keys for a UX change); tests are sealed and do not depend on time; prune-tests is applied
+- [ ] #3 Checks pass: clippy 0 warnings, tlcheck, luacheck, fmtcheck, testlint, layers, apidoc check, Vale 0 alerts on changed Markdown
+- [ ] #4 Docs: each page the change made untrue is fixed; the notes give the stale-docs search; generated files are generated, not edited
+- [ ] #5 Architecture: a contract change is in the architecture documentation; a design change has a proposed ADR
+- [ ] #6 Report: it starts with Changes for the orchestrator (file, place, exact edit), then commits, evidence, tests to run after the build, before and after screens for a UX change, owner questions
+- [ ] #7 Hygiene: no ticket ids or backlog paths in tracked files; commit trailer; no process left running; paw-gui not touched
+- [ ] #8 Orchestrator: merged on main; affected tests and the full suite pass; the changes for the orchestrator are applied
+<!-- DOD:END -->
