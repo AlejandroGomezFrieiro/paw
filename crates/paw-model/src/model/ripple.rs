@@ -6,7 +6,8 @@
 
 use paw_types::{SigPoint, TempoMap, TempoPoint, tempo::EPS};
 
-use super::{Lane, Markings, Nest, NestMeter, NestTempo, Project};
+use super::rearrange::{end_at_cut, held_value};
+use super::{Lane, Markings, Nest, NestMeter, NestTempo, Project, TempoChange};
 
 /// A stretch of time that goes or comes. Each thing at or after `from`
 /// moves by `by` beats. When `by` is below 0, the time from `from + by` to
@@ -77,6 +78,20 @@ impl Ripple {
         });
     }
 
+    /// Move the tempo changes, in place. A ramp that the edge of the cut
+    /// goes through ends there, and goes on after the cut with the tempo
+    /// that it had there. In time that comes inside a ramp, the tempo holds.
+    fn move_tempo(self, points: &mut Vec<TempoChange>) {
+        let after = held_value(points, None, self.from);
+        let then = after.filter(|_| self.by < 0.0);
+        let end = end_at_cut(points, self.cut_start(), then.as_ref());
+        let is_new = !points.iter().any(|p| (p.beat - self.from).abs() < EPS);
+        let start = after.filter(|tempo| is_new && tempo.ramp).map(|tempo| TempoChange { beat: self.from, bpm: tempo.bpm, ramp: true });
+        points.extend(end.into_iter().chain(start));
+        points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+        self.move_held(points, |point| &mut point.beat);
+    }
+
     /// Whether the ripple changes anything at all.
     pub fn is_empty(self) -> bool {
         self.by.abs() < EPS
@@ -136,13 +151,14 @@ impl Project {
     /// their beats: the time of each one after the cut moves with the
     /// tempo under it.
     pub fn ripple_tempo(&mut self, ripple: Ripple) {
-        let mut tempos: Vec<TempoPoint> = self.tempo_points();
+        let mut tempos: Vec<TempoChange> = self.tempo_points().iter().map(|p| TempoChange { beat: p.beat, bpm: p.bpm, ramp: p.ramp }).collect();
         let mut sigs: Vec<SigPoint> = self.sig_points();
-        ripple.move_held(&mut tempos, |point| &mut point.beat);
+        ripple.move_tempo(&mut tempos);
         ripple.move_held(&mut sigs, |point| &mut point.beat);
         if tempos.is_empty() || sigs.is_empty() {
             return;
         }
+        let tempos: Vec<TempoPoint> = tempos.iter().map(|c| TempoPoint { beat: c.beat, bpm: c.bpm, ramp: c.ramp }).collect();
         self.set_tempo_map(TempoMap::new(&tempos, &sigs));
     }
 }
@@ -153,7 +169,7 @@ impl Nest {
     pub fn ripple(&mut self, ripple: Ripple) {
         self.markings.ripple(ripple, None);
         if let NestTempo::Own { points } = &mut self.tempo {
-            ripple.move_held(points, |point| &mut point.beat);
+            ripple.move_tempo(points);
         }
         if let NestMeter::Own { changes } = &mut self.meter {
             ripple.move_held(changes, |change| &mut change.beat);

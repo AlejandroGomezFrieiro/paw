@@ -102,7 +102,7 @@ fn read(session: &Session) -> (Vec<(u8, f64)>, usize) {
 
 fn rearrange(session: &mut Session, plan: &Plan) {
     let timeline = Timeline { nest: None, time: WindowTime::default() };
-    session.rearrange(plan, Carry::Parts, timeline).expect("the rearrange").expect("no refusal");
+    session.rearrange(plan, &Carry::Parts(None), timeline).expect("the rearrange").expect("no refusal");
 }
 
 /// The notes that `places` gives: for each pitch, each new beat of its

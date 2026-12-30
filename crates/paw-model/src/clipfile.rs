@@ -28,15 +28,12 @@ use anyhow::{Result, bail};
 use paw_types::{EventKind, ump::{self, scale_down, scale_up}};
 use serde_json::{Map, Value, json};
 
+pub use paw_types::tempo::TPQ;
+
 use crate::model::{Control, ControlKind, Note, NoteAttr, Velocity, check_clip_beat};
 
 /// The magic bytes a clip file starts with.
 pub(crate) const MAGIC: &[u8; 8] = b"SMF2CLIP";
-
-/// Ticks to a beat in the files paw writes: 2^12 * 3 * 5, so that sixteenths
-/// down to 1/4096 of a beat, triplets and quintuplets fall on a tick. At
-/// 120 BPM a tick is 8 microseconds, less than a sample at 48 kHz.
-pub const TPQ: u32 = 61440;
 
 /// A clip as a file holds it. Lua gives it to `paw.api.midi2_write`
 /// without `skipped`.

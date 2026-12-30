@@ -124,7 +124,7 @@ matches exactly first, then without regard to case, and then by its start (`chor
   and becomes shorter to fit in it, as with the built-in operators.
 - A clip that moves keeps its id and its `meta`. When a clip is cut at an
   edge, the pieces that move do not keep its `meta`, as with the built-in
-  operators.
+  operators, and the message counts these clips.
 - Automation lanes (volume, pan and device parameters, on every part and
   the master part) move with their sections. Each piece of the song takes
   the values of the lane at its edges as points, so a moved section sounds

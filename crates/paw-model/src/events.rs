@@ -714,6 +714,9 @@ pub struct Rearranged {
     pub to: f64,
     /// @type {types.RearrangePiece}
     pub pieces: Vec<Piece>,
+    /// The parts that moved, when it is not each part of the timeline.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Vec<Id>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nest: Option<u64>,
 }

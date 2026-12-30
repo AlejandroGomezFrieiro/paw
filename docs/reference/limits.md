@@ -90,7 +90,8 @@ The limits page lists what paw does not do, and the known limits of what it does
   - A location list stays with the number of its window after the window closes.
   - The status bar of the graphical window does not count the entries.
 - Ex (`:5,8d`, `:%s`, `:g`):
-  - `:m!` moves the clips and the automation of the parts in the range, but not the marks or the tempo changes, also with `paw.opt.ripple = "all"`.
+  - `:m` and `:co` without `!` do not take the automation of the bars with them.
+  - A clip that `:d!`, `:co!` or `:m!` cuts keeps the data of extensions, such as the marks of a score, on its first piece only.
   - A ripple in a subproject moves its marks and its own tempo and meter. A mark of a subproject that holds a time in seconds keeps its time.
   - `:m`, `:co` and `:>` move notes as the piano roll does.
   - Notation does not keep the name of a note typed in a replacement (`:s/c4/db4/`). It spells the note by the key.
@@ -546,7 +547,7 @@ The limits page lists what paw does not do, and the known limits of what it does
 ## Notation and articulations
 
 - Notation:
-  - A tempo mark writes a point of the song's tempo map when it is written, and after that nothing keeps the two together, so if you move the clip or the mark, the point stays where it was. No option makes the score own the song's tempo.
+  - A tempo mark writes the tempo of the song when you edit the tempo marks in the score. If you move its clip in the arrange view, the tempo stays where it was until the next edit of a tempo mark, which moves it. If you delete its clip, the tempo stays in the song, and `:tempo` changes it. A tempo that you change with `:tempo` does not change the text of a mark.
   - Repeats and endings are written, not unfolded.
   - Trills, mordents, turns and tremolos are written, not played. A fermata
     holds the whole value of its note, but it does not stop the time.

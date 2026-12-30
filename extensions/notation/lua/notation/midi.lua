@@ -22,7 +22,9 @@
 --     settings, tuplets      how it is transcribed; tuplets said (or `plain`)
 --     staves                 the clefs notation wrote on, where the notes would choose others
 --     marks                  { id, kind, at, to?, staff?, value, ... }: dynamics, hairpins,
---                            slurs, text, tempo marks, chord symbols, techniques
+--                            slurs, text, tempo marks, chord symbols, techniques.
+--                            `wrote` on a tempo mark: the changes of the tempo that
+--                            it wrote (`tempo.tl`)
 --     bars                   { at, barline?, repeat_start?, volta?, rehearsal?, key?, clef?, groups? }
 --     layout                 { breaks = { { at, kind } }, per_system }
 --

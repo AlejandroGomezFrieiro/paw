@@ -6,6 +6,7 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::model::LaneBase;
+use crate::model::ripple::Ripple;
 
 const METERS: [(u32, u32); 4] = [(4, 4), (3, 4), (6, 8), (5, 4)];
 const KEYS: [&str; 3] = ["C major", "A minor", "E minor"];
@@ -138,6 +139,52 @@ proptest! {
         }
 
         prop_assert_eq!(facts(&project, &lane, end), before);
+    }
+}
+
+/// Changes of the tempo on a grid of a beat, one for each beat, with ramps.
+fn tempos() -> impl Strategy<Value = Vec<TempoPoint>> {
+    prop::collection::btree_map(0u32..32, (60u32..180, any::<bool>()), 1..8)
+        .prop_map(|points| points.into_iter().map(|(beat, (bpm, ramp))| TempoPoint { beat: f64::from(beat), bpm: f64::from(bpm), ramp }).collect())
+}
+
+proptest! {
+    #![proptest_config(paw_test_support::proptest_config())]
+
+    #[test]
+    fn each_beat_keeps_its_tempo_when_a_cut_goes_through_a_ramp(points in tempos(), mut edges in vec(1u32..32, 3)) {
+        edges.sort_unstable();
+        edges.dedup();
+        prop_assume!(edges.len() == 3);
+        let [a, b, c] = [f64::from(edges[0]), f64::from(edges[1]), f64::from(edges[2])];
+        let first = (0.0, a, 0.0);
+        let rearranged = [
+            ("move", Plan::new(a, c, vec![Piece { from: b, to: c }, Piece { from: a, to: b }]), vec![first, (b, c, a), (a, b, a + c - b), (c, 40.0, c)]),
+            ("copy", Plan::new(a, a, vec![Piece { from: b, to: c }]), vec![first, (b, c, a), (a, 40.0, a + c - b)]),
+            ("delete", Plan::new(a, b, vec![]), vec![first, (b, 40.0, a)]),
+        ];
+        let rippled = [("ripple a delete", Ripple { from: b, by: a - b }, a), ("ripple time in", Ripple { from: b, by: 4.0 }, b + 4.0)];
+        let mut song = Project::default();
+        song.set_tempo_map(TempoMap::new(&points, &[]));
+        let mut rows = Vec::new();
+        for (name, plan, spans) in rearranged {
+            let mut p = song.clone();
+            p.rearrange_time(&plan.unwrap()).expect("no region");
+            rows.push((name, p, spans));
+        }
+        for (name, ripple, at) in rippled {
+            let mut p = song.clone();
+            p.ripple_tempo(ripple);
+            rows.push((name, p, vec![(0.0, b.min(at), 0.0), (b, 40.0, at)]));
+        }
+        for (name, p, spans) in rows {
+            for (from, to, at) in spans {
+                for beat in (0..).map(|i| from + f64::from(i) * 0.5 + 0.25).take_while(|&beat| beat < to) {
+                    let (old, new) = (song.tempo_map().tempo(beat), p.tempo_map().tempo(beat - from + at));
+                    prop_assert!((old - new).abs() < 0.01, "{name}: beat {beat} had {old} and has {new}: {:?}", p.tempo_points());
+                }
+            }
+        }
     }
 }
 

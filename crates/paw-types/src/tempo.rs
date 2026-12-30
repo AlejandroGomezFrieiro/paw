@@ -26,6 +26,11 @@ use serde::{Deserialize, Serialize};
 pub const MIN_BPM: f64 = 1.0;
 pub const MAX_BPM: f64 = 999.0;
 
+/// Ticks to a beat in the files paw writes: 2^12 * 3 * 5, so that sixteenths
+/// down to 1/4096 of a beat, triplets and quintuplets fall on a tick. At
+/// 120 BPM a tick is 8 microseconds, less than a sample at 48 kHz.
+pub const TPQ: u32 = 61440;
+
 /// How close two beats must be to count as the same place: well under a
 /// tick, well over the rounding of a long song in `f64`.
 pub const EPS: f64 = 1e-9;

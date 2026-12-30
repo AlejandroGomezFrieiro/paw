@@ -475,6 +475,8 @@ local record kernel
       from: number
       to: number
       pieces: {types.RearrangePiece}
+      --- The parts that moved, when it is not each part of the timeline.
+      parts: {integer}
       nest: integer
    end
 
