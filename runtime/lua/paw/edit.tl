@@ -424,6 +424,7 @@ function A.quantize(region: Region, only?: {integer: boolean})
       end
       api.clip_set(c.id, {start = timegrid.beat(start), length = timegrid.beat(finish - start)})
       if c.kind == "midi" then
+        written.settle(c.id)
         local snap: transform.QuantizeOptions = {time_grid = note_lines, offset = timegrid.beat(start)}
         local notes = api.clip_notes(c.id)
         api.clip_set_notes(c.id, written.played(notes, transform.quantize(notes, snap)))
@@ -720,6 +721,14 @@ function R.first(target: Target, region: Region, only?: Only): number
     end
   end
   return first
+end
+
+--- Have the written places of the notes of a target known, before a command
+--- that moves them or changes their lengths (`paw.written.settle`).
+function R.settle(target: Target)
+  for _, portion in ipairs(portions_of(target)) do
+    written.settle(portion.clip.id)
+  end
 end
 
 --- Change the notes of a region with `fn(note, offset)`, each note's start

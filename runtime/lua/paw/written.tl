@@ -1,208 +1,240 @@
 --- The written time of a note, beside the time that it plays at. An
 --- extension that writes notes on a page (notation) keeps both in one key of
---- `note.meta`, and declares the names of the fields here. The core then says
---- what a command did with a note. It does not know the extension:
+--- `note.meta`, and says in `written` of that key which fields hold them
+--- (`paw.meta.define`, or `meta` in the manifest, so that they are known
+--- before the extension loads). A command says what it did with a note, and
+--- the kernel keeps the fields. The core does not know the extension:
 ---
----   written.define("notation", { at = "at", from = "from", ... })
----   change.meta = written.plays(note, start, length)  -- a nudge, a groove
----   change.meta = written.goes(note, by, start)       -- a step of the grid
----   change.meta = written.ends(note, finish, length)  -- an end on a line
+---   written.settle(clip)                                -- first, when notes go
+---   change.meta = written.plays(note, start, length)    -- a nudge, a groove
+---   change.meta = written.goes(note, by, start)         -- a step of the grid
+---   change.meta = written.ends(note, longer, length)    -- an end on a line
+---   note.meta = written.put(note, start)                -- a paste
+---   change.meta = written.varies(note, velocity)        -- a little louder
+---   notes = written.played(before, after)               -- a list that plays anew
+---   notes = written.moved(before, change)               -- a list that is another music
 ---
 --- Each function gives the new `meta` of the note, or its `meta` as it is
---- when no declared key holds a written place. A change of a note that says
---- nothing here (a script, a paste) leaves the fields alone, and the
---- extension finds what happened from the times.
+--- when it holds no written time.
 ---
---- The written place of a note is its start less `from - at - by`: how late
---- it plays. The notes of a clip that is cut, joined or moved keep it so.
+--- A change that says nothing here (a script, `:note.set`) leaves the fields
+--- alone, and what it meant is not known. The core does not guess. Before a
+--- command counts from the written places of a clip, `settle` asks the
+--- extension to say where the notes stand, with the event `notes.unsettled`.
+--- A key that no extension settles stays as it is.
+local api = require("paw.api")
 local type types = require("paw.types")
-local type util_types = require("paw.util")
-local registry = require("paw.registry")
-local util = require("paw.util")
-
-local type Data = util_types.Data
-local type Value = {string: Data}
-
---- The names of the fields of one key of `note.meta`, each in beats.
-local record Fields
-  --- Where the note was written, in beats of the clip of that time.
-  at: string
-  --- How far it was moved on the page since then.
-  by: string
-  --- The start that plays at that place. Not there when it is `at`.
-  from: string
-  --- How long the note is written.
-  length: string
-  --- How long the extension made it (a staccato), when not as written.
-  sounding: string
-  --- How long the note plays at that length, when it is another.
-  held: string
-end
+local events = require("paw.events")
 
 local record M
-  type Fields = Fields
-
-  --- The keys of `note.meta` that hold a written place, by key.
-  keys: registry.Registry<Fields>
-end
-
-M.keys = registry.new("written", "written places of notes")
-
---- A nudge stays a nudge up to this many beats, or half of the written
---- length: a note played farther away was moved.
-local FAR = 1
-
---- Declare that `note.meta[key]` keeps the written time of a note.
-function M.define(key: string, fields: Fields)
-  M.keys:put(key, fields)
-end
-
-local function number_of(value: Value, name: string): number
-  return tonumber(value[name] as number)
-end
-
---- The value of `key` in the `meta` of a note that holds a written place, or
---- nil.
-local function value_at(meta: types.Meta, key: string, f: Fields): Value
-  local value = meta and (meta as Value)[key]
-  if type(value) ~= "table" or not number_of(value as Value, f.at) then
-    return nil
+  --- What `moved` calls: the notes to change, and whether they are the
+  --- written ones.
+  type Change = function(notes: {types.Note}, page: boolean): {types.Note}
+  --- The clip of `notes.unsettled`.
+  record Unsettled
+    clip: integer
   end
-  return value as Value
+  --- The event `notes.unsettled`: a command must know where the notes of a
+  --- clip are written, and something changed their time and said nothing. The
+  --- extension that wrote them settles them.
+  unsettled: events.Event<Unsettled>
 end
+M.unsettled = events.event("notes.unsettled")
 
---- The written place now, in beats of the clip of the note.
-local function place_of(note: types.Note, value: Value, f: Fields): number
-  local at = number_of(value, f.at)
-  return note.start - ((number_of(value, f.from) or at) - at - (number_of(value, f.by) or 0))
-end
+local EPS = 1e-9
 
-local type Change = function(value: Value, f: Fields)
-
---- The `meta` of `note` with `change` made in a copy of each declared value.
-local function changed(note: types.Note, change: Change): types.Meta
+--- What a note keeps of its written time, or nil.
+local function time_of(note: types.Note): types.WrittenTime
   local meta = note.meta
-  if not meta then
-    return nil
-  end
-  for key, f in pairs(M.keys:entries()) do
-    local value = value_at(meta, key, f)
-    if value then
-      local copy = util.merge(value, {}) as Value
-      change(copy, f)
-      meta = util.merge(meta as Value, {[key] = copy as Data}) as types.Meta
-    end
-  end
-  return meta
+  return meta and next(meta) ~= nil and api.note_written(meta, note.start) or nil
 end
 
---- Keep that the note starts `shift` beats later than before.
-local function follow(value: Value, f: Fields, shift: number)
-  if shift ~= 0 then
-    value[f.from] = (number_of(value, f.from) or number_of(value, f.at)) + shift
-  end
+--- The `meta` of `note` after a change of its time.
+local function retimed(note: types.Note, change: types.WrittenChange): types.Meta
+  local meta = note.meta
+  return meta and next(meta) ~= nil and api.note_retime(meta, note.start, note.length, change) or meta
 end
 
---- Keep that the written place goes `by` beats on.
-local function move(value: Value, f: Fields, by: number)
-  local all = (number_of(value, f.by) or 0) + by
-  value[f.by] = math.abs(all) > 1e-9 and all or nil
+--- Have the written places of the notes of a clip known: when something
+--- moved a note and said nothing, the extension that wrote them says where
+--- they stand now. Gives true when the notes of the clip changed.
+function M.settle(clip: integer): boolean
+  if not api.clip_unsettled(clip) then
+    return false
+  end
+  events.emit(M.unsettled, {clip = clip})
+  return true
 end
 
 --- The written place of a note in the beats of its clip, or its start when
 --- it has none.
 function M.place(note: types.Note): number
-  for key, f in pairs(M.keys:entries()) do
-    local value = value_at(note.meta, key, f)
-    if value then
-      return place_of(note, value, f)
-    end
-  end
-  return note.start
-end
-
---- The note plays at `start` for `length` beats from now on, and its written
---- time stays. A note that then plays more than a beat away, and more than
---- half of its written length, goes on by half beats.
-function M.plays(note: types.Note, start: number, length?: number): types.Meta
-  return changed(
-    note,
-    function(value: Value, f: Fields)
-      local place = place_of(note, value, f)
-      follow(value, f, start - note.start)
-      local len = number_of(value, f.length)
-      local late = start - place
-      if math.abs(late) >= math.max(FAR, (len or 0) / 2) then
-        move(value, f, math.floor(late * 2 + 0.5) / 2)
-      end
-      if len and length and length ~= note.length then
-        local held = number_of(value, f.held) or number_of(value, f.sounding) or len
-        value[f.held] = held * length / note.length
-      end
-    end
-  )
-end
-
---- The note was moved: its written place goes `by` beats on, and it plays at
---- `start` from now on.
-function M.goes(note: types.Note, by: number, start: number): types.Meta
-  return changed(note, function(value: Value, f: Fields) follow(value, f, start - note.start); move(value, f, by) end)
-end
-
---- The note was made longer or shorter: it is written up to `finish`, in
---- beats of its clip, and plays for `length` beats from now on. A note that
---- the extension made shorter than it is written keeps its fields.
-function M.ends(note: types.Note, finish: number, length: number): types.Meta
-  return changed(
-    note,
-    function(value: Value, f: Fields)
-      local len = finish - place_of(note, value, f)
-      if number_of(value, f.length) and not number_of(value, f.sounding) and len > 0 then
-        value[f.length] = len
-        value[f.held] = math.abs(length - len) > 1e-9 and length or nil
-      end
-    end
-  )
+  local time = time_of(note)
+  return time and time.place or note.start
 end
 
 --- Where a note is written up to, in the beats of its clip, or the end that
 --- plays when it keeps no written length.
 function M.finish(note: types.Note): number
-  for key, f in pairs(M.keys:entries()) do
-    local value = value_at(note.meta, key, f)
-    if value and number_of(value, f.length) then
-      return place_of(note, value, f) + number_of(value, f.length)
+  local time = time_of(note)
+  return time and time.length and time.place + time.length or note.start + note.length
+end
+
+--- The note plays at `start` for `length` beats from now on, and its written
+--- time stays. A note that then plays a beat or more away, and at least half
+--- of its written length, goes on by half beats.
+function M.plays(note: types.Note, start: number, length?: number): types.Meta
+  return retimed(note, {start = start, length = length or note.length})
+end
+
+--- The note is played a little louder or softer from now on, at `velocity`:
+--- what the marks of the page add to its velocity stays in it. A command that
+--- gives a note a velocity of its own does not call this.
+function M.varies(note: types.Note, velocity: integer): types.Meta
+  return retimed(note, {start = note.start, length = note.length, louder = velocity - note.velocity})
+end
+
+--- What makes a note `by` louder, for the commands that step a velocity.
+function M.louder(by: integer): function(types.Note)
+  return function(note: types.Note)
+    local velocity = math.floor(math.max(1, math.min(127, note.velocity + by)))
+    note.meta, note.velocity = M.varies(note, velocity), velocity
+  end
+end
+
+--- The note was moved: its written place goes `by` beats on, and it plays at
+--- `start` from now on.
+function M.goes(note: types.Note, by: number, start: number): types.Meta
+  return retimed(note, {start = start, length = note.length, by = by})
+end
+
+--- The note was made longer or shorter: it is written `longer` beats
+--- longer, and plays for `length` beats from now on. A note that the
+--- extension made shorter than it is written (a staccato) keeps its fields,
+--- and the extension reads the new length.
+function M.ends(note: types.Note, longer: number, length: number): types.Meta
+  local time = time_of(note)
+  if not time or time.sounding then
+    return note.meta
+  end
+  return retimed(note, {start = note.start, length = length, longer = longer})
+end
+
+--- Whether a hand went `by` beats by steps of a grid: 32nds of a beat, or
+--- parts of a tuplet.
+local function by_steps(by: number): boolean
+  for _, parts in ipairs({32, 24, 20, 28}) do
+    if math.abs(by * parts - math.floor(by * parts + 0.5)) < 1e-3 then
+      return true
     end
   end
-  return note.start + note.length
+  return false
 end
 
 --- The note was drawn again by hand at `start` for `length` beats: its
---- written place goes as far as its start, and its written end as its end.
+--- written place and its written end go as far as its start and its end went.
+--- What went to a line of the grid, and not by steps, is written on the line.
 function M.redrawn(note: types.Note, start: number, length: number): types.Meta
-  local by = start - note.start
-  local meta = math.abs(by) > 1e-9 and M.goes(note, by, start) or note.meta
-  if math.abs(length - note.length) < 1e-9 then
+  local by, longer = start - note.start, length - note.length
+  local meta = note.meta
+  if math.abs(by) > EPS then
+    meta = M.goes(note, by_steps(by) and by or start - M.place(note), start)
+  end
+  if math.abs(longer) < EPS then
     return meta
   end
   local moved: types.Note = {start = start, length = note.length, meta = meta}
-  return M.ends(moved, start + length, length)
+  return M.ends(moved, by_steps(longer) and longer or start + length - M.finish(moved), length)
+end
+
+--- A note of a register, put at `start` of a clip: it is written as far from
+--- its start as when it was yanked. The paste of the piano roll does the same.
+function M.put(note: types.Note, start: number): types.Meta
+  local meta = note.meta
+  return meta and next(meta) ~= nil and api.note_put(meta, start) or meta
+end
+
+--- The notes of a list by their ids, those that keep something.
+local function by_id(notes: {types.Note}): {integer: types.Note}
+  local out: {integer: types.Note} = {}
+  for _, note in ipairs(notes) do
+    if note.id and note.meta and next(note.meta) ~= nil then
+      out[note.id] = note
+    end
+  end
+  return out
 end
 
 --- Give each note of `after` the `meta` of a note that plays as `after`
 --- says, and is written as the note of `before` with its id. Gives `after`.
 --- A command that changes how notes play (humanize, a groove) calls it.
 function M.played(before: {types.Note}, after: {types.Note}): {types.Note}
-  local was: {integer: types.Note} = {}
-  for _, n in ipairs(before) do
-    if n.id and n.meta then
-      was[n.id] = n
+  local was = by_id(before)
+  for _, note in ipairs(after) do
+    local old = was[note.id]
+    if old and (old.start ~= note.start or old.length ~= note.length or old.velocity ~= note.velocity) then
+      local louder = note.velocity - old.velocity
+      note.meta = retimed(old, {start = note.start, length = note.length, louder = louder ~= 0 and louder or nil})
     end
   end
-  for _, n in ipairs(after) do
-    local old = was[n.id]
-    if old and (old.start ~= n.start or old.length ~= n.length) then
-      n.meta = M.plays(old, n.start, n.length)
+  return after
+end
+
+--- The notes of a list by their id and how many notes before it have that
+--- id: a change can make several notes of one.
+local function named(notes: {types.Note}): {string: types.Note}
+  local out: {string: types.Note} = {}
+  local count: {integer: integer} = {}
+  for _, note in ipairs(notes) do
+    local id = note.id or 0
+    count[id] = (count[id] or 0) + 1
+    out[id .. ":" .. count[id]] = note
+  end
+  return out
+end
+
+--- What `change` makes of the notes `before`, where it changes the music and
+--- not only the playing (a reverse, a double time). It is called with the
+--- notes as they play, and with the notes as they are written. A note goes
+--- where its written one went, plays as late there as before, and lasts as
+--- long as its played one.
+function M.moved(before: {types.Note}, change: M.Change): {types.Note}
+  local was = by_id(before)
+  local page: {types.Note} = {}
+  local any = false
+  for i, note in ipairs(before) do
+    local copy: types.Note = {}
+    for key, value in pairs(note as {string: types.Meta}) do
+      (copy as {string: types.Meta})[key] = value
+    end
+    local time = was[note.id] and time_of(note)
+    if time then
+      any = true
+      copy.start, copy.length = time.place, time.length or note.length
+    end
+    page[i] = copy
+  end
+  local plays = change(before, false)
+  if not any then
+    return plays
+  end
+  local lasts, after = named(plays), change(page, true)
+  for name, note in pairs(named(after)) do
+    local old = was[note.id]
+    local time = old and time_of(old)
+    if time then
+      local place, length = note.start, note.length
+      note.start = math.max(0, place + old.start - time.place)
+      note.length = lasts[name] and lasts[name].length or length
+      note.meta = retimed(
+        old,
+        {
+          start = note.start,
+          length = note.length,
+          by = place - time.place,
+          longer = time.length and length - time.length,
+        }
+      )
     end
   end
   return after

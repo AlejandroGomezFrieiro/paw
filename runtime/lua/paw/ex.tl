@@ -1605,9 +1605,28 @@ local function remove_items(items: {Item}, ctx: Context, yank_only: boolean)
   paw.notify(string.format("%s %s", yank_only and "yanked" or "deleted", util.amount(#list, kind)))
 end
 
+--- The notes `items`, each with its written place known
+--- (`paw.written.settle`).
+local function settled(items: {Item}): {Item}
+  local anew: {integer: {types.Note}} = {}
+  local seen: {integer: boolean} = {}
+  for _, item in ipairs(items) do
+    local id = item.clip.id
+    if not seen[id] then
+      seen[id] = true
+      anew[id] = written.settle(id) and api.clip_notes(id) or nil
+    end
+    if anew[id] then
+      item.note.meta = anew[id][item.place].meta
+    end
+  end
+  return items
+end
+
 --- Notes whose clips start them at or after `from` move by `by` beats.
 local function ripple_notes(clips: {integer}, from: number, by: number)
   for _, id in ipairs(clips) do
+    written.settle(id)
     local c = api.clip_get(id)
     local set: {objects.NoteChangeInput} = {}
     local notes = api.clip_notes(id)
@@ -1863,8 +1882,15 @@ local function copy_or_move(ctx: Context, move: boolean)
     fail("`%s`: the place is inside the range moved", text)
   end
   if in_view_clips(r) then
-    local items = M.items(r, "note")
+    local items = settled(M.items(r, "note"))
     local delta = at - r.from
+    local late = 0.0
+    for _, item in ipairs(items) do
+      if math.abs(item.at - r.from) < EPS then
+        late = item.note.start - written.place(item.note)
+        break
+      end
+    end
     local per: {integer: Moving} = {}
     for _, item in ipairs(items) do
       local n = item.note
@@ -1875,7 +1901,7 @@ local function copy_or_move(ctx: Context, move: boolean)
       per[item.clip.id] = per[item.clip.id] or {set = {}, add = {}, clip = item.clip, finish = item.clip.length}
       local e = per[item.clip.id]
       if move then
-        e.set[#e.set + 1] = {index = item.place, start = start, meta = written.goes(n, delta, start)}
+        e.set[#e.set + 1] = {index = item.place, start = start, meta = written.goes(n, delta + late, start)}
       else
         e.add[#e.add + 1] = {
           start = start,
@@ -1883,7 +1909,7 @@ local function copy_or_move(ctx: Context, move: boolean)
           pitch = n.pitch,
           velocity = n.velocity,
           lyric = n.lyric,
-          meta = written.goes(n, delta, start),
+          meta = written.goes(n, delta + late, start),
           attr = n.attr,
         }
       end
@@ -1943,6 +1969,9 @@ local function shift(ctx: Context, dir: integer)
   end
   if #items == 0 then
     return paw.notify("nothing starts in " .. range_words(r), "warn")
+  end
+  if items[1].kind == "note" then
+    settled(items)
   end
   local changes: {Changed} = {}
   for i, item in ipairs(items) do
@@ -2639,13 +2668,12 @@ end
 --- Snap the notes of range `r` to the lines of grid `g`, `strength` of the
 --- way (0 to 1), as one edit. On the song's grid, so that clips that start
 --- off it still line up. Gives the count of the notes and of those that
---- moved. A range of matches has its notes in Lua already, and notes that can
---- keep a written place need it kept. Any other range has them found and
---- moved in the kernel, with no table for each note: there can be thousands.
---- Nil, with a warning, when the range holds no note.
+--- moved. A range of matches has its notes in Lua already. Any other range
+--- has them found and moved in the kernel, with no table for each note:
+--- there can be thousands. Nil, with a warning, when the range holds no note.
 local function snap_notes(r: Range, g: timegrid.Grid, strength: number): integer, integer
-  if r.items or next(written.keys:entries()) then
-    local items = M.items(r, "note")
+  if r.items then
+    local items = settled(M.items(r, "note"))
     if #items == 0 then
       no_notes(r)
       return nil
@@ -2660,6 +2688,9 @@ local function snap_notes(r: Range, g: timegrid.Grid, strength: number): integer
     return nil
   end
   commands.about(util.amount(span.count, "note"))
+  for _, id in ipairs(span.unsettled) do
+    written.settle(id)
+  end
   local lines = lines_between(g, span.first, span.last)
   return span.count, api.notes_snap(chosen, {lines = lines, strength = strength})
 end

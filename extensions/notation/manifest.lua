@@ -27,6 +27,22 @@ return {
     { "<localleader>n", view = "pianoroll", desc = "Show this clip as notation" },
   },
   view = "notation",
+  meta = {
+    {
+      "notation",
+      title = "What notation decided about a note",
+      written = {
+        at = "at",
+        by = "by",
+        from = "from",
+        length = "len",
+        sounding = "sounding",
+        held = "held",
+        velocity = "loud",
+      },
+    },
+  },
+  event = { "notes.unsettled" },
   format = {
     {
       "musicxml",

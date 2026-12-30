@@ -38,7 +38,10 @@ M.keys = registry.new(
   {
     changed = function(key: string, spec: contracts.MetaKey)
       kinds.mirror(
-        "meta", key, spec and {title = spec.title, version = spec.version, schema = spec.schema}, M.keys:owner(key)
+        "meta",
+        key,
+        spec and {title = spec.title, version = spec.version, schema = spec.schema, written = spec.written},
+        M.keys:owner(key)
       )
     end,
   }
@@ -66,7 +69,10 @@ kinds.family(
 
 --- Declare the key `key` of `meta` (`paw.kinds.define("meta", key, spec)`).
 --- `spec.title` says what it holds, and `spec.version` (1 if not given)
---- is the version of its data.
+--- is the version of its data. `spec.written` names the fields that hold
+--- the written time of a note (`paw.written`). An extension that waits for
+--- its first use declares its keys in `meta` of its manifest, so that the
+--- commands know them before it loads.
 function M.define(key: string, spec: contracts.MetaKey): contracts.MetaKey
   return kinds.define("meta", key, spec) as contracts.MetaKey
 end

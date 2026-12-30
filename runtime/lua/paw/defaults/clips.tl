@@ -829,11 +829,16 @@ command(
         end
       end
     elseif c.kind == "midi" then
+      paw.written.settle(c.id)
       local keep, move: {types.Note}, {types.Note} = {}, {}
       for _, note in ipairs((clip:notes())) do
         if note.start < at then
           if not comped then
-            note.length = math.min(note.length, at - note.start)
+            local length = math.min(note.length, at - note.start)
+            if length < note.length then
+              note.meta = paw.written.ends(note, math.min(0, at - paw.written.finish(note)), length)
+              note.length = length
+            end
           end
           keep[#keep + 1] = note
         else
@@ -975,6 +980,7 @@ command(
     for _, n in ipairs(notes) do
       local velocity = math.max(1, math.min(127, n.velocity + by))
       if velocity ~= n.velocity then
+        n.meta = paw.written.varies(n, velocity as integer)
         n.velocity, changed = velocity, changed + 1
       end
     end

@@ -507,13 +507,21 @@ function view.notes_of(c)
   return hit and hit.notes or api.clip_notes(c.id)
 end
 
---- How many beats after its written place (less than 0: before it) each note
---- of a clip plays that is far from it, by the note's place, as the page
---- drawn last read them.
+-- A command counts from the written places of a clip, and something moved its
+-- notes and said nothing: they are where the page has them now.
+paw.on(require("paw.written").unsettled, function(what)
+  local c = api.clip_get(what.clip)
+  if c.kind == "midi" then midi.settle(c.id, view.score_of(c)) end
+end)
+
+--- How each note of a clip plays that is far from what is written, by the
+--- note's place, as the page drawn last read them: `{ late }`, beats after its
+--- written place (less than 0: before it), or `{ longer }`, beats past its
+--- written end.
 function view.far_of(clip_id)
   local hit = derived[clip_id]
   local tr = hit and hit.score._transcribed
-  return tr and tr.far or {}
+  return tr and tr.places.far or {}
 end
 
 --- What the part keeps for notation (its clef, its tablature).
@@ -798,8 +806,9 @@ function view:describe()
   }
 end
 
---- How far a note plays from where it is written, for `K`: in time and in
---- beats, and the keys that bring the two together.
+--- How far a note plays from what is written, for `K`: its start in time and
+--- in beats, its length when it is not the written one, and the keys that
+--- bring the two together.
 function view:describe_lateness(note, written)
   local c = self:clip():get()
   local late = 0
@@ -808,17 +817,27 @@ function view:describe_lateness(note, written)
       if n.index == written.index then late = note.start - start end
     end
   end
-  for _, ev in ipairs((view.score_of(c)._transcribed or {}).events or {}) do
+  local tr = view.score_of(c)._transcribed
+  for _, ev in ipairs(tr and tr.events or {}) do
     look(ev.notes, ev.start)
   end
-  if math.abs(late) < 5e-4 then return "plays where it is written" end
-  return string.format(
-    "plays %.0f ms (%.2f beat) %s its written place, %s: `=` plays it there, `g=` writes it as it plays",
-    math.abs(paw.time.seconds(late, c.start + note.start - late)) * 1000,
-    math.abs(late),
-    late > 0 and "after" or "before",
-    paw.time.format(c.start + note.start - late)
-  )
+  local here = tr and tr.places.notes[written.index]
+  local kept = here and here.written and tr.places.kept[written.index]
+  local asked = kept and (kept.sounding or kept.len)
+  local longer = asked and note.length - asked or 0
+  local where = "plays where it is written"
+  if math.abs(late) >= 5e-4 then
+    where = string.format(
+      "plays %.0f ms (%.2f beat) %s its written place, %s",
+      math.abs(paw.time.seconds(late, c.start + note.start - late)) * 1000,
+      math.abs(late),
+      late > 0 and "after" or "before",
+      paw.time.format(c.start + note.start - late)
+    )
+  end
+  if math.abs(longer) >= 5e-3 then where = string.format("%s, for %.2f of %.2f beats", where, note.length, asked) end
+  if where == "plays where it is written" then return where end
+  return where .. ": `=` plays it as written, `g=` writes it as it plays"
 end
 
 --- The signs over the cursor's bar in full, for `K`: the page can cut them.
@@ -1646,7 +1665,14 @@ end
 local function by_marks(fn, from, to, low, high)
   local clip = view:editable()
   if not clip then return 0 end
-  local list, sc = written_in(clip, from, to, low, high)
+  midi.settle(clip.id, view.score_of(clip:get()))
+  local list, sc = written_in(clip)
+  for _, x in ipairs(list) do
+    x.chosen = (not from or x.at >= from - EPS)
+      and (not to or x.at < to - EPS)
+      and (not low or x.w.pitch >= low)
+      and (not high or x.w.pitch <= high)
+  end
   local set = fn(midi.resolve(sc), list)
   if #set > 0 then api.clip_notes_edit(clip.id, { set = set, remove = {}, add = {} }) end
   paw.ui.poke()
@@ -1678,7 +1704,7 @@ function view:retranscribe(from, to)
   for _, x in ipairs(list) do
     local own = x.note.meta and x.note.meta.notation
     if type(own) == "table" then
-      local keep = { string = own.string }
+      local keep = { string = own.string, loud = own.loud, push = own.push, phrase = own.phrase }
       local meta = util.merge(x.note.meta, {})
       meta.notation = next(keep) and keep or nil
       set[#set + 1] = { index = x.index, meta = meta }

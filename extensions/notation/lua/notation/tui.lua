@@ -122,16 +122,18 @@ local function ledgers(buf, G, R, x, pos, style)
 end
 
 --- How late a chord of the clip `id` (or its own) plays when a note of it is
---- far from its written place, or nil.
+--- far from its written place; how much longer than written when one ends far
+--- from its written end; or nil.
 local function lateness(ev, id)
   local far = view.far_of(ev.clip or id)
   if not next(far) then return nil end
-  local most
+  local late, longer
   for _, n in ipairs(ev.notes) do
-    local late = not n.tied and n.index and far[n.index]
-    if late and math.abs(late) > math.abs(most or 0) then most = late end
+    local how = not n.tied and n.index and far[n.index] or {}
+    if math.abs(how.late or 0) > math.abs(late or 0) then late = how.late end
+    if math.abs(how.longer or 0) > math.abs(longer or 0) then longer = how.longer end
   end
-  return most
+  return late or longer
 end
 
 --- An arc from column `x0` to `x1` on row `y` (ties and slurs); `open`

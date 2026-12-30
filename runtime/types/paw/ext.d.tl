@@ -31,6 +31,7 @@ local record M
   manifest: function(path: string, name: string): Manifest, string
   build_has: function(feature: string): boolean
   missing_needs: function(manifest: Manifest): string
+  declare_meta: function(manifest: Manifest, owner: string)
   unload: function(name: string, opts?: M.UnloadOptions): boolean | string, string
   use: function(which: string, spec?: contracts.Triggers): ExtEntry
   load_packaged: function(dirs: string)

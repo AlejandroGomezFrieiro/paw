@@ -137,6 +137,7 @@ paw.on(options.changed, function(e: options.Changed) print(e.name) end)
 | `nest.changed` | `{ nest, state }` | an edit changed the parts, clips, devices or lanes of a subproject. It comes once for each undo step | `paw.nest.changed` |
 | `nest.enter` | `{ nest, win, clip }` | a window went inside a subproject | `paw.nest.entered` |
 | `nest.leave` | `{ nest, win, clip }` | a window came out of a subproject | `paw.nest.left` |
+| `notes.unsettled` | `{ clip }` | a command must know where the notes of a clip are written, and something changed their time and said nothing. The extension that wrote them settles them | `paw.written.unsettled` |
 | `option.changed` | `{ name, value, old }` | an option got a different value | `paw.option.changed` |
 | `plugins.scanned` | `{ notes, dir, kinds, name }` | a scan for plugins ended | `paw.plugins.scanned` |
 | `qf.changed` | `{ title, win }` | the quickfix list or a location list changed | `paw.qf.event` |

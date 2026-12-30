@@ -620,7 +620,7 @@ test(
       "a dynamic: the velocities of the notes it reaches, no others"
     )
     eq(clip:notes()[#clip:notes()].velocity, 96, "f")
-    -- The roll makes one of them 16 softer; it stays so without the f.
+    -- The roll gives one of them its own velocity: the f is no longer in it.
     local a4 = id_at(clip, "A4", 5)
     for i, n in ipairs(clip:notes()) do
       if n.id == a4 then clip:set_note(i, { velocity = 80 }) end
@@ -634,7 +634,7 @@ test(
     for _, n in ipairs(clip:notes()) do
       v[n.id] = n.velocity
     end
-    eq(v[a4], 36, "the difference that the roll gave after the f is kept")
+    eq(v[a4], 80, "the roll's own velocity stays, the f was not in it")
     eq(v[id_at(clip, "B#4", 6)] or v[id_at(clip, "C5", 6)], 52, "the others are as before the f: the p again")
     eq(v[id_at(clip, "F4", 7)], 100, "and the copy's own 100")
     eq(v[id_at(clip, "G5", 6)], paw.opt.velocity, "and the drawn note's")
@@ -785,7 +785,7 @@ test(
     api.undo_checkpoint()
     view:set(37, 2)
     keys("g>")
-    eq(clip:notes()[3].velocity, 20, "an accent taken away from a note that the roll changed takes its 20 off")
+    eq(clip:notes()[3].velocity, 40, "an accent taken away leaves the velocity that the roll gave after it")
   end
 )
 

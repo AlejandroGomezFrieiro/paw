@@ -2192,6 +2192,7 @@ local function write(): boolean, boolean
   local function place_of(clip: integer, id: integer): integer
     if not places[clip] then
       places[clip] = {}
+      written.settle(clip)
       local notes = api.clip_notes(clip)
       notes_of[clip] = notes
       for i, n in ipairs(notes) do

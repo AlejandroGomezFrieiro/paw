@@ -18,8 +18,9 @@
 --                            (none: as long as written)
 --     from, held             the start and the length that play so (none: as written), and
 --     by                     how far a command moved it on the page since: `paw.written`
---     wrote                  what marks wrote: { length = { v, from }, velocity = { v, own } }, the
---                            loudness of its own only when the limits of MIDI stopped it at `v`
+--     wrote                  what marks wrote: { length = { v, from } }
+--     loud, push, phrase     the velocity that marks gave it, how much of that is theirs, and
+--                            whether the dynamics along the score are in it, or its accent alone
 --   on the clip, `meta.notation`, in beats from the clip's start:
 --     version                the layout of all this, `M.VERSION`, for the
 --                            clip and its notes; none is the layout before
@@ -56,15 +57,6 @@ local places = require("notation.places")
 
 local M = {}
 local Q = D.Q
-
-require("paw.written").define("notation", {
-  at = "at",
-  by = "by",
-  from = "from",
-  length = "len",
-  sounding = "sounding",
-  held = "held",
-})
 
 -- The layout of what notation keeps (see above); written with every clip
 -- it writes, read as the layout before it where a clip has none.
@@ -286,11 +278,13 @@ end
 -- plays at its own loudness and `push`. A dynamic moves the notes that it
 -- reaches by as much as its level is from the loudness of their phrase, so
 -- that they keep their differences. The mark keeps that loudness (`around`),
--- the middle one of the notes when the mark was written. The own loudness is
--- what is left of the velocity without the push, so no mark needs a record on
--- the note, and taking the marks away, or writing others, gives it back. Only
--- a note that the limits of MIDI stopped keeps its own beside it
--- (`wrote.velocity`).
+-- the middle one of the notes when the mark was written. The note keeps the
+-- velocity that it was given (`loud`) and the push that it really got
+-- (`push`), so that taking the marks away, or writing others, gives its own
+-- loudness back, also from 1 and 127. A note whose velocity is another one
+-- got it from a player or from the piano roll: a mark that goes leaves it
+-- alone, and a new mark that reaches it takes it into its phrase. Its
+-- loudness is then a difference from the phrase that it was heard in.
 
 --- The loudness of a phrase with no notes of its own: how loud notes are
 --- entered.
@@ -303,23 +297,28 @@ local function middle(list)
 end
 
 --- The marks of a score that play, in ticks: dynamics, hairpins, moments.
-function M.resolve(sc)
+--- Those in the set `new` are `fresh`.
+function M.resolve(sc, new)
   local f = D.frame(sc)
   local out = { dyns = {}, pins = {}, moments = {} }
   for _, mk in ipairs(sc.marks or {}) do
     local s = M.at_of(sc, f, mk.from)
     if s then
-      local around = mk.around or entered()
+      local function entry(fields)
+        fields.around, fields.bare = mk.around or entered(), not mk.around
+        fields.fresh = new and new[mk] or false
+        return fields
+      end
       if mk.kind == "dynamic" and M.DYNAMICS[mk.value] then
-        out.dyns[#out.dyns + 1] = { t = s, level = M.DYNAMICS[mk.value], around = around }
+        out.dyns[#out.dyns + 1] = entry({ t = s, level = M.DYNAMICS[mk.value] })
       elseif mk.kind == "dynamic" and M.MOMENTS[mk.value] then
         local mo = M.MOMENTS[mk.value]
-        out.moments[#out.moments + 1] = { t = s, add = mo.add, level = mo.level, around = around }
-        if mo.after then out.dyns[#out.dyns + 1] = { t = s + 1, level = M.DYNAMICS[mo.after], around = around } end
+        out.moments[#out.moments + 1] = entry({ t = s, add = mo.add, level = mo.level })
+        if mo.after then out.dyns[#out.dyns + 1] = entry({ t = s + 1, level = M.DYNAMICS[mo.after] }) end
       elseif mk.kind == "hairpin" then
         local e = M.at_of(sc, f, mk.to)
         if e and e > s then
-          out.pins[#out.pins + 1] = { s = s, e = e, kind = mk.value == "dim" and "dim" or "cresc", around = around }
+          out.pins[#out.pins + 1] = entry({ s = s, e = e, kind = mk.value == "dim" and "dim" or "cresc" })
         end
       end
     end
@@ -338,10 +337,12 @@ local function dynamic_at(res, t)
   return found
 end
 
---- How loud the marks along a score say that the tick `t` is, and the mark
---- that keeps the loudness of the phrase there; nil when none says it.
+--- How loud the marks along a score say that the tick `t` is, the mark that
+--- keeps the loudness of the phrase there, and whether one of them is fresh;
+--- nil when none says it.
 local function level_at(res, t)
   local level, from = nil, dynamic_at(res, t)
+  local fresh = from and from.fresh or false
   if from then level = from.level end
   for _, h in ipairs(res.pins) do
     -- A dynamic inside a hairpin ends it there, as it is drawn (the
@@ -352,28 +353,32 @@ local function level_at(res, t)
     end
     if t >= h.s and t < e then
       from = dynamic_at(res, h.s) or h
+      fresh = from.fresh or h.fresh
       local first = from.level or h.around
       local last = first + (h.kind == "cresc" and 24 or -24)
       for _, d in ipairs(res.dyns) do
         if d.t >= e then
-          last = d.level
+          last, fresh = d.level, fresh or d.fresh
           break
         end
       end
       level = first + (last - first) * (t - h.s) / math.max(1, e - h.s)
     end
   end
-  return level, from
+  return level, from, fresh
 end
 
 --- How much louder than its own loudness the marks make a note that starts at
---- `t` with articulations `art`, and the mark that keeps the loudness of its
---- phrase, or nil when no mark along the score says how loud.
+--- `t` with articulations `art`: `along`, by the marks along the score,
+--- `accent`, by its own, `from`, the mark that keeps the loudness of its
+--- phrase (nil when none along the score says how loud), `reaches`, whether a
+--- mark along the score reaches it at all, and `fresh`, whether a new one does.
 function M.push(res, t, art)
-  local level, from = level_at(res, t)
-  local add = 0
+  local level, from, fresh = level_at(res, t)
+  local add, accent = 0, 0
   for _, mo in ipairs(res.moments) do
     if mo.t == t then
+      fresh = fresh or mo.fresh
       if mo.level then
         level, from = mo.level, mo
       else
@@ -382,9 +387,16 @@ function M.push(res, t, art)
     end
   end
   for kind, more in pairs(M.ACCENT) do
-    if art and art[kind] then add = add + more end
+    if art and art[kind] then accent = accent + more end
   end
-  return (level and math.floor(level - from.around + 0.5) or 0) + add, from
+  return {
+    along = (level and math.floor(level - from.around + 0.5) or 0) + add,
+    level = level and level + add,
+    accent = accent,
+    from = from,
+    reaches = from ~= nil or add ~= 0,
+    fresh = fresh,
+  }
 end
 
 --- The names of every mark along a score that plays, as a set.
@@ -402,19 +414,51 @@ local function sources(res)
   return out
 end
 
---- The own loudness of the note `n`, which the marks make `push` louder.
-local function own_velocity(n, push)
-  local wrote = own_of(n).wrote
-  local kept = type(wrote) == "table" and type(wrote.velocity) == "table" and wrote.velocity
-  if kept and kept.own and kept.v == n.velocity then return kept.own end
-  return n.velocity - push
+--- What the marks `push` (`M.push`) gave the note `n`: its own loudness, and
+--- whether the marks along the score are in its velocity; nil when its
+--- velocity is not from them. An older project keeps the velocity under each
+--- mark that wrote one, or nothing of a note that was entered under a mark.
+local function given(n, push)
+  local own = own_of(n)
+  if own.loud then
+    if own.loud ~= n.velocity then return nil end
+    return n.velocity - (own.push or 0), own.phrase or false
+  end
+  local old = type(own.wrote) == "table" and own.wrote.velocity
+  local last = type(old) == "table" and old[#old]
+  if last then
+    if last.v ~= n.velocity then return nil end
+    return old[1].from, true
+  end
+  if push.from and push.from.bare and n.velocity == clamp_vel(push.level + push.accent) then return entered(), true end
 end
 
---- The velocity of a note whose own loudness is `own`, and what
---- `wrote.velocity` keeps of it.
-local function pushed(own, push)
-  local v = clamp_vel(own + push)
-  return v, v ~= own + push and { v = v, own = own } or nil
+--- The loudness of its own of the note `n` under the marks `push`: what it
+--- had before they gave it theirs, or its difference from them.
+local function own_velocity(n, push)
+  local own, along = given(n, push)
+  return own or n.velocity - push.along - push.accent, along
+end
+
+--- What a note keeps of its velocity (`loud`, `push`, `phrase`), when its own
+--- loudness is `own` and the marks make it `velocity`.
+local LOUDNESS = { "loud", "push", "phrase" }
+local function loudness(own, velocity, phrase, accent)
+  if not phrase and accent == 0 then return {} end
+  return { loud = velocity, push = velocity - own, phrase = phrase or nil }
+end
+
+--- The velocity of the note `n` when the marks `was` are now the marks `now`,
+--- and what it keeps of it; nil when they leave it alone.
+local function pushed(n, was, now)
+  if was.along == now.along and was.accent == now.accent and not now.fresh then return nil end
+  local got, along = given(n, was)
+  if not got and not now.fresh and now.accent <= was.accent then return nil end
+  local own = got
+  if not got then own = n.velocity - was.accent - (now.fresh and was.along or 0) end
+  along = (along or now.fresh) and now.reaches or false
+  local velocity = clamp_vel(own + now.accent + (along and now.along or 0))
+  return velocity, loudness(own, velocity, along, now.accent)
 end
 
 --- A mark by what it says and where.
@@ -423,8 +467,9 @@ local function mark_key(mk)
   return table.concat({ mk.kind, tostring(mk.value), mk.from.measure, at[1], at[2] }, ":")
 end
 
---- The dynamics and hairpins that `after` has and `before` does not. One that
---- is written again where it was keeps the loudness of its phrase.
+--- The dynamics and hairpins that `after` has and `before` does not, as a
+--- set. One that is written again where it was is not new, and keeps the
+--- loudness of its phrase.
 local function new_marks(before, after)
   if after.marks == before.marks then return {} end
   local known = {}
@@ -433,21 +478,21 @@ local function new_marks(before, after)
   end
   local out = {}
   for _, mk in ipairs(after.marks or {}) do
-    if not mk.around and (mk.kind == "dynamic" or mk.kind == "hairpin") then
+    if mk.kind == "dynamic" or mk.kind == "hairpin" then
       local old = known[mark_key(mk)]
       if old then
-        mk.around = old.around
+        mk.around = mk.around or old.around
       else
-        out[#out + 1] = mk
+        out[mk] = true
       end
     end
   end
   return out
 end
 
---- Give each of the marks `new` of `sc` the loudness of its phrase: the
---- middle one of the notes that it reaches. `notes` lists the ticks and the
---- own loudness of the notes.
+--- Give each of the marks `new` of `sc` that has none the loudness of its
+--- phrase: the middle one of the notes that it reaches. `notes` lists the
+--- ticks and the own loudness of the notes.
 local function hear_phrases(sc, new, notes)
   local f = D.frame(sc)
   local holds = {}
@@ -455,7 +500,7 @@ local function hear_phrases(sc, new, notes)
     local mo = M.MOMENTS[mk.value]
     if mk.kind == "dynamic" and (not mo or mo.after) then holds[#holds + 1] = M.at_of(sc, f, mk.from) end
   end
-  for _, mk in ipairs(new) do
+  for mk in pairs(new) do
     local start = M.at_of(sc, f, mk.from)
     local finish = mk.kind == "hairpin" and M.at_of(sc, f, mk.to) or math.huge
     for _, s in ipairs(holds) do
@@ -465,7 +510,7 @@ local function hear_phrases(sc, new, notes)
     for _, n in ipairs(start and notes or {}) do
       if n.s >= start and n.s < finish then own[#own + 1] = n.own end
     end
-    mk.around = middle(own)
+    mk.around = mk.around or middle(own) or entered()
   end
 end
 
@@ -478,41 +523,53 @@ function M.gate(art)
   end
 end
 
---- The `meta` of a note with `wrote` and the fields `more` of what notation
---- keeps of it.
-local function noted(n, wrote, more)
+--- What `own` of a note keeps with the loudness `kept` (`loudness`).
+local function with_loudness(own, kept)
+  for _, key in ipairs(LOUDNESS) do
+    own[key] = kept[key]
+  end
+  if type(own.wrote) == "table" and own.wrote.velocity then
+    own.wrote = util.merge(own.wrote, {})
+    own.wrote.velocity = nil
+    if not next(own.wrote) then own.wrote = nil end
+  end
+end
+
+--- The `meta` of a note with the loudness `kept`, and the fields `more` of
+--- what notation keeps of it.
+local function noted(n, kept, more)
   local own = util.merge(own_of(n), more or {})
-  own.wrote = next(wrote) and wrote or nil
-  if more and more.sounding then own.held = nil end
+  with_loudness(own, kept)
+  if more then own.held = nil end
   local all = util.merge(n.meta or {}, {})
   all.notation = next(own) and own or nil
   return all
 end
 
 --- What the notes `list` (`{ index, note, w, own, push }`, `w` as `M.written`
---- gives it) have to change to play at their `own` loudness and `push`, and as
---- long as their marks say when `gates` is true: changes of the clip.
+--- and `push` as `M.push` gives it) have to change to play at their `own`
+--- loudness and their push, and as long as their marks say when `gates` is
+--- true: changes of the clip.
 local function changes_of(list, gates)
   local set = {}
   for _, x in ipairs(list) do
     local n, w = x.note, x.w
-    local wrote = util.merge(own_of(n).wrote or {}, {})
+    local has = own_of(n)
     local change, more = { index = x.index }, nil
-    local velocity, kept = pushed(x.own, x.push)
-    local before = wrote.velocity and wrote.velocity.own
-    if velocity ~= n.velocity or before ~= (kept and kept.own) then
-      change.velocity, wrote.velocity = velocity, kept
-    end
+    local velocity = clamp_vel(x.own + x.push.along + x.push.accent)
+    local kept = loudness(x.own, velocity, x.push.reaches, x.push.accent)
+    if velocity ~= n.velocity then change.velocity = velocity end
+    local anew = has.loud ~= kept.loud or has.push ~= kept.push or has.phrase ~= kept.phrase
     local gate = gates and not w.grace and M.gate(w.ev.art)
     local length = gate and math.max(1 / 64, w.len / Q * gate)
     if length and math.abs(length - n.length) > EPS then
-      local was = wrote.length
+      local was = has.wrote and has.wrote.length
       local from = (was and math.abs(was.v - n.length) < EPS) and was.from or n.length
-      wrote.length, change.length = { v = length, from = from }, length
-      more = { len = w.len / Q, sounding = length }
+      change.length = length
+      more = { len = w.len / Q, sounding = length, wrote = { length = { v = length, from = from } } }
     end
-    if change.velocity or change.length then
-      change.meta = noted(n, wrote, more)
+    if change.velocity or change.length or anew then
+      change.meta = noted(n, kept, more)
       set[#set + 1] = change
     end
   end
@@ -521,16 +578,16 @@ end
 
 --- The notes of `list` by the phrase that they are in, each with its push and
 --- its own loudness: `{ from, notes }`, `from` the mark that keeps the
---- loudness of the phrase, or nil.
+--- loudness of the phrase, or nil. The commands change those that are
+--- `chosen`: the others of a phrase tell how loud it is.
 local function phrases(res, list)
   local out, by = {}, {}
   for _, x in ipairs(list) do
-    local from
-    x.push, from = M.push(res, x.w.s, x.w.ev.art)
+    x.push = M.push(res, x.w.s, x.w.ev.art)
     x.own = own_velocity(x.note, x.push)
-    local key = from or phrases
+    local key = x.push.from or phrases
     if not by[key] then
-      by[key] = { from = from, notes = {} }
+      by[key] = { from = x.push.from, notes = {} }
       out[#out + 1] = by[key]
     end
     table.insert(by[key].notes, x)
@@ -538,10 +595,20 @@ local function phrases(res, list)
   return out
 end
 
---- What the marks of a score (`M.resolve`) ask of the notes `list`, as changes
---- of the clip: each phrase goes to the level of its dynamic, its middle note
---- at that level, and keeps its differences. A staccato or a tenuto sets the
---- length. The notes under no dynamic keep their loudness.
+--- Those of `list` that are chosen.
+local function chosen(list)
+  local out = {}
+  for _, x in ipairs(list) do
+    if x.chosen then out[#out + 1] = x end
+  end
+  return out
+end
+
+--- What the marks of a score (`M.resolve`) ask of the chosen notes of `list`,
+--- as changes of the clip: each phrase goes to the level of its dynamic, the
+--- middle one of all its notes at that level, and keeps its differences. A
+--- staccato or a tenuto sets the length. The notes under no dynamic keep
+--- their loudness.
 function M.marked(res, list)
   for _, phrase in ipairs(phrases(res, list)) do
     local own = {}
@@ -553,13 +620,14 @@ function M.marked(res, list)
       x.own = x.own + shift
     end
   end
-  return changes_of(list, true)
+  return changes_of(chosen(list), true)
 end
 
---- The notes `list` made equal, as changes of the clip: each is as loud as
---- its marks say, with no difference of its own. Under no dynamic, all are as
---- loud as the middle one.
+--- The chosen notes of `list` made equal, as changes of the clip: each is as
+--- loud as its marks say, with no difference of its own. Under no dynamic,
+--- all are as loud as the middle one.
 function M.evened(res, list)
+  list = chosen(list)
   for _, phrase in ipairs(phrases(res, list)) do
     local own = {}
     for i, x in ipairs(phrase.notes) do
@@ -1171,26 +1239,44 @@ function M.as_written(n, sounding)
   return util.merge(n.meta, { notation = kept })
 end
 
---- Keep the places that a derived score read its notes at, when the notes
---- have moved since notation wrote them: `places.KEPT` on each note, and the tuplets
---- with the clip.
+--- What a note keeps of its place from now on, so that the page stays as it
+--- is: `now` is what its place was read as (`r.kept` of `notation.places`),
+--- `at` the place, `len` how long it is written. A note with no place on the
+--- page keeps none: its start and its length say what it is.
+local function settled(n, now, at, len)
+  if not at then return {} end
+  local sounding = at.written and now.sounding
+  return {
+    at = at.place,
+    from = n.start ~= at.place and n.start or nil,
+    len = len,
+    sounding = sounding or nil,
+    held = n.length ~= (sounding or len) and n.length or nil,
+  }
+end
+
+--- Write down where a derived score has the notes of its clip, when notes
+--- have moved or were made other values since notation wrote them:
+--- `places.KEPT` on each note, and the tuplets with the clip. The page is the
+--- same before and after. Each command that counts from the written places
+--- asks for it first (`paw.written.settle`).
 function M.settle(clip_id, score)
   local tr = score._transcribed
-  if not (tr and tr.settled) then return end
+  if not (tr and (tr.places.moved or api.clip_unsettled(clip_id))) then return end
   local set = {}
+  local page = M.written(score)
   for i, n in ipairs(api.clip_notes(clip_id)) do
-    local now = tr.settled[i]
-    local own = own_of(n)
-    local differs = false
-    for _, key in ipairs(now and places.KEPT or {}) do
-      differs = differs or now[key] ~= own[key]
-    end
-    if differs then
+    local now, at = tr.places.kept[i], tr.places.notes[i]
+    if now then
+      local own = own_of(n)
+      local w = page["n" .. tostring(n.id)]
+      local len = at and (at.written or now.sounding and now.len or at.place_end and at.place_end - at.place)
+      local value = settled(n, now, at, len or w and w.len / Q or now.len)
       local kept = util.merge(own, {})
       for _, key in ipairs(places.KEPT) do
-        kept[key] = now[key]
+        kept[key] = value[key]
       end
-      set[#set + 1] = { index = i, meta = util.merge(n.meta, { notation = kept }) }
+      if not same(kept, own) then set[#set + 1] = { index = i, meta = util.merge(n.meta, { notation = kept }) } end
     end
   end
   if #set > 0 then api.clip_notes_edit(clip_id, { set = set, remove = {}, add = {} }) end
@@ -1215,7 +1301,7 @@ function M.sync(clip_id, before, after, own, fixed)
     end
   end
   local new = new_marks(before, after)
-  local rb, ra = M.resolve(before), M.resolve(after)
+  local rb, ra = M.resolve(before), M.resolve(after, new)
   local marks_changed = not same(sources(rb), sources(ra))
   -- The measures the edit touched, and those either side, and back over
   -- what is tied into them: the notes anywhere else are as they were
@@ -1248,15 +1334,15 @@ function M.sync(clip_id, before, after, own, fixed)
   local wb, wa = M.written(before, from, to), M.written(after, from, to)
   local db, da = M.decisions(before, wb), M.decisions(after, wa)
   local ob, oa = D.origin(before), D.origin(after)
-  if #new > 0 then
+  if next(new) then
     local heard = {}
     for id, w in pairs(wa) do
       local b = wb[id]
       local i = b and place[M.midi_id(id) or -1]
-      if i then heard[#heard + 1] = { s = w.s, own = own_velocity(notes[i], (M.push(rb, b.s, b.ev.art))) } end
+      if i then heard[#heard + 1] = { s = w.s, own = (own_velocity(notes[i], M.push(rb, b.s, b.ev.art))) } end
     end
     hear_phrases(after, new, heard)
-    ra = M.resolve(after)
+    ra = M.resolve(after, new)
   end
   local set, remove, add, named = {}, {}, {}, {}
   for id in pairs(wb) do
@@ -1314,10 +1400,10 @@ function M.sync(clip_id, before, after, own, fixed)
       end
       local wrote = type(meta_now.wrote) == "table" and util.merge(meta_now.wrote, {}) or {}
       -- What the marks ask of its loudness: its own, and their push.
-      local vb, va = M.push(rb, b.s, b.ev.art), M.push(ra, w.s, art)
-      if va ~= vb then
-        local velocity, kept = pushed(own_velocity(n, vb), va)
-        wrote.velocity = kept
+      local velocity, kept = pushed(n, M.push(rb, b.s, b.ev.art), M.push(ra, w.s, art))
+      if velocity then
+        wrote.velocity = nil
+        with_loudness(meta_now, kept)
         if velocity ~= n.velocity then
           change.velocity, any = velocity, true
         end
@@ -1375,9 +1461,10 @@ function M.sync(clip_id, before, after, own, fixed)
       meta_n.len, meta_n.sounding = w.len / Q, length
     end
     local meta = { notation = meta_n }
-    local push, phrase = M.push(ra, w.s, art)
-    local velocity, kept = pushed(phrase and phrase.around or entered(), push)
-    meta_n.wrote = kept and { velocity = kept } or nil
+    local push = M.push(ra, w.s, art)
+    local loud = push.from and push.from.around or entered()
+    local velocity = clamp_vel(loud + push.along + push.accent)
+    with_loudness(meta_n, loudness(loud, velocity, push.reaches, push.accent))
     -- A grace note before the clip's first beat starts before the clip.
     local start = (oa + w.s) / Q
     if not w.grace then

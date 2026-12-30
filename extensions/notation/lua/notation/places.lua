@@ -27,10 +27,12 @@
 ---   local r = places.read(notes, tuplets, bars)
 ---   r.notes[i]    -- { place, place_end, written, tuplet } of note i
 ---   r.tuplets     -- the tuplets that the notes are in now
----   r.settled     -- by note, what its `meta.notation` keeps from now on
----                 -- (`M.KEPT`); nil when no note went anywhere or was made
----                 -- another value
----   r.far         -- how late each note plays that is far from its place
+---   r.kept        -- by note, what its `meta.notation` keeps from now on
+---                 -- (`M.KEPT`)
+---   r.moved       -- whether a note went somewhere or was made another value
+---                 -- since then
+---   r.far         -- how each note plays that is far from what is written:
+---                 -- `{ late }` or `{ longer }`, in beats
 local M = {}
 
 local floor, abs = math.floor, math.abs
@@ -51,6 +53,8 @@ local FAR = 1
 --- which is a value itself from there on. A note that starts where it is
 --- written is also another value when it lasts whole half beats.
 local PLAYED, HELD = { 2 / 3, 3 / 2 }, { 0.79, 1.13 }
+--- How many times as long as asked a note may be played with no sign.
+local LONG = { 0.5 - 1e-3, 1.5 + 1e-3 }
 --- How far from its place a written note may start, in beats: a saved clip
 --- keeps whole ticks, and a tuplet of 11 or 13 has none of them.
 local SLACK = 1e-3
@@ -60,6 +64,8 @@ local EPS = 1e-6
 local SAME = 1e-4
 --- A tick and a little: a note is on a line only when a hand put it there.
 local TICK = 2e-5
+
+local function within(x, range) return x > range[1] and x < range[2] end
 
 --- How far `x` is from the grid of `1 / parts` of a beat.
 local function off_grid(x, parts) return x - floor(x * parts + 0.5) / parts end
@@ -377,8 +383,6 @@ local function moved_tuplets(tuplets, groups, scale, of)
   return changed and out or tuplets
 end
 
-local function within(x, range) return x > range[1] and x < range[2] end
-
 --- Where the note `n` with the written place `place` ends on the page, and
 --- what it keeps for its length, `scale` times as long as it was: its end
 --- (nil when that is a guess from how it was played), whether it is the
@@ -401,11 +405,15 @@ local function ending(n, own, scale, at, place, place_of)
   return nil, false, len, sounding
 end
 
---- How late the note `n` plays when it is an eighth of a beat or more from
---- its place, or nil.
-local function far_from(n, place)
+--- How far the note `n` plays from what is written, or nil when it is near:
+--- `{ late }`, an eighth of a beat or more from its place; or `{ longer }`,
+--- its end as far away and less than half of the length `asked` of it, or
+--- more than one and a half.
+local function far_from(n, place, asked)
   local late = n.start - place
-  return abs(late) >= NUDGE - SAME and late or nil
+  if abs(late) >= NUDGE - SAME then return { late = late } end
+  local longer = asked and n.length - asked or 0
+  if abs(longer) >= NUDGE - SAME and not within(n.length / asked, LONG) then return { longer = longer } end
 end
 
 --- What a note keeps from now on, that is written at `at` for `len` and plays
@@ -438,13 +446,13 @@ local function unmoved(notes, tuplets, phase)
         function(t) return (place_at(t, own, now_in, 0)) end
       )
       out[i] = { place = place, place_end = finish, written = held and len or nil, tuplet = tuplet }
-      far[i] = far_from(n, place)
+      far[i] = far_from(n, place, held and (sounding or len))
       local new = len and abs(len - own.len) > SAME
       settled[i] = keep(n, at, len, sounding, new, own.held)
       changed = changed or new or false
     end
   end
-  return out, changed and settled or nil, far
+  return out, settled, far, changed
 end
 
 --- Where a note that went alone is written, near notes that went `shift` on:
@@ -463,11 +471,14 @@ end
 function M.read(notes, tuplets, bars)
   local phase = off_grid(bars[1].start, MOVED)
   local out = { tuplets = tuplets }
-  out.notes, out.settled, out.far = unmoved(notes, tuplets, phase)
+  out.notes, out.kept, out.far, out.moved = unmoved(notes, tuplets, phase)
   if out.notes then return out end
   out.notes, out.far = {}, {}
   local list = written_notes(notes)
-  if #list == 0 then return out end
+  if #list == 0 then
+    out.kept = {}
+    return out
+  end
   local scale = scale_of(list)
   local together = group(list, scale)
   local groups = by_move(together, scale)
@@ -524,7 +535,7 @@ function M.read(notes, tuplets, bars)
         function(t) return (place_at(t, own, now_in, phase, g.sixths)) end
       )
       out.notes[x.i] = { place = place, place_end = finish, written = held and len or nil, tuplet = tuplet }
-      out.far[x.i] = far_from(n, place)
+      out.far[x.i] = far_from(n, place, held and (sounding or len))
       local new = len and abs(len - scale * own.len) > SAME
       known = len and (held or new)
       changed = changed or new or false
@@ -532,7 +543,7 @@ function M.read(notes, tuplets, bars)
     settled[x.i] = keep(n, at, len, sounding, known, own.held and scale * own.held)
     changed = changed or abs(at - x.at) > SAME
   end
-  if changed then out.settled = settled end
+  out.kept, out.moved = settled, changed
   return out
 end
 

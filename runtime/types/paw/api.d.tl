@@ -153,6 +153,7 @@ local record api
    clip_to_cues: function(id: integer, part: integer): integer
    clip_under: function(part: integer, beat: number): integer
    clip_unlink: function(id: integer)
+   clip_unsettled: function(id: integer): boolean
    clip_warp_add: function(id: integer, beat: number): integer
    clip_warp_move: function(id: integer, index: integer, beat: number): integer
    clip_warp_remove: function(id: integer, index: integer)
@@ -500,8 +501,11 @@ local record api
    note_find: function(part: integer, tests: {types.FieldTest}, only?: {integer}): {types.FoundNotes}
    note_off: function(part: integer, pitch?: integer)
    note_on: function(part: integer, pitch: integer, velocity?: number, attr?: types.NoteAttr)
+   note_put: function(meta: types.Meta, start: number): types.Meta
+   note_retime: function(meta: types.Meta, start: number, length: number, change: types.WrittenChange): types.Meta
    note_span: function(selection: types.NoteSelection): types.NoteSpan
    note_voice: function(notes: {types.VoiceNote}, of: integer): {integer}
+   note_written: function(meta: types.Meta, start: number): types.WrittenTime
    notes_chords: function(starts: {number}, together: number): {{integer}}
    notes_quantize: function(columns: types.PlacedColumns, opts?: types.Meta): types.PlacedColumns
    notes_set: function(columns: types.NoteColumns)

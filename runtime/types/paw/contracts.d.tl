@@ -1540,6 +1540,7 @@ local record contracts
 
   record MetaKey is Kind
     version: integer
+    written: types.WrittenFields
   end
 
 
@@ -2072,6 +2073,12 @@ local record contracts
     project: boolean
   end
 
+  record MetaEntry is {string}
+    title: string
+    version: integer
+    written: types.WrittenFields
+  end
+
   interface Triggers
     cmd: string | {string | CmdTrigger}
     keys: string | {string | KeyTrigger}
@@ -2090,6 +2097,7 @@ local record contracts
     optional: {string: string}
     provides: {string}
     needs: {string}
+    meta: {MetaEntry}
   end
 
   record ExtEntry

@@ -33,7 +33,7 @@ pub(crate) use document::{HeadFields, LineError, Lined, NodePatch, NodeView, Pro
 #[cfg(test)]
 pub(crate) use document::PartChange;
 pub(crate) use document::{NestOpts, PartOpts, UndoTreeView};
-pub(crate) use document::{CORE_CLIPS, CORE_STREAMS, Change, ClipKind, CoreClip, CoreStream, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes, search, snap};
+pub(crate) use document::{CORE_CLIPS, CORE_STREAMS, Change, ClipKind, CoreClip, CoreStream, ClipLanePatch, ClipOpts, ClipPatch, CustomSet, DeviceFields, DevicePatch, Document, KindInfo, LanePatch, LaneView, PartListOpts, PartPatch, PartView, ProjectPatch, ProjectView, Settable, controls, notes, search, snap, written};
 use document::{finite, new_history, sorted};
 mod editing;
 mod device_host;
@@ -84,7 +84,7 @@ pub(crate) use engine::{AudioDevices, ChainMeters, EngineView, short_device_name
 mod audition;
 mod clipops;
 mod snapshot;
-pub(crate) use snapshot::{ClipSnapshot, DeviceSnapshot, PartSnapshot};
+pub(crate) use snapshot::{ClipSnapshot, DeviceSnapshot, PartSnapshot, table};
 pub(crate) mod register;
 pub(crate) use register::{Pieces, Range, Register, pieces_span};
 mod clip_time;

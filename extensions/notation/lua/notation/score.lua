@@ -1059,8 +1059,7 @@ function M.transcribe(notes, ctx)
     events = events,
     swing = ratio,
     tuplets = written_at.tuplets,
-    settled = written_at.settled,
-    far = written_at.far,
+    places = written_at,
   }
 end
 

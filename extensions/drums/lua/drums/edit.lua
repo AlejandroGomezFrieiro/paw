@@ -197,6 +197,7 @@ function E.paste(clip, rows, value, row, beat, cells)
       attr = n.attr,
     }
     if value.shape ~= "line" then note.start = beat + n.start end
+    note.meta = paw.written.put(n, note.start)
     if value.kind == "drums" and value.shape ~= "char" and n.row then
       local target = rows[row + n.row]
       note.pitch = target and target.note or nil
@@ -227,6 +228,7 @@ function E.repeat_bar(clip, beat, times)
   clip = clip_of(clip)
   local bar = paw.time.bar()
   local b0 = math.floor(beat / bar + EPS) * bar
+  paw.written.settle(clip.id)
   local last = times and b0 + bar * (times + 1) or math.max(b0 + bar, math.ceil(clip.length / bar - EPS) * bar)
   if last <= b0 + bar + EPS then last = b0 + 2 * bar end
   local source, remove, add = {}, {}, {}
@@ -239,7 +241,8 @@ function E.repeat_bar(clip, beat, times)
   end
   for at = b0 + bar, last - bar + EPS, bar do
     for _, n in ipairs(source) do
-      add[#add + 1] = util.merge(n, { start = n.start - b0 + at })
+      local start = n.start - b0 + at
+      add[#add + 1] = util.merge(n, { start = start, meta = paw.written.goes(n, at - b0, start) })
     end
   end
   if last > clip.length + EPS then clip.length = last end
@@ -251,7 +254,13 @@ end
 --- back when negative. A hit keeps how far it is after the start of its
 --- cell, and stays in the clip.
 function E.shift(clip, rows, region, steps, cells)
-  return E.each(clip, rows, region, function(n) n.start = cells:beat(cells.grid:steps(cells:tick(n.start), steps)) end)
+  clip = clip_of(clip)
+  paw.written.settle(clip.id)
+  return E.each(clip, rows, region, function(n)
+    local start = cells:beat(cells.grid:steps(cells:tick(n.start), steps))
+    n.meta = paw.written.goes(n, start - n.start, start)
+    n.start = start
+  end)
 end
 
 --- Swing: every other step of a region comes later by `amount` of a step
@@ -262,6 +271,7 @@ end
 function E.swing(clip, rows, region, amount, step)
   clip = clip_of(clip)
   local by, origin = util.clamp(amount, 0, 0.75) * step, clip.start
+  paw.written.settle(clip.id)
   return E.each(clip, rows, region, function(n)
     local at = origin + n.start
     local offbeat = math.floor(at / (2 * step) + EPS) * 2 * step + step

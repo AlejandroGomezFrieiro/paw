@@ -20,6 +20,7 @@ use serde_json::{Map, Value};
 use super::Document;
 use super::carry::carry;
 use super::values::Patch;
+use super::written::WrittenChange;
 use crate::model::check_notes;
 use crate::model::{Id, Note, NoteAttr, Notes, Project, Velocity, de_attr};
 
@@ -369,6 +370,22 @@ impl Document {
         let changes = columns.changes(&self.project)?;
         let moves = columns.moves();
         // No note is added, and each changed note keeps its id.
+        self.edit_named(|p| write_changes(p, changes, moves))
+    }
+
+    /// Change how many notes play, as one edit: each keeps its written time
+    /// when it has one.
+    pub(super) fn notes_play(&mut self, columns: &NoteColumns) -> Result<()> {
+        let mut changes = columns.changes(&self.project)?;
+        for clip in &mut changes {
+            let (old, _) = self.project.midi(clip.id)?;
+            for (place, note) in clip.changed.iter_mut().filter(|(_, note)| !note.meta.is_empty()) {
+                let was = (old[*place].start, old[*place].length);
+                let plays = WrittenChange::plays(note.start, note.length);
+                self.kinds.retime(&mut note.meta, was, &plays);
+            }
+        }
+        let moves = columns.moves();
         self.edit_named(|p| write_changes(p, changes, moves))
     }
 

@@ -436,7 +436,10 @@ end
 function M.render(id: integer, count?: integer): types.Rendered
   local c = api.clip_get(id)
   local stack = c.modifiers or {}
-  local keeps = next(written.keys:entries()) and only_plays(stack, math.min(count or #stack, #stack))
+  local keeps = only_plays(stack, math.min(count or #stack, #stack))
+  if keeps then
+    written.settle(id)
+  end
   local before = keeps and api.clip_notes(id)
   local done = api.clip_render(id, count)
   if before then

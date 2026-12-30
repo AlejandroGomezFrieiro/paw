@@ -465,13 +465,14 @@ local function draw_diagnostics(g, eng, layout, clip, area, F)
   end
 end
 
---- A faint arrow over each head that plays far from its place, to where it
---- plays. It is on the screen only: no print and no file has it.
+--- A faint arrow over each head that plays far from its place or far from its
+--- length, to where it starts or ends. It is on the screen only: no print and no file has it.
 local function draw_far(g, eng, clip)
   local st = eng.style
   local seen = {}
   for _, h in ipairs(gui.heads) do
-    local late = view.far_of(h.clip or clip.id)[h.index]
+    local far = view.far_of(h.clip or clip.id)[h.index]
+    local late = far and (far.late or far.longer)
     local key = late and tostring(h.clip) .. ":" .. h.index
     if key and not seen[key] then
       seen[key] = true

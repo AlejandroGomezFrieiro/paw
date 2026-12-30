@@ -520,6 +520,7 @@ impl Session {
         let into = into.filter(|_| !single).and_then(|id| clips.iter().position(|clip| clip.clip == id)).unwrap_or(0);
         let place_of = |clip: Option<Id>| clip.filter(|_| !single).and_then(|id| clips.iter().position(|c| c.clip == id)).unwrap_or(into);
         let top = whole_pitch(value.top.unwrap_or(0.0));
+        let lead = value.notes.iter().find(|note| value.shape != NoteShape::Line && note.start.abs() < EPS).map(|note| &note.meta);
         let mut landings: Vec<Vec<Landing>> = clips.iter().map(|_| Vec::new()).collect();
         let mut finish: Vec<Option<f64>> = vec![None; clips.len()];
         for kept in &value.notes {
@@ -527,12 +528,14 @@ impl Session {
             let start = if value.shape == NoteShape::Line { kept.start } else { at.beat + kept.start } - clips[place].offset;
             let pitch = if value.shape == NoteShape::Char { i32::from(kept.pitch) } else { i32::from(kept.pitch) + at.pitch - top };
             let Some(pitch) = u8::try_from(pitch).ok().filter(|pitch| *pitch <= 127) else { continue };
+            let mut meta = kept.meta.clone();
+            self.doc.kinds.put_down(&mut meta, start, lead);
             let note = Note {
                 start,
                 length: kept.length,
                 pitch,
                 velocity: kept.velocity,
-                meta: kept.meta.clone(),
+                meta,
                 lyric: kept.lyric.clone(),
                 id: 0,
                 attr: kept.attr,

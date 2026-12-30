@@ -62,6 +62,7 @@ mod project;
 pub(crate) mod revisions;
 mod sections;
 pub mod snap;
+pub mod written;
 mod stacks;
 pub use stacks::Rendered;
 pub use producers::Detached;

@@ -147,6 +147,8 @@ local record types is base.Types, schema.Types
     --- A producer kind with one input and one output that turns one type
     --- of a stream into another.
     converts: boolean
+    --- The fields of a `meta` key that hold the written time of a note.
+    written: types.WrittenFields
   end
 
   --- A port of a producer kind, as the kernel keeps it: the base kind of

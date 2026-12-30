@@ -200,13 +200,14 @@ function M.run(id, clip_id, params, which)
   elseif op.props then
     return notes.change_props(clip_id, function(p, note) return op.props(p, note, params) end, which)
   end
+  paw.written.settle(clip_id)
   local list = api.clip_notes(clip_id)
   local chosen = {}
   for index, note in ipairs(list) do
     if not which or which[index] then chosen[#chosen + 1] = note end
   end
   local changed = op.timing(chosen, params)
-  if changed > 0 then api.clip_set_notes(clip_id, list) end
+  if changed > 0 then api.clip_set_notes(clip_id, paw.written.played(api.clip_notes(clip_id), list)) end
   return changed
 end
 

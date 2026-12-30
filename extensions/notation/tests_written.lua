@@ -130,6 +130,32 @@ test("written: a drag off the grid is a nudge, a drag on the grid moves the note
   end
 end)
 
+test(
+  "written: a note that plays much shorter or longer than its value keeps it, with a sign, and K says how long",
+  function()
+    for _, row in ipairs({
+      { 0.25, true, "plays where it is written, for 0.25 of 1.00 beats" },
+      { 2.5, true, "plays where it is written, for 2.50 of 1.00 beats" },
+      { 1.4, false, "plays where it is written, for 1.40 of 1.00 beats" },
+      { 0.6, false, "plays where it is written, for 0.60 of 1.00 beats" },
+    }) do
+      local view, clip = song("icdef<Esc>")
+      paw.frontend.act.stretch_notes(clip.id, 4, 0, row[1] - 1, true)
+      paw.flush()
+      eq(played(clip):match("%S+$"), string.format("3+%g/100", row[1]), "it plays so long")
+      eq(written(view), "q C4 q D4 q E4 q F4 | R", "a quarter still")
+      paw.ui.focus("notation")
+      local page = T.screen(80, 24)
+      eq((page:find("»", 1, true) or page:find("«", 1, true)) ~= nil, row[2], "the sign at " .. row[1] .. " beats")
+      view:set(38, 3)
+      keys("K")
+      local text = T.hover_text()
+      keys("<Esc>")
+      eq(text:find(row[3], 1, true) ~= nil, true, "K: " .. text)
+    end
+  end
+)
+
 test("written: a phrase with any nudge, feel, groove and velocity keeps its page, sign for sign", function()
   T.extension("musicops")
   local names = { "c", "d", "e", "f", "g", "a", "b", "r" }
@@ -236,6 +262,349 @@ test("written: notes that notation did not write are read as they play, and open
   eq(own.at .. " " .. own.len, "1.25 0.5", "the first edit writes the place and the length of a note of an old project")
 end)
 
+--- Each row: what it is, the grid, the command, the page, what plays, the
+--- start of the second note, and what was typed.
+test("written: a late note keeps its place in each view, and only what a command wrote is new", function()
+  T.extension("musicops")
+  T.extension("drums")
+  local act = paw.frontend.act
+  local same = "q C4 q D4 q E4 q F4 | R"
+  for _, row in ipairs({
+    { "Alt-h", "1/8", "w2<A-h>", "q C4 e D4 er q E4 q F4 | R", "0+1 1.07+0.43 2+1 3+1", 1.07 },
+    { "Alt-h on all", "1/8", "ggVG<A-h>", "e C4 er q D4 e E4 er e F4 er | R", "0+0.5 1.2+0.8 2+0.5 3+0.5", 1.2 },
+    { "a small Alt-h on all", "1/64", "ggVG<A-h>", "e.. C4 tr e.. D4 tr e.. E4 tr e.. F4 tr | R", nil, 1 },
+    {
+      "a split at a 64th",
+      "1/16",
+      function()
+        paw.ui.focus("arrange")
+        paw.cursor.set_beat(1.9375)
+        keys("S")
+      end,
+      "q C4 e~ D4 s.. D4 ?r hr",
+      nil,
+      1,
+    },
+    { "a resize by the mouse", "1/16", function(id) act.resize_note(id, 2, 0.5) end, "q C4 e D4 er q E4 q F4 | R" },
+    {
+      "a drag by the mouse",
+      "1/16",
+      function(id) act.drag_notes(id, 2, 0.5, 0, false, false) end,
+      "q C4 er e D4 q E4 q F4 | R",
+    },
+    {
+      "= on the clip",
+      "1/4",
+      function()
+        paw.ui.focus("arrange")
+        paw.cursor.set_beat(0)
+        keys("=ic")
+      end,
+      same,
+      "0+1 1+1 2+1 3+1",
+      1.25,
+    },
+    { "= on the note", "1/4", "w=ih", same, "0+1 1+1 2+1 3+1", 1.25 },
+    { ":quantize", "1/4", ":%quantize 1/4<CR>", same, "0+1 1+1 2+1 3+1", 1.25 },
+    { ":quantize of matches", "1/4", ":g/pitch:62/quantize 1/4<CR>", same, "0+1 1+1 2+1 3+1", 1.25 },
+    { "a quantize by the mouse", "1/4", function(id) act.quantize_notes(id) end, same, "0+1 1+1 2+1 3+1", 1.25 },
+    {
+      "a split through a note",
+      "1/16",
+      function()
+        paw.ui.focus("arrange")
+        paw.cursor.set_beat(2)
+        keys("S")
+      end,
+      "q C4 q D4 hr",
+      "0+1 1.2+0.8",
+      1.2,
+      "ic=2d<Esc>",
+    },
+    {
+      "swing in the drum grid",
+      "1/8",
+      function(id) require("drums.edit").swing(id, {}, { kind = "char", c0 = 0, c1 = 8 }, 0.25, 1) end,
+      same,
+      "0+1 1.25+1 2+1 3.25+1",
+    },
+    {
+      "a free drag of a note and a half",
+      "1/16",
+      function(id) act.drag_notes(id, 4, 1.5, 0, false, true) end,
+      "q C4 q D4 q E4 qr | er e~ F4 e F4 er hr",
+    },
+    {
+      "a paste on a line of a triplet",
+      "1/8T",
+      function()
+        keys("wyih")
+        roll:set(62, 4 + 1 / 3)
+        keys("P")
+      end,
+      "q C4 q D4 q E4 q F4 | 3{er q~ D4} 3{e D4 qr} hr",
+    },
+    {
+      "a paste on a 32nd",
+      "1/32",
+      function()
+        keys("wyih")
+        roll:set(62, 4.125)
+        keys("P")
+      end,
+      "q C4 q D4 q E4 q F4 | tr s.~ D4 e~ D4 t D4 tr sr er hr",
+    },
+    { "gzr", "1/16", "ggVGgzr", "q F4 q E4 q D4 q C4 | R", "0+1 1+1 2.1+1 3+1" },
+  }) do
+    local view, clip = song(row[7] or "icdef<Esc>")
+    paw.opt.note_grid = row[2]
+    local late = row[6] or 1.1
+    clip:set_note(2, { start = late, meta = paw.written.plays(clip:notes()[2], late) })
+    roll:edit(clip)
+    paw.ui.focus("pianoroll")
+    paw.cursor.set_beat(0)
+    if type(row[3]) == "string" then
+      keys(row[3])
+    else
+      row[3](clip.id)
+    end
+    paw.flush()
+    view:edit(clip)
+    eq(written(view), row[4], row[1] .. ": the page")
+    if row[5] then eq(played(clip):gsub("/%d+", ""), row[5], row[1] .. ": what plays") end
+  end
+end)
+
+-- Any sequence of commands ----------------------------------------------------------------------
+
+--- The notes on the page as they are read now: by id, where each is written
+--- and for how long, in beats of the clip.
+local function on_page(view, clip)
+  view:edit(clip)
+  local sc = view.score_of(clip:get())
+  local D, midi = require("notation.doc"), require("notation.midi")
+  local out = {}
+  for id, w in pairs(midi.written(sc)) do
+    out[midi.midi_id(id)] = { place = (D.origin(sc) + w.s) / D.Q, len = w.len / D.Q }
+  end
+  return out
+end
+
+--- The commands of the property below. Each does something with the clip as
+--- a user does, and with the model: `model[id]` is where the note is written
+--- and for how long. `at` is one of the notes, `beat` a line of the grid.
+local COMMANDS = {
+  ["move by keys"] = function(s, at, by)
+    at = s.here(at)
+    local step = s.dice(3)
+    s.keys(step .. (by < 0 and "H" or "L"))
+    s.model[at.id].place = s.model[at.id].place + step / 4 * (by < 0 and -1 or 1)
+  end,
+  ["move all"] = function(s)
+    local later = s.shifted <= 0
+    s.keys(later and "ggVG>" or "ggVG<lt>")
+    s.shifted = s.shifted + (later and 1 or -1)
+    s.each(function(m) m.place = m.place + (later and 0.25 or -0.25) end)
+  end,
+  ["move by the mouse"] = function(s, at, _, beat)
+    paw.frontend.act.move_note(s.clip.id, at.index, beat, at.pitch)
+    s.model[at.id].place = beat
+  end,
+  ["drag on the grid"] = function(s, at, by)
+    paw.frontend.act.drag_notes(s.clip.id, at.index, by, 0, false, false)
+    s.model[at.id].place = s.find(at.id).start
+  end,
+  ["drag off the grid"] = function(s, at, by) paw.frontend.act.drag_notes(s.clip.id, at.index, by / 9, 0, false, true) end,
+  ["resize by keys"] = function(s, at, by)
+    at = s.here(at)
+    s.keys(by < 0 and "<A-h>" or "<A-l>")
+    s.ends(at)
+  end,
+  ["resize by the mouse"] = function(s, at)
+    local length = s.dice(8) / 4
+    paw.frontend.act.resize_note(s.clip.id, at.index, length)
+    s.model[at.id].len = length
+  end,
+  ["resize off the grid"] = function(s, at) paw.frontend.act.stretch_notes(s.clip.id, at.index, 0, 0.07, true) end,
+  humanize = function(s) s.keys("ggVG4gzh") end,
+  groove = function(s) s.keys(":musicops.apply quantize grid=0.25 strength=0.7 swing=0.3<CR>") end,
+  staccato = function(s) s.keys("ggVGgzt") end,
+  legato = function(s) s.keys("ggVGgzl") end,
+  quantize = function(s) s.keys(":%quantize 1/16<CR>") end,
+  ["quantize by ="] = function(s) s.keys("ggVG=") end,
+  ["quantize by the mouse"] = function(s) paw.frontend.act.quantize_notes(s.clip.id) end,
+  paste = function(s, at, _, beat)
+    at = s.here(at)
+    local known, others = {}, 0
+    for _, n in ipairs(s.clip:notes()) do
+      known[n.id] = true
+      local near = math.abs(n.start - at.start) < 0.1 or n.pitch == at.pitch and math.abs(n.start - beat) < 1
+      if near and n.id ~= at.id then others = others + 1 end
+    end
+    if others > 0 then return end
+    s.keys("yih")
+    roll:set(at.pitch, beat)
+    s.keys("P")
+    for _, n in ipairs(s.clip:notes()) do
+      if not known[n.id] then s.model[n.id] = { place = beat, len = s.model[at.id].len } end
+    end
+  end,
+  reverse = function(s)
+    local first, last, known = math.huge, 0, true
+    s.each(function(m) known = known and m.len end)
+    if not known then return end
+    s.each(function(m)
+      first, last = math.min(first, m.place), math.max(last, m.place + m.len)
+    end)
+    s.keys("ggVGgzr")
+    s.each(function(m) m.place = first + last - m.place - m.len end)
+  end,
+  ["a start that is told to no one"] = function(s, at, by)
+    s.clip:set_note(
+      at.index,
+      { start = at.start + (at.start > s.model[at.id].place and -1 or 1) * (0.03 + by * by / 30) }
+    )
+  end,
+  ["a length that is told to no one"] = function(s, at) s.clip:set_note(at.index, { length = at.length * 0.93 }) end,
+  ["save and open"] = function(s)
+    s.keys(":w! " .. s.file .. "<CR>")
+    s.keys(":e! " .. s.file .. "<CR>")
+    s.clip = paw.parts()[1]:clips()[1]
+  end,
+  ["split and join"] = function(s)
+    for _, n in ipairs(s.clip:notes()) do
+      local m = s.model[n.id]
+      if n.start < 8 and n.start + n.length > 8 then m.len = math.min(m.len or 0, 8 - m.place) end
+      if m.len and m.len <= 0 then m.len = nil end
+    end
+    paw.ui.focus("arrange")
+    paw.cursor.set_beat(8)
+    s.keys("S")
+    paw.cursor.set_beat(0)
+    s.keys("J")
+    s.clip = s.clip:part():clips()[1]
+  end,
+}
+
+--- Whether a value of notation, or some tied, can last `beats`.
+local function is_value(beats)
+  for _, parts in ipairs({ 32, 48, 80, 112 }) do
+    if math.abs(beats * parts - math.floor(beats * parts + 0.5)) < 1e-6 then return beats > 0 end
+  end
+  return false
+end
+
+--- A song of bars 3 to 4 of a clip of six, and the model of its page.
+local function property_song(seed)
+  local s = { dice = dice(seed), shifted = 0, model = {}, file = T.scratch_dir("written") .. "/song" }
+  local view, clip = song("<Esc>")
+  clip.length = 24
+  view:edit(clip)
+  view:set(35, 8)
+  local typed = "i"
+  local room = 8
+  while room > 0 do
+    local value = ({ 2, 4, 8, 16 })[s.dice(4)]
+    if 4 / value <= room then
+      typed = typed .. "=" .. value .. ({ "c", "d", "e", "f", "g", "a", "b" })[s.dice(7)]
+      room = room - 4 / value
+    end
+  end
+  keys(typed .. "<Esc>")
+  s.clip, s.typed = clip, typed
+  for _, n in ipairs(clip:notes()) do
+    s.model[n.id] = { place = n.start, len = n.length }
+  end
+  function s.find(id)
+    for i, n in ipairs(s.clip:notes()) do
+      if n.id == id then return { id = id, index = i, start = n.start, length = n.length, pitch = n.pitch } end
+    end
+  end
+  --- Put the cursor on the note `at`. Gives the note that is there: another
+  --- one of the pitch can sound over it.
+  function s.here(at)
+    roll:set(at.pitch, at.start + 0.01)
+    return s.find(s.clip:note_at(roll.pitch, roll:beat()).id)
+  end
+  function s.keys(text)
+    keys(text)
+    paw.flush()
+  end
+  function s.each(fn)
+    for _, n in ipairs(s.clip:notes()) do
+      fn(s.model[n.id])
+    end
+  end
+  --- The end of the note `at` went to a line, and its written end too.
+  function s.ends(at)
+    local now, m = s.find(at.id), s.model[at.id]
+    if now.length == at.length then return end
+    local len = now.start + now.length - m.place
+    m.len = len > 1e-3 and len or nil
+  end
+  return view, s
+end
+
+--- What is wrong with the page after a command, or nil.
+local function wrong(view, s)
+  local page = on_page(view, s.clip)
+  local list = {}
+  for _, n in ipairs(s.clip:notes()) do
+    local m, w, own = s.model[n.id], page[n.id], n.meta.notation
+    if not m then return "a note that the model does not have" end
+    if own.len and not is_value(own.len) then return string.format("n%d keeps the length %g", n.id, own.len) end
+    if own.len and m.len and math.abs(own.len - m.len) > 1e-3 then
+      return string.format("n%d keeps the length %g, not %g", n.id, own.len, m.len)
+    end
+    if not w or math.abs(w.place - m.place) > 1e-3 then
+      return string.format("n%d is written at %s, not at %g", n.id, w and string.format("%g", w.place), m.place)
+    end
+    list[#list + 1] = { id = n.id, place = m.place, len = m.len or w.len }
+  end
+  for id, w in pairs(page) do
+    if not is_value(w.len) then return string.format("n%d is written %.9g beats long", id, w.len) end
+  end
+  for _, a in ipairs(list) do
+    local alone = true
+    for _, b in ipairs(list) do
+      alone = alone and (a == b or b.place >= a.place + a.len - 1e-6 or b.place + b.len <= a.place + 1e-6)
+    end
+    if alone and math.abs(page[a.id].len - a.len) > 1e-3 then
+      return string.format("n%d is written %g beats long, not %g", a.id, page[a.id].len, a.len)
+    end
+  end
+end
+
+test("written: after any commands the page is what the commands wrote, and each length is a value", function()
+  T.extension("musicops")
+  local names = {}
+  for name in pairs(COMMANDS) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  local used = {}
+  for seed = 1, 24 do
+    local view, s = property_song(seed)
+    local log = { "seed " .. seed .. ", " .. s.typed .. ":" }
+    for _ = 1, 8 do
+      paw.opt.note_grid, paw.opt.musicops_seed = "1/16", seed
+      roll:edit(s.clip)
+      paw.ui.focus("pianoroll")
+      local list = s.clip:notes()
+      local at = s.find(list[s.dice(#list)].id)
+      local name = names[s.dice(#names)]
+      local by = (s.dice(2) == 1 and -1 or 1) * s.dice(3) / 4
+      log[#log + 1] = string.format("%s (n%d at %.3f, %g)", name, at.id, at.start, by)
+      COMMANDS[name](s, at, by, 2 + s.dice(64) / 4)
+      used[name] = true
+      api.undo_checkpoint()
+      local problem = wrong(view, s)
+      if problem then error(problem .. "\n  " .. table.concat(log, "\n  "), 0) end
+    end
+  end
+  eq(#names, #paw.util.sorted_keys(used), "each command had its turn")
+end)
+
 -- The written loudness ------------------------------------------------------------------------
 
 test("loudness: a dynamic and a hairpin move a phrase, which keeps its differences until it is made even", function()
@@ -291,3 +660,21 @@ test("loudness: a note typed under a dynamic is at its level, whatever the phras
   keys("ig<Esc>")
   eq(velocities(clip), "52 68 52 52 52", "the G is at the p")
 end)
+
+test(
+  "loudness: a mark that goes leaves a note that was put in below it, and `g@` moves only the notes it is on",
+  function()
+    local view, clip = song("icdef<Esc>")
+    set_velocities(clip, { 64, 80, 64, 60 })
+    dynamic(view, 0, "ff")
+    eq(velocities(clip), "112 127 112 108", "ff")
+    view:set(36, 1)
+    keys("g@l")
+    eq(velocities(clip), "112 127 112 108", "`g@` on the accented note alone keeps its accent")
+    clip:set_note(3, { velocity = 40 })
+    api.undo_checkpoint()
+    dynamic(view, 0, "ff")
+    dynamic(view, 0, "off")
+    eq(velocities(clip), "64 80 40 60", "the note that the ff never pushed keeps its velocity")
+  end
+)

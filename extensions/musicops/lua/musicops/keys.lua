@@ -34,6 +34,7 @@ end
 --- picked.
 function M.apply_to_clip(clip, pick, fn)
   local inside, keep = {}, {}
+  paw.written.settle(clip.id)
   local all = clip:notes()
   local picked = pick(all)
   for i, n in ipairs(all) do
@@ -219,6 +220,22 @@ for _, name in ipairs({ "humanize", "strum", "legato", "staccato", "quantize", "
   plays[name] = function(notes, opts) return paw.written.played(notes, mo[name](notes, opts)), true end
 end
 
+--- The functions of the module that make other music of the notes: they make
+--- the same of the notes as they are written.
+local moves = {
+  arpeggiate = function(notes, opts)
+    return paw.written.moved(
+      notes,
+      function(list, page) return mo.arpeggiate(list, page and paw.util.merge(opts, { gate = 1 }) or opts) end
+    )
+  end,
+}
+for _, name in ipairs({ "reverse", "stretch", "double_time", "half_time", "set_length" }) do
+  moves[name] = function(notes, opts)
+    return paw.written.moved(notes, function(list) return mo[name](list, opts) end)
+  end
+end
+
 local last_seed
 local op = M.operator
 keymap.group("gz", "music ops")
@@ -256,7 +273,7 @@ for lhs, mode in pairs({ gzp = "up", gzP = "down", gzb = "updown", gzB = "played
     "Arpeggiate chords " .. (mode == "played" and "as played" or mode),
     ALL,
     function(notes, amount)
-      return mo.arpeggiate(notes, {
+      return moves.arpeggiate(notes, {
         mode = mode,
         step = amount and 1 / amount or opt("arp_step") or paw.editor.step(),
         gate = opt("arp_gate"),
@@ -328,9 +345,9 @@ op(
   ALL,
   function(notes, amount) return mo.accent(notes, { amount = amount or opt("accent"), grid = 1 }) end
 )
-op("gzr", "Reverse in time", ALL, function(notes) return mo.reverse(notes) end)
-op("gzd", "Double time: twice as fast", ALL, function(notes) return mo.double_time(notes) end)
-op("gzD", "Half time: half as fast", ALL, function(notes) return mo.half_time(notes) end)
+op("gzr", "Reverse in time", ALL, function(notes) return moves.reverse(notes) end)
+op("gzd", "Double time: twice as fast", ALL, function(notes) return moves.double_time(notes) end)
+op("gzD", "Half time: half as fast", ALL, function(notes) return moves.half_time(notes) end)
 op(
   "gzu",
   "Invert chords upwards",
@@ -475,7 +492,7 @@ paw.command("musicops.apply", function(ctx)
     if name == "transpose_scale" then return mo.transpose_scale(notes, ctx.args[2] or opts.by, opts.key) end
     if name == "snap_scale" then return mo.snap_scale(notes, opts.key, opts) end
     if name == "mirror" and opts.key == true then opts.key = scale.current() end
-    return (plays[name] or mo[name])(notes, opts)
+    return (plays[name] or moves[name] or mo[name])(notes, opts)
   end)
 end, { desc = "Apply a musicops function to the clip being edited: `musicops.apply humanize seed=3`" })
 

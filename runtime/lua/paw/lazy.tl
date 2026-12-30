@@ -359,6 +359,7 @@ local function install(w: Waiting)
       name
     )
   end
+  paw.ext.declare_meta(w.manifest, name)
   w.hooks = {}
   for _, event in ipairs(w.triggers.event) do
     -- The handlers of the extension for this event come after the load,
@@ -393,6 +394,7 @@ local function take_away(w: Waiting)
   paw.commands.specs:unload(name)
   paw.ui.views:unload(name)
   paw.formats.registry:unload(name)
+  paw.meta.keys:unload(name)
   for _, k in ipairs(w.triggers.keys) do
     pcall(paw.keymap.del, k[1], {mode = modes_of(k) as {KeymapModule.Mode}, view = k.view})
   end

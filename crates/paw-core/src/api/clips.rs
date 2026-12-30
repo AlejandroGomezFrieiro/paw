@@ -19,6 +19,7 @@ use crate::session::file_marks::{Cues, read_cues};
 use crate::session::media::{MediaCollected, MediaFile, MediaFound};
 use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
 use crate::session::snap::{NoteSelection, NoteSpan, Snap};
+use crate::session::written::{WrittenChange, WrittenTime};
 use crate::session::search::{ClipWords, FieldTest, NameHit};
 use crate::session::{FoundNotes, ClipEdits, ClipSnapshot, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Played, Rendered, Session, TakeData, TakesData, Trace};
 use crate::model::provenance::Freshness;
@@ -26,6 +27,25 @@ use crate::model::provenance::Freshness;
 use super::kind_data::KindOptions;
 use super::typed::{Data, Last, Many, Raw};
 use super::{LuaResult, from_lua, patch};
+
+/// A table of `meta`, or of one key of it.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+struct MetaTable(#[serde(deserialize_with = "crate::session::table")] serde_json::Map<String, serde_json::Value>);
+
+impl JsonSchema for MetaTable {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        "Meta".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        schemars::json_schema!({ "x-teal": "Meta" })
+    }
+}
 
 /// A size that a script gives in `unit` bytes, in whole bytes. It is refused
 /// when it is not a number, is below 0, or is more than a disk holds.
@@ -676,6 +696,34 @@ functions! {
     /// as one edit. Gives how many notes moved.
     fn notes_snap(_, sh, selection: Data<NoteSelection>, snap: Data<Snap>) -> usize =
         sh.session.borrow_mut().doc.notes_snap(&selection.0, snap.0).lua();
+    /// The written time that the `meta` of a note keeps: its place and its
+    /// length in beats of the clip, for a note that starts at `start` now
+    /// (`paw.written`). Nil when no key of it holds one.
+    fn note_written(_, sh, meta: Data<MetaTable>, start: f64) -> Option<WrittenTime> {
+        Ok(sh.session.borrow().doc.kinds.written_time(&meta.0.0, start))
+    }
+    /// The `meta` of a note that was at `start` for `length` beats, after
+    /// `change`. Nil when it keeps no written time, or when something moved
+    /// the note and said nothing: nothing changes then, until
+    /// `paw.written.settle`.
+    fn note_retime(_, sh, meta: Data<MetaTable>, start: f64, length: f64, change: Data<WrittenChange>) -> Option<MetaTable> {
+        let mut meta = meta.0;
+        let kept = sh.session.borrow().doc.kinds.retime(&mut meta.0, (start, length), &change.0);
+        Ok(kept.then_some(meta))
+    }
+    /// The `meta` of a note of a register that a paste puts at `start` of a
+    /// clip: it is written as far from its start as when it was yanked.
+    fn note_put(_, sh, meta: Data<MetaTable>, start: f64) -> MetaTable {
+        let mut meta = meta.0;
+        sh.session.borrow().doc.kinds.put_down(&mut meta.0, start, None);
+        Ok(meta)
+    }
+    /// Whether something changed the time of a note of a clip that keeps a
+    /// written time, and said nothing (`paw.written.settle`).
+    fn clip_unsettled(_, sh, id: Id) -> bool {
+        let session = sh.session.borrow();
+        Ok(session.doc.kinds.unsettled(session.doc.clip_notes(id).lua()?))
+    }
     /// Put `notes` in place of the notes of a MIDI clip, as one edit.
     fn clip_set_notes(_, sh, id: Id, notes: NoteList) -> () {
         sh.session.borrow_mut().doc.clip_set_notes(id, notes.0, false).lua()

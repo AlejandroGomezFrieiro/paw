@@ -1800,6 +1800,7 @@ pop_register(
 --- the line `steps` lines after its own, and the others and the cursor
 --- move as far. No note goes before the start of its clip.
 local function shift_notes(clip: Target, region: Region, steps: integer, only: Only, ctx: KeyContext)
+  edit.roll.settle(clip)
   local first = edit.roll.first(clip, region, only)
   if not first then
     return
@@ -1844,6 +1845,7 @@ pop(
   "=",
   function(clip: Target, region: Region, _: KeyContext, only: Only)
     local origin, g = roll:origin(), roll:time_grid()
+    edit.roll.settle(clip)
     edit.roll.each(
       clip,
       region,
@@ -2099,10 +2101,11 @@ local function resize(dir: integer): function(KeyContext)
     if to <= start then
       return paw.notify("the note is as short as the grid lets it be", "warn")
     end
+    edit.roll.settle(paw.roll_clips.portions() as Target)
     roll:change(
       function(n: Note)
         local length = paw.timegrid.beat(to - start)
-        n.meta = written.ends(n, paw.timegrid.beat(to - roll:origin()), length)
+        n.meta = written.ends(n, n.start + length - written.finish(n), length)
         n.length = length
       end
     )
@@ -2121,6 +2124,7 @@ local function move_note(dir: integer): function(KeyContext)
       return
     end
     local by = paw.motion.relative(start, dir * (ctx.count or 1), roll:time_grid()) - start
+    edit.roll.settle(paw.roll_clips.portions() as Target)
     local moved = roll:change(
       function(n: Note)
         by = math.max(by, -paw.timegrid.tick(n.start))
@@ -2156,17 +2160,13 @@ pmap("<C-a>", transpose(1), "Move the note up a semitone for each of the count",
 pmap("<C-x>", transpose(-1), "Move the note down a semitone for each of the count", down)
 pmap(
   "}",
-  function(ctx: KeyContext)
-    roll:change(function(n: Note) n.velocity = math.min(127, n.velocity + 10 * (ctx.count or 1)) end)
-  end,
+  function(ctx: KeyContext) roll:change(written.louder(10 * (ctx.count or 1))) end,
   "Louder",
   {role = "second+", action = "note.velocity by=10"}
 )
 pmap(
   "{",
-  function(ctx: KeyContext)
-    roll:change(function(n: Note) n.velocity = math.max(1, n.velocity - 10 * (ctx.count or 1)) end)
-  end,
+  function(ctx: KeyContext) roll:change(written.louder(-10 * (ctx.count or 1))) end,
   "Softer",
   {role = "second-", action = "note.velocity by=-10"}
 )
@@ -2436,7 +2436,7 @@ px(
 px(
   "}",
   function(clip: Target, region: Region, _: KeyContext, only: Only)
-    edit.roll.each(clip, region, function(n: Note) n.velocity = math.min(127, n.velocity + 10) end, only)
+    edit.roll.each(clip, region, written.louder(10), only)
   end,
   "Louder",
   "second+"
@@ -2444,7 +2444,7 @@ px(
 px(
   "{",
   function(clip: Target, region: Region, _: KeyContext, only: Only)
-    edit.roll.each(clip, region, function(n: Note) n.velocity = math.max(1, n.velocity - 10) end, only)
+    edit.roll.each(clip, region, written.louder(-10), only)
   end,
   "Softer",
   "second-"
@@ -2455,6 +2455,7 @@ px(
 local function resize_region(dir: integer): RollOp
   return function(clip: Target, region: Region, ctx: KeyContext, only: Only)
     local origin, g = roll:origin(), roll:time_grid()
+    edit.roll.settle(clip)
     edit.roll.each(
       clip,
       region,
@@ -2464,7 +2465,7 @@ local function resize_region(dir: integer): RollOp
         local to = paw.motion.edge(finish, dir, ctx.count or 1, g)
         if to > start then
           local length = paw.timegrid.beat(to - start)
-          n.meta = written.ends(n, paw.timegrid.beat(to - origin) - offset, length)
+          n.meta = written.ends(n, n.start + length - written.finish(n), length)
           n.length = length
         end
       end,

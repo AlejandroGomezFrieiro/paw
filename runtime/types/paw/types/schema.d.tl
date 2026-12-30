@@ -4213,6 +4213,9 @@ local record schema
     count: integer
     first: number
     last: number
+    --- The clips where something moved one of these notes and said nothing,
+    --- so that its written time is not known (`paw.written.settle`).
+    unsettled: {integer}
   end
 
   --- Several changes to one clip's notes, made together. Every index is a
@@ -7498,6 +7501,48 @@ local record schema
     port: string
   end
 
+  --- What a command did with a note: it plays at `start` for `length` beats
+  --- from now on. With `by`, it moved so far on the page. With `longer`, it is
+  --- written so much longer. With neither, only its playing changed. `louder`
+  --- is how much its velocity changed as it is played.
+  record WrittenChange
+    by: number
+    length: number
+    longer: number
+    louder: number
+    start: number
+  end
+
+  --- The names of the fields of one key of `note.meta` that hold the written
+  --- time of the note, each in beats.
+  record WrittenFields
+    --- Where the note was written, in beats of the clip of that time.
+    at: string
+    --- How far it was moved on the page since then.
+    by: string
+    --- The start that it had when a command or its owner saw it last. Not
+    --- there when it is `at`.
+    from: string
+    --- How long the note played when it was seen last, when not as written
+    --- or as the extension made it.
+    held: string
+    --- How long the note is written.
+    length: string
+    --- How long the extension made it (a staccato), when not as written.
+    sounding: string
+    --- The velocity that the extension gave the note last. A command that
+    --- varies the loudness, as a player does, moves it too.
+    velocity: string
+  end
+
+  --- The written time of a note: its place and its length in beats of its
+  --- clip, and how long the extension made it when not as written.
+  record WrittenTime
+    length: number
+    place: number
+    sounding: number
+  end
+
   --- Each record and enum of this file, as `paw.types` gives it.
   interface Types
     type AdjustStatus = AdjustStatus
@@ -8077,6 +8122,9 @@ local record schema
     type WindowRow = WindowRow
     type WindowTime = WindowTime
     type WireEnd = WireEnd
+    type WrittenChange = WrittenChange
+    type WrittenFields = WrittenFields
+    type WrittenTime = WrittenTime
   end
 end
 
