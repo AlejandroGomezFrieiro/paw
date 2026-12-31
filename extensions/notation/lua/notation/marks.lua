@@ -318,7 +318,8 @@ local function decorate_rests(layout, rests)
   for _, rest in ipairs(rests) do
     local found
     for _, m in ipairs(layout.measures) do
-      for _, ev in ipairs(m.staves[rest.staff] or {}) do
+      local here = rest.at > m.start - EPS and rest.at < m.start + m.length + EPS
+      for _, ev in ipairs(here and m.staves[rest.staff] or {}) do
         local starts = math.abs(ev.start - rest.at) < EPS
         local over = ev.start < rest.at + EPS and ev.start + ev.length > rest.at + EPS
         local better = starts and not (found and math.abs(found.start - rest.at) < EPS and found.kind == "rest")

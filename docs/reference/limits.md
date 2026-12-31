@@ -619,7 +619,9 @@ The limits page lists what paw does not do, and the known limits of what it does
   - A score read from a file goes out again as the transcription of the
     clip.
   - MusicXML carries no multi-measure rests or cues.
-  - LilyPond output writes chord symbols as text, not `ChordNames`.
+  - MusicXML and LilyPond do not keep how long a fermata holds, and the song does not wait at one.
+  - LilyPond output writes chord symbols as text, not `ChordNames`. A slur or a
+    slide to the other staff ends on the staff that it starts on.
 - The grammar for music in notation:
   - `!` does not run a snippet (snippets expand in the piano roll). It does
     not give MusicXML to a filter: it gives the filter a line of text for

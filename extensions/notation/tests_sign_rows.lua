@@ -341,13 +341,18 @@ test("signs: an ornament in cells leaves both articulations of its note", functi
   eq({ at[2] - (at[1] or 0), at[3] - (at[2] or 0) }, { 1, 1 }, "one above the other\n" .. screen)
 end)
 
-for _, main in ipairs({ { "up", 65 }, { "down", 79 } }) do
+--- Each row: the stem of the main note, the pitch of the notes, and how many octaves
+--- the grace note is under its usual place.
+for _, main in ipairs({ { "up", 65, 0 }, { "down", 79, 0 }, { "down after a leap up", 79, 1 } }) do
   test("signs: the slur of a grace note goes to the head when the stem is " .. main[1], function()
     local view = song({ T.note(main[2], 0, 2), T.note(main[2], 2, 2) }, 4)
     view:set(nil, 0)
     keys("i/ec<Esc>")
     view:write(function(score)
       local at = require("notation.marks").ref(score, 0)
+      local note = score.measures[1].voices[1].events[1].notes[1]
+      note.octave = note.octave - main[3]
+      require("notation.doc").touch(score, 1)
       table.insert(score.marks, { kind = "slur", from = at, to = at, staff = score.staves[1].id, grace = true })
       return true
     end)
@@ -379,14 +384,33 @@ end)
 
 test("signs: the ornaments of an older project are told of once, with their bars", function()
   local old = { orn = "trill" }
-  local view = song({ T.note(72, 0, 4), with(T.note(74, 4, 4), old), with(T.note(76, 16, 4), old) }, 20)
-  local told = 0
+  song({ T.note(72, 0, 4), with(T.note(74, 4, 4), old), with(T.note(76, 16, 4), old) }, 20)
+  T.advance(20)
+  type_keys({ "\\aup<CR>", "u" })
+  T.advance(20)
+  local told = {}
   for _, message in ipairs(paw.ui.messages()) do
-    if message.text:find("2 ornaments of an older paw in tune are not drawn, in bars 2, 5", 1, true) then
-      told = told + 1
-    end
+    if message.text:find("ornaments of an older paw", 1, true) then told[#told + 1] = message.text end
   end
-  eq(told, 1, "the message")
-  type_keys({ "\\aup<CR>" })
-  view:score_of(view:clip())
+  eq(
+    told,
+    { "2 ornaments of an older paw are not drawn: tune (bars 2, 5). Write them again with \\a" },
+    "the message, when the clip opens and after an undo"
+  )
+end)
+
+test("signs: a note has one written place where the octave lines of a file overlap", function()
+  local view, clip = song(line(72, 72, 72, 72), 4)
+  local plain = view:layout().measures[1].staves[1][1].notes[1].pos
+  local marks = {
+    { id = "a", kind = "line", value = "ottava", at = 0, to = 3 },
+    { id = "b", kind = "line", value = "ottava_bassa", at = 2, to = 4 },
+  }
+  api.clip_set(clip.id, { meta = { notation = { version = 1, marks = marks } } })
+  paw.flush()
+  local places = {}
+  for i, ev in ipairs(view:layout().measures[1].staves[1]) do
+    places[i] = ev.notes[1].pos - plain
+  end
+  eq(places, { -7, -7, 7, 7 }, "the later line ends the earlier one")
 end)

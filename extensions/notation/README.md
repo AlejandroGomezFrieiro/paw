@@ -75,7 +75,8 @@ Each popover is an Ex command, so `:5,8notation.dyn p` does the same. See
    `breath`), and press Enter. `Tab` lists the signs. For a line over the
    notes (`8va`, `ped`, `gliss`), press `\L`.
 3. To change a sign later, press `]a` until you are on it. `+` and `-` choose
-   another sign of its kind, `}` and `{` move it, and `x` takes it away.
+   another sign of its kind, `}` and `{` change its second value or move it, and
+   `x` takes it away.
 
 See [Signs](doc/reference.md#signs).
 

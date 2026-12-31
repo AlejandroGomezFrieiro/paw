@@ -12,6 +12,7 @@ local score = require("notation.score")
 local D = require("notation.doc")
 local L = require("notation.layout")
 local midi = require("notation.midi")
+local older = require("notation.older")
 local signs = require("notation.signs")
 local tempo = require("notation.tempo")
 local times = require("notation.times")
@@ -458,39 +459,6 @@ end
 local DERIVED_KEPT = 256
 local derived, derived_count = {}, 0
 
---- The clips whose old ornaments were said, by id.
-local said_ornaments = {}
-
---- Say once for each clip that its notes have ornaments that an older paw wrote and
---- no score draws, and where they are.
-local function say_old_ornaments(c, notes)
-  local beats = said_ornaments[c.id] and {} or midi.old_ornaments(notes)
-  if #beats == 0 then return end
-  said_ornaments[c.id] = true
-  local bars, known = {}, {}
-  for _, beat in ipairs(beats) do
-    local bar = paw.time.bar_of(c.start + beat + EPS)
-    if not known[bar] then
-      known[bar], bars[#bars + 1] = true, bar
-    end
-  end
-  table.sort(bars)
-  local many = #beats > 1
-  paw.notify(
-    string.format(
-      "%d ornament%s of an older paw in %s %s not drawn, in bar%s %s: write %s again with \\a",
-      #beats,
-      many and "s" or "",
-      c.name ~= "" and c.name or "the clip",
-      many and "are" or "is",
-      #bars > 1 and "s" or "",
-      table.concat(bars, ", "),
-      many and "them" or "it"
-    ),
-    "warn"
-  )
-end
-
 --- The score a clip's notes are written as (see `notation.midi`), to read:
 --- it must not be changed. Kept until the clip, what notation keeps with
 --- it, or the song's bars or key change.
@@ -523,7 +491,7 @@ function view.score_of(c)
     notes, own = midi.legacy_notes(c, notes)
     opts = view.layout_opts(c, own)
   end
-  if not hit then say_old_ornaments(c, notes) end
+  older.look(c, notes)
   local sc, _, plain = midi.derive(notes, own, opts, not old and hit and hit.music == music and hit.plain or nil)
   if not hit and derived_count >= DERIVED_KEPT then
     derived, derived_count = {}, 0

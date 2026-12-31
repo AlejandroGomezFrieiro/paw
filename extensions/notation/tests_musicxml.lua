@@ -1012,69 +1012,75 @@ end
 --- Each thing of a MusicXML file that paw leaves out or changes, and how
 --- the message names it.
 local LEFT_OUT = {
-  { direction('<pedal type="sostenuto"/>') .. N("C5", 4) .. direction('<pedal type="stop"/>'), "1 <pedal>" },
-  { direction("<segno/>") .. direction("<coda/>") .. N("C5", 4), "1 <coda>, 1 <segno>" },
-  { direction('<dashes type="start"/>') .. direction("<harp-pedals/>") .. N("C5", 4), "1 <dashes>, 1 <harp-pedals>" },
+  { direction('<pedal type="sostenuto"/>') .. N("C5", 4) .. direction('<pedal type="stop"/>'), "1 <pedal> in bar 2" },
+  { direction("<segno/>") .. direction("<coda/>") .. N("C5", 4), "1 <coda> in bar 2, 1 <segno> in bar 2" },
+  {
+    direction('<dashes type="start"/>') .. direction("<harp-pedals/>") .. N("C5", 4),
+    "1 <dashes> in bar 2, 1 <harp-pedals> in bar 2",
+  },
   { direction("<metronome><metronome-note/></metronome>") .. N("C5", 4), "1 metric modulation" },
   {
     direction("<dynamics><other-dynamics>dolce</other-dynamics></dynamics>") .. N("C5", 4),
-    "1 dynamic of other kinds",
+    "1 dynamic of other kinds in bar 2",
   },
   { '<sound dalsegno="yes"/>' .. N("C5", 4), "1 jump (not played)" },
-  { notation("<technical><hole/><fingering>3</fingering></technical>"), "1 <hole>" },
+  { notation("<technical><hole/><fingering>3</fingering></technical>"), "1 <hole> in bar 2" },
   {
     notation("<articulations><breath-mark>salzedo</breath-mark></articulations>"),
-    "1 <breath-mark> of other kinds (written as a breath)",
+    "1 <breath-mark> of other kinds (written as a breath) in bar 2",
   },
   {
     notation("<ornaments><delayed-turn/><schleifer/></ornaments>"),
-    "1 <delayed-turn> (written as a turn), 1 <schleifer>",
+    "1 <delayed-turn> (written as a turn) in bar 2, 1 <schleifer> in bar 2",
   },
   { notation('<ornaments><trill-mark/><wavy-line type="start"/></ornaments>'), "1 line with no end" },
-  { notation("<fermata>curlew</fermata>"), "1 <fermata> of other kinds (written as a fermata)" },
+  { notation("<fermata>curlew</fermata>"), "1 <fermata> of other kinds (written as a fermata) in bar 2" },
   { notation('<tied type="let-ring"/>'), "1 tie to no note" },
   {
     notation('<slur type="start" line-type="dashed"/>', 2) .. notation('<slur type="stop"/>', 2),
     "1 dashed slur (drawn solid)",
   },
-  { N("C5", 4, { tail = "<notehead>cluster</notehead>" }), "1 notehead of other shapes" },
+  { N("C5", 4, { tail = "<notehead>cluster</notehead>" }), "1 notehead of other shapes in bar 2" },
   { N("C5", 4, { tail = "<stem>none</stem>" }), "1 note without a stem (given one)" },
   { N("C5", 4, { tail = '<accidental editorial="yes">natural</accidental>' }), "1 editorial accidental" },
   {
     N("C5", 0.5, { tail = '<beam number="1" fan="accel">begin</beam>' }) .. N("C5", 2) .. N("r", 1) .. N("r", 0.5),
     "1 feathered beam",
   },
-  { N("C5", 0.25, { head = SMALL }) .. N("C5", 4), "1 grace note of other values (written as eighths)" },
+  { N("C5", 0.25, { head = SMALL }) .. N("C5", 4), "1 grace note of other values (written as eighths) in bar 2" },
   {
     N("C5", 2, { tail = '<tie type="start"/>' })
       .. N("C5", 2, { tail = '<tie type="stop"/><lyric number="2"><text>la</text></lyric>' }),
     "1 syllable on tied notes",
   },
-  { N("C5", 4, { tail = "<lyric><laughing/></lyric>" }), "1 <laughing>" },
-  { "<harmony><root><root-step>C</root-step></root><kind>major</kind><frame/></harmony>" .. N("C5", 4), "1 <frame>" },
+  { N("C5", 4, { tail = "<lyric><laughing/></lyric>" }), "1 <laughing> in bar 2" },
+  {
+    "<harmony><root><root-step>C</root-step></root><kind>major</kind><frame/></harmony>" .. N("C5", 4),
+    "1 <frame> in bar 2",
+  },
   {
     "<figured-bass><figure><figure-number>6</figure-number></figure></figured-bass>" .. N("C5", 4),
-    "1 <figured-bass>",
+    "1 <figured-bass> in bar 2",
   },
-  { attributes('<measure-style><slash type="start"/></measure-style>'), "1 <slash>" },
-  { attributes('<measure-style><beat-repeat type="start"/></measure-style>'), "1 <beat-repeat>" },
+  { attributes('<measure-style><slash type="start"/></measure-style>'), "1 <slash> in bar 2" },
+  { attributes('<measure-style><beat-repeat type="start"/></measure-style>'), "1 <beat-repeat> in bar 2" },
   {
     attributes("<staff-details><staff-lines>1</staff-lines></staff-details>"),
-    "1 stave of other than five lines (given five)",
+    "1 stave of other than five lines (given five) in bar 2",
   },
   { attributes('<key number="2"><fifths>3</fifths></key>'), "1 key signature of one staff (that of the first kept)" },
   { attributes("<clef><sign>percussion</sign></clef>"), "1 percussion stave (written in the treble clef)" },
-  { attributes("<clef><sign>C</sign><line>1</line></clef>"), "1 clef of other kinds" },
+  { attributes("<clef><sign>C</sign><line>1</line></clef>"), "1 clef of other kinds in bar 2" },
   {
     attributes("<transpose><chromatic>-2</chromatic><diatonic>-1</diatonic></transpose>"),
     "1 change of a part's transposition (written at its first)",
   },
-  { attributes("<transpose><chromatic>0</chromatic><double/></transpose>"), "1 <double>" },
+  { attributes("<transpose><chromatic>0</chromatic><double/></transpose>"), "1 <double> in bar 2" },
   {
     attributes(
       "<time><beats>4</beats><beat-type>4</beat-type><interchangeable><beats>2</beats><beat-type>2</beat-type></interchangeable></time>"
     ),
-    "1 <interchangeable>",
+    "1 <interchangeable> in bar 2",
   },
   {
     N("C5", 2) .. attributes("<time><beats>4</beats><beat-type>4</beat-type></time>")
@@ -1094,16 +1100,19 @@ local LEFT_OUT = {
 }
 
 for _, case in ipairs(LEFT_OUT) do
-  test("musicxml: the message of :open names " .. case[2]:gsub("^1 ", ""):gsub(", 1 ", " and "), function()
-    local text = score_xml({ "Flute" }, {
-      part_xml(
-        "P1",
-        KEY:format(0) .. "<transpose><chromatic>0</chromatic></transpose>",
-        { N("C5", 4), case[1], N("C5", 4) }
-      ),
-    })
-    eq((open_text("left-out", text)), case[2], "what is left out")
-  end)
+  test(
+    "musicxml: the message of :open names " .. case[2]:gsub("^1 ", ""):gsub(", 1 ", " and "):gsub(" in bar 2", ""),
+    function()
+      local text = score_xml({ "Flute" }, {
+        part_xml(
+          "P1",
+          KEY:format(0) .. "<transpose><chromatic>0</chromatic></transpose>",
+          { N("C5", 4), case[1], N("C5", 4) }
+        ),
+      })
+      eq((open_text("left-out", text)), case[2], "what is left out")
+    end
+  )
 end
 
 test("musicxml: the message of :open counts each thing, and names what the head of the file says", function()
@@ -1112,13 +1121,16 @@ test("musicxml: the message of :open counts each thing, and names what the head 
     .. "<credit><credit-words>A. B.</credit-words></credit><credit><credit-words>for my cat</credit-words></credit>"
   local mark = direction("<segno/>")
   local group = '<part-group type="%s" number="1"/>'
-  local bars = { mark .. N("C5", 4), mark .. N("C5", 4, { tail = "<notehead>cluster</notehead>" }), mark .. N("C5", 4) }
+  local bars = { N("C5", 4, { tail = "<notehead>cluster</notehead>" }) }
+  for bar = 2, 12 do
+    bars[bar] = bar >= 9 and mark .. N("C5", 4) or N("C5", 4)
+  end
   local text = score_xml({ "Flute", "Violin" }, { part_xml("P1", "", bars), part_xml("P2", "", bars) })
     :gsub("<part%-list>", function(list) return head .. list .. group:format("start") end)
     :gsub("</part%-list>", function(list) return group:format("stop") .. list end)
   eq(
     (open_text("head", text)),
-    "1 <creator> lyricist, 1 <rights>, 1 bracket over several families, 1 text on the page, 2 noteheads of other shapes, 6 <segno>",
+    "1 <creator> lyricist, 1 <rights>, 1 bracket over several families, 1 text on the page, 2 noteheads of other shapes in bar 1, 8 <segno> in bars 9, 10, 11 and more",
     "what is left out"
   )
 end)

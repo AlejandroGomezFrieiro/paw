@@ -1615,19 +1615,25 @@ end
 function M.skip(file, what, bar)
   file.skipped[what] = (file.skipped[what] or 0) + 1
   file.bars[what] = file.bars[what] or {}
-  local bars = file.bars[what]
-  if bar and bars[#bars] ~= bar then bars[#bars + 1] = bar end
+  if bar then file.bars[what][bar] = true end
 end
 
 --- The most bars that a message names for one thing.
 local MOST_BARS = 3
 
 --- The bars of a sign that is not kept, for a message, or "".
-local function where(what, bars)
+local function where(what, found)
+  local bars = {}
+  for bar in pairs(found) do
+    bars[#bars + 1] = bar
+  end
+  local function place(bar) return tonumber(bar) or math.huge end
+  table.sort(bars, function(a, b) return place(a) < place(b) or (place(a) == place(b) and a < b) end)
   local sign = what:find("^<") or what:find("of other") or what == "signs on rests"
   if not sign or #bars == 0 then return "" end
+  local last = #bars > MOST_BARS and "more" or table.remove(bars)
   local named = table.concat(bars, ", ", 1, math.min(#bars, MOST_BARS))
-  return " in bar" .. (#bars > 1 and "s " or " ") .. named .. (#bars > MOST_BARS and " and more" or "")
+  return named == "" and " in bar " .. last or " in bars " .. named .. " and " .. last
 end
 
 --- Read the text of a MusicXML file (partwise or timewise). Returns

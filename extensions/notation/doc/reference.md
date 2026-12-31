@@ -592,7 +592,8 @@ repeat and an ending, because there is no bar for them yet.
 | `:notation.sign up` | a sign on the chord or the range ([Signs](#signs)): `accent`, `up`, `f3`, `breath`, `fall`. `count=4` at the end is for the next four chords, and `off` takes the signs away |
 | `:notation.line 8va` | a line of the staff over the range, or to the end of the bar: `8va`, `ped`, `gliss`, `tr~`. `count=4` goes over the next four chords, and `off` takes the lines away |
 | `:notation.sign-change 1` | the next sign of its kind in place of the sign under the cursor, or a number one higher (`+`); `-1` the one before (`-`) |
-| `:notation.sign-move 1` | the sign under the cursor half a space up (`}`); `-1` down (`{`) |
+| `:notation.sign-move 1` | the sign under the cursor half a space up; `-1` down |
+| `:notation.sign-second 1` | the second value of the sign under the cursor one step up, or the sign half a space up when it has none (`}`); `-1` down (`{`) |
 | `:notation.sign-delete` | take the sign under the cursor away (`x`) |
 | `:notation.orn tr` | an ornament or a pause: `tr`, `mordent`, `prall`, `turn`, `trem`, `fermata`, `breath`, `off` |
 | `:notation.tech pizz.` | a playing technique, written: `pizz.`, `arco`, `con sord.`, `off` |
@@ -663,7 +664,27 @@ lists the words with their meaning, and a few letters are enough to find one.
 
 A sign replaces the other sign of its kind on the chord, for example an up bow
 replaces a down bow. To take a sign away, go to it and press `x`, or type `off`
-in its popover.
+in its popover. `\Loff` takes away the lines, the slurs and the hairpins at the
+cursor, or those of the selection.
+
+Some words take a value after them:
+
+| Typed | Writes |
+| --- | --- |
+| `\a` `tr flat` | a trill with a flat over it, also `natural` and `sharp`; the line `tr~` takes the same words |
+| `\a` `fermata 2.5` | a pause that holds its note two and a half times as long; without a number, each kind of fermata has its own usual length. The number is kept with the score. The page and the files do not show it, and the song does not wait for it yet |
+| `\L` `gliss staff=2` | a slide from the chord at the cursor to the next chord of the second staff; `slide` and `slur` take it too |
+| `\L` `8va count=3` | a line over three chords |
+
+A fermata, a breath and a caesura also go on a rest: put the cursor on the
+rest and type the sign as on a chord.
+
+When no sign has the word that you typed, the popover names the nearest one, or
+the popover that has it.
+
+A staff has one octave line at a time. When a second one starts under the
+first, the first ends there. When a staff has two voices, the signs of
+the lower voice go below it.
 
 `]a` and `[a` go to the next and the previous sign on the staff of the cursor,
 and a count goes further. The message names the sign, and the sign has the
@@ -672,16 +693,21 @@ color of the cursor. The keys are then for the sign:
 | Keys | |
 | --- | --- |
 | `+` `-` | the next, the previous sign of its kind (a staccato, a spiccato, a portato), or a number one higher, one lower |
-| `}` `{` | half a space of the staff up, down from its usual place |
+| `}` `{` | the second value of the sign: the accidental of a trill, or how long a fermata holds. A sign with no second value goes half a space of the staff up, down |
 | `x` | take it away |
 | `K` | what it is, what it plays and how to change it |
 | `.` | do the last change of a sign again, on the sign under the cursor |
 
-A motion returns to the notes.
+`:notation.sign-move 1` moves any sign half a space up, also one that has a second
+value, and `-1` moves it down. A motion returns to the notes.
 
 Under an octave line, the notes are drawn an octave away and sound where they
 sounded. The cursor, a click and the letters of insert mode go by the staff as
 it is drawn.
+
+A project of an older paw can have ornaments that this one does not read. When
+you open such a clip, one message gives their number and the clips and bars that
+have them. Write them again with `\a`.
 
 An extension adds a sign with `require("notation.signs").put(name, row)`, and
 the sign is in the popover, in the cells, on the page and in the files. When
@@ -728,7 +754,7 @@ last popover again, with what you typed in it.
 | `\3` | tuplets | `3`, `5`, `5:4`, `7:8`, `off` | the beat at the cursor (or the selection) as that tuplet; on a tuplet, `off` gives plain values again; in insert mode, the notes entered next |
 | `\v` | voice | `1` to `4` | the voice of the notes that you enter; with a selection, its chords moved into it |
 | `\a` | signs | `up`, `harm`, `f3`, `breath`, `fall`, `x`, `arp up`, `off`, and each other [sign](#signs) of a chord | on the chord, or on each chord of the selection |
-| `\L` | lines | `8va`, `8vb`, `15ma`, `15mb`, `ped`, `ped line`, `gliss`, `slide`, `tr~`, `slur`, `<`, `>`, `off` | a line of the staff over the selection, or to the end of the bar; `gliss`, `slide` and `slur` go to the next chord |
+| `\L` | lines | `8va`, `8vb`, `15ma`, `15mb`, `ped`, `ped line`, `gliss`, `slide`, `tr~`, `slur`, `<`, `>`, `off` | a line of the staff over the selection, or to the end of the bar; `gliss`, `slide` and `slur` go to the next chord, and `staff=2` after them to the next chord of that staff; `off` takes away lines, slurs and hairpins |
 | `\o` | ornaments | `tr`, `mordent`, `prall`, `turn`, `fermata`, `trem`, `breath`, `off` | the ornaments and the pauses of `\a`; a fermata holds its note's whole value, and it is drawn over the last note when the chord is tied |
 | `\p` | playing techniques | `pizz.`, `arco`, `con sord.`, `sul pont.` | text at the cursor (written only) |
 | `\.` | the last popover again | | with what was typed in it |
