@@ -100,9 +100,12 @@ local function beside(row: integer, text: paw.textbuf.Text): string
     out[1] = "not in the score"
   end
   if read then
-    local choice = read.shared and all.new[row] and " (or " .. others(read) .. ")" or ""
-    out[#out + 1] = instruments.name(read.row) .. choice
-    out[#out + 1] = staff_list.written(read.row, read.key)
+    out[#out + 1] = instruments.name(read.row)
+    if read.shared and all.new[row] then
+      out[#out + 1] = staff_list.clef(read.row) .. " (or " .. others(read):gsub("`", "") .. ")"
+    else
+      out[#out + 1] = staff_list.written(read.row, read.key)
+    end
   elseif staff[1].clef then
     out[#out + 1] = staff[1].clef .. " clef"
   end

@@ -370,7 +370,7 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `zs` | start a system at the cursor's bar; again, let the bar go where it fits |
 | `zj` | keep the cursor's bar on the system before; again, let it go where it fits |
 | `:notation.bars-per-system 4` | that many bars on every system; without a number, as they fit |
-| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force) and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part. In a score that is the part of the staff |
+| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force) and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part. In a score it also describes the staff |
 | `\n` | back to the window before |
 | `:q` `ZZ` `Ctrl-w c` | close the view |
 | `Esc` | stay: drop a count, an operator or a selection; with nothing to drop, stop a recording and keep the take |
@@ -1227,7 +1227,7 @@ gives the instrument:
 | any other | the one that is most usual in a score, such as the double bass for `Bass` |
 
 The text beside the line then has the other instruments that the name can
-mean, for example ``Bass voice (or `Bass guitar`, `Double bass`), bass clef``.
+mean, for example `Bass voice, bass clef (or Bass guitar, Double bass)`.
 Type one of those names to choose it. After `:w` the part keeps its
 instrument when the lines beside it change, and also when you give it another
 name that can mean the same instrument.
@@ -1235,7 +1235,8 @@ name that can mean the same instrument.
 Each staff has a short name for the systems after the first, such as `Vl.`.
 If two staves would have the same one, paw adds the number of the player, the
 key or more letters: `Cor. 1` and `Cor. 2`, `Cl. in A` and `Cl. in Bb`,
-`Marth.` and `Marta`.
+`Marth.` and `Marta`. A short name from `:staff.name` stays as you typed it,
+and the other staves take another one.
 
 What `:w` does with a change of the lines:
 
@@ -1264,7 +1265,11 @@ show.
 
 From Lua, `require("notation.instruments")` is the table of the
 instruments. `add({ id, family, en, it, clefs, range, program })` adds one,
-with the names of a language as `"Lute/Lutes/Lt."`. `read(name)` gives the
+with the names of a language as `"Lute/Lutes/Lt."`. For a transposing
+instrument, `written = "Bb octave"` is what `:staff.transpose` takes. When a
+name gives another key, paw takes the smallest interval that is not more than
+a fifth from that one. `keys = { C = "C octave" }` gives the interval of a key
+where that is wrong. `read(name)` gives the
 `row` of a name, its `key` and its `language`.
 
 ## Lua of the score

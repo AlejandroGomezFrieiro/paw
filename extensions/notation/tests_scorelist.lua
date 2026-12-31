@@ -195,7 +195,7 @@ test("a name of several instruments is the one that the names beside it say, and
     local names = names_in(case[1])
     T.keys(":score.staves<CR>i" .. table.concat(names, "<CR>") .. "<Esc>")
     local line = T.screen(120, 30):match("[^\n]*+ " .. names[case[2]]:gsub("%p", "%%%0") .. "  [^\n]*")
-    T.ok(line:find("(or `", 1, true), case[1] .. ": the line says what else the name can mean: " .. line)
+    T.ok(line:find("(or ", 1, true), case[1] .. ": the line says what else the name can mean: " .. line)
     T.keys(":w<CR>")
     local layout = P.score_layout()
     local unit = layout.units[case[2]]
@@ -216,7 +216,7 @@ test("a line that is as it was keeps its instrument, whatever the lines beside i
     local _, P = start()
     type_list(case[1])
     T.keys(case[2])
-    T.ok(not T.screen(120, 30):find("(or `", 1, true), case[3] .. ": a line of a part has no choice")
+    T.ok(not T.screen(120, 30):find("(or ", 1, true), case[3] .. ": a line of a part has no choice")
     T.keys(":w<CR>y")
     local staves = "\n" .. score_text(P):gsub("[%[%]]", "") .. "\n"
     T.ok(staves:find("\n" .. case[3] .. "\n", 1, true), case[3] .. " after " .. case[2] .. ":" .. staves)
@@ -236,6 +236,12 @@ local SOUNDS = {
   { "Clarinet in Eb", "treble", 63 },
   { "E-flat Clarinet", "treble", 63 },
   { "Bass Clarinet in Bb", "treble", 46 },
+  { "Bass Clarinet in A", "treble", 45 },
+  { "Contrabass Clarinet", "treble", 34 },
+  { "Contrabass Clarinet in Eb", "treble", 39 },
+  { "Piccolo in Db", "treble", 73 },
+  { "Bass Flute", "treble", 48 },
+  { "Bass Flute in G", "treble", 55 },
   { "Bassoon", "bass", 60 },
   { "Contrabassoon", "bass8", 48 },
   { "Soprano Saxophone", "treble", 58 },
@@ -253,6 +259,13 @@ local SOUNDS = {
   { "Trumpet in C", "treble", 60 },
   { "Trumpet in D", "treble", 62 },
   { "Piccolo Trumpet in A", "treble", 69 },
+  { "Trumpet in E", "treble", 64 },
+  { "Piccolo Trumpet", "treble", 70 },
+  { "Piccolo Trumpet in D", "treble", 62 },
+  { "Bass Trumpet", "treble", 46 },
+  { "Bass Trumpet in C", "treble", 48 },
+  { "Bass Trumpet in D", "treble", 50 },
+  { "Bass Trumpet in Eb", "treble", 51 },
   { "Alto Trombone", "alto", 60 },
   { "Trombone", "bass", 60 },
   { "Tuba in Bb", "bass", 60 },
@@ -290,6 +303,7 @@ test("two staves of a score never have the same short name", function()
     { "Martha (alto) / Marta (alto) / Marina (soprano)", "Marth. / Marta / Mari." },
     { "Flute / Flute / Flute", "Fl. / Fl. 2 / Fl. 3" },
     { "Viola / Violas", "Vla. 1 / Vla. 2" },
+    { "Clarinetto 1 in Sib / Clarinetto in Sib 1 / Clarinetto 2 in Sib", "Cl. 1a / Cl. 1b / Cl. 2" },
   }) do
     T.start()
     type_list(names_in(case[1]))
@@ -301,15 +315,22 @@ test("two staves of a score never have the same short name", function()
   end
 end)
 
+test("a short name that `:staff.name` gave is of its staff alone", function()
+  local _, P = start()
+  type_list({ "Violini", "Viole" })
+  T.keys("gg<CR>:staff.name Primi | Vle.<CR>")
+  eq({ P.instruments()[1].short, P.instruments()[2].short }, { "Vle.", "Vle. 1" }, "the violas get another one")
+end)
+
 test("`K` on a staff of the score tells of its own part, with or without a clip", function()
   start()
   type_list({ "Violini", "Viole" })
-  T.keys("gg<CR>")
-  T.keys("<C-j>")
-  T.keys("K")
-  T.ok(T.hover_text():find("^Part  Viole\n.*no clip yet"), "the blank staff: " .. T.hover_text())
+  T.keys("gg<CR>K")
+  T.ok(T.hover_text():find("^Staff  Violini\n.*no clip yet.*\nPart  Violini\n"), "the first: " .. T.hover_text())
+  T.keys("<Esc><C-j>K")
+  T.ok(T.hover_text():find("^Staff  Viole\n.*no clip yet"), "the blank staff: " .. T.hover_text())
   T.keys("<Esc>ic<Esc>K")
-  T.ok(T.hover_text():find("Part  Viole\n", 1, true), "its first note: " .. T.hover_text())
+  T.ok(T.hover_text():find("Staff  Viole\n", 1, true), "its first note: " .. T.hover_text())
 end)
 
 test("a part that is alone with a name of two instruments is written by its notes", function()
@@ -552,7 +573,9 @@ test("a line that cannot be a staff makes nothing and says what to type", functi
     { "Coro (SATB)", "a line for each of Soprano, Alto, Tenor and Bass" },
     { "Wagner tuba", "`Wagner tuba (tuba)` for a name of your own" },
     { "Violini molto divisi", "`Violini molto divisi (violini)` for a name of your own" },
-    { "Erhu", "`Erhu (violin)` for a name of your own" },
+    { "Erhu", "`Erhu (treble clef)` for a name of your own" },
+    { "B 2asso", "`B 2asso`: basso? Or `B 2asso (basso)`" },
+    { "Violini + + Viole", "a `+` stands between two players" },
   }) do
     T.keys("<Esc>:new!<CR>")
     type_list({ "Viola", case[1] })

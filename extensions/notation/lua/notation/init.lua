@@ -757,7 +757,7 @@ end
 --- whether it has a clip.
 local function describe_staff(c)
   local seat = roster.of(c.part)
-  local out = { { text = "Part  " .. seat.name, style = "Title" } }
+  local out = { { text = "Staff  " .. seat.name, style = "Title" } }
   if seat.row then
     out[2] = "  " .. instruments.name(seat.row) .. ", of the " .. instruments.family(seat.row)
     local written = roster.written(c.part)
@@ -767,21 +767,21 @@ local function describe_staff(c)
   return out
 end
 
---- What `K` shows before the part: the note under the cursor as it is
---- written, and the MIDI note it is. The staff under the cursor of a score
---- is often not the part of the arrange view: its own part then stands
---- there.
+--- What `K` shows: the note under the cursor as it is written and the MIDI
+--- note it is, and in a score the staff. The part of the arrange view
+--- comes after them when it is the part of that staff.
 function view:describe()
   local out = self:describe_note()
   local clip = self.parts and self:clip()
   local c = clip and clip:get()
-  local at = paw.cursor.part()
-  if not c or at and at.id == c.part then return out end
+  if not c then return out end
   out = out or {}
   for _, line in ipairs(describe_staff(c)) do
     out[#out + 1] = line
   end
-  out.only = true
+  local at = paw.cursor.part()
+  out.only = not at or at.id ~= c.part
+  if not out.only then out[#out + 1] = "" end
   return out
 end
 

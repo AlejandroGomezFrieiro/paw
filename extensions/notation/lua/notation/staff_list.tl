@@ -115,7 +115,7 @@ local function unknown(name: string): string
   end
   local near = instruments.near(name)
   local likely = #near > 0 and table.concat(near, ", ") .. "? Or " or ""
-  local example = (near[1] or "violin"):lower()
+  local example = near[1] and near[1]:lower() or "treble clef"
   return string.format("no instrument `%s`: %s`%s (%s)` for a name of your own", name, likely, name, example)
 end
 
@@ -147,6 +147,9 @@ function M.parse(text: string): Staff, string
   if by_name(rest) and not instruments.read(rest) then
     out[1] = {name = rest}
     return out
+  end
+  if (" " .. rest .. " "):find("%+%s+%+") or rest:find("^%+%s") or rest:find("%s%+$") then
+    return nil, "a `+` stands between two players: `Flute 1 + 2`"
   end
   for piece in (rest .. " + "):gmatch("%s*(.-)%s+%+%s+") do
     if out[1] and (piece:match("^%d+$") or piece:match("^[IV]+$")) then
@@ -442,9 +445,14 @@ local function keep_role(part: integer, role: Role, before: Seat)
   api.part_set(part, {meta = meta as {string: types.Meta}})
 end
 
+--- The clef of an instrument in words.
+function M.clef(row: instruments.Row): string
+  return row.clefs and CLEF_WORDS[#row.clefs == 2 and "grand" or row.clefs[1]] or "clef by the notes"
+end
+
 --- How a staff is written, in words: "alto clef", "treble clef, in F".
 function M.written(row: instruments.Row, key: string): string
-  local clef = row.clefs and CLEF_WORDS[#row.clefs == 2 and "grand" or row.clefs[1]] or "clef by the notes"
+  local clef = M.clef(row)
   local written = instruments.written(row, key)
   if not written then
     return clef

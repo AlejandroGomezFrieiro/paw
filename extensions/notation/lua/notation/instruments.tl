@@ -39,10 +39,9 @@ local record Row
   --- How it is written, as `:staff.transpose` takes it, when its name has no
   --- key. Nil for an instrument that is written as it sounds.
   written: string
-  --- The keys in which it sounds above what is written ("D Eb"), and those
-  --- in which it sounds an octave below the nearest place.
-  up: string
-  down: string
+  --- How it is written in a key where the rule of `instruments.written` is
+  --- wrong: `{C = "C octave"}` for a horn.
+  keys: {string: string}
   --- Its lowest and highest note as they sound ("G3 A7").
   range: string
   --- Its program of General MIDI, counted from 0.
@@ -250,7 +249,6 @@ local ROWS: {string: {Row}} = {
       also = "clar",
       clefs = {"treble"},
       written = "Bb",
-      up = "D Eb",
       range = "D3 Bb6",
       program = 71,
       sustains = true,
@@ -264,6 +262,7 @@ local ROWS: {string: {Row}} = {
       es = "Requinto/Requintos/Req.",
       clefs = {"treble"},
       written = "Eb up",
+      keys = {Ab = "Ab up"},
       range = "G3 C7",
       program = 71,
       sustains = true,
@@ -455,7 +454,7 @@ local ROWS: {string: {Row}} = {
       also = "french horn, waldhorn",
       clefs = {"treble"},
       written = "F",
-      down = "C",
+      keys = {C = "C octave"},
       range = "B1 F5",
       program = 60,
       sustains = true,
@@ -470,7 +469,7 @@ local ROWS: {string: {Row}} = {
       also = "trompette piccolo",
       clefs = {"treble"},
       written = "Bb up",
-      up = "Bb A",
+      keys = {D = "D up", Db = "Db up"},
       range = "E4 G6",
       program = 56,
       sustains = true,
@@ -484,7 +483,6 @@ local ROWS: {string: {Row}} = {
       es = "Trompeta/Trompetas/Tpt.",
       clefs = {"treble"},
       written = "Bb",
-      up = "D Eb E F",
       range = "E3 C6",
       program = 56,
       sustains = true,
@@ -498,7 +496,6 @@ local ROWS: {string: {Row}} = {
       es = "Trompeta baja/Trompetas bajas/Tpt. b.",
       clefs = {"treble"},
       written = "Bb octave",
-      down = "C Bb",
       range = "E2 Bb4",
       program = 56,
       sustains = true,
@@ -513,7 +510,6 @@ local ROWS: {string: {Row}} = {
       also = "cornets, cornet",
       clefs = {"treble"},
       written = "Bb",
-      up = "Eb",
       range = "E3 Bb5",
       program = 56,
       sustains = true,
@@ -1136,7 +1132,7 @@ local ROWS: {string: {Row}} = {
       de = "Kontrabass/Kontrabässe/Kb.",
       fr = "Contrebasse/Contrebasses/Cb.",
       es = "Contrabajo/Contrabajos/Cb.",
-      also = "contrabass, contrabasses, string bass, upright bass, bass, basses, basso, bassi, violone, d b, basse, bajo, bajos, bässe",
+      also = "contrabass, contrabasses, string bass, upright bass, bass, basses, basso, bassi, violone, d b, k b, basse, bajo, bajos, bässe",
       clefs = {"bass"},
       written = "C octave",
       range = "E1 G4",
@@ -1244,7 +1240,7 @@ local function make_index(): Index
       end
     end
     for text in (row.also or ""):gmatch("[^,]+") do
-      put(row, "", (text:match("^%s*(.-)%s*$")), false)
+      put(row, "", (text:match("^%s*(.-)%s*$")), not text:find(LETTER:rep(3)))
     end
   end
   return made
@@ -1752,15 +1748,19 @@ function M.near(text: string): {string}
   )
   local out: {string} = {}
   local seen: {Row: boolean} = {}
+  local texts: {string: boolean} = {}
+  local function offer(name: Name)
+    local folded = fold(name.text)
+    if #out < 3 and not seen[name.row] and not texts[folded] then
+      seen[name.row], texts[folded] = true, true
+      out[#out + 1] = name.text
+    end
+  end
   for _, held in ipairs(held_in(text, 3)) do
-    local name = index().names[held][1]
-    out[#out + 1], seen[name.row] = name.text, true
+    offer(index().names[held][1])
   end
   for _, near in ipairs(found) do
-    if #out < 3 and not seen[near.name.row] then
-      seen[near.name.row] = true
-      out[#out + 1] = near.name.text
-    end
+    offer(near.name)
   end
   return out
 end
@@ -1855,6 +1855,8 @@ local record Short
   word: string
   key: string
   number: string
+  --- The key stands in it: another staff has the same name in another key.
+  keyed: boolean
   --- The word that `word` shortens, when the name says no instrument.
   whole: string
 end
@@ -1876,10 +1878,10 @@ local function short_of(text: string, row?: Row): Short
   return out
 end
 
-local function short_text(short: Short, key?: boolean): string
+local function short_text(short: Short): string
   return (short.count and short.count .. " " or "")
     .. short.word
-    .. (key and short.key and " in " .. short.key:match("^%S+") or "")
+    .. (short.keyed and short.key and " in " .. short.key:match("^%S+") or "")
     .. (short.number and " " .. short.number or "")
 end
 
@@ -1911,7 +1913,16 @@ function M.shorts(names: {string}, rows: {integer: Row}, taken: {string: boolean
       end
     end
   end
-  each_same(function(short: Short): string return short_text(short, true) end)
+  local keys: {string: {string: boolean}} = {}
+  for i, text in ipairs(out) do
+    keys[text] = keys[text] or {}
+    keys[text][shorts[i].key or ""] = true
+  end
+  for i, text in ipairs(out) do
+    local first = next(keys[text])
+    shorts[i].keyed = next(keys[text], first) ~= nil
+  end
+  each_same(function(short: Short): string return short_text(short) end)
   for letters = 4, 8 do
     each_same(
       function(short: Short): string
@@ -1919,7 +1930,7 @@ function M.shorts(names: {string}, rows: {integer: Row}, taken: {string: boolean
           and short.whole:match("^" .. LETTER:rep(letters) .. "(.+)$")
           and short.whole:match("^" .. LETTER:rep(letters))
         short.word = longer and longer .. "." or short.whole or short.word
-        return short_text(short, true)
+        return short_text(short)
       end
     )
   end
@@ -1934,7 +1945,7 @@ function M.shorts(names: {string}, rows: {integer: Row}, taken: {string: boolean
       local n = 0
       repeat
         n = n + 1
-        out[i] = text .. " " .. n
+        out[i] = text .. (not text:find("%d$") and " " .. n or n <= 26 and string.char(96 + n) or "." .. n)
       until not used[out[i]]
       used[out[i]] = true
     end
@@ -1942,22 +1953,42 @@ function M.shorts(names: {string}, rows: {integer: Row}, taken: {string: boolean
   return out
 end
 
+--- The semitones of a key below C ("Bb": 2), from 0 to 11.
+local function below_c(key: string): integer
+  local letter, sign = key:match("^(%u)([#b]?)")
+  return (-(NOTES[letter] + (sign == "#" and 1 or sign == "b" and -1 or 0))) % 12
+end
+
 --- How an instrument in a key is written, as `:staff.transpose` takes it.
---- Nil when it is written as it sounds.
+--- Nil when it is written as it sounds. A key says no octave. It is the
+--- smallest interval that is not more than a fifth from the usual one of the
+--- instrument: a bass trumpet, in B flat a ninth above its sound, is in E
+--- flat a sixth above it.
 function M.written(row: Row, key: string): string
   if not row.written or not key then
     return row.written
-  end
-  local rest = row.written:match("^%S+(.*)$")
-  local function has(keys: string): boolean
-    return keys ~= nil and (" " .. keys .. " "):find(" " .. key .. " ", 1, true) ~= nil
-  end
-  if key:find(" ") then
+  elseif key:find(" ") then
     return (key:gsub(" high$", ""))
-  elseif rest == "" then
-    rest = has(row.up) and " up" or has(row.down) and " octave" or ""
+  elseif row.keys and row.keys[key] then
+    return row.keys[key]
   end
-  return key .. rest
+  local above = row.written:find(" up", 1, true) ~= nil
+  local octaves = row.written:find("octave", 1, true) and 1 or 0
+  octaves = math.tointeger(tonumber(row.written:match("(%d) octaves"))) or octaves
+  local lower = below_c(row.written)
+  local usual_one = lower + 12 * (above and -octaves - (lower > 0 and 1 or 0) or octaves)
+  local fall = below_c(key)
+  local best = 1000
+  for octave = -4, 4 do
+    local semis = fall + 12 * octave
+    if math.abs(semis - usual_one) <= 7 and math.abs(semis) < math.abs(best) then
+      best = semis
+    end
+  end
+  local count = best >= 0 and best // 12 or -best // 12
+  return key
+    .. (best < 0 and " up" or "")
+    .. (count == 0 and "" or count == 1 and " octave" or " " .. count .. " octaves")
 end
 
 --- The program of General MIDI of a name, counted from 0. A part that
