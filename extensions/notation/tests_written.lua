@@ -937,6 +937,149 @@ test("written: after any commands the page is what the commands wrote, and each 
   eq(#names, #paw.util.sorted_keys(used), "each command had its turn")
 end)
 
+-- With the signs --------------------------------------------------------------------------------
+
+--- Every note a little early or late, by less than an eighth of a beat.
+local function humanize(clip, roll_dice)
+  local notes = clip:notes()
+  for i, n in ipairs(notes) do
+    local start = math.max(0, n.start + (roll_dice(19) - 10) / 100)
+    notes[i] = paw.util.merge(n, { start = start, meta = paw.written.plays(n, start, n.length) })
+  end
+  clip:set_notes(notes)
+end
+
+test(
+  "written: a slur, a line and a hairpin of a voice start and end where they are written when the notes are late",
+  function()
+    local _, model = T.extension("notation", "notation.model")
+    for seed = 1, 40 do
+      local roll_dice = dice(seed)
+      local view, clip = song("")
+      local notes, marks = {}, {}
+      for voice = 1, 2 do
+        local starts, at = {}, 0
+        while at < 8 do
+          local length = math.min(8 - at, roll_dice(4) / 2)
+          starts[#starts + 1] = at
+          notes[#notes + 1] = T.note(voice == 1 and 71 + roll_dice(6) or 58 + roll_dice(6), at, length)
+          notes[#notes].meta = { notation = { voice = voice, at = at, len = length } }
+          at = at + length
+        end
+        for _, kind in ipairs({ "slur", "line", "hairpin" }) do
+          local from = roll_dice(#starts - 1)
+          marks[#marks + 1] = {
+            id = "k" .. #marks + 1,
+            kind = kind,
+            value = ({ line = voice == 1 and "gliss" or "ottava", hairpin = "cresc" })[kind],
+            voice = voice,
+            at = starts[from],
+            to = starts[from + roll_dice(#starts - from)],
+          }
+        end
+      end
+      clip:set_notes(notes)
+      api.clip_set(clip.id, "meta", { notation = { version = 1, marks = marks } })
+      local function page()
+        local out = { written(view) }
+        for _, ev in ipairs(model.events(view:layout())) do
+          for _, link in ipairs(ev.links or {}) do
+            out[#out + 1] = string.format("%dv%g..%g", ev.voice, ev.start, link.to.start)
+          end
+        end
+        local score = view.score_of(clip:get())
+        local frame, midi = require("notation.doc").frame(score), require("notation.midi")
+        for _, mk in ipairs(score.marks) do
+          out[#out + 1] = string.format(
+            "%s v%s %g..%g",
+            mk.kind,
+            mk.voice,
+            midi.at_of(score, frame, mk.from),
+            midi.at_of(score, frame, mk.to)
+          )
+        end
+        return table.concat(out, "; ")
+      end
+      local before = page()
+      humanize(clip, roll_dice)
+      eq(page(), before, "seed " .. seed)
+    end
+  end
+)
+
+--- The signs of the notes and the rests of the page, as "note 2 fermata".
+local function signs_of(view)
+  local out = {}
+  for _, ev in ipairs(require("notation.model").events(view:layout())) do
+    if ev.art and next(ev.art) then
+      out[#out + 1] = ev.kind .. " " .. ev.start .. " " .. table.concat(paw.util.sorted_keys(ev.art), " ")
+    end
+  end
+  return table.concat(out, ", ")
+end
+
+test("written: a late note that filled a rest has the sign of the rest, and goes and comes back with it", function()
+  local view, clip = song("icd<Esc>")
+  view:set(nil, 2)
+  keys("<localleader>afermata<CR>")
+  clip:add_note(T.note(65, 2, 1))
+  local page, sign = written(view), signs_of(view)
+  eq({ page, sign }, { "q C4 q D4 q F4 qr | R", "note 2 fermata" }, "a note of the roll")
+  clip:set_note(3, { velocity = 80 })
+  play_late(clip, { 0.05, -0.05, 0.09 })
+  eq({ written(view), signs_of(view) }, { page, sign }, "late")
+  view:set(nil, 2)
+  keys("dl")
+  eq({ written(view), signs_of(view) }, { "q C4 q D4 hr | R", "" }, "the note goes with its sign")
+  keys("P")
+  eq({ written(view), signs_of(view) }, { page, sign }, "and comes back with it")
+end)
+
+test("written: a staff with no clip and a staff of two players keep the written places of their notes", function()
+  local view = T.extension("notation")
+  local function score_of(...)
+    T.fresh()
+    keys(":score.staves<CR>i" .. table.concat({ ... }, "<CR>") .. "<Esc>:w<CR>gg<CR>")
+    paw.keymap.set_mode("n")
+    view.value, view.dots, view.voice, view.triplets = 1, 0, 1, false
+    view:set(35, 0)
+  end
+  score_of("Viola")
+  keys("icd<Esc>")
+  local clip = paw.parts()[1]:clips()[1]
+  local first = clip:notes()[1].meta.notation
+  eq({ first.at, first.len }, { 0, 1 }, "the first note of the staff has its place")
+
+  score_of("Flauto 1", "Flauto 2")
+  local clips = {}
+  for i, part in ipairs(paw.parts()) do
+    clips[i] = part:add_clip({ start = 0, length = 8, notes = {} })
+    paw.flush()
+    view:edit(clips[i])
+    view:set(35, 0)
+    keys("icdef<Esc>")
+  end
+  play_late(clips[1], { 0.05, 0.02, -0.05, 0.09 })
+  play_late(clips[2], { 0.09, -0.04, 0.03, -0.02 })
+  keys(":score<CR>:s1,s2 staff.condense<CR>gg0")
+  local unit = require("notation.parts").score_layout().units[1]
+  eq(unit.condensed[1], "a2", "late notes are the same music")
+  view:set(nil, 2)
+  keys("vl>")
+  eq(
+    { played(clips[1]), played(clips[2]) },
+    { "0.05+1/100 1.02+1/100 2.95+1/100 4.09+1/100", "0.09+1/100 0.96+1/100 3.03+1/100 3.98+1/100" },
+    "a step of both"
+  )
+  view:set(nil, 3)
+  keys(":s1 notation.transpose 2<CR>")
+  eq(
+    { clips[1]:notes()[3].pitch, clips[2]:notes()[3].pitch },
+    { 66, 66 },
+    "a command on the staff is for each one time"
+  )
+end)
+
 -- The written loudness ------------------------------------------------------------------------
 
 test("loudness: a dynamic and a hairpin move a phrase, which keeps its differences until it is made even", function()
