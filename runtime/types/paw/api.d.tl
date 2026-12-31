@@ -509,7 +509,7 @@ local record api
    note_put: function(meta: types.Meta, start: number): types.Meta
    note_retime: function(meta: types.Meta, start: number, length: number, change: types.WrittenChange): types.Meta
    note_span: function(selection: types.NoteSelection): types.NoteSpan
-   note_stands: function(meta: types.Meta, start: number, length: number): number, number
+   note_stands: function(meta: types.Meta, start: number, length: number, swung?: types.RollGrid, origin?: number): number, number
    note_voice: function(notes: {types.VoiceNote}, of: integer): {integer}
    note_written: function(meta: types.Meta, start: number): types.WrittenTime
    notes_chords: function(starts: {number}, together: number): {{integer}}
@@ -656,8 +656,8 @@ local record api
    render_status: function(): types.RenderStatus
    roll_context: function(ask: types.RollContextAsk, known?: integer): types.RollContext
    roll_delete: function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): types.Meta, string
-   roll_first: function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): number
-   roll_inside_each: function(region: types.NoteRegion, notes: {types.NoteAt}, clip?: integer, only?: {types.ChosenNotes}): {boolean}
+   roll_first: function(clips: {types.RollClip}, region: types.NoteRegion, only?: {types.ChosenNotes}): number, number
+   roll_inside_each: function(region: types.NoteRegion, notes: {types.NoteAt}, clip?: integer, only?: {types.ChosenNotes}, swung?: types.RollGrid): {boolean}
    roll_move: function(window: integer, ask: types.RollMove): boolean
    roll_moved: function(window: integer, moved: types.RollMoved): types.RollPainted
    roll_notes: function(clip: types.RollClip, region: types.NoteRegion, only?: {types.ChosenNotes}): {types.Note}, {integer}

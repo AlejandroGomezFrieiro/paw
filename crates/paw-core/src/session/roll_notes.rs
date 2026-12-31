@@ -26,9 +26,10 @@ use super::register::{Pieces, pieces_span};
 use super::snapshot::{list, table};
 use super::words::{NOTHING_TO_PASTE, Notice, not_notes, notes_pasted, say_pieces};
 use crate::document::KindBook;
-use crate::document::written::{WrittenChange, on_plain_line};
+use crate::document::written::{NEAR, WrittenChange, plain_line};
+use crate::keymap::NoteGrid;
 use crate::model::{Control, Id, Note, NoteAttr, Velocity, de_attr};
-use crate::view_state::tick_of;
+use crate::view_state::{beat_of, tick_of};
 
 /// Two beats closer than this are the same beat.
 const EPS: f64 = 1e-9;
@@ -44,6 +45,10 @@ pub(crate) struct RollClip {
     /// this one.
     #[serde(default)]
     pub offset: f64,
+    /// The note grid of the window when it swings. A page has the lines of
+    /// the straight grid, and the edit counts from the lines that swing.
+    #[serde(default)]
+    pub swung: Option<NoteGrid>,
     /// The semitones above its stored pitches at which the roll shows and
     /// edits its notes (`Clip:shifted`).
     #[serde(default)]
@@ -96,26 +101,26 @@ impl NoteRegion {
     }
 
     /// The region with its edges where the notes at them stand
-    /// (`KindBook::stands`): a selection from a note that plays a little
+    /// (`KindBook::stands_on`): a selection from a note that plays a little
     /// late begins at the line that the note is written on. `notes` are in
-    /// the beats of the region. Of two notes at the end, the one that starts
-    /// there is the edge.
-    fn standing<'n>(self, kinds: &KindBook, notes: impl IntoIterator<Item = Played<'n>>) -> Self {
+    /// the beats of the region, each with where it stands. Of two notes at
+    /// the end, the one that starts there is the edge.
+    fn standing<'n>(self, notes: impl IntoIterator<Item = (Played<'n>, (f64, f64))>) -> Self {
         if self.kind == NoteShape::Line {
             return self;
         }
         let (c0, c1) = (tick_of(self.c0), tick_of(self.c1));
         let (mut first, mut last, mut next) = (None, None, None);
-        for note in notes.into_iter().filter(|note| !note.meta.is_empty()) {
+        for (note, stands) in notes {
             let (start, finish) = (tick_of(note.start), tick_of(note.start + note.length));
             if start == c0 && first.is_none() {
-                first = Some(note.stands(kinds).0);
+                first = Some(stands.0);
             }
             if start == c1 && next.is_none() {
-                next = Some(note.stands(kinds).0);
+                next = Some(stands.0);
             }
             if finish == c1 && last.is_none() {
-                last = Some(note.stands(kinds).1);
+                last = Some(stands.1);
             }
         }
         let (c0, c1) = (first.unwrap_or(self.c0), next.or(last).unwrap_or(self.c1));
@@ -170,10 +175,11 @@ impl NoteAt {
 }
 
 /// For each note of `notes`, whether `region` holds it and `chosen` names it
-/// (`paw.edit.roll.inside_each`).
-pub(crate) fn inside_each(kinds: &KindBook, region: NoteRegion, chosen: Option<&Chosen>, clip: Option<Id>, notes: &[NoteAt]) -> Vec<bool> {
-    let region = region.standing(kinds, notes.iter().map(NoteAt::played));
-    notes.iter().map(|note| region.picks(chosen, clip, note.id, note.pitch, note.played().stands(kinds).0)).collect()
+/// (`paw.edit.roll.inside_each`). `lines` are of the clip of the notes.
+pub(crate) fn inside_each(lines: Lines<'_>, region: NoteRegion, chosen: Option<&Chosen>, clip: Option<Id>, notes: &[NoteAt]) -> Vec<bool> {
+    let stands: Vec<(f64, f64)> = notes.iter().map(|note| lines.of(note.played())).collect();
+    let region = region.standing(notes.iter().map(NoteAt::played).zip(stands.iter().copied()));
+    notes.iter().zip(stands).map(|(note, stands)| region.picks(chosen, clip, note.id, note.pitch, stands.0)).collect()
 }
 
 /// The places of notes among the notes of their clip, for each clip.
@@ -197,14 +203,89 @@ impl<'n> Played<'n> {
     fn later(self, by: f64) -> Self {
         Self { start: self.start + by, ..self }
     }
+}
 
-    /// Where the note starts and ends for a command (`KindBook::stands`).
-    fn stands(&self, kinds: &KindBook) -> (f64, f64) {
-        if self.meta.is_empty() {
-            return (self.start, self.start + self.length);
-        }
-        kinds.stands(self.meta, self.start, self.length)
+/// The time that a note takes in its clip: as it plays, from where it
+/// stands, and as it is written, if it keeps a written time.
+#[derive(Clone, Copy)]
+struct Room {
+    plays: (f64, f64),
+    stands: (f64, f64),
+    page: Option<(f64, f64)>,
+}
+
+impl Room {
+    /// Whether the note `new`, put beside this note of its pitch, covers it:
+    /// in the sound, or on the page of this note. The next note does not
+    /// cover one that only ends a little late.
+    fn covered_by(&self, new: &Self) -> bool {
+        let over = |a: (f64, f64), b: (f64, f64)| a.0 < b.1 - EPS && a.1 > b.0 + EPS;
+        let page = self.page.filter(|page| (page.0 - self.stands.0).abs() < EPS).zip(new.page);
+        (over(self.plays, new.plays) && over(self.stands, new.stands)) || page.is_some_and(|(old, new)| over(old, new))
     }
+}
+
+/// The lines of a clip that an edit counts from, where its notes stand
+/// (`KindBook::stands_on`). A page has the lines of the straight grid. When
+/// the grid swings, line `k` of the page is line `k` of the grid.
+#[derive(Clone, Copy)]
+pub(crate) struct Lines<'l> {
+    kinds: &'l KindBook,
+    swung: Option<&'l NoteGrid>,
+    origin: f64,
+}
+
+impl<'l> Lines<'l> {
+    /// The lines of a clip that starts at the beat `origin` of the song,
+    /// where the bars are that the lines count from. `swung` is the note grid
+    /// of the window when it swings.
+    pub(crate) fn new(kinds: &'l KindBook, swung: Option<&'l NoteGrid>, origin: f64) -> Self {
+        Self { kinds, swung: swung.filter(|grid| grid.is_valid()), origin }
+    }
+
+    /// The beat `beat` of the clip after `turn` changed its tick in the song.
+    fn turned(&self, beat: f64, turn: impl Fn(&NoteGrid, i64) -> i64) -> f64 {
+        let Some(grid) = self.swung else { return beat };
+        let tick = tick_of(self.origin + beat);
+        let turned = turn(grid, tick);
+        if turned == tick { beat } else { beat + beat_of(turned - tick) }
+    }
+
+    /// Where the beat `beat` of the page is in the grid.
+    fn swung(&self, beat: f64) -> f64 {
+        self.turned(beat, NoteGrid::swung)
+    }
+
+    /// Where the beat `beat` of the grid is on the page.
+    fn straight(&self, beat: f64) -> f64 {
+        self.turned(beat, NoteGrid::straight)
+    }
+
+    /// Where a note with the data `meta` that starts at `start` for `length`
+    /// beats starts and ends for a command.
+    pub(crate) fn stands(&self, meta: &Map<String, Value>, (start, length): (f64, f64)) -> (f64, f64) {
+        if meta.is_empty() {
+            return (start, start + length);
+        }
+        self.kinds.stands_on(meta, (start, length), |beat| self.swung(beat))
+    }
+
+    fn of(&self, note: Played<'_>) -> (f64, f64) {
+        self.stands(note.meta, (note.start, note.length))
+    }
+
+    fn room(&self, note: Played<'_>) -> Room {
+        let written = self.kinds.written_time(note.meta, note.start);
+        let page = written.map(|time| (self.swung(time.place), self.swung(time.place + time.length.unwrap_or(note.length))));
+        Room { plays: (note.start, note.start + note.length), stands: self.of(note), page }
+    }
+}
+
+/// An end of a note.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Edge {
+    Start,
+    End,
 }
 
 /// The notes of a selection of notes, by the id of their clip.
@@ -281,6 +362,23 @@ impl Held {
         }
     }
 
+    /// Where a value of notes was on the page.
+    fn first_page(&self) -> Option<HeldPage> {
+        match self {
+            Self::Notes(notes) => notes.page,
+            Self::Pieces(held) => held.pieces.first()?.value.first_page(),
+            _ => None,
+        }
+    }
+
+    /// How far the page of the value starts after the value.
+    fn shift(&self) -> f64 {
+        match self {
+            Self::Notes(notes) => notes.shift(),
+            _ => 0.0,
+        }
+    }
+
     fn note_count(&self) -> usize {
         match self {
             Self::Notes(notes) => notes.notes.len(),
@@ -308,6 +406,26 @@ pub(crate) struct HeldNotes {
     length: f64,
     #[serde(default, deserialize_with = "list")]
     notes: Vec<HeldNote>,
+    #[serde(default)]
+    page: Option<HeldPage>,
+}
+
+/// The region of a register of notes on the page.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+struct HeldPage {
+    /// Where the region started, in the beats of its first clip.
+    at: f64,
+    /// Where it started on the page.
+    from: f64,
+    /// How long it is on the page.
+    length: f64,
+}
+
+impl HeldNotes {
+    /// How far the page of the region starts after the region.
+    fn shift(&self) -> f64 {
+        self.page.map_or(0.0, |page| page.from - page.at)
+    }
 }
 
 /// A note of a register: a note of a clip, the clip that it came from when
@@ -339,12 +457,19 @@ pub(crate) struct HeldPiece {
     value: Held,
 }
 
-/// A beat of the roll, and whether a page can have it (`written`): a line of
-/// the beat or a written place. A paste writes a place only from such a beat.
+/// Where a paste starts: the beat of the first clip where it plays, and the
+/// beat of the page where it is written, if any.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct LineAt {
+pub(crate) struct PutAt {
     pub beat: f64,
-    pub written: bool,
+    pub page: Option<f64>,
+}
+
+impl PutAt {
+    /// The place `by` beats after this one, `page` beats on the page.
+    fn after(self, by: f64, page: f64) -> Self {
+        Self { beat: self.beat + by, page: self.page.map(|beat| beat + page) }
+    }
 }
 
 /// Where a paste of notes goes: the top pitch and the beat of the first
@@ -446,22 +571,13 @@ struct Landing {
 struct PutPlan {
     landings: Vec<Vec<Landing>>,
     finish: Vec<Option<f64>>,
-    end: Option<f64>,
+    end: Option<PutAt>,
     said: Option<Notice>,
 }
 
 impl PutPlan {
     fn nothing(said: Notice) -> Self {
         Self { landings: Vec::new(), finish: Vec::new(), end: None, said: Some(said) }
-    }
-
-    /// Where a note that stands at `beat` of the roll plays: the cursor goes
-    /// to the start of the first note of a paste.
-    fn begins(&self, beat: f64, clips: &[RollClip], kinds: &KindBook) -> Option<f64> {
-        clips.iter().zip(&self.landings).find_map(|(clip, landing)| {
-            let first = landing.iter().find(|new| (Played::of(&new.note).stands(kinds).0 + clip.offset - beat).abs() < EPS)?;
-            Some(first.note.start + clip.offset)
-        })
     }
 
     /// How many notes land.
@@ -495,15 +611,56 @@ impl Session {
         self.notes_of(clip, self.standing(std::slice::from_ref(clip), region)?, chosen)
     }
 
+    /// The lines of `clip` that an edit counts from.
+    fn lines<'l>(&'l self, clip: &'l RollClip) -> Result<Lines<'l>> {
+        Ok(Lines::new(&self.doc.kinds, clip.swung.as_ref(), self.doc.project.need_clip(clip.clip)?.start))
+    }
+
     /// The region `region` of `clips` with its edges where the notes of
     /// the clips stand.
     fn standing(&self, clips: &[RollClip], region: NoteRegion) -> Result<NoteRegion> {
         let mut notes = Vec::with_capacity(clips.len());
         for clip in clips {
-            notes.push((clip.offset, self.doc.clip_notes(clip.clip)?));
+            notes.push((self.lines(clip)?, clip.offset, self.doc.clip_notes(clip.clip)?));
         }
-        let played = notes.iter().flat_map(|(offset, notes)| notes.iter().map(|note| Played::of(note).later(*offset)));
-        Ok(region.standing(&self.doc.kinds, played))
+        let written = notes.iter().flat_map(|(lines, offset, notes)| {
+            notes.iter().filter(|note| !note.meta.is_empty()).map(move |note| {
+                let (start, finish) = lines.of(Played::of(note));
+                (Played::of(note).later(*offset), (start + offset, finish + offset))
+            })
+        });
+        Ok(region.standing(written))
+    }
+
+    /// Where a note of `clips` is written that starts at the beat `beat` of
+    /// the first clip, or, with [`Edge::End`], where one ends that ends there
+    /// and plays about as long as it is written.
+    fn written_at(&self, clips: &[RollClip], beat: f64, edge: Edge) -> Result<Option<f64>> {
+        for clip in clips {
+            for note in self.doc.clip_notes(clip.clip)?.iter().filter(|note| !note.meta.is_empty()) {
+                let plays = if edge == Edge::Start { note.start } else { note.start + note.length };
+                if tick_of(plays + clip.offset) != tick_of(beat) {
+                    continue;
+                }
+                let time = self.doc.kinds.written_time(&note.meta, note.start);
+                let near = |length: &f64| (note.length - length).abs() < NEAR.max(length / 4.0);
+                let written = time.and_then(|time| if edge == Edge::Start { Some(time.place) } else { Some(time.place + time.length.filter(near)?) });
+                if let Some(written) = written {
+                    return Ok(Some(written + clip.offset));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// The line of the page at the beat `beat` of the first of `clips`: the
+    /// one for the line of the grid, or the simple one there. Nothing says it
+    /// for a beat that is no line.
+    fn line_at(&self, clips: &[RollClip], beat: f64) -> Result<Option<f64>> {
+        let Some(first) = clips.first() else { return Ok(None) };
+        let lines = self.lines(first)?;
+        let straight = lines.straight(beat);
+        Ok(if straight.to_bits() == beat.to_bits() { plain_line(lines.origin + beat).map(|line| line - lines.origin) } else { Some(straight) })
     }
 
     /// The notes of `clip` that stand in `region`, whose edges are the lines
@@ -511,35 +668,28 @@ impl Session {
     fn notes_of(&self, clip: &RollClip, region: NoteRegion, chosen: Option<&Chosen>) -> Result<Vec<Shown>> {
         let region = region.shifted(clip.offset);
         let notes = self.doc.clip_notes(clip.clip)?;
+        let lines = self.lines(clip)?;
         Ok(notes
             .iter()
             .enumerate()
             .filter_map(|(place, note)| {
                 let pitch = shown_pitch(note.pitch, clip.shift)?;
-                region.picks(chosen, Some(clip.clip), note.id, pitch, self.stands(note).0).then(|| Shown { place, note: Note { pitch, ..note.clone() } })
+                region.picks(chosen, Some(clip.clip), note.id, pitch, lines.of(Played::of(note)).0).then(|| Shown { place, note: Note { pitch, ..note.clone() } })
             })
             .collect())
     }
 
-    /// Where `note` starts and ends for a command (`KindBook::stands`).
-    fn stands(&self, note: &Note) -> (f64, f64) {
-        Played::of(note).stands(&self.doc.kinds)
-    }
-
     /// Where the beat `beat` of the first of `clips` is for a command: where
     /// a note that starts there stands, else the beat.
-    pub(crate) fn roll_stands(&self, clips: &[RollClip], beat: f64) -> Result<LineAt> {
+    pub(crate) fn roll_stands(&self, clips: &[RollClip], beat: f64) -> Result<f64> {
         for clip in clips {
+            let lines = self.lines(clip)?;
             let starts = |note: &&Note| tick_of(note.start + clip.offset) == tick_of(beat) && !note.meta.is_empty();
-            for note in self.doc.clip_notes(clip.clip)?.iter().filter(starts) {
-                let stands = self.stands(note).0;
-                if self.doc.kinds.written_time(&note.meta, note.start).is_some_and(|time| time.place.to_bits() == stands.to_bits()) {
-                    return Ok(LineAt { beat: stands + clip.offset, written: true });
-                }
+            if let Some(note) = self.doc.clip_notes(clip.clip)?.iter().find(starts) {
+                return Ok(lines.of(Played::of(note)).0 + clip.offset);
             }
         }
-        let first = clips.first().map(|clip| Ok::<f64, anyhow::Error>(self.doc.project.need_clip(clip.clip)?.start)).transpose()?;
-        Ok(LineAt { beat, written: on_plain_line(first.unwrap_or(0.0) + beat) })
+        Ok(beat)
     }
 
     /// Change the note of `clips` that the roll shows on `pitch` and that
@@ -571,16 +721,17 @@ impl Session {
     /// (`paw.edit.roll.yank`): `{ kind = "notes", shape, top, length,
     /// notes }`. Each note keeps its own moves (`controls`). Whole pitches
     /// keep their beats; the other shapes count from where the region
-    /// starts. Taken from several clips, each note names its clip, and the
-    /// notes are in the order of their start and pitch.
+    /// starts, and `page` says where that is on the page. Taken from several
+    /// clips, each note names its clip, and the notes are in the order of
+    /// their start and pitch.
     pub(crate) fn roll_yank(&self, clips: &[RollClip], region: NoteRegion, chosen: Option<&Chosen>) -> Result<Value> {
         let single = clips.len() <= 1;
-        let region = self.standing(clips, region)?;
+        let standing = self.standing(clips, region)?;
         let mut notes: Vec<(i64, u8, Value)> = Vec::new();
         for clip in clips {
             let controls = self.doc.clip_controls(clip.clip)?;
             let owners = if controls.is_empty() { Vec::new() } else { self.doc.clip_control_owners(clip.clip)? };
-            for shown in self.notes_of(clip, region, chosen)? {
+            for shown in self.notes_of(clip, standing, chosen)? {
                 let moves = owned_moves(controls, &owners, &shown.note, clip.shift);
                 let start = shown.note.start + clip.offset;
                 let mut value = serde_json::to_value(&shown.note)?;
@@ -598,7 +749,15 @@ impl Session {
             notes.sort_by_key(|(start, pitch, _)| (*start, *pitch));
         }
         let notes: Vec<Value> = notes.into_iter().map(|(_, _, value)| value).collect();
-        Ok(json!({ "kind": "notes", "shape": region.kind, "top": region.r1, "length": region.c1 - region.c0, "notes": notes }))
+        let mut value = json!({ "kind": "notes", "shape": region.kind, "top": region.r1, "length": region.c1 - region.c0, "notes": notes });
+        if region.kind != NoteShape::Line && self.any_written(clips)? {
+            let line = |beat: f64| Ok::<f64, anyhow::Error>(self.line_at(clips, beat)?.unwrap_or(beat));
+            let from = self.written_at(clips, region.c0, Edge::Start)?.map_or_else(|| line(region.c0), Ok)?;
+            let to = self.written_at(clips, region.c1, Edge::Start)?.or(self.written_at(clips, region.c1, Edge::End)?);
+            let to = to.map_or_else(|| line(region.c1), Ok)?;
+            value["page"] = serde_json::to_value(HeldPage { at: region.c0, from, length: to - from })?;
+        }
+        Ok(value)
     }
 
     /// Take the notes of `region` out of `clips`, and give them as a
@@ -633,15 +792,34 @@ impl Session {
         Ok(Edited::Done(found))
     }
 
-    /// Where the first of the notes of `region` stands, in the beats of the
-    /// first clip, or nothing when the region has no note.
-    pub(crate) fn roll_first(&self, clips: &[RollClip], region: NoteRegion, chosen: Option<&Chosen>) -> Result<Option<f64>> {
-        let region = self.standing(clips, region)?;
-        let mut first: Option<f64> = None;
+    /// Whether a note of `clips` keeps a written time.
+    fn any_written(&self, clips: &[RollClip]) -> Result<bool> {
         for clip in clips {
+            let written = |note: &Note| !note.meta.is_empty() && self.doc.kinds.written_time(&note.meta, note.start).is_some();
+            if self.doc.clip_notes(clip.clip)?.iter().any(written) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The line that the first of the notes of `region` starts from, and
+    /// where that line is on the page, both in the beats of the first clip.
+    /// On a grid that swings, a note counts from the line that it is played
+    /// on: the swung one, or the straight one. None when the region has no
+    /// note.
+    pub(crate) fn roll_first(&self, clips: &[RollClip], region: NoteRegion, chosen: Option<&Chosen>) -> Result<Option<(f64, f64)>> {
+        let region = self.standing(clips, region)?;
+        let mut first: Option<(f64, f64)> = None;
+        for clip in clips {
+            let lines = self.lines(clip)?;
             for shown in self.notes_of(clip, region, chosen)? {
-                let start = self.stands(&shown.note).0 + clip.offset;
-                first = Some(first.map_or(start, |first| first.min(start)));
+                let stands = lines.of(Played::of(&shown.note)).0;
+                if first.is_none_or(|(line, _)| stands + clip.offset < line) {
+                    let page = lines.straight(stands);
+                    let line = if (shown.note.start - page).abs() < (shown.note.start - stands).abs() { page } else { stands };
+                    first = Some((line + clip.offset, page + clip.offset));
+                }
             }
         }
         Ok(first)
@@ -673,17 +851,32 @@ impl Session {
     /// left out. Nothing changes when a clip that a note lands in refuses
     /// the edit.
     pub(crate) fn roll_put(&mut self, clips: &[RollClip], held: &Held, at: NoteSpot, into: Option<Id>, step: f64) -> Result<Edited<NotesPut>> {
-        let line = self.roll_stands(clips, at.beat)?;
-        let plan = self.plan_put(clips, held, at.pitch, line, into)?;
+        let put = PutAt { beat: at.beat, page: self.page_at(clips, held, at.beat)? };
+        let plan = self.plan_put(clips, held, at.pitch, put, into)?;
         if let Some(refusal) = plan.refusal(clips) {
             return Ok(Edited::Refused(refusal.clone()));
         }
         Ok(Edited::Done(self.apply_put(clips, plan, step)?))
     }
 
+    /// Where a paste of `held` at the beat `beat` of the first of `clips` is
+    /// written: at the written place of a note that starts there, or where
+    /// its notes were when they come back to where they were taken from, or
+    /// on the line there.
+    fn page_at(&self, clips: &[RollClip], held: &Held, beat: f64) -> Result<Option<f64>> {
+        if let Some(place) = self.written_at(clips, beat, Edge::Start)? {
+            return Ok(Some(place));
+        }
+        match held.first_page().filter(|page| tick_of(page.at) == tick_of(beat)) {
+            Some(page) => Ok(Some(page.from)),
+            None => self.line_at(clips, beat),
+        }
+    }
+
     /// Where the notes of `held` land when `roll_put` puts them, with no
-    /// change.
-    fn plan_put(&self, clips: &[RollClip], held: &Held, to_pitch: i32, at: LineAt, into: Option<Id>) -> Result<PutPlan> {
+    /// change: each as far from the first beat as it played, and written as
+    /// far from it as it was written.
+    fn plan_put(&self, clips: &[RollClip], held: &Held, to_pitch: i32, at: PutAt, into: Option<Id>) -> Result<PutPlan> {
         let value = match held {
             Held::Notes(value) => value,
             Held::Nothing => return Ok(PutPlan::nothing(Notice::warn(NOTHING_TO_PASTE))),
@@ -701,13 +894,17 @@ impl Session {
         let mut finish: Vec<Option<f64>> = vec![None; clips.len()];
         for kept in &value.notes {
             let place = place_of(kept.clip);
-            let mut start = if value.shape == NoteShape::Line { kept.start } else { at.beat + kept.start } - clips[place].offset;
+            let offset = clips[place].offset;
+            let whole = value.shape == NoteShape::Line;
+            let mut start = if whole { kept.start } else { at.beat + kept.start } - offset;
             let pitch = if value.shape == NoteShape::Char { i32::from(kept.pitch) } else { i32::from(kept.pitch) + to_pitch - top };
             let Some(pitch) = u8::try_from(pitch).ok().filter(|pitch| *pitch <= 127) else { continue };
             let mut meta = kept.meta.clone();
-            self.doc.kinds.put_down(&mut meta, start, at.written || value.shape == NoteShape::Line);
+            let from = if whole { Some(0.0) } else { at.page.map(|page| page - value.shift()) };
+            if let (Some(from), Some(time)) = (from, self.doc.kinds.written_time(&meta, kept.start)) {
+                self.doc.kinds.put_down(&mut meta, start, from + time.place - offset);
+            }
             let mut length = kept.length;
-            // A note that plays a little before the start of its clip starts with it.
             if start < 0.0 && self.doc.kinds.stands(&meta, start, length).0 > -EPS {
                 self.doc.kinds.retime(&mut meta, (start, length), &WrittenChange::plays(0.0, length + start));
                 (start, length) = (0.0, length + start);
@@ -730,7 +927,7 @@ impl Session {
         {
             *reach = reach.max(at.beat - clips[into].offset + value.length);
         }
-        let end = if value.shape == NoteShape::Line { at.beat } else { at.beat + value.length };
+        let end = if value.shape == NoteShape::Line { at } else { at.after(value.length, value.page.map_or(value.length, |page| page.length)) };
         Ok(PutPlan { landings, finish, end: Some(end), said: None })
     }
 
@@ -746,7 +943,7 @@ impl Session {
                 pasted += landing.len();
             }
         }
-        Ok(NotesPut { finish: plan.end, pasted, said: notes_pasted(pasted) })
+        Ok(NotesPut { finish: plan.end.map(|end| end.beat), pasted, said: notes_pasted(pasted) })
     }
 
     /// The length of each clip of `clips` that `plan` grows in steps of
@@ -774,8 +971,8 @@ impl Session {
     /// where a new note lands give way, and the clip grows to reach
     /// `finish` in whole steps of `step` beats.
     fn put_notes(&mut self, clip: &RollClip, landing: &[Landing], finish: f64, step: f64) -> Result<()> {
-        let new: Vec<(u8, (f64, f64))> = landing.iter().map(|new| (new.note.pitch, self.stands(&new.note))).collect();
-        let overlaps = |old: (f64, f64), new: (f64, f64)| old.0 < new.1 - EPS && old.1 > new.0 + EPS;
+        let lines = self.lines(clip)?;
+        let new: Vec<(u8, Room)> = landing.iter().map(|new| (new.note.pitch, lines.room(Played::of(&new.note)))).collect();
         let remove: Vec<usize> = self
             .doc
             .clip_notes(clip.clip)?
@@ -783,7 +980,8 @@ impl Session {
             .enumerate()
             .filter(|(_, old)| {
                 let pitch = shown_pitch(old.pitch, clip.shift);
-                new.iter().any(|(on, new)| pitch == Some(*on) && overlaps(self.stands(old), *new))
+                let room = lines.room(Played::of(old));
+                new.iter().any(|(on, new)| pitch == Some(*on) && room.covered_by(new))
             })
             .map(|(place, _)| place)
             .collect();
@@ -822,11 +1020,11 @@ impl Session {
         let Some(active) = spot.clips.first() else { return Ok(Edited::Done(RollPasted::default())) };
         let mut at = match last {
             Some(last) if !before && last.on == PastedOn::Clip(active.clip) && tick_of(last.beat) == tick_of(spot.beat) && last.edits == self.doc.changes() => {
-                LineAt { beat: last.finish, written: last.written }
+                PutAt { beat: last.finish, page: last.page }
             }
             _ => match self.note_end(&spot.clips, spot.pitch, spot.beat)?.filter(|_| !before) {
                 Some(end) => end,
-                None => self.roll_stands(&spot.clips, spot.beat)?,
+                None => PutAt { beat: spot.beat, page: self.page_at(&spot.clips, held, spot.beat)? },
             },
         };
         let mut lengths = HashMap::new();
@@ -837,9 +1035,10 @@ impl Session {
             match held {
                 Held::Pieces(HeldPieces { pieces, span }) => {
                     let top = whole_pitch(pieces.first().and_then(|piece| piece.value.top()).unwrap_or(0.0));
+                    let shift = pieces.first().map_or(0.0, |piece| piece.value.shift());
                     for piece in pieces {
                         let pitch = spot.pitch + piece.value.top().map_or(top, whole_pitch) - top;
-                        let here = LineAt { beat: at.beat + piece.beat, ..at };
+                        let here = at.after(piece.beat, piece.beat + piece.value.shift() - shift);
                         let into = self.clip_at(&spot.clips, here.beat, &lengths)?;
                         let plan = self.plan_put(&spot.clips, &piece.value, pitch, here, into)?;
                         if plan.end.is_some() && plan.pasted() == piece.value.note_count() {
@@ -849,7 +1048,7 @@ impl Session {
                         plans.push(plan);
                     }
                     total += pieces.len();
-                    at.beat += span;
+                    at = at.after(*span, *span);
                 }
                 _ => {
                     let into = self.clip_at(&spot.clips, at.beat, &lengths)?;
@@ -861,14 +1060,13 @@ impl Session {
                         stopped = true;
                         break;
                     };
-                    at.beat = end;
+                    at = end;
                 }
             }
         }
         if let Some(refusal) = plans.iter().find_map(|plan| plan.refusal(&spot.clips)) {
             return Ok(Edited::Refused(refusal.clone()));
         }
-        let begins = plans.last().and_then(|plan| plan.begins(start.beat, &spot.clips, &self.doc.kinds)).unwrap_or(start.beat);
         let mut said = Vec::with_capacity(plans.len() + 1);
         for plan in plans {
             said.push(self.apply_put(&spot.clips, plan, spot.step)?.said);
@@ -879,24 +1077,24 @@ impl Session {
         if let Held::Pieces(pieces) = held {
             said.push(say_pieces(landed, total, pieces.span));
         }
-        let last = LastPaste { on: PastedOn::Clip(active.clip), beat: begins, finish: at.beat, written: at.written, edits: self.doc.changes() };
-        Ok(Edited::Done(RollPasted { said, beat: Some(begins), last: Some(last) }))
+        let last = LastPaste { on: PastedOn::Clip(active.clip), beat: start.beat, finish: at.beat, page: at.page, edits: self.doc.changes() };
+        Ok(Edited::Done(RollPasted { said, beat: Some(start.beat), last: Some(last) }))
     }
 
     /// Where the note on `pitch` that sounds at `beat` ends, in the beats
     /// of the first clip: the first such note of `clips`, the active clip
-    /// first. A note ends for a paste where it stands.
-    fn note_end(&self, clips: &[RollClip], pitch: i32, beat: f64) -> Result<Option<LineAt>> {
+    /// first, and where it ends on the page.
+    fn note_end(&self, clips: &[RollClip], pitch: i32, beat: f64) -> Result<Option<PutAt>> {
         for clip in clips {
             let Ok(stored) = u8::try_from(pitch - clip.shift) else { continue };
             if shown_pitch(stored, clip.shift).is_none() {
                 continue;
             }
             if let Some((_, note)) = self.doc.clip_note_at(clip.clip, stored, beat - clip.offset)? {
-                let end = self.stands(note).1;
-                let known = self.doc.kinds.written_time(&note.meta, note.start).and_then(|time| Some(time.place + time.length?));
-                let song = self.doc.project.need_clip(clip.clip)?.start + end;
-                return Ok(Some(LineAt { beat: end + clip.offset, written: on_plain_line(song) || known.is_some_and(|written| written.to_bits() == end.to_bits()) }));
+                let end = note.start + note.length + clip.offset;
+                let written = self.doc.kinds.written_time(&note.meta, note.start).and_then(|time| Some(time.place + time.length?));
+                let page = written.map_or_else(|| self.line_at(clips, end), |finish| Ok(Some(finish + clip.offset)))?;
+                return Ok(Some(PutAt { beat: end, page }));
             }
         }
         Ok(None)

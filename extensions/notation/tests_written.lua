@@ -371,7 +371,7 @@ test("written: a late note keeps its place in each view, and only what a command
       end,
       "q C4 q D4 q E4 q F4 | tr s.~ D4 e~ D4 t D4 tr sr er hr",
     },
-    { "gzr", "1/16", "ggVGgzr", "q F4 q E4 q D4 q C4 | R", "0+1 1+1 2.1+1 3+1" },
+    { "gzr", "1/16", "ggVGgzr", "q F4 q E4 q D4 q C4 | R", "0+1 1+1 1.9+1 3+1" },
     {
       "a step of the start in the note line",
       "1/8T",
@@ -500,7 +500,7 @@ test("written: a cut, a paste and a step count from where a note is written, how
       1,
       0.02,
       "1/16",
-      paste("gg0yl", 60, 4.3),
+      paste("gg0yl", 60, 4.42),
       "q C4 q D4 q E4 q F4 | er e~ C4 e C4 er hr",
     },
     { "a triplet goes a triplet on", "i=8tcde<Esc>", 1, 0.03, "1/8T", "ggVG>", "3{er e C4 e D4} 3{e E4 qr} hr" },
@@ -538,6 +538,151 @@ test("written: a cut, a paste and a step count from where a note is written, how
       end
     end
   end
+end)
+
+--- Have each note of a clip play `late[i]` beats after its place.
+local function play_late(clip, late)
+  for i, by in ipairs(late) do
+    local n = clip:notes()[i]
+    clip:set_note(i, { start = n.start + by, meta = paw.written.plays(n, n.start + by, n.length) })
+  end
+  api.undo_checkpoint()
+end
+
+local LATE = { 0.02, 0.25, -0.02, 0.09 }
+
+test("written: a note that is put back where it was plays and is written as before", function()
+  for _, swing in ipairs({ 50, 58, 66 }) do
+    for _, command in ipairs({ "xP", "dwP", "vdP", "vwdP" }) do
+      local view, clip = song("icdef<Esc>")
+      play_late(clip, LATE)
+      paw.opt.note_grid, paw.opt.swing = "1/8", swing
+      roll:edit(clip)
+      paw.ui.focus("pianoroll")
+      local before = played(clip)
+      for i = 1, 3 do
+        local n = clip:notes()[2]
+        roll:set(n.pitch, n.start)
+        keys(command)
+        local what = ("%s, swing %d, time %d"):format(command, swing, i)
+        eq(played(clip), before, what)
+        eq(pages(view), "q C4 q D4 q E4 q F4 | R", what)
+        roll:edit(clip)
+        paw.ui.focus("pianoroll")
+      end
+    end
+  end
+end)
+
+test("written: a paste starts at the cursor, and the page has it on the line there", function()
+  for _, row in ipairs({
+    { 2, "yih", "4+1", "q D4 qr hr" },
+    { 3, "yih", "4+1", "q E4 qr hr" },
+    { 1, "vwy", "4+1 5.23+1 5.96+1", "q C4 q D4 q E4 qr" },
+    { 2, "vwy", "4+1 4.73+1", "q D4 q E4 hr" },
+  }) do
+    local view, clip = song("icdef<Esc>")
+    play_late(clip, LATE)
+    api.clip_set(clip.id, { length = 8 })
+    paw.opt.note_grid = "1/8"
+    roll:edit(clip)
+    paw.ui.focus("pianoroll")
+    local before = played(clip):gsub("/%d+", "")
+    local n = clip:notes()[row[1]]
+    roll:set(n.pitch, n.start)
+    keys(row[2])
+    roll:set(nil, 4)
+    keys("P")
+    local what = row[2] .. " on note " .. row[1]
+    eq(played(clip):gsub("/%d+", ""), before .. " " .. row[3], what)
+    eq(pages(view), "q C4 q D4 q E4 q F4 | " .. row[4], what)
+  end
+end)
+
+test("written: a script that pastes a yank in the roll has the notes on the lines there", function()
+  local view, clip = song("icdef<Esc>")
+  play_late(clip, LATE)
+  local value = paw.edit.roll.yank(clip, { kind = "char", r0 = 0, r1 = 127, c0 = 1.25, c1 = 3 })
+  eq(paw.edit.roll.paste(clip, value, 0, 4), 5.75, "where the paste ends")
+  eq(pages(view), "q C4 q D4 q E4 q F4 | q D4 q E4 hr")
+  eq(paw.written.place(clip:notes()[6]), 5, "the second note")
+end)
+
+test("written: two pieces of a comp that play one take again are one clip, with each note where it was", function()
+  local view, clip = song("i=8tcdefga<Esc>")
+  play_late(clip, { 0.02, 0.05, -0.02, 0.03, 0.01, 0.04 })
+  paw.takes.new(clip.id)
+  local before, page, part = played(clip), written(view), paw.parts()[1]
+  local other = paw.takes.of(clip).active == 1 and 2 or 1
+  paw.takes.comp(part.id, other, 4 / 3, 8)
+  eq(#part:clips(), 2, "two pieces")
+  paw.takes.comp(part.id, 3 - other, 4 / 3, 8)
+  local clips = part:clips()
+  eq({ #clips, played(clips[1]) }, { 1, before })
+  eq(api.clip_unsettled(clips[1].id), false, "the join says what it did")
+  eq(pages(view), page)
+end)
+
+test("written: a paste takes away the notes that it covers in the sound or on the page, and no other", function()
+  for _, row in ipairs({
+    { "the note before ends late", { 1, 0.98, 1 }, 60, 0, "yihP", "0+1 0.98+1 2+1 3+1", "q C4 q C4 q E4 q E4" },
+    {
+      "a short note is covered on the page",
+      { 1, 1.02, 0.3 },
+      60,
+      1.5,
+      "P",
+      "0+1 1.5+1 2+1 3+1",
+      "q C4 er e C4 q E4 q E4",
+    },
+    { "after a short note", { 3, 2, 0.8 }, 64, 2, "yihp", "0+1 1+1 2+0.8 2.8+0.8", "q C4 q C4 q E4 q E4" },
+  }) do
+    local view, clip = song("iccee<Esc>")
+    local index, start, length = unpack(row[2])
+    if index == 1 then index = 2 end
+    local n = clip:notes()[index]
+    clip:set_note(index, { start = start, length = length, meta = paw.written.plays(n, start, length) })
+    paw.opt.note_grid = "1/8"
+    roll:edit(clip)
+    paw.ui.focus("pianoroll")
+    roll:set(60, 0)
+    keys("yih")
+    roll:set(row[3], row[4])
+    keys(row[5])
+    eq(played(clip):gsub("/%d+", ""), row[6], row[1])
+    eq(pages(view):match("^[^|]+ "):gsub(" $", ""), row[7], row[1])
+  end
+end)
+
+test("written: on a grid that swings, a command counts its lines, and the page has the straight ones", function()
+  local view, clip = song("i=8cdefgab=<Esc>")
+  paw.opt.note_grid, paw.opt.swing = "1/8", 66
+  roll:edit(clip)
+  paw.ui.focus("pianoroll")
+  for _, row in ipairs({
+    { "ggVG=", "0 0.66 1 1.66 2 2.66 3", "e C4 e D4 e E4 e F4 e G4 e A4 e B4 er | R" },
+    { "ggVG>", "0.66 1.32 1.66 2.32 2.66 3.32 3.66", "er e C4 e D4 e E4 e F4 e G4 e A4 e B4 | R", { 2, 4, 6 } },
+    { "ggVG=", "0.66 1 1.66 2 2.66 3 3.66", "er e C4 e D4 e E4 e F4 e G4 e A4 e B4 | R" },
+    { "ggVGgzr", "0.66 1 1.66 2 2.66 3 3.66", "er e B4 e A4 e G4 e F4 e E4 e D4 e C4 | R" },
+    { "ggVG<lt>", "0 0.34 1 1.34 2 2.34 3", "e B4 e A4 e G4 e F4 e E4 e D4 e C4 er | R", { 2, 4, 6 } },
+  }) do
+    keys(row[1])
+    local starts = {}
+    for i, n in ipairs(clip:notes()) do
+      starts[i] = string.format("%.3g", n.start)
+    end
+    eq(table.concat(starts, " "), row[2], row[1])
+    eq(pages(view), row[3], row[1])
+    eq(paw.util.sorted_keys(view.far_of(clip.id)), row[4] or {}, row[1] .. ": the notes with the sign of a late one")
+    roll:edit(clip)
+    paw.ui.focus("pianoroll")
+  end
+  keys("ggVG=")
+  local second = clip:notes()[2]
+  clip:set_note(2, { start = 0.61, meta = paw.written.plays(second, 0.61, second.length) })
+  roll:set(second.pitch, 0.66)
+  keys("dl")
+  eq(pages(view), "e B4 er e G4 e F4 e E4 e D4 e C4 er | R", "a cell has the note that plays a little before its line")
 end)
 
 test(
@@ -865,6 +1010,35 @@ test("loudness: `g@` again changes nothing, and bar by bar it gives what it give
       eq(velocities(clip), step[3], row[1] .. ", step " .. i)
       local said = T.screen(100, 24):find("each phrase is at the level of its dynamic already", 1, true) ~= nil
       eq(said, before == velocities(clip), row[1] .. ", step " .. i .. ": the message")
+    end
+  end
+end)
+
+test("loudness: `g@` starts from new for a note that was typed again or that another hand changed", function()
+  local all, soft = { 100, 100, 100, 100, 100, 100, 100, 100 }, "52 52 52 52 52 52 52 52"
+  for _, row in ipairs({
+    { "typed again", { { 0, "ggVGg@<CR>", soft }, { 4, "igabc<Esc>", soft }, { 0, "ggVGg@<CR>", soft } } },
+    {
+      "changed in the roll",
+      {
+        { 0, "g@ib<CR>", "52 52 52 52 100 100 100 100" },
+        { { 110, 110, 110, 110, 100, 100, 100, 100 } },
+        { 0, "ggVGg@<CR>", "62 62 62 62 52 52 52 52" },
+      },
+    },
+  }) do
+    local view, clip = song("icdefgabc<Esc>")
+    dynamic(view, 0, "p")
+    set_velocities(clip, all)
+    for i, step in ipairs(row[2]) do
+      if type(step[1]) == "table" then
+        set_velocities(clip, step[1])
+      else
+        view:set(35 + step[1], step[1])
+        keys(step[2])
+        keys("<Esc>")
+        eq(velocities(clip), step[3], row[1] .. ", step " .. i)
+      end
     end
   end
 end)

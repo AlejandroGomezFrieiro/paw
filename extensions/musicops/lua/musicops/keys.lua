@@ -233,11 +233,14 @@ local moves = {
     )
   end,
 }
-for _, name in ipairs({ "reverse", "stretch", "double_time", "half_time", "set_length" }) do
+for _, name in ipairs({ "stretch", "double_time", "half_time", "set_length" }) do
   moves[name] = function(notes, opts)
     return paw.written.moved(notes, function(list) return mo[name](list, opts) end)
   end
 end
+--- The notes of a clip that starts at the beat `start` of the song, the last
+--- one first. The lines of a grid that swings stay where they are.
+function moves.reverse(notes, start) return paw.written.moved(notes, mo.reverse, start) end
 
 local last_seed
 local op = M.operator
@@ -348,7 +351,7 @@ op(
   ALL,
   function(notes, amount) return mo.accent(notes, { amount = amount or opt("accent"), grid = 1 }) end
 )
-op("gzr", "Reverse in time", ALL, function(notes) return moves.reverse(notes) end)
+op("gzr", "Reverse in time", ALL, function(notes, _, info) return moves.reverse(notes, info.start) end)
 op("gzd", "Double time: twice as fast", ALL, function(notes) return moves.double_time(notes) end)
 op("gzD", "Half time: half as fast", ALL, function(notes) return moves.half_time(notes) end)
 op(

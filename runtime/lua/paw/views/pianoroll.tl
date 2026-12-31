@@ -2009,13 +2009,7 @@ end
 --- (made now when not given): nil for a grid of frames or of seconds,
 --- which Lua walks.
 local function native_grid(g?: timegrid.Grid): types.RollGrid
-  g = g or view:time_grid()
-  local s = g.setting
-  if s.kind == "note" then
-    return {step = {num = s.num, den = s.den}, swing = g.swing, meter = g.meter as {types.GridMeter}}
-  elseif s.kind == "bar" then
-    return {bars = s.bars or 1, meter = g.meter as {types.GridMeter}}
-  end
+  return timegrid.native(g or view:time_grid())
 end
 
 --- The layers that the painter of the kernel draws: the notes, and

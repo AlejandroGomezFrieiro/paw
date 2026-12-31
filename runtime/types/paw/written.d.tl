@@ -11,7 +11,7 @@ local record M
   settle: function(clip: integer): boolean
   place: function(note: types.Note): number
   finish: function(note: types.Note): number
-  stands: function(note: types.Note): number, number
+  stands: function(note: types.Note, swung?: types.RollGrid, origin?: number): number, number
   plays: function(note: types.Note, start: number, length?: number): types.Meta
   varies: function(note: types.Note, velocity: integer): types.Meta
   louder: function(by: integer): function(types.Note)
@@ -20,7 +20,7 @@ local record M
   redrawn: function(note: types.Note, start: number, length: number): types.Meta
   put: function(note: types.Note, start: number): types.Meta
   played: function(before: {types.Note}, after: {types.Note}): {types.Note}
-  moved: function(before: {types.Note}, change: M.Change): {types.Note}
+  moved: function(before: {types.Note}, change: M.Change, origin?: number): {types.Note}
 end
 
 return M

@@ -70,9 +70,11 @@ A command that changes notes says what it did, and the core changes these fields
 | `paw.written.put(note, start)` | a paste put the note at `start` |
 | `paw.written.varies(note, velocity)` | the note plays a little louder or softer |
 
-`paw.written.stands(note)` gives the start and the end that a command counts from. They are the written ones when the note plays near them, less than an eighth of a beat away, and else the ones that play. `paw.edit.roll.step(target, region, step)` moves the notes of a region by `step.by` beats, on the page too, and makes them `step.louder` louder.
+`paw.written.stands(note)` gives the start and the end that a command counts from. They are the written ones when the note plays near them, less than an eighth of a beat away, and else the ones that play. When the grid of the note editors swings, `paw.written.stands(note, paw.timegrid.swung(), start)` gives the line of that grid for a note that is written on a straight line. `start` is the beat of the song where the clip starts.
 
-`paw.written.played(before, after)` gives the notes of a list that plays anew, by their ids. `paw.written.moved(before, change)` calls `change(notes, page)` two times, with the notes as they play and with the notes as they are written, for a command that makes other music of them.
+`paw.edit.roll.step(target, region, step)` moves the notes of a region by `step.by` beats and makes them `step.louder` louder. On the page they go `step.page` beats, or `step.by` beats when `step.page` isn't given.
+
+`paw.written.played(before, after)` gives the notes of a list that plays anew, by their ids. `paw.written.moved(before, change)` calls `change(notes, page)` two times, with the notes as they play and with the notes as they are written, for a command that makes other music of them. Give it the start of the clip as a third argument when the notes must stay on the lines of a grid that swings.
 
 A command that doesn't call them leaves the fields as they are, and paw then doesn't know where the note is written. So a command first calls `paw.written.settle(clip)`. If something moved a note of the clip and said nothing, paw sends the event `notes.unsettled` with the `clip`, and the extension writes the fields again. `settle` returns true when it sent the event: get the notes of the clip after it.
 

@@ -17,6 +17,9 @@ local times = require("notation.times")
 
 local EPS = 1e-6
 
+--- A note that plays this many beats or more beside its place has a sign.
+local NUDGE = 1 / 8
+
 paw.option.define("notation_grid", 0.25) -- the smallest value written, in beats
 
 local view = {
@@ -513,14 +516,38 @@ paw.on(require("paw.written").unsettled, function(what)
   if c.kind == "midi" then midi.settle(c.id, view.score_of(c)) end
 end)
 
+--- Those of the notes `far` of a clip, whose score is `hit`, that are not
+--- where the grid `g`, which swings, has the line that they are written on.
+local function off_lines(far, hit, g, origin)
+  local tick, out = paw.timegrid.tick, {}
+  for i, how in pairs(far) do
+    if how.late then
+      local at = tick(origin + hit.notes[i].start)
+      local late = paw.timegrid.beat(at - g:swung(at - tick(how.late)))
+      if math.abs(late) >= NUDGE then out[i] = { late = late } end
+    else
+      out[i] = how
+    end
+  end
+  return out
+end
+
 --- How each note of a clip plays that is far from what is written, by the
 --- note's place, as the page drawn last read them: `{ late }`, beats after its
 --- written place (less than 0: before it), or `{ longer }`, beats past its
---- written end.
+--- written end. On a grid that swings, a note is late from the line of its
+--- written place in that grid.
 function view.far_of(clip_id)
   local hit = derived[clip_id]
   local tr = hit and hit.score._transcribed
-  return tr and tr.places.far or {}
+  local far = tr and tr.places.far or {}
+  if not next(far) or paw.opt.swing <= 50 then return far end
+  if hit.far_at ~= paw.ui.draws or hit.far_from ~= far then
+    local g = paw.timegrid.swinging()
+    hit.far_at, hit.far_from = paw.ui.draws, far
+    hit.far = g and off_lines(far, hit, g, api.clip_get(clip_id).start) or far
+  end
+  return hit.far
 end
 
 --- What the part keeps for notation (its clef, its tablature).

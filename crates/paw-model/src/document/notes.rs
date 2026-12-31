@@ -100,13 +100,16 @@ pub struct NotesEdit {
     pub add: Vec<Note>,
 }
 
-/// One step of notes: how far they go in the clip, and on the page of
-/// notation too, and how much louder they play.
+/// One step of notes: how far they go in the clip and on the page of
+/// notation, and how much louder they play.
 #[derive(Clone, Copy, Debug, Default, Deserialize, schemars::JsonSchema)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct NoteStep {
     /// In beats. No note goes before the start of its clip.
     pub by: f64,
+    /// How far they go on the page, in beats: `by` when not given. They
+    /// differ on a grid that swings.
+    pub page: Option<f64>,
     /// Added to the velocity, from 1 to 127.
     pub louder: i64,
 }
@@ -392,7 +395,7 @@ impl Document {
             let mut told = WrittenChange::plays(note.start, note.length);
             if step.by.abs() > EPS {
                 told.start = ((note.start + step.by) * ticks).round().max(0.0) / ticks;
-                told.by = Some(step.by);
+                told.by = Some(step.page.unwrap_or(step.by));
                 change.start = Patch::Set(told.start);
             }
             if step.louder != 0 {

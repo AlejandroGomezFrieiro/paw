@@ -26,6 +26,7 @@
 local api = require("paw.api")
 local type types = require("paw.types")
 local events = require("paw.events")
+local timegrid = require("paw.timegrid")
 
 local record M
   --- What `moved` calls: the notes to change, and whether they are the
@@ -43,6 +44,9 @@ end
 M.unsettled = events.event("notes.unsettled")
 
 local EPS = 1e-9
+
+--- How much farther from the page a note may play after a change of the music.
+local BESIDE = 1 / 8
 
 --- What a note keeps of its written time, or nil.
 local function time_of(note: types.Note): types.WrittenTime
@@ -84,13 +88,15 @@ end
 --- Where a note starts and ends for a command that counts the lines of a grid
 --- from it or takes notes by the time: at its written time when it plays less
 --- than an eighth of a beat from it, else where it plays. The regions of the
---- piano roll use the same rule.
-function M.stands(note: types.Note): number, number
+--- piano roll use the same rule. With `swung` (`paw.timegrid.swung`), a note
+--- that is written on a line of the page stands on that line of the grid that
+--- swings; `origin` is the beat of the song that its start counts from.
+function M.stands(note: types.Note, swung?: types.RollGrid, origin?: number): number, number
   local meta = note.meta
   if not meta or next(meta) == nil then
     return note.start, note.start + note.length
   end
-  return api.note_stands(meta, note.start, note.length)
+  return api.note_stands(meta, note.start, note.length, swung, origin)
 end
 
 --- The note plays at `start` for `length` beats from now on, and its written
@@ -207,15 +213,39 @@ local function named(notes: {types.Note}): {string: types.Note}
   return out
 end
 
+--- Where a beat of the page is in the grid of the note editors, when that
+--- grid swings and one of `notes` is played on a line that swings, else nil.
+--- `origin` is the beat of the song where the clip of the notes starts.
+local function swing_of(notes: {types.Note}, origin: number): function(number): number
+  local g = origin and timegrid.swinging()
+  if not g then
+    return nil
+  end
+  local from = timegrid.tick(origin)
+  local function line(place: number): number
+    return timegrid.beat(g:swung(from + timegrid.tick(place)) - from)
+  end
+  for _, note in ipairs(notes) do
+    local time = time_of(note)
+    local at = time and line(time.place)
+    if at and at ~= time.place and math.abs(note.start - at) < math.abs(note.start - time.place) then
+      return line
+    end
+  end
+end
+
 --- What `change` makes of the notes `before`, where it changes the music and
 --- not only the playing (a reverse, a double time). It is called with the
---- notes as they play, and with the notes as they are written. A note goes
---- where its written one went, plays as late there as before, and lasts as
---- long as its played one.
-function M.moved(before: {types.Note}, change: M.Change): {types.Note}
+--- notes as they play, and with the notes as they are written. A note is
+--- written where its written one went, and plays as its played one. When that
+--- is an eighth of a beat farther from the page than two times what the notes
+--- were (a short note turned round), it plays as late there as before. With `origin`, the beat of the song where
+--- the clip starts, the notes that are played on the lines of a grid that
+--- swings go to its lines again.
+function M.moved(before: {types.Note}, change: M.Change, origin?: number): {types.Note}
   local was = by_id(before)
   local page: {types.Note} = {}
-  local any = false
+  local any, reach = false, BESIDE
   for i, note in ipairs(before) do
     local copy: types.Note = {}
     for key, value in pairs(note as {string: types.Meta}) do
@@ -224,22 +254,29 @@ function M.moved(before: {types.Note}, change: M.Change): {types.Note}
     local time = was[note.id] and time_of(note)
     if time then
       any = true
+      reach = math.max(reach, BESIDE + 2 * math.abs(note.start - time.place))
       copy.start, copy.length = time.place, time.length or note.length
     end
     page[i] = copy
   end
+  local swing = any and swing_of(before, origin)
   local plays = change(before, false)
   if not any then
     return plays
   end
-  local lasts, after = named(plays), change(page, true)
+  local played, after = named(plays), change(page, true)
   for name, note in pairs(named(after)) do
     local old = was[note.id]
     local time = old and time_of(old)
     if time then
-      local place, length = note.start, note.length
-      note.start = math.max(0, place + old.start - time.place)
-      note.length = lasts[name] and lasts[name].length or length
+      local place, length, new = note.start, note.length, played[name]
+      local late = old.start - (swing and swing(time.place) or time.place)
+      local start = (swing and swing(place) or place) + late
+      if new and not swing and math.abs(new.start - place) < reach then
+        start = new.start
+      end
+      note.start = math.max(0, start)
+      note.length = new and new.length or length
       note.meta = retimed(
         old,
         {

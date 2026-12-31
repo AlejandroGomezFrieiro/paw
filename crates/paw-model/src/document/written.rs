@@ -39,6 +39,9 @@ const FAR: f64 = 1.0;
 /// length away too: a player lets a long note go early.
 pub const NEAR: f64 = 1.0 / 8.0;
 
+/// How far from a simple line a paste is still written on it, in beats.
+const CLOSE: f64 = 1.0 / 16.0;
+
 /// The names of the fields of one key of `note.meta` that hold the written
 /// time of the note, each in beats.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -245,19 +248,11 @@ impl KindBook {
         any
     }
 
-    /// Write a note of a register at `start` of a clip, as late there as it
-    /// was when it was yanked. When the paste is at a line of the page
-    /// (`on_line`), its place is known. A beat between the lines has no place
-    /// on the page, and a guess would look like one: the note then keeps what
-    /// it kept, as a note that something moved, and the owner of the key says
-    /// where it stands.
-    pub fn put_down(&self, meta: &mut Map<String, Value>, start: f64, on_line: bool) {
-        if !on_line {
-            return;
-        }
+    /// Write a note of a register at `place` of a clip, where it plays at
+    /// `start`: what is between them is how late it plays there.
+    pub fn put_down(&self, meta: &mut Map<String, Value>, start: f64, place: f64) {
         for (key, fields) in self.written_keys() {
             let Some(mut times) = Times::read(fields, meta, key) else { continue };
-            let place = start - times.late();
             times.by = on_a_line(place).unwrap_or(place) - times.at;
             times.from = start;
             times.store(fields, meta, key);
@@ -270,18 +265,37 @@ impl KindBook {
     /// it ([`NEAR`]), else where it plays. So a phrase that a player made
     /// alive edits as the phrase on the page.
     pub fn stands(&self, meta: &Map<String, Value>, start: f64, length: f64) -> (f64, f64) {
+        self.stands_on(meta, (start, length), |beat| beat)
+    }
+
+    /// As [`KindBook::stands`], when the grid of the command swings: `line`
+    /// gives where a beat of the page is in that grid. A note that is written
+    /// on a line of the page stands on that line of the grid, played on
+    /// either of them.
+    pub fn stands_on(&self, meta: &Map<String, Value>, (start, length): (f64, f64), line: impl Fn(f64) -> f64) -> (f64, f64) {
         let finish = start + length;
         let Some(time) = self.written_time(meta, start) else { return (start, finish) };
-        let near = |written: f64, plays: f64, by: f64| if (written - plays).abs() < by { written } else { plays };
+        let near = |written: f64, plays: f64, by: f64| {
+            let on = line(written);
+            if plays > written.min(on) - by && plays < written.max(on) + by { on } else { plays }
+        };
         let end = time.sounding.or(time.length).map_or(finish, |length| near(time.place + length, finish, NEAR.max(length / 4.0)));
         (near(time.place, start, NEAR), end)
     }
 }
 
-/// Whether the beat `beat` is a line that a page can have with no tuplet
-/// written there: a 128th, or a 64th of a triplet.
-pub fn on_plain_line(beat: f64) -> bool {
-    [32.0, 24.0].iter().any(|parts| off_grid(beat, *parts).abs() < SAME)
+/// The beat of a page for the beat `beat`: `beat` itself when it is a line
+/// that a page can have with no tuplet written there (a 128th, or a 64th of a
+/// triplet), else the nearest 16th or eighth of a triplet when that is less
+/// than a 64th away. None when it is far from each of them: a guess would look
+/// like a place that somebody wrote.
+pub fn plain_line(beat: f64) -> Option<f64> {
+    if [32.0, 24.0].iter().any(|parts| off_grid(beat, *parts).abs() < SAME) {
+        return Some(beat);
+    }
+    let lines = [4.0, 3.0].map(|parts| off_grid(beat, parts));
+    let off = if lines[0].abs() <= lines[1].abs() { lines[0] } else { lines[1] };
+    (off.abs() < CLOSE).then_some(beat - off)
 }
 
 #[cfg(test)]
@@ -342,15 +356,25 @@ mod tests {
     }
 
     #[test]
-    fn a_paste_keeps_how_late_a_note_plays_and_writes_no_place_between_the_lines() {
-        let late = meta(&json!({ "at": 1.0, "from": 1.1, "len": 1.0 }));
-        let mut note = late.clone();
-        book().put_down(&mut note, 4.1, true);
-        let time = book().written_time(&note, 4.1).expect("a written time");
-        assert!((time.place - 4.0).abs() < 1e-9, "at a line: {}", time.place);
-        let mut note = late.clone();
-        book().put_down(&mut note, 4.17, false);
-        assert_eq!(note, late, "between the lines");
+    fn a_beat_has_a_place_on_the_page_on_a_line_or_close_to_a_simple_one() {
+        let rows = [(4.0, Some(4.0)), (4.03125, Some(4.03125)), (4.05, Some(4.0)), (3.95, Some(4.0)), (4.28, Some(4.25)), (4.35, Some(4.0 + 1.0 / 3.0)), (4.17, None), (4.57, None)];
+        for (beat, want) in rows {
+            let got = plain_line(beat);
+            assert!(got.map_or(want.is_none(), |got| want.is_some_and(|want| (got - want).abs() < 1e-9)), "{beat}: {got:?}");
+        }
+    }
+
+    #[test]
+    fn a_note_stands_on_the_swung_line_of_its_written_line() {
+        let swung = |beat: f64| if beat.rem_euclid(1.0) == 0.5 { beat + 0.17 } else { beat };
+        let own = json!({ "at": 0.5, "from": 0.67, "len": 0.5 });
+        let rows = [("on the swung line", 0.67, 0.67), ("early", 0.6, 0.67), ("on the page", 0.5, 0.67), ("far", 0.8, 0.8)];
+        for (what, start, want) in rows {
+            let mut own = own.clone();
+            own["from"] = json!(start);
+            let got = book().stands_on(&meta(&own), (start, 0.33), swung).0;
+            assert!((got - want).abs() < 1e-9, "{what}: {got}");
+        }
     }
 
     #[test]

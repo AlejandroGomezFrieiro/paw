@@ -4261,6 +4261,9 @@ local record schema
     by: number
     --- Added to the velocity, from 1 to 127.
     louder: integer
+    --- How far they go on the page, in beats: `by` when not given. They
+    --- differ on a grid that swings.
+    page: number
   end
 
   --- Several changes to one clip's notes, made together. Every index is a
@@ -5784,6 +5787,9 @@ local record schema
     --- The semitones above its stored pitches at which the roll shows and
     --- edits its notes (`Clip:shifted`).
     shift: integer
+    --- The note grid of the window when it swings. A page has the lines of
+    --- the straight grid, and the edit counts from the lines that swing.
+    swung: RollGrid
   end
 
   --- The context of a window of the roll.

@@ -58,7 +58,7 @@ local record R
   notes: function(clip: objects.Clip, region: Region, only?: Only): {types.Note}, {integer}
   yank: function(target: Target, region: Region, only?: Only): Yanked
   delete: function(target: Target, region: Region, only?: Only): Yanked
-  first: function(target: Target, region: Region, only?: Only): number
+  first: function(target: Target, region: Region, only?: Only): number, number
   step: function(target: Target, region: Region, step: types.NoteStep, only?: Only): integer
   settle: function(target: Target)
   each: function(target: Target, region: Region, fn: function(note: types.Note, offset: number), only?: Only)

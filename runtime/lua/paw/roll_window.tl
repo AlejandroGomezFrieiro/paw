@@ -371,6 +371,8 @@ function M.grid(win?: Window): timegrid.Grid
   return k.grid
 end
 
+timegrid.note_zoom = function(): number return M.zoom() end
+
 --- The step of the note grid of `win` in beats (the window that acts when
 --- nil), at beat `at` of the song (paw/timegrid.tl, `step_of`).
 function M.step(win: Window, at?: number): number

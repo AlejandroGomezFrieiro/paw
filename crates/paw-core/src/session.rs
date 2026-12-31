@@ -46,7 +46,7 @@ mod roll_context;
 mod roll_notes;
 mod roll_stack;
 pub(crate) use roll_stack::{Plays, PlaysAsk, StackLook, bends};
-pub(crate) use roll_notes::{Chosen, ChosenNotes, Edited, Held, NoteAt, NoteRegion, NoteShape, NoteSpot, NoteValue, RollClip, RollPasteSpot, VoiceNote, inside_each, voice};
+pub(crate) use roll_notes::{Chosen, ChosenNotes, Edited, Held, Lines, NoteAt, NoteRegion, NoteShape, NoteSpot, NoteValue, RollClip, RollPasteSpot, VoiceNote, inside_each, voice};
 pub(crate) use roll_context::{ContextAsk, RollContext};
 pub(crate) mod harmony;
 pub(crate) use played::{Played, Trace};

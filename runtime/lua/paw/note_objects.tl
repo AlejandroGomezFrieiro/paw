@@ -55,7 +55,7 @@ end
 --- Whether two notes start together: as they play, or as they are written.
 function M.together(a: Note, b: Note): boolean
   local apart = math.abs(a.start - b.start)
-  return apart < EPS or apart < NEAR and math.abs((stands(a)) - (stands(b))) < EPS
+  return apart < EPS or apart < NEAR and math.abs(written.place(a as types.Note) - written.place(b as types.Note)) < EPS
 end
 
 --- Whether the rest from the end of `last` to `n` is longer than `rest`.

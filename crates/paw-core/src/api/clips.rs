@@ -21,7 +21,8 @@ use crate::session::notes::{NoteChange, NoteColumns, NoteRange, NotesEdit};
 use crate::session::snap::{NoteSelection, NoteSpan, Snap};
 use crate::session::written::{WrittenChange, WrittenTime};
 use crate::session::search::{ClipWords, FieldTest, NameHit};
-use crate::session::{FoundNotes, ClipEdits, ClipSnapshot, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Played, Rendered, Session, TakeData, TakesData, Trace};
+use crate::keymap::NoteGrid;
+use crate::session::{FoundNotes, ClipEdits, ClipSnapshot, ClipJobApplied, ClipJobAsked, ClipOpts, ClipView, CustomSet, Lines, Played, Rendered, Session, TakeData, TakesData, Trace};
 use crate::model::provenance::Freshness;
 
 use super::kind_data::KindOptions;
@@ -764,16 +765,23 @@ functions! {
     /// Where a note with the data `meta` that starts at `start` for `length`
     /// beats starts and ends for a command: at its written time when it
     /// plays less than an eighth of a beat from it, else where it plays
-    /// (`paw.written.stands`).
-    fn note_stands(_, sh, meta: Data<MetaTable>, start: f64, length: f64) -> Many<(f64, f64)> {
-        Ok(Many(sh.session.borrow().doc.kinds.stands(&meta.0.0, start, length)))
+    /// (`paw.written.stands`). With `swung`, a note grid that swings, a note
+    /// that is written on a line of the page stands on that line of the grid;
+    /// `origin` is the beat of the song where its clip starts.
+    fn note_stands(_, sh, meta: Data<MetaTable>, start: f64, length: f64, swung: Option<Data<NoteGrid>>, origin: Option<f64>) -> Many<(f64, f64)> {
+        let session = sh.session.borrow();
+        let lines = Lines::new(&session.doc.kinds, swung.as_ref().map(|grid| &grid.0), origin.unwrap_or(0.0));
+        Ok(Many(lines.stands(&meta.0.0, (start, length))))
     }
     /// The `meta` of a note of a register that a paste puts at `start` of a
     /// clip, at a line of a grid: it plays as late there as when it was
     /// yanked.
     fn note_put(_, sh, meta: Data<MetaTable>, start: f64) -> MetaTable {
         let mut meta = meta.0;
-        sh.session.borrow().doc.kinds.put_down(&mut meta.0, start, true);
+        let kinds = &sh.session.borrow().doc.kinds;
+        if let Some(time) = kinds.written_time(&meta.0, start) {
+            kinds.put_down(&mut meta.0, start, time.place);
+        }
         Ok(meta)
     }
     /// Whether something changed the time of a note of a clip that keeps a

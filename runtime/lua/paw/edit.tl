@@ -625,16 +625,18 @@ end
 --- is the id of their clip. One call of the kernel answers for all of them.
 --- The rule is the kernel's (`NoteRegion::picks`).
 function R.inside_each(notes: {types.Note}, region: Region, clip?: integer, only?: Only): {boolean}
-  return api.roll_inside_each(region as types.NoteRegion, notes as {types.NoteAt}, clip, chosen(only))
+  return api.roll_inside_each(region as types.NoteRegion, notes as {types.NoteAt}, clip, chosen(only), timegrid.swung())
 end
 
 --- A clip as the kernel's edits of notes take it: how many beats after the
---- first clip it starts, and the shift (`Clip:shifted`) and the refusal
+--- first clip it starts, the grid of the roll when it swings
+--- (`paw.timegrid.swung`), and the shift (`Clip:shifted`) and the refusal
 --- (`Clip:locked`) of its handle.
-local function roll_clip(clip: objects.Clip, offset: number): types.RollClip
+local function roll_clip(clip: objects.Clip, offset: number, swung?: types.RollGrid): types.RollClip
   return {
     clip = clip.id,
     offset = offset,
+    swung = swung,
     shift = rawget(clip as {string: integer}, "shift"),
     refusal = rawget(clip as {string: string}, "refusal"),
   }
@@ -653,8 +655,9 @@ end
 --- refusal }` each.
 function R.clips(target: Target): {types.RollClip}
   local out: {types.RollClip} = {}
+  local swung = timegrid.swung()
   for i, portion in ipairs(portions_of(target)) do
-    out[i] = roll_clip(portion.clip, portion.offset)
+    out[i] = roll_clip(portion.clip, portion.offset, swung)
   end
   return out
 end
@@ -662,7 +665,7 @@ end
 --- The notes of a region and the place of each among the clip's notes,
 --- at the pitches the clip's handle shows (`Clip:shifted`).
 function R.notes(clip: objects.Clip, region: Region, only?: Only): {types.Note}, {integer}
-  return api.roll_notes(roll_clip(clip, 0), region as types.NoteRegion, chosen(only))
+  return api.roll_notes(roll_clip(clip, 0, timegrid.swung()), region as types.NoteRegion, chosen(only))
 end
 
 --- A region of a clip's notes as a value for a register. Taken from
@@ -684,14 +687,15 @@ function R.delete(target: Target, region: Region, only?: Only): Yanked
   return value as Yanked
 end
 
---- Where the first note of a region stands (`paw.written.stands`), in the
---- beats of the first clip, or nil when the region holds no note.
-function R.first(target: Target, region: Region, only?: Only): number
+--- The line that the first note of a region counts from
+--- (`paw.written.stands`) and where that line is on the page, in the beats of
+--- the first clip, or nil when the region holds no note.
+function R.first(target: Target, region: Region, only?: Only): number, number
   return api.roll_first(R.clips(target), region as types.NoteRegion, chosen(only))
 end
 
---- Take the notes of a region `by` beats on, on the page too, and make them
---- `louder`. A clip that refuses the edit (`Clip:locked`) stops it with its
+--- Take the notes of a region `by` beats on, `page` beats on the page (as far
+--- when not given), and make them `louder`. A clip that refuses the edit (`Clip:locked`) stops it with its
 --- reason, and no note changes. Gives how many notes the region has.
 function R.step(target: Target, region: Region, step: types.NoteStep, only?: Only): integer
   local count, refused = api.roll_step(R.clips(target), region as types.NoteRegion, step, chosen(only))
@@ -713,9 +717,11 @@ end
 --- in its own clip's beats, and `offset` how far its clip starts after the
 --- first clip.
 function R.each(target: Target, region: Region, fn: function(note: types.Note, offset: number), only?: Only)
-  local ids = chosen(only)
+  local ids, swung = chosen(only), timegrid.swung()
   for _, portion in ipairs(portions_of(target)) do
-    local notes, places = api.roll_notes(roll_clip(portion.clip, portion.offset), region as types.NoteRegion, ids)
+    local notes, places = api.roll_notes(
+      roll_clip(portion.clip, portion.offset, swung), region as types.NoteRegion, ids
+    )
     local set: {objects.NoteChangeInput} = {}
     for i, n in ipairs(notes) do
       fn(n, portion.offset)

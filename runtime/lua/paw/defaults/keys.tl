@@ -1795,22 +1795,30 @@ pop_register(
   end,
   "Change: delete and enter notes"
 )
+--- How many ticks `steps` lines of the grid are from the beat `line` of the
+--- roll, and how many they are on the page from `place`, where that line is
+--- there.
+local function lines_on(line: number, place: number, steps: integer): integer, integer
+  local origin, g = roll:origin(), roll:time_grid()
+  local from, at = origin + paw.timegrid.tick(line), origin + paw.timegrid.tick(place)
+  return paw.motion.relative(from, steps, g) - from, paw.motion.relative(at, steps, g:even()) - at
+end
 --- `>` `<`: the notes of a region move `steps` grid steps, and keep their
 --- offsets from the grid (paw/motion.tl, rule 6). The first note goes to
 --- the line `steps` lines after its own, and the others and the cursor
---- move as far. No note goes before the start of its clip.
+--- move as far. On the page they go as many lines of the straight grid, also
+--- when the grid swings. No note goes before the start of its clip.
 local function shift_notes(clip: Target, region: Region, steps: integer, only: Only, ctx: KeyContext)
   edit.roll.settle(clip)
-  local first = edit.roll.first(clip, region, only)
-  if not first then
+  local line, place = edit.roll.first(clip, region, only)
+  if not line then
     return
   end
-  local anchor = roll:origin() + paw.timegrid.tick(first)
-  local by = paw.motion.relative(anchor, steps, roll:time_grid()) - anchor
-  if region.kind ~= "line" and first >= 0 then
-    by = math.max(by, -paw.timegrid.tick(first))
+  local by, page = lines_on(line, place, steps)
+  if region.kind ~= "line" and line >= 0 then
+    by, page = math.max(by, -paw.timegrid.tick(line)), math.max(page, -paw.timegrid.tick(place))
   end
-  edit.roll.step(clip, region, {by = paw.timegrid.beat(by)}, only)
+  edit.roll.step(clip, region, {by = paw.timegrid.beat(by), page = paw.timegrid.beat(page)}, only)
   if region.kind ~= "line" and on_primary(ctx) then
     roll:set_tick(roll.tick + by)
   end
@@ -2070,15 +2078,23 @@ pmap(
   "Paste at the cursor",
   {action = "edit.paste_before"}
 )
---- The note under the cursor: where it starts and ends, in ticks of the song.
-local function note_ticks(): integer, integer
+--- The note under the cursor: where it starts and ends for a command, in
+--- beats of the roll, and how late it plays there.
+local function note_lines(): number, number, number
   local note = roll:note_at(roll.pitch, roll:beat())
   if not note then
     return
   end
-  local origin = roll:origin()
-  local start, finish = written.stands(note as Note)
-  return origin + paw.timegrid.tick(start), origin + paw.timegrid.tick(finish)
+  local swung = paw.timegrid.swung(roll:time_grid())
+  local start, finish = written.stands(note as Note, swung, paw.timegrid.beat(roll:origin()))
+  return start, finish, note.start - start
+end
+--- Put the end of the note `n` on the line at the beat `line` of its clip,
+--- which is at `place` on the page.
+local function end_on(n: Note, line: number, place: number)
+  local length = math.max(1 / 64, line - n.start)
+  n.meta = written.ends(n, place - written.finish(n), length)
+  n.length = length
 end
 --- A note's length is `Alt-h` `Alt-l`, as a clip's is in the arrange view:
 --- its end goes to the lines of the grid (paw/motion.tl, rule 7). `+` `-`
@@ -2086,20 +2102,20 @@ end
 local function resize(dir: integer): function(KeyContext)
   return function(ctx: KeyContext)
     edit.roll.settle(paw.roll_clips.portions() as Target)
-    local start, finish = note_ticks()
+    local start, finish, late = note_lines()
     if not start then
       return
     end
-    local to = paw.motion.edge(finish, dir, ctx.count or 1, roll:time_grid())
-    if to <= start then
+    local origin, g = roll:origin(), roll:time_grid()
+    local to = paw.motion.edge(origin + paw.timegrid.tick(finish), dir, ctx.count or 1, g)
+    if to <= origin + paw.timegrid.tick(start) then
       return paw.notify("the note is as short as the grid lets it be", "warn")
     end
+    local by = paw.timegrid.beat(to - origin) - start
     roll:change(
       function(n: Note)
-        local line = (written.stands(n)) + paw.timegrid.beat(to - start)
-        local length = math.max(1 / 64, line - n.start)
-        n.meta = written.ends(n, line - written.finish(n), length)
-        n.length = length
+        local line = n.start - late + by
+        end_on(n, line, line - paw.timegrid.beat(to - g:straight(to)))
       end
     )
   end
@@ -2113,16 +2129,22 @@ keymap.classic("-", resize(-1), {view = "pianoroll", desc = "Shorten the note"})
 local function move_note(dir: integer): function(KeyContext)
   return function(ctx: KeyContext)
     edit.roll.settle(paw.roll_clips.portions() as Target)
-    local start = note_ticks()
-    if not start then
+    local line, _, late = note_lines()
+    if not line then
       return
     end
-    local by = paw.motion.relative(start, dir * (ctx.count or 1), roll:time_grid()) - start
+    local origin, g = roll:origin(), roll:time_grid()
+    local place = paw.timegrid.beat(g:straight(origin + paw.timegrid.tick(line)) - origin)
+    if math.abs(line + late - place) < math.abs(late) then
+      line, late = place, line + late - place
+    end
+    local by, page = lines_on(line, place, dir * (ctx.count or 1))
     local moved = roll:change(
       function(n: Note)
-        by = math.max(by, -paw.timegrid.tick((written.stands(n))))
+        by = math.max(by, -paw.timegrid.tick(n.start - late))
+        page = math.max(page, -paw.timegrid.tick(n.start - late + place - line))
         local to = paw.timegrid.beat(math.max(0, paw.timegrid.tick(n.start) + by))
-        n.meta = written.goes(n, paw.timegrid.beat(by), to)
+        n.meta = written.goes(n, paw.timegrid.beat(page), to)
         n.start = to
       end
     )
@@ -2448,18 +2470,17 @@ px(
 local function resize_region(dir: integer): RollOp
   return function(clip: Target, region: Region, ctx: KeyContext, only: Only)
     local origin, g = roll:origin(), roll:time_grid()
+    local swung = paw.timegrid.swung(g)
     edit.roll.settle(clip)
     edit.roll.each(
       clip,
       region,
       function(n: Note, offset: number)
-        local start, finish = written.stands(n)
-        local to = paw.motion.edge(origin + paw.timegrid.tick(offset + finish), dir, ctx.count or 1, g)
-        if to > origin + paw.timegrid.tick(offset + start) then
-          local line = paw.timegrid.beat(to - origin) - offset
-          local length = math.max(1 / 64, line - n.start)
-          n.meta = written.ends(n, line - written.finish(n), length)
-          n.length = length
+        local from = origin + paw.timegrid.tick(offset)
+        local start, finish = written.stands(n, swung, paw.timegrid.beat(from))
+        local to = paw.motion.edge(from + paw.timegrid.tick(finish), dir, ctx.count or 1, g)
+        if to > from + paw.timegrid.tick(start) then
+          end_on(n, paw.timegrid.beat(to - from), paw.timegrid.beat(g:straight(to) - from))
         end
       end,
       only
