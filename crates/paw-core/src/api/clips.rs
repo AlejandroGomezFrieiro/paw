@@ -33,6 +33,16 @@ use super::{LuaResult, from_lua, patch};
 #[serde(transparent)]
 struct MetaTable(#[serde(deserialize_with = "crate::session::table")] serde_json::Map<String, serde_json::Value>);
 
+impl MetaTable {
+    /// The table that `f` makes of this one.
+    fn change(self, f: impl FnOnce(serde_json::Value) -> serde_json::Value) -> Self {
+        match f(serde_json::Value::Object(self.0)) {
+            serde_json::Value::Object(table) => Self(table),
+            _ => Self(serde_json::Map::new()),
+        }
+    }
+}
+
 impl JsonSchema for MetaTable {
     fn inline_schema() -> bool {
         true
@@ -349,6 +359,46 @@ functions! {
     /// of `id`: the takes of a join of two pieces side by side.
     fn clip_takes_join(_, sh, id: Id, next: Id) -> () {
         sh.session.borrow_mut().doc.clip_takes_join(id, next).lua()
+    }
+    /// What clip `id` keeps in `meta` for the piece of it from beat `from`
+    /// to beat `to` of the clip: the keys that declare their times
+    /// (`paw.meta.define`), cut to the piece. The other keys aren't in it.
+    fn clip_meta_piece(_, sh, id: Id, from: f64, to: f64) -> MetaTable {
+        sh.session.borrow().clip_meta_piece(id, (from, to)).map(MetaTable).lua()
+    }
+    /// Move what a clip keeps in `meta` at a time (`paw.meta.define`) by
+    /// `by` beats, as a trim of its start moves the notes. With `scale`, the
+    /// times are first made that many times as far from the start. The other
+    /// clips of a link have the same notes, so theirs move too.
+    fn clip_move_times(_, sh, id: Id, by: f64, scale: Option<f64>) -> () {
+        sh.session.borrow_mut().clip_move_times(id, by, scale).lua()
+    }
+    /// Add what clip `next` keeps in `meta` at a time (`paw.meta.define`)
+    /// to clip `id`, which starts before it: the marks of a join. What a
+    /// cut put in both clips is there once.
+    fn clip_join_times(_, sh, id: Id, next: Id) -> () {
+        sh.session.borrow_mut().clip_join_times(id, next).lua()
+    }
+    /// The value `value` of the key `key` of a clip's `meta`, as the clip
+    /// shows it from beat `from` to beat `length`: without the items that
+    /// lie outside. An item from before the clip that still holds is at
+    /// `from`, and has its own beat in `past`. An item that goes on to the
+    /// end stops a thousandth of a beat before it. Nil when the key declares
+    /// no times.
+    fn meta_shown(_, sh, key: String, value: Data<MetaTable>, from: f64, length: f64) -> Option<MetaTable> {
+        let times = sh.session.borrow().doc.meta_times();
+        Ok(times.get(&key).map(|times| value.0.change(|value| times.shown(&value, from, length))))
+    }
+    /// The value of the key `key` to keep in a clip's `meta`, after an edit
+    /// made `after` of what `meta_shown` gave of `value`: an item that the
+    /// edit left alone keeps its place, also outside the clip.
+    fn meta_put_back(_, sh, key: String, value: Data<MetaTable>, after: Data<MetaTable>, from: f64, length: f64) -> MetaTable {
+        let times = sh.session.borrow().doc.meta_times();
+        let kept = serde_json::Value::Object(value.0.0);
+        Ok(match times.get(&key) {
+            Some(times) => after.0.change(|after| times.put_back(&kept, after, from, length)),
+            None => after.0,
+        })
     }
     /// Whether take `index` of a clip (from 1) is what its producer makes
     /// now: "fresh", "stale" when a clip that the producer read changed

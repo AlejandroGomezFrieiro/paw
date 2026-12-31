@@ -32,6 +32,7 @@ use serde_json::Value;
 use crate::events::{ClipCopied, KernelEvent as E, ModelEvent, NestCopied, PartCopied};
 use crate::history::{History, StateId};
 use crate::model::ids::DefId;
+use crate::model::meta_times::MetaTimes;
 use crate::model::racks::RackDef;
 use crate::model::provenance;
 use crate::model::{Clip, ClipContent, DeviceInst, Id, Links, Project, Part};
@@ -212,6 +213,14 @@ impl Document {
         self.edit_then(f, EditOf::NamedNotes)
     }
 
+    /// Where the keys of `meta` hold times: as the loaded extensions declare
+    /// them, else as the project keeps them.
+    pub fn meta_times(&self) -> MetaTimes {
+        let mut times = self.project.meta_times.clone();
+        times.learn(&self.kinds.meta_times);
+        times
+    }
+
     /// Put `project`, which comes whole from a file or from Lua, in place of the
     /// project, as one edit. It keeps the loops that it has, as an open does,
     /// and a warning names the first one.
@@ -267,6 +276,7 @@ impl Document {
                 return Err(refused);
             }
         };
+        self.project.meta_times.learn(&self.kinds.meta_times);
         self.project.fit_lanes(Some((&self.fitted.0, &self.fitted.1)), &mut self.next_id);
         let fitted = (self.project.parts.clone(), self.project.master.clone());
         if name {

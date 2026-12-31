@@ -183,6 +183,12 @@ local record schema
     "span"
   end
 
+  --- How a field of an item holds until the next item that has the field.
+  enum FieldHold
+    "whole"
+    "each"
+  end
+
   --- What is at a path, as `fs_stat` says: a link is looked at, not followed.
   enum FileKind
     "file"
@@ -3008,6 +3014,14 @@ local record schema
     style: SceneStyle
   end
 
+  --- The items of a list that hold until the next one.
+  record ItemHold
+    --- The field that tells apart the rows that hold one by one: a staff.
+    by: string
+    --- The values that each field of such an item can have.
+    items: {string: {string}}
+  end
+
   --- How a binding joins the dot repeat and the undo steps. Lua declares it
   --- for each binding; the kernel and a test read it from the binding.
   record Joins
@@ -3460,6 +3474,24 @@ local record schema
   record Line
     left: {{string, string}}
     right: {{string, string}}
+  end
+
+  --- The times of one list of items.
+  record ListTimes
+    --- The field of the start, in beats of the clip.
+    at: string
+    --- The items that hold until the next one.
+    holds: ItemHold
+    --- The fields that hold until the next item that has them.
+    keeps: {string: FieldHold}
+    --- The field of the length in beats, in place of an end.
+    length: string
+    --- The fields that are the extension's own record of an item, and say
+    --- nothing of what the item is. Two items that differ only in these are
+    --- one item at a join, and the first keeps its record.
+    own: {string}
+    --- The field of the end, in beats of the clip.
+    to: string
   end
 
   --- The values of one frame of what moves (`paw.api.live_frame`).
@@ -7509,7 +7541,7 @@ local record schema
     by: number
     length: number
     longer: number
-    louder: number
+    louder: integer
     start: number
   end
 
@@ -7568,6 +7600,7 @@ local record schema
     type ExPartKind = ExPartKind
     type ExPartsKind = ExPartsKind
     type ExTimeKind = ExTimeKind
+    type FieldHold = FieldHold
     type FileKind = FileKind
     type Gesture = Gesture
     type Grammar = Grammar
@@ -7799,6 +7832,7 @@ local record schema
     type InPlace = InPlace
     type InPlaceRow = InPlaceRow
     type InfoSlot = InfoSlot
+    type ItemHold = ItemHold
     type Joins = Joins
     type JumpPlace = JumpPlace
     type KernelCalls = KernelCalls
@@ -7828,6 +7862,7 @@ local record schema
     type LayoutShare = LayoutShare
     type LeftOut = LeftOut
     type Line = Line
+    type ListTimes = ListTimes
     type LiveFrame = LiveFrame
     type LoadCause = LoadCause
     type LogFiles = LogFiles

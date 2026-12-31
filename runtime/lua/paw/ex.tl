@@ -1691,7 +1691,6 @@ end
 local function close_time(r: Range): string
   local parts = time_parts(r)
   local time_goes = takes_time(r) or bang_ripple() == "all"
-  local left = paw.edit.arrange.left_words(time_goes and timeline_parts() or parts, {r.from, r.to})
   local regions_before = paw.regions.list()
   for _, id in ipairs(parts) do
     paw.edit.arrange.clear(id, r.from, r.to)
@@ -1700,7 +1699,7 @@ local function close_time(r: Range): string
   if time_goes then
     paw.edit.arrange.ripple_timeline(parts, r.to, r.from - r.to, "all")
   end
-  return (time_goes and resized_words(regions_before) or TIME_STAYS) .. left
+  return time_goes and resized_words(regions_before) or TIME_STAYS
 end
 
 local function delete_or_yank(ctx: Context, yank_only: boolean)
@@ -1793,8 +1792,6 @@ local function place_time(ctx: Context, r: Range, at: number, move: boolean)
   local time_goes = takes_time(r)
   local others_move = not move and not time_goes and bang_ripple() == "all"
   local parts = time_parts(r)
-  local left = others_move and paw.edit.arrange.left_words(timeline_parts(), {at})
-    or paw.edit.arrange.left_words(parts, {r.from, r.to, at})
   local plan = plan_to(r, at, move)
   plan.carry = time_goes and "all" or "parts"
   plan.parts = not time_goes and parts or nil
@@ -1819,9 +1816,7 @@ local function place_time(ctx: Context, r: Range, at: number, move: boolean)
   for _, piece in ipairs(report.pieces) do
     if math.abs(piece.from - r.from) < EPS then
       local place = M.describe(finish_range({from = piece.at, to = piece.at + r.to - r.from}))
-      paw.notify(
-        string.format("%s %s, now %s: %s%s%s", move and "moved" or "copied", words, place, piece.words, rest, left)
-      )
+      paw.notify(string.format("%s %s, now %s: %s%s", move and "moved" or "copied", words, place, piece.words, rest))
     end
   end
 end

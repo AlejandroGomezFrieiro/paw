@@ -2396,6 +2396,10 @@ local record contracts
     --- The names of its fields that hold the written time of a note, for a
     --- key of `note.meta` (`paw.written`).
     written: types.WrittenFields
+    --- Where its data in the `meta` of a clip holds beats of the clip: the
+    --- times of each list of items, by the path of the list (`marks`,
+    --- `layout.breaks`).
+    times: {string: types.ListTimes}
   end
 
   -- Kinds of producer ------------------------------------------------------------
@@ -3304,6 +3308,7 @@ local record contracts
     title: string
     version: integer
     written: types.WrittenFields
+    times: {string: types.ListTimes}
   end
 
   --- When an extension loads (`paw.ext.use`, and the fields of a

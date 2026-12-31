@@ -1,10 +1,10 @@
 ---
 id: TASK-1053
 title: 'Notation: every sign is a row of one table, typed in one popover for its place'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T20:31:00Z'
+updated_date: '2026-12-30T21:04:00Z'
 labels:
   - agent:builder
   - extensions

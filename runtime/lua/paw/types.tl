@@ -149,6 +149,9 @@ local record types is base.Types, schema.Types
     converts: boolean
     --- The fields of a `meta` key that hold the written time of a note.
     written: types.WrittenFields
+    --- Where the data of a `meta` key holds beats of its clip, by the path
+    --- of each list.
+    times: {string: types.ListTimes}
   end
 
   --- A port of a producer kind, as the kernel keeps it: the base kind of

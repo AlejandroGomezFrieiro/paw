@@ -8,6 +8,7 @@ use paw_types::{SigPoint, TempoMap, TempoPoint};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::meta_times::MetaTimes;
 use super::{
     ById, ByKey, Clip, ClipContent, Control, DeviceInst, Factor, Id, Lane, Markings, Nest, NestId, Notes, NotesDef,
     Part, RackDef, Timebase, changed_clips, is_default, linked, name_notes, nest, sections,
@@ -128,6 +129,10 @@ pub struct Project {
     /// The definitions of the linked clips: see `model/links.rs`.
     #[serde(default, skip_serializing_if = "linked::Defs::is_empty")]
     pub linked_notes: linked::Defs<NotesDef>,
+    /// Where the keys of `meta` that the clips use hold times: see
+    /// `model/meta_times.rs`.
+    #[serde(default, skip_serializing_if = "MetaTimes::is_empty")]
+    pub meta_times: MetaTimes,
     /// Where clips were last found: see [`Project::find_clip`].
     #[serde(skip)]
     pub(super) places: Places,
@@ -170,6 +175,7 @@ impl Default for Project {
             sections: sections::Sections::default(),
             racks: linked::Defs::default(),
             linked_notes: linked::Defs::default(),
+            meta_times: MetaTimes::default(),
             places: Places::default(),
             route_problems: Vec::new(),
         }

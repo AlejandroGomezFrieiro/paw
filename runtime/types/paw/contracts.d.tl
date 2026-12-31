@@ -1541,6 +1541,7 @@ local record contracts
   record MetaKey is Kind
     version: integer
     written: types.WrittenFields
+    times: {string: types.ListTimes}
   end
 
 
@@ -2077,6 +2078,7 @@ local record contracts
     title: string
     version: integer
     written: types.WrittenFields
+    times: {string: types.ListTimes}
   end
 
   interface Triggers

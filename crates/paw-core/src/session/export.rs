@@ -52,7 +52,7 @@ impl Session {
     pub(crate) fn nest_export(&mut self, nest: NestId, dir: &Path) -> Result<Exported> {
         let dir = Self::new_folder(dir)?;
         self.capture_states();
-        let made = self.doc.project.nest_standalone(nest)?;
+        let made = self.project_with_times().nest_standalone(nest)?;
         self.write_standalone(made, &dir)
     }
 
@@ -64,7 +64,7 @@ impl Session {
         }
         let dir = Self::new_folder(dir)?;
         self.capture_states();
-        let made = self.doc.project.view_standalone(name, &opts.parts, opts.from, opts.to)?;
+        let made = self.project_with_times().view_standalone(name, &opts.parts, opts.from, opts.to)?;
         self.write_standalone(made, &dir)
     }
 
@@ -73,8 +73,16 @@ impl Session {
     pub(crate) fn song_export(&mut self, dir: &Path) -> Result<Exported> {
         let dir = Self::new_folder(dir)?;
         self.capture_states();
-        let made = Standalone { project: self.doc.project.clone(), changes: Vec::new() };
+        let made = Standalone { project: self.project_with_times(), changes: Vec::new() };
         self.write_standalone(made, &dir)
+    }
+
+    /// The project with where the keys of `meta` hold times, also when no
+    /// edit kept them in it yet.
+    fn project_with_times(&self) -> Project {
+        let mut project = self.doc.project.clone();
+        project.meta_times = self.doc.meta_times();
+        project
     }
 
     /// `dir` as an absolute path, when it is not there or is empty: an

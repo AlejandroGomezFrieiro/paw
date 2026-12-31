@@ -341,10 +341,11 @@ function A.drag_clips(id: integer, dbeat: number, drows?: number, copy?: boolean
   return out
 end
 
---- Move what plays inside a MIDI clip by `by` beats: its notes and its
---- controller moves. What goes before the clip's start keeps a place below
---- 0, where it is not played or drawn, and comes back when the start is
---- dragged out over it again.
+--- Move what plays inside a MIDI clip by `by` beats: its notes, its
+--- controller moves and what extensions keep at a time of the clip. What
+--- goes before the clip's start keeps a place below 0, where it is not
+--- played or drawn, and comes back when the start is dragged out over it
+--- again.
 local function shift_content(id: integer, by: number)
   local notes = api.clip_notes(id)
   for _, n in ipairs(notes) do
@@ -361,6 +362,7 @@ local function shift_content(id: integer, by: number)
   end
   -- The takes that are not playing stay lined up with the one that is.
   paw.takes.shift(id, by)
+  api.clip_move_times(id, by)
 end
 
 --- Beats in an audio clip's offset into its file.
@@ -397,6 +399,7 @@ function A.trim_clips(id: integer, edge: string, dbeat: number, free?: boolean, 
       elseif c.kind == "audio" then
         -- Later in the clip is earlier in the file, which has no time before 0.
         api.clip_set(cid, {offset = math.max(0, c.offset - paw.stretch.file_seconds(c, dbeat))})
+        api.clip_move_times(cid, dbeat)
       else
         shift_content(cid, dbeat)
       end
@@ -424,6 +427,7 @@ function A.trim_clips(id: integer, edge: string, dbeat: number, free?: boolean, 
           paw.stretch.move_content(cid, d)
         elseif c.kind == "audio" then
           api.clip_set(cid, {offset = math.max(0, c.offset + paw.stretch.file_seconds(c, d))})
+          api.clip_move_times(cid, -d)
         else
           shift_content(cid, -d)
         end

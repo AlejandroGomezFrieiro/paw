@@ -477,6 +477,10 @@ local function hand_to(self: AudioClip, clip: objects.Clip, to: integer)
   end
   api.undo_group_join(hand.group)
   api.clip_set(clip.id, patch)
+  if patch.offset then
+    local by = timegrid.beat(to - hand.point)
+    api.clip_move_times(clip.id, hand.handle == "start" and -by or by)
+  end
   api.undo_label("grab " .. clip.name)
   hand.point = to
   paw.cursor.set_tick(to)

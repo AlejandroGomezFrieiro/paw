@@ -156,8 +156,8 @@ and the piano roll, Ex, the language servers, MIDI export and every other
 view edit them as they are.
 
 The data that notation keeps goes with the notes. It stays on a note that
-you copy or paste, on a clip that you move or duplicate, and in the saved
-project. When you load the extension again, notation shows the notes as
+you copy or paste, on a clip that you move, duplicate, cut or join, and in the
+saved project. When you load the extension again, notation shows the notes as
 they are now, and it keeps its data on the notes that are still there. An
 edit in notation changes only the notes that it writes.
 

@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T20:31:00Z'
+updated_date: '2026-12-30T20:52:00Z'
 labels:
   - agent:builder
   - extensions
@@ -52,4 +52,6 @@ Bundle 3 of the design of professional notation. ADR 0286. Bars go in and out on
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
 
 AC 5: two files of the round trip give a pickup back as a full bar, and b-vocal gets a double barline on bar 2 (2026-12-30).
+
+From the work on the marks of a clip: a bar in the key of the song, with no key written, has nothing that a move can take. After :7,8m! 1 with D major from bar 7, bar 3 has D major in the full score too. The notation page gives \k as the cure. Decide here if the key of the song is a sign at a bar.
 <!-- SECTION:NOTES:END -->

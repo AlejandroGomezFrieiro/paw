@@ -142,7 +142,12 @@ impl Project {
     /// that they place, and the tempo and meter of `map`.
     fn made_of(&self, name: &str, master: Part, parts: Vec<Part>, map: TempoMap) -> Project {
         let inner = self.nests_below(&parts);
-        let mut out = Project { name: name.to_string(), master: Arc::new(master), ..Project::default() };
+        let mut out = Project {
+            name: name.to_string(),
+            master: Arc::new(master),
+            meta_times: self.meta_times.clone(),
+            ..Project::default()
+        };
         out.parts = parts.into_iter().map(Arc::new).collect();
         out.parts.extend(
             self.parts
@@ -219,7 +224,7 @@ impl Project {
             t.clips = t
                 .clips
                 .iter()
-                .filter_map(|c| placed_clip(c, -from, 0.0, to - from, c.id).map(Arc::new))
+                .filter_map(|c| placed_clip(c, -from, (0.0, to - from), c.id, &self.meta_times).map(Arc::new))
                 .collect();
             t.map_curve_lanes(|l| placed_lane(l, &[(-from, 0.0, to - from)]));
             // A copy cut to the time is the project's own, not a part

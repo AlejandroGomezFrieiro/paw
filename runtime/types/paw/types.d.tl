@@ -92,6 +92,7 @@ local record types is base.Types, schema.Types
     ports: {KindPort}
     converts: boolean
     written: types.WrittenFields
+    times: {string: types.ListTimes}
   end
 
   record KindPort

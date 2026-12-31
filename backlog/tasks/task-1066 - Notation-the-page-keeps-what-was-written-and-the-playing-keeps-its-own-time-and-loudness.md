@@ -3,10 +3,10 @@ id: TASK-1066
 title: >-
   Notation: the page keeps what was written, and the playing keeps its own time
   and loudness
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-30T16:40:00Z'
-updated_date: '2026-12-30T20:31:00Z'
+updated_date: '2026-12-30T22:01:00Z'
 labels:
   - extensions
   - agent:builder
@@ -58,4 +58,10 @@ A typed dotted rhythm humanized by 0.01 beat becomes even eighths (also on main,
 Already built by the import work: each note that notation writes keeps at (the written place) and len (the written length) in meta.notation, and places.lua reads them. A length or a start changed by playing does not show. Left for this ticket: keep the start that the note had when at was written (a humanize after a split leaves no shared shift), a lone note 1/8 beat or more off the grid, the humanize modifier of a clip (not tested), and dynamics that keep the differences of velocity.
 
 TASK-1054 runs at the same time and moves times in meta at a cut, a join and a stretch. The written place is a time too. Test it after S, J and :m!, and use the rule of ADR 0287 if it covers note meta.
+
+From TASK-1054: tuplets of meta.notation is not in the declaration (extensions/notation/lua/notation/times.tl), because notation.places reads the tuplets in the same frame as note.meta.notation.at, which the kernel does not move. When the note keeps its place relative to itself, add tuplets = {at = "start", length = "length"} there and take moved_tuplets out. Until then each piece of a cut has a copy of the tuplets, and a tuplet of more than one beat that is changed in the right clip after the cut is lost by J.
+
+Built (54a05cca83270b), in review. Left: the tuplets in the declaration of the times, after the work on the marks of a clip is on main. Follow-ups from the report: a cut or copy and paste in notation gives the level of the marks and not the accent of the note; a session without notation does not know the declaration of the written time.
+
+Review 1: HOLD. The core takes a written place from a guess after a change that told nothing, the declaration is unknown before notation loads, a paste of one note and a reverse go to a wrong place, and a deleted mark lowers a note that it never raised. Sent back with rules.
 <!-- SECTION:NOTES:END -->

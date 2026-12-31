@@ -20,6 +20,7 @@
 -- Written in Teal (paw/lang.tl): paw compiles it as it loads.
 
 local type types = require("paw.types")
+local times = require("notation.times")
 
 --- A point of the tempo map that a mark wrote, in beats of the window's
 --- time. `under` is the point of the user that it covers.
@@ -30,9 +31,10 @@ local record Point
   under: types.TempoPoint
 end
 
---- The points that a mark wrote when its clip started at `start`.
+--- The points that a mark wrote when it stood at the beat `at` of the
+--- window's time.
 local record Wrote
-  start: number
+  at: number
   points: {Point}
 end
 
@@ -53,7 +55,6 @@ end
 local record Sign
   key: string
   clip: integer
-  start: number
   kept: Wrote
   at: number
   to: number
@@ -287,7 +288,7 @@ local function intact(map: {types.TempoPoint}, signs: {Sign}, kept: Wrote, by: n
 end
 
 --- Find the points of a sign on the map. Gives how far away they are when
---- its clip moved and left them behind. A mark with no record of its points
+--- the sign moved and left them behind. A mark with no record of its points
 --- is from a file or from an older version of paw. A copy of a clip finds the
 --- points of its source, which writes them again.
 local function find_points(map: {types.TempoPoint}, signs: {Sign}, s: Sign): number
@@ -304,7 +305,7 @@ local function find_points(map: {types.TempoPoint}, signs: {Sign}, s: Sign): num
     end
     return 0
   end
-  local by = s.start - s.kept.start
+  local by = s.at - s.kept.at
   local here = intact(map, signs, s.kept, by)
   if #here == #s.kept.points then
     s.points = here
@@ -366,8 +367,7 @@ end
 
 --- The marks that the notation keeps with a clip.
 function M.marks(c: types.Clip): {Mark}
-  local own = c.meta and (c.meta as {string: {string: {Mark}}}).notation
-  return own and own.marks or {}
+  return (times.kept(c) as {string: {Mark}}).marks or {}
 end
 
 --- What tells a mark of a clip from the others and from itself before an
@@ -388,7 +388,7 @@ end
 local function keep(signs: {Sign})
   local by_clip: {integer: {string: Sign}} = {}
   for _, s in ipairs(signs) do
-    local moved = s.kept and not near(s.kept.start, s.start)
+    local moved = s.kept and not near(s.kept.at, s.at)
     if not s.held and (moved or not same(s.points, s.kept and s.kept.points or {})) then
       by_clip[s.clip] = by_clip[s.clip] or {}
       by_clip[s.clip][s.key] = s
@@ -401,7 +401,7 @@ local function keep(signs: {Sign})
       local s = by_clip[id][id .. " " .. key_of(m)]
       marks[i] = s and paw.util.shallow_copy(m) or m
       if s then
-        marks[i].wrote = {start = s.start, points = s.points}
+        marks[i].wrote = {at = s.at, points = s.points}
       end
     end
     set_marks(c, marks)
@@ -484,7 +484,7 @@ local function stay_words(out: {string}, s: Sign, map: {types.TempoPoint}, now: 
   for i, p in ipairs(now) do
     local own = near(p.beat, s.at) or finish and near(p.beat, finish.beat)
     for _, w in ipairs(kept and kept.points or {}) do
-      own = own or near(p.beat, w.beat + s.start - kept.start)
+      own = own or near(p.beat, w.beat + s.at - kept.at)
     end
     for _, sign in ipairs(after) do
       own = own and not is_of(p, sign)
@@ -582,9 +582,14 @@ local function retime(before: {Sign}, after: {Sign}): string
   return #words > 0 and table.concat(words, "; ") or nil
 end
 
---- Whether the page shows a mark of clip `c` at a beat: the beat is in the
---- clip, or after it where no other clip of the part plays.
-local function shows(c: types.Clip, beat: number, clips: {types.Clip}): boolean
+--- Whether a mark of clip `c` starts on its page: in the clip or in the bar
+--- that it starts in, or after it where no other clip of the part plays. A
+--- mark that a cut left in two clips starts in the first one.
+local function starts(c: types.Clip, m: Mark, clips: {types.Clip}): boolean
+  local beat = c.start + m.at
+  if beat < times.page(c) + c.start - NEAR or m.at < -NEAR and m.to and m.to > NEAR then
+    return false
+  end
   if beat < c.start + c.length - NEAR then
     return true
   end
@@ -600,12 +605,11 @@ end
 --- clips of its part.
 local function add_signs(out: {Sign}, c: types.Clip, marks: {Mark}, clips: {types.Clip})
   for _, m in ipairs(marks) do
-    if m.kind == "tempo" and shows(c, c.start + m.at, clips) then
+    if m.kind == "tempo" and starts(c, m, clips) then
       out[#out + 1] = {
         key = c.id .. " " .. key_of(m),
         clip = c.id,
-        start = c.start,
-        kept = m.wrote,
+        kept = m.wrote and m.wrote.at and m.wrote or nil,
         at = c.start + m.at,
         to = m.to and c.start + m.to,
         value = m.value,

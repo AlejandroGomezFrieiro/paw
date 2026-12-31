@@ -96,6 +96,7 @@ function M.move_content(id: integer, by: number)
       api.clip_set_controls(id, controls)
     end
     (require("paw.takes") as TakesModule).shift(id, m.shift)
+    api.clip_move_times(id, m.shift)
   end
   if m.loop_start then
     api.clip_set(id, {loop_start = m.loop_start})
@@ -134,6 +135,7 @@ local function scale(c: types.Clip, k: number, set: boolean)
   local length = time.to_beat(time.to_seconds(c.start) + seconds) - c.start
   api.clip_set(c.id, {length = length})
   local ratio = length / c.length
+  api.clip_move_times(c.id, 0, ratio)
   api.clip_set(c.id, {fade_in = math.min(c.fade_in * ratio, length)})
   api.clip_set(c.id, {fade_out = math.min(c.fade_out * ratio, length)})
   if c.loop_length then

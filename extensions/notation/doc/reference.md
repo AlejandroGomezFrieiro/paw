@@ -217,6 +217,35 @@ played.
   places as they were, and reads each length from how the note plays. The first
   edit of a note in notation keeps its written length.
 
+### How marks keep their place
+
+The marks, the signs of the bars and the page breaks of a clip stay at their
+notes when you edit the clip in another view, because the core moves them with
+the notes. They also stay when this extension isn't loaded.
+
+- When you cut a clip with `S`, or move, copy or delete bars with `:m!`,
+  `:co!` and `:d!`, each piece keeps its own marks. A slur or a hairpin over
+  the cut goes on in the next clip, and the full score draws it once. When
+  you delete bars in the middle of a slur or a hairpin, it gets shorter.
+- The dynamic, the key and the clef that hold at the cut also hold in the
+  right clip. Its page shows them in its first bar. The full score shows the
+  dynamic only where it differs from the one before, for example after you
+  move the bars.
+- When you take such a dynamic away from the right clip, or write another one
+  there, the left clip keeps its own.
+- Bars that only have the key of the song take the key of the bars before
+  them in the full score. If you move such bars after a change of the key,
+  write their key with `\k`.
+- `J` joins the clips, and the marks are as they were before the cut. A slur,
+  a hairpin or a tempo mark that you changed in only one of the clips becomes
+  two marks. A dynamic at the end of the first clip gives way to the one that
+  the next clip starts with.
+- A clip with marks and no notes, such as bars of rest that you cut off,
+  still prints its marks in the full score.
+- A trim keeps the marks outside the clip, as it keeps the notes there. They
+  come back when you make the clip longer. A stretch moves the marks by the
+  same ratio as the notes.
+
 ### How played notes are written
 
 - Chords and strums: onsets within 35 ms are one chord, in any order.
@@ -745,8 +774,11 @@ write the marks makes no difference.
   and the commands that take it away, for example `:tempo.ramp 3.1 off` and
   `:tempo.remove 4.1`. An `a tempo` further on can then play another tempo. The
   message names it with its old and its new tempo.
-- When you move a clip in the arrange view, the tempo of its marks stays
-  behind. The next edit of a tempo mark moves it to the new place of the clip.
+- When you move a clip in the arrange view, its marks go with it, but the tempo
+  that they wrote in the song stays behind. The next edit of a tempo mark moves
+  it to the new place of the marks. `:m!` moves the tempo with the bars.
+- When you delete a clip, the tempo that its marks wrote stays in the song.
+  `:tempo.remove` and `:tempo.ramp` take it away.
 
 The letters are the letters of Dorico, where the letter of Dorico is not a
 note name. They are on the local leader (`\`), not on the leader (`<Space>`), so

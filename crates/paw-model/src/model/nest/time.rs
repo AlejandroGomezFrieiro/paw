@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use paw_types::{SigPoint, TempoMap, TempoPoint, tempo::EPS};
 
 use super::{Nest, NestMeter, NestTempo};
+use crate::model::meta_times::MetaTimes;
 use crate::model::{Clip, ClipContent, Control, Id, Lane, Note, Notes};
 
 impl Nest {
@@ -170,7 +171,7 @@ impl Timing {
     /// of song beats, with the id `id` (see [`super::placed_clip`]).
     pub fn place_clip(&self, clip: &Clip, from: f64, to: f64, id: Id) -> Option<Clip> {
         match self {
-            Self::Shift(zero) => super::placed_clip(clip, *zero, from, to, id),
+            Self::Shift(zero) => super::placed_clip(clip, *zero, (from, to), id, &MetaTimes::default()),
             Self::Warp(_) => self.warped_clip(clip, from, to, id),
         }
     }
