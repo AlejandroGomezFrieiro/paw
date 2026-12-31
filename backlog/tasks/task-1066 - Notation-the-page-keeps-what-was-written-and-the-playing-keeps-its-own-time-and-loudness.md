@@ -3,10 +3,10 @@ id: TASK-1066
 title: >-
   Notation: the page keeps what was written, and the playing keeps its own time
   and loudness
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-30T16:40:00Z'
-updated_date: '2026-12-31T03:46:00Z'
+updated_date: '2026-12-31T07:36:00Z'
 labels:
   - extensions
   - agent:builder
@@ -68,4 +68,6 @@ Review 1: HOLD. The core takes a written place from a guess after a change that 
 Review 2: HOLD. Four cases (a paste at a humanized note, a command on a part of a triplet, g@ two times, a paste at a triplet line). Sent back with two properties that find such faults.
 
 Review 3: the page is right now (property A 1 of 14000, B 5 of 6000). HOLD for the playing: a cut and paste in place moves a humanized note, a swung grid is written as swung, g@ uses an old value. A third property compares the playing with main.
+
+On main in merge 476a726eda4291 (2026-12-31), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

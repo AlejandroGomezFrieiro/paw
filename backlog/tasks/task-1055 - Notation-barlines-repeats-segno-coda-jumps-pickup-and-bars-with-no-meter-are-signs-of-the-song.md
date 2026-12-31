@@ -3,10 +3,10 @@ id: TASK-1055
 title: >-
   Notation: barlines, repeats, segno, coda, jumps, pickup and bars with no meter
   are signs of the song
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-31T01:43:00Z'
+updated_date: '2026-12-31T07:26:00Z'
 labels:
   - agent:builder
   - extensions
@@ -57,4 +57,8 @@ AC 5: two files of the round trip give a pickup back as a full bar, and b-vocal 
 From the work on the marks of a clip: a bar in the key of the song, with no key written, has nothing that a move can take. After :7,8m! 1 with D major from bar 7, bar 3 has D major in the full score too. The notation page gives \k as the cure. Decide here if the key of the song is a sign at a bar.
 
 From the review of the sign table: the marks of the score are in paw.marks. The keys of the user on marks (ma, m Enter, :mark, :mark.move, <leader>rx, the next-mark key, the ruler) must not change them or stop at them. A generic field of paw.marks.kinds does this, in TASK-1053 if it is small, else first here. A metronome with two note values, chord symbols and figured bass are nested elements in MusicXML and need a hook of the row.
+
+Built: signs of the bar with \b, endings, jumps, rehearsal marks, pickup as bar 0, :bar.insert and :bar.delete. In review.
+
+Review 1: HOLD. :bar.insert and :bar.delete cut a held note at the edge and lose notes of linked clips, with no message. :d! and :co! on main do the same. All else passes, and the render with no pickup is bit for bit the same.
 <!-- SECTION:NOTES:END -->
