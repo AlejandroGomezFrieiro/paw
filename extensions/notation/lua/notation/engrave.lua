@@ -2540,7 +2540,7 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
       for _, dyn in ipairs(dynamics) do
         local dl, dr = dynamic_reach(st, dyn)
         dl, dr = dyn.x - dl, dyn.x + dr
-        local one_row = dyn.over == hp.over
+        local one_row = (dyn.over or false) == (hp.over or false)
         if one_row and abs(dyn.at - hp.at) < EPS then x = max(x, dr + 0.4 * s) end
         local meets = dyn.staff == (hp.staff or 1) and dyn.at > hp.at + EPS and dl < x1 + 0.4 * s
         if one_row and (meets or abs(dyn.at - hp.to) < EPS) then x1 = min(x1, dl - 0.4 * s) end

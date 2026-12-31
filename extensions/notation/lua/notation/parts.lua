@@ -979,7 +979,7 @@ local function same(ea, eb)
       return false
     end
     for k, n in ipairs(a.notes or {}) do
-      if n.pitch ~= b.notes[k].pitch then return false end
+      if n.pitch ~= b.notes[k].pitch or n.pos ~= b.notes[k].pos then return false end
     end
     if a.arpeggio ~= b.arpeggio or sign_page.signature(a) ~= sign_page.signature(b) then return false end
   end
@@ -1045,10 +1045,30 @@ end
 
 local LOUD = { dyn = true, cresc = true, dim = true }
 
+--- Whether two players read the marks of a bar as one: the same lines and
+--- techniques, and no loudness of one against that of the other.
+local function agree(ma, mb)
+  local function own(a, b)
+    local known, loud, other = {}, false, false
+    for _, mk in ipairs(b.marks or {}) do
+      known[mark_key(mk)] = true
+    end
+    for _, mk in ipairs(a.marks or {}) do
+      local alone = not known[mark_key(mk)]
+      loud = loud or alone and LOUD[mk.kind] ~= nil
+      other = other or alone and (mk.kind == "line" or mk.kind == "technique")
+    end
+    return loud, other
+  end
+  local loud_a, other_a = own(ma, mb)
+  local loud_b, other_b = own(mb, ma)
+  return not (other_a or other_b or loud_a and loud_b)
+end
+
 --- The marks of a bar of two players on one staff, each that both have one
---- time. Where they play apart, a line and a technique of the second go
---- under the staff (`below`), and where both have a loudness of their own,
---- that of the first goes over it (`over`).
+--- time. Where they play apart, a mark of one says whose it is (`player`), a
+--- line and a technique of the second go under the staff (`below`), and where
+--- both have a loudness of their own, that of the first goes over it (`over`).
 local function shared_marks(ma, mb, apart)
   local seen, second, marks = {}, {}, {}
   for _, mk in ipairs(ma.marks or {}) do
@@ -1064,12 +1084,13 @@ local function shared_marks(ma, mb, apart)
     end
   end
   for _, mk in ipairs(ma.marks or {}) do
-    local over = apart and loud and LOUD[mk.kind] and not seen[mark_key(mk)]
-    marks[#marks + 1] = over and setmetatable({ over = true }, { __index = mk }) or mk
+    local own = apart and not seen[mark_key(mk)]
+    local over = loud and LOUD[mk.kind] ~= nil
+    marks[#marks + 1] = own and setmetatable({ player = 1, over = over }, { __index = mk }) or mk
   end
   for _, mk in ipairs(second) do
-    local below = apart and (mk.kind == "line" or mk.kind == "technique")
-    marks[#marks + 1] = below and setmetatable({ below = true }, { __index = mk }) or mk
+    local below = mk.kind == "line" or mk.kind == "technique"
+    marks[#marks + 1] = apart and setmetatable({ player = 2, below = below }, { __index = mk }) or mk
   end
   return marks
 end
@@ -1094,7 +1115,7 @@ function P.condense(la, lb, split)
       evs, now = ea, "1."
     elseif ra then
       evs, now = seconds(eb), "2."
-    elseif same(ea, eb) and not split[ma.number] then
+    elseif same(ea, eb) and agree(ma, mb) and not split[ma.number] then
       evs, now = ea, "a2"
     else
       evs, now = voices(ea, eb), "div."

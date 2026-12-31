@@ -1080,6 +1080,8 @@ local record Line
   at: number
   to: number
   sign: Sign
+  --- Of two players on one staff, the one that it is for: nil for both.
+  player: integer
 end
 
 local record Measure
@@ -1123,10 +1125,12 @@ function S.lines(layout: Layout): {Line}
 end
 
 --- How many octaves higher than written the notes of a staff sound at a beat
---- of a layout: 0 with no octave line there.
-function S.octaves(layout: Layout, staff: integer, beat: number): integer
+--- of a layout: 0 with no octave line there. `player` is the one of the two
+--- players of a staff that reads it (1 without it).
+function S.octaves(layout: Layout, staff: integer, beat: number, player?: integer): integer
   for _, mk in ipairs(S.lines(layout)) do
-    if mk.sign.octaves and mk.staff == staff and beat >= mk.at - 1e-6 and beat < mk.to - 1e-6 then
+    local reads = not mk.player or mk.player == (player or 1)
+    if reads and mk.sign.octaves and mk.staff == staff and beat >= mk.at - 1e-6 and beat < mk.to - 1e-6 then
       return mk.sign.octaves
     end
   end

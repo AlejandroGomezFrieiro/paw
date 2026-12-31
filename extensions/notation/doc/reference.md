@@ -1600,6 +1600,10 @@ Where they play different notes, the staff has both as two voices, with the
 stems of the first up and of the second down. The label shows where it
 changes.
 
+A sign that both players have is there once. The signs, lines and
+techniques of the second are below the staff. Where the two have different
+dynamics, those of the first are above it.
+
 A part is one instrument as its player reads it, with its name at the top
 left of the page:
 

@@ -706,7 +706,7 @@ function view:render(buf, ctx)
     local pos = self.step
       + F.dstep
       - model.CLEF_BOTTOM[clef]
-      - 7 * signs.octaves(F.layout, F.base + self:cursor_staff(), at)
+      - 7 * self:octaves(F, F.layout, F.base + self:cursor_staff(), at)
     local bands = rows_out[index].bands
     local head_row = tops[index] + bands[own].top + bands[own].above
     local R = cells.rows(head_row + lines - 1, dense)
@@ -866,7 +866,7 @@ function view:render(buf, ctx)
             local ya, yb = band(s), band(s) + bands[s].height - 1
             local pitches = self:selected_staff(selection, F, only and F.base + 1 or s)
             if pitches and (pitches[1] > 0 or pitches[2] < 127) then
-              local octaves = signs.octaves(F.layout, only or s, math.max(selection.c0, m.start))
+              local octaves = self:octaves(F, F.layout, only or s, math.max(selection.c0, m.start))
               local bottom = model.CLEF_BOTTOM[m.clefs and m.clefs[s] or clef] + 7 * octaves
               ya = math.max(ya, rows[s].above(model.spell(pitches[2], fifths).step - bottom))
               yb = math.min(yb, rows[s].below(model.spell(pitches[1], fifths).step - bottom))
@@ -1362,7 +1362,7 @@ function view:render(buf, ctx)
           local R = sys.rows[s]
           local pos = cstep
             - model.CLEF_BOTTOM[m.clefs and m.clefs[s] or layout.staves[s]]
-            - 7 * signs.octaves(F.layout, only or s, beat)
+            - 7 * self:octaves(F, F.layout, only or s, beat)
           local cx = placed.x + floor(model.x_of(m, beat) + 0.5)
           -- A popover opens under the system, at the caret's column, so that
           -- the staff and what it previews stay in sight; at the foot of the
@@ -1447,7 +1447,7 @@ function view:cell_at(x, y, fine, activate)
           if y >= sys.top + band.top and y < sys.top + band.top + band.height then
             local beat = m.start + self:snap(m, model.t_of(m, x - placed.x) - m.start, fine)
             local staff = g.staves and #g.staves == 1 and F.base + 1 or s
-            local octaves = signs.octaves(layout, staff, beat)
+            local octaves = self:octaves(F, layout, staff, beat)
             local step = model.CLEF_BOTTOM[m.clefs and m.clefs[s] or clef] + pos + 7 * octaves
             local at = { step = step, beat = beat }
             -- A head is drawn at its chord's start, two cells wide, or two

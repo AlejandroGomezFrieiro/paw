@@ -275,7 +275,7 @@ local function lone_head(g, eng, layout, beat, step, colour, base, area, acciden
   if not sys then return end
   local staff = (F and F.base or 0) + (within or view:staff_of_step(step))
   local clef = placed.m.clefs and placed.m.clefs[staff] or layout.staves[staff]
-  local pos = step + (F and F.dstep or 0) - model.CLEF_BOTTOM[clef] - 7 * signs.octaves(layout, staff, beat)
+  local pos = step + (F and F.dstep or 0) - model.CLEF_BOTTOM[clef] - 7 * view:octaves(F, layout, staff, beat)
   local dx = view.galley and -gui.hscroll or 0
   local dy = area.top - gui.scroll
   local y = engrave.y_of(st, sys, staff, pos) + dy
@@ -1039,7 +1039,7 @@ function view:locate(x, y, fine, activate)
           clef = m.clefs and m.clefs[staff] or clef
         end
       end
-      local step = model.CLEF_BOTTOM[clef] + pos + 7 * signs.octaves(gui.eng_layout, staff, beat or -1)
+      local step = model.CLEF_BOTTOM[clef] + pos + 7 * self:octaves(F, gui.eng_layout, staff, beat or -1)
       if not self:onto_staff(F, staff, nil, activate, beat) then return nil end
       F = self:frame()
       return {

@@ -813,10 +813,19 @@ test("signs: two players on one staff have equal signs one time, and the second 
   local view = score_of("Flauto 1", "Flauto 2")
   local notes = { { 79, 76, 77, 79, 72 }, { 64, 65, 67, 65, 72 } }
   for i, part in ipairs(paw.parts()) do
-    local clip = part:add_clip({ start = 0, length = 8, notes = line(unpack(notes[i])) })
+    local list = line(unpack(notes[i]))
+    for bar = 2, 5 do
+      list[#list + 1] = T.note(72, 4 * bar, 1)
+    end
+    local clip = part:add_clip({ start = 0, length = 24, notes = list })
     paw.flush()
     view:edit(clip)
     view:set(nil, 0)
+    type_keys({
+      ":3notation.dyn " .. (i == 1 and "f" or "p") .. "<CR>",
+      i == 1 and ":4notation.dyn ff<CR>" or "",
+      "gg0",
+    })
     type_keys({
       "vlg(<Esc>0",
       "\\dmf<CR>",
@@ -824,14 +833,17 @@ test("signs: two players on one staff have equal signs one time, and the second 
       "\\ppizz<CR>",
       "lll\\d" .. (i == 1 and "f" or "p") .. "<CR>",
     })
-    if i == 2 then type_keys({ "\\L8va count=1<CR>", "\\parco<CR>", ":2<CR>\\atenuto<CR>" }) end
+    if i == 2 then
+      type_keys({ "\\L8va count=1<CR>", "\\parco<CR>", ":2<CR>\\atenuto<CR>", ":5,6notation.line 8va<CR>" })
+    end
   end
   type_keys({ ":score<CR>", ":s1,s2 staff.condense<CR>" })
   keys(":only<CR>")
+  local unit = require("notation.parts").score_layout().units[1]
   eq(
-    require("notation.parts").score_layout().units[1].condensed[2],
-    "div.",
-    "one note, with a sign of the second player alone"
+    { unpack(unit.condensed, 2, 6) },
+    { "div.", "div.", "a2", "div.", "div." },
+    "one note: a sign of the second alone, another dynamic of each, a dynamic of the first alone, 8va of the second"
   )
   local drawn, space = drawing(view)
   local counts = {}
@@ -839,12 +851,16 @@ test("signs: two players on one staff have equal signs one time, and the second 
     counts[name] = #drawn[name]
     table.sort(drawn[name], function(a, b) return a[2] < b[2] end)
   end
-  eq(counts, { dyn = 3, fermata = 2, technique = 2, line = 1 }, "mf and pizz. of both are written one time")
+  eq(counts, { dyn = 6, fermata = 2, technique = 2, line = 2 }, "mf and pizz. of both are written one time")
   local top, bottom = 0, 4 * space
   local function side(box) return box[4] < top and "above" or box[2] > bottom and "below" or "inside" end
   eq({ side(drawn.fermata[1]), side(drawn.fermata[2]) }, { "above", "below" }, "the fermata of each player")
   eq({ side(drawn.technique[1]), side(drawn.technique[2]) }, { "above", "below" }, "pizz. of both, arco of the second")
-  eq({ side(drawn.dyn[1]), side(drawn.dyn[2]), side(drawn.dyn[3]) }, { "above", "below", "below" }, "f, mf and p")
+  local loud = {}
+  for i, box in ipairs(drawn.dyn) do
+    loud[i] = side(box)
+  end
+  eq(loud, { "above", "above", "below", "below", "below", "below" }, "the f of the first over a p of the second")
   eq(side(drawn.line[1]), "below", "8va of the second")
   local sides = {}
   for i, slur in ipairs(drawn.slurs) do
@@ -852,6 +868,15 @@ test("signs: two players on one staff have equal signs one time, and the second 
   end
   table.sort(sides)
   eq(sides, { -1, 1 }, "the slur of each")
+  for player, octaves in ipairs({ 0, 1 }) do
+    keys(player == 1 and "[v" or "]v")
+    local F = view:frame()
+    eq(
+      { #F.layout.units, F.player, view:octaves(F, F.layout, 1, 3) },
+      { 1, player, octaves },
+      "the 8va is for the second alone"
+    )
+  end
   local at, screen = rows_of("Flauto 1.2", "pizz.", " f", "┌", "mf", "8va", "arco")
   local down = {}
   for i = 2, #at do

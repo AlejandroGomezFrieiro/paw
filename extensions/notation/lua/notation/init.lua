@@ -392,6 +392,13 @@ function view:frame()
   }
 end
 
+--- How many octaves higher than written the notes at a beat of a layout sound,
+--- on staff `staff` of the frame `F`, for the player of the cursor.
+function view:octaves(F, layout, staff, beat)
+  local own = F and staff > F.base and staff <= F.base + F.count
+  return signs.octaves(layout, staff, beat, own and F.player or 1)
+end
+
 -- How far the heap may grow past what is live before Lua collects again
 -- (`collectgarbage("setpause")`, in percent), while a score is derived and
 -- laid out: writing a clip of thousands of notes makes some hundred
