@@ -463,56 +463,64 @@ local function cut(beat)
   keys("S")
 end
 
+--- Take what `yank` yanks to a pitch and a beat of the roll.
+local function paste(yank, pitch, beat)
+  return function()
+    keys(yank)
+    roll:set(pitch)
+    roll:set_tick(paw.timegrid.tick(beat))
+    keys("P")
+  end
+end
+
+local function cut_and_join()
+  cut(4 / 3)
+  paw.cursor.set_beat(0)
+  keys("J")
+end
+
 test("written: a cut, a paste and a step count from where a note is written, however it plays", function()
-  local on_note_2 = "gg0ylwP"
+  local all_16ths = "i=16gabc<C-t><C-u>5<CR>cdefg<Esc>"
   for _, row in ipairs({
     { "a cut at a note", "icdef<Esc>", 3, 1.95, "1/16", function() cut(2) end, "q C4 q D4 hr || hr q E4 q F4" },
+    { "a cut and a join", "i=4c=8tde<Esc>", 3, 1.324, "1/8T", cut_and_join, "q C4 3{e D4 e E4 er} hr" },
+    { "an early note a step back", "i=8cdef<Esc>", 2, 0.47, "1/8", "w<lt>ih", "e <C4 D4> er e E4 e F4 hr" },
     {
-      "a cut and a join",
-      "i=4c=8tdef<Esc>",
-      3,
-      1.31,
-      "1/8T",
-      function()
-        cut(4 / 3)
-        paw.cursor.set_beat(0)
-        keys("J")
-      end,
-      "q C4 3{e D4 e E4 e F4} hr",
+      "a paste at a note",
+      "icdef<Esc>",
+      2,
+      1 + 1 / 11,
+      "1/16",
+      "gg0yibwP",
+      "q C4 q <C4 D4> q <D4 E4> q <E4 F4> | q F4 qr hr",
     },
-    { "earlier than the clip", "icdef<Esc>", 1, 0.04, "1/16", "ggVG<lt>", "q C4 q D4 q E4 q F4" },
-    { "a paste at a note", "icdef<Esc>", 2, 1 + 1 / 11, "1/16", on_note_2, "q C4 q <C4 D4> q E4 q F4" },
     {
       "a paste on no line",
       "icdef<Esc>",
       1,
       0.02,
       "1/16",
-      function()
-        keys("gg0yl")
-        roll:set_tick(paw.timegrid.tick(4.3))
-        keys("P")
-      end,
+      paste("gg0yl", 60, 4.3),
       "q C4 q D4 q E4 q F4 | er e~ C4 e C4 er hr",
     },
     { "a triplet goes a triplet on", "i=8tcde<Esc>", 1, 0.03, "1/8T", "ggVG>", "3{er e C4 e D4} 3{e E4 qr} hr" },
     {
-      "a note of a quintuplet goes to 16ths",
-      "i=16gabc<C-t><C-u>5<CR>cdefg<Esc>",
+      "a quintuplet's note goes to 16ths",
+      all_16ths,
       5,
       1.02,
       "1/16",
-      function()
-        keys("gg04wyih")
-        roll:set(60, 0)
-        keys("P")
-      end,
-      "s <G3 C4> s A3 s B3 s C4 5{s C4 s D4 s E4 s F4 s G4} hr",
+      paste("gg04wyih", 60, 0.75),
+      "s G3 s A3 s B3 s C4 5{s C4 s D4 s E4 s F4 s G4} hr",
     },
   }) do
     for _, start in ipairs({ false, row[4] }) do
       local view, clip = song(row[2])
-      if start then clip:set_note(row[3], { start = start, meta = paw.written.plays(clip:notes()[row[3]], start) }) end
+      if start then
+        local note = clip:notes()[row[3]]
+        local length = 0.95 * note.length
+        clip:set_note(row[3], { start = start, length = length, meta = paw.written.plays(note, start, length) })
+      end
       paw.opt.note_grid = row[5]
       roll:edit(clip)
       paw.ui.focus("pianoroll")
@@ -523,6 +531,11 @@ test("written: a cut, a paste and a step count from where a note is written, how
       end
       paw.flush()
       eq(pages(view):gsub(" | R", ""), row[7], row[1] .. (start and ", a note plays at " .. start or ""))
+      if row[1] == "a paste at a note" then
+        for i, n in ipairs(clip:notes()) do
+          eq(paw.written.place(n), math.floor(i / 2), "and K counts from the beat")
+        end
+      end
     end
   end
 end)
@@ -530,16 +543,16 @@ end)
 test(
   "written: a cut in a project of an older paw, whose tuplets do not say where they were, keeps the tuplets",
   function()
-    local view, clip = song("i=2c=4tdef=4tgab=2c<Esc>")
-    local whole = "h C4 3{q D4 q E4 q F4} | 3{q G4 q A4 q B4} h C5"
+    local view, clip = song("i=4cd=4tdef=4tgab=2c<Esc>")
+    local whole = "q C4 q D4 3{q D4 q E4 q F4} | 3{q G4 q A4 q B4} h C5"
     eq(written(view), whole, "the phrase")
     local meta = clip:get().meta
     for _, tuplet in ipairs(meta.notation.tuplets) do
       tuplet.from, tuplet.len = nil, nil
     end
     api.clip_set(clip.id, "meta", meta)
-    cut(2)
-    local halves = "h C4 hr || hr 3{q D4 q E4 q F4} | 3{q G4 q A4 q B4} h C5"
+    cut(1)
+    local halves = "q C4 qr hr || qr q D4 3{q D4 q E4 q F4} | 3{q G4 q A4 q B4} h C5"
     eq(pages(view), halves, "each half has its tuplets")
     paw.ui.focus("arrange")
     paw.cursor.set_beat(0)

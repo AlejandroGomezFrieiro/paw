@@ -156,10 +156,9 @@ local function written_notes(notes)
   return out
 end
 
---- How many times longer most of the notes (or `all` of them) are apart than
---- they played before: 1, or a ratio of small numbers that a stretch of them
---- gave.
-local function scale_of(list, all)
+--- How many times longer most of the notes are apart than they played before:
+--- 1, or a ratio of small numbers that a stretch of them gave.
+local function scale_of(list)
   local slopes = {}
   for i = 2, #list do
     local apart = list[i].from - list[i - 1].from
@@ -176,7 +175,7 @@ local function scale_of(list, all)
         local apart, now = list[i].from - list[i - 1].from, list[i].s - list[i - 1].s
         if abs(apart) > SLACK and abs(now - scale * apart) < SAME then like = like + 1 end
       end
-      return (all and like == #slopes or not all and 2 * like > #slopes) and scale or 1
+      return 2 * like > #slopes and scale or 1
     end
   end
   return 1
@@ -856,7 +855,7 @@ function M.read(notes, given, bars)
     if goals[x] then known = known + 1 end
   end
   local most = 2 * known >= #list
-  local scale = scale_of(list, most)
+  local scale = scale_of(list)
   if scale ~= 1 then
     known, most = 0, false
   end

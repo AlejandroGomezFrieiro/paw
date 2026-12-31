@@ -628,6 +628,8 @@ local function join(a: types.Clip, b: types.Clip)
       api.clip_set(a.id, {fade_out = b.fade_out or 0, fade_out_curve = b.fade_out_curve or 0})
     end
   elseif a.kind == "midi" then
+    written.settle(a.id)
+    written.settle(b.id)
     local mine = a.control_count > 0 and api.clip_controls(a.id) or {}
     api.clip_set_notes(a.id, append(api.clip_notes(a.id), later_notes(api.clip_notes(b.id), a.length)))
     if a.control_count > 0 or b.control_count > 0 then

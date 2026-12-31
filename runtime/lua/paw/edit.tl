@@ -535,6 +535,9 @@ function A.join(part: integer, from: number, to: number, only?: {integer: boolea
   -- Clips over each other (a take over a clip) join as well as clips side
   -- by side: from the first start to the last end.
   table.sort(clips, function(a: types.Clip, b: types.Clip): boolean return a.start < b.start end)
+  for _, c in ipairs(clips) do
+    written.settle(c.id)
+  end
   local first = clips[1]
   local notes, controls = api.clip_notes(first.id), api.clip_controls(first.id)
   local reached = first.length
