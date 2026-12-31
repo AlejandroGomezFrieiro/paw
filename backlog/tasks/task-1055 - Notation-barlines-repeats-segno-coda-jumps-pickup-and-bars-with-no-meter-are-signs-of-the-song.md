@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T20:52:00Z'
+updated_date: '2026-12-31T01:43:00Z'
 labels:
   - agent:builder
   - extensions
@@ -32,6 +32,7 @@ Bundle 3 of the design of professional notation. ADR 0286. Bars go in and out on
 - [ ] #3 `:bar.insert` and `:bar.delete` act on all staves in one undo step.
 - [ ] #4 Pickup and free bars number right.
 - [ ] #5 After an export and an open, a pickup bar stays a pickup bar, and no bar gets a double barline that the file did not have
+- [ ] #6 A WAV export with marks writes no cue point for a mark that an extension owns
 <!-- AC:END -->
 
 ## Definition of Done
@@ -54,4 +55,6 @@ Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells w
 AC 5: two files of the round trip give a pickup back as a full bar, and b-vocal gets a double barline on bar 2 (2026-12-30).
 
 From the work on the marks of a clip: a bar in the key of the song, with no key written, has nothing that a move can take. After :7,8m! 1 with D major from bar 7, bar 3 has D major in the full score too. The notation page gives \k as the cure. Decide here if the key of the song is a sign at a bar.
+
+From the review of the sign table: the marks of the score are in paw.marks. The keys of the user on marks (ma, m Enter, :mark, :mark.move, <leader>rx, the next-mark key, the ruler) must not change them or stop at them. A generic field of paw.marks.kinds does this, in TASK-1053 if it is small, else first here. A metronome with two note values, chord symbols and figured bass are nested elements in MusicXML and need a hook of the row.
 <!-- SECTION:NOTES:END -->

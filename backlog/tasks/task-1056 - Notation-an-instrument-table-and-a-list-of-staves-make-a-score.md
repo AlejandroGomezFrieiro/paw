@@ -4,7 +4,7 @@ title: 'Notation: an instrument table and a list of staves make a score'
 status: In Progress
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T22:10:00Z'
+updated_date: '2026-12-31T00:40:00Z'
 labels:
   - agent:builder
   - extensions
@@ -51,4 +51,8 @@ Bundle 4 of the design of professional notation. ADR 0290. Names in English, Ita
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
 
 Today an export puts parts with Italian names last. notation/gm.lua (names to MIDI programs) can move into the instrument table. The hands of the harp are in TASK-1069 now.
+
+Review 1: HOLD. No music is lost. A :w reads each name again by its neighbours and can change the instrument of a line that nobody touched, a singing bass becomes a double bass, and staff.condense says that it worked when it did not. Sent back.
+
+Repairs done after review 1; second review. A # before a line keeps a part out of the score; hidden staves stay in TASK-1062.
 <!-- SECTION:NOTES:END -->
