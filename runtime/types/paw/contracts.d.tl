@@ -1987,6 +1987,7 @@ local record contracts
     paths: PathCompleter
     label: string
     range: boolean
+    whole: boolean
     ext: string
     adjust: {AdjustParam}
     args: string

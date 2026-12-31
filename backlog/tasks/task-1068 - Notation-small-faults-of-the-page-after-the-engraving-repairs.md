@@ -4,7 +4,7 @@ title: 'Notation: small faults of the page after the engraving repairs'
 status: To Do
 assignee: []
 created_date: '2026-12-30T16:40:00Z'
-updated_date: '2026-12-30T23:40:00Z'
+updated_date: '2026-12-31T02:10:00Z'
 labels:
   - bug
   - extensions
@@ -28,6 +28,7 @@ From the reviews of TASK-1048 (2026-12-30). 1: with 40 staves on A4 the page is 
 - [ ] #3 With I=8 before a quintuplet or a septuplet, the later music moves by 2 beats
 - [ ] #4 A change of clef stands before the barline, and a clef change at the start of a line shows a small one at the end of the line before
 - [ ] #5 An arpeggio over both staves of a piano is one sign, and it reads and writes as one in MusicXML
+- [ ] #6 A score of a project with no title does not print the name of the open clip as its title
 <!-- AC:END -->
 
 ## Definition of Done

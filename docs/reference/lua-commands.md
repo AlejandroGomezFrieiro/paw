@@ -99,6 +99,8 @@ A range before the name of a command gives the command a part of the project, as
 | `:t2,t4name`, `t*`, `t/Drums/` | adds `parts = { ids }` | `range = true`. Other commands run once on each part, with the cursor on it |
 | `:g/pattern/name` | `{ items = <the matches> }` | all |
 
+When a view gives an address of its own to a range, such as `:s1,s2` in a score, the command runs once on each clip that the address names. A command with `whole = true` beside `range = true` runs one time, with every clip in `ctx.range.clips`.
+
 `:` in visual mode starts the prompt with `'<,'>`, and while the command runs, `paw.selection.get()` gives the selection and `paw.selection.extent()` the region that it spans, so a command that works on the selection takes the range without more code. `paw.commands.range(line)` separates the range from the rest of a line.
 
 ```lua

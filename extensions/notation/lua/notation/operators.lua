@@ -848,6 +848,7 @@ function P.delete_region(region, register)
     if why and not was then paw.notify("the empty bars stay: " .. why, "warn") end
     return
   end
+  if clip.id < 0 then return paw.notify("this staff has no music yet: it is as long as the score", "warn") end
   api.clip_set(clip.id, "length", length)
   view.cache = nil
   local measures = view:layout().measures

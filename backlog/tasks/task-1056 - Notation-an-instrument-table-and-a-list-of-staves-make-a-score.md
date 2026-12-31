@@ -1,10 +1,10 @@
 ---
 id: TASK-1056
 title: 'Notation: an instrument table and a list of staves make a score'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-31T00:40:00Z'
+updated_date: '2026-12-31T03:04:00Z'
 labels:
   - agent:builder
   - extensions
@@ -55,4 +55,6 @@ Today an export puts parts with Italian names last. notation/gm.lua (names to MI
 Review 1: HOLD. No music is lost. A :w reads each name again by its neighbours and can change the instrument of a line that nobody touched, a singing bass becomes a double bass, and staff.condense says that it worked when it did not. Sent back.
 
 Repairs done after review 1; second review. A # before a line keeps a part out of the score; hidden staves stay in TASK-1062.
+
+On main in merge a0f07ca26bf867 (2026-12-31), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

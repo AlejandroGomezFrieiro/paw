@@ -97,7 +97,7 @@ end
 local record Item
   sign: Sign
   shown: Shown
-  --- Whether a sign over a chord goes under it.
+  --- Whether what stands over a staff goes under it: of the lower voice.
   below: boolean
   ghost: boolean
   x: number
@@ -409,7 +409,7 @@ end
 function M.line(out: Ink, st: Style, item: Item)
   local page, colour, s = item.sign.page, colour_of(st, item), st.sp
   local x, x1 = item.x, item.x1
-  local above = page.side ~= "below"
+  local above = not item.below and page.side ~= "below"
   local y = 0.0
   local pen = max(1, st.hairpin)
   if page.glyph then

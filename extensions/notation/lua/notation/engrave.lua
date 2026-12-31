@@ -1752,7 +1752,7 @@ end
 
 -- Marks the engraver places ------------------------------------------------------------------
 
-local function dynamics_side(item) return item.system.lyrics[item.staff] and "above" or "below" end
+local function dynamics_side(item) return (item.over or item.system.lyrics[item.staff]) and "above" or "below" end
 
 skyline.kind("number", {
   side = "above",
@@ -1911,7 +1911,7 @@ skyline.kind("chord", {
 
 skyline.kind("technique", {
   order = 45,
-  side = "above",
+  side = function(item) return item.below and "below" or "above" end,
   pad = 0.5,
   ink = function(out, st, item)
     local size = text_size(st, "technique_size")
@@ -2038,7 +2038,7 @@ skyline.kind("sign", {
 })
 skyline.kind("line", {
   order = 18,
-  side = function(item) return item.sign.page.side or "above" end,
+  side = function(item) return item.below and "below" or item.sign.page.side or "above" end,
   row = function(item) return item.sign.family end,
   pad = 0.5,
   ink = sign_page.line,
@@ -2183,6 +2183,7 @@ local function spanners(layout)
       at = hp.at,
       to = to,
       staff = hp.staff,
+      over = hp.over,
       niente = hp.niente,
       ghost = hp.ghost,
       id = hp.id,
@@ -2524,6 +2525,7 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
         sign = mk.sign,
         shown = mk.shown,
         staff = mk.staff,
+        below = mk.below,
         ghost = mk.ghost,
         id = mk.id,
       })
@@ -2538,9 +2540,10 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
       for _, dyn in ipairs(dynamics) do
         local dl, dr = dynamic_reach(st, dyn)
         dl, dr = dyn.x - dl, dyn.x + dr
-        if abs(dyn.at - hp.at) < EPS then x = max(x, dr + 0.4 * s) end
+        local one_row = dyn.over == hp.over
+        if one_row and abs(dyn.at - hp.at) < EPS then x = max(x, dr + 0.4 * s) end
         local meets = dyn.staff == (hp.staff or 1) and dyn.at > hp.at + EPS and dl < x1 + 0.4 * s
-        if meets or abs(dyn.at - hp.to) < EPS then x1 = min(x1, dl - 0.4 * s) end
+        if one_row and (meets or abs(dyn.at - hp.to) < EPS) then x1 = min(x1, dl - 0.4 * s) end
       end
       if x and x1 then
         add({
@@ -2550,6 +2553,7 @@ local function place_marks(st, layout, sys, left, slurs, hairpins)
           x = x,
           x1 = x1,
           staff = hp.staff,
+          over = hp.over,
           niente = hp.niente,
           ghost = hp.ghost,
           id = hp.id,

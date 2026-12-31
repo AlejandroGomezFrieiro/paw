@@ -51,6 +51,8 @@ local record Staff
   low: integer
   --- Rows of text above the highest of them: bar numbers, marks, a name.
   text: integer
+  --- Whether its name is over it.
+  named: boolean
   --- Lines of lyrics.
   words: integer
   --- Whether dynamics or hairpins go under it.
@@ -181,13 +183,27 @@ function M.staff_of(mk: Mark, count: integer, only: integer): integer
   return staff <= count and staff or nil
 end
 
+--- Whether a mark is on a row of its family: a line, and what stands on the other
+--- side of the staff than usual.
+local function has_lane(mk: Mark): boolean
+  return mk.kind == "line" or mk.over or mk.below
+end
+
 --- What each staff of a system needs.
 function M.needs(o: Span): {Staff}
   local layout, step = o.layout, o.step
   local out: {Staff} = {}
   for s = 1, #layout.staves do
     out[s] = {
-      high = 0, low = 0, text = s == 1 and 1 or 0, words = 0, dynamics = false, over = {}, under = {}, stems = 0
+      high = 0,
+      low = 0,
+      text = s == 1 and 1 or 0,
+      words = 0,
+      dynamics = false,
+      over = {},
+      under = {},
+      stems = 0,
+      named = false,
     }
   end
   local function staff_of(mk: Mark): integer
@@ -197,10 +213,12 @@ function M.needs(o: Span): {Staff}
   local lines: {Mark} = {}
   for k = 1, o.to do
     for _, mk in ipairs(layout.measures[k].marks or {}) do
-      if k < o.from and (mk.kind == "cresc" or mk.kind == "dim") and mk.to > start then
+      if has_lane(mk) then
+        if k >= o.from or mk.to and mk.to > start then
+          lines[#lines + 1] = mk
+        end
+      elseif k < o.from and (mk.kind == "cresc" or mk.kind == "dim") and mk.to > start then
         out[staff_of(mk)].dynamics = true
-      elseif mk.kind == "line" and mk.to > start then
-        lines[#lines + 1] = mk
       end
     end
   end
@@ -237,23 +255,24 @@ function M.needs(o: Span): {Staff}
     end
     for _, mk in ipairs(m.marks or {}) do
       local on = staff_of(mk)
-      if mk.kind == "dyn" or mk.kind == "cresc" or mk.kind == "dim" then
+      local lane = has_lane(mk)
+      if not lane and (mk.kind == "dyn" or mk.kind == "cresc" or mk.kind == "dim") then
         out[on].dynamics = true
       elseif mk.kind == "chord" then
         out[1].text = 2
-      elseif mk.kind == "text" or mk.kind == "technique" then
+      elseif not lane and (mk.kind == "text" or mk.kind == "technique") then
         out[on].text = math.max(out[on].text, on == 1 and 2 or 1)
       end
     end
   end
   for s = 1, #out do
     if (layout.names and layout.names[s] and layout.names[s] ~= "") then
-      out[s].text = math.max(out[s].text, 1)
+      out[s].text, out[s].named = math.max(out[s].text, 1), true
     end
   end
   for _, label in ipairs(layout.labels or {}) do
     for s = label.first, math.min(label.last, #out) do
-      out[s].text = math.max(out[s].text, 1)
+      out[s].text, out[s].named = math.max(out[s].text, 1), true
     end
   end
   return out
@@ -262,13 +281,15 @@ end
 --- The bands of the staves of a system, one under the other: `lines` rows
 --- for the five lines, at least `margin` rows above and below them, and a
 --- row for each thing that a staff has. `grand` is a system of two staves,
---- where the words and the dynamics of the first are between them.
+--- where the words and the dynamics of the first are between them. With room,
+--- the name of the first staff is over the numbers of the bars and the words.
 function M.bands(needs: {Staff}, margin: integer, lines: integer, grand: boolean): {Band}
   local out: {Band} = {}
   local top = 0
   for s, staff in ipairs(needs) do
     local under_the_words = staff.words + (staff.dynamics and 1 or 0)
-    local above = math.max(margin, staff.high + #staff.over + staff.text)
+    local text = math.max(staff.text, s == 1 and staff.named and math.min(margin, 3) or 0)
+    local above = math.max(margin, staff.high + #staff.over + text)
     local under = math.max(margin, staff.low + under_the_words + #staff.under)
     local words = under - under_the_words - #staff.under
     if not staff.dynamics and not grand and margin >= 2 and words > staff.low then

@@ -168,6 +168,16 @@ local function put_mark(sc, beat, kind, fields, same)
 end
 W.put_mark = put_mark
 
+--- Take the mark of a kind at a beat of the clip away. Without one, nothing
+--- is written, and a staff with no clip gets none.
+local function take_mark(beat, kind)
+  view:write(function(sc)
+    local before = #(sc.marks or {})
+    put_mark(sc, beat, kind, false)
+    return #sc.marks < before
+  end)
+end
+
 --- The measure of the score at a beat of the clip, made if need be.
 local function measure(sc, beat)
   local mi = view.where(sc, beat + EPS)
@@ -231,7 +241,7 @@ function W.dynamic(ctx)
   local text = words(ctx)
   local a, b, ranged = span(ctx)
   if text == "off" then
-    view:write(function(sc) put_mark(sc, a, "dynamic", false) end)
+    take_mark(a, "dynamic")
     return paw.notify("no dynamic here")
   end
   local d, why = W.parse_dynamic(text)
@@ -335,7 +345,7 @@ function W.tempo(ctx)
   local left
   local function say(message) paw.notify(message .. (left and "; " .. left or "")) end
   if text == "off" then
-    view:write(function(sc) put_mark(sc, a, "tempo", false) end)
+    take_mark(a, "tempo")
     left = view.tempo_left or tempo.yield(start + a, clip.id)
     return say("no tempo mark here: " .. bpm_text(start + a) .. " beats a minute")
   end
@@ -756,7 +766,7 @@ function W.trim()
     clips = {}
     for _, u in ipairs(F.layout.units) do
       for _, id in ipairs(u.clips) do
-        clips[#clips + 1] = paw.clip(id)
+        if id > 0 then clips[#clips + 1] = paw.clip(id) end
       end
     end
   end
@@ -770,7 +780,7 @@ function W.trim()
   local before = #F.layout.measures
   for _, clip in ipairs(clips) do
     local c = clip:get()
-    if c.start < finish - EPS and c.start + c.length > finish + EPS then
+    if c.id > 0 and c.start < finish - EPS and c.start + c.length > finish + EPS then
       paw.api.clip_set(c.id, "length", finish - c.start)
     end
   end
@@ -835,7 +845,7 @@ function W.chord(ctx)
   local text = words(ctx)
   local a = span(ctx)
   if text == "off" or text == "" then
-    view:write(function(sc) put_mark(sc, a, "chord", false) end)
+    take_mark(a, "chord")
     return paw.notify("no chord symbol here")
   end
   if not W.is_chord(text) then return paw.notify("a chord symbol: C, Cmaj7, F#m7b5, G/B, N.C.", "warn") end
@@ -971,7 +981,11 @@ function W.technique(ctx)
     text = signs.words(shown)
     fields = { value = sign.text, set = signs.setting(shown) }
   end
-  view:write(function(sc) put_mark(sc, a, "technique", fields) end)
+  if not fields then
+    take_mark(a, "technique")
+  else
+    view:write(function(sc) put_mark(sc, a, "technique", fields) end)
+  end
   marks.tell({ kind = "technique", text = text, from = a, to = ranged and b or nil, clip = view:clip() })
   paw.notify(text ~= "" and text ~= "off" and text or "no technique here")
 end

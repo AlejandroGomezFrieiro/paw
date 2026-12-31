@@ -975,7 +975,7 @@ end
 for _, case in ipairs({
   { "beside a tenor is a singer", { "Tenore", "Basso" }, "", "53 53" },
   { "with words is a singer", { "Violini", "Basso" }, "<lyric><text>la</text></lyric>", "41 53" },
-  { "beside violins is a string bass", { "Violini", "Basso" }, "", "41 33" },
+  { "beside violins is a string bass", { "Violini", "Basso" }, "", "41 44" },
 }) do
   test("musicxml: a part named Basso " .. case[1] .. " in the file of the score", function()
     local text = score_xml(case[2], {

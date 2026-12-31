@@ -27,6 +27,7 @@ every view, and the extension adds the score workspace to the domain
 | --- | --- | --- |
 | `<Space>nn` | `notation` | the clip under the cursor as notation |
 | `<Space>ns` | `score` | every part with MIDI as a score, a staff each |
+| `<Space>nl` | `score.staves` | the staves of the score as a list of names, to make or change the score |
 | `<Space>nc` | `score.check` | the pages of the score as they will be exported |
 | `<Space>ne` | `notation.export` | the clip as MusicXML, in a file with its name |
 | `<Space>nE` | `notation.export pdf` | the clip as an engraved PDF, in a file with its name |
@@ -371,7 +372,7 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `zs` | start a system at the cursor's bar; again, let the bar go where it fits |
 | `zj` | keep the cursor's bar on the system before; again, let it go where it fits |
 | `:notation.bars-per-system 4` | that many bars on every system; without a number, as they fit |
-| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force) and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part |
+| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force) and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part. In a score it also describes the staff |
 | `\n` | back to the window before |
 | `:q` `ZZ` `Ctrl-w c` | close the view |
 | `Esc` | stay: drop a count, an operator or a selection; with nothing to drop, stop a recording and keep the take |
@@ -1176,7 +1177,7 @@ the clip of that part (see [MIDI is the truth](#midi-is-the-truth)).
 | | |
 | --- | --- |
 | `:score` | the score of the parts the window is narrowed to (`:narrow`, `znag`; it follows the scope), else of every part |
-| `:score all`, `:staff.score`, `\Ps` | every part with MIDI |
+| `:score all`, `:staff.score`, `\Ps` | every part with MIDI or with an instrument |
 | `:score Strings` | a group's parts (by its name, or some of it) |
 | `:score selection`, `:'<,'>score` | the parts of the arrange view's selection |
 | `:notation.parts`, `zS` | the parts with MIDI over the open clip's stretch |
@@ -1188,6 +1189,13 @@ MIDI clip of its part on the timeline of the song (with `zS`, the clips
 over the stretch of the clip). Clips pasted one after another read as one
 line. A bar that no clip plays is a bar of rest. Where clips overlap, the
 staff shows the clip that starts later.
+
+A part with an instrument has a staff before it has music. The staff is as
+long as the score, or as long as the option `score_bars` says (32 bars)
+when no part has music. The first note, mark or paste on such a staff makes
+its clip, in the same undo step. A part has an instrument when
+[the list of the staves](#the-list-of-the-staves) or a MusicXML file made
+it, or when its name is the name of one instrument, as `Viola`.
 
 The open clip is the clip under the cursor. A move past its end (`l`, `w`,
 `W`) continues into the next clip, which becomes the clip that you edit. A
@@ -1261,6 +1269,11 @@ cursor, a click and the motions follow the written staff. The layout of
 the part (`zs` and `zj` there, `:staff.break`, `:staff.join`) stays with the
 part.
 
+A double bass, a contrabassoon and each other part that sounds an octave
+below its bass clef has an 8 under that clef in the score, also after a
+change to the treble clef. When it shares a staff with another part, the
+staff has the plain clef, and the notes of the part stand where they sound.
+
 A condensed staff (`:staff.condense`) is two players. Voice 1 is the clip of
 the first player, and voice 2 is the clip of the second player. `]v` `[v`,
 and `v` in insert mode, go from one to the other.
@@ -1269,6 +1282,106 @@ An edit in bars written `a2` applies to both players. `:score.split` writes
 the two players apart there, as two voices, so that an edit is for one
 player. It works on the bar of the cursor, a range or a selection, and
 running it again joins the players.
+
+## The list of the staves
+
+<!-- tags: notation-staves score-staves instruments -->
+
+The buffer `paw://score/staves` has the staves of the score as text, one on
+each line and from the top of the score to the bottom. It is a
+[list edited as text](../../../docs/reference/lists-edited-as-text.md), so
+all the keys of the text work.
+
+| Keys or command | Effect |
+| --- | --- |
+| `:score.staves`, `<Space>nl`, `\Pl` | opens the list, and in an empty project a list with no line |
+| `:score.staves <name>` | opens the list with the lines of a template after those that are there; some of the name is enough |
+| `:score.staves.save <name>` | keeps the list as a template of yours, and with the word `project` as a template of the project; `:score.staves.save!` replaces one of that name |
+| `:w` | makes the score from the lines, as one undo step |
+| `Enter` | opens the score on the staff of the line |
+| `Tab`, `Ctrl-n`, `Shift-Tab`, `Ctrl-p` | in insert mode, the next and the previous name that fits: first those in the language of the list |
+| `==`, `gg=G`, `=` on a selection | puts the lines in the order of a score |
+| `K` | says how the staff of the line is written, and its range |
+| `u`, `Ctrl-r` | undoes and redoes the text, and then the project, so `u` after `:w` takes back what `:w` did |
+
+The text beside a line says how paw reads it, for example `Horn, treble
+clef, in F`.
+
+| Line | Staff |
+| --- | --- |
+| `Viola` | an instrument by its name |
+| `2 Flauti`, `Violini I`, `Flute 2`, `1st Violin` | the same with the number of the player or of the players, which stays in the name |
+| `Horn in F`, `Clarinetto in La`, `Klarinette in B` | an instrument in a key. `B` alone is the B flat of German scores, and `H` is B natural |
+| `Isolde (soprano)`, `Anna (Clarinet in A)` | a name of your own, and its instrument in parentheses |
+| `Lead (bass clef)` | a name of your own with a clef alone: `treble clef`, `treble clef 8`, `alto clef`, `tenor clef`, `bass clef`, `bass clef 8` or `grand staff` |
+| `Flute 1 + 2`, `Flute + Piccolo` | two parts that share a staff |
+| `# Tuba` | a part that the score does not show |
+
+The names are in English, Italian, German, French and Spanish, as one
+instrument, as more than one or as the short name of a score: `Viola`,
+`Bratschen`, `Vle.`. Capitals, accents and points make no difference.
+
+Some names mean more than one instrument. `Altos` is a voice in English and
+the violas in French, and `Bass` can be a singer, a double bass or a bass
+guitar. For a new line and a changed line, the first of these rules that fits
+gives the instrument:
+
+| The name | Its instrument |
+| --- | --- |
+| in parentheses after a name of your own, `Filippo (basso)` | the voice |
+| beside a line of voices or strings | the one of that family |
+| in a list with a guitar or drums | the bass guitar |
+| in a list of only voices and keyboards | the voice |
+| in a list in another language, `Alto` beside `Flûte` | the string, if that language calls the string so |
+| any other | the one that is most usual in a score, such as the double bass for `Bass` |
+
+The text beside the line then has the other instruments that the name can
+mean, for example `Bass voice, bass clef (or Bass guitar, Double bass)`.
+Type one of those names to choose it. After `:w` the part keeps its
+instrument when the lines beside it change, and also when you give it another
+name that can mean the same instrument.
+
+Each staff has a short name for the systems after the first, such as `Vl.`.
+If two staves would have the same one, paw adds the number of the player, the
+key or more letters: `Cor. 1` and `Cor. 2`, `Cl. in A` and `Cl. in Bb`,
+`Marth.` and `Marta`. A short name from `:staff.name` stays as you typed it,
+and the other staves take another one.
+
+What `:w` does with a change of the lines:
+
+| Change | Effect |
+| --- | --- |
+| a new line | adds a part with no clip. Its staff is where the line is |
+| a line moved | moves the staff. The order of the parts in the arrange view stays |
+| a line changed | renames the part and gives it the clef and the transposition of the new name. The notes and the sound stay |
+| a line copied | adds an empty part with the next number that is free, and the message says so |
+| a line deleted | deletes the part. If the part has clips, or devices that you added or changed, a float names them first, and only `y` deletes the part |
+| a line that paw cannot read | nothing changes for any line. The message gives the line and the nearest names, and the cursor goes to it |
+
+A new part gets a sound. If you have a
+[part template](../../../docs/reference/templates.md) with the name of the
+instrument, in any of the languages, the part takes the devices of that
+template. So a template `Viola` with a sampler plays each new viola. If
+not, a drum kit takes the device `drums`, and each other instrument takes
+the device `synth`. The message says which sounds the new parts have.
+
+The lists of paw are `Big band`, `Lead sheet`, `Piano`, `SATB with piano`,
+`Small orchestra` and `String quartet`. A list of your own is a text file
+in `~/.local/share/paw/templates/notation.staves/`, for example
+`Trio.staves`, with a line for each staff. A line that starts with `#` is a
+comment there, so a saved list leaves out the parts that the score does not
+show.
+
+From Lua, `require("notation.instruments")` is the table of the
+instruments. `add({ id, family, en, it, clefs, range, program })` adds one,
+with the names of a language as `"Lute/Lutes/Lt."`. For a transposing
+instrument, `written = "Bb octave"` is what `:staff.transpose` takes. When a
+name gives another key, paw takes the smallest interval that is not more than
+a fifth from that one. `keys = { C = "C octave" }` gives the interval of a key
+where that is wrong. `read(name)` gives the
+`row` of a name, its `key` and its `language`.
+
+## Lua of the score
 
 From Lua, `require("notation.staves")` has `show(parts, label)`,
 `split(frame, region)` (a region of the score as each clip has it),
@@ -1287,7 +1400,7 @@ open), and the motions `staff`, `unit`, `sibling` and `edge`.
 | `:import song.mxl` | the parts of the score on new parts below the cursor's, the first bar at the cursor; `tempo=yes` brings the tempo marks and time signatures too |
 | `:notation.import song.xml` | the same as `:import` |
 | `:notation.export song.musicxml` | the clip's score as MusicXML; `.mxl` zipped, `.ly` LilyPond |
-| `:notation.export score.mxl all` | every part's first MIDI clip with notes, each a part of one score |
+| `:export song.musicxml`, `:notation.export score.mxl all` | the score: every part with all its clips, in the order of the score |
 
 paw reads `.musicxml`, `.xml` and `.mxl` (compressed) files, as MuseScore,
 Dorico, Sibelius and Finale write them, partwise or timewise
@@ -1375,8 +1488,7 @@ need) returns as the transcription writes it.
 MusicXML also carries the decisions of the page (accidentals, stems,
 beams). Every part has the barlines, repeats and endings of the score, and
 its channel and MIDI program. The program is the one in the clip of the
-part, or the General MIDI program that fits the name of the part
-(`Violini I` is 41). A line goes after a syllable that a tie or more
+part, or the General MIDI program of its instrument (`Violini I` is 41). A line goes after a syllable that a tie or more
 notes hold, by the same signs as on [the page](#the-engraved-page). A part named `Basso` or `Bass` is a voice when it has
 words or stands beside a soprano, an alto, a tenor or a baritone, and
 an acoustic bass otherwise. A drum part goes out on channel 10 as unpitched notes
@@ -1387,7 +1499,9 @@ voices, `\partial`, `\tuplet`, grace notes, `\key`, `\clef`, `\time` and
 barlines. It also has `\repeat` endings as volta brackets, `\mark`,
 `\tempo`, dynamics and hairpins, and slurs, and it has text and chord symbols
 as markup, the signs of a chord, octave lines and pedals, and `\noBeam`
-for a beam broken by hand. The lyrics are under their voice (`--`, `__`).
+for a beam broken by hand. The lyrics are under their voice (`--`, `__`). A
+staff has its long and its short name, and a `StaffGroup` or a `ChoirStaff`
+holds a family.
 
 `:notation.export lead.ly part` writes every MIDI clip of the part on one
 timeline, as the views draw them. Without a path, the file has the name of
@@ -1409,7 +1523,9 @@ music font and the text are outlines, so the files need no fonts.
 
 A song of several instruments is a score, and each instrument has a part
 to play from. Every part with MIDI is an instrument, made of every MIDI
-clip of the part on the timeline of the song (see [The score](#scores)).
+clip of the part on the timeline of the song (see [The score](#scores)),
+and so is a part that [the list of the staves](#the-list-of-the-staves)
+made.
 Nothing is copied. The score and the parts come from the MIDI of the clips
 each time it changes, with the data that notation keeps on the notes, so a
 part is always current.
@@ -1421,7 +1537,8 @@ part is always current.
 | | |
 | --- | --- |
 | `:staff.score`, `\Ps` | the full score in the notation view, to edit ([The score](#scores)) |
-| `:staff.condense`, `\Pc` | two players of an instrument on one staff, or each on their own |
+| `:staff.condense`, `\Pc` | two players of each woodwind and brass instrument on one staff, or each on their own |
+| `:s1,s2 staff.condense` | the first two staves on one staff, or on their own again, and no other pair; `on` and `off` say which |
 | `:part`, `\Pp` | the printed part of the open clip's part, to edit as it is written; `:part Flute 1` an instrument's (by name, its start, or its place in the score) |
 | `:staff.next` `:staff.prev`, `\Pn` `\PN` | the next, previous part, in score order |
 | `:part off`, `\Po` | the clip alone again |
@@ -1443,18 +1560,26 @@ In the full score, the instruments are in the order of an orchestra:
 woodwinds, brass, percussion, harp and keyboards, voices, strings. Within
 a family, they are in the order that an orchestra uses (piccolo, flutes,
 oboes, clarinets, bassoons, and horns before trumpets). The family comes
-from the name of the group of the part (a group "Strings" or "Flutes",
-see `paw.groups`), else from the name of the part. A part whose name
-tells no family comes after, in the order of the parts.
+from the instrument that the list of the staves gave the part. Without one,
+it comes from the name of the group of the part (a group "Strings" or
+"Flutes", see `paw.groups`), else from the name of the part. A part whose
+name tells no family comes after, in the order of the parts.
+
+The list of the staves can give the score another order, which the project keeps
+(`meta.notation.order`). A score that you open from a MusicXML file keeps
+the order of the file.
 
 A line at the left joins all the staves of a system. A family of two or more
-instruments has a bracket. The barlines of a family go through its staves and
-stop at the next family. An instrument of two staves has a brace.
+instruments has a bracket, and keyboards have none. The barlines of a family
+go through its staves and stop at the next family. Between singers, the
+barlines stop at each staff, because the words are there. An instrument of
+two staves has a brace.
 
 The names are at the left of the staves, in full on the first system and short after
 (`Fl. 1`, `Cl.`, `Vc.`). The score shows tempo marks once, and rehearsal
 marks once, from the part that has them. The full score is at concert
-pitch.
+pitch. A double bass has an 8 below its bass clef there, so its notes stand
+at the same places as in its part. The part has the bass clef alone.
 
 Barlines, repeats, endings and key changes belong to the whole score. When
 you write one on any staff, paw writes it in every MIDI clip of the song that
@@ -1462,13 +1587,14 @@ holds the bar, also in the clips that the view does not show. It replaces the
 one that was there, and `off` takes it away from all of them. A clef change
 is only for its own staff.
 
-With `:staff.condense`, two players of one instrument share a staff,
-`Flute 1.2`. They are two parts with one name and different numbers
-(`Flute 1` and `Flute 2`), on the same clef in every bar. In a bar where only
+With `:staff.condense`, two players of one woodwind or brass instrument
+share a staff, `Flute 1.2`. They are two parts with one name and different
+numbers (`Flute 1` and `Flute 2`), on the same clef in every bar. Before
+the command, `s1,s2` names two staves of any instrument. In a bar where only
 one of them has a clip, the clef of that player counts.
 
-Where they play the same notes, the staff has the notes once, with `a2` over
-them. Where one
+Where they play the same notes with the same signs, the staff has the notes
+once, with `a2` over them. Where one
 player rests, the staff has the notes of the other, with `1.` or `2.`.
 Where they play different notes, the staff has both as two voices, with the
 stems of the first up and of the second down. The label shows where it
@@ -1480,7 +1606,8 @@ left of the page:
 - Transposed: a clarinet in B flat reads a major second above how it
   sounds, in the key two sharps up. `:staff.transpose Bb` sets this, and the
   part keeps it in `meta.notation.transpose`. Without it, paw takes a
-  part named "Clarinet in Bb" (or `in A`, `in F`, `in Eb`) at its word.
+  part named "Clarinet in Bb" (or `in A`, `in F`, `in Eb`) at its word,
+  and an instrument with a usual key, as an alto sax, at that key.
   The key names an instrument that sounds that far below C: `Bb` a clarinet
   or trumpet, `A` a clarinet in A, `F` a horn, `Eb` an alto sax. `up` is
   for an instrument that sounds above (`Eb up`, an E flat clarinet, and
@@ -1640,7 +1767,8 @@ is drawn on each staff: notes and rests with their start, value (`base`,
 
 The following items are not done yet, starting with the score and the parts:
 
-- a score written transposed (the score is at concert pitch)
+- a score written transposed (the score is at concert pitch, so a piccolo
+  or a celesta stands an octave above the notes of its part)
 - in a transposed part, a key or clef from a popover as written (it is the
   sounding key or clef), and `:s` by written pitches (it uses sounding
   pitches)
@@ -1655,7 +1783,7 @@ The following items are not done yet, starting with the score and the parts:
   the other on a condensed staff
 - every part as one book of pages
 - multi-measure rests and cues in MusicXML (readers make their own)
-- the score and parts in LilyPond
+- the printed parts in LilyPond
 - tablature in the view of several parts, and as its own staff in
   MusicXML (the string and fret are on each note)
 - D.C., D.S., segno and coda

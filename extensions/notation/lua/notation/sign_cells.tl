@@ -46,6 +46,10 @@ local record Mark
   to: number
   sign: Sign
   shown: Shown
+  --- Of two players on one staff: a loudness of the first that goes over it, and
+  --- a line or a technique of the second that goes under it.
+  over: boolean
+  below: boolean
 end
 
 local record Look
@@ -268,8 +272,9 @@ function M.slope(canvas: Canvas, shown: Shown, x0: integer, y0: integer, x1: int
 end
 
 --- The row that the lines of a family share: its side of the staff and its name.
-function M.lane(sign: Sign): string
-  return (sign.page.side or "above") .. " " .. sign.family
+function M.lane(mk: Mark): string
+  local side = mk.over and "above" or mk.below and "below" or mk.sign.page.side or "above"
+  return side .. " " .. (mk.over and "dynamics" or mk.sign.family)
 end
 
 --- The lanes that the lines of a system need over and under each staff, the
@@ -281,10 +286,10 @@ function M.lanes(marks: {Mark}, staff_of: (function(Mark): integer)): {integer: 
   local known: {string: boolean} = {}
   for _, mk in ipairs(marks) do
     local staff = staff_of(mk)
-    local lane = M.lane(mk.sign)
+    local lane = M.lane(mk)
     if staff and not known[staff .. lane] then
       known[staff .. lane] = true
-      local side = mk.sign.page.side == "below" and under or over
+      local side = lane:sub(1, 5) == "below" and under or over
       side[staff] = side[staff] or {}
       table.insert(side[staff], lane)
     end

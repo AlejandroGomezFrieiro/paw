@@ -770,3 +770,114 @@ test("signs: a note has one written place where the octave lines of a file overl
   end
   eq(places, { -7, -7, 7, 7 }, "the later line ends the earlier one")
 end)
+
+--- A score of an empty staff for each name, typed in the list of the staves.
+local function score_of(...)
+  T.start()
+  local view = T.extension("notation")
+  keys(":score.staves<CR>i" .. table.concat({ ... }, "<CR>") .. "<Esc>:w<CR>gg<CR>")
+  return view
+end
+
+test(
+  "signs: a sign on a rest of a staff with no clip makes the clip, and a key that writes nothing makes none",
+  function()
+    local view = score_of("Viola")
+    local part = paw.parts()[1]
+    type_keys({
+      "\\aup<CR>",
+      "\\Lgliss<CR>",
+      ":notation.dyn off<CR>",
+      ":notation.tech off<CR>",
+      ":notation.chord off<CR>",
+      ":notation.repeat off<CR>",
+      "x",
+    })
+    eq({ #part:clips(), view:clip().id < 0 }, { 0, true }, "nothing is written")
+    for typed, written in pairs({
+      ["\\afermata<CR>"] = "rest 0 fermata - - 0",
+      ["\\dmf<CR>"] = "rest 0 mf - - 0",
+      ["\\ppizz<CR>"] = "rest 0 pizz. - - 0",
+      ["\\L8va<CR>"] = "0..4 ottava - - 0",
+    }) do
+      type_keys({ typed })
+      local clip = part:clips()[1]
+      eq({ view:clip().id, kept(view.score_of(clip:get())) }, { clip.id, written }, "the clip after " .. typed)
+      keys("u")
+      eq({ #part:clips(), view:clip().id < 0 }, { 0, true }, "one u after " .. typed)
+    end
+  end
+)
+
+test("signs: two players on one staff have equal signs one time, and the second has its own below", function()
+  local view = score_of("Flauto 1", "Flauto 2")
+  local notes = { { 79, 76, 77, 79, 72 }, { 64, 65, 67, 65, 72 } }
+  for i, part in ipairs(paw.parts()) do
+    local clip = part:add_clip({ start = 0, length = 8, notes = line(unpack(notes[i])) })
+    paw.flush()
+    view:edit(clip)
+    view:set(nil, 0)
+    type_keys({
+      "vlg(<Esc>0",
+      "\\dmf<CR>",
+      "\\afermata<CR>",
+      "\\ppizz<CR>",
+      "lll\\d" .. (i == 1 and "f" or "p") .. "<CR>",
+    })
+    if i == 2 then type_keys({ "\\L8va count=1<CR>", "\\parco<CR>", ":2<CR>\\atenuto<CR>" }) end
+  end
+  type_keys({ ":score<CR>", ":s1,s2 staff.condense<CR>" })
+  keys(":only<CR>")
+  eq(
+    require("notation.parts").score_layout().units[1].condensed[2],
+    "div.",
+    "one note, with a sign of the second player alone"
+  )
+  local drawn, space = drawing(view)
+  local counts = {}
+  for _, name in ipairs({ "dyn", "fermata", "technique", "line" }) do
+    counts[name] = #drawn[name]
+    table.sort(drawn[name], function(a, b) return a[2] < b[2] end)
+  end
+  eq(counts, { dyn = 3, fermata = 2, technique = 2, line = 1 }, "mf and pizz. of both are written one time")
+  local top, bottom = 0, 4 * space
+  local function side(box) return box[4] < top and "above" or box[2] > bottom and "below" or "inside" end
+  eq({ side(drawn.fermata[1]), side(drawn.fermata[2]) }, { "above", "below" }, "the fermata of each player")
+  eq({ side(drawn.technique[1]), side(drawn.technique[2]) }, { "above", "below" }, "pizz. of both, arco of the second")
+  eq({ side(drawn.dyn[1]), side(drawn.dyn[2]), side(drawn.dyn[3]) }, { "above", "below", "below" }, "f, mf and p")
+  eq(side(drawn.line[1]), "below", "8va of the second")
+  local sides = {}
+  for i, slur in ipairs(drawn.slurs) do
+    sides[i] = slur.d
+  end
+  table.sort(sides)
+  eq(sides, { -1, 1 }, "the slur of each")
+  local at, screen = rows_of("Flauto 1.2", "pizz.", " f", "┌", "mf", "8va", "arco")
+  local down = {}
+  for i = 2, #at do
+    down[#down + 1] = at[i] > at[i - 1]
+  end
+  eq(down, { true, true, true, true, true, true }, "from the top to the bottom in cells\n" .. screen)
+end)
+
+test("signs: an octave line of a double bass is written an octave lower, and sounds as typed", function()
+  local view = score_of("Contrabbassi")
+  keys("icdef<Esc>gg0")
+  --- Each note as it sounds, and its place from the lowest line.
+  local function heads()
+    local list = view:layout().measures[1].staves[1]
+    local out = {}
+    for i, note in ipairs(paw.parts()[1]:clips()[1]:notes()) do
+      out[i] = note.pitch .. " " .. list[i].notes[1].pos
+    end
+    return table.concat(out, ", ")
+  end
+  eq(heads(), "36 -4, 38 -3, 40 -2, 41 -1", "under the 8 of the clef")
+  type_keys({ "\\L8va count=2<CR>" })
+  eq(heads(), "36 -11, 38 -10, 40 -2, 41 -1", "under the line too")
+  keys("0wb+")
+  eq(heads(), "37 -11, 38 -10, 40 -2, 41 -1", "the cursor is on the note that it changes")
+  keys(":only<CR>")
+  local at, screen = rows_of("Contrabbassi", " 1 ", "8va", "┌", " 8 ")
+  eq({ #at, at[1] < at[2], at[2] < at[3], at[3] < at[4], at[4] < at[5] }, { 5, true, true, true, true }, screen)
+end)

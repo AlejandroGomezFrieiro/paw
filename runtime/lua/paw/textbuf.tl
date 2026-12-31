@@ -25,6 +25,7 @@ local api = require("paw.api")
 local messages = require("paw.messages")
 local util = require("paw.util")
 local events = require("paw.events")
+local kernel_events = require("paw.events.kernel")
 local commands = require("paw.commands")
 local registry = require("paw.registry")
 local selection = require("paw.selection")
@@ -518,7 +519,7 @@ end
 --- `readonly` (the message for a change) cannot change. A kind with
 --- `scratch` (the message for `:w`) is never written, and `:q` closes it
 --- with its changes. A `direct` kind applies its plan at `:w` with no
---- float to confirm it. `gutter = false`
+--- float to confirm it, except a plan that deletes something. `gutter = false`
 --- removes the line numbers. paw does not read a `static` kind again when
 --- the project changes. `paint(canvas, x, y, text, kind, width, row, buf)`
 --- draws a line in place of the usual colors.
@@ -771,6 +772,18 @@ local function sync_all()
     end
   end
 end
+-- What was not written of another project is not for this one.
+events.on(
+  kernel_events.project_loaded,
+  function()
+    for _, buf in pairs(layout.buffers) do
+      local tb = buf as TextBuffer
+      if buf.type == "textbuf" and tb.state and tb.state.kind and not tb.state.kind.static then
+        M.reload(tb)
+      end
+    end
+  end
+)
 for _, family in ipairs({"part.*", "device.*", "project.*", "tempo.*"}) do
   events.on(events.pattern(family), sync_all)
 end
@@ -2355,7 +2368,7 @@ function M.write(buf: TextBuffer, force: boolean)
     M.reload(buf)
     return paw.notify(direct and err or "nothing to change: " .. buf.name .. " read again")
   end
-  if direct then
+  if direct and #losses == 0 then
     local ok, failed = M.apply(buf, steps)
     local said: {string} = {}
     for _, s in ipairs(shown) do
@@ -2410,12 +2423,13 @@ local sign_cache: {Text: SignCache} = setmetatable({}, {__mode = "k"} as metatab
 
 --- The signs of the rows of a text. They are made again only when the
 --- text changed (its `tick`), so a key that only moves the cursor reads no
---- line.
+--- line. An insert is one change until it ends, so while one is open they
+--- are made each time.
 local function signs(buf: TextBuffer): {Sign}
   local st = buf.state
   local tick = api.textbuf_state(st.text.buffer).tick
   local cached = sign_cache[st.text]
-  if cached and cached.tick == tick then
+  if cached and cached.tick == tick and not (ins and ins.buf == buf.id) then
     return cached.signs
   end
   local out: {Sign} = {}
@@ -2589,6 +2603,8 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
   local text, style: string, string
   if st.error then
     text, style = st.error, "Error"
+  elseif mode == "i" and ins and ins.win == win.id and ins.completion then
+    return draw_words(canvas, H - 1, ins.completion)
   elseif g and g.error then
     text, style = "line " .. s.row .. ": " .. g.error, "Error"
   elseif st.conflict then
@@ -2600,7 +2616,8 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
     local tab = st.kind.complete and "<Tab> completes" or "fields are two spaces apart"
     text, style = "<Esc> leaves insert mode · " .. tab, "Dim"
   elseif modified and not st.kind.scratch then
-    text, style = "`:w` shows what will change and applies it · `:e!` throws the changes away · `u` undoes", "Dim"
+    local writes = st.kind.direct and "`:w` applies the changes" or "`:w` shows what will change and applies it"
+    text, style = writes .. " · `:e!` throws the changes away · `u` undoes", "Dim"
   else
     text, style =
       st.kind.hint or "edit the lines and `:w` · `dd` deletes, `yyp` copies, `cw` renames, <C-a> adds 1", "Dim"

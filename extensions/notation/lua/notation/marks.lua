@@ -115,6 +115,9 @@ function M.put(_, mark)
   view:write(function(sc)
     if mark.kind == "repeat" then
       local mi, at = view.where(sc, mark.at)
+      local here, last = sc.measures[mi], at == 0 and sc.measures[mi - 1]
+      local there = here and here.repeat_start or last and last.barline == ":|"
+      if mark.value == false and not there then return false end
       D.ensure(sc, mi)
       if mark.value == "start" or (mark.value == false and at == 0) then
         sc.measures[mi].repeat_start = mark.value and true or nil

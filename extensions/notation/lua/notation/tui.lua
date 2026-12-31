@@ -474,7 +474,7 @@ function view:render(buf, ctx)
   local lines = dense and 5 or 9 -- rows from the top line to the bottom one
   -- A grand staff in a panel too low for both staves: the cursor's staff alone.
   local only
-  if #layout.staves == 2 and h - 1 < 2 * (lines + 2 * (dense and 2 or 1)) then
+  if not F.multi and #layout.staves == 2 and h - 1 < 2 * (lines + 2 * (dense and 2 or 1)) then
     only = F.base + self:cursor_staff()
     local full = layout
     local measures = {}
@@ -775,6 +775,11 @@ function view:render(buf, ctx)
         buf:text(x, y, ch, bar_style)
       end
     end
+    --- The name of a staff, cut where the number of the first bar is in its row.
+    local function put_name(s, name)
+      local room = band(s) == header and sys.measures[1].x - edge - 2 or w
+      buf:text(edge + 1, band(s), rows_of_staff.cut(name, room, cut_sign()), "Dim")
+    end
     -- Staff lines from the system's edge to its last barline; clef, key, time.
     for s, clef in ipairs(layout.staves) do
       local R = rows[s]
@@ -789,12 +794,12 @@ function view:render(buf, ctx)
         ink(buf, edge + 1, R.above(r[1]), r[2], staff_styles[s] or clef_style)
       end
       if clef == "treble8" or clef == "bass8" then buf:text(edge + 1, R.above(-4), "8", clef_style) end
-      if layout.names and layout.names[s] ~= "" then buf:text(edge + 1, band(s), layout.names[s], "Dim") end
+      if layout.names and layout.names[s] ~= "" then put_name(s, layout.names[s]) end
       -- A score's instrument names: in full on the first system, short after.
       -- Scrolled past its first staff, a name is on the next one in sight.
       for _, l in ipairs(layout.labels or {}) do
         if s >= l.first and s <= l.last and band(s) >= lowest and (s == l.first or band(s - 1) < lowest) then
-          buf:text(edge + 1, band(s), (sys.measures[1].m.index == 1 and l.full or l.short) or "", "Dim")
+          put_name(s, sys.measures[1].m.index == 1 and l.full or l.short or "")
         end
       end
       for i, pos in ipairs(key_positions(fifths, clef)) do
@@ -1205,7 +1210,12 @@ function view:render(buf, ctx)
       -- Under the first staff (between a grand staff's two). In a score,
       -- under the staff the mark is on.
       local function staff_of(mk) return F.multi and not only and util.clamp(mk.staff or 1, 1, staves) or 1 end
-      local function dyn_row_of(mk) return band(staff_of(mk)) + bands[staff_of(mk)].dynamics end
+      --- The row of a mark that shares it with others: the dynamics, the words, or its lane.
+      local function row_of(mk, usual)
+        local own = bands[staff_of(mk)]
+        return band(staff_of(mk)) + ((mk.over or mk.below) and own.lanes[sign_cells.lane(mk)] or own[usual])
+      end
+      local function dyn_row_of(mk) return row_of(mk, "dynamics") end
       -- The lines of a staff: octave lines, pedal, a long trill.
       for _, mk in ipairs(signs.lines(F.layout)) do
         local s = mk.at < m.start + m.length - EPS
@@ -1215,7 +1225,7 @@ function view:render(buf, ctx)
           local starts, ends = mk.at >= m.start - EPS, mk.to <= m.start + m.length + EPS
           local x0 = starts and xt(mk.at) or pi == 1 and mx or mx - 1
           local x1 = mk.to >= m.start + m.length - EPS and bx - 1 or math.max(x0, xt(mk.to) - 1)
-          local y = band(s) + bands[s].lanes[sign_cells.lane(mk.sign)]
+          local y = band(s) + bands[s].lanes[sign_cells.lane(mk)]
           local style = mk.sign.gone and "Error"
             or ctx.focused and self:on_mark(mk.id) and "RollCursor"
             or mk.ghost and "ExGhost"
@@ -1262,13 +1272,13 @@ function view:render(buf, ctx)
           local room = w - mxp
           for _, other in ipairs(m.marks) do
             local words = other.kind == "text" or other.kind == "technique"
-            if words and other.at > mk.at + EPS and staff_of(other) == staff_of(mk) then
+            if words and other.at > mk.at + EPS and row_of(other, "text") == row_of(mk, "text") then
               room = math.min(room, xt(other.at) - mxp - 1)
             end
           end
           buf:text(
             mxp,
-            band(staff_of(mk)) + bands[staff_of(mk)].text,
+            row_of(mk, "text"),
             rows_of_staff.cut(tostring(mk.value), room, cut_sign()),
             marked or letters(layout, mk.kind == "text" and "expression" or "technique", colour)
           )

@@ -15,6 +15,9 @@ local midi = require("notation.midi")
 local older = require("notation.older")
 local signs = require("notation.signs")
 local sign_rests = require("notation.sign_rests")
+local blank = require("notation.blank")
+local instruments = require("notation.instruments")
+local roster = require("notation.roster")
 local tempo = require("notation.tempo")
 local times = require("notation.times")
 
@@ -41,15 +44,24 @@ function view:play_beat()
   if clip then return clip.start + self.beat end
 end
 
+--- The open clip, or the blank one of a part that has none
+--- (`notation.blank`).
 function view:clip()
-  if self.clip_id and pcall(api.clip_get, self.clip_id) then return paw.clip(self.clip_id) end
+  local clip = blank.open(self.clip_id)
+  if clip then
+    if clip.id ~= self.clip_id then
+      self.clip_id, self.cache = clip.id, nil
+    end
+    return clip
+  end
   -- Undone or deleted: kept, so that a redo shows it again.
   if self.clip_id then
     self.gone, self.clip_id, self.cache = self.clip_id, nil, nil
   end
-  if self.gone and pcall(api.clip_get, self.gone) then
-    self.clip_id, self.gone = self.gone, nil
-    return paw.clip(self.clip_id)
+  clip = blank.open(self.gone)
+  if clip then
+    self.clip_id, self.gone = clip.id, nil
+    return clip
   end
 end
 
@@ -146,12 +158,9 @@ end
 --- score), by part.
 view.part_clefs = {}
 
---- The clef a part asks for, or nil to choose by the notes.
-function view.part_clef(part_id)
-  local ok, t = pcall(api.part_get, part_id)
-  local meta = ok and t.meta and t.meta.notation
-  return type(meta) == "table" and meta.clef or nil
-end
+--- The clef of a part: the one it was given, else its instrument's. Nil to
+--- choose by the notes.
+view.part_clef = roster.clef
 
 -- Bars and the score layer's settings --------------------------------------------------
 
@@ -402,12 +411,12 @@ end
 --- The layout of the open clip, made fresh when the clip or the project
 --- has changed since the last one.
 local function make_layout(self)
-  local ok, c = pcall(api.clip_get, self.clip_id)
-  if not ok then
+  local clip = blank.open(self.clip_id)
+  if not clip then
     self.clip_id = nil
     return nil
   end
-  local clip = paw.clip(c.id)
+  local c = clip:get()
   local opts = view.layout_opts(c)
   -- Laid out from the score the clip's notes are written as.
   local sc = view.score_of(c)
@@ -486,7 +495,7 @@ function view.score_of(c)
   local key = music .. ":" .. serial(own)
   local hit = derived[c.id]
   if hit and hit.key == key then return hit.score end
-  local notes = api.clip_notes(c.id)
+  local notes = blank.notes(c.id)
   if old then
     -- Kept as a score the old way: read as the notes and marks it means.
     notes, own = midi.legacy_notes(c, notes)
@@ -507,7 +516,7 @@ end
 function view.notes_of(c)
   view.score_of(c)
   local hit = derived[c.id]
-  return hit and hit.notes or api.clip_notes(c.id)
+  return hit and hit.notes or blank.notes(c.id)
 end
 
 --- What the part keeps for notation (its clef, its tablature).
@@ -748,9 +757,40 @@ function view:note()
   if note then return note, written.index, written end
 end
 
---- What `K` shows before the part: the note under the cursor as it is
---- written, and the MIDI note it is.
+--- The staff of the open clip for `K`: its part, its instrument and
+--- whether it has a clip.
+local function describe_staff(c)
+  local seat = roster.of(c.part)
+  local out = { { text = "Staff  " .. seat.name, style = "Title" } }
+  if seat.row then
+    out[2] = "  " .. instruments.name(seat.row) .. ", of the " .. instruments.family(seat.row)
+    local written = roster.written(c.part)
+    out[3] = "  its part is written " .. (written and "in " .. written or "as it sounds")
+  end
+  if c.id < 0 then out[#out + 1] = "  no clip yet: the first note makes it" end
+  return out
+end
+
+--- What `K` shows: the note under the cursor as it is written and the MIDI
+--- note it is, and in a score the staff. The part of the arrange view
+--- comes after them when it is the part of that staff.
 function view:describe()
+  local out = self:describe_note()
+  local clip = self.parts and self:clip()
+  local c = clip and clip:get()
+  if not c then return out end
+  out = out or {}
+  for _, line in ipairs(describe_staff(c)) do
+    out[#out + 1] = line
+  end
+  local at = paw.cursor.part()
+  out.only = not at or at.id ~= c.part
+  if not out.only then out[#out + 1] = "" end
+  return out
+end
+
+--- The note under the cursor and the signs of its bar for `K`, or nil.
+function view:describe_note()
   local bar = self:sign_lines() or {}
   for _, line in ipairs(self:describe_bar()) do
     bar[#bar + 1] = line
@@ -1010,6 +1050,7 @@ end
 function view.store(clip, before, sc)
   sc._frame = nil
   sign_rests.settle(sc)
+  clip = blank.make(clip)
   midi.settle(clip.id, before)
   local c = clip:get()
   local named = midi.sync(clip.id, before, sc, view.own(c), view.part_clef(c.part))
@@ -1049,12 +1090,14 @@ end
 function view:write_in(clip, fn)
   -- A clip kept as a score the old way is kept as MIDI and notation data
   -- first, in the same step.
-  if midi.migrate(clip.id) then self.cache = nil end
+  if clip.id > 0 and midi.migrate(clip.id) then self.cache = nil end
   local before = view.score_of(clip:get())
   local sc = D.copy(before, true)
   local ok, result = pcall(fn, sc, clip)
   if not ok then error(result, 0) end
+  self.tempo_left = nil
   if result ~= false then
+    clip = blank.make(clip)
     local marks = tempo.marks(clip:get())
     view.store(clip, before, sc)
     self.tempo_left = tempo.follow(clip, marks)
@@ -1634,7 +1677,7 @@ end
 --- stay. Returns how many notes were written again.
 function view:retranscribe(from, to)
   local clip = self:editable()
-  if not clip then return 0 end
+  if not clip or clip.id < 0 then return 0 end
   if midi.migrate(clip.id) then self.cache = nil end
   midi.settle(clip.id, view.score_of(clip:get()))
   local set = {}

@@ -6,6 +6,7 @@ local util = paw.util
 local model = require("notation.model")
 local view = require("notation")
 local signs = require("notation.signs")
+local blank = require("notation.blank")
 local keymap, edit = paw.keymap, paw.edit
 local map = keymap.set
 
@@ -436,10 +437,9 @@ command("notation.export", function(ctx)
   if (ext == "musicxml" or ext == "xml" or ext == "mxl" or ext == "ly") and not whole_part then
     -- Written from the score itself: every bar, voice and mark it holds.
     local files = require("notation.files")
-    local clips = all and files.all_clips() or { clip }
-    local ok, err = pcall(files.export, path, clips, require("notation.texts").of(name))
-    if not ok then return paw.notify("could not write " .. path .. ": " .. tostring(err), "error") end
-    if all then what = #clips .. (#clips == 1 and " part" or " parts") end
+    local ok, count = pcall(files.export, path, not all and { clip } or nil, require("notation.texts").of(name))
+    if not ok then return paw.notify("could not write " .. path .. ": " .. tostring(count), "error") end
+    if all then what = count .. (count == 1 and " part" or " parts") end
     return paw.notify("wrote " .. what .. " to " .. path)
   end
   local _, stored = view.key()
@@ -1217,7 +1217,7 @@ if paw.ui.locator and paw.address then
     end,
     go = function(location)
       local p = A.parse(location.uri)
-      if p.clip ~= view.clip_id then view:edit(paw.clip(p.clip)) end
+      if p.clip ~= view.clip_id then view:edit(blank.open(p.clip)) end
       local at = paw.ui.locators.notation.place(location)
       if at and at[2] and at[2] > 0 then
         local pitch = 127 - at[2]

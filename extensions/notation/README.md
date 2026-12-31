@@ -94,6 +94,22 @@ tenuto set the lengths again.
 - To forget the decisions of notation and write again from the notes,
   press `g=`.
 
+### How to make a score from a list of instruments
+
+1. Press `<Space>nl`, or type `:score.staves`. An empty list opens.
+2. Press `i`. Type the name of an instrument on each line, for example
+   `2 Flauti`, `Horn in F` or `Isolde (soprano)`. `Tab` completes a name.
+   Press `Esc`.
+3. Type `:w`. Each line becomes a part, with its clef, its transposition
+   and a sound.
+4. Press `Enter` on a line. The score opens on that staff, and `i` enters
+   its first notes.
+
+To start from a list that paw has, type `:score.staves string quartet`. To
+change a score later, open the list again, move, rename, add or delete
+lines, and type `:w`. See
+[The list of the staves](doc/reference.md#the-list-of-the-staves).
+
 ### How to edit a score of several parts
 
 Type `:score`. Each staff is a part. `[[` and `]]` move between
@@ -121,6 +137,7 @@ part, and for a style that every song uses.
 - To open a MusicXML file as a new project, type `:open song.musicxml`.
 - To add its parts to this project, type `:import song.mxl`.
 - To write the clip as MusicXML, type `:notation.export song.musicxml`.
+- To write the score with every part, type `:export song.musicxml`.
 
 See [Import and export](doc/reference.md#import-and-export).
 
@@ -152,6 +169,7 @@ option and Lua function of notation. `:help notation-reference` opens it.
 - [The engraved page](doc/reference.md#the-engraved-page)
 - [The style of a score](doc/style.md)
 - [Scores](doc/reference.md#scores)
+- [The list of the staves](doc/reference.md#the-list-of-the-staves)
 - [Import and export](doc/reference.md#import-and-export)
 - [Parts](doc/reference.md#parts)
 - [From Lua](doc/reference.md#from-lua)

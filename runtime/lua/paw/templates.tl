@@ -262,8 +262,9 @@ function M.list(kind?: string, at?: contracts.TemplateAt): {Entry}
 end
 
 --- The template named `name` that wins: of `kind` (of any kind when nil),
---- in the nearest layer. When no name is the same, a part of a name is
---- enough if one template alone has it. Nil when none.
+--- in the nearest layer. When no name is the same, one that differs only in
+--- its capitals is enough, or a part of a name if one template alone has it.
+--- Nil when none.
 function M.find(kind: string, name: string, at?: contracts.TemplateAt): Entry
   local list = M.list(kind, at)
   for _, e in ipairs(list) do
@@ -273,6 +274,11 @@ function M.find(kind: string, name: string, at?: contracts.TemplateAt): Entry
   end
   local found: Entry
   local want = tostring(name):lower()
+  for _, e in ipairs(list) do
+    if e.name:lower() == want then
+      return e
+    end
+  end
   for _, e in ipairs(list) do
     if e.name:lower():find(want, 1, true) then
       if found and found.name ~= e.name then
