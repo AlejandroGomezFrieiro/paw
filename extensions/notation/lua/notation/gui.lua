@@ -22,6 +22,7 @@ local util = paw.util
 local model = require("notation.model")
 local engrave = require("notation.engrave")
 local later = require("notation.later")
+local letters = require("notation.letters")
 local page = require("notation.page")
 local texts = require("notation.texts")
 local view = require("notation")
@@ -218,10 +219,19 @@ local function page_ink(g, eng, layout, area)
     local clip = view:clip()
     local heading = texts.of(clip and clip:get().name, layout.part_name)
     page.paper(out, eng, 0, dy, { shadow = true, heading = heading })
+    letters.tell(out)
   end
+  local fresh = {}
   for _, sys in ipairs(eng.systems) do
     if sys.y + sys.height + dy > area.top and sys.y + dy < area.bottom then
-      system_ops(eng, sys, layout)
+      if not sys.heads then
+        system_ops(eng, sys, layout)
+        for _, ops in ipairs({ sys.prefix, sys.spans }) do
+          for _, op in ipairs(ops) do
+            if op[1] == "t" then fresh[#fresh + 1] = op end
+          end
+        end
+      end
       local dx = view.galley and -gui.hscroll or 0
       for _, placed in ipairs(sys.measures) do
         local x = placed.x + dx
@@ -245,6 +255,7 @@ local function page_ink(g, eng, layout, area)
       end
     end
   end
+  letters.tell(fresh)
 end
 
 -- What moves over the page -----------------------------------------------------------------------

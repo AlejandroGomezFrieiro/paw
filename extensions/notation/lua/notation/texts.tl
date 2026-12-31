@@ -4,10 +4,12 @@
 --- MusicXML file, and goes to a MusicXML and a LilyPond file.
 ---
 ---   texts.of("name", "Oboe")   what heads a page of the oboe's part
----   texts.block(look, texts)   the lines, where the first page has them
+---   texts.block(look, texts, room, measure)   the lines, where the first page has them
+---   texts.wrap(text, room, width)             a text in lines that fit a room
 ---   texts.from_xml(root)       the texts of a MusicXML score
 ---   texts.to_xml(texts, look)  their elements, for a MusicXML file
 local type contracts = require("paw.contracts")
+local missing = require("notation.letters")
 local style = require("notation.style")
 
 local type XmlModule = require("paw.xml")
@@ -118,17 +120,103 @@ function M.of(name?: string, part?: string): Texts
   return out
 end
 
+-- Long texts ------------------------------------------------------------------------
+
+--- The least size of a long text, of its own size. A text that is a little
+--- too long for one line gets smaller to `CLOSE`, and one that is too long
+--- for two lines gets smaller to `LEAST` before it takes a third one.
+local CLOSE, LEAST = 0.9, 0.7
+
+--- A piece of a text that stays on one line: a word, or a character of a
+--- word that is longer than a line. `space` is the room before it.
+local record Piece
+  text: string
+  width: number
+  space: number
+end
+
+local function pieces_of(text: string, room: number, width: function(string): number): {Piece}
+  local out: {Piece} = {}
+  local space = width(" ")
+  for word in text:gmatch("%S+") do
+    local whole = width(word)
+    if whole <= room then
+      out[#out + 1] = {text = word, width = whole, space = space}
+    else
+      for char in word:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        out[#out + 1] = {text = char, width = width(char), space = 0}
+      end
+    end
+  end
+  return out
+end
+
+--- The lines that pieces make in a room, each one as full as it can be.
+local function filled(pieces: {Piece}, room: number): {string}
+  local out: {string} = {}
+  local used = math.huge
+  for _, piece in ipairs(pieces) do
+    if used + piece.space + piece.width > room then
+      out[#out + 1], used = piece.text, piece.width
+    else
+      out[#out] = out[#out] .. (piece.space > 0 and " " or "") .. piece.text
+      used = used + piece.space + piece.width
+    end
+  end
+  return out
+end
+
+--- The same number of lines, as equal in width as they can be.
+local function shared(pieces: {Piece}, room: number): {string}
+  local best = filled(pieces, room)
+  local least, most = room / #best / 2, room
+  for _ = 1, 12 do
+    local try = (least + most) / 2
+    local lines = filled(pieces, try)
+    if #lines == #best then
+      best, most = lines, try
+    else
+      least = try
+    end
+  end
+  return best
+end
+
+--- A text in lines that fit `room`, and the size of its letters, of their
+--- own size. `width` measures a text in its own size.
+function M.wrap(text: string, room: number, width: function(string): number): {string}, number
+  local whole = width(text)
+  if whole * CLOSE <= room then
+    return {text}, math.min(1, room / whole)
+  end
+  local pieces = pieces_of(text, room, width)
+  for _, scale in ipairs({1.0, (1 + LEAST) / 2, LEAST}) do
+    if #filled(pieces, room / scale) <= 2 or scale == LEAST then
+      return shared(pieces, room / scale), scale
+    end
+  end
+end
+
+--- How wide a text is in letters of a size, both in one unit.
+local type Measure = function(text: string, size: number, letters: string): number
+
 --- The lines at the head of the first page, and the height that they take
---- in staff spaces. The copyright is not one of them.
-function M.block(look: style.Look, texts: Texts): {Line}, number
+--- in staff spaces. The copyright is not one of them. `room` is the width
+--- between the margins, in staff spaces.
+function M.block(look: style.Look, texts: Texts, room: number, measure: Measure): {Line}, number
   local out: {Line} = {}
   local at = 0.0
   local small = look.composer_size as number
   local function put(name: string, size: number, letters: string, align: string, leading: number)
     local text = texts[name]
     if text and text ~= "" then
-      out[#out + 1] = {name = name, text = text, at = at, size = size, letters = letters, align = align}
-      at = at + leading * size
+      local most = align == "center" and room or room / 2 - 1
+      local lines, scale = M.wrap(text, most, function(part: string): number return measure(part, size, letters) end)
+      size = size * scale
+      for i, line in ipairs(lines) do
+        out[#out + 1] = {name = name, text = line, at = at, size = size, letters = letters, align = align}
+        at = at + (i < #lines and 1.2 or leading) * size
+      end
     end
   end
   put("dedication", small, "italic", "center", 1.7)
@@ -220,7 +308,7 @@ end
 --- The lines of a MusicXML file that hold the texts, up to its list of
 --- parts: its head, the sheet of paper, and each text at the place that it
 --- has on paw's first page. A tenth is a tenth of a staff space.
-function M.to_xml(texts: Texts, look: style.Look): {string}
+function M.to_xml(texts: Texts, look: style.Look, measure: Measure): {string}
   local out: {string} = {}
   local people: {string} = {}
   local credits: {string} = {}
@@ -248,8 +336,8 @@ function M.to_xml(texts: Texts, look: style.Look): {string}
   end
 
   local places: {string: Line} = {}
-  for _, line in ipairs((M.block(look, texts))) do
-    places[line.name] = line
+  for _, line in ipairs((M.block(look, texts, (width - 2 * margin) / 10, measure))) do
+    places[line.name] = places[line.name] or line
   end
   for _, field in ipairs(M.fields) do
     local text, line = texts[field.name], places[field.name]
@@ -311,7 +399,11 @@ for _, field in ipairs(M.fields) do
       end
       M.put({[field.name] = text})
       api.undo_checkpoint()
-      paw.notify(text == "" and field.name .. " taken away" or field.name .. ": " .. text)
+      local boxes = missing.of(text, style.look().text_face as string)
+      paw.notify(
+        text == "" and field.name .. " taken away" or field.name .. ": " .. text .. (boxes and "; " .. boxes or ""),
+        boxes and "warn" or nil
+      )
     end,
     {
       raw = true,

@@ -1004,7 +1004,9 @@ Pages have margins. The first page has the title, the composer and the other
 [texts of the first page](style.md#the-texts-of-the-first-page) at the
 head, and the copyright at the foot. The other pages have page numbers. A system
 that does not fit starts the next page. The systems of a page that is more than
-half full, and the staves in them, spread over it, except on the last page.
+half full, and the staves in them, spread over it, except on the last page. When
+one bar would be alone on the last page, the system before it goes to that page
+too.
 
 The paper is
 white with black ink, unless the option `notation_paper` is `"theme"`: then

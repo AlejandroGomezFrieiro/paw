@@ -22,6 +22,7 @@ local xml = paw.xml
 local style = require("notation.style")
 local texts = require("notation.texts")
 local D = require("notation.doc")
+local engrave = require("notation.engrave")
 local model = require("notation.model")
 local gm = require("notation.gm")
 local syllables = require("notation.syllables")
@@ -2480,7 +2481,8 @@ function M.write(parts, heading)
     '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">'
   )
   w('<score-partwise version="4.0">')
-  for _, line in ipairs(texts.to_xml(heading or {}, style.look())) do
+  local look = style.look()
+  for _, line in ipairs(texts.to_xml(heading or {}, look, engrave.words_measure(look))) do
     w(line)
   end
   w("  <part-list>")

@@ -18,6 +18,7 @@
 local api = paw.api
 local engrave = require("notation.engrave")
 local later = require("notation.later")
+local letters = require("notation.letters")
 local style = require("notation.style")
 local texts = require("notation.texts")
 
@@ -42,12 +43,9 @@ paw.option.define("notation_paper", "white") -- the page view's paper: "white", 
 local function look_of(layout) return style.look(layout.look_of) end
 P.look_of = look_of
 
---- The room over the first page's music, in staff spaces: `page-header`, or
---- what the texts at its head take.
-local function header(look, part)
-  local _, height = texts.block(look, texts.of("title", part))
-  return max(look.page_header, height)
-end
+--- The lines at the head of the first page and their height, in staff
+--- spaces, for a page whose texts have a width of `room`.
+local function heading_lines(look, heading, room) return texts.block(look, heading, room, engrave.words_measure(look)) end
 
 --- The pages' geometry for a layout in a staff space `sp` in px (and a
 --- cell, for whole cells), with a staff `staff_mm` high on the paper of its
@@ -56,8 +54,11 @@ end
 function P.geometry(layout, sp, cell, staff_mm, paper)
   local look = look_of(layout)
   paper = paper or look.paper
-  local size, head = style.PAPERS[paper], header(look, layout.part_name)
+  local size = style.PAPERS[paper]
   local px = 4 * sp / staff_mm
+  local room = (size.width - 2 * look.page_margin) * 4 / staff_mm
+  local _, height = heading_lines(look, texts.of("title", layout.part_name), room)
+  local head = max(look.page_header, height)
   local cw, ch = cell and cell.w or 1, cell and cell.h or 1
   local function cols(v) return ceil(v / cw) * cw end
   local function rows(v) return ceil(v / ch) * ch end
@@ -67,6 +68,7 @@ function P.geometry(layout, sp, cell, staff_mm, paper)
     margin = cols(look.page_margin * px),
     header = rows(head * sp),
     gap = rows(P.GAP),
+    room = room,
     staff_mm = staff_mm,
     paper = paper,
     key = table.concat({ sp, cw, ch, paper, staff_mm, head, look.stamp }, ":"),
@@ -172,6 +174,34 @@ local kept = {}
 --- The job that lays pages between two keys (`notation.later`).
 local JOB = "notation.pages"
 
+--- What the laid pages of each layout are like, with the `key` of their
+--- look, and who waits for those of one layout.
+local results = setmetatable({}, { __mode = "k" })
+local waits
+
+--- Keep what the pages `eng` of a layout are like, and tell who waits.
+local function remember(layout, key, eng)
+  local least, most = math.huge, 0
+  for _, sys in ipairs(eng.systems) do
+    least, most = min(least, #sys.measures), max(most, #sys.measures)
+  end
+  local result = {
+    key = key,
+    asked = asked_size(look_of(layout)),
+    staff_mm = eng.geometry.staff_mm,
+    count = #eng.pages,
+    least = least,
+    most = most,
+  }
+  results[layout] = result
+  local waited = waits
+  if waited and waited.layout == layout and waited.key == key then
+    waits = nil
+    waited.done(result)
+  end
+  return result
+end
+
 --- Try a larger staff when the edits rest, between two keys, and show the
 --- pages again if one fits.
 local function settle_later()
@@ -179,6 +209,7 @@ local function settle_later()
   later.run(JOB, function(pause)
     local eng = P.fitted(kept.layout, nil, pause)
     kept.settled = true
+    remember(kept.layout, kept.key, eng)
     if eng.geometry.key ~= from.geometry.key then
       kept.eng = eng
       api.ui_redraw()
@@ -188,10 +219,14 @@ end
 
 --- What the pages that are kept depend on, besides the music.
 local function pages_key(layout)
-  local look = look_of(layout)
+  local look, heading = look_of(layout), texts.of("title", layout.part_name)
+  local head = {}
+  for i, field in ipairs(texts.fields) do
+    head[i] = heading[field.name] or ""
+  end
   return table.concat({
     look.stamp,
-    header(look, layout.part_name),
+    table.concat(head, "\1"),
     #layout.staves,
     table.concat(layout.parts or {}, ","),
   }, ":")
@@ -213,6 +248,7 @@ local function lay_later(layout, key)
   later.ask(JOB, key .. ":" .. tostring(layout), function(pause)
     local eng = P.fitted(layout, nil, pause)
     kept = { layout = layout, key = key, eng = eng, settled = true }
+    remember(layout, key, eng)
     api.ui_redraw()
   end)
 end
@@ -236,8 +272,46 @@ function P.plan(layout, settled)
   if settled and kept.layout ~= layout then return eng end
   later.stop(JOB)
   kept = { layout = layout, key = key, eng = eng, settled = largest }
+  if largest then remember(layout, key, eng) end
   if not largest then settle_later() end
   return eng
+end
+
+--- What the printed pages of a layout are like: `{ staff_mm, count, least,
+--- most, asked }`, the height of the staff, how many pages there are, the
+--- fewest and the most bars of a line, and the height that the style asks
+--- for. With `done`, no key waits: it gets
+--- them now or when they are laid between two keys, for the last call only.
+function P.result(layout, done)
+  local key = pages_key(layout)
+  local result = results[layout]
+  waits = nil
+  if result and result.key == key then
+    if done then done(result) end
+    return result
+  end
+  if not done then return remember(layout, key, P.fitted(layout)) end
+  waits = { layout = layout, key = key, done = done }
+  if not kept.layout or same_bars(kept.layout, layout) then
+    lay_later(layout, key)
+  else
+    later.ask(
+      "notation.result",
+      key .. ":" .. tostring(layout),
+      function(pause) remember(layout, key, P.fitted(layout, nil, pause)) end
+    )
+  end
+end
+
+--- The bars of all staves of a score whose pages a key can lay at once.
+local QUICK = 500
+
+--- The `P.result` of a layout that a key can have without a wait: of a long
+--- score that is not laid yet, the last one, which can be of the look
+--- before, or nil.
+function P.known_result(layout)
+  if #layout.measures * #layout.staves <= QUICK then return P.result(layout) end
+  return results[layout]
 end
 
 --- The staff's height in millimetres that a layout is shown and printed
@@ -307,35 +381,45 @@ function P.paper(out, eng, dx, dy, opts)
       local x, y = eng.page_x + dx, page.y + dy
       local height = opts.heights and opts.heights[i] or geo.height
       local places = { left = x + geo.margin, center = x + geo.width / 2, right = x + geo.width - geo.margin }
-      --- A line of text that gets smaller when it is wider than `most`.
       local function put(text, at, size, how, align, most)
-        local wide = engrave.text_width(text, size, how)
-        out[#out + 1] =
-          engrave.text_op(places[align], at, text, st.ink, size * min(1, most / wide), how, align, most + 1)
+        out[#out + 1] = engrave.text_op(places[align], at, text, st.ink, size, how, align, most + 1)
+      end
+      --- A text of the page on lines that end `at`, no wider than `most`.
+      local function lines_over(text, at, size, most)
+        local lines, scale = texts.wrap(
+          text,
+          most,
+          function(part) return engrave.text_width(part, size, letters.roman) end
+        )
+        for k, line in ipairs(lines) do
+          put(line, at - round((#lines - k + 1) * 1.2 * size * scale), size * scale, letters.roman, "center", most)
+        end
       end
       if opts.shadow then out[#out + 1] = { "r", x + 3, y + 3, geo.width, height, "#00000040", "", 1, 0 } end
       out[#out + 1] = { "r", x, y, geo.width, height, st.paper, "", 1, 0 }
       if i == 1 then
-        for _, line in ipairs((texts.block(look, heading))) do
-          put(
-            line.text,
-            y + geo.margin + round(line.at * s),
-            round(line.size * s),
-            letters[line.letters:gsub("-", "_")],
-            line.align,
-            line.align == "center" and room or room / 2 - s
-          )
+        for _, line in ipairs((heading_lines(look, heading, geo.room))) do
+          local how = letters[line.letters:gsub("-", "_")]
+          put(line.text, y + geo.margin + round(line.at * s), line.size * s, how, line.align, room)
         end
         if heading.copyright then
-          local size = round(look.copyright_size * s)
-          put(heading.copyright, y + height - round(geo.margin / 2) - size, size, letters.roman, "center", room)
+          lines_over(heading.copyright, y + height - round(geo.margin / 2), look.copyright_size * s, room)
         end
       else
         -- Even pages' numbers at the left, odd ones' at the right.
         local size = round(look.page_number_size * s)
         put(tostring(i), y + round(geo.margin / 2), size, letters.roman, i % 2 == 1 and "right" or "left", room)
         local name = heading.part or heading.title
-        if name and name ~= "" then put(name, y + round(geo.margin / 2), size, letters.italic, "center", room / 2) end
+        if name and name ~= "" then
+          -- The first line of a long name says enough here.
+          local lines, scale = texts.wrap(
+            name,
+            0.7 * room,
+            function(part) return engrave.text_width(part, size, letters.italic) end
+          )
+          name = lines[1] .. (lines[2] and " …" or "")
+          put(name, y + round(geo.margin / 2), size * scale, letters.italic, "center", room)
+        end
       end
     end
   end
@@ -363,8 +447,8 @@ end
 --- in black, as `P.plan` lays them. A picture of the last page ends under
 --- its last system instead of at the foot of the sheet. `heading` is
 --- `texts.of(...)`. Returns the files written, the number of pages, and
---- what to tell the user about the size of the staff: `{ text, warn }`, or
---- nil.
+--- what to tell the user about the size of the staff and the characters
+--- that no font has: `{ text, warn }`, or nil.
 function P.export(layout, path, format, heading)
   local eng = P.plan(layout, true)
   local geo = eng.geometry
@@ -393,11 +477,21 @@ function P.export(layout, path, format, heading)
     end
   end
   local text, warn = size_note(layout, eng)
+  local all = {}
+  for _, page in ipairs(pages) do
+    for _, op in ipairs(page.ops) do
+      if op[1] == "t" then all[#all + 1] = op end
+    end
+  end
+  local missing = letters.missing(all)
+  if missing then
+    text, warn = (text and text .. "; " or "") .. letters.words(missing), true
+  end
   return written, #pages, text and { text = text, warn = warn }
 end
 
 --- What was written where, and how many pages, as a message; with what
---- `P.export` tells about the staff.
+--- `P.export` tells about the pages.
 function P.wrote(what, files, pages, note)
   local text = "wrote "
     .. what

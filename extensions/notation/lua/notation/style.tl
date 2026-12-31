@@ -30,12 +30,16 @@ local type Values = {string: Value}
 --- drawn.
 local type Look = {string: Value}
 
+--- What a style says of the parts of one name: `[2]` for the second one,
+--- `[0]` for each one that has nothing of its own.
+local type Named = {integer: Values}
+
 --- What a style says, level by level: `part` has the values of single
 --- parts, by the name of the part.
 local record Sheet
   score: Values
   parts: Values
-  part: {string: Values}
+  part: {string: Named}
 end
 
 --- What a style is set for: the score, every printed part, or one part.
@@ -45,12 +49,13 @@ local record Target
 end
 
 --- A line of the text of a style. `section` starts the lines of `parts` or
---- of the part named `part`.
+--- of the part named `part` (`which` of them, 0 for each one).
 local record Line
   key: string
   value: Value
   section: string
   part: string
+  which: integer
 end
 
 --- A line of a text that is not right.
@@ -141,9 +146,20 @@ function M.read(option: Option, text: string): Value, string
   return nil, string.format("`%s` takes %s, not `%s`", option.key, M.takes(option), text)
 end
 
+--- The number that a change starts from: `value`, or for `auto` the one
+--- that it stands for, `real`. A staff that did not get as high as it was
+--- asked for gets smaller from the height that it has.
+local function base(value: Value, by: number, real: number): number
+  if value is number then
+    return by < 0 and real and math.min(value, real) or value
+  end
+  return real or M.STANDARD
+end
+
 --- The value `by` steps up from `value`: the next choice of words, or the
---- number and `by` times the step of the option, inside its limits.
-function M.step(option: Option, value: Value, by: integer): Value
+--- number and `by` times the step of the option, inside its limits. `real`
+--- is what the pages have now, for the height of a staff.
+function M.step(option: Option, value: Value, by: integer, real?: number): Value
   if option.unit == "word" then
     local at = 1
     for i, word in ipairs(option.choices) do
@@ -153,18 +169,17 @@ function M.step(option: Option, value: Value, by: integer): Value
     end
     return option.choices[math.tointeger(util.clamp(at + by, 1, #option.choices))]
   end
-  local from = value is number and value or M.STANDARD
+  local from = base(value, by, real)
   local to = math.floor((from + by * option.step) * 1000 + 0.5) / 1000
   return util.clamp(to, option.least, option.most)
 end
 
 --- `value` and `by` more, or nil and what is wrong.
-function M.add(option: Option, value: Value, by: number): Value, string
+function M.add(option: Option, value: Value, by: number, real?: number): Value, string
   if option.unit == "word" or not by then
     return nil, string.format("`%s` takes %s, not a sum", option.key, M.takes(option))
   end
-  local from = value is number and value or M.STANDARD
-  return M.read(option, plain(from + by))
+  return M.read(option, plain(base(value, by, real) + by))
 end
 
 -- Levels ----------------------------------------------------------------------------
@@ -222,22 +237,64 @@ end
 
 -- The text --------------------------------------------------------------------------
 
+--- A name in quotes. A quote, a backslash and a control character of the
+--- name have a backslash before them (a control character is its number).
+local function quoted(name: string): string
+  local function escaped(c: string): string
+    return c:match('[\\"]') and "\\" .. c or string.format("\\%03d", c:byte())
+  end
+  return '"' .. name:gsub('[%c\\"]', escaped) .. '"'
+end
+
+--- The name that a text starts with in quotes, and what is after it, or
+--- nil.
+local function unquoted(text: string): string, string
+  local out: {string} = {}
+  local at = 2
+  while text:sub(1, 1) == '"' and at <= #text do
+    local c = text:sub(at, at)
+    if c == '"' then
+      return table.concat(out), text:sub(at + 1)
+    end
+    local code = c == "\\" and tonumber(text:match("^[01]%d%d", at + 1))
+    if code then
+      c, at = string.char(math.tointeger(code)), at + 3
+    elseif c == "\\" then
+      at = at + 1
+      c = text:sub(at, at)
+    end
+    out[#out + 1], at = c, at + 1
+  end
+end
+
+--- The head of the lines of a part, `which` of those with its name.
+local function head_of(name: string, which: integer): string
+  return "[part " .. quoted(name) .. (which > 0 and " " .. which or "") .. "]"
+end
+
+--- What a line that begins with `[` says, or nil.
+local function section_of(said: string): Line
+  local after = said:match("^%[parts%](.*)$")
+  local line: Line = {section = "parts"}
+  if not after then
+    local name, rest = unquoted(said:match("^%[part%s+(.*)$") or "")
+    local which: string
+    which, after = (rest or ""):match("^%s*(%d*)%s*%](.*)$") as (string, string)
+    line = {section = "part", part = name, which = math.tointeger(tonumber(which)) or 0}
+  end
+  return after and after:find("^%s*$") and line or after and after:find("^%s+#") and line or nil
+end
+
 --- What a line of the text says, an empty line for one with a comment
 --- only, or nil and what is wrong.
 function M.line(text: string): Line, string
+  if text:find("^%s*%[") then
+    local line = section_of(trim(text))
+    return line, not line and 'a section is `[parts]`, `[part "Violin I"]` or `[part "Violin" 2]`' or nil
+  end
   local said = trim((text:gsub("^#.*$", ""):gsub("%s#.*$", "")))
   if said == "" then
     return {}
-  end
-  if said == "[parts]" then
-    return {section = "parts"}
-  end
-  local name = said:match('^%[part%s+"(.*)"%]$')
-  if name then
-    return {section = "part", part = name}
-  end
-  if said:sub(1, 1) == "[" then
-    return nil, 'a section is `[parts]` or `[part "Violin I"]`'
   end
   local key, value = said:match("^([%w-]+)%s*=%s*(.-)$")
   if not key then
@@ -268,8 +325,10 @@ function M.parse(text: string): Sheet, {Problem}
     elseif line.section == "parts" then
       level = sheet.parts
     elseif line.section then
-      sheet.part[line.part] = sheet.part[line.part] or {}
-      level = sheet.part[line.part]
+      local named = sheet.part[line.part] or {}
+      sheet.part[line.part] = named
+      named[line.which] = named[line.which] or {}
+      level = named[line.which]
     elseif line.key then
       level[line.key] = line.value
     end
@@ -312,19 +371,41 @@ function M.text(sheet: Sheet): string
   end
   table.sort(names)
   for _, name in ipairs(names) do
-    section('[part "' .. name .. '"]', sheet.part[name])
+    local which: {integer} = {}
+    for n in pairs(sheet.part[name]) do
+      which[#which + 1] = n
+    end
+    table.sort(which)
+    for _, n in ipairs(which) do
+      section(head_of(name, n), sheet.part[name][n])
+    end
   end
   return table.concat(out, "\n") .. "\n"
 end
 
 -- Styles in files --------------------------------------------------------------------
 
---- The parts of the song by name. Of two parts of one name, the first.
-function M.parts_by_name(): {string: integer}
-  local out: {string: integer} = {}
+--- The parts of the song by name, each name with its parts in their order.
+local function parts_by_name(): {string: {integer}}
+  local out: {string: {integer}} = {}
   for _, id in ipairs(api.part_list({all = true})) do
     local name = api.part_get(id).name
-    out[name] = out[name] or id
+    out[name] = out[name] or {}
+    table.insert(out[name], id)
+  end
+  return out
+end
+
+--- What a style says of each part of the song, by the id of the part.
+local function by_part(sheet: Sheet): {integer: Values}
+  local out: {integer: Values} = {}
+  if next(sheet.part) then
+    for name, ids in pairs(parts_by_name()) do
+      local named = sheet.part[name] or {}
+      for n, id in ipairs(ids) do
+        out[id] = named[n] or named[0]
+      end
+    end
   end
   return out
 end
@@ -332,10 +413,13 @@ end
 --- What the song says, as a style: its own levels and those of its parts.
 function M.captured(): Sheet
   local sheet: Sheet = {score = M.own({kind = "score"}), parts = M.own({kind = "parts"}), part = {}}
-  for name, id in pairs(M.parts_by_name()) do
-    local values = M.own({kind = "part", part = id})
-    if next(values) then
-      sheet.part[name] = values
+  for name, ids in pairs(parts_by_name()) do
+    for n, id in ipairs(ids) do
+      local values = M.own({kind = "part", part = id})
+      if next(values) then
+        sheet.part[name] = sheet.part[name] or {}
+        sheet.part[name][#ids > 1 and n or 0] = values
+      end
     end
   end
   return sheet
@@ -346,11 +430,11 @@ end
 function M.apply(sheet: Sheet)
   M.put({kind = "score"}, sheet.score)
   M.put({kind = "parts"}, sheet.parts)
-  for name, id in pairs(M.parts_by_name()) do
+  local named = by_part(sheet)
+  for _, id in ipairs(api.part_list({all = true})) do
     local target: Target = {kind = "part", part = id}
-    local values = sheet.part[name] or {}
-    if next(values) or next(M.own(target)) then
-      M.put(target, values)
+    if named[id] or next(M.own(target)) then
+      M.put(target, named[id] or {})
     end
   end
 end
@@ -379,6 +463,24 @@ templates.define(
     end,
   } as contracts.TemplateKind<Sheet>
 )
+
+--- The option that the key `paper` replaced.
+local OLD = "notation_sheet"
+
+--- Say what to write in place of the old option, when a configuration has it.
+local function say_old()
+  if paw.opt[OLD] ~= nil then
+    paw.notify(
+      "the option `"
+        .. OLD
+        .. "` is gone: the paper is `:score.style paper=a3`, for every song in a style that "
+        .. "`paw.opt.notation_style` names",
+      "warn"
+    )
+  end
+end
+paw.option.watch({OLD}, say_old)
+say_old()
 
 local empty: Sheet = {score = {}, parts = {}, part = {}}
 --- The name of the user's style that failed last: it is said once.
@@ -438,8 +540,7 @@ local function levels(target: Target): {Level}
   out[2] = {from = named .. ", for the score", values = mine.score, sheet = false}
   out[3] = {from = named .. ", for every part", values = mine.parts, sheet = true}
   if target.kind == "part" then
-    local own = mine.part[api.part_get(target.part).name] or {}
-    out[#out + 1] = {from = named .. ", for this part", values = own, sheet = true}
+    out[#out + 1] = {from = named .. ", for this part", values = by_part(mine)[target.part] or {}, sheet = true}
   end
   out[#out + 1] = {from = "the score", values = score, sheet = false}
   out[#out + 1] = {from = "every part of the song", values = M.own({kind = "parts"}), sheet = true}

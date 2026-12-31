@@ -104,6 +104,35 @@ test("notation: a page of a few tall systems keeps them close, not spread over t
   eq({ gap, systems[1].rel[2], systems[3].rel[2] }, { 120, 240, 200 }, "a little room is added, none on the last page")
 end)
 
+test("notation: one bar is not alone on the last page, the system before it goes there too", function()
+  T.extension("notation", "notation.model")
+  local function pages_of(bars, height)
+    local systems = {}
+    for i, count in ipairs(bars) do
+      systems[i] = { height = height, rel = { 0, 200 }, measures = {} }
+      for k = 1, count do
+        systems[i].measures[k] = {}
+      end
+    end
+    local pages = require("notation.engrave").paginate(
+      systems,
+      { height = 1600, gap = 20, margin = 50, header = 0 },
+      0,
+      function(sys, y) sys.y = y end,
+      { space = 10, row = 1, look = require("notation.style").defaults }
+    )
+    local out = {}
+    for i, sheet in ipairs(pages) do
+      out[i] = #sheet.systems
+    end
+    local last = pages[#pages].systems
+    return table.concat(out, " "), #last > 1 and last[2].y - last[1].y >= height
+  end
+  eq({ pages_of({ 2, 2, 2, 1 }, 400) }, { "2 2", true }, "the last bar has a system over it")
+  eq((pages_of({ 2, 2, 2, 2 }, 400)), "3 1", "two bars stay")
+  eq((pages_of({ 2, 1 }, 1400)), "1 1", "a page is not left empty")
+end)
+
 test("notation: the key bar names + and - for sharp and flat, as the manual does", function()
   song({ T.note(60, 0, 1) }, 4)
   paw.ui.focus("notation")

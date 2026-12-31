@@ -45,6 +45,15 @@ old pages stay for a moment while paw lays the new ones, and no key waits for
 them. When
 the text has a change that waits, `+` and `-` change only the text.
 
+The options change the printed page, and the page that a terminal with
+pictures or the window draws. A staff in cells looks the same with each of
+them. So the message of a change says what it did to the pages, as soon as they
+are laid: `the score: staff-size 6 mm · 1 page, 4 to 5 bars a line`. When a
+staff cannot be as high as you ask, the message says `does not fit` and the
+height that it has. From `auto`, or from a height that did not fit, a change
+starts from the height that the staff has. In a long score whose pages are not
+laid yet, the first change starts from 7 mm.
+
 A line that paw can't read stops `:w`. The cursor goes to the line, the
 message says what the option takes, and nothing changes. When you delete the
 line of an option, the option goes back to the value that it would have without
@@ -108,7 +117,11 @@ spaces of a staff, so it gets smaller with the staff. An option that ends in
 `-letters` takes `roman`, `italic`, `bold` or `bold-italic`.
 
 The serif face is Edwin, by MuseScore Limited, under the SIL Open Font
-License. The terminal draws the staff in cells with its own font, so it shows
+License. A character that it does not have comes from the sans face, the mono
+face or the kana of Noto Sans CJK JP, in this order. A character that none of
+them has, such as a Chinese character, a Korean syllable, an Arabic letter or an
+emoji, is an empty box on the page. The message of the export, and of the page
+when it draws the text, names the characters. The terminal draws the staff in cells with its own font, so it shows
 italic and bold letters but not the face. The title of the page view names the
 paper, the height of the staff and the face.
 
@@ -126,6 +139,9 @@ paper, the height of the staff and the face.
 
 Without words, a command shows the text, and `off` takes it away. The first
 lines of `:score.style` are the same texts.
+
+A text that is too long for one line takes two. A text that is too long for
+two lines gets smaller first, to 0.7 of its size, and then takes more lines.
 
 The texts come from a MusicXML file that you open and go to one that you write.
 They also go to the header of a LilyPond file. MuseScore 4 reads the arranger
@@ -157,6 +173,11 @@ staff-size = 7.5 mm
 [part "Oboe"]
 staff-size = 8 mm
 ```
+
+When several parts have one name, a number after the name says which one, in
+the order of the song: `[part "Violin" 2]` is the second part with the name
+Violin. Without a number, the lines are for each part of that name that has no
+lines of its own. Write `\"` for a quote in a name and `\\` for a backslash.
 
 To use a style in every song, name it in your configuration:
 

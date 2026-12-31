@@ -65,14 +65,20 @@ E.mix = mix
 --- The letters of a text: the face, whether they are bold and italic, and
 --- `drop`, how much lower the top of a line is than with the sans face, in
 --- ems, so that a text of each face has its baseline at one place.
+local known_letters = {}
 local function letters(face, name)
-  return {
+  local key = face .. " " .. name
+  if known_letters[key] then return known_letters[key] end
+  local _, sans = api.canvas_text_width("", "sans")
+  local _, ascent = api.canvas_text_width("", face)
+  known_letters[key] = {
     face = face,
     bold = name:find("bold") ~= nil,
     italic = name:find("italic") ~= nil,
-    drop = face == "serif" and 0.232 or 0,
-    key = face .. " " .. name,
+    drop = sans - ascent,
+    key = key,
   }
+  return known_letters[key]
 end
 local SANS, SANS_BOLD = letters("sans", "roman"), letters("sans", "bold")
 
@@ -189,7 +195,7 @@ local function text_width(text, size, how)
   local kept = widths[how.key]
   local ems = kept and kept[text]
   if not ems then
-    ems = api.canvas_text_width(text, how.face, how.bold, how.italic)
+    ems = (api.canvas_text_width(text, how.face, how.bold, how.italic))
     if widths_kept > 5000 then
       widths, widths_kept, kept = {}, 0, nil
     end
@@ -203,8 +209,18 @@ local function text_width(text, size, how)
 end
 E.text_width = text_width
 
+--- What measures a text in the letters of a look (`bold`), for the lines at
+--- the head of a page (`notation.texts`).
+local measures = setmetatable({}, { __mode = "k" })
+function E.words_measure(look)
+  if measures[look] then return measures[look] end
+  local known = letters_of(look)
+  measures[look] = function(text, size, name) return text_width(text, size, known[(name:gsub("-", "_"))]) end
+  return measures[look]
+end
+
 --- The height of a text from its top to its baseline, of its size.
-local BASELINE = 0.97
+local BASELINE = select(2, api.canvas_text_width("", "sans"))
 
 --- A size of the look in pixels, at least `least` on a screen.
 local function text_size(st, name, least)
@@ -2431,7 +2447,8 @@ end
 --- Systems down pages: each page `pg.height` tall, `pg.gap` between, its
 --- systems from `pg.margin` (the first page's below `pg.header` more), a
 --- system that does not fit starting the next. The systems of a page that
---- is `page_fill` full are spread over it, but the last page's. Returns the
+--- is `page_fill` full are spread over it, but the last page's, and a last
+--- page has more than one bar. Returns the
 --- pages (`{ y, systems }`) and their end.
 local function paginate(systems, pg, y0, set_y, grid)
   local pages, page = {}, nil
@@ -2476,6 +2493,22 @@ local function paginate(systems, pg, y0, set_y, grid)
       end
     end
     put(sys)
+  end
+  -- One bar is not left alone on the last page: the system before it goes
+  -- with it.
+  local before, last = pages[#pages - 1], pages[#pages]
+  local alone = last.systems[1]
+  if before and #before.systems > 1 and #last.systems == 1 and #(alone.measures or {}) == 1 then
+    local moved = table.remove(before.systems)
+    if moved.height + alone.height <= pg.height - 2 * pg.margin then
+      local under = before.systems[#before.systems]
+      before.at = under.y + under.height
+      last.systems, last.at = {}, last.y + pg.margin
+      put(moved)
+      put(alone)
+    else
+      before.systems[#before.systems + 1] = moved
+    end
   end
   for i, p in ipairs(pages) do
     local room = pg.height - 2 * pg.margin - (i == 1 and pg.header or 0)

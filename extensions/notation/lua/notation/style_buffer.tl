@@ -22,7 +22,26 @@ local type Target = style.Target
 local type Option = look.Option
 local type Value = number | string
 
+--- What the printed pages of a target are like: the height of their staff,
+--- how many they are, and the bars of their lines. `name` is the part whose
+--- pages stand for those of every part.
+local record Pages
+  staff_mm: number
+  count: integer
+  least: integer
+  most: integer
+  name: string
+end
+
 local record M
+  type Pages = Pages
+  --- Give the printed pages of a target to `done`, now or when they are
+  --- laid between two keys: no key waits. `notation.part_keys` gives this
+  --- and `real_size`.
+  pages: function(target: Target, done?: function(Pages))
+  --- The height that the staves of a target have now, where a change of a
+  --- `staff-size` of `value` starts, or nil when they are as high as asked.
+  real_size: function(target: Target, value: Value): number
   --- The name of the buffer of a target.
   address: function(target: Target): string
   --- The part whose printed part is meant, or nil: `notation.part_keys`
@@ -48,6 +67,8 @@ local function target_of(name: string): Target, string
   local id = math.tointeger(tonumber(name:match("^part/(%d+)$")))
   if id and pcall(api.part_get, id) then
     return {kind = "part", part = id}
+  elseif id then
+    return nil, "the part of this style is gone: `u` in the arrange view takes it back, `:q!` closes the text"
   end
   return nil, "the style of a score is paw://score/style, paw://score/parts/style or paw://score/part/<id>/style"
 end
@@ -95,6 +116,9 @@ local function comment(option: Option, value: Value, without: Value): string
   return (value ~= without and "else " .. style.show(option, without) .. ". " or "") .. option.about
 end
 
+--- What an option changes, for a user who sees cells.
+local SEEN = "Seen on the printed page and in pixels, not in cells"
+
 local function rows_of(target: Target): {Row}
   local out: {Row} = {}
   local function add(text: string)
@@ -111,6 +135,7 @@ local function rows_of(target: Target): {Row}
   else
     add("# The printed part " .. words_of(target) .. ". What does not differ here comes from the score")
   end
+  add("# " .. SEEN)
   local values, without = style.values(target), style.inherited(target)
   local group: string
   for _, option in ipairs(look.options) do
@@ -161,6 +186,56 @@ local function told(target: Target, said: {string}): string
   return words_of(target) .. ": " .. first .. (#said > most and " and " .. #said - most .. " more" or "")
 end
 
+-- The result ------------------------------------------------------------------------
+
+--- What the last change made of the pages, in words: `staff 2.7 mm, 2
+--- pages, 3 to 5 bars a line`. `asked` is the height of a staff that the
+--- change asked for.
+local function result_of(pages: Pages, asked: Value): string
+  local staff = string.format("staff %g mm", pages.staff_mm)
+  if asked is number then
+    staff = asked > pages.staff_mm and string.format("does not fit: the staff is %g mm", pages.staff_mm) or nil
+  end
+  local bars = (pages.least < pages.most and pages.least .. " to " or "") .. pages.most
+  local count = pages.count .. (pages.count == 1 and " page" or " pages")
+  local line = bars .. (pages.most == 1 and " bar a line" or " bars a line")
+  return (pages.name and pages.name .. ": " or "") .. (staff and staff .. ", " or "") .. count .. ", " .. line
+end
+
+local edit_count = api.project_get as function(string): integer
+
+--- How many changes were made: a result is said for the last one only.
+local changes_made = 0
+
+--- Say `text`, and with it what the change made of the printed pages, now
+--- or when they are laid.
+local function follow(target: Target, text: string)
+  changes_made = changes_made + 1
+  local mine, edits = changes_made, edit_count("edits")
+  local at_once = true
+  local whole: string
+  if M.pages then
+    M.pages(
+      target,
+      function(pages: Pages)
+        if mine == changes_made and edits == edit_count("edits") then
+          whole = text .. " · " .. result_of(pages, style.values(target)["staff-size"])
+          if not at_once then
+            paw.notify(whole, "info", {ended = true})
+          end
+        end
+      end
+    )
+  end
+  at_once = false
+  paw.notify(whole or text)
+end
+
+--- Where a change of an option starts, when it is not from its value.
+local function real_size(target: Target, option: Option, value: Value): number
+  return option.key == "staff-size" and M.real_size and M.real_size(target, value) or nil
+end
+
 local function plan(changes: contracts.TextChanges<Fields>, ctx: contracts.TextContext): {contracts.PlanStep}, string
   local target, err = target_of(ctx.args[1])
   if not target then
@@ -200,6 +275,7 @@ local function plan(changes: contracts.TextChanges<Fields>, ctx: contracts.TextC
         if target.kind == "score" then
           texts.put(heads)
         end
+        follow(target, told(target, said))
       end,
     },
   }
@@ -207,9 +283,17 @@ end
 
 -- Keys ------------------------------------------------------------------------------
 
+--- The target of the buffer at the cursor and its text, or nil: then the
+--- user knows why.
 local function here(): Target, paw.textbuf.Text, paw.textbuf.Cursor
   local win, buf, text, cursor = tb.here()
-  local target = win and target_of(buf.state.args[1])
+  if not win then
+    return
+  end
+  local target, why = target_of(buf.state.args[1])
+  if not target then
+    paw.notify(why, "warn")
+  end
   return target, text, cursor
 end
 
@@ -247,7 +331,9 @@ local function step(by: integer): contracts.KeyFn
     for r = first, last do
       local option, value = option_at(text, r)
       if option then
-        before[option.key], after[option.key] = value, style.step(option, value, by * (ctx and ctx.count or 1))
+        local steps = by * (ctx and ctx.count or 1)
+        before[option.key], after[option.key] =
+          value, style.step(option, value, steps, real_size(target, option, value))
         rows[option.key] = r
       end
     end
@@ -264,7 +350,7 @@ local function step(by: integer): contracts.KeyFn
       give(target, after, said)
       local _, buf = tb.here()
       tb.sync(buf)
-      paw.notify(told(target, said))
+      follow(target, told(target, said))
       return
     end
     local without = style.inherited(target)
@@ -293,8 +379,9 @@ local function describe(): contracts.Description
     return {title = field.name, field.about, "`:score." .. field.name .. " ...` writes it too"}
   end
   local out: contracts.Description = {
-    title = option.key .. " = " .. style.show(option, value),
+    title = option.key .. " = " .. style.show(option, value) .. " · printed page",
     option.about,
+    SEEN,
     "Takes " .. style.takes(option),
     "Comes from " .. style.source(target, option) .. "; paw's own value is " .. style.show(option, option.value),
   }
@@ -337,7 +424,17 @@ local function complete(ctx: contracts.TextContext, before: string, _: integer):
 end
 
 local function through(redo: boolean): contracts.KeyFn
-  return function(ctx?: contracts.KeyContext) tb.undo_through(redo, ctx and ctx.count) end
+  return function(ctx?: contracts.KeyContext)
+    local before = api.undo_current()
+    tb.undo_through(redo, ctx and ctx.count)
+    if api.undo_current() ~= before then
+      local target = here()
+      if target then
+        local said = paw.ui.messages()
+        follow(target, said[#said].text)
+      end
+    end
+  end
 end
 
 tb.kind(
@@ -403,7 +500,7 @@ local function read_words(target: Target, line: string): style.Values, {Option},
       elseif sign == "&" then
         value = without[key]
       elseif sign == "+=" or sign == "-=" then
-        value, why = style.add(option, value, tonumber(sign:sub(1, 1) .. text))
+        value, why = style.add(option, value, tonumber(sign:sub(1, 1) .. text), real_size(target, option, value))
       else
         shown[#shown + 1] = option
         value = values[key]
@@ -421,6 +518,10 @@ end
 local function run(target: Target, line: string)
   if line == "" then
     tb.open(M.address(target))
+    -- The first `+` of a staff size starts from the size on these pages.
+    if M.pages then
+      M.pages(target)
+    end
     return
   end
   local values, shown, why = read_words(target, line)
@@ -433,9 +534,10 @@ local function run(target: Target, line: string)
     local value = values[option.key] or style.values(target)[option.key]
     said[#said + 1] = option.key .. "=" .. style.show(option, value)
   end
+  local changed: {string} = {}
   if next(values) then
     local now = style.values(target)
-    local changed = differences(now, util.merge(now, values))
+    changed = differences(now, util.merge(now, values))
     if #changed > 0 then
       give(target, values, changed)
       said[#said + 1] = told(target, changed)
@@ -443,7 +545,12 @@ local function run(target: Target, line: string)
       said[1] = words_of(target) .. " has this style"
     end
   end
-  paw.notify(table.concat(said, " · "))
+  local text = table.concat(said, " · ")
+  if #changed > 0 then
+    follow(target, text)
+  else
+    paw.notify(text)
+  end
 end
 
 --- The options, and after `option=` its values, for the command line.
@@ -458,7 +565,7 @@ local function candidates(info: contracts.CompleteInfo): {string | contracts.Com
     return out
   end
   for _, option in ipairs(look.options) do
-    local candidate: contracts.CompleteCandidate = {text = option.key .. "=", desc = option.about}
+    local candidate: contracts.CompleteCandidate = {text = option.key .. "=", desc = "Printed page: " .. option.about}
     out[#out + 1] = candidate
   end
   return out

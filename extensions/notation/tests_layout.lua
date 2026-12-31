@@ -263,6 +263,9 @@ test("notation layout: systems break balanced: none stretched past the bound, no
   -- that its least widths fit.
   eq(lines({ 60, 30, 30, 30, 30, 30, 30 }, pre, 130), "1 4")
   eq(lines({ 32, 32, 32, 32 }, pre, 100), "1 3")
+  -- A line whose bars are as close as they can be costs more than one that
+  -- is stretched a little.
+  eq(lines({ 40, 40, 20, 40, 20 }, pre, 100, { least = { 36, 36, 18, 36, 18 } }), "1 3")
   eq(lines({ 32, 32, 32, 32 }, pre, 100, { least = { 28, 28, 28, 28 }, joins = { [3] = true } }), "1 4")
   -- What the score asks: a break, a join, a number to a line.
   eq(lines({ 30, 30, 30, 30 }, pre, 100, { breaks = { [2] = true } }), "1 2")
