@@ -355,7 +355,7 @@ local ROWS: {string: {Row}} = {
       de = "Sopransaxophon/Sopransaxophone/S.-Sax.",
       fr = "Saxophone soprano/Saxophones sopranos/Sax. s.",
       es = "Saxofón soprano/Saxofones sopranos/Sax. s.",
-      also = "soprano sax, sax soprano, sopransax",
+      also = "soprano sax, sax soprano, sopransax, sopran saxophon",
       clefs = {"treble"},
       written = "Bb",
       range = "Ab3 E6",
@@ -369,7 +369,7 @@ local ROWS: {string: {Row}} = {
       de = "Altsaxophon/Altsaxophone/A.-Sax.",
       fr = "Saxophone alto/Saxophones altos/Sax. a.",
       es = "Saxofón alto/Saxofones altos/Sax. a.",
-      also = "alto sax, sax alto, altsax, sax contralto",
+      also = "alto sax, sax alto, altsax, sax contralto, alt saxophon",
       clefs = {"treble"},
       written = "Eb",
       range = "Db3 A5",
@@ -383,7 +383,7 @@ local ROWS: {string: {Row}} = {
       de = "Tenorsaxophon/Tenorsaxophone/T.-Sax.",
       fr = "Saxophone ténor/Saxophones ténors/Sax. t.",
       es = "Saxofón tenor/Saxofones tenores/Sax. t.",
-      also = "tenor sax, sax tenore, sax ténor, sax tenor, tenorsax",
+      also = "tenor sax, sax tenore, sax ténor, sax tenor, tenorsax, tenor saxophon",
       clefs = {"treble"},
       written = "Bb octave",
       range = "Ab2 E5",
@@ -397,7 +397,7 @@ local ROWS: {string: {Row}} = {
       de = "Baritonsaxophon/Baritonsaxophone/Bar.-Sax.",
       fr = "Saxophone baryton/Saxophones barytons/Sax. bar.",
       es = "Saxofón barítono/Saxofones barítonos/Sax. bar.",
-      also = "baritone sax, bari sax, sax baritono, sax baryton, baritonsax",
+      also = "baritone sax, bari sax, sax baritono, sax baryton, baritonsax, bariton saxophon",
       clefs = {"treble"},
       written = "Eb octave",
       range = "C2 A4",
@@ -848,7 +848,7 @@ local ROWS: {string: {Row}} = {
       de = "Gitarre/Gitarren/Git.",
       fr = "Guitare/Guitares/Guit.",
       es = "Guitarra/Guitarras/Guit.",
-      also = "acoustic guitar, classical guitar, electric guitar",
+      also = "acoustic guitar, classical guitar, electric guitar, 12-string guitar",
       clefs = {"treble8"},
       range = "E2 E6",
       program = 24,
@@ -897,7 +897,7 @@ local ROWS: {string: {Row}} = {
       de = "E-Bass/E-Bässe/E.-B.",
       fr = "Basse électrique/Basses électriques/B. él.",
       es = "Bajo eléctrico/Bajos eléctricos/B. el.",
-      also = "electric bass, bassgitarre, bass, basses, basso, bassi, basse, bajo, bajos",
+      also = "electric bass, synth bass, bassgitarre, bass, basses, basso, bassi, basse, bajo, bajos",
       clefs = {"bass8"},
       range = "E1 G4",
       program = 33,
@@ -1879,7 +1879,7 @@ end
 local function short_text(short: Short, key?: boolean): string
   return (short.count and short.count .. " " or "")
     .. short.word
-    .. (key and short.key and " in " .. short.key or "")
+    .. (key and short.key and " in " .. short.key:match("^%S+") or "")
     .. (short.number and " " .. short.number or "")
 end
 
