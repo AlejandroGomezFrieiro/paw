@@ -86,7 +86,7 @@ end
 
 --- The systems of a layout on pages `geo` across a view `width` px wide,
 --- centred: `engrave.systems`' result, with `pages` and `page_x`. `o` may
---- have its `cache`, `plan`, `watch` and `pause`.
+--- have its `cache`, `plan`, `watch`, `first` and `pause`.
 function P.systems(layout, st, geo, width, o)
   o = o or {}
   local cw = st.whole and st.cell.w or 1
@@ -98,6 +98,7 @@ function P.systems(layout, st, geo, width, o)
     cache = o.cache,
     plan = o.plan,
     watch = o.watch,
+    first = o.first,
     pause = o.pause,
     page = { height = geo.height, margin = geo.margin, header = geo.header, gap = geo.gap },
   })
@@ -126,18 +127,18 @@ end
 
 --- The pages of a layout with a staff `mm` high on `paper` (the style's,
 --- if not given), and nothing when a system is taller than its page with
---- its staves as close as they go, and how many times the room of the page
---- it takes. `pause` is called where the work can stop.
-local function lay(layout, mm, paper, cache, pause)
+--- its staves as close as they go, and a bar of that system. `pause` is
+--- called where the work can stop. The system of the bar `first` is laid
+--- before the others.
+local function lay(layout, mm, paper, cache, pause, first)
   local st = print_style(look_of(layout))
   local geo = P.geometry(layout, st.sp, nil, mm, paper)
   geo.gap = 0
-  local full = 0
   local function too_tall(sys, i)
-    full = (sys.height + (i == 1 and geo.header or 0)) / (geo.height - 2 * geo.margin)
-    return full > 1 and mm > P.LEAST
+    first = sys.first + floor(#sys.measures / 2)
+    return sys.height + (i == 1 and geo.header or 0) > geo.height - 2 * geo.margin and mm > P.LEAST
   end
-  return P.systems(layout, st, geo, geo.width, { cache = cache, watch = too_tall, pause = pause }), full
+  return P.systems(layout, st, geo, geo.width, { cache = cache, watch = too_tall, pause = pause, first = first }), first
 end
 
 --- The ink of the staves on printed pages, kept while the options that
@@ -154,34 +155,32 @@ end
 --- The height of a staff that a style asks for, in millimetres.
 local function asked_size(look) return look.staff_size == "auto" and style.STANDARD or look.staff_size end
 
+--- The height of a staff, in millimetres, that makes the page of a layout
+--- as tall as a system with its staves as close as they go and nothing
+--- outside them. No larger staff fits.
+local function largest_size(layout, paper)
+  local look = look_of(layout)
+  local spaces = look.system_top + (#layout.staves - 1) * (4 + look.tight_staff_distance) + 4 + look.system_foot
+  return (style.PAPERS[paper or look.paper].height - 2 * look.page_margin) * 4 / spaces
+end
+
 --- The pages of a layout with the largest staff that makes each system fit
 --- on its page, one size for the whole score, from the size that the style
 --- asks for down in steps of `STEP`. `paper` is the style's, if not given.
---- A smaller staff breaks the lines at other bars, so the size that a tall
---- system asks for can be too small: then the sizes between it and the last
---- one that was too large are tried by halves. The size is
---- `geometry.staff_mm` of the result.
-function P.fitted(layout, paper, pause)
-  local mm = asked_size(look_of(layout))
+--- Each step is tried, because a smaller staff breaks the lines at other
+--- bars, and a system of other bars can be taller. The bars that were too
+--- tall are laid first, because they often are again. With `below`, only the
+--- sizes under it are tried. The size is `geometry.staff_mm` of the result.
+function P.fitted(layout, paper, pause, below)
+  local function smaller(size) return max(P.LEAST, (ceil(size / P.STEP - 1e-6) - 1) * P.STEP) end
   local cache = ink_cache(look_of(layout))
-  local function on_step(size) return floor(size / P.STEP + 0.5) * P.STEP end
-  local large
-  local eng, full = lay(layout, mm, paper, cache, pause)
-  while not eng do
-    large = mm
-    mm = max(P.LEAST, min(mm - P.STEP, floor(mm / full / P.STEP) * P.STEP))
-    eng, full = lay(layout, mm, paper, cache, pause)
+  local mm = below and smaller(below) or min(asked_size(look_of(layout)), smaller(largest_size(layout, paper) + P.STEP))
+  local eng, first
+  while true do
+    eng, first = lay(layout, mm, paper, cache, pause, first)
+    if eng then return eng end
+    mm = smaller(mm)
   end
-  while large and large - mm > 1.5 * P.STEP do
-    local middle = on_step((large + mm) / 2)
-    local better = lay(layout, middle, paper, cache, pause)
-    if better then
-      eng, mm = better, middle
-    else
-      large = middle
-    end
-  end
-  return eng
 end
 
 --- The pages kept: of which `layout` (and its `key`), the result `eng`,
@@ -281,10 +280,13 @@ function P.plan(layout, settled)
     lay_later(layout, key)
     return kept.eng
   end
-  local eng
-  if kept.key == key and not settled then eng = lay(layout, kept.eng.geometry.staff_mm, nil, ink_cache(look)) end
-  local largest = not eng or eng.geometry.staff_mm == asked_size(look)
+  local eng, before
+  if kept.key == key and not settled then
+    before = kept.eng.geometry.staff_mm
+    eng = lay(layout, before, nil, ink_cache(look)) or P.fitted(layout, nil, nil, before)
+  end
   eng = eng or P.fitted(layout)
+  local largest = not before or eng.geometry.staff_mm == asked_size(look)
   if settled and kept.layout ~= layout then return eng end
   later.stop(JOB)
   kept = { layout = layout, key = key, eng = eng, settled = largest }

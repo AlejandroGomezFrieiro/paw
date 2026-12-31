@@ -2786,8 +2786,9 @@ end
 --- header, gap }` to lay the systems on pages), `plan` (this function's
 --- result for the same layout on pages in another staff space: the same
 --- systems on the same pages), `watch(sys, i)` (called for each system when
---- its height is known: true stops, and nothing is returned), `pause`
---- (called wherever the work can stop: `notation.later`). Returns
+--- its height is known: true stops, and nothing is returned), `first`
+--- (the system with this bar is laid before the others), `pause` (called
+--- wherever the work can stop: `notation.later`). Returns
 --- `{ systems, total, left, s, style, pages, cache }`; each system has `y`,
 --- `height`, `x0` (where its measures start), `signs` (where its clef, key
 --- and time end), `width`, `staff_top[st]`, the tab staff's `tab_top`,
@@ -2835,7 +2836,9 @@ function E.systems(layout, st, o)
   local spans = {}
   spans.slurs, spans.hairpins = spanners(layout)
   local systems = {}
-  for k, first in ipairs(starts) do
+  --- Lay the system `k`. Gives false when `o.watch` stops.
+  local function lay(k)
+    local first = starts[k]
     local x0 = begins(first)
     local sys_left = left_of(first)
     local _, signs = prefix(st, layout, first, sys_left)
@@ -2881,9 +2884,18 @@ function E.systems(layout, st, o)
       pause()
       stack(st, layout, sys, o.page and o.page.height - 2 * o.page.margin - (k == 1 and o.page.header or 0))
       sys.height = rows(sys.height)
-      if o.watch and o.watch(sys, k) then return nil end
     end
-    systems[#systems + 1] = sys
+    systems[k] = sys
+    return plan or not o.watch or not o.watch(sys, k)
+  end
+  for k = #starts, 1, -1 do
+    if o.first and starts[k] <= o.first then
+      if not lay(k) then return nil end
+      break
+    end
+  end
+  for k = 1, #starts do
+    if not systems[k] and not lay(k) then return nil end
   end
   local function set_y(sys, y)
     sys.y = y
