@@ -23,6 +23,7 @@ local util = paw.util
 local view = require("notation")
 local D = require("notation.doc")
 local L = require("notation.layout")
+local texts = require("notation.texts")
 local midi = require("notation.midi")
 local model = require("notation.model")
 local times = require("notation.times")
@@ -950,7 +951,7 @@ function P.part_layout(part_id, opts)
   -- "Clarinet in B♭" over the part, unless its name says so already.
   local key = entry.transpose and entry.transpose.name:match("^%S+"):gsub("^(%u)b$", "%1♭"):gsub("^(%u)#$", "%1♯")
   layout.part_name = entry.name .. ((key and not entry.name:find(" in ", 1, true)) and (" in " .. key) or "")
-  layout.start_beat = first
+  layout.start_beat, layout.look_of = first, part_id
   return layout
 end
 
@@ -1264,6 +1265,26 @@ local function serial(v)
   return "{" .. table.concat(out, ",") .. "}"
 end
 
+--- What `meta` holds besides the look of the pages, which no layout reads:
+--- the style, and the texts of the first page.
+local function without_look(meta)
+  local out = util.merge(meta or {}, {})
+  for _, field in ipairs(texts.fields) do
+    out[field.name] = nil
+  end
+  if out.notation then
+    local mine = util.merge(out.notation, {})
+    mine.style = nil
+    if mine.part then
+      local part = util.merge(mine.part, {})
+      part.style = nil
+      mine.part = next(part) and part or nil
+    end
+    out.notation = next(mine) and mine or nil
+  end
+  return out
+end
+
 --- What the view shows instead of its clip: `view.parts` is `{ kind =
 --- "score" | "part", part, condensed }`. Made again when a clip, a part
 --- or the song changes, with the one before it, which a preview taken back
@@ -1291,14 +1312,14 @@ function P.view_layout(v)
   local finish = 0
   for _, t in ipairs(paw.parts()) do
     local tt = t:get()
-    stamp[#stamp + 1] = tt.id .. "/" .. tostring(tt.name) .. "/" .. serial(tt.meta)
+    stamp[#stamp + 1] = tt.id .. "/" .. tostring(tt.name) .. "/" .. serial(without_look(tt.meta))
     for _, c in ipairs(t:clips()) do
       local g = c:get()
       finish = math.max(finish, g.start + g.length)
       stamp[#stamp + 1] = table.concat({ g.id, tostring(g.stamp), g.start, g.length, serial(times.kept(g)) }, "/")
     end
   end
-  stamp[#stamp + 1] = serial(p.meta) .. tostring(p.tempo) .. tostring((view.key()))
+  stamp[#stamp + 1] = serial(without_look(p.meta)) .. tostring(p.tempo) .. tostring((view.key()))
   stamp[#stamp + 1] = serial(view.bars(0, finish))
   stamp = table.concat(stamp, ":")
   local last, before = v.score_cache, v.score_cache and v.score_cache.before

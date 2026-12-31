@@ -385,6 +385,12 @@ impl Text {
         self.open
     }
 
+    /// How many changes an undo can take back, and how many a redo can
+    /// make again.
+    pub(crate) fn steps(&self) -> (usize, usize) {
+        (self.undos.len(), self.redos.len())
+    }
+
     /// Take back the last change. Gives where the cursor was before it,
     /// or none with nothing to undo.
     pub(crate) fn undo(&mut self, at: (usize, usize)) -> Option<(usize, usize)> {

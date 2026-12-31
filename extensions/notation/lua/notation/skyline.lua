@@ -35,7 +35,7 @@
 --
 -- `ink` draws the mark with its origin at `item.x` (the x of `item.at` on
 -- the page) and its line at y 0, using the engraver's ink (`ink:glyph(st,
--- x, y, name, colour, scale)`, `ink:text(x, y, text, colour, size, bold,
+-- x, y, name, colour, scale)`, `ink:text(x, y, text, colour, size, letters,
 -- align, width)`, `ink:rect(...)`, `ink:path(...)`); what it draws is its
 -- shape, and the placer moves it up or down until it is clear. `item` has
 -- the mark's fields, `x`, `x1` (the x of `to`, where there is one on this
@@ -179,7 +179,8 @@ function K.kind(name, spec)
 end
 
 --- Place items on a system's staves: `items` (each with `kind`, `x`,
---- `staff`), `skies[staff]`, `st`, `new_ink()` an empty ink. Each item gets
+--- `staff`; `limit` is how far right words may go), `skies[staff]`, `st`,
+--- `new_ink()` an empty ink. Each item gets
 --- `ink` (drawn at its line), `dy` (where its line goes, in its staff's
 --- frame) and `side`, in the order of its kind; a row's items on a staff
 --- and side share one `dy`. Every item placed is added to its skyline.
@@ -216,8 +217,16 @@ function K.place(items, skies, st, new_ink)
       item.side = side
       local ink = new_ink()
       spec.ink(ink, st, item)
-      item.ink = ink
       item.box = { K.bounds(ink.shape) }
+      -- Words that would run over the end of the system stand before it.
+      local over = item.limit and not spec.row and item.box[3] and item.box[3] - item.limit or 0
+      if over > 0 then
+        item.x = item.x - over
+        ink = new_ink()
+        spec.ink(ink, st, item)
+        item.box = { K.bounds(ink.shape) }
+      end
+      item.ink = ink
       if item.box[1] then
         local row = type(spec.row) == "function" and spec.row(item) or spec.row
         if row then

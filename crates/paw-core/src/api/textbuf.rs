@@ -41,6 +41,10 @@ pub(crate) struct TextState {
     pub modified: bool,
     /// A change is open: insert mode, or an edit of Lua that has not ended.
     pub open: bool,
+    /// How many changes `u` can take back.
+    pub undos: usize,
+    /// How many changes `Ctrl-r` can make again.
+    pub redos: usize,
 }
 
 /// An edit of a text buffer at the cursor of a window, as a key runs it.
@@ -326,10 +330,14 @@ functions! {
         with_text_mut(&sh, buffer, |text| text.reset(lines.0))
     }
     /// The line count of `buffer`, its count of changes (`tick`), whether
-    /// it differs from what was read (`modified`), and whether a change is
-    /// open (`open`).
+    /// it differs from what was read (`modified`), whether a change is
+    /// open (`open`), and how many changes `u` and `Ctrl-r` have left
+    /// (`undos`, `redos`).
     fn textbuf_state(_, sh, buffer: BufferId) -> TextState {
-        with_text(&sh, buffer, |text| TextState { count: text.lines().count(), tick: text.tick(), modified: text.modified(), open: text.is_open() })
+        with_text(&sh, buffer, |text| {
+            let (undos, redos) = text.steps();
+            TextState { count: text.lines().count(), tick: text.tick(), modified: text.modified(), open: text.is_open(), undos, redos }
+        })
     }
     /// The text of line `row` of `buffer` (from 1), or "" past the last line.
     fn textbuf_line(_, sh, buffer: BufferId, row: usize) -> String {

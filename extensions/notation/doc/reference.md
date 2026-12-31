@@ -367,7 +367,7 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `gh`, `gp` | hear the cursor's pitch; playhead to the cursor |
 | `zi` `zo` | spread the notes out, draw them closer; in the cell view zoomed in, a row for every line and space; on the engraved page, a larger, smaller staff |
 | `zg` | the engraved page as one long system that scrolls sideways (the galley), or wrapped |
-| `zp` | the engraved systems on pages of paper, under the title and composer (the page view), or without pages |
+| `zp` | the engraved systems on pages of paper, under the title and the other texts of the first page (the page view), or without pages |
 | `zs` | start a system at the cursor's bar; again, let the bar go where it fits |
 | `zj` | keep the cursor's bar on the system before; again, let it go where it fits |
 | `:notation.bars-per-system 4` | that many bars on every system; without a number, as they fit |
@@ -948,9 +948,7 @@ notes of a chord tie up, and its lower notes tie down. A longer tie rises a
 little more, to a maximum of 0.6 of a space. Slurs are rounder.
 
 Ties and slurs are thicker in the middle. The accidentals of a chord stand
-in columns. Accidentals (also in parentheses), grace notes and arpeggios
-get more room only where the spacing of the notes leaves too little. They
-then stand half a space clear of the note before. A tuplet under a beam of its
+in columns. A tuplet under a beam of its
 own has only its number, past the beam. All other tuplets have a bracket
 from the first head to the last, clear of the stems and what is on them.
 
@@ -1023,14 +1021,28 @@ rise, each for what is near it. When one slur is inside another, the placer
 places the inner slur first. A slur over a system break has two parts, and
 the second part starts after the clef and key.
 
+A quarter note takes 3.5 staff spaces, and a value twice as long takes 1.45
+times the room (the options `note-spacing` and `note-spacing-ratio` of the
+[style](style.md)). Where the values of two staves cross, the shorter ones
+set the room. The notes also stand as far apart as their signs need:
+accidentals, dots, flags, grace notes and arpeggios on one staff, the
+syllables of a verse, the dynamics under a staff and the chord symbols over
+it. Signs on two staves never push each other.
+
+A system gets its width from the room between its notes and never from the
+room that signs need. So a quarter is as wide in each bar of a system, and a
+bar with many signs takes its room from the calm bars beside it. Words at the
+end of a system, such as a tempo, move left to stay on the page.
+
 The breaker divides measures into systems over the whole clip at once
 (`notation.breaks`). It does not fill one system at a time, but finds a
 total fit, as Knuth and Plass describe.
 
 The cost of a system grows with the square of how far its bars stretch, so
-all systems share the stretch. No
+all systems share the stretch. The bars can also move together a little, to
+0.85 of the room between notes, when one more bar then fits. No
 system stretches past twice the own width of its bars while another way
-exists. A bar stands alone on the last system only when all other ways are
+exists. A bar stands alone on a system only when all other ways are
 worse. Every system but the last fills the width, and the last does too
 when it is three quarters full.
 
@@ -1050,30 +1062,37 @@ The page is systems wrapped down the screen. With `zg`, it is one long
 system that scrolls sideways (the galley). The galley keeps the start of
 the system at the left. While the song plays, it keeps the playhead a third
 of the way across. With `zp` (the page view), the systems are on sheets of
-paper. The option `notation_sheet` chooses the paper: `"a4"`, `"letter"` or
-`"a3"`.
+paper.
 
-A staff is 7 mm high. When a system of a score is taller than the page, all
-the staves of the score are smaller, in steps of half a millimeter, down to
-3.5 mm. The info line shows the size (`staff 6 mm`), and the export
-says it too: `the staff is 6 mm high, so that a system of 19 staves fits on
-the page`.
+The style of the score gives the paper, the height of a staff, the
+distances and the letters. `:score.style` shows it as text to edit, and
+[The style of a score](style.md) lists its options. The text of a page is in a
+serif face, with tempo marks in bold and stage directions in italics.
 
-When a system is too tall for a staff of 3.5 mm, the export writes the pages
-and gives a warning. It says how many staves are cut, and what helps: a larger
-paper if the score fits on it, two players on a staff (`:staff.condense`), or
-the parts.
+A staff is 7 mm high when nothing says otherwise. When a system is taller than
+the page, first its staves move together, down to `tight-staff-distance`. When
+that isn't enough, all the staves of the score get smaller, to the largest size
+that fits. The title of the page view shows the size (`A4, staff 6.2 mm,
+serif`), and the export says it too: `the staff is 6.2 mm high, so that a
+system of 19 staves fits on the page`.
+
+No staff is cut. When the staves are smaller than `smallest-staff-size` (3.5
+mm), the export writes the pages and gives a warning that they are too small to
+read. It says what helps: a larger paper, two players on a staff
+(`:staff.condense`), or the parts.
 
 The page view has the same systems, on the same pages, as the export, and its
 text is as small beside the staff as on paper. While you edit, the staves get
 smaller at once when a system stops fitting. They get larger again when you
 have not edited for a moment.
 
-Pages have margins. The first page has the title of the project
-(`meta.title`, else its name) and the composer (`meta.composer`) at the
-head. The other pages have page numbers. A system that does not fit starts
-the next page. The systems of a page that is more than half full, and the
-staves in them, spread over it, except on the last page.
+Pages have margins. The first page has the title, the composer and the other
+[texts of the first page](style.md#the-texts-of-the-first-page) at the
+head, and the copyright at the foot. The other pages have page numbers. A system
+that does not fit starts the next page. The systems of a page that is more than
+half full, and the staves in them, spread over it, except on the last page. When
+one bar would be alone on the last page, the system before it goes to that page
+too.
 
 The paper is
 white with black ink, unless the option `notation_paper` is `"theme"`: then
@@ -1333,7 +1352,8 @@ their MIDI notes in the treble clef.
 `:open` names the project after the file and gives it no file of its own
 (`:w` asks where to save it). It also takes the following items:
 
-- the title and composer, for the page view
+- the [texts of the first page](style.md#the-texts-of-the-first-page): the
+  title, the composer and the others
 - the key that most parts start in, at concert pitch
 - the tempo map of the song, from the tempo marks, and its time
   signatures, from the bars
@@ -1374,9 +1394,8 @@ under the arrange cursor on the part of the cursor. The message names it:
 
 `:notation.export pdf` (or a path that ends in `.pdf`) writes the engraved
 pages as the page view lays them out, on white paper. The PDF has all the
-pages, and the last page ends under its last system. `svg` writes each page
-as an SVG file (numbered after the first), and `png` writes the first page
-as an image. The files come from the same drawing operations as the
+pages. `svg` and `png` write each page as a file of its own, numbered after
+the first, and the last page ends under its last system there. The files come from the same drawing operations as the
 screen (`paw.api.canvas_export`, in `crates/paw-raster`). The glyphs of the
 music font and the text are outlines, so the files need no fonts.
 
@@ -1408,6 +1427,9 @@ part is always current.
 | `:staff.bars-per-system 4` | in the part: that many bars to a system |
 | `:staff.name Flute 1 \| Fl. 1` | the names the score and the part give the instrument, in full and short |
 | `:staff.export flute.pdf`, `\Pe` | the part shown (or the score) as engraved pages; `all` a file for each part, `score` the full score; `.musicxml` or `.mxl` every part in one file |
+
+The [style of a part](style.md) gives its paper, its staff size, its distances and
+its letters, and `\Py` opens it.
 
 You edit the score and the parts as you read them: see
 [The score](#scores). Only their pages for a check before export
@@ -1481,6 +1503,8 @@ left of the page:
   of rest. The player turns after each odd page. Such a page ends with a
   system that ends in rests, if a system in its second half ends in rests.
   The systems after it go to the next page.
+- Its own size and distances (`:staff.style`). The paper and the staff size of
+  the score do not change the part.
 - Its own layout: breaks (`:staff.break`, `:staff.join`) and bars to a
   system belong to the part (`meta.notation.part`), not to the score. The
   breaks of the score (`zs`) do not move the breaks of the part.
@@ -1520,8 +1544,8 @@ require("notation.export").lilypond(layout, { title = "tune" })   -- a transcrip
 
 -- MusicXML and LilyPond of scores.
 local mx = require("notation.musicxml")
-local file = mx.read("song.mxl")    -- { title, composer, parts = { { name, short, transpose, score, program, drums, tempos } }, skipped }
-local text = mx.write({ { name = "Piano", score = file.parts[1].score } }, { title = file.title })
+local file = mx.read("song.mxl")    -- { texts, parts = { { name, short, transpose, score, program, drums, tempos } }, skipped }
+local text = mx.write({ { name = "Piano", score = file.parts[1].score } }, file.texts)
 require("notation.lilypond").write({ { name = "Piano", score = sc } }, { title = "tune" })
 require("notation.files").open("song.musicxml")   -- or .import(path, { start = 8, tempo = true })
 
@@ -1575,7 +1599,7 @@ skyline.kind("chord", {
   step = function(st) return 2 * st.sp end,
   staff = 1,                     -- optional: default the mark's `staff`, else 1; "last" the lowest
   ink = function(ink, st, item)  -- draw at item.x, its line at y 0; the placer moves it clear
-    ink:text(item.x, 0, item.value, st.ink, math.floor(1.4 * st.sp), true)
+    ink:text(item.x, 0, item.value, st.ink, math.floor(1.4 * st.sp), st.letters.chord)
   end,
   collect = function(m, add) end, -- optional: add({ at = beat, staff = k, value = ... }) for marks not on m.marks
 })
@@ -1585,10 +1609,18 @@ A mark on `m.marks` is `{ at, kind, value, to?, staff? }`, in beats of the
 clip. `item` has its fields and `x`, `staff` and `system`. `ink` takes the
 ink calls of the engraver
 (`glyph(st, x, y, name, colour, scale)`,
-`text(x, y, text, colour, size, bold, align, width)`, `rect`, `path`).
+`text(x, y, text, colour, size, letters, align, width)`, `rect`, `path`). The
+letters of a kind of text in the style of the score are in `st.letters`, for
+example `st.letters.chord`.
 What it draws is the shape of the mark.
-`notation.breaks.lines(widths, prefix, width, { breaks, joins, per })` is
-the line breaker alone.
+
+`notation.breaks.lines(widths, prefix, width, { least, breaks, joins, per })`
+is the line breaker alone, and `notation.spacing` gives the notes of a bar
+their places.
+
+A kind of mark that shares its line with others has a `row`. With
+`apart(look)`, the least room between two of them in staff spaces, the notes
+under them stand far enough apart.
 
 `layout.score.events` are the written chords (`start`, `length`, `staff`,
 `voice`, `notes` with the `index` and `offset` of each played note,
@@ -1636,7 +1668,7 @@ The following items are not done yet, starting with the score and the parts:
 On the engraved page, these are not done:
 
 - page breaks of your own (pages fill as systems come)
-- the style as a buffer to edit (staff size, spacing, slur height)
+- the thickness of lines and the height of slurs as options of the style
 - a choice of Bravura or Petaluma (the kernel has them, but nothing
   chooses them yet)
 - staccato and tenuto inside a slur (a slur goes over every
@@ -1644,7 +1676,6 @@ On the engraved page, these are not done:
 - systems that interlock (the band of each system holds all of its ink)
 - in the cell view, marks placed against skylines (the cell view puts its
   marks on fixed rows)
-- words in a serif font, and words of expression in italics
 - a beam over the two staves of a grand staff
 - a warning of a new key or time at the end of the system before
 - text in a PDF that you can search (the text is outlines).

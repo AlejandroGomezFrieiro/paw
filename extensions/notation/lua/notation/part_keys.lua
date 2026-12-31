@@ -18,7 +18,8 @@ local api = paw.api
 local view = require("notation")
 local P = require("notation.parts")
 local page = require("notation.page")
-local keymap, command = paw.keymap, paw.command
+local texts = require("notation.texts")
+local keymap, command, util = paw.keymap, paw.command, paw.util
 
 local EPS = 1e-6
 
@@ -63,6 +64,51 @@ local function shown_part()
   if view.parts and view.parts.kind == "part" then return view.parts.part end
   local clip = view:clip() or view.target()
   return clip and clip:get().part
+end
+local style_buffer = require("notation.style_buffer")
+style_buffer.part_here = shown_part
+
+--- The layouts of the score and of parts that the view does not show, kept
+--- as the view keeps its own (`P.view_layout`), by what they show.
+local others = {}
+
+--- The layout of a style's target, and the name of its part. The part
+--- here, else the first one, stands for every part.
+local function layout_of(target)
+  local kind, part = target.kind, target.part
+  local list = P.instruments()
+  if kind == "parts" then part = shown_part() end
+  local entry = list[1]
+  for _, e in ipairs(list) do
+    if e.id == part then entry = e end
+  end
+  if not entry or (kind == "part" and entry.id ~= part) then return nil end
+  part = kind ~= "score" and entry.id or nil
+  local shown = view.parts
+  local holder = shown and (kind == "score") == (shown.kind == "score") and shown.part == part and view
+  if not holder then
+    local key = part or 0
+    others[key] = others[key] or {}
+    holder = others[key]
+    holder.parts = { kind = part and "part" or "score", part = part }
+  end
+  return P.view_layout(holder), entry.name
+end
+
+function style_buffer.pages(target, done)
+  local layout, name = layout_of(target)
+  if not layout then return end
+  page.result(layout, function(pages)
+    if done then done(util.merge(pages, { name = target.kind == "parts" and name or nil })) end
+  end)
+end
+
+function style_buffer.real_size(target, value)
+  local layout = layout_of(target)
+  if not layout then return nil end
+  local known = page.known_result(layout)
+  local fits = known and (type(value) ~= "number" or known.asked > known.staff_mm)
+  return fits and known.staff_mm or nil
 end
 
 --- An instrument by its name (or the start of it, any case) or its place
@@ -347,10 +393,7 @@ end, {
 
 local function safe(text) return (tostring(text):gsub("[^%w%-_]+", "_")) end
 
-local function heading(part)
-  local title, composer = page.heading(view:clip() and view:clip():get().name)
-  return { title = title, composer = composer, part = part }
-end
+local function heading(part) return texts.of(view:clip() and view:clip():get().name, part) end
 
 --- Every part as MusicXML: written as each is played (with what takes it
 --- to concert pitch), the families bracketed.
@@ -440,6 +483,11 @@ key("N", "staff.prev", "The previous part")
 key("o", "part off", "Back to the clip alone")
 key("b", "staff.break", "In the part: a system starts at this bar, or not")
 key("j", "staff.join", "In the part: this bar on the system before, or not")
+key(
+  "y",
+  function() paw.commands.exec(view.parts and view.parts.kind == "part" and "staff.style" or "score.style") end,
+  "The style of the score, or of the part shown, as text"
+)
 key("e", function() keymap.feed(":staff.export ") end, "Export the part or score: a PDF, or MusicXML")
 
 return P

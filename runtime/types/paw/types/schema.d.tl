@@ -7088,8 +7088,12 @@ local record schema
     modified: boolean
     --- A change is open: insert mode, or an edit of Lua that has not ended.
     open: boolean
+    --- How many changes `Ctrl-r` can make again.
+    redos: integer
     --- Goes up at each change, undo, redo and read.
     tick: integer
+    --- How many changes `u` can take back.
+    undos: integer
   end
 
   --- The columns of a word on the row of the cursor: from `c0` up to `c1`,

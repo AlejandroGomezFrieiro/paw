@@ -627,6 +627,38 @@ test("an extension adds a kind of text buffer of its own", function()
   eq(list[1].start, 1, "a clip moved")
 end)
 
+test("Tab in a text buffer goes through the words that its kind gives, and one u takes the insert back", function()
+  start()
+  local words = { "staff-size", "page-size", "size", "paper" }
+  paw.textbuf.kind("words", {
+    pattern = "^paw://words$",
+    read = function() return { { id = 1, text = "é =" } } end,
+    format = function(item) return { item.text } end,
+    parse = function(text) return { text = text } end,
+    plan = function() return {} end,
+    complete = function(_, before) return { from = #before:match("^(.* )") - 1, words = words } end,
+  })
+  T.after(function() paw.textbuf.kinds:remove("words") end)
+  local rows = {
+    { "si<Tab>", "é = size", "the word that begins with the text comes first" },
+    { "si<Tab><Tab>", "é = staff-size", "then those that hold it" },
+    { "si<Tab><C-n><C-p>", "é = size", "Ctrl-p goes back" },
+    { "si<Tab><Tab><Tab><Tab>", "é = si", "after the last word comes the text that was typed" },
+    { "si<S-Tab>", "é = page-size", "Shift-Tab starts from the end" },
+    { "p<Tab> <Tab>", "é = page-size staff-size", "another key ends a completion, and the next Tab starts one" },
+    { "x<Tab>", "é = x", "no word fits" },
+  }
+  for _, row in ipairs(rows) do
+    keys(":e! paw://words<CR>A " .. row[1] .. "<Esc>")
+    eq(T.buffer_lines(), { row[2] }, row[3])
+    keys("u")
+    eq(T.buffer_lines(), { "é =" }, row[3] .. ": one u takes it back")
+  end
+  keys("A si<Tab>")
+  eq(T.screen(80, 24):find("size  staff-size  page-size", 1, true) ~= nil, true, "the bottom line shows the words")
+  keys("<Esc>")
+end)
+
 test("a text buffer in a window of its own is drawn and edited with the same keys", function()
   start()
   local _, bass = band()

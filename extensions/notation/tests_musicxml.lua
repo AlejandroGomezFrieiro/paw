@@ -358,7 +358,7 @@ local function round(text)
   for i, p in ipairs(file.parts) do
     parts[i] = { name = p.name, score = p.score, program = p.program, drums = p.drums }
   end
-  local out = mx.write(parts, { title = file.title, composer = file.composer })
+  local out = mx.write(parts, file.texts)
   local again = assert(mx.parse(out))
   return file.parts[1].score, again.parts[1].score, out, file, again
 end
@@ -374,7 +374,7 @@ end
 test("musicxml: a piano piece reads as two staves, voices, a tie, a slur, a hairpin and a tempo mark", function()
   local mx = load()
   local file = assert(mx.parse(PIANO))
-  eq(file.title .. " / " .. file.composer, "Little Piece / A. Composer", "the title and the composer")
+  eq(file.texts, { title = "Little Piece", composer = "A. Composer" }, "the title and the composer")
   local part = file.parts[1]
   eq(part.name .. " " .. tostring(part.program), "Piano 0", "the part's name and its MIDI program, from 0")
   local text = describe(part.score)
@@ -1121,7 +1121,7 @@ for _, case in ipairs(LEFT_OUT) do
 end
 
 test("musicxml: the message of :open counts each thing, and names what the head of the file says", function()
-  local head = '<identification><creator type="composer">A. B.</creator><creator type="lyricist">C. D.</creator>'
+  local head = '<identification><creator type="composer">A. B.</creator><creator type="translator">C. D.</creator>'
     .. "<rights>All of them</rights></identification>"
     .. "<credit><credit-words>A. B.</credit-words></credit><credit><credit-words>for my cat</credit-words></credit>"
   local mark = direction("<segno/>")
@@ -1135,9 +1135,53 @@ test("musicxml: the message of :open counts each thing, and names what the head 
     :gsub("</part%-list>", function(list) return group:format("stop") .. list end)
   eq(
     (open_text("head", text)),
-    "1 <creator> lyricist, 1 <rights>, 1 bracket over several families, 1 text on the page, 2 noteheads of other shapes in bar 1, 8 <segno> in bars 9, 10, 11 and more",
+    "1 <creator> translator, 1 bracket over several families, 1 text on the page, 2 noteheads of other shapes in bar 1, 8 <segno> in bars 9, 10, 11 and more",
     "what is left out"
   )
+end)
+
+test("musicxml: the texts of the head come in from the head or the page, and go out to both", function()
+  local mx = load()
+  local texts, ly = require("notation.texts"), require("notation.lilypond")
+  local function credit(kind, text)
+    return "<credit><credit-type>" .. kind .. "</credit-type><credit-words>" .. text .. "</credit-words></credit>"
+  end
+  local function person(role, name) return '<creator type="' .. role .. '">' .. name .. "</creator>" end
+  local function head(inside) return "<identification>" .. inside .. "</identification>" end
+  for _, case in ipairs({
+    { "<work><work-title>Suite</work-title></work><movement-title>Air</movement-title>", "Suite", "subtitle", "Air" },
+    { "<movement-title>Air</movement-title>", "Air", "title", "Air" },
+    { head(person("composer", "A") .. person("composer", "B &amp; C")), nil, "composer", "A, B & C" },
+    { head(person("poet", "D")), nil, "lyricist", "D" },
+    { head(person("composer", "A")) .. credit("composer", "by A"), nil, "composer", "A" },
+    { head("<rights>© F</rights>"), nil, "copyright", "© F" },
+    { credit("arranger", "arr.\n E"), nil, "arranger", "arr. E" },
+  }) do
+    local text = score_xml({ "Flute" }, { part_xml("P1", "", { N("C5", 4) }) }):gsub(
+      "<part%-list>",
+      function(list) return case[1] .. list end
+    )
+    local read = assert(mx.parse(text)).texts
+    eq({ read.title, read[case[3]] }, { case[2], case[4] }, case[1])
+  end
+
+  fresh()
+  local all = {}
+  for _, field in ipairs(texts.fields) do
+    all[field.name] = 'The "' .. field.name .. '" & more'
+  end
+  local clip = paw.add_part({ name = "Flute" }):add_clip({ start = 0, length = 4, notes = { T.note(72, 0, 4) } })
+  texts.put(all)
+  local path = T.scratch .. "/texts.musicxml"
+  require("notation.files").export(path, { clip }, texts.of("score"))
+  paw.commands.exec("open! " .. path)
+  eq(texts.own(), all, "every text of a file that paw wrote comes back")
+  eq(T.last_message():find("left out", 1, true), nil, "with nothing left out: " .. T.last_message())
+  local lines = {}
+  for line in ly.write({}, all):gmatch('  (%l+ = "[^\n]*")') do
+    lines[#lines + 1] = line:match("^%l+")
+  end
+  eq(table.concat(lines, " "), "title subtitle composer arranger poet dedication copyright", "the header of LilyPond")
 end)
 
 test("musicxml: a file of measures of parts opens as one of parts of measures", function()
@@ -1676,9 +1720,9 @@ test(":notation.export takes the focused notation view's clip, else the arrange 
   if f then f:close() end
   local box = { pdf:match("/MediaBox%s*%[%s*([%d%.]+)%s+([%d%.]+)%s+([%d%.]+)%s+([%d%.]+)") }
   eq(
-    #box == 4 and tonumber(box[4]) < tonumber(box[3]) * 1.2,
-    true,
-    "a short score does not leave the page's empty foot: " .. table.concat(box, " ")
+    { math.floor(tonumber(box[3]) or 0), math.floor(tonumber(box[4]) or 0) },
+    { 595, 842 },
+    "a short score is on a whole sheet of A4 too"
   )
   os.remove(path)
   paw.cursor.set_part(drums)

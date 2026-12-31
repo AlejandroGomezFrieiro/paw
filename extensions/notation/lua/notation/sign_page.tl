@@ -20,6 +20,10 @@ local record Source
   id: string
 end
 
+local record Link
+  shown: Shown
+end
+
 local record Event
   kind: string
   --- The rest of a whole bar, which is in the middle of it.
@@ -37,6 +41,8 @@ local record Event
   art: {string: signs.Kept}
   late: {string: signs.Kept}
   late_of: string
+  --- The slurs and the slides that start here.
+  links: {Link}
 end
 
 local record Glyph
@@ -48,7 +54,20 @@ local record Font
   glyphs: {string: Glyph}
 end
 
+--- The letters of a kind of text (`notation.engrave`).
+local record Letters
+  face: string
+end
+
+--- The sizes of the style of the score (`notation.look`).
+local record Look
+  finger_size: number
+  glissando_size: number
+end
+
 local record Style
+  look: Look
+  letters: {string: Letters}
   --- The staff space, and the widths of a line and of a hairpin.
   sp: number
   line: number
@@ -63,7 +82,7 @@ local type Step = number | string
 local record Ink
   glyph: function(Ink, Style, number, number, string, string, scale?: number)
   path: function(Ink, {Step}, string, number)
-  text: function(Ink, number, number, string, string, number, boolean)
+  text: function(Ink, number, number, string, string, number, Letters)
 end
 
 --- A glyph beside a head, and how far it is moved.
@@ -125,6 +144,13 @@ local record M
 end
 
 local min, max = math.min, math.max
+
+--- The size of the numbers of the fingers that the glyphs of the font have
+--- at their full size, in staff spaces.
+local FINGERS = 1.4
+
+--- The least length of a slide between two heads, in staff spaces.
+local SLIDE = 1.6
 
 local function round(v: number): number
   return math.floor(v + 0.5)
@@ -205,6 +231,12 @@ function M.room(st: Style, ev: Event): number, number
       left = left + width(st, page.glyph) + 0.2 * st.sp
     elseif page.at == "after" or page.at == "gap" then
       right = right + width(st, page.glyph) + 0.4 * st.sp
+    end
+  end
+  for _, link in ipairs(ev.links or {}) do
+    if link.shown.sign.page.at == "slope" then
+      right = right + SLIDE * st.sp
+      break
     end
   end
   return left, right
@@ -337,12 +369,14 @@ function M.over(out: Ink, st: Style, item: Item)
     name = name:gsub("Above$", "Below")
   end
   if page.digits then
+    local size = st.look.finger_size / FINGERS
+    local unit = st.sp * size
     local y = 0.0
     for digit in (item.shown.value or ""):gmatch("%d") do
       local number = page.digits .. digit
       local bb = box(st, number)
-      out:glyph(st, round(item.x - (bb[1] + bb[3]) / 2 * st.sp), round(y + bb[2] * st.sp), number, colour)
-      y = y - (bb[4] - bb[2] + 0.25) * st.sp
+      out:glyph(st, round(item.x - (bb[1] + bb[3]) / 2 * unit), round(y + bb[2] * unit), number, colour, size)
+      y = y - (bb[4] - bb[2] + 0.25) * unit
     end
   elseif name then
     local bb = box(st, name)
@@ -354,7 +388,7 @@ function M.over(out: Ink, st: Style, item: Item)
       out:glyph(st, round(x), round(-(bb[4] + 0.2 - small[2] * size) * st.sp), second, colour, size)
     end
   else
-    out:text(round(item.x), -item.words, item.sign.name, colour, item.words, false)
+    out:text(round(item.x), -item.words, item.sign.name, colour, item.words, st.letters.technique)
   end
 end
 
@@ -426,8 +460,7 @@ function M.slope(
   one: Shown,
   from: {number},
   to: {number},
-  words: number,
-  text_width: function(string, number): number,
+  text_width: function(string, number, Letters): number,
   colour: string
 )
   local s, sign = st.sp, one.sign
@@ -438,9 +471,11 @@ function M.slope(
     out:path({"M", x0, y0, "L", x1, y1}, colour, max(1, 0.13 * s))
   end
   local text = sign.page.text and signs.words(one)
-  if text and x1 - x0 > text_width(text, words) + s then
-    local x = (x0 + x1 - text_width(text, words)) / 2
-    out:text(round(x), round(min(y0, y1) - 1.3 * words - 0.2 * s), text, colour, words, false)
+  local words, how = round(st.look.glissando_size * s), st.letters.glissando
+  local wide = text and text_width(text, words, how) or 0
+  if text and x1 - x0 > wide + s then
+    local x = (x0 + x1 - wide) / 2
+    out:text(round(x), round(min(y0, y1) - 1.3 * words - 0.2 * s), text, colour, words, how)
   end
 end
 

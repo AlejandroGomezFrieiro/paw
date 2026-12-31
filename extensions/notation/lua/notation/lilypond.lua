@@ -6,11 +6,12 @@
 -- fermatas, ornaments, arpeggios, beams broken by hand, and lyrics in
 -- verses with their hyphens and extenders.
 --
---   lilypond.write(parts, opts)   -- parts = { { name, score, fifths, key_name } }; opts: title, composer
+--   lilypond.write(parts, opts)   -- parts = { { name, score, fifths, key_name } }; opts: the texts of the head
 local D = require("notation.doc")
 local syllables = require("notation.syllables")
 local signs = require("notation.signs")
 local sign_files = require("notation.sign_files")
+local texts = require("notation.texts")
 
 local M = {}
 
@@ -441,18 +442,20 @@ local function part_text(part, pi, first_part)
 end
 
 --- LilyPond source for score parts (as `notation.musicxml.write` takes
---- them). `opts`: `title`, `composer`.
-function M.write(parts, opts)
-  opts = opts or {}
+--- them). `heading`: the texts of the head (`notation.texts`).
+function M.write(parts, heading)
   local body = {}
   for i, p in ipairs(parts) do
     body[#body + 1] = part_text(p, i, i == 1)
   end
-  return '\\version "2.24.0"\n\\header { title = '
-    .. quote(opts.title or "")
-    .. " composer = "
-    .. quote(opts.composer or "")
-    .. " tagline = ##f }\n\n\\score {\n  <<\n"
+  local head = {}
+  for _, field in ipairs(texts.fields) do
+    local text = heading and heading[field.name]
+    if text and text ~= "" then head[#head + 1] = "  " .. field.lily .. " = " .. quote(text) .. "\n" end
+  end
+  return '\\version "2.24.0"\n\\header {\n'
+    .. table.concat(head)
+    .. "  tagline = ##f\n}\n\n\\score {\n  <<\n"
     .. table.concat(body, "\n")
     .. "\n  >>\n  \\layout { }\n}\n"
 end

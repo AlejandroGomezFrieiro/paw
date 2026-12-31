@@ -11,6 +11,7 @@
 local signs = require("notation.signs")
 local sign_files = require("notation.sign_files")
 local xml = paw.xml
+local texts = require("notation.texts")
 
 local M = {}
 
@@ -154,28 +155,25 @@ local function walk(el, count, bar)
   end
 end
 
---- What the head of the file says besides its title, composer and parts.
+--- What the head of the file says besides its texts (`notation.texts`) and
+--- its parts.
 local function head(root, count)
-  local said = {}
-  local function known(text) said[(text or ""):match("^%s*(.-)%s*$"):lower()] = true end
-  known(xml.text(xml.child(root, "work"), "work-title"))
-  known(xml.text(root, "movement-title"))
-  for _, el in ipairs(xml.children(xml.child(root, "identification"))) do
-    known(el.text)
-    if el.name == "creator" and el.attr.type ~= "composer" then
-      count("<creator> " .. (el.attr.type or "with no role"))
-    elseif el.name == "rights" then
-      count("<rights>")
-    end
+  local kept, said = texts.from_xml(root), {}
+  for _, field in ipairs(texts.fields) do
+    said[(kept[field.name] or ""):lower()] = true
   end
-  for _, credit in ipairs(xml.children(root, "credit")) do
-    local kind = xml.text(credit, "credit-type")
-    for _, words in ipairs(xml.children(credit, "credit-words")) do
-      local text = (words.text or ""):match("^%s*(.-)%s*$"):lower()
-      if text ~= "" and not said[text] and kind ~= "page number" then
-        said[text] = true
-        count("texts on the page")
-      end
+  for _, el in ipairs(xml.children(xml.child(root, "identification"), "creator")) do
+    local role, held = el.attr.type, false
+    for _, field in ipairs(texts.fields) do
+      held = held or role ~= nil and (role == field.creator or role == field.lily)
+    end
+    if not held then count("<creator> " .. (role or "with no role")) end
+    said[texts.plain(el.text):lower()] = true
+  end
+  for _, credit in ipairs(texts.credits(root)) do
+    if not said[credit:lower()] then
+      said[credit:lower()] = true
+      count("texts on the page")
     end
   end
 end

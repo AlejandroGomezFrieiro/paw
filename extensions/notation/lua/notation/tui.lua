@@ -12,6 +12,7 @@ local model = require("notation.model")
 local cells = require("notation.cells")
 local breaks = require("notation.breaks")
 local engrave = require("notation.engrave")
+local page = require("notation.page")
 local lyrics = require("notation.lyrics")
 local rows_of_staff = require("notation.rows")
 local signs = require("notation.signs")
@@ -204,6 +205,12 @@ local function room_for_marks(layout)
   end
 end
 
+--- The letters that the style gives a kind of text, for cells.
+local function letters(layout, kind, colour)
+  local how = page.look_of(layout)[kind .. "_letters"]
+  return { fg = colour, bold = how:find("bold") ~= nil, italic = how:find("italic") ~= nil }
+end
+
 --- What a measure says besides its notes, in cells: clef and key changes
 --- at its start, double and final barlines, chord symbols over the staff.
 --- `inside`: not the system's first measure (whose clef and key the system's
@@ -250,7 +257,7 @@ draw_directions = function(buf, layout, m, inside, o)
     local mx = o.xt(mk.at)
     local style = (m.ghost or mk.ghost) and "ExGhost"
     if mk.kind == "chord" then
-      buf:text(mx, text_row, mk.value, style or { fg = o.colour, bold = true })
+      buf:text(mx, text_row, mk.value, style or letters(layout, "chord", o.colour))
     elseif mk.kind == "dyn" and mk.subito then
       buf:text(mx + #mk.value + 1, o.dynamics(mk), "sub.", style or { fg = o.colour, italic = true })
     elseif (mk.kind == "cresc" or mk.kind == "dim") and mk.niente then
@@ -514,11 +521,12 @@ function view:render(buf, ctx)
   local value = self:value_name()
   local clip = self:clip()
   local keyname = view.key_name(fifths, stored, clip and clip.start)
-  local extra = (
-    layout.labels and ("  " .. view.score_name() .. ", staff " .. (F.base + 1) .. " of " .. #layout.staves) or ""
-  )
+  local check = self.parts and self.parts.check
+  local size = self.page and page.size_text(layout, true) .. "  " or ""
+  local staff = check and "" or ", staff " .. (F.base + 1) .. " of " .. #layout.staves
+  local extra = (layout.labels and ("  " .. view.score_name() .. staff) or "")
     .. (layout.part_name and ("  part: " .. layout.part_name) or "")
-    .. (self.parts and self.parts.check and ", to check" or "")
+    .. (check and ", to check" or "")
     .. (view.raw_view() and "  raw" or "")
     .. ((self.voice or 1) > 1 and ("  voice " .. self.voice) or "")
     .. (only and ("  " .. (only == 1 and "right hand" or "left hand") .. " (low panel)") or "")
@@ -535,18 +543,26 @@ function view:render(buf, ctx)
       .. (self.grace and (" " .. self.grace) or "")
       .. " "
   end
-  local right = (badge and "" or value .. "  ")
+  local music = ((badge or check) and "" or value .. "  ")
     .. keyname
     .. "  "
     .. layout.meter.num
     .. "/"
     .. layout.meter.den
-    .. extra
+    .. "  "
+  extra = extra:gsub("^  ", "")
+  local context = string.format("%s  %s", here, paw.time.format(c.start + self.beat))
+  local room = w - api.str_width(c.name .. part.name .. context .. (badge or "")) - 12
+  local right = extra
+  for _, more in ipairs(self.page and { size, music } or { music }) do
+    if api.str_width(more .. right) <= room or not self.page then right = more .. right end
+  end
+  right = right:gsub("%s+$", "")
   paw.ui.titlebar(real, {
     pill = { c.name, hue.pill },
     name = part.name,
     focused = ctx.focused,
-    context = string.format("%s  %s", here, paw.time.format(c.start + self.beat)),
+    context = context,
     right = right .. (badge and string.rep(" ", api.str_width(badge) + 1) or ""),
   })
   if badge then real:text(math.max(0, w - api.str_width(badge) - 1), 0, badge, "RulerInsert") end
@@ -1254,7 +1270,7 @@ function view:render(buf, ctx)
             mxp,
             band(staff_of(mk)) + bands[staff_of(mk)].text,
             rows_of_staff.cut(tostring(mk.value), room, cut_sign()),
-            marked or { fg = colour, italic = true }
+            marked or letters(layout, mk.kind == "text" and "expression" or "technique", colour)
           )
         end
       end

@@ -2,7 +2,7 @@
 -- Dorico, Sibelius and Finale write, read into scores, and scores written
 -- out so that reading them back gives the same score.
 --
---   local file = musicxml.parse(text)  -- { title, composer, parts, skipped }, or nil and why
+--   local file = musicxml.parse(text)  -- { texts, parts, skipped }, or nil and why
 --   file.parts[i] = { id, name, short, transpose, program, channel, drums, score, tempos, rehearsals }
 --   musicxml.read(path)                -- the same from a .musicxml, .xml or .mxl file
 --   musicxml.write(parts, opts)        -- the text of a file: parts = { { name, score, fifths, program, drums } }
@@ -19,7 +19,10 @@
 -- `notation.losses` over the whole file, and here where the reader changes
 -- something.
 local xml = paw.xml
+local style = require("notation.style")
+local texts = require("notation.texts")
 local D = require("notation.doc")
+local engrave = require("notation.engrave")
 local model = require("notation.model")
 local gm = require("notation.gm")
 local syllables = require("notation.syllables")
@@ -1636,7 +1639,8 @@ local function where(what, found)
 end
 
 --- Read the text of a MusicXML file (partwise or timewise). Returns
---- `{ title, composer, parts, skipped }`, or nil and why.
+--- `{ texts, parts, skipped }` (`texts` as `notation.texts` keeps them), or
+--- nil and why.
 function M.parse(text)
   local root, err = xml.decode(text)
   if not root then return nil, "not XML: " .. tostring(err) end
@@ -1665,13 +1669,8 @@ function M.parse(text)
     root = partwise
   end
   if root.name ~= "score-partwise" then return nil, "not a MusicXML score (its root is <" .. root.name .. ">)" end
-  local file = { parts = {}, skipped = {}, bars = {} }
+  local file = { texts = texts.from_xml(root), parts = {}, skipped = {}, bars = {} }
   local function count(what, bar) M.skip(file, what, bar) end
-  file.title = xml.text(xml.child(root, "work"), "work-title") or xml.text(root, "movement-title")
-  for _, c in ipairs(xml.children(xml.child(root, "identification"), "creator")) do
-    if c.attr.type == "composer" then file.composer = (c.text or ""):match("^%s*(.-)%s*$") end
-  end
-  if file.title == "" then file.title = nil end
   local infos = {}
   for _, sp in ipairs(xml.children(xml.child(root, "part-list"), "score-part")) do
     local info = {
@@ -2625,9 +2624,8 @@ end
 --- interval it is written at, `notation.parts`), `group` (`{ name, number }`
 --- on a family's first part: a bracket from it) and `group_end` (that
 --- number, on the family's last part);
---- `opts`: `title`, `composer`.
-function M.write(parts, opts)
-  opts = opts or {}
+--- `heading`: the texts of the head (`notation.texts`).
+function M.write(parts, heading)
   local out = {}
   local function w(line) out[#out + 1] = line end
   w('<?xml version="1.0" encoding="UTF-8" standalone="no"?>')
@@ -2635,12 +2633,10 @@ function M.write(parts, opts)
     '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">'
   )
   w('<score-partwise version="4.0">')
-  if opts.title and opts.title ~= "" then w("  <work><work-title>" .. esc(opts.title) .. "</work-title></work>") end
-  w(
-    "  <identification>"
-      .. ((opts.composer and opts.composer ~= "") and ('<creator type="composer">' .. esc(opts.composer) .. "</creator>") or "")
-      .. "<encoding><software>paw</software></encoding></identification>"
-  )
+  local look = style.look()
+  for _, line in ipairs(texts.to_xml(heading or {}, look, engrave.words_measure(look))) do
+    w(line)
+  end
   w("  <part-list>")
   local scores = {}
   for i, p in ipairs(parts) do
