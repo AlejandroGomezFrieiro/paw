@@ -16,7 +16,8 @@ end
 local record Event
   kind: string
   notes: {Note}
-  --- The chord is of a lower voice, whose signs go under the staff.
+  --- With two voices in the bar, whether the chord is of the lower one: its signs
+  --- go under the staff, and those of the upper one over it.
   under: boolean
   --- How far a rest is moved from the middle line.
   shift: integer
@@ -100,23 +101,27 @@ end
 
 --- The signs of a chord that stand over it or under it, with their positions: those
 --- of the free side of its heads from the heads out, then those over the staff, or
---- under it for a lower voice.
+--- under it for a lower voice. With two voices all signs of a chord are past its
+--- stem, on the side of its voice.
 function M.places(ev: Event, step: integer): {Place}
   local out: {Place} = {}
   local low, high = M.extent(ev)
-  local up = (ev.stem or 1) > 0
-  local near = up and low - 2 or high + 2
   local stem = ev.stem or 0
   local out_there = ev.under and math.min(low - 2 * step, stem < 0 and low - 6 * step or -2)
     or math.max(high + 2 * step, stem > 0 and high + 6 * step or 10)
+  local below = (ev.stem or 1) > 0
+  local near = below and low - 2 or high + 2
+  if ev.under ~= nil then
+    below, near = ev.under, out_there
+  end
   for _, shown in ipairs(signs.shown(ev as signs.Event)) do
     local at = shown.sign.page.at
     if at == "near" then
-      out[#out + 1] = {shown = shown, pos = near + (up and -shown.away or shown.away), under = up}
-      near = near + (up and -step or step)
-      if up and ev.under then
+      out[#out + 1] = {shown = shown, pos = near + (below and -shown.away or shown.away), under = below}
+      near = near + (below and -step or step)
+      if below and ev.under then
         out_there = math.min(out_there, near)
-      elseif not up and not ev.under then
+      elseif not below and not ev.under then
         out_there = math.max(out_there, near)
       end
     elseif at == "over" or at == "stem" then

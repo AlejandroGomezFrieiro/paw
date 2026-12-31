@@ -315,7 +315,7 @@ test("signs: the star of a pedal is left of the next Ped., on the page and in ce
   eq(select(2, screen:gsub("Ped%.[^P]-%*", "")), 3, "each Ped. has its star\n" .. screen)
 end)
 
-test("signs: of two voices the lower one has its signs below the staff", function()
+test("signs: of two voices the upper one has its signs above the staff, and the lower one below it", function()
   local notes = {}
   for beat = 0, 3 do
     local art = beat == 0 and { accent = true, fermata = true, trill = true } or nil
@@ -332,6 +332,12 @@ test("signs: of two voices the lower one has its signs below the staff", functio
     end
     eq({ upper[4] < low, lower[2] > low }, { true, true }, name .. " of each voice is on its own side")
   end
+  local _, screen = rows_of()
+  eq(
+    select(2, screen:gsub("\n%s*>%s*%f[\n]", "")),
+    2,
+    "two rows of an accent alone, clear of staff and heads\n" .. screen
+  )
 end)
 
 test("signs: an ornament in cells leaves both articulations of its note", function()

@@ -1116,7 +1116,11 @@ function M.stems_and_beams(layout)
           end
         end
         for _, ev in ipairs(list) do
-          ev.under = two and v % 2 == 0 or nil
+          if two then
+            ev.under = v % 2 == 0
+          else
+            ev.under = nil
+          end
           if ev.kind == "note" then
             ev.flags = M.flags(ev.base or 1)
             if ev.base and ev.base >= 4 then
