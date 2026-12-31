@@ -609,24 +609,38 @@ end
 --- as changes of the clip: each phrase goes to the level of its dynamic, the
 --- middle one of all its notes at that level, and keeps its differences. A
 --- staccato or a tenuto sets the length. The notes under no dynamic keep
---- their loudness. A note keeps how far it went (`went`), so that the phrase
---- has the same middle when a part of it went before: a second time changes
---- nothing, and bar by bar gives the same as all at once.
+--- their loudness. While a part of a phrase did not go, those that did keep
+--- how far (`went`), as long as their velocity is the one that they got: so
+--- bar by bar gives the same as all at once. Then all of them forget it, and
+--- a second time changes nothing.
 function M.marked(res, list)
+  local set = {}
   for _, phrase in ipairs(phrases(res, list)) do
     if phrase.from then
-      local before = {}
+      local before, whole = {}, true
       for i, x in ipairs(phrase.notes) do
-        x.own = x.own - (own_of(x.note).went or 0)
+        local own = own_of(x.note)
+        x.went = own.loud == x.note.velocity and own.went or nil
+        x.own = x.own - (x.went or 0)
         before[i] = x.own
+        whole = whole and (x.chosen or x.went ~= nil)
       end
       local went = phrase.from.around - middle(before)
       for _, x in ipairs(phrase.notes) do
-        x.own, x.went = x.own + went, went ~= 0 and went or nil
+        if x.chosen then
+          x.own, x.went = x.own + went, not whole and went ~= 0 and went or nil
+        elseif whole then
+          local own = util.merge(own_of(x.note), {})
+          own.went = nil
+          set[#set + 1] = { index = x.index, meta = util.merge(x.note.meta, { notation = own }) }
+        end
       end
     end
   end
-  return changes_of(chosen(list), true)
+  for _, change in ipairs(changes_of(chosen(list), true)) do
+    set[#set + 1] = change
+  end
+  return set
 end
 
 --- The chosen notes of `list` made equal, as changes of the clip: each is as
