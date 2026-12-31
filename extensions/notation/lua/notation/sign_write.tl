@@ -395,19 +395,24 @@ end
 
 --- Put a line of a staff in the score, in place of one of its ladder, or of its
 --- own kind, that starts there. Of two lines of one family the later one ends
---- the earlier one: a staff has one octave line and one pedal at a time.
+--- the earlier one: a staff has one octave line and one pedal at a time. A slur
+--- and a slide belong to the voice of the keys.
 local function put_line(sc: Score, shown: Shown, staff: integer, from: number, to: number, to_staff: integer)
   local sign = shown.sign
   local frame = D.frame(sc)
   local id = (sc.staves[staff] or sc.staves[1]).id
   local start, finish = marks.ref(sc, from), marks.ref(sc, to)
   local at, stop = midi.at_of(sc, frame, start), midi.at_of(sc, frame, finish)
+  local voice = sign.page.at ~= "line" and sign.mark ~= "hairpin" and view.voice or 1
   local kept: {Mark} = {}
   for _, mk in ipairs(sc.marks or {}) do
     local other = signs.of_mark(mk as signs.Mark)
     local here = other and (mk.staff == nil or mk.staff == id)
     local there = midi.at_of(sc, frame, mk.from)
-    local same = here and there == at and (other == sign or sign.ladder ~= nil and other.ladder == sign.ladder)
+    local same = here
+      and there == at
+      and (other == sign or sign.ladder ~= nil and other.ladder == sign.ladder)
+      and (mk.voice or 1) == voice
     if not same then
       kept[#kept + 1] = mk
     end
@@ -426,6 +431,7 @@ local function put_line(sc: Score, shown: Shown, staff: integer, from: number, t
     value = sign.mark ~= "slur" and (sign.text or sign.name) or nil,
     set = signs.setting(shown),
     staff = sign.mark ~= "hairpin" and id or nil,
+    voice = voice ~= 1 and voice or nil,
     to_staff = other_staff and other_staff.id or nil,
     from = start,
     to = finish,

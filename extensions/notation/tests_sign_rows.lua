@@ -373,6 +373,33 @@ for _, row in ipairs({
   end)
 end
 
+for _, name in ipairs({ "breath", "caesura" }) do
+  test("signs: a " .. name .. " is above a beam that goes over its place, and on the top line without one", function()
+    for _, row in ipairs({
+      { "sixteenths with their beam over the staff", 72, 0.25, true },
+      { "sixteenths with their beam in the staff", 64, 0.25, true },
+      { "quarters", 72, 1, false },
+    }) do
+      local notes = {}
+      for i = 0, 3 do
+        notes[i + 1] = T.note(row[2] + 2 * i, i * row[3], row[3])
+      end
+      local view = song(notes, 4)
+      type_keys({ "\\a" .. name .. "<CR>" })
+      local box, space = drawing(view)[name][1], view.gui.engraved.style.sp
+      local tops, first = {}, view.gui.engraved.systems[1].measures[1]
+      for _, op in ipairs(first.inks[1].ops) do
+        if op[1] == "r" and op[5] > 2 * space and op[4] < space / 2 then tops[#tops + 1] = op[3] end
+      end
+      if row[4] then
+        eq(box[4] < (tops[1] + tops[2]) / 2, true, row[1] .. ": above the beam")
+      else
+        eq({ box[2] < 0, box[4] > 0 }, { true, true }, row[1] .. ": on the top line")
+      end
+    end
+  end)
+end
+
 test("signs: a barline goes through no dynamic and no octave line, and a pedal goes over it to the beat", function()
   local view = song(line(72, 74, 76, 77, 79, 77, 76, 74), 8)
   type_keys({ "4l\\dffffff<CR>", "0v3l\\L8va<CR>", "0v3l\\Lped<CR>" })
@@ -651,6 +678,46 @@ for _, main in ipairs({ { "up", 65, 0 }, { "down", 79, 0 }, { "down after a leap
     eq(math.abs(slur.x1 - head.x) < space, true, "of the main note")
   end)
 end
+
+test("signs: a slur is on the side of its voice, and ends at the head of its voice, from a grace note too", function()
+  for voice, side in ipairs({ -1, 1 }) do
+    for _, row in ipairs({ { "a grace note", true }, { "a note" } }) do
+      local notes = {}
+      for beat = 0, 3 do
+        notes[#notes + 1] = with(T.note(77, beat, 1), { voice = 1 })
+        notes[#notes + 1] = with(T.note(64, beat, 1), { voice = 2 })
+      end
+      local view = song(notes, 4)
+      for _, ev in ipairs(view:layout().measures[1].staves[1]) do
+        if ev.start == 0 and ev.voice == voice then view:set(ev.notes[1].step, 0) end
+      end
+      view.voice = voice
+      if row[2] then
+        keys(voice == 1 and "i/ef<Esc>" or "i/ee<Esc>")
+        view:write(function(score)
+          local at, staff = require("notation.marks").ref(score, 0), score.staves[1].id
+          table.insert(score.marks, { kind = "slur", from = at, to = at, staff = staff, voice = voice, grace = true })
+          return true
+        end)
+      else
+        keys("vlg(")
+      end
+      local drawn, space = drawing(view)
+      local slur, own = drawn.slurs[1], nil
+      local what = row[1] .. " of voice " .. voice
+      for _, ev in ipairs(view:layout().measures[1].staves[1]) do
+        if ev.start == (row[2] and 0 or 1) and ev.voice == voice then own = ev end
+        for _, link in ipairs(ev.links or {}) do
+          eq({ ev.voice, link.to.voice }, { voice, voice }, "the voice of both ends of " .. what)
+        end
+      end
+      local head = (8 - own.notes[1].pos) * space / 2
+      eq({ #drawn.slurs, slur.d }, { 1, side }, "the side of " .. what)
+      eq(slur.y1 * side > head * side, true, "past the head: " .. what)
+      if row[2] then eq(math.abs(slur.y1 - head) < 2 * space, true, "at the head of its voice: " .. what) end
+    end
+  end
+end)
 
 test("signs: under 8va an accidental holds for the place that a note is written at", function()
   local view = song({ T.note(78, 0, 1), T.note(89, 1, 1), T.note(77, 2, 2) }, 4)

@@ -676,6 +676,9 @@ Some words take a value after them:
 | `\L` `gliss staff=2` | a slide from the chord at the cursor to the next chord of the second staff; `slide` and `slur` take it too |
 | `\L` `8va count=3` | a line over three chords |
 
+A breath and a caesura stand on the top line of the staff. When a beam goes over
+their place, they stand above the beam.
+
 A fermata, a breath and a caesura also go on a rest: put the cursor on the
 rest and type the sign as on a chord. A note that you write in place of the
 rest takes the sign. When you delete rests with `d`, their signs go too, and `p`
@@ -1011,9 +1014,10 @@ is what their skylines need, so nothing overlaps. For example, a grand
 staff with dynamics between its hands gets more space only there.
 
 A slur goes under the heads when every stem under it points up, and
-otherwise over them. In two voices, the slur of the upper
-voice is over, and the slur of the lower voice is under. The ends of a slur
-are half a space from the end notes, at the heads or past the stems.
+otherwise over them. In two voices, the slur of the upper voice is over, and
+the slur of the lower voice is under, also from a grace note. A slur belongs
+to the voice of the cursor's note. The ends of a slur are half a space from
+the end notes, at the heads or past the stems.
 
 A slur is as round as its length asks, and rounder where the notes under
 it need it. Where a slur cannot be rounder and still look correct, its ends

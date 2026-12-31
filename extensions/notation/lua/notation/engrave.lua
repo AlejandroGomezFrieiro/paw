@@ -1168,7 +1168,15 @@ local function beam_line(st, evs, stem_x, Y, dir)
   local snapped = top + q * s / 4
   -- On a whole pixel, so that a flat beam's edges are sharp.
   y0 = round(y0 + (snapped - centre))
-  return { x0 = x0, y0 = y0, slope = slope, dir = dir, at = function(x) return y0 + slope * (x - x0) end }
+  return {
+    x0 = x0,
+    x1 = x1,
+    y0 = y0,
+    slope = slope,
+    dir = dir,
+    levels = levels,
+    at = function(x) return y0 + slope * (x - x0) end,
+  }
 end
 
 --- The articulations of a staff's measure, in the spaces of the staff and
@@ -1254,6 +1262,24 @@ local function staff_ink(st, m, p, staff)
   for _, b in pairs(beams) do
     b.line = beam_line(st, b.events, function(ev) return stem_x(ev, b.dir) + st.stem / 2 end, Y, b.dir)
   end
+  --- The upper edge of the highest beam that goes through a box, or nil.
+  local function beam_through(x0, y0, x1, y1)
+    local top
+    for _, b in pairs(beams) do
+      local line = b.line
+      if x1 > line.x0 and x0 < line.x1 then
+        local outer, inner = min(line.at(x0), line.at(x1)), max(line.at(x0), line.at(x1))
+        local thick = line.levels * st.beam + (line.levels - 1) * st.beam_gap
+        if b.dir > 0 then
+          inner = inner + thick
+        else
+          outer = outer - thick
+        end
+        if y1 > outer and y0 < inner then top = min(top or outer, outer) end
+      end
+    end
+    return top
+  end
 
   --- Draw what stands left and right of a chord or a rest and in the gap after it.
   --- Returns the room that it takes on the left.
@@ -1266,6 +1292,7 @@ local function staff_ink(st, m, p, staff)
       low = low,
       high = high,
       top = Y(8),
+      beam = beam_through,
     }
     return sign_page.beside(out, st, ev, at, colour, function(sign)
       out:keep(ev, sign, drawn)
@@ -2167,7 +2194,8 @@ end
 
 --- Which side a slur goes: under the heads when every stem under it
 --- points up, else over them; a lower voice's below, an upper voice's
---- above where there are two (Gould).
+--- above where there are two (Gould). With one voice, the slur of a grace
+--- note is under the heads.
 local function slur_side(layout, sl)
   local up, down, voices = false, false, false
   for mi = sl.a.measure, sl.b.measure do
@@ -2189,20 +2217,21 @@ local function slur_side(layout, sl)
     end
   end
   if voices then return sl.a.voice >= 2 and 1 or -1 end
-  return (up and not down) and 1 or -1
+  return (sl.grace or up and not down) and 1 or -1
 end
 
 --- Bow a slur from `x0, y0` to `x1, y1` (its middle line) over a skyline
 --- towards `d` (-1 up): as round as its length asks, rounder where what is
 --- under it needs, and where a bow cannot clear it (it would be too round),
---- both ends rise. Returns the ends' heights and the bow.
-local function fit_slur(st, sky, x0, y0, x1, y1, d)
+--- both ends rise. `roundest` is how round it may be, if not as its length
+--- asks. Returns the ends' heights and the bow.
+local function fit_slur(st, sky, x0, y0, x1, y1, d, roundest)
   local s = st.sp
   local len = max(1, x1 - x0)
   local clear = 0.3 * s
   local half = st.slur_mid / 2
   local bow = min(2.0 * s, 0.6 * s + len * 0.08)
-  local most = max(bow, min(3.0 * s, len / 4))
+  local most = roundest or max(bow, min(3.0 * s, len / 4))
   local function want(x)
     local t = (x - x0) / len
     local base = y0 + (y1 - y0) * t
@@ -2292,15 +2321,17 @@ end
 local function place_slur(st, layout, sys, sl, where)
   local s = st.sp
   local sky = sys.skies[sl.staff]
-  local d = sl.grace and 1 or slur_side(layout, sl)
+  local d = slur_side(layout, sl)
+  local over_grace = sl.grace and d < 0
   local function end_of(ev, grace)
     local placed = where[ev.measure]
     if not placed then return nil end
     local at = grace and ev.source and placed.inks[sl.staff].graces[ev.source.id]
-    if at then return placed.x + at.x, at.y + d * 0.6 * s end
+    if at then return placed.x + at.x - (d < 0 and 0.4 * s or 0), at.y + d * 0.6 * s end
     local hw = gwidth(st, HEAD_GLYPH(ev.base))
     local cx = round(placed.x + model.x_of(placed.p, ev.start) - hw / 2) + hw / 2 + shift_of(placed.p, ev)
     -- From a grace note it goes to the head, left of a stem that goes down.
+    if over_grace then return cx, staff_y(st, ev.notes[#ev.notes].pos) - 0.75 * s end
     if sl.grace then
       local y = staff_y(st, ev.notes[1].pos)
       if (ev.stem or 0) < 0 then return cx - hw / 2 - 0.2 * s, y + d * 0.45 * s end
@@ -2321,13 +2352,13 @@ local function place_slur(st, layout, sys, sl, where)
     x1, y1 = sys.width - 0.3 * s, y0
   end
   if x1 - x0 < (sl.grace and 0.5 or 1) * s then return end
-  local clear0, clear1, bow = fit_slur(st, sky, x0, y0, x1, y1, d)
+  local clear0, clear1, bow = fit_slur(st, sky, x0, y0, x1, y1, d, over_grace and 1.9 * s or nil)
   -- A leap up from a grace note goes through its stem to the head.
-  if not (sl.grace and y0 - y1 > 2.5 * s) then
+  if not (sl.grace and d > 0 and y0 - y1 > 2.5 * s) then
     y0, y1 = clear0, clear1
   end
   local out = ink()
-  arc(out, x0, y0, x1, y1, bow, d, st.slur_end, st.slur_mid, st.ink, 1 / 3)
+  arc(out, x0, y0, x1, y1, bow, d, st.slur_end, st.slur_mid, st.ink, over_grace and 0.1 or 1 / 3)
   sky:shape(out.shape)
   sys.marks[#sys.marks + 1] = {
     kind = "slur",

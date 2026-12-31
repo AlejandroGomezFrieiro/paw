@@ -149,9 +149,9 @@ function M.put(_, mark)
 end
 
 --- A slur over the notes written from `from` to `to` (clip beats) on a
---- staff (by its index), or none there if one starts there. Returns
---- whether there is one now.
-function M.slur(_, from, to, staff)
+--- staff (by its index) in a voice, or none there if one starts there.
+--- Returns whether there is one now.
+function M.slur(_, from, to, staff, voice)
   local on = false
   view:write(function(sc)
     local st = (sc.staves[staff or 1] or sc.staves[1]).id
@@ -160,14 +160,26 @@ function M.slur(_, from, to, staff)
     local t = midi.at_of(sc, f, ref)
     local list, removed = {}, false
     for _, mk in ipairs(sc.marks or {}) do
-      if mk.kind == "slur" and mk.staff == st and midi.at_of(sc, f, mk.from) == t then
+      if
+        mk.kind == "slur"
+        and mk.staff == st
+        and (mk.voice or 1) == (voice or 1)
+        and midi.at_of(sc, f, mk.from) == t
+      then
         removed = true
       else
         list[#list + 1] = mk
       end
     end
     if not removed then
-      list[#list + 1] = { id = D.id(sc, "k"), kind = "slur", staff = st, from = ref, to = M.ref(sc, to) }
+      list[#list + 1] = {
+        id = D.id(sc, "k"),
+        kind = "slur",
+        staff = st,
+        voice = (voice or 1) > 1 and voice or nil,
+        from = ref,
+        to = M.ref(sc, to),
+      }
       on = true
     end
     sc.marks = list
@@ -210,6 +222,7 @@ local function drawn(list, beat, staff_of)
           from = at,
           to = to,
           staff = staff_of(mk.staff),
+          voice = mk.voice,
           grace = mk.grace,
           to_staff = mk.to_staff and staff_of(mk.to_staff),
           shown = signs.mark(mk),
@@ -437,7 +450,7 @@ function M.decorate(layout, clip)
   end
   decorate_rests(layout, rests)
   -- Slurs: from the first note at or after their start to the last before
-  -- their end. A score's measures are laid out once and kept, so what was
+  -- their end, in the voice of the slur where that has one. A score's measures are laid out once and kept, so what was
   -- put on their events before is taken off first.
   if layout.doc then
     for _, m in ipairs(layout.measures) do
@@ -450,23 +463,24 @@ function M.decorate(layout, clip)
   end
   for _, sl in ipairs(slurs) do
     local first, last
-    for _, m in ipairs(layout.measures) do
-      local function each(staff, found)
+    local function each(staff, found)
+      for _, m in ipairs(layout.measures) do
         for _, ev in ipairs(m.staves[staff] or {}) do
           local free = ev.kind == "note" and not ev.notes[1].tied
           if free and ev.start >= sl.from - EPS and ev.start <= sl.to + EPS then found(ev) end
         end
       end
-      each(sl.staff, function(ev)
-        if not first and (not sl.grace or ev.grace) then first = ev end
-        if not sl.to_staff then last = ev end
-      end)
-      if sl.to_staff then
-        each(sl.to_staff, function(ev)
-          if first and ev.start > first.start + EPS then last = ev end
-        end)
-      end
     end
+    each(sl.staff, function(ev)
+      if sl.grace and not ev.grace then return end
+      local own = first and ev.start < first.start + EPS and ev.voice == sl.voice and first.voice ~= sl.voice
+      if not first or own then first = ev end
+    end)
+    each(first and (sl.to_staff or sl.staff) or 0, function(ev)
+      if sl.to_staff and ev.start < first.start + EPS then return end
+      local own = last and ev.start > last.start - EPS and ev.voice == first.voice
+      if not last or own or ev.start > last.start + EPS then last = ev end
+    end)
     if first and last and (first ~= last or sl.grace) then
       first.links = first.links or {}
       table.insert(first.links, { to = last, shown = sl.shown, grace = sl.grace, id = sl.id, to_staff = sl.to_staff })

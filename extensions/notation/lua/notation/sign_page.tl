@@ -137,6 +137,9 @@ local record Beside
   low: number
   high: number
   top: number
+  --- The upper edge of the highest beam that goes through a box
+  --- (`x0, y0, x1, y1`), or nil.
+  beam: function(number, number, number, number): number
 end
 
 local record M
@@ -319,8 +322,10 @@ function M.beside(out: Ink, st: Style, ev: Event, at: Beside, colour: string, dr
       drawn(one.sign)
     elseif page.at == "gap" then
       local x = max(right + 0.2 * s, at.next - waits)
-      local middle = (bb[2] + bb[4]) / 2 * s
-      out:glyph(st, round(x - bb[1] * s), round(at.top + middle - lift), page.glyph, colour)
+      local middle, half = (bb[2] + bb[4]) / 2 * s, (bb[4] - bb[2]) / 2 * s
+      local beam = at.beam(x - 0.2 * s, at.top - half, x + (bb[3] - bb[1] + 0.2) * s, at.top + half)
+      local y = beam and beam - half - 0.3 * s or at.top
+      out:glyph(st, round(x - bb[1] * s), round(y + middle - lift), page.glyph, colour)
       right, waits = x + (bb[3] - bb[1]) * s, waits - (bb[3] - bb[1] + 0.4) * s
       drawn(one.sign)
     end

@@ -255,7 +255,7 @@ command("notation.slur", function(ctx)
   local clip = view:clip()
   if not clip then return paw.notify("no clip open as notation", "warn") end
   local from, to = mark_span(ctx)
-  local on = marks.slur(clip, from, to - 1e-3, view:cursor_staff())
+  local on = marks.slur(clip, from, to - 1e-3, view:cursor_staff(), view:cursor_voice())
   paw.notify(on and "slurred" or "slur taken away")
 end, { range = true, desc = "A slur over the range or selection (written only: the notes keep how they play)" })
 
@@ -1392,7 +1392,7 @@ do
     end
     O.reach = nil
     local staff = sel.staff and D.staff_index(sc, sel.staff) or view:cursor_staff()
-    local on = marks.slur(view:clip(), O.beat(sc, a), O.beat(sc, b) - 1e-3, staff)
+    local on = marks.slur(view:clip(), O.beat(sc, a), O.beat(sc, b) - 1e-3, staff, sel.voice or view:cursor_voice())
     paw.notify(on and "slurred: the notes played legato" or "slur taken away")
   end
   -- `s` is solo wherever there is a part; `(` and `)` go by phrase.

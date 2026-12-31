@@ -193,7 +193,11 @@ local function part_text(part, pi, first_part)
         local sign = signs.of_mark(mk)
         local e = midi.at_of(sc, f, mk.to)
         if e and sign.page.at == "line" then e = e - 1 end
+        local own_first = {}
         for _, voice in ipairs(voices) do
+          table.insert(own_first, voice.v == (mk.voice or 1) and 1 or #own_first + 1, voice)
+        end
+        for _, voice in ipairs(own_first) do
           if voice.id == (mk.staff or sc.staves[1].id) then
             local a, b, grace, leading
             for _, x in ipairs(voice.seq) do

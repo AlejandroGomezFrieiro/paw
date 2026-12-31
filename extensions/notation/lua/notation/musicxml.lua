@@ -1229,8 +1229,8 @@ local function read_part(part_el, info, count_in)
   -- The lines of the staves that have a start and no end yet: octave lines,
   -- pedals, long trills, slides.
   local lines_open = {}
-  local function open_line(key, start, staff, from)
-    lines_open[key] = { sign = start.sign, set = start.set, staff = staff, from = from }
+  local function open_line(key, start, staff, from, voice)
+    lines_open[key] = { sign = start.sign, set = start.set, staff = staff, voice = voice, from = from }
   end
   --- The key of what is open under `name` on a staff, else on another staff of the
   --- part, where a line that ends on this one starts.
@@ -1251,6 +1251,7 @@ local function read_part(part_el, info, count_in)
       value = line.sign.text or line.sign.name,
       set = signs.setting(signs.with(line.sign, line.set)),
       staff = line.staff,
+      voice = line.sign.page.at == "slope" and line.voice or nil,
       to_staff = line.staff ~= staff and line.sign.page.at == "slope" and staff or nil,
       from = line.from,
       to = to_of(line),
@@ -1385,6 +1386,7 @@ local function read_part(part_el, info, count_in)
       local n0 = it.srcs[1]
       local staff = staves[n0.staff]
       local ev = it.ev
+      local voice = maps[n0.staff][n0.voice] ~= 1 and maps[n0.staff][n0.voice] or nil
       local lyrics, found = {}, {}
       -- The signs of a chord are those of its notes, the digits from the lowest up.
       local srcs = { unpack(it.srcs) }
@@ -1400,7 +1402,7 @@ local function read_part(part_el, info, count_in)
           end)
         end
         for _, start in ipairs(n.starts or {}) do
-          open_line(staff .. ":" .. start.element .. ":" .. start.number, start, staff, ref(it.at))
+          open_line(staff .. ":" .. start.element .. ":" .. start.number, start, staff, ref(it.at), voice)
         end
         for _, ly in ipairs(n.lyrics or {}) do
           if ly.text ~= "" then lyrics[ly.verse] = lyrics[ly.verse] or ly.text end
@@ -1415,12 +1417,18 @@ local function read_part(part_el, info, count_in)
         for _, sl in ipairs(n.slurs or {}) do
           local key = sl.type == "stop" and key_of(slurs, staff, sl.number)
           if sl.type == "start" then
-            slurs[staff .. ":" .. sl.number] = { staff = staff, from = ref(it.at), grace = it.grace and true or nil }
+            slurs[staff .. ":" .. sl.number] = {
+              staff = staff,
+              voice = voice,
+              from = ref(it.at),
+              grace = it.grace and true or nil,
+            }
           elseif key then
             sc.marks[#sc.marks + 1] = {
               id = D.id(sc, "k"),
               kind = "slur",
               staff = slurs[key].staff,
+              voice = slurs[key].voice,
               to_staff = slurs[key].staff ~= staff and staff or nil,
               from = slurs[key].from,
               to = ref(it.at),
@@ -1989,7 +1997,8 @@ local function part_xml(w, part, pid, divisions, g, bars)
       local list = chords_by_staff[mk.staff or sc.staves[1].id] or {}
       for _, c in ipairs(list) do
         local here = c.s >= a and c.s <= b and (not mk.grace or c.grace)
-        if here and (not first or c.s < first.s or (c.s == first.s and c.voice < first.voice)) then first = c end
+        local own = first and c.s == first.s and c.voice == (mk.voice or 1)
+        if here and (not first or c.s < first.s or own) then first = c end
       end
       for _, c in ipairs(mk.to_staff and chords_by_staff[mk.to_staff] or list) do
         if

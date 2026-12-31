@@ -22,7 +22,8 @@
 --   mark kinds: dynamic (value, subito?), hairpin (value "cresc" | "dim", to, niente?), slur, text,
 --             tempo (value = the text, bpm?, change? = "rit." | "accel." | "a tempo"), chord (value),
 --             technique (value), line (value = its sign, to). `away`: how far a sign stands from
---             its usual place, in half spaces of the staff
+--             its usual place, in half spaces of the staff. `voice` (from 2 on) of a slur, a line
+--             and the sign of a rest: the voice that it belongs to
 --   event marks: art holds the signs of the chord by name (`notation.signs`),
 --             lyric (verse 1), lyrics? = { [n] = text } for verses after it ("" where none)
 --
