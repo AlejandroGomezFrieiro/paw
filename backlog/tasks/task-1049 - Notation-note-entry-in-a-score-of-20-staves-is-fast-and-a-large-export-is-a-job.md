@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-30T14:35:00Z'
-updated_date: '2026-12-30T20:31:00Z'
+updated_date: '2026-12-31T04:03:00Z'
 labels:
   - agent:builder
   - extensions
@@ -62,4 +62,6 @@ TASK-1047 (a5aa360d6c2571) made a key change about 10 times cheaper. Left: P.sco
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
 
 TASK-1047 at a5aa360d6c2571 in the opera score (busy machine, compare the columns only): a key change 394 to 1048 ms, main 167 to 450; a barline 127 to 1340, main 110 to 336. Still over 100 ms.
+
+From the last check of the table of signs: the search for the largest staff that fits (P.fitted) tries each 0.1 mm. With 40 staves it costs 4.0 G instructions for the first page (16 bars) and 4.9 G for an edit that no longer fits (160 bars), in one piece. An edit must search in slices.
 <!-- SECTION:NOTES:END -->

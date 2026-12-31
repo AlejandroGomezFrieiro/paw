@@ -1,10 +1,10 @@
 ---
 id: TASK-1053
 title: 'Notation: every sign is a row of one table, typed in one popover for its place'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-31T00:42:00Z'
+updated_date: '2026-12-31T04:57:00Z'
 labels:
   - agent:builder
   - extensions
@@ -57,4 +57,6 @@ AC 6 is from the import and export work (2026-12-30): the file c-piano loses the
 Review 1: HOLD. The shape of a row must hold signs of the song (repeats, voltas, directions over all staves), values of text and of words, and the staff of the end. Also: the slur of a grace note, accidentals under an octave line, LilyPond text, a message for ornaments of an older project, a fermata on a rest. Sent back.
 
 Review 2: HOLD for one short round. A sign on a rest that a note fills is kept two times; two wrong lines in the golden list. Decision: a span of the song is a start mark and an end mark, so that a deleted bar inside a volta makes it shorter.
+
+On main in merge 8a9e8297a3ef9e (2026-12-31), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-30T16:40:00Z'
-updated_date: '2026-12-31T00:36:00Z'
+updated_date: '2026-12-31T03:46:00Z'
 labels:
   - extensions
   - agent:builder
@@ -66,4 +66,6 @@ Built (54a05cca83270b), in review. Left: the tuplets in the declaration of the t
 Review 1: HOLD. The core takes a written place from a guess after a change that told nothing, the declaration is unknown before notation loads, a paste of one note and a reverse go to a wrong place, and a deleted mark lowers a note that it never raised. Sent back with rules.
 
 Review 2: HOLD. Four cases (a paste at a humanized note, a command on a part of a triplet, g@ two times, a paste at a triplet line). Sent back with two properties that find such faults.
+
+Review 3: the page is right now (property A 1 of 14000, B 5 of 6000). HOLD for the playing: a cut and paste in place moves a humanized note, a swung grid is written as swung, g@ uses an old value. A third property compares the playing with main.
 <!-- SECTION:NOTES:END -->
