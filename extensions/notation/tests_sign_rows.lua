@@ -112,7 +112,7 @@ local HARD = {
   {
     name = "glissando",
     set = {},
-    lily = { "\\glissando", "" },
+    lily = { "\\once \\override Glissando.style = #'zigzag \\glissando", "" },
     xml = { '<glissando type="start" line-type="wavy">gliss.</glissando>', '<glissando type="stop" line-type="wavy"/>' },
   },
 }
@@ -133,17 +133,15 @@ for _, case in ipairs(HARD) do
     lily[2] = span and before .. after .. later or ""
     local xml = { files.xml(shown), span and files.xml(shown, nil, true) or nil }
     local set = signs.setting(shown) or {}
-    local mark = signs.song_mark(shown, span and 8 or nil)
-    paw.marks.add(16, mark)
+    signs.to_song(shown, 16, span and 24 or nil)
     keys(":5,8m! 1<CR>")
-    local moved = paw.marks.list({ kind = "score." .. case.name })[1]
-    local again, length = signs.of_song(moved)
+    local found = signs.in_song()
     if case.row then signs.registry:remove(case.name) end
     eq(lily, case.lily, "LilyPond")
     eq(xml, case.xml, "MusicXML")
     eq(set, case.set, "what a mark keeps")
-    eq({ moved.beat, length }, { 0, span and 8 or nil }, "the mark of the song goes with its bars")
-    eq(signs.setting(again) or {}, case.set, "with its values")
+    eq({ #found, found[1].at, found[1].to }, { 1, 0, span and 8 or nil }, "a sign of the song goes with its bars")
+    eq({ found[1].shown.sign.name, signs.setting(found[1].shown) or {} }, { case.name, case.set }, "with its values")
   end)
 end
 
@@ -182,11 +180,28 @@ end
 
 local PIANO =
   { T.note(76, 0, 1), T.note(77, 1, 1), T.note(79, 2, 2), T.note(48, 0, 1), T.note(50, 1, 1), T.note(52, 2, 2) }
+local CHORD = { T.note(72, 0, 1), T.note(76, 0, 1), T.note(79, 0, 1) }
+local VALUES = {
+  T.note(72, 0, 2),
+  T.note(74, 2, 1),
+  T.note(76, 3, 0.5),
+  T.note(77, 3.5, 0.25),
+  T.note(79, 3.75, 0.25),
+}
 local GAPS = { T.note(72, 0, 1), T.note(74, 1, 1), T.note(76, 3, 1), T.note(72, 8, 4) }
 
 --- Each row: the notes and the length of a clip, its clef, the keys, what the score
 --- keeps, and words of its LilyPond.
 local FILES = {
+  {
+    "three strokes on a half, a quarter, an eighth and a sixteenth",
+    VALUES,
+    4,
+    nil,
+    { "4\\atrem 3<CR>" },
+    "0 tremolo 3 - 0; 2 tremolo 3 - 0; 3 tremolo 3 - 0; 3.5 tremolo 3 - 0",
+    { "c''2:32", "d''4:32", "e''8:64", "f''16:128" },
+  },
   { "a fermata on a rest", GAPS, 12, nil, { "2l\\afermata<CR>" }, "rest 2 fermata - - 0", { "r4\\fermata" } },
   { "a breath on a rest", GAPS, 12, nil, { "2l\\abreath<CR>" }, "rest 2 breath - - 0", { "r4 \\breathe" } },
   { "a fermata on an empty bar", GAPS, 12, nil, { "4l\\afermata<CR>" }, "rest 4 fermata - - 0", { "R1*4/4\\fermata" } },
@@ -240,6 +255,18 @@ for _, case in ipairs(FILES) do
     eq(kept(view.score_of(clip:get())):find(case[6], 1, true), nil, "one u takes the last sign away")
   end)
 end
+
+test("signs: the bracket of a chord is on its lowest and its highest note in MusicXML", function()
+  local view, clip = song(CHORD, 4)
+  type_keys({ "\\aarp bracket<CR>" })
+  local text = require("notation.musicxml").write({ { name = "Lead", score = view.score_of(clip:get()) } }, {})
+  local found = {}
+  for note in text:gmatch("<note[ >].-</note>") do
+    local step = note:match("<step>(%a)</step>")
+    if step then found[#found + 1] = step .. (note:match("<non%-arpeggiate[^/]*/>") or "") end
+  end
+  eq(found, { 'C<non-arpeggiate type="bottom"/>', "E", 'G<non-arpeggiate type="top"/>' })
+end)
 
 --- What the page draws, by name and in the order of time: the box of each sign,
 --- dynamic and line as `{ left, top, right, bottom }` in px, the slurs as their
@@ -309,6 +336,133 @@ test("signs: the page puts a dynamic below the middle of its head, and none touc
   end
   local _, screen = rows_of()
   eq(screen:find("pppppp ffffff sffz p", 1, true) ~= nil, true, "a space between them in cells\n" .. screen)
+end)
+
+--- How many times a sign is in the notes and the marks that a clip keeps, on the
+--- chords and rests of the layout, and on the page.
+local function times(view, clip, name)
+  local kept, shown = 0, 0
+  for _, note in ipairs(clip:notes()) do
+    local data = (note.meta or {}).notation or {}
+    if (data.art or {})[name] then kept = kept + 1 end
+  end
+  for _, mark in ipairs(((clip:get().meta or {}).notation or {}).marks or {}) do
+    if mark.value == name then kept = kept + 1 end
+  end
+  for _, measure in ipairs(view:layout().measures) do
+    for _, ev in ipairs(measure.staves[1]) do
+      for _, one in ipairs(require("notation.signs").shown(ev)) do
+        if one.sign.name == name then shown = shown + 1 end
+      end
+    end
+  end
+  return { kept, shown, #(drawing(view)[name] or {}) }
+end
+
+--- What is typed after a sign on the rest of beat 2, one row after the other, and
+--- how many times the sign is there after each row.
+local AFTER_A_REST = {
+  { "a note fills the rest", { "ie<Esc>" }, 1 },
+  { "an edit of another note", { "03lg'" }, 1 },
+  { "x at ]a", { "0]ax" }, 0 },
+  { "its undo", { "u" }, 1 },
+  { "off on the note", { "02l\\aoff<CR>" }, 0 },
+  { "its undo", { "u" }, 1 },
+  { "the sign again on the note", { "02l\\a%s<CR>" }, 1 },
+  { "d over the note", { "02ldl" }, 0 },
+  { "P in its place", { "P" }, 1 },
+}
+
+for _, name in ipairs({ "fermata", "breath", "caesura" }) do
+  test("signs: a " .. name .. " of a rest that a note fills is kept and drawn one time after each key", function()
+    local view, clip = song(GAPS, 12)
+    local function check(what, count) eq(times(view, clip, name), { count, count, count }, what) end
+    type_keys({ "2l\\a" .. name .. "<CR>" })
+    check("on the rest", 1)
+    for _, row in ipairs(AFTER_A_REST) do
+      type_keys({ (row[2][1]:gsub("%%s", name)) })
+      check(row[1], row[3])
+    end
+  end)
+end
+
+test("signs: a page that is drawn already follows each change of the sign of a rest", function()
+  local view = song(GAPS, 12)
+  eq(drawing(view).breath, nil, "no sign")
+  type_keys({ "2l\\abreath<CR>" })
+  local before = drawing(view).breath[1][2]
+  type_keys({ "0]a}" })
+  eq(drawing(view).breath[1][2] < before, true, "half a space higher")
+end)
+
+test("signs: a stretch of rests goes with its signs and comes back with them", function()
+  local view, clip = song(GAPS, 12)
+  type_keys({ "2l\\afermata<CR>" })
+  for _, row in ipairs({ { "dl", 0 }, { "u", 1 }, { "0v3ld", 0 }, { "P", 1 } }) do
+    type_keys({ row[1] })
+    eq(times(view, clip, "fermata"), { row[2], row[2], row[2] }, "after " .. row[1])
+  end
+end)
+
+test("signs: a note that comes from outside the notation takes the sign of the rest, of its own clip only", function()
+  local view, clip = song(GAPS, 12)
+  type_keys({ "2l\\afermata<CR>" })
+  local other = paw.parts()[1]:add_clip({ start = 12, length = 12, name = "other", notes = GAPS })
+  for _, one in ipairs({ clip, other }) do
+    local notes = one:notes()
+    notes[#notes + 1] = T.note(75, 2, 1)
+    one:set_notes(notes)
+  end
+  eq(times(view, clip, "fermata"), { 1, 1, 1 }, "in its clip")
+  view:edit(other)
+  eq(times(view, other, "fermata"), { 0, 0, 0 }, "in a clip with the same notes")
+end)
+
+test("signs: a note that fills a rest has the sign itself at once, and keeps its own of the same ladder", function()
+  local view, clip = song(GAPS, 12)
+  type_keys({ "2l\\afermata<CR>", "ie<Esc>" })
+  eq(clip:notes()[3].meta.notation.art, { fermata = true }, "in the notes of the clip")
+  view, clip = song(GAPS, 12)
+  type_keys({ "2l\\afermata<CR>" })
+  local notes = clip:notes()
+  notes[#notes + 1] = with(T.note(75, 2, 1), { voice = 1, art = { fermata_short = true } })
+  clip:set_notes(notes)
+  type_keys({ "03lg'" })
+  eq(times(view, clip, "fermata"), { 0, 0, 0 }, "the sign of the rest")
+  eq(times(view, clip, "fermata_short"), { 1, 1, 1 }, "the sign of the note")
+end)
+
+test("signs: a sign on a rest of the second voice goes to the note that fills the rest of that voice", function()
+  local notes = line(72, 74, 76, 77)
+  notes[#notes + 1] = with(T.note(60, 0, 2), { voice = 2 })
+  local view, clip = song(notes, 4)
+  view:write(function(score)
+    local from = require("notation.marks").ref(score, 2)
+    table.insert(score.marks, { kind = "sign", value = "fermata", staff = score.staves[1].id, voice = 2, from = from })
+    return true
+  end)
+  view:set(nil, 2)
+  keys(":notation.voice 2<CR>")
+  eq(kept(view.score_of(clip:get())), "rest 2 fermata - - 0", "on the rest")
+  type_keys({ "ic<Esc>" })
+  eq(kept(view.score_of(clip:get())), "2 fermata - - 0", "on the note")
+end)
+
+test("signs: a comma and a caesura of one note stand side by side, on the page and in cells", function()
+  local view = song(GAPS, 12)
+  view:write(function(score)
+    score.measures[1].voices[1].events[1].art = { breath = true, caesura = true }
+    require("notation.doc").touch(score, 1)
+    return true
+  end)
+  local drawn = drawing(view)
+  local first, last = drawn.breath[1], drawn.caesura[1]
+  if first[1] > last[1] then
+    first, last = last, first
+  end
+  eq(first[3] <= last[1], true, "clear of each other")
+  local _, screen = rows_of()
+  eq(screen:find(",//", 1, true) ~= nil or screen:find("//,", 1, true) ~= nil, true, screen)
 end)
 
 test("signs: the star of a pedal is left of the next Ped., on the page and in cells", function()

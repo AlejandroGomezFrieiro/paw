@@ -267,6 +267,12 @@ end
 function M.beside(out: Ink, st: Style, ev: Event, at: Beside, colour: string, drawn: function(Sign)): number
   local s = st.sp
   local left, right = at.left, at.right
+  local waits = 0.0
+  for _, one in ipairs(shown(ev)) do
+    if one.sign.page.at == "gap" then
+      waits = waits + width(st, one.sign.page.glyph) + 0.4 * s
+    end
+  end
   for _, one in ipairs(shown(ev)) do
     local page = one.sign.page
     local bb = page.glyph and box(st, page.glyph)
@@ -280,9 +286,10 @@ function M.beside(out: Ink, st: Style, ev: Event, at: Beside, colour: string, dr
       right = right + (bb[3] - bb[1] + 0.2) * s
       drawn(one.sign)
     elseif page.at == "gap" then
-      local x = max(right + 0.2 * s, at.next - (bb[3] - bb[1] + 0.4) * s)
+      local x = max(right + 0.2 * s, at.next - waits)
       local middle = (bb[2] + bb[4]) / 2 * s
       out:glyph(st, round(x - bb[1] * s), round(at.top + middle - lift), page.glyph, colour)
+      right, waits = x + (bb[3] - bb[1]) * s, waits - (bb[3] - bb[1] + 0.4) * s
       drawn(one.sign)
     end
   end

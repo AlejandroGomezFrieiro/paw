@@ -677,7 +677,9 @@ Some words take a value after them:
 | `\L` `8va count=3` | a line over three chords |
 
 A fermata, a breath and a caesura also go on a rest: put the cursor on the
-rest and type the sign as on a chord.
+rest and type the sign as on a chord. A note that you write in place of the
+rest takes the sign. When you delete rests with `d`, their signs go too, and `p`
+puts them back.
 
 When no sign has the word that you typed, the popover names the nearest one, or
 the popover that has it.

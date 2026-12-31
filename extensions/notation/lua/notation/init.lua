@@ -14,6 +14,7 @@ local L = require("notation.layout")
 local midi = require("notation.midi")
 local older = require("notation.older")
 local signs = require("notation.signs")
+local sign_rests = require("notation.sign_rests")
 local tempo = require("notation.tempo")
 local times = require("notation.times")
 
@@ -1008,6 +1009,7 @@ end
 --- undoable step with whatever else this turn changes.
 function view.store(clip, before, sc)
   sc._frame = nil
+  sign_rests.settle(sc)
   midi.settle(clip.id, before)
   local c = clip:get()
   local named = midi.sync(clip.id, before, sc, view.own(c), view.part_clef(c.part))

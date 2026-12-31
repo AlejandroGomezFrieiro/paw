@@ -175,6 +175,9 @@ test("signs: each row is typed, drawn in cells, undone, and read again from its 
     end
     local element = sign.xml and sign.xml.parent .. " " .. files.xml(shown) or "-"
     if sign.form == "span" then element = element .. " " .. files.xml(shown, nil, true) end
+    if sign.xml and sign.xml.low then
+      element = sign.xml.parent .. " " .. files.xml(shown, sign.xml.low) .. " " .. files.xml(shown, sign.xml.high)
+    end
     local line = table.concat({ sign.name, added(page(), bare), element, table.concat(forms, " ") }, " | ")
     rows[#rows + 1] = line
     keys("u")
@@ -275,6 +278,8 @@ test("signs: K tells of the sign until a motion goes back to the note", function
   eq(view:sign_here(), nil, "a motion leaves the sign")
   keys("K")
   eq(T.hover_text():find("Sign  ", 1, true), nil, "and K is of the note")
+  keys("<Esc><localleader>afermata<CR>]aK")
+  eq(T.hover_text():find("the song does not wait yet", 1, true) ~= nil, true, "of a fermata\n" .. T.hover_text())
 end)
 
 test("signs: a sign with no row keeps its name, shows it, and x takes it away", function()

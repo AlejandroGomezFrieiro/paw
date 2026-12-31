@@ -14,6 +14,7 @@ local view = require("notation")
 local model = require("notation.model")
 local D = require("notation.doc")
 local O = require("notation.objects")
+local sign_rests = require("notation.sign_rests")
 
 local P = {}
 
@@ -232,6 +233,10 @@ function P.fragment(sc, sel)
     end
     if base == math.huge then base = sel.from end
   end
+  local rests = {}
+  if not (sel.events or sel.notes or sel.pitches) then
+    rests = sign_rests.take(sc, sel.staff, sel.voice, sel.from, sel.to, true)
+  end
   local lines, order, finish = {}, {}, sel.to
   for _, it in ipairs(items) do
     local key = it.staff .. ":" .. it.voice
@@ -262,7 +267,7 @@ function P.fragment(sc, sel)
     finish = math.max(finish, it.e)
   end
   if finish == math.huge then finish = f.finish end
-  return { lines = order, base = base, length = math.max(0, finish - base) }
+  return { lines = order, base = base, length = math.max(0, finish - base), rests = #rests > 0 and rests or nil }
 end
 
 --- A fragment as a register's value: the clip's notes it writes too, as
@@ -316,6 +321,7 @@ function P.remove_measures(sc, a, b)
       sc.measures[i].voices = {}
       D.touch(sc, i)
     end
+    sign_rests.take(sc, nil, nil, 0, math.huge)
     return
   end
   local after = sc.measures[b + 1]
@@ -409,6 +415,7 @@ function P.delete(sc, sel)
         end
       end
     end
+    sign_rests.take(sc, sel.staff, sel.voice, sel.from, sel.to)
   end
   if sel.slur then
     local kept = {}
@@ -439,6 +446,10 @@ function P.put_fragment(sc, frag, t, cur, keep, after)
     local staff, v = target(sc, frag, line, cur)
     P.lay(sc, staff, v, t, line.entries, frag.length, keep)
   end
+  for _, rest in ipairs(frag.rests or {}) do
+    local staff, v = target(sc, frag, { staff_index = rest.staff, voice = rest.voice }, cur)
+    sign_rests.put(sc, rest, staff, v, t + rest.at)
+  end
 end
 
 --- Move a selection by `by` ticks: written again there, with its ids (and
@@ -451,6 +462,9 @@ function P.shift(sc, sel, by)
   for _, line in ipairs(frag.lines) do
     local st = sc.staves[line.staff_index] or sc.staves[1]
     P.lay(sc, st.id, line.voice, to, line.entries, frag.length, true)
+  end
+  for _, rest in ipairs(frag.rests or {}) do
+    sign_rests.put(sc, rest, (sc.staves[rest.staff] or sc.staves[1]).id, rest.voice, to + rest.at)
   end
   return to
 end
@@ -917,8 +931,12 @@ function P.push_on(sc, staff, v, t, len, head)
       entries[#entries + 1] = { at = e.at, len = e.len, kind = "rest", dur = e.dur, dots = e.dots, tuplet = e.tuplet }
     end
   end
+  local rests = sign_rests.take(sc, staff, v, t, f.finish)
   P.clear(sc, staff, v, t, f.finish)
   P.lay(sc, staff, v, from + len, entries, frag.length, true)
+  for _, rest in ipairs(rests) do
+    sign_rests.put(sc, rest, staff, v, t + rest.at + len)
+  end
 end
 view.push_on = P.push_on
 

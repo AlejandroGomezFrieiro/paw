@@ -722,14 +722,12 @@ local function read_measure(el, st, count)
             end
           elseif xn == "metronome" then
             local unit = xml.text(x, "beat-unit")
-            if xml.child(x, "per-minute") then
+            if xml.child(x, "per-minute") and #xml.children(x, "beat-unit") == 1 then
               dir.unit = UNITS[unit or ""] and (UNITS[unit] .. (xml.child(x, "beat-unit-dot") and "." or "")) or nil
               dir.per = tonumber((xml.text(x, "per-minute") or ""):match("[%d%.]+") or "")
               dir.unit_beats = TYPES[unit or ""]
                   and D.ticks(TYPES[unit]) / Q * (xml.child(x, "beat-unit-dot") and 1.5 or 1)
                 or 1
-            else
-              count("metric modulations")
             end
           elseif xn == "rehearsal" then
             if rec.rehearsal then
@@ -1457,6 +1455,7 @@ local function read_part(part_el, info, count_in)
             value = shown.sign.name,
             set = signs.setting(shown),
             staff = staves[n.staff],
+            voice = maps[n.staff][n.voice] ~= 1 and maps[n.staff][n.voice] or nil,
             from = ref(n.start),
           }
         else
@@ -1629,7 +1628,7 @@ local function where(what, found)
   end
   local function place(bar) return tonumber(bar) or math.huge end
   table.sort(bars, function(a, b) return place(a) < place(b) or (place(a) == place(b) and a < b) end)
-  local sign = what:find("^<") or what:find("of other") or what == "signs on rests"
+  local sign = what:find("^<") or what:find("of other") or what:find("^metronomes") or what == "signs on rests"
   if not sign or #bars == 0 then return "" end
   local last = #bars > MOST_BARS and "more" or table.remove(bars)
   local named = table.concat(bars, ", ", 1, math.min(#bars, MOST_BARS))

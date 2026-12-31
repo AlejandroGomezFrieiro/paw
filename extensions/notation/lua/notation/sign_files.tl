@@ -3,6 +3,7 @@
 ---
 --- Written in Teal (paw/lang.tl): paw compiles it as it loads.
 local signs = require("notation.signs")
+local sign_rests = require("notation.sign_rests")
 local values = require("notation.sign_value")
 
 local type Sign = signs.Sign
@@ -19,69 +20,15 @@ local record M
   type Element = Element
 end
 
---- What this module reads of a score (`notation.doc`, `notation.midi`).
-local record Ref
-end
-
-local record Frame
-  starts: {number}
-  index: {string: integer}
-end
-
-local record Mark
-  kind: string
-  value: string
-  staff: string
-  from: Ref
-  set: signs.Setting
-end
-
-local record Score
-  marks: {Mark}
-end
-
-local record Source
-  id: string
-  kind: string
-  grace: string
-end
-
-local record Documents
-  frame: function(Score): Frame
-  each: function(Score, function(ev: Source, mi: integer, staff: string, voice: integer, s: number, e: number))
-end
-
-local record Midi
-  at_of: function(Score, Frame, Ref): number
-end
-
 --- The signs that a score has on rests, each as an event with `art`: by the id of
 --- the event that is there now, or by the measure and the staff
 --- (`<measure>:<staff>`) of a bar with nothing in it.
-function M.on_rests(sc: Score): {string: signs.Event}
+function M.on_rests(sc: sign_rests.Score): {string: signs.Event}
   local out: {string: signs.Event} = {}
-  local D = package.loaded["notation.doc"] as Documents
-  local midi = package.loaded["notation.midi"] as Midi
-  local frame: Frame = nil
   for _, mk in ipairs(sc.marks or {}) do
     if mk.kind == "sign" then
-      frame = frame or D.frame(sc)
-      local t = midi.at_of(sc, frame, mk.from)
-      local key: string = nil
-      local rests = false
-      D.each(
-        sc,
-        function(ev: Source, _: integer, staff: string, _: integer, s: number, e: number)
-          if staff == mk.staff and not ev.grace and t and s <= t and t < e and not rests then
-            key, rests = ev.id, ev.kind == "rest"
-          end
-        end
-      )
-      for i, start in ipairs(frame.starts) do
-        if not key and t and t >= start and t < (frame.starts[i + 1] or math.huge) then
-          key = i .. ":" .. mk.staff
-        end
-      end
+      local ev, mi = sign_rests.owner(sc, mk)
+      local key = ev and ev.id or mi and mi .. ":" .. mk.staff
       if key then
         local sign = signs.get(mk.value) or signs.unknown(mk.value)
         out[key] = out[key] or {}
@@ -239,13 +186,25 @@ function M.notations(ev: signs.Event, i: integer, count: integer): {string}, str
     if sign.xml and sign.xml.parent == "note" then
       head = M.xml(shown)
     elseif sign.xml then
+      local elements: {string} = {}
       for _, one in ipairs(mine) do
-        local parent = sign.xml.parent
-        if not held[parent] then
-          held[parent] = {}
-          parents[#parents + 1] = parent
+        if not sign.xml.low then
+          elements[#elements + 1] = M.xml(one)
         end
-        table.insert(held[parent], M.xml(one))
+        if sign.xml.low and i == 1 then
+          elements[#elements + 1] = M.xml(one, sign.xml.low)
+        end
+        if sign.xml.low and i == count then
+          elements[#elements + 1] = M.xml(one, sign.xml.high)
+        end
+      end
+      local parent = sign.xml.parent
+      if #elements > 0 and not held[parent] then
+        held[parent] = {}
+        parents[#parents + 1] = parent
+      end
+      for _, element in ipairs(elements) do
+        table.insert(held[parent], element)
       end
     end
   end
@@ -283,14 +242,18 @@ end
 
 --- What a sign writes in LilyPond: before its note, after it, and after all that
 --- is on the note. With no form in its row, it is its words over the note.
---- `stop` gives the end of a line.
-function M.lily(shown: Shown, stop?: boolean): string, string, string
+--- `stop` gives the end of a line, and `dur` is the value of the note as a part of a
+--- whole.
+function M.lily(shown: Shown, stop?: boolean, dur?: {integer}): string, string, string
   local sign = shown.sign
   local lily = sign.lily
   if not lily then
     return "", stop and "" or "^" .. values.quoted(sign.words[1]), ""
   end
   local value = values.lily(sign.value, shown.value, shown.frame)
+  if lily.strokes then
+    value = tostring(math.floor(math.max(4, (dur or {1, 4})[2] / (dur or {1, 4})[1]) * 2 ^ tonumber(shown.value)))
+  end
   local second = values.lily(sign.second, shown.second, "none")
   local function filled(form: string): string
     return signs.filled(form or "", value, second)
@@ -298,9 +261,7 @@ function M.lily(shown: Shown, stop?: boolean): string, string, string
   if stop then
     return filled(lily.stop_before), filled(lily.stop_after), filled(lily.stop_later)
   end
-  local after = lily.values and lily.values[tonumber(shown.value) as integer]
-    or shown.second and lily.after_second
-    or lily.after
+  local after = shown.second and lily.after_second or lily.after
   return filled(lily.before), filled(after), filled(lily.later)
 end
 

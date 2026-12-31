@@ -41,7 +41,7 @@ plop | brassPlop | articulations <plop/> | ^"plop"
 arpeggio_down | p | notations <arpeggiate direction="down"/> | \arpeggioArrowDown  \arpeggio
 arpeggio | p | notations <arpeggiate/> | \arpeggioNormal  \arpeggio
 arpeggio_up | p | notations <arpeggiate direction="up"/> | \arpeggioArrowUp  \arpeggio
-arpeggio_bracket | p | notations <non-arpeggiate/> | \arpeggioBracket  \arpeggio
+arpeggio_bracket | p | notations <non-arpeggiate type="bottom"/> <non-arpeggiate type="top"/> | \arpeggioBracket  \arpeggio
 head_x | noteheadXBlack | note <notehead>x</notehead> | \once \override NoteHead.style = #'cross 
 head_diamond | noteheadDiamondBlack | note <notehead>diamond</notehead> | \once \override NoteHead.style = #'harmonic 
 head_slash | noteheadSlashHorizontalEnds | note <notehead>slash</notehead> | \once \override NoteHead.style = #'slash 
@@ -51,11 +51,11 @@ quindicesima_bassa | p quindicesimaBassaMb | direction <octave-shift type="up" s
 ottava_bassa | ottavaBassaVb p | direction <octave-shift type="up" size="8"/> <octave-shift type="stop" size="8"/> | \ottava #-1  \ottava #0
 ottava | ottavaAlta p | direction <octave-shift type="down" size="8"/> <octave-shift type="stop" size="8"/> | \ottava #1  \ottava #0
 quindicesima | p quindicesimaAlta | direction <octave-shift type="down" size="15"/> <octave-shift type="stop" size="15"/> | \ottava #2  \ottava #0
-pedal | keyboardPedalPed keyboardPedalUp | direction <pedal type="start" line="no" sign="yes"/> <pedal type="stop" line="no" sign="yes"/> | \sustainOn \sustainOff
-pedal_line | keyboardPedalPed p | direction <pedal type="start" line="yes" sign="yes"/> <pedal type="stop" line="yes" sign="yes"/> | \sustainOn \sustainOff
-pedal_bracket | p | direction <pedal type="start" line="yes" sign="no"/> <pedal type="stop" line="yes" sign="no"/> | \sustainOn \sustainOff
+pedal | keyboardPedalPed keyboardPedalUp | direction <pedal type="start" line="no" sign="yes"/> <pedal type="stop" line="no" sign="yes"/> | \set Staff.pedalSustainStyle = #'text  \sustainOn \sustainOff
+pedal_line | keyboardPedalPed p | direction <pedal type="start" line="yes" sign="yes"/> <pedal type="stop" line="yes" sign="yes"/> | \set Staff.pedalSustainStyle = #'mixed  \sustainOn \sustainOff
+pedal_bracket | p | direction <pedal type="start" line="yes" sign="no"/> <pedal type="stop" line="yes" sign="no"/> | \set Staff.pedalSustainStyle = #'bracket  \sustainOn \sustainOff
 trill_line | ornamentTrill p | ornaments <trill-mark/><wavy-line type="start"/> <wavy-line type="stop"/> | \startTrillSpan \stopTrillSpan
-glissando | p | notations <glissando type="start" line-type="wavy">gliss.</glissando> <glissando type="stop" line-type="wavy"/> | \glissando
+glissando | p | notations <glissando type="start" line-type="wavy">gliss.</glissando> <glissando type="stop" line-type="wavy"/> | \once \override Glissando.style = #'zigzag  \glissando
 portamento | p | notations <slide type="start" line-type="solid"/> <slide type="stop" line-type="solid"/> | \glissando
 dim | p | direction <wedge type="diminuendo"/> <wedge type="stop"/> | \> \!
 cresc | p | direction <wedge type="crescendo"/> <wedge type="stop"/> | \< \!

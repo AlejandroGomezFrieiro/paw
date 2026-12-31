@@ -1018,7 +1018,12 @@ local LEFT_OUT = {
     direction('<dashes type="start"/>') .. direction("<harp-pedals/>") .. N("C5", 4),
     "1 <dashes> in bar 2, 1 <harp-pedals> in bar 2",
   },
-  { direction("<metronome><metronome-note/></metronome>") .. N("C5", 4), "1 metric modulation" },
+  {
+    direction("<metronome><metronome-note/></metronome>") .. direction(
+      "<metronome><beat-unit>quarter</beat-unit><beat-unit>eighth</beat-unit></metronome>"
+    ) .. N("C5", 4),
+    "2 metronomes with two note values (left out) in bar 2",
+  },
   {
     direction("<dynamics><other-dynamics>dolce</other-dynamics></dynamics>") .. N("C5", 4),
     "1 dynamic of other kinds in bar 2",

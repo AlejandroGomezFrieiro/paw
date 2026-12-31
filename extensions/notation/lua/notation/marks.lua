@@ -216,7 +216,8 @@ local function drawn(list, beat, staff_of)
           id = mk.id,
         }
       elseif mk.kind == "sign" then
-        rests[#rests + 1] = { at = at, staff = staff_of(mk.staff), shown = signs.mark(mk), id = mk.id }
+        rests[#rests + 1] =
+          { at = at, staff = staff_of(mk.staff), shown = signs.mark(mk), id = mk.id, voice = mk.voice }
       end
       local new = marks[first + 1]
       if new then
@@ -311,19 +312,23 @@ local function own_art(layout, ev)
   return util.merge(ev.own_art or {}, {})
 end
 
---- Put the signs of rests on what a staff has at their beat: the event that
---- starts there, else the one that lasts over it. `ev.rest_marks` gives the
---- marks by the name of the sign.
+--- Put the signs of rests on what a staff has at their beat: the event of
+--- their voice, else a rest of another one (`notation.sign_rests`).
+--- `ev.rest_marks` gives the marks by the name of the sign, and `rests` of the staff
+--- names them all: a page that keeps the ink of the staff draws it again.
 local function decorate_rests(layout, rests)
   for _, rest in ipairs(rests) do
-    local found
+    local found, voices
+    local rank = 0
     for _, m in ipairs(layout.measures) do
       local here = rest.at > m.start - EPS and rest.at < m.start + m.length + EPS
-      for _, ev in ipairs(here and m.staves[rest.staff] or {}) do
-        local starts = math.abs(ev.start - rest.at) < EPS
+      local evs = here and m.staves[rest.staff] or {}
+      for _, ev in ipairs(evs) do
         local over = ev.start < rest.at + EPS and ev.start + ev.length > rest.at + EPS
-        local better = starts and not (found and math.abs(found.start - rest.at) < EPS and found.kind == "rest")
-        if better or over and not found then found = ev end
+        local mine = over and (ev.voice == (rest.voice or 1) and 3 or ev.kind == "rest" and 2 or 1) or 0
+        if mine > rank then
+          found, voices, rank = ev, evs, mine
+        end
       end
     end
     if found then
@@ -334,6 +339,9 @@ local function decorate_rests(layout, rests)
       found.art = art
       found.rest_marks = found.rest_marks or {}
       found.rest_marks[name] = rest.id
+      local shown = rest.shown
+      voices.rests =
+        table.concat({ voices.rests or "", rest.id, name, shown.value or "", shown.second or "", shown.away }, " ")
     end
   end
 end
@@ -349,6 +357,7 @@ function M.decorate(layout, clip)
   -- A score's events are kept, so what was put on them before is taken off first.
   for _, m in ipairs(layout.doc and layout.measures or {}) do
     for _, evs in ipairs(m.staves) do
+      evs.rests = nil
       for _, ev in ipairs(evs) do
         if ev.own_art ~= nil then
           ev.art, ev.own_art = ev.own_art or nil, nil

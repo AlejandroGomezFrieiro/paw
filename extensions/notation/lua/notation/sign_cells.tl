@@ -174,11 +174,19 @@ function M.draw(canvas: Canvas, ev: Event, spot: Spot): integer
       right = right + 1
     end
   end
-  for _, place in ipairs(M.places(ev, spot.step)) do
+  local places = M.places(ev, spot.step)
+  local waits = 0
+  for _, place in ipairs(places) do
+    if place.shown.sign.page.at == "gap" then
+      waits = waits + paw.api.str_width(cell(place.shown))
+    end
+  end
+  local gap = math.max(spot.right, spot.next - waits)
+  for _, place in ipairs(places) do
     local text = cell(place.shown)
     local x = spot.x
     if place.shown.sign.page.at == "gap" then
-      x = math.max(spot.right, spot.next - paw.api.str_width(text))
+      x, gap = gap, gap + paw.api.str_width(text)
     end
     canvas:text(x, (place.under and spot.below or spot.above)(place.pos), text, spot.style(place.shown))
   end

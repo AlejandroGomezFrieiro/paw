@@ -111,6 +111,11 @@ local RULES = {
       return "staves of other than five lines (given five)"
     end
   end,
+  metronome = function(el)
+    if #xml.children(el, "beat-unit") > 1 or xml.child(el, "metronome-note") then
+      return "metronomes with two note values (left out)"
+    end
+  end,
   ["measure-repeat"] = function(el)
     if el.attr.type == "start" then return "measure repeat signs (the bars written out)" end
   end,

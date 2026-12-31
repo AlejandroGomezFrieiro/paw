@@ -952,7 +952,7 @@ function M.copy(v, lazily)
         lazy[list[i]] = lazy[m] or m
       end
       out[k] = list
-    elseif k ~= "_frame" and k ~= "_transcribed" then
+    elseif k ~= "_frame" and k ~= "_transcribed" and k ~= "_taken" then
       if type(x) == "table" then
         out[k] = copy(x)
       else

@@ -603,7 +603,8 @@ The limits page lists what paw does not do, and the known limits of what it does
     are split by staff. A tuplet inside a tuplet becomes one tuplet of the
     same length.
   - paw counts these parts of a file and leaves them out: D.C., D.S.,
-    segno, coda, the sostenuto pedal and figured bass. It also leaves out
+    segno, coda, the sostenuto pedal, figured bass and a metronome with two note
+    values. It also leaves out
     cue notes, microtones and noteheads that are not a cross, a diamond, a
     slash or a triangle. It leaves out a tablature staff when another staff has its notes, and it reads any
     other tablature staff as notes.

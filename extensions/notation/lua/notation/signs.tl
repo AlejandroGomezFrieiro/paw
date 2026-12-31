@@ -287,7 +287,7 @@ signs.rows(
       },
       cell = {sign = "≡{}", ascii = "/{}"},
       xml = {parent = "ornaments", element = "tremolo", attributes = 'type="single"', text = "{}", any = true},
-      lily = {values = {":8", ":16", ":32", ":64", ":128"}},
+      lily = {after = ":{}", strokes = true},
       plays = {way = "makes"},
     },
 
@@ -673,7 +673,12 @@ signs.rows(
       keep = {field = "arpeggio", value = "bracket"},
       page = {at = "roll", bracket = true},
       cell = {sign = "[", ascii = "["},
-      xml = {parent = "notations", element = "non-arpeggiate"},
+      xml = {
+        parent = "notations",
+        element = "non-arpeggiate",
+        low = 'type="bottom"',
+        high = 'type="top"',
+      },
       lily = {before = "\\arpeggioBracket ", after = "\\arpeggio"},
       plays = {way = "nothing"},
     },
@@ -826,7 +831,11 @@ signs.rows(
         any = true,
         stop = 'type="stop" line="no" sign="yes"',
       },
-      lily = {after = "\\sustainOn", stop_after = "\\sustainOff"},
+      lily = {
+        before = "\\set Staff.pedalSustainStyle = #'text ",
+        after = "\\sustainOn",
+        stop_after = "\\sustainOff",
+      },
       plays = {way = "controller", controller = 64},
     },
     {
@@ -845,7 +854,11 @@ signs.rows(
         attributes = 'type="start" line="yes" sign="yes"',
         stop = 'type="stop" line="yes" sign="yes"',
       },
-      lily = {after = "\\sustainOn", stop_after = "\\sustainOff"},
+      lily = {
+        before = "\\set Staff.pedalSustainStyle = #'mixed ",
+        after = "\\sustainOn",
+        stop_after = "\\sustainOff",
+      },
       plays = {way = "controller", controller = 64},
     },
     {
@@ -864,7 +877,11 @@ signs.rows(
         attributes = 'type="start" line="yes" sign="no"',
         stop = 'type="stop" line="yes" sign="no"',
       },
-      lily = {after = "\\sustainOn", stop_after = "\\sustainOff"},
+      lily = {
+        before = "\\set Staff.pedalSustainStyle = #'bracket ",
+        after = "\\sustainOn",
+        stop_after = "\\sustainOff",
+      },
       plays = {way = "controller", controller = 64},
     },
     {
@@ -911,7 +928,7 @@ signs.rows(
         stop = 'type="stop" line-type="wavy"',
         text = "gliss.",
       },
-      lily = {after = "\\glissando"},
+      lily = {before = "\\once \\override Glissando.style = #'zigzag ", after = "\\glissando"},
       plays = {way = "makes"},
     },
     {

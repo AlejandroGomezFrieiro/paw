@@ -50,6 +50,7 @@ local D = require("notation.doc")
 local L = require("notation.layout")
 local model = require("notation.model")
 local signs = require("notation.signs")
+local sign_rests = require("notation.sign_rests")
 local times = require("notation.times")
 
 local M = {}
@@ -913,8 +914,10 @@ local function finish(sc, own, written)
   sc._transcribed = written.tr
   sc.layout = { breaks = {} }
   put_clip_part(sc, own)
+  local taken, changed = sign_rests.settle(sc, true)
+  sc._taken = #taken > 0 and taken or nil
   for i, m in ipairs(sc.measures) do
-    m.v = token_of(m, written.tokens[i])
+    m.v = token_of(m, not changed[i] and written.tokens[i] or nil)
   end
   sc.rev = D.token()
   sc._frame = nil
@@ -1010,10 +1013,34 @@ local function with_decisions(own, d)
   return out
 end
 
+--- Keep the signs of rests that a derived score gave to the notes that fill them
+--- since notation wrote them: each on its notes, and its mark goes.
+local function settle_signs(clip_id, score)
+  local art = {}
+  for _, ev in ipairs(score._taken or {}) do
+    for _, n in ipairs(ev.notes) do
+      art[M.midi_id(n.id) or -1] = ev.art
+    end
+  end
+  if not next(art) then return end
+  local set = {}
+  for i, n in ipairs(api.clip_notes(clip_id)) do
+    if art[n.id] then
+      local own = util.merge(own_of(n), { art = art[n.id] })
+      set[#set + 1] = { index = i, meta = util.merge(n.meta or {}, { notation = own }) }
+    end
+  end
+  api.clip_notes_edit(clip_id, { set = set, remove = {}, add = {} })
+  local c = api.clip_get(clip_id)
+  local own = times.put(c, util.merge(times.own(c), { marks = M.clip_part(score).marks or {} }))
+  api.clip_set(clip_id, "meta", util.merge(c.meta, { notation = own }))
+end
+
 --- Keep the places that a derived score read its notes at, when the notes
 --- have moved since notation wrote them: `at` on each note, and the tuplets
 --- with the clip.
 function M.settle(clip_id, score)
+  settle_signs(clip_id, score)
   local tr = score._transcribed
   if not (tr and tr.settled) then return end
   local set = {}

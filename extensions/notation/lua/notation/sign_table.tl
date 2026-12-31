@@ -14,9 +14,9 @@
 ---           set? }`: `value` the name, `set` a `Setting`, `to` for a span,
 ---           `to_staff` where it ends on another staff
 ---   song    a mark of the song (`paw.marks`), kept once for all parts, of the
----           kind `score.<name>` with `meta.notation = { set, length }`:
----           `length` in beats for a span. The song moves its marks
----           with its sections, so the end has no place of its own.
+---           kind `score` with `meta.notation = { sign, set }`. A span is two
+---           marks that name each other, and the song moves each of them
+---           with its section (`to_song`, `in_song`).
 ---
 --- A sign of a note that a rest can have too (`rest`) is there a mark of the
 --- staff of the kind `sign`.
@@ -170,6 +170,10 @@ local record Xml
   any: boolean
   --- An element beside this one, under the same parent.
   with: string
+  --- The attributes of an element that is only on the lowest note of a chord
+  --- (`low`) and on the highest one (`high`).
+  low: string
+  high: string
 end
 
 --- The LilyPond of a sign: what is before and after its note, and for a line
@@ -187,7 +191,9 @@ local record Lily
   stop_after: string
   --- What comes after the last note of a line and all that is on it.
   stop_later: string
-  values: {string}
+  --- The value counts strokes, and `{}` is the note value that they stand for with
+  --- the flags of the note: three strokes are 32 on a quarter and 64 on an eighth.
+  strokes: boolean
 end
 
 --- The value of a sign that says how much of it is played.
@@ -311,6 +317,34 @@ local record Mark
   set: values.Setting
 end
 
+--- What a mark of the song (`paw.marks`) keeps of a sign: the name of its row and its
+--- values. The mark at the end of a span keeps nothing.
+local record SongSetting
+  sign: string
+  set: values.Setting
+end
+
+local record SongMeta
+  notation: SongSetting
+end
+
+--- The fields of a mark of the song that notation reads and writes.
+local record SongMark
+  id: integer
+  beat: number
+  kind: string
+  pair: integer
+  meta: SongMeta
+end
+
+--- A sign of the song at its place: where a span ends, and the mark that keeps it.
+local record InSong
+  shown: Shown
+  at: number
+  to: number
+  id: integer
+end
+
 local record Candidate
   text: string
   desc: string
@@ -328,6 +362,7 @@ local record S
   type Setting = values.Setting
   type Frame = values.Frame
   type Candidate = Candidate
+  type InSong = InSong
   registry: Registry.Registry<Sign>
   --- The signs of a note, the lines of a staff, and those with a popover of
   --- their own.
@@ -340,6 +375,9 @@ local record S
   KINDS: {string: boolean}
   --- The sign of a detached note that no mark was written for.
   DETACHED: string
+  --- The kind of the marks of the song that keep signs. Notation owns it
+  --- (`paw.marks.kinds`), so the keys of the user on marks pass such a mark.
+  SONG: string
   --- What the rows play, by the name of the sign: the velocity of a dynamic,
   --- a dynamic of one moment, and what an accent adds.
   levels: {string: integer}
@@ -348,6 +386,7 @@ local record S
 end
 
 S.levels, S.moments, S.pushes = {}, {}, {}
+S.SONG = "score"
 S.KINDS = {dynamic = true, hairpin = true, slur = true, technique = true, line = true, sign = true}
 S.NOTE = {form = "point", owner = "note"}
 S.LINE = {form = "span", owner = "staff"}
@@ -989,41 +1028,44 @@ function S.setting(shown: Shown): values.Setting
   return setting(shown.sign, shown as values.Setting)
 end
 
---- What a mark of the song (`paw.marks`) keeps of a sign: its values, and how many
---- beats it lasts when it is a span.
-local record SongSetting
-  set: values.Setting
-  length: number
+-- Signs of the song ----------------------------------------------------------------------------
+
+--- What this module calls of `paw.marks`.
+local record Marks
+  list: function({string: string | integer}): {SongMark}
+  add: function(number, SongMark, integer): SongMark
+  add_span: function(number, number, SongMark, SongMark, integer): SongMark, SongMark
 end
 
-local record SongMeta
-  notation: SongSetting
-end
-
---- The fields of a mark of the song that notation reads and writes.
-local record SongMark
-  kind: string
-  meta: SongMeta
-end
-
-local SONG = "score."
-
---- The fields of the mark of the song for a sign, for `paw.marks.add`. A span has
---- its `length` in beats.
-function S.song_mark(shown: Shown, length?: number): SongMark
-  local kept: SongSetting = {set = S.setting(shown), length = length}
-  return {kind = SONG .. shown.sign.name, meta = {notation = kept}}
-end
-
---- The sign of a mark of the song and its length in beats, or nil for a mark that
---- is no sign.
-function S.of_song(mark: SongMark): Shown, number
-  if not mark.kind or mark.kind:sub(1, #SONG) ~= SONG then
-    return nil, nil
+--- Put a sign of the song at a beat of its timeline (`nest`, 0 for the song). A span
+--- has its end `to` too: a mark of its own, which knows its start and which each edit
+--- of the time moves with its section. Returns the mark.
+function S.to_song(shown: Shown, at: number, to?: number, nest?: integer): SongMark
+  local marks = paw.marks as Marks
+  local kept: SongSetting = {sign = shown.sign.name, set = S.setting(shown)}
+  local fields: SongMark = {kind = S.SONG, meta = {notation = kept}}
+  if to then
+    return (marks.add_span(at, to, fields, {kind = S.SONG}, nest))
   end
-  local name = mark.kind:sub(#SONG + 1)
-  local kept = mark.meta and mark.meta.notation or {}
-  return S.with(S.get(name) or S.unknown(name), kept.set), kept.length
+  return marks.add(at, fields, nest)
+end
+
+--- The signs of a timeline (`nest`, 0 for the song), in order of time.
+function S.in_song(nest?: integer): {InSong}
+  local out: {InSong} = {}
+  local list = (paw.marks as Marks).list({kind = S.SONG, nest = nest})
+  local ends: {integer: number} = {}
+  for _, mark in ipairs(list) do
+    ends[mark.id] = mark.beat
+  end
+  for _, mark in ipairs(list) do
+    local kept = mark.meta and mark.meta.notation
+    if kept and kept.sign then
+      local sign = S.get(kept.sign) or S.unknown(kept.sign)
+      out[#out + 1] = {shown = S.with(sign, kept.set), at = mark.beat, to = ends[mark.pair], id = mark.id}
+    end
+  end
+  return out
 end
 
 --- A line of a layout, in beats.
@@ -1174,7 +1216,7 @@ local WAYS: {Way: string} = {
   notes = "changes how loud or how long the notes play",
   curve = "a curve of loudness",
   controller = "a controller, down along the line",
-  tempo = "the time waits here",
+  tempo = "a pause for the player: the song does not wait yet",
   articulation = "an articulation of the instrument",
   makes = "plays more notes than are written",
   nothing = "for the reader: plays nothing",
@@ -1190,7 +1232,7 @@ function S.describe(shown: Shown): {string}
   local plays = sign.plays
   if plays.level then
     out[#out + 1] = "notes from here play at velocity " .. plays.level
-  elseif plays.gate then
+  elseif plays.gate and plays.way ~= "tempo" then
     out[#out + 1] = string.format("sounds %d%% of the written length", math.floor(plays.gate * 100 + 0.5))
   elseif plays.push then
     out[#out + 1] = string.format("louder by %d", plays.push)

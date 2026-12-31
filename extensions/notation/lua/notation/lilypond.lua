@@ -350,7 +350,7 @@ local function part_text(part, pi, first_part)
                 for _, one in ipairs(signs.of(ev)) do
                   local digits = one.sign.value and one.sign.value.digits and one.value
                   local rest_of = digits and signs.with(one.sign, { value = digits:sub(#ps, -1) }) or one
-                  local before, behind, later = sign_files.lily(rest_of)
+                  local before, behind, later = sign_files.lily(rest_of, false, ev.dur)
                   for i = 1, digits and #ps > 1 and #digits or 0 do
                     ps[math.min(i, #ps)] = ps[math.min(i, #ps)]
                       .. select(2, sign_files.lily(signs.with(one.sign, { value = digits:sub(i, i) })))

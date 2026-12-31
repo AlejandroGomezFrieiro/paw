@@ -40,6 +40,7 @@ local record Mark
   kind: string
   value: string
   staff: string
+  voice: integer
   from: Ref
   to: Ref
   to_staff: string
@@ -234,6 +235,7 @@ end
 --- away with no sign. Returns how many changed.
 local function on_rests(list: {Event}, shown: Shown): integer
   local count = 0
+  local voice = view.voice or 1
   view:write(
     function(sc: Score): boolean
       local frame = D.frame(sc)
@@ -244,7 +246,8 @@ local function on_rests(list: {Event}, shown: Shown): integer
       end
       local kept: {Mark} = {}
       for _, mk in ipairs(sc.marks) do
-        local other = mk.kind == "sign" and mk.staff == staff and signs.of_mark(mk as signs.Mark)
+        local here = mk.kind == "sign" and mk.staff == staff and (mk.voice or 1) == voice
+        local other = here and signs.of_mark(mk as signs.Mark)
         local same = other
           and places[midi.at_of(sc, frame, mk.from)]
           and (not shown or other == shown.sign or shown.sign.ladder ~= nil and other.ladder == shown.sign.ladder)
@@ -261,6 +264,7 @@ local function on_rests(list: {Event}, shown: Shown): integer
             kind = "sign",
             value = shown.sign.name,
             staff = staff,
+            voice = voice ~= 1 and voice or nil,
             set = signs.setting(shown),
             from = (marks.ref(sc, ev.start)),
           }

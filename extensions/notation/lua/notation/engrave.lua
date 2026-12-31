@@ -972,6 +972,7 @@ local function staff_signature(m, p, k)
     tostring(m.repeat_end),
     m.start,
     tostring(m.ghost),
+    tostring(m.staves[k] and m.staves[k].rests),
   }
   for _, ev in ipairs(m.staves[k] or {}) do
     parts[#parts + 1] = table.concat({
@@ -1557,6 +1558,7 @@ function E.staff(cache, st, m, p, k)
     and seen.rs == m.repeat_start
     and seen.re == m.repeat_end
     and seen.ghost == m.ghost
+    and seen.rests == evs.rests
   then
     sig = seen.sig
   else
@@ -1570,6 +1572,7 @@ function E.staff(cache, st, m, p, k)
         rs = m.repeat_start,
         re = m.repeat_end,
         ghost = m.ghost,
+        rests = evs.rests,
         sig = sig,
       }
     end
