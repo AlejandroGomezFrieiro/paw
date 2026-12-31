@@ -137,7 +137,9 @@ function M.put(_, mark)
       local same = mk.kind == kind and midi.at_of(sc, f, mk.from) == t
       if not same then list[#list + 1] = mk end
     end
-    if mark.value ~= false then
+    if mark.value == false then
+      if #list == #(sc.marks or {}) then return false end
+    else
       local new = { id = D.id(sc, "k"), kind = kind, from = ref }
       if kind == "dynamic" or kind == "text" then new.value = mark.value end
       if kind == "hairpin" then
@@ -452,9 +454,8 @@ function M.decorate(layout, clip)
     end
   end
   decorate_rests(layout, rests)
-  -- Slurs: from the first note at or after their start to the last before
-  -- their end, in the voice of the slur where that has one. A score's measures are laid out once and kept, so what was
-  -- put on their events before is taken off first.
+  -- Slurs and slides. A score's measures are laid out once and kept, so what
+  -- was put on their events before is taken off first.
   if layout.doc then
     for _, m in ipairs(layout.measures) do
       for _, evs in ipairs(m.staves) do
@@ -464,27 +465,24 @@ function M.decorate(layout, clip)
       end
     end
   end
-  for _, sl in ipairs(slurs) do
-    local first, last
-    local function each(staff, found)
-      for _, m in ipairs(layout.measures) do
-        for _, ev in ipairs(m.staves[staff] or {}) do
-          local free = ev.kind == "note" and not ev.notes[1].tied
-          if free and ev.start >= sl.from - EPS and ev.start <= sl.to + EPS then found(ev) end
+  --- The chords of a staff that a span can start or end at.
+  local function chords_on(staff, sl, grace)
+    local out = {}
+    for _, m in ipairs(layout.measures) do
+      local near = m.start <= sl.to + EPS and m.start + m.length >= sl.from - EPS
+      for _, ev in ipairs(near and m.staves[staff] or {}) do
+        if ev.kind == "note" and not ev.notes[1].tied and (ev.grace or not grace) then
+          out[#out + 1] = { at = ev.start, voice = ev.voice or 1, ev = ev }
         end
       end
     end
-    each(sl.staff, function(ev)
-      if sl.grace and not ev.grace then return end
-      local own = first and ev.start < first.start + EPS and ev.voice == sl.voice and first.voice ~= sl.voice
-      if not first or own then first = ev end
-    end)
-    each(first and (sl.to_staff or sl.staff) or 0, function(ev)
-      if sl.to_staff and ev.start < first.start + EPS then return end
-      local own = last and ev.start > last.start - EPS and ev.voice == first.voice
-      if not last or own or ev.start > last.start + EPS then last = ev end
-    end)
-    if first and last and (first ~= last or sl.grace) then
+    return out
+  end
+  for _, sl in ipairs(slurs) do
+    local starts, stops = chords_on(sl.staff, sl, sl.grace), chords_on(sl.to_staff or sl.staff, sl)
+    local first, last = signs.ends(starts, stops, sl.from, sl.to, sl.voice or 1, sl.grace)
+    first, last = first and first.ev, last and last.ev
+    if first then
       first.links = first.links or {}
       table.insert(first.links, { to = last, shown = sl.shown, grace = sl.grace, id = sl.id, to_staff = sl.to_staff })
       if sl.shown.sign.mark == "slur" and first ~= last then

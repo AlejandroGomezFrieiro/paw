@@ -843,6 +843,7 @@ function P.delete_region(region, register)
       was = was or it.ev.kind == "chord"
     end
     P.delete(sc, sel)
+    return clip.id > 0
   end)
   if not length then
     if why and not was then paw.notify("the empty bars stay: " .. why, "warn") end

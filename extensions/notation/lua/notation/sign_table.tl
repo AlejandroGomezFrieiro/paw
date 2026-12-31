@@ -1137,6 +1137,53 @@ function S.octaves(layout: Layout, staff: integer, beat: number, player?: intege
   return 0
 end
 
+-- The ends of a span --------------------------------------------------------------------------
+
+--- A chord that a span can start or end at: its place in time, and its voice from 1.
+local interface Place
+  at: number
+  voice: integer
+end
+
+--- The chord of a voice (nil for any) from `from` to `to` that is the last, or the first
+--- without `last`. Of two at one place it is the one of the voice `own`.
+local function outermost<P is Place>(
+  list: {P}, from: number, to: number, own: integer, voice: integer, last: boolean
+): P
+  local best: P
+  for _, place in ipairs(list) do
+    if place.at >= from - 1e-6 and place.at <= to + 1e-6 and (not voice or place.voice == voice) then
+      local by = best and (last and place.at - best.at or best.at - place.at)
+      if not by or by > 1e-6 or by > -1e-6 and place.voice == own then
+        best = place
+      end
+    end
+  end
+  return best
+end
+
+--- The chords that a span of a voice goes from and to, in the places `from` to `to`: the
+--- first and the last of that voice, and of another voice only where it has none.
+--- `starts` and `stops` are the chords in order, two lists for a span to another staff.
+--- `alone` lets one chord be both, as a trill line over it is. Nil without two chords.
+function S.ends<P is Place>(starts: {P}, stops: {P}, from: number, to: number, voice: integer, alone: boolean): P, P
+  local own = outermost(starts, from, to, voice, voice, false)
+  local finish = own and outermost(stops, own.at + 1e-5, to, voice, voice, true)
+  if own and (finish or alone) then
+    return own, finish or own
+  end
+  local first = outermost(starts, from, to, voice, nil, false)
+  if not first then
+    return nil, nil
+  end
+  local last = outermost(stops, first.at + 1e-5, to, first.voice, first.voice, true)
+    or outermost(stops, first.at + 1e-5, to, first.voice, nil, true)
+  if last or alone then
+    return first, last or first
+  end
+  return nil, nil
+end
+
 -- Text -----------------------------------------------------------------------------------------
 
 --- A form of a row with its values in it.

@@ -1979,7 +1979,7 @@ local function part_xml(w, part, pid, divisions, g, bars)
       end
       if not tied then
         chords_by_staff[staff] = chords_by_staff[staff] or {}
-        table.insert(chords_by_staff[staff], { ev = ev, s = s, voice = voice, grace = leading[key] })
+        table.insert(chords_by_staff[staff], { ev = ev, at = s, voice = voice, grace = leading[key] })
       end
       leading[key] = nil
     end
@@ -1992,25 +1992,17 @@ local function part_xml(w, part, pid, divisions, g, bars)
     if sign and sign.xml and sign.form == "span" and sign.xml.parent ~= "direction" and a and b then
       -- A line of a staff ends before its end, a slur and a slide on it.
       if sign.page.at == "line" then b = b - 1 end
-      -- It ends in the voice it starts in, when that voice has a chord there.
-      local first, last
       local list = chords_by_staff[mk.staff or sc.staves[1].id] or {}
-      for _, c in ipairs(list) do
-        local here = c.s >= a and c.s <= b and (not mk.grace or c.grace)
-        local own = first and c.s == first.s and c.voice == (mk.voice or 1)
-        if here and (not first or c.s < first.s or own) then first = c end
-      end
-      for _, c in ipairs(mk.to_staff and chords_by_staff[mk.to_staff] or list) do
-        if
-          first
-          and c.s >= a
-          and c.s <= b
-          and (not last or c.s > last.s or (c.s == last.s and c.voice == first.voice))
-        then
-          last = c
+      local starts, stops = list, mk.to_staff and chords_by_staff[mk.to_staff] or list
+      if mk.grace then
+        starts = {}
+        for _, c in ipairs(list) do
+          if c.grace then starts[#starts + 1] = c end
         end
       end
-      if first and last and (first ~= last or mk.grace or sign.page.at == "line") then
+      local alone = mk.grace or sign.page.at == "line"
+      local first, last = signs.ends(starts, stops, a, b, mk.voice or 1, alone)
+      if first then
         spans[#spans + 1] = {
           sign = sign,
           shown = signs.mark(mk),
@@ -2021,7 +2013,7 @@ local function part_xml(w, part, pid, divisions, g, bars)
       end
     end
   end
-  table.sort(spans, function(x, y) return x.first.s < y.first.s end)
+  table.sort(spans, function(x, y) return x.first.at < y.first.at end)
   -- The elements by the id of their event: the ends before the starts.
   local ends, line_notes = {}, {}
   local function note_line(id, place, shown, number, stop)
@@ -2035,10 +2027,10 @@ local function part_xml(w, part, pid, divisions, g, bars)
   end
   for _, sl in ipairs(spans) do
     local element, number = sl.sign.xml.element, 1
-    while ends[element .. number] and ends[element .. number] >= sl.first.s do
+    while ends[element .. number] and ends[element .. number] >= sl.first.at do
       number = number + 1
     end
-    ends[element .. number] = sl.last.s
+    ends[element .. number] = sl.last.at
     note_line(sl.start.id, nil, sl.shown, number)
     note_line(sl.last.ev.id, sl.last ~= sl.first and 1 or nil, sl.shown, number, true)
   end
