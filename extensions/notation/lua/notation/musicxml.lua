@@ -26,6 +26,8 @@ local engrave = require("notation.engrave")
 local model = require("notation.model")
 local instruments = require("notation.instruments")
 local syllables = require("notation.syllables")
+local signs = require("notation.signs")
+local sign_files = require("notation.sign_files")
 
 local M = {}
 
@@ -94,78 +96,40 @@ function M.key_name(fifths, mode)
   return root and (root .. " " .. mode) or nil
 end
 
--- Marks: the names MusicXML gives what the score keeps.
-local DYNAMICS = {}
-for _, d in ipairs({
-  "pppp",
-  "ppp",
-  "pp",
-  "p",
-  "mp",
-  "mf",
-  "f",
-  "ff",
-  "fff",
-  "ffff",
-  "sf",
-  "sfz",
-  "sffz",
-  "fz",
-  "rfz",
-  "sfp",
-  "fp",
-}) do
-  DYNAMICS[d] = d
-end
-DYNAMICS.n, DYNAMICS.niente = "niente", "niente"
-DYNAMICS.ppppp, DYNAMICS.pppppp, DYNAMICS.fffff, DYNAMICS.ffffff = "pppp", "pppp", "ffff", "ffff"
-DYNAMICS.rf, DYNAMICS.sfpp, DYNAMICS.sfzp = "rfz", "sfp", "sfp"
+--- The elements of a note that hold its signs.
+local SIGN_GROUPS = { articulations = true, ornaments = true, technical = true }
 
---- The dynamic paw writes for a `<dynamics>` child, or nil. What it changes
---- or does not know is counted.
-local function dynamic_of(el, count)
-  local name = el.name == "other-dynamics" and (el.text or "") or el.name
-  local kept = DYNAMICS[name]
-  if not kept then
-    count("dynamics of other kinds")
-  elseif kept ~= name and kept ~= "niente" then
-    count("dynamics kept as the nearest one")
+--- The sign of an element of a file under `parent`, and its values, or nil. One
+--- that is only the nearest to what the file says is counted. `after` is the
+--- element after it.
+local function sign_of(parent, el, count, after)
+  local sign, set, near = sign_files.read(parent, el, after)
+  if not sign and signs.reads(el.name) then count("<" .. el.name .. ">") end
+  if sign and near then
+    local word = sign.words[1]
+    count(
+      "<"
+        .. el.name
+        .. ">"
+        .. (el.name == sign.xml.element and " of other kinds" or "")
+        .. " (written as "
+        .. (word:match("^[aeiou]") and "an " or "a ")
+        .. word
+        .. ")"
+    )
   end
-  return kept
+  return sign, set
 end
 
-local ARTICULATIONS = {
-  staccato = "staccato",
-  staccatissimo = "staccatissimo",
-  spiccato = "staccatissimo",
-  accent = "accent",
-  ["strong-accent"] = "marcato",
-  tenuto = "tenuto",
-}
-local XML_ART = {
-  staccato = "staccato",
-  staccatissimo = "staccatissimo",
-  accent = "accent",
-  marcato = "strong-accent",
-  tenuto = "tenuto",
-}
-local ORNAMENTS = {
-  ["trill-mark"] = "trill",
-  mordent = "mordent",
-  ["inverted-mordent"] = "prall",
-  turn = "turn",
-  ["delayed-turn"] = "turn",
-  ["inverted-turn"] = "turn_inverted",
-  tremolo = "tremolo",
-}
-local XML_ORN = {
-  trill = "trill-mark",
-  mordent = "mordent",
-  prall = "inverted-mordent",
-  turn = "turn",
-  turn_inverted = "inverted-turn",
-  tremolo = "tremolo",
-}
+--- The dynamic paw writes for a `<dynamics>` child, or nil. What it does not
+--- know is counted.
+local function dynamic_of(el, count)
+  local named = el.name == "other-dynamics" and { name = (el.text or ""), attr = {} } or el
+  local sign = sign_files.read("dynamics", named)
+  if not sign then count("dynamics of other kinds") end
+  return sign and sign.name
+end
+
 local UNITS = { whole = "w", half = "h", quarter = "q", eighth = "e" }
 -- Words that change the tempo, as the tempo popover reads them.
 local CHANGES = {
@@ -633,7 +597,10 @@ local function read_measure(el, st, count)
         n.beam = beam and (beam.text or ""):match("^%s*(.-)%s*$") or nil
         st.beams = st.beams or beam ~= nil
         local nots = xml.children(k, "notations")
-        n.slurs, n.art, n.dyns = {}, {}, {}
+        n.slurs, n.dyns, n.starts, n.stops = {}, {}, {}, {}
+        local head = xml.child(k, "notehead")
+        local own_head = head and sign_files.read("note", head)
+        if own_head then signs.keep(n, own_head, {}) end
         for _, no in ipairs(nots) do
           for _, x in ipairs(no.children) do
             local xn = x.name
@@ -644,31 +611,51 @@ local function read_measure(el, st, count)
             elseif xn == "tuplet" then
               if x.attr.type == "start" then n.tuplet_starts = (n.tuplet_starts or 0) + 1 end
               if x.attr.type == "stop" then n.tuplet_stops = (n.tuplet_stops or 0) + 1 end
-            elseif xn == "articulations" then
-              for _, a in ipairs(x.children) do
-                if ARTICULATIONS[a.name] then
-                  n.art[ARTICULATIONS[a.name]] = true
-                elseif a.name == "detached-legato" then
-                  n.art.tenuto, n.art.staccato = true, true
-                end
-              end
-            elseif xn == "fermata" then
-              local shape = (x.text or ""):match("^%s*(.-)%s*$")
-              n.art[shape == "angled" and "fermata_short" or shape == "square" and "fermata_long" or "fermata"] = true
-            elseif xn == "ornaments" then
-              for _, o in ipairs(x.children) do
-                if o.name == "tremolo" and (o.attr.type == "start" or o.attr.type == "stop") then
+            elseif SIGN_GROUPS[xn] then
+              local wave, second
+              for j, a in ipairs(x.children) do
+                if a == second then
+                  second = nil
+                elseif
+                  xn == "ornaments"
+                  and a.name == "tremolo"
+                  and (a.attr.type == "start" or a.attr.type == "stop")
+                then
                   n.pair = true
-                elseif ORNAMENTS[o.name] then
-                  if n.orn then count("second ornaments of a note") end
-                  n.orn = n.orn or ORNAMENTS[o.name]
+                elseif a.attr.type == "stop" then
+                  n.stops[#n.stops + 1] = { element = a.name, number = a.attr.number or "1" }
+                elseif a.attr.type ~= "continue" then
+                  local after = x.children[j + 1]
+                  local sign, set = sign_of(xn, a, count, after)
+                  if sign and after and after.name == sign.xml.second then second = after end
+                  if sign and sign.form == "span" then
+                    wave = { element = a.name, number = a.attr.number or "1", sign = sign, set = set }
+                    n.starts[#n.starts + 1] = wave
+                  elseif sign then
+                    signs.keep(n, sign, set)
+                  end
                 end
               end
-            elseif xn == "arpeggiate" then
-              n.arpeggio = x.attr.direction == "down" and "down" or "up"
+              -- The sign that a line has at its start is of the line.
+              local with = wave and wave.sign.xml.with
+              local own = with and sign_files.read(xn, { name = with, attr = {} })
+              if own and n.art then
+                local kept = n.art[own.name]
+                if type(kept) == "table" then wave.set.second = kept.second end
+                n.art[own.name] = nil
+              end
             elseif xn == "dynamics" then
               for _, d in ipairs(x.children) do
                 n.dyns[#n.dyns + 1] = dynamic_of(d, count)
+              end
+            elseif x.attr.type == "stop" then
+              n.stops[#n.stops + 1] = { element = xn, number = x.attr.number or "1" }
+            else
+              local sign, set = sign_of("notations", x, count)
+              if sign and sign.form == "span" then
+                n.starts[#n.starts + 1] = { element = xn, number = x.attr.number or "1", sign = sign, set = set }
+              elseif sign then
+                signs.keep(n, sign, set)
               end
             end
           end
@@ -710,7 +697,8 @@ local function read_measure(el, st, count)
       reach = math.max(reach, cursor.at)
     elseif name == "direction" then
       local t = cursor.at + ticks(xml.number(k, "offset") or 0)
-      local dir = { t = t, words = {}, dyns = {}, staff = tonumber(xml.text(k, "staff") or "1") or 1 }
+      local dir =
+        { t = t, words = {}, dyns = {}, starts = {}, stops = {}, staff = tonumber(xml.text(k, "staff") or "1") or 1 }
       for _, dt in ipairs(xml.children(k, "direction-type")) do
         for _, x in ipairs(dt.children) do
           local xn = x.name
@@ -725,16 +713,24 @@ local function read_measure(el, st, count)
             dir.wedges = dir.wedges or {}
             dir.wedges[#dir.wedges + 1] =
               { type = x.attr.type, number = x.attr.number or "1", niente = x.attr.niente == "yes" }
+          elseif signs.reads(xn) and xn ~= "metronome" and xn ~= "rehearsal" then
+            local change = x.attr.type == "change"
+            if x.attr.type == "stop" or change then
+              dir.stops[#dir.stops + 1] = { element = xn, number = x.attr.number or "1", again = change }
+            elseif x.attr.type ~= "continue" and x.attr.type ~= "resume" then
+              local sign, set = sign_of("direction", x, count)
+              if sign and sign.form == "span" then
+                dir.starts[#dir.starts + 1] = { element = xn, number = x.attr.number or "1", sign = sign, set = set }
+              end
+            end
           elseif xn == "metronome" then
             local unit = xml.text(x, "beat-unit")
-            if xml.child(x, "per-minute") then
+            if xml.child(x, "per-minute") and #xml.children(x, "beat-unit") == 1 then
               dir.unit = UNITS[unit or ""] and (UNITS[unit] .. (xml.child(x, "beat-unit-dot") and "." or "")) or nil
               dir.per = tonumber((xml.text(x, "per-minute") or ""):match("[%d%.]+") or "")
               dir.unit_beats = TYPES[unit or ""]
                   and D.ticks(TYPES[unit]) / Q * (xml.child(x, "beat-unit-dot") and 1.5 or 1)
                 or 1
-            else
-              count("metric modulations")
             end
           elseif xn == "rehearsal" then
             if rec.rehearsal then
@@ -761,8 +757,15 @@ local function read_measure(el, st, count)
       rec.barlines[#rec.barlines + 1] = k
     elseif name == "sound" then
       if tonumber(k.attr.tempo or "") then
-        rec.dirs[#rec.dirs + 1] =
-          { t = cursor.at, words = {}, dyns = {}, tempo = tonumber(k.attr.tempo), silent = true }
+        rec.dirs[#rec.dirs + 1] = {
+          t = cursor.at,
+          words = {},
+          dyns = {},
+          starts = {},
+          stops = {},
+          tempo = tonumber(k.attr.tempo),
+          silent = true,
+        }
       end
     elseif name == "print" then
       if k.attr["new-system"] == "yes" or k.attr["new-page"] == "yes" then rec.new_system = true end
@@ -1170,7 +1173,9 @@ local function hold_syllables(chords, verses, lines, count)
 end
 
 --- Read one part's measures into a score.
-local function read_part(part_el, info, count)
+local function read_part(part_el, info, count_in)
+  local bar
+  local function count(what, of) count_in(what, of or bar) end
   local st = {
     divisions = 1,
     staves = 1,
@@ -1182,7 +1187,7 @@ local function read_part(part_el, info, count)
   }
   local recs = {}
   for _, mel in ipairs(xml.children(part_el, "measure")) do
-    recs[#recs + 1] = read_measure(mel, st, count)
+    recs[#recs + 1] = read_measure(mel, st, function(what) count(what, mel.attr.number) end)
   end
   write_out_repeats(recs)
   local maps = voice_maps(recs, count)
@@ -1221,9 +1226,41 @@ local function read_part(part_el, info, count)
   local pending_clefs = {}
   local tempos, rehearsals = {}, {}
   local wedges, slurs, lines = {}, {}, {}
+  -- The lines of the staves that have a start and no end yet: octave lines,
+  -- pedals, long trills, slides.
+  local lines_open = {}
+  local function open_line(key, start, staff, from, voice)
+    lines_open[key] = { sign = start.sign, set = start.set, staff = staff, voice = voice, from = from }
+  end
+  --- The key of what is open under `name` on a staff, else on another staff of the
+  --- part, where a line that ends on this one starts.
+  local function key_of(open, staff, name)
+    if open[staff .. ":" .. name] then return staff .. ":" .. name end
+    for _, other in ipairs(sc.staves) do
+      if open[other.id .. ":" .. name] then return other.id .. ":" .. name end
+    end
+  end
+  local function close_line(staff, name, to_of)
+    local key = key_of(lines_open, staff, name)
+    if not key then return end
+    local line = lines_open[key]
+    lines_open[key] = nil
+    sc.marks[#sc.marks + 1] = {
+      id = D.id(sc, "k"),
+      kind = line.sign.mark,
+      value = line.sign.text or line.sign.name,
+      set = signs.setting(signs.with(line.sign, line.set)),
+      staff = line.staff,
+      voice = line.sign.page.at == "slope" and line.voice or nil,
+      to_staff = line.staff ~= staff and line.sign.page.at == "slope" and staff or nil,
+      from = line.from,
+      to = to_of(line),
+    }
+  end
   local at = 0
   for i, rec in ipairs(recs) do
     local m = sc.measures[i]
+    bar = rec.number
     local before = recs[i - 1] or {}
     rec.key = rec.key or (before.next_key and before.next_key.key)
     rec.time = rec.time or (before.next_time and before.next_time.time)
@@ -1349,13 +1386,24 @@ local function read_part(part_el, info, count)
       local n0 = it.srcs[1]
       local staff = staves[n0.staff]
       local ev = it.ev
-      local art, lyrics = {}, {}
-      for _, n in ipairs(it.srcs) do
-        for k in pairs(n.art or {}) do
-          art[k] = true
+      local voice = maps[n0.staff][n0.voice] ~= 1 and maps[n0.staff][n0.voice] or nil
+      local lyrics, found = {}, {}
+      -- The signs of a chord are those of its notes, the digits from the lowest up.
+      local srcs = { unpack(it.srcs) }
+      table.sort(srcs, function(a, b) return a.pitch and b.pitch and D.pitch(a.pitch) < D.pitch(b.pitch) or false end)
+      for _, n in ipairs(srcs) do
+        for _, shown in ipairs(signs.of(n)) do
+          signs.keep(found, shown.sign, shown)
         end
-        if n.orn then ev.orn = n.orn end
-        if n.arpeggio then ev.arpeggio = n.arpeggio end
+        for _, stop in ipairs(n.stops or {}) do
+          close_line(staff, stop.element .. ":" .. stop.number, function(line)
+            local slopes = line.sign.page.at == "slope"
+            return ref(slopes and it.at or it.at + (it.len or D.length(ev)))
+          end)
+        end
+        for _, start in ipairs(n.starts or {}) do
+          open_line(staff .. ":" .. start.element .. ":" .. start.number, start, staff, ref(it.at), voice)
+        end
         for _, ly in ipairs(n.lyrics or {}) do
           if ly.text ~= "" then lyrics[ly.verse] = lyrics[ly.verse] or ly.text end
           if ly.line then
@@ -1367,12 +1415,25 @@ local function read_part(part_el, info, count)
           sc.marks[#sc.marks + 1] = { id = D.id(sc, "k"), kind = "dynamic", from = ref(it.at), value = d }
         end
         for _, sl in ipairs(n.slurs or {}) do
-          local key = staff .. ":" .. sl.number
+          local key = sl.type == "stop" and key_of(slurs, staff, sl.number)
           if sl.type == "start" then
-            slurs[key] = { staff = staff, from = ref(it.at) }
-          elseif sl.type == "stop" and slurs[key] then
-            sc.marks[#sc.marks + 1] =
-              { id = D.id(sc, "k"), kind = "slur", staff = staff, from = slurs[key].from, to = ref(it.at) }
+            slurs[staff .. ":" .. sl.number] = {
+              staff = staff,
+              voice = voice,
+              from = ref(it.at),
+              grace = it.grace and true or nil,
+            }
+          elseif key then
+            sc.marks[#sc.marks + 1] = {
+              id = D.id(sc, "k"),
+              kind = "slur",
+              staff = slurs[key].staff,
+              voice = slurs[key].voice,
+              to_staff = slurs[key].staff ~= staff and staff or nil,
+              from = slurs[key].from,
+              to = ref(it.at),
+              grace = slurs[key].grace,
+            }
             slurs[key] = nil
           elseif sl.type == "stop" then
             count("slurs with no start")
@@ -1380,7 +1441,7 @@ local function read_part(part_el, info, count)
         end
       end
       if ev.kind == "chord" then
-        if next(art) then ev.art = art end
+        ev.art, ev.arpeggio = found.art, found.arpeggio
         local most = 0
         for verse in pairs(lyrics) do
           most = math.max(most, verse)
@@ -1394,8 +1455,23 @@ local function read_part(part_el, info, count)
         end
         -- The beam the file gives it, for `beam_breaks`.
         if not it.grace then it.ev._xbeam = n0.beam or "none" end
-      elseif next(art) then
-        count("fermatas on rests")
+      end
+    end
+    for _, n in ipairs(rec.notes) do
+      for _, shown in ipairs(n.rest and staves[n.staff] and signs.of(n) or {}) do
+        if shown.sign.rest then
+          sc.marks[#sc.marks + 1] = {
+            id = D.id(sc, "k"),
+            kind = "sign",
+            value = shown.sign.name,
+            set = signs.setting(shown),
+            staff = staves[n.staff],
+            voice = maps[n.staff][n.voice] ~= 1 and maps[n.staff][n.voice] or nil,
+            from = ref(n.start),
+          }
+        else
+          count("signs on rests")
+        end
       end
     end
     -- Directions: dynamics, hairpins, text, techniques, tempo.
@@ -1427,6 +1503,16 @@ local function read_part(part_el, info, count)
           wedges[key] = nil
         end
       end
+      local line_staff = staves[d.staff] or staves[1]
+      for _, stop in ipairs(d.stops) do
+        local name = stop.element .. ":" .. stop.number
+        local open = lines_open[line_staff .. ":" .. name]
+        close_line(line_staff, name, function() return ref(d.t) end)
+        if stop.again and open then open_line(line_staff .. ":" .. name, open, line_staff, ref(d.t)) end
+      end
+      for _, start in ipairs(d.starts) do
+        open_line(line_staff .. ":" .. start.element .. ":" .. start.number, start, line_staff, ref(d.t))
+      end
       local change = CHANGES[lower]
       local first_word = words:match("^(%a+)")
       local named = first_word and write_cmds.TEMPOS[first_word:sub(1, 1):upper() .. first_word:sub(2):lower()]
@@ -1446,10 +1532,8 @@ local function read_part(part_el, info, count)
           { id = D.id(sc, "k"), kind = "tempo", from = ref(d.t), value = text, bpm = bpm, change = change }
         if bpm then tempos[#tempos + 1] = { t = at + d.t, bpm = bpm } end
       elseif words ~= "" then
-        local technique
-        for _, tq in ipairs(write_cmds.TECHNIQUES) do
-          if tq:lower() == lower then technique = tq end
-        end
+        local sign = signs.named(lower, signs.TECHNIQUE)
+        local technique = sign and sign.text:lower() == lower
         sc.marks[#sc.marks + 1] =
           { id = D.id(sc, "k"), kind = technique and "technique" or "text", from = ref(d.t), value = words }
       end
@@ -1459,11 +1543,15 @@ local function read_part(part_el, info, count)
     end
     at = at + len
   end
+  bar = nil
   for _ in pairs(slurs) do
     count("slurs with no end")
   end
   for _ in pairs(wedges) do
     count("hairpins with no end")
+  end
+  for _ in pairs(lines_open) do
+    count("lines with no end")
   end
   sc.origin = D.ratio(origin)
   sc._frame = nil
@@ -1532,8 +1620,31 @@ local function beam_breaks(sc, beamed)
   end
 end
 
---- Count a thing of a file that is left out of what is made of it.
-function M.skip(file, what) file.skipped[what] = (file.skipped[what] or 0) + 1 end
+--- Count a thing of a file that is left out of what is made of it, in the bar with
+--- the number `bar` when it is in one.
+function M.skip(file, what, bar)
+  file.skipped[what] = (file.skipped[what] or 0) + 1
+  file.bars[what] = file.bars[what] or {}
+  if bar then file.bars[what][bar] = true end
+end
+
+--- The most bars that a message names for one thing.
+local MOST_BARS = 3
+
+--- The bars of a sign that is not kept, for a message, or "".
+local function where(what, found)
+  local bars = {}
+  for bar in pairs(found) do
+    bars[#bars + 1] = bar
+  end
+  local function place(bar) return tonumber(bar) or math.huge end
+  table.sort(bars, function(a, b) return place(a) < place(b) or (place(a) == place(b) and a < b) end)
+  local sign = what:find("^<") or what:find("of other") or what:find("^metronomes") or what == "signs on rests"
+  if not sign or #bars == 0 then return "" end
+  local last = #bars > MOST_BARS and "more" or table.remove(bars)
+  local named = table.concat(bars, ", ", 1, math.min(#bars, MOST_BARS))
+  return named == "" and " in bar " .. last or " in bars " .. named .. " and " .. last
+end
 
 --- Read the text of a MusicXML file (partwise or timewise). Returns
 --- `{ texts, parts, skipped }` (`texts` as `notation.texts` keeps them), or
@@ -1566,8 +1677,8 @@ function M.parse(text)
     root = partwise
   end
   if root.name ~= "score-partwise" then return nil, "not a MusicXML score (its root is <" .. root.name .. ">)" end
-  local file = { texts = texts.from_xml(root), parts = {}, skipped = {} }
-  local function count(what) M.skip(file, what) end
+  local file = { texts = texts.from_xml(root), parts = {}, skipped = {}, bars = {} }
+  local function count(what, bar) M.skip(file, what, bar) end
   local infos = {}
   for _, sp in ipairs(xml.children(xml.child(root, "part-list"), "score-part")) do
     local info = {
@@ -1661,9 +1772,10 @@ end
 --- What was left out of a file, as one line, or nil.
 function M.skipped_text(file)
   local list = {}
-  for what, n in pairs(file.skipped) do
+  for name, n in pairs(file.skipped) do
+    local what = name
     if n == 1 then what = what:gsub("^(%a[%a%- ]-)s%f[%A]", "%1") end
-    list[#list + 1] = n .. " " .. what
+    list[#list + 1] = n .. " " .. what .. where(name, file.bars[name] or {})
   end
   table.sort(list)
   return #list > 0 and table.concat(list, ", ") or nil
@@ -1850,43 +1962,45 @@ local function part_xml(w, part, pid, divisions, g, bars)
       end
     end
   end
-  -- Slurs: from the first chord at or after their start to the last at or
-  -- before their end, on their staff, as the page draws them; numbered so
-  -- that slurs that overlap differ.
-  local chords_by_staff = {}
+  -- What goes from note to note, slurs, slides and long trills: from the
+  -- first chord at or after its start to the last at or before its end, on
+  -- its staff, as the page draws them; numbered so that those of one kind
+  -- that overlap differ. A slur of a grace note starts at the first of the
+  -- grace notes before its chord.
+  local chords_by_staff, leading = {}, {}
   D.each(sc, function(ev, _, staff, voice, s)
-    if ev.kind == "chord" and not ev.grace then
+    local key = staff .. ":" .. voice
+    if ev.kind == "chord" and ev.grace then
+      leading[key] = leading[key] or ev
+    elseif ev.kind == "chord" then
       local tied = true
       for _, n in ipairs(ev.notes) do
         tied = tied and tied_in[n.id] or false
       end
       if not tied then
         chords_by_staff[staff] = chords_by_staff[staff] or {}
-        table.insert(chords_by_staff[staff], { ev = ev, s = s, voice = voice })
+        table.insert(chords_by_staff[staff], { ev = ev, s = s, voice = voice, grace = leading[key] })
       end
+      leading[key] = nil
     end
   end)
   local midi = require("notation.midi")
-  local slur_start, slur_stop = {}, {}
-  local slur_list = {}
+  local spans = {}
   for _, mk in ipairs(sc.marks or {}) do
-    if mk.kind == "slur" then
-      local a, b = midi.at_of(sc, f, mk.from), midi.at_of(sc, f, mk.to)
+    local sign = signs.of_mark(mk)
+    local a, b = midi.at_of(sc, f, mk.from), mk.to and midi.at_of(sc, f, mk.to)
+    if sign and sign.xml and sign.form == "span" and sign.xml.parent ~= "direction" and a and b then
+      -- A line of a staff ends before its end, a slur and a slide on it.
+      if sign.page.at == "line" then b = b - 1 end
       -- It ends in the voice it starts in, when that voice has a chord there.
       local first, last
       local list = chords_by_staff[mk.staff or sc.staves[1].id] or {}
       for _, c in ipairs(list) do
-        if
-          a
-          and b
-          and c.s >= a
-          and c.s <= b
-          and (not first or c.s < first.s or (c.s == first.s and c.voice < first.voice))
-        then
-          first = c
-        end
+        local here = c.s >= a and c.s <= b and (not mk.grace or c.grace)
+        local own = first and c.s == first.s and c.voice == (mk.voice or 1)
+        if here and (not first or c.s < first.s or own) then first = c end
       end
-      for _, c in ipairs(list) do
+      for _, c in ipairs(mk.to_staff and chords_by_staff[mk.to_staff] or list) do
         if
           first
           and c.s >= a
@@ -1896,21 +2010,37 @@ local function part_xml(w, part, pid, divisions, g, bars)
           last = c
         end
       end
-      if first and last and first ~= last then slur_list[#slur_list + 1] = { first = first, last = last } end
+      if first and last and (first ~= last or mk.grace or sign.page.at == "line") then
+        spans[#spans + 1] = {
+          sign = sign,
+          shown = signs.mark(mk),
+          first = first,
+          last = last,
+          start = mk.grace and first.grace or first.ev,
+        }
+      end
     end
   end
-  table.sort(slur_list, function(x, y) return x.first.s < y.first.s end)
-  local ends = {}
-  for _, sl in ipairs(slur_list) do
-    local number = 1
-    while ends[number] and ends[number] >= sl.first.s do
+  table.sort(spans, function(x, y) return x.first.s < y.first.s end)
+  -- The elements by the id of their event: the ends before the starts.
+  local ends, line_notes = {}, {}
+  local function note_line(id, place, shown, number, stop)
+    local sign = shown.sign
+    local text = sign_files.xml(shown, 'number="' .. number .. '"', stop)
+    if sign.xml.parent ~= "notations" then
+      text = "<" .. sign.xml.parent .. ">" .. text .. "</" .. sign.xml.parent .. ">"
+    end
+    line_notes[id] = line_notes[id] or {}
+    table.insert(line_notes[id], place or #line_notes[id] + 1, text)
+  end
+  for _, sl in ipairs(spans) do
+    local element, number = sl.sign.xml.element, 1
+    while ends[element .. number] and ends[element .. number] >= sl.first.s do
       number = number + 1
     end
-    ends[number] = sl.last.s
-    slur_start[sl.first.ev.id] = slur_start[sl.first.ev.id] or {}
-    table.insert(slur_start[sl.first.ev.id], number)
-    slur_stop[sl.last.ev.id] = slur_stop[sl.last.ev.id] or {}
-    table.insert(slur_stop[sl.last.ev.id], number)
+    ends[element .. number] = sl.last.s
+    note_line(sl.start.id, nil, sl.shown, number)
+    note_line(sl.last.ev.id, sl.last ~= sl.first and 1 or nil, sl.shown, number, true)
   end
   -- Directions and chord symbols, by measure: `{ t, xml, harmony }`.
   local dirs = {}
@@ -1919,6 +2049,11 @@ local function part_xml(w, part, pid, divisions, g, bars)
     table.insert(dirs[mi], { t = t, xml = text, harmony = harmony, order = #dirs[mi] })
   end
   local staff_tag = nstaves > 1 and "<staff>1</staff>" or ""
+  local rest_signs = sign_files.on_rests(sc)
+  --- The signs that were put on a rest, as the `<notations>` of what is there now.
+  local function signs_on(key)
+    return rest_signs[key] and table.concat((sign_files.notations(rest_signs[key], 1, 1))) or ""
+  end
   local pin_ends = {}
   local pins = {}
   for _, mk in ipairs(sc.marks or {}) do
@@ -1937,18 +2072,34 @@ local function part_xml(w, part, pid, divisions, g, bars)
       pin_number[mk] = number
     end
   end
+  --- The number of a line, which no other of its element has at the same time.
+  local taken = {}
+  local function line_number(sign, a, b)
+    local key, number = sign.xml.element, 1
+    taken[key] = taken[key] or {}
+    while true do
+      local free = true
+      for _, other in ipairs(taken[key][number] or {}) do
+        free = free and (b <= other[1] or a >= other[2])
+      end
+      if free then break end
+      number = number + 1
+    end
+    taken[key][number] = taken[key][number] or {}
+    table.insert(taken[key][number], { a, b })
+    return number
+  end
   for _, mk in ipairs(sc.marks or {}) do
     local mi = mk.from and f.index[mk.from.measure]
     local t = mi and D.ticks(mk.from.at or { 0, 1 })
     if mi then
       if mk.kind == "dynamic" then
-        local name = mk.value == "niente" and "n" or mk.value
         put(
           mi,
           t,
-          '<direction placement="below"><direction-type><dynamics><'
-            .. name
-            .. "/></dynamics></direction-type>"
+          '<direction placement="below"><direction-type>'
+            .. sign_files.dynamics(mk)
+            .. "</direction-type>"
             .. (mk.subito and "<direction-type><words>subito</words></direction-type>" or "")
             .. "%OFFSET%"
             .. staff_tag
@@ -1983,6 +2134,24 @@ local function part_xml(w, part, pid, divisions, g, bars)
             .. staff_tag
             .. "</direction>"
         )
+      elseif mk.kind == "line" and signs.of_mark(mk).xml and signs.of_mark(mk).xml.parent == "direction" then
+        local sign = signs.of_mark(mk)
+        local side = sign.page.side or "above"
+        local staff_of = nstaves > 1 and "<staff>" .. (D.staff_index(sc, mk.staff) or 1) .. "</staff>" or ""
+        local number = 'number="' .. line_number(sign, midi.at_of(sc, f, mk.from), midi.at_of(sc, f, mk.to)) .. '"'
+        for _, place in ipairs({ mk.from, mk.to }) do
+          put(
+            f.index[place.measure] or mi,
+            D.ticks(place.at or { 0, 1 }),
+            '<direction placement="'
+              .. side
+              .. '"><direction-type>'
+              .. sign_files.xml(signs.mark(mk), number, place == mk.to)
+              .. "</direction-type>%OFFSET%"
+              .. staff_of
+              .. "</direction>"
+          )
+        end
       elseif mk.kind == "text" or mk.kind == "technique" then
         put(
           mi,
@@ -2208,6 +2377,7 @@ local function part_xml(w, part, pid, divisions, g, bars)
       end
       if e.empty then
         flush(len, skip)
+        local own = signs_on(mi .. ":" .. e.staff)
         w(
           '      <note><rest measure="yes"/><duration>'
             .. dv(len - skip)
@@ -2215,6 +2385,7 @@ local function part_xml(w, part, pid, divisions, g, bars)
             .. voice
             .. "</voice>"
             .. staff
+            .. (own ~= "" and "<notations>" .. own .. "</notations>" or "")
             .. "</note>"
         )
         pos = len - skip
@@ -2282,7 +2453,7 @@ local function part_xml(w, part, pid, divisions, g, bars)
                   .. typetag
                   .. tm
                   .. staff
-                  .. (#tnot > 0 and ("<notations>" .. table.concat(tnot) .. "</notations>") or "")
+                  .. ((#tnot > 0 or rest_signs[ev.id]) and ("<notations>" .. table.concat(tnot) .. signs_on(ev.id) .. "</notations>") or "")
                   .. "</note>"
               )
             else
@@ -2333,7 +2504,13 @@ local function part_xml(w, part, pid, divisions, g, bars)
                 elseif look.stem then
                   parts[#parts + 1] = "<stem>" .. (look.stem > 0 and "up" or "down") .. "</stem>"
                 end
-                if drum and drum.head then parts[#parts + 1] = "<notehead>" .. drum.head .. "</notehead>" end
+                local own_signs, own_head = sign_files.notations(ev, i, #ev.notes)
+                if i == 1 and rest_signs[ev.id] then own_signs[#own_signs + 1] = signs_on(ev.id) end
+                if own_head then
+                  parts[#parts + 1] = own_head
+                elseif drum and drum.head then
+                  parts[#parts + 1] = "<notehead>" .. drum.head .. "</notehead>"
+                end
                 parts[#parts + 1] = staff
                 if i == 1 then
                   for level, value in ipairs(look.beams or {}) do
@@ -2344,32 +2521,16 @@ local function part_xml(w, part, pid, divisions, g, bars)
                 if tied_in[n.id] then nots[#nots + 1] = '<tied type="stop"/>' end
                 if n.tie and not ev.grace then nots[#nots + 1] = '<tied type="start"/>' end
                 if i == 1 then
-                  for _, num in ipairs(slur_stop[ev.id] or {}) do
-                    nots[#nots + 1] = '<slur type="stop" number="' .. num .. '"/>'
-                  end
-                  for _, num in ipairs(slur_start[ev.id] or {}) do
-                    nots[#nots + 1] = '<slur type="start" number="' .. num .. '"/>'
+                  for _, x in ipairs(line_notes[ev.id] or {}) do
+                    nots[#nots + 1] = x
                   end
                   for _, x in ipairs(tnot) do
                     nots[#nots + 1] = x
                   end
-                  local art = ev.art or {}
-                  local arts = {}
-                  for _, a in ipairs({ "accent", "marcato", "staccato", "staccatissimo", "tenuto" }) do
-                    if art[a] then arts[#arts + 1] = "<" .. XML_ART[a] .. "/>" end
-                  end
-                  if #arts > 0 then nots[#nots + 1] = "<articulations>" .. table.concat(arts) .. "</articulations>" end
-                  if art.fermata then nots[#nots + 1] = '<fermata type="upright"/>' end
-                  if art.fermata_short then nots[#nots + 1] = '<fermata type="upright">angled</fermata>' end
-                  if art.fermata_long then nots[#nots + 1] = '<fermata type="upright">square</fermata>' end
-                  if ev.orn and XML_ORN[ev.orn] then
-                    nots[#nots + 1] = "<ornaments><"
-                      .. XML_ORN[ev.orn]
-                      .. (ev.orn == "tremolo" and ' type="single">3</tremolo>' or "/>")
-                      .. "</ornaments>"
-                  end
                 end
-                if ev.arpeggio then nots[#nots + 1] = '<arpeggiate direction="' .. ev.arpeggio .. '"/>' end
+                for _, x in ipairs(own_signs) do
+                  nots[#nots + 1] = x
+                end
                 if #nots > 0 then parts[#parts + 1] = "<notations>" .. table.concat(nots) .. "</notations>" end
                 if i == 1 and not ev.grace then
                   for _, x in ipairs(sung[ev] or {}) do

@@ -31,7 +31,7 @@ local function voice(text, words, serial)
         }
       end
       ev.art = { accent = signs:find(">", 1, true) and true, staccato = signs:find("*", 1, true) and true }
-      if signs:find("~", 1, true) then ev.orn = "tremolo" end
+      if signs:find("~", 1, true) then ev.art = { tremolo = 3 } end
       local word = words and table.remove(words, 1)
       if word and word ~= "" then ev.lyric = word end
     end
@@ -43,6 +43,7 @@ end
 --- The layout of a score written as text. `bars` is a list of one-staff
 --- bars: the music of voice 1, or a table with the music of each voice
 --- (`[1]`, `[2]`) and the fields of a measure (`meter`, `volta`, ...).
+--- With `opts.unison` each staff of `opts.clefs` has the same music.
 local function page_of(bars, opts)
   opts = opts or {}
   local _, D = T.extension("notation", "notation.doc")
@@ -63,18 +64,18 @@ local function page_of(bars, opts)
       m[field] = bar[field]
     end
     for v = 1, 2 do
-      if bar[v] then
-        m.voices[#m.voices + 1] =
-          { staff = "s1", voice = v, events = voice(bar[v], v == 1 and words, "b" .. i .. "v" .. v) }
+      for staff = 1, bar[v] and (opts.unison and #clefs or 1) or 0 do
+        local serial = "b" .. i .. "v" .. v .. (staff > 1 and "s" .. staff or "")
+        m.voices[#m.voices + 1] = { staff = "s" .. staff, voice = v, events = voice(bar[v], v == 1 and words, serial) }
       end
     end
   end
   return require("notation.layout").layout(score, { length = start })
 end
 
-local function style()
+local function style(space)
   return require("notation.engrave").style({
-    space = SPACE,
+    space = space or SPACE,
     cell = { w = 1, h = 1 },
     ink = "#000000",
     paper = "#ffffff",
@@ -489,6 +490,24 @@ local function styled(values)
   api.undo_checkpoint()
 end
 
+--- A dynamic, an octave line and a pedal line on each staff of each bar.
+local function with_signs(layout, staves)
+  local signs = require("notation.signs")
+  for _, m in ipairs(layout.measures) do
+    m.marks = {}
+    for staff = 1, staves do
+      table.insert(m.marks, { kind = "dyn", value = "sfz", at = m.start, staff = staff })
+      for _, name in ipairs({ "ottava", "pedal_line" }) do
+        local line = { kind = "line", value = name, at = m.start, to = m.start + 4, staff = staff }
+        line.shown = signs.mark(line)
+        line.sign = line.shown.sign
+        table.insert(m.marks, line)
+      end
+    end
+  end
+  return layout
+end
+
 test("notation print: a tall system closes up, then the staff gets smaller, and no staff is cut", function()
   T.fresh()
   local page = select(2, T.extension("notation", "notation.page"))
@@ -500,14 +519,17 @@ test("notation print: a tall system closes up, then the staff gets smaller, and 
     { 45, "a4", 3.1, true, "too small to read. Use larger paper with :score.style paper=a3, or put two players" },
     { 90, "a4", 1.5, true, "too small to read. Put two players on a staff with :staff.condense" },
     { 45, "a3", 4.5, true, "the staff is 4.5 mm high" },
+    { 12, "a4", 6.7, true, "a system of 12 staves fits on the page", true },
+    { 40, "a3", 3, true, "too small to read. Put two players on a staff with :staff.condense", true },
   }) do
-    local staves, paper, mm, closer, says = unpack(case)
+    local staves, paper, mm, closer, says, signs = unpack(case)
     local clefs = {}
     for i = 1, staves do
       clefs[i] = "treble"
     end
     styled({ paper = paper })
     local layout = page_of({ "C5/1", "C5/1" }, { clefs = clefs })
+    if signs then with_signs(layout, staves) end
     local path = T.scratch .. "/print-fit.pdf"
     local files, _, note = page.export(layout, path, "pdf", { title = "Fit" })
     os.remove(path)
@@ -517,10 +539,60 @@ test("notation print: a tall system closes up, then the staff gets smaller, and 
     for _, sys in ipairs(eng.systems) do
       local foot = sys.staff_top[staves] + 4 * eng.style.sp - eng.pages[sys.page].y
       eq(foot <= geo.height - geo.margin, true, "the lowest staff is on the page: " .. what)
+      local rows = {}
+      for _, item in ipairs(signs and sys.marks or {}) do
+        local _, top, _, bottom = require("notation.skyline").bounds(item.ink.shape)
+        local row, y = rows[item.staff] or { math.huge, -math.huge }, sys.rel[item.staff] + item.dy
+        rows[item.staff] = { math.min(row[1], y + top), math.max(row[2], y + bottom) }
+      end
+      for i = 2, #rows do
+        eq(rows[i][1] > rows[i - 1][2], true, "the signs of staff " .. i .. " are clear of those above: " .. what)
+      end
     end
     local text, level = page.wrote("'x'", files, 1, note)
     eq(text:find(says or "1 page$", 1, says ~= nil) ~= nil, true, "what is said: " .. text)
     eq(level, mm < 3.5 and "warn" or nil, "the level of: " .. text)
+  end
+end)
+
+test(
+  "notation print: the staff is the largest that fits, where a smaller one breaks the lines at other bars",
+  function()
+    T.fresh()
+    local page = select(2, T.extension("notation", "notation.page"))
+    local clefs, bars = {}, {}
+    for i = 1, 16 do
+      clefs[i] = "treble"
+    end
+    for i = 1, 11 do
+      bars[i] = "C5/2 C5/2"
+    end
+    bars[7], bars[8] = "C3/4 C3/4 C3/4 C3/4", "C7/4 C7/4 C7/4 C7/4"
+    local layout = page_of(bars, { clefs = clefs, unison = true })
+    for _, case in ipairs({ { "auto", 6 }, { 6.1, 6 }, { 5.9, 5.9 } }) do
+      styled({ paper = "a4", ["staff-size"] = case[1] })
+      eq(page.fitted(layout).geometry.staff_mm, case[2], "the staff that is asked for: " .. case[1])
+    end
+  end
+)
+
+test("notation print: a system that is a little too tall closes up to the height of the page", function()
+  T.fresh()
+  T.extension("notation")
+  local clefs = {}
+  for i = 1, 16 do
+    clefs[i] = "treble"
+  end
+  local layout = page_of({ "C5/1" }, { clefs = clefs })
+  local function height(space, room)
+    local page = room and { height = room, margin = 0, header = 0, gap = 0 }
+    return require("notation.engrave").systems(layout, style(space), { width = 1600, page = page }).systems[1].height
+  end
+  for space = 10, 10.9, 0.1 do
+    local free = height(space)
+    for room = math.floor(free) - 10, math.floor(free) do
+      eq(height(space, room) <= room, true, "a room of " .. room .. " of " .. free .. ", spaces of " .. space)
+    end
   end
 end)
 

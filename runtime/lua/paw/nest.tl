@@ -1431,9 +1431,16 @@ local function next_mark_id(p: types.Project): integer
   return id
 end
 
+--- Give the marks `moved` the new ids of the other ends of their spans.
+local function pair_again(moved: {types.Mark}, ids: {integer: integer})
+  for _, m in ipairs(moved) do
+    m.pair = ids[m.pair]
+  end
+end
+
 --- Bring the marks, the regions and the key changes of subproject `n`
 --- back to the song, as `:nest.promote` does: each one whose beat plus
---- `zero` is in `from..to` of the song, a region cut at `to`. A mark keeps
+--- `zero` is in `from..to` of the song, a region or a span cut at `to`. A mark keeps
 --- its fields, but a lowercase letter that the song has goes, and a held
 --- time becomes a time of the song. Part of the caller's undo step.
 --- Returns how many marks and regions came back, and the letters that went.
@@ -1450,16 +1457,21 @@ local function markings_back(n: types.Nest, zero: number, from: number, to: numb
     return beat + zero >= from - 1e-9 and beat + zero < to
   end
   local count, gone: integer, {string} = 0, {}
+  local others = paw.marks.other_ends(n.marks or {})
+  local ids: {integer: integer} = {}
+  local back: {types.Mark} = {}
   for _, m in ipairs(n.marks or {}) do
-    if fits(m.beat) then
-      local at = m.beat + zero
+    local other = others[m.id]
+    local ends = other and other.beat < m.beat
+    if fits(ends and other.beat or m.beat) then
+      local at = ends and math.min(m.beat + zero, to) or m.beat + zero
       local letter = m.letter
       if letter and taken[letter] then
         gone[#gone + 1], letter = letter, nil
       elseif letter then
         taken[letter] = true
       end
-      p.marks[#p.marks + 1] = {
+      back[#back + 1] = {
         id = id,
         beat = at,
         name = m.name,
@@ -1469,11 +1481,14 @@ local function markings_back(n: types.Nest, zero: number, from: number, to: numb
         note = m.note,
         kind = m.kind,
         seconds = m.seconds and api.tempo_seconds(at),
+        pair = m.pair,
         meta = m.meta,
       }
+      p.marks[#p.marks + 1], ids[m.id] = back[#back], id
       id, count = id + 1, count + 1
     end
   end
+  pair_again(back, ids)
   for _, g in ipairs(n.regions or {}) do
     if fits(g.beat) then
       local at = g.beat + zero
@@ -1934,15 +1949,19 @@ local function move_markings(nest: integer, from: number, to: number): integer
   local start = api.tempo_seconds(from)
   local song: types.Project = {marks = {}, regions = {}, key_changes = {}}
   local moved: types.Nest = {marks = {}, regions = {}, key_changes = {}}
+  local going = paw.marks.inside(p.marks, from, to)
+  local ids: {integer: integer} = {}
   for _, m in ipairs(p.marks) do
-    if inside(m.beat) then
+    if going[m.id] then
       m.beat, m.seconds = m.beat - from, m.seconds and m.seconds - start
-      m.id = #moved.marks + #moved.regions + 1
+      ids[m.id] = #moved.marks + #moved.regions + 1
+      m.id = ids[m.id]
       moved.marks[#moved.marks + 1] = m
     else
       song.marks[#song.marks + 1] = m
     end
   end
+  pair_again(moved.marks, ids)
   for _, g in ipairs(p.regions) do
     if inside(g.beat) and g.beat + g.length <= to + 1e-9 and not is_range(g) then
       g.beat, g.id = g.beat - from, #moved.marks + #moved.regions + 1

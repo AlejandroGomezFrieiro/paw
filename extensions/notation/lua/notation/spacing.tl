@@ -38,6 +38,14 @@ local record Sign
   right: number
 end
 
+--- A sign along a staff from one time to another in the bar, such as an
+--- octave line, and the least length that it has.
+local record Span
+  start: number
+  stop: number
+  length: number
+end
+
 local record Options
   --- The least room from the barline to the first column.
   lead: number
@@ -56,6 +64,7 @@ local record Options
   reach: Reach
   --- The signs that share a line, for each line.
   lines: {{Sign}}
+  spans: {Span}
 end
 
 --- The columns of a bar. `rods[i]` holds the rods that end at column `i`,
@@ -72,6 +81,7 @@ end
 local record M
   type Springs = Springs
   type Options = Options
+  type Span = Span
   type Measure = Measure
 end
 
@@ -93,7 +103,7 @@ local function add_rod(rods: {number}, from: integer, length: number)
 end
 
 --- The times at which something starts in a bar, and the column of each.
-local function columns_of(m: Measure, lines: {{Sign}}): {number}, {integer: integer}
+local function columns_of(m: Measure, lines: {{Sign}}, spans: {Span}): {number}, {integer: integer}
   local times, seen: {number}, {integer: boolean} = {}, {}
   local function add(start: number)
     local key = floor(start * GRAIN + 0.5)
@@ -111,12 +121,19 @@ local function columns_of(m: Measure, lines: {{Sign}}): {number}, {integer: inte
       add(sign.start)
     end
   end
+  local stop = m.start + m.length
+  for _, span in ipairs(spans) do
+    add(span.start)
+    if span.stop < stop - 1 / GRAIN then
+      add(span.stop)
+    end
+  end
   table.sort(times)
   local column: {integer: integer} = {}
   for i, t in ipairs(times) do
     column[floor(t * GRAIN + 0.5)] = i
   end
-  times[#times + 1] = m.start + m.length
+  times[#times + 1] = stop
   return times, column
 end
 
@@ -182,7 +199,8 @@ end
 --- The springs and the rods of a bar.
 function M.measure(m: Measure, o: Options): Springs
   local lines = o.lines or {}
-  local times, column = columns_of(m, lines)
+  local spans = o.spans or {}
+  local times, column = columns_of(m, lines, spans)
   local units = units_of(m, o, times, column)
   local rods: {{number}} = {}
   for i = 1, #times do
@@ -210,6 +228,10 @@ function M.measure(m: Measure, o: Options): Springs
       put(line, column[floor(sign.start * GRAIN + 0.5)], sign.left, sign.right)
     end
     add_line(rods, line, 0, 0, 0)
+  end
+  for _, span in ipairs(spans) do
+    local first, last = column[floor(span.start * GRAIN + 0.5)], column[floor(span.stop * GRAIN + 0.5)]
+    add_rod(rods[last or #times], first, span.length)
   end
   return {times = times, lead = o.lead, tail = o.tail, units = units, rods = rods}
 end

@@ -6,7 +6,10 @@
 --- walk goes over every element of the same file and counts each one that is
 --- not in the lists below, so that an element nobody thought of is said too.
 --- What the reader changes as it reads (a clef moved to the start of its
---- bar, a voice past the fourth), it counts itself.
+--- bar, a voice past the fourth), it counts itself. The elements of the signs
+--- are those of the rows of `notation.signs`.
+local signs = require("notation.signs")
+local sign_files = require("notation.sign_files")
 local xml = paw.xml
 local texts = require("notation.texts")
 
@@ -24,12 +27,11 @@ end
 --- into them.
 local KEPT = set([[
   part measure note chord pitch rest duration tie instrument voice type dot staff beam grace
-  time-modification notations tied slur tuplet articulations staccato staccatissimo accent
-  strong-accent tenuto detached-legato ornaments trill-mark mordent inverted-mordent turn inverted-turn
-  technical arpeggiate dynamics fermata lyric syllabic text elision extend backup forward
+  time-modification notations tied slur tuplet articulations ornaments natural
+  technical dynamics lyric syllabic text elision extend backup forward
   direction direction-type offset rehearsal words wedge metronome harmony root bass kind degree function
   attributes divisions key time staves clef transpose measure-style multiple-rest measure-repeat
-  staff-details barline bar-style ending repeat sound accidental notehead stem unpitched tremolo
+  staff-details barline bar-style ending repeat sound accidental notehead stem unpitched
 ]])
 
 --- Elements that hold what paw decides by itself (the look of the page, the
@@ -78,7 +80,8 @@ local RULES = {
     if el.attr["print-object"] == "no" and not xml.child(el, "rest") then return "hidden notes (shown)" end
   end,
   notehead = function(el)
-    if shape(el) ~= "normal" or el.attr.parentheses == "yes" then return "noteheads of other shapes" end
+    if shape(el) ~= "normal" and not sign_files.read("note", el) then return "noteheads of other shapes" end
+    if el.attr.parentheses == "yes" then return "noteheads in brackets" end
   end,
   stem = function(el)
     if shape(el) == "none" then return "notes without a stem (given one)" end
@@ -98,20 +101,20 @@ local RULES = {
   end,
   fermata = function(el, parent)
     if parent.name == "barline" then return "fermatas on barlines" end
-    local s = shape(el)
-    if s ~= "" and s ~= "normal" and s ~= "angled" and s ~= "square" then return "fermatas of other shapes" end
   end,
   tremolo = function(el)
     local kind = el.attr.type or "single"
     if kind == "start" then return "tremolos between two notes" end
-    if kind == "unmeasured" or (kind == "single" and shape(el) ~= "" and shape(el) ~= "3") then
-      return "tremolos of other than three strokes (given three)"
-    end
   end,
   ["staff-details"] = function(el)
     local lines = xml.number(el, "staff-lines")
     if lines and lines ~= 5 and not xml.child(el, "staff-tuning") then
       return "staves of other than five lines (given five)"
+    end
+  end,
+  metronome = function(el)
+    if #xml.children(el, "beat-unit") > 1 or xml.child(el, "metronome-note") then
+      return "metronomes with two note values"
     end
   end,
   ["measure-repeat"] = function(el)
@@ -133,30 +136,21 @@ local RULES = {
   end,
 }
 
---- Elements that are written as the nearest thing that paw has.
-local NEAREST = {
-  spiccato = "<spiccato> (written as a staccatissimo)",
-  ["delayed-turn"] = "<delayed-turn> (written as a turn)",
-}
-
-local function walk(el, count)
+local function walk(el, count, bar)
   for _, c in ipairs(el.children) do
     local name = c.name
-    if name == "non-arpeggiate" then
-      if c.attr.type ~= "top" then count("<non-arpeggiate>") end
-    elseif NEAREST[name] then
-      count(NEAREST[name])
-    elseif KEPT[name] then
+    if name == "measure" then bar = c.attr.number end
+    if KEPT[name] or signs.reads(name) then
       local said = RULES[name] and RULES[name](c, el)
-      if said then count(said) end
+      if said then count(said, bar) end
       local parts = PARTS[name]
       for _, child in ipairs(parts and c.children or {}) do
-        if not parts[child.name] then count("<" .. child.name .. ">") end
+        if not parts[child.name] then count("<" .. child.name .. ">", bar) end
       end
       local cue = name == "note" and xml.child(c, "cue")
-      if not (parts or WHOLE[name] or cue) then walk(c, count) end
+      if not (parts or WHOLE[name] or cue) then walk(c, count, bar) end
     elseif name ~= "staff-lines" and not LOOK[name] and not AFTER[c.attr.type or ""] then
-      count("<" .. name .. ">")
+      count("<" .. name .. ">", bar)
     end
   end
 end

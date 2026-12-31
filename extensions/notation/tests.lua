@@ -2254,8 +2254,7 @@ test("notation: a visual selection takes in the note under the cursor", function
   view:set(35, 0)
   keys("v3wg(")
   local evs = view:layout().measures[1].staves[1]
-  eq(evs[1].slur_to ~= nil, true, "the slur starts on the first note")
-  eq(evs[1].slur_to == evs[4], true, "and reaches over the fourth, under the cursor")
+  eq(evs[1].links[1].to == evs[4], true, "the slur is from the first note over the fourth, under the cursor")
   view:set(35, 0)
   keys("v3wd")
   eq(notes_of(clip), "", "v3wd deletes the four notes")

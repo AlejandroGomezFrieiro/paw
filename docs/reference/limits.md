@@ -605,10 +605,10 @@ The limits page lists what paw does not do, and the known limits of what it does
     are split by staff. A tuplet inside a tuplet becomes one tuplet of the
     same length.
   - paw counts these parts of a file and leaves them out: D.C., D.S.,
-    segno, coda, pedal and octave lines. It also leaves out fingering,
-    string and fret, bowings, glissandi and figured bass. It also leaves
-    out cue notes, microtones and noteheads of other shapes. It leaves out
-    a tablature staff when another staff has its notes, and it reads any
+    segno, coda, the sostenuto pedal, figured bass and a metronome with two note
+    values. It also leaves out
+    cue notes, microtones and noteheads that are not a cross, a diamond, a
+    slash or a triangle. It leaves out a tablature staff when another staff has its notes, and it reads any
     other tablature staff as notes.
   - Many files don't say where the line after a syllable stops. paw then
     reads it up to the next syllable or the next rest.
@@ -627,7 +627,9 @@ The limits page lists what paw does not do, and the known limits of what it does
   - The text of a printed page has Latin, Greek, Cyrillic and kana letters.
     Kanji, hanzi, hangul, Arabic and emoji are empty boxes, and a message
     names them. Kana have one weight and are not bold in a bold title.
-  - LilyPond output writes chord symbols as text, not `ChordNames`.
+  - MusicXML and LilyPond do not keep how long a fermata holds, and the song does not wait at one.
+  - LilyPond output writes chord symbols as text, not `ChordNames`. A slur or a
+    slide to the other staff ends on the staff that it starts on.
 - The grammar for music in notation:
   - `!` does not run a snippet (snippets expand in the piano roll). It does
     not give MusicXML to a filter: it gives the filter a line of text for

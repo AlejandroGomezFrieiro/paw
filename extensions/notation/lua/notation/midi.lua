@@ -9,8 +9,10 @@
 --     letter, alter, pitch   its spelling, while the note has that pitch
 --     voice, staff           its voice (1 to 4), its staff of a grand staff
 --     grace                  "acciaccatura" or "appoggiatura": a grace note
+--     lead                   the place of a grace note in the run before its note, counted back
+--                            from it (none: 1, the last)
 --     strum, chord, beam     an arpeggio sign, notes made one chord, a beam broken before it
---     art, orn, stem         its chord's articulations, ornament, stem
+--     art, stem              its chord's signs by name (`notation.signs`), its stem
 --     lyrics                 verses after the first (the first is the note's `lyric`)
 --     at                     where notation wrote it, in beats of the clip:
 --                            `notation.places` tells what its start says then
@@ -47,6 +49,8 @@ local util = paw.util
 local D = require("notation.doc")
 local L = require("notation.layout")
 local model = require("notation.model")
+local signs = require("notation.signs")
+local sign_rests = require("notation.sign_rests")
 local times = require("notation.times")
 
 local M = {}
@@ -57,29 +61,16 @@ local Q = D.Q
 M.VERSION = 1
 local EPS = 1e-6
 
-M.DYNAMICS =
-  { ppp = 25, pp = 38, p = 52, mp = 66, mf = 80, f = 96, ff = 112, fff = 124, pppp = 16, ffff = 127, niente = 8 }
--- Dynamics of one moment: louder by `add` over what holds, or at `level`,
--- for the notes that start there; `after` holds from just after it.
-M.MOMENTS = {
-  sf = { add = 24 },
-  sfz = { add = 30 },
-  sffz = { add = 36 },
-  fz = { add = 24 },
-  rfz = { add = 18 },
-  fp = { level = 96, after = "p" },
-  sfp = { add = 30, after = "p" },
-}
-M.ORDER = { "ppp", "pp", "p", "mp", "mf", "f", "ff", "fff" }
-M.ARTICULATIONS = { staccato = true, staccatissimo = true, accent = true, tenuto = true, marcato = true }
--- How long a note marked so is played, of its written length.
-M.GATE = { staccatissimo = 0.25, staccato = 0.5, tenuto = 1, fermata = 1, fermata_short = 1, fermata_long = 1 }
-M.ACCENT = { accent = 20, marcato = 30 }
+-- What each sign plays is in its row (`notation.signs`): the velocity of a
+-- dynamic, a dynamic of one moment (louder by `add` over what holds, or at
+-- `level`, for the notes that start there; `after` holds from just after
+-- it), and what an accent adds.
+M.DYNAMICS, M.MOMENTS, M.ACCENT = signs.levels, signs.moments, signs.pushes
 local GRACE = Q / 8 -- a grace note sounds a 32nd before its note
 
 -- The keys of a note's `meta.notation` that the score decides.
 local DECIDED =
-  { "letter", "alter", "pitch", "voice", "staff", "grace", "strum", "chord", "beam", "art", "orn", "stem", "lyrics" }
+  { "letter", "alter", "pitch", "voice", "staff", "grace", "lead", "strum", "chord", "beam", "art", "stem", "lyrics" }
 
 local function clamp_vel(v) return math.max(1, math.min(127, math.floor(v + 0.5))) end
 
@@ -183,6 +174,7 @@ function M.written(sc, from, to)
                 voice = v,
                 ev = g.ev,
                 grace = g.ev.grace,
+                lead = #graces - j + 1,
                 mi = g.mi,
                 note = n,
               }
@@ -227,10 +219,12 @@ function M.decisions(sc, written)
       local ev, note = w.ev, w.note
       local d = { voice = w.voice, letter = note.step, alter = note.alter, pitch = w.pitch }
       if two then d.staff = D.staff_index(sc, w.staff) end
-      if ev.grace then d.grace = ev.grace end
+      if ev.grace then
+        d.grace, d.lead = ev.grace, w.lead > 1 and w.lead or nil
+      end
       d.strum = ev.arpeggio
       d.art = ev.art and next(ev.art) and util.merge(ev.art, {}) or nil
-      d.orn, d.stem = ev.orn, ev.stem
+      d.stem = ev.stem
       -- The first note written of a chord carries what is the chord's.
       local first
       for _, n in ipairs(ev.notes) do
@@ -256,8 +250,8 @@ local function decided_alike(a, b)
     and a.note.step == b.note.step
     and a.note.alter == b.note.alter
     and ea.grace == eb.grace
+    and a.lead == b.lead
     and ea.arpeggio == eb.arpeggio
-    and ea.orn == eb.orn
     and ea.stem == eb.stem
     and ea.beam == eb.beam
     and ea.lyric == eb.lyric
@@ -373,17 +367,17 @@ local function written_now(why, known)
   return false
 end
 
---- Whether a set of articulations has an accent or a marcato.
-local function accented(art) return art ~= nil and (art.accent or art.marcato) and true or false end
+--- Whether a set of signs has one that makes its note louder.
+local function accented(art)
+  for name in pairs(art or {}) do
+    if M.ACCENT[name] then return true end
+  end
+  return false
+end
 
 --- How much of its written length a note with articulations `art` plays,
 --- or nil when they do not say.
-function M.gate(art)
-  if not art then return nil end
-  for _, kind in ipairs({ "staccatissimo", "staccato", "tenuto", "fermata", "fermata_short", "fermata_long" }) do
-    if art[kind] then return M.GATE[kind] end
-  end
-end
+M.gate = signs.gate
 
 --- What the marks of a score ask of a note `n` that is written as `w`
 --- (`M.written`), as a change `{ velocity, length, meta }` to write, or nil
@@ -620,7 +614,7 @@ local function put_clip_part(sc, own)
   end
 end
 
---- Put what each note says (its chord's marks, ornament, stem, lyrics, a
+--- Put what each note says (its chord's signs, stem, lyrics, a
 --- grace note's kind) on a chord of a score just transcribed.
 local function put_note_part(ev, by_id)
   if ev.kind ~= "chord" then return end
@@ -634,7 +628,6 @@ local function put_note_part(ev, by_id)
           art[k] = v
         end
       end
-      ev.orn = ev.orn or own.orn
       ev.stem = ev.stem or own.stem
       if own.grace == "appoggiatura" and ev.grace then ev.grace = "appoggiatura" end
       local lyric = note.lyric
@@ -673,8 +666,6 @@ local function voices_token(m)
         .. (ev.beam or "")
         .. ","
         .. (ev.stem or "")
-        .. ","
-        .. (ev.orn or "")
         .. ","
         .. (ev.lyric or "")
         .. ","
@@ -723,8 +714,7 @@ M.stats = { measures = 0 } -- measures written, not found in the memo
 local function num(x) return string.format("%.17g", x) end
 
 --- What the written measures read of a played note (a transcription's):
---- its id, pitch, spelling, beam, articulations, ornament, stem, grace
---- kind and lyrics.
+--- its id, pitch, spelling, beam, signs, stem, grace kind and lyrics.
 local function note_key(n, keep)
   local meta = n.meta
   local own = type(meta) == "table" and type(meta.notation) == "table" and meta.notation or nil
@@ -738,7 +728,6 @@ local function note_key(n, keep)
     tostring(own.alter),
     tostring(own.pitch),
     tostring(own.beam),
-    tostring(own.orn),
     tostring(own.stem),
     tostring(own.grace),
     own.art ~= nil and serial(own.art) or "",
@@ -751,13 +740,13 @@ end
 local function chord_key(c, keep, known)
   local hit = known[c]
   if hit then return hit end
-  local out = { tostring(c.arpeggio), tostring(c.staccato) }
+  local out = { tostring(c.arpeggio), tostring(c.detached) }
   for _, n in ipairs(c.notes) do
     out[#out + 1] = note_key(n, keep)
   end
   out[#out + 1] = "/"
   for _, n in ipairs(c.grace or {}) do
-    out[#out + 1] = note_key(n, keep)
+    out[#out + 1] = (n.stacked and "+" or "") .. note_key(n, keep)
   end
   hit = table.concat(out, ";")
   known[c] = hit
@@ -925,8 +914,10 @@ local function finish(sc, own, written)
   sc._transcribed = written.tr
   sc.layout = { breaks = {} }
   put_clip_part(sc, own)
+  local taken, changed = sign_rests.settle(sc, true)
+  sc._taken = #taken > 0 and taken or nil
   for i, m in ipairs(sc.measures) do
-    m.v = token_of(m, written.tokens[i])
+    m.v = token_of(m, not changed[i] and written.tokens[i] or nil)
   end
   sc.rev = D.token()
   sc._frame = nil
@@ -1018,13 +1009,38 @@ local function with_decisions(own, d)
   for _, k in ipairs(DECIDED) do
     out[k] = d[k]
   end
+  out.orn = nil
   return out
+end
+
+--- Keep the signs of rests that a derived score gave to the notes that fill them
+--- since notation wrote them: each on its notes, and its mark goes.
+local function settle_signs(clip_id, score)
+  local art = {}
+  for _, ev in ipairs(score._taken or {}) do
+    for _, n in ipairs(ev.notes) do
+      art[M.midi_id(n.id) or -1] = ev.art
+    end
+  end
+  if not next(art) then return end
+  local set = {}
+  for i, n in ipairs(api.clip_notes(clip_id)) do
+    if art[n.id] then
+      local own = util.merge(own_of(n), { art = art[n.id] })
+      set[#set + 1] = { index = i, meta = util.merge(n.meta or {}, { notation = own }) }
+    end
+  end
+  api.clip_notes_edit(clip_id, { set = set, remove = {}, add = {} })
+  local c = api.clip_get(clip_id)
+  local own = times.put(c, util.merge(times.own(c), { marks = M.clip_part(score).marks or {} }))
+  api.clip_set(clip_id, "meta", util.merge(c.meta, { notation = own }))
 end
 
 --- Keep the places that a derived score read its notes at, when the notes
 --- have moved since notation wrote them: `at` on each note, and the tuplets
 --- with the clip.
 function M.settle(clip_id, score)
+  settle_signs(clip_id, score)
   local tr = score._transcribed
   if not (tr and tr.settled) then return end
   local set = {}
@@ -1176,6 +1192,9 @@ function M.sync(clip_id, before, after, own, fixed)
         change.length, any = length, true
         wrote.length = { v = length, from = from }
         meta_now.len, meta_now.sounding = w.len / Q, length
+        -- A played note is where it is written from now on: how long it
+        -- sounds tells its value no more.
+        if math.abs(n.start - (oa + w.s) / Q) < 1 / 8 then meta_now.at = meta_now.at or (oa + w.s) / Q end
       elseif gb and not ga then
         local was = wrote.length
         if was and math.abs(was.v - n.length) < EPS then
@@ -1363,6 +1382,7 @@ function M.legacy_notes(c, notes)
       if math.abs(w.len / Q - n.length) > EPS then
         own.len, own.sounding = w.len / Q, n.length
       end
+      own.orn = w.ev.orn
       meta.notation = own
       out[i] = util.merge(n, { meta = meta, lyric = d.lyric or n.lyric })
     else

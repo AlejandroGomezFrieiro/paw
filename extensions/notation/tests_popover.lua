@@ -872,13 +872,15 @@ for _, typed in ipairs({ ":3<CR>\\ofermata<CR>", ":3notation.orn fermata<CR>", "
     eq(T.last_message(), "fermata on 1 chord", "what is said")
     local at = {}
     for _, ev in ipairs(require("notation.model").events(view:layout())) do
-      if ev.fermata then at[#at + 1] = ev.start .. ev.fermata end
+      for name in pairs(ev.late or {}) do
+        at[#at + 1] = ev.start .. name
+      end
     end
     eq(at, { "8fermata" }, "where it is drawn")
   end)
 end
 
-test("popover: text, rehearsal marks with song markers, techniques", function()
+test("popover: text, rehearsal marks with song markers", function()
   local view, clip = song(T.notes(C_MAJOR), 16)
   keys("<localleader>Xdolce<CR>")
   eq(marks_of(clip, "text")[1].value, "dolce", "text")
@@ -893,27 +895,6 @@ test("popover: text, rehearsal marks with song markers, techniques", function()
     names[#names + 1] = m.name .. "@" .. m.beat
   end
   eq(table.concat(names, " "), "A@0 B@8", "song marks")
-  keys("<localleader>ppizz.<CR>")
-  eq(marks_of(clip, "technique")[1].value, "pizz.", "a technique")
-end)
-
-test("popover: ornaments and fermatas on the chord", function()
-  local view, clip = song(T.notes(C_MAJOR), 8)
-  keys("<localleader>otr<CR>")
-  local D = require("notation.doc")
-  local first
-  D.each(score_of(clip), function(ev)
-    if ev.kind == "chord" and not first then first = ev end
-  end)
-  eq(first.orn, "trill", "a trill")
-  view:set(nil, 7)
-  keys("<localleader>ofermata<CR>")
-  local last
-  D.each(score_of(clip), function(ev)
-    if ev.kind == "chord" then last = ev end
-  end)
-  eq(last.art and last.art.fermata, true, "a fermata")
-  eq(clip:notes()[8].length, 1, "held its whole length")
 end)
 
 test("popover: intervals add a note to each chord of the selection", function()
@@ -1122,5 +1103,5 @@ test("score: after an undo the page names the score's own chords, not ones an ed
   D.each(score_of(clip), function(ev)
     if ev.kind == "chord" and not first then first = ev end
   end)
-  eq(first.orn, "trill", "the chord under the cursor took the trill")
+  eq(first.art, { trill = true }, "the chord under the cursor took the trill")
 end)

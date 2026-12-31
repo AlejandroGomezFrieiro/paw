@@ -19,9 +19,11 @@
 --
 --   skyline.kind("chord", {
 --     order = 50,          -- placed after lower orders, so further out
+--                          -- (an item can have an `order` of its own)
 --     side = "above",      -- or "below", or function(item) -> "above" | "below"
 --     pad = 0.6,           -- staff spaces clear of what is there already
 --     row = "chords",      -- optional: a row's marks on a system share one line
+--                          -- (or function(item) -> the name of its row)
 --     stack = "lyrics",    -- optional, with `row` and side "below": each row
 --                          -- of a stack is at least `step(st)` px under the
 --                          -- row of the order before
@@ -37,7 +39,8 @@
 -- align, width)`, `ink:rect(...)`, `ink:path(...)`); what it draws is its
 -- shape, and the placer moves it up or down until it is clear. `item` has
 -- the mark's fields, `x`, `x1` (the x of `to`, where there is one on this
--- system, else the system's end), `staff` and `system`. `st` is the style:
+-- system, else the system's end), `staff` and `system`; one with `lift`
+-- goes that many pixels up from its place. `st` is the style:
 -- `st.sp` the staff space, `st.ink` the colour. `collect(m, add)` finds
 -- marks that are not on `m.marks` (lyrics on the events, say): it calls
 -- `add({ at = beat, staff = k, ... })` for each.
@@ -187,12 +190,12 @@ function K.place(items, skies, st, new_ink)
   for _, item in ipairs(items) do
     local kind = K.kinds[item.kind]
     if kind and skies[item.staff] then
-      item.spec = kind
+      item.spec, item.order = kind, item.order or kind.order
       by_order[#by_order + 1] = item
     end
   end
   table.sort(by_order, function(a, b)
-    if a.spec.order ~= b.spec.order then return a.spec.order < b.spec.order end
+    if a.order ~= b.order then return a.order < b.order end
     if a.staff ~= b.staff then return a.staff < b.staff end
     return a.x < b.x
   end)
@@ -201,9 +204,9 @@ function K.place(items, skies, st, new_ink)
   -- after another from the left, each clear of those before.
   local i = 1
   while i <= #by_order do
-    local order = by_order[i].spec.order
+    local order = by_order[i].order
     local j = i
-    while by_order[j + 1] and by_order[j + 1].spec.order == order do
+    while by_order[j + 1] and by_order[j + 1].order == order do
       j = j + 1
     end
     local rows, singles = {}, {}
@@ -225,8 +228,9 @@ function K.place(items, skies, st, new_ink)
       end
       item.ink = ink
       if item.box[1] then
-        if spec.row then
-          local key = spec.row .. ":" .. item.staff .. ":" .. side
+        local row = type(spec.row) == "function" and spec.row(item) or spec.row
+        if row then
+          local key = row .. ":" .. item.staff .. ":" .. side
           rows[key] = rows[key] or {}
           table.insert(rows[key], item)
           if #rows[key] == 1 then rows[#rows + 1] = rows[key] end
@@ -255,14 +259,12 @@ function K.place(items, skies, st, new_ink)
         stacked[row.stack] = dy
       end
       for _, item in ipairs(row) do
-        item.dy = dy
-      end
-      for _, item in ipairs(row) do
-        skies[item.staff]:shape(item.ink.shape, 0, dy)
+        item.dy = dy - (item.lift or 0)
+        skies[item.staff]:shape(item.ink.shape, 0, item.dy)
       end
     end
     for _, item in ipairs(singles) do
-      item.dy = need(item)
+      item.dy = need(item) - (item.lift or 0)
       skies[item.staff]:shape(item.ink.shape, 0, item.dy)
     end
     i = j + 1

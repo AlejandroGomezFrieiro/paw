@@ -16,6 +16,7 @@
 --
 -- Written in Teal (paw/lang.tl): paw compiles it as it loads.
 
+local signs = require("notation.signs")
 local type types = require("paw.types")
 
 --- An item of a list of the notation: a mark, a bar, a slur.
@@ -47,7 +48,7 @@ local NEAR = 1e-6
 --- How many clips the last shown data is kept of: those of a large score.
 local SHOWN_KEPT = 256
 
-M.HELD = {"pppp", "ppp", "pp", "p", "mp", "mf", "f", "ff", "fff", "ffff", "niente", "fp", "sfp"}
+M.HELD = signs.holding()
 
 paw.meta.define(
   "notation",

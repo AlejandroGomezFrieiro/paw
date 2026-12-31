@@ -271,6 +271,8 @@ local rows: {Group} = {
       letters("expression-letters", "italic", "Expression and stage directions"),
       {key = "technique-size", value = 1.9, unit = "spaces", about = "Playing techniques"},
       letters("technique-letters", "roman", "Playing techniques"),
+      {key = "glissando-size", value = 1.7, unit = "spaces", about = "The word along a glissando"},
+      letters("glissando-letters", "italic", "The word along a glissando"),
       {key = "dynamic-size", value = 1.9, unit = "spaces", about = "A dynamic that is written as a word"},
       {key = "subito-size", value = 1.7, unit = "spaces", about = "The word subito after a dynamic"},
       {key = "finger-size", value = 1.4, unit = "spaces", about = "The numbers of the fingers"},

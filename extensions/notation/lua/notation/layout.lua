@@ -7,11 +7,10 @@
 -- importer.
 local model = require("notation.model")
 local D = require("notation.doc")
+local signs = require("notation.signs")
 
 local M = {}
 local Q = D.Q
-
-local ARPEGGIO = { up = 1, down = -1 }
 
 local function by_start_voice(a, b)
   if math.abs(a.start - b.start) > 1e-9 then return a.start < b.start end
@@ -75,12 +74,46 @@ rebind = function(staves, sm)
   end
 end
 
---- The fermata a chord has, by its kind, or nil. A chord and what its ties
---- join has it drawn on the last of them (`ev.fermata`), where the hold is.
-local function fermata_of(ev)
-  for _, kind in ipairs({ "fermata", "fermata_short", "fermata_long" }) do
-    if ev.kind == "note" and ev.art and ev.art[kind] then return kind end
+--- The octave lines of a score, in ticks from its start: the notes under one
+--- are written `octaves` lower than they sound.
+local function octave_lines(score, ids)
+  local out, frame = {}, nil
+  for _, mk in ipairs(score.marks or {}) do
+    local sign = mk.kind == "line" and mk.to and signs.of_mark(mk)
+    if sign and sign.octaves then
+      frame = frame or D.frame(score)
+      local from, to = frame.index[mk.from.measure], frame.index[mk.to.measure]
+      if from and to then
+        out[#out + 1] = {
+          sign = sign,
+          staff = ids[mk.staff] or 1,
+          at = frame.starts[from] + D.ticks(mk.from.at),
+          to = frame.starts[to] + D.ticks(mk.to.at),
+        }
+      end
+    end
   end
+  signs.end_octaves(out)
+  return out
+end
+
+--- How many octaves higher than it is written a note of a staff sounds at a
+--- tick, or nil.
+local function octaves_at(lines, staff, tick)
+  for _, line in ipairs(lines) do
+    if line.staff == staff and tick >= line.at and tick < line.to then return line.sign.octaves end
+  end
+end
+
+--- What of the octave lines a measure from `from` to `to` depends on.
+local function octaves_key(lines, from, to)
+  local out = {}
+  for _, line in ipairs(lines) do
+    if line.at < to and line.to > from then
+      out[#out + 1] = table.concat({ line.staff, line.at, line.to, line.sign.octaves }, ",")
+    end
+  end
+  return table.concat(out, ";")
 end
 
 --- The page's layout of a score. `opts`: `length` (the clip's, in beats),
@@ -98,6 +131,7 @@ function M.layout(score, opts)
     staves[i], ids[s.id] = s.clef, i
   end
   local clefs = table.concat(staves, ",") .. ":" .. (opts.fifths or 0) .. ":" .. origin
+  local octaves = octave_lines(score, ids)
   local measures, built = {}, {}
   local tuplet_serial = 0
   local function add(m, s, v, sev, t, len, extra)
@@ -129,12 +163,12 @@ function M.layout(score, opts)
           alter = n.alter,
           octave = n.octave,
           spelled = true,
+          octaves = octaves_at(octaves, s, starts[m.index] + t),
           tie = n.tie,
         }
       end
-      ev.arpeggio = ARPEGGIO[sev.arpeggio or ""]
+      ev.arpeggio = sev.arpeggio
       ev.art = sev.art and next(sev.art) and sev.art or nil
-      ev.staccato = ev.art and ev.art.staccato or nil
       ev.lyric = sev.lyric
     end
     table.insert(m.staves[s], ev)
@@ -164,14 +198,16 @@ function M.layout(score, opts)
       for _, sev in ipairs(e.events) do
         if sev.grace then
           graces = graces or {}
-          for _, n in ipairs(sev.notes or {}) do
+          for k, n in ipairs(sev.notes or {}) do
             graces[#graces + 1] = {
+              stacked = k > 1 or nil,
               pitch = D.pitch(n),
               id = n.id,
               letter = n.step,
               alter = n.alter,
               octave = n.octave,
               spelled = true,
+              octaves = octaves_at(octaves, s, starts[i] + t),
               source = sev,
               sid = sev.id,
             }
@@ -253,6 +289,7 @@ function M.layout(score, opts)
       i == count and "last" or "",
       fifths,
       now,
+      octaves_key(octaves, starts[i], starts[i] + lengths[i]),
     }, "|")
     local m = {
       number = (opts.number or 1) + i - 1,
@@ -308,7 +345,7 @@ function M.layout(score, opts)
     end
   end
   for _, line in pairs(lines) do
-    local held
+    local held, owner
     for k, ev in ipairs(line) do
       local nxt = line[k + 1]
       ev.next = nil
@@ -329,12 +366,18 @@ function M.layout(score, opts)
           if n.tie and not (ev.next and ev.next.notes) then n.tie = nil end
         end
       end
-      held = fermata_of(ev) or held
+      local late = ev.kind == "note" and ev.art and signs.late(ev)
+      if late then
+        held, owner = late, ev.source.id
+      end
       local on = false
       for _, n in ipairs(ev.notes or {}) do
         on = on or n.tie ~= nil
       end
-      ev.fermata = not on and held or nil
+      ev.late, ev.late_of = nil, nil
+      if held and not on then
+        ev.late, ev.late_of = held, owner
+      end
       if not on then held = nil end
     end
   end
@@ -453,14 +496,18 @@ function M.import_measure(score, i, m, st)
       local entry = D.voice(sm, staff, ev.voice, true)
       for _, g in ipairs(ev.grace or {}) do
         local note = note_of(g, st, score)
-        entry.events[#entry.events + 1] = {
-          id = event_id(score, at, ev, "g", note),
-          kind = "chord",
-          grace = "acciaccatura",
-          dur = { 1, 8 },
-          dots = 0,
-          notes = { note },
-        }
+        if g.stacked then
+          table.insert(entry.events[#entry.events].notes, note)
+        else
+          entry.events[#entry.events + 1] = {
+            id = event_id(score, at, ev, "g", note),
+            kind = "chord",
+            grace = "acciaccatura",
+            dur = { 1, 8 },
+            dots = 0,
+            notes = { note },
+          }
+        end
       end
       if not (ev.whole and ev.voice == 1) then
         -- A stretch no single value can write (shorter than a 32nd, off its
@@ -496,9 +543,9 @@ function M.import_measure(score, i, m, st)
           for k, x in pairs(ev.art or {}) do
             art[k] = x
           end
-          if ev.staccato then art.staccato = true end
+          if ev.detached then art[signs.DETACHED] = true end
           sev.art = next(art) and art or nil
-          sev.arpeggio = ev.arpeggio == 1 and "up" or ev.arpeggio == -1 and "down" or nil
+          sev.arpeggio = ev.arpeggio
           sev.lyric = ev.lyric
         else
           sev.id = event_id(score, at, ev, "r")

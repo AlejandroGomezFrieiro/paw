@@ -17,6 +17,7 @@ local api = paw.api
 local view = require("notation")
 local D = require("notation.doc")
 local W = require("notation.write")
+local signs = require("notation.signs")
 local keymap = paw.keymap
 
 local P = { specs = {}, order = {} }
@@ -24,7 +25,8 @@ view.popover = P
 
 --- Define a popover: `key` (after the local leader; none for one an operator opens), `name`, `command`, `prompt`,
 --- `complete(text)`, `on_key(key, text)` for keys of its own, `hint` (the
---- words shown before anything is typed).
+--- words shown before anything is typed), `counted` (a count before the key
+--- is the number of chords).
 function P.define(spec)
   P.specs[spec.name] = spec
   P.order[#P.order + 1] = spec.name
@@ -98,8 +100,14 @@ local function over(state, fn)
   return fn()
 end
 
+--- What a popover's text means for its command: with a count before its key
+--- (`3\a`), for that many chords.
+local function said_of(state, text)
+  return state.spec.command .. " " .. text .. (state.count and " count=" .. state.count or "")
+end
+
 --- The command line a popover's text makes.
-local function line_of(state, text) return state.range .. state.spec.command .. " " .. text end
+local function line_of(state, text) return state.range .. said_of(state, text) end
 
 --- Show what the text would do: run it as a trial, kept from the history
 --- and the messages, and the measures it changed drawn as a ghost.
@@ -147,7 +155,7 @@ local function commit(state, text)
   local line = line_of(state, text)
   P.last = { name = state.spec.name, text = text }
   paw.cmdline.ran(line)
-  keymap.repeat_line(state.spec.command .. " " .. text)
+  keymap.repeat_line(said_of(state, text))
   api.undo_label(state.spec.label)
   W.entering = state.mode == "i"
   local ok, err = pcall(over, state, function() paw.commands.exec(line) end)
@@ -163,7 +171,8 @@ local function anchor()
 end
 
 --- Open a popover by name: `opts.text` puts text in the line, `opts.region`
---- is the stretch an operator chose, which it is for.
+--- is the stretch an operator chose, which it is for, `opts.count` the count
+--- before its key.
 function P.open(name, opts)
   opts = opts or {}
   local spec = P.specs[name]
@@ -179,7 +188,13 @@ function P.open(name, opts)
   -- Insert mode's Ctrl-o (one command of normal mode) opened it: it is for
   -- entering, and entering goes on after it.
   local entering = mode == "i" or view.once_normal
-  open_now = { spec = spec, range = range, mode = entering and "i" or "n", region = opts.region }
+  open_now = {
+    spec = spec,
+    range = range,
+    mode = entering and "i" or "n",
+    region = opts.region,
+    count = spec.counted and range == "" and opts.count or nil,
+  }
   local state = open_now
   paw.ui.input({
     prompt = spec.prompt,
@@ -201,31 +216,28 @@ end
 
 local function items(list) return W.list_of(list) end
 
-local DYNAMIC_ITEMS = {
-  { "ppp", "very very soft" },
-  { "pp", "very soft" },
-  { "p", "soft" },
-  { "mp", "moderately soft" },
-  { "mf", "moderately loud" },
-  { "f", "loud" },
-  { "ff", "very loud" },
-  { "fff", "very very loud" },
-  { "sfz", "a sudden accent" },
-  { "sf", "a sudden accent" },
-  { "fz", "forced" },
-  { "rfz", "reinforced" },
-  { "fp", "loud, then at once soft" },
-  { "sfp", "accent, then at once soft" },
-  { "p subito", "suddenly soft" },
-  { "f subito", "suddenly loud" },
+local HAIRPIN_ITEMS = {
   { "<", "crescendo to the next dynamic" },
   { ">", "diminuendo to the next dynamic" },
   { "mp<f", "mp, crescendo to f over the selection" },
   { "f>p", "f, diminuendo to p over the selection" },
-  { "niente<", "crescendo from nothing" },
-  { ">niente", "diminuendo to nothing" },
-  { "off", "take the dynamic here away" },
+  { "n<", "crescendo from nothing" },
+  { ">n", "diminuendo to nothing" },
+  { "p subito", "suddenly soft" },
+  { "f subito", "suddenly loud" },
 }
+
+--- The dynamics of the table, and the forms that join them with a hairpin.
+local function dynamics()
+  local marks, hairpins = signs.candidates(signs.DYNAMIC), W.list_of(HAIRPIN_ITEMS)
+  return function(text)
+    local out = marks(text)
+    for _, item in ipairs(hairpins(text)) do
+      out[#out + 1] = item
+    end
+    return out
+  end
+end
 
 local TEMPO_ITEMS = {
   { "Allegro q=132", "lively" },
@@ -303,18 +315,6 @@ for _, k in ipairs({ "||", "|.", "|:", ":|", ":|:", "1.", "2.", "3.", "|", "off"
   BAR_ITEMS[#BAR_ITEMS + 1] = { k, W.BARLINES[k] }
 end
 
-local ORN_ITEMS = {
-  { "tr", "trill" },
-  { "mordent" },
-  { "prall", "inverted mordent" },
-  { "turn" },
-  { "fermata", "a pause, held" },
-  { "fermata short" },
-  { "fermata long" },
-  { "trem", "tremolo" },
-  { "off", "take the ornaments away" },
-}
-
 local TUPLET_ITEMS = {
   { "3", "three in the time of two" },
   { "5", "five in the time of four" },
@@ -348,7 +348,7 @@ P.define({
   command = "notation.dyn",
   prompt = "dynamic ",
   label = "Write a dynamic",
-  complete = items(DYNAMIC_ITEMS),
+  complete = dynamics(),
   hint = "pp p mp mf f ff  mp<f  sfz",
 })
 P.define({
@@ -460,25 +460,42 @@ P.define({
   hint = "1 to 4",
 })
 P.define({
+  key = "a",
+  name = "signs",
+  command = "notation.sign",
+  counted = true,
+  prompt = "sign ",
+  label = "Write a sign",
+  complete = signs.candidates(signs.NOTE),
+  hint = "up  harm  f3  breath  fall  (Tab lists all)",
+})
+P.define({
+  key = "L",
+  name = "lines",
+  command = "notation.line",
+  counted = true,
+  prompt = "line ",
+  label = "Write a line",
+  complete = signs.candidates(signs.LINE),
+  hint = "8va  ped  gliss  tr~",
+})
+P.define({
   key = "o",
   name = "ornaments",
   command = "notation.orn",
+  counted = true,
   prompt = "ornament ",
   label = "Write an ornament",
-  complete = items(ORN_ITEMS),
+  complete = signs.candidates(signs.ORNAMENT),
   hint = "tr  mordent  turn  fermata",
 })
-local tech = {}
-for _, t in ipairs(W.TECHNIQUES) do
-  tech[#tech + 1] = { t }
-end
 P.define({
   key = "p",
   name = "techniques",
   command = "notation.tech",
   prompt = "technique ",
   label = "Write a playing technique",
-  complete = items(tech),
+  complete = signs.candidates(signs.TECHNIQUE),
   hint = "pizz.  arco  con sord.",
 })
 
@@ -566,7 +583,7 @@ P.define({
 -- Keys -----------------------------------------------------------------------------------------
 
 local function opener(name)
-  return function() P.open(name) end
+  return function(ctx) P.open(name, { count = ctx.count }) end
 end
 
 for _, name in ipairs(P.order) do

@@ -126,10 +126,17 @@ impl Lane {
 impl Markings {
     /// Move the marks, the regions and the key changes. A mark in the time
     /// that goes goes with it. A region keeps the part of it that stays,
-    /// and grows when time comes inside it. A mark that holds a time gets
+    /// and grows when time comes inside it. So does the span of two marks
+    /// that name each other: an end in the time that goes goes to the cut. A mark that holds a time gets
     /// the time of its new beat in `map`.
     pub fn ripple(&mut self, ripple: Ripple, map: Option<&TempoMap>) {
-        self.marks.retain(|mark| !ripple.is_cut(mark.beat));
+        let mut stays: Vec<bool> = self.marks.iter().map(|mark| !ripple.is_cut(mark.beat)).collect();
+        for (first, last) in self.pairs() {
+            let span = ripple.beat(self.marks[last].beat) - ripple.beat(self.marks[first].beat);
+            (stays[first], stays[last]) = (span > EPS, span > EPS);
+        }
+        let mut stays = stays.into_iter();
+        self.marks.retain(|_| stays.next().unwrap_or(true));
         for mark in &mut self.marks {
             mark.beat = ripple.beat(mark.beat);
             if let (Some(map), Some(seconds)) = (map, mark.seconds.as_mut()) {
@@ -204,13 +211,20 @@ mod tests {
         markings.ripple(ripple, None);
         let got = markings.regions.first().map(|r| (r.beat, r.length));
         assert_eq!(got, want, "{ripple:?} on a region at {beat} of {length}");
+
+        let end = |id, beat, pair| Mark { pair: Some(pair), ..Mark::new(id, beat) };
+        let mut markings = Markings { marks: vec![end(1, beat, 2), end(2, beat + length, 1)], ..Default::default() };
+        markings.ripple(ripple, None);
+        let got = markings.pairs().first().map(|&(a, b)| (markings.marks[a].beat, markings.marks[b].beat - markings.marks[a].beat));
+        assert_eq!((got, markings.marks.is_empty()), (want, want.is_none()), "{ripple:?} on two marks at {beat} over {length}");
     }
 
     #[test]
-    fn a_region_keeps_what_stays_of_it_and_goes_when_nothing_stays() {
+    fn a_region_and_a_span_of_two_marks_keep_what_stays_and_go_when_nothing_stays() {
         check_region(DELETE, (0.0, 2.0), Some((0.0, 2.0)));
         check_region(DELETE, (2.0, 4.0), Some((2.0, 2.0)));
         check_region(DELETE, (5.0, 2.0), None);
+        check_region(DELETE, (4.0, 4.0), None);
         check_region(DELETE, (6.0, 6.0), Some((4.0, 4.0)));
         check_region(INSERT, (2.0, 4.0), Some((2.0, 8.0)));
     }

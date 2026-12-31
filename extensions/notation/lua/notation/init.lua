@@ -12,6 +12,9 @@ local score = require("notation.score")
 local D = require("notation.doc")
 local L = require("notation.layout")
 local midi = require("notation.midi")
+local older = require("notation.older")
+local signs = require("notation.signs")
+local sign_rests = require("notation.sign_rests")
 local blank = require("notation.blank")
 local instruments = require("notation.instruments")
 local roster = require("notation.roster")
@@ -389,6 +392,13 @@ function view:frame()
   }
 end
 
+--- How many octaves higher than written the notes at a beat of a layout sound,
+--- on staff `staff` of the frame `F`, for the player of the cursor.
+function view:octaves(F, layout, staff, beat)
+  local own = F and staff > F.base and staff <= F.base + F.count
+  return signs.octaves(layout, staff, beat, own and F.player or 1)
+end
+
 -- How far the heap may grow past what is live before Lua collects again
 -- (`collectgarbage("setpause")`, in percent), while a score is derived and
 -- laid out: writing a clip of thousands of notes makes some hundred
@@ -498,6 +508,7 @@ function view.score_of(c)
     notes, own = midi.legacy_notes(c, notes)
     opts = view.layout_opts(c, own)
   end
+  older.look(c, notes)
   local sc, _, plain = midi.derive(notes, own, opts, not old and hit and hit.music == music and hit.plain or nil)
   if not hit and derived_count >= DERIVED_KEPT then
     derived, derived_count = {}, 0
@@ -787,7 +798,10 @@ end
 
 --- The note under the cursor and the signs of its bar for `K`, or nil.
 function view:describe_note()
-  local bar = self:describe_bar()
+  local bar = self:sign_lines() or {}
+  for _, line in ipairs(self:describe_bar()) do
+    bar[#bar + 1] = line
+  end
   local note, _, written = self:note()
   if not note then return #bar > 0 and bar or nil end
   local ev = self:event_at(self.beat, self.step)
@@ -796,13 +810,11 @@ function view:describe_note()
   if value then how[#how + 1] = (({ "dotted ", "double dotted " })[ev.dots] or "") .. value end
   if ev and ev.tuplet then how[#how + 1] = "in a tuplet of " .. ev.tuplet.n end
   if ev then how[#how + 1] = "voice " .. (ev.voice or 1) end
-  local marks = {}
-  for k in pairs(ev and ev.art or {}) do
-    marks[#marks + 1] = k
+  local names = {}
+  for _, shown in ipairs(ev and signs.shown(ev) or {}) do
+    names[#names + 1] = signs.title(shown)
   end
-  table.sort(marks)
-  if ev and ev.staccato and not (ev.art and ev.art.staccato) then marks[#marks + 1] = "staccato" end
-  if #marks > 0 then how[#how + 1] = table.concat(marks, ", ") end
+  if #names > 0 then how[#how + 1] = table.concat(names, ", ") end
   local dynamic
   for _, m in ipairs(self:layout().measures) do
     for _, mk in ipairs(m.marks or {}) do
@@ -872,6 +884,7 @@ end
 function view:set(step, beat, staff)
   local clip = self:clip()
   if not clip then return end
+  self.sign = nil
   if staff then
     self.staff = staff
   elseif step and step ~= self.step and paw.keymap.mode ~= "i" then
@@ -1043,6 +1056,7 @@ end
 --- undoable step with whatever else this turn changes.
 function view.store(clip, before, sc)
   sc._frame = nil
+  sign_rests.settle(sc)
   clip = blank.make(clip)
   midi.settle(clip.id, before)
   local c = clip:get()
@@ -1088,6 +1102,7 @@ function view:write_in(clip, fn)
   local sc = D.copy(before, true)
   local ok, result = pcall(fn, sc, clip)
   if not ok then error(result, 0) end
+  self.tempo_left = nil
   if result ~= false then
     clip = blank.make(clip)
     local marks = tempo.marks(clip:get())
@@ -1182,7 +1197,6 @@ local function lift(sc, eid)
     arpeggio = head.ev.arpeggio,
     beam = head.ev.beam,
     id = head.ev.id,
-    orn = head.ev.orn,
     lyric = head.ev.lyric,
     lyrics = head.ev.lyrics,
     staff = head.entry.staff,
@@ -1204,7 +1218,7 @@ local function lift(sc, eid)
     local ev = link.ev
     -- A rest of its own: the chord's id goes with the chord.
     ev.id, ev.kind, ev.notes, ev.art, ev.arpeggio, ev.beam, ev.stem = D.id(sc, "e"), "rest", nil, nil, nil, nil, nil
-    ev.orn, ev.lyric, ev.lyrics = nil, nil, nil
+    ev.lyric, ev.lyrics = nil, nil
     D.normalize(sc, link.mi, link.entry.staff, link.entry.voice)
     D.touch(sc, link.mi)
   end
@@ -1222,7 +1236,6 @@ local function drop(sc, was, t, len, staff, voice)
     art = was.art,
     arpeggio = was.arpeggio,
     beam = was.beam,
-    orn = was.orn,
     lyric = was.lyric,
     lyrics = was.lyrics,
   })

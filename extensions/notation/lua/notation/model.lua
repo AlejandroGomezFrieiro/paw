@@ -26,6 +26,8 @@
 --             the voice when a staff has two
 --   beams     eighths and shorter grouped by the beat (by half bars in 4/4
 --             when four eighths fill one), and within a tuplet
+local signs = require("notation.signs")
+
 local M = {}
 
 local EPS = 1e-6
@@ -614,8 +616,9 @@ end
 ---   notes    for a note: `{ pitch, index, letter, alter, octave, step, pos,
 ---            acc (the accidental shown, or nil), courtesy, tie (to the next
 ---            event), tied (from the one before) }`, lowest first
----   next     the event a tie goes to; `grace`, notes before it; `arpeggio`;
----            `staccato`; `source` the score event it writes
+---   next     the event a tie goes to; `grace`, notes before it, `stacked`
+---            one that is played with the one before; `arpeggio`;
+---            `detached` (played short); `source` the score event it writes
 ---   stem     1 up, -1 down, nil for none; `beam` a group number or nil;
 ---            `flags` the number of beams or flags; `whole` a whole-bar rest
 function M.layout(notes, opts)
@@ -833,11 +836,11 @@ function M.tie_piece(ev, c, k, count)
     ev.notes[j] = { pitch = n.pitch, index = n.index, meta = n.meta, lyric = n.lyric, tie = k < count, tied = k > 1 }
   end
   if k == 1 then
-    ev.arpeggio, ev.staccato = c.arpeggio, c.staccato
+    ev.arpeggio, ev.detached = c.arpeggio, c.detached
     if c.grace then
       ev.grace = {}
       for j, n in ipairs(c.grace) do
-        ev.grace[j] = { pitch = n.pitch, index = n.index, meta = n.meta, lyric = n.lyric }
+        ev.grace[j] = { pitch = n.pitch, index = n.index, meta = n.meta, lyric = n.lyric, stacked = n.stacked }
       end
     end
   end
@@ -903,7 +906,8 @@ function M.spell_all(layout)
 end
 
 --- Spell a note of a measure, with `state` (the bar's alterations so far),
---- `reminded` and `before` (what the bar before left altered).
+--- `reminded` and `before` (what the bar before left altered), by the written line
+--- or space.
 local function spell_note(n, tied, fifths, bottom, state, reminded, before)
   local sp
   local want = n.meta and n.meta.notation
@@ -916,18 +920,20 @@ local function spell_note(n, tied, fifths, bottom, state, reminded, before)
     sp = M.spell(n.pitch, fifths)
   end
   n.letter, n.alter, n.octave, n.step = sp.letter, sp.alter, sp.octave, sp.step
-  n.pos = sp.step - bottom
+  n.pos = sp.step - bottom - 7 * (n.octaves or 0)
   if not tied then
-    local current = state[sp.step]
+    -- The reader remembers the line or space, so an octave line has its own.
+    local place = sp.step - 7 * (n.octaves or 0)
+    local current = state[place]
     if current == nil then current = M.key_alter(sp.letter, fifths) end
     if sp.alter ~= current then
       n.acc = sp.alter
-    elseif before[sp.step] and not reminded[sp.step] and state[sp.step] == nil then
+    elseif before[place] and not reminded[place] and state[place] == nil then
       -- The bar before altered this note: say it is back.
       n.acc, n.courtesy = sp.alter, true
     end
-    state[sp.step] = sp.alter
-    reminded[sp.step] = true
+    state[place] = sp.alter
+    reminded[place] = true
   end
 end
 
@@ -943,7 +949,7 @@ local function sign_both(events)
       at, heads = ev.start, {}
     end
     for _, n in ipairs(ev.notes or {}) do
-      local other = heads[n.step]
+      local other = heads[n.pos]
       if other and other.alter ~= n.alter then
         for _, head in ipairs({ other, n }) do
           if not head.tied then
@@ -951,7 +957,7 @@ local function sign_both(events)
           end
         end
       end
-      heads[n.step] = n
+      heads[n.pos] = n
     end
   end
 end
@@ -1110,6 +1116,11 @@ function M.stems_and_beams(layout)
           end
         end
         for _, ev in ipairs(list) do
+          if two then
+            ev.under = v % 2 == 0
+          else
+            ev.under = nil
+          end
           if ev.kind == "note" then
             ev.flags = M.flags(ev.base or 1)
             if ev.base and ev.base >= 4 then
@@ -1132,7 +1143,8 @@ end
 --- starts on any staff, each as wide as `o.unit(d)` for the `d` beats until
 --- the next, with `o.acc` more in front of a slot where an accidental is
 --- shown (or an arpeggio sign), `o.grace` for each grace note, `o.lead`
---- before the first and `o.tail` after the last. Sets `m.slots` (`{ t, x }`,
+--- before the first and `o.tail` after the last. `o.signs(ev)` gives what the
+--- signs of a chord take left of it and right of its heads, `o.head` wide. Sets `m.slots` (`{ t, x }`,
 --- the last one the measure's end) and `m.width`.
 ---
 --- With `o.room(ev)` (what an event reaches left and right of its time:
@@ -1157,6 +1169,11 @@ function M.space(layout, o)
           end
           if ev.arpeggio then acc[key] = true end
           if ev.grace then graces[key] = math.max(graces[key] or 0, #ev.grace) end
+          if o.signs and ev.notes and signs.drawn(ev) then
+            local l, r = o.signs(ev)
+            if l > 0 then left[key] = math.max(left[key] or 0, l) end
+            if r > 0 then right[key] = math.max(right[key] or 0, r) end
+          end
         end
       end
     end
@@ -1173,9 +1190,12 @@ function M.space(layout, o)
       end
       if acc[k] then x = x + o.acc end
       if graces[k] then x = x + (o.grace or o.acc) * graces[k] end
+      if o.signs then x = x + (left[k] or 0) end
       slots[i] = { t = times[k], x = x }
       local nxt = keys[i + 1] and times[keys[i + 1]] or (m.start + m.length)
-      x = x + o.unit(nxt - times[k])
+      local unit = o.unit(nxt - times[k])
+      x = x + unit
+      if o.signs and (right[k] or 0) > 0 then x = x + math.max(0, o.head + right[k] - unit) end
     end
     slots[#slots + 1] = { t = m.start + m.length, x = x }
     local width = x + o.tail
@@ -1184,6 +1204,59 @@ function M.space(layout, o)
     if room and last then width = math.max(width, slots[#keys].x + right[last] + o.gap + (o.stop or 0)) end
     m.slots, m.width = slots, width
   end
+end
+
+--- Move the beats of a spaced measure apart so that what is written along the staff
+--- fits: each of `needs` (`{ t, to, room }`) starts at `t` and takes `room` up to
+--- the beat `to`, which can be the end of the measure.
+function M.make_room(m, needs)
+  table.sort(needs, function(a, b) return a.t < b.t end)
+  for _, need in ipairs(needs) do
+    local short = need.room - (M.x_of(m, need.to) - M.x_of(m, need.t))
+    if short > 0 then
+      local last, first = m.slots[1], nil
+      for _, slot in ipairs(m.slots) do
+        if slot.t < need.to - EPS then
+          last = slot
+        else
+          first = first or slot
+        end
+      end
+      if first then
+        local share = (need.to - math.max(last.t, need.t)) / math.max(EPS, first.t - last.t)
+        local more = short / math.max(0.01, math.min(1, share))
+        for _, slot in ipairs(m.slots) do
+          if slot.t >= first.t then slot.x = slot.x + more end
+        end
+        m.width = m.width + more
+      end
+    end
+  end
+end
+
+--- What the dynamics and the lines of a measure need along the staff, for
+--- `make_room`. `wide(mk)` gives how far a dynamic goes left and right of its
+--- beat, or for a line the least length between its two ends.
+function M.mark_needs(m, wide, gap)
+  local needs, last = {}, {}
+  local stop = m.start + m.length
+  for _, mk in ipairs(m.marks or {}) do
+    if mk.kind == "dyn" then
+      local staff = mk.staff or 1
+      local left, right = wide(mk)
+      local before = last[staff]
+      if before and mk.at > before.t + EPS then
+        needs[#needs + 1] = { t = before.t, to = mk.at, room = before.right + gap + left }
+      end
+      last[staff] = { t = mk.at, right = right }
+    elseif mk.kind == "line" and mk.to > mk.at + EPS and mk.to <= stop + EPS then
+      needs[#needs + 1] = { t = mk.at, to = mk.to, room = wide(mk) }
+    end
+  end
+  for _, one in pairs(last) do
+    needs[#needs + 1] = { t = one.t, to = stop, room = one.right }
+  end
+  return needs
 end
 
 --- Where a beat falls across a spaced measure.
@@ -1339,7 +1412,9 @@ function M.text(layout, staff, voice)
               grace = "[" .. table.concat(g, " ") .. "]"
             end
             local body = #names > 1 and "<" .. table.concat(names, " ") .. ">" or names[1]
-            local marks = (ev.arpeggio == 1 and "^" or ev.arpeggio == -1 and "v" or "") .. (ev.staccato and "'" or "")
+            local rolled = signs.arpeggio(ev.arpeggio)
+            local short = ev.detached or ev.art and ev.art[signs.DETACHED]
+            local marks = (rolled and rolled.cell.stop or "") .. (short and "'" or "")
             words[#words + 1] = prefix .. value .. tie .. " " .. grace .. body .. marks
           end
         end

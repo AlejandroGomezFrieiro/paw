@@ -29,6 +29,7 @@ local blank = require("notation.blank")
 local instruments = require("notation.instruments")
 local model = require("notation.model")
 local roster = require("notation.roster")
+local sign_page = require("notation.sign_page")
 local times = require("notation.times")
 
 local floor, abs = math.floor, math.abs
@@ -705,7 +706,7 @@ local function resting(m)
   end
   for _, evs in ipairs(m.staves) do
     for _, ev in ipairs(evs) do
-      if ev.kind ~= "rest" then return false end
+      if ev.kind ~= "rest" or ev.art then return false end
     end
   end
   return true
@@ -964,7 +965,7 @@ local function one_staff(a, b)
   return true
 end
 
---- Whether two staves' events in a bar are the same: rhythm and pitches.
+--- Whether two staves' events in a bar are the same: rhythm, pitches and signs.
 local function same(ea, eb)
   if #ea ~= #eb then return false end
   for i, a in ipairs(ea) do
@@ -978,8 +979,9 @@ local function same(ea, eb)
       return false
     end
     for k, n in ipairs(a.notes or {}) do
-      if n.pitch ~= b.notes[k].pitch then return false end
+      if n.pitch ~= b.notes[k].pitch or n.pos ~= b.notes[k].pos then return false end
     end
+    if a.arpeggio ~= b.arpeggio or sign_page.signature(a) ~= sign_page.signature(b) then return false end
   end
   return true
 end
@@ -1001,6 +1003,7 @@ local function voices(ea, eb)
       out[#out + 1] = setmetatable({
         voice = k,
         player = k,
+        under = k == 2,
         stem = ev.stem and dir or nil,
         beam = ev.beam and (k .. ":" .. tostring(ev.beam)) or nil,
         shift = ev.kind == "rest" and 2 * dir or nil,
@@ -1034,6 +1037,64 @@ function P.split_bars(part_id)
   return set
 end
 
+--- What two marks have in common that one of them stands for both.
+local function mark_key(mk)
+  local shown = mk.shown or {}
+  return table.concat({ mk.kind, mk.at, mk.to or "", tostring(mk.value), shown.value or "", shown.second or "" }, ":")
+end
+
+local LOUD = { dyn = true, cresc = true, dim = true }
+
+--- Whether two players read the marks of a bar as one: the same lines and
+--- techniques, and no loudness of one against that of the other.
+local function agree(ma, mb)
+  local function own(a, b)
+    local known, loud, other = {}, false, false
+    for _, mk in ipairs(b.marks or {}) do
+      known[mark_key(mk)] = true
+    end
+    for _, mk in ipairs(a.marks or {}) do
+      local alone = not known[mark_key(mk)]
+      loud = loud or alone and LOUD[mk.kind] ~= nil
+      other = other or alone and (mk.kind == "line" or mk.kind == "technique")
+    end
+    return loud, other
+  end
+  local loud_a, other_a = own(ma, mb)
+  local loud_b, other_b = own(mb, ma)
+  return not (other_a or other_b or loud_a and loud_b)
+end
+
+--- The marks of a bar of two players on one staff, each that both have one
+--- time. Where they play apart, a mark of one says whose it is (`player`), a
+--- line and a technique of the second go under the staff (`below`), and where
+--- both have a loudness of their own, that of the first goes over it (`over`).
+local function shared_marks(ma, mb, apart)
+  local seen, second, marks = {}, {}, {}
+  for _, mk in ipairs(ma.marks or {}) do
+    seen[mark_key(mk)] = false
+  end
+  local loud = false
+  for _, mk in ipairs(mb.marks or {}) do
+    if seen[mark_key(mk)] == nil then
+      second[#second + 1] = mk
+      loud = loud or LOUD[mk.kind]
+    else
+      seen[mark_key(mk)] = true
+    end
+  end
+  for _, mk in ipairs(ma.marks or {}) do
+    local own = apart and not seen[mark_key(mk)]
+    local over = loud and LOUD[mk.kind] ~= nil
+    marks[#marks + 1] = own and setmetatable({ player = 1, over = over }, { __index = mk }) or mk
+  end
+  for _, mk in ipairs(second) do
+    local below = mk.kind == "line" or mk.kind == "technique"
+    marks[#marks + 1] = apart and setmetatable({ player = 2, below = below }, { __index = mk }) or mk
+  end
+  return marks
+end
+
 --- Two players condensed onto one staff, bar by bar: the same music once
 --- (`a2`), one player's alone (`1.` or `2.`), or both as two voices; the
 --- label written where it changes. The bars numbered in `split` are two
@@ -1054,19 +1115,12 @@ function P.condense(la, lb, split)
       evs, now = ea, "1."
     elseif ra then
       evs, now = seconds(eb), "2."
-    elseif same(ea, eb) and not split[ma.number] then
+    elseif same(ea, eb) and agree(ma, mb) and not split[ma.number] then
       evs, now = ea, "a2"
     else
       evs, now = voices(ea, eb), "div."
     end
-    local marks, seen = {}, {}
-    for _, mk in ipairs(ma.marks or {}) do
-      marks[#marks + 1] = mk
-      seen[mk.kind .. ":" .. mk.at .. ":" .. tostring(mk.value)] = true
-    end
-    for _, mk in ipairs(mb.marks or {}) do
-      if not seen[mk.kind .. ":" .. mk.at .. ":" .. tostring(mk.value)] then marks[#marks + 1] = mk end
-    end
+    local marks = shared_marks(ma, mb, now == "div.")
     if now and now ~= state and now ~= "div." then
       marks[#marks + 1] = { at = ma.start, kind = "text", value = now, staff = 1 }
     end
