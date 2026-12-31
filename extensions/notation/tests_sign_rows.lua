@@ -190,6 +190,15 @@ local FILES = {
   { "a fermata on a rest", GAPS, 12, nil, { "2l\\afermata<CR>" }, "rest 2 fermata - - 0", { "r4\\fermata" } },
   { "a breath on a rest", GAPS, 12, nil, { "2l\\abreath<CR>" }, "rest 2 breath - - 0", { "r4 \\breathe" } },
   { "a fermata on an empty bar", GAPS, 12, nil, { "4l\\afermata<CR>" }, "rest 4 fermata - - 0", { "R1*4/4\\fermata" } },
+  {
+    "a technique on a rest",
+    GAPS,
+    12,
+    nil,
+    { "2l\\ppizz<CR>" },
+    "rest 2 pizz. - - 0",
+    { 'r4^\\markup { \\italic "pizz." }' },
+  },
   { "a trill with a flat", GAPS, 12, nil, { "\\atr flat<CR>" }, "0 trill - flat 0", { "\\flat" } },
   {
     "a trill line with a sharp",
