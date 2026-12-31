@@ -84,7 +84,7 @@ The project saves `project.meta` and `part.meta` too. See [About MIDI as the tru
 
 ### Times in the `meta` of a clip
 
-When a key of `clip.meta` holds beats of the clip, its extension says where with `times`, and paw moves them with the notes. The project keeps `times` in `project.toml`, so an edit moves them also when the extension isn't loaded.
+When a key of `clip.meta` holds beats of the clip, its extension says where with `times`, in its manifest or in `paw.meta.define`, and paw moves them with the notes. The project keeps `times` in `project.toml`, so an edit moves them also when the extension isn't loaded.
 
 ```lua
 paw.meta.define("score", {

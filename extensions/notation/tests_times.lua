@@ -230,3 +230,92 @@ test("the page of a cut clip has the value of a mark that a script changed in th
   paw.flush()
   eq(levels(clip), "mf@0 f@16", "after")
 end)
+
+--- What each tuplet that a clip keeps is, and where: "5@0 7@4".
+local function tuplets(clip)
+  local out = {}
+  for i, tp in ipairs(clip.meta.notation.tuplets or {}) do
+    out[i] = string.format("%d@%.4g", tp.n or 0, tp.start)
+  end
+  return table.concat(out, " ")
+end
+
+test("a tuplet goes with its notes through a cut, an edit of the right clip and a join", function()
+  T.extension("musicops")
+  local FIVE, SEVEN = "i=8<C-t><C-u>5<CR>cdefg<Esc>", "i=8<C-t><C-u>7<CR>cdefgab<Esc>"
+  local five, seven = "5{e C4 e D4 e E4 e F4 e G4}", "7{e C4 e D4 e E4 e F4 e G4 e A4 e B4}"
+  local left = five .. " " .. seven .. " | "
+  for _, row in ipairs({
+    { "nothing", "", seven .. " " .. five, "7@4 5@6" },
+    { "a note goes up", "2+", seven:gsub("C4", "D4") .. " " .. five, "7@4 5@6" },
+    {
+      "all is half as fast",
+      "",
+      "7{q C4 q D4 q E4 q F4 q G4 q A4 q B4} | 5{q C4 q D4 q E4 q F4 q G4}",
+      "7@4 5@8",
+      4,
+      "gzDic",
+    },
+    {
+      "a cut in a tuplet, and a note goes up",
+      "w2+",
+      "7{e C4 s. D4 tr e F#4 e Fn4 e G4 e A4 e B4} " .. five,
+      "7@4 5@6",
+      4.5,
+    },
+    { "the 7 goes", "dit", "hr " .. five, "5@6" },
+    { "the 7 is a 5", "dit" .. FIVE, five .. " " .. five, "5@4 5@6" },
+  }) do
+    local what, edit, want, kept, cut = row[1], row[2], row[3], row[4], row[5] or 4
+    local part, clip, view = song({})
+    clip:set_notes({})
+    clip.length = 8
+    view:edit(clip)
+    paw.ui.focus("notation")
+    view.value, view.dots, view.voice, view.triplets, view.tuplet = 1, 0, 1, false, nil
+    for i, typed in ipairs({ FIVE, SEVEN, SEVEN, FIVE }) do
+      view:set(35, 2 * i - 2)
+      keys(typed)
+    end
+    local function press(beat, key)
+      paw.ui.focus("arrange")
+      paw.cursor.set_part(part)
+      paw.cursor.set_beat(beat)
+      keys(key)
+    end
+    press(cut, "S")
+    local right = part:clips()[2]
+    if cut == 4 then
+      eq({ tuplets(part:clips()[1]), tuplets(right) }, { "5@0 7@2", "7@0 5@2" }, what .. ": each clip has its own")
+    end
+    view:edit(right)
+    paw.ui.focus("notation")
+    view:set(35, 0)
+    keys(edit)
+    if row[6] then press(cut, row[6]) end
+    press(0, "J")
+    clip = part:clips()[1]
+    view:edit(clip)
+    eq(T.notation_written(view), left .. want, what .. ": the page")
+    eq(tuplets(clip), "5@0 7@2 " .. kept, what .. ": what the clip keeps")
+    paw.ui.focus("notation")
+    view:set(35, 0)
+    keys("2+")
+    eq(tuplets(clip), "5@0 7@2 " .. kept, what .. ": what it keeps after an edit")
+  end
+end)
+
+test("the manifest names each dynamic that holds until the next one", function()
+  local midi = require("notation.midi")
+  local holding = {}
+  for name in pairs(midi.DYNAMICS) do
+    holding[#holding + 1] = name
+  end
+  for name, moment in pairs(midi.MOMENTS) do
+    if moment.after then holding[#holding + 1] = name end
+  end
+  table.sort(holding)
+  local named = paw.util.copy(paw.meta.keys:get("notation").times.marks.holds.items.value)
+  table.sort(named)
+  eq(named, holding)
+end)

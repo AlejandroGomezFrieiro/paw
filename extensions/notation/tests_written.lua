@@ -355,6 +355,23 @@ test("written: a late note keeps its place in each view, and only what a command
       "q C4 q D4 q E4 q F4 | tr s.~ D4 e~ D4 t D4 tr sr er hr",
     },
     { "gzr", "1/16", "ggVGgzr", "q F4 q E4 q D4 q C4 | R", "0+1 1+1 2.1+1 3+1" },
+    {
+      "a step of the start in the note line",
+      "1/8T",
+      "w\\lnote line<CR>l+",
+      "q C4 3{er q D4} q E4 q F4 | R",
+      "0+1 1.433+1 2+1 3+1",
+    },
+    {
+      "a step in the drum grid",
+      "1/8T",
+      function(id)
+        local cells = require("drums.cells").of(0, 8, 1 / 3)
+        require("drums.edit").shift(id, {}, { kind = "char", c0 = 1, c1 = 2 }, 1, cells)
+      end,
+      "q C4 3{er q D4} q E4 q F4 | R",
+      "0+1 1.433+1 2+1 3+1",
+    },
   }) do
     local view, clip = song(row[7] or "icdef<Esc>")
     paw.opt.note_grid = row[2]
@@ -372,6 +389,29 @@ test("written: a late note keeps its place in each view, and only what a command
     view:edit(clip)
     eq(written(view), row[4], row[1] .. ": the page")
     if row[5] then eq(played(clip):gsub("/%d+", ""), row[5], row[1] .. ": what plays") end
+  end
+end)
+
+test("written: a tuplet that a command stretches or turns round goes with its notes", function()
+  T.extension("musicops")
+  local rest = " | q C4 q D4 q E4 q F4"
+  for _, row in ipairs({
+    { "gzD", "5{q C4 q D4 q E4 q F4 q G4} | R" },
+    { "gzd", "5{s C4 s D4 s E4 s F4 s G4} qr hr | R" },
+    { "gzr", "5{e G4 e F4 e E4 e D4 e C4} hr | R" },
+    { "gzDgg0v4wgzr", "5{q G4 q F4 q E4 q D4 q C4} | R" },
+  }) do
+    local view, clip = song("i=8<C-t><C-u>5<CR>cdefg<Esc>")
+    clip.length = 12
+    view.tuplet = nil
+    view:set(35, 8)
+    keys("i=4cdef<Esc>")
+    eq(written(view), "5{e C4 e D4 e E4 e F4 e G4} hr | R" .. rest, "a quintuplet of half a bar")
+    roll:edit(clip)
+    paw.ui.focus("pianoroll")
+    keys("gg0v4w" .. row[1])
+    view:edit(clip)
+    eq(written(view), row[2] .. rest, row[1])
   end
 end)
 

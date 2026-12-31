@@ -30,7 +30,7 @@ return {
   meta = {
     {
       "notation",
-      title = "What notation decided about a note",
+      title = "What a score writes: its marks, bars, clefs and settings, and the place of each note",
       written = {
         at = "at",
         by = "by",
@@ -39,6 +39,24 @@ return {
         sounding = "sounding",
         held = "held",
         velocity = "loud",
+      },
+      times = {
+        marks = {
+          at = "at",
+          to = "to",
+          own = { "wrote" },
+          holds = {
+            items = {
+              kind = { "dynamic" },
+              value = { "pppp", "ppp", "pp", "p", "mp", "mf", "f", "ff", "fff", "ffff", "niente", "fp", "sfp" },
+            },
+            by = "staff",
+          },
+        },
+        bars = { at = "at", keeps = { key = "whole", clef = "each" } },
+        slurs = { at = "from", to = "to" },
+        ["layout.breaks"] = { at = "at" },
+        tuplets = { at = "start", length = "length", own = { "from", "len" } },
       },
     },
   },

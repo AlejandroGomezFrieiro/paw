@@ -1291,8 +1291,12 @@ function M.settle(clip_id, score)
   end
   if #set > 0 then api.clip_notes_edit(clip_id, { set = set, remove = {}, add = {} }) end
   if tr.tuplets and #tr.tuplets > 0 then
-    local c = api.clip_get(clip_id)
-    local own = times.put(c, util.merge(times.own(c), { tuplets = tr.tuplets }))
+    local c, tuplets = api.clip_get(clip_id), {}
+    for i, tp in ipairs(tr.tuplets) do
+      tuplets[i] = util.merge(tp, {})
+      tuplets[i].from, tuplets[i].len, tuplets[i].past = nil, nil, nil
+    end
+    local own = times.put(c, util.merge(times.own(c), { tuplets = tuplets }))
     api.clip_set(clip_id, "meta", util.merge(c.meta, { notation = own }))
   end
 end
@@ -1636,7 +1640,7 @@ function M.legacy_notes(c, notes)
     tuplets[#tuplets + 1] = tp
   end
   table.sort(tuplets, function(a, b) return a.start < b.start end)
-  own.tuplets = #tuplets > 0 and tuplets or own.tuplets
+  own.tuplets = #tuplets > 0 and times.stamped(tuplets) or own.tuplets
   return out, own
 end
 

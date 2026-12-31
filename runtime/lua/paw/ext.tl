@@ -482,7 +482,15 @@ function M.declare_meta(manifest: Manifest, owner: string)
   for _, entry in ipairs(manifest.meta or {}) do
     local key = entry[1]
     paw.meta.keys:put(
-      key, {name = key, title = entry.title or key, version = entry.version or 1, written = entry.written}, owner
+      key,
+      {
+        name = key,
+        title = entry.title or key,
+        version = entry.version or 1,
+        written = entry.written,
+        times = entry.times,
+      },
+      owner
     )
   end
 end
