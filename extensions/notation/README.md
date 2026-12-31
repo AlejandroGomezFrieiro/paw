@@ -68,6 +68,18 @@ See [Keys](doc/reference.md#keys) for the keys of insert mode.
 Each popover is an Ex command, so `:5,8notation.dyn p` does the same. See
 [Popovers](doc/reference.md#popovers).
 
+### How to write a sign on a note, and change it
+
+1. Put the cursor on the note, or select the notes.
+2. Press `\a`, type the sign (`up` for an up bow, `f3` for a finger,
+   `breath`), and press Enter. `Tab` lists the signs. For a line over the
+   notes (`8va`, `ped`, `gliss`), press `\L`.
+3. To change a sign later, press `]a` until you are on it. `+` and `-` choose
+   another sign of its kind, `}` and `{` change its second value or move it, and
+   `x` takes it away.
+
+See [Signs](doc/reference.md#signs).
+
 ### How to make the notes play as written again
 
 - To start each note where it is written, and to make it as long as it is
@@ -86,6 +98,22 @@ Each popover is an Ex command, so `:5,8notation.dyn p` does the same. See
 - To forget the decisions of notation and write again from the notes,
   press `g=`.
 
+### How to make a score from a list of instruments
+
+1. Press `<Space>nl`, or type `:score.staves`. An empty list opens.
+2. Press `i`. Type the name of an instrument on each line, for example
+   `2 Flauti`, `Horn in F` or `Isolde (soprano)`. `Tab` completes a name.
+   Press `Esc`.
+3. Type `:w`. Each line becomes a part, with its clef, its transposition
+   and a sound.
+4. Press `Enter` on a line. The score opens on that staff, and `i` enters
+   its first notes.
+
+To start from a list that paw has, type `:score.staves string quartet`. To
+change a score later, open the list again, move, rename, add or delete
+lines, and type `:w`. See
+[The list of the staves](doc/reference.md#the-list-of-the-staves).
+
 ### How to edit a score of several parts
 
 Type `:score`. Each staff is a part. `[[` and `]]` move between
@@ -97,11 +125,23 @@ instruments. See [Scores](doc/reference.md#scores).
 - For every part, type `:staff.export parts.pdf all`.
 - For the full score, type `:staff.export score.pdf score`.
 
+### How to change the look of the pages
+
+1. Type `:score`, then press `zp` to see the pages.
+2. Press `\Py`. The style of the score opens as text, an option on each line.
+3. Type the title and the composer in the first lines, then type `:w`.
+4. Put the cursor on `staff-size` and press `+` or `-`. The pages change at
+   each press, and `u` takes a change back.
+
+See [The style of a score](doc/style.md) for every command, for the style of a
+part, and for a style that every song uses.
+
 ### How to exchange MusicXML
 
 - To open a MusicXML file as a new project, type `:open song.musicxml`.
 - To add its parts to this project, type `:import song.mxl`.
 - To write the clip as MusicXML, type `:notation.export song.musicxml`.
+- To write the score with every part, type `:export song.musicxml`.
 
 See [Import and export](doc/reference.md#import-and-export).
 
@@ -131,7 +171,9 @@ option and Lua function of notation. `:help notation-reference` opens it.
 - [Popovers](doc/reference.md#popovers)
 - [The staff in cells](doc/reference.md#the-staff-in-cells)
 - [The engraved page](doc/reference.md#the-engraved-page)
+- [The style of a score](doc/style.md)
 - [Scores](doc/reference.md#scores)
+- [The list of the staves](doc/reference.md#the-list-of-the-staves)
 - [Import and export](doc/reference.md#import-and-export)
 - [Parts](doc/reference.md#parts)
 - [From Lua](doc/reference.md#from-lua)

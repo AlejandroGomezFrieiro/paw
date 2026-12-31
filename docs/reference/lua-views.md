@@ -462,11 +462,15 @@ Other fields of a kind:
 | `scratch` | the message of `:w`. paw never writes the lines, and `:q` closes the window with its changes, as in the command-line window |
 | `gutter = false` | no line numbers |
 | `static` | paw does not read it again when the project changes |
+| `direct` | `:w` applies the plan and shows no float, unless a step of the plan has `loss = true`. The text of such a step says what is lost |
 | `paint(canvas, x, y, text, kind, width, row, buf)` | draws a line |
 | `keymaps`, `motions`, `textobjects`, `operators` | keys, as a buffer type has them. Their `ctx` has `buf`, `kind`, `args` and `target`. They are in the scope `textbuf.<kind>`, before the keys of the text |
 | `describe(ctx)` | the text of `K` |
+| `complete(ctx, before, row)` | what `Tab`, `Ctrl-n`, `Shift-Tab` and `Ctrl-p` put in insert mode, as `{ from, words }`. `before` is the text of line `row` up to the cursor. paw takes the words that begin with the text after column `from`, then those that hold it. Without `complete`, `Tab` types two spaces |
 | `status(ctx, line)` | its part of the status line. `line` is what the status line gives the view (`paw.contracts.StatusContext`) |
 | `keys` | the list for the key line |
+
+A kind whose keys write to the project at once can map `u` and `Ctrl-r` to `paw.textbuf.undo_through(redo, count)`. It undoes the text while the text has a change left, and then the project.
 
 `paw.textbuf.open(name, opts)` shows a buffer, with the options `here`, `vertical` and `window`. `paw.textbuf.buf()` is the current text buffer, and its `state.text.lines` are its lines, each `{ text, id }`.
 

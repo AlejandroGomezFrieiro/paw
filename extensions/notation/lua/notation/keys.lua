@@ -5,6 +5,8 @@
 local util = paw.util
 local model = require("notation.model")
 local view = require("notation")
+local signs = require("notation.signs")
+local blank = require("notation.blank")
 local keymap, edit = paw.keymap, paw.edit
 local map = keymap.set
 
@@ -169,18 +171,6 @@ local function target_notes(region, ctx)
   return view:chord_indices()
 end
 
-command("notation.art", function(ctx)
-  local kind = tostring(ctx.args[1] or "")
-  if not marks.ARTICULATIONS[kind] then
-    return paw.notify("an articulation is staccato, accent, tenuto or marcato", "warn")
-  end
-  local on = marks.toggle_art(kind, target_notes(nil, ctx))
-  if on ~= nil then paw.notify(kind .. (on and " on" or " off")) end
-end, {
-  range = true,
-  desc = "Staccato, accent, tenuto or marcato on the chord under the cursor, or the range: `notation.art accent`",
-})
-
 --- Where a mark goes: the start and end of the range or the selection, or
 --- the cursor's place and the end of its bar.
 local function mark_span(ctx)
@@ -193,14 +183,17 @@ end
 
 command("notation.dyn", function(ctx)
   local value = tostring(ctx.args[1] or ""):match("^%s*(.-)%s*$")
-  if marks.DYNAMICS[value] and view:clip() then
-    marks.put(view:clip(), { at = (mark_span(ctx)), kind = "dyn", value = value })
-    return paw.notify(value .. ": notes from here around " .. marks.DYNAMICS[value] .. ", their differences kept")
+  local sign = signs.named(value, signs.DYNAMIC)
+  local level = sign and signs.levels[sign.name]
+  if level and view:clip() then
+    marks.put(view:clip(), { at = (mark_span(ctx)), kind = "dyn", value = sign.name })
+    return paw.notify(value .. ": notes from here around " .. level .. ", their differences kept")
   end
   require("notation.write").dynamic(ctx)
 end, {
   range = true,
   raw = true,
+  complete = signs.candidates(signs.DYNAMIC),
   desc = "A dynamic at the cursor (or the start of the range), which sets how loud the phrase from there plays and keeps the differences of its notes: `notation.dyn mf`; `sfz`, `fp`, `p subito`; a hairpin to the next dynamic `<`, `>`, or `mp<f` over the range; `even` makes the notes as loud as each other",
 })
 
@@ -223,14 +216,15 @@ command("notation.text", function(ctx)
   if not clip then return paw.notify("no clip open as notation", "warn") end
   local text = tostring(ctx.args[1] or ""):match("^%s*(.-)%s*$")
   local region = ranged(ctx)
-  marks.put(
-    clip,
-    { at = region and math.max(0, region.c0) or view.beat, kind = "text", value = text ~= "" and text or false }
-  )
+  marks.put(clip, {
+    at = region and math.max(0, region.c0) or view.beat,
+    kind = "text",
+    value = text ~= "" and text ~= "off" and text,
+  })
 end, {
   raw = true,
   range = true,
-  desc = "Text above the staff at the cursor (or the start of the range): `notation.text Allegro`; with nothing, takes it away",
+  desc = "Text above the staff at the cursor (or the start of the range): `notation.text Allegro`; with nothing or `off`, takes it away",
 })
 
 command("notation.repeat", function(ctx)
@@ -263,7 +257,7 @@ command("notation.slur", function(ctx)
   local clip = view:clip()
   if not clip then return paw.notify("no clip open as notation", "warn") end
   local from, to = mark_span(ctx)
-  local on = marks.slur(clip, from, to - 1e-3, view:cursor_staff())
+  local on = marks.slur(clip, from, to - 1e-3, view:cursor_staff(), view:cursor_voice())
   paw.notify(on and "slurred" or "slur taken away")
 end, { range = true, desc = "A slur over the range or selection (written only: the notes keep how they play)" })
 
@@ -444,11 +438,9 @@ command("notation.export", function(ctx)
   if (ext == "musicxml" or ext == "xml" or ext == "mxl" or ext == "ly") and not whole_part then
     -- Written from the score itself: every bar, voice and mark it holds.
     local files = require("notation.files")
-    local title, composer = require("notation.page").heading(name)
-    local clips = all and files.all_clips() or { clip }
-    local ok, err = pcall(files.export, path, clips, { title = title, composer = composer })
-    if not ok then return paw.notify("could not write " .. path .. ": " .. tostring(err), "error") end
-    if all then what = #clips .. (#clips == 1 and " part" or " parts") end
+    local ok, count = pcall(files.export, path, not all and { clip } or nil, require("notation.texts").of(name))
+    if not ok then return paw.notify("could not write " .. path .. ": " .. tostring(count), "error") end
+    if all then what = count .. (count == 1 and " part" or " parts") end
     return paw.notify("wrote " .. what .. " to " .. path)
   end
   local _, stored = view.key()
@@ -466,9 +458,8 @@ command("notation.export", function(ctx)
   view.decorate(layout, clip)
   if engraved[ext] then
     -- The engraved pages, as the page view shows them.
-    local title, composer = require("notation.page").heading(name)
     local ok, written, pages, note =
-      pcall(require("notation.page").export, layout, path, ext, { title = title, composer = composer })
+      pcall(require("notation.page").export, layout, path, ext, require("notation.texts").of(name))
     if not ok then return paw.notify("could not write " .. path .. ": " .. tostring(written), "error") end
     return paw.notify(require("notation.page").wrote(what, written, pages, note))
   end
@@ -677,7 +668,14 @@ nmap(
   function() insert({ repitch = true }) end,
   "Re-pitch: letters change the notes there in turn, the rhythm stays"
 )
-nmap("x", function() view:delete() end, "Delete the note")
+--- A key that changes the sign under the cursor (`]a`), or else a note.
+local function on_sign(method, dir, note)
+  return function(ctx)
+    if view:sign_here() then return view[method](view, dir * (ctx.count or 1)) end
+    return note(ctx)
+  end
+end
+nmap("x", on_sign("sign_delete", 1, function() view:delete() end), "Delete the note, or the sign that ]a went to")
 nmap("X", function() view:delete_chord() end, "Delete the chord: every note it stands for")
 -- `L` `H` move in time, as they move a note in the piano roll and a clip in
 -- the arrange view.
@@ -726,12 +724,16 @@ keymap.classic(
   guarded(function() view:respell() end),
   { view = "notation", desc = "Respell the note: G sharp, A flat" }
 )
-for lhs, kind in pairs({ ["g'"] = "staccato", ["g>"] = "accent", ["g_"] = "tenuto", ["g^"] = "marcato" }) do
-  nmap(lhs, function()
-    local on = marks.toggle_art(kind, view:chord_indices())
-    if on ~= nil then paw.notify(kind .. (on and " on" or " off")) end
-  end, kind:sub(1, 1):upper() .. kind:sub(2) .. " on the chord, or off")
+--- The name of a sign with a capital, for the text of a key.
+local function titled(sign) return sign.words[1]:sub(1, 1):upper() .. sign.words[1]:sub(2) end
+for _, sign in ipairs(signs.with_key()) do
+  nmap(sign.key, function()
+    local on = marks.write(sign, nil, view:chord_indices())
+    if on ~= nil then paw.notify(sign.words[1] .. (on and " on" or " off")) end
+  end, titled(sign) .. " on the chord, or off")
 end
+nmap("]a", function(ctx) view:sign_go(ctx.count or 1) end, "The next sign of the staff, to change it", motion)
+nmap("[a", function(ctx) view:sign_go(-(ctx.count or 1)) end, "The previous sign of the staff", motion)
 nmap("D", function() keymap.normal("d$") end, "Delete to the end of the clip")
 nmap("Y", function() keymap.normal("y$") end, "Yank to the end of the clip")
 -- A note's main value is its pitch, as in the piano roll: `+` `-` and
@@ -745,17 +747,42 @@ nmap("<A-h>", lengthen(-1), "Shorten the note by the chosen value")
 keymap.classic("+", guarded(lengthen(1)), { view = "notation", desc = "Lengthen the note by the chosen value" })
 keymap.classic("-", guarded(lengthen(-1)), { view = "notation", desc = "Shorten the note by the chosen value" })
 nmap("g.", function() view:toggle_dot() end, "Dot the note, or take its dot away")
-nmap("+", each_count(function() view:inflect(1) end), "Sharpen the note: a semitone up", { role = "main+" })
-nmap("-", each_count(function() view:inflect(-1) end), "Flatten the note: a semitone down", { role = "main-" })
-nmap("<C-a>", each_count(function() view:inflect(1) end), "Sharpen the note: a semitone up", { role = "main+" })
-nmap("<C-x>", each_count(function() view:inflect(-1) end), "Flatten the note: a semitone down", { role = "main-" })
+nmap(
+  "+",
+  on_sign("sign_change", 1, each_count(function() view:inflect(1) end)),
+  "Sharpen the note: a semitone up; on a sign, its value",
+  { role = "main+" }
+)
+nmap(
+  "-",
+  on_sign("sign_change", -1, each_count(function() view:inflect(-1) end)),
+  "Flatten the note: a semitone down; on a sign, its value",
+  { role = "main-" }
+)
+nmap(
+  "<C-a>",
+  on_sign("sign_change", 1, each_count(function() view:inflect(1) end)),
+  "Sharpen the note: a semitone up; on a sign, its value",
+  { role = "main+" }
+)
+nmap(
+  "<C-x>",
+  on_sign("sign_change", -1, each_count(function() view:inflect(-1) end)),
+  "Flatten the note: a semitone down; on a sign, its value",
+  { role = "main-" }
+)
 nmap("<A-k>", function(ctx) view:transpose_steps(ctx.count or 1) end, "Move the note up a step of the key")
 nmap("<A-j>", function(ctx) view:transpose_steps(-(ctx.count or 1)) end, "Move the note down a step of the key")
-nmap("}", function(ctx) view:transpose_octaves(ctx.count or 1) end, "Move the note up an octave", { role = "second+" })
+nmap(
+  "}",
+  on_sign("sign_second", 1, function(ctx) view:transpose_octaves(ctx.count or 1) end),
+  "Move the note up an octave; a sign, up from its place",
+  { role = "second+" }
+)
 nmap(
   "{",
-  function(ctx) view:transpose_octaves(-(ctx.count or 1)) end,
-  "Move the note down an octave",
+  on_sign("sign_second", -1, function(ctx) view:transpose_octaves(-(ctx.count or 1)) end),
+  "Move the note down an octave; a sign, down from its place",
   { role = "second-" }
 )
 local VALUES = { [2] = 0.125, [3] = 0.25, [4] = 0.5, [5] = 1, [6] = 2, [7] = 4 }
@@ -827,16 +854,12 @@ end, {
 -- operators and selections are dropped by the keymap before this runs.
 -- Then it ends what records, as in every view, and a second one soon after
 -- says how to leave.
-nmap(
-  "<Esc>",
-  function()
-    keymap.escape_hint(
-      keymap.hint_key("<localleader>n") .. " goes back to the window before, :q or ZZ closes the notation"
-    )
-  end,
-  "Stay in the view (,n leaves)",
-  { repeatable = false }
-)
+nmap("<Esc>", function()
+  view.sign = nil
+  keymap.escape_hint(
+    keymap.hint_key("<localleader>n") .. " goes back to the window before, :q or ZZ closes the notation"
+  )
+end, "Stay in the view (,n leaves)", { repeatable = false })
 nmap("<localleader>n", function()
   if not paw.layout.back() then
     paw.notify("the notation is the only window here: `:e arrange` shows the arrange view in it", "warn")
@@ -859,11 +882,11 @@ local function vmap(lhs, fn, desc)
   })
 end
 vmap("x", function(clip, region, ctx) keymap.setreg(edit.roll.delete(clip, region), ctx.register) end, "Delete")
-for lhs, kind in pairs({ ["g'"] = "staccato", ["g>"] = "accent", ["g_"] = "tenuto", ["g^"] = "marcato" }) do
+for _, sign in ipairs(signs.with_key()) do
   vmap(
-    lhs,
-    function(_, region) marks.toggle_art(kind, target_notes(region)) end,
-    kind:sub(1, 1):upper() .. kind:sub(2) .. " on the selection, or off"
+    sign.key,
+    function(_, region) marks.write(sign, nil, target_notes(region)) end,
+    titled(sign) .. " on the selection, or off"
   )
 end
 vmap(
@@ -1195,7 +1218,7 @@ if paw.ui.locator and paw.address then
     end,
     go = function(location)
       local p = A.parse(location.uri)
-      if p.clip ~= view.clip_id then view:edit(paw.clip(p.clip)) end
+      if p.clip ~= view.clip_id then view:edit(blank.open(p.clip)) end
       local at = paw.ui.locators.notation.place(location)
       if at and at[2] and at[2] > 0 then
         local pitch = 127 - at[2]
@@ -1361,16 +1384,18 @@ do
     if not sc then return end
     local sel = O.of_region(sc, region)
     local a, b = sel.from, sel.to
-    local items = O.items(sc, sel)
+    local items, sounds = O.items(sc, sel), false
     if #items > 0 then
       a, b = math.huge, -math.huge
       for _, it in ipairs(items) do
         a, b = math.min(a, it.s), math.max(b, it.e)
+        sounds = sounds or it.ev.kind == "chord"
       end
     end
     O.reach = nil
+    if not sounds then return paw.notify("no notes here for a slur", "warn") end
     local staff = sel.staff and D.staff_index(sc, sel.staff) or view:cursor_staff()
-    local on = marks.slur(view:clip(), O.beat(sc, a), O.beat(sc, b) - 1e-3, staff)
+    local on = marks.slur(view:clip(), O.beat(sc, a), O.beat(sc, b) - 1e-3, staff, sel.voice or view:cursor_voice())
     paw.notify(on and "slurred: the notes played legato" or "slur taken away")
   end
   -- `s` is solo wherever there is a part; `(` and `)` go by phrase.

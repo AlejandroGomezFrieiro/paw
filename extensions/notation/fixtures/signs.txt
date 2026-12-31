@@ -1,0 +1,113 @@
+staccato | articStaccatoAbove | articulations <staccato/> | -.
+spiccato | articStaccatissimoStrokeAbove | articulations <spiccato/> | -!
+portato | articTenutoStaccatoAbove | articulations <detached-legato/> | -_
+staccatissimo | articStaccatissimoAbove | articulations <staccatissimo/> | -!
+tenuto | articTenutoAbove | articulations <tenuto/> | --
+soft_accent | articSoftAccentAbove | articulations <soft-accent/> | \espressivo
+accent | articAccentAbove | articulations <accent/> | ->
+marcato | articMarcatoAbove | articulations <strong-accent/> | -^
+unstress | articUnstressAbove | articulations <unstress/> | ^"unstress"
+stress | articStressAbove | articulations <stress/> | ^"stress"
+trill | ornamentTrill | ornaments <trill-mark/> | \trill
+mordent | ornamentMordent | ornaments <mordent/> | \mordent
+prall | ornamentShortTrill | ornaments <inverted-mordent/> | \prall
+turn | ornamentTurn | ornaments <turn/> | \turn
+turn_inverted | ornamentTurnInverted | ornaments <inverted-turn/> | \reverseturn
+turn_up | ornamentTurnUp | ornaments <vertical-turn/> | ^"vertical turn"
+haydn | ornamentHaydn | ornaments <haydn/> | \haydnturn
+tremolo | tremolo3 | ornaments <tremolo type="single">3</tremolo> | :32
+fermata_very_short | fermataVeryShortAbove | notations <fermata>double-angled</fermata> | \veryshortfermata
+fermata_short | fermataShortAbove | notations <fermata>angled</fermata> | \shortfermata
+fermata | fermataAbove | notations <fermata/> | \fermata
+fermata_long | fermataLongAbove | notations <fermata>square</fermata> | \longfermata
+fermata_very_long | fermataVeryLongAbove | notations <fermata>double-square</fermata> | \verylongfermata
+breath | breathMarkComma | articulations <breath-mark>comma</breath-mark> | \breathe
+caesura | caesura | articulations <caesura>normal</caesura> | \once \override BreathingSign.text = \markup { \musicglyph "scripts.caesura.straight" } \breathe
+down_bow | stringsDownBow | technical <down-bow/> | \downbow
+up_bow | stringsUpBow | technical <up-bow/> | \upbow
+harmonic | stringsHarmonic | technical <harmonic/> | \flageolet
+open_string | stringsHarmonic | technical <open-string/> | \open
+thumb | stringsThumbPosition | technical <thumb-position/> | \thumb
+snap | pluckedSnapPizzicatoAbove | technical <snap-pizzicato/> | \snappizzicato
+stopped | brassMuteClosed | technical <stopped/> | \stopped
+finger | fingering1 | technical <fingering>1</fingering> | -1
+string_number | guitarString1 | technical <string>1</string> | \1
+double_tongue | doubleTongueAbove | technical <double-tongue/> | ^"double tongue"
+triple_tongue | tripleTongueAbove | technical <triple-tongue/> | ^"triple tongue"
+fall | brassFallLipShort | articulations <falloff/> | \bendAfter #-4
+doit | brassDoitShort | articulations <doit/> | \bendAfter #4
+scoop | brassScoop | articulations <scoop/> | ^"scoop"
+plop | brassPlop | articulations <plop/> | ^"plop"
+arpeggio_down | p | notations <arpeggiate direction="down"/> | \arpeggioArrowDown \arpeggio
+arpeggio | p | notations <arpeggiate/> | \arpeggioNormal \arpeggio
+arpeggio_up | p | notations <arpeggiate direction="up"/> | \arpeggioArrowUp \arpeggio
+arpeggio_bracket | p | notations <non-arpeggiate type="bottom"/> <non-arpeggiate type="top"/> | \arpeggioBracket \arpeggio
+head_x | noteheadXBlack | note <notehead>x</notehead> | \once \override NoteHead.style = #'cross
+head_diamond | noteheadDiamondBlack | note <notehead>diamond</notehead> | \once \override NoteHead.style = #'harmonic
+head_slash | noteheadSlashHorizontalEnds | note <notehead>slash</notehead> | \once \override NoteHead.style = #'slash
+head_triangle | noteheadTriangleUpBlack | note <notehead>triangle</notehead> | \once \override NoteHead.style = #'triangle
+head_circle_x | noteheadCircleX | note <notehead>circle-x</notehead> | \once \override NoteHead.style = #'xcircle
+quindicesima_bassa | p quindicesimaBassaMb | direction <octave-shift type="up" size="15"/> <octave-shift type="stop" size="15"/> | \ottava #-2 \ottava #0
+ottava_bassa | ottavaBassaVb p | direction <octave-shift type="up" size="8"/> <octave-shift type="stop" size="8"/> | \ottava #-1 \ottava #0
+ottava | ottavaAlta p | direction <octave-shift type="down" size="8"/> <octave-shift type="stop" size="8"/> | \ottava #1 \ottava #0
+quindicesima | p quindicesimaAlta | direction <octave-shift type="down" size="15"/> <octave-shift type="stop" size="15"/> | \ottava #2 \ottava #0
+pedal | keyboardPedalPed keyboardPedalUp | direction <pedal type="start" line="no" sign="yes"/> <pedal type="stop" line="no" sign="yes"/> | \set Staff.pedalSustainStyle = #'text \sustainOn \sustainOff
+pedal_line | keyboardPedalPed p | direction <pedal type="start" line="yes" sign="yes"/> <pedal type="stop" line="yes" sign="yes"/> | \set Staff.pedalSustainStyle = #'mixed \sustainOn \sustainOff
+pedal_bracket | p | direction <pedal type="start" line="yes" sign="no"/> <pedal type="stop" line="yes" sign="no"/> | \set Staff.pedalSustainStyle = #'bracket \sustainOn \sustainOff
+trill_line | ornamentTrill p | ornaments <trill-mark/><wavy-line type="start"/> <wavy-line type="stop"/> | \startTrillSpan \stopTrillSpan
+glissando | p | notations <glissando type="start" line-type="wavy">gliss.</glissando> <glissando type="stop" line-type="wavy"/> | \once \override Glissando.style = #'zigzag \glissando
+portamento | p | notations <slide type="start" line-type="solid"/> <slide type="stop" line-type="solid"/> | \glissando
+dim | p | direction <wedge type="diminuendo"/> <wedge type="stop"/> | \> \!
+cresc | p | direction <wedge type="crescendo"/> <wedge type="stop"/> | \< \!
+slur | p | notations <slur type="start"/> <slur type="stop"/> | ( )
+pppppp | dynamicPPPPPP | dynamics <pppppp/> | -#(make-dynamic-script "pppppp")
+ppppp | dynamicPPPPP | dynamics <ppppp/> | \ppppp
+pppp | dynamicPPPP | dynamics <pppp/> | \pppp
+ppp | dynamicPPP | dynamics <ppp/> | \ppp
+pp | dynamicPP | dynamics <pp/> | \pp
+p | dynamicPiano | dynamics <p/> | \p
+mp | dynamicMP | dynamics <mp/> | \mp
+mf | dynamicMF | dynamics <mf/> | \mf
+f | dynamicForte | dynamics <f/> | \f
+ff | dynamicFF | dynamics <ff/> | \ff
+fff | dynamicFFF | dynamics <fff/> | \fff
+ffff | dynamicFFFF | dynamics <ffff/> | \ffff
+fffff | dynamicFFFFF | dynamics <fffff/> | \fffff
+ffffff | dynamicFFFFFF | dynamics <ffffff/> | -#(make-dynamic-script "ffffff")
+rf | dynamicRinforzando1 | dynamics <rf/> | -#(make-dynamic-script "rf")
+rfz | dynamicRinforzando2 | dynamics <rfz/> | \rfz
+fz | dynamicForzando | dynamics <fz/> | \fz
+sf | dynamicSforzando1 | dynamics <sf/> | \sf
+sfz | dynamicSforzato | dynamics <sfz/> | \sfz
+sffz | dynamicSforzatoFF | dynamics <sffz/> | -#(make-dynamic-script "sffz")
+fp | dynamicFortePiano | dynamics <fp/> | \fp
+pf | dynamicPF | dynamics <pf/> | -#(make-dynamic-script "pf")
+sfp | dynamicSforzandoPiano | dynamics <sfp/> | \sfp
+sfpp | dynamicSforzandoPianissimo | dynamics <sfpp/> | -#(make-dynamic-script "sfpp")
+sfzp | dynamicSforzatoPiano | dynamics <sfzp/> | -#(make-dynamic-script "sfzp")
+niente | dynamicNiente | dynamics <n/> | _\markup { \italic "niente" }
+pizzicato | "pizz." | words <words>pizz.</words> | ^\markup { \italic "pizz." }
+arco | "arco" | words <words>arco</words> | ^\markup { \italic "arco" }
+with_mute | "con sord." | words <words>con sord.</words> | ^\markup { \italic "con sord." }
+without_mute | "senza sord." | words <words>senza sord.</words> | ^\markup { \italic "senza sord." }
+bowed_tremolo | "trem." | words <words>trem.</words> | ^\markup { \italic "trem." }
+harmonics | "harm." | words <words>harm.</words> | ^\markup { \italic "harm." }
+col_legno | "col legno" | words <words>col legno</words> | ^\markup { \italic "col legno" }
+at_the_bridge | "sul pont." | words <words>sul pont.</words> | ^\markup { \italic "sul pont." }
+on_the_board | "sul tasto" | words <words>sul tasto</words> | ^\markup { \italic "sul tasto" }
+ordinary | "ord." | words <words>ord.</words> | ^\markup { \italic "ord." }
+ring | "l.v." | words <words>l.v.</words> | ^\markup { \italic "l.v." }
+palm_mute | "palm mute" | words <words>palm mute</words> | ^\markup { \italic "palm mute" }
+let_ring | "let ring" | words <words>let ring</words> | ^\markup { \italic "let ring" }
+muted | "mute" | words <words>mute</words> | ^\markup { \italic "mute" }
+not_muted | "open" | words <words>open</words> | ^\markup { \italic "open" }
+joined | "legato" | words <words>legato</words> | ^\markup { \italic "legato" }
+no_vibrato | "non vib." | words <words>non vib.</words> | ^\markup { \italic "non vib." }
+vibrato | "vib." | words <words>vib.</words> | ^\markup { \italic "vib." }
+flute_like | "flaut." | words <words>flaut.</words> | ^\markup { \italic "flaut." }
+separate_bows | "détaché" | words <words>détaché</words> | ^\markup { \italic "détaché" }
+flutter | "flz." | words <words>flz.</words> | ^\markup { \italic "flz." }
+divided | "div." | words <words>div.</words> | ^\markup { \italic "div." }
+in_unison | "unis." | words <words>unis.</words> | ^\markup { \italic "unis." }
+one_string | "una corda" | words <words>una corda</words> | ^\markup { \italic "una corda" }
+three_strings | "tre corde" | words <words>tre corde</words> | ^\markup { \italic "tre corde" }

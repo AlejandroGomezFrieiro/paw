@@ -410,8 +410,9 @@ function Painter:rect(x: number, y: number, w: number, h: number, style: PaintSt
 end
 
 --- Text with its top left corner at `x, y`. `style`: `color`, `size`,
---- `bold`, `align` ("left", "center", "right") within `width`. Text that
---- starts outside the painter is left out; `width` cuts it short.
+--- `bold`, `italic`, `face` ("sans", "serif" or "mono"), `align` ("left",
+--- "center", "right") within `width`. Text that starts outside the painter
+--- is left out; `width` cuts it short.
 function Painter:text(x: number, y: number, text: string, style: PaintStyle)
   style = style or {}
   local x0, y0 = self:origin_x() + x, self:origin_y() + y
@@ -424,9 +425,13 @@ function Painter:text(x: number, y: number, text: string, style: PaintStyle)
   local left, right = x0 - self.x, self.x + self.width - x0
   local room = style.align == "center" and 2 * math.min(left, right) or style.align == "right" and left or right
   room = math.min(style.width or 1e9, room)
-  self.ops[#self.ops + 1] = {
+  local op: types.CanvasOp = {
     "t", x0, y0, tostring(text), style.color or c.text, size, style.bold and 1 or 0, style.align or "left", room
   }
+  if style.italic or (style.face or "sans") ~= "sans" then
+    op[10], op[11] = style.face or "sans", style.italic and 1 or 0
+  end
+  self.ops[#self.ops + 1] = op
 end
 
 --- The picture of pixels `key` (`paw.canvas.image`) stretched over the
@@ -1324,7 +1329,7 @@ end
 
 --- Paint a view at a size. Returns the drawing as a list of operations:
 ---   { "r", x, y, w, h, fill, stroke, stroke width, radius }
----   { "t", x, y, text, colour, size, bold (0 or 1), align, width }
+---   { "t", x, y, text, colour, size, bold (0 or 1), align, width, face, italic (0 or 1) }
 ---   { "p", path commands, stroke, stroke width, fill }
 ---   { "m", x, y, w, h, text, colour, background, attributes }
 ---   { "g", x, y, size, codepoint, colour, font }   a music font's glyph

@@ -55,6 +55,8 @@ local record api
    canvas_export: function(path: string, format: string, pages: {types.CanvasPage}, scale?: number)
    canvas_image: function(bytes: string, w?: integer, h?: integer, format?: string): string, integer, integer
    canvas_pixels: function(key: string): types.PictureBlob
+   canvas_text_missing: function(text: string, face?: string): string
+   canvas_text_width: function(text: string, face?: string, bold?: boolean, italic?: boolean): number, number
    chain_apply: function(owner: types.ChainOwner, text: string, opts?: types.ChainApplyOptions): types.ChainApplied
    chain_branch_add: function(owner: types.ChainOwner, split: integer, opts?: types.ChainBranchOptions): integer
    chain_format: function(text: string): string, {types.ChainDiagnostic}

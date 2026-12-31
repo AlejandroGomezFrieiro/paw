@@ -13,7 +13,7 @@ extensions/notation/fixtures/plain_roll.lua 1 the notes of a test view
 extensions/notation/lua/notation/bench.lua 2 the notes of a measurement
 extensions/notation/lua/notation/init.lua 3 the owner of the written time: `=`, `g=`, `g@`
 extensions/notation/lua/notation/keys.lua 7 pitches and lyrics
-extensions/notation/lua/notation/midi.lua 3 the owner of the written time: the edits on the page
+extensions/notation/lua/notation/midi.lua 4 the owner of the written time: the edits on the page, and the signs of a rest that a note fills
 extensions/pattern/lua/pattern/init.lua 1 the notes that a pattern makes anew
 extensions/utau/lua/utau/batch.lua 1 the overlaps and gaps of sung notes: they play so
 extensions/utau/lua/utau/notes.lua 1 lyrics and what a singer does

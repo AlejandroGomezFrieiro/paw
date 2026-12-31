@@ -160,7 +160,7 @@ test("grammar: il is the slur's notes, al the slur too, and g( slurs over a moti
   view:set(C4, 0)
   keys("g(3w")
   local evs = view:layout().measures[1].staves[1]
-  eq(evs[1].slur_to == evs[3], true, "g(3w: a slur from C over E")
+  eq(evs[1].links[1].to == evs[3], true, "g(3w: a slur from C over E")
   view:set(D4, 1)
   keys("yil")
   eq(#paw.keymap.getreg().notes, 3, "yil: the three notes under it")

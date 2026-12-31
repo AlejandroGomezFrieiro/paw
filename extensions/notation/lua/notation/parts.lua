@@ -23,8 +23,13 @@ local util = paw.util
 local view = require("notation")
 local D = require("notation.doc")
 local L = require("notation.layout")
+local texts = require("notation.texts")
 local midi = require("notation.midi")
+local blank = require("notation.blank")
+local instruments = require("notation.instruments")
 local model = require("notation.model")
+local roster = require("notation.roster")
+local sign_page = require("notation.sign_page")
 local times = require("notation.times")
 
 local floor, abs = math.floor, math.abs
@@ -35,116 +40,13 @@ local P = {}
 -- Instruments ------------------------------------------------------------------------------------
 
 --- The families in score order.
-P.FAMILIES = { "woodwinds", "brass", "percussion", "keyboards", "voices", "strings" }
-
---- The words that name an instrument, by family, in score order within
---- it, with their short names. The longest word found in a name decides
---- ("bass clarinet" before "clarinet", "english horn" before "horn").
-P.WORDS = {
-  woodwinds = {
-    { "piccolo", "Picc." },
-    { "flute", "Fl." },
-    { "alto flute", "A. Fl." },
-    { "oboe", "Ob." },
-    { "english horn", "E. Hn." },
-    { "cor anglais", "C. A." },
-    { "clarinet", "Cl." },
-    { "bass clarinet", "B. Cl." },
-    { "bassoon", "Bsn." },
-    { "contrabassoon", "Cbsn." },
-    { "soprano sax", "S. Sax." },
-    { "alto sax", "A. Sax." },
-    { "tenor sax", "T. Sax." },
-    { "baritone sax", "Bar. Sax." },
-    { "saxophone", "Sax." },
-    { "recorder", "Rec." },
-    { "woodwinds", "Ww." },
-    { "winds", "Wi." },
-  },
-  brass = {
-    { "horn", "Hn." },
-    { "french horn", "Hn." },
-    { "trumpet", "Tpt." },
-    { "cornet", "Cnt." },
-    { "flugelhorn", "Flg." },
-    { "trombone", "Tbn." },
-    { "bass trombone", "B. Tbn." },
-    { "euphonium", "Euph." },
-    { "tuba", "Tba." },
-    { "brass", "Br." },
-  },
-  percussion = {
-    { "timpani", "Timp." },
-    { "percussion", "Perc." },
-    { "drums", "Dr." },
-    { "drum", "Dr." },
-    { "snare", "S. D." },
-    { "cymbal", "Cym." },
-    { "triangle", "Tri." },
-    { "glockenspiel", "Glock." },
-    { "xylophone", "Xyl." },
-    { "vibraphone", "Vib." },
-    { "marimba", "Mar." },
-    { "tubular bells", "T. B." },
-  },
-  keyboards = {
-    { "harp", "Hp." },
-    { "guitar", "Gtr." },
-    { "bass guitar", "B. Gtr." },
-    { "celesta", "Cel." },
-    { "piano", "Pno." },
-    { "harpsichord", "Hpd." },
-    { "organ", "Org." },
-    { "keyboard", "Kbd." },
-    { "synth", "Syn." },
-  },
-  voices = {
-    { "soprano", "S." },
-    { "mezzo", "Mez." },
-    { "alto", "A." },
-    { "tenor", "T." },
-    { "baritone", "Bar." },
-    { "voice", "V." },
-    { "vocals", "Voc." },
-    { "choir", "Ch." },
-    { "chorus", "Ch." },
-  },
-  strings = {
-    { "violin", "Vln." },
-    { "viola", "Vla." },
-    { "violoncello", "Vc." },
-    { "cello", "Vc." },
-    { "double bass", "Cb." },
-    { "contrabass", "Cb." },
-    { "bass", "Cb." },
-    { "strings", "Str." },
-  },
-}
-
---- The family, the place in it and the short name of a name, or nil.
-function P.family(name)
-  local low = tostring(name or ""):lower()
-  local best
-  for fi, family in ipairs(P.FAMILIES) do
-    for rank, w in ipairs(P.WORDS[family]) do
-      local at = low:find(w[1], 1, true)
-      if at and (not best or #w[1] > #best.word) then best = { family = fi, rank = rank, word = w[1], short = w[2] } end
-    end
-  end
-  return best
+P.FAMILIES = {}
+for i, family in ipairs(instruments.families) do
+  P.FAMILIES[i] = family.name
 end
 
---- A short name for an instrument: its family word's abbreviation with
---- the player's number, else the name's first letters.
-function P.short(name)
-  name = tostring(name or "")
-  local found = P.family(name)
-  local number = name:match("%s+(%d+)%s*$") or name:match("%s+([IV]+)%s*$")
-  if found then return found.short .. (number and (" " .. number) or "") end
-  local word = name:match("^%s*(%S+)") or ""
-  if #word <= 4 then return name end
-  return word:sub(1, 3) .. "." .. (number and (" " .. number) or "")
-end
+--- A short name for an instrument, "Fl. 1".
+P.short = instruments.short
 
 --- What a part keeps for its printed part: `meta.notation.part`.
 function P.own(part_id)
@@ -199,7 +101,7 @@ end
 --- B flat, sounding that far below C: written a major second up), `Eb up`
 --- (sounding above: an E flat clarinet, written a minor third down),
 --- `octave` after either for an octave more (`Bb octave`, a tenor sax;
---- `C up octave`, a piccolo), `off`. Nil for none.
+--- `C up octave`, a piccolo; `C up 2 octaves`, a glockenspiel), `off`. Nil for none.
 function P.interval(spec)
   local letter, alter, acc, rest = key_of(spec or "")
   if not letter then return nil end
@@ -214,7 +116,8 @@ function P.interval(spec)
     steps, semis = (7 - l) % 7, (12 - pc) % 12
   end
   if rest:find("octave", 1, true) then
-    steps, semis = steps + (up and -7 or 7), semis + (up and -12 or 12)
+    local octaves = (up and -1 or 1) * (tonumber(rest:match("(%d+) octaves")) or 1)
+    steps, semis = steps + 7 * octaves, semis + 12 * octaves
   end
   if steps == 0 and semis == 0 then return nil end
   return {
@@ -230,7 +133,7 @@ end
 function P.spec(steps, semis)
   for letter in pairs(LETTER) do
     for _, acc in ipairs({ "", "b", "#" }) do
-      for _, rest in ipairs({ "", " up", " octave", " up octave" }) do
+      for _, rest in ipairs({ "", " up", " octave", " 2 octaves", " up octave", " up 2 octaves" }) do
         local iv = P.interval(letter .. acc .. rest)
         if iv and iv.steps == steps and iv.semis == semis then return iv.name end
       end
@@ -239,18 +142,8 @@ function P.spec(steps, semis)
 end
 
 --- The interval a printed part is written at: its `meta.notation.transpose`,
---- else "in Bb" (or A, F, Eb...) in its name.
-function P.transposition(part_id)
-  local _, meta = P.own(part_id)
-  if meta.transpose == "off" then return nil end
-  if meta.transpose then return P.interval(meta.transpose) end
-  local ok, t = pcall(api.part_get, part_id)
-  local after = ok and tostring(t.name):match("%f[%a]in%s+([A-G].*)$")
-  if not after then return nil end
-  local letter, _, acc, rest = key_of(after)
-  if rest:match("^%w") then return nil end
-  return P.interval(letter .. acc)
-end
+--- else that of its instrument, in the key that its name gives.
+function P.transposition(part_id) return P.interval(roster.written(part_id)) end
 
 --- The steps, semitones and fifths a part is written at from a key of
 --- `fifths`: the interval's, or the enharmonic interval where the key would
@@ -301,10 +194,39 @@ local function has_signs(c)
   return next(own.marks or {}) ~= nil or next(own.bars or {}) ~= nil or next(own.slurs or {}) ~= nil
 end
 
---- Every instrument of the score in its order: each part with a MIDI
---- clip with notes, `{ id, part, clips, clip, name, short, family, rank,
---- order, transpose, group }`, `clips` its MIDI clips with notes or signs in
---- the order they start, `clip` the first with notes. `opts.parts` (ids) keeps those
+--- The clips that the staff of a part shows, in the order they start, and
+--- the first with notes: its MIDI clips with notes or signs. A part whose
+--- instrument is known shows its staff before it has music: its clips with
+--- no notes, else a blank one (`notation.blank`). Nil when the part has no
+--- staff. `opts.from` and `opts.to` as in `P.instruments`.
+local function clips_of(seat, opts)
+  if seat.own.hidden then return nil end
+  local clips, clip, empty, sound = {}, nil, {}, false
+  for _, c in ipairs(paw.part(seat.id):clips()) do
+    local g = c:get()
+    local inside = not opts.from or (g.start < opts.to and g.start + g.length > opts.from)
+    if g.kind ~= "midi" then
+      sound = true
+    elseif inside then
+      table.insert((g.note_count > 0 or has_signs(g)) and clips or empty, c)
+    end
+  end
+  local function by_start(a, b) return a:get().start < b:get().start end
+  table.sort(clips, by_start)
+  for _, c in ipairs(clips) do
+    clip = clip or c:get().note_count > 0 and c or nil
+  end
+  if clip then return clips, clip end
+  if not (seat.said or seat.own.clef or seat.sure and not sound) then return nil end
+  if #clips == 0 then clips = #empty > 0 and empty or { blank.open(blank.of(seat.id)) } end
+  table.sort(clips, by_start)
+  return clips, clips[1]
+end
+
+--- Every instrument of the score in its order (`notation.roster`): each part
+--- that has a staff, `{ id, part, clips, clip, name, short, family,
+--- transpose, group, with }`, `clips` and `clip` as `clips_of` gives them,
+--- and `with` the part that shares its staff. `opts.parts` (ids) keeps those
 --- parts alone; `opts.from`, `opts.to` (beats of the song) take each
 --- part's clips that reach into that stretch.
 function P.instruments(opts)
@@ -317,47 +239,29 @@ function P.instruments(opts)
     end
   end
   local out = {}
-  for order, part in ipairs(paw.parts()) do
-    local clips, clip = {}, nil
-    if not wanted or wanted[part.id] then
-      for _, c in ipairs(part:clips()) do
-        local g = c:get()
-        local inside = not opts.from or (g.start < opts.to and g.start + g.length > opts.from)
-        if g.kind == "midi" and (g.note_count > 0 or has_signs(g)) and inside then clips[#clips + 1] = c end
-      end
-      table.sort(clips, function(a, b) return a:get().start < b:get().start end)
-      for _, c in ipairs(clips) do
-        clip = clip or c:get().note_count > 0 and c or nil
-      end
+  local seats, with = roster.score()
+  for _, seat in ipairs(seats) do
+    local shown = (not wanted or wanted[seat.id]) and not (paw.groups and paw.groups.is_group(seat.id))
+    local clips, clip
+    if shown then
+      clips, clip = clips_of(seat, opts)
     end
     if clip then
-      local t = part:get()
-      local own = P.own(t.id)
-      local group = paw.groups and paw.groups.of(t.id)
-      local found = P.family(t.name)
-      -- A part in a group named for a family ("Strings", "Flutes") is of that family.
-      local by_group = group and P.family(api.part_get(group, "name"))
-      local family = (by_group and by_group.family) or (found and found.family) or #P.FAMILIES + 1
+      local own = P.own(seat.id)
       out[#out + 1] = {
-        id = t.id,
-        part = part,
+        id = seat.id,
+        part = paw.part(seat.id),
         clip = clip,
         clips = clips,
-        name = own.name or t.name,
-        short = own.short or P.short(t.name),
-        family = family,
-        rank = found and found.family == family and found.rank or 0,
-        order = order,
-        transpose = P.transposition(t.id),
-        group = group,
+        name = own.name or seat.name,
+        short = own.short or seat.short,
+        family = seat.family,
+        transpose = P.transposition(seat.id),
+        group = seat.group,
+        with = with[seat.id],
       }
     end
   end
-  table.sort(out, function(a, b)
-    if a.family ~= b.family then return a.family < b.family end
-    if a.rank ~= b.rank then return a.rank < b.rank end
-    return a.order < b.order
-  end)
   return out
 end
 
@@ -658,6 +562,61 @@ local function scores(list, written, for_file)
 end
 P.scores = scores
 
+--- The clef of a part at concert pitch, on a staff whose first clef is
+--- `first`: a low part that sounds an octave below its notes has the 8 of
+--- that octave under the clef, after a change of clef too.
+function P.concert_clef(transpose, clef, first)
+  local octave = transpose and transpose.steps == 7 and transpose.semis == 12
+  local eighth = octave and (first or clef) == "bass" and (clef == "bass" or clef == "treble")
+  return eighth and clef .. "8" or clef
+end
+
+local function at_concert(p, transpose)
+  local first = {}
+  for i, staff in ipairs(p.score.staves) do
+    first[staff.id] = staff.clef
+    p.score.staves[i] = util.merge(staff, { clef = P.concert_clef(transpose, staff.clef) })
+  end
+  for _, m in ipairs(p.score.measures) do
+    local clefs = m.clef and {}
+    for id, clef in pairs(m.clef or {}) do
+      clefs[id] = P.concert_clef(transpose, clef, first[id])
+    end
+    m.clef = clefs
+  end
+end
+
+--- Every part of the score in its order, as the writers of files take them:
+--- made of all its clips, with its names and the bracket of its family.
+--- With `written`, each is as it is played, with what takes it to concert
+--- pitch.
+function P.file_parts(written)
+  local list = P.instruments()
+  if #list == 0 then error("no part has MIDI", 0) end
+  local parts, number = scores(list, false, true), 0
+  for i, p in ipairs(parts) do
+    local e = list[i]
+    p.name, p.short = e.name, e.short
+    if written and e.transpose then
+      p.transpose = e.transpose
+      p.fifths = (p.fifths or 0) + P.transpose_score(p.score, e.transpose, p.fifths)
+    else
+      at_concert(p, e.transpose)
+    end
+    local family = instruments.families[e.family]
+    local first = not (list[i - 1] and list[i - 1].family == e.family)
+    local last = not (list[i + 1] and list[i + 1].family == e.family)
+    if family and family.bracket and not (first and last) then
+      if first then
+        number = number + 1
+        p.group = { name = family.name:gsub("^%l", string.upper), number = number, through = family.through }
+      end
+      if last then p.group_end = number end
+    end
+  end
+  return parts
+end
+
 --- A part's score laid out over the whole timeline, its marks on it. Each
 --- written note knows the note that plays it by its place among its
 --- clip's notes (`index`), as the view's own layout does, so that a staff
@@ -747,7 +706,7 @@ local function resting(m)
   end
   for _, evs in ipairs(m.staves) do
     for _, ev in ipairs(evs) do
-      if ev.kind ~= "rest" then return false end
+      if ev.kind ~= "rest" or ev.art then return false end
     end
   end
   return true
@@ -950,14 +909,34 @@ function P.part_layout(part_id, opts)
   -- "Clarinet in B♭" over the part, unless its name says so already.
   local key = entry.transpose and entry.transpose.name:match("^%S+"):gsub("^(%u)b$", "%1♭"):gsub("^(%u)#$", "%1♯")
   layout.part_name = entry.name .. ((key and not entry.name:find(" in ", 1, true)) and (" in " .. key) or "")
-  layout.start_beat = first
+  layout.start_beat, layout.look_of = first, part_id
   return layout
 end
 
---- Two instruments of one name, one staff each on the same clef ("Flute 1"
---- and "Flute 2"), share a staff in a condensed score.
-local function base_name(e) return (e.name:gsub("%s+%d+%s*$", ""):gsub("%s+[IV]+%s*$", "")) end
-local function pairs_with(a, b) return a.family == b.family and base_name(a) == base_name(b) and base_name(a) ~= a.name end
+--- The families whose players share a staff in a condensed score. Strings
+--- and voices of one name play in sections, each on a staff.
+local CONDENSED = { woodwinds = true, brass = true }
+
+--- Two players of one name ("Flute 1" and "Flute 2") share a staff in a
+--- condensed score, and two that the project puts together (`with`) always do.
+local function same_instrument(a, b)
+  local base, number = instruments.without_player(a.name)
+  return number and a.family == b.family and base == instruments.without_player(b.name)
+end
+local function pairs_with(a, b, condensed)
+  if a.with or b.with then return a.with == b.id end
+  return condensed and CONDENSED[P.FAMILIES[a.family]] and same_instrument(a, b)
+end
+
+--- The full and the short name of a staff of two players: "Flute 1.2".
+local function pair_names(a, b)
+  if not same_instrument(a, b) then return a.name .. " / " .. b.name, a.short .. " / " .. b.short end
+  local before, first, after = instruments.player(a.name)
+  local _, second = instruments.player(b.name)
+  local players = first .. (second and "." .. second or "")
+  local full = (before .. " " .. players .. " " .. after):match("^%s*(.-)%s*$")
+  return full, P.short((instruments.without_player(a.name))) .. " " .. players
+end
 
 --- Whether the scores of two players are one staff each on the same clef in
 --- every bar. In a bar where one of them has no clip, only the other reads:
@@ -986,7 +965,7 @@ local function one_staff(a, b)
   return true
 end
 
---- Whether two staves' events in a bar are the same: rhythm and pitches.
+--- Whether two staves' events in a bar are the same: rhythm, pitches and signs.
 local function same(ea, eb)
   if #ea ~= #eb then return false end
   for i, a in ipairs(ea) do
@@ -1000,8 +979,9 @@ local function same(ea, eb)
       return false
     end
     for k, n in ipairs(a.notes or {}) do
-      if n.pitch ~= b.notes[k].pitch then return false end
+      if n.pitch ~= b.notes[k].pitch or n.pos ~= b.notes[k].pos then return false end
     end
+    if a.arpeggio ~= b.arpeggio or sign_page.signature(a) ~= sign_page.signature(b) then return false end
   end
   return true
 end
@@ -1023,6 +1003,7 @@ local function voices(ea, eb)
       out[#out + 1] = setmetatable({
         voice = k,
         player = k,
+        under = k == 2,
         stem = ev.stem and dir or nil,
         beam = ev.beam and (k .. ":" .. tostring(ev.beam)) or nil,
         shift = ev.kind == "rest" and 2 * dir or nil,
@@ -1056,6 +1037,64 @@ function P.split_bars(part_id)
   return set
 end
 
+--- What two marks have in common that one of them stands for both.
+local function mark_key(mk)
+  local shown = mk.shown or {}
+  return table.concat({ mk.kind, mk.at, mk.to or "", tostring(mk.value), shown.value or "", shown.second or "" }, ":")
+end
+
+local LOUD = { dyn = true, cresc = true, dim = true }
+
+--- Whether two players read the marks of a bar as one: the same lines and
+--- techniques, and no loudness of one against that of the other.
+local function agree(ma, mb)
+  local function own(a, b)
+    local known, loud, other = {}, false, false
+    for _, mk in ipairs(b.marks or {}) do
+      known[mark_key(mk)] = true
+    end
+    for _, mk in ipairs(a.marks or {}) do
+      local alone = not known[mark_key(mk)]
+      loud = loud or alone and LOUD[mk.kind] ~= nil
+      other = other or alone and (mk.kind == "line" or mk.kind == "technique")
+    end
+    return loud, other
+  end
+  local loud_a, other_a = own(ma, mb)
+  local loud_b, other_b = own(mb, ma)
+  return not (other_a or other_b or loud_a and loud_b)
+end
+
+--- The marks of a bar of two players on one staff, each that both have one
+--- time. Where they play apart, a mark of one says whose it is (`player`), a
+--- line and a technique of the second go under the staff (`below`), and where
+--- both have a loudness of their own, that of the first goes over it (`over`).
+local function shared_marks(ma, mb, apart)
+  local seen, second, marks = {}, {}, {}
+  for _, mk in ipairs(ma.marks or {}) do
+    seen[mark_key(mk)] = false
+  end
+  local loud = false
+  for _, mk in ipairs(mb.marks or {}) do
+    if seen[mark_key(mk)] == nil then
+      second[#second + 1] = mk
+      loud = loud or LOUD[mk.kind]
+    else
+      seen[mark_key(mk)] = true
+    end
+  end
+  for _, mk in ipairs(ma.marks or {}) do
+    local own = apart and not seen[mark_key(mk)]
+    local over = loud and LOUD[mk.kind] ~= nil
+    marks[#marks + 1] = own and setmetatable({ player = 1, over = over }, { __index = mk }) or mk
+  end
+  for _, mk in ipairs(second) do
+    local below = mk.kind == "line" or mk.kind == "technique"
+    marks[#marks + 1] = apart and setmetatable({ player = 2, below = below }, { __index = mk }) or mk
+  end
+  return marks
+end
+
 --- Two players condensed onto one staff, bar by bar: the same music once
 --- (`a2`), one player's alone (`1.` or `2.`), or both as two voices; the
 --- label written where it changes. The bars numbered in `split` are two
@@ -1076,19 +1115,12 @@ function P.condense(la, lb, split)
       evs, now = ea, "1."
     elseif ra then
       evs, now = seconds(eb), "2."
-    elseif same(ea, eb) and not split[ma.number] then
+    elseif same(ea, eb) and agree(ma, mb) and not split[ma.number] then
       evs, now = ea, "a2"
     else
       evs, now = voices(ea, eb), "div."
     end
-    local marks, seen = {}, {}
-    for _, mk in ipairs(ma.marks or {}) do
-      marks[#marks + 1] = mk
-      seen[mk.kind .. ":" .. mk.at .. ":" .. tostring(mk.value)] = true
-    end
-    for _, mk in ipairs(mb.marks or {}) do
-      if not seen[mk.kind .. ":" .. mk.at .. ":" .. tostring(mk.value)] then marks[#marks + 1] = mk end
-    end
+    local marks = shared_marks(ma, mb, now == "div.")
     if now and now ~= state and now ~= "div." then
       marks[#marks + 1] = { at = ma.start, kind = "text", value = now, staff = 1 }
     end
@@ -1111,9 +1143,19 @@ local function put_staff(measure, at, m, k, clef)
   end
 end
 
+--- Whether two parts can share a staff: one staff each, with the same clef in
+--- every bar.
+function P.fits(a, b)
+  local list = P.instruments({ parts = { a, b } })
+  if #list < 2 then return false end
+  local parts = scores(list, false)
+  return one_staff(parts[1], parts[2])
+end
+
 --- The full score at concert pitch: every instrument's staves in order,
---- named, bracketed by family. `opts.condensed` puts two players of an
---- instrument on one staff; `opts.parts`, `opts.from` and `opts.to` say
+--- named, bracketed by family. `opts.condensed` puts two players of a
+--- woodwind or a brass instrument on one staff, and two that the project
+--- puts together always share one; `opts.parts`, `opts.from` and `opts.to` say
 --- which instruments, as for `P.instruments`. `units` lists what stands
 --- on the page, in order: `{ first, last, parts, clips, players, family,
 --- group, name, condensed }`, its staves and the parts and clips they show
@@ -1128,9 +1170,11 @@ function P.score_layout(opts)
   local number = first_number(first)
   local layouts, paired, after = {}, {}, 0
   for i, p in ipairs(parts) do
-    local b = opts.condensed and i > after and parts[i + 1]
-    if b and pairs_with(list[i], list[i + 1]) and one_staff(p, b) then
+    local b = i > after and parts[i + 1]
+    if b and pairs_with(list[i], list[i + 1], opts.condensed) and one_staff(p, b) then
       paired[i], after = true, i + 1
+    elseif i > after then
+      at_concert(p, list[i].transpose)
     end
   end
   for i, p in ipairs(parts) do
@@ -1143,15 +1187,14 @@ function P.score_layout(opts)
   while i <= #list do
     local a, b = list[i], list[i + 1]
     if paired[i] then
-      local base = base_name(a)
-      local na, nb = a.name:match("(%S+)%s*$"), b.name:match("(%S+)%s*$")
+      local full, short = pair_names(a, b)
       units[#units + 1] = {
         layout = P.condense(layouts[i], layouts[i + 1], P.split_bars(a.id)),
         entry = a,
         entries = { a, b },
         parts = { a.id, b.id },
-        full = base .. " " .. na .. "." .. nb,
-        short = (P.short(base):gsub("%s+%S+$", "")) .. " " .. na .. "." .. nb,
+        full = full,
+        short = short,
       }
       i = i + 2
     else
@@ -1230,17 +1273,23 @@ function P.score_layout(opts)
       condensed = condensed,
     }
     if count == 2 then out.braces[#out.braces + 1] = { base + 1, base + 2 } end
-    -- A family's barlines run through it, and a bracket goes over two or
-    -- more of its instruments.
+    -- A bracket goes over two or more instruments of a family, and the
+    -- barlines run through a family that has them so (`instruments.families`).
     local family = u.entry.family
+    local signs = instruments.families[family] or { through = true }
     if run and run.family == family then
-      run.span[2] = base + count
-      if not run.bracket and family <= #P.FAMILIES then
-        run.bracket = true
-        out.brackets[#out.brackets + 1] = run.span
+      run.last[2] = base + count
+      if signs.bracket then
+        if run.count == 1 then out.brackets[#out.brackets + 1] = run.last end
+        run.count = run.count + 1
       end
     else
-      run = { family = family, span = { base + 1, base + count } }
+      run = { family = family, last = { base + 1, base + count }, count = 1 }
+    end
+    if signs.through and run.span then
+      run.span[2] = base + count
+    else
+      run.span = { base + 1, base + count }
       out.spans[#out.spans + 1] = run.span
     end
   end
@@ -1264,6 +1313,26 @@ local function serial(v)
   return "{" .. table.concat(out, ",") .. "}"
 end
 
+--- What `meta` holds besides the look of the pages, which no layout reads:
+--- the style, and the texts of the first page.
+local function without_look(meta)
+  local out = util.merge(meta or {}, {})
+  for _, field in ipairs(texts.fields) do
+    out[field.name] = nil
+  end
+  if out.notation then
+    local mine = util.merge(out.notation, {})
+    mine.style = nil
+    if mine.part then
+      local part = util.merge(mine.part, {})
+      part.style = nil
+      mine.part = next(part) and part or nil
+    end
+    out.notation = next(mine) and mine or nil
+  end
+  return out
+end
+
 --- What the view shows instead of its clip: `view.parts` is `{ kind =
 --- "score" | "part", part, condensed }`. Made again when a clip, a part
 --- or the song changes, with the one before it, which a preview taken back
@@ -1280,6 +1349,7 @@ function P.view_layout(v)
     tostring(shown.part),
     tostring(shown.condensed),
     tostring(paw.opt.notation_grid),
+    tostring(paw.opt.score_bars),
     table.concat(parts or {}, ","),
     tostring(shown.from),
     tostring(shown.to),
@@ -1291,14 +1361,14 @@ function P.view_layout(v)
   local finish = 0
   for _, t in ipairs(paw.parts()) do
     local tt = t:get()
-    stamp[#stamp + 1] = tt.id .. "/" .. tostring(tt.name) .. "/" .. serial(tt.meta)
+    stamp[#stamp + 1] = tt.id .. "/" .. tostring(tt.name) .. "/" .. serial(without_look(tt.meta))
     for _, c in ipairs(t:clips()) do
       local g = c:get()
       finish = math.max(finish, g.start + g.length)
       stamp[#stamp + 1] = table.concat({ g.id, tostring(g.stamp), g.start, g.length, serial(times.kept(g)) }, "/")
     end
   end
-  stamp[#stamp + 1] = serial(p.meta) .. tostring(p.tempo) .. tostring((view.key()))
+  stamp[#stamp + 1] = serial(without_look(p.meta)) .. tostring(p.tempo) .. tostring((view.key()))
   stamp[#stamp + 1] = serial(view.bars(0, finish))
   stamp = table.concat(stamp, ":")
   local last, before = v.score_cache, v.score_cache and v.score_cache.before
@@ -1326,6 +1396,15 @@ function P.view_layout(v)
   if last then last.before = nil end
   v.score_cache = { stamp = stamp, layout = layout, quick = quick, before = last }
   return layout
+end
+
+local staff_list = require("notation.staff_list")
+staff_list.has_staff = function(seat)
+  return seat.own.hidden or not (paw.groups and paw.groups.is_group(seat.id)) and clips_of(seat, {}) ~= nil
+end
+staff_list.open = function(part)
+  local own = P.instruments({ parts = { part } })[1]
+  if own then view:edit(own.clip) end
 end
 
 view.parts_of = P

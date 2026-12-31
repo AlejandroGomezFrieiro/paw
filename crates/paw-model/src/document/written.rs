@@ -366,7 +366,7 @@ mod tests {
 
     #[test]
     fn a_note_stands_on_the_swung_line_of_its_written_line() {
-        let swung = |beat: f64| if beat.rem_euclid(1.0) == 0.5 { beat + 0.17 } else { beat };
+        let swung = |beat: f64| if (beat.rem_euclid(1.0) - 0.5).abs() < 1e-9 { beat + 0.17 } else { beat };
         let own = json!({ "at": 0.5, "from": 0.67, "len": 0.5 });
         let rows = [("on the swung line", 0.67, 0.67), ("early", 0.6, 0.67), ("on the page", 0.5, 0.67), ("far", 0.8, 0.8)];
         for (what, start, want) in rows {

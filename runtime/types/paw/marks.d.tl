@@ -12,6 +12,7 @@ local record Mark
   note: string
   kind: string
   seconds: number
+  pair: integer
   meta: types.Meta
   nest: integer
 end
@@ -33,10 +34,12 @@ local record ListOptions
   all: boolean
   kind: string
   nest: integer
+  owned: boolean
 end
 local record Kind
   sign: string
   desc: string
+  owner: string
 end
 local record M
   type Mark = Mark
@@ -47,6 +50,8 @@ local record M
   kinds: registry.Registry<Kind>
   jump: function(which: string | integer, exact?: boolean, nest?: integer): boolean, string
   timeline: function(): integer
+  other_ends: function(marks: {types.Mark}): {integer: types.Mark}
+  inside: function(marks: {types.Mark}, from: number, to: number): {integer: boolean}
   list: function(opts?: ListOptions): {Mark}
   is_letter: function(text: string): boolean
   get: function(which: string | integer, nest?: integer): Mark
@@ -60,9 +65,11 @@ local record M
   set: function(beat: number, fields?: Fields, nest?: integer): Mark
   add: function(beat: number, fields?: Fields, nest?: integer): Mark
   add_all: function(marks: {Placed}, nest?: integer): integer
+  add_span: function(from: number, to: number, fields?: Fields, last?: Fields, nest?: integer): Mark, Mark
   update: function(id: integer, fields: Fields, nest?: integer): Mark
   hold: function(id: integer, on: boolean, nest?: integer): Mark
   move: function(id: integer, beat: number, nest?: integer): Mark
+  shift: function(from: number, to: number, by: number, nest?: integer): integer
   remove: function(id: integer, nest?: integer): boolean
   delete: function(spec: string, all?: boolean): {string}, string, {string}
 end

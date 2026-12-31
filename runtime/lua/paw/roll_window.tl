@@ -371,6 +371,7 @@ function M.grid(win?: Window): timegrid.Grid
   return k.grid
 end
 
+--- The columns for each beat in the window of the note editor that acts.
 timegrid.note_zoom = function(): number return M.zoom() end
 
 --- The step of the note grid of `win` in beats (the window that acts when

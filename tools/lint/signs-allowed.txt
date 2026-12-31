@@ -1,0 +1,7 @@
+# The files of the notation extension that hold the name of a sign for another
+# reason, each with its reason (tools/lint/signs.lua). The list only gets
+# shorter: `<file> <count> <reason>`.
+extensions/notation/lua/notation/keys.lua 1 the hint of one key at the foot of the view, which has room for one sign
+extensions/notation/lua/notation/musicxml.lua 1 the name of an element that holds a tremolo between two notes, which is a rhythm
+extensions/notation/lua/notation/score.lua 1 a setting of how a take is written down, not a sign
+extensions/notation/manifest.lua 12 the dynamics that hold, which the core reads before the extension is loaded; a test holds them equal to the table

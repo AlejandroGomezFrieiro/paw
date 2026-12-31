@@ -306,14 +306,8 @@ test("a tuplet goes with its notes through a cut, an edit of the right clip and 
 end)
 
 test("the manifest names each dynamic that holds until the next one", function()
-  local midi = require("notation.midi")
-  local holding = {}
-  for name in pairs(midi.DYNAMICS) do
-    holding[#holding + 1] = name
-  end
-  for name, moment in pairs(midi.MOMENTS) do
-    if moment.after then holding[#holding + 1] = name end
-  end
+  local _, signs = T.extension("notation", "notation.signs")
+  local holding = signs.holding()
   table.sort(holding)
   local named = paw.util.copy(paw.meta.keys:get("notation").times.marks.holds.items.value)
   table.sort(named)

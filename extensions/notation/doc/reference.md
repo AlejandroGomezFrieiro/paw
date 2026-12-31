@@ -27,6 +27,7 @@ every view, and the extension adds the score workspace to the domain
 | --- | --- | --- |
 | `<Space>nn` | `notation` | the clip under the cursor as notation |
 | `<Space>ns` | `score` | every part with MIDI as a score, a staff each |
+| `<Space>nl` | `score.staves` | the staves of the score as a list of names, to make or change the score |
 | `<Space>nc` | `score.check` | the pages of the score as they will be exported |
 | `<Space>ne` | `notation.export` | the clip as MusicXML, in a file with its name |
 | `<Space>nE` | `notation.export pdf` | the clip as an engraved PDF, in a file with its name |
@@ -54,8 +55,8 @@ only the bars that changed.
 
 | Kept | Where | What |
 | --- | --- | --- |
-| on each note | `note.meta.notation` | its spelling (`letter`, `alter`, and the `pitch` it was spelled for: a note given another pitch in the roll gets its spelling from the key again), `voice`, `staff` of a grand staff, `grace` (`acciaccatura`, `appoggiatura`), `strum`, `chord`, `beam`, the articulations of its chord (`art`), `orn`ament and `stem`, `lyrics` of verses after the first (the first is the note's `lyric` field, which the `utau` extension sings too), `at`: where notation wrote it, in beats of the clip (see [How written notes keep their place](#how-written-notes-keep-their-place)), `len`: how long it is written, `sounding`: how long notation made it, when that is not the same (a staccato), `from`, `by` and `held`: the start that plays at the written place, how far a command moved the note on the page since then, and the length that plays, and `loud`, `push` and `phrase`: the velocity that the marks gave it, how much of that is theirs, and whether the dynamic is in it or the accent alone |
-| with the clip | `clip.meta.notation`, in beats of the clip | `version`, how all this is laid out (1; a clip without one keeps it as before versions were written); the transcription's `settings`; `tuplets` written (or a stretch said to be plain), each with `from` and `len`, its place and length when its notes were written; `marks` (dynamics, hairpins, slurs, text, tempo marks, chord symbols, playing techniques), where a dynamic and a hairpin keep `around`, the loudness of the phrase that they move; `bars` (barlines, repeats, endings, rehearsal marks, key and clef changes, the beats' grouping); `layout` (system breaks, bars to a system); `staves`, the clefs it was written on where its notes would now choose others |
+| on each note | `note.meta.notation` | its spelling (`letter`, `alter`, and the `pitch` it was spelled for: a note given another pitch in the roll gets its spelling from the key again), `voice`, `staff` of a grand staff, `grace` (`acciaccatura`, `appoggiatura`), `strum`, `chord`, `beam`, the [signs](#signs) of its chord (`art`), `stem`, `lyrics` of verses after the first (the first is the note's `lyric` field, which the `utau` extension sings too), `at`: where notation wrote it, in beats of the clip (see [How written notes keep their place](#how-written-notes-keep-their-place)), `len`: how long it is written, `sounding`: how long notation made it, when that is not the same (a staccato), `from`, `by` and `held`: the start that plays at the written place, how far a command moved the note on the page since then, and the length that plays, and `loud`, `push` and `phrase`: the velocity that the marks gave it, how much of that is theirs, and whether the dynamic is in it or the accent alone |
+| with the clip | `clip.meta.notation`, in beats of the clip | `version`, how all this is laid out (1; a clip without one keeps it as before versions were written); the transcription's `settings`; `tuplets` written (or a stretch said to be plain), each with `from` and `len`, its place and length when its notes were written; `marks` (dynamics, hairpins, slurs, the lines of a staff, text, tempo marks, chord symbols, playing techniques), where a dynamic and a hairpin keep `around`, the loudness of the phrase that they move; `bars` (barlines, repeats, endings, rehearsal marks, key and clef changes, the beats' grouping); `layout` (system breaks, bars to a system); `staves`, the clefs it was written on where its notes would now choose others |
 | with the part | `part.meta.notation` | its clef, its tablature |
 | with the song | the tempo map, the signatures | what tempo marks and time signatures say |
 
@@ -78,10 +79,11 @@ that notation keeps:
 | a pitch, a respelling, a step of the key | the note's pitch; its spelling kept on it |
 | a chord moved, lengthened, dotted | its notes moved or made longer by the written amount, whatever their played lengths |
 | a note or chord deleted, a bar taken out | the notes gone; the notes after a bar taken out moved earlier |
-| a voice, a staff, a beam, an arpeggio sign, an ornament, a lyric | nothing in the MIDI: kept on the notes |
+| a voice, a staff, a beam, an arpeggio sign, an ornament, a bowing, a finger, a head of another shape, a lyric | nothing in the MIDI: kept on the notes |
 | a dynamic, a hairpin | the velocities of the notes it reaches (to the next dynamic), which move together and keep their differences (see [Loudness](#loudness)), a hairpin ramps them (to its end, or to a dynamic written inside it, where it is drawn to end), `sfz` `fp` and other marks of that kind at their place |
 | an accent, a marcato | 20, 30 louder |
-| a staccato, staccatissimo, tenuto, fermata | half, a quarter of its written length, all of it |
+| a staccato, a portato, a spiccato, a staccatissimo | the note is a half, three quarters, about a third or a quarter of its written length |
+| a tenuto, a fermata | all of its written length |
 | a tempo mark, a time signature | the song's tempo map ([Tempo marks](#tempo-marks)), its signature from that bar |
 
 A mark writes the MIDI when you write the mark, and after that the MIDI is
@@ -92,16 +94,17 @@ When you remove a dynamic, a hairpin or an accent, paw takes off what the
 mark added to each velocity, so a phrase has the velocities that you played
 again (see [Loudness](#loudness)). When you remove a
 staccato or a tenuto, a note that is still as long as the mark made it gets
-its length back. A slur, text, a repeat sign or a playing technique writes
-nothing.
+its length back. A slur, an octave line, a pedal, text, a repeat sign or a
+playing technique writes nothing.
 
 ### Loudness
 
 <!-- tags: notation-loudness -->
 
 A dynamic says how loud a phrase is, and the notes of the phrase keep their
-differences. The levels are `pppp` 16, `ppp` 25, `pp` 38, `p` 52, `mp` 66,
-`mf` 80, `f` 96, `ff` 112, `fff` 124 and `ffff` 127.
+differences. The levels are `pppppp` 6, `ppppp` 10, `pppp` 16, `ppp` 25,
+`pp` 38, `p` 52, `mp` 66, `mf` 80, `f` 96, `ff` 112, `fff` 124, and 127 from
+`ffff` to `ffffff`.
 
 - The middle note of the phrase gets the level, and each other note is as
   much louder or softer than it as before. The phrase is the notes from the
@@ -428,6 +431,7 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `]z` `[z` | the next and the previous clip of the part, as notation |
 | `Enter` | add a note of the chosen value at the cursor, or take away the one there |
 | `x` | delete the note under the cursor |
+| `]a` `[a` | go to the next, the previous sign on the staff ([Signs](#signs)). `+` `-` `}` `{` `x` and `K` are for the sign then, until you move |
 | `+` `-`, `Ctrl-a` `Ctrl-x` | sharpen, flatten it (a semitone, spelled with a sharp or a flat); a count first is how many |
 | `Alt-k` `Alt-j` | move it up, down a step of the key |
 | `}` `{` | move it up, down an octave |
@@ -443,11 +447,11 @@ the piano roll. Every key that edits writes the MIDI of the clip (see
 | `gh`, `gp` | hear the cursor's pitch; playhead to the cursor |
 | `zi` `zo` | spread the notes out, draw them closer; in the cell view zoomed in, a row for every line and space; on the engraved page, a larger, smaller staff |
 | `zg` | the engraved page as one long system that scrolls sideways (the galley), or wrapped |
-| `zp` | the engraved systems on pages of paper, under the title and composer (the page view), or without pages |
+| `zp` | the engraved systems on pages of paper, under the title and the other texts of the first page (the page view), or without pages |
 | `zs` | start a system at the cursor's bar; again, let the bar go where it fits |
 | `zj` | keep the cursor's bar on the system before; again, let it go where it fits |
 | `:notation.bars-per-system 4` | that many bars on every system; without a number, as they fit |
-| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force), how far it plays from its written place and for how long, and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part |
+| `K` | what is under the cursor: the note as written (its value, voice, marks and the dynamic in force), how far it plays from its written place and for how long, and the MIDI note it is, the rehearsal mark, the ending and the tempo of the bar in full, then the clip and the part. In a score it also describes the staff, and says when an edit is for both players of a staff (`a2`) |
 | `\n` | back to the window before |
 | `:q` `ZZ` `Ctrl-w c` | close the view |
 | `Esc` | stay: drop a count, an operator or a selection; with nothing to drop, stop a recording and keep the take |
@@ -616,7 +620,8 @@ for the controls.
 
 The Ex commands `:s`, `:g` and `:d` over notes change the notes of the clip
 as they do in the piano roll, and the score shows the change. `:%s/c4/db4/g` raises
-the C4s a semitone, spelled as the key has it. `:g/e4/d` deletes the E4s.
+the C4s a semitone, spelled as the key has it. `:g/e4/d` deletes the E4s, and
+`:g/e4/notation.sign up` puts an up bow on their chords.
 
 The following keys work on the written chord under the cursor. Its notes
 move and get longer by the written amount, whatever their played lengths:
@@ -633,7 +638,7 @@ move and get longer by the written amount, whatever their played lengths:
 | `gs` | arpeggio sign up, down, none; on a selection, the chords one chord (a strum) |
 | `gG` | the chord a grace note of the next (its time goes to the chord before), or the chord's grace notes become notes again |
 | `gb` | break the beam before the chord, or join it |
-| `g'` `g>` `g_` `g^` | staccato, accent, tenuto, marcato on the chord (or a selection), and played so |
+| `g'` `g>` `g_` `g^` | staccato, accent, tenuto, marcato on the chord (or a selection), and played so. Again, the sign goes. The other signs are in the popover `\a` ([Signs](#signs)) |
 | `g(` | on a selection: a slur, the notes played legato (it is the slur operator: `g(ip`) |
 | `Alt-l` `Alt-h` | on a selection: each chord longer, shorter by the chosen value |
 | `gR` `zS` | the raw view; several parts |
@@ -648,7 +653,7 @@ in front, as in Vim. `:'<,'>` is the last selection (what
 `:` types from visual mode), `:5,8` is bars 5 to 8, and `:5` is bar 5.
 Examples are `:5,8notation.transpose 2`, `:'<,'>notation.slur`,
 `:9notation.dyn p`, `:1,4notation.repeat` (both signs around bars 1 to 4)
-and `:5,8notation.quantize`. The following commands take a range: `art`, `dyn`,
+and `:5,8notation.quantize`. The following commands take a range: `sign`, `line`, `dyn`,
 `cresc`, `dim`, `slur`, `text`, `repeat`, `quantize`, `apply-marks`,
 `retranscribe` and `transpose`. The commands that the popovers run take
 one too: `tempo`, `meter`, `key`, `clef`, `bar`, `rehearsal`, `chord`,
@@ -664,8 +669,13 @@ repeat and an ending, because there is no bar for them yet.
 | --- | --- |
 | `:notation.open` | show the clip under the cursor as notation (as `:notation`) |
 | `:notation.value eighth` | the value of the notes that you enter (`g2` … `g7`) |
-| `:notation.art accent` | staccato, accent, tenuto or marcato on the chord or the range |
-| `:notation.orn tr` | an ornament: `tr`, `mordent`, `prall`, `turn`, `fermata`, `trem`, `off` |
+| `:notation.sign up` | a sign on the chord or the range ([Signs](#signs)): `accent`, `up`, `f3`, `breath`, `fall`. `count=4` at the end is for the next four chords, and `off` takes the signs away |
+| `:notation.line 8va` | a line of the staff over the range, or to the end of the bar: `8va`, `ped`, `gliss`, `tr~`. `count=4` goes over the next four chords, and `off` takes the lines away |
+| `:notation.sign-change 1` | the next sign of its kind in place of the sign under the cursor, or a number one higher (`+`); `-1` the one before (`-`) |
+| `:notation.sign-move 1` | the sign under the cursor half a space up; `-1` down |
+| `:notation.sign-second 1` | the second value of the sign under the cursor one step up, or the sign half a space up when it has none (`}`); `-1` down (`{`) |
+| `:notation.sign-delete` | take the sign under the cursor away (`x`) |
+| `:notation.orn tr` | an ornament or a pause: `tr`, `mordent`, `prall`, `turn`, `trem`, `fermata`, `breath`, `off` |
 | `:notation.tech pizz.` | a playing technique, written: `pizz.`, `arco`, `con sord.`, `off` |
 | `:notation.bar :\|` | a barline at the cursor or the range's end: `\|\|`, `\|.`, `\|:`, `:\|`, `:\|:`; endings `1.` `2.` over the range; `off` |
 | `:notation.meter 6/8` | the time signature from the cursor's bar, the music written again in its bars (`3+3+2/8`, `C`) |
@@ -677,14 +687,15 @@ repeat and an ending, because there is no bar for them yet.
 | `:notation.tuplet 3` | the beat or the range as a tuplet (`5:4`); on a tuplet, `off` gives plain values; in insert mode, enter in it (`off` plain) |
 | `:staff.bars-per-system 4` | in the part shown, that many bars to every system; without a number, as they fit |
 
-`:notation.dyn mf` puts a dynamic at the cursor (`ppp` to `fff`, `off`), and
+`:notation.dyn mf` puts a dynamic at the cursor (`pppppp` to `ffffff`, `off`), and
 it moves the velocities of the notes from there to the next dynamic to its
 level, and keeps their differences (see [Loudness](#loudness)). `:notation.cresc` and `:notation.dim` put a hairpin over the
 selection or range, or to the end of the bar, and the hairpin ramps the
 velocities to the next dynamic.
 
-`:notation.slur` puts a slur over the selection. `:notation.text Allegro` writes text above the
-staff, and `:notation.repeat start` (`end`, `off`) puts a repeat sign at
+`:notation.slur` puts a slur over the selection. The slur goes from the first
+to the last note of its own voice there. `:notation.text Allegro` writes text above the
+staff (`off` takes it away), and `:notation.repeat start` (`end`, `off`) puts a repeat sign at
 the bar of the cursor.
 
 The slur, the text and the repeat sign are only written: the timeline of
@@ -709,6 +720,85 @@ the prompt is open, you hear the change, and the page shows it in the
 accent color. `Enter` writes it, and `Esc` leaves nothing.
 
 A second run has no effect (an accent does not add twice).
+
+## Signs
+
+<!-- tags: notation-signs -->
+
+A sign is a row of one table, which gives its words, its form in cells and
+on the page, its MusicXML and LilyPond, and what it plays. You type a sign by
+its word in the popover for its place: `\a` for a sign on a chord, `\L` for a
+line over notes, `\d` for a dynamic and `\p` for a playing technique. `Tab`
+lists the words with their meaning, and a few letters are enough to find one.
+
+| Signs | Popover | Words |
+| --- | --- | --- |
+| articulations | `\a` | `staccato`, `spiccato`, `portato`, `staccatissimo`, `tenuto`, `soft accent`, `accent`, `marcato`, `stress`, `unstress` |
+| ornaments | `\a`, `\o` | `tr`, `mordent`, `prall`, `turn`, `inverted turn`, `vertical turn`, `haydn`, `trem` with its strokes (`trem2`) |
+| pauses | `\a`, `\o` | `fermata` (also `short`, `long`, `very short`, `very long` after it), `breath`, `caesura` |
+| strings | `\a` | `down`, `up` (a bow), `harm`, `open`, `thumb`, `snap`, `stopped`, `finger` and its number (`f3`, or `f135` for a chord), `string` and its number |
+| wind | `\a` | `double tongue`, `triple tongue`, `fall`, `doit`, `scoop`, `plop` |
+| arpeggios | `\a` | `arp`, `arp up`, `arp down`, `arp bracket` |
+| heads | `\a` | `x`, `diamond`, `slash`, `triangle`, `circle x` |
+| lines | `\L` | `8va`, `8vb`, `15ma`, `15mb`, `ped`, `ped line`, `ped bracket`, `tr~`, `gliss`, `slide` |
+| dynamics | `\d` | `pppppp` to `ffffff`, `sf`, `sfz`, `sffz`, `fz`, `rf`, `rfz`, `fp`, `pf`, `sfp`, `niente` |
+
+A sign replaces the other sign of its kind on the chord, for example an up bow
+replaces a down bow. To take a sign away, go to it and press `x`, or type `off`
+in its popover. `\Loff` takes away the lines, the slurs and the hairpins at the
+cursor, or those of the selection.
+
+Some words take a value after them:
+
+| Typed | Writes |
+| --- | --- |
+| `\a` `tr flat` | a trill with a flat over it, also `natural` and `sharp`; the line `tr~` takes the same words |
+| `\a` `fermata 2.5` | a pause that holds its note two and a half times as long; without a number, each kind of fermata has its own usual length. The number is kept with the score. The page and the files do not show it, and the song does not wait for it yet |
+| `\L` `gliss staff=2` | a slide from the chord at the cursor to the next chord of the second staff; `slide` and `slur` take it too |
+| `\L` `8va count=3` | a line over three chords |
+
+A breath and a caesura stand on the top line of the staff. When a beam goes over
+their place, they stand above the beam.
+
+A fermata, a breath and a caesura also go on a rest: put the cursor on the
+rest and type the sign as on a chord. A note that you write in place of the
+rest takes the sign. When you delete rests with `d`, their signs go too, and `p`
+puts them back.
+
+When no sign has the word that you typed, the popover names the nearest one, or
+the popover that has it.
+
+A staff has one octave line at a time. When a second one starts under the
+first, the first ends there. When a staff has two voices, the signs of
+the lower voice go below it.
+
+`]a` and `[a` go to the next and the previous sign on the staff of the cursor,
+and a count goes further. The message names the sign, and the sign has the
+color of the cursor. The keys are then for the sign:
+
+| Keys | |
+| --- | --- |
+| `+` `-` | the next, the previous sign of its kind (a staccato, a spiccato, a portato), or a number one higher, one lower |
+| `}` `{` | the second value of the sign: the accidental of a trill, or how long a fermata holds. A sign with no second value goes half a space of the staff up, down |
+| `x` | take it away |
+| `K` | what it is, what it plays and how to change it |
+| `.` | do the last change of a sign again, on the sign under the cursor |
+
+`:notation.sign-move 1` moves any sign half a space up, also one that has a second
+value, and `-1` moves it down. A motion returns to the notes.
+
+Under an octave line, the notes are drawn an octave away and sound where they
+sounded. The cursor, a click and the letters of insert mode go by the staff as
+it is drawn.
+
+A project of an older paw can have ornaments that this one does not read. When
+you open such a clip, one message gives their number and the clips and bars that
+have them. Write them again with `\a`.
+
+An extension adds a sign with `require("notation.signs").put(name, row)`, and
+the sign is in the popover, in the cells, on the page and in the files. When
+the extension is gone, a score that has the sign keeps it and shows its name in
+the color of an error.
 
 ## Popovers
 
@@ -749,7 +839,9 @@ last popover again, with what you typed in it.
 | `\i` | intervals | `3`, `-6`, `8`, `m3`, `M6`, `P5` | a note that far above the top (below the lowest) note of each chord of the selection, in the key |
 | `\3` | tuplets | `3`, `5`, `5:4`, `7:8`, `off` | the beat at the cursor (or the selection) as that tuplet; on a tuplet, `off` gives plain values again; in insert mode, the notes entered next |
 | `\v` | voice | `1` to `4` | the voice of the notes that you enter; with a selection, its chords moved into it |
-| `\o` | ornaments | `tr`, `mordent`, `prall`, `turn`, `fermata`, `trem`, `off` | on the chord, or each chord of the selection; a fermata holds its note's whole value, and it is drawn over the last note when the chord is tied |
+| `\a` | signs | `up`, `harm`, `f3`, `breath`, `fall`, `x`, `arp up`, `off`, and each other [sign](#signs) of a chord | on the chord, or on each chord of the selection |
+| `\L` | lines | `8va`, `8vb`, `15ma`, `15mb`, `ped`, `ped line`, `gliss`, `slide`, `tr~`, `slur`, `<`, `>`, `off` | a line of the staff over the selection, or to the end of the bar; `gliss`, `slide` and `slur` go to the next chord, and `staff=2` after them to the next chord of that staff; `off` takes away lines, slurs and hairpins |
+| `\o` | ornaments | `tr`, `mordent`, `prall`, `turn`, `fermata`, `trem`, `breath`, `off` | the ornaments and the pauses of `\a`; a fermata holds its note's whole value, and it is drawn over the last note when the chord is tied |
 | `\p` | playing techniques | `pizz.`, `arco`, `con sord.`, `sul pont.` | text at the cursor (written only) |
 | `\.` | the last popover again | | with what was typed in it |
 
@@ -940,9 +1032,7 @@ notes of a chord tie up, and its lower notes tie down. A longer tie rises a
 little more, to a maximum of 0.6 of a space. Slurs are rounder.
 
 Ties and slurs are thicker in the middle. The accidentals of a chord stand
-in columns. Accidentals (also in parentheses), grace notes and arpeggios
-get more room only where the spacing of the notes leaves too little. They
-then stand half a space clear of the note before. A tuplet under a beam of its
+in columns. A tuplet under a beam of its
 own has only its number, past the beam. All other tuplets have a bracket
 from the first head to the last, clear of the stems and what is on them.
 
@@ -1005,9 +1095,10 @@ is what their skylines need, so nothing overlaps. For example, a grand
 staff with dynamics between its hands gets more space only there.
 
 A slur goes under the heads when every stem under it points up, and
-otherwise over them. In two voices, the slur of the upper
-voice is over, and the slur of the lower voice is under. The ends of a slur
-are half a space from the end notes, at the heads or past the stems.
+otherwise over them. In two voices, the slur of the upper voice is over, and
+the slur of the lower voice is under, also from a grace note. A slur belongs
+to the voice of the cursor's note. The ends of a slur are half a space from
+the end notes, at the heads or past the stems.
 
 A slur is as round as its length asks, and rounder where the notes under
 it need it. Where a slur cannot be rounder and still look correct, its ends
@@ -1015,14 +1106,28 @@ rise, each for what is near it. When one slur is inside another, the placer
 places the inner slur first. A slur over a system break has two parts, and
 the second part starts after the clef and key.
 
+A quarter note takes 3.5 staff spaces, and a value twice as long takes 1.45
+times the room (the options `note-spacing` and `note-spacing-ratio` of the
+[style](style.md)). Where the values of two staves cross, the shorter ones
+set the room. The notes also stand as far apart as their signs need:
+accidentals, dots, flags, grace notes and arpeggios on one staff, the
+syllables of a verse, the dynamics under a staff and the chord symbols over
+it. Signs on two staves never push each other.
+
+A system gets its width from the room between its notes and never from the
+room that signs need. So a quarter is as wide in each bar of a system, and a
+bar with many signs takes its room from the calm bars beside it. Words at the
+end of a system, such as a tempo, move left to stay on the page.
+
 The breaker divides measures into systems over the whole clip at once
 (`notation.breaks`). It does not fill one system at a time, but finds a
 total fit, as Knuth and Plass describe.
 
 The cost of a system grows with the square of how far its bars stretch, so
-all systems share the stretch. No
+all systems share the stretch. The bars can also move together a little, to
+0.85 of the room between notes, when one more bar then fits. No
 system stretches past twice the own width of its bars while another way
-exists. A bar stands alone on the last system only when all other ways are
+exists. A bar stands alone on a system only when all other ways are
 worse. Every system but the last fills the width, and the last does too
 when it is three quarters full.
 
@@ -1042,30 +1147,37 @@ The page is systems wrapped down the screen. With `zg`, it is one long
 system that scrolls sideways (the galley). The galley keeps the start of
 the system at the left. While the song plays, it keeps the playhead a third
 of the way across. With `zp` (the page view), the systems are on sheets of
-paper. The option `notation_sheet` chooses the paper: `"a4"`, `"letter"` or
-`"a3"`.
+paper.
 
-A staff is 7 mm high. When a system of a score is taller than the page, all
-the staves of the score are smaller, in steps of half a millimeter, down to
-3.5 mm. The info line shows the size (`staff 6 mm`), and the export
-says it too: `the staff is 6 mm high, so that a system of 19 staves fits on
-the page`.
+The style of the score gives the paper, the height of a staff, the
+distances and the letters. `:score.style` shows it as text to edit, and
+[The style of a score](style.md) lists its options. The text of a page is in a
+serif face, with tempo marks in bold and stage directions in italics.
 
-When a system is too tall for a staff of 3.5 mm, the export writes the pages
-and gives a warning. It says how many staves are cut, and what helps: a larger
-paper if the score fits on it, two players on a staff (`:staff.condense`), or
-the parts.
+A staff is 7 mm high when nothing says otherwise. When a system is taller than
+the page, first its staves move together, down to `tight-staff-distance`. When
+that isn't enough, all the staves of the score get smaller, to the largest size
+that fits. The title of the page view shows the size (`A4, staff 6.2 mm,
+serif`), and the export says it too: `the staff is 6.2 mm high, so that a
+system of 19 staves fits on the page`.
+
+No staff is cut. When the staves are smaller than `smallest-staff-size` (3.5
+mm), the export writes the pages and gives a warning that they are too small to
+read. It says what helps: a larger paper, two players on a staff
+(`:staff.condense`), or the parts.
 
 The page view has the same systems, on the same pages, as the export, and its
 text is as small beside the staff as on paper. While you edit, the staves get
 smaller at once when a system stops fitting. They get larger again when you
 have not edited for a moment.
 
-Pages have margins. The first page has the title of the project
-(`meta.title`, else its name) and the composer (`meta.composer`) at the
-head. The other pages have page numbers. A system that does not fit starts
-the next page. The systems of a page that is more than half full, and the
-staves in them, spread over it, except on the last page.
+Pages have margins. The first page has the title, the composer and the other
+[texts of the first page](style.md#the-texts-of-the-first-page) at the
+head, and the copyright at the foot. The other pages have page numbers. A system
+that does not fit starts the next page. The systems of a page that is more than
+half full, and the staves in them, spread over it, except on the last page. When
+one bar would be alone on the last page, the system before it goes to that page
+too.
 
 The paper is
 white with black ink, unless the option `notation_paper` is `"theme"`: then
@@ -1090,8 +1202,8 @@ In the window, the toolbar has the following controls:
 - the value (whole to 32nd), the dot, rests, and the accidental of the
   notes that you enter (flat, natural, sharp, or none for the accidental of
   the key)
-- marks on the chord under the cursor (staccato, accent, tenuto, slur,
-  triplet, second voice)
+- marks on the chord under the cursor (staccato, accent, tenuto, marcato,
+  slur, triplet, second voice)
 - marks at the cursor (p, mf, f, crescendo, diminuendo)
 - the zoom.
 
@@ -1145,7 +1257,7 @@ the clip of that part (see [MIDI is the truth](#midi-is-the-truth)).
 | | |
 | --- | --- |
 | `:score` | the score of the parts the window is narrowed to (`:narrow`, `znag`; it follows the scope), else of every part |
-| `:score all`, `:staff.score`, `\Ps` | every part with MIDI |
+| `:score all`, `:staff.score`, `\Ps` | every part with MIDI or with an instrument |
 | `:score Strings` | a group's parts (by its name, or some of it) |
 | `:score selection`, `:'<,'>score` | the parts of the arrange view's selection |
 | `:notation.parts`, `zS` | the parts with MIDI over the open clip's stretch |
@@ -1157,6 +1269,13 @@ MIDI clip of its part on the timeline of the song (with `zS`, the clips
 over the stretch of the clip). Clips pasted one after another read as one
 line. A bar that no clip plays is a bar of rest. Where clips overlap, the
 staff shows the clip that starts later.
+
+A part with an instrument has a staff before it has music. The staff is as
+long as the score, or as long as the option `score_bars` says (32 bars)
+when no part has music. The first note, mark or paste on such a staff makes
+its clip, in the same undo step. A part has an instrument when
+[the list of the staves](#the-list-of-the-staves) or a MusicXML file made
+it, or when its name is the name of one instrument, as `Viola`.
 
 The open clip is the clip under the cursor. A move past its end (`l`, `w`,
 `W`) continues into the next clip, which becomes the clip that you edit. A
@@ -1230,6 +1349,11 @@ cursor, a click and the motions follow the written staff. The layout of
 the part (`zs` and `zj` there, `:staff.break`, `:staff.join`) stays with the
 part.
 
+A double bass, a contrabassoon and each other part that sounds an octave
+below its bass clef has an 8 under that clef in the score, also after a
+change to the treble clef. When it shares a staff with another part, the
+staff has the plain clef, and the notes of the part stand where they sound.
+
 A condensed staff (`:staff.condense`) is two players. Voice 1 is the clip of
 the first player, and voice 2 is the clip of the second player. `]v` `[v`,
 and `v` in insert mode, go from one to the other.
@@ -1238,6 +1362,106 @@ An edit in bars written `a2` applies to both players. `:score.split` writes
 the two players apart there, as two voices, so that an edit is for one
 player. It works on the bar of the cursor, a range or a selection, and
 running it again joins the players.
+
+## The list of the staves
+
+<!-- tags: notation-staves score-staves instruments -->
+
+The buffer `paw://score/staves` has the staves of the score as text, one on
+each line and from the top of the score to the bottom. It is a
+[list edited as text](../../../docs/reference/lists-edited-as-text.md), so
+all the keys of the text work.
+
+| Keys or command | Effect |
+| --- | --- |
+| `:score.staves`, `<Space>nl`, `\Pl` | opens the list, and in an empty project a list with no line |
+| `:score.staves <name>` | opens the list with the lines of a template after those that are there; some of the name is enough |
+| `:score.staves.save <name>` | keeps the list as a template of yours, and with the word `project` as a template of the project; `:score.staves.save!` replaces one of that name |
+| `:w` | makes the score from the lines, as one undo step |
+| `Enter` | opens the score on the staff of the line |
+| `Tab`, `Ctrl-n`, `Shift-Tab`, `Ctrl-p` | in insert mode, the next and the previous name that fits: first those in the language of the list |
+| `==`, `gg=G`, `=` on a selection | puts the lines in the order of a score |
+| `K` | says how the staff of the line is written, and its range |
+| `u`, `Ctrl-r` | undoes and redoes the text, and then the project, so `u` after `:w` takes back what `:w` did |
+
+The text beside a line says how paw reads it, for example `Horn, treble
+clef, in F`.
+
+| Line | Staff |
+| --- | --- |
+| `Viola` | an instrument by its name |
+| `2 Flauti`, `Violini I`, `Flute 2`, `1st Violin` | the same with the number of the player or of the players, which stays in the name |
+| `Horn in F`, `Clarinetto in La`, `Klarinette in B` | an instrument in a key. `B` alone is the B flat of German scores, and `H` is B natural |
+| `Isolde (soprano)`, `Anna (Clarinet in A)` | a name of your own, and its instrument in parentheses |
+| `Lead (bass clef)` | a name of your own with a clef alone: `treble clef`, `treble clef 8`, `alto clef`, `tenor clef`, `bass clef`, `bass clef 8` or `grand staff` |
+| `Flute 1 + 2`, `Flute + Piccolo` | two parts that share a staff |
+| `# Tuba` | a part that the score does not show |
+
+The names are in English, Italian, German, French and Spanish, as one
+instrument, as more than one or as the short name of a score: `Viola`,
+`Bratschen`, `Vle.`. Capitals, accents and points make no difference.
+
+Some names mean more than one instrument. `Altos` is a voice in English and
+the violas in French, and `Bass` can be a singer, a double bass or a bass
+guitar. For a new line and a changed line, the first of these rules that fits
+gives the instrument:
+
+| The name | Its instrument |
+| --- | --- |
+| in parentheses after a name of your own, `Filippo (basso)` | the voice |
+| beside a line of voices or strings | the one of that family |
+| in a list with a guitar or drums | the bass guitar |
+| in a list of only voices and keyboards | the voice |
+| in a list in another language, `Alto` beside `Flûte` | the string, if that language calls the string so |
+| any other | the one that is most usual in a score, such as the double bass for `Bass` |
+
+The text beside the line then has the other instruments that the name can
+mean, for example `Bass voice, bass clef (or Bass guitar, Double bass)`.
+Type one of those names to choose it. After `:w` the part keeps its
+instrument when the lines beside it change, and also when you give it another
+name that can mean the same instrument.
+
+Each staff has a short name for the systems after the first, such as `Vl.`.
+If two staves would have the same one, paw adds the number of the player, the
+key or more letters: `Cor. 1` and `Cor. 2`, `Cl. in A` and `Cl. in Bb`,
+`Marth.` and `Marta`. A short name from `:staff.name` stays as you typed it,
+and the other staves take another one.
+
+What `:w` does with a change of the lines:
+
+| Change | Effect |
+| --- | --- |
+| a new line | adds a part with no clip. Its staff is where the line is |
+| a line moved | moves the staff. The order of the parts in the arrange view stays |
+| a line changed | renames the part and gives it the clef and the transposition of the new name. The notes and the sound stay |
+| a line copied | adds an empty part with the next number that is free, and the message says so |
+| a line deleted | deletes the part. If the part has clips, or devices that you added or changed, a float names them first, and only `y` deletes the part |
+| a line that paw cannot read | nothing changes for any line. The message gives the line and the nearest names, and the cursor goes to it |
+
+A new part gets a sound. If you have a
+[part template](../../../docs/reference/templates.md) with the name of the
+instrument, in any of the languages, the part takes the devices of that
+template. So a template `Viola` with a sampler plays each new viola. If
+not, a drum kit takes the device `drums`, and each other instrument takes
+the device `synth`. The message says which sounds the new parts have.
+
+The lists of paw are `Big band`, `Lead sheet`, `Piano`, `SATB with piano`,
+`Small orchestra` and `String quartet`. A list of your own is a text file
+in `~/.local/share/paw/templates/notation.staves/`, for example
+`Trio.staves`, with a line for each staff. A line that starts with `#` is a
+comment there, so a saved list leaves out the parts that the score does not
+show.
+
+From Lua, `require("notation.instruments")` is the table of the
+instruments. `add({ id, family, en, it, clefs, range, program })` adds one,
+with the names of a language as `"Lute/Lutes/Lt."`. For a transposing
+instrument, `written = "Bb octave"` is what `:staff.transpose` takes. When a
+name gives another key, paw takes the smallest interval that is not more than
+a fifth from that one. `keys = { C = "C octave" }` gives the interval of a key
+where that is wrong. `read(name)` gives the
+`row` of a name, its `key` and its `language`.
+
+## Lua of the score
 
 From Lua, `require("notation.staves")` has `show(parts, label)`,
 `split(frame, region)` (a region of the score as each clip has it),
@@ -1256,7 +1480,7 @@ open), and the motions `staff`, `unit`, `sibling` and `edge`.
 | `:import song.mxl` | the parts of the score on new parts below the cursor's, the first bar at the cursor; `tempo=yes` brings the tempo marks and time signatures too |
 | `:notation.import song.xml` | the same as `:import` |
 | `:notation.export song.musicxml` | the clip's score as MusicXML; `.mxl` zipped, `.ly` LilyPond |
-| `:notation.export score.mxl all` | every part's first MIDI clip with notes, each a part of one score |
+| `:export song.musicxml`, `:notation.export score.mxl all` | the score: every part with all its clips, in the order of the score |
 
 paw reads `.musicxml`, `.xml` and `.mxl` (compressed) files, as MuseScore,
 Dorico, Sibelius and Finale write them, partwise or timewise
@@ -1290,7 +1514,10 @@ paw reads the following items into the score:
   slurs, text and playing techniques
 - chord symbols (the `text` of `<kind>`, else its kind and degrees, the
   bass, N.C.)
-- articulations, fermatas, ornaments and arpeggios
+- articulations, fermatas, breaths, ornaments and arpeggios
+- bowings, fingers, strings, harmonics, mutes and tonguing, the four
+  slides of a brass player (`fall`, `doit`, `scoop`, `plop`), and heads that are a cross, a diamond, a slash or a triangle
+- octave lines, pedals, glissandi, slides and the line of a trill
 - lyrics in verses, with their hyphens (each note that a syllable holds gets
   a `-`, up to the next syllable, the end of its line or a rest, and
   `_` joins two words on one note)
@@ -1306,7 +1533,7 @@ transposition, so `\Pp` shows it as it is written. The name and the short
 name of the part come from the file.
 
 paw counts what it leaves out or changes, and the message names each kind:
-`opened song.mxl: 412 notes on 3 parts; left out: 12 <fingering>, 2 <pedal>`.
+`opened song.mxl: 412 notes on 3 parts; left out: 12 <segno>, 2 <harp-pedals>`.
 An element that notation doesn't know has its name in the file between
 angle brackets. The message also names what paw writes in another way, for
 example `1 nested tuplet (written as one)`. It says nothing about the look
@@ -1322,7 +1549,8 @@ their MIDI notes in the treble clef.
 `:open` names the project after the file and gives it no file of its own
 (`:w` asks where to save it). It also takes the following items:
 
-- the title and composer, for the page view
+- the [texts of the first page](style.md#the-texts-of-the-first-page): the
+  title, the composer and the others
 - the key that most parts start in, at concert pitch
 - the tempo map of the song, from the tempo marks, and its time
   signatures, from the bars
@@ -1340,8 +1568,7 @@ need) returns as the transcription writes it.
 MusicXML also carries the decisions of the page (accidentals, stems,
 beams). Every part has the barlines, repeats and endings of the score, and
 its channel and MIDI program. The program is the one in the clip of the
-part, or the General MIDI program that fits the name of the part
-(`Violini I` is 41). A line goes after a syllable that a tie or more
+part, or the General MIDI program of its instrument (`Violini I` is 41). A line goes after a syllable that a tie or more
 notes hold, by the same signs as on [the page](#the-engraved-page). A part named `Basso` or `Bass` is a voice when it has
 words or stands beside a soprano, an alto, a tenor or a baritone, and
 an acoustic bass otherwise. A drum part goes out on channel 10 as unpitched notes
@@ -1351,8 +1578,10 @@ LilyPond has the staves,
 voices, `\partial`, `\tuplet`, grace notes, `\key`, `\clef`, `\time` and
 barlines. It also has `\repeat` endings as volta brackets, `\mark`,
 `\tempo`, dynamics and hairpins, and slurs, and it has text and chord symbols
-as markup, articulations, ornaments, and `\noBeam` for a beam broken by
-hand. The lyrics are under their voice (`--`, `__`).
+as markup, the signs of a chord, octave lines and pedals, and `\noBeam`
+for a beam broken by hand. The lyrics are under their voice (`--`, `__`). A
+staff has its long and its short name, and a `StaffGroup` or a `ChoirStaff`
+holds a family.
 
 `:notation.export lead.ly part` writes every MIDI clip of the part on one
 timeline, as the views draw them. Without a path, the file has the name of
@@ -1363,9 +1592,8 @@ under the arrange cursor on the part of the cursor. The message names it:
 
 `:notation.export pdf` (or a path that ends in `.pdf`) writes the engraved
 pages as the page view lays them out, on white paper. The PDF has all the
-pages, and the last page ends under its last system. `svg` writes each page
-as an SVG file (numbered after the first), and `png` writes the first page
-as an image. The files come from the same drawing operations as the
+pages. `svg` and `png` write each page as a file of its own, numbered after
+the first, and the last page ends under its last system there. The files come from the same drawing operations as the
 screen (`paw.api.canvas_export`, in `crates/paw-raster`). The glyphs of the
 music font and the text are outlines, so the files need no fonts.
 
@@ -1375,7 +1603,9 @@ music font and the text are outlines, so the files need no fonts.
 
 A song of several instruments is a score, and each instrument has a part
 to play from. Every part with MIDI is an instrument, made of every MIDI
-clip of the part on the timeline of the song (see [The score](#scores)).
+clip of the part on the timeline of the song (see [The score](#scores)),
+and so is a part that [the list of the staves](#the-list-of-the-staves)
+made.
 Nothing is copied. The score and the parts come from the MIDI of the clips
 each time it changes, with the data that notation keeps on the notes, so a
 part is always current.
@@ -1387,7 +1617,8 @@ part is always current.
 | | |
 | --- | --- |
 | `:staff.score`, `\Ps` | the full score in the notation view, to edit ([The score](#scores)) |
-| `:staff.condense`, `\Pc` | two players of an instrument on one staff, or each on their own |
+| `:staff.condense`, `\Pc` | two players of each woodwind and brass instrument on one staff, or each on their own |
+| `:s1,s2 staff.condense` | the first two staves on one staff, or on their own again, and no other pair; `on` and `off` say which |
 | `:part`, `\Pp` | the printed part of the open clip's part, to edit as it is written; `:part Flute 1` an instrument's (by name, its start, or its place in the score) |
 | `:staff.next` `:staff.prev`, `\Pn` `\PN` | the next, previous part, in score order |
 | `:part off`, `\Po` | the clip alone again |
@@ -1398,6 +1629,9 @@ part is always current.
 | `:staff.name Flute 1 \| Fl. 1` | the names the score and the part give the instrument, in full and short |
 | `:staff.export flute.pdf`, `\Pe` | the part shown (or the score) as engraved pages; `all` a file for each part, `score` the full score; `.musicxml` or `.mxl` every part in one file |
 
+The [style of a part](style.md) gives its paper, its staff size, its distances and
+its letters, and `\Py` opens it.
+
 You edit the score and the parts as you read them: see
 [The score](#scores). Only their pages for a check before export
 (`:score.check`, `zp`) are read-only.
@@ -1406,18 +1640,26 @@ In the full score, the instruments are in the order of an orchestra:
 woodwinds, brass, percussion, harp and keyboards, voices, strings. Within
 a family, they are in the order that an orchestra uses (piccolo, flutes,
 oboes, clarinets, bassoons, and horns before trumpets). The family comes
-from the name of the group of the part (a group "Strings" or "Flutes",
-see `paw.groups`), else from the name of the part. A part whose name
-tells no family comes after, in the order of the parts.
+from the instrument that the list of the staves gave the part. Without one,
+it comes from the name of the group of the part (a group "Strings" or
+"Flutes", see `paw.groups`), else from the name of the part. A part whose
+name tells no family comes after, in the order of the parts.
+
+The list of the staves can give the score another order, which the project keeps
+(`meta.notation.order`). A score that you open from a MusicXML file keeps
+the order of the file.
 
 A line at the left joins all the staves of a system. A family of two or more
-instruments has a bracket. The barlines of a family go through its staves and
-stop at the next family. An instrument of two staves has a brace.
+instruments has a bracket, and keyboards have none. The barlines of a family
+go through its staves and stop at the next family. Between singers, the
+barlines stop at each staff, because the words are there. An instrument of
+two staves has a brace.
 
 The names are at the left of the staves, in full on the first system and short after
 (`Fl. 1`, `Cl.`, `Vc.`). The score shows tempo marks once, and rehearsal
 marks once, from the part that has them. The full score is at concert
-pitch.
+pitch. A double bass has an 8 below its bass clef there, so its notes stand
+at the same places as in its part. The part has the bass clef alone.
 
 Barlines, repeats, endings and key changes belong to the whole score. When
 you write one on any staff, paw writes it in every MIDI clip of the song that
@@ -1425,17 +1667,22 @@ holds the bar, also in the clips that the view does not show. It replaces the
 one that was there, and `off` takes it away from all of them. A clef change
 is only for its own staff.
 
-With `:staff.condense`, two players of one instrument share a staff,
-`Flute 1.2`. They are two parts with one name and different numbers
-(`Flute 1` and `Flute 2`), on the same clef in every bar. In a bar where only
+With `:staff.condense`, two players of one woodwind or brass instrument
+share a staff, `Flute 1.2`. They are two parts with one name and different
+numbers (`Flute 1` and `Flute 2`), on the same clef in every bar. Before
+the command, `s1,s2` names two staves of any instrument. In a bar where only
 one of them has a clip, the clef of that player counts.
 
-Where they play the same notes, the staff has the notes once, with `a2` over
-them. Where one
+Where they play the same notes with the same signs, the staff has the notes
+once, with `a2` over them. Where one
 player rests, the staff has the notes of the other, with `1.` or `2.`.
 Where they play different notes, the staff has both as two voices, with the
 stems of the first up and of the second down. The label shows where it
 changes.
+
+A sign that both players have is there once. The signs, lines and
+techniques of the second are below the staff. Where the two have different
+dynamics, those of the first are above it.
 
 A part is one instrument as its player reads it, with its name at the top
 left of the page:
@@ -1443,7 +1690,8 @@ left of the page:
 - Transposed: a clarinet in B flat reads a major second above how it
   sounds, in the key two sharps up. `:staff.transpose Bb` sets this, and the
   part keeps it in `meta.notation.transpose`. Without it, paw takes a
-  part named "Clarinet in Bb" (or `in A`, `in F`, `in Eb`) at its word.
+  part named "Clarinet in Bb" (or `in A`, `in F`, `in Eb`) at its word,
+  and an instrument with a usual key, as an alto sax, at that key.
   The key names an instrument that sounds that far below C: `Bb` a clarinet
   or trumpet, `A` a clarinet in A, `F` a horn, `Eb` an alto sax. `up` is
   for an instrument that sounds above (`Eb up`, an E flat clarinet, and
@@ -1470,6 +1718,8 @@ left of the page:
   of rest. The player turns after each odd page. Such a page ends with a
   system that ends in rests, if a system in its second half ends in rests.
   The systems after it go to the next page.
+- Its own size and distances (`:staff.style`). The paper and the staff size of
+  the score do not change the part.
 - Its own layout: breaks (`:staff.break`, `:staff.join`) and bars to a
   system belong to the part (`meta.notation.part`), not to the score. The
   breaks of the score (`zs`) do not move the breaks of the part.
@@ -1509,8 +1759,8 @@ require("notation.export").lilypond(layout, { title = "tune" })   -- a transcrip
 
 -- MusicXML and LilyPond of scores.
 local mx = require("notation.musicxml")
-local file = mx.read("song.mxl")    -- { title, composer, parts = { { name, short, transpose, score, program, drums, tempos } }, skipped }
-local text = mx.write({ { name = "Piano", score = file.parts[1].score } }, { title = file.title })
+local file = mx.read("song.mxl")    -- { texts, parts = { { name, short, transpose, score, program, drums, tempos } }, skipped }
+local text = mx.write({ { name = "Piano", score = file.parts[1].score } }, file.texts)
 require("notation.lilypond").write({ { name = "Piano", score = sc } }, { title = "tune" })
 require("notation.files").open("song.musicxml")   -- or .import(path, { start = 8, tempo = true })
 
@@ -1564,7 +1814,7 @@ skyline.kind("chord", {
   step = function(st) return 2 * st.sp end,
   staff = 1,                     -- optional: default the mark's `staff`, else 1; "last" the lowest
   ink = function(ink, st, item)  -- draw at item.x, its line at y 0; the placer moves it clear
-    ink:text(item.x, 0, item.value, st.ink, math.floor(1.4 * st.sp), true)
+    ink:text(item.x, 0, item.value, st.ink, math.floor(1.4 * st.sp), st.letters.chord)
   end,
   collect = function(m, add) end, -- optional: add({ at = beat, staff = k, value = ... }) for marks not on m.marks
 })
@@ -1574,14 +1824,22 @@ A mark on `m.marks` is `{ at, kind, value, to?, staff? }`, in beats of the
 clip. `item` has its fields and `x`, `staff` and `system`. `ink` takes the
 ink calls of the engraver
 (`glyph(st, x, y, name, colour, scale)`,
-`text(x, y, text, colour, size, bold, align, width)`, `rect`, `path`).
+`text(x, y, text, colour, size, letters, align, width)`, `rect`, `path`). The
+letters of a kind of text in the style of the score are in `st.letters`, for
+example `st.letters.chord`.
 What it draws is the shape of the mark.
-`notation.breaks.lines(widths, prefix, width, { breaks, joins, per })` is
-the line breaker alone.
+
+`notation.breaks.lines(widths, prefix, width, { least, breaks, joins, per })`
+is the line breaker alone, and `notation.spacing` gives the notes of a bar
+their places.
+
+A kind of mark that shares its line with others has a `row`. With
+`apart(look)`, the least room between two of them in staff spaces, the notes
+under them stand far enough apart.
 
 `layout.score.events` are the written chords (`start`, `length`, `staff`,
 `voice`, `notes` with the `index` and `offset` of each played note,
-`grace`, `arpeggio`, `staccato`). `layout.measures[i].staves[s]` lists what
+`grace`, `arpeggio`, `detached`, and its signs in `art`). `layout.measures[i].staves[s]` lists what
 is drawn on each staff: notes and rests with their start, value (`base`,
 `dots`), `tuplet`, `voice`, ties, accidentals, stems and beams.
 
@@ -1593,7 +1851,8 @@ is drawn on each staff: notes and rests with their start, value (`base`,
 
 The following items are not done yet, starting with the score and the parts:
 
-- a score written transposed (the score is at concert pitch)
+- a score written transposed (the score is at concert pitch, so a piccolo
+  or a celesta stands an octave above the notes of its part)
 - in a transposed part, a key or clef from a popover as written (it is the
   sounding key or clef), and `:s` by written pitches (it uses sounding
   pitches)
@@ -1608,14 +1867,13 @@ The following items are not done yet, starting with the score and the parts:
   the other on a condensed staff
 - every part as one book of pages
 - multi-measure rests and cues in MusicXML (readers make their own)
-- the score and parts in LilyPond
+- the printed parts in LilyPond
 - tablature in the view of several parts, and as its own staff in
   MusicXML (the string and fret are on each note)
 - D.C., D.S., segno and coda
 - endings and repeats that play (they are only written), and trills and
   other ornaments that play (they are only written)
-- percussion clefs, noteheads of other shapes, slashes and repeat signs of
-  a bar
+- percussion clefs, and repeat signs of a bar
 - what MusicXML and LilyPond leave out (see
   [Limits](../../../docs/reference/limits.md))
 - room of its own for a mark in the terminal when the panel is low
@@ -1626,7 +1884,7 @@ The following items are not done yet, starting with the score and the parts:
 On the engraved page, these are not done:
 
 - page breaks of your own (pages fill as systems come)
-- the style as a buffer to edit (staff size, spacing, slur height)
+- the thickness of lines and the height of slurs as options of the style
 - a choice of Bravura or Petaluma (the kernel has them, but nothing
   chooses them yet)
 - staccato and tenuto inside a slur (a slur goes over every
@@ -1634,7 +1892,6 @@ On the engraved page, these are not done:
 - systems that interlock (the band of each system holds all of its ink)
 - in the cell view, marks placed against skylines (the cell view puts its
   marks on fixed rows)
-- words in a serif font, and words of expression in italics
 - a beam over the two staves of a grand staff
 - a warning of a new key or time at the end of the system before
 - text in a PDF that you can search (the text is outlines).

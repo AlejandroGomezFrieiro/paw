@@ -75,6 +75,14 @@ local function list_name(path)
   end
 end
 
+local function copied(item)
+  local out = {}
+  for key, v in pairs(item) do
+    out[key] = v
+  end
+  return out
+end
+
 local merge
 
 local function conflict(ctx, path, base, ours, theirs)
@@ -115,20 +123,25 @@ local function merge_keyed(base, ours, theirs, path, ctx, field)
   end
 
   -- Items both sides added under the same id that are not the same item:
-  -- ours keeps the id, theirs gets another.
+  -- ours keeps the id, theirs gets another, also in the `pair` that names it.
   if field == "id" and OWN_IDS[name] then
     local moved = {}
     for _, k in ipairs(T.order) do
       if B.by[k] == nil and O.by[k] ~= nil and not data.equal(O.by[k], T.by[k]) then
-        local copy = {}
-        for key, v in pairs(T.by[k]) do
-          copy[key] = v
-        end
+        local copy = copied(T.by[k])
         copy.id = fresh()
         moved[k] = copy
       end
     end
     if next(moved) then
+      for _, item in ipairs(theirs) do
+        local other = moved[item.pair]
+        if other then
+          local copy = moved[item.id] or copied(item)
+          copy.pair = other.id
+          moved[item.id] = copy
+        end
+      end
       local order = {}
       T = { by = {}, order = order }
       for _, item in ipairs(theirs) do

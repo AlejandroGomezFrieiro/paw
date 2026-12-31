@@ -18,8 +18,8 @@ local function dice(seed)
 end
 
 --- A song from a seed: the bars of a meter that changes, and parts that come
---- in at a later bar, each lower than the one before, with rests of whole bars, slurs, hairpins, levels, keys,
---- a text and a tempo mark. Gives its parts and the beats of its barlines.
+--- in at a later bar, each lower than the one before, with rests of whole bars, slurs, hairpins,
+--- octave lines, levels, keys, a text and a tempo mark. Gives its parts and the beats of its barlines.
 local function song(seed)
   local roll = dice(seed)
   T.fresh()
@@ -56,7 +56,7 @@ local function song(seed)
       if roll(1, 5) == 1 then mark("text", "dolce", i) end
       if roll(1, 6) == 1 then signs[#signs + 1] = { at = bars[i] - start, key = { fifths = roll(-3, 3) } } end
     end
-    for _, span in ipairs({ { "slur" }, { "hairpin", "cresc" }, { "hairpin", "dim" } }) do
+    for _, span in ipairs({ { "slur" }, { "hairpin", "cresc" }, { "hairpin", "dim" }, { "line", "ottava" } }) do
       local from = roll(first, 11)
       mark(span[1], span[2], from, roll(from + 1, 12))
     end

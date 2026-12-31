@@ -76,6 +76,25 @@ local RULE_CASES = {
       .. " first `paw.written.settle(clip)`, then give the note the `meta` of `paw.written` (plays, goes, ends, put,"
       .. " played, moved). Then count the call in the allow-list, with what it tells",
   },
+  {
+    "signs: a file that names a row of the table of signs fails; a short name, a kind of mark and a comment do not",
+    "signs",
+    "signs",
+    {
+      ["tools/lint/signs-allowed.txt"] = "extensions/notation/lua/notation/score.lua 1 a setting\n",
+      ["extensions/notation/lua/notation/signs.tl"] = 'signs.rows({ { name = "tenuto" }, { name = "slur" } })\n'
+        .. 'dynamic("sfz", "a sudden accent")\ndynamic("mp", "soft")\n',
+      ["extensions/notation/lua/notation/cells.lua"] = 'local a = kind == "slur" or value == "mp"\n'
+        .. 'if ev.art.tenuto then a = b end -- "tenuto"\n',
+      ["extensions/notation/lua/notation/keys.lua"] = 'nmap("gz", put("sfz"))\n',
+      ["extensions/notation/lua/notation/score.lua"] = 'local SETTINGS = { "tenuto" }\n',
+      ["extensions/other/lua/a.lua"] = 'local x = "tenuto"\n',
+    },
+    "extensions/notation/lua/notation/cells.lua:2: names the sign `tenuto`. Put what differs in a field of its row in"
+      .. " extensions/notation/lua/notation/signs.tl\n"
+      .. "extensions/notation/lua/notation/keys.lua:1: names the sign `sfz`. Put what differs in a field of its row in"
+      .. " extensions/notation/lua/notation/signs.tl",
+  },
   { "a rule that is not named is not run", "write", "reason", REASON_TREE, "" },
   {
     "an allow-list line with no reason fails",

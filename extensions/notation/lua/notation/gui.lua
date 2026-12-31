@@ -21,8 +21,14 @@ local api = paw.api
 local util = paw.util
 local model = require("notation.model")
 local engrave = require("notation.engrave")
+local later = require("notation.later")
+local letters = require("notation.letters")
 local page = require("notation.page")
+local signs = require("notation.signs")
+local skyline = require("notation.skyline")
+local texts = require("notation.texts")
 local view = require("notation")
+local blank = require("notation.blank")
 
 local c = paw.canvas.palette
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
@@ -66,7 +72,7 @@ local function alpha(colour, a) return colour .. string.format("%02x", floor(a *
 --- a window; in the page view, the largest whose page fits the width.
 local function space_for(ctx, layout)
   if view.space then return view.space end
-  if view.page then return page.space_for(ctx.width or 800, page.staff_size(layout)) end
+  if view.page then return page.space_for(layout, ctx.width or 800) end
   if not ctx.surface then return 12 end
   local want, best = (ctx.cell and ctx.cell.h or 27) / 3, engrave.STEPS[1]
   for _, s in ipairs(engrave.STEPS) do
@@ -95,43 +101,76 @@ local function style_for(ctx, layout)
     ink = ctx.fg or c.text,
     paper = ctx.bg or c.surface,
     accent = c.select,
+    problem = c.error,
     whole_cells = ctx.surface and true or false,
     printed = view.page,
+    look = page.look_of(layout),
   }
   if view.page and paw.opt.notation_paper == "white" then
     o.ink, o.paper = "#000000", "#ffffff"
   end
-  local key =
-    table.concat({ o.space, cell.w, cell.h, o.ink, o.paper, tostring(o.whole_cells), tostring(o.printed) }, ":")
+  local key = table.concat(
+    { o.space, cell.w, cell.h, o.ink, o.paper, tostring(o.whole_cells), tostring(o.printed), o.look.stamp },
+    ":"
+  )
   styles[key] = styles[key] or engrave.style(o)
   gui.last_space = o.space
   return styles[key]
 end
 
+--- The bars of all staves that a turn may engrave at once. A score with
+--- more keeps its drawing until a new look is ready.
+gui.AT_ONCE = 200
+--- The job that engraves a new look between two keys (`notation.later`).
+local JOB = "notation.engrave"
+
 --- The systems of a layout for a style and width, kept until either
---- changes: wrapped, in the galley, or on pages.
+--- changes: wrapped, in the galley, or on pages. When only the look of a
+--- long score changed, the systems before stay until the new ones are ready.
 function view:engrave(layout, width, st, top)
-  local geo = view.page and page.geometry(st.sp, st.whole and st.cell, page.staff_size(layout))
+  local geo = view.page and page.geometry(layout, st.sp, st.whole and st.cell, page.staff_size(layout))
   -- The layout is compared as a table, not by its address in a string: once
   -- the layout is collected, a new one can have the same address.
-  local key = table.concat({ st.key, width, tostring(view.galley), view.spread, top or 0, geo and geo.key or "" }, ":")
-  if gui.eng and gui.eng_layout == layout and gui.eng_key == key then return gui.eng end
-  -- The staves' ink is kept across layouts while the style holds.
-  if gui.measures.style ~= st.key then gui.measures = { style = st.key, generation = 0 } end
-  gui.measures.generation = gui.measures.generation + 1
-  engrave.sweep(gui.measures)
-  local eng
-  if geo then
-    eng = page.systems(layout, st, geo, width, { cache = gui.measures, plan = page.plan(layout) })
-  else
-    eng = engrave.systems(
-      layout,
-      st,
-      { width = width, galley = view.galley, spread = view.spread, top = top or 0, cache = gui.measures }
-    )
+  local place =
+    table.concat({ st.base_key, width, tostring(view.galley), tostring(geo ~= nil), view.spread, top or 0 }, ":")
+  local key = table.concat({ place, st.key, geo and geo.key or "" }, ":")
+  local plan = geo and page.plan(layout)
+  local same = gui.eng and gui.eng_layout == layout
+  if same and gui.eng_key == key and gui.eng_plan == plan then return gui.eng end
+  -- While the pages of a new look are laid, the pages before are shown.
+  if same and plan and gui.eng_plan == plan and gui.eng_place == place then return gui.eng end
+  --- Engrave the systems and keep them.
+  local function make(pause)
+    -- The staves' ink is kept across layouts while the style draws it in one way.
+    if gui.measures.style ~= st.ink_key then gui.measures = { style = st.ink_key, generation = 0 } end
+    local cache = gui.measures
+    cache.generation = cache.generation + 1
+    engrave.sweep(cache)
+    local eng
+    if geo then
+      eng = page.systems(layout, st, geo, width, { cache = cache, plan = plan, pause = pause })
+    else
+      eng = engrave.systems(layout, st, {
+        width = width,
+        galley = view.galley,
+        spread = view.spread,
+        top = top or 0,
+        cache = cache,
+        pause = pause,
+      })
+    end
+    gui.eng, gui.eng_layout, gui.eng_key, gui.eng_plan, gui.eng_place = eng, layout, key, plan, place
   end
-  gui.eng, gui.eng_layout, gui.eng_key, gui.page = eng, layout, key, nil
-  return eng
+  if same and gui.eng_place == place and #layout.measures * #layout.staves > gui.AT_ONCE then
+    later.ask(JOB, key, function(pause)
+      make(pause)
+      api.ui_redraw()
+    end)
+    return gui.eng
+  end
+  later.stop(JOB)
+  make()
+  return gui.eng
 end
 
 --- Where a beat of the clip is on the page: the system and x, or nil.
@@ -158,7 +197,7 @@ local function system_ops(eng, sys, layout)
   local heads = {}
   local prefix, spans = engrave.system_ink(st, layout, sys, eng)
   for _, placed in ipairs(sys.measures) do
-    local mi = engrave.measure(gui.measures, st, layout, sys, placed)
+    local mi = engrave.measure(eng.cache, st, layout, sys, placed)
     placed.ops = mi.ops
     for _, h in ipairs(mi.heads) do
       -- A written note's ink is kept by its id; the note that plays it may
@@ -182,12 +221,21 @@ local function page_ink(g, eng, layout, area)
   local dy = area.top - gui.scroll
   if eng.pages then
     local clip = view:clip()
-    local title, composer = page.heading(clip and clip:get().name)
-    page.paper(out, eng, 0, dy, { shadow = true, title = title, composer = composer, part = layout.part_name })
+    local heading = texts.of(clip and clip:get().name, layout.part_name)
+    page.paper(out, eng, 0, dy, { shadow = true, heading = heading })
+    letters.tell(out)
   end
+  local fresh = {}
   for _, sys in ipairs(eng.systems) do
     if sys.y + sys.height + dy > area.top and sys.y + dy < area.bottom then
-      system_ops(eng, sys, layout)
+      if not sys.heads then
+        system_ops(eng, sys, layout)
+        for _, ops in ipairs({ sys.prefix, sys.spans }) do
+          for _, op in ipairs(ops) do
+            if op[1] == "t" then fresh[#fresh + 1] = op end
+          end
+        end
+      end
       local dx = view.galley and -gui.hscroll or 0
       for _, placed in ipairs(sys.measures) do
         local x = placed.x + dx
@@ -211,6 +259,7 @@ local function page_ink(g, eng, layout, area)
       end
     end
   end
+  letters.tell(fresh)
 end
 
 -- What moves over the page -----------------------------------------------------------------------
@@ -226,7 +275,7 @@ local function lone_head(g, eng, layout, beat, step, colour, base, area, acciden
   if not sys then return end
   local staff = (F and F.base or 0) + (within or view:staff_of_step(step))
   local clef = placed.m.clefs and placed.m.clefs[staff] or layout.staves[staff]
-  local pos = step + (F and F.dstep or 0) - model.CLEF_BOTTOM[clef]
+  local pos = step + (F and F.dstep or 0) - model.CLEF_BOTTOM[clef] - 7 * view:octaves(F, layout, staff, beat)
   local dx = view.galley and -gui.hscroll or 0
   local dy = area.top - gui.scroll
   local y = engrave.y_of(st, sys, staff, pos) + dy
@@ -248,7 +297,7 @@ local function lone_head(g, eng, layout, beat, step, colour, base, area, acciden
       0,
     }
   end
-  g:glyph(hx, round(y), st.em, gl.cp, colour, st.font.name)
+  g:glyph(hx, round(y), st.em, gl.cp, colour, gl.font)
   if base and base < 4 then
     -- A stem up, as the note would get on its own.
     local up = pos < 4
@@ -261,7 +310,7 @@ local function lone_head(g, eng, layout, beat, step, colour, base, area, acciden
     local an = engrave.ACC_GLYPH[accidental]
     local ag = st.font.glyphs[an]
     local aw = (ag.bbox[3] - ag.bbox[1]) * st.sp
-    g:glyph(round(hx - 0.2 * st.sp - aw), round(y), st.em, ag.cp, colour, st.font.name)
+    g:glyph(round(hx - 0.2 * st.sp - aw), round(y), st.em, ag.cp, colour, ag.font)
   end
   return hx, y
 end
@@ -270,7 +319,7 @@ end
 local function tint(g, eng, h, colour)
   local st = eng.style
   local gl = st.font.glyphs[h.glyph]
-  g:glyph(h.gx, round(h.y), st.em, gl.cp, colour, st.font.name)
+  g:glyph(h.gx, round(h.y), st.em, gl.cp, colour, gl.font)
 end
 
 --- The heads of notes by their places among a clip's notes: on the staves
@@ -325,10 +374,10 @@ local function draw_selection(g, eng, layout, F, selection, area)
   for _, part in ipairs(parts) do
     local u = F.multi and layout.units[part.unit]
     for _, id in ipairs(part.clips) do
-      local c = api.clip_get(id)
+      local c = blank.get(id)
       local shift = c.start - F.start
       local region = util.merge(part.region, { c0 = part.region.c0 - shift, c1 = part.region.c1 - shift })
-      local _, places = paw.edit.roll.notes(paw.clip(id), region)
+      local _, places = paw.edit.roll.notes(blank.open(id), region)
       for _, h in ipairs(heads_of(places, u and u.first, u and u.last, id)) do
         tint(g, eng, h, st.accent)
       end
@@ -546,6 +595,50 @@ local function draw_caret(g, eng, layout, area, under_index, inserting, F)
   end
 end
 
+--- The box of the sign under the cursor on a system, and its staff, or nil.
+local function sign_box(sys, on, first, last)
+  for _, item in ipairs(sys.marks) do
+    local same = on.mark and item.id == on.mark
+      or on.event and item.event == on.event and item.sign.name == on.shown.sign.name
+    if same and item.staff >= first and item.staff <= last then
+      local l, t, r, b = skyline.bounds(item.ink.shape)
+      if l then return { l, t + item.dy, r, b + item.dy }, item.staff end
+    end
+  end
+  for _, placed in ipairs(sys.measures) do
+    for staff = first, last do
+      for _, kept in ipairs(placed.inks and placed.inks[staff].signs or {}) do
+        if kept.name == on.shown.sign.name and kept.mark == on.mark and (on.mark or kept.event == on.event) then
+          local box = kept.box
+          return { box[1] + placed.x, box[2], box[3] + placed.x, box[4] }, staff
+        end
+      end
+    end
+  end
+end
+
+--- The sign under the cursor, in a box of the accent.
+local function draw_sign_cursor(g, eng, F, area)
+  local on = view:sign_here()
+  if not on then return end
+  local st = eng.style
+  local dx = view.galley and -gui.hscroll or 0
+  for _, sys in ipairs(eng.systems) do
+    local box, staff = sign_box(sys, on, mine(F))
+    if box then
+      local pad = 0.25 * st.sp
+      local top = sys.staff_top[staff] + area.top - gui.scroll
+      g:rect(
+        round(box[1] + dx - pad),
+        round(top + box[2] - pad),
+        round(box[3] - box[1] + 2 * pad),
+        round(box[4] - box[2] + 2 * pad),
+        { fill = alpha(st.accent, 0.3), stroke = st.accent, width = 1 }
+      )
+    end
+  end
+end
+
 local function draw_playhead(g, eng, layout, F, area)
   local t = api.transport_get()
   local at = paw.time.local_beat(t.position) - F.start
@@ -709,17 +802,17 @@ local function bar_groups(g, name, colour)
       draw = function(cx, cy, ink2) icon(g, engrave.ACC_GLYPH[a[1]], floor(cx - 3), floor(cy + 1), ink2) end,
     }
   end
-  local function art(kind, glyph_name)
+  local function art(sign, glyph_name)
     shapes[#shapes + 1] = {
       w = 28,
-      label = kind,
-      action = function() marks.toggle_art(kind, view:chord_indices()) end,
+      label = sign.words[1],
+      action = function() marks.write(sign, nil, view:chord_indices()) end,
       draw = function(cx, cy, ink2) icon(g, glyph_name, floor(cx - 4), floor(cy + 2), ink2) end,
     }
   end
-  art("staccato", "articStaccatoAbove")
-  art("accent", "articAccentAbove")
-  art("tenuto", "articTenutoAbove")
+  for _, sign in ipairs(signs.with_key()) do
+    art(sign, sign.page.glyph .. "Above")
+  end
   shapes[#shapes + 1] = {
     w = 28,
     label = "slur",
@@ -894,6 +987,7 @@ function view:paint(g, ctx)
   draw_diagnostics(g, eng, layout, clip, area, F)
   g:layer("caret")
   if ctx.focused then draw_caret(g, eng, layout, area, under_index, paw.keymap.mode == "i", F) end
+  if ctx.focused then draw_sign_cursor(g, eng, F, area) end
   local drag = gui.drag
   if drag and drag.moved and drag.to_beat then
     lone_head(g, eng, layout, drag.to_beat + F.off, drag.to_step, alpha(st.accent, 0.8), 1, area, nil, F, drag.to_staff)
@@ -943,7 +1037,7 @@ function view:paint(g, ctx)
       .. (view.raw_view() and "  ·  raw" or "")
       .. (view.galley and "  ·  galley" or "")
       .. (view.page and (view.parts and view.parts.check and "  ·  pages, to check" or "  ·  pages") or "")
-      .. (view.page and page.small_staff(layout) or "")
+      .. (view.page and "  ·  " .. page.size_text(layout) or "")
     local iy = h - INFO
     g:rect(0, iy, w, INFO, { fill = c.control })
     g:text(12, iy + 6, self:status_text(), { color = c.text_2, width = w - 260 })
@@ -985,7 +1079,7 @@ function view:locate(x, y, fine, activate)
           clef = m.clefs and m.clefs[staff] or clef
         end
       end
-      local step = model.CLEF_BOTTOM[clef] + pos
+      local step = model.CLEF_BOTTOM[clef] + pos + 7 * self:octaves(F, gui.eng_layout, staff, beat or -1)
       if not self:onto_staff(F, staff, nil, activate, beat) then return nil end
       F = self:frame()
       return {
@@ -1045,8 +1139,13 @@ function view:menu_items(on_note, at)
     add("Flatten", "<C-x>", function() self:inflect(-1) end)
     add("Respell", "g~", function() self:respell() end)
     items[#items + 1] = "-"
-    for _, kind in ipairs({ "staccato", "accent", "tenuto", "marcato" }) do
-      add(kind:sub(1, 1):upper() .. kind:sub(2), nil, function() view.marks.toggle_art(kind, self:chord_indices()) end)
+    for _, sign in ipairs(signs.with_key()) do
+      local name = sign.words[1]
+      add(
+        name:sub(1, 1):upper() .. name:sub(2),
+        sign.key,
+        function() view.marks.write(sign, nil, self:chord_indices()) end
+      )
     end
     add("Into the other voice", "gV", function() self:toggle_voice() end)
     add("Triplets on this beat", paw.keymap.hint_key("<localleader>3"), function() self:toggle_tuplet() end)

@@ -299,7 +299,8 @@ test("projdiff: parts, notes and marks both sides added keep both, with new numb
     { id = 4, pitch = 74, start = 3.5, length = 1, velocity = 100 }
   )
   table.insert(ours.project.marks, { id = 2, beat = 16, name = "A" })
-  table.insert(theirs.project.marks, { id = 2, beat = 24, name = "B" })
+  table.insert(theirs.project.marks, { id = 2, beat = 24, name = "B", pair = 3 })
+  table.insert(theirs.project.marks, { id = 3, beat = 28, name = "B's end", pair = 2 })
   local merged, conflicts = projdiff.merge.files(base, ours, theirs)
   eq(#conflicts, 0, "no conflicts")
   eq(names(merged), "Lead,Bass,Drums,Theirs,Feeds,Ours", "all the parts")
@@ -315,7 +316,12 @@ test("projdiff: parts, notes and marks both sides added keep both, with new numb
     seen[n.id] = true
     if i > 1 then eq(notes[i - 1].start <= n.start, true, "in order of time") end
   end
-  eq(#merged.project.marks, 3, "both marks")
+  local marks = {}
+  for _, m in ipairs(merged.project.marks) do
+    marks[m.name] = m
+  end
+  eq({ #merged.project.marks, marks.A.id }, { 4, 2 }, "the marks of both")
+  eq({ marks.B.pair, marks["B's end"].pair }, { marks["B's end"].id, marks.B.id }, "the ends of a span name each other")
   reopen(merged)
   eq(#paw.parts(), 6, "the merged project opens")
 end)

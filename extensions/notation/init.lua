@@ -10,10 +10,13 @@ require("notation.keys")
 require("notation.step")
 require("notation.roll")
 require("notation.write")
+require("notation.sign_write")
+require("notation.sign_keys")
 require("notation.popover")
 require("notation.files")
 require("notation.search")
 require("notation.part_keys")
+require("notation.staves_buffer")
 -- Last: it takes in every key of the view for the score's staves.
 require("notation.staves")
 
@@ -46,6 +49,7 @@ view.window_state = {
 }
 view.window_fresh = { "cache", "geometry", "caret_cell", "cell_hover", "chord", "last" }
 view.timed = true
+paw.marks.kinds:put("score", { sign = "♪", desc = "a sign of the score", owner = "notation" })
 paw.ui.view("notation", view)
 paw.ui.dock("notation", { side = "bottom", hidden = true })
 -- Staves need rows: the panel takes twice the share of the arrange view.

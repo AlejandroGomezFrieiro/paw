@@ -838,6 +838,39 @@ local function bridge()
   return ids
 end
 
+test("a span of two marks goes into a subproject whole or not at all, and comes back whole", function()
+  local t = bridge()
+  paw.marks.add_span(12, 20, { name = "over" }, { name = "over's end" })
+  paw.marks.add_span(30, 40, { name = "late" }, { name = "late's end" })
+  paw.marks.add_span(18, 34, { name = "in" }, { name = "in's end" })
+  api.undo_checkpoint()
+  local function spans(list)
+    local at, out = {}, {}
+    for _, m in ipairs(list) do
+      at[m.id] = m
+    end
+    for _, m in ipairs(list) do
+      if m.pair and at[m.pair].beat > m.beat then
+        out[#out + 1] = string.format("%s %g-%g", m.name, m.beat, at[m.pair].beat)
+      end
+    end
+    return table.concat(out, ", ")
+  end
+  local function song() return spans(api.project_get().marks) end
+  local before = song()
+  keys("6|znar<Space>zw")
+  eq(song(), "over 12-20, late 30-40", "those over an edge stay")
+  eq(spans(api.nest_get(api.nest_list()[1]).marks), "in 2-18", "the other one is in the subproject")
+  keys("<Space>zp")
+  eq(song(), before, "and comes back")
+  keys("u")
+  for _, id in ipairs({ t.Bass, t.Keys }) do
+    api.clip_set(api.clip_list(id)[1].id, "length", 10)
+  end
+  keys("<Space>zp")
+  eq(song(), "over 12-20, late 30-40, in 18-26", "a block that ends before it cuts it there")
+end)
+
 --- The markers of a subproject as "name@beat+length", in order.
 local function nest_markers(nest)
   local out = {}

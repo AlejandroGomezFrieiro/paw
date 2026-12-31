@@ -26,6 +26,7 @@ local record Spec
   paths: contracts.PathCompleter
   label: string
   range: boolean
+  whole: boolean
   alias_of: string
   ext: string
   ex: boolean

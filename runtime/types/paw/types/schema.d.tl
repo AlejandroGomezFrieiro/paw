@@ -3586,6 +3586,9 @@ local record schema
     name: string
     --- Free text, more than one line allowed.
     note: string
+    --- The id of the mark at the other end of a span. The other mark has
+    --- the id of this one in its own `pair`.
+    pair: integer
     --- The part at the cursor when the mark was put.
     part: integer
     --- The time that the mark holds, in seconds from the start of its
@@ -4254,8 +4257,8 @@ local record schema
     unsettled: {integer}
   end
 
-  --- One step of notes: how far they go in the clip, and on the page of
-  --- notation too, and how much louder they play.
+  --- One step of notes: how far they go in the clip and on the page of
+  --- notation, and how much louder they play.
   record NoteStep
     --- In beats. No note goes before the start of its clip.
     by: number
@@ -7107,8 +7110,12 @@ local record schema
     modified: boolean
     --- A change is open: insert mode, or an edit of Lua that has not ended.
     open: boolean
+    --- How many changes `Ctrl-r` can make again.
+    redos: integer
     --- Goes up at each change, undo, redo and read.
     tick: integer
+    --- How many changes `u` can take back.
+    undos: integer
   end
 
   --- The columns of a word on the row of the cursor: from `c0` up to `c1`,

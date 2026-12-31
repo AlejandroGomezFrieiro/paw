@@ -922,9 +922,17 @@ end
 --- The fields of a changed line of mark `id`, after the move of the mark
 --- to its place when the place changed. The text shows a place to the
 --- hundredth and a held time to the millisecond or the frame, so a place
---- or a held time that the line did not change stays exact.
-local function kept_exact(id: integer, base: MarkFields, f: MarkFields): MarksModule.Fields
+--- or a held time that the line did not change stays exact. `places` has the
+--- new places of the changed lines: when both ends of a span move, the one
+--- that is ahead goes first, so that they never cross.
+local function kept_exact(id: integer, base: MarkFields, f: MarkFields, places: {integer: number}): MarksModule.Fields
   if f.beat ~= base.beat then
+    local pair = paw.marks.get(id).pair
+    local other = pair and paw.marks.get(pair)
+    local place = other and places[pair]
+    if place and (base.beat < other.beat) == (f.beat > base.beat) then
+      paw.marks.move(pair, place)
+    end
     paw.marks.move(id, f.beat)
   end
   local fields = mark_fields(f)
@@ -1025,6 +1033,12 @@ local marks_kind: contracts.TextKind<MarkItem, MarkFields> = {
         paw.marks.add(f.beat, mark_fields(f))
       end
     end
+    local places: {integer: number} = {}
+    for _, e in ipairs(ch.changed) do
+      if not (e.base.finish or e.fields.finish) then
+        places[e.id as integer] = e.fields.beat
+      end
+    end
     for _, e in ipairs(ch.changed) do
       local f = e.fields
       steps[#steps + 1] = {
@@ -1037,7 +1051,7 @@ local marks_kind: contracts.TextKind<MarkItem, MarkFields> = {
           elseif f.finish then
             paw.regions.set(id, {beat = f.beat, name = f.name, length = f.finish - f.beat, color = f.color or false})
           else
-            paw.marks.update(id, kept_exact(id, e.base, f))
+            paw.marks.update(id, kept_exact(id, e.base, f, places))
           end
         end,
       }

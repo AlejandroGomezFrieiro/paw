@@ -142,6 +142,32 @@ proptest! {
     }
 }
 
+proptest! {
+    #![proptest_config(paw_test_support::proptest_config())]
+
+    #[test]
+    fn a_span_of_two_marks_goes_where_a_region_does(
+        (start, length) in (0u32..32, 1u32..16),
+        (from, goes) in (0u32..32, 0u32..16),
+        pieces in vec((0u32..32, 1u32..16), 0..4),
+    ) {
+        let piece = |&(from, length): &(u32, u32)| Piece { from: from.into(), to: (from + length).into() };
+        prop_assume!(goes > 0 || !pieces.is_empty());
+        let plan = Plan::new(from.into(), (from + goes).into(), pieces.iter().map(piece).collect()).unwrap();
+        let (start, end) = (f64::from(start), f64::from(start + length));
+        let marks = vec![Mark { pair: Some(2), ..Mark::new(1, start) }, Mark { pair: Some(1), ..Mark::new(2, end) }];
+        let regions = vec![Region { id: 1, beat: start, length: end - start, name: None, color: None, key: None }];
+
+        let (got, _) = Markings { marks, ..Markings::default() }.rearranged(&plan, None).expect("a mark stops no plan");
+        let spans: Vec<(f64, f64)> = got.pairs().iter().map(|&(a, b)| (got.marks[a].beat, got.marks[b].beat)).collect();
+
+        prop_assert_eq!(got.marks.len(), 2 * spans.len(), "an end is alone");
+        if let Ok((region, _)) = (Markings { regions, ..Markings::default() }).rearranged(&plan, None) {
+            prop_assert_eq!(spans, region.regions.iter().map(|r| (r.beat, r.beat + r.length)).collect::<Vec<_>>());
+        }
+    }
+}
+
 /// Changes of the tempo on a grid of a beat, one for each beat, with ramps.
 fn tempos() -> impl Strategy<Value = Vec<TempoPoint>> {
     prop::collection::btree_map(0u32..32, (60u32..180, any::<bool>()), 1..8)

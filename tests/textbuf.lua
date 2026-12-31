@@ -549,6 +549,19 @@ test("an unmodified buffer follows the project, and a modified one will not over
   eq(line(1):match("^Kick") ~= nil, true, ":e! reads it again")
 end)
 
+test("what was typed for one project is not there in the next one", function()
+  start()
+  band()
+  keys(":e paw://parts<CR>")
+  keys("ddcwKick<Esc>")
+  keys(":new!<CR>")
+  paw.add_part({ name = "Oboe" })
+  paw.flush()
+  keys(":e paw://parts<CR>")
+  eq(names_in_buffer(), "Oboe", "the list is of the new project")
+  eq(tb.buf().state.conflict, false, "and nothing waits for :w")
+end)
+
 test("a buffer with changes asks before it is closed", function()
   start()
   band()
@@ -625,6 +638,45 @@ test("an extension adds a kind of text buffer of its own", function()
   local list = api.clip_list(drums.id)
   eq(#list, 1, "a clip deleted")
   eq(list[1].start, 1, "a clip moved")
+end)
+
+test("Tab in a text buffer goes through the words that its kind gives, and one u takes the insert back", function()
+  start()
+  local words = { "staff-size", "page-size", "size", "paper" }
+  paw.textbuf.kind("words", {
+    pattern = "^paw://words$",
+    read = function() return { { id = 1, text = "é =" } } end,
+    format = function(item) return { item.text } end,
+    parse = function(text)
+      if text:find("si$") then return nil, "no word `si`" end
+      return { text = text }
+    end,
+    plan = function() return {} end,
+    complete = function(_, before) return { from = #before:match("^(.* )") - 1, words = words } end,
+  })
+  T.after(function() paw.textbuf.kinds:remove("words") end)
+  local rows = {
+    { "si<Tab>", "é = size", "the word that begins with the text comes first" },
+    { "si<Tab><Tab>", "é = staff-size", "then those that hold it" },
+    { "si<Tab><C-n><C-p>", "é = size", "Ctrl-p goes back" },
+    { "si<Tab><Tab><Tab><Tab>", "é = si", "after the last word comes the text that was typed" },
+    { "si<S-Tab>", "é = page-size", "Shift-Tab starts from the end" },
+    { "p<Tab> <Tab>", "é = page-size staff-size", "another key ends a completion, and the next Tab starts one" },
+    { "x<Tab>", "é = x", "no word fits" },
+  }
+  for _, row in ipairs(rows) do
+    keys(":e! paw://words<CR>A " .. row[1] .. "<Esc>")
+    eq(T.buffer_lines(), { row[2] }, row[3])
+    keys("u")
+    eq(T.buffer_lines(), { "é =" }, row[3] .. ": one u takes it back")
+  end
+  keys("A si")
+  eq(T.screen(80, 24):find("line 1: no word `si`", 1, true) ~= nil, true, "the bottom line says what is wrong")
+  keys("ze")
+  eq(T.screen(80, 24):find("no word", 1, true), nil, "the line is right as it is now")
+  keys("<BS><BS><Tab>")
+  eq(T.screen(80, 24):find("size  staff-size  page-size", 1, true) ~= nil, true, "then it shows the words")
+  keys("<Esc>")
 end)
 
 test("a text buffer in a window of its own is drawn and edited with the same keys", function()

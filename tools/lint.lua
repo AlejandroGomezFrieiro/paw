@@ -42,6 +42,7 @@ M.RULES = {
   "testhelpers",
   "internal",
   "notetime",
+  "signs",
 }
 
 local function read(path)

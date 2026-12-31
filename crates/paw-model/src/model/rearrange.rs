@@ -548,6 +548,88 @@ fn grows_over_insert(plan: &Plan, start: f64, end: f64) -> bool {
     insert && ends_there && plan.pieces.iter().all(|p| start < p.from - EPS && p.to <= end + EPS)
 }
 
+/// A time of a timeline from a beat to a later one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Span {
+    start: f64,
+    end: f64,
+}
+
+impl Span {
+    fn new(start: f64, end: f64) -> Self {
+        Self { start, end }
+    }
+
+    fn length(self) -> f64 {
+        self.end - self.start
+    }
+
+    /// Where the plan puts the time of the span that stays: the longest
+    /// stretch of it that is still together. None when no time stays.
+    fn longest_left(self, plan: &Plan) -> Option<Self> {
+        let before = (0.0, plan.from, 0.0);
+        let after = (plan.to, f64::INFINITY, plan.end());
+        let row = std::iter::once(before).chain(plan.placed().map(|p| (p.piece.from, p.piece.to, p.at))).chain(std::iter::once(after));
+        let mut left: Vec<Self> = Vec::new();
+        for (from, to, at) in row {
+            let (start, end) = (self.start.max(from), self.end.min(to));
+            if end - start <= EPS {
+                continue;
+            }
+            let piece = Self::new(start - from + at, end - from + at);
+            match left.last_mut() {
+                Some(last) if (last.end - piece.start).abs() < EPS => last.end = piece.end,
+                _ => left.push(piece),
+            }
+        }
+        left.into_iter().reduce(|a, b| if b.length() > a.length() + EPS { b } else { a })
+    }
+}
+
+/// What a plan makes of a list of spans.
+struct MovedSpans {
+    /// The new place of each span. None for one that goes.
+    places: Vec<Option<Span>>,
+    /// The piece of each span that moved with one.
+    carried: Vec<usize>,
+    /// Each copy: its piece, the place of its span in the list, and where
+    /// it goes.
+    copies: Vec<(usize, usize, Span)>,
+}
+
+/// The spans after the plan. A span that is whole in a piece moves with
+/// the first one, and each other use is a copy.
+fn rearranged_spans(plan: &Plan, spans: &[Span]) -> MovedSpans {
+    let fates: Vec<Fate> = spans.iter().map(|s| fate(plan, s.start, s.end)).collect();
+    let places = spans.iter().zip(&fates).map(|(&span, fate)| match *fate {
+        Fate::Stays => Some(span),
+        Fate::Follows => Some(Span::new(span.start + plan.by(), span.end + plan.by())),
+        Fate::Holds => Some(Span::new(span.start, span.end + plan.by())),
+        Fate::Resized { beat, length } => Some(Span::new(beat, beat + length)),
+        Fate::Cut(_) => span.longest_left(plan),
+        Fate::Inside | Fate::Goes => None,
+    });
+    let places = places.map(|place| place.filter(|span| span.length() > EPS)).collect();
+    let mut moved = MovedSpans { places, carried: Vec::new(), copies: Vec::new() };
+    let mut used = vec![false; spans.len()];
+    for (n, placed) in plan.placed().enumerate() {
+        for (i, span) in spans.iter().enumerate().filter(|(_, s)| placed.piece.holds_span(s.start, s.end)) {
+            if fates[i] == Fate::Holds {
+                continue;
+            }
+            let place = Span::new(placed.beat(span.start), placed.beat(span.end));
+            if fates[i] == Fate::Inside && !used[i] {
+                used[i] = true;
+                moved.places[i] = Some(place);
+                moved.carried.push(n);
+            } else {
+                moved.copies.push((n, i, place));
+            }
+        }
+    }
+    moved
+}
+
 /// The next free id of a list.
 fn next_id(ids: impl Iterator<Item = Id>) -> Id {
     ids.max().map_or(1, |id| id + 1)
@@ -565,10 +647,10 @@ impl Markings {
     ///
     /// The [`Refusal`] of the plan, and nothing changes.
     pub fn rearranged(&self, plan: &Plan, key: Option<&String>) -> std::result::Result<(Self, Vec<Carried>), Refusal> {
-        let fates = self.fates(plan, key)?;
+        self.refusal(plan, key)?;
         let mut carried = vec![Carried::default(); plan.pieces.len()];
         let marks = self.rearranged_marks(plan, &mut carried);
-        let regions = self.rearranged_regions(plan, &fates, &mut carried);
+        let regions = self.rearranged_regions(plan, &mut carried);
         for (carried, key) in carried.iter_mut().zip(brought(&self.key_changes, key, plan)) {
             carried.key = key;
         }
@@ -576,42 +658,47 @@ impl Markings {
         Ok((Self { marks, regions, key_changes }, carried))
     }
 
-    /// The fate of each region, or the [`Refusal`] of the plan: a region
-    /// that a piece edge cuts, then a stretch with no key that would take
-    /// one. `key` is the key before the first key change.
-    fn fates(&self, plan: &Plan, key: Option<&String>) -> std::result::Result<Vec<Fate>, Refusal> {
-        let fates: Vec<Fate> = self.regions.iter().map(|r| fate(plan, r.beat, r.beat + r.length)).collect();
-        if let Some((region, &Fate::Cut(edge))) = self.regions.iter().zip(&fates).find(|(_, f)| matches!(f, Fate::Cut(_))) {
-            return Err(Refusal::CutRegion { region: region.clone(), edge });
-        }
-        if let Some((from, to)) = valueless(&self.key_changes, key, plan) {
-            return Err(Refusal::NoKey { from, to });
-        }
-        Ok(fates)
-    }
-
-    /// Whether the plan can go: the [`Refusal`] that stops it, if any.
+    /// Whether the plan can go: the [`Refusal`] that stops it, if any. A
+    /// region that a piece edge cuts stops it, then a stretch with no key
+    /// that would take one. `key` is the key before the first key change.
     ///
     /// # Errors
     ///
     /// The [`Refusal`] of the plan.
     pub fn refusal(&self, plan: &Plan, key: Option<&String>) -> std::result::Result<(), Refusal> {
-        self.fates(plan, key).map(drop)
+        for region in &self.regions {
+            if let Fate::Cut(edge) = fate(plan, region.beat, region.beat + region.length) {
+                return Err(Refusal::CutRegion { region: region.clone(), edge });
+            }
+        }
+        match valueless(&self.key_changes, key, plan) {
+            Some((from, to)) => Err(Refusal::NoKey { from, to }),
+            None => Ok(()),
+        }
     }
 
+    /// The marks after the plan. A mark of a span ([`Markings::pairs`])
+    /// goes where the span goes, and a copy of a span is two new marks that
+    /// name each other.
     fn rearranged_marks(&self, plan: &Plan, carried: &mut [Carried]) -> Vec<Mark> {
+        let pairs = self.pairs();
+        let mut spanned = vec![false; self.marks.len()];
+        for &(first, last) in &pairs {
+            (spanned[first], spanned[last]) = (true, true);
+        }
         let mut used = vec![false; self.marks.len()];
         let mut places: Vec<Option<f64>> = self.marks.iter().map(|m| plan.is_before(m.beat).then_some(m.beat)).collect();
         let mut copies = Vec::new();
         let mut id = next_id(self.marks.iter().map(|m| m.id));
+        let copy = |mark: &Mark, id: Id, beat: f64, pair: Option<Id>| Mark { id, beat, letter: None, pair, ..mark.clone() };
         for (n, placed) in plan.placed().enumerate() {
-            for (i, mark) in self.marks.iter().enumerate().filter(|(_, m)| placed.piece.holds(m.beat)) {
+            for (i, mark) in self.marks.iter().enumerate().filter(|&(i, m)| !spanned[i] && placed.piece.holds(m.beat)) {
                 carried[n].marks += 1;
                 if plan.is_inside(mark.beat) && !used[i] {
                     used[i] = true;
                     places[i] = Some(placed.beat(mark.beat));
                 } else {
-                    copies.push(Mark { id, beat: placed.beat(mark.beat), letter: None, ..mark.clone() });
+                    copies.push(copy(mark, id, placed.beat(mark.beat), None));
                     id += 1;
                 }
             }
@@ -621,43 +708,35 @@ impl Markings {
                 *place = Some(mark.beat + plan.by());
             }
         }
+        let spans: Vec<Span> = pairs.iter().map(|&(first, last)| Span::new(self.marks[first].beat, self.marks[last].beat)).collect();
+        let moved = rearranged_spans(plan, &spans);
+        for (&(first, last), span) in pairs.iter().zip(&moved.places) {
+            places[first] = span.map(|s| s.start);
+            places[last] = span.map(|s| s.end);
+        }
+        for (n, i, span) in moved.copies {
+            let (first, last) = pairs[i];
+            copies.push(copy(&self.marks[first], id, span.start, Some(id + 1)));
+            copies.push(copy(&self.marks[last], id + 1, span.end, Some(id)));
+            id += 2;
+            carried[n].marks += 2;
+        }
+        for n in moved.carried {
+            carried[n].marks += 2;
+        }
         let kept = self.marks.iter().zip(places).filter_map(|(mark, place)| Some(Mark { beat: place?, ..mark.clone() }));
         kept.chain(copies).collect()
     }
 
-    fn rearranged_regions(&self, plan: &Plan, fates: &[Fate], carried: &mut [Carried]) -> Vec<Region> {
-        let mut used = vec![false; self.regions.len()];
-        let mut places: Vec<Option<(f64, f64)>> = self
-            .regions
-            .iter()
-            .zip(fates)
-            .map(|(r, fate)| match fate {
-                Fate::Stays => Some((r.beat, r.length)),
-                Fate::Follows => Some((r.beat + plan.by(), r.length)),
-                Fate::Holds => Some((r.beat, r.length + plan.by())).filter(|&(_, length)| length > EPS),
-                Fate::Resized { beat, length } => Some((*beat, *length)),
-                Fate::Inside | Fate::Goes | Fate::Cut(_) => None,
-            })
-            .collect();
-        let mut copies = Vec::new();
-        let mut id = next_id(self.regions.iter().map(|r| r.id));
-        for (n, placed) in plan.placed().enumerate() {
-            let held = self.regions.iter().zip(fates).enumerate().filter(|(_, (r, _))| placed.piece.holds_span(r.beat, r.beat + r.length));
-            for (i, (region, fate)) in held {
-                if *fate == Fate::Holds {
-                    continue;
-                }
-                carried[n].regions += 1;
-                if *fate == Fate::Inside && !used[i] {
-                    used[i] = true;
-                    places[i] = Some((placed.beat(region.beat), region.length));
-                } else {
-                    copies.push(Region { id, beat: placed.beat(region.beat), ..region.clone() });
-                    id += 1;
-                }
-            }
+    fn rearranged_regions(&self, plan: &Plan, carried: &mut [Carried]) -> Vec<Region> {
+        let spans: Vec<Span> = self.regions.iter().map(|r| Span::new(r.beat, r.beat + r.length)).collect();
+        let moved = rearranged_spans(plan, &spans);
+        for &n in moved.carried.iter().chain(moved.copies.iter().map(|(n, ..)| n)) {
+            carried[n].regions += 1;
         }
-        let kept = self.regions.iter().zip(places).filter_map(|(r, place)| place.map(|(beat, length)| Region { beat, length, ..r.clone() }));
+        let put = |region: &Region, id: Id, span: Span| Region { id, beat: span.start, length: span.length(), ..region.clone() };
+        let kept = self.regions.iter().zip(moved.places).filter_map(|(r, place)| place.map(|span| put(r, r.id, span)));
+        let copies = (next_id(self.regions.iter().map(|r| r.id))..).zip(moved.copies).map(|(id, (_, i, span))| put(&self.regions[i], id, span));
         kept.chain(copies).collect()
     }
 

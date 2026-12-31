@@ -1005,7 +1005,7 @@ test(
         { letter = n.pitch % 7, alter = 1, pitch = n.pitch },
         { art = { staccato = true } },
         { beam = "break" },
-        { orn = "trill" },
+        { art = { trill = true } },
         { staff = 1 },
         {},
       })[rnd(7) + 1]

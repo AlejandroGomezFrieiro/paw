@@ -3,10 +3,10 @@ id: TASK-1057
 title: >-
   Notation: the style of a score is a text buffer, and printed text has a serif
   face
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-30T15:10:00Z'
-updated_date: '2026-12-30T21:04:00Z'
+updated_date: '2026-12-31T01:52:00Z'
 labels:
   - agent:builder
   - extensions
@@ -52,4 +52,8 @@ Bundle 5 of the design of professional notation. ADR 0291. PaintOp::Text gets a 
 Gate (owner, 2026-12-30): terminal and keys first. Each feature works in cells with no pictures, by operators, text objects, popovers and Ex, with count, . and u, before the engraved page.
 
 Why this comes early (design part 7): the opera score on A4 at 7 mm has 22 of 30 pages with a system that is too tall. The terminal must also say the staff size: today only the window and the export say it.
+
+Review 1: HOLD for small things; pages and spacing are near MuseScore. Sent back: a style file with # in a part name, messages that give the real staff size and pages, letters that the font does not have (Japanese lyrics draw nothing).
+
+On main in merge 5df6e889745462 (2026-12-31), set Done by tools/board-sync.sh.
 <!-- SECTION:NOTES:END -->

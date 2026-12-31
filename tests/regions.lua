@@ -50,6 +50,22 @@ test("moving a region takes the regions and marks inside it, in one undo step; r
   eq(starts("Chorus 2", "Verse A", "Verse B"), "24 16 32", "the bang moves the region alone")
 end)
 
+test("a region moves the two marks of a span only when both are inside it", function()
+  T.after(function() paw.nest.show() end)
+  for _, case in ipairs({ { 4, "4-12" }, { 8, "20-28" }, { 8, "20-28", "while the window is in a subproject" } }) do
+    T.start()
+    paw.regions.add(4, case[1], "Verse")
+    paw.marks.add_span(4, 12, { name = "Solo" }, { name = "Last" })
+    if case[3] then keys(":nest.new Fill 2<CR>") end
+    api.undo_checkpoint()
+    keys(":region.move Verse +4<CR>")
+    local function at(name) return paw.marks.get(name, 0).beat end
+    eq(at("Solo") .. "-" .. at("Last"), case[2], "a region of " .. case[1] .. " beats " .. (case[3] or ""))
+    keys("u")
+    eq(at("Solo"), 4, "after u")
+  end
+end)
+
 test(":region.move takes the key changes inside the region and says so, in one undo step", function()
   start()
   song()

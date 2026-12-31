@@ -206,7 +206,16 @@ test("notation in cells: the scroll keeps the cursor's staff, or its lines in a 
   for case = 1, 2000 do
     local needs = {}
     for s = 1, 1 + pick(25) do
-      needs[s] = { high = pick(4), low = pick(4), text = pick(3), words = pick(3), dynamics = pick(2) == 0, stems = 0 }
+      needs[s] = {
+        high = pick(4),
+        low = pick(4),
+        text = pick(3),
+        words = pick(3),
+        dynamics = pick(2) == 0,
+        stems = 0,
+        over = pick(3) == 0 and { "above octave" } or {},
+        under = pick(3) == 0 and { "below pedal" } or {},
+      }
     end
     local margin, staff = 1 + pick(3), 1 + pick(#needs)
     local bands = rows.bands(needs, margin, 5, #needs == 2)

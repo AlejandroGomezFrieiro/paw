@@ -64,6 +64,7 @@ In a window that floats over a view, such as the list of keys, an Alt key that n
 | Piano roll | the pitch of the note, a semitone | its velocity, by 10 |
 | Piano roll, the phoneme row | the start of the phoneme, 5/480 of a beat | |
 | Score (notation) | the pitch of the note: sharpen, flatten | the pitch of the note, an octave |
+| Score, on a sign | the sign: the next of its kind, or its number | its second value (the accidental of a trill, how long a fermata holds), or its distance from the staff, half a space |
 | Drum grid | the velocity of the hit, by 16 | the same: a hit has no pitch |
 | Curve editor | the value of the point | the bend of the smooth part after it |
 | Piano roll, on a vocal clip, on a phoneme | the start of the phoneme | |
