@@ -1431,23 +1431,6 @@ local function next_mark_id(p: types.Project): integer
   return id
 end
 
---- The mark at the other end of each mark that is one of the two of a span
---- (`Mark.pair`), by the id of the mark.
-local function other_ends(marks: {types.Mark}): {integer: types.Mark}
-  local by_id: {integer: types.Mark} = {}
-  for _, m in ipairs(marks) do
-    by_id[m.id] = m
-  end
-  local out: {integer: types.Mark} = {}
-  for _, m in ipairs(marks) do
-    local other = by_id[m.pair]
-    if other and other.pair == m.id then
-      out[m.id] = other
-    end
-  end
-  return out
-end
-
 --- Give the marks `moved` the new ids of the other ends of their spans.
 local function pair_again(moved: {types.Mark}, ids: {integer: integer})
   for _, m in ipairs(moved) do
@@ -1474,7 +1457,7 @@ local function markings_back(n: types.Nest, zero: number, from: number, to: numb
     return beat + zero >= from - 1e-9 and beat + zero < to
   end
   local count, gone: integer, {string} = 0, {}
-  local others = other_ends(n.marks or {})
+  local others = paw.marks.other_ends(n.marks or {})
   local ids: {integer: integer} = {}
   local back: {types.Mark} = {}
   for _, m in ipairs(n.marks or {}) do
@@ -1966,21 +1949,10 @@ local function move_markings(nest: integer, from: number, to: number): integer
   local start = api.tempo_seconds(from)
   local song: types.Project = {marks = {}, regions = {}, key_changes = {}}
   local moved: types.Nest = {marks = {}, regions = {}, key_changes = {}}
-  local others = other_ends(p.marks)
+  local going = paw.marks.inside(p.marks, from, to)
   local ids: {integer: integer} = {}
-  local function goes(m: types.Mark): boolean
-    local other = others[m.id]
-    if other then
-      return inside(math.min(m.beat, other.beat)) and math.max(m.beat, other.beat) <= to + 1e-9
-    end
-    return inside(m.beat)
-  end
-  local going: {boolean} = {}
-  for i, m in ipairs(p.marks) do
-    going[i] = goes(m)
-  end
-  for i, m in ipairs(p.marks) do
-    if going[i] then
+  for _, m in ipairs(p.marks) do
+    if going[m.id] then
       m.beat, m.seconds = m.beat - from, m.seconds and m.seconds - start
       ids[m.id] = #moved.marks + #moved.regions + 1
       m.id = ids[m.id]

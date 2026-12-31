@@ -395,7 +395,10 @@ command.define(
       return
     end
     label("move mark " .. marks.label(m))
-    local moved = marks.move(m.id, beat, m.nest or 0)
+    local ok, moved = pcall(marks.move, m.id, beat, m.nest or 0) as (boolean, Mark)
+    if not ok then
+      return paw.notify(tostring(moved), "warn")
+    end
     paw.notify("moved mark " .. marks.label(moved) .. " to " .. paw.time.format(moved.beat))
   end,
   {

@@ -576,3 +576,23 @@ test("the two marks of a span go with the bars that they stand in, and u gives t
     eq(span(), "4-12", "after u")
   end
 end)
+
+test("an end of a span does not go past the other one, but a move of both ends goes anywhere", function()
+  start()
+  paw.marks.add_span(4, 12, { name = "Solo" }, { name = "Last" })
+  api.undo_checkpoint()
+  local function span() return paw.marks.get("Solo").beat .. "-" .. paw.marks.get("Last").beat end
+  for _, beat in ipairs({ 12, 16 }) do
+    paw.cursor.set_beat(beat)
+    keys(":mark.move Solo<CR>")
+    eq(T.last_message(), "mark Solo is the start of a span: it stays before 4.1.00", "beat " .. beat)
+    eq(span(), "4-12", "nothing moved")
+  end
+  for _, case in ipairs({
+    { ":%s/2.1/9.1/<CR>:%s/4.1/11.1/<CR>", "32-40" },
+    { ":%s/9.1/1.1/<CR>:%s/11.1/2.1/<CR>", "0-4" },
+  }) do
+    keys(":e paw://marks<CR>" .. case[1] .. ":w<CR>y:q!<CR>")
+    eq(span(), case[2], "after " .. case[1])
+  end
+end)

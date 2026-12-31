@@ -839,7 +839,7 @@ local function bridge()
 end
 
 test("a span of two marks goes into a subproject whole or not at all, and comes back whole", function()
-  bridge()
+  local t = bridge()
   paw.marks.add_span(12, 20, { name = "over" }, { name = "over's end" })
   paw.marks.add_span(30, 40, { name = "late" }, { name = "late's end" })
   paw.marks.add_span(18, 34, { name = "in" }, { name = "in's end" })
@@ -863,6 +863,12 @@ test("a span of two marks goes into a subproject whole or not at all, and comes 
   eq(spans(api.nest_get(api.nest_list()[1]).marks), "in 2-18", "the other one is in the subproject")
   keys("<Space>zp")
   eq(song(), before, "and comes back")
+  keys("u")
+  for _, id in ipairs({ t.Bass, t.Keys }) do
+    api.clip_set(api.clip_list(id)[1].id, "length", 10)
+  end
+  keys("<Space>zp")
+  eq(song(), "over 12-20, late 30-40, in 18-26", "a block that ends before it cuts it there")
 end)
 
 --- The markers of a subproject as "name@beat+length", in order.

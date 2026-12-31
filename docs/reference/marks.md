@@ -218,6 +218,7 @@ change keeps its exact time when `:w` changes another cell of the line.
 | `paw.marks.at(beat)`, `paw.marks.next(beat)`, `paw.marks.prev(beat)` | The mark at a beat, the next one, the one before. |
 | `paw.marks.update(id, { kind = "cue", note = false })` | Change fields of a mark. `false` takes a field off. |
 | `paw.marks.move(id, beat)`, `paw.marks.remove(id)` | Move or remove a mark. |
+| `paw.marks.shift(16, 32, 8)` | Move the marks from beat 16 to beat 32 by 8 beats. |
 | `paw.marks.delete("a-c Solo")` | Remove marks as `:delmarks` does. |
 | `paw.marks.label(m)` | What a message calls a mark: `s Solo`. |
 | `paw.marks.held_text(seconds)` | The text of a held time: `00:00:22:12` with a frame rate, else `0:22.500`. |
@@ -239,8 +240,9 @@ change keeps its exact time when `:w` changes another cell of the line.
 An edit of time keeps the two marks of a span together. When bars go, as
 with `:3d!`, an end in those bars goes to the place of the cut. A span that has
 all its time in those bars goes. A subproject takes a span only
-when both ends are inside its time. When you remove one of the marks, the
-other one goes too.
+when both ends are inside its time, and `:region.move` moves it only when both
+ends are inside the region. You can move one end, but not past the other
+one. When you remove one of the marks, the other one goes too.
 
 ### Marks of an extension
 

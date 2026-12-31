@@ -128,6 +128,38 @@ local function by_beat(a: Mark, b: Mark): boolean
   return a.id < b.id
 end
 
+--- The mark at the other end of each mark that is one of the two of a span
+--- (`Mark.pair`), by the id of the mark.
+function M.other_ends(marks: {types.Mark}): {integer: types.Mark}
+  local by_id: {integer: types.Mark} = {}
+  for _, m in ipairs(marks) do
+    by_id[m.id] = m
+  end
+  local out: {integer: types.Mark} = {}
+  for _, m in ipairs(marks) do
+    local other = by_id[m.pair]
+    if other and other.pair == m.id then
+      out[m.id] = other
+    end
+  end
+  return out
+end
+
+--- The ids of the marks of `marks` that are in the time from beat `from` to
+--- beat `to`. Of a span it gives both ends or none: its end can be at `to`.
+function M.inside(marks: {types.Mark}, from: number, to: number): {integer: boolean}
+  local others = M.other_ends(marks)
+  local out: {integer: boolean} = {}
+  for _, m in ipairs(marks) do
+    local far = others[m.id] and others[m.id].beat or m.beat
+    local first, last = math.min(m.beat, far), math.max(m.beat, far)
+    if first >= from - EPS and first < to - EPS and last <= to + EPS then
+      out[m.id] = true
+    end
+  end
+  return out
+end
+
 --- The marks of one timeline, in order of time.
 local function read(nest: integer): {Mark}
   local out: {Mark} = {}
@@ -620,12 +652,44 @@ end
 --- Move mark `id` to `beat`. A held mark gets the time of its new beat.
 function M.move(id: integer, beat: number, nest?: integer): Mark
   local m, list, timeline = find(id, nest)
+  local other = M.other_ends(list as {types.Mark})[id]
+  if other and (beat >= other.beat) ~= (m.beat >= other.beat) or other and math.abs(beat - other.beat) < EPS then
+    error(
+      string.format(
+        "mark %s is the %s of a span: it stays %s %s",
+        M.label(m),
+        m.beat < other.beat and "start" or "end",
+        m.beat < other.beat and "before" or "after",
+        paw.time.format(other.beat)
+      ),
+      0
+    )
+  end
   m.beat = math.max(0, beat)
   if m.seconds then
     m.seconds = seconds_of(m.beat, timeline)
   end
   write(timeline, list)
   return M.get(id, timeline or 0)
+end
+
+--- Move the marks in the time from beat `from` to beat `to` by `by` beats, in
+--- one write. A span moves only when both its ends are in that time. Returns
+--- how many moved.
+function M.shift(from: number, to: number, by: number, nest?: integer): integer
+  nest = timeline_of(nest)
+  local list = read(nest)
+  local going = M.inside(list as {types.Mark}, from, to)
+  local count = 0
+  for _, m in ipairs(list) do
+    if going[m.id] then
+      m.beat = math.max(0, m.beat + by)
+      m.seconds = m.seconds and seconds_of(m.beat, nest)
+      count = count + 1
+    end
+  end
+  write(nest, list)
+  return count
 end
 
 --- Remove mark `id`, and the mark at the other end of its span. Returns

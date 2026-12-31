@@ -459,7 +459,7 @@ end
 
 --- Move a region so that it starts at `beat`. It takes the regions, the
 --- marks and the key changes inside it along, in one undo step, unless
---- `alone`. Returns it, how many regions and marks moved with it, and how
+--- `alone`. A span of two marks goes only when both are inside. Returns it, how many regions and marks moved with it, and how
 --- many key changes.
 function M.move(id: integer, beat: number, alone?: boolean): Region, integer, integer
   local list = M.list()
@@ -488,11 +488,8 @@ function M.move(id: integer, beat: number, alone?: boolean): Region, integer, in
     end
   end
   save(list)
-  for _, m in ipairs(marks.list({nest = 0, owned = true})) do
-    if within(m.beat) then
-      marks.move(m.id, m.beat + by, 0)
-      moved = moved + 1
-    end
+  if not alone then
+    moved = moved + marks.shift(from, stop, by, 0)
   end
   local changes = (api.project_get as function(string): {types.KeyChange})("key_changes") or {}
   local keys = 0
