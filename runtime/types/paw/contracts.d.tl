@@ -266,6 +266,7 @@ local record contracts
     underline: boolean
     strike: boolean
     align: string
+    face: string
   end
 
   interface Painter

@@ -445,8 +445,7 @@ command("notation.export", function(ctx)
   if (ext == "musicxml" or ext == "xml" or ext == "mxl" or ext == "ly") and not whole_part then
     -- Written from the score itself: every bar, voice and mark it holds.
     local files = require("notation.files")
-    local title, composer = require("notation.page").heading(name)
-    local ok, count = pcall(files.export, path, not all and { clip } or nil, { title = title, composer = composer })
+    local ok, count = pcall(files.export, path, not all and { clip } or nil, require("notation.texts").of(name))
     if not ok then return paw.notify("could not write " .. path .. ": " .. tostring(count), "error") end
     if all then what = count .. (count == 1 and " part" or " parts") end
     return paw.notify("wrote " .. what .. " to " .. path)
@@ -466,9 +465,8 @@ command("notation.export", function(ctx)
   view.decorate(layout, clip)
   if engraved[ext] then
     -- The engraved pages, as the page view shows them.
-    local title, composer = require("notation.page").heading(name)
     local ok, written, pages, note =
-      pcall(require("notation.page").export, layout, path, ext, { title = title, composer = composer })
+      pcall(require("notation.page").export, layout, path, ext, require("notation.texts").of(name))
     if not ok then return paw.notify("could not write " .. path .. ": " .. tostring(written), "error") end
     return paw.notify(require("notation.page").wrote(what, written, pages, note))
   end

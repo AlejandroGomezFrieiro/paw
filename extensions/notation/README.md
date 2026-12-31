@@ -109,6 +109,17 @@ instruments. See [Scores](doc/reference.md#scores).
 - For every part, type `:staff.export parts.pdf all`.
 - For the full score, type `:staff.export score.pdf score`.
 
+### How to change the look of the pages
+
+1. Type `:score`, then press `zp` to see the pages.
+2. Press `\Py`. The style of the score opens as text, an option on each line.
+3. Type the title and the composer in the first lines, then type `:w`.
+4. Put the cursor on `staff-size` and press `+` or `-`. The pages change at
+   each press, and `u` takes a change back.
+
+See [The style of a score](doc/style.md) for every command, for the style of a
+part, and for a style that every song uses.
+
 ### How to exchange MusicXML
 
 - To open a MusicXML file as a new project, type `:open song.musicxml`.
@@ -144,6 +155,7 @@ option and Lua function of notation. `:help notation-reference` opens it.
 - [Popovers](doc/reference.md#popovers)
 - [The staff in cells](doc/reference.md#the-staff-in-cells)
 - [The engraved page](doc/reference.md#the-engraved-page)
+- [The style of a score](doc/style.md)
 - [Scores](doc/reference.md#scores)
 - [The list of the staves](doc/reference.md#the-list-of-the-staves)
 - [Import and export](doc/reference.md#import-and-export)

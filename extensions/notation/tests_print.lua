@@ -342,8 +342,8 @@ test("notation print: hyphens and lines say how a word is sung, and its signs ar
 end)
 
 test("notation print: a hyphen is in the middle between two syllables, more of them in a wide gap", function()
-  for _, case in ipairs({ { "C5/8 C5/8 r/2.", 1, 1 }, { "C5/8 E5/8 E5/8 E5/8 E5/8 E5/8 C5/4", 2, 4 } }) do
-    local words = case[2] == 1 and { "ma-", "re" } or { "ma-", "", "", "", "", "", "re" }
+  for _, case in ipairs({ { "C5/8 C5/8 r/2.", 1, 1 }, { "C5/8 " .. ("E5/16 "):rep(12) .. "C5/8", 2, 4 } }) do
+    local words = case[2] == 1 and { "ma-", "re" } or { "ma-", "", "", "", "", "", "", "", "", "", "", "", "", "re" }
     local layout = page_of({ case[1] }, { words = words })
     local boxes, _, st = engraved(layout)
     local first, second
@@ -351,11 +351,12 @@ test("notation print: a hyphen is in the middle between two syllables, more of t
       if box.text == "ma" then first = box end
       if box.text == "re" then second = box end
     end
-    local left = first[2] + require("notation.engrave").text_width("ma", 1.3 * st.sp)
+    local size = st.look.lyric_size * st.sp
+    local left = first[2] + require("notation.engrave").text_width("ma", size, st.letters.lyric)
     local hyphens, sum = 0, 0
     for _, box in ipairs(named(boxes, "rect")) do
       local middle = (box[2] + box[4]) / 2
-      if box[3] > first[3] and box[5] < first[3] + 1.3 * st.sp and middle > left and middle < second[2] then
+      if box[3] > first[3] and box[5] < first[3] + size and middle > left and middle < second[2] then
         hyphens, sum = hyphens + 1, sum + middle
       end
     end
@@ -481,46 +482,46 @@ test("notation print: the first bar has no number, a later system has one", func
   eq({ numbers[1], numbers[2] }, { 0, eng.systems[2].first })
 end)
 
-test("notation print: the staff gets smaller until a system fits its page, and paw says so", function()
+--- Give the score the values of a style, as one undo step.
+local function styled(values)
+  local style = require("notation.style")
+  style.put({ kind = "score" }, values)
+  api.undo_checkpoint()
+end
+
+test("notation print: a tall system closes up, then the staff gets smaller, and no staff is cut", function()
+  T.fresh()
   local page = select(2, T.extension("notation", "notation.page"))
-  local function score_of(staves)
+  for _, case in ipairs({
+    { 4, "a4", 7, false },
+    { 18, "a4", 7, true },
+    { 24, "a4", 5.6, true, "the staff is 5.6 mm high, so that a system of 24 staves fits on the page" },
+    { 30, "a4", 4.5, true, "the staff is 4.5 mm high, so that a system of 30 staves fits on the page" },
+    { 45, "a4", 3.1, true, "too small to read. Use larger paper with :score.style paper=a3, or put two players" },
+    { 90, "a4", 1.5, true, "too small to read. Put two players on a staff with :staff.condense" },
+    { 45, "a3", 4.5, true, "the staff is 4.5 mm high" },
+  }) do
+    local staves, paper, mm, closer, says = unpack(case)
     local clefs = {}
     for i = 1, staves do
       clefs[i] = "treble"
     end
-    return page_of({ "C5/1", "C5/1" }, { clefs = clefs })
-  end
-  for _, case in ipairs({
-    { 4, "a4", 7, nil },
-    { 24, "a4", 5, "the staff is 5 mm high, so that a system of 24 staves fits" },
-    { 40, "a3", 4.5, "the staff is 4.5 mm high" },
-    { 38, "a4", 3.5, "margin: a system of 38 staves is taller than the page" },
-    { 40, "a4", 3.5, "the lowest staff is cut: a system of 40 staves" },
-    { 40, "a4", 3.5, "notation_sheet=a3, or put two players on a staff with :staff.condense" },
-    { 60, "a4", 3.5, "the lowest 21 staves are cut: a system of 60 staves" },
-    { 60, "a4", 3.5, "mm too. Put two players on a staff with :staff.condense, or print the parts" },
-    { 60, "a3", 3.5, "mm too. Put two players" },
-  }) do
-    local staves, sheet, mm, says = unpack(case)
-    paw.opt.notation_sheet = sheet
-    local layout = score_of(staves)
-    local path = T.scratch .. "/print-fit.svg"
-    local files, _, note = page.export(layout, path, "svg", { title = "Fit" })
-    for _, file in ipairs(files) do
-      os.remove(file)
+    styled({ paper = paper })
+    local layout = page_of({ "C5/1", "C5/1" }, { clefs = clefs })
+    local path = T.scratch .. "/print-fit.pdf"
+    local files, _, note = page.export(layout, path, "pdf", { title = "Fit" })
+    os.remove(path)
+    local eng = page.plan(layout)
+    local geo, what = eng.geometry, staves .. " staves on " .. paper
+    eq({ geo.staff_mm, (eng.systems[1].tight or 0) > 0 }, { mm, closer }, "the staff, and if it closes up: " .. what)
+    for _, sys in ipairs(eng.systems) do
+      local foot = sys.staff_top[staves] + 4 * eng.style.sp - eng.pages[sys.page].y
+      eq(foot <= geo.height - geo.margin, true, "the lowest staff is on the page: " .. what)
     end
-    eq(page.staff_size(layout), mm, staves .. " staves on " .. sheet)
-    eq(
-      note and note.text:find(says or "?", 1, true) ~= nil or false,
-      says ~= nil,
-      "what is said: " .. tostring(note and note.text)
-    )
     local text, level = page.wrote("'x'", files, 1, note)
-    eq(level, mm == 3.5 and "warn" or nil, "the level of: " .. text)
+    eq(text:find(says or "1 page$", 1, says ~= nil) ~= nil, true, "what is said: " .. text)
+    eq(level, mm < 3.5 and "warn" or nil, "the level of: " .. text)
   end
-  local crossed = { s = 10, geometry = { height = 200 }, pages = { { y = 0 } } }
-  crossed.systems = { { page = 1, staff_top = { 60, 160, 170 } } }
-  eq(page.cut(crossed), 1, "a staff that the edge crosses is cut, one that ends at the edge is not")
 end)
 
 test("notation print: the terminal has the same hyphens and one line for a held syllable", function()
@@ -573,17 +574,30 @@ local function pages_shown()
   return clips, shown, function() return told(page.fitted(view:frame().layout)) end, page
 end
 
+--- Let the pages be laid, and then what the window shows of them.
+local function rest(shown)
+  T.settle()
+  shown()
+  T.settle()
+end
+
 test("notation print: the page view has the systems, the pages and the staff of the printed pages", function()
   local clips, shown, printed = pages_shown()
   for _, sheet in ipairs({ "a4", "letter", "a3" }) do
-    paw.opt.notation_sheet = sheet
+    styled({ paper = sheet })
+    shown()
+    rest(shown)
     eq(shown(), printed(), sheet .. " in the terminal")
     local seen, eng, words = shown(true)
     eq(seen, printed(), sheet .. " in the window")
-    local mm = "staff " .. eng.geometry.staff_mm .. " mm"
-    eq(words:find(mm, 1, true) ~= nil, eng.geometry.staff_mm < 7, mm .. " named in: " .. words)
+    local names = { a4 = "A4", letter = "Letter", a3 = "A3" }
+    local size = names[sheet] .. ", staff " .. eng.geometry.staff_mm .. " mm"
+    eq(words:find(size, 1, true) ~= nil, true, size .. " named in: " .. words)
+    eq(T.screen(120, 40):find(size, 1, true) ~= nil, true, size .. " in the title of the terminal")
   end
-  paw.opt.notation_sheet = "a4"
+  styled({ paper = "a4" })
+  shown()
+  rest(shown)
   for i = 1, 24 do
     clips[i]:add_note(T.note(91, 4, 4))
   end
@@ -616,11 +630,34 @@ test("notation print: an edit in the page view fits no pages again, and the staf
   paw.flush()
   eq({ shown():match("^%S+ mm"), fits }, { tall:match("^%S+ mm"), 1 }, "the undo waits for no fit")
   T.advance(page.REST)
-  T.settle()
+  rest(shown)
   page.fitted = fitted
   eq(shown(), printed(), "the pages are those of the paper again")
-  eq(shown(), start, "and those of the start")
+  eq(shown():match("^%S+ mm"), start:match("^%S+ mm"), "with the staff of the start")
 end)
+
+test(
+  "notation print: a change of the style shows the pages before until the new ones are laid between two keys",
+  function()
+    local _, shown, printed = pages_shown()
+    local before, layout = shown(), require("notation"):frame().layout
+    local _, drawn = shown()
+    styled({ paper = "a3" })
+    eq(shown(), before, "the pages before, in the turn of the key")
+    eq(select(2, shown()) == drawn, true, "engraved once")
+    eq(require("notation"):frame().layout == layout, true, "the notes are not laid out again")
+    styled({ paper = "letter" })
+    eq(shown(), before, "a second change while the pages of the first are laid")
+    rest(shown)
+    local letter = shown()
+    eq({ letter, letter ~= before }, { printed(), true }, "then the pages of the last change")
+    styled({ paper = "letter", ["bar-start"] = 12 })
+    eq(shown(), letter, "a change that keeps the height of the staff")
+    rest(shown)
+    local wide = shown()
+    eq({ wide, wide ~= letter }, { printed(), true }, "has pages of its own too")
+  end
+)
 
 test("notation print: lyrics of two voices, and a verse that goes on alone, are on lines of their own", function()
   local layout = page_of({ { "C5/2 D5/2", "E4/2 F4/2" } }, { words = { "la", "le" } })
@@ -641,4 +678,246 @@ test("notation print: lyrics of two voices, and a verse that goes on alone, are 
     tops[box.text] = box[3]
   end
   eq(tops.two - tops.one >= 13, true, "verse 2 under verse 1, where its own note is high")
+end)
+
+--- The room from each head to the next in the first system, in staff
+--- spaces, and what is engraved.
+local function steps(bars, width)
+  local boxes, eng = engraved(page_of(bars), width)
+  local out, before = {}, nil
+  for _, head in ipairs(named(boxes, "notehead")) do
+    local middle = (head[2] + head[4]) / 2
+    out[#out + 1] = before and (middle - before) / SPACE
+    before = middle
+  end
+  return out, eng
+end
+
+test(
+  "notation print: a quarter takes 3.5 staff spaces, and each value the ratio of the style more than its half",
+  function()
+    local room = steps({ "C5/2 C5/4 C5/8 C5/8" }, 4000)
+    for i, want in ipairs({ 3.5 * 1.45, 3.5, 3.5 / 1.45 }) do
+      T.near(room[i], want, 0.1, "after note " .. i)
+    end
+  end
+)
+
+test("notation print: a bar of sixteenths takes its room from the calm bars of its line", function()
+  local calm, busy = "C5/4 C5/4 C5/4 C5/4", ("C#5/16 C5/16 "):rep(8)
+  local bars = { calm, busy, calm, calm }
+  local loose, eng = steps(bars, 1160)
+  eq(#eng.systems, 1, "one line")
+  local tight
+  tight, eng = steps(bars, 1000)
+  eq(#eng.systems, 1, "one line when it is squeezed")
+  T.near(tight[1], tight[21], 0.15, "a quarter has the same room in each bar")
+  eq(tight[1] < loose[1] - 0.3, true, "the quarters give way")
+  T.near(tight[5], loose[5], 0.1, "the sixteenths have only the room that their signs need")
+  local boxes = engraved(page_of(bars), 1000)
+  eq(least_room(boxes, "accidental", "notehead") >= 0.1, true, "and no sign touches a head")
+end)
+
+test("notation print: signs on one line under a staff keep their notes apart", function()
+  local layout = page_of({ ("C5/16 "):rep(16) })
+  layout.measures[1].marks = {}
+  for i = 0, 3 do
+    table.insert(layout.measures[1].marks, { kind = "dyn", at = i / 4, value = "sfz", staff = 1 })
+    table.insert(layout.measures[1].marks, { kind = "chord", at = 2 + i / 4, value = "F#maj7", staff = 1 })
+  end
+  local _, eng = engraved(layout, 1600)
+  for _, kind in ipairs({ "dyn", "chord" }) do
+    local before
+    for _, item in ipairs(eng.systems[1].marks) do
+      if item.kind == kind then
+        eq(not before or item.box[1] > before, true, kind .. " at " .. item.at)
+        before = item.box[3]
+      end
+    end
+    eq(before ~= nil, true, kind .. " placed")
+  end
+end)
+
+test("notation print: a wide dynamic keeps clear of the next one, in its bar and over a barline", function()
+  local layout = page_of({ "C5/16 D5/16 E5/8 F5/2.", "r/2. C5/4", "C5/1" })
+  for i, places in ipairs({ { 0, 0.25, 0.5 }, { 7 }, { 8 } }) do
+    layout.measures[i].marks = {}
+    for k, at in ipairs(places) do
+      layout.measures[i].marks[k] = { kind = "dyn", at = at, value = "pppp", staff = 1 }
+    end
+  end
+  local _, eng = engraved(layout, 4000)
+  local before
+  for _, item in ipairs(eng.systems[1].marks) do
+    if item.kind == "dyn" then
+      eq(not before or item.box[1] - before >= 0.25 * SPACE, true, "at beat " .. item.at)
+      before = item.box[3]
+    end
+  end
+  eq(before ~= nil, true, "dynamics placed")
+end)
+
+test("notation print: a tempo in the last bar of a line stays inside the page", function()
+  local layout = page_of({ "C5/1", "C5/1", "C5/1", "C5/4 r/2." })
+  layout.measures[4].marks = { { kind = "tempo", at = 12, value = "Andante molto cantabile q=72", staff = 1 } }
+  local _, eng = engraved(layout, 600)
+  local found
+  for _, sys in ipairs(eng.systems) do
+    for _, item in ipairs(sys.marks) do
+      if item.kind == "tempo" then
+        found = true
+        eq(item.box[3] <= 600, true, "ends at " .. item.box[3])
+      end
+    end
+  end
+  eq(found, true, "the tempo is placed")
+end)
+
+--- Bars of a length of 4 with the events of each staff, `{ start, length }`,
+--- in columns: each reaches one unit to both sides, or `reach`.
+local function columns(staves, force, reach)
+  T.extension("notation")
+  local spacing = require("notation.spacing")
+  local bar = { start = 0, length = 4, staves = {} }
+  for k, evs in ipairs(staves) do
+    bar.staves[k] = {}
+    for i, ev in ipairs(evs) do
+      bar.staves[k][i] = { start = ev[1], length = ev[2], reach = reach and reach[k] }
+    end
+  end
+  local springs = spacing.measure(bar, {
+    lead = 2,
+    from = 0,
+    stop = 0,
+    gap = 1,
+    tail = 0,
+    least = 0,
+    unit = function(beats) return 10 * beats ^ 0.5 end,
+    reach = function(ev) return 1, ev.reach or 1 end,
+  })
+  local xs = {}
+  spacing.place(springs, force or 1, xs)
+  return xs, springs, spacing
+end
+
+test("notation spacing: values that cross on two staves take the room of the shorter ones", function()
+  local third = 1 / 3
+  local triplets, eighths = {}, {}
+  for i = 0, 11 do
+    triplets[i + 1] = { i * third, third }
+  end
+  for i = 0, 7 do
+    eighths[i + 1] = { i / 2, 0.5 }
+  end
+  local alone, both = columns({ triplets }), columns({ triplets, eighths })
+  T.near(both[#both], alone[#alone], 0.01, "the bar is as wide as its triplets")
+end)
+
+test("notation spacing: a wide sign pushes only what is on its own staff", function()
+  local quarters = { { 0, 1 }, { 1, 1 }, { 2, 2 } }
+  local xs = columns({ quarters, { { 0, 4 } } }, 1, { [2] = 25 })
+  T.near(xs[2] - xs[1], 10, 0.01, "the quarter of the other staff stays")
+  xs = columns({ quarters, { { 0, 2 }, { 2, 2 } } }, 1, { [2] = 25 })
+  T.near(xs[3] - xs[1], 27, 0.01, "the next note of its staff goes on")
+end)
+
+test("notation spacing: a line gets the width that it is given, and no less than its signs need", function()
+  local xs, busy, spacing = columns({ { { 0, 1 }, { 1, 3 } } }, 1, { 15 })
+  T.near(xs[2] - xs[1], 17, 0.01, "the signs of the busy bar")
+  local _, calm = columns({ { { 0, 4 } } })
+  for _, width in ipairs({ 42, 55, 200 }) do
+    local force = spacing.fit({ busy, calm }, width)
+    T.near((spacing.place(busy, force)) + (spacing.place(calm, force)), width, 0.02, "a line " .. width .. " wide")
+  end
+  eq(spacing.fit({ busy, calm }, 5), 0, "no force makes it narrower than its signs")
+end)
+
+test("notation print: only the options of the ink change how the notes of a bar are drawn", function()
+  local layout = page_of({
+    { "C#5/4. D5/16 E5/16 r/2", "B4/2 A4/4 G4/4" },
+    "C5+E5/8* D5/8> E5/2.~",
+    { "E5/2 C5/2", "D4/2 B4/2" },
+    "C5/2 E5/2",
+  })
+  layout.measures[4].staves[1][2].grace = { { pos = 4, step = 30, letter = 1, octave = 5 } }
+  layout.measures[2].staves[1][1].cue = true
+  local E, look = require("notation.engrave"), require("notation.look")
+  local defaults = require("notation.style").defaults
+  local function drawn(values, cache)
+    local st = E.style({
+      space = SPACE,
+      cell = { w = 1, h = 1 },
+      ink = "#000000",
+      paper = "#ffffff",
+      accent = "#000000",
+      look = values,
+    })
+    local eng = E.systems(layout, st, { width = 1200, cache = cache })
+    local ops = {}
+    for _, placed in ipairs(eng.systems[1].measures) do
+      ops[#ops + 1] = E.staff(eng.cache, st, placed.m, placed.p, 1).ops
+    end
+    return api.json_encode(ops)
+  end
+  local plain, changed = { generation = 0 }, 0
+  drawn(defaults, plain)
+  for _, option in ipairs(look.options) do
+    local value = type(option.value) == "number" and option.value * 1.5 + 0.5
+      or option.choices[1] ~= option.value and option.choices[1]
+      or option.choices[2]
+    if value and not option.ink then
+      local values = setmetatable({ [option.name] = value }, { __index = defaults })
+      local fresh_ink = drawn(values, { generation = 0 })
+      eq(drawn(values, plain) == fresh_ink, true, option.key .. " draws the notes with the ink that is kept")
+      changed = changed + 1
+    end
+  end
+  eq(changed > 30, true, "options tried")
+end)
+
+test("notation later: the last thing asked for is done after the work that runs", function()
+  T.start()
+  T.extension("notation")
+  local later, seen = require("notation.later"), {}
+  local ask
+  function ask(key, during)
+    later.ask("tests.later", key, function(pause)
+      for _, other in ipairs(during or {}) do
+        ask(other)
+      end
+      pause()
+      seen[#seen + 1] = key
+    end)
+  end
+  ask("a", { "b", "c" })
+  ask("a")
+  eq(#seen, 0, "nothing in the turn of the key")
+  T.settle()
+  eq(table.concat(seen, " "), "a c", "each once, and the last one last")
+  ask("d")
+  later.stop("tests.later")
+  T.settle()
+  eq(table.concat(seen, " "), "a c", "what is stopped is not done")
+end)
+
+test("notation print: a new look of a long score is engraved in the window between two keys", function()
+  pages_shown()
+  T.keys("zp")
+  local view = require("notation")
+  local function drawn()
+    paw.canvas.paint("notation", 1053, 900, { cell = { w = 7.8, h = 17 }, surface = true })
+    return view.gui.engraved
+  end
+  local before = drawn()
+  styled({ ["note-spacing"] = 9 })
+  eq(drawn() == before, true, "the systems before, in the turn of the key")
+  T.settle()
+  local after = drawn()
+  eq(#after.systems > #before.systems, true, "then more systems, with fewer bars")
+  local pauses, bars, staves = 0, #view:frame().layout.measures, #view:frame().layout.staves
+  require("notation.engrave").systems(view:frame().layout, after.style, {
+    width = 1053,
+    pause = function() pauses = pauses + 1 end,
+  })
+  eq(pauses >= bars + staves * #after.systems, true, "the work can stop in each bar and at each staff")
 end)

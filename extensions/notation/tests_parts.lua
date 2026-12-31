@@ -160,16 +160,16 @@ test("a part's pages turn where it rests", function()
   local engrave, page = require("notation.engrave"), require("notation.page")
   -- A long part with a bar of rest every eleventh, where it can turn.
   local notes = {}
-  for b = 0, 159 do
+  for b = 0, 259 do
     if b % 11 ~= 10 then bar(notes, b, 48) end
   end
   local part = paw.add_part({ name = "Violoncello" })
-  part:add_clip({ start = 0, length = 160 * 4, name = "cello", notes = notes })
+  part:add_clip({ start = 0, length = 260 * 4, name = "cello", notes = notes })
   paw.flush()
   local layout = P.part_layout(part.id)
   local st =
     engrave.style({ space = 10, cell = { w = 1, h = 1 }, ink = "#000000", paper = "#ffffff", accent = "#000000" })
-  local geo = page.geometry(10)
+  local geo = page.geometry(layout, 10, nil, 7)
   local eng = page.systems(layout, st, geo, geo.width)
   T.ok(#eng.pages >= 3, "a part of several pages")
   -- Laid out without regard to turns, a page would end mid-phrase.

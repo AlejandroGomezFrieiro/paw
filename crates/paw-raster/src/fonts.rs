@@ -1,19 +1,21 @@
 //! The fonts a drawing is drawn in, built into the program: three SMuFL
 //! music fonts (Leland, Bravura, Petaluma, all under the SIL Open Font
-//! License, licences beside them in `fonts/`) with their metadata, and the
-//! window's own Inter and JetBrains Mono for text.
+//! License, licences beside them in `fonts/`) with their metadata, Edwin
+//! for the text of printed music (the same license), and the window's own
+//! Inter, JetBrains Mono and its kana (Noto Sans CJK JP cut down) for
+//! the other text.
 //!
-//! The music fonts and their metadata are MuseScore's copies (tag v4.4.4,
-//! `fonts/<name>/`); the metadata is cut down to what engraving reads
+//! The music fonts, their metadata and Edwin are MuseScore's copies (tag
+//! v4.4.4, `fonts/<name>/`); the metadata is cut down to what engraving reads
 //! (`engravingDefaults`, `glyphBBoxes`, `glyphsWithAnchors`), and SMuFL's
 //! `glyphnames.json` to names and code points.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use paw_scene::paint::MusicFont;
+use paw_scene::paint::{MusicFont, TextFace};
 use serde_json::Value;
-use tiny_skia::{Path, PathBuilder, PathSegment};
+use tiny_skia::{Path, PathBuilder, PathSegment, Rect};
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
 
 /// The outlines of glyphs read so far, by font and glyph (`None`: no outline).
@@ -28,9 +30,14 @@ pub enum Font {
     SansBold,
     Mono,
     MonoBold,
+    Serif,
+    SerifBold,
+    SerifItalic,
+    SerifBoldItalic,
+    Kana,
 }
 
-const DATA: [&[u8]; 7] = [
+const DATA: [&[u8]; 12] = [
     include_bytes!("../fonts/Leland.otf"),
     include_bytes!("../fonts/Bravura.otf"),
     include_bytes!("../fonts/Petaluma.otf"),
@@ -38,6 +45,11 @@ const DATA: [&[u8]; 7] = [
     include_bytes!("../../paw-gui/fonts/Inter-SemiBold.ttf"),
     include_bytes!("../../paw-gui/fonts/JetBrainsMono-Regular.ttf"),
     include_bytes!("../../paw-gui/fonts/JetBrainsMono-Medium.ttf"),
+    include_bytes!("../fonts/Edwin-Roman.otf"),
+    include_bytes!("../fonts/Edwin-Bold.otf"),
+    include_bytes!("../fonts/Edwin-Italic.otf"),
+    include_bytes!("../fonts/Edwin-BdIta.otf"),
+    include_bytes!("../fonts/NotoSansJP-Kana.otf"),
 ];
 
 const METADATA: [&str; 3] = [
@@ -65,6 +77,65 @@ impl Font {
         }
     }
 
+    /// The font of a line of text. The sans and the mono face have no italic
+    /// font: their letters are slanted ([`Font::slant`]).
+    pub fn text(face: TextFace, bold: bool, italic: bool) -> Font {
+        match (face, bold, italic) {
+            (TextFace::Sans, false, _) => Font::Sans,
+            (TextFace::Sans, true, _) => Font::SansBold,
+            (TextFace::Mono, false, _) => Font::Mono,
+            (TextFace::Mono, true, _) => Font::MonoBold,
+            (TextFace::Serif, false, false) => Font::Serif,
+            (TextFace::Serif, true, false) => Font::SerifBold,
+            (TextFace::Serif, false, true) => Font::SerifItalic,
+            (TextFace::Serif, true, true) => Font::SerifBoldItalic,
+        }
+    }
+
+    /// The fonts that a character is looked for in, the font itself first:
+    /// the sans font of the same weight, then the mono one (it has symbols
+    /// that the sans font has not), then the kana.
+    fn chain(self) -> impl Iterator<Item = Font> {
+        let (sans, mono) = match self {
+            Font::SansBold | Font::MonoBold | Font::SerifBold | Font::SerifBoldItalic => (Font::SansBold, Font::MonoBold),
+            _ => (Font::Sans, Font::Mono),
+        };
+        [self, sans, mono, Font::Kana].into_iter()
+    }
+
+    fn find(self, c: char) -> Option<(Font, GlyphId)> {
+        self.chain().find_map(|font| font.face().glyph_index(c).map(|glyph| (font, glyph)))
+    }
+
+    /// The glyph of a character and the font that has it. A character that
+    /// no font has gets [`NO_GLYPH`], as wide as a kana or as a letter, and
+    /// one with no width (a joiner, a combining mark) gets nothing.
+    pub fn glyph(self, c: char) -> Option<(Font, GlyphId)> {
+        self.find(c).or(match width(c) {
+            ..=0 => None,
+            1 => Some((Font::Sans, NO_GLYPH)),
+            _ => Some((Font::Kana, NO_GLYPH)),
+        })
+    }
+
+    /// The characters of a text that no font has, each one once: a drawing
+    /// has empty boxes in their places.
+    pub fn missing(self, text: &str) -> String {
+        let mut out = String::new();
+        for c in text.chars() {
+            if width(c) > 0 && self.find(c).is_none() && !out.contains(c) {
+                out.push(c);
+            }
+        }
+        out
+    }
+
+    /// How far italic text of the font leans, in ems for each em of height:
+    /// nothing for a font whose letters lean already.
+    pub(crate) fn slant(self, italic: bool) -> f32 {
+        if italic && matches!(self, Font::Sans | Font::SansBold | Font::Mono | Font::MonoBold) { 0.2 } else { 0.0 }
+    }
+
     pub fn face(self) -> &'static Face<'static> {
         static FACES: OnceLock<Vec<Face<'static>>> = OnceLock::new();
         let faces = FACES.get_or_init(|| {
@@ -83,17 +154,20 @@ impl Font {
         if let Some(found) = cache.lock().expect("a thread panicked while it held the lock").get(&(self, glyph.0)) {
             return found.clone();
         }
+        let path = if glyph == NO_GLYPH { empty_box(self.advance(glyph)) } else { self.drawn(glyph) }.map(Arc::new);
+        cache.lock().expect("a thread panicked while it held the lock").insert((self, glyph.0), path.clone());
+        path
+    }
+
+    /// The outline of a glyph as the font has it.
+    fn drawn(self, glyph: GlyphId) -> Option<Path> {
         let face = self.face();
         let mut builder = Outline {
             path: PathBuilder::new(),
             scale: 1.0 / f32::from(face.units_per_em()),
         };
-        let path = face
-            .outline_glyph(glyph, &mut builder)
-            .and_then(|_| builder.path.finish())
-            .map(Arc::new);
-        cache.lock().expect("a thread panicked while it held the lock").insert((self, glyph.0), path.clone());
-        path
+        face.outline_glyph(glyph, &mut builder)?;
+        builder.path.finish()
     }
 
     /// How far a glyph moves the pen, in ems.
@@ -114,6 +188,33 @@ impl Font {
         (f32::from(face.ascender()) - f32::from(face.descender()) + f32::from(face.line_gap()))
             / f32::from(face.units_per_em())
     }
+}
+
+/// The glyph of a character that no font has. The fonts have a mark of their
+/// own there (Inter a black one with words), so [`empty_box`] is drawn.
+const NO_GLYPH: GlyphId = GlyphId(0);
+
+/// The columns of a character in a terminal: 0, 1 or 2.
+fn width(c: char) -> i32 {
+    paw_scene::cells::text_width(c.encode_utf8(&mut [0; 4]))
+}
+
+/// A box of thin lines on the baseline, as high as a capital, in a place that
+/// is `advance` wide, in ems.
+fn empty_box(advance: f32) -> Option<Path> {
+    const SIDE: f32 = 0.07;
+    const LINE: f32 = 0.035;
+    const HEIGHT: f32 = 0.72;
+    let (left, right) = (SIDE, advance - SIDE);
+    let mut path = PathBuilder::new();
+    path.push_rect(Rect::from_ltrb(left, -HEIGHT, right, 0.0)?);
+    // The hole goes the other way round, so that a fill leaves it open.
+    path.move_to(left + LINE, -HEIGHT + LINE);
+    path.line_to(left + LINE, -LINE);
+    path.line_to(right - LINE, -LINE);
+    path.line_to(right - LINE, -HEIGHT + LINE);
+    path.close();
+    path.finish()
 }
 
 struct Outline {
@@ -202,6 +303,10 @@ mod tests {
             Font::SansBold,
             Font::Mono,
             Font::MonoBold,
+            Font::Serif,
+            Font::SerifBold,
+            Font::SerifItalic,
+            Font::SerifBoldItalic,
         ] {
             let face = font.face();
             let probe = if (font as usize) < 3 { '\u{E050}' } else { 'A' };
@@ -227,6 +332,35 @@ mod tests {
         assert!(meta["engravingDefaults"]["staffLineThickness"].as_f64().unwrap() > 0.05);
         assert!(smufl(Some("bravura")).is_some() && smufl(Some("petaluma")).is_some());
         assert!(smufl(Some("Comic Sans")).is_none());
+    }
+
+    #[test]
+    fn a_character_comes_from_the_first_font_that_has_it() {
+        for (c, font) in [('A', Font::SerifBold), ('▸', Font::MonoBold), ('さ', Font::Kana), ('ー', Font::Kana)] {
+            let (found, glyph) = Font::SerifBold.glyph(c).expect("a glyph");
+            assert_eq!(found, font, "{c}");
+            assert!(font.outline(glyph).is_some(), "{c} is drawn");
+        }
+        assert!(Font::Serif.glyph('\u{200d}').is_none(), "a joiner has no box");
+        assert_eq!(Font::Serif.missing("さくら 桜, 桜 한 é\u{301}"), "桜한");
+    }
+
+    #[test]
+    fn a_character_that_no_font_has_is_a_box_of_thin_lines_as_wide_as_the_character() {
+        use tiny_skia::{FillRule, Paint, Pixmap, Transform};
+        for (c, wide) in [('桜', 0.9..1.1), ('ب', 0.5..0.7)] {
+            let (font, glyph) = Font::SerifBold.glyph(c).expect("a box");
+            let advance = font.advance(glyph);
+            assert!(wide.contains(&advance), "{c} is {advance} wide");
+            let path = font.outline(glyph).expect("an outline");
+            for rule in [FillRule::Winding, FillRule::EvenOdd] {
+                let mut map = Pixmap::new(100, 100).unwrap();
+                map.fill_path(&path, &Paint::default(), rule, Transform::from_row(100.0, 0.0, 0.0, 100.0, 0.0, 100.0), None);
+                let inked: f32 = map.pixels().iter().map(|p| f32::from(p.alpha()) / 255.0).sum();
+                let part = inked / (path.bounds().width() * path.bounds().height() * 10_000.0);
+                assert!((0.05..0.25).contains(&part), "{c}: {part} of the box is ink, by {rule:?}");
+            }
+        }
     }
 
     #[test]

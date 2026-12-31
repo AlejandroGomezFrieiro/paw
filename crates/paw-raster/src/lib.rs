@@ -31,7 +31,7 @@ use tiny_skia::{
 pub use fonts::{Font, glyph_outline, smufl};
 
 pub use paw_scene::color::Rgba;
-pub use paw_scene::paint::{Align, PaintOp};
+pub use paw_scene::paint::{Align, PaintOp, TextFace};
 
 fn paint_of(colour: Rgba) -> Paint<'static> {
     let mut paint = Paint::default();
@@ -58,7 +58,8 @@ pub enum Op {
         text: String,
         colour: Rgba,
         size: f32,
-        bold: bool,
+        font: Font,
+        italic: bool,
         align: Align,
         width: f32,
     },
@@ -106,13 +107,14 @@ impl Op {
             PaintOp::Rect { x, y, w, h, fill, stroke, width, radius } => {
                 Op::Rect { x: *x, y: *y, w: *w, h: *h, fill: *fill, stroke: *stroke, width: *width, radius: *radius }
             }
-            PaintOp::Text { x, y, text, colour, size, bold, align, width } => Op::Text {
+            PaintOp::Text { x, y, text, colour, size, bold, align, width, face, italic } => Op::Text {
                 x: *x,
                 y: *y,
                 text: text.clone(),
                 colour: *colour,
                 size: *size,
-                bold: *bold,
+                font: Font::text(*face, *bold, *italic),
+                italic: *italic,
                 align: *align,
                 width: width.unwrap_or(f32::MAX),
             },
@@ -133,6 +135,7 @@ impl Op {
 /// the first letter starts, the baseline, and the edge that cuts it.
 pub(crate) struct TextLine<'a> {
     pub(crate) font: Font,
+    pub(crate) italic: bool,
     pub(crate) text: &'a str,
     pub(crate) left: f32,
     pub(crate) baseline: f32,
@@ -145,9 +148,8 @@ impl TextLine<'_> {
     /// The line of a text or a mono operation.
     pub(crate) fn of(op: &Op) -> Option<TextLine<'_>> {
         match op {
-            Op::Text { x, y, text, colour, size, bold, align, width } => {
-                let font = if *bold { Font::SansBold } else { Font::Sans };
-                let run = measure(font, text, *size).min(*width);
+            Op::Text { x, y, text, colour, size, font, italic, align, width } => {
+                let run = measure(*font, text, *size).min(*width);
                 let left = match align {
                     Align::Left => *x,
                     Align::Center => x - run / 2.0,
@@ -155,13 +157,13 @@ impl TextLine<'_> {
                 };
                 // A line's top is at `y`, as the window draws text: the baseline is an ascent below.
                 let baseline = y + font.ascent() * size;
-                Some(TextLine { font, text, left, baseline, size: *size, right: left + width, colour: *colour })
+                Some(TextLine { font: *font, italic: *italic, text, left, baseline, size: *size, right: left + width, colour: *colour })
             }
             Op::Mono { x, y, w, h, text, colour, attrs, .. } => {
                 let font = if attrs & 1 != 0 { Font::MonoBold } else { Font::Mono };
                 let size = h / font.line_height();
                 let baseline = y + (h - font.line_height() * size) / 2.0 + font.ascent() * size;
-                Some(TextLine { font, text, left: *x, baseline, size, right: x + w, colour: *colour })
+                Some(TextLine { font, italic: false, text, left: *x, baseline, size, right: x + w, colour: *colour })
             }
             _ => None,
         }
@@ -169,20 +171,20 @@ impl TextLine<'_> {
 
     /// The outline of each letter that fits, and where it goes in the drawing.
     pub(crate) fn glyphs(&self) -> impl Iterator<Item = (Arc<Path>, Transform)> + '_ {
-        let face = self.font.face();
         let mut pen = self.left;
         self.text
             .chars()
-            .filter_map(|c| face.glyph_index(c))
-            .map_while(move |glyph| {
-                let advance = self.font.advance(glyph) * self.size;
+            .filter_map(|c| self.font.glyph(c))
+            .map_while(move |(font, glyph)| {
+                let advance = font.advance(glyph) * self.size;
                 // What does not fit is left out, a whole character at a time.
                 if pen + advance > self.right + 0.5 {
                     return None;
                 }
-                let at = Transform::from_row(self.size, 0.0, 0.0, self.size, pen, self.baseline);
+                let lean = -font.slant(self.italic) * self.size;
+                let at = Transform::from_row(self.size, 0.0, lean, self.size, pen, self.baseline);
                 pen += advance;
-                Some((self.font.outline(glyph), at))
+                Some((font.outline(glyph), at))
             })
             .filter_map(|(path, at)| Some((path?, at)))
     }
@@ -337,15 +339,15 @@ fn bounds(op: &Op) -> [f32; 4] {
             let pad = if stroke.is_some() { *width } else { 0.0 };
             [x - pad, y - pad, x + w + pad, y + h + pad]
         }
-        Op::Text { x, y, text, size, bold, align, width, .. } => {
-            let font = if *bold { Font::SansBold } else { Font::Sans };
-            let run = measure(font, text, *size).min(*width);
+        Op::Text { x, y, text, size, font, align, width, .. } => {
+            let run = measure(*font, text, *size).min(*width);
             let left = match align {
                 Align::Left => *x,
                 Align::Center => x - run / 2.0,
                 Align::Right => x - run,
             };
-            [left - 1.0, y - 1.0, left + run + 1.0, y + size * 1.5]
+            let over = size * 0.3;
+            [left - over, y - 1.0, left + run + over, y + size * 1.5]
         }
         Op::Path { path, width, stroke, .. } => {
             let b = path.bounds();
@@ -483,10 +485,9 @@ pub(crate) fn rounded(area: Rect, radius: f32) -> Option<Path> {
 
 /// How wide a line of text is at a size, in pixels.
 pub fn measure(font: Font, text: &str, size: f32) -> f32 {
-    let face = font.face();
     text.chars()
-        .filter_map(|c| face.glyph_index(c))
-        .map(|g| font.advance(g) * size)
+        .filter_map(|c| font.glyph(c))
+        .map(|(font, glyph)| font.advance(glyph) * size)
         .sum()
 }
 
@@ -694,6 +695,20 @@ mod tests {
         assert!(ink(&wide, 30) > 10, "four letters reach past 30 px");
         assert_eq!(ink(&cut, 22), 0, "cut at 20 px");
         assert!(measure(Font::Sans, "MMMM", 14.0) > 40.0);
+    }
+
+    #[test]
+    fn serif_and_italic_text_have_shapes_of_their_own_and_a_letter_the_serif_has_not_comes_from_the_sans() {
+        let drawn = |text: &str, face: &str, italic: u8| {
+            let ops = json!([["t", 4, 0, text, "#ffffff", 30, 0, "left", 200, face, italic]]);
+            drawing_of(&ops).paint_page(60, 40).expect("a page").data().to_vec()
+        };
+        let looks = [("sans", 0), ("sans", 1), ("serif", 0), ("serif", 1)].map(|(face, italic)| drawn("a", face, italic));
+        for (n, look) in looks.iter().enumerate() {
+            assert!(looks[..n].iter().all(|other| other != look), "look {n} is one of those before it");
+        }
+        assert!(Font::Serif.face().glyph_index('\u{25B3}').is_none(), "the serif font has no triangle");
+        assert_eq!(Font::Serif.glyph('\u{25B3}').map(|(font, _)| font), Some(Font::Sans));
     }
 
     #[test]

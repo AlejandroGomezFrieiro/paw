@@ -370,9 +370,9 @@ local record contracts
   -- Painting in pixels ---------------------------------------------------------
 
   --- How a painter draws a shape or text: `fill`, `stroke`, `color`,
-  --- `width`, `radius`, `size`, `bold`, `align` (`left`, `center`,
-  --- `right`) and, for `g:mono`, `background`, `italic`, `underline` and
-  --- `strike`. Colors are `#rrggbb` or `#rrggbbaa`.
+  --- `width`, `radius`, `size`, `bold`, `italic`, `align` (`left`,
+  --- `center`, `right`), `face` and, for `g:mono`, `background`,
+  --- `underline` and `strike`. Colors are `#rrggbb` or `#rrggbbaa`.
   record PaintStyle
     fill: string
     stroke: string
@@ -386,6 +386,8 @@ local record contracts
     underline: boolean
     strike: boolean
     align: string
+    --- The face of a text: "sans" (when nil), "serif" or "mono".
+    face: string
   end
 
   --- A painter of paw/canvas.tl: what a view's `paint` draws with.

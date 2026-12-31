@@ -2610,6 +2610,8 @@ local function render(win: Window, canvas: Buf, ctx?: contracts.RenderContext)
   elseif st.conflict then
     text, style =
       "the project changed since this was read: `:e!` reads it again, `:w!` applies your changes over it", "Warn"
+  elseif mode == "i" and ins and ins.win == win.id and ins.completion then
+    return draw_words(canvas, H - 1, ins.completion)
   elseif mode == "i" then
     local tab = st.kind.complete and "<Tab> completes" or "fields are two spaces apart"
     text, style = "<Esc> leaves insert mode · " .. tab, "Dim"

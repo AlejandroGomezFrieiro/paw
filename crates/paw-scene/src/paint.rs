@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! { "r", x, y, w, h, fill, stroke, stroke width, radius }
-//! { "t", x, y, text, colour, size, bold (0 or 1), align, width }
+//! { "t", x, y, text, colour, size, bold (0 or 1), align, width, face, italic (0 or 1) }
 //! { "p", path commands, stroke, stroke width, fill }
 //! { "m", x, y, w, h, text, colour, background, attributes }
 //! { "g", x, y, size, code point, colour, font }
@@ -34,9 +34,20 @@ pub const WHITE: Rgba = Rgba::rgb(255, 255, 255);
 pub enum PaintOp {
     /// A rectangle, filled, stroked or both, with round corners of `radius`.
     Rect { x: f32, y: f32, w: f32, h: f32, fill: Option<Rgba>, stroke: Option<Rgba>, width: f32, radius: f32 },
-    /// A line of text in the sans font, its top at `y`, aligned on `x`, cut
-    /// at `width` pixels when it has one.
-    Text { x: f32, y: f32, text: String, colour: Rgba, size: f32, bold: bool, align: Align, width: Option<f32> },
+    /// A line of text in the font of its `face`, its top at `y`, aligned on
+    /// `x`, cut at `width` pixels when it has one.
+    Text {
+        x: f32,
+        y: f32,
+        text: String,
+        colour: Rgba,
+        size: f32,
+        bold: bool,
+        align: Align,
+        width: Option<f32>,
+        face: TextFace,
+        italic: bool,
+    },
     /// A path in the commands of SVG (`M`, `L`, `C`, `Q`, `Z`, absolute).
     Path { commands: String, stroke: Option<Rgba>, width: f32, fill: Option<Rgba> },
     /// Text in the mono font over the box of cells `x, y, w, h`, with the
@@ -72,6 +83,36 @@ impl Align {
             Align::Center => "center",
             Align::Right => "right",
         }
+    }
+}
+
+/// The faces that a line of text can have, by name: the sans and the mono
+/// face of the screen, and the serif face of printed music.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TextFace {
+    #[default]
+    Sans,
+    Serif,
+    Mono,
+}
+
+impl TextFace {
+    pub const ALL: [TextFace; 3] = [TextFace::Sans, TextFace::Serif, TextFace::Mono];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            TextFace::Sans => "sans",
+            TextFace::Serif => "serif",
+            TextFace::Mono => "mono",
+        }
+    }
+
+    /// The face of a name; the sans face for an empty one.
+    pub fn find(name: &str) -> Option<TextFace> {
+        if name.is_empty() {
+            return Some(TextFace::default());
+        }
+        TextFace::ALL.into_iter().find(|face| face.name() == name)
     }
 }
 
@@ -125,17 +166,23 @@ impl PaintOp {
                 num(*width),
                 num(*radius),
             ],
-            PaintOp::Text { x, y, text, colour: c, size, bold, align, width } => vec![
-                "t".into(),
-                num(*x),
-                num(*y),
-                text.as_str().into(),
-                c.to_string().into(),
-                num(*size),
-                u8::from(*bold).into(),
-                align.word().into(),
-                width.map_or(Value::Null, num),
-            ],
+            PaintOp::Text { x, y, text, colour: c, size, bold, align, width, face, italic } => {
+                let mut list = vec![
+                    "t".into(),
+                    num(*x),
+                    num(*y),
+                    text.as_str().into(),
+                    c.to_string().into(),
+                    num(*size),
+                    u8::from(*bold).into(),
+                    align.word().into(),
+                    width.map_or(Value::Null, num),
+                ];
+                if *italic || *face != TextFace::default() {
+                    list.extend([face.name().into(), u8::from(*italic).into()]);
+                }
+                list
+            }
             PaintOp::Path { commands, stroke, width, fill } => {
                 vec!["p".into(), commands.as_str().into(), colour(stroke).into(), num(*width), colour(fill).into()]
             }
@@ -200,6 +247,8 @@ impl PaintOp {
                 bold: at.number_or(6, "bold", 0.0)? > 0.5,
                 align: at.align(7)?,
                 width: at.maybe_number(8, "width")?,
+                face: at.face(9)?,
+                italic: at.number_or(10, "italic", 0.0)? > 0.5,
             },
             "p" => PaintOp::Path {
                 commands: at.text(1, "path")?,
@@ -316,6 +365,11 @@ impl Values<'_> {
         }
     }
 
+    fn face(&self, at: usize) -> Result<TextFace, PaintOpError> {
+        let name = self.maybe_text(at, "face")?.unwrap_or_default();
+        TextFace::find(&name).ok_or_else(|| self.wrong("face", "sans, serif or mono", at))
+    }
+
     fn attrs(&self, at: usize) -> Result<u32, PaintOpError> {
         match self.get(at) {
             None => Ok(0),
@@ -367,6 +421,8 @@ mod tests {
         let ops = json!([
             ["r", 1, 2, 3, 4, "#ff0000", "#00ff0080", 2, 1.5],
             ["t", 1, 2, "Bass", "#102030", 14, 1, "center", 80],
+            ["t", 1, 2, "dolce", "#102030", 14, 0, "left", null, "serif", 1],
+            ["t", 1, 2, "dolce", "#102030", 14, 0, "left", null, "mono", 1],
             ["p", "M 0 0 L 4 4", "#ffffff", 1, ""],
             ["m", 0, 0, 8, 16, "ab", "#ffffff", "#000000", 9],
             ["g", 3, 4, 20, 57412, "#ffffff", "Bravura"],
@@ -385,7 +441,7 @@ mod tests {
             parsed,
             [
                 PaintOp::Rect { x: 0.0, y: 0.0, w: 1.0, h: 1.0, fill: None, stroke: None, width: 1.0, radius: 0.0 },
-                PaintOp::Text { x: 0.0, y: 0.0, text: "a".into(), colour: WHITE, size: 12.0, bold: false, align: Align::Left, width: None },
+                PaintOp::Text { x: 0.0, y: 0.0, text: "a".into(), colour: WHITE, size: 12.0, bold: false, align: Align::Left, width: None, face: TextFace::Sans, italic: false },
                 PaintOp::Glyph { x: 0.0, y: 0.0, size: 20.0, codepoint: 'x', colour: WHITE, font: MusicFont::Leland },
             ]
         );
@@ -398,6 +454,7 @@ mod tests {
             (json!(["t", 0, 0, "a", "", 12, 0, "left", "wide"]), "the paint operation `t` needs a number for width, not \"wide\""),
             (json!(["t", 0, 0, "a", "red"]), "the paint operation `t` needs #rrggbb or #rrggbbaa for colour, not \"red\""),
             (json!(["t", 0, 0, "a", "", 12, 0, "middle"]), "the paint operation `t` needs left, center or right for align, not \"middle\""),
+            (json!(["t", 0, 0, "a", "", 12, 0, "left", 80, "Times"]), "the paint operation `t` needs sans, serif or mono for face, not \"Times\""),
             (json!(["g", 0, 0, 20, 65, "", "Times"]), "the paint operation `g` needs Leland, Bravura or Petaluma for font, not \"Times\""),
             (json!(["q", 0]), "a paint operation starts with r, t, p, m, g, i, cut or layer, not \"q\""),
         ];
