@@ -4135,10 +4135,14 @@ local record schema
     velocity: integer
   end
 
-  --- What the region rule reads of a note: its id, its pitch and its start.
+  --- What the region rule reads of a note: its id, its pitch and its time.
   record NoteAt
     --- The id of the note, 0 when it has none.
     id: integer
+    --- Its length in beats, 0 when not given.
+    length: number
+    --- Its data of the extensions, which can hold its written time.
+    meta: base.Meta
     pitch: integer
     start: number
   end
@@ -4248,6 +4252,15 @@ local record schema
     --- The clips where something moved one of these notes and said nothing,
     --- so that its written time is not known (`paw.written.settle`).
     unsettled: {integer}
+  end
+
+  --- One step of notes: how far they go in the clip, and on the page of
+  --- notation too, and how much louder they play.
+  record NoteStep
+    --- In beats. No note goes before the start of its clip.
+    by: number
+    --- Added to the velocity, from 1 to 127.
+    louder: integer
   end
 
   --- Several changes to one clip's notes, made together. Every index is a
@@ -7925,6 +7938,7 @@ local record schema
     type NoteRegion = NoteRegion
     type NoteSelection = NoteSelection
     type NoteSpan = NoteSpan
+    type NoteStep = NoteStep
     type NotesEdit = NotesEdit
     type ObjectRef = ObjectRef
     type OpenOptions = OpenOptions

@@ -838,17 +838,23 @@ command(
       paw.written.settle(c.id)
       local keep, move: {types.Note}, {types.Note} = {}, {}
       for _, note in ipairs((clip:notes())) do
-        if note.start < at then
+        if (paw.written.stands(note)) < at - 1e-9 and note.start < at then
           if not comped then
             local length = math.min(note.length, at - note.start)
-            if length < note.length then
-              note.meta = paw.written.ends(note, math.min(0, at - paw.written.finish(note)), length)
+            local over = paw.written.finish(note) - at
+            if length < note.length or over > 1e-9 then
+              note.meta = paw.written.ends(note, math.min(0, -over), length)
               note.length = length
             end
           end
           keep[#keep + 1] = note
         else
-          note.start = note.start - at
+          local start = math.max(0, note.start - at)
+          local length = note.length + math.min(0, note.start - at)
+          note.meta, note.start = paw.written.goes(note, -at, start), start
+          if length < note.length then
+            note.meta, note.length = paw.written.plays(note, start, length), length
+          end
           move[#move + 1] = note
         end
       end

@@ -442,11 +442,11 @@ local function own_velocity(n, push)
 end
 
 --- What a note keeps of its velocity (`loud`, `push`, `phrase`), when its own
---- loudness is `own` and the marks make it `velocity`.
-local LOUDNESS = { "loud", "push", "phrase" }
-local function loudness(own, velocity, phrase, accent)
+--- loudness is `own` and the marks make it `velocity`, and `went` (`M.marked`).
+local LOUDNESS = { "loud", "push", "phrase", "went" }
+local function loudness(own, velocity, phrase, accent, went)
   if not phrase and accent == 0 then return {} end
-  return { loud = velocity, push = velocity - own, phrase = phrase or nil }
+  return { loud = velocity, push = velocity - own, phrase = phrase or nil, went = went }
 end
 
 --- The velocity of the note `n` when the marks `was` are now the marks `now`,
@@ -558,9 +558,9 @@ local function changes_of(list, gates)
     local has = own_of(n)
     local change, more = { index = x.index }, nil
     local velocity = clamp_vel(x.own + x.push.along + x.push.accent)
-    local kept = loudness(x.own, velocity, x.push.reaches, x.push.accent)
+    local kept = loudness(x.own, velocity, x.push.reaches, x.push.accent, x.went)
     if velocity ~= n.velocity then change.velocity = velocity end
-    local anew = has.loud ~= kept.loud or has.push ~= kept.push or has.phrase ~= kept.phrase
+    local anew = has.loud ~= kept.loud or has.push ~= kept.push or has.phrase ~= kept.phrase or has.went ~= kept.went
     local gate = gates and not w.grace and M.gate(w.ev.art)
     local length = gate and math.max(1 / 64, w.len / Q * gate)
     if length and math.abs(length - n.length) > EPS then
@@ -609,16 +609,21 @@ end
 --- as changes of the clip: each phrase goes to the level of its dynamic, the
 --- middle one of all its notes at that level, and keeps its differences. A
 --- staccato or a tenuto sets the length. The notes under no dynamic keep
---- their loudness.
+--- their loudness. A note keeps how far it went (`went`), so that the phrase
+--- has the same middle when a part of it went before: a second time changes
+--- nothing, and bar by bar gives the same as all at once.
 function M.marked(res, list)
   for _, phrase in ipairs(phrases(res, list)) do
-    local own = {}
-    for i, x in ipairs(phrase.notes) do
-      own[i] = x.own
-    end
-    local shift = phrase.from and phrase.from.around - middle(own) or 0
-    for _, x in ipairs(phrase.notes) do
-      x.own = x.own + shift
+    if phrase.from then
+      local before = {}
+      for i, x in ipairs(phrase.notes) do
+        x.own = x.own - (own_of(x.note).went or 0)
+        before[i] = x.own
+      end
+      local went = phrase.from.around - middle(before)
+      for _, x in ipairs(phrase.notes) do
+        x.own, x.went = x.own + went, went ~= 0 and went or nil
+      end
     end
   end
   return changes_of(chosen(list), true)

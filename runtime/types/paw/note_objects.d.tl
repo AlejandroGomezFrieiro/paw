@@ -17,9 +17,10 @@ end
 local record M
   type Note = Note
   type Phrase = Phrase
+  together: function(a: Note, b: Note): boolean
   phrases: function(notes: {Note}, rest: number): {Phrase}
   phrase_at: function(list: {Phrase}, beat: number): integer
-  onset: function(notes: {Note}, start: number): {Note}
+  onset: function(notes: {Note}, at: Note): {Note}
   sounding: function(notes: {Note}, beat: number): {Note}
   chords: function(notes: {Note}, at: Note, beat: number, count: integer): {Note}
   voice: function(notes: {Note}, of: Note): {Note}

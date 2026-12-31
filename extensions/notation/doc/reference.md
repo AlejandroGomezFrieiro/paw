@@ -115,7 +115,8 @@ differences. The levels are `pppp` 16, `ppp` 25, `pp` 38, `p` 52, `mp` 66,
   record or put in under it keeps its velocity, and so does a note that you
   give a velocity with `:note.set` or by drawing. A new mark that reaches such
   a note takes it into its phrase, and so does `g@`. When you use `g@` on a
-  part of a phrase, the rest of the phrase doesn't change.
+  part of a phrase, the rest of the phrase doesn't change. `g@` on each bar
+  gives the same loudness as `g@` on the whole phrase.
 - When you make a note a step louder or softer (`}` `{`, `+` `-` in the
   velocity lane, `:clip.velocity`) or humanize it, the note stays in its
   phrase, and the step stays when the mark goes.
@@ -178,6 +179,10 @@ played.
   piano roll, these are `L` `H`, `>` `<`, `Alt-l` `Alt-h`, `:m`, `:>` `:<`,
   a paste, and a drag that snaps to the grid. So do the commands that make
   other music of the notes, for example reverse, double time and arpeggio.
+- A command in the piano roll or in the arrange view counts from the written
+  place of a note that plays less than an eighth of a beat from it. The bar of
+  a selection, a cut and the start of a paste use that place too. So a command
+  writes the same page when you humanize the phrase first.
 - A command for the feel changes only how the notes play. Examples are `=`
   in the piano roll, `:quantize`, a drag with `Shift` or with snap off, the humanize, strum,
   legato, staccato, quantize and swing operators of the `musicops` extension,
@@ -185,8 +190,8 @@ played.
   modifiers. A note that then plays a beat or more from its place, and at least
   half of its written length, was moved: notation writes it nearer to where it
   plays, by half beats.
-- Any other change, for example one of a script or of `:note.set`, is read by
-  its amount. A note that goes alone by whole quarter beats, or to a 16th an
+- Any other change, for example one of a script or of `:note.set`, or a paste
+  at a time that is on no line of the page, is read by its amount. A note that goes alone by whole quarter beats, or to a 16th an
   eighth of a beat away or more, was moved there. By any other amount, the
   note stays at its written place. The next command that counts from the
   written places first writes down what the page shows, so the page doesn't

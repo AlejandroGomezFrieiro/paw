@@ -59,6 +59,7 @@ local record R
   yank: function(target: Target, region: Region, only?: Only): Yanked
   delete: function(target: Target, region: Region, only?: Only): Yanked
   first: function(target: Target, region: Region, only?: Only): number
+  step: function(target: Target, region: Region, step: types.NoteStep, only?: Only): integer
   settle: function(target: Target)
   each: function(target: Target, region: Region, fn: function(note: types.Note, offset: number), only?: Only)
   paste: function( target: Target, value: Yanked, pitch: integer, beat: number, into?: Portion, step?: number ): number, integer

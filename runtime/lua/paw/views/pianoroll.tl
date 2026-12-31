@@ -2906,8 +2906,14 @@ view.grid = {
       return col
     end
     local origin = view:origin()
-    local _, to = motion.cell(origin + timegrid.tick(col), view:time_grid())
+    local _, to = motion.cell(origin + timegrid.tick(view.grid.stands(col)), view:time_grid())
     return timegrid.beat(to - origin)
+  end,
+  stands = function(col: number): number
+    if lane_grid() then
+      return col
+    end
+    return api.roll_stands(paw.edit.roll.clips(clips.portions() as EditModule.Target), col)
   end,
   offset = function(): integer
     if lane_grid() then

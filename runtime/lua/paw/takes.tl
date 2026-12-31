@@ -72,6 +72,7 @@ local objects = require("paw.objects")
 local producers = require("paw.producers")
 local util = require("paw.util")
 local view_state = require("paw.view_state")
+local written = require("paw.written")
 
 --- How a producer made a derived take: the producer, its version and
 --- params, the clips that it read (`inputs`), the hash of their content
@@ -586,6 +587,16 @@ local function shifted<T>(list: {T}, by: number): {T}
   return out
 end
 
+--- The notes of a clip that goes on `by` beats into another: they are
+--- written there too.
+local function later_notes(notes: {types.Note}, by: number): {types.Note}
+  local out = shifted(notes, by)
+  for i, note in ipairs(notes) do
+    out[i].meta = written.goes(note, by, out[i].start)
+  end
+  return out
+end
+
 local function append<T>(into: {T}, more: {T}): {T}
   for _, item in ipairs(more) do
     into[#into + 1] = item
@@ -618,7 +629,7 @@ local function join(a: types.Clip, b: types.Clip)
     end
   elseif a.kind == "midi" then
     local mine = a.control_count > 0 and api.clip_controls(a.id) or {}
-    api.clip_set_notes(a.id, append(api.clip_notes(a.id), shifted(api.clip_notes(b.id), a.length)))
+    api.clip_set_notes(a.id, append(api.clip_notes(a.id), later_notes(api.clip_notes(b.id), a.length)))
     if a.control_count > 0 or b.control_count > 0 then
       local theirs = b.control_count > 0 and api.clip_controls(b.id) or {}
       api.clip_set_controls(a.id, append(mine, shifted(theirs, a.length)))

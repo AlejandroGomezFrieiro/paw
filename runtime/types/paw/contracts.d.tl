@@ -495,6 +495,7 @@ local record contracts
     label: function(): string
     down: integer
     extent: function(row: number, col: number): number
+    stands: function(col: number): number
     mark: function(): GridMark
     jump: function(pos: GridMark)
     search: function(text: string): {GridHit}

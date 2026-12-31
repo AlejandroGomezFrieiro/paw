@@ -352,8 +352,12 @@ local function grown(grow: Grow, made: Made, view: string, g: Grid, row: number,
   local finish = g.cell and g.cell(later)
   out.c1 = finish and finish > later and finish or later + g.step()
   if g.extent then
-    local last_row = col >= grow.col and row or grow.row
-    out.c1 = math.max(out.c1, g.extent(last_row, later) or out.c1)
+    local at = g.stands or function(beat: number): number return beat end
+    local last_row, last_col = grow.row, grow.col
+    if at(col) >= at(grow.col) then
+      last_row, last_col = row, col
+    end
+    out.c1 = math.max(out.c1, g.extent(last_row, last_col) or out.c1)
   end
   return out
 end

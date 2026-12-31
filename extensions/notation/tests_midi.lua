@@ -203,7 +203,7 @@ for _, row in ipairs({
     "a triplet eighth later",
     RUNS,
     ex("%> 1.33333333"),
-    "s.r e C4 t D4 t E4 t F4 t G4 s A4 s B4 t~ C5 s. C5 t~ D5 e~ D5 s. D5 tr er | R",
+    "sr ?r e C4 t D4 ?~ E4 ? E4 t F4 t G4 s A4 s B4 ?~ C5 t~ C5 3{e C5 q~ D5} 3{e D5 qr} | R",
   },
   {
     "eighths, a triplet eighth later",
@@ -226,7 +226,7 @@ for _, row in ipairs({
     "a septuplet, a 64th later",
     SEVEN,
     ex("%> 0.25"),
-    "tr 7{s C4 s D4 s E4 s F4 s G4 s A4 s B4} s.~ C5 e~ C5 t C5 tr sr er qr | R",
+    "?r 7{s C4 s D4 s E4 s F4 s G4 s A4 s B4} t.~ C5 s~ C5 e~ C5 ? C5 ?r tr sr er qr | R",
   },
   { "a septuplet, pasted", SEVEN, paste(1), "qr 7{s C4 s D4 s E4 s F4 s G4 s A4 s B4} q C5 qr | R" },
   { "a septuplet, twice as long", SEVEN, stretch(2), "7{e C4 e D4 e E4 e F4 e G4 e A4 e B4} h C5 | R" },
@@ -518,7 +518,7 @@ for _, row in ipairs({
       paw.commands.exec("%> 0.25")
       view:retranscribe(0, 4)
     end,
-    "h. C4 q~ D4 | ? D4 t.~ E4 s~ E4 e E4 qr hr",
+    "h. C4 q~ D4 | ? D4 t.~ E4 s~ E4 e~ E4 ? E4 ?r tr sr er hr",
   },
 }) do
   test("midi: " .. row[1] .. " when notation wrote it", function()

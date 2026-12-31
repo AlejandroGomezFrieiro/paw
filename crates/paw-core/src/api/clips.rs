@@ -761,11 +761,19 @@ functions! {
         let kept = sh.session.borrow().doc.kinds.retime(&mut meta.0, (start, length), &change.0);
         Ok(kept.then_some(meta))
     }
+    /// Where a note with the data `meta` that starts at `start` for `length`
+    /// beats starts and ends for a command: at its written time when it
+    /// plays less than an eighth of a beat from it, else where it plays
+    /// (`paw.written.stands`).
+    fn note_stands(_, sh, meta: Data<MetaTable>, start: f64, length: f64) -> Many<(f64, f64)> {
+        Ok(Many(sh.session.borrow().doc.kinds.stands(&meta.0.0, start, length)))
+    }
     /// The `meta` of a note of a register that a paste puts at `start` of a
-    /// clip: it is written as far from its start as when it was yanked.
+    /// clip, at a line of a grid: it plays as late there as when it was
+    /// yanked.
     fn note_put(_, sh, meta: Data<MetaTable>, start: f64) -> MetaTable {
         let mut meta = meta.0;
-        sh.session.borrow().doc.kinds.put_down(&mut meta.0, start, None);
+        sh.session.borrow().doc.kinds.put_down(&mut meta.0, start, true);
         Ok(meta)
     }
     /// Whether something changed the time of a note of a clip that keeps a

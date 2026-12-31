@@ -70,6 +70,8 @@ A command that changes notes says what it did, and the core changes these fields
 | `paw.written.put(note, start)` | a paste put the note at `start` |
 | `paw.written.varies(note, velocity)` | the note plays a little louder or softer |
 
+`paw.written.stands(note)` gives the start and the end that a command counts from. They are the written ones when the note plays near them, less than an eighth of a beat away, and else the ones that play. `paw.edit.roll.step(target, region, step)` moves the notes of a region by `step.by` beats, on the page too, and makes them `step.louder` louder.
+
 `paw.written.played(before, after)` gives the notes of a list that plays anew, by their ids. `paw.written.moved(before, change)` calls `change(notes, page)` two times, with the notes as they play and with the notes as they are written, for a command that makes other music of them.
 
 A command that doesn't call them leaves the fields as they are, and paw then doesn't know where the note is written. So a command first calls `paw.written.settle(clip)`. If something moved a note of the clip and said nothing, paw sends the event `notes.unsettled` with the `clip`, and the extension writes the fields again. `settle` returns true when it sent the event: get the notes of the clip after it.

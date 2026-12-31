@@ -287,7 +287,7 @@ command("notation.apply-marks", function(ctx)
   if not view:clip() then return paw.notify("no clip open as notation", "warn") end
   local n = view:apply_marks(bounds(ranged(ctx)))
   paw.notify(
-    n == 0 and "the notes already play as the marks say"
+    n == 0 and "each phrase is at the level of its dynamic already (`:notation.dyn even` makes the notes equal)"
       or (n == 1 and "1 note" or n .. " notes") .. " made to play as the marks say"
   )
 end, {

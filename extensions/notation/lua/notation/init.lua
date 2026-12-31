@@ -1672,10 +1672,13 @@ local function by_marks(fn, from, to, low, high)
       and (not low or x.w.pitch >= low)
       and (not high or x.w.pitch <= high)
   end
-  local set = fn(midi.resolve(sc), list)
+  local set, changed = fn(midi.resolve(sc), list), 0
+  for _, change in ipairs(set) do
+    if change.velocity or change.length then changed = changed + 1 end
+  end
   if #set > 0 then api.clip_notes_edit(clip.id, { set = set, remove = {}, add = {} }) end
   paw.ui.poke()
-  return #set
+  return changed
 end
 
 --- Make the notes play as the marks along the clip say: each phrase at the
@@ -1703,7 +1706,7 @@ function view:retranscribe(from, to)
   for _, x in ipairs(list) do
     local own = x.note.meta and x.note.meta.notation
     if type(own) == "table" then
-      local keep = { string = own.string, loud = own.loud, push = own.push, phrase = own.phrase }
+      local keep = { string = own.string, loud = own.loud, push = own.push, phrase = own.phrase, went = own.went }
       local meta = util.merge(x.note.meta, {})
       meta.notation = next(keep) and keep or nil
       set[#set + 1] = { index = x.index, meta = meta }

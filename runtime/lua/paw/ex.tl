@@ -52,6 +52,9 @@ local written = require("paw.written")
 local render = require("paw.render")
 
 local EPS = consts.RANGE_EPS
+
+--- A note stands for a range at most this far from where it plays (beats).
+local BESIDE = 0.25
 local NEAR = 1e-6 -- how near a bar line a beat may be and still count as on it
 
 local type Range = contracts.CommandRange
@@ -333,6 +336,18 @@ local function typed_bar(beat: number): integer
   return paw.time.bar_of(beat) - paw.scope.bar_offset()
 end
 
+--- The bar of the cursor, as the user types it: on a note that plays beside
+--- a barline, the bar that the note is written in.
+local function cursor_bar(): integer
+  local beat = cursor_beat()
+  local start, clip = editor_clip()
+  local g = clip and (editor.focused() as contracts.View).grid
+  if g and g.stands then
+    beat = start + g.stands(beat - start)
+  end
+  return typed_bar(beat)
+end
+
 --- The length of one beat of the signature at a place (an eighth in 6/8).
 local function beat_length(at: number): number
   local num = paw.time.signature_at(at)
@@ -396,7 +411,7 @@ local function address(a: types.ExAddress, line: string): Span
   elseif a.kind == "bar" then
     span = bar_span(math.tointeger(a.bar) - offset)
   elseif a.kind == "cursor" then
-    span = bar_span(typed_bar(cursor_beat()))
+    span = bar_span(cursor_bar())
   elseif a.kind == "last" then
     span = bar_span(typed_bar(paw.time.bar_start(last_bar())))
   elseif a.name == "<" or a.name == ">" then
@@ -735,15 +750,25 @@ end
 
 --- The notes of a MIDI clip that can start in the range `r`, and the place
 --- of each in the clip (nil: the places are the indices). The kernel gives
---- only the notes that sound in the range, so a scope of a few bars does not
---- read every note of the song. Each note that starts in the range sounds
---- in it, so the caller keeps those with `inside`.
+--- only the notes that sound in the range or beside it, so a scope of a few
+--- bars does not read every note of the song. The caller keeps those that
+--- start in the range with `inside`.
 local function notes_near(c: types.Clip, r: Range): {types.Note}, {integer}
   if not r.from then
     return api.clip_notes(c.id), nil
   end
-  local range: types.NoteRange = {from = r.from - c.start - EPS, to = r.to - c.start}
+  local range: types.NoteRange = {from = r.from - c.start - BESIDE, to = r.to - c.start + BESIDE}
   return api.clip_notes(c.id, range)
+end
+
+--- Where note `n` of clip `c` is in the song for the range `r`: near an edge
+--- of the range, where it stands on the page (`paw.written.stands`).
+local function place_in(r: Range, c: types.Clip, n: types.Note): number
+  local at = c.start + n.start
+  if r.from and (math.abs(at - r.from) < BESIDE or math.abs(at - r.to) < BESIDE) then
+    return c.start + (written.stands(n))
+  end
+  return at
 end
 
 local function by_place(a: Item, b: Item): boolean
@@ -819,7 +844,7 @@ function M.items(r: Range, kind: Level): {Item}
     elseif c.kind == "midi" and c.note_count > 0 and meets(r, c) then
       local notes, places = notes_near(c, r)
       for i, n in ipairs(notes) do
-        local at = c.start + n.start
+        local at = place_in(r, c, n)
         local pitch_ok = not r.pitches or (n.pitch >= r.pitches[1] and n.pitch <= r.pitches[2])
         if pitch_ok and inside(r, at) then
           out[#out + 1] = {
@@ -1524,7 +1549,7 @@ local function range_of(ctx: Context, default: string): Range
     end
     r = {parts = {id}}
   else
-    local span = bar_span(typed_bar(cursor_beat()))
+    local span = bar_span(cursor_bar())
     r = {from = span.from, to = span.to}
   end
   return finish_range(r)
@@ -1882,7 +1907,7 @@ local function copy_or_move(ctx: Context, move: boolean)
     local late = 0.0
     for _, item in ipairs(items) do
       if math.abs(item.at - r.from) < EPS then
-        late = item.note.start - written.place(item.note)
+        late = (written.stands(item.note)) - written.place(item.note)
         break
       end
     end

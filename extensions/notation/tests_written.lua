@@ -55,6 +55,13 @@ local function dynamic(view, beat, text)
   api.undo_checkpoint()
 end
 
+local function no_marks(view)
+  view:write(function(sc)
+    sc.marks = {}
+    require("notation.doc").touch(sc, 1)
+  end)
+end
+
 --- Whole numbers from 1 to `n`, the same for the same seed.
 local function dice(seed)
   local state = seed
@@ -270,8 +277,8 @@ test("written: a late note keeps its place in each view, and only what a command
   local act = paw.frontend.act
   local same = "q C4 q D4 q E4 q F4 | R"
   for _, row in ipairs({
-    { "Alt-h", "1/8", "w2<A-h>", "q C4 e D4 er q E4 q F4 | R", "0+1 1.07+0.43 2+1 3+1", 1.07 },
-    { "Alt-h on all", "1/8", "ggVG<A-h>", "e C4 er q D4 e E4 er e F4 er | R", "0+0.5 1.2+0.8 2+0.5 3+0.5", 1.2 },
+    { "Alt-h", "1/8", "w<A-h>", "q C4 e D4 er q E4 q F4 | R", "0+1 1.07+0.43 2+1 3+1", 1.07 },
+    { "Alt-h on all", "1/8", "ggVG<A-h>", "e C4 er e D4 er e E4 er e F4 er | R", "0+0.5 1.2+0.3 2+0.5 3+0.5", 1.2 },
     { "a small Alt-h on all", "1/64", "ggVG<A-h>", "e.. C4 tr e.. D4 tr e.. E4 tr e.. F4 tr | R", nil, 1 },
     {
       "a split at a 64th",
@@ -345,6 +352,16 @@ test("written: a late note keeps its place in each view, and only what a command
       "q C4 q D4 q E4 q F4 | 3{er q~ D4} 3{e D4 qr} hr",
     },
     {
+      "a paste of two notes on a line of a triplet",
+      "1/8T",
+      function()
+        keys("wvwy")
+        roll:set(62, 4 + 2 / 3)
+        keys("P")
+      end,
+      "q C4 q D4 q E4 q F4 | 3{qr e~ D4} 3{q D4 e~ E4} 3{q E4 er} qr",
+    },
+    {
       "a paste on a 32nd",
       "1/32",
       function()
@@ -413,7 +430,124 @@ test("written: a tuplet that a command stretches or turns round goes with its no
     view:edit(clip)
     eq(written(view), row[2] .. rest, row[1])
   end
+  for _, row in ipairs({
+    { "w>ih", "1/8T", "q C4 3{er e <D4 E4> e F4} q G4 q A4" },
+    { "www>ih", "1/8T", "q C4 3{e D4 e E4 er} q <F4 G4> q A4" },
+    { "wvwwgzr", "1/16", "q C4 3{e F4 e E4 e D4} q G4 q A4" },
+    { "wvwwgzd", "1/16", "q C4 3{s D4 s E4 s F4} er q G4 q A4" },
+  }) do
+    local view, clip = song("i=4c=8tdeft=4ga<Esc>")
+    eq(written(view), "q C4 3{e D4 e E4 e F4} q G4 q A4 | R", "a triplet with a note right after it")
+    paw.opt.note_grid = row[2]
+    roll:edit(clip)
+    paw.ui.focus("pianoroll")
+    keys("gg0" .. row[1])
+    view:edit(clip)
+    eq(written(view), row[3] .. " | R", row[1])
+  end
 end)
+
+--- The first part and its clips, each as its page.
+local function pages(view)
+  local out = {}
+  for i, clip in ipairs(paw.parts()[1]:clips()) do
+    view:edit(clip)
+    out[i] = written(view)
+  end
+  return table.concat(out, " || ")
+end
+
+local function cut(beat)
+  paw.ui.focus("arrange")
+  paw.cursor.set_beat(beat)
+  keys("S")
+end
+
+test("written: a cut, a paste and a step count from where a note is written, however it plays", function()
+  local on_note_2 = "gg0ylwP"
+  for _, row in ipairs({
+    { "a cut at a note", "icdef<Esc>", 3, 1.95, "1/16", function() cut(2) end, "q C4 q D4 hr || hr q E4 q F4" },
+    {
+      "a cut and a join",
+      "i=4c=8tdef<Esc>",
+      3,
+      1.31,
+      "1/8T",
+      function()
+        cut(4 / 3)
+        paw.cursor.set_beat(0)
+        keys("J")
+      end,
+      "q C4 3{e D4 e E4 e F4} hr",
+    },
+    { "earlier than the clip", "icdef<Esc>", 1, 0.04, "1/16", "ggVG<lt>", "q C4 q D4 q E4 q F4" },
+    { "a paste at a note", "icdef<Esc>", 2, 1 + 1 / 11, "1/16", on_note_2, "q C4 q <C4 D4> q E4 q F4" },
+    {
+      "a paste on no line",
+      "icdef<Esc>",
+      1,
+      0.02,
+      "1/16",
+      function()
+        keys("gg0yl")
+        roll:set_tick(paw.timegrid.tick(4.3))
+        keys("P")
+      end,
+      "q C4 q D4 q E4 q F4 | er e~ C4 e C4 er hr",
+    },
+    { "a triplet goes a triplet on", "i=8tcde<Esc>", 1, 0.03, "1/8T", "ggVG>", "3{er e C4 e D4} 3{e E4 qr} hr" },
+    {
+      "a note of a quintuplet goes to 16ths",
+      "i=16gabc<C-t><C-u>5<CR>cdefg<Esc>",
+      5,
+      1.02,
+      "1/16",
+      function()
+        keys("gg04wyih")
+        roll:set(60, 0)
+        keys("P")
+      end,
+      "s <G3 C4> s A3 s B3 s C4 5{s C4 s D4 s E4 s F4 s G4} hr",
+    },
+  }) do
+    for _, start in ipairs({ false, row[4] }) do
+      local view, clip = song(row[2])
+      if start then clip:set_note(row[3], { start = start, meta = paw.written.plays(clip:notes()[row[3]], start) }) end
+      paw.opt.note_grid = row[5]
+      roll:edit(clip)
+      paw.ui.focus("pianoroll")
+      if type(row[6]) == "string" then
+        keys(row[6])
+      else
+        row[6]()
+      end
+      paw.flush()
+      eq(pages(view):gsub(" | R", ""), row[7], row[1] .. (start and ", a note plays at " .. start or ""))
+    end
+  end
+end)
+
+test(
+  "written: a cut in a project of an older paw, whose tuplets do not say where they were, keeps the tuplets",
+  function()
+    local view, clip = song("i=2c=4tdef=4tgab=2c<Esc>")
+    local whole = "h C4 3{q D4 q E4 q F4} | 3{q G4 q A4 q B4} h C5"
+    eq(written(view), whole, "the phrase")
+    local meta = clip:get().meta
+    for _, tuplet in ipairs(meta.notation.tuplets) do
+      tuplet.from, tuplet.len = nil, nil
+    end
+    api.clip_set(clip.id, "meta", meta)
+    cut(2)
+    local halves = "h C4 hr || hr 3{q D4 q E4 q F4} | 3{q G4 q A4 q B4} h C5"
+    eq(pages(view), halves, "each half has its tuplets")
+    paw.ui.focus("arrange")
+    paw.cursor.set_beat(0)
+    keys("J")
+    view:edit(paw.parts()[1]:clips()[1])
+    eq(written(view), whole, "and a join has them all")
+  end
+)
 
 -- Any sequence of commands ----------------------------------------------------------------------
 
@@ -684,12 +818,55 @@ test("loudness: marks written over a phrase and taken away give its velocities b
       dynamic(view, beat, word)
       eq(velocities(clip), with, table.concat(log, " ") .. " again adds nothing")
     end
-    view:write(function(sc)
-      sc.marks = {}
-      require("notation.doc").touch(sc, 1)
-    end)
+    no_marks(view)
     eq(velocities(clip), table.concat(first, " "), table.concat(log, " ") .. " then no mark")
   end
+end)
+
+test("loudness: `g@` again changes nothing, and bar by bar it gives what it gives for the phrase at once", function()
+  local whole = "50 52 51 53 64 55 46 57"
+  for _, row in ipairs({
+    { "the phrase", { { 0, "ggVGg@<CR>", whole }, { 0, "ggVGg@<CR>", whole } } },
+    {
+      "each bar",
+      {
+        { 0, "g@ib<CR>", "50 52 51 53 113 104 95 106" },
+        { 0, "g@ib<CR>", "50 52 51 53 113 104 95 106" },
+        { 4, "g@ib<CR>", whole },
+      },
+    },
+    { "the last bar first", { { 4, "g@ib<CR>", "99 101 100 102 64 55 46 57" }, { 0, "g@ib<CR>", whole } } },
+    {
+      "one note",
+      { { 1, "g@ih<CR>", "99 52 100 102 113 104 95 106" }, { 1, "g@ih<CR>", "99 52 100 102 113 104 95 106" } },
+    },
+  }) do
+    local view, clip = song("icdefgabc<Esc>")
+    dynamic(view, 0, "p")
+    set_velocities(clip, { 99, 101, 100, 102, 113, 104, 95, 106 })
+    for i, step in ipairs(row[2]) do
+      local before = velocities(clip)
+      view:set(35 + step[1], step[1])
+      keys(step[2])
+      keys("<Esc>")
+      eq(velocities(clip), step[3], row[1] .. ", step " .. i)
+      local said = T.screen(100, 24):find("each phrase is at the level of its dynamic already", 1, true) ~= nil
+      eq(said, before == velocities(clip), row[1] .. ", step " .. i .. ": the message")
+    end
+  end
+end)
+
+test("loudness: a step of the velocities below a mark stays when the mark goes", function()
+  local view, clip = song("icdef<Esc>")
+  set_velocities(clip, { 60, 90, 70, 110 })
+  dynamic(view, 0, "p")
+  roll:edit(clip)
+  paw.ui.focus("pianoroll")
+  keys("ggVG}")
+  view:edit(clip)
+  paw.ui.focus("notation")
+  no_marks(view)
+  eq(velocities(clip), "70 100 80 120", "each note is ten louder than it was before the mark")
 end)
 
 test("loudness: a note typed under a dynamic is at its level, whatever the phrase before it was", function()

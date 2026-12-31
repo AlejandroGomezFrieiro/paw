@@ -455,7 +455,8 @@ function A.drag_notes(
   local portions = grabbed_portions(clip, grabbed(clip, index))
   local held = played(clip):note(index)
   local plays = free or not opt.snap
-  local by = snap_note(held.start + dbeat, free) - held.start
+  local from = plays and held.start or (written.stands(held))
+  local by = snap_note(from + dbeat, free) - held.start
   local late = held.start - written.place(held)
   local up = math.floor((dpitch or 0) + 0.5)
   -- Nothing leaves its clip or the keyboard.
@@ -525,34 +526,37 @@ function A.stretch_notes(clip: integer, index: integer, dstart?: number, dlength
   local held = played(clip):note(index)
   local plays = free or not opt.snap
   local least = plays and 1 / 64 or grid()
-  local late = held.start - written.place(held)
-  -- The grabbed note's end lands on the grid; the others change by as much.
-  if dstart and dstart ~= 0 then
-    dstart = snap_note(held.start + dstart, free) - held.start
-  else
-    dstart = 0
+  --- Where a note starts and ends for the lines of the grid.
+  local function lines(n: types.Note): number, number
+    if plays then
+      return n.start, n.start + n.length
+    end
+    return written.stands(n)
   end
-  if dlength and dlength ~= 0 then
-    dlength = snap_note(held.start + held.length + dlength, free) - (held.start + held.length)
-  else
-    dlength = 0
-  end
-  local by = dstart ~= 0 and dstart + late or 0
-  local ends = dlength ~= 0 and held.start + held.length + dlength - written.finish(held) or 0
+  local from, upto = lines(held)
+  dstart = dstart and dstart ~= 0 and snap_note(from + dstart, free) - from or 0
+  dlength = dlength and dlength ~= 0 and snap_note(upto + dlength, free) - upto or 0
+  local early, short = held.start - from, held.start + held.length - upto
+  local late, over = from - written.place(held), upto - written.finish(held)
   local after: {integer: {Wanted}} = {}
   for _, portion in ipairs(portions) do
     local wanted: {Wanted} = {}
     local set: {objects.NoteChangeInput} = {}
     for _, place in ipairs(portion.places) do
       local n = portion.notes[place]
-      local stop = n.start + n.length
-      local start = util.clamp(n.start + dstart, 0, stop - least)
-      local length = math.max(least, math.min(stop + dlength, portion.length) - start)
+      local first, last = lines(n)
+      local by = util.clamp(first + dstart, 0, last - least) - first
+      local ends = math.max(first + by + least, math.min(last + dlength, portion.length)) - last
+      local start = dstart ~= 0 and math.max(0, n.start + by - early) or n.start
+      local stop = n.start + n.length + (dlength ~= 0 and ends - short or 0)
+      local length = math.max(1 / 64, stop - start)
       wanted[#wanted + 1] = {start = start, pitch = n.pitch}
       local meta: types.Meta
       if plays then
         meta = written.plays(n, start, length)
       else
+        by = dstart ~= 0 and by + late or 0
+        ends = dlength ~= 0 and ends + over or 0
         meta = by ~= 0 and written.goes(n, by, start) or n.meta
         meta = written.ends({start = start, length = n.length, meta = meta}, ends - by, length)
       end

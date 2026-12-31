@@ -757,7 +757,7 @@ local function louder_region(sign: integer): paw.keymap.Operator
     local by = sign * (ctx and ctx.count or 1)
     local only = selections.notes(sel)
     selections.each(
-      sel, function(region: contracts.Region) paw.edit.roll.each(editing(), region, written.louder(by), only) end
+      sel, function(region: contracts.Region) paw.edit.roll.step(editing(), region, {louder = by}, only) end
     )
   end
 end

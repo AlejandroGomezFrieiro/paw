@@ -10,6 +10,7 @@
 ---   change.meta = written.goes(note, by, start)         -- a step of the grid
 ---   change.meta = written.ends(note, longer, length)    -- an end on a line
 ---   note.meta = written.put(note, start)                -- a paste
+---   start, finish = written.stands(note)                -- the lines to count from
 ---   change.meta = written.varies(note, velocity)        -- a little louder
 ---   notes = written.played(before, after)               -- a list that plays anew
 ---   notes = written.moved(before, change)               -- a list that is another music
@@ -80,6 +81,18 @@ function M.finish(note: types.Note): number
   return time and time.length and time.place + time.length or note.start + note.length
 end
 
+--- Where a note starts and ends for a command that counts the lines of a grid
+--- from it or takes notes by the time: at its written time when it plays less
+--- than an eighth of a beat from it, else where it plays. The regions of the
+--- piano roll use the same rule.
+function M.stands(note: types.Note): number, number
+  local meta = note.meta
+  if not meta or next(meta) == nil then
+    return note.start, note.start + note.length
+  end
+  return api.note_stands(meta, note.start, note.length)
+end
+
 --- The note plays at `start` for `length` beats from now on, and its written
 --- time stays. A note that then plays a beat or more away, and at least half
 --- of its written length, goes on by half beats.
@@ -147,8 +160,9 @@ function M.redrawn(note: types.Note, start: number, length: number): types.Meta
   return M.ends(moved, by_steps(longer) and longer or start + length - M.finish(moved), length)
 end
 
---- A note of a register, put at `start` of a clip: it is written as far from
---- its start as when it was yanked. The paste of the piano roll does the same.
+--- A note of a register, put at `start` of a clip, at a line of a grid: it
+--- plays as late there as when it was yanked. The paste of the piano roll does
+--- the same.
 function M.put(note: types.Note, start: number): types.Meta
   local meta = note.meta
   return meta and next(meta) ~= nil and api.note_put(meta, start) or meta

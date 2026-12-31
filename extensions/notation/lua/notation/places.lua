@@ -24,6 +24,12 @@
 --- still that value. One that is made another written value is that one, and
 --- any other length was played.
 ---
+--- A tuplet goes where its notes went: along with them, longer or shorter, or
+--- turned round. It keeps `from` and `len`, its start and length when notation
+--- wrote its notes. A tuplet of an older project has neither, and the notes in
+--- it say where it was. A copy of its notes has a tuplet of its own when the
+--- page cannot write them without one.
+---
 ---   local r = places.read(notes, tuplets, bars)
 ---   r.notes[i]    -- { place, place_end, written, tuplet } of note i
 ---   r.tuplets     -- the tuplets that the notes are in now
@@ -44,6 +50,9 @@ M.KEPT = { "at", "from", "by", "len", "sounding", "held" }
 --- The parts of a beat that a written place is on: 128th notes; and those
 --- that one note can be moved by.
 local WRITTEN, MOVED = 32, 8
+--- The parts of a beat that a note is on when a command put it there by
+--- triplets: 64ths of a triplet.
+local SIXTHS = 24
 --- How far from its place a written note may be played, in beats.
 local NUDGE = 1 / 8
 --- How far from its place a note may be played before it was moved, in beats.
@@ -92,18 +101,20 @@ local function by_beat(tuplets, where)
 end
 
 --- Whether a tuplet is one that a note at `t` can be in (`own`, the note's
---- `meta.notation`), by `where` it is.
-local function holds(tp, t, own, where)
+--- `meta.notation`), by `where` it is. The note after a tuplet is not in it,
+--- and with `ends`, `t` is an end, which can be there.
+local function holds(tp, t, own, where, ends)
   local start, length = where(tp)
   return t >= start - SLACK
-    and t <= start + length + SLACK
+    and t <= start + length + (ends and SLACK or -SLACK)
     and (not tp.staff or not own.staff or tp.staff == own.staff)
     and (not tp.voice or tp.voice == (own.voice or 1))
 end
 
---- The place at `t` on the grid of a tuplet, or nil.
-local function place_in(tp, t, own)
-  if tp.plain or not holds(tp, t, own, now_at) then return nil end
+--- The place at `t` on the grid of a tuplet, or nil. With `ends`, `t` is
+--- where a note ends.
+local function place_in(tp, t, own, ends)
+  if tp.plain or not holds(tp, t, own, now_at, ends) then return nil end
   local ratio = tp.normal and tp.n / tp.normal or 1
   local inside = (t - tp.start) * ratio
   local off = off_grid(inside, WRITTEN)
@@ -113,10 +124,10 @@ end
 --- The written place at `t`: in a tuplet of the note's voice (then the tuplet
 --- is the second value), or on the grid of the bars, which starts at `phase`
 --- (or on that of `sixths` parts of a beat, if given). Nil when `t` is on
---- neither.
-local function place_at(t, own, tuplets, phase, sixths)
+--- neither. With `ends`, `t` is where a note ends.
+local function place_at(t, own, tuplets, phase, sixths, ends)
   for _, tp in ipairs(tuplets[floor(t)] or {}) do
-    local place = place_in(tp, t, own)
+    local place = place_in(tp, t, own, ends)
     if place then return place, tp end
   end
   local off = off_grid(t - phase, WRITTEN)
@@ -145,9 +156,10 @@ local function written_notes(notes)
   return out
 end
 
---- How many times longer most of the notes are apart than they played before:
---- 1, or a ratio of small numbers that a stretch of them gave.
-local function scale_of(list)
+--- How many times longer most of the notes (or `all` of them) are apart than
+--- they played before: 1, or a ratio of small numbers that a stretch of them
+--- gave.
+local function scale_of(list, all)
   local slopes = {}
   for i = 2, #list do
     local apart = list[i].from - list[i - 1].from
@@ -164,7 +176,7 @@ local function scale_of(list)
         local apart, now = list[i].from - list[i - 1].from, list[i].s - list[i - 1].s
         if abs(apart) > SLACK and abs(now - scale * apart) < SAME then like = like + 1 end
       end
-      return 2 * like > #slopes and scale or 1
+      return (all and like == #slopes or not all and 2 * like > #slopes) and scale or 1
     end
   end
   return 1
@@ -281,10 +293,9 @@ local function went(tp)
   return abs(tp.start - start) >= SAME or abs(tp.length - length) >= SAME
 end
 
---- Whether an edit of the clip moved the tuplet `tp` of a note, or the note
---- into it (`x.into`), and the note is on its grid now, `shift` on.
-local function goes_with(tp, x, scale, shift)
-  return tp and (x.into or went(tp)) and place_in(tp, scale * x.at + shift, x.own) ~= nil
+--- Whether an edit of the clip moved the tuplet of a note with it, `shift` on.
+local function goes_with(x, scale, shift)
+  return x.of and went(x.of) and place_in(x.of, scale * x.at + shift, x.own) ~= nil
 end
 
 --- Where a group of notes goes so that each has a written place. Its `shift`
@@ -293,11 +304,8 @@ end
 --- the grid of 32nds. The bars start at `bars_at` in the clip. When less
 --- than half of the `count` written notes have the shift, and it is small,
 --- it is a nudge on any grid: played notes agree by chance now and then. Of
---- notes that a command moved, only the rest of the shift can be a nudge. `of`
---- gives the tuplet of a note.
-local function settle(g, scale, bars_at, starts, count, of)
-  -- Notes made longer or shorter by thirds are on both grids.
-  g.sixths = scale ~= 1 and 24 or nil
+--- notes that a command moved, only the rest of the shift can be a nudge.
+local function settle(g, scale, bars_at, starts, count)
   local phase = off_grid(bars_at, MOVED)
   local line = scale * line_of(g.notes, starts)
   if g.by ~= 0 then g.shift = g.shift - (nudge_of(g.played, line, bars_at) or 0) end
@@ -310,69 +318,19 @@ local function settle(g, scale, bars_at, starts, count, of)
     local t = scale * (starts[x] or x.at) + g.shift - phase
     local off = off_grid(t, MOVED)
     if i == 1 or abs(off) < abs(nearest) then nearest = off end
-    if goes_with(of[x], x, scale, g.shift) then return end
+    if goes_with(x, scale, g.shift) then return end
     if abs(off_grid(t, starts[x] and MOVED or 2 * MOVED)) < SAME then return end
     if starts[x] or abs(off_grid(t, 6)) >= SAME then on_sixths = false end
   end
-  if on_sixths then
-    g.sixths = 6
-  else
-    g.shift = g.shift - (g.by == 0 and nudge_of(g.shift, line, bars_at) or nearest)
-  end
+  if on_sixths then return end
+  g.shift = g.shift - (g.by == 0 and nudge_of(g.shift, line, bars_at) or nearest)
 end
 
 -- The tuplets of one beat that places alone can tell, and their normal notes.
 local TOLD = { { 3, 2 }, { 5, 4 }, { 7, 4 }, { 9, 8 }, { 11, 8 }, { 13, 8 } }
 
---- The tuplets of notes that came without them (the right half of a clip, a
---- paste into another clip): of one beat, where the places of its notes in
---- one voice are on no other grid.
-local function add_told(list, of, tuplets, lines)
-  local beats, order = {}, {}
-  for _, x in ipairs(list) do
-    if not x.alone and not of[x] then
-      local line = lines[x.group]
-      local at = x.at - line
-      if abs(off_grid(at, WRITTEN)) >= SLACK and abs(off_grid(at, 6)) >= SLACK then
-        local beat = floor(at) + line
-        local key = table.concat({ x.group.shift, beat, x.own.staff or 1, x.own.voice or 1 }, ":")
-        if not beats[key] then
-          beats[key] = { start = beat }
-          order[#order + 1] = beats[key]
-        end
-        table.insert(beats[key], x)
-      end
-    end
-  end
-  local out = {}
-  for _, beat in ipairs(order) do
-    for _, told in ipairs(TOLD) do
-      local fits = true
-      for _, x in ipairs(beat) do
-        fits = fits and abs(off_grid(x.at - beat.start, 4 * told[1])) < SLACK
-      end
-      if fits then
-        local own = beat[1].own
-        local tp =
-          { start = beat.start, length = 1, n = told[1], normal = told[2], staff = own.staff, voice = own.voice }
-        out[#out + 1] = tp
-        for _, x in ipairs(beat) do
-          of[x] = tp
-        end
-        break
-      end
-    end
-  end
-  if #out == 0 then return tuplets end
-  for i, tp in ipairs(tuplets or {}) do
-    table.insert(out, i, tp)
-  end
-  return out
-end
-
 --- The tuplet that a written note was in when it was written: of two that
---- were at one place in the clips of a join, the one that went with it. Also
---- whether it did.
+--- were at one place in the clips of a join, the one that went with it.
 local function tuplet_of(x, tuplets, scale)
   local found, least
   for _, tp in ipairs(tuplets[floor(x.at)] or {}) do
@@ -383,51 +341,30 @@ local function tuplet_of(x, tuplets, scale)
       end
     end
   end
-  return found, found and least < NUDGE
+  return found
 end
 
---- Put notes in the tuplet where they are now, `lost` by the tuplet that did
---- not go with them (or by the note, with none), when all of them are on its
---- grid. A tuplet that a cut put in two clips is one again after a join, and
---- the notes of the right half have their places of that clip.
-local function into_tuplets(lost, of, tuplets)
-  for old, notes in pairs(lost) do
-    local function all_in(tp)
-      if tp == old then return false end
-      for _, x in ipairs(notes) do
-        if not place_in(tp, x.at + x.s - x.from, x.own) then return false end
-      end
-      return true
-    end
-    local first = notes[1]
-    for _, tp in ipairs(tuplets[floor(first.at + first.s - first.from)] or {}) do
-      if all_in(tp) then
-        for _, x in ipairs(notes) do
-          of[x], x.into = tp, true
-        end
-        break
-      end
-    end
-  end
-end
+--- Whether a note that is written from `t` on is on the grid of the bars,
+--- which starts at `phase`, by 128ths.
+local function on_bars(t, phase) return abs(off_grid(t - phase, WRITTEN)) < SLACK end
 
---- Where a tuplet is when a command stretched its `notes` or turned them
---- round: `{ start, length }`, or nil when they did not go so. A note that is
---- turned round ends where its start went.
+--- Where the tuplet `tp` is when a command took its `notes` to their places
+--- (`x.goal`) and stretched them or turned them round: `{ start, length }`, or
+--- nil when they did not go so. A note that is turned round ends where its
+--- start went.
 local function turned(tp, notes)
   local start, length = then_at(tp)
   local first, last = notes[1], notes[1]
   for _, x in ipairs(notes) do
-    x.now = x.at + x.by + x.s - x.from
-    x.done = x.now + (tonumber(x.own.len) or 0)
+    x.done = x.goal + (x.len or 0)
     if x.at < first.at then first = x end
     if x.at > last.at then last = x end
   end
   local apart = last.at - first.at
   if apart < SLACK then return nil end
-  local field = last.now > first.now and "now" or "done"
+  local field = last.goal > first.goal and "goal" or "done"
   local ratio = (last[field] - first[field]) / apart
-  if abs(ratio - 1) < SAME or (ratio > 0) ~= (field == "now") then return nil end
+  if (ratio > 0) ~= (field == "goal") then return nil end
   for _, x in ipairs(notes) do
     if abs(first[field] + ratio * (x.at - first.at) - x[field]) >= SLACK then return nil end
   end
@@ -435,69 +372,273 @@ local function turned(tp, notes)
   return { start = edge + math.min(0, ratio * length), length = abs(ratio) * length }
 end
 
---- Take the tuplets with the notes that a command stretched or turned round.
-local function turn(tuplets, of)
-  local notes, any = {}, false
-  for x, tp in pairs(of) do
-    notes[tp] = notes[tp] or {}
-    notes[tp].moved = notes[tp].moved or x.by ~= 0
-    table.insert(notes[tp], x)
-  end
-  local out = {}
-  for i, tp in ipairs(tuplets) do
-    local mine = notes[tp]
-    local now = mine and mine.moved and turned(tp, mine)
-    if now then
-      if abs(now.start - tp.start) < SAME and abs(now.length - tp.length) < SAME then
-        now = tp
-      else
-        now.n, now.normal, now.plain, now.staff, now.voice = tp.n, tp.normal, tp.plain, tp.staff, tp.voice
-        any = true
-      end
-      for _, x in ipairs(mine) do
-        of[x], x.into = now, true
-      end
-    end
-    out[i] = now or tp
-  end
-  return any and out or tuplets
+--- Whether two tuplets are of one voice and share time.
+local function clash(a, b)
+  return a.start < b.start + b.length - SLACK
+    and b.start < a.start + a.length - SLACK
+    and (not a.staff or not b.staff or a.staff == b.staff)
+    and (not a.voice or not b.voice or a.voice == b.voice)
 end
 
---- The tuplets where their notes are now: one for each group that left it.
-local function moved_tuplets(tuplets, groups, scale, of)
-  local places = {}
-  for _, g in ipairs(groups) do
-    for _, x in ipairs(g.notes) do
-      local tp = of[x]
-      if goes_with(tp, x, scale, g.shift) then
-        places[tp] = places[tp] or {}
-        if not places[tp].stays then
-          places[tp].stays = true
-          table.insert(places[tp], tp)
-        end
-      elseif tp then
-        places[tp] = places[tp] or {}
-        if not places[tp][g] then
-          places[tp][g] = true
-          local start, length = then_at(tp)
-          start, length = scale * start + g.shift, scale * length
-          local stays = abs(start - tp.start) < SAME and abs(length - tp.length) < SAME
-          table.insert(places[tp], stays and tp or { start = start, length = length })
-        end
+--- What is in each beat: the notes by their places (`x.goal`), and the
+--- tuplets that are there now.
+local function beats_of(list)
+  local beats = { notes = {}, tuplets = {} }
+  for _, x in ipairs(list) do
+    local beat = floor(x.goal)
+    beats.notes[beat] = beats.notes[beat] or {}
+    table.insert(beats.notes[beat], x)
+  end
+  return beats
+end
+
+--- Put the tuplet `tp` in `beats` and in the list `out`.
+local function put(tp, out, beats)
+  out[#out + 1] = tp
+  for beat = floor(tp.start), floor(tp.start + tp.length) do
+    beats.tuplets[beat] = beats.tuplets[beat] or {}
+    table.insert(beats.tuplets[beat], tp)
+  end
+end
+
+--- Whether the tuplet `tp` shares no time with those that are there now.
+local function is_free(tp, beats)
+  for beat = floor(tp.start), floor(tp.start + tp.length) do
+    for _, other in ipairs(beats.tuplets[beat] or {}) do
+      if clash(tp, other) then return false end
+    end
+  end
+  return true
+end
+
+--- Whether the tuplet `tp` can be put there: it is free, and the notes in it
+--- are on its grid.
+local function fits(tp, beats)
+  if not is_free(tp, beats) then return false end
+  for beat = floor(tp.start - SLACK), floor(tp.start + tp.length) do
+    for _, x in ipairs(beats.notes[beat] or {}) do
+      if holds(tp, x.goal, x.own, now_at) and not place_in(tp, x.goal, x.own) then return false end
+    end
+  end
+  return true
+end
+
+--- The tuplets of one beat that the places of notes alone tell: of those that
+--- are on no grid of two or three parts, where `out` has no tuplet.
+local function add_told(out, beats_in, list, phase)
+  local beats, order = {}, {}
+  for _, x in ipairs(list) do
+    if not on_bars(x.goal, phase) and abs(off_grid(x.goal - phase, SIXTHS)) >= SLACK then
+      local beat = floor(x.goal - phase + SLACK) + phase
+      local key = table.concat({ beat, x.own.staff or 1, x.own.voice or 1 }, ":")
+      if not beats[key] then
+        beats[key] = { start = beat }
+        order[#order + 1] = beats[key]
+      end
+      table.insert(beats[key], x)
+    end
+  end
+  for _, beat in ipairs(order) do
+    for _, told in ipairs(TOLD) do
+      local own, all = beat[1].own, true
+      for _, x in ipairs(beat) do
+        all = all and abs(off_grid(x.goal - beat.start, 4 * told[1])) < SLACK
+      end
+      local tp = { start = beat.start, length = 1, n = told[1], normal = told[2], staff = own.staff, voice = own.voice }
+      if all and fits(tp, beats_in) then
+        put(tp, out, beats_in)
+        break
       end
     end
   end
-  local out, changed = {}, false
-  for _, tp in ipairs(tuplets) do
-    for _, now in ipairs(places[tp] or { tp }) do
-      if now ~= tp then
-        now.n, now.normal, now.plain = tp.n, tp.normal, tp.plain
-        now.staff, now.voice, changed = tp.staff, tp.voice, true
+end
+
+--- Whether the page does not show where the note `x` ends: another note of
+--- its voice starts before that, or starts with it and ends later.
+local function hides_end(x, beats)
+  local finish = x.goal + (x.len or 0)
+  for beat = floor(x.goal - SLACK), floor(finish) do
+    for _, y in ipairs(beats.notes[beat] or {}) do
+      if y ~= x and (y.own.voice or 1) == (x.own.voice or 1) and (y.own.staff or 1) == (x.own.staff or 1) then
+        local later = y.goal - x.goal
+        if later > SLACK and y.goal < finish - SLACK then return true end
+        if abs(later) <= SLACK and y.goal + (y.len or 0) > finish + SLACK then return true end
       end
-      out[#out + 1] = now
     end
   end
-  return changed and out or tuplets
+  return false
+end
+
+--- Whether the grid of the bars does not have a start or an end of `notes`
+--- that the page shows.
+local function off_bars(notes, phase, beats)
+  for _, x in ipairs(notes) do
+    if not on_bars(x.goal, phase) then return true end
+    if not on_bars(x.goal + (x.len or 0), phase) and not hides_end(x, beats) then return true end
+  end
+  return false
+end
+
+--- The parts of a beat, by halves, that the time `t` is on in a tuplet `tp`
+--- from `start` on.
+local function parts_in(tp, t, start)
+  local inside, parts = (t - start) * (tp.normal and tp.n / tp.normal or 1), 1
+  while parts < WRITTEN and abs(off_grid(inside, parts)) >= SLACK do
+    parts = 2 * parts
+  end
+  return parts
+end
+
+--- The tuplet `tp` at another place.
+local function copy_at(tp, start, length)
+  return { start = start, length = length, n = tp.n, normal = tp.normal, staff = tp.staff, voice = tp.voice }
+end
+
+--- Whether the notes of a tuplet went apart as one, `now` is where `turned`
+--- puts it: three places tell it, or two that still follow each other.
+local function is_stretched(tp, now, notes)
+  local _, length = then_at(tp)
+  if not now or abs(now.length - length) < SLACK then return false end
+  local places, by_key = {}, {}
+  for _, x in ipairs(notes) do
+    local key = floor(x.at / SLACK + 0.5)
+    if not by_key[key] then
+      by_key[key], places[#places + 1] = true, x
+    end
+  end
+  if #places ~= 2 then return #places > 2 end
+  local a, b = places[1], places[2]
+  return abs(math.min(a.done, b.done) - math.max(a.goal, b.goal)) < SLACK
+end
+
+--- Copies of the tuplet `tp`, one after the other from `first` on, that the
+--- starts and ends of `notes` need, or nil when these are not on their grid
+--- or that of the bars. Notes that were in `tp` from `start` on do not get
+--- shorter values than the shortest of them had.
+local function rebarred(tp, first, start, length, notes, phase)
+  local out, at, parts = {}, {}, 1
+  for _, x in ipairs(notes) do
+    parts = math.max(parts, parts_in(tp, x.goal, start), parts_in(tp, x.goal + (x.len or 0), start))
+  end
+  local function shows(x, t, ends)
+    if on_bars(t, phase) then return true end
+    local k = floor((t - first) / length + (ends and -SLACK or SLACK))
+    local now = at[k] or copy_at(tp, first + k * length, length)
+    if not place_in(now, t, x.own, ends) or parts_in(tp, t, now.start) > parts then return false end
+    if not at[k] then
+      at[k], out[#out + 1] = now, now
+    end
+    return true
+  end
+  for _, x in ipairs(notes) do
+    if not (shows(x, x.goal) and shows(x, x.goal + (x.len or 0), true)) then return nil end
+  end
+  return out
+end
+
+--- The tuplets, at best on the beats, that notes from the tuplet `tp` need
+--- where they went: `tp` went to `start` with them. Nil when they need none.
+local function taken(tp, start, length, notes, phase, beats)
+  if not off_bars(notes, phase, beats) then return nil end
+  if abs(off_grid(start - phase, 1)) >= SLACK then
+    local beat = floor(notes[1].goal - phase + SLACK) + phase
+    for first = beat, beat - length + SLACK, -1 do
+      local all = rebarred(tp, first, start, length, notes, phase)
+      for _, now in ipairs(all or {}) do
+        all = all and fits(now, beats) and all or nil
+      end
+      if all then return all end
+    end
+  end
+  local now = copy_at(tp, start, length)
+  return fits(now, beats) and { now } or nil
+end
+
+--- The notes of `list` by the tuplet that they are in now (`inside`), and by
+--- the one that they were in when they were written (`were`).
+local function by_tuplet(list, tuplets)
+  local inside, were, now_in = {}, {}, by_beat(tuplets, now_at)
+  for _, x in ipairs(list) do
+    for _, tp in ipairs(now_in[floor(x.goal)] or {}) do
+      if holds(tp, x.goal, x.own, now_at) then
+        inside[tp] = inside[tp] or {}
+        table.insert(inside[tp], x)
+      end
+    end
+    if x.of then
+      were[x.of] = were[x.of] or {}
+      table.insert(were[x.of], x)
+    end
+  end
+  return inside, were
+end
+
+--- The notes that went as far as each other from their written places.
+local function by_shift(notes)
+  local out, by_key = {}, {}
+  for _, x in ipairs(notes) do
+    local key = floor((x.goal - x.at) / SAME + 0.5)
+    if not by_key[key] then
+      by_key[key] = {}
+      out[#out + 1] = by_key[key]
+    end
+    table.insert(by_key[key], x)
+  end
+  return out
+end
+
+--- The tuplets of the notes `list` at their places (`x.goal`): first those
+--- that have a note of theirs still, or never had one; then those that notes
+--- took with them; then those that the places tell; and those with other
+--- notes in them, where nothing else is.
+local function arranged(list, tuplets, phase)
+  local out, beats = {}, beats_of(list)
+  local inside, were = by_tuplet(list, tuplets)
+  local rest, went_to = {}, {}
+  for _, tp in ipairs(tuplets or {}) do
+    local now, was = inside[tp] or {}, were[tp]
+    local start, length = then_at(tp)
+    went_to[tp] = was and not tp.plain and turned(tp, was) or nil
+    local still = not was
+    for _, x in ipairs(was or {}) do
+      still = still or abs(tp.start + (x.at - start) * tp.length / length - x.goal) < SLACK
+    end
+    if tp.plain or still and not is_stretched(tp, went_to[tp], was or {}) and fits(tp, beats) then
+      put(tp, out, beats)
+    elseif #now > 0 then
+      rest[#rest + 1] = tp
+    end
+  end
+  local function take(tp, start, length, notes)
+    for _, now in ipairs(taken(tp, start, length, notes, phase, beats) or {}) do
+      put(now, out, beats)
+    end
+  end
+  for _, tp in ipairs(tuplets or {}) do
+    local was = not tp.plain and were[tp]
+    local now = went_to[tp]
+    if now then
+      take(tp, now.start, now.length, was)
+    elseif was then
+      for _, notes in ipairs(by_shift(was)) do
+        local start, length = then_at(tp)
+        take(tp, start + notes[1].goal - notes[1].at, length, notes)
+      end
+    end
+  end
+  add_told(out, beats, list, phase)
+  for _, tp in ipairs(rest) do
+    if off_bars(inside[tp], phase, beats) and is_free(tp, beats) then put(tp, out, beats) end
+  end
+  table.sort(out, function(a, b)
+    if a.start ~= b.start then return a.start < b.start end
+    return (a.voice or 0) < (b.voice or 0)
+  end)
+  local same = #out == #(tuplets or {})
+  for i, tp in ipairs(out) do
+    same = same and tp == tuplets[i]
+  end
+  return same and tuplets or out
 end
 
 --- Where the note `n` with the written place `place` ends on the page, and
@@ -520,6 +661,21 @@ local function ending(n, own, scale, at, place, place_of)
   end
   if within(ratio, PLAYED) then return place + len, true, len, sounding end
   return nil, false, len, sounding
+end
+
+--- The end of a note that is written from `place` on, for the page: `finish`,
+--- when `place_of` has a place there. A length that no line fits, as that of
+--- a note of a quintuplet that stands alone now, ends at the nearest 16th
+--- (or 32nd, when it is as short), or line of the tuplet `tp` that it is in.
+local function drawn_end(finish, place, place_of, tp, phase)
+  if not finish or place_of(finish) or abs(off_grid(finish - phase, SIXTHS)) < SLACK then return finish end
+  if tp and not tp.plain and finish < tp.start + tp.length then
+    local ratio = tp.normal and 2 * tp.n / tp.normal or 2
+    return math.max(tp.start + floor((finish - tp.start) * ratio + 0.5) / ratio, place + 1 / ratio)
+  end
+  local parts = finish - place < 1 / 6 and MOVED or 4
+  local near = finish - off_grid(finish - phase, parts)
+  return near > place + SLACK and near or near + 1 / parts
 end
 
 --- How far the note `n` plays from what is written, or nil when it is near:
@@ -554,15 +710,10 @@ local function unmoved(notes, tuplets, phase)
       if own.by or abs(n.start - (own.from or at)) >= SAME then return nil end
       local place, tuplet = place_at(at, own, now_in, 0)
       if not place then return nil end
-      local finish, held, len, sounding = ending(
-        n,
-        own,
-        1,
-        at,
-        place,
-        function(t) return (place_at(t, own, now_in, 0)) end
-      )
-      out[i] = { place = place, place_end = finish, written = held and len or nil, tuplet = tuplet }
+      local function place_of(t) return (place_at(t, own, now_in, 0, nil, true)) end
+      local finish, held, len, sounding = ending(n, own, 1, at, place, place_of)
+      local drawn = drawn_end(finish, place, place_of, tuplet, 0)
+      out[i] = { place = place, place_end = drawn, written = held and drawn == finish and len or nil, tuplet = tuplet }
       far[i] = far_from(n, place, held and (sounding or len))
       local new = len and abs(len - own.len) > SAME
       settled[i] = keep(n, at, len, sounding, new, own.held)
@@ -583,92 +734,160 @@ local function alone_at(x, scale, near, phase, len)
   return at + went - off_grid(went, 2)
 end
 
+--- Where a command said that a note is written: its own fields say it, when
+--- nothing but a cut of the clip by quarter beats is left. Else nil.
+local function said(x)
+  local went = x.s - x.from
+  local off = off_grid(went, 4)
+  return abs(off) < SAME and x.at + x.by + went - off or nil
+end
+
+--- Where each note of `list` is written (`x.goal`), when most of them do not
+--- say it: the rules at the top of this file. `x.of` is the tuplet that a
+--- note was in. The bars start at `bars_at` in the clip.
+local function guess(list, scale, bars_at)
+  local phase = off_grid(bars_at, MOVED)
+  local groups, starts = by_move(group(list, scale), scale), {}
+  for _, x in ipairs(list) do
+    starts[x] = x.of and not x.of.plain and then_at(x.of) or nil
+  end
+  local still = { shift = 0, by = 0, notes = #groups == 0 and list or {} }
+  if #groups == 0 then still.shift = shared(list, scale, phase) end
+  if still.shift == 0 then settle(still, scale, bars_at, starts, #list) end
+  for _, g in ipairs(groups) do
+    settle(g, scale, bars_at, starts, #list)
+  end
+  for _, x in ipairs(list) do
+    if x.alone then
+      local g = x.near and x.near.notes[1].group or still
+      x.goal = alone_at(x, scale, g.shift - g.by, phase, x.len or 0)
+    else
+      x.goal = scale * x.at + x.group.shift
+    end
+  end
+end
+
+--- The notes of `list` by the beat of the time that `time` gives.
+local function by_time(list, time)
+  local out = {}
+  for _, x in ipairs(list) do
+    local t = time(x)
+    if t then
+      local beat = floor(t + SLACK)
+      out[beat] = out[beat] or {}
+      table.insert(out[beat], x)
+    end
+  end
+  return out
+end
+
+--- How many of `notes` are in the tuplet `tp` and need its grid, at the time
+--- that `time` gives.
+local function count_in(tp, notes, time, phase)
+  local count = 0
+  for _, x in ipairs(notes) do
+    if place_in(tp, time(x), x.own) and not on_bars(time(x), phase) then count = count + 1 end
+  end
+  return count
+end
+
+--- Where a tuplet was that does not say it, `{ from, len }`: where the notes
+--- that are in it now went from, when these are more than those that were
+--- written in it where it is. Else nil.
+local function went_from(tp, goals, then_in, now_in, phase)
+  local were, are = {}, {}
+  for beat = floor(tp.start), floor(tp.start + tp.length) do
+    for _, x in ipairs(then_in[beat] or {}) do
+      were[#were + 1] = x
+    end
+    for _, x in ipairs(now_in[beat] or {}) do
+      if holds(tp, goals[x], x.own, now_at) then are[#are + 1] = x end
+    end
+  end
+  local first, last = are[1], are[1]
+  for _, x in ipairs(are) do
+    if goals[x] > goals[last] then last = x end
+    if goals[x] < goals[first] then first = x end
+  end
+  if not first then return nil end
+  local apart = goals[last] - goals[first]
+  local ratio = apart > SLACK and (last.at - first.at) / apart or 1
+  local together = {}
+  for _, x in ipairs(are) do
+    if abs(first.at + ratio * (goals[x] - goals[first]) - x.at) < SLACK then together[#together + 1] = x end
+  end
+  local now = count_in(tp, together, function(x) return goals[x] end, phase)
+  if ratio <= 0 or now <= count_in(tp, were, function(x) return x.at end, phase) then return nil end
+  return { from = first.at - ratio * (goals[first] - tp.start), len = ratio * tp.length }
+end
+
+--- The tuplets, each with the place where it was when its notes were written.
+--- Those of an older project do not say it.
+local function since(tuplets, list, goals, phase)
+  local out, then_in, now_in
+  for i, tp in ipairs(tuplets or {}) do
+    if not tp.from and not tp.plain then
+      then_in = then_in or by_time(list, function(x) return x.at end)
+      now_in = now_in or by_time(list, function(x) return goals[x] end)
+      local was = went_from(tp, goals, then_in, now_in, phase)
+      if was then
+        out = out or { unpack(tuplets) }
+        out[i] = setmetatable(was, { __index = tp })
+      end
+    end
+  end
+  return out or tuplets
+end
+
 --- Read where the notes of a clip are written, with the tuplets kept beside
 --- them and the bars (`{ start, num, den }`, in beats of the clip).
-function M.read(notes, tuplets, bars)
-  local kept = tuplets
+function M.read(notes, given, bars)
+  local tuplets = given
   local phase = off_grid(bars[1].start, MOVED)
   local out = { tuplets = tuplets }
   out.notes, out.kept, out.far, out.moved = unmoved(notes, tuplets, phase)
   if out.notes then return out end
-  out.notes, out.far = {}, {}
+  out.notes, out.far, out.kept = {}, {}, {}
   local list = written_notes(notes)
-  if #list == 0 then
-    out.kept = {}
-    return out
-  end
-  local scale = scale_of(list)
-  local together = group(list, scale)
-  local groups = by_move(together, scale)
-  local of, starts = {}, {}
-  local then_in, lost = by_beat(tuplets, then_at), {}
+  if #list == 0 then return out end
+  local known, goals = 0, {}
   for _, x in ipairs(list) do
-    local tp, together = tuplet_of(x, then_in, scale)
-    of[x] = tp
-    if tuplets and not together and scale == 1 then
-      lost[tp or x] = lost[tp or x] or {}
-      table.insert(lost[tp or x], x)
-    end
+    goals[x] = said(x)
+    if goals[x] then known = known + 1 end
   end
-  if tuplets then into_tuplets(lost, of, by_beat(tuplets, now_at)) end
-  local function begin()
-    for x, tp in pairs(of) do
-      starts[x] = not tp.plain and then_at(tp) or nil
-    end
+  local most = 2 * known >= #list
+  local scale = scale_of(list, most)
+  if scale ~= 1 then
+    known, most = 0, false
   end
-  begin()
-  local lines = {}
-  for _, g in ipairs(groups) do
-    lines[g] = line_of(g.notes, starts)
+  tuplets = since(tuplets, list, goals, phase)
+  local then_in = by_beat(tuplets, then_at)
+  for _, x in ipairs(list) do
+    x.of = tuplet_of(x, then_in, scale)
+    x.len = tonumber(x.own.len)
+    x.len = x.len and scale * x.len
   end
-  if tuplets and scale == 1 then tuplets = turn(tuplets, of) end
-  local all = add_told(list, of, tuplets, lines)
-  begin()
-  -- Notes that all go their own way are beside the place where they were.
-  local still = { shift = 0, by = 0, notes = #groups == 0 and list or {} }
-  if #groups == 0 then still.shift = shared(list, scale, phase) end
-  if still.shift == 0 then settle(still, scale, bars[1].start, starts, #list, of) end
-  for _, g in ipairs(groups) do
-    settle(g, scale, bars[1].start, starts, #list, of)
+  if known < #list then guess(list, scale, bars[1].start) end
+  for _, x in ipairs(list) do
+    x.goal = most and goals[x] or x.goal
   end
-  if all then out.tuplets = moved_tuplets(all, groups, scale, of) end
+  out.tuplets = arranged(list, tuplets, phase)
+  out.moved = out.tuplets ~= given or scale ~= 1
   local now_in = by_beat(out.tuplets, now_at)
-  local settled, changed = {}, out.tuplets ~= kept or scale ~= 1
   for _, x in ipairs(list) do
-    local n, own, g = x.note, x.own, x.group
-    local at
-    if x.alone then
-      g = x.near and x.near.notes[1].group or still
-      at = alone_at(x, scale, g.shift - g.by, phase, scale * (tonumber(own.len) or 0))
-    else
-      at = scale * x.at + g.shift
-    end
-    local place, tuplet = place_at(at, own, now_in, phase, g.sixths)
-    if not place and (x.alone or x.by ~= 0) then
-      at = at - off_grid(at - phase, MOVED)
-      place = at
-    end
-    local len, sounding, known = tonumber(own.len), tonumber(own.sounding), false
-    if place then
-      local finish, held
-      finish, held, len, sounding = ending(
-        n,
-        own,
-        scale,
-        at,
-        place,
-        function(t) return (place_at(t, own, now_in, phase, g.sixths)) end
-      )
-      out.notes[x.i] = { place = place, place_end = finish, written = held and len or nil, tuplet = tuplet }
-      out.far[x.i] = far_from(n, place, held and (sounding or len))
-      local new = len and abs(len - scale * own.len) > SAME
-      known = len and (held or new)
-      changed = changed or new or false
-    end
-    settled[x.i] = keep(n, at, len, sounding, known, own.held and scale * own.held)
-    changed = changed or abs(at - x.at) > SAME
+    local n, own = x.note, x.own
+    local place, tuplet = place_at(x.goal, own, now_in, phase, SIXTHS)
+    place = place or place_at(x.goal, own, now_in, phase, SIXTHS, true) or x.goal - off_grid(x.goal - phase, MOVED)
+    local function place_of(t) return (place_at(t, own, now_in, phase, SIXTHS, true)) end
+    local finish, held, len, sounding = ending(n, own, scale, place, place, place_of)
+    local drawn = drawn_end(finish, place, place_of, tuplet, phase)
+    local written = held and drawn == finish and len or nil
+    out.notes[x.i] = { place = place, place_end = drawn, written = written, tuplet = tuplet }
+    out.far[x.i] = far_from(n, place, held and (sounding or len))
+    local new = len and abs(len - scale * own.len) > SAME or false
+    out.kept[x.i] = keep(n, place, len, sounding, len and (held or new), own.held and scale * own.held)
+    out.moved = out.moved or new or abs(place - x.at) > SAME
   end
-  out.kept, out.moved = settled, changed
   return out
 end
 

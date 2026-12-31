@@ -22,7 +22,7 @@ runtime/lua/paw/bounce.tl 1 takes notes out
 runtime/lua/paw/complete.tl 1 velocities, and new notes
 runtime/lua/paw/controls.tl 1 the field that a line of text gives: the numbers say what it means
 runtime/lua/paw/defaults/clips.tl 2 a split: a note that is cut ends there, the others go with the clip; velocities
-runtime/lua/paw/defaults/keys.tl 12 a move goes, `=` plays, an end that a key moves ends; the rest are pitches and velocities
+runtime/lua/paw/defaults/keys.tl 9 `=` plays, an end that a key moves ends; the rest are pitches and velocities
 runtime/lua/paw/edit.tl 4 a quantize of clips plays; a join and a drawn bar move notes with their clip; pitches
 runtime/lua/paw/ex.tl 5 `:m`, `:co`, `:>` and a ripple go, `:quantize` plays; new notes, and notes taken out
 runtime/lua/paw/frontend/act/clips.tl 1 the notes go with the start of the clip
@@ -36,6 +36,5 @@ runtime/lua/paw/snippet.tl 2 new notes, and the notes from before a cancel
 runtime/lua/paw/stretch.tl 1 the notes go with the loop of the clip
 runtime/lua/paw/takes.tl 1 a join: the notes go with their clip
 runtime/lua/paw/views/pianoroll.tl 1 the change that a command gives
-runtime/lua/paw/views/pianoroll_lanes.tl 1 velocities
 runtime/lua/paw/views/pianoroll_note.tl 2 a step of a field goes or ends; a typed value is read by the numbers
 runtime/lua/paw/views/pianoroll_singer.tl 3 lyrics and what a singer does

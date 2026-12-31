@@ -555,6 +555,7 @@ function A.join(part: integer, from: number, to: number, only?: {integer: boolea
       end
     end
     for _, n in ipairs((api.clip_notes(clips[i].id))) do
+      n.meta = written.goes(n, by, n.start + by)
       n.start, n.pitch = n.start + by, n.pitch + up
       n.velocity = louder(n.velocity)
       if n.pitch >= 0 and n.pitch <= 127 then
@@ -680,19 +681,21 @@ function R.delete(target: Target, region: Region, only?: Only): Yanked
   return value as Yanked
 end
 
---- Where the first note of a region starts, in the beats of the first
---- clip, or nil when the region holds no note.
+--- Where the first note of a region stands (`paw.written.stands`), in the
+--- beats of the first clip, or nil when the region holds no note.
 function R.first(target: Target, region: Region, only?: Only): number
-  local first: number
-  for _, clip in ipairs(R.clips(target)) do
-    for _, n in ipairs((api.roll_notes(clip, region as types.NoteRegion, chosen(only)))) do
-      local start = n.start + clip.offset
-      if not first or start < first then
-        first = start
-      end
-    end
+  return api.roll_first(R.clips(target), region as types.NoteRegion, chosen(only))
+end
+
+--- Take the notes of a region `by` beats on, on the page too, and make them
+--- `louder`. A clip that refuses the edit (`Clip:locked`) stops it with its
+--- reason, and no note changes. Gives how many notes the region has.
+function R.step(target: Target, region: Region, step: types.NoteStep, only?: Only): integer
+  local count, refused = api.roll_step(R.clips(target), region as types.NoteRegion, step, chosen(only))
+  if refused then
+    error(refused, 0)
   end
-  return first
+  return count
 end
 
 --- Have the written places of the notes of a target known, before a command
